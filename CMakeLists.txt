@@ -54,6 +54,9 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/medium_office_a.cpp
     engine/assets/medium_office_b.cpp
     engine/assets/medium_office_c.cpp
+    engine/assets/high_office_a.cpp
+    engine/assets/high_office_b.cpp
+    engine/assets/high_office_c.cpp
     engine/assets/industrial_small.cpp
     engine/assets/industrial_medium.cpp
     engine/assets/industrial_heavy.cpp
@@ -1589,6 +1592,13 @@ target_link_libraries(metroplex_low_office_review PRIVATE metroplex_engine)
 if(BUILD_TESTING)
     add_test(NAME metroplex_low_office_review COMMAND metroplex_low_office_review "${CMAKE_SOURCE_DIR}/assets_source")
     set_tests_properties(metroplex_low_office_review PROPERTIES LABELS "asset-builder;graphics;regression")
+endif()
+
+add_executable(metroplex_high_office_review tools/high_office_review.cpp)
+target_link_libraries(metroplex_high_office_review PRIVATE metroplex_engine)
+if(BUILD_TESTING)
+    add_test(NAME metroplex_high_office_review COMMAND metroplex_high_office_review "${CMAKE_SOURCE_DIR}/assets_source")
+    set_tests_properties(metroplex_high_office_review PROPERTIES LABELS "asset-builder;graphics;regression")
 endif()
 
 add_executable(metroplex_medium_office_review tools/medium_office_review.cpp)

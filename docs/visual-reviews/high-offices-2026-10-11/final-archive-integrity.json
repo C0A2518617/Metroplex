@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "current_frames": 210,
+  "legacy_frames": 30,
+  "independent_jpeg_raw_mesh_hash_checks": 240,
+  "unique_current_view_keys": 210,
+  "same_camera_day_night_pairs": 80,
+  "same_camera_legacy_pairs": 30,
+  "render_samples": 32,
+  "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+  "manifest_source_hashes": 16,
+  "tested_source_hashes_unchanged": 826,
+  "texture_sources_and_render_png_hashes": 18,
+  "overview_sha256": "e4c95d1d5758fd04ef660bd106022212dabc65819d1e6b32470cdad1436c8d24",
+  "scope": "Independent archive integrity check, not Windows/DX12 validation or visual acceptance."
+}

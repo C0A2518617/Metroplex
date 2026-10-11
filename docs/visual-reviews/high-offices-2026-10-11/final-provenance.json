@@ -1,0 +1,56 @@
+{
+  "commit": "working tree on 7adc41f1526fe51efa52b2449bae2a7e35535dfe",
+  "platform": "Linux-6.18.44-x86_64-with-glibc2.41",
+  "compiler": "g++ (Debian 14.2.0-19) 14.2.0",
+  "preset": "web-ui-release",
+  "font_backend": "metric-only; FreeType/Fontconfig development files absent",
+  "configure": "PATH=/tmp/metroplex-build-tools/bin:$PATH PYTHONPATH=/tmp/metroplex-build-tools cmake --preset web-ui-release",
+  "build": "PATH=/tmp/metroplex-build-tools/bin:$PATH PYTHONPATH=/tmp/metroplex-build-tools cmake --build build/web-ui-release -- -k 0 -j2",
+  "test": "PATH=/tmp/metroplex-build-tools/bin:$PATH PYTHONPATH=/tmp/metroplex-build-tools ctest --test-dir build/web-ui-release --output-on-failure -j4 --output-junit /workspace/Metroplex/out/high-office-final6/final-ctest.xml",
+  "hash_build": "g++ -std=c++20 -O3 -DNDEBUG -I. docs/visual-reviews/high-offices-2026-10-11/catalog_hash.cpp build/web-ui-release/lib/libmetroplex_engine.a -pthread -o out/high-office-final6/catalog_hash",
+  "hash_run": "out/high-office-final6/catalog_hash assets_source > out/high-office-final6/final-catalog-hashes.json",
+  "hash_scope": "91 IDs / 164 resolvable revisions. All154 baseline records unchanged, exactly ten high-office revision2 additions.",
+  "all_target_build": {
+    "exit_code": 1,
+    "failed_targets": [
+      "metroplex",
+      "metroplex_render_benchmark"
+    ],
+    "reason": "Windows.h absent on Linux; all other buildable targets succeeded"
+  },
+  "ctest": {
+    "total": 187,
+    "passed": 170,
+    "failed": 16,
+    "not_run": 1,
+    "ctest_exit": 8
+  },
+  "lfs": {
+    "files": 179,
+    "bytes": 136992473,
+    "pointers": [],
+    "copied_to_main": true
+  },
+  "checkout": "/workspace/Metroplex",
+  "targeted_tests": {
+    "total": 8,
+    "passed": 8,
+    "exit_code": 0,
+    "regex": "^metroplex_(kansa_building_rebuild_tests|metropolitan_building_tests|parcel_life_dressing_tests|photo_detached_review|older_neighborhood_review|high_office_review|low_office_review|medium_office_review)$"
+  },
+  "source_stability": {
+    "changed_since_build_start": []
+  },
+  "timing_note": "CPU image rendering ran concurrently. Test timings are not performance comparison evidence.",
+  "source_manifest": "final-source-sha256.json (complete build/test/render source hashes captured before final6 all-target build, verified unchanged after full187 CTest)",
+  "final_shape": "All A/B/C final exterior coplanar repairs, slot47 crown rear-plane separation, and new original-extent negative fixtures; Kansa current natural high-office fixture32x32m",
+  "failure_reason_comparison": {
+    "normalization": [
+      "absolute /workspace/Metroplex-baseline and /workspace/Metroplex checkout prefixes",
+      "bracketed YYYY-MM-DD HH:MM:SS.fraction timestamp prefixes"
+    ],
+    "compared_common_failure_records": 17,
+    "changed_reasons": [],
+    "all_common_failure_reasons_unchanged": true
+  }
+}

@@ -1,0 +1,21 @@
+All-target build exit code: 1. Linux GCC 14.2 / web-ui-release.
+Only two compile targets failed; remaining buildable targets completed.
+
+FAILED: [code=1] CMakeFiles/metroplex.dir/engine/app/main.cpp.o 
+/usr/bin/c++  -I/workspace/Metroplex-baseline/build/web-ui-release/generated -I/workspace/Metroplex-baseline -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -MD -MT CMakeFiles/metroplex.dir/engine/app/main.cpp.o -MF CMakeFiles/metroplex.dir/engine/app/main.cpp.o.d -o CMakeFiles/metroplex.dir/engine/app/main.cpp.o -c /workspace/Metroplex-baseline/engine/app/main.cpp
+In file included from /workspace/Metroplex-baseline/engine/app/diagnostic_city_input.h:3,
+                 from /workspace/Metroplex-baseline/engine/app/main.cpp:13:
+/workspace/Metroplex-baseline/engine/platform/windows/win32_window.h:3:10: fatal error: Windows.h: No such file or directory
+    3 | #include <Windows.h>
+      |          ^~~~~~~~~~~
+compilation terminated.
+[330/530] Building CXX object CMakeFiles/metroplex_building_benchmark.dir/tools/building_benchmark.cpp.o
+FAILED: [code=1] CMakeFiles/metroplex_render_benchmark.dir/engine/app/main.cpp.o 
+/usr/bin/c++ -DMETROPLEX_RENDER_BENCHMARK=1 -I/workspace/Metroplex-baseline/build/web-ui-release/generated -I/workspace/Metroplex-baseline -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -MD -MT CMakeFiles/metroplex_render_benchmark.dir/engine/app/main.cpp.o -MF CMakeFiles/metroplex_render_benchmark.dir/engine/app/main.cpp.o.d -o CMakeFiles/metroplex_render_benchmark.dir/engine/app/main.cpp.o -c /workspace/Metroplex-baseline/engine/app/main.cpp
+In file included from /workspace/Metroplex-baseline/engine/app/diagnostic_city_input.h:3,
+                 from /workspace/Metroplex-baseline/engine/app/main.cpp:13:
+/workspace/Metroplex-baseline/engine/platform/windows/win32_window.h:3:10: fatal error: Windows.h: No such file or directory
+    3 | #include <Windows.h>
+      |          ^~~~~~~~~~~
+compilation terminated.
+[332/530] Building CXX object CMakeFiles/metroplex_shipping_probe.dir/tools/shipping_probe.cpp.o

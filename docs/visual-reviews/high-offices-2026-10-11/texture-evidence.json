@@ -1,0 +1,92 @@
+{
+  "3": {
+    "source": "concrete001.jpg",
+    "source_sha256": "621e4d4b3534b5c8c560efff21ecbfba1b8d813e104c4e8d45b35e13c3ec7179",
+    "render_png_sha256": "14b9ec8fa7c0cf30e1174aa3fc56fc7eae37250712fd7a5d90a7f72a67d69ea0"
+  },
+  "15": {
+    "source": "window01_dark.jpg",
+    "source_sha256": "74260623924662729f1ff0b69f504062dabe3a93373c239367c7e3079f94ee0a",
+    "render_png_sha256": "0155916d54897f1b4dd2d113eacd91c9c1825175a64ddc36fe51d55286124634"
+  },
+  "18": {
+    "source": "window_office_dim_light_01.png",
+    "source_sha256": "83e58a5ab6bb2024587bac0913e80cfcfa6032e1442412c9bd62d7d61e677906",
+    "render_png_sha256": "a04d9d513240cab44edaf977d725e799f0c05f6fd8de87b0b38aabd0467fcfe8"
+  },
+  "24": {
+    "source": "wooddeck_used.jpg",
+    "source_sha256": "0182d795c59f0b2b533534937a57ef7a72e35bd913c1f6eb4f8bdd2b9889eb52",
+    "render_png_sha256": "ec6097aa86569188d7e73c6d52a092e02324221847d82dc14aec81ed84b38cf5"
+  },
+  "32": {
+    "source": "roof_waterproof_concrete_01.png",
+    "source_sha256": "f250efc54d9b43fe8447cc4a9c4a2512fd16fb57d8c4865678f13863f895bdc6",
+    "render_png_sha256": "8f8ff9a4699818bc57ae7513750de853caadc420756c848960540b0951fa6577"
+  },
+  "34": {
+    "source": "wall_mortar_light_01.png",
+    "source_sha256": "c6b4aaed356d176c01edd95c0b3a1fa999daf79262deb0c9f00f4eec6e2e6cfe",
+    "render_png_sha256": "57a5c00c88fe58fe41d1fbcc2eaeea08a1cabf6a17099f2d5519c8c57898de79"
+  },
+  "39": {
+    "source": "wall_concrete_stained_01.png",
+    "source_sha256": "6e5bf25bcf616dc8b1e6497247dde90cc249d51c6c0874a1d456aa67df578d18",
+    "render_png_sha256": "fe5d40b7b0544a1a0675829c6034d84f7aa2dfee3e2b43434716cd881b4d7e07"
+  },
+  "88": {
+    "source": "wall_sprayed_mortar_japan_02.png",
+    "source_sha256": "0de5ff1a2eab5f05d3f5c5af84beca323aefa40da53f45ffd3963ab113dcca92",
+    "render_png_sha256": "4ce1d69d2b1960a45888a376b5b23ba9a03e9795514ba629dd9a49a0f1f082a6"
+  },
+  "89": {
+    "source": "wall_small_tile_japan_02.png",
+    "source_sha256": "0b2c5449997c77018a4875db3070d897aab27a22b445deb1ba5fda87268f3b34",
+    "render_png_sha256": "be6652f692a2004cd04f15209acc9049e5b5453e2700dc7fcff7cff0c9c00e17"
+  },
+  "91": {
+    "source": "roof_waterproof_japan_02.png",
+    "source_sha256": "10f756e0161c179d189d574294fcf7ec66196c6502b7fe565897f7993a2b6db0",
+    "render_png_sha256": "204c3a110396fd469a79e0cb1617e17eaa0f28d7ab14b6eea8157b2e619f828e"
+  },
+  "92": {
+    "source": "hedge_clipped_broadleaf_japan_01.png",
+    "source_sha256": "12abeafad6ff4d25489b7f6a5de96ba98e9a64c18e368bc4307fe0e273ea8f5e",
+    "render_png_sha256": "b6c6ca4551c78e8d311d418c5eebe0c959459acf27c1a3addc15eec54973d9cd"
+  },
+  "95": {
+    "source": "wall_precast_concrete_cool_03.png",
+    "source_sha256": "9a227f7d9ab8bf768f61d6a216a91318afcc3a8beb3ae900d106a65b010c33b2",
+    "render_png_sha256": "0658618e8adb1399382555a7a49fcbeca4630a6aee457622c5d181ae0c7446b8"
+  },
+  "96": {
+    "source": "sign_office_design.png",
+    "source_sha256": "c1bc34257a72c488d6e6f3b05d6cbb0a6a90a5753efdf3a965059b82d5bde5f1",
+    "render_png_sha256": "13ff2c2bf69a67c108b72e5bebbe8fe44d274f9d21659e4888137f395b90ee9e"
+  },
+  "97": {
+    "source": "sign_office_software.png",
+    "source_sha256": "cc10b78e5e59f9b1aed50a9ea6599fd25069c7607554febb701fd4dffa5df3b4",
+    "render_png_sha256": "86512de888c62cb857b7d440a98be770c0d1c2bce00450bb441c9f6d58439e2c"
+  },
+  "98": {
+    "source": "sign_office_business.png",
+    "source_sha256": "cf40b7e5a7650e79d3d836a3a1125be6f3152dc306ca37291883bde8ba5a2d32",
+    "render_png_sha256": "29251a07a330e77209a42604482079d0032a1a8646abfeb6dd2f9a2713d114bd"
+  },
+  "102": {
+    "source": "sign_metroplex_tower.png",
+    "source_sha256": "0114c6f76dfafa945eb048bae43b0c0ba402accbaa78d810359237d65bd81ec1",
+    "render_png_sha256": "144cf5401dec01ce725ce20aecd6372924c5aa00d5439303b6cf8a147ee6c85f"
+  },
+  "107": {
+    "source": "sign_campaign_office_exhibition.png",
+    "source_sha256": "f90f453f4337ee24d61fa5de0bcd3ee707f25ac08eb9cc852486850defe80db5",
+    "render_png_sha256": "5b3636e649ff52a77923fc7b2e8b4cb04684f3610f3234e983ada2c580fe9fe9"
+  },
+  "108": {
+    "source": "sign_campaign_office_directory.png",
+    "source_sha256": "dd2c0969b1244d29185a148034dedac08c28fc5ed6f45f8e8383019e71889411",
+    "render_png_sha256": "e9bafae65ad5c90f8d508276403b90dac6fca829c1107729d9aab5e433c4e5e2"
+  }
+}

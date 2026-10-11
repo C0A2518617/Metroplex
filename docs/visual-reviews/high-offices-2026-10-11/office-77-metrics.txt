@@ -1,0 +1,16 @@
+name=Aster Blade Offices
+slot=77
+revision=2
+objects=207
+materials=12
+near_vertices=10152
+compact_vertices=5532
+detail_vertices=4620
+far_vertices=9264
+near_triangles=5076
+far_triangles=4632
+preview_seed=17
+appearance=original
+document_hash=1185819666284777422
+width=18
+depth=24

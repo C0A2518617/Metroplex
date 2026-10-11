@@ -1,5 +1,6 @@
 #include "engine/assets/low_office_rebuilds.h"
 #include "engine/assets/medium_office_rebuilds.h"
+#include "engine/assets/high_office_rebuilds.h"
 #include "engine/assets/asset_command.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/assets/residential_rebuilds.h"
@@ -14,6 +15,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -283,7 +285,7 @@ int main() {
         const bool replaced_house=index==1U || index==37U || index==38U || index==43U;
         const bool photo_v2_house=index==0U || index==2U || index==36U;
         const bool revised_estate=index==3U || index==4U;
-        const bool revised_residence=medium_office_rebuilds::owns_lot(asset.document) || low_office_rebuilds::owns_lot(asset.document) || residential_rebuilds::owns_lot(asset.document) || (industrial_rebuilds::owns_lot(asset.document) && index<84);
+        const bool revised_residence=high_office_rebuilds::owns_lot(asset.document) || medium_office_rebuilds::owns_lot(asset.document) || low_office_rebuilds::owns_lot(asset.document) || residential_rebuilds::owns_lot(asset.document) || (industrial_rebuilds::owns_lot(asset.document) && index<84);
         CHECK(asset.revision.revision == (index==15U?4U:industrial_rebuilds::contains(index)?(index<84U?3U:2U):replaced_house || revised_estate?3U:photo_v2_house || revised_residence?2U:1U) && validate(asset.document, &error));
         const auto use = asset.document.growable.use == GrowableBuildingUse::Residential ? 0U :
             asset.document.growable.use == GrowableBuildingUse::Commercial ? 1U :
@@ -315,19 +317,40 @@ int main() {
         selected->revision == repeated->revision && selected->scale == repeated->scale);
     CHECK(!growables.select(GrowableBuildingUse::Office,
         GrowableBuildingDensity::High, 3U, 3.0F, 3.0F, 42U).has_value());
-    // A 13 m central frontage must be able to use every compact high-density
+    // The old street-wall shape and weighting contracts still apply to saved
+    // revision 1 offices; keep these fixtures on an explicit legacy catalog.
+    const auto legacy_office_root=std::filesystem::temp_directory_path()/
+        "metroplex_office_legacy_selection";
+    std::filesystem::remove_all(legacy_office_root);
+    PublishedAssetCatalog legacy_office_documents;
+    std::vector<std::size_t> legacy_office_slots(medium_office_rebuilds::indices.begin(),
+        medium_office_rebuilds::indices.end());
+    legacy_office_slots.insert(legacy_office_slots.end(),high_office_rebuilds::indices.begin(),
+        high_office_rebuilds::indices.end());
+    for(const auto slot:legacy_office_slots) {
+        const AssetRevision old{growables.assets()[slot].revision.id,1U};
+        const auto* archived=growables.resolve(old);
+        CHECK(archived!=nullptr);
+        AssetRevision published;
+        CHECK(legacy_office_documents.publish(*archived,legacy_office_root,published,&error));
+        CHECK(published==old);
+    }
+    GrowableBuildingCatalog legacy_offices;
+    legacy_offices.append(legacy_office_documents);
+    std::filesystem::remove_all(legacy_office_root);
+    // Saved revision 1: a 13 m central frontage must be able to use every compact high-density
     // office and commercial family through the authored 0.75 minimum scale. The old
     // unscaled frontage pre-filter left only one stepped asset per use and
     // produced the repeated station/CBD "comb" skyline.
     std::set<std::string> narrow_high_office_assets;
     std::set<std::string> narrow_high_commercial_assets;
     for (std::uint64_t seed = 0U; seed < 512U; ++seed) {
-        const auto office = growables.select(GrowableBuildingUse::Office,
+        const auto office = legacy_offices.select(GrowableBuildingUse::Office,
             GrowableBuildingDensity::High, 3U, 13.0F, 11.0F, seed);
         const auto commercial = growables.select(GrowableBuildingUse::Commercial,
             GrowableBuildingDensity::High, 3U, 13.0F, 11.0F, seed);
         CHECK(office.has_value() && commercial.has_value());
-        const auto* office_asset = growables.resolve(office->revision);
+        const auto* office_asset = legacy_offices.resolve(office->revision);
         const auto* commercial_asset = growables.resolve(commercial->revision);
         CHECK(office_asset != nullptr && commercial_asset != nullptr);
         narrow_high_office_assets.insert(office_asset->name);
@@ -343,23 +366,6 @@ int main() {
     CHECK(narrow_high_commercial_assets.size() == 6U);
     CHECK(narrow_high_commercial_assets.count("Civic Market Tower") == 0U);
     CHECK(narrow_high_commercial_assets.count("Hikari Camera & Electronics") == 1U);
-    // The old street-wall shape and weighting contracts still apply to saved
-    // revision 1 offices; keep these fixtures on an explicit legacy catalog.
-    const auto legacy_office_root=std::filesystem::temp_directory_path()/
-        "metroplex_medium_office_legacy_selection";
-    std::filesystem::remove_all(legacy_office_root);
-    PublishedAssetCatalog legacy_office_documents;
-    for(const auto slot:medium_office_rebuilds::indices) {
-        const AssetRevision old{growables.assets()[slot].revision.id,1U};
-        const auto* archived=growables.resolve(old);
-        CHECK(archived!=nullptr);
-        AssetRevision published;
-        CHECK(legacy_office_documents.publish(*archived,legacy_office_root,published,&error));
-        CHECK(published==old);
-    }
-    GrowableBuildingCatalog legacy_offices;
-    legacy_offices.append(legacy_office_documents);
-    std::filesystem::remove_all(legacy_office_root);
     // Existing commercial and archived office street walls fit narrow lots.
     for (const auto use : {GrowableBuildingUse::Commercial, GrowableBuildingUse::Office}) {
         const auto& catalog=use==GrowableBuildingUse::Office?legacy_offices:growables;
@@ -413,6 +419,30 @@ int main() {
     }
     CHECK(!growables.select(GrowableBuildingUse::Office,
         GrowableBuildingDensity::Medium,2U,7.F,9.F,42U));
+    // Every current office must grow on its complete authored site at scale 1.
+    for(std::size_t i=0;i<high_office_rebuilds::indices.size();++i) {
+        const auto slot=high_office_rebuilds::indices[i];
+        const auto& current=growables.assets()[slot];
+        const auto& g=current.document.growable;
+        CHECK(current.revision.revision==2U && g.use==GrowableBuildingUse::Office &&
+            g.density==GrowableBuildingDensity::High && g.level==3U);
+        CHECK(g.footprint_width==high_office_rebuilds::footprints[i][0] &&
+            g.footprint_depth==high_office_rebuilds::footprints[i][1]);
+        CHECK(g.minimum_scale==1.F && g.maximum_scale==1.F);
+        bool selected_current=false;
+        for(std::uint64_t seed=0;seed<1024;++seed) {
+            const auto pick=growables.select(g.use,g.density,g.level,
+                g.footprint_width,g.footprint_depth,seed);
+            CHECK(pick.has_value() && pick->scale==1.F && pick->revision.revision==2U);
+            const auto* picked=growables.resolve(pick->revision);
+            CHECK(picked && picked->growable.footprint_width<=g.footprint_width &&
+                picked->growable.footprint_depth<=g.footprint_depth);
+            selected_current|=pick->revision==current.revision;
+        }
+        CHECK(selected_current);
+    }
+    CHECK(!growables.select(GrowableBuildingUse::Office,
+        GrowableBuildingDensity::High,3U,13.F,11.F,42U));
     // Broad, shallow sites must select a fitting street wall, not a narrow
     // tower that only fits the depth. Completed office and apartment sites require their
     // whole authored reservation and must reject this undersized parcel.
@@ -431,21 +461,22 @@ int main() {
                 choice->scale * choice->scale >= 140.0F * .78F);
         }
     }
-    // Runtime sites pass a position. The same address must be stable across
+    // Saved revision 1 runtime sites pass a position. The same address must be stable across
     // catalog copies and seeds, while adjacent frontage pools should not
     // repeatedly resolve to one identical high-rise design.
+    const auto legacy_offices_copy=legacy_offices;
     std::size_t adjacent_repeats = 0U;
     std::array<std::map<std::string, std::size_t>, 3U> neighbourhood_families{};
     std::size_t broad_family_picks = 0U;
     for (std::uint64_t seed = 0U; seed < 96U; ++seed) {
-        const auto a = growables.select(GrowableBuildingUse::Office,
+        const auto a = legacy_offices.select(GrowableBuildingUse::Office,
             GrowableBuildingDensity::High, 3U, 13.0F, 11.0F, seed, 100.0F, 100.0F);
-        const auto repeated_a = moved_catalog.select(GrowableBuildingUse::Office,
+        const auto repeated_a = legacy_offices_copy.select(GrowableBuildingUse::Office,
             GrowableBuildingDensity::High, 3U, 13.0F, 11.0F, seed, 100.0F, 100.0F);
         CHECK(a && repeated_a);
         CHECK(a->revision == repeated_a->revision && a->scale == repeated_a->scale);
         for (const float offset : {10.0F, 15.0F, 20.0F}) {
-            const auto b = growables.select(GrowableBuildingUse::Office,
+            const auto b = legacy_offices.select(GrowableBuildingUse::Office,
                 GrowableBuildingDensity::High, 3U, 13.0F, 11.0F,
                 seed, 100.0F + offset, 100.0F);
             CHECK(b);
@@ -453,17 +484,17 @@ int main() {
         }
         for (std::size_t district = 0U; district < 3U; ++district) {
             const float position = 100.0F + static_cast<float>(district) * 185.0F;
-            const auto pick = growables.select(GrowableBuildingUse::Office,
+            const auto pick = legacy_offices.select(GrowableBuildingUse::Office,
                 GrowableBuildingDensity::High, 3U, 13.0F, 11.0F,
                 seed, position, 100.0F);
             CHECK(pick);
-            ++neighbourhood_families[district][growables.resolve(pick->revision)->name];
+            ++neighbourhood_families[district][legacy_offices.resolve(pick->revision)->name];
         }
-        const auto broad = growables.select(GrowableBuildingUse::Office,
+        const auto broad = legacy_offices.select(GrowableBuildingUse::Office,
             GrowableBuildingDensity::High, 3U, 18.0F, 12.0F,
             seed, 100.0F + static_cast<float>(seed % 6U) * 5.0F, 100.0F);
         CHECK(broad);
-        broad_family_picks += growables.resolve(broad->revision)->name ==
+        broad_family_picks += legacy_offices.resolve(broad->revision)->name ==
             "Business Garden Court";
     }
     // Unpositioned selection repeats 288/288 with this same-seed comparison.

@@ -1,0 +1,16 @@
+name=Station Side Offices
+slot=47
+revision=2
+objects=115
+materials=12
+near_vertices=8904
+compact_vertices=5984
+detail_vertices=2920
+far_vertices=6192
+near_triangles=4452
+far_triangles=3096
+preview_seed=18
+appearance=original
+document_hash=11585213132577087766
+width=18
+depth=24

@@ -1,0 +1,192 @@
+{
+  "scope": "Axis-aligned or quarter-turn procedural boxes, all array instances; same outward normal, plane tolerance 0.1mm, positive-area rectangle overlap. Nine samples 2mm outside each overlapping face exclude locally occluded contacts; not a full-ray visibility or whole-triangle intersection proof. Coordinates Y-up. Production terrain foundation is not part of editable documents.",
+  "buildings": {
+    "28": {
+      "expanded_boxes": 346,
+      "candidates": []
+    },
+    "29": {
+      "expanded_boxes": 393,
+      "candidates": []
+    },
+    "34": {
+      "expanded_boxes": 455,
+      "candidates": []
+    },
+    "35": {
+      "expanded_boxes": 539,
+      "candidates": [
+        {
+          "names": [
+            "Completed lot grounded concrete yard",
+            "Lobby floor supported foundation"
+          ],
+          "axis": 1,
+          "sign": -1,
+          "count": 1,
+          "max_area": 502.2000108,
+          "sample": {
+            "plane": 0.0,
+            "overlap_lo": [
+              -13.5,
+              5.00000006675716e-11,
+              -11.00000025
+            ],
+            "overlap_hi": [
+              13.5,
+              0.050000000749999995,
+              7.60000015
+            ],
+            "exposed_samples": 9
+          }
+        },
+        {
+          "names": [
+            "Continuous vertical facade piers",
+            "Solid floor spandrel band"
+          ],
+          "axis": 1,
+          "sign": -1,
+          "count": 6,
+          "max_area": 0.05040000214000031,
+          "sample": {
+            "plane": 0.07999991999999967,
+            "overlap_lo": [
+              -5.0866664355,
+              0.07999998350000004,
+              -11.1400000005
+            ],
+            "overlap_hi": [
+              -4.9066664284999995,
+              0.6999999885,
+              -10.8599999995
+            ],
+            "exposed_samples": 6
+          }
+        }
+      ]
+    },
+    "47": {
+      "expanded_boxes": 371,
+      "candidates": [
+        {
+          "names": [
+            "Completed lot grounded concrete yard",
+            "Lobby floor supported foundation"
+          ],
+          "axis": 1,
+          "sign": -1,
+          "count": 1,
+          "max_area": 217.6000064,
+          "sample": {
+            "plane": 0.0,
+            "overlap_lo": [
+              -6.8000002,
+              5.00000006675716e-11,
+              -10.0
+            ],
+            "overlap_hi": [
+              6.8000002,
+              0.050000000749999995,
+              6.0
+            ],
+            "exposed_samples": 9
+          }
+        },
+        {
+          "names": [
+            "Continuous vertical facade piers",
+            "Solid floor spandrel band"
+          ],
+          "axis": 1,
+          "sign": -1,
+          "count": 6,
+          "max_area": 0.08959999836000031,
+          "sample": {
+            "plane": 0.07999992500000008,
+            "overlap_lo": [
+              -2.9466666315,
+              0.07999998350000004,
+              -10.1400000005
+            ],
+            "overlap_hi": [
+              -2.6266666385,
+              0.6999999885,
+              -9.8599999995
+            ],
+            "exposed_samples": 6
+          }
+        }
+      ]
+    },
+    "48": {
+      "expanded_boxes": 341,
+      "candidates": [
+        {
+          "names": [
+            "Completed lot grounded concrete yard",
+            "Lobby floor supported foundation"
+          ],
+          "axis": 1,
+          "sign": -1,
+          "count": 1,
+          "max_area": 378.000012,
+          "sample": {
+            "plane": 0.0,
+            "overlap_lo": [
+              -12.6000004,
+              5.00000006675716e-11,
+              -8.5
+            ],
+            "overlap_hi": [
+              12.6000004,
+              0.050000000749999995,
+              6.5
+            ],
+            "exposed_samples": 9
+          }
+        },
+        {
+          "names": [
+            "Continuous vertical facade piers",
+            "Solid floor spandrel band"
+          ],
+          "axis": 1,
+          "sign": -1,
+          "count": 6,
+          "max_area": 0.05040000214000031,
+          "sample": {
+            "plane": 0.07999992500000008,
+            "overlap_lo": [
+              -4.7866667255,
+              0.07999998400000008,
+              -8.6400000005
+            ],
+            "overlap_hi": [
+              -4.6066667185,
+              1.099999964,
+              -8.3599999995
+            ],
+            "exposed_samples": 6
+          }
+        }
+      ]
+    },
+    "72": {
+      "expanded_boxes": 474,
+      "candidates": []
+    },
+    "77": {
+      "expanded_boxes": 423,
+      "candidates": []
+    },
+    "78": {
+      "expanded_boxes": 496,
+      "candidates": []
+    },
+    "79": {
+      "expanded_boxes": 490,
+      "candidates": []
+    }
+  }
+}

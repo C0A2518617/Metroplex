@@ -1,0 +1,34 @@
+{
+  "commit": "7adc41f1526fe51efa52b2449bae2a7e35535dfe",
+  "platform": "Linux-6.18.44-x86_64-with-glibc2.41",
+  "compiler": "g++ (Debian 14.2.0-19) 14.2.0",
+  "preset": "web-ui-release",
+  "font_backend": "metric-only; FreeType/Fontconfig development files absent",
+  "configure": "PATH=/tmp/metroplex-build-tools/bin:$PATH PYTHONPATH=/tmp/metroplex-build-tools cmake --preset web-ui-release",
+  "build": "cmake --build build/web-ui-release -- -k 0 -j4",
+  "test": "ctest --test-dir build/web-ui-release --output-on-failure -j4 --output-junit /workspace/Metroplex/out/high-office-baseline/baseline-ctest.xml",
+  "hash_build": "g++ -std=c++20 -O3 -DNDEBUG -I. docs/visual-reviews/medium-offices-2026-10-11/catalog_hash.cpp build/web-ui-release/lib/libmetroplex_engine.a -pthread -o /workspace/Metroplex/out/high-office-baseline/catalog_hash",
+  "hash_run": "/workspace/Metroplex/out/high-office-baseline/catalog_hash assets_source > /workspace/Metroplex/out/high-office-baseline/baseline-catalog-hashes.json",
+  "hash_scope": "91 catalog IDs, every resolvable revision; deterministic document and Near position/color/UV/profile/flags/material/index/structural values",
+  "all_target_build": {
+    "exit_code": 1,
+    "failed_targets": [
+      "metroplex",
+      "metroplex_render_benchmark"
+    ],
+    "reason": "Windows.h absent on Linux; all other buildable targets succeeded"
+  },
+  "ctest": {
+    "total": 186,
+    "passed": 169,
+    "failed": 16,
+    "not_run": 1,
+    "ctest_exit": 8
+  },
+  "lfs": {
+    "files": 179,
+    "bytes": 136992473,
+    "pointers": [],
+    "copied_to_main": true
+  }
+}

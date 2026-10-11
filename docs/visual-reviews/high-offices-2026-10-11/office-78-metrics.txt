@@ -1,0 +1,16 @@
+name=Nami Crown Offices
+slot=78
+revision=2
+objects=259
+materials=12
+near_vertices=11904
+compact_vertices=6284
+detail_vertices=5620
+far_vertices=11016
+near_triangles=5952
+far_triangles=5508
+preview_seed=18
+appearance=original
+document_hash=16679051675155586931
+width=24
+depth=26

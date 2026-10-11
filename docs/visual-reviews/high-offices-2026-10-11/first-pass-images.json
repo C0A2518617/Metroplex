@@ -1,0 +1,155 @@
+{
+  "scope": "4 sample initial production Cycles CPU investigation, not final acceptance",
+  "images": [
+    {
+      "file": "first-pass-office-48-entry.jpg",
+      "source_png_sha256": "2dc6c3d056d460a1083b5ace4193d3369359eff1366951e8e1ad39380b94e56a",
+      "jpeg_sha256": "05a6996d78182c6ae20af4cb4944ff542089a4e23597301ddf9021525cbf2fc6"
+    },
+    {
+      "file": "first-pass-office-28-entry.jpg",
+      "source_png_sha256": "292cf22262af4cafb4feb859427e4ded58bf23391bb362510e9b87928fabb8c6",
+      "jpeg_sha256": "07ac8e99deb65f4eb052f3bd62fef63d75884533375fe375ff91ea952bc7502b"
+    },
+    {
+      "file": "first-pass-office-34-roof.jpg",
+      "source_png_sha256": "8d08d3eea9cc71cc577756246fff2ea1cf8eb7a6130d2e4cc3f062646bae6594",
+      "jpeg_sha256": "9fb7c7e91e5ba5245dc32aced4301702dc3ccd9e42b25b6ec5d2963460ebe79c"
+    },
+    {
+      "file": "first-pass-office-47-three-quarter.jpg",
+      "source_png_sha256": "be0b2a511847112479a2c905b8dd3034f0f6a2a73d9df11917796e80d1bccda8",
+      "jpeg_sha256": "3d8fe51f3fd0bc2ec42c20d6ac0cbff275ef3f31abf7c59244601f7dc69098d3"
+    },
+    {
+      "file": "first-pass-office-77-entry.jpg",
+      "source_png_sha256": "85db56e887ae19e4b2cb13c37337334a2201eb614f31e3c5a1de4564be602d6b",
+      "jpeg_sha256": "26d11665bccb109b29482ab931211008269d3477ad3f406316c7ff090fc4c68a"
+    },
+    {
+      "file": "first-pass-office-77-three-quarter.jpg",
+      "source_png_sha256": "c6d4ea2f9a55e442df4b79f2fac319021b4c4445ed1102b6ddb926ee4515b70c",
+      "jpeg_sha256": "c3a112d06d121d5f5fdfd9a760da496949d7354ee4f4b8bad37657adc89a786c"
+    },
+    {
+      "file": "first-pass-office-79-entry.jpg",
+      "source_png_sha256": "2f5dc80a0a1c3b91f3d4e8b69285852f39622a535bc1ccd43acb5c873c9561cb",
+      "jpeg_sha256": "e225c0de56587af14a182c87befe22d5181565848045e2205b9bcc6e56308cf6"
+    },
+    {
+      "file": "first-pass-office-48-three-quarter.jpg",
+      "source_png_sha256": "45b5ebfb731959d1466685a939662f7ac71f7a86badcb62b40b31c07ad8947fb",
+      "jpeg_sha256": "06a130c5d83504da8fdf95b1c5cbc5ac0a4a246fb46e8beede5213bac6a770e5"
+    },
+    {
+      "file": "first-pass-office-34-entry.jpg",
+      "source_png_sha256": "cafaba4eb5ba906349ef6ef52ab555f16bdf43cf5b813cdccd97b3933a1c81fd",
+      "jpeg_sha256": "ebe1962dcba76a227cee59c25076e20c3805bab01911cd86b0f91c4f949c245d"
+    },
+    {
+      "file": "first-pass-office-78-roof.jpg",
+      "source_png_sha256": "b19a3439379b70510d07ac9acdafc93a94c1545a3f1d3db0a54968295cad123b",
+      "jpeg_sha256": "e4553a0f8c8173b9dae3bd398c0e8d1a630af9058f63fc19bfba5c0e3a5ae7e9"
+    },
+    {
+      "file": "first-pass-office-72-roof.jpg",
+      "source_png_sha256": "b251ce411ea42346c2323b009068869f2abbcae6fa97682236e1dd5153d4fbf4",
+      "jpeg_sha256": "c7941968889599ed240c2251007726c1bb0860a5aa815be6fcc326aafd32ec94"
+    },
+    {
+      "file": "first-pass-office-28-roof.jpg",
+      "source_png_sha256": "2bb788f27d102773e2af15e0b0552af906fe1f0cde9e580367140f0424b4fa24",
+      "jpeg_sha256": "aea6161f7f98e11ddba577277d4eb06272aa35df6b94355c9252ec5fea9ce252"
+    },
+    {
+      "file": "first-pass-office-29-three-quarter.jpg",
+      "source_png_sha256": "d63019db915bd9209f7706ba46fcbe90d1966ffdb830b5c9d3a84c2b448c53fd",
+      "jpeg_sha256": "0cc70261939d14c2ccc4668fcb1b74a856415ad43cfb964f56f0e58a741d1c1f"
+    },
+    {
+      "file": "first-pass-office-34-three-quarter.jpg",
+      "source_png_sha256": "d2c2150931810c07d2ffa74455a9e015ab310bf7bfce5a4df303ad431dcf9cec",
+      "jpeg_sha256": "be6cb2cab348c0a7d7ae1a3b3941921768c8d6d409b5cbd8836712c25b0a5156"
+    },
+    {
+      "file": "first-pass-office-47-entry.jpg",
+      "source_png_sha256": "5a413c0544f2a3f8c56ed8199c9cfe5809e4be86339456ea1d0e038a065b1ce6",
+      "jpeg_sha256": "be65bee2b856d1dc9f12e90f9d7cd73c74a74da5e3ae3d51571f1ededc7be44d"
+    },
+    {
+      "file": "first-pass-office-35-entry.jpg",
+      "source_png_sha256": "fcf99a0247263c7d88660cf44285ee305aba30a445adb5691de1d142b08ae2c0",
+      "jpeg_sha256": "a411b90b4d1dc2db7edbfba1b3bd1e8728b74158738db997fae4973503898e93"
+    },
+    {
+      "file": "first-pass-office-35-roof.jpg",
+      "source_png_sha256": "fe210a9146f093a3ec7727ee623939e8776db2f4d70ba18a916fe4e1012bbb7f",
+      "jpeg_sha256": "4a082629e4afa7eb176c5fb13700217f85e66938ad7b93917d152a056ef5bf1b"
+    },
+    {
+      "file": "first-pass-office-48-roof.jpg",
+      "source_png_sha256": "cd40bb538791d27d3604a4817426f03986c207e9873d6648ac3a9a6b56698976",
+      "jpeg_sha256": "cf4ec9d7462a8df6551a87ca6c834cdcb26e94d867c43402c26c79b99a7d82f6"
+    },
+    {
+      "file": "first-pass-office-47-roof.jpg",
+      "source_png_sha256": "f351e6e5c53540fc526e97320f7ca0066535e058a0a4bde48ee7cd234c6770bd",
+      "jpeg_sha256": "b884c67f531f420b72e99ed491de3551c8247845a58c7035a38b9ea0af294d6c"
+    },
+    {
+      "file": "first-pass-office-79-three-quarter.jpg",
+      "source_png_sha256": "4b70582a1b259af46a0b810f90c6afd2851e567f60573943909be295eed45d34",
+      "jpeg_sha256": "0c74dbf732fab6ff437f86a56583a663c50d3cca580d12e50082cead61181839"
+    },
+    {
+      "file": "first-pass-office-29-entry.jpg",
+      "source_png_sha256": "890461f28001f771bcceef5fa8232ab3c622b95a94634747713ff51f395cf67b",
+      "jpeg_sha256": "bffb0999e03c47e1b5137a68e73c51e0d04d2899e33f7ff9d222b51eeddce97e"
+    },
+    {
+      "file": "first-pass-office-72-entry.jpg",
+      "source_png_sha256": "8b4572a75ca37a6daa7830ca7737bd3f7c6cfc58f18738a93b7d571a98892d79",
+      "jpeg_sha256": "f741905e3547a0ee2487179cfbe77ec4b2631ba3ead146602ec3b6792eeca686"
+    },
+    {
+      "file": "first-pass-office-78-entry.jpg",
+      "source_png_sha256": "675b387d74903d8a37aa13c1a3cb990e64f106585cae6e26a829e9909a26d9cd",
+      "jpeg_sha256": "d3f60054d3745eac5d3626341faaed1a5d51f613ff276ab7ae8dd99c0fefb3fd"
+    },
+    {
+      "file": "first-pass-office-28-three-quarter.jpg",
+      "source_png_sha256": "170113bc5daa8f21cc124b356b957c5cb9c8bc32b5e0dd51a714dedf30726ad9",
+      "jpeg_sha256": "9efaf09124b635880267e62db3abb278aff712812b56af986ddd2026e784a716"
+    },
+    {
+      "file": "first-pass-office-29-roof.jpg",
+      "source_png_sha256": "584dc1d199097060c628b2e892629f84147f2487224caf253971accedbd3eb7b",
+      "jpeg_sha256": "3e30144f8172353e47578ce2b0a6994d42477fa3fb01cf1e97257550a94cdace"
+    },
+    {
+      "file": "first-pass-office-72-three-quarter.jpg",
+      "source_png_sha256": "ef4fc3917cbf073f25d7caa7f144bcd93df689fc2d8c509f847f250103ce236a",
+      "jpeg_sha256": "0a14453517a73223d14d0fa25bd78740fadbc9c38cd94136d3a2e49f50bc08eb"
+    },
+    {
+      "file": "first-pass-office-77-roof.jpg",
+      "source_png_sha256": "a8cc675ebfc2c481b10d7db4e0a26db2224a599044ff64aa9dc5b4c7a2f34678",
+      "jpeg_sha256": "ba72a0224713667f999666db82d0be60b8ca8b41f2ad1fef6772f65cb262a448"
+    },
+    {
+      "file": "first-pass-office-79-roof.jpg",
+      "source_png_sha256": "92261c9016a7bbd8b2775f7d2d7161eb83fc3565a437ffc208acd8b907d04f9e",
+      "jpeg_sha256": "fd7bb4a3bfdccdf75f6d5206b3cd9f6a81c7a4489d3bcbc25c40e4b1939d5b0a"
+    },
+    {
+      "file": "first-pass-office-78-three-quarter.jpg",
+      "source_png_sha256": "ca55921de5a9c8b8f066d71a92e51e1c01c54ca5111d48330999d809c43278f5",
+      "jpeg_sha256": "b48dd979898f17e38e0a65a5a1e17da86b276e5b0b8ed2652c6d7c8fc543ea57"
+    },
+    {
+      "file": "first-pass-office-35-three-quarter.jpg",
+      "source_png_sha256": "a3dc716311e98f455979014475c4ed6987a4bf20abcf3835691101b81ff5df3a",
+      "jpeg_sha256": "8449dc1cfabcd0979f043fc84e513d7edf7cc1ec2f989548ba54d013172d707f"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+#include "engine/assets/high_office_rebuilds.h"
 #include "engine/graphics/parcel_life_dressing.h"
 #include "engine/graphics/growable_building_mesh.h"
 #include "engine/graphics/parcel_ground_plan.h"
@@ -751,10 +752,11 @@ int main(int argc, char** argv) {
     for(const auto& published:urban_revisions.assets()) {
         // This fixture pins the original urban material/sidewall routing.
         // Rebuilt offices have individually authored finishes and production
-        // coverage in medium_office_review; old saves retain this exact route.
-        const auto* source=assets::medium_office_rebuilds::owns_lot(published.document) ?
+        // coverage in medium_office_review and high_office_review; old saves retain this exact route.
+        const auto* source=(assets::medium_office_rebuilds::owns_lot(published.document) ||
+            assets::high_office_rebuilds::owns_lot(published.document)) ?
             urban_revisions.resolve({published.revision.id,1U}) : &published.document;
-        if(!source)return fail(40,"original medium-office material route unavailable");
+        if(!source)return fail(40,"original office material route unavailable");
         const auto& doc=*source;
         std::string validation_error;
         if(!assets::validate(doc,&validation_error))return fail(44,"invalid urban catalogue: "+validation_error);

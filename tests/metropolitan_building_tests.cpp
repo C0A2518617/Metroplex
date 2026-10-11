@@ -1,3 +1,4 @@
+#include "engine/assets/high_office_rebuilds.h"
 #include "engine/assets/metropolitan_buildings.h"
 #include "engine/graphics/asset_preview.h"
 #include "engine/app/population_city_fixture.h"
@@ -100,12 +101,32 @@ int main() {
         }
         check(large_sites>0 && metropolitan_choices>0,"metropolitan assets reachable in real collision-checked city parcels");
         std::cout<<large_sites<<" large city sites, "<<metropolitan_choices<<" metropolitan selections\n";
+        // The facility geometry and painted-lot assertions below describe the
+        // saved revision 1 skyline. Keep its full selection competition intact;
+        // current high offices are exercised by high_office_review.
+        const auto legacy_root=std::filesystem::temp_directory_path()/"metroplex_metropolitan_legacy";
+        std::filesystem::remove_all(legacy_root);
+        assets::PublishedAssetCatalog legacy_documents;
+        for(const auto& current:catalog.assets()) {
+            const auto* source=assets::high_office_rebuilds::owns_lot(current.document) ?
+                catalog.resolve({current.revision.id,1U}) : &current.document;
+            check(source!=nullptr,"saved metropolitan document resolves");
+            assets::AssetRevision published;std::string error;
+            check(legacy_documents.publish(*source,legacy_root,published,&error),error);
+        }
+        assets::GrowableBuildingCatalog legacy_catalog;
+        legacy_catalog.append(legacy_documents);
+        std::filesystem::remove_all(legacy_root);
         for (const std::size_t index : {28U, 33U}) {
+            const auto& selection_catalog=legacy_catalog;
             const auto& asset = catalog.assets()[index];
-            const auto& doc = asset.document;
+            const assets::AssetRevision legacy_revision{asset.revision.id,1U};
+            const auto* archived=catalog.resolve(legacy_revision);
+            check(archived!=nullptr,"legacy large facility resolves");
+            const auto& doc = *archived;
             const bool office = index == 28U;
             check(doc.id == assets::make_test_asset_uuid(0x47524F5741424C45ULL + index) &&
-                asset.revision.revision == 1U, "large facility retains saved asset identity");
+                selection_catalog.resolve(legacy_revision) != nullptr, "large facility retains saved asset identity");
             check(doc.name == (office ? "Metroplex Tower" : "Civic Market Tower"), "large facility name");
             check(doc.growable.footprint_width == (office ? 30.F : 36.F) &&
                 doc.growable.footprint_depth == (office ? 26.F : 28.F), "large facility site contract");
@@ -126,10 +147,10 @@ int main() {
             }
             bool selected_on_large_site = false, selected_in_city = false;
             for (std::uint64_t seed = 0; seed < 512; ++seed) {
-                const auto small = catalog.select(doc.growable.use, assets::GrowableBuildingDensity::High,
+                const auto small = selection_catalog.select(doc.growable.use, assets::GrowableBuildingDensity::High,
                     3, 16.F, 11.F, seed);
                 check(!small || small->revision.id != doc.id, "large facility fits an undersized parcel");
-                const auto large = catalog.select(doc.growable.use, assets::GrowableBuildingDensity::High,
+                const auto large = selection_catalog.select(doc.growable.use, assets::GrowableBuildingDensity::High,
                     3, 36.F, 28.F, seed);
                 selected_on_large_site |= large && large->revision.id == doc.id;
             }
@@ -157,7 +178,7 @@ int main() {
             for (const auto& chunk : formation) for (const auto& parcel : chunk.candidates) {
                 const auto& f = parcel.footprint;
                 for (std::uint64_t seed = 0; seed < 512 && !selected_in_city; ++seed) {
-                    const auto selected = catalog.select(doc.growable.use, assets::GrowableBuildingDensity::High,
+                    const auto selected = selection_catalog.select(doc.growable.use, assets::GrowableBuildingDensity::High,
                         3, static_cast<float>(f.width), static_cast<float>(f.depth), seed,
                         static_cast<float>(f.center_x), static_cast<float>(f.center_z));
                     selected_in_city = selected && selected->revision.id == doc.id;

@@ -1,0 +1,16 @@
+name=Business Street Slab
+slot=48
+revision=2
+objects=111
+materials=12
+near_vertices=8184
+compact_vertices=4424
+detail_vertices=3760
+far_vertices=5664
+near_triangles=4092
+far_triangles=2832
+preview_seed=17
+appearance=original
+document_hash=17551154612241885143
+width=30
+depth=24

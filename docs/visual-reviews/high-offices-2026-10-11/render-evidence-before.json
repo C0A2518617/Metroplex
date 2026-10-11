@@ -1,0 +1,1472 @@
+[
+  {
+    "slot": 28,
+    "view": "front",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-28-before.mesh",
+    "render_file": "office-28-front-before-cpu.png",
+    "mesh_sha256": "c6c0bd55de4a1290aa50b8cf937d5eea053641ba15405a22218b0a73cfc001ac",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      344,
+      68,
+      656,
+      933
+    ],
+    "camera_position": [
+      0.0,
+      219.24002075195312,
+      42.000003814697266
+    ],
+    "native_camera_position": [
+      0.0,
+      42.000003814697266,
+      219.24002075195312
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      42.000003814697266
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 97.44001007080078,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 28,
+    "view": "three-quarter",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-28-before.mesh",
+    "render_file": "office-28-three-quarter-before-cpu.png",
+    "mesh_sha256": "c6c0bd55de4a1290aa50b8cf937d5eea053641ba15405a22218b0a73cfc001ac",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      336,
+      151,
+      664,
+      881
+    ],
+    "camera_position": [
+      109.62001037597656,
+      164.4300079345703,
+      121.17001342773438
+    ],
+    "native_camera_position": [
+      109.62001037597656,
+      121.17001342773438,
+      164.4300079345703
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      42.000003814697266
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 121.80001068115234,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 28,
+    "view": "rear",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-28-before.mesh",
+    "render_file": "office-28-rear-before-cpu.png",
+    "mesh_sha256": "c6c0bd55de4a1290aa50b8cf937d5eea053641ba15405a22218b0a73cfc001ac",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      344,
+      68,
+      656,
+      933
+    ],
+    "camera_position": [
+      0.0,
+      -219.24002075195312,
+      42.000003814697266
+    ],
+    "native_camera_position": [
+      0.0,
+      42.000003814697266,
+      -219.24002075195312
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      42.000003814697266
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 97.44001007080078,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 29,
+    "view": "front",
+    "binding_seed": 18,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-29-before.mesh",
+    "render_file": "office-29-front-before-cpu.png",
+    "mesh_sha256": "fd448e28058037d7b32d60ba6c3683b0813f668a38445fb352b4b1a6e27f5f3a",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      429,
+      493,
+      571,
+      933
+    ],
+    "camera_position": [
+      0.0,
+      253.37879943847656,
+      48.540000915527344
+    ],
+    "native_camera_position": [
+      0.0,
+      48.540000915527344,
+      253.37879943847656
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      48.540000915527344
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 112.61280059814453,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 29,
+    "view": "three-quarter",
+    "binding_seed": 18,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-29-before.mesh",
+    "render_file": "office-29-three-quarter-before-cpu.png",
+    "mesh_sha256": "fd448e28058037d7b32d60ba6c3683b0813f668a38445fb352b4b1a6e27f5f3a",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      432,
+      485,
+      568,
+      845
+    ],
+    "camera_position": [
+      126.68939971923828,
+      190.0341033935547,
+      140.03790283203125
+    ],
+    "native_camera_position": [
+      126.68939971923828,
+      140.03790283203125,
+      190.0341033935547
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      48.540000915527344
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 140.76600646972656,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 29,
+    "view": "rear",
+    "binding_seed": 18,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-29-before.mesh",
+    "render_file": "office-29-rear-before-cpu.png",
+    "mesh_sha256": "fd448e28058037d7b32d60ba6c3683b0813f668a38445fb352b4b1a6e27f5f3a",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      429,
+      493,
+      571,
+      933
+    ],
+    "camera_position": [
+      0.0,
+      -253.37879943847656,
+      48.540000915527344
+    ],
+    "native_camera_position": [
+      0.0,
+      48.540000915527344,
+      -253.37879943847656
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      48.540000915527344
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 112.61280059814453,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 34,
+    "view": "front",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-34-before.mesh",
+    "render_file": "office-34-front-before-cpu.png",
+    "mesh_sha256": "73f68ef2e0260b26d72133ce7ed6ae4a76603a0495b50c60592ca4eab9ffc8c4",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      405,
+      482,
+      595,
+      934
+    ],
+    "camera_position": [
+      0.0,
+      159.2100067138672,
+      30.500001907348633
+    ],
+    "native_camera_position": [
+      0.0,
+      30.500001907348633,
+      159.2100067138672
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      30.500001907348633
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 70.76000213623047,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 34,
+    "view": "three-quarter",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-34-before.mesh",
+    "render_file": "office-34-three-quarter-before-cpu.png",
+    "mesh_sha256": "73f68ef2e0260b26d72133ce7ed6ae4a76603a0495b50c60592ca4eab9ffc8c4",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      400,
+      471,
+      600,
+      858
+    ],
+    "camera_position": [
+      79.6050033569336,
+      119.40750885009766,
+      87.99250793457031
+    ],
+    "native_camera_position": [
+      79.6050033569336,
+      87.99250793457031,
+      119.40750885009766
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      30.500001907348633
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 88.45000457763672,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 34,
+    "view": "rear",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-34-before.mesh",
+    "render_file": "office-34-rear-before-cpu.png",
+    "mesh_sha256": "73f68ef2e0260b26d72133ce7ed6ae4a76603a0495b50c60592ca4eab9ffc8c4",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      405,
+      482,
+      595,
+      934
+    ],
+    "camera_position": [
+      0.0,
+      -159.2100067138672,
+      30.500001907348633
+    ],
+    "native_camera_position": [
+      0.0,
+      30.500001907348633,
+      -159.2100067138672
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      30.500001907348633
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 70.76000213623047,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 35,
+    "view": "front",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-35-before.mesh",
+    "render_file": "office-35-front-before-cpu.png",
+    "mesh_sha256": "dc6544ea7ae9b9981aa70f71b9941ee79812af295d7ccce0982b991f99c7c906",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      374,
+      271,
+      626,
+      934
+    ],
+    "camera_position": [
+      0.0,
+      137.71665954589844,
+      26.38250160217285
+    ],
+    "native_camera_position": [
+      0.0,
+      26.38250160217285,
+      137.71665954589844
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      26.38250160217285
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 61.20740509033203,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 35,
+    "view": "three-quarter",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-35-before.mesh",
+    "render_file": "office-35-three-quarter-before-cpu.png",
+    "mesh_sha256": "dc6544ea7ae9b9981aa70f71b9941ee79812af295d7ccce0982b991f99c7c906",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      374,
+      301,
+      626,
+      867
+    ],
+    "camera_position": [
+      68.85832977294922,
+      103.28749084472656,
+      76.11351776123047
+    ],
+    "native_camera_position": [
+      68.85832977294922,
+      76.11351776123047,
+      103.28749084472656
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      26.38250160217285
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 76.5092544555664,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 35,
+    "view": "rear",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-35-before.mesh",
+    "render_file": "office-35-rear-before-cpu.png",
+    "mesh_sha256": "dc6544ea7ae9b9981aa70f71b9941ee79812af295d7ccce0982b991f99c7c906",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      374,
+      271,
+      626,
+      934
+    ],
+    "camera_position": [
+      0.0,
+      -137.71665954589844,
+      26.38250160217285
+    ],
+    "native_camera_position": [
+      0.0,
+      26.38250160217285,
+      -137.71665954589844
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      26.38250160217285
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 61.20740509033203,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 47,
+    "view": "front",
+    "binding_seed": 18,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-47-before.mesh",
+    "render_file": "office-47-front-before-cpu.png",
+    "mesh_sha256": "851770ae76c63eb3004770324427fc88cf3777501c407bf97685ed4c2223bdcd",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      411,
+      330,
+      589,
+      934
+    ],
+    "camera_position": [
+      0.0,
+      144.50265502929688,
+      27.6825008392334
+    ],
+    "native_camera_position": [
+      0.0,
+      27.6825008392334,
+      144.50265502929688
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      27.6825008392334
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 64.22340393066406,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 47,
+    "view": "three-quarter",
+    "binding_seed": 18,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-47-before.mesh",
+    "render_file": "office-47-three-quarter-before-cpu.png",
+    "mesh_sha256": "851770ae76c63eb3004770324427fc88cf3777501c407bf97685ed4c2223bdcd",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      404,
+      349,
+      596,
+      858
+    ],
+    "camera_position": [
+      72.25132751464844,
+      108.37699127197266,
+      79.864013671875
+    ],
+    "native_camera_position": [
+      72.25132751464844,
+      79.864013671875,
+      108.37699127197266
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      27.6825008392334
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 80.27925109863281,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 47,
+    "view": "rear",
+    "binding_seed": 18,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-47-before.mesh",
+    "render_file": "office-47-rear-before-cpu.png",
+    "mesh_sha256": "851770ae76c63eb3004770324427fc88cf3777501c407bf97685ed4c2223bdcd",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      411,
+      330,
+      589,
+      934
+    ],
+    "camera_position": [
+      0.0,
+      -144.50265502929688,
+      27.6825008392334
+    ],
+    "native_camera_position": [
+      0.0,
+      27.6825008392334,
+      -144.50265502929688
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      27.6825008392334
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 64.22340393066406,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 48,
+    "view": "front",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-48-before.mesh",
+    "render_file": "office-48-front-before-cpu.png",
+    "mesh_sha256": "42d82c3853cc151e1873cb64a6c0e0bf4968bc4af60d635ec91e4e50b7fe0b62",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      354,
+      487,
+      646,
+      935
+    ],
+    "camera_position": [
+      0.0,
+      126.75466918945312,
+      24.282503128051758
+    ],
+    "native_camera_position": [
+      0.0,
+      24.282503128051758,
+      126.75466918945312
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      24.282503128051758
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 56.33540725708008,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 48,
+    "view": "three-quarter",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-48-before.mesh",
+    "render_file": "office-48-three-quarter-before-cpu.png",
+    "mesh_sha256": "42d82c3853cc151e1873cb64a6c0e0bf4968bc4af60d635ec91e4e50b7fe0b62",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      361,
+      457,
+      639,
+      870
+    ],
+    "camera_position": [
+      63.37733459472656,
+      95.06600189208984,
+      70.05502319335938
+    ],
+    "native_camera_position": [
+      63.37733459472656,
+      70.05502319335938,
+      95.06600189208984
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      24.282503128051758
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 70.41925811767578,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 48,
+    "view": "rear",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-48-before.mesh",
+    "render_file": "office-48-rear-before-cpu.png",
+    "mesh_sha256": "42d82c3853cc151e1873cb64a6c0e0bf4968bc4af60d635ec91e4e50b7fe0b62",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      354,
+      487,
+      646,
+      935
+    ],
+    "camera_position": [
+      0.0,
+      -126.75466918945312,
+      24.282503128051758
+    ],
+    "native_camera_position": [
+      0.0,
+      24.282503128051758,
+      -126.75466918945312
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      24.282503128051758
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 56.33540725708008,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 72,
+    "view": "front",
+    "binding_seed": 19,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-72-before.mesh",
+    "render_file": "office-72-front-before-cpu.png",
+    "mesh_sha256": "462c95e176644bb00a935da7e81f0d6aa4b73804444f3862326ca5653f9658fa",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      312,
+      372,
+      688,
+      935
+    ],
+    "camera_position": [
+      0.0,
+      110.29859924316406,
+      21.1299991607666
+    ],
+    "native_camera_position": [
+      0.0,
+      21.1299991607666,
+      110.29859924316406
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      21.1299991607666
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 49.02159881591797,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 72,
+    "view": "three-quarter",
+    "binding_seed": 19,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-72-before.mesh",
+    "render_file": "office-72-three-quarter-before-cpu.png",
+    "mesh_sha256": "462c95e176644bb00a935da7e81f0d6aa4b73804444f3862326ca5653f9658fa",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      319,
+      366,
+      681,
+      885
+    ],
+    "camera_position": [
+      55.14929962158203,
+      82.72394561767578,
+      60.96004867553711
+    ],
+    "native_camera_position": [
+      55.14929962158203,
+      60.96004867553711,
+      82.72394561767578
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      21.1299991607666
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 61.27699661254883,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 72,
+    "view": "rear",
+    "binding_seed": 19,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-72-before.mesh",
+    "render_file": "office-72-rear-before-cpu.png",
+    "mesh_sha256": "462c95e176644bb00a935da7e81f0d6aa4b73804444f3862326ca5653f9658fa",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      312,
+      372,
+      688,
+      935
+    ],
+    "camera_position": [
+      0.0,
+      -110.29859924316406,
+      21.1299991607666
+    ],
+    "native_camera_position": [
+      0.0,
+      21.1299991607666,
+      -110.29859924316406
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      21.1299991607666
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 49.02159881591797,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 77,
+    "view": "front",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-77-before.mesh",
+    "render_file": "office-77-front-before-cpu.png",
+    "mesh_sha256": "9bd24a4932f7a3c498aaff5ede412244a2713c30929d8864c30ec65ed4966395",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      343,
+      68,
+      657,
+      934
+    ],
+    "camera_position": [
+      0.0,
+      175.39199829101562,
+      33.599998474121094
+    ],
+    "native_camera_position": [
+      0.0,
+      33.599998474121094,
+      175.39199829101562
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      33.599998474121094
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 77.95199584960938,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 77,
+    "view": "three-quarter",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-77-before.mesh",
+    "render_file": "office-77-three-quarter-before-cpu.png",
+    "mesh_sha256": "9bd24a4932f7a3c498aaff5ede412244a2713c30929d8864c30ec65ed4966395",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      332,
+      130,
+      668,
+      883
+    ],
+    "camera_position": [
+      87.69599914550781,
+      131.5439910888672,
+      96.93599700927734
+    ],
+    "native_camera_position": [
+      87.69599914550781,
+      96.93599700927734,
+      131.5439910888672
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      33.599998474121094
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 97.43999481201172,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 77,
+    "view": "rear",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-77-before.mesh",
+    "render_file": "office-77-rear-before-cpu.png",
+    "mesh_sha256": "9bd24a4932f7a3c498aaff5ede412244a2713c30929d8864c30ec65ed4966395",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      343,
+      68,
+      657,
+      934
+    ],
+    "camera_position": [
+      0.0,
+      -175.39199829101562,
+      33.599998474121094
+    ],
+    "native_camera_position": [
+      0.0,
+      33.599998474121094,
+      -175.39199829101562
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      33.599998474121094
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 77.95199584960938,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 78,
+    "view": "front",
+    "binding_seed": 18,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-78-before.mesh",
+    "render_file": "office-78-front-before-cpu.png",
+    "mesh_sha256": "e12b64b9c25e2f888715ec177acef4cc0ae84afbf9e9fc5968a9088a2ba92713",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      371,
+      68,
+      629,
+      933
+    ],
+    "camera_position": [
+      0.0,
+      265.3065185546875,
+      50.82500076293945
+    ],
+    "native_camera_position": [
+      0.0,
+      50.82500076293945,
+      265.3065185546875
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      50.82500076293945
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 117.91400146484375,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 78,
+    "view": "three-quarter",
+    "binding_seed": 18,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-78-before.mesh",
+    "render_file": "office-78-three-quarter-before-cpu.png",
+    "mesh_sha256": "e12b64b9c25e2f888715ec177acef4cc0ae84afbf9e9fc5968a9088a2ba92713",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      364,
+      153,
+      636,
+      871
+    ],
+    "camera_position": [
+      132.65325927734375,
+      198.97987365722656,
+      146.630126953125
+    ],
+    "native_camera_position": [
+      132.65325927734375,
+      146.630126953125,
+      198.97987365722656
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      50.82500076293945
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 147.3925018310547,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 78,
+    "view": "rear",
+    "binding_seed": 18,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-78-before.mesh",
+    "render_file": "office-78-rear-before-cpu.png",
+    "mesh_sha256": "e12b64b9c25e2f888715ec177acef4cc0ae84afbf9e9fc5968a9088a2ba92713",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      371,
+      68,
+      629,
+      933
+    ],
+    "camera_position": [
+      0.0,
+      -265.3065185546875,
+      50.82500076293945
+    ],
+    "native_camera_position": [
+      0.0,
+      50.82500076293945,
+      -265.3065185546875
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      50.82500076293945
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 117.91400146484375,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 79,
+    "view": "front",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-79-before.mesh",
+    "render_file": "office-79-front-before-cpu.png",
+    "mesh_sha256": "bf7368391da77dff26e4c7ea994df235a58620e54df991d2d7d4c77f78c745cb",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      322,
+      68,
+      678,
+      933
+    ],
+    "camera_position": [
+      0.0,
+      230.51519775390625,
+      44.15999984741211
+    ],
+    "native_camera_position": [
+      0.0,
+      44.15999984741211,
+      230.51519775390625
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      44.15999984741211
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 102.45120239257812,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 79,
+    "view": "three-quarter",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-79-before.mesh",
+    "render_file": "office-79-three-quarter-before-cpu.png",
+    "mesh_sha256": "bf7368391da77dff26e4c7ea994df235a58620e54df991d2d7d4c77f78c745cb",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      320,
+      134,
+      680,
+      885
+    ],
+    "camera_position": [
+      115.25759887695312,
+      172.8863983154297,
+      127.40159606933594
+    ],
+    "native_camera_position": [
+      115.25759887695312,
+      127.40159606933594,
+      172.8863983154297
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      44.15999984741211
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 128.06399536132812,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 79,
+    "view": "rear",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-79-before.mesh",
+    "render_file": "office-79-rear-before-cpu.png",
+    "mesh_sha256": "bf7368391da77dff26e4c7ea994df235a58620e54df991d2d7d4c77f78c745cb",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      322,
+      68,
+      678,
+      933
+    ],
+    "camera_position": [
+      0.0,
+      -230.51519775390625,
+      44.15999984741211
+    ],
+    "native_camera_position": [
+      0.0,
+      44.15999984741211,
+      -230.51519775390625
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      44.15999984741211
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 102.45120239257812,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  }
+]

@@ -1,0 +1,16 @@
+name=Civic Step Offices
+slot=34
+revision=2
+objects=213
+materials=11
+near_vertices=10920
+compact_vertices=7080
+detail_vertices=3840
+far_vertices=9288
+near_triangles=5460
+far_triangles=4644
+preview_seed=17
+appearance=high-a-34-0
+document_hash=53293448855999032
+width=32
+depth=32

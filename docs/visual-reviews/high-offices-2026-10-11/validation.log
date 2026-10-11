@@ -1,0 +1,51 @@
+Review 28 Metroplex Tower
+  construction tick=1 height=8.11
+  construction tick=81 height=40.81
+  construction tick=159 height=71.0675
+  Near=8304 Compact=5264 Detail=3040 Far=6288
+Review 29 Aurora Corporate
+  construction tick=1 height=8.11
+  construction tick=81 height=51.65
+  construction tick=159 height=91.3925
+  Near=9432 Compact=4672 Detail=4760 Far=6672
+Review 34 Civic Step Offices
+  construction tick=1 height=8.11
+  construction tick=81 height=33.61
+  construction tick=159 height=57.5675
+  Near=10920 Compact=7080 Detail=3840 Far=9288
+Review 35 Gateway Twin Offices
+  construction tick=1 height=8.11
+  construction tick=81 height=29.4925
+  construction tick=159 height=49.8472
+  Near=12936 Compact=7556 Detail=5380 Far=8952
+Review 47 Station Side Offices
+  construction tick=1 height=8.11
+  construction tick=81 height=30.7925
+  construction tick=159 height=52.2847
+  Near=8904 Compact=5984 Detail=2920 Far=6192
+Review 48 Business Street Slab
+  construction tick=1 height=8.11
+  construction tick=81 height=27.3925
+  construction tick=159 height=45.9097
+  Near=8184 Compact=4424 Detail=3760 Far=5664
+Review 72 Business Garden Court
+  construction tick=1 height=8.11
+  construction tick=81 height=24.24
+  construction tick=159 height=39.9987
+  Near=12240 Compact=6880 Detail=5360 Far=11136
+Review 77 Aster Blade Offices
+  construction tick=1 height=8.11
+  construction tick=81 height=33
+  construction tick=159 height=56.4238
+  Near=10152 Compact=5532 Detail=4620 Far=9264
+Review 78 Nami Crown Offices
+  construction tick=1 height=8.11
+  construction tick=81 height=34.74
+  construction tick=159 height=59.6863
+  Near=11904 Compact=6284 Detail=5620 Far=11016
+Review 79 Mirai Exchange
+  construction tick=1 height=8.11
+  construction tick=81 height=29.64
+  construction tick=159 height=50.1238
+  Near=11760 Compact=6180 Detail=5580 Far=10872
+PASS: 10 high-office revisions, immutable archives, editor/runtime/save, growth, rotated construction and LOD

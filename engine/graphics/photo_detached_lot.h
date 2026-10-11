@@ -123,8 +123,60 @@ inline constexpr std::array<Item,3> medium_office_52{{
     {rp::Kind::Bicycle,{-3,.08,7.8},rp::tau*.25},
     {rp::Kind::Pot,{1.2,.08,7.9},0},
 }};
+// High offices: ground-level bicycle bays and planters outside clear entrance routes.
+inline constexpr std::array<Item,2> high_office_28{{
+    {rp::Kind::Bicycle,{-10,0.18,10},0},
+    {rp::Kind::Pot,{10,0.12,10},0},
+}};
+inline constexpr std::array<Item,2> high_office_29{{
+    {rp::Kind::Bicycle,{-8,0.18,10},0},
+    {rp::Kind::Pot,{8,0.12,10},0},
+}};
+inline constexpr std::array<Item,2> high_office_34{{
+    {rp::Kind::Bicycle,{-13,0.18,12},0},
+    {rp::Kind::Pot,{13,0.12,12},0},
+}};
+inline constexpr std::array<Item,2> high_office_35{{
+    {rp::Kind::Bicycle,{-12,0.08,10.8},0},
+    {rp::Kind::Pot,{10,0.08,11.2},0},
+}};
+inline constexpr std::array<Item,2> high_office_47{{
+    {rp::Kind::Bicycle,{-6.8,0.08,8.8},0},
+    {rp::Kind::Pot,{6.8,0.08,8.8},0},
+}};
+inline constexpr std::array<Item,2> high_office_48{{
+    {rp::Kind::Bicycle,{-12,0.08,9.5},0},
+    {rp::Kind::Pot,{12,0.08,9.5},0},
+}};
+inline constexpr std::array<Item,2> high_office_72{{
+    {rp::Kind::Bicycle,{-10.8,0.08,10.5},0},
+    {rp::Kind::Pot,{8.8,0.08,9},0},
+}};
+inline constexpr std::array<Item,2> high_office_77{{
+    {rp::Kind::Bicycle,{-6.8,0.08,9},0},
+    {rp::Kind::Pot,{5.5,0.08,9},0},
+}};
+inline constexpr std::array<Item,2> high_office_78{{
+    {rp::Kind::Bicycle,{-9.5,0.08,10.5},0},
+    {rp::Kind::Pot,{8.5,0.08,10},0},
+}};
+inline constexpr std::array<Item,2> high_office_79{{
+    {rp::Kind::Bicycle,{-11.8,0.08,11},0},
+    {rp::Kind::Pot,{10,0.08,11},0},
+}};
 inline std::span<const Item> layout(int index) {
     switch(index) {
+    case 28:return high_office_28;
+    case 29:return high_office_29;
+    case 34:return high_office_34;
+    case 35:return high_office_35;
+    case 47:return high_office_47;
+    case 48:return high_office_48;
+    case 72:return high_office_72;
+    case 77:return high_office_77;
+    case 78:return high_office_78;
+    case 79:return high_office_79;
+
     case 42:return medium_office_42;
     case 51:return medium_office_51;
     case 52:return medium_office_52;

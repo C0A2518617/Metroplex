@@ -1,0 +1,16 @@
+name=Metroplex Tower
+slot=28
+revision=2
+objects=140
+materials=11
+near_vertices=8304
+compact_vertices=5264
+detail_vertices=3040
+far_vertices=6288
+near_triangles=4152
+far_triangles=3144
+preview_seed=17
+appearance=high-a-28-0
+document_hash=3872054179683505768
+width=30
+depth=30

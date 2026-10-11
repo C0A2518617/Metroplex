@@ -2,11 +2,11 @@
 
 更新日: 2026-10-11
 
-RCIOの組み込み建物91件と、建設可能な公共施設・ユーティリティ・公園・駅・鉄道車庫18件を対象に、建物・施設を一件ずつ作り込む計画の進捗を記録する。現在は **全109件・修正済み55件・未修正54件**。建設メニュー外の大型公共施設4件も別枠で記録し、それを含めると **全113件・修正済み55件・未修正58件**。
+RCIOの組み込み建物91件と、建設可能な公共施設・ユーティリティ・公園・駅・鉄道車庫18件を対象に、建物・施設を一件ずつ作り込む計画の進捗を記録する。現在は **全109件・修正済み65件・未修正44件**。建設メニュー外の大型公共施設4件も別枠で記録し、それを含めると **全113件・修正済み65件・未修正48件**。
 
 RCIOのIDは組み込みカタログのスロット番号（0始まり）。ジャンルはゲーム上の用途・密度、名前は現在のカタログ表示名を記載する。その他の施設には共通の数値カタログIDがないため、コード上の種類名を使った本計画用の識別子を記載する（`civic:サービス:規模`、`utility:種類`、`rail:種類`）。配置済み建物・施設の個体IDやアセットUUIDとは異なる。
 
-「修正済み」は、今回の計画で個別に作り込んだ次のRCIO53件と、ユーザー指定で修正済みとする駅2件を指す。その他の「未修正」は今後の対象であり、過去の一括調整や既存のモデル更新が一切ないという意味ではない。
+「修正済み」は、今回の計画で個別に作り込んだ次のRCIO63件と、ユーザー指定で修正済みとする駅2件を指す。その他の「未修正」は今後の対象であり、過去の一括調整や既存のモデル更新が一切ないという意味ではない。
 
 - ID44: Two Tone Townhouse — 最初に作り込んだ狭小住宅。自転車・物置・駐車場付き。
 - ID81: Charcoal Piloti House — 1階が駐車場、2階以上が住居の黒い3階建て。
@@ -27,6 +27,7 @@ RCIOのIDは組み込みカタログのスロット番号（0始まり）。ジ�
 - ID16–21 / 84–90: 残りの工業13棟 — 専用13アトラスの昼夜室内、奥の写真壁、支持された作業設備・照明を追加し、16–21はrevision 3、84–90はrevision 2へ更新。ID15のrevision 4を維持し、工業分22旧版を保存する。[実装・点灯時間・検証状況](industrial_interiors.md)。最終ビルド・関連8試験・DX12スモーク3試験と、写真面接合修正後の13棟の独立画像レビューは成功。最終深度処理修正版の再撮影156画像・変更前52画像と証拠梱包の照合も成功。件数は変わらない。
 - ID22 / 23 / 24 / 57: 低密度オフィス4棟 — 小規模制作事務所、地域の会計事務所、設計事務所、街のクリニックをrevision 2へ再制作。旧revision 1の形・敷地・配色を保持する。[制作記録・実モデルCPU画像・検査](low_office_rebuilds.md)。LinuxでのCPU検査・画像レビュー完了を示す件数であり、この4棟のWindows/DX12実機受け入れは未実施。
 - ID25 / 26 / 27 / 42 / 51 / 52 / 54 / 70 / 71: 中密度オフィス9棟 — 日本の中規模事務所・雑居ビルをrevision 2へ再制作。年代・階数・間口・建物形状・窓割り・玄関・テナント案内・屋上設備・外階段・駐輪を個別に設計し、保存seedによる複数配色と原寸の完成敷地を備える。旧revision 1の形・敷地・配色と、直前の低密度4棟revision 2を保持する。[制作記録・実モデルCPU画像・検査](medium_office_rebuilds.md)。この9件の計上はLinuxのproduction経路によるCPU検査・画像レビューの範囲に限る。Windows/DX12での見え方、都市全体のGPU性能、既存の大量頂点破損、masterの合格を示すものではない。
+- ID28 / 29 / 34 / 35 / 47 / 48 / 72 / 77 / 78 / 79: 高密度オフィス10棟 — 石張り本社塔、ガラス本社、段状庁舎、双塔、駅前狭幅塔、横長業務棟、中庭型、縦フィン塔、三段の冠、高いロビーを持つ交流ビルへrevision 2で再制作。入口・風除室・庇・サービス通路・屋上設備の支持と接続を個別設計し、3配色・原寸敷地・保存seedとLODの一致を備える。旧154revisionを保持。[制作記録・最終CPU画像・検査](high_office_rebuilds.md)。この10件はLinuxのproductionメッシュによるCPU検証・実画素レビューの範囲で計上する。Windows/DX12本番、都市全体のGPU性能、既存の大量頂点破損、master合格は未検証。
 - rail:LocalThreeCar: ローカル駅 — 3両・2面2線。修正済みとして管理する。
 - rail:CentralTenCar: 中央駅 — 10両・2面4線。修正済みとして管理する。
 
@@ -43,9 +44,9 @@ ID3 / ID4 は同日 revision 3 へ再修正。Two Tone Townhouse の住宅とし
 | --- | ---: | ---: | ---: |
 | 住宅 | 25 | 25 | 0 |
 | 商業 | 29 | 1 | 28 |
-| オフィス | 23 | 13 | 10 |
+| オフィス | 23 | 23 | 0 |
 | 工業 | 14 | 14 | 0 |
-| 合計 | 91 | 53 | 38 |
+| 合計 | 91 | 63 | 28 |
 
 駅の地上・高架・地下は同じ駅種の構造違いとして扱い、別件に数えない。配色・LOD違い、旧セーブ用の駅形式、道路・線路・車両・小物、建設メニューに未採用の制作プロジェクトは対象件数に含めない。
 
@@ -81,14 +82,14 @@ ID3 / ID4 は同日 revision 3 へ再修正。Two Tone Townhouse の住宅とし
 | 25 | オフィス（中密度） | Metro Business Center | 修正済み（CPU確認、DX12未検証） |
 | 26 | オフィス（中密度） | Harbor Offices | 修正済み（CPU確認、DX12未検証） |
 | 27 | オフィス（中密度） | Crescent Tech | 修正済み（CPU確認、DX12未検証） |
-| 28 | オフィス（高密度） | Metroplex Tower | 未修正 |
-| 29 | オフィス（高密度） | Aurora Corporate | 未修正 |
+| 28 | オフィス（高密度） | Metroplex Tower | 修正済み（CPU確認、DX12未検証） |
+| 29 | オフィス（高密度） | Aurora Corporate | 修正済み（CPU確認、DX12未検証） |
 | 30 | 住宅（高密度） | Terrace Residence | 修正済み |
 | 31 | 住宅（高密度） | Twin Court | 修正済み |
 | 32 | 商業（高密度） | Railway Galleria | 未修正 |
 | 33 | 商業（高密度） | Civic Market Tower | 未修正 |
-| 34 | オフィス（高密度） | Civic Step Offices | 未修正 |
-| 35 | オフィス（高密度） | Gateway Twin Offices | 未修正 |
+| 34 | オフィス（高密度） | Civic Step Offices | 修正済み（CPU確認、DX12未検証） |
+| 35 | オフィス（高密度） | Gateway Twin Offices | 修正済み（CPU確認、DX12未検証） |
 | 36 | 住宅（低密度） | Ochre Louver House | 修正済み |
 | 37 | 住宅（低密度） | Broad Charcoal Deck House | 修正済み |
 | 38 | 住宅（低密度） | White Loggia Charcoal House | 修正済み |
@@ -100,8 +101,8 @@ ID3 / ID4 は同日 revision 3 へ再修正。Two Tone Townhouse の住宅とし
 | 44 | 住宅（低密度） | Two Tone Townhouse | 修正済み |
 | 45 | 商業（高密度） | Ekimae Tenant Building | 未修正 |
 | 46 | 商業（高密度） | Shopping Street Block | 未修正 |
-| 47 | オフィス（高密度） | Station Side Offices | 未修正 |
-| 48 | オフィス（高密度） | Business Street Slab | 未修正 |
+| 47 | オフィス（高密度） | Station Side Offices | 修正済み（CPU確認、DX12未検証） |
+| 48 | オフィス（高密度） | Business Street Slab | 修正済み（CPU確認、DX12未検証） |
 | 49 | 商業（中密度） | Shotengai Terrace | 未修正 |
 | 50 | 商業（中密度） | Corner Clinic Shops | 未修正 |
 | 51 | オフィス（中密度） | Local Business House | 修正済み（CPU確認、DX12未検証） |
@@ -125,14 +126,14 @@ ID3 / ID4 は同日 revision 3 へ再修正。Two Tone Townhouse の住宅とし
 | 69 | 商業（高密度） | Department Court Block | 未修正 |
 | 70 | オフィス（中密度） | Horizontal Office House | 修正済み（CPU確認、DX12未検証） |
 | 71 | オフィス（中密度） | Civic L Offices | 修正済み（CPU確認、DX12未検証） |
-| 72 | オフィス（高密度） | Business Garden Court | 未修正 |
+| 72 | オフィス（高密度） | Business Garden Court | 修正済み（CPU確認、DX12未検証） |
 | 73 | 商業（中密度） | Neon Lane Tenants | 未修正 |
 | 74 | 商業（高密度） | Koyo Entertainment | 未修正 |
 | 75 | 商業（中密度） | Luna Corner | 未修正 |
 | 76 | 商業（高密度） | Hoshi Department Tower | 未修正 |
-| 77 | オフィス（高密度） | Aster Blade Offices | 未修正 |
-| 78 | オフィス（高密度） | Nami Crown Offices | 未修正 |
-| 79 | オフィス（高密度） | Mirai Exchange | 未修正 |
+| 77 | オフィス（高密度） | Aster Blade Offices | 修正済み（CPU確認、DX12未検証） |
+| 78 | オフィス（高密度） | Nami Crown Offices | 修正済み（CPU確認、DX12未検証） |
+| 79 | オフィス（高密度） | Mirai Exchange | 修正済み（CPU確認、DX12未検証） |
 | 80 | 住宅（高密度） | Sora Terrace Residence | 修正済み |
 | 81 | 住宅（低密度） | Charcoal Piloti House | 修正済み |
 | 82 | 商業（低密度） | Teal Tile Shutter House | 修正済み |
