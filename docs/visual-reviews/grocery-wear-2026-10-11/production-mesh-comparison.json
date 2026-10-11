@@ -1,0 +1,111 @@
+{
+  "baseline_revision": 3,
+  "current_revision": 4,
+  "core_counts": {
+    "objects": {
+      "baseline": 303,
+      "current": 303,
+      "delta": 0
+    },
+    "near_vertices": {
+      "baseline": 10016,
+      "current": 10016,
+      "delta": 0
+    },
+    "compact_vertices": {
+      "baseline": 3124,
+      "current": 3124,
+      "delta": 0
+    },
+    "detail_vertices": {
+      "baseline": 6892,
+      "current": 6892,
+      "delta": 0
+    },
+    "far_vertices": {
+      "baseline": 7364,
+      "current": 7364,
+      "delta": 0
+    },
+    "near_triangles": {
+      "baseline": 4532,
+      "current": 4532,
+      "delta": 0
+    },
+    "far_triangles": {
+      "baseline": 3620,
+      "current": 3620,
+      "delta": 0
+    }
+  },
+  "materials": {
+    "baseline": 34,
+    "current": 36,
+    "delta": 2
+  },
+  "production_mesh_counts_with_dressing": [
+    {
+      "mesh": "grocery-8-far.mesh",
+      "baseline_vertices": 7372,
+      "vertices": 7372,
+      "baseline_indices": 10896,
+      "indices": 10896,
+      "vertex_delta": 0,
+      "index_delta": 0,
+      "sha256": "948d59c34b62dca9a7ca4bcb964e3b10a089259f89c65e67dc244b09dcec5660"
+    },
+    {
+      "mesh": "grocery-8-palette-grocery-natural-1.mesh",
+      "baseline_vertices": 10016,
+      "vertices": 10016,
+      "baseline_indices": 13596,
+      "indices": 13596,
+      "vertex_delta": 0,
+      "index_delta": 0,
+      "sha256": "f275f2867ac61139187ff379f687ae74dc6709902cb0f424728327e5c5ae166a"
+    },
+    {
+      "mesh": "grocery-8-palette-grocery-natural-0.mesh",
+      "baseline_vertices": 10016,
+      "vertices": 10016,
+      "baseline_indices": 13596,
+      "indices": 13596,
+      "vertex_delta": 0,
+      "index_delta": 0,
+      "sha256": "8ae7d352bc5983e29af89d18bd80223b563f1e483e5144f198bd07332e87376f"
+    },
+    {
+      "mesh": "grocery-8-near.mesh",
+      "baseline_vertices": 10172,
+      "vertices": 10172,
+      "baseline_indices": 14316,
+      "indices": 14316,
+      "vertex_delta": 0,
+      "index_delta": 0,
+      "sha256": "8e7533c2e4dd059373cf10b57179ec2464edcbc8d4ea9785dd33bf5172d47c18"
+    },
+    {
+      "mesh": "grocery-8-palette-grocery-natural-2.mesh",
+      "baseline_vertices": 10016,
+      "vertices": 10016,
+      "baseline_indices": 13596,
+      "indices": 13596,
+      "vertex_delta": 0,
+      "index_delta": 0,
+      "sha256": "08fbdb1ab6c01ce976b4fa41672fc19bdf2e2c09dea7b12422efc85c70dcd57f"
+    },
+    {
+      "mesh": "grocery-8-compact.mesh",
+      "baseline_vertices": 3248,
+      "vertices": 3248,
+      "baseline_indices": 5076,
+      "indices": 5076,
+      "vertex_delta": 0,
+      "index_delta": 0,
+      "sha256": "ec1325318b501213a36c3200bcb14125964e547e1d2a89bd89ffcf2d60eb6858"
+    }
+  ],
+  "zero_geometry_count_delta": true,
+  "pipeline_scope": "Wear is evaluated within the existing material/shader path. No new draw pipeline or pass added (source-derived claim, not a measured drawcall/GPU timing result).",
+  "performance_limit": "Unchanged vertex/index counts do not imply zero shader cost. Added wear math has not been profiled on Windows/DX12 or a full city."
+}

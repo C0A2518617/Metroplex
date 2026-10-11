@@ -6,6 +6,7 @@
 #include "maintenance_cover_material.h"
 #include "parcel_material.h"
 #include "retail_operations.h"
+#include "retail_surface_wear.h"
 #include "vegetation_lod.h"
 #include "information_view.hlsli"
 
@@ -256,7 +257,8 @@ PixelInput main(VertexInput input) {
         (input.assetMaterial&(1U<<31U))!=0U && (input.roadProfile&0xf0000000U)==0x20000000U;
     const bool referenceRetail=input.traffic==254U && (input.roadFlags&0x80000000U)!=0U &&
         retail_profile(input.roadProfile,input.assetMaterial);
-    const uint retailMetadata=(retail_schedule_index(input.roadProfile)<<3U)|retail_role(input.roadProfile);
+    const uint retailWear=retail_wear_profile(input.roadProfile,input.assetMaterial)?retail_wear_semantic(input.roadProfile):0U;
+    const uint retailMetadata=(retail_schedule_index(input.roadProfile)<<3U)|retail_role(input.roadProfile)|(retailWear<<5U);
     const float3 retailLocal=float3(float(input.roadProfile&255U)*(16.0f/255.0f)-8.0f,
         float((input.roadProfile>>8U)&127U)*(8.0f/127.0f),
         float((input.roadProfile>>15U)&255U)*(16.0f/255.0f)-8.0f);
@@ -2224,6 +2226,21 @@ float4 shadeSurface(PixelInput input) {
             float(hash_u32(encodedTexture*0x9e3779b9U)&255U)/255.0f-.5f;
         if(!assetWindowGraphic&&!analyticPane)
             roughness=clamp(roughness+materialFamilyVariation*.075f,.16f,.94f);
+        // Only the three explicitly tagged rev4 floor/wall faces run wear.
+        // Derivatives of retained unrotated local coordinates keep the masks
+        // attached to the shop through all placement rotations and LODs.
+        const uint retailWear=(input.vegetationData.y>>5U)&7U;
+        if(referenceRetail && retailWear!=0U) {
+            const float3 p=input.foliageNormal;
+            const float3 localCross=cross(ddx(p),ddy(p));
+            float3 localNormal=localCross*rsqrt(max(dot(localCross,localCross),1.e-20f));
+            if(localNormal.y<-.01f)localNormal=-localNormal;
+            const float footprint=max(length(ddx(p)),length(ddy(p)));
+            const RetailSurfaceWear wear=retail_surface_wear(retailWear,p.x,p.y,p.z,
+                localNormal.x,localNormal.y,localNormal.z,footprint);
+            assetAlbedo*=wear.gain;
+            roughness=clamp(roughness+wear.roughness_delta,.04f,1.0f);
+        }
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         // Same cascade visibility as roads and terrain: shared boundaries
         // must not change shadow density when crossing a parcel edge.

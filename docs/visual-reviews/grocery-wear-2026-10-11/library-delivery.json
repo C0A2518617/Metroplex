@@ -1,0 +1,21 @@
+{
+  "operation": "create_library_file",
+  "status": "succeeded",
+  "path": "/grocery-wear-comparison.jpg",
+  "file_id": "file_000000001c9c81f5bc6a00729619d4eb",
+  "library_file_id": "libfile_a05c35a4f3fc8191bcd64ebc5b2a38b9",
+  "file_name": "grocery-wear-comparison.jpg",
+  "current_version_number": 0,
+  "restored_from_version_number": null,
+  "xattrs": [
+    {
+      "name": "user.library-file-version",
+      "value": "0"
+    }
+  ],
+  "directory_id": "libdir_1467b13881388191988f2e892dc620c2",
+  "mime_type": "image/jpeg",
+  "library_artifact_type": "image",
+  "file_size_bytes": 2773415,
+  "external_connectors_accessed": false
+}

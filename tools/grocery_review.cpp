@@ -515,7 +515,7 @@ void construction(const assets::GrowableBuildingCatalog& catalog,const building:
 void catalog_archive_lifecycle(const assets::GrowableBuildingCatalog& catalog) {
     struct Snapshot {assets::AssetRevision revision;std::uint64_t hash;};
     std::vector<Snapshot> snapshots;
-    for(const std::uint64_t revision:{1U,2U,3U}) {
+    for(const std::uint64_t revision:{1U,2U,3U,4U}) {
         const assets::AssetRevision key{catalog.assets()[8].revision.id,revision};
         const auto* document=catalog.resolve(key);check(document!=nullptr,"all grocery revisions resolve");
         snapshots.push_back({key,assets::deterministic_hash(*document)});
@@ -594,9 +594,12 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
     check(!assets::photo_building_sites::owns_lot(*old),"old binding retains old site policy");
     check(!building::find_direct_building(catalog,building::direct_building_key({a.revision.id,1})),"archive excluded from new construction");
     const auto filename=slug(d.name);
-    const auto project=root/"projects/buildings/archive"/(filename+"-revision2.massetproj");
+    // Keep editor roundtrip writes isolated from newer revision review targets.
+    const auto roundtrip=output/"editor-roundtrip-revision2";
+    std::filesystem::create_directories(roundtrip);
+    const auto project=roundtrip/(filename+"-revision2.massetproj");
     check(assets::save_document(project,d,&error),error);
-    check(assets::save_document(root/"projects/buildings/archive"/(filename+"-revision1.massetproj"),*old,&error),error);
+    check(assets::save_document(roundtrip/(filename+"-revision1.massetproj"),*old,&error),error);
     assets::AssetDocument decoded;
     check(assets::load_document(project,decoded,&error) &&
         assets::deterministic_hash(decoded)==assets::deterministic_hash(d),"editable project roundtrip");

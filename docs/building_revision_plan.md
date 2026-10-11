@@ -28,7 +28,7 @@ RCIOのIDは組み込みカタログのスロット番号（0始まり）。ジ�
 - ID22 / 23 / 24 / 57: 低密度オフィス4棟 — 小規模制作事務所、地域の会計事務所、設計事務所、街のクリニックをrevision 2へ再制作。旧revision 1の形・敷地・配色を保持する。[制作記録・実モデルCPU画像・検査](low_office_rebuilds.md)。LinuxでのCPU検査・画像レビュー完了を示す件数であり、この4棟のWindows/DX12実機受け入れは未実施。
 - ID25 / 26 / 27 / 42 / 51 / 52 / 54 / 70 / 71: 中密度オフィス9棟 — 日本の中規模事務所・雑居ビルをrevision 2へ再制作。年代・階数・間口・建物形状・窓割り・玄関・テナント案内・屋上設備・外階段・駐輪を個別に設計し、保存seedによる複数配色と原寸の完成敷地を備える。旧revision 1の形・敷地・配色と、直前の低密度4棟revision 2を保持する。[制作記録・実モデルCPU画像・検査](medium_office_rebuilds.md)。この9件の計上はLinuxのproduction経路によるCPU検査・画像レビューの範囲に限る。Windows/DX12での見え方、都市全体のGPU性能、既存の大量頂点破損、masterの合格を示すものではない。
 - ID28 / 29 / 34 / 35 / 47 / 48 / 72 / 77 / 78 / 79: 高密度オフィス10棟 — 石張り本社塔、ガラス本社、段状庁舎、双塔、駅前狭幅塔、横長業務棟、中庭型、縦フィン塔、三段の冠、高いロビーを持つ交流ビルへrevision 2で再制作。入口・風除室・庇・サービス通路・屋上設備の支持と接続を個別設計し、3配色・原寸敷地・保存seedとLODの一致を備える。旧154revisionを保持。[制作記録・最終CPU画像・検査](high_office_rebuilds.md)。この10件はLinuxのproductionメッシュによるCPU検証・実画素レビューの範囲で計上する。Windows/DX12本番、都市全体のGPU性能、既存の大量頂点破損、master合格は未検証。
-- ID8: Corner Grocery（青葉青果）— revision 2の原寸店舗・局所画像・実寸商品・3配色を保存し、営業中／閉店作業中／閉店後を描画するrevision 3へ更新。商品と移動台の撤去、収納、シャッター、販売・作業・防犯照明を共通営業時間へ接続する。旧revision 1/2を含む既存165revisionを保持。[店舗の制作記録](grocery_rebuild.md)・[営業状態と検証記録](grocery_operations.md)。新素材2枚の既存LFS verify403により**リモート公開は保留**。Linux CPUとWindows/DX12を区別し、後者は未検証。経済処理および他の商業28棟は変更しない。
+- ID8: Corner Grocery（青葉青果）— 営業3状態・照明・野菜を維持し、床と左右下部外壁の使用跡を新revision 4に限定して追加。旧revision 1/2/3を含む既存166revisionを保護。[店舗制作](grocery_rebuild.md)・[営業状態](grocery_operations.md)・[床と壁の材質更新](grocery_surface_wear.md)。素材2枚の既存LFS verify403／取得404により**push保留**。Windows/DX12は未検証。経済処理と他の建物は変更しない。
 - rail:LocalThreeCar: ローカル駅 — 3両・2面2線。修正済みとして管理する。
 - rail:CentralTenCar: 中央駅 — 10両・2面4線。修正済みとして管理する。
 

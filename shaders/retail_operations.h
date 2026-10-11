@@ -78,9 +78,10 @@ RT_FN RT_UINT retail_shadow_signature(float hour,RT_UINT schedule_mask) {
 }
 RT_FN RT_UINT retail_shadow_signature(float hour) { return retail_shadow_signature(hour,1U); }
 RT_CONST bool retail_profile(RT_UINT profile,RT_UINT material) {
-    return (profile&0xf0000000U)==0x10000000U && (material&0x80000000U)!=0U;
+    return ((profile&0xf0000000U)==0x10000000U || (profile&0xf0000000U)==0x30000000U) &&
+        (material&0x80000000U)!=0U;
 }
-RT_CONST RT_UINT retail_role(RT_UINT profile){return (profile>>23U)&7U;}
+RT_CONST RT_UINT retail_role(RT_UINT profile){return (profile&0xf0000000U)==0x30000000U?0U:(profile>>23U)&7U;}
 RT_CONST RT_UINT retail_schedule_index(RT_UINT profile){return (profile>>26U)&3U;}
 #ifdef __cplusplus
 } // namespace metroplex::graphics

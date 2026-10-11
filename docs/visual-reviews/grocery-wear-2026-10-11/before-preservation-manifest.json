@@ -1,0 +1,38 @@
+{
+  "commit": "4689ba40e9dcd8a4bc50520f14605b3866399647",
+  "scope": "Unmodified pre-wear production captures; copied PNG pixels, source evidence and meshes before any rev4 changes",
+  "images": [
+    {
+      "label": "whole-lot",
+      "raw_png": "out/visual-reviews/grocery-wear/before/whole-lot/grocery-8-day-open-entry-cpu.png",
+      "raw_sha256": "d6e7c0f3240c116b7957cd875597a6e60f6b75302e501d93da56622584c61a83",
+      "archived_jpeg": "before-whole-lot.jpg",
+      "jpeg_sha256": "6c206ba3da55f2700c2a33d40688b57b616bb15b478a511db3652e494cb47693",
+      "mesh_sha256": "112dd1a8440129ff83d6a40d1c77a4bd4956354f5e614655e5087c33279051f7"
+    },
+    {
+      "label": "maximum-zoom",
+      "raw_png": "out/visual-reviews/grocery-wear/before/maximum-zoom/grocery-8-day-open-entry-cpu.png",
+      "raw_sha256": "22af5f4dcf01c00cf3d12b56d598ab84db60c5ec50a96d058be2f8cfdbc034ef",
+      "archived_jpeg": "before-maximum-zoom.jpg",
+      "jpeg_sha256": "e4f73c137083fcb72cbc52423dc8fead2066d58a5d2f214227a80029545b384a",
+      "mesh_sha256": "112dd1a8440129ff83d6a40d1c77a4bd4956354f5e614655e5087c33279051f7"
+    },
+    {
+      "label": "day-entry",
+      "raw_png": "out/visual-reviews/grocery-wear/before/day-entry/grocery-8-day-open-entry-comparison-cpu.png",
+      "raw_sha256": "b12a0a007c6fa2edd23cc4e74b3053cf0aaab7d9ca07e87b46fbd5b91748ed62",
+      "archived_jpeg": "before-day-entry.jpg",
+      "jpeg_sha256": "2d01b83d7aa10b05b58fc6a528ae18649b9b8fe3eb3b356043dafa4f0d117008",
+      "mesh_sha256": "112dd1a8440129ff83d6a40d1c77a4bd4956354f5e614655e5087c33279051f7"
+    },
+    {
+      "label": "night-entry",
+      "raw_png": "out/visual-reviews/grocery-wear/before/night-entry/grocery-8-night-open-entry-comparison-cpu.png",
+      "raw_sha256": "504f733b3946175380307337d181a23cbfb6f4d88f8cb27026c3af966dbb9feb",
+      "archived_jpeg": "before-night-entry.jpg",
+      "jpeg_sha256": "7ba808a02b134cb775e76d48b047df8980d8008192d35615f7a7f19c646c5134",
+      "mesh_sha256": "112dd1a8440129ff83d6a40d1c77a4bd4956354f5e614655e5087c33279051f7"
+    }
+  ]
+}

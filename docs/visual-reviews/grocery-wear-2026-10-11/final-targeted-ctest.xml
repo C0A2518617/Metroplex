@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++"
+	tests="7"
+	failures="0"
+	disabled="0"
+	skipped="0"
+	hostname="15fdde2ecc72"
+	time="1"
+	timestamp="2026-10-11T12:25:32"
+	>
+	<testcase name="metroplex_retail_operations_tests" classname="metroplex_retail_operations_tests" time="0.00986334" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>PASS schedule boundaries, wrapping, invalid inputs, role/light matrix, profile/glazing isolation; shadow changes/day=3
+helper_updates=1000000 elapsed_ms=8.10473 checksum=1374620 (measured only; no performance threshold or GPU claim)
+</system-out>
+	</testcase>
+	<testcase name="metroplex_grocery_operations_review" classname="metroplex_grocery_operations_review" time="1.00319" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>Review 8 Corner Grocery
+  construction tick=1 height=1.555
+  construction tick=81 height=2.0825
+  construction tick=159 height=3.60031
+  clock_state_updates=1441 shadow_transitions=3 filtered_triangle_checksum=4379312 initial_fixture_mesh_build_ms=0.24478 endpoint_cached_mesh_call_ms=0.435128 fixed_mesh_decode_ms=182.07 endpoint_mesh_build_calls=2 builds_inside_clock_loop=0 (CPU reuse fixture, not native frame profiler)
+  Near=10016 Compact=3124 Detail=6892 Far=7364
+PASS: grocery operations revision3, immutable archives, editor/runtime/save, growth, rotated construction and LOD
+</system-out>
+	</testcase>
+	<testcase name="metroplex_retail_surface_wear_tests" classname="metroplex_retail_surface_wear_tests" time="0.00409825" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>PASS restrained floor/wall wear bounds, semantic isolation, normals, distance fading and operation visibility
+</system-out>
+	</testcase>
+	<testcase name="metroplex_grocery_wear_review" classname="metroplex_grocery_wear_review" time="1.63081" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>Review 8 Corner Grocery
+  construction tick=1 height=1.555
+  construction tick=81 height=2.0825
+  construction tick=159 height=3.60031
+  clock_state_updates=1441 shadow_transitions=3 filtered_triangle_checksum=4379312 initial_fixture_mesh_build_ms=0.158399 endpoint_cached_mesh_call_ms=0.464722 fixed_mesh_decode_ms=176.04 endpoint_mesh_build_calls=2 builds_inside_clock_loop=0 (CPU reuse fixture, not native frame profiler)
+  Near=10016 Compact=3124 Detail=6892 Far=7364
+PASS: grocery operations revision4, immutable archives, editor/runtime/save, growth, rotated construction and LOD
+</system-out>
+	</testcase>
+	<testcase name="metroplex_grocery_material_tests" classname="metroplex_grocery_material_tests" time="0.0705614" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>Grocery isolated photographic materials, six UV crops, opaque flags and detail split passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_grocery_material_contract_tests" classname="metroplex_grocery_material_contract_tests" time="0.0489003" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>....
+----------------------------------------------------------------------
+Ran 4 tests in 0.000s
+
+OK
+</system-out>
+	</testcase>
+	<testcase name="metroplex_grocery_review" classname="metroplex_grocery_review" time="0.284818" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>Review 8 Corner Grocery
+  construction tick=1 height=1.555
+  construction tick=81 height=2.0825
+  construction tick=159 height=3.60031
+  Near=8552 Compact=2680 Detail=5872 Far=5900
+PASS: grocery revision2 archive, editor/runtime/save, restored natural bindings, rotated runtime and LOD
+</system-out>
+	</testcase>
+</testsuite>

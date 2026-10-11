@@ -20,6 +20,10 @@
 
 using namespace metroplex;
 namespace {
+#ifndef GROCERY_REVIEW_REVISION
+#define GROCERY_REVIEW_REVISION 3
+#endif
+constexpr unsigned reviewed_revision=GROCERY_REVIEW_REVISION;
 void check(bool ok,const std::string& message) {if(!ok)throw std::runtime_error(message);}
 void same_mesh(const graphics::RoadRenderMesh& a,const graphics::RoadRenderMesh& b,
     const std::string& label) {
@@ -201,6 +205,15 @@ void role_compiler_contract(const assets::AssetDocument& document,const std::fil
         check(graphics::build_asset_preview_mesh(root,fixture,mesh,&error),error);
         for(const auto& v:mesh.vertices)check(graphics::retail_profile(v.road_profile,v.asset_material) && graphics::retail_role(v.road_profile)==expected && graphics::retail_schedule_index(v.road_profile)==0,"every actual object compiles to its role, fixed schedule and local-coordinate profile: "+object.name);
     }
+    if(reviewed_revision==4){
+        unsigned marked_faces=0;
+        for(const auto& object:document.objects){auto fixture=document;fixture.objects={object};graphics::RoadRenderMesh mesh;check(graphics::build_asset_preview_mesh(root,fixture,mesh,&error),error);
+            for(const auto& v:mesh.vertices)if((v.road_profile&0xf0000000U)==0x30000000U){++marked_faces;const auto semantic=(v.road_profile>>23U)&7U;
+                if(semantic==1)check(object.name=="Grocery complete original-scale paved lot" && std::abs(v.position[1]-(object.position[1]+object.dimensions[1]*.5F))<.0001F,"wear floor marker confined to real upward lot surface");
+                else check(semantic==2 && object.name=="Grocery side wall below window" && std::abs(v.position[0]-(object.position[0]+(object.position[0]<0?-.5F:.5F)*object.dimensions[0]))<.0001F,"wall wear confined to exterior lower plaster faces");
+            }
+        }check(marked_faces==12,"exactly three original quad faces receive wear metadata without duplicated surfaces");
+    }
     for(auto n:parts)check(n>0,"each operational role represented by authored objects");
     for(bool wrong_id:{false,true}){
         auto unrelated=document;if(wrong_id)unrelated.id=assets::make_test_asset_uuid(9876543);else unrelated.provenance="unrelated editor asset";
@@ -262,7 +275,7 @@ void natural_binding(const assets::GrowableBuildingCatalog& catalog,const assets
     std::uint64_t seed=0;
     for(std::uint64_t candidate=1;candidate<1024 && !seed;++candidate) {
         const auto pick=catalog.select(g.use,g.density,g.level,float(footprint.width),float(footprint.depth),candidate,30,30);
-        if(pick && pick->revision==asset.revision)seed=candidate;
+        if(pick && pick->revision==catalog.assets()[8].revision)seed=candidate;
     }
     check(seed!=0,"new plan reachable on a larger natural parcel");
     building::ParcelBuildingSystem world(1);world.set_growable_asset_catalog(&catalog);
@@ -276,7 +289,9 @@ void natural_binding(const assets::GrowableBuildingCatalog& catalog,const assets
     prototype.lifecycle=building::BuildingLifecycleState::Active;
     prototype.development_level=building::DevelopmentDensity::Low;
     const auto& parcel=world.parcels().front();const auto ref=world.create_building({parcel.id,parcel.generation},prototype);
-    world.set_growable_asset_catalog(&catalog);const auto* binding=world.asset_binding(ref.id);
+    world.set_growable_asset_catalog(&catalog);
+    if(asset.revision!=catalog.assets()[8].revision){auto saved=world.capture_persistent_state();check(!saved.asset_bindings.empty(),"natural current fixture binding");saved.asset_bindings.front().revision=asset.revision;saved.metrics.state_hash=0;check(world.restore_persistent_state(saved),"restore archived natural binding");}
+    const auto* binding=world.asset_binding(ref.id);
     check(ref.id && binding && binding->revision==asset.revision && binding->scale==1 && !binding->player_placed,"natural world binds new full-size revision");
     check(world.validate_invariants() && world.buildings().front().use_shares[static_cast<std::size_t>(building::BuildingUse::Commercial)]==1.,"natural commercial shares and world invariants");
     const auto fitted=building::fitted_building_occupancy_footprint(footprint,g.footprint_width,g.footprint_depth,
@@ -482,16 +497,43 @@ void palette_world_restore(building::ParcelBuildingSystem& world,const assets::G
     }
     check(world.restore_persistent_state(original),"restore original world after palette cache exercise");
 }
+void wear_geometry_parity(const assets::AssetDocument& current,const assets::AssetDocument& archived,const std::filesystem::path& root){
+    std::vector<std::uint64_t> seeds;for(const auto& appearance:current.appearances){std::uint64_t seed=1;while(seed<65536 && assets::select_asset_appearance(current,seed)->id!=appearance.id)++seed;check(seed<65536,"wear palette reachable by saved seed");seeds.push_back(seed);}
+    for(const auto seed:seeds)for(unsigned lod=0;lod<4;++lod){
+        auto now=assets::resolve_asset_appearance(current,seed).document;
+        auto old=assets::resolve_asset_appearance(archived,seed).document;
+        graphics::AssetPreviewLimits limits;limits.compact_facade_panels=lod==1;limits.facade_detail_only=lod==2;
+        if(lod==3){now=assets::photo_building_sites::distant_document(now);old=assets::photo_building_sites::distant_document(old);}
+        graphics::RoadRenderMesh a,b;std::string error;
+        check(graphics::build_asset_preview_mesh(root,now,a,&error,limits),error);check(graphics::build_asset_preview_mesh(root,old,b,&error,limits),error);
+        check(a.vertices.size()==b.vertices.size() && a.indices==b.indices && a.structural_values==b.structural_values,"wear adds no vertices triangles overlays or structural change");
+        std::array<unsigned,3> changed{};
+        for(std::size_t i=0;i<a.vertices.size();++i){const auto& x=a.vertices[i];const auto& y=b.vertices[i];
+            check(std::equal(x.position,x.position+3,y.position) && std::equal(x.color,x.color+4,y.color) && std::equal(x.road_coordinates,x.road_coordinates+2,y.road_coordinates),"wear preserves actual geometry palette and UV");
+            check(x.road_flags==y.road_flags && x.asset_material==y.asset_material,"wear adds no material render flags texture binding or draw classification");
+            if(x.road_profile!=y.road_profile){check((x.road_profile&0xf0000000U)==0x30000000U && graphics::retail_role(x.road_profile)==0 && graphics::retail_role(y.road_profile)==0,"only static surfaces gain wear metadata");
+                const auto semantic=(x.road_profile>>23U)&7U;check(semantic==1 || semantic==2,"only floor and wall wear semantics");++changed[semantic];
+                check((x.road_profile&0x07ffffffU)==((y.road_profile&0x07ffffffU)|(semantic<<23U)),"wear retains quantized local coordinates and schedule");
+            }
+        }
+        if(lod!=2)check(changed[1]>0 && changed[2]>0,"floor and wall wear survives production LOD and saved palette seed");
+        for(float hour:{12.F,20.25F,22.F})check(visible_mesh(a,hour).indices==visible_mesh(b,hour).indices,"wear leaves all three operational-state visibility topologies unchanged");
+    }
+}
 void inspect_grocery(const std::filesystem::path& root,const std::filesystem::path& output,
     assets::GrowableBuildingCatalog& catalog,std::size_t ordinal) {
     const auto slot=std::array<std::size_t,1>{8}[ordinal];
-    const auto& a=catalog.assets()[slot];const auto& d=a.document;const auto& g=d.growable;
+    const assets::AssetRevision wanted{catalog.assets()[slot].revision.id,reviewed_revision};
+    const auto* explicit_document=catalog.resolve(wanted);check(explicit_document!=nullptr,"explicit reviewed revision resolves");
+    const assets::PublishedBuildingAsset a{wanted,*explicit_document};const auto& d=a.document;const auto& g=d.growable;
+    const bool is_current=a.revision==catalog.assets()[slot].revision;
     const std::array<double,2> dimensions{4.5,6.0};
     const double width=dimensions[0],depth=dimensions[1];std::string error;
     std::cout<<"Review "<<slot<<" "<<d.name<<std::endl;
-    check(a.revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+slot) && a.revision.revision==3 && d.revision==0,"stable UUID/new immutable revision");
+    check(a.revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+slot) && a.revision.revision==reviewed_revision && d.revision==0,"stable UUID/new immutable revision");
     check(assets::photo_building_sites::index(d)==static_cast<int>(slot) && assets::photo_building_sites::owns_lot(d),"complete site dispatch");
     check(assets::validate(d,&error),error);
+    if(reviewed_revision==4){const auto* previous=catalog.resolve({a.revision.id,3});check(previous && assets::deterministic_hash(*previous)==945709188779921004ULL,"exact immutable revision3 document");wear_geometry_parity(d,*previous,root);}
     check(g.use==assets::GrowableBuildingUse::Commercial && g.density==assets::GrowableBuildingDensity::Low && g.level==1,"commercial low density and level 1 preserved");
     auto altered=d;altered.transform.size=.9F;check(!assets::photo_building_sites::owns_lot(altered),"edited transform cannot borrow canonical site policy");
     altered=d;altered.asset_type=assets::AssetBuilderType::Prop;check(!assets::photo_building_sites::owns_lot(altered),"prop metadata cannot borrow canonical grocery site policy");
@@ -501,10 +543,14 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
     check(assets::photo_building_sites::owns_lot(*old),"revision2 binding retains complete-site policy");
     check(!building::find_direct_building(catalog,building::direct_building_key({a.revision.id,2})),"archive excluded from new construction");
     const auto filename=slug(d.name);
-    check(assets::save_document(root/"projects/buildings"/(filename+".massetproj"),d,&error),error);
-    check(assets::save_document(root/"projects/buildings/archive"/(filename+"-revision2.massetproj"),*old,&error),error);
+    // Parallel review targets must not atomically replace shared source projects.
+    const auto roundtrip=output/("editor-roundtrip-revision"+std::to_string(reviewed_revision));
+    std::filesystem::create_directories(roundtrip);
+    const auto project=roundtrip/(filename+".massetproj");
+    check(assets::save_document(project,d,&error),error);
+    check(assets::save_document(roundtrip/(filename+"-revision2.massetproj"),*old,&error),error);
     assets::AssetDocument decoded;
-    check(assets::load_document(root/"projects/buildings"/(filename+".massetproj"),decoded,&error) &&
+    check(assets::load_document(project,decoded,&error) &&
         assets::deterministic_hash(decoded)==assets::deterministic_hash(d),"editable project roundtrip");
     std::vector<std::byte> runtime;assets::AssetRevision revision;
     check(assets::encode_runtime(d,a.revision,runtime,&error),error);
@@ -519,7 +565,8 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
             check(!small || small->revision.id!=a.revision.id,"undersized sites reject new revision");
         }
     }
-    check(selected,"reachable through natural selection");
+    check(selected==is_current,"only current revision reachable through natural selection");
+    check(bool(building::find_direct_building(catalog,building::direct_building_key(a.revision)))==is_current,"only current revision appears in paid construction menu");
     natural_binding(catalog,a,root);
     graphics::RoadRenderMesh near,compact,detail,far,before;
     check(graphics::build_asset_preview_mesh(root,d,near,&error),error);
@@ -536,7 +583,7 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
         auto painted=d;
         for(const auto& change:appearance.overrides) {
             check(change.slot<painted.materials.size(),"valid semantic palette slot");
-            check(d.materials[change.slot].name.starts_with("Architectural ") && d.materials[change.slot].base_color[3]==1 && d.materials[change.slot].alpha_mode==assets::AssetAlphaMode::Opaque &&
+            check((d.materials[change.slot].name.starts_with("Architectural ") || d.materials[change.slot].name=="Grocery restrained wall wear v4") && d.materials[change.slot].base_color[3]==1 && d.materials[change.slot].alpha_mode==assets::AssetAlphaMode::Opaque &&
                 d.materials[change.slot].emission==0 && change.material.emission==0,"palette cannot recolor glazing or emission");
             painted.materials[change.slot]=change.material;
         }
@@ -583,16 +630,19 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
     for(const double rotation:{0.,.37,std::numbers::pi*.5,std::numbers::pi}) {
         building::ParcelBuildingSystem world(1);world.set_growable_asset_catalog(&catalog);int charges=0;
         const building::ParcelFootprint footprint{0,0,width,depth,rotation};
+        const auto& place_asset=catalog.assets()[slot];
+        const auto place_spec=*building::direct_building_spec(place_asset);
         const auto place=[&](double quote,bool pay) {
-            return building::commit_direct_building(world,catalog,building::direct_building_key(a.revision),
+            return building::commit_direct_building(world,catalog,building::direct_building_key(place_asset.revision),
                 footprint,0,1,1,1,quote,100000,1,[]{return true;},[&](double){++charges;return pay;},preview_seed);
         };
-        check(!place(spec.base_cost+1,true).id && charges==0,"stale quote does not charge");
+        check(!place(place_spec.base_cost+1,true).id && charges==0,"stale quote does not charge");
         const auto prepayment=world.capture_persistent_state();
         const auto next_seed=world.direct_building_variation_seed(a.revision);
-        check(!place(spec.base_cost,false).id && world.buildings().empty() &&
+        check(!place(place_spec.base_cost,false).id && world.buildings().empty() &&
             world.metrics().state_hash==prepayment.metrics.state_hash && world.direct_building_variation_seed(a.revision)==next_seed,"failed payment preserves state and palette sequence");
-        const auto ref=place(spec.base_cost,true);check(ref.id && world.validate_invariants(),"direct world invariants");
+        const auto ref=place(place_spec.base_cost,true);check(ref.id && world.validate_invariants(),"direct world invariants");
+        if(!is_current){auto historical=world.capture_persistent_state();historical.asset_bindings.front().revision=a.revision;historical.metrics.state_hash=0;check(world.restore_persistent_state(historical),"restore explicit archived placement fixture");}
         std::vector<std::uint8_t> bytes;building::ParcelBuildingPersistentState saved;
         check(persistence::encode_building_state(world.capture_persistent_state(),bytes) && persistence::decode_building_state(bytes,saved),"save codec");
         building::ParcelBuildingSystem loaded(1);loaded.set_growable_asset_catalog(&catalog);
@@ -614,7 +664,7 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
         ghost_context.photo_detached_house_height=0.F;ghost_context.building_occupancy=ghost_lot.footprint;
         ghost_mesh.structural_values.resize(ghost_mesh.vertices.size(),0);
         check(graphics::photo_detached_lot::append(ghost_mesh,ghost_lot,ghost_context,0,preview_seed)>0,"placement ghost includes shared supported props");
-        const auto charged=charges;check(!place(spec.base_cost,true).id && charges==charged,"collision rejects without charging");
+        const auto charged=charges;check(!place(place_spec.base_cost,true).id && charges==charged,"collision rejects without charging");
         auto legacy=saved;legacy.asset_bindings.front().revision={a.revision.id,2};legacy.metrics.state_hash=0;
         const auto legacy_spec=*building::direct_building_spec({{a.revision.id,2},*old});
         legacy.parcels.front().footprint.width=legacy_spec.width;legacy.parcels.front().footprint.depth=legacy_spec.depth;
@@ -633,6 +683,13 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
             const auto old_props=graphics::append_parcel_life_dressing(old_runtime,loaded.parcels().front(),loaded.buildings().front(),preview_seed,{},0,legacy_context);
             check(expected_parts>0 && old_props.props==expected_parts && old_props.vertices==legacy_prop_reference.vertices.size() && old_props.indices==legacy_prop_reference.indices.size(),"archived revision2 includes its original shared property fixture");
             export_mesh(old_runtime,output/("grocery-"+std::to_string(slot)+"-revision2.mesh"));
+            if(reviewed_revision==4){auto previous_state=legacy;previous_state.asset_bindings.front().revision={a.revision.id,3};previous_state.metrics.state_hash=0;
+                check(loaded.restore_persistent_state(previous_state),"restore revision3 comparison");graphics::RoadRenderMesh previous_mesh;
+                check(graphics::build_growable_building_mesh(loaded,catalog,root,nullptr,1,previous_mesh,&old_metrics,&error),error);
+                const auto previous_props=graphics::append_parcel_life_dressing(previous_mesh,loaded.parcels().front(),loaded.buildings().front(),preview_seed,{},0,legacy_context);
+                check(previous_props.props==expected_parts,"revision3 comparison includes identical Cleaning fixture");
+                export_mesh(previous_mesh,output/("grocery-"+std::to_string(slot)+"-revision3.mesh"));
+            }
         }
         for(const auto layer:{graphics::GrowableMeshLayer::Combined,graphics::GrowableMeshLayer::CompactBase,graphics::GrowableMeshLayer::FarBase}) {
             graphics::RoadRenderMesh mesh;graphics::GrowableBuildingMeshMetrics metrics;
@@ -684,7 +741,7 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
         }
     }
     std::ofstream metrics(output/("grocery-"+std::to_string(slot)+"-metrics.txt"));
-    metrics<<"name="<<d.name<<"\nslot="<<slot<<"\nrevision=3\noperations_schedule=0\nobjects="<<d.objects.size()<<"\nmaterials="<<d.materials.size()
+    metrics<<"name="<<d.name<<"\nslot="<<slot<<"\nrevision="<<reviewed_revision<<"\noperations_schedule=0\nobjects="<<d.objects.size()<<"\nmaterials="<<d.materials.size()
         <<"\nnear_vertices="<<near.vertices.size()<<"\ncompact_vertices="<<compact.vertices.size()<<"\ndetail_vertices="<<detail.vertices.size()
         <<"\nfar_vertices="<<far.vertices.size()<<"\nnear_triangles="<<near.indices.size()/3<<"\nfar_triangles="<<far.indices.size()/3
         <<"\npreview_seed="<<preview_seed<<"\nappearance="<<assets::select_asset_appearance(d,preview_seed)->id<<"\ndocument_hash="<<assets::deterministic_hash(d)
@@ -694,7 +751,7 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
 }
 int main(int argc,char** argv) try {
     check(argc==2 || argc==3,"usage: grocery_operations_review assets_source [output]");
-    const std::filesystem::path root=argv[1],output=argc==3?argv[2]:"out/visual-reviews/grocery-operations";
+    const std::filesystem::path root=argv[1],output=argc==3?argv[2]:(reviewed_revision==4?"out/visual-reviews/grocery-wear":"out/visual-reviews/grocery-operations");
     std::filesystem::create_directories(output);
     assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==91,"catalog includes industrial expansion");
     catalog_archive_lifecycle(catalog);
@@ -704,6 +761,6 @@ int main(int argc,char** argv) try {
         catch(const std::exception& e){++failures;std::cerr<<"FAIL slot "<<std::array<std::size_t,1>{8}[i]<<": "<<e.what()<<std::endl;}
     }
     check(failures==0,std::to_string(failures)+" grocery reviews failed");
-    std::cout<<"PASS: grocery operations revision3, immutable archives, editor/runtime/save, growth, rotated construction and LOD\n";
+    std::cout<<"PASS: grocery operations revision"<<reviewed_revision<<", immutable archives, editor/runtime/save, growth, rotated construction and LOD\n";
     return 0;
 } catch(const std::exception& e) {std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}

@@ -1,0 +1,37 @@
+{
+  "passed": true,
+  "frames": {
+    "after-day-entry-evidence.json": [
+      {
+        "capture_source_count": 26,
+        "test_shared_source_count": 24,
+        "test_mismatches": [],
+        "current_mismatches": []
+      }
+    ],
+    "after-maximum-zoom-evidence.json": [
+      {
+        "capture_source_count": 26,
+        "test_shared_source_count": 24,
+        "test_mismatches": [],
+        "current_mismatches": []
+      }
+    ],
+    "after-night-entry-evidence.json": [
+      {
+        "capture_source_count": 26,
+        "test_shared_source_count": 24,
+        "test_mismatches": [],
+        "current_mismatches": []
+      }
+    ],
+    "after-whole-lot-evidence.json": [
+      {
+        "capture_source_count": 26,
+        "test_shared_source_count": 24,
+        "test_mismatches": [],
+        "current_mismatches": []
+      }
+    ]
+  }
+}

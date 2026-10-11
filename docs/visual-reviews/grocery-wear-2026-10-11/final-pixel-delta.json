@@ -1,0 +1,61 @@
+{
+  "scope": "Preserved32sample BEFORE versus accepted final32sample recapture; ROI includes Monte Carlo noise/lighting and is not pure shader gain. Existing photographic concrete speckles remain. No pixel edits.",
+  "regions": {
+    "visible_walkway": {
+      "polygon_pixels": [
+        [
+          390,
+          235
+        ],
+        [
+          705,
+          235
+        ],
+        [
+          705,
+          360
+        ],
+        [
+          535,
+          445
+        ],
+        [
+          390,
+          370
+        ]
+      ],
+      "samples": 53856,
+      "mean_linear_luminance_before": 0.256291810064375,
+      "mean_linear_luminance_after": 0.25879004449443677,
+      "ratio_of_mean_luminance": 1.0097476170987838,
+      "mean_abs_srgb_byte_delta": 0.771817439096851,
+      "signed_srgb_byte_delta": 0.5465995741731037
+    },
+    "produce_control": {
+      "polygon_pixels": [
+        [
+          950,
+          170
+        ],
+        [
+          1100,
+          170
+        ],
+        [
+          1100,
+          230
+        ],
+        [
+          950,
+          230
+        ]
+      ],
+      "samples": 9211,
+      "mean_linear_luminance_before": 0.30619064121257755,
+      "mean_linear_luminance_after": 0.3062019227400067,
+      "ratio_of_mean_luminance": 1.0000368447820105,
+      "mean_abs_srgb_byte_delta": 0.008974776535301992,
+      "signed_srgb_byte_delta": 0.004849274418268013
+    }
+  }
+}

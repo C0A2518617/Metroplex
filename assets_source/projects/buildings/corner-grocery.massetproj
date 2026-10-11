@@ -3,10 +3,10 @@ MPLX_ASSET_BUILDER 6
 Corner Grocery
 0
 
-Metroplex grocery operations v3; compact Japanese produce shop; Open 08:00-20:00, Closing 20:00-20:30, Closed otherwise; authored dimensions and generated photographic material patches
+Metroplex grocery wear v4; restrained local floor traffic and exterior plaster moisture marks; unchanged revision3 geometry, palettes, produce, hours and lighting
 1 2 1 1 4.5 6 4.5 1 1	japan
 1 0 0
-34
+36
 Architectural fine plaster walls	wall_sprayed_plaster_smallshop_02	0.0250000004 0.839999974 0 0.920000017 0.889999986 0.800000012 1 1.79999995 0 0.5 0
 Architectural folded metal roof	roof_metal_folded_smallshop_02	0.0250000004 0.839999974 0 0.689999998 0.74000001 0.720000029 1 2.5 0 0.5 0
 Architectural subdued canvas awning		0.0250000004 0.839999974 0 0.819999993 0.75999999 0.620000005 1 1 0 0.5 0
@@ -41,9 +41,11 @@ Protected natural green leaves		0.0250000004 0.839999974 0 0.239999995 0.4199999
 Protected natural cabbage leaves		0.0250000004 0.839999974 0 0.479999989 0.600000024 0.289999992 1 1 0 0.5 0
 Protected grocery shutter enamel		0.0250000004 0.75999999 0 0.649999976 0.680000007 0.629999995 1 1 0 0.5 0
 Protected grocery operations externally lit shop sign	sign_grocery_aoba	0.0250000004 0.839999974 0 1 1 1 1 1 0 0.5 0
+Grocery restrained floor wear v4	concrete001	0.0250000004 0.839999974 0 0.660000026 0.649999976 0.600000024 1 2 0 0.5 0
+Grocery restrained wall wear v4	wall_sprayed_plaster_smallshop_02	0.0250000004 0.839999974 0 0.920000017 0.889999986 0.800000012 1 1.79999995 0 0.5 0
 303
-1	0	Grocery complete original-scale paved lot	0 0.0599999987 0 0 0 0 4.38000011 0.119999997 5.88000011 4 4 4 4 4 4 1 1 1 0 0 0 12
-2	0	Grocery side wall below window	-1.89999998 0.689999998 -0.280000001 0 0 0 0.119999997 1.13999999 3.53999996 0 0 0 0 0 0 1 1 1 0 0 0 12
+1	0	Grocery complete original-scale paved lot	0 0.0599999987 0 0 0 0 4.38000011 0.119999997 5.88000011 4 4 4 4 34 4 1 1 1 0 0 0 12
+2	0	Grocery side wall below window	-1.89999998 0.689999998 -0.280000001 0 0 0 0.119999997 1.13999999 3.53999996 0 0 35 0 0 0 1 1 1 0 0 0 12
 3	0	Grocery side wall above window	-1.89999998 2.58999991 -0.280000001 0 0 0 0.119999997 0.860000014 3.53999996 0 0 0 0 0 0 1 1 1 0 0 0 12
 4	0	Grocery side rear window pier	-1.89999998 1.71000004 -1.60000002 0 0 0 0.119999997 0.899999976 0.899999976 0 0 0 0 0 0 1 1 1 0 0 0 12
 5	0	Grocery side front window pier	-1.89999998 1.71000004 0.995000005 0 0 0 0.119999997 0.899999976 0.99000001 0 0 0 0 0 0 1 1 1 0 0 0 12
@@ -53,7 +55,7 @@ Protected grocery operations externally lit shop sign	sign_grocery_aoba	0.025000
 9	0	Grocery side window head and sill	-1.89999998 1.28499997 -0.324999988 0 0 0 0.125 0.0500000007 1.45000005 7 7 7 7 7 7 1 1 1 0 0 0 12
 10	0	Grocery side window head and sill	-1.89999998 2.13499999 -0.324999988 0 0 0 0.125 0.0500000007 1.45000005 7 7 7 7 7 7 1 1 1 0 0 0 12
 11	0	Grocery side window meeting stile	-1.89999998 1.71000004 -0.324999988 0 0 0 0.129999995 0.800000012 0.0350000001 7 7 7 7 7 7 1 1 1 0 0 0 12
-12	0	Grocery side wall below window	1.39999998 0.689999998 -0.280000001 0 0 0 0.119999997 1.13999999 3.53999996 0 0 0 0 0 0 1 1 1 0 0 0 12
+12	0	Grocery side wall below window	1.39999998 0.689999998 -0.280000001 0 0 0 0.119999997 1.13999999 3.53999996 0 0 0 35 0 0 1 1 1 0 0 0 12
 13	0	Grocery side wall above window	1.39999998 2.58999991 -0.280000001 0 0 0 0.119999997 0.860000014 3.53999996 0 0 0 0 0 0 1 1 1 0 0 0 12
 14	0	Grocery side rear window pier	1.39999998 1.71000004 -1.60000002 0 0 0 0.119999997 0.899999976 0.899999976 0 0 0 0 0 0 1 1 1 0 0 0 12
 15	0	Grocery side front window pier	1.39999998 1.71000004 0.995000005 0 0 0 0.119999997 0.899999976 0.99000001 0 0 0 0 0 0 1 1 1 0 0 0 12
@@ -348,18 +350,21 @@ Protected grocery operations externally lit shop sign	sign_grocery_aoba	0.025000
 orbit:32,24,32
 
 3
-grocery-natural-0	Ivory and sage	50	4
+grocery-natural-0	Ivory and sage	50	5
 0	Architectural fine plaster walls	wall_sprayed_plaster_smallshop_02	0.0250000004 0.839999974 0 0.920000017 0.889999986 0.800000012 1 1.79999995 0 0.5 0
 1	Architectural folded metal roof	roof_metal_folded_smallshop_02	0.0250000004 0.839999974 0 0.689999998 0.74000001 0.720000029 1 2.5 0 0.5 0
 2	Architectural subdued canvas awning		0.0250000004 0.839999974 0 0.819999993 0.779999971 0.660000026 1 1 0 0.5 0
 3	Architectural canvas accent stripe		0.0250000004 0.839999974 0 0.379999995 0.479999989 0.400000006 1 1 0 0.5 0
-grocery-natural-1	Pearl and slate	25	4
+35	Grocery restrained wall wear v4	wall_sprayed_plaster_smallshop_02	0.0250000004 0.839999974 0 0.920000017 0.889999986 0.800000012 1 1.79999995 0 0.5 0
+grocery-natural-1	Pearl and slate	25	5
 0	Architectural fine plaster walls	wall_sprayed_plaster_smallshop_02	0.0250000004 0.839999974 0 0.839999974 0.870000005 0.810000002 1 1.79999995 0 0.5 0
 1	Architectural folded metal roof	roof_metal_folded_smallshop_02	0.0250000004 0.839999974 0 0.550000012 0.620000005 0.620000005 1 2.5 0 0.5 0
 2	Architectural subdued canvas awning		0.0250000004 0.839999974 0 0.819999993 0.779999971 0.660000026 1 1 0 0.5 0
 3	Architectural canvas accent stripe		0.0250000004 0.839999974 0 0.340000004 0.430000007 0.469999999 1 1 0 0.5 0
-grocery-natural-2	Warm plaster and clay	25	4
+35	Grocery restrained wall wear v4	wall_sprayed_plaster_smallshop_02	0.0250000004 0.839999974 0 0.839999974 0.870000005 0.810000002 1 1.79999995 0 0.5 0
+grocery-natural-2	Warm plaster and clay	25	5
 0	Architectural fine plaster walls	wall_sprayed_plaster_smallshop_02	0.0250000004 0.839999974 0 0.889999986 0.839999974 0.75999999 1 1.79999995 0 0.5 0
 1	Architectural folded metal roof	roof_metal_folded_smallshop_02	0.0250000004 0.839999974 0 0.610000014 0.579999983 0.529999971 1 2.5 0 0.5 0
 2	Architectural subdued canvas awning		0.0250000004 0.839999974 0 0.819999993 0.730000019 0.620000005 1 1 0 0.5 0
 3	Architectural canvas accent stripe		0.0250000004 0.839999974 0 0.5 0.360000014 0.289999992 1 1 0 0.5 0
+35	Grocery restrained wall wear v4	wall_sprayed_plaster_smallshop_02	0.0250000004 0.839999974 0 0.889999986 0.839999974 0.75999999 1 1.79999995 0 0.5 0

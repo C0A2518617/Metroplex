@@ -1,0 +1,85 @@
+{
+  "purpose": "Baseline reuse at 4689ba40e9dcd8a4bc50520f14605b3866399647: all recorded source hashes and fresh catalog hashes exactly match prior tested sign-wash state",
+  "source_manifest": "source-sha256.json",
+  "source_stability": {
+    "changed_during_sign_wash_checks": []
+  },
+  "all_target_build": {
+    "preset": "web-ui-release",
+    "command": "cmake --build build/web-ui-release -- -k 0 -j2",
+    "exit_code": 1,
+    "failure_targets": [
+      "metroplex",
+      "metroplex_render_benchmark"
+    ],
+    "reason": "Windows.h absent on Linux"
+  },
+  "ctest": {
+    "total": 192,
+    "passed": 175,
+    "failed": 16,
+    "not_run": 1,
+    "ctest_exit": 8
+  },
+  "targeted_tests": {
+    "total": 5,
+    "passed": 5,
+    "exit_code": 0
+  },
+  "failure_reasons": {
+    "normalization": [
+      "absolute /workspace/Metroplex-grocery-operations-baseline and /workspace/Metroplex checkout prefixes",
+      "bracketed YYYY-MM-DD HH:MM:SS.fraction timestamp prefixes"
+    ],
+    "compared_common_failure_records": 17,
+    "changed_reasons": [],
+    "all_common_failure_reasons_unchanged": true
+  },
+  "prior_catalog": {
+    "prior_records": 166,
+    "current_records": 166,
+    "all166_records_equal_previous_operational_revision3": true,
+    "previous_local_commit": "10f96efb2e90c36c389846ad2ea7632d9593eda9"
+  },
+  "old165_comparison": {
+    "baseline_revisions": 165,
+    "final_revisions": 166,
+    "baseline_ids": 91,
+    "final_ids": 91,
+    "changed": [],
+    "missing": [],
+    "added": [
+      [
+        8,
+        3
+      ]
+    ],
+    "expected_new_revisions": [
+      [
+        8,
+        3
+      ]
+    ],
+    "all_baseline_revisions_unchanged": true,
+    "only_expected_revisions_added": true
+  },
+  "raw_logs": "out/grocery-sign-wash",
+  "timing_note": "CPU rendering concurrently, not performance evidence",
+  "unverified": "Native Windows/DX12 shader execution and rendering remain unverified",
+  "reuse_proof": {
+    "commit": "4689ba40e9dcd8a4bc50520f14605b3866399647",
+    "all166_catalog_equal_sign_wash": true,
+    "source_changes_since_sign_wash": [],
+    "binary_used": "out/grocery-sign-wash/catalog_hash"
+  },
+  "baseline_raw_logs": "out/grocery-sign-wash",
+  "baseline_summary": "baseline-summary.json",
+  "production_mesh_counts": "production-mesh-baseline.json",
+  "conditions": {
+    "compiler": "GCC14.2",
+    "preset": "web-ui-release",
+    "font_backend": "metric-only",
+    "materialized_building_lfs_payloads": 140,
+    "network": "No remote fetch/upload"
+  }
+}

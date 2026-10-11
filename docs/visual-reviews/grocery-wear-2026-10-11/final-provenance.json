@@ -1,0 +1,69 @@
+{
+  "baseline_commit": "4689ba40e9dcd8a4bc50520f14605b3866399647",
+  "purpose": "Final verification after shared wear tuning and parallel roundtrip fixture isolation",
+  "compiler": "GCC14.2",
+  "preset": "web-ui-release",
+  "fonts": "metric-only",
+  "building_lfs_payloads": 140,
+  "source_manifest": "final-source-sha256.json",
+  "source_stability": {
+    "changed_during_final_checks": []
+  },
+  "all_target_build": {
+    "command": "cmake --build build/web-ui-release -- -k 0 -j2",
+    "exit_code": 1,
+    "failed_targets": [
+      "metroplex",
+      "metroplex_render_benchmark"
+    ],
+    "reason": "Windows.h absent on Linux"
+  },
+  "ctest": {
+    "total": 194,
+    "passed": 177,
+    "failed": 16,
+    "not_run": 1,
+    "ctest_exit": 8
+  },
+  "targeted_tests": {
+    "total": 7,
+    "passed": 7,
+    "exit_code": 0
+  },
+  "failure_reason_comparison": {
+    "normalization": [
+      "absolute /workspace/Metroplex-grocery-operations-baseline and /workspace/Metroplex checkout prefixes",
+      "bracketed YYYY-MM-DD HH:MM:SS.fraction timestamp prefixes"
+    ],
+    "compared_common_failure_records": 17,
+    "changed_reasons": [],
+    "all_common_failure_reasons_unchanged": true
+  },
+  "catalog_comparison": {
+    "baseline_revisions": 166,
+    "final_revisions": 167,
+    "baseline_ids": 91,
+    "final_ids": 91,
+    "changed": [],
+    "missing": [],
+    "added": [
+      [
+        8,
+        4
+      ]
+    ],
+    "expected_new_revisions": [
+      [
+        8,
+        4
+      ]
+    ],
+    "all_baseline_revisions_unchanged": true,
+    "only_expected_revisions_added": true
+  },
+  "hash_binary": "out/grocery-wear-final/catalog_hash, linked after final production header tuning; reused after QA-only file-isolation changes",
+  "raw_logs": "out/grocery-wear-final2",
+  "timing_note": "CPU image rendering concurrently, no performance inference",
+  "network": "No LFS fetch/upload or push performed",
+  "unverified": "Windows/DX12 shader execution and city GPU profiling remain unverified"
+}

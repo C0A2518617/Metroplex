@@ -4,6 +4,7 @@
 #include "engine/assets/industrial_interiors.h"
 #include "engine/assets/grocery_hybrid_materials.h"
 #include "shaders/retail_operations.h"
+#include "shaders/retail_surface_wear.h"
 
 #include <algorithm>
 #include <array>
@@ -227,12 +228,19 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         for (auto& coordinate:uv) coordinate[0]=1.0F-coordinate[0];
     if(material)if(const auto cell=assets::grocery_hybrid::produce_cell(*material))
         for(auto& coordinate:uv)coordinate=assets::grocery_hybrid::produce_uv(*cell,coordinate[0],coordinate[1]);
+    unsigned surface_wear=0U;
+    if(material && material->alpha_mode==assets::AssetAlphaMode::Opaque &&
+        document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
+        document.provenance.starts_with("Metroplex grocery wear v4;")) {
+        if(material->name=="Grocery restrained floor wear v4")surface_wear=1U;
+        if(material->name=="Grocery restrained wall wear v4")surface_wear=2U;
+    }
     const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::size_t corner=0;corner<4U;++corner) {
         const auto point=document_transform(local[corner],document);
         const auto color=material==nullptr?std::array<float,4>{0.75F,0.78F,0.82F,1.0F}:material->base_color;
         mesh.vertices.push_back({{point.x,point.y,point.z},{color[0],color[1],color[2],color[3]},
-            {uv[corner][0],uv[corner][1]},0U,flags,asset_flags});
+            {uv[corner][0],uv[corner][1]},surface_wear==0U?0U:0x30000000U|(surface_wear<<23U),flags,asset_flags});
     }
     mesh.indices.insert(mesh.indices.end(),{base,base+1U,base+2U,base,base+2U,base+3U});
     return true;
@@ -333,7 +341,8 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const bool grocery_wall_volume =
         document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
         (document.provenance.starts_with("Metroplex grocery rebuild v2;") ||
-         document.provenance.starts_with("Metroplex grocery operations v3;")) &&
+         document.provenance.starts_with("Metroplex grocery operations v3;") ||
+         document.provenance.starts_with("Metroplex grocery wear v4;")) &&
         (object.name=="Grocery side wall below window" ||
          object.name=="Grocery side wall above window" ||
          object.name=="Grocery side rear window pier" ||
@@ -346,7 +355,8 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     // an outward face would remove the actual bearing surface in Compact.
     const bool grocery_storage_volume =
         document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
-        document.provenance.starts_with("Metroplex grocery operations v3;") &&
+        (document.provenance.starts_with("Metroplex grocery operations v3;") ||
+         document.provenance.starts_with("Metroplex grocery wear v4;")) &&
         (object.name=="Grocery operations stored crate side [retail:stored]" ||
          object.name=="Grocery operations stored crate end [retail:stored]");
     const auto rigid_first=mesh.vertices.size();
@@ -505,7 +515,8 @@ bool append_sphere(RoadRenderMesh& mesh, const assets::AssetDocument& document,
 
 bool grocery_operational_document(const assets::AssetDocument& document) noexcept {
     return document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
-        document.provenance.starts_with("Metroplex grocery operations v3;");
+        (document.provenance.starts_with("Metroplex grocery operations v3;") ||
+         document.provenance.starts_with("Metroplex grocery wear v4;"));
 }
 unsigned retail_object_role(std::string_view name) noexcept {
     if(name.find("[retail:sales]")!=std::string_view::npos)return 7U;
@@ -554,7 +565,9 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                     return static_cast<std::uint32_t>(std::lround(std::clamp((value+offset)/range,0.F,1.F)*maximum));
                 };
                 // Explicit authored grocery schedule0, independent of palette/visual seed.
-                v.road_profile=0x10000000U|(role<<23U)|
+                const auto surface_profile=(v.road_profile&0xf0000000U)==0x30000000U?
+                    v.road_profile:(0x10000000U|(role<<23U));
+                v.road_profile=surface_profile|
                     quant(x*c+z*sn,8.F,16.F,255.F)|
                     (quant((v.position[1]-document.transform.ground_offset)/document.transform.size,0.F,8.F,127.F)<<8U)|
                     (quant(-x*sn+z*c,8.F,16.F,255.F)<<15U);

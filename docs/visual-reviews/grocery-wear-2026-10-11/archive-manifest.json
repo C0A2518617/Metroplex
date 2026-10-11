@@ -1,0 +1,79 @@
+{
+  "result": "PASS",
+  "scope": "Real production meshes, shared procedural surface function; Blender Cycles CPU, not Windows/DX12. No game bitmap additions. Full uncropped frames.",
+  "sources_after": {
+    "engine/assets/grocery_rebuild.h": "f12f5cb478938e1c0d5591525e2087baf6f8c90c7ac89d2c2d905e4d592589cb",
+    "engine/assets/greengrocer.h": "6c1b9efe5d54e18961c0aa59a55a6b103f68238af0f3de7b8030f33f0e2f0e1c",
+    "engine/assets/grocery_hybrid_materials.h": "e6590087ee82fe6b7a5a9eecce21a01a78bee123875f9eff193da637f8ee6d8e",
+    "scripts/grocery_material_contract.py": "82db8c450d09344650b39338eda3a44edd777d5832a98f6b841837ac8e7e7ce5",
+    "assets_source/textures/buildings/textures.manifest": "add96db31e739094e9c436f9f55bc450ddccde92677d350156a66864a428f210",
+    "shaders/parcel_material.h": "8066fe905e2daf67d6e4e2b457d667a04ad2e41a843cfd038fda02263b035423",
+    "shaders/basic.hlsl": "72679cc65089be61e88bf68a4633d85ffdad60c7b4bc074c34bb1053c84e9e1a",
+    "engine/graphics/road_render.h": "08bec740fbaf5c0f4d29a3ecce310c28ad41570e41f878df0e7275744d64614a",
+    "engine/graphics/dx12/dx12_renderer.cpp": "2dfccc0b2a1eef32b5895d381e138f1ea06909c3e62af77e2487d56c2b46d509",
+    "engine/assets/growable_buildings.cpp": "5c53155081e7a4c464cf38d265c47a3305b86715a68c920fff8d8f0f2336719e",
+    "engine/assets/photo_building_sites.h": "845f3de58e5521306678b3965b76bd024a61630ad87a0dd0ac26b80645c40769",
+    "engine/building/direct_construction.h": "289d222757b83940e83146d00d71baac3e6b0b8101b78fe75a12f4228739c18d",
+    "engine/building/parcel_building.cpp": "5e6758c02aa7a55b4cc8a72702adc7a39dd5d90ddedb083e9c47905b3ed118be",
+    "engine/graphics/asset_preview.cpp": "de0ba06f2a6e1deb1007c1caf91567f771c4fcc6c1a6461d4c2a9741370e682d",
+    "engine/graphics/growable_building_mesh.cpp": "956e402bc7606990d8095b4ed5975c436ae22eb6e895bfc15f9c8a5363f967be",
+    "engine/graphics/photo_detached_lot.h": "23c63fa069816dd863c734bddbaea2a573fc7544a51a352094479d9516d4f935",
+    "tools/grocery_review.cpp": "4e6d09571e54905490bf4ac4196a64460d52da12d5b8b66054308ee6dae49722",
+    "scripts/review_grocery.py": "53170def93ae6b6dbf759e4ede45a7f550b23dd8a30ac72e607273c891d3dbd2",
+    "scripts/review_grocery_operations.py": "903036e3b1cfd232117dfc6a36054ec9c311f104730269280337684201bfe9cb",
+    "shaders/retail_operations.h": "6583597d4a6140a121f203b9ba6b0ceaad19d5d8138755f9d289546df7ac111c",
+    "engine/assets/grocery_operations.h": "04e8c0b5e343ede5609269b107770949c2d963c541e29191a7955275740750de",
+    "tools/grocery_operations_review.cpp": "8519c687443ec729c1b671bf189f02db02ced3246e7d4d1cfadfa5cab936a347",
+    "cmake/MetroplexShaders.cmake": "c1ceb06fe19d20e48d95b126530778ce66a8db62a7e090311b775591ed25c13c",
+    "scripts/review_grocery_wear.py": "7cddc57bc0aec73450f5d9d72c2e62ecc97084966bade693a224822070adc85b",
+    "shaders/retail_surface_wear.h": "79067974edfbd9f1578133cdef50664f870df54aa44b2959ae6abc0c06e319f0",
+    "engine/assets/grocery_wear.h": "b4887f6da25487e979c0d9059f08b8a6dcb88568142ce9879bc1ea556f32b089"
+  },
+  "pairs": [
+    {
+      "label": "whole-lot",
+      "before_png_sha256": "d6e7c0f3240c116b7957cd875597a6e60f6b75302e501d93da56622584c61a83",
+      "after_png_sha256": "b9bf405d4208c70bc08f9309a1c9c8509057fe35ab8152f60c09698d89516be5",
+      "before_jpeg_sha256": "6c206ba3da55f2700c2a33d40688b57b616bb15b478a511db3652e494cb47693",
+      "after_jpeg_sha256": "f8b99f0f7094ecfca51d12f449893e04765b6a8dfdfa1c98cb0cc02ac652841a",
+      "camera_equal": true,
+      "photo_texture_identity_equal": true,
+      "before_source_snapshot_verified": true,
+      "after_sources_current": true
+    },
+    {
+      "label": "maximum-zoom",
+      "before_png_sha256": "22af5f4dcf01c00cf3d12b56d598ab84db60c5ec50a96d058be2f8cfdbc034ef",
+      "after_png_sha256": "481e8cdf8a5ca343e561e8d5dcbbe61ce43305ceb702ce24ab0a4b54e891b816",
+      "before_jpeg_sha256": "e4f73c137083fcb72cbc52423dc8fead2066d58a5d2f214227a80029545b384a",
+      "after_jpeg_sha256": "9bd4ae80debfb768dbecebdd3bc627a529adf719e9c2b02e5b2200220392d4ca",
+      "camera_equal": true,
+      "photo_texture_identity_equal": true,
+      "before_source_snapshot_verified": true,
+      "after_sources_current": true
+    },
+    {
+      "label": "day-entry",
+      "before_png_sha256": "b12a0a007c6fa2edd23cc4e74b3053cf0aaab7d9ca07e87b46fbd5b91748ed62",
+      "after_png_sha256": "203738160bb52702c3bca07551729126d0527574fb8a126b07922aab5395c2ca",
+      "before_jpeg_sha256": "2d01b83d7aa10b05b58fc6a528ae18649b9b8fe3eb3b356043dafa4f0d117008",
+      "after_jpeg_sha256": "bdac431a87c619db5263b720361717a5b4b09a63e8a265953dca216335e3219f",
+      "camera_equal": true,
+      "photo_texture_identity_equal": true,
+      "before_source_snapshot_verified": true,
+      "after_sources_current": true
+    },
+    {
+      "label": "night-entry",
+      "before_png_sha256": "504f733b3946175380307337d181a23cbfb6f4d88f8cb27026c3af966dbb9feb",
+      "after_png_sha256": "2b40539de876ab41e163bcb6091422538de5341bc79724a78a6c9eb4a0517517",
+      "before_jpeg_sha256": "7ba808a02b134cb775e76d48b047df8980d8008192d35615f7a7f19c646c5134",
+      "after_jpeg_sha256": "88c4f58278a52d83fcfa0e9a61165dfbf0ad80a9796df042743c98b17c4e2f3a",
+      "camera_equal": true,
+      "photo_texture_identity_equal": true,
+      "before_source_snapshot_verified": true,
+      "after_sources_current": true
+    }
+  ],
+  "comparison_sha256": "0fa598afc74005f83448a9e6bc9a7a7d7809d46adee8be42d2a9a08eef485c75"
+}

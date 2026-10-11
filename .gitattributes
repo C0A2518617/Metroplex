@@ -752,3 +752,14 @@ docs/visual-reviews/grocery-operations-2026-10-11/grocery-operations-overview.jp
 docs/visual-reviews/grocery-operations-2026-10-11/grocery-operations-revision2-contact.jpg -filter -diff -merge -text
 docs/visual-reviews/grocery-operations-2026-10-11/pre-fix-night-open-sign-cpu.jpg -filter -diff -merge -text
 docs/visual-reviews/grocery-operations-2026-10-11/pre-fix-rear-task-light-cpu.jpg -filter -diff -merge -text
+
+docs/visual-reviews/grocery-wear-2026-10-11/after-day-entry.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-wear-2026-10-11/after-maximum-zoom.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-wear-2026-10-11/after-night-entry.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-wear-2026-10-11/after-whole-lot.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-wear-2026-10-11/before-day-entry.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-wear-2026-10-11/before-maximum-zoom.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-wear-2026-10-11/before-night-entry.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-wear-2026-10-11/before-whole-lot.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-wear-2026-10-11/draft-initial-maximum-wear.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-wear-2026-10-11/grocery-wear-comparison.jpg -filter -diff -merge -text
