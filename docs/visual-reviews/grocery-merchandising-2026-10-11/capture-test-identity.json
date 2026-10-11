@@ -1,0 +1,59 @@
+{
+  "passed": true,
+  "frames": {
+    "after-closed-evidence.json": {
+      "capture_source_count": 28,
+      "test_shared_source_count": 26,
+      "test_mismatches": [],
+      "current_mismatches": []
+    },
+    "after-closing-evidence.json": {
+      "capture_source_count": 28,
+      "test_shared_source_count": 26,
+      "test_mismatches": [],
+      "current_mismatches": []
+    },
+    "after-compact-day-evidence.json": {
+      "capture_source_count": 28,
+      "test_shared_source_count": 26,
+      "test_mismatches": [],
+      "current_mismatches": []
+    },
+    "after-day-entry-evidence.json": {
+      "capture_source_count": 28,
+      "test_shared_source_count": 26,
+      "test_mismatches": [],
+      "current_mismatches": []
+    },
+    "after-far-closed-evidence.json": {
+      "capture_source_count": 28,
+      "test_shared_source_count": 26,
+      "test_mismatches": [],
+      "current_mismatches": []
+    },
+    "after-far-day-evidence.json": {
+      "capture_source_count": 28,
+      "test_shared_source_count": 26,
+      "test_mismatches": [],
+      "current_mismatches": []
+    },
+    "after-maximum-zoom-evidence.json": {
+      "capture_source_count": 28,
+      "test_shared_source_count": 26,
+      "test_mismatches": [],
+      "current_mismatches": []
+    },
+    "after-night-open-evidence.json": {
+      "capture_source_count": 28,
+      "test_shared_source_count": 26,
+      "test_mismatches": [],
+      "current_mismatches": []
+    },
+    "after-whole-lot-evidence.json": {
+      "capture_source_count": 28,
+      "test_shared_source_count": 26,
+      "test_mismatches": [],
+      "current_mismatches": []
+    }
+  }
+}

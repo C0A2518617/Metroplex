@@ -1,0 +1,36 @@
+{
+  "result": "PASS",
+  "revision4_reproduction": {
+    "decoded_pixels_byte_identical": true,
+    "max_channel_delta": 0,
+    "mean_channel_delta": 0.0,
+    "shape": [
+      720,
+      1280,
+      4
+    ],
+    "before_file": "out/visual-reviews/grocery-merchandising/before/maximum-zoom/grocery-8-day-open-entry-cpu.png",
+    "after_file": "out/visual-reviews/grocery-merchandising/rev4-reproduction/grocery-8-day-open-entry-cpu.png"
+  },
+  "layer_smoke_checks": [
+    {
+      "name": "smoke-compact",
+      "actual_mesh": "grocery-8-compact.mesh",
+      "state": 2,
+      "wear_surface_count": 3,
+      "source_triangles": 1948,
+      "visible_triangles": 1478,
+      "max_jacobian_error": 1.1117603197568974e-10
+    },
+    {
+      "name": "smoke-far",
+      "actual_mesh": "grocery-8-far.mesh",
+      "state": 0,
+      "wear_surface_count": 3,
+      "source_triangles": 4028,
+      "visible_triangles": 2120,
+      "max_jacobian_error": 1.1117603197568974e-10
+    }
+  ],
+  "scope": "CPU renderer default Near preservation and actual Compact/Far mesh smoke checks; not native DX12"
+}

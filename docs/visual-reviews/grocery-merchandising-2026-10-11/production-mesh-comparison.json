@@ -1,0 +1,115 @@
+{
+  "baseline_revision": 4,
+  "current_revision": 5,
+  "authored_core": {
+    "objects": {
+      "old": 303,
+      "new": 328,
+      "delta": 25
+    },
+    "materials": {
+      "old": 36,
+      "new": 44,
+      "delta": 8
+    },
+    "near_vertices": {
+      "old": 10016,
+      "new": 10952,
+      "delta": 936
+    },
+    "compact_vertices": {
+      "old": 3124,
+      "new": 3780,
+      "delta": 656
+    },
+    "detail_vertices": {
+      "old": 6892,
+      "new": 7172,
+      "delta": 280
+    },
+    "far_vertices": {
+      "old": 7364,
+      "new": 8300,
+      "delta": 936
+    },
+    "near_triangles": {
+      "old": 4532,
+      "new": 4928,
+      "delta": 396
+    },
+    "far_triangles": {
+      "old": 3620,
+      "new": 4016,
+      "delta": 396
+    }
+  },
+  "production_exports_including_attached_dressing": [
+    {
+      "mesh": "grocery-8-near.mesh",
+      "old_vertices": 10172,
+      "vertices": 11108,
+      "vertex_delta": 936,
+      "old_indices": 14316,
+      "indices": 15504,
+      "index_delta": 1188,
+      "old_sha256": "8e7533c2e4dd059373cf10b57179ec2464edcbc8d4ea9785dd33bf5172d47c18",
+      "sha256": "a1894bcfa2656e70cdcfbf194cc290857d2d400571b172a5cdb69e0e13ee3d07"
+    },
+    {
+      "mesh": "grocery-8-compact.mesh",
+      "old_vertices": 3248,
+      "vertices": 3904,
+      "vertex_delta": 656,
+      "old_indices": 5076,
+      "indices": 5844,
+      "index_delta": 768,
+      "old_sha256": "ec1325318b501213a36c3200bcb14125964e547e1d2a89bd89ffcf2d60eb6858",
+      "sha256": "9f84a52bf16315e2e7dd6133f1ed3c8a220917beb65504d229ec1e7f87ee7957"
+    },
+    {
+      "mesh": "grocery-8-far.mesh",
+      "old_vertices": 7372,
+      "vertices": 8308,
+      "vertex_delta": 936,
+      "old_indices": 10896,
+      "indices": 12084,
+      "index_delta": 1188,
+      "old_sha256": "948d59c34b62dca9a7ca4bcb964e3b10a089259f89c65e67dc244b09dcec5660",
+      "sha256": "f589cc978174c77799e6a0660d18fb3d26b86226079848cca574159b86a8e481"
+    },
+    {
+      "mesh": "grocery-8-palette-grocery-natural-0.mesh",
+      "old_vertices": 10016,
+      "vertices": 10952,
+      "vertex_delta": 936,
+      "old_indices": 13596,
+      "indices": 14784,
+      "index_delta": 1188,
+      "old_sha256": "8ae7d352bc5983e29af89d18bd80223b563f1e483e5144f198bd07332e87376f",
+      "sha256": "627627f89e9e82937c275b9020f2dd93bd7ad04bf1cabf89ae84c5b0bbdc77fb"
+    },
+    {
+      "mesh": "grocery-8-palette-grocery-natural-1.mesh",
+      "old_vertices": 10016,
+      "vertices": 10952,
+      "vertex_delta": 936,
+      "old_indices": 13596,
+      "indices": 14784,
+      "index_delta": 1188,
+      "old_sha256": "f275f2867ac61139187ff379f687ae74dc6709902cb0f424728327e5c5ae166a",
+      "sha256": "f70387cd19da58ab5beb661bfa65a8c48c5a3ed8f3d92244115af84cfc508b22"
+    },
+    {
+      "mesh": "grocery-8-palette-grocery-natural-2.mesh",
+      "old_vertices": 10016,
+      "vertices": 10952,
+      "vertex_delta": 936,
+      "old_indices": 13596,
+      "indices": 14784,
+      "index_delta": 1188,
+      "old_sha256": "08fbdb1ab6c01ce976b4fa41672fc19bdf2e2c09dea7b12422efc85c70dcd57f",
+      "sha256": "016ddde042d38250f5fab9306871c5cb18021b08d9e806dbe3a17cbb576795e1"
+    }
+  ],
+  "scope": "Single-building vertex/index and authored material/object counts; not measured draw calls, GPU timing or city performance"
+}

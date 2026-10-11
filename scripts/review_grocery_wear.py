@@ -27,18 +27,19 @@ def main():
     p.add_argument('--mesh-source',type=Path,default=ROOT/'out/visual-reviews/grocery-wear')
     p.add_argument('--camera',type=Path);p.add_argument('--night',action='store_true')
     p.add_argument('--samples',type=int,default=32);p.add_argument('--threads',type=int,default=2)
+    p.add_argument('--layer',choices=['near','compact','far'],default='near')
     p.add_argument('--blender',action='store_true');a=p.parse_args(argv)
     a.output=a.output.resolve();a.output.mkdir(parents=True,exist_ok=True)
     config=json.loads(a.camera.read_text()) if a.camera else None
     if not a.blender:
-        for name in ('grocery-8-near.mesh','grocery-8-metrics.txt'):shutil.copy2(a.mesh_source/name,a.output/name)
+        for name in dict.fromkeys(('grocery-8-near.mesh',f'grocery-8-{a.layer}.mesh','grocery-8-metrics.txt')):shutil.copy2(a.mesh_source/name,a.output/name)
         base.prepare_textures(a.output)
         (a.output/'wear-sampler.cpp').write_text(CPP)
         helper_header_hash=sha(HEADER)
         subprocess.run(['c++','-std=c++20','-O2','-I',str(ROOT),str(a.output/'wear-sampler.cpp'),'-o',str(a.output/'wear-sampler')],check=True)
         assert helper_header_hash==sha(HEADER)
         (a.output/'sampler-identity.json').write_text(json.dumps({'header_sha256':helper_header_hash,'sampler_cpp_sha256':sha(a.output/'wear-sampler.cpp'),'executable_sha256':sha(a.output/'wear-sampler')},indent=2))
-        command=['blender','-b','-t',str(a.threads),'--python-exit-code','1','--python',str(Path(__file__).resolve()),'--','--blender','--output',str(a.output),'--samples',str(a.samples),'--threads',str(a.threads)]
+        command=['blender','-b','-t',str(a.threads),'--python-exit-code','1','--python',str(Path(__file__).resolve()),'--','--blender','--output',str(a.output),'--samples',str(a.samples),'--threads',str(a.threads),'--layer',a.layer]
         if a.camera:command+=['--camera',str(a.camera.resolve())]
         if a.night:command+=['--night']
         with (a.output/'cycles-wear.log').open('w') as log:subprocess.run(command,stdout=log,stderr=subprocess.STDOUT,check=True)
@@ -48,7 +49,7 @@ def main():
     import bpy,numpy as np
     from mathutils import Vector
     from bpy_extras.object_utils import world_to_camera_view
-    meshfile=a.output/'grocery-8-near.mesh'
+    meshfile=a.output/f'grocery-8-{a.layer}.mesh'
     with meshfile.open() as f:
         count,_=map(int,f.readline().split());rows=[f.readline().split() for _ in range(count)]
     captured={};mask_evidence=[];original_ops=bpy.ops;original_render=original_ops.render.render
@@ -105,6 +106,10 @@ def main():
             j01=scale*(dx[1]*depth-cx*dz[1])/(depth*depth)
             j10=scale*(dy[0]*depth-cy*dz[0])/(depth*depth)
             j11=scale*(dy[1]*depth-cy*dz[1])/(depth*depth)
+            if cam.data.type=='ORTHO':
+                scale=scene.render.resolution_x/cam.data.ortho_scale
+                j00=np.full(len(points),scale*dx[0]);j01=np.full(len(points),scale*dx[1])
+                j10=np.full(len(points),scale*dy[0]);j11=np.full(len(points),scale*dy[1])
             determinant=j00*j11-j01*j10
             footprint=np.maximum(np.hypot(j11,j10),np.hypot(j01,j00))/np.abs(determinant)
             points[:,7]=footprint
@@ -114,7 +119,7 @@ def main():
             for test_i in np.linspace(0,len(points)-1,9,dtype=int):
                 w=world[test_i]
                 def pinhole(q):
-                    rel=q-eye;return scale*np.array([rel@right,rel@up])/(rel@forward)
+                    rel=q-eye;value=scale*np.array([rel@right,rel@up]);return value if cam.data.type=='ORTHO' else value/(rel@forward)
                 epsilon=1e-5
                 numerical=np.column_stack([(pinhole(w+affine[j]*epsilon)-pinhole(w-affine[j]*epsilon))/(2*epsilon) for j in (0,1)])
                 actual=np.array([[j00[test_i],j01[test_i]],[j10[test_i],j11[test_i]]])
@@ -141,14 +146,14 @@ def main():
             selected=np.linspace(0,len(points)-1,19,dtype=int)
             check=subprocess.run([str(a.output/'wear-sampler')],input=points[selected].tobytes(),stdout=subprocess.PIPE,check=True).stdout
             assert check==values[selected].tobytes()
-            mask_evidence.append({'semantic':semantic,'normal_native':normal,'quantized_constant':constant,'size':size,'metres_per_texel':(extent/size).tolist(),'footprint_m_range':[float(footprint.min()),float(footprint.max())],'footprint_method':'analytic perspective camera Jacobian at each texel; inverse columns are decoded-coordinate ddx/ddy; native max derivative norm','gain_min':float(values[:,0].min()),'gain_max':float(values[:,0].max()),'roughness_delta_min':float(values[:,1].min()),'roughness_delta_max':float(values[:,1].max()),'sampled_texel_parity':'19 exact shared C++ re-evaluations byte-identical','float_map_sha256':hashlib.sha256(values.tobytes()).hexdigest(),'jacobian_nine_point_finite_difference_max_relative_error':max(derivative_errors)})
+            mask_evidence.append({'semantic':semantic,'normal_native':normal,'quantized_constant':constant,'size':size,'metres_per_texel':(extent/size).tolist(),'footprint_m_range':[float(footprint.min()),float(footprint.max())],'footprint_method':'analytic '+cam.data.type+' camera Jacobian at each texel; inverse columns are decoded-coordinate ddx/ddy; native max derivative norm','gain_min':float(values[:,0].min()),'gain_max':float(values[:,0].max()),'roughness_delta_min':float(values[:,1].min()),'roughness_delta_max':float(values[:,1].max()),'sampled_texel_parity':'19 exact shared C++ re-evaluations byte-identical','float_map_sha256':hashlib.sha256(values.tobytes()).hexdigest(),'jacobian_nine_point_finite_difference_max_relative_error':max(derivative_errors)})
         return original_render(*args,**kwargs)
     class RP:
         def __getattr__(self,n):return hook if n=='render' else getattr(original_ops.render,n)
     class OP:
         render=RP()
         def __getattr__(self,n):return getattr(original_ops,n)
-    bpy.ops=OP();a.slots=[8];a.palettes=a.comparison=a.legacy=False;a.views=[('night-open' if a.night else 'day-open')+':entry']
+    bpy.ops=OP();a.slots=[8];a.palettes=a.comparison=a.legacy=False;a.views=[('night-open' if a.night else 'day-open')+':'+('entry' if a.layer=='near' else a.layer)]
     original_role=base.retail_role
     base.retail_role=lambda row: 0 if int(row[7])>>28==3 and int(row[11])&(1<<31) else original_role(row)
     a.expected_revision=4

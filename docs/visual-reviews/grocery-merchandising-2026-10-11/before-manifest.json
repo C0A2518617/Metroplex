@@ -1,0 +1,61 @@
+{
+  "production_commit": "cebc60e",
+  "scope": "Revision4 before preservation. Closed frame freshly rendered from isolated hashed rev4 source snapshot while working tree moved on. No source photo transfer performed. Existing full frames reused unchanged.",
+  "frames": [
+    {
+      "name": "whole-lot",
+      "supplement": false,
+      "png_sha256": "b9bf405d4208c70bc08f9309a1c9c8509057fe35ab8152f60c09698d89516be5",
+      "jpeg_sha256": "f8b99f0f7094ecfca51d12f449893e04765b6a8dfdfa1c98cb0cc02ac652841a",
+      "mesh_sha256": "8e7533c2e4dd059373cf10b57179ec2464edcbc8d4ea9785dd33bf5172d47c18",
+      "revision": 4,
+      "hour": 12.0,
+      "state": 1,
+      "sources_snapshot_verified": true
+    },
+    {
+      "name": "maximum-zoom",
+      "supplement": false,
+      "png_sha256": "481e8cdf8a5ca343e561e8d5dcbbe61ce43305ceb702ce24ab0a4b54e891b816",
+      "jpeg_sha256": "9bd4ae80debfb768dbecebdd3bc627a529adf719e9c2b02e5b2200220392d4ca",
+      "mesh_sha256": "8e7533c2e4dd059373cf10b57179ec2464edcbc8d4ea9785dd33bf5172d47c18",
+      "revision": 4,
+      "hour": 12.0,
+      "state": 1,
+      "sources_snapshot_verified": true
+    },
+    {
+      "name": "night-open",
+      "supplement": false,
+      "png_sha256": "2b40539de876ab41e163bcb6091422538de5341bc79724a78a6c9eb4a0517517",
+      "jpeg_sha256": "88c4f58278a52d83fcfa0e9a61165dfbf0ad80a9796df042743c98b17c4e2f3a",
+      "mesh_sha256": "8e7533c2e4dd059373cf10b57179ec2464edcbc8d4ea9785dd33bf5172d47c18",
+      "revision": 4,
+      "hour": 19.5,
+      "state": 1,
+      "sources_snapshot_verified": true
+    },
+    {
+      "name": "closed",
+      "supplement": false,
+      "png_sha256": "e5afed2c3c902c50872ffe7911378a5cbda50035373ea93723afbfe9fd3bee76",
+      "jpeg_sha256": "faaffe04bca95c74878a4e968c4085604148b5543f28106b1812288011532436",
+      "mesh_sha256": "8e7533c2e4dd059373cf10b57179ec2464edcbc8d4ea9785dd33bf5172d47c18",
+      "revision": 4,
+      "hour": 1.0,
+      "state": 0,
+      "sources_snapshot_verified": true
+    },
+    {
+      "name": "day-entry",
+      "supplement": true,
+      "png_sha256": "203738160bb52702c3bca07551729126d0527574fb8a126b07922aab5395c2ca",
+      "jpeg_sha256": "bdac431a87c619db5263b720361717a5b4b09a63e8a265953dca216335e3219f",
+      "mesh_sha256": "8e7533c2e4dd059373cf10b57179ec2464edcbc8d4ea9785dd33bf5172d47c18",
+      "revision": 4,
+      "hour": 12.0,
+      "state": 1,
+      "sources_snapshot_verified": true
+    }
+  ]
+}

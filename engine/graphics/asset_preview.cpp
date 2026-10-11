@@ -101,7 +101,7 @@ std::uint32_t material_flags(const assets::AssetMaterialSlot* material,
         ((encoded_texture&0x7fU)<<24U);
 }
 
-std::uint32_t asset_material_flags(const assets::AssetMaterialSlot* material) noexcept {
+std::uint32_t asset_material_flags(const assets::AssetMaterialSlot* material, bool grocery_bag=false) noexcept {
     if (material == nullptr) return 0U;
     const auto cutoff = static_cast<std::uint32_t>(std::lround(
         std::clamp(material->alpha_cutoff, 0.0F, 1.0F) * 255.0F));
@@ -119,7 +119,8 @@ std::uint32_t asset_material_flags(const assets::AssetMaterialSlot* material) no
         flags|=storefront_glazing_material_marker|(3U<<storefront_glazing_family_shift);
     if(const auto column=assets::grocery_hybrid::interior_column(*material))
         flags|=storefront_glazing_material_marker|(*column<<storefront_glazing_family_shift);
-    if (material->name=="Architectural clear glazing" && material->texture.empty() &&
+    if ((material->name=="Architectural clear glazing" ||
+        (grocery_bag && material->name=="Protected merchandising clear plastic bag")) && material->texture.empty() &&
         material->alpha_mode==assets::AssetAlphaMode::Opaque)
         flags|=clear_glazing_material_marker;
     if (material->texture.empty() && material->alpha_mode==assets::AssetAlphaMode::Opaque) {
@@ -198,7 +199,9 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const auto* material=material_index<document.materials.size()?&document.materials[material_index]:nullptr;
     const auto encoded=material_index<texture_slots.size()?texture_slots[material_index]:0U;
     const auto flags=material_flags(material,encoded);
-    auto asset_flags=asset_material_flags(material);
+    auto asset_flags=asset_material_flags(material,
+        document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
+        document.provenance.starts_with("Metroplex grocery merchandising v5;"));
     if(encoded>127U)asset_flags|=photographic_texture_high_bit_marker;
     if (encoded >= 15U && encoded <= 22U) {
         // Window quads reset UVs to zero. Give each authored opening a stable
@@ -231,7 +234,8 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     unsigned surface_wear=0U;
     if(material && material->alpha_mode==assets::AssetAlphaMode::Opaque &&
         document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
-        document.provenance.starts_with("Metroplex grocery wear v4;")) {
+        (document.provenance.starts_with("Metroplex grocery wear v4;") ||
+         document.provenance.starts_with("Metroplex grocery merchandising v5;"))) {
         if(material->name=="Grocery restrained floor wear v4")surface_wear=1U;
         if(material->name=="Grocery restrained wall wear v4")surface_wear=2U;
     }
@@ -342,7 +346,8 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
         (document.provenance.starts_with("Metroplex grocery rebuild v2;") ||
          document.provenance.starts_with("Metroplex grocery operations v3;") ||
-         document.provenance.starts_with("Metroplex grocery wear v4;")) &&
+         document.provenance.starts_with("Metroplex grocery wear v4;") ||
+         document.provenance.starts_with("Metroplex grocery merchandising v5;")) &&
         (object.name=="Grocery side wall below window" ||
          object.name=="Grocery side wall above window" ||
          object.name=="Grocery side rear window pier" ||
@@ -356,7 +361,8 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const bool grocery_storage_volume =
         document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
         (document.provenance.starts_with("Metroplex grocery operations v3;") ||
-         document.provenance.starts_with("Metroplex grocery wear v4;")) &&
+         document.provenance.starts_with("Metroplex grocery wear v4;") ||
+         document.provenance.starts_with("Metroplex grocery merchandising v5;")) &&
         (object.name=="Grocery operations stored crate side [retail:stored]" ||
          object.name=="Grocery operations stored crate end [retail:stored]");
     const auto rigid_first=mesh.vertices.size();
@@ -434,7 +440,9 @@ bool append_triangle(RoadRenderMesh& mesh, const assets::AssetDocument& document
     }
     const auto& material=document.materials[material_index];
     const auto flags=material_flags(&material,texture_slots[material_index]);
-    const auto asset_flags=asset_material_flags(&material);
+    const auto asset_flags=asset_material_flags(&material,
+        document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
+        document.provenance.starts_with("Metroplex grocery merchandising v5;"));
     const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::size_t corner=0;corner<3U;++corner) {
         const auto point=document_transform(points[corner],document);
@@ -516,7 +524,8 @@ bool append_sphere(RoadRenderMesh& mesh, const assets::AssetDocument& document,
 bool grocery_operational_document(const assets::AssetDocument& document) noexcept {
     return document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
         (document.provenance.starts_with("Metroplex grocery operations v3;") ||
-         document.provenance.starts_with("Metroplex grocery wear v4;"));
+         document.provenance.starts_with("Metroplex grocery wear v4;") ||
+         document.provenance.starts_with("Metroplex grocery merchandising v5;"));
 }
 unsigned retail_object_role(std::string_view name) noexcept {
     if(name.find("[retail:sales]")!=std::string_view::npos)return 7U;
@@ -644,7 +653,9 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
     if (positions.empty() || faces.empty()) { fail(error,"OBJ has no drawable geometry"); return false; }
     const auto* material=document.materials.empty()?nullptr:&document.materials.front();
     const auto flags=material_flags(material,texture_slots.empty()?0U:texture_slots.front());
-    const auto asset_flags=asset_material_flags(material);
+    const auto asset_flags=asset_material_flags(material,
+        document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
+        document.provenance.starts_with("Metroplex grocery merchandising v5;"));
     for (const auto& face:faces) {
         if (mesh.vertices.size()+3U>limits.max_vertices || mesh.indices.size()+3U>limits.max_indices) {
             fail(error,"preview geometry limit exceeded"); return false;
