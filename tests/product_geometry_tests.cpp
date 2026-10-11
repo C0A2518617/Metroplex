@@ -10,6 +10,7 @@
 #include "engine/assets/growable_buildings.h"
 #include "engine/assets/residential_rebuilds.h"
 #include "engine/assets/industrial_rebuilds.h"
+#include "engine/assets/low_office_rebuilds.h"
 #include "engine/graphics/asset_preview.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include <cstring>
@@ -414,6 +415,14 @@ int main() {
             const metroplex::assets::AssetRevision old{assets[slot].revision.id,1};
             const auto* archived=building_revisions.resolve(old);
             require(archived!=nullptr,"original residential reference geometry remains resolvable");
+            geometry_assets[slot]={old,*archived};
+        }
+        // Current offices have their own production contract in low_office_review;
+        // retain the exact original facade taxonomy for existing saved revisions.
+        for(const auto slot:metroplex::assets::low_office_rebuilds::indices) {
+            const metroplex::assets::AssetRevision old{assets[slot].revision.id,1};
+            const auto* archived=building_revisions.resolve(old);
+            require(archived!=nullptr,"original office reference geometry remains resolvable");
             geometry_assets[slot]={old,*archived};
         }
         // Keep the exact legacy roof UV, aperture and reference-taxonomy

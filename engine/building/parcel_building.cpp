@@ -60,7 +60,8 @@ bool valid_parcel_record(const ParcelRecord& parcel, std::size_t chunk_count, do
         const bool photo=parcel.footprint.width==size[0] && parcel.footprint.depth==size[1] &&
             std::abs(parcel.area-size[0]*size[1])<1e-8 &&
             parcel.land_use==(site_use==assets::GrowableBuildingUse::Industrial?BuildingUse::Industrial:
-                site_use==assets::GrowableBuildingUse::Commercial?BuildingUse::Commercial:BuildingUse::Residential) &&
+                site_use==assets::GrowableBuildingUse::Commercial?BuildingUse::Commercial:
+                site_use==assets::GrowableBuildingUse::Office?BuildingUse::Office:BuildingUse::Residential) &&
             (parcel.building.id==0 || (binding && binding->player_placed &&
                 binding->revision.id==id && binding->revision.revision>=assets::photo_building_sites::minimum_revision(static_cast<int>(assets::photo_building_sites::indices[i])) && binding->scale==1.F &&
                 binding->offset_x==0.F && binding->offset_z==0.F));

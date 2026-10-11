@@ -65,8 +65,30 @@ inline constexpr std::array<Item,3> yamate_tile_estate{{
     {rp::Kind::Delivery,{1.95,.06,5.75},0},
     {rp::Kind::Cleaning,{-1.85,.06,5.75},0},
 }};
+// Offices own these original-scale pads and the clear routes around them.
+// Shared shapes are reused; each placement is authored for this site's support.
+inline constexpr std::array<Item,2> startup_studio{{
+    {rp::Kind::Bicycle,{-3.65,.14,4.7},0},
+    {rp::Kind::Pot,{-1.0,.10,4.8},0},
+}};
+inline constexpr std::array<Item,2> civic_accountants{{
+    {rp::Kind::Bicycle,{-3.65,.14,5.0},0},
+    {rp::Kind::Pot,{2.2,.10,5.2},0},
+}};
+inline constexpr std::array<Item,2> design_house{{
+    {rp::Kind::Bicycle,{-3.5,.08,4.7},0},
+    {rp::Kind::Pot,{-.6,.08,3.6},0},
+}};
+inline constexpr std::array<Item,2> neighbourhood_clinic{{
+    {rp::Kind::Bicycle,{-4.3,.08,5.7},0},
+    {rp::Kind::Pot,{4.6,.08,3.3},0},
+}};
 inline std::span<const Item> layout(int index) {
     switch(index) {
+    case 22:return startup_studio;
+    case 23:return civic_accountants;
+    case 24:return design_house;
+    case 57:return neighbourhood_clinic;
     case 0:return kawara_house;
     case 2:return colonnade_villa;
     case 36:return ochre_louver_house;

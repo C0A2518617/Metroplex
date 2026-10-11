@@ -1,0 +1,410 @@
+[
+  {
+    "slot": 22,
+    "view": "front",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-22-before.mesh",
+    "render_file": "office-22-front-before-cpu.png",
+    "mesh_sha256": "f2097a7bd4cfc2ec66232ffc514728750194d71cc81987f3de420623c8f01667",
+    "camera_position": [
+      0.0,
+      36.43560028076172,
+      3.560000419616699
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      3.560000419616699
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 16.193599700927734,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 22,
+    "view": "rear",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-22-before.mesh",
+    "render_file": "office-22-rear-before-cpu.png",
+    "mesh_sha256": "f2097a7bd4cfc2ec66232ffc514728750194d71cc81987f3de420623c8f01667",
+    "camera_position": [
+      0.0,
+      -36.43560028076172,
+      3.560000419616699
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      3.560000419616699
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 16.193599700927734,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 22,
+    "view": "three-quarter",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-22-before.mesh",
+    "render_file": "office-22-three-quarter-before-cpu.png",
+    "mesh_sha256": "f2097a7bd4cfc2ec66232ffc514728750194d71cc81987f3de420623c8f01667",
+    "camera_position": [
+      18.21780014038086,
+      27.32670021057129,
+      16.717300415039062
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      3.560000419616699
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 20.242000579833984,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 23,
+    "view": "front",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-23-before.mesh",
+    "render_file": "office-23-front-before-cpu.png",
+    "mesh_sha256": "77636d715996ba36cce170c257600cecade58bc991aac36e4a72e97722b8a154",
+    "camera_position": [
+      0.0,
+      41.655601501464844,
+      3.812500238418579
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      3.812500238418579
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 18.513599395751953,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 23,
+    "view": "rear",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-23-before.mesh",
+    "render_file": "office-23-rear-before-cpu.png",
+    "mesh_sha256": "77636d715996ba36cce170c257600cecade58bc991aac36e4a72e97722b8a154",
+    "camera_position": [
+      0.0,
+      -41.655601501464844,
+      3.812500238418579
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      3.812500238418579
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 18.513599395751953,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 23,
+    "view": "three-quarter",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-23-before.mesh",
+    "render_file": "office-23-three-quarter-before-cpu.png",
+    "mesh_sha256": "77636d715996ba36cce170c257600cecade58bc991aac36e4a72e97722b8a154",
+    "camera_position": [
+      20.827800750732422,
+      31.24169921875,
+      18.854801177978516
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      3.812500238418579
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 23.142000198364258,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 24,
+    "view": "front",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-24-before.mesh",
+    "render_file": "office-24-front-before-cpu.png",
+    "mesh_sha256": "45630f51ca155b0d5d7a25b02531ae34c3b6d0c35a9651402944eaaaa455efdc",
+    "camera_position": [
+      0.0,
+      36.43560028076172,
+      3.6408002376556396
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      3.6408002376556396
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 16.193599700927734,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 24,
+    "view": "rear",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-24-before.mesh",
+    "render_file": "office-24-rear-before-cpu.png",
+    "mesh_sha256": "45630f51ca155b0d5d7a25b02531ae34c3b6d0c35a9651402944eaaaa455efdc",
+    "camera_position": [
+      0.0,
+      -36.43560028076172,
+      3.6408002376556396
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      3.6408002376556396
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 16.193599700927734,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 24,
+    "view": "three-quarter",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-24-before.mesh",
+    "render_file": "office-24-three-quarter-before-cpu.png",
+    "mesh_sha256": "45630f51ca155b0d5d7a25b02531ae34c3b6d0c35a9651402944eaaaa455efdc",
+    "camera_position": [
+      18.21780014038086,
+      27.32670021057129,
+      16.798099517822266
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      3.6408002376556396
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 20.242000579833984,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 57,
+    "view": "front",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-57-before.mesh",
+    "render_file": "office-57-front-before-cpu.png",
+    "mesh_sha256": "dfdba21f158930e05866cb7094856c41481574956a6f0ea8d9ebd45e30a412db",
+    "camera_position": [
+      0.0,
+      41.655601501464844,
+      4.176000118255615
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      4.176000118255615
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 18.513599395751953,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 57,
+    "view": "rear",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-57-before.mesh",
+    "render_file": "office-57-rear-before-cpu.png",
+    "mesh_sha256": "dfdba21f158930e05866cb7094856c41481574956a6f0ea8d9ebd45e30a412db",
+    "camera_position": [
+      0.0,
+      -41.655601501464844,
+      4.176000118255615
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      4.176000118255615
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 18.513599395751953,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 57,
+    "view": "three-quarter",
+    "binding_seed": 17,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "office-57-before.mesh",
+    "render_file": "office-57-three-quarter-before-cpu.png",
+    "mesh_sha256": "dfdba21f158930e05866cb7094856c41481574956a6f0ea8d9ebd45e30a412db",
+    "camera_position": [
+      20.827800750732422,
+      31.24169921875,
+      19.218299865722656
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      4.176000118255615
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 23.142000198364258,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  }
+]

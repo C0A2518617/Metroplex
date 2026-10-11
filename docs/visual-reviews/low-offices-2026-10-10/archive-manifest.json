@@ -1,0 +1,583 @@
+{
+  "renderer_scope": "Blender Cycles CPU, not Windows DX12",
+  "base_commit_at_capture": "245212b7074e130a2660f1a47e6f5defc88bf720",
+  "jpeg_quality": 94,
+  "images": [
+    {
+      "file": "office-22-compact-comparison-cpu.jpg",
+      "jpeg_sha256": "c725c7e438acae494367989f83cb81a1034645680cc2bd6f7aff62c2b391e025",
+      "raw_png_file": "office-22-compact-comparison-cpu.png",
+      "raw_png_sha256": "34289dc996d38820091269a0d4890193794f507629b4a07e5eabdfa98ef56487",
+      "mesh_file": "office-22-compact.mesh",
+      "mesh_sha256": "973d5b7d4d51438458198485a4aee0993209acb232c269eeec903518c554357c"
+    },
+    {
+      "file": "office-22-far-comparison-cpu.jpg",
+      "jpeg_sha256": "ec4caa7f3750686de2e04ed3ff394f58c135cfb16be08ae4cb07aed2b72c3b09",
+      "raw_png_file": "office-22-far-comparison-cpu.png",
+      "raw_png_sha256": "a56996a77e25f621128c329266c056507ad547e5fea876db8dd251c6a066ea84",
+      "mesh_file": "office-22-far.mesh",
+      "mesh_sha256": "c67b76a076d75edd1b3169564ddb26739b3e8afe028b57e7f41f4892fbdd68ca"
+    },
+    {
+      "file": "office-22-front-comparison-cpu.jpg",
+      "jpeg_sha256": "891f53d7d5be040a8fd79cefc011831803ba875e276a468e9056efdde0fd120e",
+      "raw_png_file": "office-22-front-comparison-cpu.png",
+      "raw_png_sha256": "a38bf10dbd3e08d058de9216666583a398427fb33ca3c653f7e41c51067f6e25",
+      "mesh_file": "office-22-near.mesh",
+      "mesh_sha256": "73234f1d8519b0d2f754c5f077d3898b65a0aa4b6e3b62cca9e14e2d3b92d355"
+    },
+    {
+      "file": "office-22-left-comparison-cpu.jpg",
+      "jpeg_sha256": "506aa017dd24ad5af3ff44c7f205781c703d80dc1c93b9f1e5a05eb3f9b70a22",
+      "raw_png_file": "office-22-left-comparison-cpu.png",
+      "raw_png_sha256": "5a5ea1f59ae1d76075564eafa2902cd860c0d216037b78da33dc4d93c288e12c",
+      "mesh_file": "office-22-near.mesh",
+      "mesh_sha256": "73234f1d8519b0d2f754c5f077d3898b65a0aa4b6e3b62cca9e14e2d3b92d355"
+    },
+    {
+      "file": "office-22-night-front-comparison-cpu.jpg",
+      "jpeg_sha256": "085045efb2629e47f4de5f7c7b88bc8a7548f46e59e2d84914f15b9888b85acb",
+      "raw_png_file": "office-22-night-front-comparison-cpu.png",
+      "raw_png_sha256": "3e61e7478faeaf7a704771a871f0e1d04df91d30894ecbcb40800b5a3e16bfee",
+      "mesh_file": "office-22-near.mesh",
+      "mesh_sha256": "73234f1d8519b0d2f754c5f077d3898b65a0aa4b6e3b62cca9e14e2d3b92d355"
+    },
+    {
+      "file": "office-22-night-rear-comparison-cpu.jpg",
+      "jpeg_sha256": "b98375a304932ae59dee0c9a9ad4b51708844ada4c334c0ce9bac85c31cca630",
+      "raw_png_file": "office-22-night-rear-comparison-cpu.png",
+      "raw_png_sha256": "cb671284d8bf0ca3a4670698e5b1934c180b273fe71ccf63768d1636097e82fc",
+      "mesh_file": "office-22-near.mesh",
+      "mesh_sha256": "73234f1d8519b0d2f754c5f077d3898b65a0aa4b6e3b62cca9e14e2d3b92d355"
+    },
+    {
+      "file": "office-22-night-three-quarter-comparison-cpu.jpg",
+      "jpeg_sha256": "0af351bc436ee4537b10342a761f5faf3df48aa0598ca66559dbd60580b72099",
+      "raw_png_file": "office-22-night-three-quarter-comparison-cpu.png",
+      "raw_png_sha256": "46f8c2fa75175b444425761eecf5a45ff5de91dc7af80375e55f8cf98ea8df5c",
+      "mesh_file": "office-22-near.mesh",
+      "mesh_sha256": "73234f1d8519b0d2f754c5f077d3898b65a0aa4b6e3b62cca9e14e2d3b92d355"
+    },
+    {
+      "file": "office-22-palette-startup-blue-grey-comparison-cpu.jpg",
+      "jpeg_sha256": "c3876e7f92ed63399928f8628fc0f29db3dfbc9dea289709f319dd57339d000b",
+      "raw_png_file": "office-22-palette-startup-blue-grey-comparison-cpu.png",
+      "raw_png_sha256": "c3ce6ee9add5c580b3cfb70f7a66a26eb296182611446abae7abd6d8ab12f6c0",
+      "mesh_file": "office-22-palette-startup-blue-grey.mesh",
+      "mesh_sha256": "6678a2b214dcd302defaad861e59c6799048958a3fabe78da94e7306c62fca12"
+    },
+    {
+      "file": "office-22-palette-startup-sage-comparison-cpu.jpg",
+      "jpeg_sha256": "ec5d306e35623c4d0b17aa59c75b8e4c7eb5c79e6e06971e2a7cc407bd86bb3b",
+      "raw_png_file": "office-22-palette-startup-sage-comparison-cpu.png",
+      "raw_png_sha256": "c5cad5e1a44c186434ebdec18a435dc72611251d1d68cac58f85899bdcfa24b3",
+      "mesh_file": "office-22-palette-startup-sage.mesh",
+      "mesh_sha256": "05cdc853689778b27b088a964e872f01503abea162e6020c03908dcc021782fe"
+    },
+    {
+      "file": "office-22-rear-comparison-cpu.jpg",
+      "jpeg_sha256": "2c0fb0ec08a8387d805dc44f01761e1361bcfbb7e90a85c42dfbc0eaece1b26d",
+      "raw_png_file": "office-22-rear-comparison-cpu.png",
+      "raw_png_sha256": "09fab75f8e2a13f225d0c51b3035f889ccde8d312b85177b75e5ba3493e4280f",
+      "mesh_file": "office-22-near.mesh",
+      "mesh_sha256": "73234f1d8519b0d2f754c5f077d3898b65a0aa4b6e3b62cca9e14e2d3b92d355"
+    },
+    {
+      "file": "office-22-right-comparison-cpu.jpg",
+      "jpeg_sha256": "bab2b91e81bba489a9abed4d16adf406c984fc901f2aa551820048c17a742a07",
+      "raw_png_file": "office-22-right-comparison-cpu.png",
+      "raw_png_sha256": "7b42466655d9d047b492c0691ad598e19c663f6ae5223278654486fe1ced9e59",
+      "mesh_file": "office-22-near.mesh",
+      "mesh_sha256": "73234f1d8519b0d2f754c5f077d3898b65a0aa4b6e3b62cca9e14e2d3b92d355"
+    },
+    {
+      "file": "office-22-roof-comparison-cpu.jpg",
+      "jpeg_sha256": "0efefb223171a0d62d944852a1fb18d00224e4357fa04c73836a8da31e05cc0b",
+      "raw_png_file": "office-22-roof-comparison-cpu.png",
+      "raw_png_sha256": "5970b0cf91614c2065a1967d3989c42e9052f9fdde3b1d2c37fe2f96ffcd8c9a",
+      "mesh_file": "office-22-near.mesh",
+      "mesh_sha256": "73234f1d8519b0d2f754c5f077d3898b65a0aa4b6e3b62cca9e14e2d3b92d355"
+    },
+    {
+      "file": "office-22-street-comparison-cpu.jpg",
+      "jpeg_sha256": "b65c9a70552e2cbe0d22ee537eabd8c09441efcf0fe380cda75e04bd334f7073",
+      "raw_png_file": "office-22-street-comparison-cpu.png",
+      "raw_png_sha256": "00c250e1d68dc2d0e7906e27cd0fbe4899377ac9f0266f21a3c247229d45d8de",
+      "mesh_file": "office-22-near.mesh",
+      "mesh_sha256": "73234f1d8519b0d2f754c5f077d3898b65a0aa4b6e3b62cca9e14e2d3b92d355"
+    },
+    {
+      "file": "office-22-three-quarter-comparison-cpu.jpg",
+      "jpeg_sha256": "fd28dde3b706672c56ccef15b0626da910e47fc6c7a3fd7de209f6874a6190cc",
+      "raw_png_file": "office-22-three-quarter-comparison-cpu.png",
+      "raw_png_sha256": "3c459c410c93630dba3e189416464ffe65e2076b53b366dbf667477bfd83d0d4",
+      "mesh_file": "office-22-near.mesh",
+      "mesh_sha256": "73234f1d8519b0d2f754c5f077d3898b65a0aa4b6e3b62cca9e14e2d3b92d355"
+    },
+    {
+      "file": "office-23-compact-comparison-cpu.jpg",
+      "jpeg_sha256": "25614bda2b5ddb66f2e9aa3d5232c9e20a31fcfbbbc9fa3094ade703eef6cef8",
+      "raw_png_file": "office-23-compact-comparison-cpu.png",
+      "raw_png_sha256": "4835dc49f7f92b18e66cdd6055cafc12e4430eddcbd3e2327cb53b683ef4df4f",
+      "mesh_file": "office-23-compact.mesh",
+      "mesh_sha256": "a4cf16c0ec21176fe59411062f891adf0af5dbfcdfc9449569b71b3fb1965fd3"
+    },
+    {
+      "file": "office-23-far-comparison-cpu.jpg",
+      "jpeg_sha256": "44fb47af63936e2656ed3ba147ae74e55faa34a2469ab0189a9f3bc968c3a601",
+      "raw_png_file": "office-23-far-comparison-cpu.png",
+      "raw_png_sha256": "7ff2be329a3b39466dd75c5e7c53c990bcd8e2b8192113cf3f398f6fff3c1e40",
+      "mesh_file": "office-23-far.mesh",
+      "mesh_sha256": "4c325a64c870f32a0fef7b1927b36a251eaa52f38eec964b3dd131da5e111e70"
+    },
+    {
+      "file": "office-23-front-comparison-cpu.jpg",
+      "jpeg_sha256": "e6ba606f611322f566555e56b539002b4b2c6304cc7f149f3b63dc1cbb0f1469",
+      "raw_png_file": "office-23-front-comparison-cpu.png",
+      "raw_png_sha256": "62932b4be85ea246995b629e0eaf0faa4122498a3ae099e30c921c978b7e7199",
+      "mesh_file": "office-23-near.mesh",
+      "mesh_sha256": "848d8a3eb3b7cc9f430c97e388c30b9f4ceffe087352f390608c4e463f3c90e4"
+    },
+    {
+      "file": "office-23-left-comparison-cpu.jpg",
+      "jpeg_sha256": "0545a08fcf59c739a63659a6cb198fc58557c65f5d07e8f02aa715ffeae65856",
+      "raw_png_file": "office-23-left-comparison-cpu.png",
+      "raw_png_sha256": "89c810a5638f420435266779ae84b1c95228cc1044fd332148f473bbef225160",
+      "mesh_file": "office-23-near.mesh",
+      "mesh_sha256": "848d8a3eb3b7cc9f430c97e388c30b9f4ceffe087352f390608c4e463f3c90e4"
+    },
+    {
+      "file": "office-23-night-front-comparison-cpu.jpg",
+      "jpeg_sha256": "a2934f873527b00607ffa47df118ed1d2a123f801da812d90359564ca5b4cdfe",
+      "raw_png_file": "office-23-night-front-comparison-cpu.png",
+      "raw_png_sha256": "cdf008c3047c6575f7b78fa3357a88eec932495b17ed5e2ec80668cbd367b225",
+      "mesh_file": "office-23-near.mesh",
+      "mesh_sha256": "848d8a3eb3b7cc9f430c97e388c30b9f4ceffe087352f390608c4e463f3c90e4"
+    },
+    {
+      "file": "office-23-night-rear-comparison-cpu.jpg",
+      "jpeg_sha256": "aeaaa85f33473a0c91f5b9b15fcda2e55946a9c4aed996fceaf48346f2f356bc",
+      "raw_png_file": "office-23-night-rear-comparison-cpu.png",
+      "raw_png_sha256": "4c03cd34898c847faeeb89d632c5eac2a613830f43e243d7b0c1515ea9939199",
+      "mesh_file": "office-23-near.mesh",
+      "mesh_sha256": "848d8a3eb3b7cc9f430c97e388c30b9f4ceffe087352f390608c4e463f3c90e4"
+    },
+    {
+      "file": "office-23-night-three-quarter-comparison-cpu.jpg",
+      "jpeg_sha256": "6681902058866af5a395c35faebd921687b51a87e4c85a3dd803baac2e8eb8be",
+      "raw_png_file": "office-23-night-three-quarter-comparison-cpu.png",
+      "raw_png_sha256": "a1eae5ca7a9ea6233516cbeaa967fb38648f8f44965f4f472fd2fb1c9a779b5e",
+      "mesh_file": "office-23-near.mesh",
+      "mesh_sha256": "848d8a3eb3b7cc9f430c97e388c30b9f4ceffe087352f390608c4e463f3c90e4"
+    },
+    {
+      "file": "office-23-palette-accountants-stone-sage-comparison-cpu.jpg",
+      "jpeg_sha256": "4879b1af73470729b1b1659520eb71826a2044629e07d1eba35e16408578c444",
+      "raw_png_file": "office-23-palette-accountants-stone-sage-comparison-cpu.png",
+      "raw_png_sha256": "9991e6132c7cbc20b5af3438be8b17c20cef5d87f430d4488e30cb24365a1ed9",
+      "mesh_file": "office-23-palette-accountants-stone-sage.mesh",
+      "mesh_sha256": "2a618c9f9bbc0594e8b23c473181097b2a17bc88224f899fa8bf4dc4240d07ce"
+    },
+    {
+      "file": "office-23-palette-accountants-warm-mortar-comparison-cpu.jpg",
+      "jpeg_sha256": "5a3d7a273c9b1d5922ebf79559fc6141dd281fed5b4b77285c69914461ca9bdc",
+      "raw_png_file": "office-23-palette-accountants-warm-mortar-comparison-cpu.png",
+      "raw_png_sha256": "7c5dce74e1ca5055512b83a7a909105f9500c06215ed1d0017f2d038051da59a",
+      "mesh_file": "office-23-palette-accountants-warm-mortar.mesh",
+      "mesh_sha256": "b7f148154d4b81cfe83f6da9bfdec8e02a683aa69a148ffee97360b4cc4a59d3"
+    },
+    {
+      "file": "office-23-rear-comparison-cpu.jpg",
+      "jpeg_sha256": "60a753e4261e6b7d011c58916aa333ee14d32271100224b012a73d86eee4c616",
+      "raw_png_file": "office-23-rear-comparison-cpu.png",
+      "raw_png_sha256": "2af7e4a0b927677702ca784df4a543656d2679572d37a6c657b1d1565ca50a39",
+      "mesh_file": "office-23-near.mesh",
+      "mesh_sha256": "848d8a3eb3b7cc9f430c97e388c30b9f4ceffe087352f390608c4e463f3c90e4"
+    },
+    {
+      "file": "office-23-right-comparison-cpu.jpg",
+      "jpeg_sha256": "29209a0045d8c80c9371b8ba16b9e75cb3242a51826a6e462c8dc5dca90bd6b3",
+      "raw_png_file": "office-23-right-comparison-cpu.png",
+      "raw_png_sha256": "9eae5a20a46ab635776b7886b6954c4a6477b165cdc6683f4de87bdd5d0f4aa8",
+      "mesh_file": "office-23-near.mesh",
+      "mesh_sha256": "848d8a3eb3b7cc9f430c97e388c30b9f4ceffe087352f390608c4e463f3c90e4"
+    },
+    {
+      "file": "office-23-roof-comparison-cpu.jpg",
+      "jpeg_sha256": "3fe6f219cdf2a4c91025eab49097fc15e17a9ff9b96e7f8f40a75f1bddcb76d8",
+      "raw_png_file": "office-23-roof-comparison-cpu.png",
+      "raw_png_sha256": "db252e4ac5b83f8adf3d0644de812d9580a3d3cd76020c133c6c83b51d9adf7a",
+      "mesh_file": "office-23-near.mesh",
+      "mesh_sha256": "848d8a3eb3b7cc9f430c97e388c30b9f4ceffe087352f390608c4e463f3c90e4"
+    },
+    {
+      "file": "office-23-street-comparison-cpu.jpg",
+      "jpeg_sha256": "5db694a8dc203d0e82aedddd9edfb19f64e5c76f72784152bb525fd79d4143af",
+      "raw_png_file": "office-23-street-comparison-cpu.png",
+      "raw_png_sha256": "288caae76f8ed368b2148f51a7868562a7b6e31236e152805f4e8e94593ce517",
+      "mesh_file": "office-23-near.mesh",
+      "mesh_sha256": "848d8a3eb3b7cc9f430c97e388c30b9f4ceffe087352f390608c4e463f3c90e4"
+    },
+    {
+      "file": "office-23-three-quarter-comparison-cpu.jpg",
+      "jpeg_sha256": "f0f598e45e756c2fe8bc3d8e002a022f1f99e732e417b0060040c6b9f54ff71b",
+      "raw_png_file": "office-23-three-quarter-comparison-cpu.png",
+      "raw_png_sha256": "eff0bdc71066fa51817d79b85fc64f6f763158bc24abf3945a4a990539baad3f",
+      "mesh_file": "office-23-near.mesh",
+      "mesh_sha256": "848d8a3eb3b7cc9f430c97e388c30b9f4ceffe087352f390608c4e463f3c90e4"
+    },
+    {
+      "file": "office-24-compact-comparison-cpu.jpg",
+      "jpeg_sha256": "03eb16a39daa289b85386dacb334a6f608f2af8d18af4777d57364d10b676bf8",
+      "raw_png_file": "office-24-compact-comparison-cpu.png",
+      "raw_png_sha256": "7a07bc690a24dfb7a8b5c4e1469b5c75571f8f4371194ae6a1b9983fb1f28e60",
+      "mesh_file": "office-24-compact.mesh",
+      "mesh_sha256": "6f490138afc7842ffc00f6308e3ed5cd736de4257e6cae381081cdd034c8f5d4"
+    },
+    {
+      "file": "office-24-far-comparison-cpu.jpg",
+      "jpeg_sha256": "bdd6b2aba8a5701711d521e9203fe43829aef6e7a2907e76f8bee87fc59f87af",
+      "raw_png_file": "office-24-far-comparison-cpu.png",
+      "raw_png_sha256": "3cb55968ab83c85deb3085d927d6d3844807b0b948e51f9ee9480237f281a107",
+      "mesh_file": "office-24-far.mesh",
+      "mesh_sha256": "f8ae9083a0ad6324390c532301c569cf61b42589c2052b969bf5d8ac1dc36c6a"
+    },
+    {
+      "file": "office-24-front-comparison-cpu.jpg",
+      "jpeg_sha256": "480a3f7db77cc28ce9942540ea67d92ff262c9c9dbd7ffded6ab4fc6cb19da0a",
+      "raw_png_file": "office-24-front-comparison-cpu.png",
+      "raw_png_sha256": "61f1bc0a59b39acdf54a1bd0c81c598222140c85ccd00249a39c9e2d85cf23c8",
+      "mesh_file": "office-24-near.mesh",
+      "mesh_sha256": "38c1486acefd6a22e4d7df6f2ab723477f0e2c6274ef70fa11978a01505232ec"
+    },
+    {
+      "file": "office-24-left-comparison-cpu.jpg",
+      "jpeg_sha256": "8f6c0fd05cae4af2902605e20bf5f53d43f732602a778810afdb1ee684089e5b",
+      "raw_png_file": "office-24-left-comparison-cpu.png",
+      "raw_png_sha256": "cfa7d7ac29c21e9d02458429c424136520d263f96d180ed678362ab3639b76ec",
+      "mesh_file": "office-24-near.mesh",
+      "mesh_sha256": "38c1486acefd6a22e4d7df6f2ab723477f0e2c6274ef70fa11978a01505232ec"
+    },
+    {
+      "file": "office-24-night-front-comparison-cpu.jpg",
+      "jpeg_sha256": "fb54bb96e82347a8b4be5a6c28191b5657238545acef027a501eed8a6c361a6b",
+      "raw_png_file": "office-24-night-front-comparison-cpu.png",
+      "raw_png_sha256": "e6f90b7eb23e831db6b55c66a95f651b96c82dd90e47ec5abbcd3152106b9041",
+      "mesh_file": "office-24-near.mesh",
+      "mesh_sha256": "38c1486acefd6a22e4d7df6f2ab723477f0e2c6274ef70fa11978a01505232ec"
+    },
+    {
+      "file": "office-24-night-rear-comparison-cpu.jpg",
+      "jpeg_sha256": "5c4d06e8a7573898d6c7386d654abd61243ef0c3650edb5d38e905c1a5187883",
+      "raw_png_file": "office-24-night-rear-comparison-cpu.png",
+      "raw_png_sha256": "7034c6e9aa2804ba3621cbeb775a6ba7f704db3b024ef0c6bf9ff4d5764074b6",
+      "mesh_file": "office-24-near.mesh",
+      "mesh_sha256": "38c1486acefd6a22e4d7df6f2ab723477f0e2c6274ef70fa11978a01505232ec"
+    },
+    {
+      "file": "office-24-night-three-quarter-comparison-cpu.jpg",
+      "jpeg_sha256": "34371de3a72a4055c50fdab008e329b1fd5aa3b777f947aed34081dd8d73cd6b",
+      "raw_png_file": "office-24-night-three-quarter-comparison-cpu.png",
+      "raw_png_sha256": "a282d8ddd98a5340b9f51d3f839e995becc258346d2eff07799f0aca68022328",
+      "mesh_file": "office-24-near.mesh",
+      "mesh_sha256": "38c1486acefd6a22e4d7df6f2ab723477f0e2c6274ef70fa11978a01505232ec"
+    },
+    {
+      "file": "office-24-palette-chalk-and-bronze-comparison-cpu.jpg",
+      "jpeg_sha256": "d00e0670cf7ee05468874047a9961019ccb82a898413ff7f2769821d92588e0a",
+      "raw_png_file": "office-24-palette-chalk-and-bronze-comparison-cpu.png",
+      "raw_png_sha256": "be8e9670d7f89c084783055b3d5b6608442775fcd8b16ce48090c0eaaa4a3e9e",
+      "mesh_file": "office-24-palette-chalk-and-bronze.mesh",
+      "mesh_sha256": "7d611b510ebdd9d2e19bbfbc4bcfd84424774b596a5caaf8a042c0ca9ba1500a"
+    },
+    {
+      "file": "office-24-palette-clay-and-ink-comparison-cpu.jpg",
+      "jpeg_sha256": "61d195ffa8bb942d65c91d620cf6aa0961838d9306162cc4bf366dda03be6e75",
+      "raw_png_file": "office-24-palette-clay-and-ink-comparison-cpu.png",
+      "raw_png_sha256": "81d687fc46a69cecca7779c153d41b4b8000c34aae69eeaca5504387e8a64b88",
+      "mesh_file": "office-24-palette-clay-and-ink.mesh",
+      "mesh_sha256": "432519777314493ee99336a48aa572023f45c882c2bd6967d30d660e28c5daa6"
+    },
+    {
+      "file": "office-24-palette-original-comparison-cpu.jpg",
+      "jpeg_sha256": "130bc814792660158b0784c50042c5d8e80c29182f440874bb3daa2861f7844f",
+      "raw_png_file": "office-24-palette-original-comparison-cpu.png",
+      "raw_png_sha256": "695da563f914f8a745a7b316d2776a128ee342bb142b69bad564270b49e13428",
+      "mesh_file": "office-24-palette-original.mesh",
+      "mesh_sha256": "c2353d12624a4427f7fefd4315f9e280830909bafbac587c803714e2817d2836"
+    },
+    {
+      "file": "office-24-rear-comparison-cpu.jpg",
+      "jpeg_sha256": "63b8deed2f197f738c141262cc2ded6afeba26d2fe86f23a7a3c397328b31738",
+      "raw_png_file": "office-24-rear-comparison-cpu.png",
+      "raw_png_sha256": "42c02259eb50d2107c053c746a8c1cd447d5e84c67ac178f6e33ebabc40ca850",
+      "mesh_file": "office-24-near.mesh",
+      "mesh_sha256": "38c1486acefd6a22e4d7df6f2ab723477f0e2c6274ef70fa11978a01505232ec"
+    },
+    {
+      "file": "office-24-right-comparison-cpu.jpg",
+      "jpeg_sha256": "7cc0d27789ddabd9f15b8366e17304495a1a648cfbaef78384e56951dc3bebda",
+      "raw_png_file": "office-24-right-comparison-cpu.png",
+      "raw_png_sha256": "7d59c7431099f71f4aef12feca9a5272a32e84ff66659462ae198ad5c14e91e9",
+      "mesh_file": "office-24-near.mesh",
+      "mesh_sha256": "38c1486acefd6a22e4d7df6f2ab723477f0e2c6274ef70fa11978a01505232ec"
+    },
+    {
+      "file": "office-24-roof-comparison-cpu.jpg",
+      "jpeg_sha256": "1c6ff6bac4d6c967e83a1fed6173eea88ea47b1dbf93b3f13ddd74852b668bcf",
+      "raw_png_file": "office-24-roof-comparison-cpu.png",
+      "raw_png_sha256": "fcfa6ed1629301cb5e8bc0fb1e7b940799ce3a99486d3bc98be0ffa8e7a9a3b4",
+      "mesh_file": "office-24-near.mesh",
+      "mesh_sha256": "38c1486acefd6a22e4d7df6f2ab723477f0e2c6274ef70fa11978a01505232ec"
+    },
+    {
+      "file": "office-24-street-comparison-cpu.jpg",
+      "jpeg_sha256": "cba9a16aefb2af83a049c0232e85bd1aa57e20edd795d1ce9552197225c4987f",
+      "raw_png_file": "office-24-street-comparison-cpu.png",
+      "raw_png_sha256": "3f98a9183bdeb2b683c18ac0fdefa430f3c16c1fe7227590f1b8c483e6666916",
+      "mesh_file": "office-24-near.mesh",
+      "mesh_sha256": "38c1486acefd6a22e4d7df6f2ab723477f0e2c6274ef70fa11978a01505232ec"
+    },
+    {
+      "file": "office-24-three-quarter-comparison-cpu.jpg",
+      "jpeg_sha256": "9558e62a8421aa44f083c365178dc54ba71a9d45e5d0896b0315569a3772d0f9",
+      "raw_png_file": "office-24-three-quarter-comparison-cpu.png",
+      "raw_png_sha256": "15cf65c046d16dd9b9e4c14e0f40400e5d896762122e79f2bde82a838c240796",
+      "mesh_file": "office-24-near.mesh",
+      "mesh_sha256": "38c1486acefd6a22e4d7df6f2ab723477f0e2c6274ef70fa11978a01505232ec"
+    },
+    {
+      "file": "office-57-compact-comparison-cpu.jpg",
+      "jpeg_sha256": "01cfe563277e217f0227487473f602330af8cfcca183f1cd4deeb316209f3611",
+      "raw_png_file": "office-57-compact-comparison-cpu.png",
+      "raw_png_sha256": "67eeb63de94276ade4e6eac4fb94618618cbbf46f9aa492a9f1ac0321c882d6a",
+      "mesh_file": "office-57-compact.mesh",
+      "mesh_sha256": "993f1c7ffe4d6a57e3eea7cd5156bdab92fd5b86c180be9844dfaaadee545af4"
+    },
+    {
+      "file": "office-57-far-comparison-cpu.jpg",
+      "jpeg_sha256": "b64c3a186e256f5048ed9e64ebf0f5ead58c52dd86f643fa03dee1315bfbfd24",
+      "raw_png_file": "office-57-far-comparison-cpu.png",
+      "raw_png_sha256": "2b367df81f32bf26a8a9796d0a8d7b663526cb5c77b867b2a1a488e32cb29ff5",
+      "mesh_file": "office-57-far.mesh",
+      "mesh_sha256": "426acdb4187fbecab01709099bcb18479a34e5524748c857aa0e370aa0b309d5"
+    },
+    {
+      "file": "office-57-front-comparison-cpu.jpg",
+      "jpeg_sha256": "19fac6aa86018e4a54817e583e46c706e6ff54009acab9cbe7ded8f4ca5d8687",
+      "raw_png_file": "office-57-front-comparison-cpu.png",
+      "raw_png_sha256": "8e9db7981815c2d4c3a681629adf5aebc1f55e94e8e368a43c337e3e6507d266",
+      "mesh_file": "office-57-near.mesh",
+      "mesh_sha256": "ced198eb5cfc31b46cc79f3dd78a043e99e3cdd1913a19281b21876c5f6d5717"
+    },
+    {
+      "file": "office-57-left-comparison-cpu.jpg",
+      "jpeg_sha256": "28eff9871e7ebddbf85406326033fd8fb5eda99a96b476630a8f6a4f3e2aaaef",
+      "raw_png_file": "office-57-left-comparison-cpu.png",
+      "raw_png_sha256": "84809687e490a513f2a5a585577f8b24f189bf2b070eeb88ae263890071a7749",
+      "mesh_file": "office-57-near.mesh",
+      "mesh_sha256": "ced198eb5cfc31b46cc79f3dd78a043e99e3cdd1913a19281b21876c5f6d5717"
+    },
+    {
+      "file": "office-57-night-front-comparison-cpu.jpg",
+      "jpeg_sha256": "4c0eded502afb2c317698aaaf8ec55064219d0c0de15efe3754cf602af6a5cc4",
+      "raw_png_file": "office-57-night-front-comparison-cpu.png",
+      "raw_png_sha256": "fa0aab5cbba9b96d935f5a7dd53872afcbc81f0b4a3cf5413d02f85b2464dafa",
+      "mesh_file": "office-57-near.mesh",
+      "mesh_sha256": "ced198eb5cfc31b46cc79f3dd78a043e99e3cdd1913a19281b21876c5f6d5717"
+    },
+    {
+      "file": "office-57-night-rear-comparison-cpu.jpg",
+      "jpeg_sha256": "5bbff9f09f78a61b3665a80c6972182263b6c6753a47456b7fec3d67d17ba5a9",
+      "raw_png_file": "office-57-night-rear-comparison-cpu.png",
+      "raw_png_sha256": "e2d433e0b5627e67590054c2c572d83ea7b0ef1253a0303b66275da0dec99fc8",
+      "mesh_file": "office-57-near.mesh",
+      "mesh_sha256": "ced198eb5cfc31b46cc79f3dd78a043e99e3cdd1913a19281b21876c5f6d5717"
+    },
+    {
+      "file": "office-57-night-three-quarter-comparison-cpu.jpg",
+      "jpeg_sha256": "96d4ddcdd603efe8e7e4b79c26d60b78a3954010db3d73b7f98c5357eccd379e",
+      "raw_png_file": "office-57-night-three-quarter-comparison-cpu.png",
+      "raw_png_sha256": "a0b74c1d7b94856cad90aa8ee81a4bc632f55278d1346b4aa6e9ed13595bd5b8",
+      "mesh_file": "office-57-near.mesh",
+      "mesh_sha256": "ced198eb5cfc31b46cc79f3dd78a043e99e3cdd1913a19281b21876c5f6d5717"
+    },
+    {
+      "file": "office-57-palette-original-comparison-cpu.jpg",
+      "jpeg_sha256": "c9cc530c525e02dc4d8e2418a29940cee6e891f95710fc4106efa6661f693f53",
+      "raw_png_file": "office-57-palette-original-comparison-cpu.png",
+      "raw_png_sha256": "85eda76f548b8763fdeb3b5e1b999a9aa1d24ac068739ac9de0826abce7f2378",
+      "mesh_file": "office-57-palette-original.mesh",
+      "mesh_sha256": "b9fb916dbce23f2d964ba4252ebbf9092050c16f2c715ff98ddee97587b395fc"
+    },
+    {
+      "file": "office-57-palette-pale-stone-and-blue-grey-comparison-cpu.jpg",
+      "jpeg_sha256": "d8cd975fb29a1e82dbc661df02a9ac3dd1a18cc3371c156b6096cb03d68a49f8",
+      "raw_png_file": "office-57-palette-pale-stone-and-blue-grey-comparison-cpu.png",
+      "raw_png_sha256": "ec40162727a2ea30e72d32d71e0194305c7da2464e89e592c24b6d87d9f98e7c",
+      "mesh_file": "office-57-palette-pale-stone-and-blue-grey.mesh",
+      "mesh_sha256": "d8b1aa02fc79f574f3f7608c809d9339cd8010fd47e3b1c2b23518b11c637ba8"
+    },
+    {
+      "file": "office-57-palette-sand-and-olive-comparison-cpu.jpg",
+      "jpeg_sha256": "280fed380e86c7d9726b8fb80153f1b8d3f0f2837c3b78d8a0ad2d5a80676738",
+      "raw_png_file": "office-57-palette-sand-and-olive-comparison-cpu.png",
+      "raw_png_sha256": "ee02c2e2d677c4c798bd9840b67496b754e82a9e0c2638b2c37be844dc194e90",
+      "mesh_file": "office-57-palette-sand-and-olive.mesh",
+      "mesh_sha256": "7d0eddb0254c593187ec88bc38f7f7d88f914a4db88de705b5534f349794d016"
+    },
+    {
+      "file": "office-57-rear-comparison-cpu.jpg",
+      "jpeg_sha256": "666b88e2537a3b59798c50847c862a2f09e20278e0debe7c60d4e6b8b21d69b9",
+      "raw_png_file": "office-57-rear-comparison-cpu.png",
+      "raw_png_sha256": "9ae29a6c43e73b409d68004ea8433c60a6748e44f040bf5c75c69988ea6cde92",
+      "mesh_file": "office-57-near.mesh",
+      "mesh_sha256": "ced198eb5cfc31b46cc79f3dd78a043e99e3cdd1913a19281b21876c5f6d5717"
+    },
+    {
+      "file": "office-57-right-comparison-cpu.jpg",
+      "jpeg_sha256": "37a8e0e10188eadcf3975d640a2c9813f158e54a6dfbe02b9e498c0fe40e1e43",
+      "raw_png_file": "office-57-right-comparison-cpu.png",
+      "raw_png_sha256": "0a2bf565446c703994809740876a919c635dc34124ac09827579fa989ecbeff9",
+      "mesh_file": "office-57-near.mesh",
+      "mesh_sha256": "ced198eb5cfc31b46cc79f3dd78a043e99e3cdd1913a19281b21876c5f6d5717"
+    },
+    {
+      "file": "office-57-roof-comparison-cpu.jpg",
+      "jpeg_sha256": "5948dff149815d19869f41ec8b08b0fd43e6ecf6901dece5fde7d4ed1a42a789",
+      "raw_png_file": "office-57-roof-comparison-cpu.png",
+      "raw_png_sha256": "f6ce8f1603330c9c8dca585268841b0d4916e18b32c91f1e08a910ae19c89f16",
+      "mesh_file": "office-57-near.mesh",
+      "mesh_sha256": "ced198eb5cfc31b46cc79f3dd78a043e99e3cdd1913a19281b21876c5f6d5717"
+    },
+    {
+      "file": "office-57-street-comparison-cpu.jpg",
+      "jpeg_sha256": "1d5d842c6d8206af4dbb3dcd9333c8c5e1e4b84ffa20ed10ca07b434c5f716cb",
+      "raw_png_file": "office-57-street-comparison-cpu.png",
+      "raw_png_sha256": "99877746d6189fbae9896094cb7c2795dabe73fd03374f0df8803794515a4641",
+      "mesh_file": "office-57-near.mesh",
+      "mesh_sha256": "ced198eb5cfc31b46cc79f3dd78a043e99e3cdd1913a19281b21876c5f6d5717"
+    },
+    {
+      "file": "office-57-three-quarter-comparison-cpu.jpg",
+      "jpeg_sha256": "a86b52f0db2f5cf62f54f119c27c56b4924601c7afb223b03cc4f7d7c65f730e",
+      "raw_png_file": "office-57-three-quarter-comparison-cpu.png",
+      "raw_png_sha256": "5202cb119bd76e7d7adfde940d774f402aa6a9655bf3dc22a096020106d88582",
+      "mesh_file": "office-57-near.mesh",
+      "mesh_sha256": "ced198eb5cfc31b46cc79f3dd78a043e99e3cdd1913a19281b21876c5f6d5717"
+    },
+    {
+      "file": "office-22-front-before-cpu.jpg",
+      "jpeg_sha256": "bba005ecd896af52c5e7e1272d5bcebebfa54c89e34e6604457dead6435b78b5",
+      "raw_png_file": "office-22-front-before-cpu.png",
+      "raw_png_sha256": "1a9651d02e059ec129055d2c787bbb39d3bae306f41e24eaa8bd4dca20ffa53c",
+      "mesh_file": "office-22-before.mesh",
+      "mesh_sha256": "f2097a7bd4cfc2ec66232ffc514728750194d71cc81987f3de420623c8f01667"
+    },
+    {
+      "file": "office-22-rear-before-cpu.jpg",
+      "jpeg_sha256": "a5d0822aa00d531a8344ce9046ac3ac31bce5e7387cded06cd54941e60b47156",
+      "raw_png_file": "office-22-rear-before-cpu.png",
+      "raw_png_sha256": "d742436ba80394f271a3d09f92195a95c7b74c510143dbd1c65d5d7d54c77b1f",
+      "mesh_file": "office-22-before.mesh",
+      "mesh_sha256": "f2097a7bd4cfc2ec66232ffc514728750194d71cc81987f3de420623c8f01667"
+    },
+    {
+      "file": "office-22-three-quarter-before-cpu.jpg",
+      "jpeg_sha256": "65fdb3c004ee21475c3d3a2bde27963616bf5e57c1c4582f75e15fedc733802f",
+      "raw_png_file": "office-22-three-quarter-before-cpu.png",
+      "raw_png_sha256": "c5f8043b48cabdb276442e6848f20434f6deadc6d4017d5556b508d145d80fda",
+      "mesh_file": "office-22-before.mesh",
+      "mesh_sha256": "f2097a7bd4cfc2ec66232ffc514728750194d71cc81987f3de420623c8f01667"
+    },
+    {
+      "file": "office-23-front-before-cpu.jpg",
+      "jpeg_sha256": "6147a9dc500752bee2c5f181e5fa5f9214d7c03118c97dd3483158b4c9c80e6b",
+      "raw_png_file": "office-23-front-before-cpu.png",
+      "raw_png_sha256": "382a7c30c2c60f87b4b74345b8c69105822479c7d38f04eefa72df6340eb0c1a",
+      "mesh_file": "office-23-before.mesh",
+      "mesh_sha256": "77636d715996ba36cce170c257600cecade58bc991aac36e4a72e97722b8a154"
+    },
+    {
+      "file": "office-23-rear-before-cpu.jpg",
+      "jpeg_sha256": "c2a0ec9918459f584ea141e41e4ef5f1277dbf74cab723c61ec2a6240d936dd3",
+      "raw_png_file": "office-23-rear-before-cpu.png",
+      "raw_png_sha256": "0dce7900c9da6afeee6db8df5d048a3346db8edaa701019c2da11f3fbfd7cb19",
+      "mesh_file": "office-23-before.mesh",
+      "mesh_sha256": "77636d715996ba36cce170c257600cecade58bc991aac36e4a72e97722b8a154"
+    },
+    {
+      "file": "office-23-three-quarter-before-cpu.jpg",
+      "jpeg_sha256": "7d26fca74f5dd21869778532fe10c435ff9c6cef00ff9085513bfff0a2f45db0",
+      "raw_png_file": "office-23-three-quarter-before-cpu.png",
+      "raw_png_sha256": "1cdf62ef2e1b07292e84b6100c77af1cb38256c7335e48aeec20baf4c32cb896",
+      "mesh_file": "office-23-before.mesh",
+      "mesh_sha256": "77636d715996ba36cce170c257600cecade58bc991aac36e4a72e97722b8a154"
+    },
+    {
+      "file": "office-24-front-before-cpu.jpg",
+      "jpeg_sha256": "0ea5dfe6d6b36e1427b8eec2fa45a766769037d49f88d0469108ee18591b328b",
+      "raw_png_file": "office-24-front-before-cpu.png",
+      "raw_png_sha256": "b94f8613293c58f1c462fcaebc500ea59777d3324674c67ac1d59f7c338753c2",
+      "mesh_file": "office-24-before.mesh",
+      "mesh_sha256": "45630f51ca155b0d5d7a25b02531ae34c3b6d0c35a9651402944eaaaa455efdc"
+    },
+    {
+      "file": "office-24-rear-before-cpu.jpg",
+      "jpeg_sha256": "2378643596b3b8aa4e990ab5db553cc267145f8042bd6390765ffdb631845126",
+      "raw_png_file": "office-24-rear-before-cpu.png",
+      "raw_png_sha256": "3e3af165edd16b00bd6133231bde74db8df0749886b347d173031beb4094f294",
+      "mesh_file": "office-24-before.mesh",
+      "mesh_sha256": "45630f51ca155b0d5d7a25b02531ae34c3b6d0c35a9651402944eaaaa455efdc"
+    },
+    {
+      "file": "office-24-three-quarter-before-cpu.jpg",
+      "jpeg_sha256": "b5b7223cf6e7699298b8f90ef9994186ca29d1db2dd1a9b7b0c29593ff33e386",
+      "raw_png_file": "office-24-three-quarter-before-cpu.png",
+      "raw_png_sha256": "a63d562623d2750c5b4399f2e3250fed542a2b158553e7f81e9cfe8782f62b27",
+      "mesh_file": "office-24-before.mesh",
+      "mesh_sha256": "45630f51ca155b0d5d7a25b02531ae34c3b6d0c35a9651402944eaaaa455efdc"
+    },
+    {
+      "file": "office-57-front-before-cpu.jpg",
+      "jpeg_sha256": "765130a9dc72183002f7de2955669c41d8642e9e8cea27989e56e10218c19c35",
+      "raw_png_file": "office-57-front-before-cpu.png",
+      "raw_png_sha256": "2c28e5fed7a9fc14937805dc394b1c3cac5779bb162b64be30f95421ac34a7e6",
+      "mesh_file": "office-57-before.mesh",
+      "mesh_sha256": "dfdba21f158930e05866cb7094856c41481574956a6f0ea8d9ebd45e30a412db"
+    },
+    {
+      "file": "office-57-rear-before-cpu.jpg",
+      "jpeg_sha256": "120f6982ee1b8d4e8d051c0739c8a32d41bbf958513e34e8ffb831bea4683b50",
+      "raw_png_file": "office-57-rear-before-cpu.png",
+      "raw_png_sha256": "f91227bd68305a2bcec36ceaa2a88d4d6c84d4346c012722b1ee251dbe665b2a",
+      "mesh_file": "office-57-before.mesh",
+      "mesh_sha256": "dfdba21f158930e05866cb7094856c41481574956a6f0ea8d9ebd45e30a412db"
+    },
+    {
+      "file": "office-57-three-quarter-before-cpu.jpg",
+      "jpeg_sha256": "dc82d6abf6042da48c64cd68a8cf6c8cfb0e77ee086fefa6568c697eb4fc9d45",
+      "raw_png_file": "office-57-three-quarter-before-cpu.png",
+      "raw_png_sha256": "11eb1ae4f92c8fa30912fd7b80db4a9717d24152b2b7ddccffbc0c8e520afa8b",
+      "mesh_file": "office-57-before.mesh",
+      "mesh_sha256": "dfdba21f158930e05866cb7094856c41481574956a6f0ea8d9ebd45e30a412db"
+    }
+  ],
+  "source_sha256": {
+    "engine/assets/office_pair_a.cpp": "50be1879684264aa48f5a8ab643513b81706d0cb0310bcea0abdcc6c8830be53",
+    "engine/assets/office_pair_a.h": "502937175ac8300e216886bd33d31c280c7dc505214ab372f84e605fafe7f406",
+    "engine/assets/office_pair_b.cpp": "2f7ce809b660853bb7036295bfe6f4a8f23dfb5703303581d37bb096252a4fd9",
+    "engine/assets/office_pair_b.h": "19cb8d158320df11078621ea233b5d42b024ea21fd3e95e0bb3e545470668643",
+    "engine/assets/low_office_rebuilds.h": "80005eec83968a9e08fff933a486162383050ae81e5af0ecd7494190bd465015",
+    "engine/assets/growable_buildings.cpp": "1784a5a91a1052375f6aab4d580fd2c49b855c9f87492588023f421bda400f11",
+    "engine/assets/photo_building_sites.h": "ad24924cf671cc87b1983ce1800bb6d909ada065429ac82d50b414e8238a2e3f",
+    "engine/building/direct_construction.h": "2c0907d209f9c83d22a86e263e818c65aa0d7afe3824b38f0883206a059fd2ba",
+    "engine/building/parcel_building.cpp": "5e6758c02aa7a55b4cc8a72702adc7a39dd5d90ddedb083e9c47905b3ed118be",
+    "engine/graphics/asset_preview.cpp": "cc33642d30462b74fffd2b0e17c445f36ad0ca440e618fec1f83e987681e6ef7",
+    "engine/graphics/growable_building_mesh.cpp": "956e402bc7606990d8095b4ed5975c436ae22eb6e895bfc15f9c8a5363f967be",
+    "engine/graphics/photo_detached_lot.h": "59b1df319f9ae34ed63662d4dac7025d83d920223306fb136746b4383896f428",
+    "tools/low_office_review.cpp": "011d943d75ec69701bafcd4c4c5d9ddc548e9f6166cdd9643fb9c65134b5567e",
+    "scripts/review_low_offices.py": "0df087aadfa4350d341da79634c6db39375c67f334cfce22c9dc92bc0a061d16"
+  }
+}

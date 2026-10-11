@@ -1,3 +1,4 @@
+#include "engine/assets/low_office_rebuilds.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/assets/residential_rebuilds.h"
 #include "engine/assets/industrial_rebuilds.h"
@@ -157,14 +158,15 @@ int main() {
             const bool revised_estate=i==3U || i==4U;
             const bool industrial=assets::industrial_rebuilds::owns_lot(d);
             if(industrial && i>=84) {require(catalog[i].revision.revision==2,"photographic industrial revision 2");continue;}
-            const bool revised_residence=assets::residential_rebuilds::owns_lot(d) || industrial;
+            const bool revised_residence=assets::residential_rebuilds::owns_lot(d) || industrial ||
+                assets::low_office_rebuilds::owns_lot(d);
             require(catalog[i].revision.revision==(i==15U?4U:industrial?3U:photo_v2_house || revised_residence?2U:replaced_house || revised_estate?3U:1U),"expected immutable published revision");
             if(revised_residence) {
                 const auto* previous=revisions.resolve({d.id,1});
                 require(previous!=nullptr,"residential replacement retains original archive");
                 // The tests below assert the original Kansa/urban-block parts;
                 // preserve that saved-geometry coverage. New plans are checked
-                // by metroplex_residential_rebuild_review.
+                // by metroplex_residential_rebuild_review / metroplex_low_office_review.
                 catalog[i]={{previous->id,1},*previous};
                 continue;
             }
@@ -349,8 +351,10 @@ int main() {
                     const bool apartment=use==assets::GrowableBuildingUse::Residential &&
                         density!=assets::GrowableBuildingDensity::Low;
                     const bool industrial=use==assets::GrowableBuildingUse::Industrial;
+                    const bool low_office=use==assets::GrowableBuildingUse::Office &&
+                        density==assets::GrowableBuildingDensity::Low;
                     const auto binding=selector.select(use,density,static_cast<std::uint8_t>(level),
-                        industrial?32.F:apartment?28.F:16.F,industrial?28.F:apartment?24.F:12.F,seed);
+                        industrial?32.F:apartment?28.F:16.F,industrial?28.F:apartment?24.F:low_office?16.F:12.F,seed);
                     require(binding.has_value(),"city lot selects an asset");
                     const auto* d=selector.resolve(binding->revision);
                     require(d!=nullptr,"selected published revision resolves");

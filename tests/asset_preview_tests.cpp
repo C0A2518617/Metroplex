@@ -1,3 +1,4 @@
+#include "engine/assets/low_office_rebuilds.h"
 #include "engine/assets/asset_builder.h"
 #include "engine/assets/asset_command.h"
 #include "engine/assets/growable_buildings.h"
@@ -383,6 +384,13 @@ int main() {
     // Keep the detailed legacy facade fixtures meaningful for saved revision1
     // apartments. The 13 new designs have their own production review test.
     for(const auto slot:metroplex::assets::residential_rebuilds::indices) {
+        const metroplex::assets::AssetRevision old{builtins[slot].revision.id,1};
+        const auto* archived=builtin_revisions.resolve(old);CHECK(archived);
+        preview_assets[slot]={old,*archived};
+    }
+    // Preserve the original low-office facade fixtures for old saves. New
+    // revision 2 plans have full production coverage in low_office_review.
+    for(const auto slot:metroplex::assets::low_office_rebuilds::indices) {
         const metroplex::assets::AssetRevision old{builtins[slot].revision.id,1};
         const auto* archived=builtin_revisions.resolve(old);CHECK(archived);
         preview_assets[slot]={old,*archived};

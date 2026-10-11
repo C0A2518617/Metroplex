@@ -1,3 +1,4 @@
+#include "engine/assets/low_office_rebuilds.h"
 #include "engine/assets/asset_command.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/assets/residential_rebuilds.h"
@@ -267,7 +268,7 @@ int main() {
     }
     for (const auto use : {GrowableBuildingUse::Commercial, GrowableBuildingUse::Office}) {
         for (std::uint64_t seed = 0; seed < 64U; ++seed) {
-            const auto pick = growables.select(use, GrowableBuildingDensity::Low, 1U, 15.0F, 11.0F, seed);
+            const auto pick = growables.select(use, GrowableBuildingDensity::Low, 1U, 15.0F, use==GrowableBuildingUse::Office?16.0F:11.0F, seed);
             CHECK(pick.has_value());
             const auto* asset = growables.resolve(pick->revision);
             CHECK(asset != nullptr);
@@ -281,7 +282,7 @@ int main() {
         const bool replaced_house=index==1U || index==37U || index==38U || index==43U;
         const bool photo_v2_house=index==0U || index==2U || index==36U;
         const bool revised_estate=index==3U || index==4U;
-        const bool revised_residence=residential_rebuilds::owns_lot(asset.document) || (industrial_rebuilds::owns_lot(asset.document) && index<84);
+        const bool revised_residence=low_office_rebuilds::owns_lot(asset.document) || residential_rebuilds::owns_lot(asset.document) || (industrial_rebuilds::owns_lot(asset.document) && index<84);
         CHECK(asset.revision.revision == (index==15U?4U:industrial_rebuilds::contains(index)?(index<84U?3U:2U):replaced_house || revised_estate?3U:photo_v2_house || revised_residence?2U:1U) && validate(asset.document, &error));
         const auto use = asset.document.growable.use == GrowableBuildingUse::Residential ? 0U :
             asset.document.growable.use == GrowableBuildingUse::Commercial ? 1U :

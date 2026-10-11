@@ -1,0 +1,16 @@
+name=Design House
+slot=24
+revision=2
+objects=171
+materials=13
+near_vertices=4920
+compact_vertices=3160
+detail_vertices=1760
+far_vertices=3648
+near_triangles=2460
+far_triangles=1824
+preview_seed=17
+appearance=original
+document_hash=9094210531515267962
+width=12
+depth=14

@@ -1,0 +1,16 @@
+name=Startup Studio
+slot=22
+revision=2
+objects=188
+materials=12
+near_vertices=6744
+compact_vertices=3264
+detail_vertices=3480
+far_vertices=3984
+near_triangles=3372
+far_triangles=1992
+preview_seed=17
+appearance=startup-blue-grey
+document_hash=15317779590975074871
+width=12
+depth=14

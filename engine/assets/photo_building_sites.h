@@ -8,25 +8,30 @@
 #include "engine/assets/photo_house_4.h"
 #include "engine/assets/residential_rebuilds.h"
 #include "engine/assets/industrial_rebuilds.h"
+#include "engine/assets/low_office_rebuilds.h"
 
 namespace metroplex::assets::photo_building_sites {
 // Complete authored sites share fitting/support policy, not economic use or
 // geometry. The original four documents and historical revisions are untouched.
 inline constexpr auto indices=[] {
-    std::array<std::size_t,38> result{37,1,38,43,82,83,0,2,36,3,4};
+    std::array<std::size_t,42> result{37,1,38,43,82,83,0,2,36,3,4};
     for(std::size_t i=0;i<residential_rebuilds::indices.size();++i)result[11+i]=residential_rebuilds::indices[i];
     for(std::size_t i=0;i<industrial_rebuilds::indices.size();++i)result[24+i]=industrial_rebuilds::indices[i];
+    for(std::size_t i=0;i<low_office_rebuilds::indices.size();++i)result[38+i]=low_office_rebuilds::indices[i];
     return result;
 }();
 inline constexpr auto footprints=[] {
-    std::array<std::array<double,2>,38> result{{
+    std::array<std::array<double,2>,42> result{{
         {9.2,13.4},{6.4,10.2},{5.8,9.4},{5.4,9.4},{8.6,8.6},{10.4,8.6},
         {12.6,13.8},{13.8,12.6},{12.0,12.8},{15.0,13.0},{14.6,13.0}}};
     for(std::size_t i=0;i<residential_rebuilds::footprints.size();++i)result[11+i]=residential_rebuilds::footprints[i];
     for(std::size_t i=0;i<industrial_rebuilds::footprints.size();++i)result[24+i]=industrial_rebuilds::footprints[i];
+    for(std::size_t i=0;i<low_office_rebuilds::footprints.size();++i)result[38+i]=low_office_rebuilds::footprints[i];
     return result;
 }();
 inline int index(const AssetDocument& doc) {
+    const int office=low_office_rebuilds::index(doc);
+    if(office>=0)return office;
     const int industrial=industrial_rebuilds::index(doc);
     if(industrial>=0)return industrial;
     const int residential=residential_rebuilds::index(doc);
@@ -42,10 +47,12 @@ inline int index(const AssetDocument& doc) {
 inline bool owns_lot(const AssetDocument& doc) {return index(doc)>=0;}
 inline std::uint64_t minimum_revision(int slot) {return slot>=82?1:2;}
 inline GrowableBuildingUse use(int slot) {
+    if(low_office_rebuilds::contains(static_cast<std::size_t>(slot)))return GrowableBuildingUse::Office;
     return industrial_rebuilds::contains(static_cast<std::size_t>(slot))?GrowableBuildingUse::Industrial:
         slot==82?GrowableBuildingUse::Commercial:GrowableBuildingUse::Residential;
 }
 inline AssetDocument distant_document(const AssetDocument& doc) {
+    if(low_office_rebuilds::owns_lot(doc))return low_office_rebuilds::distant_document(doc);
     if(industrial_rebuilds::owns_lot(doc))return industrial_rebuilds::distant_document(doc);
     if(residential_rebuilds::owns_lot(doc))return residential_rebuilds::distant_document(doc);
     if(photo_house_0::owns_lot(doc))return photo_house_0::distant_document(doc);

@@ -1,0 +1,21 @@
+Review 22 Startup Studio
+  construction tick=1 height=1.555
+  construction tick=81 height=3.94
+  construction tick=159 height=7.055
+  Near=6744 Compact=3264 Detail=3480 Far=3984
+Review 23 Civic Accountants
+  construction tick=1 height=8.11
+  construction tick=81 height=8.11
+  construction tick=159 height=7.52844
+  Near=7764 Compact=3524 Detail=4240 Far=4284
+Review 24 Design House
+  construction tick=1 height=1.555
+  construction tick=81 height=2.755
+  construction tick=159 height=4.86125
+  Near=4920 Compact=3160 Detail=1760 Far=3648
+Review 57 Neighbourhood Clinic
+  construction tick=1 height=8.11
+  construction tick=81 height=8.11
+  construction tick=159 height=4.06438
+  Near=4320 Compact=2600 Detail=1720 Far=3024
+PASS: 4 low-office revisions, immutable archives, editor/runtime/save, growth, rotated construction and LOD
