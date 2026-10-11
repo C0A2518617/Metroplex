@@ -1,5 +1,7 @@
 #ifndef METROPLEX_RETAIL_OPERATIONS_H
 #define METROPLEX_RETAIL_OPERATIONS_H
+// Shared with the CPU review adapter: limit only the supported sign-wash pool.
+#define RETAIL_SIGN_WASH_INTENSITY_SCALE 0.25
 // Shared render-only authored hours. No economy, save schema or per-frame mesh state.
 #ifdef __cplusplus
 #include <cmath>

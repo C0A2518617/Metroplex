@@ -2494,7 +2494,7 @@ float4 shadeSurface(PixelInput input) {
                     const float distance2=max(dot(delta,delta),.01f);
                     reflectedLight+=assetAlbedo*float3(.60f,.51f,.37f)*
                         saturate(dot(localNormal,delta*rsqrt(distance2)))*saturate(1.0f-distance2)*
-                        retail_light_factor(7U,retailState)*nightFactor*disasterTuning.w;
+                        RETAIL_SIGN_WASH_INTENSITY_SCALE*retail_light_factor(7U,retailState)*nightFactor*disasterTuning.w;
                 }
             }
             // Small rear service/security pool exists only while closed.

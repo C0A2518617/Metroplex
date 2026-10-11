@@ -44,10 +44,22 @@ CPU撮影補助光源とCompact出力の選択を修正した後にも、関連5
 
 最終20画像（現行16・旧revision 2の比較4）を32samples・1000×1000で再撮影し、実画素を確認して保存した。現行はNear・Farの4状態、背面の営業中／閉店後、Compactの閉店作業中／閉店後を含む。撮影時のsource・mesh・texture hashと、状態間・旧版間の同一カメラを検査した。[4状態一覧](visual-reviews/grocery-operations-2026-10-11/grocery-operations-overview.jpg)と[実画素レビュー](visual-reviews/grocery-operations-2026-10-11/cpu-review.md)を参照。
 
-一覧画像のLibrary保存成功：`libfile_11d3c1b74e6c8191af5b6e106ac0b874`、version `0`。画像以外はアップロードしていない。
+一覧画像のLibrary保存成功：`libfile_11d3c1b74e6c8191af5b6e106ac0b874`、version `1`。画像以外はアップロードしていない。
 
 ## 公開の制約
 
 基準revision 2から使用する画像2枚はローカルに実体があるが、前回のLFS verifyは403、空キャッシュ取得は404であった。今回その制約を回避せず、未登録素材のpointerだけをpushしない。現在確認したリモート先端は `ac9ac2296ab6dce1d03a357c7541947256c2411c`。確認画像のみLibraryへ保存し、コード・素材ZIPはアップロードしない。
 
 Linuxのproductionメッシュ出力とBlender Cycles CPU撮影はWindows/DX12本番検証ではない。Windows.h依存target、native shader実行、GPU時間と都市全体性能は別の未検証事項として記録する。
+
+## 看板灯の追加調整
+
+最終一覧のレビューを受け、看板の左右上部に集中する照明だけを弱めた。
+`shaders/retail_operations.h` の共有係数 `RETAIL_SIGN_WASH_INTENSITY_SCALE=0.25`
+をnative shaderの看板照射へ掛け、CPUアダプターも同じ定義を読む。
+CPU近似の看板灯は左右各7Wから各1.75Wへ下げる。画像の露出や後処理で
+補正せず、商品灯・作業灯・防犯灯、形状、時間仕様、経済処理は変更しない。
+この係数は両経路の相対強度を揃えるもので、CPUとDX12の測光一致を証明しない。
+変更後も関連5件成功、集約192件中175成功・既存16失敗・1未実行。全166revisionのhashは変更前と一致した。検査中のHLSL・共有header・CPUスクリプトも固定されていた。詳細は [追加検証](visual-reviews/grocery-operations-2026-10-11/sign-wash-summary.json)、[照明整合](visual-reviews/grocery-operations-2026-10-11/sign-wash-consistency-check.json)を参照。
+
+追加調整後の20画像を同じカメラで再撮影し、実画素を確認した。共有header・HLSL・CPUアダプターのテスト時hashは、全20画像および現行ソースと一致する（[同一性記録](visual-reviews/grocery-operations-2026-10-11/sign-wash-capture-test-identity.json)）。Libraryは同じIDのversion 1へ更新済み。追加commitはローカルのみとし、既知の素材LFS制約によるpush保留を継続する。

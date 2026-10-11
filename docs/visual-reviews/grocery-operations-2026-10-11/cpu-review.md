@@ -67,3 +67,23 @@ in this CPU review. The strict final archive
 requires 16 current frames and4 revision2 comparisons, with unchanged source,
 mesh and texture hashes and matching cameras for each view. The two Compact
 frames load the actual Compact export (not a Near mesh camera alias).
+
+## Follow-up sign-wash review
+
+The parent reviewed the final overview and found the upper corners of the night
+sign too bright for the scale of the shop. Only sign irradiance is reduced to
+25% using a coefficient in the production shared header. Both the native sign
+pool and CPU adapter use it; the CPU sign lights change from7W to1.75W each.
+The integration owner directly viewed the4sample night entry probe and accepted
+the more legible green lettering and cream board with restrained light pools.
+No exposure adjustment or pixel post-processing is used. Geometry, schedules,
+other light circuits and commerce remain unchanged. The integration owner also directly viewed the final32sample night entry: the
+upper corner pools are smaller and the green letters and cream ground remain
+visible. All20 final captures are repeated under the same frozen source identity
+before replacing the Library version.
+
+All20 final frames and the updated overview passed the final review. The
+production HLSL, shared header and CPU adapter hashes match between formal
+tests, every capture and the final working source; see
+`sign-wash-capture-test-identity.json`. The overview replaces the same Library
+file as version1.

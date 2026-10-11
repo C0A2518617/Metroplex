@@ -1,0 +1,76 @@
+{
+  "result": "PASS",
+  "scope": "Sharedscalar parsing/nativeHLSL callsite + actualCPUfixture power comparison; notDX12execution",
+  "coefficient": 0.25,
+  "native_usage_count": 1,
+  "fixture_comparisons": [
+    {
+      "view": "night-open:entry",
+      "before_watts": {
+        "Actual fixture approximation produce-left": 26.0,
+        "Actual fixture approximation produce-right": 26.0,
+        "Actual fixture approximation ceiling-left": 18.0,
+        "Actual fixture approximation ceiling-right": 18.0,
+        "Actual fixture approximation shelf": 12.0,
+        "Actual fixture approximation sign-left": 7.0,
+        "Actual fixture approximation sign-right": 7.0
+      },
+      "after_watts": {
+        "Actual fixture approximation produce-left": 26.0,
+        "Actual fixture approximation produce-right": 26.0,
+        "Actual fixture approximation ceiling-left": 18.0,
+        "Actual fixture approximation ceiling-right": 18.0,
+        "Actual fixture approximation shelf": 12.0,
+        "Actual fixture approximation sign-left": 1.75,
+        "Actual fixture approximation sign-right": 1.75
+      }
+    },
+    {
+      "view": "closing:entry",
+      "before_watts": {
+        "Actual fixture approximation ceiling-left": 9.0,
+        "Actual fixture approximation shelf": 6.0
+      },
+      "after_watts": {
+        "Actual fixture approximation ceiling-left": 9.0,
+        "Actual fixture approximation shelf": 6.0
+      }
+    },
+    {
+      "view": "closed:rear",
+      "before_watts": {
+        "Actual fixture approximation security": 3.0
+      },
+      "after_watts": {
+        "Actual fixture approximation security": 3.0
+      }
+    }
+  ],
+  "source_sha256": {
+    "engine/assets/grocery_rebuild.h": "f12f5cb478938e1c0d5591525e2087baf6f8c90c7ac89d2c2d905e4d592589cb",
+    "engine/assets/greengrocer.h": "6c1b9efe5d54e18961c0aa59a55a6b103f68238af0f3de7b8030f33f0e2f0e1c",
+    "engine/assets/grocery_hybrid_materials.h": "e6590087ee82fe6b7a5a9eecce21a01a78bee123875f9eff193da637f8ee6d8e",
+    "scripts/grocery_material_contract.py": "82db8c450d09344650b39338eda3a44edd777d5832a98f6b841837ac8e7e7ce5",
+    "assets_source/textures/buildings/textures.manifest": "add96db31e739094e9c436f9f55bc450ddccde92677d350156a66864a428f210",
+    "shaders/parcel_material.h": "8066fe905e2daf67d6e4e2b457d667a04ad2e41a843cfd038fda02263b035423",
+    "shaders/basic.hlsl": "8d74608ae39eca115ff7c404432e3be70a22d812f94f485037e6f9515b37e803",
+    "engine/graphics/road_render.h": "08bec740fbaf5c0f4d29a3ecce310c28ad41570e41f878df0e7275744d64614a",
+    "engine/graphics/dx12/dx12_renderer.cpp": "2dfccc0b2a1eef32b5895d381e138f1ea06909c3e62af77e2487d56c2b46d509",
+    "engine/assets/growable_buildings.cpp": "b554c60861fb580b81497e3e0315d6f7d7131072f0df7e09ad56e2e59cee6195",
+    "engine/assets/photo_building_sites.h": "530c694d649f3234db241528ef4ec63a8ce241499799fa50cf553d027d7265d0",
+    "engine/building/direct_construction.h": "57b90f7a59ab842036f3ce2d513723b35e3fe498c47c7251aff0fb4bc761c163",
+    "engine/building/parcel_building.cpp": "5e6758c02aa7a55b4cc8a72702adc7a39dd5d90ddedb083e9c47905b3ed118be",
+    "engine/graphics/asset_preview.cpp": "b2b968939fbc89dae77ebd757ecf95d7f04d7343b6743b2acbc5cc1c3ca6e3ad",
+    "engine/graphics/growable_building_mesh.cpp": "956e402bc7606990d8095b4ed5975c436ae22eb6e895bfc15f9c8a5363f967be",
+    "engine/graphics/photo_detached_lot.h": "23c63fa069816dd863c734bddbaea2a573fc7544a51a352094479d9516d4f935",
+    "tools/grocery_review.cpp": "9bafe4fd3c8531ed85eb84a2e5d3f8edf83fd208e36c46b389aa1a64df84607b",
+    "scripts/review_grocery.py": "53170def93ae6b6dbf759e4ede45a7f550b23dd8a30ac72e607273c891d3dbd2",
+    "scripts/review_grocery_operations.py": "37cce1dd5ac047da8991891d39b477d164d88896bf43fca759b057a89d5b32fd",
+    "shaders/retail_operations.h": "2481ba033efba1f16caed456f18a9cd9296b97de1c43fe77057bbf58e6d2ddbe",
+    "engine/assets/grocery_operations.h": "04e8c0b5e343ede5609269b107770949c2d963c541e29191a7955275740750de",
+    "tools/grocery_operations_review.cpp": "64f6380d66963d41f3c43dc019576e5be47ec89ff71e90944549fec02f1abe86",
+    "cmake/MetroplexShaders.cmake": "8051ddafb7242c5a7872addbf65725f52fdc763503f3f9fefbc3492e5d8f7fd5"
+  },
+  "native_cpp_macro_value": 0.25,
+  "cpu_parser_value": 0.25
+}

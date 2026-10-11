@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -49,6 +50,15 @@ def emission_factor(role,state):
     if role==7: return 1. if state==1 else 0.
     return {0:0.,1:1.,2:.5}[state]
 
+def sign_wash_intensity_scale():
+    header=(ROOT/'shaders/retail_operations.h').read_text()
+    values=re.findall(r'^\s*#define\s+RETAIL_SIGN_WASH_INTENSITY_SCALE\s+([0-9]+(?:\.[0-9]*)?|\.[0-9]+)\s*$',header,re.MULTILINE)
+    if len(values)!=1: raise ValueError('Missing or ambiguous shared sign-wash scalar')
+    value=float(values[0])
+    if not 0<=value<=1: raise ValueError('Sign-wash scalar outside supported range')
+    return value
+
+
 def add_fixture_lights(bpy,rows,state,night):
     # Positions supplied by the geometry author; each must be backed by actual
     # emissive production vertices. These small local lights approximate native
@@ -63,6 +73,7 @@ def add_fixture_lights(bpy,rows,state,night):
         ('sign-left',7,(-.82,3.0975,1.81),(-.25,2.92,1.67),7,.19),
         ('sign-right',7,(.32,3.0975,1.81),(-.25,2.92,1.67),7,.19),
         ('security',6,(.45,2.325,-2.195),(.45,.2,-2.8),3,.16)]
+    sign_scale=sign_wash_intensity_scale()
     lights=[]
     for name,role,position,target,watts,size in fixtures:
         factor=emission_factor(role,state)
@@ -72,7 +83,7 @@ def add_fixture_lights(bpy,rows,state,night):
         if not matching: continue # Far may omit tiny lenses; never invent them.
         center=[(min(float(r[i]) for r in matching)+max(float(r[i]) for r in matching))*.5 for i in range(3)]
         data=bpy.data.lights.new('Actual fixture approximation '+name,'AREA')
-        data.energy=watts*factor;data.size=size;data.color=(1.,.82,.62)
+        data.energy=watts*factor*(sign_scale if name.startswith('sign-') else 1.0);data.size=size;data.color=(1.,.82,.62)
         data.shape='DISK' if name.startswith('ceiling-') else 'RECTANGLE'
         if data.shape=='RECTANGLE': data.size_y=.10 if name=='shelf' else .055 if name.startswith('produce-') else .05
         light=bpy.data.objects.new(data.name,data);bpy.context.collection.objects.link(light)
@@ -253,7 +264,7 @@ def render(args):
                 max(0, math.floor((1 - max(v.y for v in projected)) * scene.render.resolution_y)),
                 min(scene.render.resolution_x, math.ceil(max(v.x for v in projected) * scene.render.resolution_x)),
                 min(scene.render.resolution_y, math.ceil((1 - min(v.y for v in projected)) * scene.render.resolution_y))]
-            records.append({'source_sha256': capture_sources, 'texture_identity': capture_textures, 'slot': slot, 'view': view, 'binding_seed': int(metric['preview_seed']), 'appearance': 'legacy runtime seed styling' if args.legacy else layer.removeprefix('palette-') if layer.startswith('palette-') else metric['appearance'], 'mesh_scope': 'legacy runtime body and architectural lot on preserved old reservation' if args.legacy else 'palette body only' if layer.startswith('palette-') else metric.get('mesh_scope', 'production body and authored lot; shared props Near/Compact only'), 'revision': 2 if args.legacy else 3, 'hour':hour, 'operational_state':state, 'source_triangles':source_triangle_count, 'visible_triangles':k//3, 'visible_role_triangles':{str(role):sum(1 for i in range(0,k,3) if retail_role(rows[indices[i]])==role) for role in [None,0,1,2,3,4,5,6,7]}, 'fixture_lights':[{ 'name':light.name,'location':list(light.location),'watts':light.data.energy,'shape':light.data.shape,'width':light.data.size,'depth':light.data.size_y if light.data.shape=='RECTANGLE' else light.data.size} for light in fixture_lights], 'mesh': f'grocery-{slot}-{layer}.mesh',
+            records.append({'source_sha256': capture_sources, 'texture_identity': capture_textures, 'slot': slot, 'view': view, 'binding_seed': int(metric['preview_seed']), 'appearance': 'legacy runtime seed styling' if args.legacy else layer.removeprefix('palette-') if layer.startswith('palette-') else metric['appearance'], 'mesh_scope': 'legacy runtime body and architectural lot on preserved old reservation' if args.legacy else 'palette body only' if layer.startswith('palette-') else metric.get('mesh_scope', 'production body and authored lot; shared props Near/Compact only'), 'revision': 2 if args.legacy else 3, 'hour':hour, 'sign_wash_intensity_scale':sign_wash_intensity_scale(), 'operational_state':state, 'source_triangles':source_triangle_count, 'visible_triangles':k//3, 'visible_role_triangles':{str(role):sum(1 for i in range(0,k,3) if retail_role(rows[indices[i]])==role) for role in [None,0,1,2,3,4,5,6,7]}, 'fixture_lights':[{ 'name':light.name,'location':list(light.location),'watts':light.data.energy,'shape':light.data.shape,'width':light.data.size,'depth':light.data.size_y if light.data.shape=='RECTANGLE' else light.data.size} for light in fixture_lights], 'mesh': f'grocery-{slot}-{layer}.mesh',
                 'render_file': Path(scene.render.filepath).name, 'mesh_sha256': hashlib.sha256((out / f'grocery-{slot}-{layer}.mesh').read_bytes()).hexdigest(),
                 'coordinate_adapter': CPU_BASIS, 'model_pixel_bounds': model_bounds, 'camera_position': list(cam.location),
                 'native_camera_position': [cam.location.x, cam.location.z, cam.location.y], 'camera_target': list(target),
