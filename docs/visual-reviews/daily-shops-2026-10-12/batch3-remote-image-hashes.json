@@ -1,0 +1,152 @@
+{
+  "commit": "e917528ece955ff1dba945871fd057324943d262",
+  "method": "GitHub file API blob SHA compared to local git hash-object",
+  "image_count": 24,
+  "all_match": true,
+  "images": [
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/91/compact-day.png",
+      "sha": "a9c5b252021a42188d093566b61a73829448fdaa",
+      "remote_sha": "a9c5b252021a42188d093566b61a73829448fdaa",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/91/compact-night.png",
+      "sha": "ad4590dad94f8f15866b87e8e045a6bee3f4ca89",
+      "remote_sha": "ad4590dad94f8f15866b87e8e045a6bee3f4ca89",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/91/far-day.png",
+      "sha": "f80994f792183cee807aa3ec4633d75d04968b7b",
+      "remote_sha": "f80994f792183cee807aa3ec4633d75d04968b7b",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/91/front-day.png",
+      "sha": "bdcd29bf3fc7a88222e06dc8f45b678e60b8b20f",
+      "remote_sha": "bdcd29bf3fc7a88222e06dc8f45b678e60b8b20f",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/91/left-day.png",
+      "sha": "5d4b0805377f114cbb5cf07432a17b5b81561066",
+      "remote_sha": "5d4b0805377f114cbb5cf07432a17b5b81561066",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/91/medium-day.png",
+      "sha": "b9eaef505e7c54a47edf92777fc8f1834b4fc1f0",
+      "remote_sha": "b9eaef505e7c54a47edf92777fc8f1834b4fc1f0",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/91/near-closed.png",
+      "sha": "c83504a5510d892b3ece4fd28d98deeede125d97",
+      "remote_sha": "c83504a5510d892b3ece4fd28d98deeede125d97",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/91/near-day.png",
+      "sha": "a8e81cfc3087ea84a75edc948557b6c40431e945",
+      "remote_sha": "a8e81cfc3087ea84a75edc948557b6c40431e945",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/91/near-night.png",
+      "sha": "d7238257d65fb483c104f7235eac3e5aaf594781",
+      "remote_sha": "d7238257d65fb483c104f7235eac3e5aaf594781",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/91/rear-day.png",
+      "sha": "15b3d7590a8c238b2c43fe5a0f6b351c2173c9c6",
+      "remote_sha": "15b3d7590a8c238b2c43fe5a0f6b351c2173c9c6",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/91/right-day.png",
+      "sha": "87d473975a831c1ebcd599b78761b1057d84d07a",
+      "remote_sha": "87d473975a831c1ebcd599b78761b1057d84d07a",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/91/roof-day.png",
+      "sha": "e28b0c3223862d435ce2692094f7e3621509df76",
+      "remote_sha": "e28b0c3223862d435ce2692094f7e3621509df76",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/92/compact-day.png",
+      "sha": "f65dcecbdd2d17ede11ca780c21228777c65ec02",
+      "remote_sha": "f65dcecbdd2d17ede11ca780c21228777c65ec02",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/92/compact-night.png",
+      "sha": "aa9c92c5625a0bf1f7047d6788387dce1795df5c",
+      "remote_sha": "aa9c92c5625a0bf1f7047d6788387dce1795df5c",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/92/far-day.png",
+      "sha": "671abc2445f36820174e01de600a97ecbab12faa",
+      "remote_sha": "671abc2445f36820174e01de600a97ecbab12faa",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/92/front-day.png",
+      "sha": "549687ac1594fde303d9ba66e757ea1b3d280c89",
+      "remote_sha": "549687ac1594fde303d9ba66e757ea1b3d280c89",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/92/left-day.png",
+      "sha": "63b13a34864ab3104a5a8631d5c5f74985f27dc3",
+      "remote_sha": "63b13a34864ab3104a5a8631d5c5f74985f27dc3",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/92/medium-day.png",
+      "sha": "e46352a6ee2f7258786f0e741f6905e5bbea0ca6",
+      "remote_sha": "e46352a6ee2f7258786f0e741f6905e5bbea0ca6",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/92/near-closed.png",
+      "sha": "061e38a9ea8fea4e3c47277b5328ed21fc8cf447",
+      "remote_sha": "061e38a9ea8fea4e3c47277b5328ed21fc8cf447",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/92/near-day.png",
+      "sha": "f63dff609b952809b470c000d8b80d79610bf9d6",
+      "remote_sha": "f63dff609b952809b470c000d8b80d79610bf9d6",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/92/near-night.png",
+      "sha": "f2178c98a49a0e574c7bca4ce7eb33ba793afbb9",
+      "remote_sha": "f2178c98a49a0e574c7bca4ce7eb33ba793afbb9",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/92/rear-day.png",
+      "sha": "57675b57761d5a6e5db498a69c2a1ecc2e9e923f",
+      "remote_sha": "57675b57761d5a6e5db498a69c2a1ecc2e9e923f",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/92/right-day.png",
+      "sha": "f8beec8275d1e6e840cecd001a926bbf26ed93df",
+      "remote_sha": "f8beec8275d1e6e840cecd001a926bbf26ed93df",
+      "match": true
+    },
+    {
+      "path": "docs/visual-reviews/daily-shops-2026-10-12/92/roof-day.png",
+      "sha": "9153a1e8f0e078acf27d5165983e57d36147cd03",
+      "remote_sha": "9153a1e8f0e078acf27d5165983e57d36147cd03",
+      "match": true
+    }
+  ]
+}
