@@ -837,3 +837,11 @@ docs/visual-reviews/cafe-refinement-2026-10-12/after-front-closed.png -filter -d
 docs/visual-reviews/cafe-refinement-2026-10-12/after-front-closing.png -filter -diff -merge -text
 docs/visual-reviews/cafe-refinement-2026-10-12/after-far-lod-closed.png -filter -diff -merge -text
 docs/visual-reviews/cafe-refinement-2026-10-12/after-compact-night.png -filter -diff -merge -text
+
+# Cafe LOD budget review PNGs only.
+docs/visual-reviews/cafe-lod-budget-2026-10-12/diagnostic-before-far.png -filter -diff -merge -text
+docs/visual-reviews/cafe-lod-budget-2026-10-12/diagnostic-after-far.png -filter -diff -merge -text
+docs/visual-reviews/cafe-lod-budget-2026-10-12/diagnostic-before-compact.png -filter -diff -merge -text
+docs/visual-reviews/cafe-lod-budget-2026-10-12/diagnostic-after-compact.png -filter -diff -merge -text
+docs/visual-reviews/cafe-lod-budget-2026-10-12/actual-full-reference.png -filter -diff -merge -text
+docs/visual-reviews/cafe-lod-budget-2026-10-12/actual-far.png -filter -diff -merge -text

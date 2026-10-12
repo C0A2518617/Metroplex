@@ -1,0 +1,40 @@
+Test project /workspace/metroplex-recovery/restored/build/web-ui-release
+      Start  25: metroplex_building_placement_tests
+ 1/15 Test  #25: metroplex_building_placement_tests ..........   Passed    0.00 sec
+      Start  94: metroplex_kansa_building_rebuild_tests
+ 2/15 Test  #94: metroplex_kansa_building_rebuild_tests ......   Passed    0.46 sec
+      Start  96: metroplex_product_geometry_tests
+ 3/15 Test  #96: metroplex_product_geometry_tests ............   Passed    0.20 sec
+      Start 120: metroplex_asset_preview_tests
+ 4/15 Test #120: metroplex_asset_preview_tests ...............   Passed    2.94 sec
+      Start 180: metroplex_direct_construction_tests
+ 5/15 Test #180: metroplex_direct_construction_tests .........   Passed    0.02 sec
+      Start 186: metroplex_cafe_refinement_review
+ 6/15 Test #186: metroplex_cafe_refinement_review ............   Passed    0.08 sec
+      Start 187: metroplex_retail_operations_tests
+ 7/15 Test #187: metroplex_retail_operations_tests ...........   Passed    0.02 sec
+      Start 188: metroplex_grocery_operations_review
+ 8/15 Test #188: metroplex_grocery_operations_review .........   Passed    1.63 sec
+      Start 189: metroplex_retail_surface_wear_tests
+ 9/15 Test #189: metroplex_retail_surface_wear_tests .........   Passed    0.01 sec
+      Start 190: metroplex_grocery_market_finish_review
+10/15 Test #190: metroplex_grocery_market_finish_review ......   Passed    3.85 sec
+      Start 191: metroplex_grocery_merchandising_review
+11/15 Test #191: metroplex_grocery_merchandising_review ......   Passed    2.93 sec
+      Start 192: metroplex_grocery_wear_review
+12/15 Test #192: metroplex_grocery_wear_review ...............   Passed    2.68 sec
+      Start 193: metroplex_grocery_material_tests
+13/15 Test #193: metroplex_grocery_material_tests ............   Passed    0.08 sec
+      Start 194: metroplex_grocery_material_contract_tests
+14/15 Test #194: metroplex_grocery_material_contract_tests ...   Passed    0.08 sec
+      Start 195: metroplex_grocery_review
+15/15 Test #195: metroplex_grocery_review ....................   Passed    0.43 sec
+
+100% tests passed out of 15
+
+Label Time Summary:
+asset-builder    =  15.19 sec*proc (12 tests)
+graphics         =  15.19 sec*proc (12 tests)
+regression       =  12.24 sec*proc (11 tests)
+
+Total Test time (real) =  15.43 sec

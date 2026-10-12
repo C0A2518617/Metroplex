@@ -8,6 +8,7 @@
 #include "engine/persistence/building_save.h"
 #include "shaders/retail_operations.h"
 #include "shaders/retail_surface_wear.h"
+#include "engine/graphics/visual_tuning.h"
 #include <algorithm>
 #include <bit>
 #include <chrono>
@@ -67,7 +68,7 @@ graphics::RoadRenderMesh visible_mesh(const graphics::RoadRenderMesh& raw,float 
     }
     return visible;
 }
-void circulation(std::size_t slot,const graphics::RoadRenderMesh& raw) {
+void circulation(std::size_t slot,const graphics::RoadRenderMesh& raw,bool far=false) {
     const auto mesh=visible_mesh(raw,12.F);
     using P=std::array<double,3>;
     struct Sweep {const char* name;double x0,z0,x1,z1,floor,height;};
@@ -77,6 +78,7 @@ void circulation(std::size_t slot,const graphics::RoadRenderMesh& raw) {
         {"Front arrival",.82,3.25,1.80,4.28,.13,2.10},
         {"Right maintenance lane",2.53,-4.20,3.34,4.20,.06,2.10},
         {"Rear service standing area",.74,-4.20,1.85,-3.26,.06,2.10}};
+    if(far)sweeps.erase(sweeps.begin()); // Far is a sealed visual proxy; exterior ground remains real.
     const auto fail=[&](const std::string& text){std::string error_text=std::to_string(slot)+": "+text;throw std::runtime_error(error_text);};
     const auto point=[&](std::uint32_t i)->P{const auto& p=mesh.vertices[i].position;return {p[0],p[1],p[2]};};
     for(const auto& s:sweeps){
@@ -190,10 +192,23 @@ int main(int argc,char**argv){try{
   check(metrics.authored_buildings==1 && metrics.dressed_props==1,"one authored site plus bounded terrain foundation");
   float height=0;std::set<unsigned> roles;
   for(const auto& v:m.vertices){height=std::max(height,v.position[1]);if(!graphics::retail_profile(v.road_profile,v.asset_material)){check(v.position[1]<=.021F,"only underground foundation lacks operation metadata");continue;}check(graphics::retail_schedule_index(v.road_profile)==2,"dedicated cafe schedule in each LOD");roles.insert(graphics::retail_role(v.road_profile));}
-  check(std::abs(height-3.78F)<.005F,"original height without 86 percent compression");check(roles.contains(2)&&roles.contains(3)&&roles.contains(5)&&roles.contains(7),"door curtain task and sales roles in every LOD");
-  circulation(9,m);
+  const bool far=layer==graphics::GrowableMeshLayer::FarBase;
+  if(far){
+   check(m.vertices.size()<=320 && m.indices.size()/3<=180,"Far hard city-scale budget including foundation");
+   check(height>3.20F && height<3.25F,"Far preserves main roof height, omits rooftop equipment");
+   check(roles==std::set<unsigned>{0},"Far has no operating-state geometry");
+   for(const auto& v:m.vertices){
+    check((v.asset_material&(1U<<30U))==0,"Far has no transparent glazing");
+    check(!(std::abs(v.position[0])<2.30F && std::abs(v.position[2])<2.90F && v.position[1]>.20F && v.position[1]<2.90F),"Far has no internal geometry");
+   }
+  }else{
+   check(std::abs(height-3.78F)<.005F,"original height without 86 percent compression");
+   check(roles.contains(2)&&roles.contains(3)&&roles.contains(5)&&roles.contains(7),"near and compact operating roles");
+   if(layer==graphics::GrowableMeshLayer::CompactBase)check(m.vertices.size()<=3688,"Compact does not exceed legacy vertex budget");
+  }
+  circulation(9,m,far);
   const auto open=visible_mesh(m,12),closed=visible_mesh(m,1),closing=visible_mesh(m,22.75F);
-  check(open.indices!=closed.indices && closing.indices==open.indices,"curtains and door switch at closing completion");
+  check(far ? open.indices==closed.indices : (open.indices!=closed.indices && closing.indices==open.indices),"Far static; near and compact operating geometry switches");
   const auto label=layer==graphics::GrowableMeshLayer::Combined?"near":layer==graphics::GrowableMeshLayer::CompactBase?"compact":"far";
   check(m.indices.size()/3<4000,"bounded cafe triangle budget");
   if(layer==graphics::GrowableMeshLayer::Combined){original=m;near_triangles=m.indices.size()/3;}
@@ -207,9 +222,20 @@ int main(int argc,char**argv){try{
  graphics::RoadRenderMesh again;check(graphics::build_growable_building_mesh(restored,catalog,root,nullptr,1,again,nullptr,&error),error);same_mesh(original,again,"save restored geometry palette and operations");
  check(restored.restore_persistent_state(saved),"rollback restoration");
  check(graphics::build_growable_building_mesh(restored,catalog,root,nullptr,1,again,nullptr,&error),error);same_mesh(original,again,"rollback geometry");
+ const auto far_document=assets::cafe_refinement::distant_document(d);
+ check(far_document.objects.size()<=20,"Far explicit small proxy, not name-filtered Near");
+ for(const auto& o:far_document.objects)check(o.name.starts_with("Cafe Far ") && o.name.find("[retail:")==std::string::npos &&
+  o.name.find("interior")==std::string::npos && o.name.find("chair")==std::string::npos && o.name.find("curtain")==std::string::npos && o.name.find("condenser")==std::string::npos,"Far omits interiors, furniture, curtains and equipment");
+ graphics::VisualTuningValues tuning;
+ for(double height:{2500.,2800.}){graphics::RoadCamera camera;camera.world_height=height;camera.pitch=1.02;camera.allow_horizon=true;graphics::sanitize_camera(camera,2,250000);
+  const auto band=graphics::visual_detail_band_for_camera(720,camera.distance,camera.vertical_fov,height,true,graphics::VisualDetailBand::Mid,tuning);
+  check(band==(height==2500?graphics::VisualDetailBand::Mid:graphics::VisualDetailBand::Far),"actual 720p default Mid-to-Far boundary");
+  std::cout<<"LOD world_height="<<height<<" distance="<<camera.distance<<" feature_pixels="<<graphics::visual_detail_feature_pixels(.35,720,camera.distance,camera.vertical_fov,height,true)<<" band="<<int(band)<<"\n";
+ }
  const auto start=std::chrono::steady_clock::now();building::ParcelBuildingSystem street(1);street.set_growable_asset_catalog(&catalog);
  for(int n=0;n<24;++n)check(street.create_direct_building(0,1,{double(n%8)*8,double(n/8)*10,spec.width,spec.depth,0},1,a.revision,spec.base_cost,1).id!=0,"24-building fixture");
- for(auto layer:{graphics::GrowableMeshLayer::CompactBase,graphics::GrowableMeshLayer::FarBase}){graphics::RoadRenderMesh mesh;graphics::GrowableBuildingMeshMetrics metrics;check(graphics::build_growable_building_mesh(street,catalog,root,nullptr,1,mesh,&metrics,&error,{},layer),error);check(metrics.authored_buildings==24,"no multi-building fallback");std::cout<<"24-buildings layer="<<int(layer)<<" vertices="<<mesh.vertices.size()<<" triangles="<<mesh.indices.size()/3<<"\n";}
+ std::cout<<"24-building placement CPU ms="<<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count()<<"\n";
+ for(auto layer:{graphics::GrowableMeshLayer::CompactBase,graphics::GrowableMeshLayer::FarBase}){const auto layer_start=std::chrono::steady_clock::now();graphics::RoadRenderMesh mesh;graphics::GrowableBuildingMeshMetrics metrics;check(graphics::build_growable_building_mesh(street,catalog,root,nullptr,1,mesh,&metrics,&error,{},layer),error);check(metrics.authored_buildings==24,"no multi-building fallback");std::cout<<"24-buildings layer="<<int(layer)<<" vertices="<<mesh.vertices.size()<<" triangles="<<mesh.indices.size()/3<<" build_cpu_ms="<<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-layer_start).count()<<"\n";}
  std::cout<<"24-building CPU fixture ms="<<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count()<<" (not GPU timing)\nPASS cafe revision, fitting, circulation, states, palettes, wear, LOD, save and rollback\n";
  return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}}

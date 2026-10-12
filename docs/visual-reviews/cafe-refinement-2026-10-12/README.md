@@ -1,5 +1,7 @@
 # 喫茶こもれび — revision 2
 
+**LOD追補:** このページのCompact/Far画像・数値は初回実装の記録です。遠景予算の退行を修正した[最新のLOD検証](../cafe-lod-budget-2026-10-12/README.md)を参照してください。Nearの画像とhashは変更していません。
+
 ID9 / UUID `41424c4e-47524f57-07bc025e-820e0504`。基準は `1ce7f9ffc0eb7a62376c59d34c4ea3ffc8098741`。
 旧revision1のモデル・配色・保存参照は保持し、新規配置をrevision2へ更新した。
 

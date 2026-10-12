@@ -80,23 +80,36 @@ inline void rebuild(AssetDocument& d){
   for(auto [slot,color]:std::array<std::pair<std::uint16_t,std::array<float,4>>,5>{{{0,p.wall},{1,p.roof},{8,p.awning},{6,p.dado},{13,p.seat}}}){auto m=d.materials[slot];m.base_color=color;v.overrides.push_back({slot,m});}d.appearances.push_back(std::move(v));}
  for(std::size_t i=0;i<d.objects.size();++i)d.objects[i].id=std::uint32_t(i+1);
 }
+// Far is an opaque city-scale proxy, not a filtered Near mesh. The document
+// and all Near geometry above remain immutable. Resolved palette is inherited.
 inline AssetDocument distant_document(const AssetDocument& source){
- auto d=source;
- // Retain enclosure, all openings/state geometry, timber identity and service
- // silhouette. Remove tableware, chair parts and fine service grilles only.
- std::erase_if(d.objects,[](const auto& o){
-  const auto n=std::string_view(o.name);
-  const bool envelope=n.find("floor")!=n.npos || n.find("wall")!=n.npos || n.find("pier")!=n.npos || n.find("gable")!=n.npos ||
-   n=="Cafe cream ceiling" || n=="Cafe front plaster head" || n=="Cafe entrance plaster lintel" || n.find("dado")!=n.npos ||
-   n.find("roof")!=n.npos || n.find("gutter")!=n.npos || n.find("downpipe")!=n.npos;
-  const bool frontage=n.find("window")!=n.npos || n.find("glazing")!=n.npos || n.find("door")!=n.npos || n.find("curtain")!=n.npos ||
-   n.find("entrance")!=n.npos || n.find("awning")!=n.npos || n.find("sign")!=n.npos || n.find("apron")!=n.npos ||
-   n.find("site")!=n.npos || n.find("approach")!=n.npos || n.find("threshold")!=n.npos;
-  const bool depth=n=="Cafe rear counter body" || n=="Cafe rear counter walnut top" || n=="Cafe back crockery shelf" ||
-   n.find("[retail:task]")!=n.npos || n.find("[retail:sales]")!=n.npos || n=="Cafe hanging brass shade" || n=="Cafe front pendant brass shade" ||
-   n=="Cafe rear ventilation hood" || n=="Cafe rear meter cabinet";
-  return !(envelope||frontage||depth) || n.find("guard")!=n.npos || n.find("upright lip")!=n.npos || n.find("closed end")!=n.npos;
- });
- d.appearances.clear();return d;
+ auto d=source;d.objects.clear();d.appearances.clear();
+ auto box=[&](const char* name,std::array<float,3> p,std::array<float,3> size,std::uint16_t slot)->AssetObject&{
+  AssetObject o;o.id=std::uint32_t(d.objects.size()+1);o.name=name;o.position=p;o.dimensions=size;o.face_materials.fill(slot);d.objects.push_back(o);return d.objects.back();
+ };
+ // A single sealed body replaces all interior walls, floors, doors and curtains.
+ box("Cafe Far sealed body",{0,1.5175F,0},{4.78F,2.915F,6.16F},0);
+ box("Cafe Far complete site",{0,.03F,0},{6.8F,.06F,8.6F},2);
+ box("Cafe Far entry approach",{1.34F,.095F,3.72F},{1.30F,.07F,1.16F},2);
+ for(const auto& o:source.objects)if(o.name=="Cafe painted metal roof slope" || o.name=="Cafe closed plaster gable" || o.name=="Komorebi timber sign housing"){
+  auto copy=o;copy.id=std::uint32_t(d.objects.size()+1);copy.name="Cafe Far "+o.name;d.objects.push_back(copy);
+ }
+ box("Cafe Far window awning",{-1.01F,2.23F,3.34F},{2.75F,.18F,.60F},8);
+ box("Cafe Far entry awning",{1.34F,2.615F,3.37F},{1.36F,.135F,.66F},8);
+ // Opaque, single-sided planes, with no interior texture, glass or operating
+ // role. At the real Far threshold a 35cm feature is below one tenth pixel.
+ auto window=d.materials[19];window.name="Cafe Far opaque window";window.texture.clear();window.base_color={.24F,.29F,.27F,1};window.reflectivity=.03F;window.roughness=.85F;window.emission=0;
+ const auto pane=std::uint16_t(d.materials.size());d.materials.push_back(window);
+ auto plane=[&](const char* name,std::array<float,3> p,float width,float height,std::uint16_t slot,float yaw){
+  auto& o=box(name,p,{width,.01F,height},slot);o.kind=AssetObjectKind::Plane;o.rotation_degrees={90.F,yaw,0};
+ };
+ plane("Cafe Far front window",{-1.F,1.55F,3.085F},2.55F,1.54F,pane,0);
+ plane("Cafe Far entry panel",{1.34F,1.18F,3.086F},1.085F,2.12F,3,0);
+ for(float side:{-1.F,1.F}){
+  plane("Cafe Far side window",{side*2.395F,1.75F,.465F},2.05F,1.38F,pane,side*90.F);
+  plane("Cafe Far side dado",{side*2.396F,.55F,0},6.04F,.95F,6,side*90.F);
+ }
+ plane("Cafe Far rear dado",{0,.55F,-3.086F},4.6F,.95F,6,180.F);
+ return d;
 }
 }

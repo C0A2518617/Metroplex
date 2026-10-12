@@ -290,6 +290,19 @@ bool authored_life_detail_part(std::string_view name) noexcept {
         name.starts_with("Japanese occupied balcony");
 }
 
+// Scoped to cafe revision2: these small interior/servicing parts belong to
+// streamed NearDetails. Full Near output and all earlier revisions are unchanged.
+bool cafe_life_detail_part(const assets::AssetDocument& d,std::string_view n) noexcept {
+    if(d.id!=assets::make_test_asset_uuid(0x47524F5741424C45ULL+9) ||
+       !d.provenance.starts_with("Metroplex Komorebi cafe v2;"))return false;
+    return n.starts_with("Cafe chair ") || n.starts_with("Cafe round ") ||
+        n.starts_with("Cafe counter stool") || n.starts_with("Cafe sample case") ||
+        n.find("food model")!=n.npos || n=="Cafe pudding sample plate" ||
+        n=="Cafe white saucer" || n=="Cafe coffee cup" || n=="Cafe white cup display" ||
+        n.find("guard")!=n.npos || n=="Cafe chalk menu strokes" ||
+        n=="Cafe crockery shelf bracket" || n=="Cafe counter walnut face stile";
+}
+
 bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const assets::AssetObject& object, Point offset, const std::vector<std::uint32_t>& texture_slots,
     AssetPreviewLimits limits, std::string* error) {
@@ -397,7 +410,7 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     for (std::size_t face=0;face<faces.size();++face) {
         if((visible_faces&(1U<<face))==0U) continue;
         if ((limits.compact_facade_panels || limits.facade_detail_only) &&
-            !metropolitan_letter_volume(object.name) && !authored_life_detail_part(object.name)) {
+            !metropolitan_letter_volume(object.name) && !authored_life_detail_part(object.name) && !cafe_life_detail_part(document,object.name)) {
             const int axis = (grocery_wall_volume || grocery_storage_volume || grocery_market_basket_volume || cafe_volume) ? -1 : object.dimensions[0] <= .20F ? 0 :
                 object.dimensions[2] <= .20F ? 2 : -1;
             if (axis >= 0) {
@@ -577,7 +590,7 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     for (const auto& object:document.objects) {
         const auto first_vertex=mesh.vertices.size();
         if (object.kind==assets::AssetObjectKind::ImportedMesh) continue;
-        const bool life_detail=authored_life_detail_part(object.name);
+        const bool life_detail=authored_life_detail_part(object.name)||cafe_life_detail_part(document,object.name);
         if(limits.compact_facade_panels && life_detail)continue;
         if (limits.facade_detail_only && object.kind != assets::AssetObjectKind::Box && !life_detail) continue;
         // These tiny, genuinely extruded letter parts belong wholly to the
