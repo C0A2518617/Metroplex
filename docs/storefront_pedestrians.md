@@ -68,3 +68,5 @@ ID49/50 revision2 add bounded ground-store visits via `medium_commercial::layout
 中密度第2便（11/39/73 rev2、塾・昭和テナント・飲食雑居）の制作/照明領域15/営業時間/回帰基準は [制作記録](visual-reviews/medium-commercial-batch2-2026-10-12/README.md) を参照。49/50および低密度の公開revisionを変更しない。
 
 中密度第3便（53スーパー・58百貨店・12駅前商業 rev2）と11/39/73のCompact改善は [制作記録](visual-reviews/medium-commercial-batch3-2026-10-12/README.md)。前便Near/Farはhash不変。照明領域14、道路設備による接続拒否、実距離/投影画素のLOD比較を追加。残りは68/41/75。
+
+中密度最終便（68家電/家具・41ビジネスホテル・75娯楽 rev2）で全11棟完成。全ID/revision・LOD量・同条件昼夜一覧・商業シミュレーションとの境界・営業時間・検証限界は [最終納品記録](visual-reviews/medium-commercial-batch4-2026-10-12/README.md)。41ロビーは24時間、客室風窓は独立点灯。照明領域13を共有し、既存の最大12人の地上限定経路だけを再利用する。先行8棟の全LOD/配色と旧170Nearはhash一致。

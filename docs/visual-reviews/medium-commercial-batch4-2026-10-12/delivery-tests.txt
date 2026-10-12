@@ -1,0 +1,764 @@
+Test project /workspace/Metroplex/build/web-ui-release
+      Start  63: metroplex_station_pedestrian_routes_tests
+ 1/29 Test  #63: metroplex_station_pedestrian_routes_tests ...   Passed    0.80 sec
+      Start  82: metroplex_growable_physical_bounds_tests
+ 2/29 Test  #82: metroplex_growable_physical_bounds_tests ....   Passed    0.14 sec
+      Start  96: metroplex_product_geometry_tests
+ 3/29 Test  #96: metroplex_product_geometry_tests ............   Passed    0.49 sec
+      Start 100: metroplex_tests
+ 4/29 Test #100: metroplex_tests .............................Subprocess aborted***Exception:   1.63 sec
+FAIL: textures.definitions().size() == expected_texture_count
+FAIL: textures.metrics().resident == expected_texture_count
+[2026-10-12 17:56:57.851848731] [Warning] UI icon atlas unavailable; using built-in neutral fallback: failed to open runtime asset: /workspace/Metroplex/build/web-ui-release/assets/ui/icons/metroplex_ui_icons.masset
+UI icon atlas load: failed to open runtime asset: /workspace/Metroplex/build/web-ui-release/assets/ui/icons/metroplex_ui_icons.masset
+FAIL: loaded
+FAIL: atlas->entries.size() == semantic_count * ui_icon_raster_sizes.size()
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: system.resolve(UiIcon::Roads, 17.0F).pixel_width == 20U
+FAIL: system.resolve(UiIcon::Roads, 25.0F).pixel_width == 32U
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: decode_ui_icon_atlas_payload(encoded, decoded, &message)
+FAIL: decoded.valid()
+FAIL: encode_ui_icon_atlas_payload(decoded, &message) == encoded
+terminate called after throwing an instance of 'std::runtime_error'
+  what():  failed to open runtime asset: /workspace/Metroplex/build/web-ui-release/assets/ui/icons/metroplex_ui_icons.masset
+
+      Start 177: metroplex_photo_detached_review
+ 5/29 Test #177: metroplex_photo_detached_review .............   Passed    0.95 sec
+      Start 180: metroplex_direct_construction_tests
+ 6/29 Test #180: metroplex_direct_construction_tests .........   Passed    0.07 sec
+      Start 182: metroplex_older_neighborhood_review
+ 7/29 Test #182: metroplex_older_neighborhood_review .........   Passed    0.55 sec
+      Start 187: metroplex_retail_operations_tests
+ 8/29 Test #187: metroplex_retail_operations_tests ...........   Passed    0.02 sec
+      Start 198: metroplex_storefront_pedestrian_tests
+ 9/29 Test #198: metroplex_storefront_pedestrian_tests .......   Passed   87.73 sec
+      Start 199: metroplex_daily_shop_10
+10/29 Test #199: metroplex_daily_shop_10 .....................   Passed    0.26 sec
+      Start 200: metroplex_daily_shop_56
+11/29 Test #200: metroplex_daily_shop_56 .....................   Passed    0.18 sec
+      Start 201: metroplex_daily_shop_66
+12/29 Test #201: metroplex_daily_shop_66 .....................   Passed    0.26 sec
+      Start 202: metroplex_daily_shop_67
+13/29 Test #202: metroplex_daily_shop_67 .....................   Passed    0.11 sec
+      Start 203: metroplex_daily_shop_91
+14/29 Test #203: metroplex_daily_shop_91 .....................   Passed    0.07 sec
+      Start 204: metroplex_daily_shop_92
+15/29 Test #204: metroplex_daily_shop_92 .....................   Passed    0.35 sec
+      Start 205: metroplex_daily_shop_59
+16/29 Test #205: metroplex_daily_shop_59 .....................   Passed    0.13 sec
+      Start 206: metroplex_daily_shop_93
+17/29 Test #206: metroplex_daily_shop_93 .....................   Passed    0.16 sec
+      Start 207: metroplex_daily_shop_82
+18/29 Test #207: metroplex_daily_shop_82 .....................   Passed    0.30 sec
+      Start 208: metroplex_medium_commercial_49
+19/29 Test #208: metroplex_medium_commercial_49 ..............   Passed    2.98 sec
+      Start 209: metroplex_medium_commercial_50
+20/29 Test #209: metroplex_medium_commercial_50 ..............   Passed    3.65 sec
+      Start 210: metroplex_medium_commercial_11
+21/29 Test #210: metroplex_medium_commercial_11 ..............   Passed    3.30 sec
+      Start 211: metroplex_medium_commercial_39
+22/29 Test #211: metroplex_medium_commercial_39 ..............   Passed    2.30 sec
+      Start 212: metroplex_medium_commercial_73
+23/29 Test #212: metroplex_medium_commercial_73 ..............   Passed    1.61 sec
+      Start 213: metroplex_medium_commercial_53
+24/29 Test #213: metroplex_medium_commercial_53 ..............   Passed    1.59 sec
+      Start 214: metroplex_medium_commercial_58
+25/29 Test #214: metroplex_medium_commercial_58 ..............   Passed    2.40 sec
+      Start 215: metroplex_medium_commercial_12
+26/29 Test #215: metroplex_medium_commercial_12 ..............   Passed    1.61 sec
+      Start 216: metroplex_medium_commercial_68
+27/29 Test #216: metroplex_medium_commercial_68 ..............   Passed    1.60 sec
+      Start 217: metroplex_medium_commercial_41
+28/29 Test #217: metroplex_medium_commercial_41 ..............   Passed    2.76 sec
+      Start 218: metroplex_medium_commercial_75
+29/29 Test #218: metroplex_medium_commercial_75 ..............   Passed    1.49 sec
+
+97% tests passed, 1 tests failed out of 29
+
+Label Time Summary:
+asset-builder    =   1.52 sec*proc (3 tests)
+graphics         =  90.05 sec*proc (5 tests)
+performance      =   0.14 sec*proc (1 test)
+rail             =   0.80 sec*proc (1 test)
+regression       =  90.19 sec*proc (6 tests)
+
+Total Test time (real) = 119.54 sec
+
+The following tests FAILED:
+	100 - metroplex_tests (Subprocess aborted)
+Errors while running CTest

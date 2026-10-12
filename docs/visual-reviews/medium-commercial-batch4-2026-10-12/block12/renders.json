@@ -1,0 +1,40 @@
+[
+  {
+    "file": "block-day.png",
+    "slot": 0,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "dcab0d095a5b21be9d553e24e1c3acd4c33916f1780cebb9c165737011131679",
+    "image_sha256": "d5c3301d98437f01eebce3de0ecec082d37057da14a78e22544399e0b1becc44",
+    "vertices": 117320,
+    "visible_triangles": 54016,
+    "camera": {
+      "name": "block",
+      "world_height": 150,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 195.38167985214287,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -87.0202611,
+        109.25611873285713,
+        141.93365056107143
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  }
+]

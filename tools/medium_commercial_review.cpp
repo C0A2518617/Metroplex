@@ -43,7 +43,7 @@ int main(int argc,char**argv)try{
  check(assets::deterministic_hash(*old)==hash,"GCC14 immutable document hash");
 #endif
  }
- std::ifstream previous(root.parent_path()/"docs/visual-reviews/medium-commercial-batch3-2026-10-12/baseline-current-hashes.txt");
+ std::ifstream previous(root.parent_path()/"docs/visual-reviews/medium-commercial-batch4-2026-10-12/baseline-current-hashes.txt");
  std::uint64_t oldmesh;check(bool(previous),"current baseline exists");
  while(previous>>oldslot>>rev>>hash>>oldmesh){const auto* old=c.resolve({assets::make_test_asset_uuid(0x47524F5741424C45ULL+oldslot),rev});check(old!=nullptr,"all previous current revisions retained");
 #if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 14
@@ -100,6 +100,28 @@ int main(int argc,char**argv)try{
   check(clear_glass,"broad display windows use production clear glazing marker");
   if(slot==53)check(assets::medium_commercial::schedule(a.document)==2 && graphics::retail_state(2,21)==1 && graphics::retail_state(2,3)==0,"supermarket evening trade and overnight closure");
  }
+ if(assets::medium_commercial::final_site(slot)){
+  const unsigned expected_region=slot==68?14U:13U;
+  check(assets::medium_commercial::lighting_region(a.document)==expected_region,"final uses bounded shared lighting region");
+  bool clear_glass=false;
+  for(const auto& v:full.vertices){if(graphics::retail_profile(v.road_profile,v.asset_material))check(((v.asset_material>>3)&15)==expected_region,"final lighting marker reaches production mesh");clear_glass|=(v.asset_material&0x40000080U)==0x40000080U;}
+  check(clear_glass,"final ground glazing uses production transparency marker");
+  for(const auto& o:a.document.objects)if(o.name=="Specialist continuous stockroom floor" || o.name=="Amusement acoustic floor")check(o.dimensions[0]<=2*assets::medium_commercial::layout(slot).half-.44F,"upper slabs stay inside solid side walls without coplanar exterior bands");
+  if(slot==41){
+   check(assets::medium_commercial::schedule(a.document)==3 && graphics::retail_state(3,3)==1,"hotel lobby stays open overnight");
+   unsigned late=0,quiet=0,dark=0;
+   for(const auto& o:a.document.objects){if(o.name.starts_with("Upper hotel guest")){check(assets::medium_commercial::object_schedule(a.document,o.name)==1,"guest windows independent of lobby");++late;}if(o.name.starts_with("Common hotel night reader"))++quiet;if(o.name.starts_with("Upper hotel unoccupied"))++dark;}
+   check(late>0 && quiet>0 && dark>0,"hotel occupied night-reader and unoccupied windows coexist");
+   std::vector<const assets::AssetObject*> approaches;
+   for(const auto& o:a.document.objects)if(o.name=="Flush public approach" || o.name=="Common hotel drop-off paved apron")approaches.push_back(&o);
+   for(std::size_t i=0;i<approaches.size();++i)for(std::size_t j=i+1;j<approaches.size();++j){const auto& x=*approaches[i];const auto& y=*approaches[j];
+    const float overlap_x=(x.dimensions[0]+y.dimensions[0])*.5F-std::abs(x.position[0]-y.position[0]);
+    const float overlap_z=(x.dimensions[2]+y.dimensions[2])*.5F-std::abs(x.position[2]-y.position[2]);
+    check(overlap_x<=0 || overlap_z<=0,"hotel vehicle apron does not stack coplanar pedestrian approach surfaces");
+   }
+  }
+  if(slot==75){check(assets::medium_commercial::schedule(a.document)==2,"amusement lobby spans karaoke hours");for(const auto& o:a.document.objects)if(o.name.starts_with("Interior arcade screen") || o.name.starts_with("Arcade directory"))check(assets::medium_commercial::object_schedule(a.document,o.name)==0,"arcade signs/screens shut before karaoke");}
+ }
  const auto far_doc=assets::medium_commercial::distant_document(a.document);
  std::ofstream far_inventory(out/"far-inventory.txt");
  far_inventory<<"Far is sealed architectural massing. Unused material definitions do not emit geometry.\n";
@@ -139,8 +161,8 @@ int main(int argc,char**argv)try{
   const auto route=graphics::storefront_route(a.revision,a.document);check(route.has_value(),"valid authored route");std::ofstream path(out/"route.json");path<<std::setprecision(9)<<"{\"schedule\":"<<route->schedule<<",\"points\":[";int n=0;for(const auto& stop:route->waypoints){if(n++)path<<",";path<<"["<<stop.position.x<<","<<stop.position.y<<","<<stop.position.z<<"]";}path<<"],\"reserved_width\":0.8,\"max_visible_people\":12}";
  }
  building::ParcelBuildingSystem block(1);block.set_growable_asset_catalog(&c);
- for(unsigned i=0;i<12;++i){const auto& ba=c.assets()[(slot==49 || slot==50)?assets::medium_commercial::indices[i%2]:std::array<std::size_t,3>{53,58,12}[i%3]];auto bs=*building::direct_building_spec(ba);check(block.create_direct_building(0,1,{double(i%4)*32,double(i/4)*30,bs.width,bs.depth,0},1,ba.revision,bs.base_cost,1,i+1).id!=0,"12-building mixed block placement");}
+ for(unsigned i=0;i<12;++i){const auto& ba=c.assets()[(slot==49 || slot==50)?assets::medium_commercial::indices[i%2]:std::array<std::size_t,3>{68,41,75}[i%3]];auto bs=*building::direct_building_spec(ba);check(block.create_direct_building(0,1,{double(i%4)*32,double(i/4)*30,bs.width,bs.depth,0},1,ba.revision,bs.base_cost,1,i+1).id!=0,"12-building mixed block placement");}
  for(auto layer:{graphics::GrowableMeshLayer::Combined,graphics::GrowableMeshLayer::CompactBase,graphics::GrowableMeshLayer::FarBase}){graphics::RoadRenderMesh m;const auto start=std::chrono::steady_clock::now();check(graphics::build_growable_building_mesh(block,c,root,nullptr,1,m,nullptr,&err,{},layer),err);report<<"block12_layer="<<int(layer)<<" vertices="<<m.vertices.size()<<" triangles="<<m.indices.size()/3<<" generation_cpu_ms="<<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count()<<" GPU=unmeasured\n";}
  std::ofstream cams(out/"cameras.json");cams<<std::setprecision(12)<<"[";int n=0;
- for(auto name:{"near","medium","front","rear","left","right","roof"}){graphics::RoadCamera cam;cam.world_height=std::string(name)=="medium"?65:std::string(name)=="roof"?50:assets::medium_commercial::broad_site(slot)?42:32;cam.pitch=std::string(name)=="front"?1.40:1.02;cam.yaw=std::string(name)=="left"?-std::numbers::pi*.5:std::string(name)=="right"?std::numbers::pi*.5:std::string(name)=="front"?std::numbers::pi:std::string(name)=="rear"?-.55:std::numbers::pi-.55;if(std::string(name)=="roof")cam.pitch=.35;cam.target_height=7;cam.allow_horizon=true;graphics::sanitize_camera(cam,2,250000);auto eye=cam.eye_position();if(n++)cams<<",";cams<<"{\"name\":\""<<name<<"\",\"world_height\":"<<cam.world_height<<",\"pitch\":"<<cam.pitch<<",\"yaw\":"<<cam.yaw<<",\"distance\":"<<cam.distance<<",\"vertical_fov\":"<<cam.vertical_fov<<",\"near_clip\":"<<cam.near_clip_distance()<<",\"eye\":["<<eye[0]<<","<<eye[1]<<","<<eye[2]<<"],\"target\":[0,7,0]}";}cams<<"]";
+ for(auto name:{"near","medium","front","rear","left","right","roof"}){graphics::RoadCamera cam;cam.world_height=std::string(name)=="medium"?65:std::string(name)=="roof"?50:(assets::medium_commercial::broad_site(slot)||assets::medium_commercial::final_site(slot))?42:32;cam.pitch=std::string(name)=="front"?1.40:1.02;cam.yaw=std::string(name)=="left"?-std::numbers::pi*.5:std::string(name)=="right"?std::numbers::pi*.5:std::string(name)=="front"?std::numbers::pi:std::string(name)=="rear"?-.55:std::numbers::pi-.55;if(std::string(name)=="roof")cam.pitch=.35;cam.target_height=7;cam.allow_horizon=true;graphics::sanitize_camera(cam,2,250000);auto eye=cam.eye_position();if(n++)cams<<",";cams<<"{\"name\":\""<<name<<"\",\"world_height\":"<<cam.world_height<<",\"pitch\":"<<cam.pitch<<",\"yaw\":"<<cam.yaw<<",\"distance\":"<<cam.distance<<",\"vertical_fov\":"<<cam.vertical_fov<<",\"near_clip\":"<<cam.near_clip_distance()<<",\"eye\":["<<eye[0]<<","<<eye[1]<<","<<eye[2]<<"],\"target\":[0,7,0]}";}cams<<"]";
 }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}

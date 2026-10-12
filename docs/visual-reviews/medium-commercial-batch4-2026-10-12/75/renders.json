@@ -1,0 +1,876 @@
+[
+  {
+    "file": "near-day.png",
+    "slot": 75,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "9e604dc1c1210c496ea68dab93033289d99dc68cb16fa60217058d0ad09de50a",
+    "image_sha256": "8bff27f84c239e5418c15a0e29135213b7acbf62dd5c91c95ffe9796cf2f3e14",
+    "vertices": 6384,
+    "visible_triangles": 2814,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "compact-day.png",
+    "slot": 75,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-compact.mesh",
+    "mesh_sha256": "35b87808fc638b01c3d044a6fca617f82c802437999a95986e4c1c2523470ab6",
+    "image_sha256": "5c59b4f7c71229652a81a630c24a0dff26fa3c79e7fab283f423f6cd9db1f820",
+    "vertices": 3127,
+    "visible_triangles": 1443,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "near-night.png",
+    "slot": 75,
+    "hour": 21,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "9e604dc1c1210c496ea68dab93033289d99dc68cb16fa60217058d0ad09de50a",
+    "image_sha256": "8960962302fd35fb7180166172f606fcc860069ad060a573b88d993aa83a8b88",
+    "vertices": 6384,
+    "visible_triangles": 2814,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "near-closed.png",
+    "slot": 75,
+    "hour": 3,
+    "state": 0,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "9e604dc1c1210c496ea68dab93033289d99dc68cb16fa60217058d0ad09de50a",
+    "image_sha256": "4a887bd7ba0f2dbc11f7a1e194b351e5784a191b7d19094065482b1a8ac9340b",
+    "vertices": 6384,
+    "visible_triangles": 2850,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "front-day.png",
+    "slot": 75,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "9e604dc1c1210c496ea68dab93033289d99dc68cb16fa60217058d0ad09de50a",
+    "image_sha256": "eb8b4ff81650ab45815c285476bd9a71a12116e6316892f65cfe79d541e9e6fb",
+    "vertices": 6384,
+    "visible_triangles": 2814,
+    "camera": {
+      "name": "front",
+      "world_height": 42,
+      "pitch": 1.4,
+      "yaw": 3.14159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -6.60217751482e-15,
+        16.2983704519,
+        53.9108706234
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "rear-day.png",
+    "slot": 75,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "9e604dc1c1210c496ea68dab93033289d99dc68cb16fa60217058d0ad09de50a",
+    "image_sha256": "65f39f361c68c2ca81de537393eed7429424f699224eecf1f40751d5de1e5623",
+    "vertices": 6384,
+    "visible_triangles": 2814,
+    "camera": {
+      "name": "rear",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": -0.55,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        24.365673108,
+        35.6317132452,
+        -39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "left-day.png",
+    "slot": 75,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "9e604dc1c1210c496ea68dab93033289d99dc68cb16fa60217058d0ad09de50a",
+    "image_sha256": "fe1f3490d7f59dacd12f83bf394684c997ae2b9cc3ce98dae2c8c0e3914417fd",
+    "vertices": 6384,
+    "visible_triangles": 2814,
+    "camera": {
+      "name": "left",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": -1.57079632679,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        46.6161630883,
+        35.6317132452,
+        -2.85441674573e-15
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "right-day.png",
+    "slot": 75,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "9e604dc1c1210c496ea68dab93033289d99dc68cb16fa60217058d0ad09de50a",
+    "image_sha256": "5b918070250c15a56bcdc72f4236ec3c8a5987d56d9dc0a8cc68b0773e608b3c",
+    "vertices": 6384,
+    "visible_triangles": 2814,
+    "camera": {
+      "name": "right",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 1.57079632679,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -46.6161630883,
+        35.6317132452,
+        -2.85441674573e-15
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "roof-day.png",
+    "slot": 75,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "9e604dc1c1210c496ea68dab93033289d99dc68cb16fa60217058d0ad09de50a",
+    "image_sha256": "e1f19496495b1755dda227d1fd603b1e7d422d2eb96792e67179750d9f99544d",
+    "vertices": 6384,
+    "visible_triangles": 2814,
+    "camera": {
+      "name": "roof",
+      "world_height": 50,
+      "pitch": 0.35,
+      "yaw": 2.59159265359,
+      "distance": 65.1272266173,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -11.672642422,
+        68.1787395478,
+        19.0385633151
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "medium-day.png",
+    "slot": 75,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "9e604dc1c1210c496ea68dab93033289d99dc68cb16fa60217058d0ad09de50a",
+    "image_sha256": "55326dfff7986b8df9e0de008a986c0fe5efdfb7b7b3ea0d911257c025f72e3a",
+    "vertices": 6384,
+    "visible_triangles": 2814,
+    "camera": {
+      "name": "medium",
+      "world_height": 65,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 84.6653946025,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.67732315682,
+      "eye": [
+        -37.70877981,
+        51.3109847843,
+        61.5045819098
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "compact-night.png",
+    "slot": 75,
+    "hour": 21,
+    "state": 1,
+    "mesh": "shop-compact.mesh",
+    "mesh_sha256": "35b87808fc638b01c3d044a6fca617f82c802437999a95986e4c1c2523470ab6",
+    "image_sha256": "051c8efcf9b7ab939da878ee496b0a5cf9b91a592877213a5eb3220a4b8c9d27",
+    "vertices": 3127,
+    "visible_triangles": 1443,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "far-day.png",
+    "slot": 75,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-far.mesh",
+    "mesh_sha256": "fdcc275d46a400b3e4030480d5dee6daeb95b6dc0583be760b024041eef93217",
+    "image_sha256": "d97669d375028b21f17dc42d24b01591a963612858af299bcf33b89d60f8f884",
+    "vertices": 224,
+    "visible_triangles": 108,
+    "camera": {
+      "name": "medium",
+      "world_height": 65,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 84.6653946025,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.67732315682,
+      "eye": [
+        -37.70877981,
+        51.3109847843,
+        61.5045819098
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "palette0-day.png",
+    "slot": 75,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-palette0.mesh",
+    "mesh_sha256": "9ed8ee5e792cb397839f60d5124e031b88046822345eaf653e676ebcfe24acbc",
+    "image_sha256": "27d95f43bbb9c3f6076ae7580ab21a31afe7d514cf923cd089ba879ee2023ec5",
+    "vertices": 6384,
+    "visible_triangles": 2814,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "palette1-day.png",
+    "slot": 75,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-palette1.mesh",
+    "mesh_sha256": "317fafd071901ec380c712cee766ef21576903bde0522d773343c897d7ac488c",
+    "image_sha256": "c272c8744d442dbb939da879c5c7209af9ea88816fc2fbfc7391ae223cad5842",
+    "vertices": 6384,
+    "visible_triangles": 2814,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "palette2-day.png",
+    "slot": 75,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-palette2.mesh",
+    "mesh_sha256": "114331022c24676417567c6be3e481d954f50b39c0001a43cd1ad132d8e27900",
+    "image_sha256": "a7e6ea40ad4875cdb26c108ad44a3bc7d741fa58c5a6dcfbee6cff6f510e16a7",
+    "vertices": 6384,
+    "visible_triangles": 2814,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "route-day.png",
+    "slot": 75,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "9e604dc1c1210c496ea68dab93033289d99dc68cb16fa60217058d0ad09de50a",
+    "image_sha256": "a8254536b1d098423513121f6b623390d0721feca578a432beb67fdeb7414339",
+    "vertices": 6384,
+    "visible_triangles": 2814,
+    "camera": {
+      "name": "roof",
+      "world_height": 50,
+      "pitch": 0.35,
+      "yaw": 2.59159265359,
+      "distance": 65.1272266173,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -11.672642422,
+        68.1787395478,
+        19.0385633151
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": true,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "far-night.png",
+    "slot": 75,
+    "hour": 21,
+    "state": 1,
+    "mesh": "shop-far.mesh",
+    "mesh_sha256": "fdcc275d46a400b3e4030480d5dee6daeb95b6dc0583be760b024041eef93217",
+    "image_sha256": "283931500d9e00d490a0cb462df3c965d5e36091a6e62e24b644d287917d349d",
+    "vertices": 224,
+    "visible_triangles": 108,
+    "camera": {
+      "name": "medium",
+      "world_height": 65,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 84.6653946025,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.67732315682,
+      "eye": [
+        -37.70877981,
+        51.3109847843,
+        61.5045819098
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "far-closed.png",
+    "slot": 75,
+    "hour": 3,
+    "state": 0,
+    "mesh": "shop-far.mesh",
+    "mesh_sha256": "fdcc275d46a400b3e4030480d5dee6daeb95b6dc0583be760b024041eef93217",
+    "image_sha256": "556a5c2c29862c215b7dee8f33f8b786d606e7b1808929689e48e28efe7c4058",
+    "vertices": 224,
+    "visible_triangles": 108,
+    "camera": {
+      "name": "medium",
+      "world_height": 65,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 84.6653946025,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.67732315682,
+      "eye": [
+        -37.70877981,
+        51.3109847843,
+        61.5045819098
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "medium-night.png",
+    "slot": 75,
+    "hour": 21,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "9e604dc1c1210c496ea68dab93033289d99dc68cb16fa60217058d0ad09de50a",
+    "image_sha256": "fb5d50ab8478cfc65e8aa528fc7e7044550e65da616c27f1de4962432688c4e4",
+    "vertices": 6384,
+    "visible_triangles": 2814,
+    "camera": {
+      "name": "medium",
+      "world_height": 65,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 84.6653946025,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.67732315682,
+      "eye": [
+        -37.70877981,
+        51.3109847843,
+        61.5045819098
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "medium-closed.png",
+    "slot": 75,
+    "hour": 3,
+    "state": 0,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "9e604dc1c1210c496ea68dab93033289d99dc68cb16fa60217058d0ad09de50a",
+    "image_sha256": "e950a4b3da5bf6d7b96f6f71c98b8dd5af411758a506aca63966d37d82e4c2be",
+    "vertices": 6384,
+    "visible_triangles": 2850,
+    "camera": {
+      "name": "medium",
+      "world_height": 65,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 84.6653946025,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.67732315682,
+      "eye": [
+        -37.70877981,
+        51.3109847843,
+        61.5045819098
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "compact-closed.png",
+    "slot": 75,
+    "hour": 3,
+    "state": 0,
+    "mesh": "shop-compact.mesh",
+    "mesh_sha256": "35b87808fc638b01c3d044a6fca617f82c802437999a95986e4c1c2523470ab6",
+    "image_sha256": "b40ac7991667bd68bae8191ca2f88ae88e3800bc1d69eefc823d8c9790cd51fd",
+    "vertices": 3127,
+    "visible_triangles": 1479,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "actual-mid-day.png",
+    "slot": 75,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-compact.mesh",
+    "mesh_sha256": "35b87808fc638b01c3d044a6fca617f82c802437999a95986e4c1c2523470ab6",
+    "image_sha256": "717007e017a657b7bb69bd28f0040ac00ec657d7e2c6c706d900b860e0f440ad",
+    "vertices": 3127,
+    "visible_triangles": 1443,
+    "camera": {
+      "name": "actual-mid",
+      "world_height": 1400,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 1823.56234529,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 14.5884987623,
+      "eye": [
+        -812.1891036,
+        961.390441507,
+        1324.7140719
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Actual default Mid/Far camera distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  },
+  {
+    "file": "actual-far-day.png",
+    "slot": 75,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-far.mesh",
+    "mesh_sha256": "fdcc275d46a400b3e4030480d5dee6daeb95b6dc0583be760b024041eef93217",
+    "image_sha256": "9e8eb16e24a5cf44e2fabe6cc5fccb923e25e568f933275d96e3192aad6cb8d4",
+    "vertices": 224,
+    "visible_triangles": 108,
+    "camera": {
+      "name": "actual-far",
+      "world_height": 4000,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 5210.17812939,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 41.6814250351,
+      "eye": [
+        -2320.540296,
+        2733.82983288,
+        3784.89734829
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Actual default Mid/Far camera distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Hotel lobby3 remains open at03; guest windows1/3/dark. Arcade0 and karaoke2; independent common3."
+  }
+]

@@ -1,0 +1,11 @@
+{
+  "baseline_HEAD": "e59b7baba2c03a6bb6f1fab5f34b053915944e7f",
+  "same_asset_payload_state": true,
+  "before_FAIL_lines": 685,
+  "after_FAIL_lines": 685,
+  "before_unique_expressions": 12,
+  "after_unique_expressions": 12,
+  "same_ordered_failure_lines": true,
+  "ordered_failure_lines_sha256": "05992baa20b4ad50a64741e143b531790538176f9de6f417cb34970679ca17e7",
+  "note": "FAIL output lines are not test counts. Aggregate abort leaves subsequent assertions unevaluated."
+}

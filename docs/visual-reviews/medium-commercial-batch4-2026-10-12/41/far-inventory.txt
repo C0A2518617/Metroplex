@@ -1,0 +1,13 @@
+Far is sealed architectural massing. Unused material definitions do not emit geometry.
+Far complete paved property | kind=0
+Far sealed use-specific mass | kind=0
+Far closed supported roof | kind=0
+Far grounded rear circulation core | kind=0
+Far hotel vertical identity | kind=0
+Far supported drop-off canopy | kind=0
+Far grounded canopy column | kind=0
+Far grounded canopy column | kind=0
+Far hotel roof service head | kind=0
+Far opaque open frontage [retail:trading] | kind=0
+Far opaque closed frontage [retail:closed] | kind=0
+external_mesh=

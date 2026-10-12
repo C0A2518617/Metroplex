@@ -2474,7 +2474,14 @@ float4 shadeSurface(PixelInput input) {
         if(dailyShop && !cafeGlass && nightFactor>.001f) {
             const float3 p=input.foliageNormal;
             const uint room=(input.assetMaterial>>3U)&15U;
-            if(room==14U) {
+            if(room==13U) {
+                // Hotel lobby / amusement vestibule; leaves the facade and vehicle apron outside.
+                if(p.x>-5.8f && p.x<-1.2f && p.z>.3f && p.z<5.8f && p.y>.15f && p.y<3.3f) {
+                    const float3 delta=p-float3(-4.f,3.1f,4.f);
+                    reflectedLight+=assetAlbedo*float3(.85f,.74f,.56f)*(1.1f/(1.f+dot(delta,delta)))*
+                        retail_light_factor(5U,retailState)*nightFactor*disasterTuning.w;
+                }
+            } else if(room==14U) {
                 // Broad commercial sites reserve this left-front sales pocket.
                 if(p.x>-7.8f && p.x<-2.2f && p.z>4.f && p.z<7.8f && p.y>.15f && p.y<3.5f) {
                     const float3 delta=p-float3(-5.f,3.4f,6.f);
