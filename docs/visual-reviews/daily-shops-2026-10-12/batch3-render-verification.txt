@@ -1,0 +1,1 @@
+72/72 image and current exported mesh SHA256 pairs match. This includes previously published first four shops in Near/Compact/Far at the recorded direct-placement seeds. Does not compare shader runtime output.

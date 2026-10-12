@@ -891,7 +891,7 @@ int main(int argc,char** argv) try {
     check(argc==2 || argc==3,"usage: high_office_review assets_source [output]");
     const std::filesystem::path root=argv[1],output=argc==3?argv[2]:"out/high-office-review";
     std::filesystem::create_directories(output);
-    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==91,"catalog includes industrial expansion");
+    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==93,"catalog includes industrial expansion");
     catalog_archive_lifecycle(catalog);
     unsigned failures=0;
     for(std::size_t i=0;i<assets::high_office_rebuilds::indices.size();++i) {

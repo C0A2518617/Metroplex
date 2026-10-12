@@ -1,0 +1,14 @@
+Test project /workspace/Metroplex/build/web-ui-release
+    Start 177: metroplex_photo_detached_review
+1/2 Test #177: metroplex_photo_detached_review .......   Passed    0.91 sec
+    Start 182: metroplex_older_neighborhood_review
+2/2 Test #182: metroplex_older_neighborhood_review ...   Passed    0.56 sec
+
+100% tests passed out of 2
+
+Label Time Summary:
+asset-builder    =   1.47 sec*proc (2 tests)
+graphics         =   1.47 sec*proc (2 tests)
+regression       =   1.47 sec*proc (2 tests)
+
+Total Test time (real) =   1.47 sec

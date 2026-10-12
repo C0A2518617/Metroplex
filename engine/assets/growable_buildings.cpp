@@ -1560,7 +1560,8 @@ static void rebuild_cafe_refinement(std::vector<PublishedBuildingAsset>& catalog
 static void rebuild_daily_shops(std::vector<PublishedBuildingAsset>& catalog) {
     for(const auto slot:daily_shops::indices) {
         auto document=daily_shops::document(slot);
-        catalog[slot]={{document.id,2U},std::move(document)};
+        if(slot==catalog.size())catalog.push_back({{document.id,daily_shops::revision(slot)},std::move(document)});
+        else catalog[slot]={{document.id,daily_shops::revision(slot)},std::move(document)};
     }
 }
 
@@ -1586,7 +1587,7 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
 void GrowableBuildingCatalog::reset_to_builtins() {
     assets_ = make_legacy_builtin_buildings();
     legacy_revisions_.clear();
-    for(const auto slot:daily_shops::indices)legacy_revisions_.push_back(assets_[slot]);
+    for(const auto slot:daily_shops::indices)if(slot<assets_.size())legacy_revisions_.push_back(assets_[slot]);
     legacy_revisions_.push_back(assets_[9]); // Frozen cafe revision1, including palettes.
     legacy_revisions_.push_back(assets_[8]);
     for(const auto slot:high_office_rebuilds::indices)legacy_revisions_.push_back(assets_[slot]);

@@ -13,8 +13,8 @@ This is a progress record, not completion of the eleven-store request.
 |66|Hikari Neighborhood Drugstore rev2|Covered Shopping Row rev1|Second batch|
 |67|Sakura Three Shop Row rev2|Market Street Terrace rev1|Second batch|
 |82|Teal Tile Shutter House|rev1|Existing model preserved; operations pending|
-|91|Neighborhood barber planned|new ID|Pending|
-|92|Neighborhood dry cleaner planned|new ID|Pending|
+|91|Nakamura Neighborhood Barber rev1|new ID|Third batch|
+|92|Sora Neighborhood Dry Cleaner rev1|new ID|Third batch|
 |93|Neighborhood Chinese diner planned|new ID|Pending|
 
 Reusing a slot means publishing a successor revision, not altering its archived revision. Saved bindings resolve the original UUID+revision. New growth and direct catalog construction select the successor. No automatic rewrite of existing buildings. Slots 84–90 remain existing industrial assets. The convenience store currently has the compact corner site only; the optional parking-site variant is not yet implemented.
@@ -68,3 +68,41 @@ Regression ceilings: Hikari Near 6000/3000 and Compact 3200 vertices; the three-
 Pixel review caught generic sign ID46 substitution into an unrelated tenant brand. The new authored-retail flag now preserves the intended Sakura sign; pre-existing assets retain their selection behavior. Rear doors, condensers and upper frosted panes were added after reviewing the row's initially empty rear elevation. The final row reference renderer illuminates each of its three rooms.
 
 Additional tests now reconstruct a standalone catalog containing the archived revision1, create a building using its original lot specification, serialize it, and restore it with unchanged UUID/revision bindings. Current appearance seeds survive the same codec. Exact triangle-and-metadata multiset comparisons verify that Compact + Detail partition Near without lost or duplicated surfaces. `tools/verify_daily_shop_legacy_meshes.sh` reproduces the 170-archive mesh comparison against the baseline source using GCC14 Linux. The 24 first-batch remote image blob hashes match local files (`remote-image-blobs-batch1.txt`).
+
+## Third batch: barber and dry cleaner
+
+ID91 rev1 is Nakamura Neighborhood Barber on a 6.4×8.4 m site. Its two-storey silhouette, protected red/white/blue pole, two barber chairs and mirror workstations distinguish it from the single-storey shops. The upper storey remains a visual building component within the unchanged commercial classification. ID92 rev1 is Sora Neighborhood Dry Cleaner on a 6×8 m site: receipt counter, original SORA CLEAN raised lettering, garment rail, hanging clothes with sleeves and parcel storage. No coin-laundry machines are used. Both trade 08:00–20:00 with the existing closing grace until20:30. Their 1.2 m doorways and separate right aisles pass the four-rotation actual-triangle gait sweep in Near and Compact.
+
+Final pixel inspection covered all24 images. Corrections before publication: garment sleeves for legible clothes, palette-protected blue pole rings, barber upper rear window and full-height rainwater pipe. No additional geometry correction was needed after the final render. There is visible Cycles sampling noise in glass, and the high game camera's roof/header occlusion hides much of the interior; front views show the workstations and garments. These reference images do not establish DX12 visual parity.
+
+- [Barber day](91/near-day.png), [front/interior](91/front-day.png), [night](91/near-night.png), [closed](91/near-closed.png)
+- [Dry cleaner day](92/near-day.png), [front/interior](92/front-day.png), [night](92/near-night.png), [closed](92/near-closed.png)
+
+### Consolidated six-store geometry counts
+
+All cells are **vertices / triangles**, from the production placed-building export, not GPU timings. Each includes the complete site. Near/Compact counts include operational state alternatives; hidden closed/open geometry is still in the uploaded mesh.
+
+| ID / revision | Near | Compact | Far |
+|---|---|---|---|
+|10 / 2 — mart|3868 / 1942|2308 / 1162|252 / 134|
+|56 / 2 — bakery|3672 / 1552|1392 / 700|252 / 130|
+|66 / 2 — drugstore|3476 / 1746|1700 / 858|156 / 86|
+|67 / 2 — three-shop row|3524 / 1770|2876 / 1446|252 / 134|
+|91 / 1 — barber|3112 / 1454|2800 / 1298|180 / 98|
+|92 / 1 — dry cleaner|2852 / 1434|2396 / 1206|132 / 74|
+
+Each directory now includes `far-inventory.txt`. A regression check rejects furniture/equipment object names, nonarchitectural primitives and used transparent materials; generated Far vertices are also checked for the transparency flag. Manual inventory/code review confirms only sealed body/upper mass, site/apron, roof/coping, canopy/sign housing and opaque storefront patches remain. Unused Near material definitions are still present in the temporary Far document, but do not emit geometry. Mugi alone retains its external closed gable OBJ (six vertices, eight triangulated faces), inspected at y=3.035–3.760 m; it contains no furniture. Far is not an empty mesh: it deliberately retains architecture. The enlarged Far diagnostic images are not an in-game Far-distance performance test.
+
+### Exact test scope and failure units
+
+The current CTest registry contains204 cases. The final batch3 selection ran16, with15 PASS and one **subprocess abort**, `metroplex_tests` (CTest #100). The fifteen passing cases are physical bounds, product geometry, direct construction, photo-detached review, older-neighborhood review, cafe refinement, retail operations, grocery market finish, storefront pedestrians, and daily-shop review for10/56/66/67/91/92. This is not a claim that all204 cases pass or were run. See `batch3-delivery-tests.txt`.
+
+The before-change comparison log selected4 CTest cases:3 PASS and the same `metroplex_tests` abort. Inside that one aggregate executable, both before and after logs contain685 literal `FAIL:` lines from12 distinct expressions. For example, the icon-entry identifier assertion repeats370 times and its raster-size assertion repeats300 times; two texture-count assertions, icon codec/fallback checks and six zoning-icon hash assertions also occur. These are repeated assertion output lines, **not685 failed CTest cases**. Ordered failure lines are exactly equal, with SHA256 `05992baa20b4ad50a64741e143b531790538176f9de6f417cb34970679ca17e7`. `batch3-failure-units.json` records all counts and expressions. The aggregate abort prevents checking anything that would execute afterward. A prior report of17 failures has not been mapped to these logs, so no equivalence or improvement is claimed against that number.
+
+### Historical review correction and compatibility limits
+
+`photo_detached_review` and `older_neighborhood_review` had an old slot9 hash in their original hash tables, but selected the current cafe rev2 document as the operand. Other revised slots already resolved their archived rev1. The correction adds slot9 to that archived-revision selection. **No expected hash constant was changed, no hash check removed, no tolerance introduced.** The operand is now the matching UUID+rev1. Both review executables pass (`batch3-archive-review-tests.txt`), while the cafe refinement test separately protects current rev2. Thus the historical protection is aligned with its original target, not disabled.
+
+All170 baseline published/archived Near meshes were compared again on GCC14 and matched (`batch3-legacy-parity.txt`), and their document hashes remain checked. Current exports for the first four newly published shops match all saved Near/Compact/Far mesh SHA256 values at the recorded direct-placement seeds (`batch3-render-verification.txt`); all72 render-image hashes also match their manifests. Save tests exercise current revision/appearance seed roundtrip and original revision1 documents in reconstructed standalone catalogs. They are not a claim that every arbitrary historical city save, every procedural seed, or another compiler/GPU has been tested. No Windows/DX12 run or GPU performance measurement has been performed.
+
+The official web-ui-release preset limitation remains `metroplex_web_ui_probe` absent on Linux. Related targets were built directly. Final11-store completion, ID59/93/82 work and optional convenience parking variant remain outstanding.

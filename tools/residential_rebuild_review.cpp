@@ -246,7 +246,7 @@ int main(int argc,char** argv) try {
     check(argc==2 || argc==3,"usage: residential_rebuild_review assets_source [output]");
     const std::filesystem::path root=argv[1],output=argc==3?argv[2]:"out/residential-rebuild-review";
     std::filesystem::create_directories(output);
-    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==91,"catalog includes industrial expansion");
+    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==93,"catalog includes industrial expansion");
     side_face_contract(root);
     for(std::size_t i=0;i<assets::residential_rebuilds::indices.size();++i)inspect_residence(root,output,catalog,i);
     std::cout<<"PASS: 13 residential revisions, immutable archives, editor/runtime/save, growth, rotated construction and LOD\n";

@@ -4,8 +4,8 @@
 
 namespace metroplex::assets::daily_shops {
 // Published successors only. The original generators remain immutable.
-inline constexpr std::array<std::size_t,4> indices{10,56,66,67};
-inline constexpr std::array<std::array<double,2>,4> footprints{{{10,10},{7,9},{10,11},{16,10}}};
+inline constexpr std::array<std::size_t,6> indices{10,56,66,67,91,92};
+inline constexpr std::array<std::array<double,2>,6> footprints{{{10,10},{7,9},{10,11},{16,10},{6.4,8.4},{6,8}}};
 inline AssetUuid id(std::size_t slot){return make_test_asset_uuid(0x47524F5741424C45ULL+slot);}
 inline bool contains(std::size_t slot){return std::find(indices.begin(),indices.end(),slot)!=indices.end();}
 inline int index(const AssetDocument& d){
@@ -22,6 +22,16 @@ inline int index(const AssetDocument& d){
 inline unsigned ordinal(const AssetDocument& d){const auto slot=index(d);for(unsigned i=0;i<indices.size();++i)if(int(indices[i])==slot)return i;return 0;}
 inline bool owns_lot(const AssetDocument& d){return index(d)>=0;}
 inline unsigned schedule(const AssetDocument& d){return index(d)==10?3U:0U;}
+inline unsigned revision(std::size_t slot){return slot>=91?1U:2U;}
+struct Layout {float half,back,front,eave,entry;};
+inline Layout layout(int slot){switch(slot){
+ case 10:return {4,-3.8F,3.2F,3.1F,2.6F};
+ case 56:return {2.7F,-3.4F,2.8F,3.F,1.75F};
+ case 66:return {4,-4.1F,3.1F,3.5F,2.65F};
+ case 67:return {7.2F,-3.7F,3.3F,3.24F,1.2F};
+ case 91:return {2.4F,-3.2F,2.6F,3.F,1.45F};
+ case 92:return {2.25F,-2.9F,2.5F,3.2F,1.35F};
+ default:return {};}}
 AssetDocument document(std::size_t slot);
 AssetDocument distant_document(const AssetDocument& source);
 } // namespace metroplex::assets::daily_shops

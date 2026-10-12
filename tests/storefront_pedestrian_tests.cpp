@@ -193,7 +193,7 @@ int main(int argc,char**argv)try {
     const std::filesystem::path root=argc>1?argv[1]:"assets_source";
     const std::filesystem::path out=argc>2?argv[2]:"";
     if(!out.empty())std::filesystem::create_directories(out);
-    for(unsigned slot:{10U,56U,66U,67U})for(double angle:{0.,.63,std::numbers::pi*.5,std::numbers::pi}) {
+    for(unsigned slot:{10U,56U,66U,67U,91U,92U})for(double angle:{0.,.63,std::numbers::pi*.5,std::numbers::pi}) {
         Fixture f(slot,angle);check(f.runtime.statistics().connected==1,"daily shop sidewalk connection");
         for(auto layer:{graphics::GrowableMeshLayer::Combined,graphics::GrowableMeshLayer::CompactBase}) {
             graphics::RoadRenderMesh mesh;std::string error;

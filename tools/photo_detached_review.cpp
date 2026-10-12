@@ -166,12 +166,12 @@ void export_mesh(const graphics::RoadRenderMesh& mesh,const std::filesystem::pat
     check(bool(out),"production mesh export");
 }
 void catalog_and_archives(const assets::GrowableBuildingCatalog& catalog) {
-    check(catalog.size()==91,"catalog includes older sites and seven new industrial sites");
+    check(catalog.size()==93,"catalog includes older sites and seven new industrial sites");
     for(std::size_t slot=0;slot<original_hashes.size();++slot) {
         const auto& a=catalog.assets()[slot];
         check(a.revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+slot),"stable catalog order and UUID");
         check(a.revision.id==a.document.id,"catalog/document UUID agreement");
-        if(!replaced(slot))check(assets::deterministic_hash((slot==8 || slot==0 || slot==2 || slot==36 || slot==3 || slot==4 || (slot>=15 && slot<=21) || assets::residential_rebuilds::owns_lot(catalog.assets()[slot].document) || assets::low_office_rebuilds::owns_lot(catalog.assets()[slot].document) || assets::medium_office_rebuilds::owns_lot(catalog.assets()[slot].document) || assets::high_office_rebuilds::owns_lot(catalog.assets()[slot].document) || assets::daily_shops::owns_lot(catalog.assets()[slot].document))?*catalog.resolve({a.revision.id,1}):a.document)==review::baseline_hash(slot,original_hashes[slot]),
+        if(!replaced(slot))check(assets::deterministic_hash((slot==9 || slot==8 || slot==0 || slot==2 || slot==36 || slot==3 || slot==4 || (slot>=15 && slot<=21) || assets::residential_rebuilds::owns_lot(catalog.assets()[slot].document) || assets::low_office_rebuilds::owns_lot(catalog.assets()[slot].document) || assets::medium_office_rebuilds::owns_lot(catalog.assets()[slot].document) || assets::high_office_rebuilds::owns_lot(catalog.assets()[slot].document) || assets::daily_shops::owns_lot(catalog.assets()[slot].document))?*catalog.resolve({a.revision.id,1}):a.document)==review::baseline_hash(slot,original_hashes[slot]),
             "untouched asset hash changed at slot "+std::to_string(slot));
     }
     for(const auto& h:houses) {

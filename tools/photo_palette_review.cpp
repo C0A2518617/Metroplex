@@ -325,7 +325,7 @@ int main(int argc,char** argv)try {
     check(argc==2 || argc==3,"usage: photo_palette_review assets [output]");
     const std::filesystem::path root=argv[1],output=argc==3?std::filesystem::path(argv[2]):std::filesystem::path{};
     if(!output.empty())std::filesystem::create_directories(output);
-    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==91,"catalog includes seven new industrial sites");
+    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==93,"catalog includes seven new industrial sites");
     std::vector<Result> results;
     for(const auto& house:houses)results.push_back(review(house,catalog,root,output));
     const auto street_items=street(catalog,results,root,output);

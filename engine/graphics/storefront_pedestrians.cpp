@@ -16,7 +16,7 @@ using Point = rail::StationPedestrianPoint;
 double distance(Point a, Point b) { return std::hypot(std::hypot(a.x-b.x,a.z-b.z),a.y-b.y); }
 Point point(const rail::StationPedestrianPosition& p) { return {p.x,p.y,p.z}; }
 bool supported(const assets::AssetRevision& revision) {
-    for(const auto slot:assets::daily_shops::indices)if(revision==assets::AssetRevision{assets::daily_shops::id(slot),2U})return true;
+    for(const auto slot:assets::daily_shops::indices)if(revision==assets::AssetRevision{assets::daily_shops::id(slot),assets::daily_shops::revision(slot)})return true;
     return revision == assets::AssetRevision{assets::make_test_asset_uuid(0x47524F5741424C45ULL+8),6U} ||
         revision == assets::AssetRevision{assets::make_test_asset_uuid(0x47524F5741424C45ULL+9),2U};
 }
@@ -51,7 +51,8 @@ std::optional<StorefrontRoute> storefront_route(const assets::AssetRevision& rev
     route.port.ground_approach_width_metres=.8;
     route.port.position=cafe?Point{1.34,.13,4.25}:Point{-.04,.12,2.90};
     if(daily>=0) {
-        const double x=daily==67?1.2:daily==66?2.65:daily==10?2.6:1.75,front=daily==67?3.3:daily==66?3.1:daily==10?3.2:2.8,edge=double(doc.growable.footprint_depth)*.5-.05;
+        const auto room=assets::daily_shops::layout(daily);
+        const double x=room.entry,front=room.front,edge=double(doc.growable.footprint_depth)*.5-.05;
         route.port.position={x,.15,edge};
         route.port.ground_approach_width_metres=1.0;
         route.waypoints={{{x,.15,edge}},{{x,.15,front-.65}},{{x,.15,.2},StorefrontStop::Browse,4.},{{x,.15,-1.5},StorefrontStop::Pay,3.}};
@@ -154,7 +155,7 @@ void StorefrontPedestrians::synchronize(const building::ParcelBuildingSystem& sy
         const assets::AssetRevision asset{assets::make_test_asset_uuid(0x47524F5741424C45ULL+slot),slot==8?6U:2U};
         if(const auto* doc=catalog.resolve(asset))mix(assets::deterministic_hash(*doc));
     }
-    for(const auto slot:assets::daily_shops::indices)if(const auto* doc=catalog.resolve({assets::daily_shops::id(slot),2U}))mix(assets::deterministic_hash(*doc));
+    for(const auto slot:assets::daily_shops::indices)if(const auto* doc=catalog.resolve({assets::daily_shops::id(slot),assets::daily_shops::revision(slot)}))mix(assets::deterministic_hash(*doc));
     if(signature==snapshot_signature_)return;
     snapshot_signature_=signature;
     stats_.candidates=candidates.size();stats_.connected=0;

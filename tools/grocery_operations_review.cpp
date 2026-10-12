@@ -917,7 +917,7 @@ int main(int argc,char** argv) try {
     check(argc==2 || argc==3,"usage: grocery_operations_review assets_source [output]");
     const std::filesystem::path root=argv[1],output=argc==3?argv[2]:(reviewed_revision==6?"out/visual-reviews/grocery-market-finish":reviewed_revision==5?"out/visual-reviews/grocery-merchandising":reviewed_revision==4?"out/visual-reviews/grocery-wear":"out/visual-reviews/grocery-operations");
     std::filesystem::create_directories(output);
-    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==91,"catalog includes industrial expansion");
+    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==93,"catalog includes industrial expansion");
     catalog_archive_lifecycle(catalog);
     unsigned failures=0;
     for(std::size_t i=0;i<std::array<std::size_t,1>{8}.size();++i) {

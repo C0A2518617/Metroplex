@@ -26,7 +26,7 @@ int main(int argc,char**argv)try{
  auto ref=w.create_direct_building(0,1,{0,0,spec.width,spec.depth,0},1,a.revision,spec.base_cost,1);
  if(!ref.id)return 3;
  check(assets::daily_shops::owns_lot(a.document),"current authored shop");
- check(spec.width==a.document.growable.footprint_width && spec.depth==a.document.growable.footprint_depth && spec.photo_palette_variation,"exact direct site and palette");
+ check(std::abs(spec.width-a.document.growable.footprint_width)<1.e-5 && std::abs(spec.depth-a.document.growable.footprint_depth)<1.e-5 && spec.photo_palette_variation,"exact direct site and palette");
  std::ifstream baseline(root.parent_path()/"docs/visual-reviews/daily-shops-2026-10-12/baseline-document-hashes.txt");unsigned oldslot,rev;std::uint64_t hash;
  check(bool(baseline),"baseline available");
  while(baseline>>oldslot>>rev>>hash){const auto* old=c.resolve({assets::make_test_asset_uuid(0x47524F5741424C45ULL+oldslot),rev});check(old != nullptr,"archived document exists slot="+std::to_string(oldslot)+" revision="+std::to_string(rev));
@@ -51,7 +51,7 @@ int main(int argc,char**argv)try{
  check(persistence::encode_building_state(state,bytes) && persistence::decode_building_state(bytes,decoded),"save codec");
  building::ParcelBuildingSystem restored(1);restored.set_growable_asset_catalog(&c);
  check(restored.restore_persistent_state(decoded) && restored.asset_binding(ref.id)->revision==a.revision && restored.find(ref)->variation_seed==w.find(ref)->variation_seed,"save restores current revision and appearance seed");
- if(const auto* old=c.resolve({a.revision.id,1})){
+ if(const auto* old=c.resolve({a.revision.id,1});slot<91 && old){
  const assets::PublishedBuildingAsset archived_asset{{a.revision.id,1},*old};const auto oldspec=*building::direct_building_spec(archived_asset);
  assets::PublishedAssetCatalog oldpublished;assets::AssetRevision oldpublished_ref;
  check(oldpublished.load_directory(out/"legacy-catalog",&err),err);
@@ -63,6 +63,18 @@ int main(int argc,char**argv)try{
  const auto archived=oldworld.capture_persistent_state();
  check(persistence::encode_building_state(archived,bytes) && persistence::decode_building_state(bytes,decoded),"old save codec");
  check(restored.restore_persistent_state(decoded) && restored.asset_binding(oldref.id)->revision.revision==1 && c.resolve(restored.asset_binding(oldref.id)->revision)==old,"old save binding remains old revision");}
+ const auto far_doc=assets::daily_shops::distant_document(a.document);
+ std::ofstream far_inventory(out/"far-inventory.txt");
+ far_inventory<<"Far is sealed architectural massing. Unused material definitions do not emit geometry.\n";
+ for(const auto& o:far_doc.objects){
+  far_inventory<<o.name<<" | kind="<<int(o.kind)<<"\n";
+  check(o.kind==assets::AssetObjectKind::Box || o.kind==assets::AssetObjectKind::Plane,"Far architectural primitives only");
+  for(const auto word:{"Interior","interior","shelf","counter","chair","garment","condenser","task light","ceiling","recycling","loaf","stool","register","blind","shutter"})
+   check(o.name.find(word)==std::string::npos,"Far excludes shop furniture/equipment: "+o.name);
+  for(const auto mat:o.face_materials)check(far_doc.materials[mat].base_color[3]==1.F,"Far used materials are opaque");
+ }
+ check(far_doc.mesh_path.empty() || (slot==56 && far_doc.mesh_path=="models/daily_shops/mugi_gable_v2.obj"),"Far imported path limited to closed external bakery gable");
+ far_inventory<<"external_mesh="<<far_doc.mesh_path<<"\n";
  if(!assets::save_document(out/"shop-document.massetproj",a.document,&err)){std::cerr<<err;return 4;}
  std::ofstream report(out/"metrics.txt");report<<"name="<<a.document.name<<"\nuuid="<<assets::to_string(a.revision.id)<<"\nrevision="<<a.revision.revision<<"\nobjects="<<a.document.objects.size()<<"\nmaterials="<<a.document.materials.size()<<"\nappearances="<<a.document.appearances.size()<<"\nwidth="<<spec.width<<"\ndepth="<<spec.depth<<"\npreview_seed="<<w.find(ref)->variation_seed<<"\n";
  report<<"selected_appearance="<<assets::select_asset_appearance(a.document,w.find(ref)->variation_seed)->id<<"\nbinding_scale="<<w.asset_binding(ref.id)->scale<<"\n";
@@ -79,5 +91,5 @@ int main(int argc,char**argv)try{
   report<<name<<"_vertices="<<m.vertices.size()<<"\n"<<name<<"_triangles="<<m.indices.size()/3<<"\n"<<name<<"_dressed_props="<<metrics.dressed_props<<"\n";
  }
  std::ofstream cams(out/"cameras.json");cams<<std::setprecision(12)<<"[";int n=0;
- for(auto name:{"near","medium","front","rear","left","right","roof"}){graphics::RoadCamera cam;cam.world_height=std::string(name)=="medium"?(slot==67?45:30):std::string(name)=="roof"?(slot==67?25:16):(slot==67?20:12);cam.pitch=std::string(name)=="front"?1.40:1.02;cam.yaw=std::string(name)=="left"?-std::numbers::pi*.5:std::string(name)=="right"?std::numbers::pi*.5:std::string(name)=="front"?std::numbers::pi:std::string(name)=="rear"?-.55:std::numbers::pi-.55;if(std::string(name)=="roof")cam.pitch=.35;cam.target_height=0;cam.allow_horizon=true;graphics::sanitize_camera(cam,2,250000);auto eye=cam.eye_position();if(n++)cams<<",";cams<<"{\"name\":\""<<name<<"\",\"world_height\":"<<cam.world_height<<",\"pitch\":"<<cam.pitch<<",\"yaw\":"<<cam.yaw<<",\"distance\":"<<cam.distance<<",\"vertical_fov\":"<<cam.vertical_fov<<",\"near_clip\":"<<cam.near_clip_distance()<<",\"eye\":["<<eye[0]<<","<<eye[1]<<","<<eye[2]<<"],\"target\":[0,0,0]}";}cams<<"]";
+ for(auto name:{"near","medium","front","rear","left","right","roof"}){graphics::RoadCamera cam;cam.world_height=std::string(name)=="medium"?(slot==67?45:30):std::string(name)=="roof"?(slot==67?25:16):(slot==67?20:slot==91?15:12);cam.pitch=std::string(name)=="front"?1.40:1.02;cam.yaw=std::string(name)=="left"?-std::numbers::pi*.5:std::string(name)=="right"?std::numbers::pi*.5:std::string(name)=="front"?std::numbers::pi:std::string(name)=="rear"?-.55:std::numbers::pi-.55;if(std::string(name)=="roof")cam.pitch=.35;cam.target_height=0;cam.allow_horizon=true;graphics::sanitize_camera(cam,2,250000);auto eye=cam.eye_position();if(n++)cams<<",";cams<<"{\"name\":\""<<name<<"\",\"world_height\":"<<cam.world_height<<",\"pitch\":"<<cam.pitch<<",\"yaw\":"<<cam.yaw<<",\"distance\":"<<cam.distance<<",\"vertical_fov\":"<<cam.vertical_fov<<",\"near_clip\":"<<cam.near_clip_distance()<<",\"eye\":["<<eye[0]<<","<<eye[1]<<","<<eye[2]<<"],\"target\":[0,0,0]}";}cams<<"]";
 }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}

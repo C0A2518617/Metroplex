@@ -1,6 +1,6 @@
 # 店舗歩行者の小規模試作
 
-対象は **ID8 八百屋 revision6** と **ID9 喫茶こもれび revision2**。店舗モデル・保存形式・経済需要を変えず、カメラ付近に装飾用の来客を表示する。実装は [storefront_pedestrians.h](../engine/graphics/storefront_pedestrians.h)、[cpp](../engine/graphics/storefront_pedestrians.cpp)。2026-10-12、開始点 `1770b2866068b4300c80a20a8ee73cc24babbf41`。
+初期対象は **ID8 八百屋 revision6** と **ID9 喫茶こもれび revision2**。追加6店舗の対応は末尾「Daily-shop successors」に記載する。初期実装では店舗モデル・保存形式・経済需要を変えず、カメラ付近に装飾用の来客を表示する。実装は [storefront_pedestrians.h](../engine/graphics/storefront_pedestrians.h)、[cpp](../engine/graphics/storefront_pedestrians.cpp)。2026-10-12、開始点 `1770b2866068b4300c80a20a8ee73cc24babbf41`。
 
 ## 動作と上限
 
@@ -20,7 +20,7 @@
 |八百屋 rev6|−0.04, 0.12, 2.90|商品 −0.04,0.12,1.75／−0.04,0.12,0.50、支払い 0.05,0.12,−0.95|0.80m|
 |喫茶店 rev2|1.34,0.13,4.25|入口 1.34,0.1525,3.18 → 1.34,0.162,2.75、注文 1.25,0.162,−1.60、椅子横 0.30,0.162,0.55|0.80m|
 
-除外領域は現行 `AssetDocument` の実寸・XYZ回転・配列展開から生成する。壁、商品、棚、椅子、机、レジ、設備、看板、営業中の開いた扉と取手を含む。閉店時専用の扉／シャッターは除外領域の対象外とし、営業時間によって通行自体を止める。現在の2資産に限り高さ0.20m以下を床、2.40m以上を頭上物として除外生成から外す。この閾値を他資産へ無検証で適用しない。
+除外領域は現行 `AssetDocument` の実寸・XYZ回転・配列展開から生成する。壁、商品、棚、椅子、机、レジ、設備、看板、営業中の開いた扉と取手を含む。閉店時専用の扉／シャッターは除外領域の対象外とし、営業時間によって通行自体を止める。高さ0.20m以下を床、2.40m以上を頭上物として除外生成から外す。初期2資産と追加6店舗について実メッシュの歩行包絡・床支持検査を行っている。この閾値をさらに別の資産へ無検証で適用しない。
 
 共有歩行者メッシュの歩行包絡（進行方向±0.525m、横±0.347m、高さ1.858m）を使い、線分全体を拡張した障害物との交差を調べる。点だけの判定にはしない。反転時は180度の補間による腕の大振りを行わない。縁石／敷居の段差付近では既存描画器の足・脛補正を用いる。
 
@@ -54,3 +54,9 @@ python3 docs/visual-reviews/storefront-pedestrians-2026-10-12/render.py /tmp/sto
 ```
 
 [検証記録・経路画像](visual-reviews/storefront-pedestrians-2026-10-12/README.md)。Linuxの画像は実メッシュと実行時poseのCPU診断であり、ライブゲーム／DX12のスクリーンショットではない。Windowsでのビルド・動作・影／GPU時間は未検証。8店舗まとめての展開と管理UIは今回の範囲外。
+
+## Daily-shop successors (staged 2026-10-12)
+
+The bounded trial additionally recognizes ID10/56/66/67 revision2 and ID91/92 revision1. ID10 uses schedule3 (finite times always open); the other five use schedule0 (08–20 trading, closing until20:30). `daily_shops::layout` supplies each local door position, facade depth and reserved lot size. The continuous1.2m door/right aisle leads to browse/pay stops; the three-shop row routes visits only to the central diner. Placement rotation, the conservative object/mesh obstacle sweep, disconnected suppression and existing global12-person cap remain in force. No city-wide indoor pathfinding or economic rules are added.
+
+The old four replaced rev1 documents remain in the catalogue archive and do not acquire these routes. Existing ID8/9 routes are unchanged. Current and old-revision save roundtrips, four rotations, Near/Compact gait clearance, closing exit, midnight24h operation and distance suppression are covered by the daily-shop and storefront tests. See [staged images, LOD counts and verification limits](visual-reviews/daily-shops-2026-10-12/README.md). ID59/93/82 operational work is still pending.

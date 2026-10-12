@@ -181,7 +181,7 @@ int main() {
 
     GrowableBuildingCatalog growables;
     growables.reset_to_builtins();
-    CHECK(growables.size() == 91U);
+    CHECK(growables.size() == 93U);
     CHECK(!metroplex::asset_cli::editable_builtin(growables, growables.size()));
     for (std::size_t index = 73U; index <= 80U; ++index) {
         const auto& original = growables.assets()[index];

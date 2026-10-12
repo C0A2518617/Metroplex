@@ -404,7 +404,7 @@ int main() {
         for(unsigned id=1;id<=5;++id) require(materials[id]>0,"all five materials reach live actor mesh");
         const auto assets=assets::make_builtin_growable_buildings();
         assets::GrowableBuildingCatalog building_revisions;building_revisions.reset_to_builtins();
-        require(assets.size()==91 && building_revisions.size()==91,"append-only catalogue has91 selectable entries");
+        require(assets.size()==93 && building_revisions.size()==93,"append-only catalogue has93 selectable entries");
         auto geometry_assets=assets;
         // New daily shops have dedicated geometry/route coverage. Keep the
         // original storefront taxonomy tied to immutable published revision1.

@@ -1,0 +1,8 @@
+Far is sealed architectural massing. Unused material definitions do not emit geometry.
+Daily shop Far sealed body | kind=0
+Site continuous pavement | kind=0
+Entrance sheltered flush approach | kind=0
+Cleaner folded shallow roof | kind=0
+Cleaner supported blue sign band | kind=0
+Far opaque shopfront | kind=1
+external_mesh=

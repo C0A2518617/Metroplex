@@ -239,11 +239,88 @@ AssetDocument shop_row(){
  for(float x:{-7.15F,7.15F})b.box("Row rainwater downpipe",{x,3.17F,-3.87F},{.08F,6.10F,.08F},Shop::Metal);
  return b.finish();
 }
+void raised_name(Shop& b,const std::string& text,float x,float y,float z,float height,unsigned material){
+ const float pitch=height*.91F;
+ for(std::size_t i=0;i<text.size();++i)for(const auto& s:raised_lettering::glyph(text[i])){
+  const float dx=(s.x0-s.x1)*height,dy=(s.y1-s.y0)*height;
+  auto& o=b.box("Protected raised business lettering",{x-float(i)*pitch-(s.x0+s.x1)*height*.5F,y+(s.y0+s.y1-1)*height*.5F,z},{height*.07F,std::hypot(dx,dy)+.012F,.018F},material);o.rotation_degrees[2]=-std::atan2(dx,dy)*57.29578F;
+ }
 }
-AssetDocument document(std::size_t slot){if(slot==10)return convenience();if(slot==56)return bakery();if(slot==66)return pharmacy();if(slot==67)return shop_row();throw std::invalid_argument("unknown daily shop");}
+AssetDocument barber(){
+ Shop b(91,"Nakamura Neighborhood Barber",6.4F,8.4F,"sign_barber_nakamura");
+ b.d.materials[Shop::Wall].texture="wall_microtile_warm_02";b.d.materials[Shop::Accent].base_color={.17F,.29F,.36F,1};
+ b.d.materials[Shop::Floor].texture.clear();b.d.materials[Shop::Floor].base_color={.59F,.64F,.63F,1};
+ b.shell(2.4F,-3.2F,2.6F,3.0F,1.45F);b.service(2.4F,-3.2F);
+ for(auto& o:b.d.objects)if(o.name=="Rear rain downpipe"){o.position[1]=2.84F;o.dimensions[1]=5.44F;}
+ auto pole_blue=b.d.materials[Shop::Accent];pole_blue.name="Protected barber pole blue";pole_blue.base_color={.08F,.20F,.48F,1};const auto blue=unsigned(b.d.materials.size());b.d.materials.push_back(pole_blue);
+ b.box("Barber residence rear window frame",{0,4.35F,-3.215F},{1.9F,1.12F,.05F},Shop::Frame);
+ b.box("Barber residence rear frosted pane",{0,4.35F,-3.245F},{1.76F,.98F,.02F},Shop::Metal);
+ b.box("Barber residence rear sill",{0,3.73F,-3.28F},{2.04F,.07F,.18F},Shop::Stone);
+ b.box("Barber upper residence volume",{0,4.35F,-.65F},{4.8F,2.55F,5.10F},Shop::Wall);
+ b.box("Barber residence flat roof",{0,5.68F,-.65F},{5.12F,.13F,5.45F},Shop::Roof);
+ for(float x:{-1.05F,1.05F}){
+  b.box("Barber upper window dark recess",{x,4.47F,1.914F},{1.45F,1.37F,.025F},Shop::Dark);
+  b.frame(x,4.47F,1.94F,1.45F,1.37F);
+  b.box("Barber upper sash centre",{x,4.47F,1.97F},{.04F,1.37F,.05F},Shop::Metal);
+  b.box("Barber upper window sill",{x,3.74F,1.98F},{1.60F,.07F,.20F},Shop::Stone);
+ }
+ b.box("Barber supported blue fascia",{0,2.75F,2.78F},{4.85F,.56F,.34F},Shop::Accent);
+ auto& sign=b.box("Nakamura barber sign",{-.20F,2.76F,2.958F},{3.70F,.39F,.012F},Shop::Accent);sign.face_materials[0]=Shop::Sign;
+ b.box("Barber entrance canopy",{1.45F,2.45F,2.97F},{1.55F,.09F,.80F},Shop::Metal);
+ // A fixed barber pole, with modest red/white/blue rings and wall brackets.
+ for(float y:{1.18F,2.24F})b.box("Barber pole bracket",{-2.16F,y,2.86F},{.12F,.07F,.40F},Shop::Metal);
+ for(unsigned i=0;i<9;++i){auto& o=b.box("Barber pole colored ring",{-2.16F,1.30F+float(i)*.10F,3.02F},{.19F,.10F,.19F},i%3==0?Shop::Red:i%3==1?Shop::White:blue);o.kind=AssetObjectKind::Cylinder;o.segments=10;}
+ for(float y:{1.22F,2.20F}){auto& o=b.box("Barber pole capped end",{-2.16F,y,3.02F},{.23F,.11F,.23F},Shop::Metal);o.kind=AssetObjectKind::Cylinder;o.segments=10;}
+ for(float z:{.85F,-1.05F}){
+  b.box("Barber chair weighted foot",{-.85F,.22F,z},{.66F,.14F,.66F},Shop::Metal);
+  b.box("Barber chair hydraulic column",{-.85F,.44F,z},{.20F,.32F,.20F},Shop::Metal);
+  b.box("Barber chair padded seat",{-.85F,.69F,z},{.68F,.18F,.70F},Shop::Accent);
+  b.box("Barber chair padded back",{-.49F,.98F,z},{.15F,.62F,.70F},Shop::Accent);
+  for(float side:{-1.F,1.F})b.box("Barber chair armrest",{-.85F,.92F,z+side*.39F},{.58F,.10F,.10F},Shop::Metal);
+  b.box("Barber wall workstation cabinet",{-2.03F,.66F,z},{.43F,1.02F,.98F},Shop::Wood);
+  b.box("Barber wall mirror frame",{-2.11F,1.83F,z},{.10F,1.03F,.85F},Shop::Metal);
+  b.box("Barber mirror reflective face",{-2.05F,1.83F,z},{.015F,.91F,.73F},Shop::Glass);
+  b.box("Detail barber folded towel",{-1.99F,1.23F,z+.21F},{.25F,.09F,.28F},Shop::White);
+ }
+ b.box("Barber reception till counter",{.30F,.66F,-2.40F},{1.12F,1.02F,.55F},Shop::Wood);
+ b.box("Detail barber cash terminal",{.37F,1.29F,-2.39F},{.27F,.21F,.22F},Shop::Dark);
+ b.box("Barber interior task light [retail:task]",{.6F,2.86F,-.4F},{.16F,.04F,2.8F},Shop::Lamp);
+ b.box("Barber after-hours privacy blind [retail:closed]",{-.5F,1.45F,2.50F},{2.82F,1.80F,.025F},Shop::Paper);
+ return b.finish();
+}
+AssetDocument cleaner(){
+ Shop b(92,"Sora Neighborhood Dry Cleaner",6,8,"");
+ b.d.materials[Shop::Wall].base_color={.83F,.85F,.81F,1};b.d.materials[Shop::Accent].base_color={.23F,.39F,.45F,1};
+ b.d.materials[Shop::Floor].texture.clear();b.d.materials[Shop::Floor].base_color={.71F,.72F,.66F,1};
+ b.shell(2.25F,-2.9F,2.5F,3.20F,1.35F);b.service(2.25F,-2.9F);
+ b.box("Cleaner folded shallow roof",{0,3.31F,-.20F},{4.85F,.14F,5.80F},Shop::Roof);
+ b.box("Cleaner supported blue sign band",{0,2.83F,2.73F},{4.65F,.65F,.32F},Shop::Accent);
+ raised_name(b,"SORA CLEAN",1.64F,2.87F,2.905F,.31F,Shop::White);
+ b.box("Cleaner receipt counter",{-.78F,.70F,.15F},{1.95F,1.10F,.74F},Shop::White);
+ b.box("Cleaner durable counter surface",{-.78F,1.28F,.15F},{2.05F,.06F,.80F},Shop::Wood);
+ b.box("Detail cleaner till terminal",{-.13F,1.43F,.15F},{.26F,.24F,.25F},Shop::Dark);
+ // Actual hanging garments behind the service counter; no public laundry machines.
+ for(float x:{-1.83F,.03F})b.box("Cleaner garment rack post",{x,1.26F,-1.40F},{.055F,2.20F,.055F},Shop::Metal);
+ b.box("Cleaner garment hanging rail",{-.9F,2.34F,-1.4F},{1.92F,.05F,.05F},Shop::Metal);
+ for(unsigned i=0;i<5;++i){const float x=-1.63F+float(i)*.36F;const auto cloth=i%3==0?Shop::Accent:i%3==1?Shop::White:Shop::Paper;
+  b.box("Cleaner hanging garment body",{x,1.59F,-1.40F},{.29F,.88F,.075F},cloth);
+  b.box("Cleaner garment shoulder",{x,2.07F,-1.40F},{.35F,.12F,.08F},cloth);
+  for(float side:{-1.F,1.F}){auto& sleeve=b.box("Cleaner garment hanging sleeve",{x+side*.17F,1.82F,-1.40F},{.08F,.47F,.075F},cloth);sleeve.rotation_degrees[2]=side*8.F;}
+  b.box("Detail cleaner hanger neck",{x,2.25F,-1.40F},{.018F,.16F,.02F},Shop::Metal);
+ }
+
+ b.box("Cleaner packaging cabinet",{-1.38F,.73F,-2.47F},{1.45F,1.16F,.52F},Shop::Wood);
+ b.box("Detail cleaner folded garment parcels",{-1.78F,1.43F,-2.45F},{.41F,.18F,.42F},Shop::Paper);b.repeat(3,1,1,{.46F,0,0});
+ b.box("Cleaner interior task light [retail:task]",{.60F,3.06F,-.65F},{.15F,.04F,2.40F},Shop::Lamp);
+ b.box("Cleaner rolled security shutter housing",{0,2.42F,2.65F},{4.13F,.15F,.18F},Shop::Metal);
+ b.box("Cleaner closed security shutter [retail:closed]",{0,1.29F,2.65F},{4.13F,2.10F,.028F},Shop::Metal);
+ return b.finish();
+}
+}
+AssetDocument document(std::size_t slot){if(slot==10)return convenience();if(slot==56)return bakery();if(slot==66)return pharmacy();if(slot==67)return shop_row();if(slot==91)return barber();if(slot==92)return cleaner();throw std::invalid_argument("unknown daily shop");}
 AssetDocument distant_document(const AssetDocument& source){
  const int slot=index(source);if(slot<0)return source;auto d=source;d.objects.clear();d.appearances.clear();
- const bool mart=slot==10;const float half=slot==67?7.2F:slot==66?4.F:mart?4.F:2.7F,back=slot==67?-3.7F:slot==66?-4.1F:mart?-3.8F:-3.4F,front=slot==67?3.3F:slot==66?3.1F:mart?3.2F:2.8F,height=slot==67?3.24F:slot==66?3.5F:mart?3.1F:3.F;
+ const auto room=layout(slot);const float half=room.half,back=room.back,front=room.front,height=room.eave;
  auto add=[&](AssetObject o){o.id=std::uint32_t(d.objects.size()+1);d.objects.push_back(std::move(o));};
  AssetObject body;body.name="Daily shop Far sealed body";body.position={0,(height+.12F)*.5F,(back+front)*.5F};body.dimensions={half*2,height-.12F,front-back};body.face_materials.fill(Shop::Wall);add(body);
  for(const auto& o:source.objects)if(o.name=="Site continuous pavement" || o.name=="Entrance sheltered flush approach" ||
@@ -252,7 +329,9 @@ AssetDocument distant_document(const AssetDocument& source){
   o.name=="Bakery pitched standing seam roof" || o.name=="Bakery ridge cap" || o.name=="Bakery supported timber sign housing" ||
   o.name=="Bakery cloth window awning" || o.name=="Bakery entrance flat canopy" ||
   o.name=="Drugstore raised service roof" || o.name=="Drugstore lower front canopy roof" || o.name=="Drugstore green sign cornice" ||
-  o.name=="Row upper rear rooms" || o.name=="Row upper projecting eave" || o.name=="Row individual canopy" || o.name=="Row separate supported tenant sign")add(o);
+  o.name=="Row upper rear rooms" || o.name=="Row upper projecting eave" || o.name=="Row individual canopy" || o.name=="Row separate supported tenant sign" ||
+  o.name=="Barber upper residence volume" || o.name=="Barber residence flat roof" || o.name=="Barber supported blue fascia" || o.name=="Barber entrance canopy" ||
+  o.name=="Cleaner folded shallow roof" || o.name=="Cleaner supported blue sign band")add(o);
  auto opaque=d.materials[Shop::Dark];opaque.name="Far opaque storefront";opaque.texture.clear();opaque.emission=0;opaque.base_color={.24F,.29F,.27F,1};const auto mat=std::uint16_t(d.materials.size());d.materials.push_back(opaque);
  AssetObject window;window.name="Far opaque shopfront";window.kind=AssetObjectKind::Plane;window.position={0,1.45F,front+.005F};window.dimensions={half*2-.36F,.01F,1.8F};window.rotation_degrees={90,0,0};window.face_materials.fill(mat);add(window);return d;
 }

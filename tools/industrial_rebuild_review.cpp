@@ -239,7 +239,7 @@ int main(int argc,char** argv) try {
     check(argc==2 || argc==3,"usage: industrial_rebuild_review assets_source [output]");
     const std::filesystem::path root=argv[1],output=argc==3?argv[2]:"out/industrial-rebuild-review";
     std::filesystem::create_directories(output);
-    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==91,"91 selectable assets");
+    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==93,"93 selectable assets");
     std::size_t industrial_count=0;
     for(const auto& a:catalog.assets())if(a.document.growable.use==assets::GrowableBuildingUse::Industrial)++industrial_count;
     check(industrial_count==14,"14 industrial models");

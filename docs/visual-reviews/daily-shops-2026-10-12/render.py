@@ -51,7 +51,7 @@ for name,camera,layer,hour in views:
  # Cycles area-light shadows/indirect light differ from the bounded HLSL field.
  if state and layer!='far':
   lamp=bpy.data.lights.new('authored task fixture reference','AREA');lamp.energy=95 if state==1 else 45;lamp.shape='DISK';lamp.size=1.2;lamp.color=(1,.87,.68)
-  lo=bpy.data.objects.new('task light',lamp);bpy.context.collection.objects.link(lo);lo.location={10:(0,-.4,2.88),56:(.65,-1,2.88),66:(.5,-.8,3.3),67:(.7,-.5,3.02)}[slot]
+  lo=bpy.data.objects.new('task light',lamp);bpy.context.collection.objects.link(lo);lo.location={10:(0,-.4,2.88),56:(.65,-1,2.88),66:(.5,-.8,3.3),67:(.7,-.5,3.02),91:(.6,-.4,2.86),92:(.6,-.65,3.06)}[slot]
   if slot==67:
    for dx in (-4.8,4.8):
     extra=lo.copy();extra.data=lamp.copy();bpy.context.collection.objects.link(extra);extra.location.x+=dx
