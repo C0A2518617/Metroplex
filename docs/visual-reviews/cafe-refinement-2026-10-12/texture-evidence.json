@@ -1,0 +1,37 @@
+[
+  {
+    "slice": 3,
+    "file": "concrete001.jpg",
+    "sha256": "621e4d4b3534b5c8c560efff21ecbfba1b8d813e104c4e8d45b35e13c3ec7179"
+  },
+  {
+    "slice": 44,
+    "file": "wall_microtile_warm_02.png",
+    "sha256": "fd4a89c147c805319f52f34ad706398c4635004b67c9c2fdcf06c7ad60680371"
+  },
+  {
+    "slice": 61,
+    "file": "sign_cafe_komorebi.png",
+    "sha256": "11793436e12905a56437fb826507cd31a28cfe3be43d54b4dd1c2a482f5018d3"
+  },
+  {
+    "slice": 116,
+    "file": "roof_metal_folded_smallshop_02.png",
+    "sha256": "61e72ec7a6c2aa893c1f9f3665427f2235baedebe673f8906be216fcf6e55372"
+  },
+  {
+    "slice": 117,
+    "file": "wall_sprayed_plaster_smallshop_02.png",
+    "sha256": "392a44e596c2919860a9bc68bc02b10ad8917bf47095ef05679d31be7e84832a"
+  },
+  {
+    "slice": 125,
+    "file": "cafe_refine_walnut_v01.png",
+    "sha256": "d3316d16ce0dc8a3bc1dff18d5fe0bcbf3c39ed6c830ce9a8760654572fd0c5a"
+  },
+  {
+    "slice": 126,
+    "file": "cafe_refine_floor_v01.png",
+    "sha256": "d34b4141a80a930fc0965234a09fe2e42a1aea78f6a07e11958c1bc27bc2899b"
+  }
+]

@@ -425,6 +425,12 @@ int main() {
             const auto* archived=building_revisions.resolve(old);
             require(archived!=nullptr,"original grocery geometry remains resolvable");
             geometry_assets[8]={old,*archived};
+    }
+    {
+            const assets::AssetRevision old{assets[9].revision.id,1U};
+            const auto* archived=building_revisions.resolve(old);
+            require(archived!=nullptr,"original cafe geometry remains resolvable");
+            geometry_assets[9]={old,*archived};
         }
         // Current offices have their own production contract in low_office_review;
         // retain the exact original facade taxonomy for existing saved revisions.

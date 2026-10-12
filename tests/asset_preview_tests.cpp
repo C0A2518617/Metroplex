@@ -418,6 +418,11 @@ int main() {
         const auto* archived=builtin_revisions.resolve(old);CHECK(archived);
         preview_assets[8]={old,*archived};
     }
+    {
+        const metroplex::assets::AssetRevision old{builtins[9].revision.id,1U};
+        const auto* archived=builtin_revisions.resolve(old);CHECK(archived);
+        preview_assets[9]={old,*archived};
+    }
     const metroplex::assets::AssetRevision original_maple{builtins[0].revision.id,1};
     const auto* maple_archive=builtin_revisions.resolve(original_maple);
     CHECK(maple_archive && maple_archive->name=="Maple Detached");

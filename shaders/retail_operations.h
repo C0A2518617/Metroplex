@@ -26,7 +26,8 @@ RT_CONST RetailSchedule retail_schedule(RT_UINT index) {
     // Explicit store-type configuration, not a randomized opening hour.
     if(index==0U){s.open_minutes=480U;s.close_minutes=1200U;s.closing_minutes=30U;}
     if(index==1U){s.open_minutes=1200U;s.close_minutes=120U;s.closing_minutes=30U;}
-    return s; // Indices2/3 are invalid/reserved and fail closed.
+    if(index==2U){s.open_minutes=480U;s.close_minutes=1350U;s.closing_minutes=30U;}
+    return s; // Index3 is reserved and fails closed.
 }
 RT_CONST bool retail_schedule_valid(RetailSchedule s) {
     if(s.open_minutes>=1440U||s.close_minutes>=1440U||s.open_minutes==s.close_minutes||

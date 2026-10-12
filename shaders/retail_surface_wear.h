@@ -58,6 +58,20 @@ RW_FN RetailSurfaceWear retail_surface_wear(RW_UINT semantic,float x,float y,flo
         RW_ABS(x)>8.0f||RW_ABS(z)>8.0f||y<0.0f||y>8.0f)return result;
     // Fine wear fades before it becomes unstable subpixel noise.
     const float fine=1.0f-retail_wear_smooth(.008f,.040f,RW_MAX(0.0f,footprint));
+    // Cafe revision2: local entry polishing and damp rear/downpipe plaster.
+    // No modulation reaches glazing, signage, lamps or protected equipment.
+    if(semantic==4U && ny>.70f && y<.18f) {
+        const float entry=retail_wear_spot(x,z,1.34f,3.28f,.55f,.70f);
+        const float heel=retail_wear_spot(x,z,1.15f,3.38f,.075f,.20f)*fine;
+        result.gain=1.0f+.018f*entry-.045f*heel;
+        result.roughness_delta=-.035f*entry;
+    }
+    if(semantic==5U && RW_ABS(ny)<.25f && y<.8f &&
+       (z<-2.85f || (RW_ABS(x)>2.25f && z<-2.35f))) {
+        const float damp=(1.0f-retail_wear_smooth(.12f,.65f,y))*
+            (1.0f-retail_wear_smooth(.1f,.8f,RW_ABS(RW_ABS(x)-2.30f)));
+        result.gain=1.0f-.075f*damp;result.roughness_delta=.025f*damp;
+    }
     if((semantic==1U || semantic==3U) && ny>.70f && y>.07f && y<.18f) {
         const float noise=footprint>=.25f?.5f:retail_wear_noise((x+16.0f)*5.0f,(z+16.0f)*5.0f);
         const float grain=noise+(.5f-noise)*retail_wear_smooth(.08f,.25f,footprint);

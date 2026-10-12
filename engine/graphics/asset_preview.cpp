@@ -244,6 +244,11 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
             document.provenance.starts_with("Metroplex grocery market finish v6;"))surface_wear=3U;
         if(material->name=="Grocery restrained wall wear v4")surface_wear=2U;
     }
+    if(material && document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+9) &&
+        document.provenance.starts_with("Metroplex Komorebi cafe v2;")) {
+        if(material->name=="Cafe restrained threshold wear v2")surface_wear=4U;
+        if(material->name=="Cafe restrained plaster wear v2")surface_wear=5U;
+    }
     const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::size_t corner=0;corner<4U;++corner) {
         const auto point=document_transform(local[corner],document);
@@ -381,12 +386,19 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
          object.name=="Grocery market stacked basket end [retail:trading]" ||
          object.name=="Grocery market basket exterior side rim [retail:trading]" ||
          object.name=="Grocery market basket exterior end rim [retail:trading]");
+    const bool cafe_volume=document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+9) &&
+        document.provenance.starts_with("Metroplex Komorebi cafe v2;") &&
+        (object.name.find("wall")!=std::string::npos || object.name.find("pier")!=std::string::npos ||
+         object.name.find("curtain")!=std::string::npos || object.name.find("door")!=std::string::npos ||
+         object.name.find("glazing")!=std::string::npos || object.name.find("canopy")!=std::string::npos ||
+         object.name.find("apron")!=std::string::npos || object.name.find("landing")!=std::string::npos ||
+         object.name.find("approach")!=std::string::npos || object.name.find("floor")!=std::string::npos);
     const auto rigid_first=mesh.vertices.size();
     for (std::size_t face=0;face<faces.size();++face) {
         if((visible_faces&(1U<<face))==0U) continue;
         if ((limits.compact_facade_panels || limits.facade_detail_only) &&
             !metropolitan_letter_volume(object.name) && !authored_life_detail_part(object.name)) {
-            const int axis = (grocery_wall_volume || grocery_storage_volume || grocery_market_basket_volume) ? -1 : object.dimensions[0] <= .20F ? 0 :
+            const int axis = (grocery_wall_volume || grocery_storage_volume || grocery_market_basket_volume || cafe_volume) ? -1 : object.dimensions[0] <= .20F ? 0 :
                 object.dimensions[2] <= .20F ? 2 : -1;
             if (axis >= 0) {
                 const std::size_t positive = axis == 0 ? 3U : 0U;
@@ -538,6 +550,10 @@ bool append_sphere(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     return true;
 }
 
+bool cafe_operational_document(const assets::AssetDocument& document) noexcept {
+    return document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+9) &&
+        document.provenance.starts_with("Metroplex Komorebi cafe v2;");
+}
 bool grocery_operational_document(const assets::AssetDocument& document) noexcept {
     return document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
         (document.provenance.starts_with("Metroplex grocery operations v3;") ||
@@ -556,7 +572,8 @@ unsigned retail_object_role(std::string_view name) noexcept {
 bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const std::vector<std::uint32_t>& texture_slots, AssetPreviewLimits limits,
     std::string* error) {
-    const bool retail=grocery_operational_document(document);
+    const bool cafe=cafe_operational_document(document);
+    const bool retail=grocery_operational_document(document)||cafe;
     for (const auto& object:document.objects) {
         const auto first_vertex=mesh.vertices.size();
         if (object.kind==assets::AssetObjectKind::ImportedMesh) continue;
@@ -594,7 +611,7 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                 // Explicit authored grocery schedule0, independent of palette/visual seed.
                 const auto surface_profile=(v.road_profile&0xf0000000U)==0x30000000U?
                     v.road_profile:(0x10000000U|(role<<23U));
-                v.road_profile=surface_profile|
+                v.road_profile=surface_profile|(cafe?(2U<<26U):0U)|
                     quant(x*c+z*sn,8.F,16.F,255.F)|
                     (quant((v.position[1]-document.transform.ground_offset)/document.transform.size,0.F,8.F,127.F)<<8U)|
                     (quant(-x*sn+z*c,8.F,16.F,255.F)<<15U);

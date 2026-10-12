@@ -1,0 +1,15 @@
+{
+  "prior_revisions_checked": 169,
+  "unchanged_document_and_near_mesh_hashes": 169,
+  "new_revisions": [
+    {
+      "slot": 9,
+      "revision": 2,
+      "document_hash": "6709811938056764097",
+      "near_mesh_hash": "3243491726063885005",
+      "vertices": 7316,
+      "indices": 10068
+    }
+  ],
+  "baseline_head": "1ce7f9ffc0eb7a62376c59d34c4ea3ffc8098741"
+}

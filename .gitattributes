@@ -814,3 +814,26 @@ docs/visual-reviews/cafe-current-2026-10-12/front-night.png -filter -diff -merge
 docs/visual-reviews/cafe-current-2026-10-12/rear-day.png -filter -diff -merge -text
 docs/visual-reviews/cafe-current-2026-10-12/compact-near-day.png -filter -diff -merge -text
 docs/visual-reviews/cafe-current-2026-10-12/far-lod-day.png -filter -diff -merge -text
+
+# Cafe revision2 review images only; game textures retain LFS.
+docs/visual-reviews/cafe-refinement-2026-10-12/before-near-day.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/before-near-night.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/before-near-closed.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/before-medium-day.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/before-medium-night.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/before-front-day.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/before-front-night.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/after-near-day.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/after-near-night.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/after-near-closed.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/after-medium-day.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/after-medium-night.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/after-front-day.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/after-front-night.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/after-rear-day.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/after-far-lod-day.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/after-compact-near-day.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/after-front-closed.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/after-front-closing.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/after-far-lod-closed.png -filter -diff -merge -text
+docs/visual-reviews/cafe-refinement-2026-10-12/after-compact-night.png -filter -diff -merge -text

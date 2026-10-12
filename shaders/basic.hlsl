@@ -1802,7 +1802,8 @@ float4 shadeSurface(PixelInput input) {
                 (groundFamily==42U||groundFamily==43U) ? .84f : max(roughness,.82f);
         }
         const bool referenceHouse=input.vegetationData.x==0x484f5553U;
-        const bool referenceCafe=input.vegetationData.x==0x43414645U;
+        const bool operationalCafe=authoredRetail(input) && ((input.vegetationData.y>>3U)&3U)==2U;
+        const bool referenceCafe=input.vegetationData.x==0x43414645U || operationalCafe;
         const bool referenceWorkshop=input.vegetationData.x==0x53484f50U;
         const bool referenceIndustrial=input.vegetationData.x==0x494e4455U;
         const bool referenceRetail=authoredRetail(input);
@@ -2347,7 +2348,7 @@ float4 shadeSurface(PixelInput input) {
         }
         if(groceryInterior)emissionTint=1.0f.xxx;
         if(referenceRetail)emissionSchedule=retailLighting;
-        if(referenceCafe) emissionSchedule=cafeOpening(lightPadding0*24.0f)*
+        if(referenceCafe) emissionSchedule=(operationalCafe?retailLighting:cafeOpening(lightPadding0*24.0f))*
             (input.foliageNormal.z>3.005f?nightFactor:1.0f);
         if(referenceWorkshop) {
             emissionSchedule=workshopOpening(lightPadding0*24.0f);
@@ -2452,8 +2453,8 @@ float4 shadeSurface(PixelInput input) {
             const float3 local=input.foliageNormal;
             const float3 crossed=cross(ddx(local),ddy(local));
             const float3 localNormal=crossed*rsqrt(max(dot(crossed,crossed),1.e-20f));
-            reflectedLight+=assetAlbedo*cafeIrradiance(local,localNormal,nightFactor)*
-                cafeOpening(lightPadding0*24.0f)*disasterTuning.w;
+            reflectedLight+=assetAlbedo*(operationalCafe?cafeOperationalIrradiance(local,localNormal,nightFactor,retailState):
+                cafeIrradiance(local,localNormal,nightFactor)*cafeOpening(lightPadding0*24.0f))*disasterTuning.w;
         }
         if(referenceWorkshop && !photographicInterior && nightFactor>.001f) {
             const float3 local=input.foliageNormal;
@@ -2469,7 +2470,7 @@ float4 shadeSurface(PixelInput input) {
             reflectedLight+=assetAlbedo*industrialIrradiance(input.vegetationData.y,local,localNormal)*
                 industrialOpening(input.vegetationData.y,false,lightPadding0*24.0f)*nightFactor*disasterTuning.w;
         }
-        if(referenceRetail && !photographicInterior && nightFactor>.001f) {
+        if(referenceRetail && !referenceCafe && !photographicInterior && nightFactor>.001f) {
             const float3 p=input.foliageNormal;
             const float3 crossed=cross(ddx(p),ddy(p));
             float3 localNormal=crossed*rsqrt(max(dot(crossed,crossed),1.e-20f));

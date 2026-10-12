@@ -33,3 +33,13 @@ float3 cafeIrradiance(float3 p,float3 n,float exteriorIntensity) {
     }
     return float3(1.0f,.77f,.51f)*light;
 }
+
+// Revision2 only: counter task circuit remains at half power while tidying;
+// front pendants, sign and exterior sconce switch off immediately at22:30.
+float3 cafeOperationalIrradiance(float3 p,float3 n,float exteriorIntensity,uint state) {
+    if(state==1U)return cafeIrradiance(p,n,exteriorIntensity);
+    float light=0;
+    if(state==2U && abs(p.x)<2.255f && p.z>-2.96f && p.z<3.005f && p.y>.13f && p.y<2.96f)
+        light=.065f+cafeLamp(p,n,float3(-1.25f,2.17f,-1.58f),.95f);
+    return float3(1.0f,.77f,.51f)*light;
+}

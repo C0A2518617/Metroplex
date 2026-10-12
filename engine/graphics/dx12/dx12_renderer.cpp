@@ -6386,7 +6386,7 @@ void Dx12Renderer::render_frame() {
         // Grocery is the only authored operational store currently registered.
         // Its three daily transitions refresh depth, not the immutable mesh.
         // Do not include the unused overnight example schedule in this key.
-        shadow_key.push_back(retail_shadow_signature(light_constants[27]*24.0F,1U));
+        shadow_key.push_back(retail_shadow_signature(light_constants[27]*24.0F,5U));
         shadow_key.push_back(active_cascades);
         shadow_key.push_back(visual_quality_);
         // Alpha-tested foliage depth depends on the resident texture arrays,

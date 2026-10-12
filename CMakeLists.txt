@@ -1594,6 +1594,13 @@ if(BUILD_TESTING)
     set_tests_properties(metroplex_low_office_review PROPERTIES LABELS "asset-builder;graphics;regression")
 endif()
 
+add_executable(metroplex_cafe_refinement_review tools/cafe_refinement_review.cpp)
+target_link_libraries(metroplex_cafe_refinement_review PRIVATE metroplex_engine)
+if(BUILD_TESTING)
+    add_test(NAME metroplex_cafe_refinement_review COMMAND metroplex_cafe_refinement_review "${CMAKE_SOURCE_DIR}/assets_source")
+    set_tests_properties(metroplex_cafe_refinement_review PROPERTIES LABELS "asset-builder;graphics;regression")
+endif()
+
 add_executable(metroplex_retail_operations_tests tests/retail_operations_tests.cpp)
 target_include_directories(metroplex_retail_operations_tests PRIVATE "${CMAKE_SOURCE_DIR}")
 add_executable(metroplex_grocery_operations_review tools/grocery_operations_review.cpp)

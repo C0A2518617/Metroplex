@@ -15,7 +15,12 @@ int main(){
     CHECK(retail_state(1,std::nextafter(2.F,0.F))==1);CHECK(retail_state(1,2)==2);CHECK(retail_state(1,2.5F)==0);CHECK(retail_state(1,26)==2);
     for(float hour:{std::numeric_limits<float>::quiet_NaN(),std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity()})
         for(unsigned index=0;index<4;++index)CHECK(retail_state(index,hour)==0);
-    for(unsigned index:{2U,3U})for(float hour:{0.F,8.F,20.F,20.25F,24.F})CHECK(retail_state(index,hour)==0);
+    CHECK(retail_state(2,std::nextafter(8.F,0.F))==0);CHECK(retail_state(2,8)==1);
+    CHECK(retail_state(2,std::nextafter(22.5F,0.F))==1);CHECK(retail_state(2,22.5F)==2);
+    CHECK(retail_state(2,std::nextafter(23.F,0.F))==2);CHECK(retail_state(2,23)==0);
+    CHECK(retail_shadow_signature(22.5F,5U)!=retail_shadow_signature(22.49F,5U));
+    CHECK(retail_shadow_signature(23.F,5U)!=retail_shadow_signature(22.99F,5U));
+    for(unsigned index:{3U})for(float hour:{0.F,8.F,20.F,20.25F,24.F})CHECK(retail_state(index,hour)==0);
     for(const RetailSchedule schedule:std::array<RetailSchedule,5>{{{0,0,0},{1440,60,0},{0,1440,0},{0,60,1440},{0,60,1380}}}){
         CHECK(!retail_schedule_valid(schedule));CHECK(retail_state_for_schedule(schedule,1.F)==0);
     }
