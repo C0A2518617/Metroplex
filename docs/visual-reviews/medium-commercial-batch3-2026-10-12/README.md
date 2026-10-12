@@ -65,3 +65,5 @@
 [選択26検査](delivery-tests.txt)は25成功、集約1件のみ既知abort。[照明/ガラス検査8件](final-marker-tests.txt)、最後の橋開口修正後の[経路・12形状2件](final-bridge-tests.txt)は成功。集約685出力行/12式は [変更前後比較](failure-comparison.json) で順序hashまで一致。画像87枚と生成元85記録を [ローカル照合](local-image-verification.json) で確認済み。再生成用生メッシュは `/tmp/medium-batch3-final-raw` へ移動し、追跡対象は画像・カメラ・測定・テスト・再生成スクリプトとした。退避ZIPは `/workspace/metroplex-batch3-source-checkpoint.zip` に保持。
 
 新しいゲーム用ビットマップ/LFS原本は追加していない。看板OBJは既存OFL日本語フォントのベクター輪郭で通常Git管理。確認PNGだけをexact-pathでLFS対象外にし、ゲーム素材の既存LFS規則は維持する。公開commitからの新規bare Git取得と全87画像hash照合は `remote-image-verification.json` に記録する。
+
+公開実装commit: `87ff904c7bf4b71d58ac91cb509248247006d9bb`。新規bare Gitで同commitを取得し、87画像のSHA256とGit blob hashがすべて一致した（[公開画像照合](remote-image-verification.json)）。ローカル照合は移動前の生メッシュ85記録も検証、remote照合は画像87件を検証するためsource mesh検査数0は欠落ではない。
