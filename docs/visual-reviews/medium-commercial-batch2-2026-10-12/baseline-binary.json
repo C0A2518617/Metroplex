@@ -1,0 +1,15 @@
+{
+  "baseline_head": "14fcb23aca4c44e457f7a450e7cfb466571bca5a",
+  "binary_sha256": "e3709bab501a7b83d94134aa84604490a44ccb0787b93fa54ce4c4e90fa10ec1",
+  "note": "Aggregate binary not rebuilt since batch1; preserved before hydrating eight road/vegetation LFS pointers",
+  "pointer_paths": [
+    "assets_source/textures/roads/ground_compacted_earth_01.png",
+    "assets_source/textures/roads/ground_weedy_soil_01.png",
+    "assets_source/textures/roads/ground_gravel_mixed_01.png",
+    "assets_source/textures/roads/ground_gravel_mixed_02.png",
+    "assets_source/textures/roads/terrain_meadow_lowland_03.png",
+    "assets_source/textures/roads/terrain_shore_alluvium_02.png",
+    "assets_source/textures/roads/foliage_broadleaf_spray_02.png",
+    "assets_source/textures/roads/bark_zelkova_01.png"
+  ]
+}

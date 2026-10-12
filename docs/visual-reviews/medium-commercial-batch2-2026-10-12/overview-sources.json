@@ -1,0 +1,71 @@
+{
+  "sources": [
+    {
+      "path": "11/near-day.png",
+      "sha256": "d684af608e280bfba437904abc4831d2f80ef1575cdd85ddd32a8b0faac1f9e4",
+      "crop": [
+        320,
+        0,
+        960,
+        680
+      ],
+      "scale": 1
+    },
+    {
+      "path": "11/near-night.png",
+      "sha256": "3a6bb2c0e5a53abbef8bc04fe98e83c6d448812ea629aa73211ac72400cc64ec",
+      "crop": [
+        320,
+        0,
+        960,
+        680
+      ],
+      "scale": 1
+    },
+    {
+      "path": "39/near-day.png",
+      "sha256": "1f06cc08ef5168a659a411b93bcbbe7e1886f3ad79f6ab55ef20e74f61dc8096",
+      "crop": [
+        320,
+        0,
+        960,
+        680
+      ],
+      "scale": 1
+    },
+    {
+      "path": "39/near-night.png",
+      "sha256": "4b54f8a8734b5c7b6a1a884efa7835960737cb9153175f5456c0e52a9112e1bb",
+      "crop": [
+        320,
+        0,
+        960,
+        680
+      ],
+      "scale": 1
+    },
+    {
+      "path": "73/near-day.png",
+      "sha256": "6c2fa1f1eeafc54c1b45e074fc28fe8f987fc09417fc2f14fb80b74437e070cd",
+      "crop": [
+        320,
+        0,
+        960,
+        680
+      ],
+      "scale": 1
+    },
+    {
+      "path": "73/near-night.png",
+      "sha256": "7a5b8176f32fa0438357ffd8f6e5156c190b16807868db7a181f2901e2c385ed",
+      "crop": [
+        320,
+        0,
+        960,
+        680
+      ],
+      "scale": 1
+    }
+  ],
+  "note": "Unscaled source crops; labels and layout only; Cycles CPU reference, not DX12 capture"
+}

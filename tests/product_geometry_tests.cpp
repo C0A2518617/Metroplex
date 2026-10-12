@@ -9,6 +9,7 @@
 #include "engine/graphics/street_lighting.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/assets/daily_shops.h"
+#include "engine/assets/medium_commercial.h"
 #include "engine/assets/residential_rebuilds.h"
 #include "engine/assets/industrial_rebuilds.h"
 #include "engine/assets/low_office_rebuilds.h"
@@ -412,6 +413,14 @@ int main() {
             const assets::AssetRevision old{assets[slot].revision.id,1};
             const auto* archived=building_revisions.resolve(old);
             require(archived!=nullptr,"original daily-shop predecessor resolves");
+            geometry_assets[slot]={old,*archived};
+        }
+        // The fixed historical taxonomy describes published predecessors; current
+        // medium successors have dedicated metre/LOD/route contracts.
+        for(const auto slot:metroplex::assets::medium_commercial::indices){
+            const assets::AssetRevision old{assets[slot].revision.id,1};
+            const auto* archived=building_revisions.resolve(old);
+            require(archived!=nullptr,"original medium-commercial predecessor resolves");
             geometry_assets[slot]={old,*archived};
         }
         geometry_assets.resize(84);

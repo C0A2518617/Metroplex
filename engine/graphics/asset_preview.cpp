@@ -629,15 +629,15 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                 // Explicit authored grocery schedule0, independent of palette/visual seed.
                 const auto surface_profile=(v.road_profile&0xf0000000U)==0x30000000U?
                     v.road_profile:(0x10000000U|(role<<23U));
-                const bool independent=medium && (object.name.starts_with("Upper residential") || object.name.starts_with("Common ") || object.name.starts_with("Independent "));
-                v.road_profile=surface_profile|((medium?(independent?3U:assets::medium_commercial::schedule(document)):daily?assets::daily_shops::schedule(document):cafe?2U:0U)<<26U)|
+                // Per-object circuits preserve mixed tenant and common-entry operation.
+                v.road_profile=surface_profile|((medium?assets::medium_commercial::object_schedule(document,object.name):daily?assets::daily_shops::schedule(document):cafe?2U:0U)<<26U)|
                     quant(x*c+z*sn,8.F,16.F,255.F)|
                     (quant((v.position[1]-document.transform.ground_offset)/document.transform.size,0.F,8.F,127.F)<<8U)|
                     (quant(-x*sn+z*c,8.F,16.F,255.F)<<15U);
                 v.asset_material|=architectural_lighting_material_marker;
                 // Retail-only low bits: bit2 identifies daily shops; bits3..6 hold the authored room ordinal.
                 if(daily)v.asset_material|=4U|(assets::daily_shops::ordinal(document)<<3U);
-                if(medium)v.asset_material|=4U|((assets::medium_commercial::index(document)==49?9U:10U)<<3U);
+                if(medium)v.asset_material|=4U|(assets::medium_commercial::lighting_region(document)<<3U);
             }
         }
     }

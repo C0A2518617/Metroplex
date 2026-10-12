@@ -2474,7 +2474,15 @@ float4 shadeSurface(PixelInput input) {
         if(dailyShop && !cafeGlass && nightFactor>.001f) {
             const float3 p=input.foliageNormal;
             const uint room=(input.assetMaterial>>3U)&15U;
-            if(room==9U || room==10U) {
+            if(room==15U) {
+                // Shared medium tenant interior region; no per-building ordinal allocation.
+                // New authored ground shops reserve this volume and fixture in metres.
+                if(p.x>-2.8f && p.x<1.2f && p.z>-2.5f && p.z<3.8f && p.y>.15f && p.y<2.90f) {
+                    const float3 delta=p-float3(-1.f,2.85f,0.f);
+                    reflectedLight+=assetAlbedo*float3(.85f,.74f,.56f)*(1.1f/(1.f+dot(delta,delta)))*
+                        retail_light_factor(5U,retailState)*nightFactor*disasterTuning.w;
+                }
+            } else if(room==9U || room==10U) {
                 const bool clinic=room==10U;
                 const float halfWidth=clinic?6.78f:4.78f, front=clinic?5.87f:4.87f;
                 // Ground shop only: no light spill into the separate common lobby or upper floors.

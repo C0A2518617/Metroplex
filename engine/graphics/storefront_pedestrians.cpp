@@ -45,7 +45,7 @@ std::optional<StorefrontRoute> storefront_route(const assets::AssetRevision& rev
     const int daily=assets::daily_shops::index(doc);
     const int medium=assets::medium_commercial::index(doc);
     const bool cafe=revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+9);
-    route.schedule=daily>=0?assets::daily_shops::schedule(doc):cafe?2U:0U;
+    route.schedule=medium>=0?assets::medium_commercial::schedule(doc):daily>=0?assets::daily_shops::schedule(doc):cafe?2U:0U;
     route.port.kind=rail::StationPedestrianNodeKind::Entrance;
     route.port.outward_z=1.;
     // Only a 0.12m seam allowance to the actual sidewalk; never invent paving

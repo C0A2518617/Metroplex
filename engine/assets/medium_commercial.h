@@ -3,8 +3,8 @@
 #include <algorithm>
 namespace metroplex::assets::medium_commercial {
 // Add only completed, reviewed successors here. Never reinterpret revision1.
-inline constexpr std::array<std::size_t,2> indices{49,50};
-inline constexpr std::array<std::array<double,2>,2> footprints{{{12,15},{16,19}}};
+inline constexpr std::array<std::size_t,5> indices{49,50,11,39,73};
+inline constexpr std::array<std::array<double,2>,5> footprints{{{12,15},{16,19},{10,13},{9,14},{12,14}}};
 inline AssetUuid id(std::size_t slot){return make_test_asset_uuid(0x47524F5741424C45ULL+slot);}
 inline bool contains(std::size_t slot){return std::find(indices.begin(),indices.end(),slot)!=indices.end();}
 inline int index(const AssetDocument& d){
@@ -19,9 +19,18 @@ inline int index(const AssetDocument& d){
 }
 inline bool owns_lot(const AssetDocument& d){return index(d)>=0;}
 inline unsigned revision(std::size_t){return 2;}
-inline unsigned schedule(const AssetDocument&){return 0;}
+inline unsigned schedule(const AssetDocument& d){return index(d)==73?2U:0U;}
+// Ordinal15 is a shared ground-floor light region, not a building ID. Keep0..10 immutable.
+inline unsigned lighting_region(const AssetDocument& d){return index(d)==49?9U:index(d)==50?10U:15U;}
+inline unsigned object_schedule(const AssetDocument& d,const std::string& name){
+ if(name.starts_with("Upper residential") || name.starts_with("Common ") || name.starts_with("Independent "))return 3U;
+ if(name.find("[hours:late]")!=std::string::npos)return 1U;
+ if(name.find("[hours:extended]")!=std::string::npos)return 2U;
+ if(name.find("[hours:day]")!=std::string::npos)return 0U;
+ return schedule(d);
+}
 struct Layout {float half,back,front,eave,entry;};
-inline Layout layout(int slot){return slot==49?Layout{5,-5,5,3.3F,1.6F}:Layout{7,-6,6,3.6F,2.F};}
+inline Layout layout(int slot){return slot==11?Layout{4,-4.5F,4.5F,3.2F,.65F}:slot==39?Layout{3.4F,-4.5F,4.5F,3.1F,.65F}:slot==73?Layout{4.8F,-4.5F,4.5F,3.5F,.65F}:slot==49?Layout{5,-5,5,3.3F,1.6F}:Layout{7,-6,6,3.6F,2.F};}
 AssetDocument document(std::size_t slot);
 AssetDocument distant_document(const AssetDocument& source);
 }

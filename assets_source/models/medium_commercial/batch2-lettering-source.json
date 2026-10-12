@@ -1,0 +1,17 @@
+{
+  "font_file": "NotoSansCJK-Regular.ttc",
+  "font_face_index": 0,
+  "font_sha256": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a",
+  "version": "Version 2.004;hotconv 1.0.118;makeotfexe 2.5.65603",
+  "family": "Noto Sans CJK JP",
+  "source": "Debian fonts-noto-cjk package, /usr/share/fonts/opentype/noto; Noto CJK under SIL OFL1.1",
+  "blender": "4.3.2",
+  "outline_resolution": 1,
+  "bitmap_generation": false,
+  "generator": "tools/generate_medium_tenant_labels.py",
+  "files": {
+    "showa_tenant_letters_v2.obj": "71dce1accfd98b86638701c567182c7f96ea17498fbb7959bae6c5fa3d619362",
+    "seminar_tenant_letters_v2.obj": "0ce21851424ef164dc6a42abb6ceadd02bf1374f57f312efe22e9dab23cd77ba",
+    "dining_tenant_letters_v2.obj": "c0093aa705bebf5f0dd88a54bdd3ae8d76591458c24996ac0d3e3f01c1c8f373"
+  }
+}
