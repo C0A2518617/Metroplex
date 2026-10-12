@@ -193,7 +193,7 @@ int main(int argc,char**argv)try {
     const std::filesystem::path root=argc>1?argv[1]:"assets_source";
     const std::filesystem::path out=argc>2?argv[2]:"";
     if(!out.empty())std::filesystem::create_directories(out);
-    for(unsigned slot:{10U,56U})for(double angle:{0.,.63,std::numbers::pi*.5,std::numbers::pi}) {
+    for(unsigned slot:{10U,56U,66U,67U})for(double angle:{0.,.63,std::numbers::pi*.5,std::numbers::pi}) {
         Fixture f(slot,angle);check(f.runtime.statistics().connected==1,"daily shop sidewalk connection");
         for(auto layer:{graphics::GrowableMeshLayer::Combined,graphics::GrowableMeshLayer::CompactBase}) {
             graphics::RoadRenderMesh mesh;std::string error;
@@ -206,7 +206,7 @@ int main(int argc,char**argv)try {
         }
         for(int tick=0;tick<1600;++tick)f.runtime.tick(12);
         check(f.runtime.statistics().completed>0,"daily shop complete visit");
-        if(slot==56){const auto count=f.runtime.statistics().spawned;for(int tick=0;tick<1000;++tick)f.runtime.tick(20);check(f.runtime.poses().empty() && f.runtime.statistics().spawned==count,"bakery closing exits");}
+        if(slot!=10){const auto count=f.runtime.statistics().spawned;for(int tick=0;tick<1000;++tick)f.runtime.tick(20);check(f.runtime.poses().empty() && f.runtime.statistics().spawned==count,"scheduled shop closing exits");}
         else {const auto count=f.runtime.statistics().completed;for(int tick=0;tick<1600;++tick)f.runtime.tick(0);check(f.runtime.statistics().completed>count,"24h mart continues at midnight");}
         f.sync(1,500);check(f.runtime.visits().empty(),"daily shop distance suppression");
     }

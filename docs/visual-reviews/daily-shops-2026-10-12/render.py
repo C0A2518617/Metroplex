@@ -51,7 +51,10 @@ for name,camera,layer,hour in views:
  # Cycles area-light shadows/indirect light differ from the bounded HLSL field.
  if state and layer!='far':
   lamp=bpy.data.lights.new('authored task fixture reference','AREA');lamp.energy=95 if state==1 else 45;lamp.shape='DISK';lamp.size=1.2;lamp.color=(1,.87,.68)
-  lo=bpy.data.objects.new('task light',lamp);bpy.context.collection.objects.link(lo);lo.location=(0 if slot==10 else .65,-.4 if slot==10 else -1,2.88)
+  lo=bpy.data.objects.new('task light',lamp);bpy.context.collection.objects.link(lo);lo.location={10:(0,-.4,2.88),56:(.65,-1,2.88),66:(.5,-.8,3.3),67:(.7,-.5,3.02)}[slot]
+  if slot==67:
+   for dx in (-4.8,4.8):
+    extra=lo.copy();extra.data=lamp.copy();bpy.context.collection.objects.link(extra);extra.location.x+=dx
  caminfo=cameras[camera];cd=bpy.data.cameras.new('sanitized game camera');cam=bpy.data.objects.new('camera',cd);bpy.context.collection.objects.link(cam);scene.camera=cam;eye=caminfo['eye'];target=caminfo['target'];cam.location=(eye[0],eye[2],eye[1]);dest=Vector((target[0],target[2],target[1]));cam.rotation_euler=(dest-cam.location).to_track_quat('-Z','Y').to_euler();cd.type='PERSP';cd.sensor_fit='VERTICAL';cd.sensor_height=24;cd.lens=12/math.tan(caminfo['vertical_fov']/2);cd.clip_start=caminfo['near_clip'];cd.clip_end=10000
  scene.render.filepath=str(OUT/(name+'.png'));bpy.ops.render.render(write_still=True)
  record={'file':name+'.png','slot':slot,'hour':hour,'state':state,'mesh':path.name,'mesh_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'image_sha256':hashlib.sha256((OUT/(name+'.png')).read_bytes()).hexdigest(),'vertices':n,'visible_triangles':len(ix)//3,'camera':caminfo,'resolution':[1280,720],'renderer':'Blender '+bpy.app.version_string+' Cycles CPU','samples':64,'limits':'Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state.'}

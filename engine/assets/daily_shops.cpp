@@ -164,18 +164,95 @@ AssetDocument bakery(){
  b.box("Bakery after-hours blind [retail:closed]",{-.63F,1.45F,2.70F},{3.70F,1.80F,.025F},Shop::Paper);
  return b.finish();
 }
+AssetDocument pharmacy(){
+ Shop b(66,"Hikari Neighborhood Drugstore",10,11,"sign_pharmacy_hikari");
+ b.d.materials[Shop::Wall].texture="wall_microtile_warm_02";b.d.materials[Shop::Wall].base_color={.89F,.89F,.83F,1};
+ b.d.materials[Shop::Floor].texture.clear();b.d.materials[Shop::Floor].base_color={.77F,.79F,.76F,1};
+ b.shell(4,-4.1F,3.1F,3.50F,2.65F);b.service(4,-4.1F);
+ b.box("Drugstore raised service roof",{0,3.73F,-2.0F},{8.20F,.20F,4.5F},Shop::Roof);
+ b.box("Drugstore lower front canopy roof",{0,3.57F,1.75F},{8.50F,.12F,3.05F},Shop::Roof);
+ b.box("Drugstore deep tiled portal left pier",{-3.80F,1.77F,3.35F},{.40F,3.25F,.52F},Shop::Wall);
+ b.box("Drugstore deep tiled portal right pier",{3.80F,1.77F,3.35F},{.40F,3.25F,.52F},Shop::Wall);
+ b.box("Drugstore green sign cornice",{0,3.03F,3.37F},{7.40F,.74F,.48F},Shop::Accent);
+ auto& sign=b.box("Hikari pharmacy protected sign",{-.60F,3.04F,3.617F},{4.80F,.58F,.012F},Shop::Accent);sign.face_materials[0]=Shop::Sign;
+ b.box("Pharmacy cross horizontal",{2.70F,3.04F,3.64F},{.47F,.13F,.02F},Shop::White);
+ b.box("Pharmacy cross vertical",{2.70F,3.04F,3.64F},{.13F,.47F,.022F},Shop::White);
+ b.box("Drugstore covered approach light [retail:sales]",{2.65F,2.61F,3.38F},{.50F,.03F,.14F},Shop::Lamp);
+ for(float x:{-2.65F,-.65F}){b.shelf(x,-.30F,1.30F);b.shelf(x,-2.30F,1.30F);}
+ b.box("Pharmacy consultation counter",{.87F,.65F,-2.9F},{1.28F,1.0F,1.15F},Shop::White);
+ b.box("Pharmacy consultation counter top",{.87F,1.18F,-2.9F},{1.40F,.06F,1.25F},Shop::Wood);
+ b.box("Detail pharmacy payment display",{1.08F,1.36F,-2.70F},{.30F,.28F,.23F},Shop::Dark);
+ b.shelf(-1.35F,-3.60F,3.5F);
+ b.box("Pharmacy interior ceiling task light [retail:task]",{.5F,3.30F,-.8F},{.18F,.05F,3.6F},Shop::Lamp);
+ // A modest supported outside display, away from the right-hand approach.
+ b.box("Drugstore paper goods pallet",{-2.6F,.23F,3.80F},{1.40F,.16F,.58F},Shop::Wood);
+ b.box("Detail drugstore wrapped paper goods [retail:open]",{-3.06F,.53F,3.80F},{.40F,.44F,.42F},Shop::Paper);b.repeat(3,1,1,{.45F,0,0});
+ b.box("Drugstore rolled shutter casing",{0,2.48F,3.24F},{7.30F,.18F,.21F},Shop::Metal);
+ b.box("Drugstore after-hours rolling grille [retail:closed]",{0,1.34F,3.24F},{7.30F,2.18F,.035F},Shop::White);
+ return b.finish();
 }
-AssetDocument document(std::size_t slot){if(slot==10)return convenience();if(slot==56)return bakery();throw std::invalid_argument("unknown daily shop");}
+AssetDocument shop_row(){
+ Shop b(67,"Sakura Three Shop Row",16,10,"sign_shop");
+ b.d.materials[Shop::Wall].base_color={.81F,.77F,.65F,1};
+ b.d.materials[Shop::Accent].base_color={.25F,.34F,.31F,1};
+ b.box("Row continuous interior floor",{0,.135F,-.2F},{14.4F,.03F,7.0F},Shop::Floor);
+ b.box("Row continuous rear wall",{0,3.10F,-3.70F},{14.4F,5.90F,.18F},Shop::Wall);
+ for(float x:{-7.12F,-2.4F,2.4F,7.12F})b.box("Row party wall",{x,1.70F,-.20F},{.16F,3.10F,7.0F},Shop::Wall);
+ b.box("Row supported upper floor",{0,3.24F,-.20F},{14.4F,.18F,7.0F},Shop::Stone);
+ b.box("Row upper rear rooms",{0,4.77F,-.95F},{14.4F,2.90F,5.5F},Shop::Wall);
+ b.box("Row upper projecting eave",{0,6.31F,-.20F},{14.8F,.16F,7.45F},Shop::Roof);
+ b.box("Row rooftop rear raised strip",{0,6.44F,-3.75F},{14.8F,.12F,.24F},Shop::Metal);
+ for(float side:{-1.F,1.F})b.box("Row side coping",{side*7.30F,6.40F,-.20F},{.14F,.13F,7.45F},Shop::Metal);
+ const std::array<const char*,3> signs{"sign_realtor_machi","sign_diner_minato","sign_shop"};
+ for(unsigned unit=0;unit<3;++unit){const float center=-4.8F+4.8F*float(unit),entry=center+1.2F;
+  b.box("Row supported shop header",{center,2.80F,3.30F},{4.60F,.60F,.20F},Shop::Wall);
+  b.box("Row low shop sill",{center-.80F,.36F,3.30F},{2.25F,.42F,.18F},Shop::Stone);
+  b.pane("Row shopfront glass",{center-.80F,1.50F,3.30F},2.20F,1.82F,Shop::Glass);b.frame(center-.80F,1.50F,3.31F,2.20F,1.82F);
+  b.frame(entry,1.285F,3.30F,1.20F,2.27F);
+  b.pane("Row closed shop door [retail:closed]",{entry,1.285F,3.31F},1.18F,2.25F,Shop::Glass);
+  b.pane("Row parked shop door [retail:trading]",{entry-1.24F,1.285F,3.17F},1.18F,2.25F,Shop::Glass);
+  b.box("Row individual canopy",{center,2.56F,3.70F},{4.60F,.10F,.95F},unit==1?Shop::Wood:Shop::Accent);
+  auto sm=b.d.materials[Shop::Sign];sm.texture=signs[unit];sm.name="Protected row tenant "+std::to_string(unit);const auto mat=unsigned(b.d.materials.size());b.d.materials.push_back(sm);
+  auto& sign=b.box("Row separate supported tenant sign",{center,2.96F,3.46F},{3.7F,.40F,.12F},Shop::Frame);sign.face_materials[0]=std::uint16_t(mat);
+  b.box("Row tenant entrance light [retail:sales]",{entry,2.49F,3.63F},{.25F,.03F,.18F},Shop::Lamp);
+  b.box("Row upper recessed window",{center,4.73F,1.82F},{2.10F,1.44F,.025F},Shop::Dark);
+  b.box("Row upper aluminum sill",{center,3.96F,1.88F},{2.20F,.07F,.18F},Shop::Metal);
+  for(float x:{center-1.08F,center,center+1.08F})b.box("Row upper sash upright",{x,4.73F,1.86F},{.05F,1.54F,.07F},Shop::Metal);
+  b.box("Row upper sun hood",{center,5.55F,2.05F},{2.4F,.07F,.48F},Shop::Roof);
+  b.box("Row tenant rear counter",{center-.65F,.65F,-1.7F},{1.7F,1.0F,.70F},Shop::Wood);
+  b.box("Row tenant ceiling light [retail:task]",{center+.70F,3.02F,-.5F},{.16F,.04F,2.F},Shop::Lamp);
+  if(unit!=1)b.shelf(center-1.2F,-2.80F,1.50F);
+  else {b.box("Diner two-place table",{center-1.F,.89F,.55F},{1.1F,.06F,.65F},Shop::Wood);b.box("Diner table pedestal",{center-1.F,.50F,.55F},{.12F,.72F,.12F},Shop::Metal);for(float z:{-.06F,1.16F}){b.box("Diner chair seat",{center-1.F,.59F,z},{.48F,.08F,.45F},Shop::Accent);b.box("Diner chair support",{center-1.F,.35F,z},{.34F,.40F,.30F},Shop::Wood);}}
+ }
+ for(float x:{-4.8F,0.F,4.8F}){
+  b.box("Row rear service door",{x,1.18F,-3.805F},{.86F,2.04F,.03F},Shop::Frame);
+  b.box("Detail row rear door handle",{x+.30F,1.15F,-3.85F},{.03F,.23F,.04F},Shop::Metal);
+  b.box("Row rear condenser plinth",{x-1.1F,.20F,-4.09F},{.86F,.16F,.51F},Shop::Stone);
+  b.box("Row rear condenser housing",{x-1.1F,.57F,-4.09F},{.76F,.58F,.40F},Shop::White);
+  b.box("Row rear condenser grille",{x-1.1F,.57F,-4.301F},{.61F,.42F,.015F},Shop::Dark);
+  b.box("Row upper rear frosted window frame",{x,4.72F,-3.815F},{1.43F,.95F,.05F},Shop::Frame);
+  b.box("Row upper rear opaque frosted pane",{x,4.72F,-3.845F},{1.29F,.81F,.018F},Shop::Metal);
+  b.box("Row upper rear sill",{x,4.20F,-3.86F},{1.54F,.07F,.18F},Shop::Stone);
+ }
+ // Main row visit belongs to the middle diner; other doors remain usable geometry.
+ b.box("Row continuous flush arcade walk",{0,.135F,4.17F},{14.4F,.03F,1.66F},Shop::Stone);
+ for(float x:{-7.15F,7.15F})b.box("Row rainwater downpipe",{x,3.17F,-3.87F},{.08F,6.10F,.08F},Shop::Metal);
+ return b.finish();
+}
+}
+AssetDocument document(std::size_t slot){if(slot==10)return convenience();if(slot==56)return bakery();if(slot==66)return pharmacy();if(slot==67)return shop_row();throw std::invalid_argument("unknown daily shop");}
 AssetDocument distant_document(const AssetDocument& source){
  const int slot=index(source);if(slot<0)return source;auto d=source;d.objects.clear();d.appearances.clear();
- const bool mart=slot==10;const float half=mart?4.F:2.7F,back=mart?-3.8F:-3.4F,front=mart?3.2F:2.8F,height=mart?3.1F:3.F;
+ const bool mart=slot==10;const float half=slot==67?7.2F:slot==66?4.F:mart?4.F:2.7F,back=slot==67?-3.7F:slot==66?-4.1F:mart?-3.8F:-3.4F,front=slot==67?3.3F:slot==66?3.1F:mart?3.2F:2.8F,height=slot==67?3.24F:slot==66?3.5F:mart?3.1F:3.F;
  auto add=[&](AssetObject o){o.id=std::uint32_t(d.objects.size()+1);d.objects.push_back(std::move(o));};
  AssetObject body;body.name="Daily shop Far sealed body";body.position={0,(height+.12F)*.5F,(back+front)*.5F};body.dimensions={half*2,height-.12F,front-back};body.face_materials.fill(Shop::Wall);add(body);
  for(const auto& o:source.objects)if(o.name=="Site continuous pavement" || o.name=="Entrance sheltered flush approach" ||
   o.name=="Flat waterproof roof with raised edge" || o.name=="Side continuous parapet coping" || o.name=="Front rear parapet coping" ||
   o.name=="Corner mart broad white sign fascia" || o.name=="Corner mart restrained green identity band" ||
   o.name=="Bakery pitched standing seam roof" || o.name=="Bakery ridge cap" || o.name=="Bakery supported timber sign housing" ||
-  o.name=="Bakery cloth window awning" || o.name=="Bakery entrance flat canopy")add(o);
+  o.name=="Bakery cloth window awning" || o.name=="Bakery entrance flat canopy" ||
+  o.name=="Drugstore raised service roof" || o.name=="Drugstore lower front canopy roof" || o.name=="Drugstore green sign cornice" ||
+  o.name=="Row upper rear rooms" || o.name=="Row upper projecting eave" || o.name=="Row individual canopy" || o.name=="Row separate supported tenant sign")add(o);
  auto opaque=d.materials[Shop::Dark];opaque.name="Far opaque storefront";opaque.texture.clear();opaque.emission=0;opaque.base_color={.24F,.29F,.27F,1};const auto mat=std::uint16_t(d.materials.size());d.materials.push_back(opaque);
  AssetObject window;window.name="Far opaque shopfront";window.kind=AssetObjectKind::Plane;window.position={0,1.45F,front+.005F};window.dimensions={half*2-.36F,.01F,1.8F};window.rotation_degrees={90,0,0};window.face_materials.fill(mat);add(window);return d;
 }

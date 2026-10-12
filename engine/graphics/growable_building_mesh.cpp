@@ -525,7 +525,8 @@ bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& sourc
             // reusable catalogue. Resolve it once per building, never per
             // vertex/face. Dedicated identities and office/wayfinding signs
             // have distinct IDs and deliberately remain untouched.
-            if (((vertex.road_flags>>24U)&0x7fU)==46U) {
+            if (((vertex.road_flags>>24U)&0x7fU)==46U &&
+                !((vertex.road_profile&0xf0000000U)==0x10000000U && (vertex.asset_material&4U)!=0U)) {
                 vertex.road_flags=(vertex.road_flags&~(0x7fU<<24U))|
                     ((generic_storefront_texture&0x7fU)<<24U);
             }

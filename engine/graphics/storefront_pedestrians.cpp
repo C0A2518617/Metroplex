@@ -51,7 +51,7 @@ std::optional<StorefrontRoute> storefront_route(const assets::AssetRevision& rev
     route.port.ground_approach_width_metres=.8;
     route.port.position=cafe?Point{1.34,.13,4.25}:Point{-.04,.12,2.90};
     if(daily>=0) {
-        const double x=daily==10?2.6:1.75,front=daily==10?3.2:2.8,edge=double(doc.growable.footprint_depth)*.5-.05;
+        const double x=daily==67?1.2:daily==66?2.65:daily==10?2.6:1.75,front=daily==67?3.3:daily==66?3.1:daily==10?3.2:2.8,edge=double(doc.growable.footprint_depth)*.5-.05;
         route.port.position={x,.15,edge};
         route.port.ground_approach_width_metres=1.0;
         route.waypoints={{{x,.15,edge}},{{x,.15,front-.65}},{{x,.15,.2},StorefrontStop::Browse,4.},{{x,.15,-1.5},StorefrontStop::Pay,3.}};

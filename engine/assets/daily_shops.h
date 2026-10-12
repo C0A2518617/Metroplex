@@ -4,8 +4,8 @@
 
 namespace metroplex::assets::daily_shops {
 // Published successors only. The original generators remain immutable.
-inline constexpr std::array<std::size_t,2> indices{10,56};
-inline constexpr std::array<std::array<double,2>,2> footprints{{{10,10},{7,9}}};
+inline constexpr std::array<std::size_t,4> indices{10,56,66,67};
+inline constexpr std::array<std::array<double,2>,4> footprints{{{10,10},{7,9},{10,11},{16,10}}};
 inline AssetUuid id(std::size_t slot){return make_test_asset_uuid(0x47524F5741424C45ULL+slot);}
 inline bool contains(std::size_t slot){return std::find(indices.begin(),indices.end(),slot)!=indices.end();}
 inline int index(const AssetDocument& d){
@@ -19,6 +19,7 @@ inline int index(const AssetDocument& d){
     d.growable.road_frontage==float(footprints[i][0]))return int(indices[i]);
  return -1;
 }
+inline unsigned ordinal(const AssetDocument& d){const auto slot=index(d);for(unsigned i=0;i<indices.size();++i)if(int(indices[i])==slot)return i;return 0;}
 inline bool owns_lot(const AssetDocument& d){return index(d)>=0;}
 inline unsigned schedule(const AssetDocument& d){return index(d)==10?3U:0U;}
 AssetDocument document(std::size_t slot);

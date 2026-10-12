@@ -10,8 +10,8 @@ This is a progress record, not completion of the eleven-store request.
 |10|Koharu Corner Mart rev2|Market Arcade rev1|First batch|
 |56|Bakery Mugi rev2|Shopping Street Hall rev1|First batch|
 |59|Family Restaurant Hoshino|rev1|Pending refinement|
-|66|Hikari Neighborhood Drugstore planned|Covered Shopping Row rev1|Pending|
-|67|Sakura Three Shop Row planned|Market Street Terrace rev1|Pending|
+|66|Hikari Neighborhood Drugstore rev2|Covered Shopping Row rev1|Second batch|
+|67|Sakura Three Shop Row rev2|Market Street Terrace rev1|Second batch|
 |82|Teal Tile Shutter House|rev1|Existing model preserved; operations pending|
 |91|Neighborhood barber planned|new ID|Pending|
 |92|Neighborhood dry cleaner planned|new ID|Pending|
@@ -50,3 +50,21 @@ The aggregate `metroplex_tests` already aborted before changes on missing runtim
 All 170 baseline documents remain resolvable and retain their GCC14 deterministic hashes. The native review tool checks this baseline on GCC14; other toolchains check archive presence because floating procedural math hashes are compiler-dependent. The two mesh-hash files compare all 170 legacy Near outputs using the original catalog and original preview generator reconstructed from the baseline commit versus current code, linked against unchanged supporting engine code. The zero-byte diff confirms matching vertex position/color/UV/profile/material flags and indices in this environment. This is not a Windows cross-compiler result.
 
 Reproduction: configure `cmake --preset web-ui-release`; build `metroplex_daily_shop_review` and associated test targets; run CTest daily-shop cases; invoke `blender -b -t 4 --python docs/visual-reviews/daily-shops-2026-10-12/render.py -- build/web-ui-release/daily-shop-10 10` (and 56). The review test generates the production mesh and camera data required by the renderer.
+
+## Second batch
+
+Hikari's 10×11 m site includes tiled portal piers, stepped service roof, pharmaceutical shelving, consultation counter, protected fictional sign and an outside paper-goods display away from the arrival aisle. The rolling shutter closes after the 20:00–20:30 exit window. Sakura's 16×10 m site has three separate shopfronts (property office, diner and general store), individual canopies and signs, party walls, upper rooms and rear service doors/equipment. Each room has bounded lighting. Visible pedestrian visits use only the central diner; the three doors are not treated as three economic buildings. Both follow the existing 08:00–20:00 trading schedule with closing grace.
+
+| Store | Near vertices/triangles | Compact | Far |
+|---|---|---|---|
+|Hikari|3476 / 1746|1700 / 858|156 / 86|
+|Sakura row|3524 / 1770|2876 / 1446|252 / 134|
+
+Regression ceilings: Hikari Near 6000/3000 and Compact 3200 vertices; the three-unit/two-storey row Near 6500/3300 and Compact 4500 vertices. Both Far ceilings remain 320/170. The headroom accounts for their larger shelf inventory / repeated shop openings; current measured counts are recorded separately above.
+
+- [Hikari day](66/near-day.png), [front](66/front-day.png), [night](66/near-night.png), [closed](66/near-closed.png)
+- [Sakura day](67/near-day.png), [front](67/front-day.png), [night](67/near-night.png), [closed](67/near-closed.png)
+
+Pixel review caught generic sign ID46 substitution into an unrelated tenant brand. The new authored-retail flag now preserves the intended Sakura sign; pre-existing assets retain their selection behavior. Rear doors, condensers and upper frosted panes were added after reviewing the row's initially empty rear elevation. The final row reference renderer illuminates each of its three rooms.
+
+Additional tests now reconstruct a standalone catalog containing the archived revision1, create a building using its original lot specification, serialize it, and restore it with unchanged UUID/revision bindings. Current appearance seeds survive the same codec. Exact triangle-and-metadata multiset comparisons verify that Compact + Detail partition Near without lost or duplicated surfaces. `tools/verify_daily_shop_legacy_meshes.sh` reproduces the 170-archive mesh comparison against the baseline source using GCC14 Linux. The 24 first-batch remote image blob hashes match local files (`remote-image-blobs-batch1.txt`).

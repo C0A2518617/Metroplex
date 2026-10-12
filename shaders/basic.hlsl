@@ -2473,10 +2473,12 @@ float4 shadeSurface(PixelInput input) {
         }
         if(dailyShop && !cafeGlass && nightFactor>.001f) {
             const float3 p=input.foliageNormal;
-            const bool mart=((input.assetMaterial>>3U)&15U)==0U;
-            const float halfWidth=mart?3.82f:2.52f, back=mart?-3.70f:-3.30f, front=mart?3.10f:2.70f;
-            if(abs(p.x)<halfWidth && p.z>back && p.z<front && p.y>.12f && p.y<2.98f) {
-                const float3 delta=p-float3(mart?0.0f:.65f,2.89f,mart?-.4f:-1.0f);
+            const uint room=(input.assetMaterial>>3U)&15U;
+            const bool mart=room==0U;
+            const float halfWidth=room==3U?2.22f:room==2U?3.82f:mart?3.82f:2.52f, back=room==3U?-3.60f:room==2U?-4.0f:mart?-3.70f:-3.30f, front=room==3U?3.20f:room==2U?3.0f:mart?3.10f:2.70f;
+            const float tenant=room==3U?clamp(round(p.x/4.8f),-1.f,1.f)*4.8f:0.f;
+            if(abs(p.x-tenant)<halfWidth && p.z>back && p.z<front && p.y>.12f && p.y<(room==2U?3.38f:room==3U?3.12f:2.98f)) {
+                const float3 delta=p-float3(room==3U?tenant+.7f:room==2U?.5f:mart?0.0f:.65f,room==2U?3.3f:room==3U?3.02f:2.89f,room==3U?-.5f:room==2U?-.8f:mart?-.4f:-1.0f);
                 reflectedLight+=assetAlbedo*float3(.85f,.74f,.56f)*(1.1f/(1.0f+dot(delta,delta)))*
                     retail_light_factor(5U,retailState)*nightFactor*disasterTuning.w;
             }
