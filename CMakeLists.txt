@@ -109,6 +109,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/rail_cant.cpp
     engine/graphics/rail_render.cpp
     engine/graphics/rail_station_information.cpp
+    engine/graphics/storefront_pedestrians.cpp
     engine/graphics/station_pedestrian_render.cpp
     engine/rail/station_pedestrian_routes.cpp
     engine/rail/station_pedestrian_runtime.cpp
@@ -1654,4 +1655,11 @@ target_link_libraries(metroplex_medium_office_review PRIVATE metroplex_engine)
 if(BUILD_TESTING)
     add_test(NAME metroplex_medium_office_review COMMAND metroplex_medium_office_review "${CMAKE_SOURCE_DIR}/assets_source")
     set_tests_properties(metroplex_medium_office_review PROPERTIES LABELS "asset-builder;graphics;regression")
+endif()
+
+add_executable(metroplex_storefront_pedestrian_tests tests/storefront_pedestrian_tests.cpp)
+target_link_libraries(metroplex_storefront_pedestrian_tests PRIVATE metroplex_engine)
+if(BUILD_TESTING)
+    add_test(NAME metroplex_storefront_pedestrian_tests COMMAND metroplex_storefront_pedestrian_tests "${CMAKE_SOURCE_DIR}/assets_source")
+    set_tests_properties(metroplex_storefront_pedestrian_tests PROPERTIES LABELS "graphics;regression")
 endif()

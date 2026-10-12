@@ -1,0 +1,50 @@
+FAIL: textures.definitions().size() == expected_texture_count
+FAIL: textures.metrics().resident == expected_texture_count
+FAIL: face_vertices == 16U
+FAIL: face_vertices == 16U
+FAIL: face_vertices == 16U
+FAIL: face_vertices == 16U
+Zoning 51k fill selection ms: 5.46046
+FAIL: !same_player_mesh(city_mesh_a, build_player_ui_mesh(1920U, 1080U, state, changed_presentation))
+FAIL: !same_player_mesh(city_mesh_a, build_player_ui_mesh(1920U, 1080U, state, changed_presentation))
+FAIL: build_metrics.glyphs > 0U
+FAIL: dpi_metrics.glyphs > 0U
+FAIL: dpi_metrics.glyphs > 0U
+FAIL: dpi_metrics.glyphs > 0U
+FAIL: dpi_metrics.glyphs > 0U
+Civic station structural vertices=6780 equipment/sign vertices=996 lettering vertices=0 guide glyphs=0
+FAIL: central_station_vertices > 1024U && central_station_vertices <= 6144U
+Long station structural vertices=12072 equipment/sign vertices=23572 lettering vertices=0 guide glyphs=0
+FAIL: long_station_vertices < 8192U
+FAIL: long_station_equipment_vertices > 0U && long_station_equipment_vertices <= 4096U
+[2026-10-12 07:10:16.363468609] [Warning] Audio asset mapping missing for event 4
+[2026-10-12 07:10:16.363855756] [Info] retention-a-00
+[2026-10-12 07:10:16.363976689] [Info] retention-a-01
+[2026-10-12 07:10:16.363984134] [Info] retention-a-02
+[2026-10-12 07:10:16.363986136] [Info] retention-a-03
+[2026-10-12 07:10:16.364039523] [Info] retention-a-04
+[2026-10-12 07:10:16.364042743] [Info] retention-a-05
+[2026-10-12 07:10:16.364044514] [Info] retention-a-06
+[2026-10-12 07:10:16.364063558] [Info] retention-a-07
+[2026-10-12 07:10:16.364074530] [Info] retention-a-08
+[2026-10-12 07:10:16.364077260] [Info] retention-a-09
+[2026-10-12 07:10:16.364103316] [Info] retention-a-10
+[2026-10-12 07:10:16.364106392] [Info] retention-a-11
+[2026-10-12 07:10:16.363927779] [Warning] retention-b-00
+[2026-10-12 07:10:16.364204957] [Warning] retention-b-01
+[2026-10-12 07:10:16.364211022] [Warning] retention-b-02
+[2026-10-12 07:10:16.364214067] [Warning] retention-b-03
+[2026-10-12 07:10:16.364243690] [Warning] retention-b-04
+[2026-10-12 07:10:16.364246881] [Warning] retention-b-05
+[2026-10-12 07:10:16.364249829] [Warning] retention-b-06
+[2026-10-12 07:10:16.364276562] [Warning] retention-b-07
+[2026-10-12 07:10:16.364279709] [Warning] retention-b-08
+[2026-10-12 07:10:16.364282578] [Warning] retention-b-09
+[2026-10-12 07:10:16.364308439] [Warning] retention-b-10
+[2026-10-12 07:10:16.364311461] [Warning] retention-b-11
+[2026-10-12 07:10:16.364390699] [Fatal] restart-context-is-retained
+[2026-10-12 07:10:16.364456766] [Error] logging failure remains non-fatal
+save_catalog_50_legacy_migration_ms=11.6009
+save_catalog_50_metadata_ms=2.66841
+FAIL: !shipping::is_portable_asset_reference("C:/developer/assets/file")
+metroplex_tests: 17 failure(s)

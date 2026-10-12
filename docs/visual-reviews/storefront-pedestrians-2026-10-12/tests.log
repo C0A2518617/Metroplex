@@ -1,0 +1,53 @@
+Test project /workspace/Metroplex/build/web-ui-release
+      Start  66: metroplex_station_pedestrian_geometry_tests
+      Start 190: metroplex_grocery_market_finish_review
+ 1/21 Test #190: metroplex_grocery_market_finish_review ...........   Passed    4.33 sec
+      Start 191: metroplex_grocery_merchandising_review
+ 2/21 Test #191: metroplex_grocery_merchandising_review ...........   Passed    3.23 sec
+      Start 192: metroplex_grocery_wear_review
+ 3/21 Test  #66: metroplex_station_pedestrian_geometry_tests ......   Passed    9.39 sec
+      Start 198: metroplex_storefront_pedestrian_tests
+ 4/21 Test #192: metroplex_grocery_wear_review ....................   Passed    5.49 sec
+      Start 120: metroplex_asset_preview_tests
+ 5/21 Test #198: metroplex_storefront_pedestrian_tests ............   Passed    5.76 sec
+      Start 188: metroplex_grocery_operations_review
+ 6/21 Test #120: metroplex_asset_preview_tests ....................   Passed    3.59 sec
+      Start  94: metroplex_kansa_building_rebuild_tests
+ 7/21 Test #188: metroplex_grocery_operations_review ..............   Passed    1.87 sec
+      Start  67: metroplex_station_pedestrian_integration_tests
+ 8/21 Test  #94: metroplex_kansa_building_rebuild_tests ...........   Passed    0.52 sec
+      Start 195: metroplex_grocery_review
+ 9/21 Test  #67: metroplex_station_pedestrian_integration_tests ...   Passed    0.48 sec
+      Start  63: metroplex_station_pedestrian_routes_tests
+10/21 Test #195: metroplex_grocery_review .........................   Passed    0.58 sec
+      Start  96: metroplex_product_geometry_tests
+11/21 Test  #96: metroplex_product_geometry_tests .................   Passed    0.25 sec
+      Start  64: metroplex_station_pedestrian_runtime_tests
+12/21 Test  #63: metroplex_station_pedestrian_routes_tests ........   Passed    0.53 sec
+      Start 186: metroplex_cafe_refinement_review
+13/21 Test #186: metroplex_cafe_refinement_review .................   Passed    0.09 sec
+      Start 193: metroplex_grocery_material_tests
+14/21 Test #193: metroplex_grocery_material_tests .................   Passed    0.14 sec
+      Start 194: metroplex_grocery_material_contract_tests
+15/21 Test  #64: metroplex_station_pedestrian_runtime_tests .......   Passed    0.30 sec
+      Start  65: metroplex_station_pedestrian_render_tests
+16/21 Test  #65: metroplex_station_pedestrian_render_tests ........   Passed    0.05 sec
+      Start 180: metroplex_direct_construction_tests
+17/21 Test #194: metroplex_grocery_material_contract_tests ........   Passed    0.08 sec
+      Start 187: metroplex_retail_operations_tests
+18/21 Test #187: metroplex_retail_operations_tests ................   Passed    0.03 sec
+      Start 189: metroplex_retail_surface_wear_tests
+19/21 Test #180: metroplex_direct_construction_tests ..............   Passed    0.04 sec
+      Start  25: metroplex_building_placement_tests
+20/21 Test #189: metroplex_retail_surface_wear_tests ..............   Passed    0.01 sec
+21/21 Test  #25: metroplex_building_placement_tests ...............   Passed    0.00 sec
+
+100% tests passed out of 21
+
+Label Time Summary:
+asset-builder    =  19.96 sec*proc (12 tests)
+graphics         =  36.47 sec*proc (18 tests)
+rail             =  10.74 sec*proc (5 tests)
+regression       =  32.87 sec*proc (17 tests)
+
+Total Test time (real) =  18.38 sec

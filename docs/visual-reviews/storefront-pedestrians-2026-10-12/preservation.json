@@ -1,0 +1,22 @@
+{
+  "baseline": "1770b2866068b4300c80a20a8ee73cc24babbf41",
+  "changed_protected_asset_paths": [],
+  "game_assets_remain_lfs": true,
+  "new_revision_or_save_schema": false,
+  "cafe_near": [
+    7324,
+    3368
+  ],
+  "cafe_compact": [
+    2932,
+    1336
+  ],
+  "cafe_far": [
+    288,
+    146
+  ],
+  "cafe_far_budget": [
+    320,
+    180
+  ]
+}

@@ -845,3 +845,7 @@ docs/visual-reviews/cafe-lod-budget-2026-10-12/diagnostic-before-compact.png -fi
 docs/visual-reviews/cafe-lod-budget-2026-10-12/diagnostic-after-compact.png -filter -diff -merge -text
 docs/visual-reviews/cafe-lod-budget-2026-10-12/actual-full-reference.png -filter -diff -merge -text
 docs/visual-reviews/cafe-lod-budget-2026-10-12/actual-far.png -filter -diff -merge -text
+
+# Exact storefront route-review images only; game assets stay in LFS.
+docs/visual-reviews/storefront-pedestrians-2026-10-12/grocery-routes.png -filter -diff -merge -text
+docs/visual-reviews/storefront-pedestrians-2026-10-12/cafe-routes.png -filter -diff -merge -text

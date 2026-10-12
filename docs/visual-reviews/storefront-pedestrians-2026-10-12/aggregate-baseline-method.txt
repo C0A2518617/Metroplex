@@ -1,0 +1,1 @@
+Baseline engine reuses byte-identical untouched objects; station_pedestrian_routes.cpp rebuilt from 1770b286, storefront object removed. Unmodified test_main object relinked against baseline archive. Same hydrated LFS assets and build/web-ui-release cwd for baseline/final.

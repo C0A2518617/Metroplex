@@ -501,9 +501,10 @@ static void append_road_obstacles(std::vector<StationPedestrianObstacle>& target
 static StationSidewalkConnection discover_sidewalk(const StationPedestrianRouteDefinition& d,
     const StationPedestrianTransform& transform,const transport::RoadNetworkSource& roads,
     const terrain::TerrainHeightfield* terrain,std::span<const transport::RoadSegmentCorridorBinding> bindings,
-    std::span<const StationPedestrianObstacle> obstacles,std::span<const graphics::RoadDrivewayAccess> driveways) {
+    std::span<const StationPedestrianObstacle> obstacles,std::span<const graphics::RoadDrivewayAccess> driveways,
+    bool public_port_only = false) {
     StationSidewalkConnection result;
-    if(!validate_station_pedestrian_routes(d) || !finite(transform)){result.status=StationSidewalkStatus::InvalidDefinition;return result;}
+    if((!public_port_only && !validate_station_pedestrian_routes(d)) || !finite(transform)){result.status=StationSidewalkStatus::InvalidDefinition;return result;}
     bool touching=false;
     unsigned physical_queries=0U;
     constexpr unsigned maximum_physical_queries=8U;
@@ -647,6 +648,28 @@ StationSidewalkConnection discover_station_sidewalk_connection(const StationPede
         radius=std::max(radius,std::hypot(d.nodes[port].position.x,d.nodes[port].position.z)+32.);
     const auto resolved=resolve_obstacles(obstacles,rails,transform.x,transform.z,radius);
     return discover_sidewalk(d,transform,roads,terrain,bindings,resolved,driveways);
+}
+
+StationSidewalkConnection discover_public_sidewalk_connection(const StationPedestrianNode& port,
+    const StationPedestrianTransform& transform,const transport::RoadNetworkSource& roads,
+    const terrain::TerrainHeightfield* terrain,std::span<const transport::RoadSegmentCorridorBinding> bindings,
+    std::span<const building::ParcelFootprint> obstacles,const RailNetwork* rails,
+    std::span<const graphics::RoadDrivewayAccess> driveways) {
+    if(!finite(port.position) || !finite(transform) ||
+        !std::isfinite(port.outward_x) || !std::isfinite(port.outward_z) ||
+        std::abs(std::hypot(port.outward_x,port.outward_z)-1.)>.001 ||
+        !std::isfinite(port.maximum_ground_approach_metres) ||
+        port.maximum_ground_approach_metres<0. || port.maximum_ground_approach_metres>2. ||
+        !std::isfinite(port.ground_approach_width_metres) || port.ground_approach_width_metres<.8)
+    {
+        StationSidewalkConnection invalid;
+        invalid.status=StationSidewalkStatus::InvalidDefinition;
+        return invalid;
+    }
+    StationPedestrianRouteDefinition definition;
+    definition.nodes.push_back(port);definition.sidewalk_ports.push_back(0);
+    const auto resolved=resolve_obstacles(obstacles,rails,transform.x,transform.z,std::max(40.,std::hypot(port.position.x,port.position.z)+32.));
+    return discover_sidewalk(definition,transform,roads,terrain,bindings,resolved,driveways,true);
 }
 
 StationPedestrianRoutes make_station_pedestrian_routes(const RailStation& station,double heading,

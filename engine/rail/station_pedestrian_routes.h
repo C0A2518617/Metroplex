@@ -121,6 +121,15 @@ struct StationPedestrianRoutes {
     std::span<const transport::RoadSegmentCorridorBinding> = {},
     std::span<const building::ParcelFootprint> obstacles = {}, const RailNetwork* rails = nullptr,
     std::span<const graphics::RoadDrivewayAccess> driveway_accesses = {});
+// Shared physical sidewalk discovery for non-station authored public entrances.
+// Does not require platform/gate metadata; retains the same road, prop, slope,
+// junction, crossing and bounded ground-approach checks as station access.
+[[nodiscard]] StationSidewalkConnection discover_public_sidewalk_connection(
+    const StationPedestrianNode& port, const StationPedestrianTransform&,
+    const transport::RoadNetworkSource&, const terrain::TerrainHeightfield*,
+    std::span<const transport::RoadSegmentCorridorBinding> = {},
+    std::span<const building::ParcelFootprint> obstacles = {}, const RailNetwork* rails = nullptr,
+    std::span<const graphics::RoadDrivewayAccess> driveway_accesses = {});
 [[nodiscard]] StationPedestrianRoutes make_station_pedestrian_routes(
     const RailStation&, double heading, double formation_elevation,
     const transport::RoadNetworkSource* roads, const terrain::TerrainHeightfield* terrain = nullptr,

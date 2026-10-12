@@ -1,0 +1,62 @@
+Test project /workspace/Metroplex/build/web-ui-release
+    Start 100: metroplex_tests
+1/1 Test #100: metroplex_tests ..................***Failed  409.66 sec
+FAIL: textures.definitions().size() == expected_texture_count
+FAIL: textures.metrics().resident == expected_texture_count
+FAIL: face_vertices == 16U
+FAIL: face_vertices == 16U
+FAIL: face_vertices == 16U
+FAIL: face_vertices == 16U
+Zoning 51k fill selection ms: 7.716
+FAIL: !same_player_mesh(city_mesh_a, build_player_ui_mesh(1920U, 1080U, state, changed_presentation))
+FAIL: !same_player_mesh(city_mesh_a, build_player_ui_mesh(1920U, 1080U, state, changed_presentation))
+FAIL: build_metrics.glyphs > 0U
+FAIL: dpi_metrics.glyphs > 0U
+FAIL: dpi_metrics.glyphs > 0U
+FAIL: dpi_metrics.glyphs > 0U
+FAIL: dpi_metrics.glyphs > 0U
+Civic station structural vertices=6780 equipment/sign vertices=996 lettering vertices=0 guide glyphs=0
+FAIL: central_station_vertices > 1024U && central_station_vertices <= 6144U
+Long station structural vertices=12072 equipment/sign vertices=23572 lettering vertices=0 guide glyphs=0
+FAIL: long_station_vertices < 8192U
+FAIL: long_station_equipment_vertices > 0U && long_station_equipment_vertices <= 4096U
+[2026-10-12 07:08:12.687426834] [Warning] Audio asset mapping missing for event 4
+[2026-10-12 07:08:12.688000778] [Warning] retention-b-00
+[2026-10-12 07:08:12.688020240] [Warning] retention-b-01
+[2026-10-12 07:08:12.688024283] [Warning] retention-b-02
+[2026-10-12 07:08:12.688027556] [Warning] retention-b-03
+[2026-10-12 07:08:12.688063419] [Warning] retention-b-04
+[2026-10-12 07:08:12.688066568] [Warning] retention-b-05
+[2026-10-12 07:08:12.688069555] [Warning] retention-b-06
+[2026-10-12 07:08:12.688094465] [Warning] retention-b-07
+[2026-10-12 07:08:12.688097506] [Warning] retention-b-08
+[2026-10-12 07:08:12.688100638] [Warning] retention-b-09
+[2026-10-12 07:08:12.688126793] [Warning] retention-b-10
+[2026-10-12 07:08:12.688130080] [Warning] retention-b-11
+[2026-10-12 07:08:12.690245589] [Info] retention-a-00
+[2026-10-12 07:08:12.690317932] [Info] retention-a-01
+[2026-10-12 07:08:12.690321577] [Info] retention-a-02
+[2026-10-12 07:08:12.690323489] [Info] retention-a-03
+[2026-10-12 07:08:12.690342409] [Info] retention-a-04
+[2026-10-12 07:08:12.690344173] [Info] retention-a-05
+[2026-10-12 07:08:12.690345849] [Info] retention-a-06
+[2026-10-12 07:08:12.690362412] [Info] retention-a-07
+[2026-10-12 07:08:12.690364277] [Info] retention-a-08
+[2026-10-12 07:08:12.690365976] [Info] retention-a-09
+[2026-10-12 07:08:12.690382048] [Info] retention-a-10
+[2026-10-12 07:08:12.690383849] [Info] retention-a-11
+[2026-10-12 07:08:12.690466357] [Fatal] restart-context-is-retained
+[2026-10-12 07:08:12.690557096] [Error] logging failure remains non-fatal
+save_catalog_50_legacy_migration_ms=12.8159
+save_catalog_50_metadata_ms=3.74113
+FAIL: !shipping::is_portable_asset_reference("C:/developer/assets/file")
+metroplex_tests: 17 failure(s)
+
+
+0% tests passed, 1 tests failed out of 1
+
+Total Test time (real) = 409.67 sec
+
+The following tests FAILED:
+	100 - metroplex_tests (Failed)
+Errors while running CTest
