@@ -802,3 +802,15 @@ docs/visual-reviews/grocery-market-finish-2026-10-11/draft-initial-maximum-zoom.
 docs/visual-reviews/grocery-market-finish-2026-10-11/draft-rim-day-entry.jpg -filter -diff -merge -text
 docs/visual-reviews/grocery-market-finish-2026-10-11/grocery-market-finish-comparison.jpg -filter -diff -merge -text
 docs/visual-reviews/grocery-market-finish-2026-10-11/grocery-market-finish-lod-state-contact.jpg -filter -diff -merge -text
+
+# User-authorized exact cafe survey captures; game assets retain LFS.
+docs/visual-reviews/cafe-current-2026-10-12/near-day.png -filter -diff -merge -text
+docs/visual-reviews/cafe-current-2026-10-12/near-night.png -filter -diff -merge -text
+docs/visual-reviews/cafe-current-2026-10-12/near-closed.png -filter -diff -merge -text
+docs/visual-reviews/cafe-current-2026-10-12/medium-day.png -filter -diff -merge -text
+docs/visual-reviews/cafe-current-2026-10-12/medium-night.png -filter -diff -merge -text
+docs/visual-reviews/cafe-current-2026-10-12/front-day.png -filter -diff -merge -text
+docs/visual-reviews/cafe-current-2026-10-12/front-night.png -filter -diff -merge -text
+docs/visual-reviews/cafe-current-2026-10-12/rear-day.png -filter -diff -merge -text
+docs/visual-reviews/cafe-current-2026-10-12/compact-near-day.png -filter -diff -merge -text
+docs/visual-reviews/cafe-current-2026-10-12/far-lod-day.png -filter -diff -merge -text

@@ -1,0 +1,527 @@
+{
+  "baseline_commit": "d3d6a65c7b890a66ddd3d8100e15026f2337a879",
+  "scope": "Current cafe survey only. No model, shader, material, runtime or gameplay modifications. Linux Cycles CPU evidence, not Windows DX12 screenshots.",
+  "catalog_id": 9,
+  "name": "Neighborhood Cafe / 喫茶こもれび",
+  "uuid": "41424c4e-47524f57-07bc025e-820e0504",
+  "published_revision": 1,
+  "provenance_generation": "retro kissaten v5 (not revision 5)",
+  "authored_footprint_m": [
+    5,
+    6.5
+  ],
+  "direct_placement_reservation_m": [
+    10,
+    12
+  ],
+  "binding_scale": 1,
+  "runtime_height_factor": 0.86,
+  "preview_seed": 13003783804909438043,
+  "selected_appearance": "charcoal-champagne",
+  "appearances": [
+    {
+      "id": "ivory-teal",
+      "weight": 1
+    },
+    {
+      "id": "terra-cream",
+      "weight": 0.85
+    },
+    {
+      "id": "charcoal-champagne",
+      "weight": 0.7
+    },
+    {
+      "id": "sage-offwhite",
+      "weight": 1
+    },
+    {
+      "id": "pale-blue-brick",
+      "weight": 0.8
+    }
+  ],
+  "appearance_overrides_material_slots": [
+    1,
+    19,
+    20,
+    22
+  ],
+  "objects": 213,
+  "materials": 24,
+  "lod_metrics": {
+    "near": {
+      "vertices": 6868,
+      "triangles": 3140
+    },
+    "compact": {
+      "vertices": 3688,
+      "triangles": 1550
+    },
+    "far": {
+      "vertices": 136,
+      "triangles": 172
+    }
+  },
+  "operating_light_schedule": "smoothstep 07:30-08:00 on; 22:30-23:00 off; geometry constant across opening/closing. Presentation only, not economy.",
+  "camera": "Native RoadCamera::eye_position + sanitize_camera; perspective vertical FOV42, ground target Y=0, world_height 8.6/24, distance 11.2018829782/31.2610687763; orbit pitch1.02 or front1.4; uncropped1280x720.",
+  "scene_limit": "Neutral ground only. Road/sidewalk and live-city integration not captured. Ground texture, normal maps, GPU glass/environment reflection, shader per-pixel lighting, shadows and tone-map are not matched to DX12. Cycles24spp noise is not a native renderer defect.",
+  "geometry_check": "Second independent export matched all three mesh hashes, document and camera JSON exactly.",
+  "library": "Not retried this stage; previous mandatory upload helper failed HTTP401; no new Library IDs. GitHub review images are authorized delivery.",
+  "source_sha256": {
+    "engine/assets/retro_cafe.h": "168c2993582678ad2c6b3d29628991835b1cdfd4a32f2ab5f203497e4cb11bd7",
+    "engine/assets/growable_buildings.cpp": "a7867a3e05b1077fb0d8bc4b20d6868f4d931bb72ca6546b796f37239b7d8dc7",
+    "engine/building/direct_construction.h": "ea5ebc02dc23e8b68fbb483f420d817bf59a3e53ad4d213b45ddb5e0c3f4047a",
+    "engine/graphics/asset_preview.cpp": "7c906fa0620e10f2d55d41c6b32cd82f20246dafcda3f2dc62dd3228282ca9b9",
+    "engine/graphics/growable_building_mesh.cpp": "956e402bc7606990d8095b4ed5975c436ae22eb6e895bfc15f9c8a5363f967be",
+    "engine/graphics/staged_building_geometry.h": "a6ff0e9637e88d7ce5115542ae1e67599abc8b335c9fedcbc6d3ad8cb5e4e04a",
+    "engine/graphics/road_render.cpp": "76ddb1f663f096a87d54ebb559ccf48c8d4650941e7fb36a1e3efcbc7225c982",
+    "engine/graphics/road_render.h": "08bec740fbaf5c0f4d29a3ecce310c28ad41570e41f878df0e7275744d64614a",
+    "engine/graphics/visual_tuning.h": "f2dbed3ed948ecb615025c977b27d2daa8e8731cacf12b2243a10f25a316f0b7",
+    "shaders/reference_cafe_lighting.hlsli": "95ee55bdaa776a5081b5011b53832a30b16ade3a633dc34fbc87e093dc5799f0",
+    "shaders/basic.hlsl": "72679cc65089be61e88bf68a4633d85ffdad60c7b4bc074c34bb1053c84e9e1a",
+    "docs/make_building.md": "c96bc61506f89979ab7139ae97fb5c2e64ec2a3e29d62be62fb4fdd3bdd3b096"
+  },
+  "helper_sha256": {
+    "export.cpp": "007dedebd5b45c05fd5b031905d90ac79d27ac77e9d320105454b1e60f4c7d62",
+    "render.py": "8701f2f838eb5572a5ea707d16b9b6c90124863e6b86a6549e5d61e820869a85"
+  },
+  "textures": [
+    {
+      "slice": 3,
+      "file": "concrete001.jpg",
+      "sha256": "621e4d4b3534b5c8c560efff21ecbfba1b8d813e104c4e8d45b35e13c3ec7179"
+    },
+    {
+      "slice": 44,
+      "file": "wall_microtile_warm_02.png",
+      "sha256": "fd4a89c147c805319f52f34ad706398c4635004b67c9c2fdcf06c7ad60680371"
+    },
+    {
+      "slice": 61,
+      "file": "sign_cafe_komorebi.png",
+      "sha256": "11793436e12905a56437fb826507cd31a28cfe3be43d54b4dd1c2a482f5018d3"
+    },
+    {
+      "slice": 116,
+      "file": "roof_metal_folded_smallshop_02.png",
+      "sha256": "61e72ec7a6c2aa893c1f9f3665427f2235baedebe673f8906be216fcf6e55372"
+    },
+    {
+      "slice": 117,
+      "file": "wall_sprayed_plaster_smallshop_02.png",
+      "sha256": "392a44e596c2919860a9bc68bc02b10ad8917bf47095ef05679d31be7e84832a"
+    },
+    {
+      "slice": 125,
+      "file": "cafe_refine_walnut_v01.png",
+      "sha256": "d3316d16ce0dc8a3bc1dff18d5fe0bcbf3c39ed6c830ce9a8760654572fd0c5a"
+    },
+    {
+      "slice": 126,
+      "file": "cafe_refine_floor_v01.png",
+      "sha256": "d34b4141a80a930fc0965234a09fe2e42a1aea78f6a07e11958c1bc27bc2899b"
+    }
+  ],
+  "captures": [
+    {
+      "file": "near-day.png",
+      "hour": 12,
+      "opening_factor": 1,
+      "mesh": "cafe-near.mesh",
+      "vertices": 6868,
+      "triangles": 3140,
+      "mesh_sha256": "fcad921a19cc5e8ba2d847d2a60e29976ce6c8db97646d2fee32bacb635521f5",
+      "camera": {
+        "name": "near",
+        "world_height": 8.6,
+        "pitch": 1.02,
+        "yaw": 2.59159265359,
+        "distance": 11.2018829782,
+        "vertical_fov": 0.733038285838,
+        "near_clip": 0.1,
+        "eye": [
+          -4.9891616364,
+          5.86268414069,
+          8.13752929883
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ]
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "uncropped": true,
+      "renderer": "Blender 4.3.2 Cycles CPU",
+      "samples": 24,
+      "limitation": "Production mesh and UV; native cafe bounded light evaluated at vertices and interpolated, not HLSL per pixel. Cycles sunlight, indirect light, glass reflection, tone map differ from DX12. Neutral ground only; no road/sidewalk/street fixture, no Windows acceptance.",
+      "image_sha256": "1cab2f3a8c65e00072eff24c5569db9d5367d5138e8d8ae3d0dbcf15e4188e43",
+      "forced_lod_diagnostic": false,
+      "native_default_detail_band_at_this_camera": "UltraNear (720px; default feature threshold .25px; previous UltraNear)",
+      "pixels_inspected": true
+    },
+    {
+      "file": "near-night.png",
+      "hour": 21,
+      "opening_factor": 1,
+      "mesh": "cafe-near.mesh",
+      "vertices": 6868,
+      "triangles": 3140,
+      "mesh_sha256": "fcad921a19cc5e8ba2d847d2a60e29976ce6c8db97646d2fee32bacb635521f5",
+      "camera": {
+        "name": "near",
+        "world_height": 8.6,
+        "pitch": 1.02,
+        "yaw": 2.59159265359,
+        "distance": 11.2018829782,
+        "vertical_fov": 0.733038285838,
+        "near_clip": 0.1,
+        "eye": [
+          -4.9891616364,
+          5.86268414069,
+          8.13752929883
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ]
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "uncropped": true,
+      "renderer": "Blender 4.3.2 Cycles CPU",
+      "samples": 24,
+      "limitation": "Production mesh and UV; native cafe bounded light evaluated at vertices and interpolated, not HLSL per pixel. Cycles sunlight, indirect light, glass reflection, tone map differ from DX12. Neutral ground only; no road/sidewalk/street fixture, no Windows acceptance.",
+      "image_sha256": "0ceedaf42111a968ded1396306a96c9a27e71e5a9c609f860299b5897e34e278",
+      "forced_lod_diagnostic": false,
+      "native_default_detail_band_at_this_camera": "UltraNear (720px; default feature threshold .25px; previous UltraNear)",
+      "pixels_inspected": true
+    },
+    {
+      "file": "near-closed.png",
+      "hour": 1,
+      "opening_factor": 0,
+      "mesh": "cafe-near.mesh",
+      "vertices": 6868,
+      "triangles": 3140,
+      "mesh_sha256": "fcad921a19cc5e8ba2d847d2a60e29976ce6c8db97646d2fee32bacb635521f5",
+      "camera": {
+        "name": "near",
+        "world_height": 8.6,
+        "pitch": 1.02,
+        "yaw": 2.59159265359,
+        "distance": 11.2018829782,
+        "vertical_fov": 0.733038285838,
+        "near_clip": 0.1,
+        "eye": [
+          -4.9891616364,
+          5.86268414069,
+          8.13752929883
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ]
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "uncropped": true,
+      "renderer": "Blender 4.3.2 Cycles CPU",
+      "samples": 24,
+      "limitation": "Production mesh and UV; native cafe bounded light evaluated at vertices and interpolated, not HLSL per pixel. Cycles sunlight, indirect light, glass reflection, tone map differ from DX12. Neutral ground only; no road/sidewalk/street fixture, no Windows acceptance.",
+      "image_sha256": "7f09d450b8aaf1ac40124e342a23a8df2f0193a581f2ccc94a425fb0002ebdb8",
+      "forced_lod_diagnostic": false,
+      "native_default_detail_band_at_this_camera": "UltraNear (720px; default feature threshold .25px; previous UltraNear)",
+      "pixels_inspected": true
+    },
+    {
+      "file": "front-day.png",
+      "hour": 12,
+      "opening_factor": 1,
+      "mesh": "cafe-near.mesh",
+      "vertices": 6868,
+      "triangles": 3140,
+      "mesh_sha256": "fcad921a19cc5e8ba2d847d2a60e29976ce6c8db97646d2fee32bacb635521f5",
+      "camera": {
+        "name": "front",
+        "world_height": 8.6,
+        "pitch": 1.4,
+        "yaw": 3.14159265359,
+        "distance": 11.2018829782,
+        "vertical_fov": 0.733038285838,
+        "near_clip": 0.1,
+        "eye": [
+          -1.35187444351e-15,
+          1.9039520449,
+          11.0388925562
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ]
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "uncropped": true,
+      "renderer": "Blender 4.3.2 Cycles CPU",
+      "samples": 24,
+      "limitation": "Production mesh and UV; native cafe bounded light evaluated at vertices and interpolated, not HLSL per pixel. Cycles sunlight, indirect light, glass reflection, tone map differ from DX12. Neutral ground only; no road/sidewalk/street fixture, no Windows acceptance.",
+      "image_sha256": "cf5c95747d20674e7b193847c874091aeabdb4526b3d1888e8fd8650bea66b2f",
+      "forced_lod_diagnostic": false,
+      "native_default_detail_band_at_this_camera": "UltraNear (720px; default feature threshold .25px; previous UltraNear)",
+      "pixels_inspected": true
+    },
+    {
+      "file": "front-night.png",
+      "hour": 21,
+      "opening_factor": 1,
+      "mesh": "cafe-near.mesh",
+      "vertices": 6868,
+      "triangles": 3140,
+      "mesh_sha256": "fcad921a19cc5e8ba2d847d2a60e29976ce6c8db97646d2fee32bacb635521f5",
+      "camera": {
+        "name": "front",
+        "world_height": 8.6,
+        "pitch": 1.4,
+        "yaw": 3.14159265359,
+        "distance": 11.2018829782,
+        "vertical_fov": 0.733038285838,
+        "near_clip": 0.1,
+        "eye": [
+          -1.35187444351e-15,
+          1.9039520449,
+          11.0388925562
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ]
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "uncropped": true,
+      "renderer": "Blender 4.3.2 Cycles CPU",
+      "samples": 24,
+      "limitation": "Production mesh and UV; native cafe bounded light evaluated at vertices and interpolated, not HLSL per pixel. Cycles sunlight, indirect light, glass reflection, tone map differ from DX12. Neutral ground only; no road/sidewalk/street fixture, no Windows acceptance.",
+      "image_sha256": "e5c2f46eb8451e9f7954ddeb0f9eae236acf0c6e8bac0987af9d946c3ca5d2a3",
+      "forced_lod_diagnostic": false,
+      "native_default_detail_band_at_this_camera": "UltraNear (720px; default feature threshold .25px; previous UltraNear)",
+      "pixels_inspected": true
+    },
+    {
+      "file": "rear-day.png",
+      "hour": 12,
+      "opening_factor": 1,
+      "mesh": "cafe-near.mesh",
+      "vertices": 6868,
+      "triangles": 3140,
+      "mesh_sha256": "fcad921a19cc5e8ba2d847d2a60e29976ce6c8db97646d2fee32bacb635521f5",
+      "camera": {
+        "name": "rear",
+        "world_height": 8.6,
+        "pitch": 1.02,
+        "yaw": -0.55,
+        "distance": 11.2018829782,
+        "vertical_fov": 0.733038285838,
+        "near_clip": 0.1,
+        "eye": [
+          4.9891616364,
+          5.86268414069,
+          -8.13752929883
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ]
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "uncropped": true,
+      "renderer": "Blender 4.3.2 Cycles CPU",
+      "samples": 24,
+      "limitation": "Production mesh and UV; native cafe bounded light evaluated at vertices and interpolated, not HLSL per pixel. Cycles sunlight, indirect light, glass reflection, tone map differ from DX12. Neutral ground only; no road/sidewalk/street fixture, no Windows acceptance.",
+      "image_sha256": "740c6df016bbb171b0af9bca4ff2041245b0a70b1eb1029633f0de52c35b78a4",
+      "forced_lod_diagnostic": false,
+      "native_default_detail_band_at_this_camera": "UltraNear (720px; default feature threshold .25px; previous UltraNear)",
+      "pixels_inspected": true
+    },
+    {
+      "file": "far-lod-day.png",
+      "hour": 12,
+      "opening_factor": 1,
+      "mesh": "cafe-far.mesh",
+      "vertices": 136,
+      "triangles": 172,
+      "mesh_sha256": "32cdf7189e62f074d05607a757ccba42e0da696c569b9eb7b3716de346f1a5bf",
+      "camera": {
+        "name": "medium",
+        "world_height": 24,
+        "pitch": 1.02,
+        "yaw": 2.59159265359,
+        "distance": 31.2610687763,
+        "vertical_fov": 0.733038285838,
+        "near_clip": 0.1,
+        "eye": [
+          -13.923241776,
+          16.3609789973,
+          22.7093840898
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ]
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "uncropped": true,
+      "renderer": "Blender 4.3.2 Cycles CPU",
+      "samples": 24,
+      "limitation": "Production mesh and UV; native cafe bounded light evaluated at vertices and interpolated, not HLSL per pixel. Cycles sunlight, indirect light, glass reflection, tone map differ from DX12. Neutral ground only; no road/sidewalk/street fixture, no Windows acceptance.",
+      "forced_lod_diagnostic": true,
+      "image_sha256": "6f0e2b06b9ab63ebd36d5fb9d8834911f318266201050a96cf18cbe56a33ea46",
+      "native_default_detail_band_at_this_camera": "UltraNear (720px; default feature threshold .25px; previous UltraNear)",
+      "pixels_inspected": true
+    },
+    {
+      "file": "medium-day.png",
+      "hour": 12,
+      "opening_factor": 1,
+      "mesh": "cafe-near.mesh",
+      "vertices": 6868,
+      "triangles": 3140,
+      "mesh_sha256": "fcad921a19cc5e8ba2d847d2a60e29976ce6c8db97646d2fee32bacb635521f5",
+      "camera": {
+        "name": "medium",
+        "world_height": 24,
+        "pitch": 1.02,
+        "yaw": 2.59159265359,
+        "distance": 31.2610687763,
+        "vertical_fov": 0.733038285838,
+        "near_clip": 0.1,
+        "eye": [
+          -13.923241776,
+          16.3609789973,
+          22.7093840898
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ]
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "uncropped": true,
+      "renderer": "Blender 4.3.2 Cycles CPU",
+      "samples": 24,
+      "limitation": "Production mesh and UV; native cafe bounded light evaluated at vertices and interpolated, not HLSL per pixel. Cycles sunlight, indirect light, glass reflection, tone map differ from DX12. Neutral ground only; no road/sidewalk/street fixture, no Windows acceptance.",
+      "image_sha256": "4e6b7915f3bdcdebec0e1922d66cf55342c3111c36bbc9753fb909a805ee2ea1",
+      "forced_lod_diagnostic": false,
+      "native_default_detail_band_at_this_camera": "UltraNear (720px; default feature threshold .25px; previous UltraNear)",
+      "pixels_inspected": true
+    },
+    {
+      "file": "medium-night.png",
+      "hour": 21,
+      "opening_factor": 1,
+      "mesh": "cafe-near.mesh",
+      "vertices": 6868,
+      "triangles": 3140,
+      "mesh_sha256": "fcad921a19cc5e8ba2d847d2a60e29976ce6c8db97646d2fee32bacb635521f5",
+      "camera": {
+        "name": "medium",
+        "world_height": 24,
+        "pitch": 1.02,
+        "yaw": 2.59159265359,
+        "distance": 31.2610687763,
+        "vertical_fov": 0.733038285838,
+        "near_clip": 0.1,
+        "eye": [
+          -13.923241776,
+          16.3609789973,
+          22.7093840898
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ]
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "uncropped": true,
+      "renderer": "Blender 4.3.2 Cycles CPU",
+      "samples": 24,
+      "limitation": "Production mesh and UV; native cafe bounded light evaluated at vertices and interpolated, not HLSL per pixel. Cycles sunlight, indirect light, glass reflection, tone map differ from DX12. Neutral ground only; no road/sidewalk/street fixture, no Windows acceptance.",
+      "image_sha256": "bc18825534732aec27cc0ec22bd680f188c571b6306dff26b8777d5765e6540d",
+      "forced_lod_diagnostic": false,
+      "native_default_detail_band_at_this_camera": "UltraNear (720px; default feature threshold .25px; previous UltraNear)",
+      "pixels_inspected": true
+    },
+    {
+      "file": "compact-near-day.png",
+      "hour": 12,
+      "opening_factor": 1,
+      "mesh": "cafe-compact.mesh",
+      "vertices": 3688,
+      "triangles": 1550,
+      "mesh_sha256": "899d49869c337d6320d5b9279945cee1552657952a0976d591d2646b46d0af47",
+      "camera": {
+        "name": "near",
+        "world_height": 8.6,
+        "pitch": 1.02,
+        "yaw": 2.59159265359,
+        "distance": 11.2018829782,
+        "vertical_fov": 0.733038285838,
+        "near_clip": 0.1,
+        "eye": [
+          -4.9891616364,
+          5.86268414069,
+          8.13752929883
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ]
+      },
+      "resolution": [
+        1280,
+        720
+      ],
+      "uncropped": true,
+      "renderer": "Blender 4.3.2 Cycles CPU",
+      "samples": 24,
+      "limitation": "Production mesh and UV; native cafe bounded light evaluated at vertices and interpolated, not HLSL per pixel. Cycles sunlight, indirect light, glass reflection, tone map differ from DX12. Neutral ground only; no road/sidewalk/street fixture, no Windows acceptance.",
+      "image_sha256": "6f0c22c32a3dcbc5280577cb456bfedc3708c6522f9352acef0852aacfbe6e8a",
+      "forced_lod_diagnostic": true,
+      "native_default_detail_band_at_this_camera": "UltraNear (720px; default feature threshold .25px; previous UltraNear)",
+      "pixels_inspected": true
+    }
+  ]
+}
