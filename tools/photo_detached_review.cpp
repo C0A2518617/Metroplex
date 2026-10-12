@@ -166,7 +166,7 @@ void export_mesh(const graphics::RoadRenderMesh& mesh,const std::filesystem::pat
     check(bool(out),"production mesh export");
 }
 void catalog_and_archives(const assets::GrowableBuildingCatalog& catalog) {
-    check(catalog.size()==93,"catalog includes older sites and seven new industrial sites");
+    check(catalog.size()==94,"catalog includes older sites and seven new industrial sites");
     for(std::size_t slot=0;slot<original_hashes.size();++slot) {
         const auto& a=catalog.assets()[slot];
         check(a.revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+slot),"stable catalog order and UUID");

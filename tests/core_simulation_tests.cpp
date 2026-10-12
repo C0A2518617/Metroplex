@@ -1948,7 +1948,7 @@ void japan_commercial_growth_tests() {
     using namespace metroplex;
     assets::GrowableBuildingCatalog catalog;
     catalog.reset_to_builtins();
-    CHECK(catalog.size()==93U);
+    CHECK(catalog.size()==94U);
     struct AnchorCase {
         std::size_t catalog_index;
         const char* name;

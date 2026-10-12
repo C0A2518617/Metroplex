@@ -23,18 +23,18 @@ namespace metroplex::assets::photo_building_sites {
 // Complete authored sites share fitting/support policy, not economic use or
 // geometry. The original four documents and historical revisions are untouched.
 inline constexpr auto indices=[] {
-    std::array<std::size_t,63+daily_shops::indices.size()> result{37,1,38,43,82,83,0,2,36,3,4};
+    std::array<std::size_t,62+daily_shops::indices.size()> result{37,1,38,43,82,83,0,2,36,3,4};
     for(std::size_t i=0;i<residential_rebuilds::indices.size();++i)result[11+i]=residential_rebuilds::indices[i];
     for(std::size_t i=0;i<industrial_rebuilds::indices.size();++i)result[24+i]=industrial_rebuilds::indices[i];
     for(std::size_t i=0;i<low_office_rebuilds::indices.size();++i)result[38+i]=low_office_rebuilds::indices[i];
     for(std::size_t i=0;i<medium_office_rebuilds::indices.size();++i)result[42+i]=medium_office_rebuilds::indices[i];
     for(std::size_t i=0;i<high_office_rebuilds::indices.size();++i)result[51+i]=high_office_rebuilds::indices[i];
     result[61]=8;result[62]=9;
-    for(std::size_t i=0;i<daily_shops::indices.size();++i)result[63+i]=daily_shops::indices[i];
+    std::size_t next=63;for(const auto slot:daily_shops::indices)if(slot!=82)result[next++]=slot;
     return result;
 }();
 inline constexpr auto footprints=[] {
-    std::array<std::array<double,2>,63+daily_shops::indices.size()> result{{
+    std::array<std::array<double,2>,62+daily_shops::indices.size()> result{{
         {9.2,13.4},{6.4,10.2},{5.8,9.4},{5.4,9.4},{8.6,8.6},{10.4,8.6},
         {12.6,13.8},{13.8,12.6},{12.0,12.8},{15.0,13.0},{14.6,13.0}}};
     for(std::size_t i=0;i<residential_rebuilds::footprints.size();++i)result[11+i]=residential_rebuilds::footprints[i];
@@ -43,7 +43,7 @@ inline constexpr auto footprints=[] {
     for(std::size_t i=0;i<medium_office_rebuilds::footprints.size();++i)result[42+i]=medium_office_rebuilds::footprints[i];
     for(std::size_t i=0;i<high_office_rebuilds::footprints.size();++i)result[51+i]=high_office_rebuilds::footprints[i];
     result[61]={4.5,6.0};result[62]={6.8,8.6};
-    for(std::size_t i=0;i<daily_shops::footprints.size();++i)result[63+i]=daily_shops::footprints[i];
+    std::size_t next=63;for(std::size_t i=0;i<daily_shops::footprints.size();++i)if(daily_shops::indices[i]!=82)result[next++]=daily_shops::footprints[i];
     return result;
 }();
 inline int index(const AssetDocument& doc) {

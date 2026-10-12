@@ -2,6 +2,7 @@
 #include "engine/building/direct_construction.h"
 #include "engine/graphics/growable_building_mesh.h"
 #include "engine/graphics/asset_preview.h"
+#include "engine/graphics/storefront_pedestrians.h"
 #include "engine/persistence/building_save.h"
 #include <bit>
 #include <fstream>
@@ -26,6 +27,10 @@ int main(int argc,char**argv)try{
  auto ref=w.create_direct_building(0,1,{0,0,spec.width,spec.depth,0},1,a.revision,spec.base_cost,1);
  if(!ref.id)return 3;
  check(assets::daily_shops::owns_lot(a.document),"current authored shop");
+ std::set<unsigned> low;for(unsigned i=0;i<c.size();++i){const auto& d=c.assets()[i].document;if(d.growable.use==assets::GrowableBuildingUse::Commercial && d.growable.density==assets::GrowableBuildingDensity::Low)low.insert(i);}
+ check(low==std::set<unsigned>{8,9,10,56,59,66,67,82,91,92,93},"exactly eleven selectable low-commercial types; archived revisions are not extra types");
+ if(slot==82){const auto* old=c.resolve({a.revision.id,1});check(old!=nullptr,"teal rev1 archive");auto preserved=a.document;preserved.objects.resize(old->objects.size());preserved.materials.resize(old->materials.size());preserved.provenance=old->provenance;for(auto& o:preserved.objects)if(const auto tag=o.name.find(" [retail:closed]");tag!=std::string::npos)o.name.resize(tag);check(assets::deterministic_hash(preserved)==assets::deterministic_hash(*old),"teal original exterior objects and materials unchanged except closed-state tags");}
+
  check(std::abs(spec.width-a.document.growable.footprint_width)<1.e-5 && std::abs(spec.depth-a.document.growable.footprint_depth)<1.e-5 && spec.photo_palette_variation,"exact direct site and palette");
  std::ifstream baseline(root.parent_path()/"docs/visual-reviews/daily-shops-2026-10-12/baseline-document-hashes.txt");unsigned oldslot,rev;std::uint64_t hash;
  check(bool(baseline),"baseline available");
@@ -37,10 +42,15 @@ int main(int argc,char**argv)try{
  bool found=false;for(std::uint64_t seed=1;seed<2048;++seed){const auto pick=c.select(a.document.growable.use,a.document.growable.density,1,float(spec.width),float(spec.depth),seed);found|=pick && pick->revision==a.revision;
  const auto reject=c.select(a.document.growable.use,a.document.growable.density,1,float(spec.width-.1),float(spec.depth-.1),seed);check(!reject || reject->revision!=a.revision,"undersized site rejected");}
  check(found,"new shop reachable by growth");
- for(const auto& palette:a.document.appearances)for(const auto& m:palette.overrides)check(m.slot==0||m.slot==8,"semantic palette protects glass products signs equipment");
+ for(const auto& palette:a.document.appearances)for(const auto& m:palette.overrides)check(slot==82?(m.slot==1||m.slot==13):(m.slot==0||m.slot==8),"semantic palette protects glass products signs equipment");
 
 
  check(assets::validate(a.document,&err),err);
+ auto object=[&](const char* name)->const assets::AssetObject&{const auto it=std::find_if(a.document.objects.begin(),a.document.objects.end(),[&](const auto& o){return o.name==name;});check(it!=a.document.objects.end(),std::string("required assembly: ")+name);return *it;};
+ if(slot==82){const auto& slab=object("Site ground structural slab");const auto& approach=object("Teal flush entry walk");check(std::abs(slab.position[2]+slab.dimensions[2]*.5F-(approach.position[2]-approach.dimensions[2]*.5F))<1.e-5F,"teal new approach meets original floor without coplanar overlap");check(std::none_of(a.document.objects.begin(),a.document.objects.end(),[](const auto& o){return o.name=="Teal interior level floor";}),"teal uses original floor without duplicate overlay");}
+ if(slot==93){const auto& condenser=object("Rear condenser enclosure");const auto& flue=object("Chinese diner outside exhaust riser");check(condenser.position[0]+condenser.dimensions[0]*.5F+.1F<flue.position[0]-flue.dimensions[0]*.5F,"kitchen flue clears condenser by at least0.1m");}
+ if(slot==59){const auto& post=object("Restaurant roadside sign grounded post");const auto& sign=object("Restaurant roadside sign housing");check(std::abs(post.position[1]+post.dimensions[1]*.5F-(sign.position[1]-sign.dimensions[1]*.5F))<1.e-5F,"roadside sign rests on post without coplanar penetration");}
+
  graphics::RoadRenderMesh full,compact,details;graphics::AssetPreviewLimits compact_limits,detail_limits;compact_limits.compact_facade_panels=true;detail_limits.facade_detail_only=true;
  check(graphics::build_asset_preview_mesh(root,a.document,full,&err),err);
  check(graphics::build_asset_preview_mesh(root,a.document,compact,&err,compact_limits),err);
@@ -81,15 +91,26 @@ int main(int argc,char**argv)try{
  for(auto layer:{graphics::GrowableMeshLayer::Combined,graphics::GrowableMeshLayer::CompactBase,graphics::GrowableMeshLayer::FarBase}){
   graphics::RoadRenderMesh m;graphics::GrowableBuildingMeshMetrics metrics;
   if(!graphics::build_growable_building_mesh(w,c,root,nullptr,1,m,&metrics,&err,{},layer)){std::cerr<<err;return 5;}
-  check(m.vertices.size()<=(slot==67?6500:slot==66?6000:5000) && m.indices.size()/3<=(slot==67?3300:slot==66?3000:2500),"Near budget");
+  check(m.vertices.size()<=(slot==82?20000:slot==59?5000:slot==67?6500:slot==66?6000:5000) && m.indices.size()/3<=(slot==82?10000:slot==59?2500:slot==67?3300:slot==66?3000:2500),"Near budget");
   for(const auto& v:m.vertices)check(std::abs(v.position[0])<=spec.width*.5+.002 && std::abs(v.position[2])<=spec.depth*.5+.002,"mesh within complete site");
-  if(layer==graphics::GrowableMeshLayer::CompactBase)check(m.vertices.size()<=(slot==67?4500:slot==66?3200:3000),"Compact budget");
+  if(layer==graphics::GrowableMeshLayer::CompactBase)check(m.vertices.size()<=(slot==82?10000:slot==59?3000:slot==67?4500:slot==66?3200:3000),"Compact budget");
   if(layer==graphics::GrowableMeshLayer::FarBase){check(m.vertices.size()<=320 && m.indices.size()/3<=170,"Far budget");for(const auto& v:m.vertices)check((v.asset_material&(1U<<30U))==0,"Far no transparency");}
   const std::string name=layer==graphics::GrowableMeshLayer::Combined?"near":layer==graphics::GrowableMeshLayer::CompactBase?"compact":"far";
   std::ofstream f(out/("shop-"+name+".mesh"));f<<std::setprecision(9)<<m.vertices.size()<<' '<<m.indices.size()<<'\n';
   for(const auto&v:m.vertices){for(float p:v.position)f<<p<<' ';for(float p:v.color)f<<p<<' ';f<<v.road_profile<<' '<<v.road_flags<<' '<<v.road_coordinates[0]<<' '<<v.road_coordinates[1]<<' '<<v.asset_material<<'\n';}for(auto i:m.indices)f<<i<<' ';
   report<<name<<"_vertices="<<m.vertices.size()<<"\n"<<name<<"_triangles="<<m.indices.size()/3<<"\n"<<name<<"_dressed_props="<<metrics.dressed_props<<"\n";
  }
+ if(slot==59 || slot==93 || slot==82){
+  std::ofstream palettes(out/"palettes.json");palettes<<"[";
+  for(std::size_t i=0;i<a.document.appearances.size();++i){
+   std::uint64_t seed=1;while(seed<100000 && assets::select_asset_appearance(a.document,seed)->id!=a.document.appearances[i].id)++seed;check(seed<100000,"palette seed reachable");
+   building::ParcelBuildingSystem pw(1);pw.set_growable_asset_catalog(&c);auto pr=pw.create_direct_building(0,1,{0,0,spec.width,spec.depth,0},1,a.revision,spec.base_cost,1,seed);check(pr.id!=0,"palette review placement");
+   graphics::RoadRenderMesh m;check(graphics::build_growable_building_mesh(pw,c,root,nullptr,1,m,nullptr,&err),err);
+   std::ofstream f(out/("shop-palette"+std::to_string(i)+".mesh"));f<<std::setprecision(9)<<m.vertices.size()<<' '<<m.indices.size()<<'\n';for(const auto&v:m.vertices){for(float p:v.position)f<<p<<' ';for(float p:v.color)f<<p<<' ';f<<v.road_profile<<' '<<v.road_flags<<' '<<v.road_coordinates[0]<<' '<<v.road_coordinates[1]<<' '<<v.asset_material<<'\n';}for(auto index:m.indices)f<<index<<' ';
+   if(i)palettes<<",";palettes<<"{\"index\":"<<i<<",\"id\":\""<<a.document.appearances[i].id<<"\",\"seed\":"<<seed<<"}";
+  }palettes<<"]";
+  const auto route=graphics::storefront_route(a.revision,a.document);check(route.has_value(),"valid authored route");std::ofstream path(out/"route.json");path<<std::setprecision(9)<<"{\"schedule\":"<<route->schedule<<",\"points\":[";int n=0;for(const auto& stop:route->waypoints){if(n++)path<<",";path<<"["<<stop.position.x<<","<<stop.position.y<<","<<stop.position.z<<"]";}path<<"],\"reserved_width\":0.8,\"max_visible_people\":12}";
+ }
  std::ofstream cams(out/"cameras.json");cams<<std::setprecision(12)<<"[";int n=0;
- for(auto name:{"near","medium","front","rear","left","right","roof"}){graphics::RoadCamera cam;cam.world_height=std::string(name)=="medium"?(slot==67?45:30):std::string(name)=="roof"?(slot==67?25:16):(slot==67?20:slot==91?15:12);cam.pitch=std::string(name)=="front"?1.40:1.02;cam.yaw=std::string(name)=="left"?-std::numbers::pi*.5:std::string(name)=="right"?std::numbers::pi*.5:std::string(name)=="front"?std::numbers::pi:std::string(name)=="rear"?-.55:std::numbers::pi-.55;if(std::string(name)=="roof")cam.pitch=.35;cam.target_height=0;cam.allow_horizon=true;graphics::sanitize_camera(cam,2,250000);auto eye=cam.eye_position();if(n++)cams<<",";cams<<"{\"name\":\""<<name<<"\",\"world_height\":"<<cam.world_height<<",\"pitch\":"<<cam.pitch<<",\"yaw\":"<<cam.yaw<<",\"distance\":"<<cam.distance<<",\"vertical_fov\":"<<cam.vertical_fov<<",\"near_clip\":"<<cam.near_clip_distance()<<",\"eye\":["<<eye[0]<<","<<eye[1]<<","<<eye[2]<<"],\"target\":[0,0,0]}";}cams<<"]";
+ for(auto name:{"near","medium","front","rear","left","right","roof"}){graphics::RoadCamera cam;cam.world_height=std::string(name)=="medium"?(slot==59?55:slot==67||slot==82?45:30):std::string(name)=="roof"?(slot==59?32:slot==82?26:slot==67?25:16):(slot==59?28:slot==82?24:slot==67?20:slot==91||slot==93?15:12);cam.pitch=std::string(name)=="front"?1.40:1.02;cam.yaw=std::string(name)=="left"?-std::numbers::pi*.5:std::string(name)=="right"?std::numbers::pi*.5:std::string(name)=="front"?std::numbers::pi:std::string(name)=="rear"?-.55:std::numbers::pi-.55;if(std::string(name)=="roof")cam.pitch=.35;cam.target_height=0;cam.allow_horizon=true;graphics::sanitize_camera(cam,2,250000);auto eye=cam.eye_position();if(n++)cams<<",";cams<<"{\"name\":\""<<name<<"\",\"world_height\":"<<cam.world_height<<",\"pitch\":"<<cam.pitch<<",\"yaw\":"<<cam.yaw<<",\"distance\":"<<cam.distance<<",\"vertical_fov\":"<<cam.vertical_fov<<",\"near_clip\":"<<cam.near_clip_distance()<<",\"eye\":["<<eye[0]<<","<<eye[1]<<","<<eye[2]<<"],\"target\":[0,0,0]}";}cams<<"]";
 }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}

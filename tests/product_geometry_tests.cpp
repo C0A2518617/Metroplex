@@ -404,7 +404,7 @@ int main() {
         for(unsigned id=1;id<=5;++id) require(materials[id]>0,"all five materials reach live actor mesh");
         const auto assets=assets::make_builtin_growable_buildings();
         assets::GrowableBuildingCatalog building_revisions;building_revisions.reset_to_builtins();
-        require(assets.size()==93 && building_revisions.size()==93,"append-only catalogue has93 selectable entries");
+        require(assets.size()==94 && building_revisions.size()==94,"append-only catalogue has94 selectable entries");
         auto geometry_assets=assets;
         // New daily shops have dedicated geometry/route coverage. Keep the
         // original storefront taxonomy tied to immutable published revision1.
@@ -483,14 +483,18 @@ int main() {
             assets::GrowableBuildingCatalog anchor_catalog;anchor_catalog.reset_to_builtins();
             const auto anchor_root=std::filesystem::path(__FILE__).parent_path().parent_path()/"assets_source";
             for(std::size_t anchor_index=58;anchor_index<=60;++anchor_index) {
-                const auto& anchor=anchor_catalog.assets()[anchor_index].document;
+                const auto& current_anchor=anchor_catalog.assets()[anchor_index];
+                const auto* old_anchor=anchor_index==59?anchor_catalog.resolve({current_anchor.revision.id,1}):&current_anchor.document;
+                require(old_anchor!=nullptr,"original anchor geometry resolves at its published revision");
+                const auto& anchor=*old_anchor;
                 const auto& envelope=anchor.growable;
                 require(anchor.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+anchor_index),"new commercial IDs appended without rebinding existing catalog");
                 bool selectable=false;
                 for(std::uint64_t selection_seed=0;selection_seed<4096 && !selectable;++selection_seed) {
-                    const auto selection=anchor_catalog.select(envelope.use,envelope.density,envelope.level,
-                        envelope.footprint_width,envelope.footprint_depth,selection_seed);
-                    selectable=selection && selection->revision.id==anchor.id;
+                    const auto& current_envelope=current_anchor.document.growable;
+                    const auto selection=anchor_catalog.select(current_envelope.use,current_envelope.density,current_envelope.level,
+                        current_envelope.footprint_width,current_envelope.footprint_depth,selection_seed);
+                    selectable=selection && selection->revision==current_anchor.revision;
                 }
                 require(selectable,"new retail anchor can actually be selected on its ordinary-size lot");
                 graphics::RoadRenderMesh anchor_mesh;std::string anchor_error;

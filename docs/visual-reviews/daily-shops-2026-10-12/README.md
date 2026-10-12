@@ -1,7 +1,9 @@
-# Daily shops — staged production review
+# Daily shops — eleven-type catalogue delivery
 
 Baseline branch commit: `ba3a507529f65d9a2c2de74f77b1e4e755c27e22`.
-This is a progress record, not completion of the eleven-store request.
+The eleven requested selectable types are implemented. ID8/9 are preserved prior work; six successors and three appended IDs complete this request. Windows/DX12 acceptance remains outstanding. [Labeled overview](all-eleven-shops.png).
+
+The catalogue test asserts the exact set `{8,9,10,56,59,66,67,82,91,92,93}`. The three-unit row counts once; archived revisions are not extra types; industrial IDs84–90 remain intact. The total catalogue now contains94 selectable assets.
 
 | Slot | Published successor | Old revision retained | Status |
 |---|---|---|---|
@@ -9,13 +11,13 @@ This is a progress record, not completion of the eleven-store request.
 |9|Neighborhood Cafe rev2|all existing|Preserved; previous work|
 |10|Koharu Corner Mart rev2|Market Arcade rev1|First batch|
 |56|Bakery Mugi rev2|Shopping Street Hall rev1|First batch|
-|59|Family Restaurant Hoshino|rev1|Pending refinement|
+|59|Family Restaurant Hoshino rev2|Family Restaurant Hoshino rev1|Final batch; new site and operation|
 |66|Hikari Neighborhood Drugstore rev2|Covered Shopping Row rev1|Second batch|
 |67|Sakura Three Shop Row rev2|Market Street Terrace rev1|Second batch|
-|82|Teal Tile Shutter House|rev1|Existing model preserved; operations pending|
+|82|Teal Tile Shutter House rev2|Teal Tile Shutter House rev1|Final batch; original exterior preserved, operations added|
 |91|Nakamura Neighborhood Barber rev1|new ID|Third batch|
 |92|Sora Neighborhood Dry Cleaner rev1|new ID|Third batch|
-|93|Neighborhood Chinese diner planned|new ID|Pending|
+|93|Minato Neighborhood Chinese Diner rev1|new ID|Final batch|
 
 Reusing a slot means publishing a successor revision, not altering its archived revision. Saved bindings resolve the original UUID+revision. New growth and direct catalog construction select the successor. No automatic rewrite of existing buildings. Slots 84–90 remain existing industrial assets. The convenience store currently has the compact corner site only; the optional parking-site variant is not yet implemented.
 
@@ -41,11 +43,11 @@ These are Blender Cycles CPU reference renders of exported production geometry, 
 - [Koharu day](10/near-day.png), [front/interior](10/front-day.png), [night](10/near-night.png), [01:00 open](10/near-closed.png)
 - [Mugi day](56/near-day.png), [front/interior](56/front-day.png), [night](56/near-night.png), [closed](56/near-closed.png)
 
-## Validation
+## Initial validation (historical; final result below)
 
 GCC 14.2, Linux. `web-ui-release` configure succeeds. The official build preset stops because `metroplex_web_ui_probe` is not a target on this platform; the log is retained. Relevant executables were built directly. Initial four focused tests passed before changes. The extended tests pass for product taxonomy (checking archived original categories), direct construction, physical bounds, grocery, cafe, retail operations, storefront pedestrians, and both daily-shop review cases.
 
-The aggregate `metroplex_tests` already aborted before changes on missing runtime UI icon atlas/texture-count expectations. `photo_detached_review` and `older_neighborhood_review` also fail on existing slot 9 hash expectations. Both failures were reproduced by compiling the original HEAD catalog and original corresponding test source against otherwise unchanged engine components; their logs are retained. These are not claimed as passing.
+The aggregate `metroplex_tests` already aborted before changes on missing runtime UI icon atlas/texture-count expectations. `photo_detached_review` and `older_neighborhood_review` also fail on existing slot 9 hash expectations. Both failures were reproduced by compiling the original HEAD catalog and original corresponding test source against otherwise unchanged engine components; their logs are retained. These were the initial results. The archive reference corrections in batch3 made both historical reviews pass; see the final validation below.
 
 All 170 baseline documents remain resolvable and retain their GCC14 deterministic hashes. The native review tool checks this baseline on GCC14; other toolchains check archive presence because floating procedural math hashes are compiler-dependent. The two mesh-hash files compare all 170 legacy Near outputs using the original catalog and original preview generator reconstructed from the baseline commit versus current code, linked against unchanged supporting engine code. The zero-byte diff confirms matching vertex position/color/UV/profile/material flags and indices in this environment. This is not a Windows cross-compiler result.
 
@@ -105,4 +107,61 @@ The before-change comparison log selected4 CTest cases:3 PASS and the same `metr
 
 All170 baseline published/archived Near meshes were compared again on GCC14 and matched (`batch3-legacy-parity.txt`), and their document hashes remain checked. Current exports for the first four newly published shops match all saved Near/Compact/Far mesh SHA256 values at the recorded direct-placement seeds (`batch3-render-verification.txt`); all72 render-image hashes also match their manifests. Save tests exercise current revision/appearance seed roundtrip and original revision1 documents in reconstructed standalone catalogs. They are not a claim that every arbitrary historical city save, every procedural seed, or another compiler/GPU has been tested. No Windows/DX12 run or GPU performance measurement has been performed.
 
-The official web-ui-release preset limitation remains `metroplex_web_ui_probe` absent on Linux. Related targets were built directly. Final11-store completion, ID59/93/82 work and optional convenience parking variant remain outstanding.
+The official web-ui-release preset limitation remains `metroplex_web_ui_probe` absent on Linux. Related targets were built directly. At the batch3 boundary, ID59/93/82 were still pending; the final batch below completes them. The optional convenience parking variant remains unimplemented.
+
+
+## Final batch: Hoshino, Minato and the teal shop
+
+ID59 rev2 is an18×20m family restaurant site: six upholstered booths, a server counter, separated kitchen/preparation/cold-storage area and extraction, deep roof and entrance portico, three nose-in parking bays, wheel stops, a separate1.3m approach, protected green planting and a supported roadside sign. ID93 rev1 is a7×9m neighborhood Chinese diner with an original MINATO/中華 sign, split noren, booth, three counter stools, stainless cooking range, extraction hood and external flue. Both trade08:00–22:30 with closing/exit grace until23:00. Guests order and dwell beside a booth; there is no seated animation or kitchen exploration.
+
+ID82 rev2 keeps every original exterior object's geometry/material and both original color schemes. Existing shutters gain closed-state tags; glazing, a parked sliding door, flush approach, counter, household-goods shelf and task light are appended. The assumed interior is not a reconstruction from the photograph. A dedicated hash comparison strips only closed-state tags and appended objects/materials and then matches the entire original rev1 document. Its08:00–20:00 operation closes after20:30; the route follows the actual0.12m floor. The original separate timber entrance, vending machine, tile grid, windows, balconies, service fittings and roof remain as authored.
+
+| Store | Site metres | Near vertices / triangles | Compact | Far |
+|---|---|---:|---:|---:|
+|59 Hoshino|18×20|3020 /1518|2612 /1314|268 /142|
+|93 Minato|7×9|2768 /1362|2504 /1230|156 /86|
+|82 Teal|8.6×8.6|16480 /8206|2160 /1082|260 /138|
+
+Hoshino/Minato ceilings are5000 vertices/2500 triangles Near and3000 vertices Compact. Teal retains its pre-existing detailed photograph-derived Near architecture, so its limits are20000/10000 Near and10000 vertices Compact; its actual Compact is2160. All nine daily-shop Far layers are capped at320 vertices/170 triangles and reject furniture, equipment, imported content except the existing bakery exterior gable, and emitted transparent materials. Teal's Far uses three stacked masses, three coarse roof tiers, sign/apron and opaque façade patches; it does not retain domestic equipment or the hundreds of Near tile/roof pieces.
+
+Pixel review corrected the initial cropped Minato flue camera, protected Hoshino greenery from architectural color changes, and shortened the sign post so it meets the sign underside instead of intersecting its front. The counter-to-range kitchen aisle was widened to about0.9m; the exterior flue was separated from the condenser, with a minimum0.1m clearance assertion. Sign support contact is also tested. Teal reuses its original structural floor; its approach starts at that slab edge, with no duplicate coplanar floor overlay. The final images use the sanitized game-camera transforms. `route-day` is explicitly a diagnostic cutaway: actual mesh geometry above2.10m is removed to reveal the recorded public route. It is not an in-game camera mode. `palette*-day` is actual production geometry with recorded deterministic seeds, not image recoloring.
+
+| Store | Day | Night | Closed | Route cutaway | Palette |
+|---|---|---|---|---|---|
+|59|[day](59/near-day.png)|[night](59/near-night.png)|[closed](59/near-closed.png)|[route](59/route-day.png)|[base](59/palette0-day.png), [variant1](59/palette1-day.png), [variant2](59/palette2-day.png)|
+|93|[day](93/near-day.png)|[night](93/near-night.png)|[closed](93/near-closed.png)|[route](93/route-day.png)|[base](93/palette0-day.png), [variant1](93/palette1-day.png), [variant2](93/palette2-day.png)|
+|82|[day](82/near-day.png)|[night](82/near-night.png)|[closed](82/near-closed.png)|[route](82/route-day.png)|[teal](82/palette0-day.png), [sage](82/palette1-day.png)|
+
+All three directories also contain front/rear/left/right/roof, medium-day/night/closed, compact-day/night/closed and far-day/night/closed. Far is deliberately enlarged for shape inspection; it is not a claim about the native Far switch distance. Interior reflections/noise and bounded lighting remain Linux Cycles references, not DX12 screenshots.
+
+## All eleven: LOD accounting and retained exceptions
+
+Counts are placed production vertices / triangles, including foundation where present. Existing grocery counts come from the unchanged grocery review's production mesh export at seed20; its body-only metrics are smaller. Cafe values come from the existing corrected LOD review. The other nine use the daily-shop production test's recorded placement seed.
+
+| Type / ID / current revision | Near | Compact | Far |
+|---|---:|---:|---:|
+|八百屋 /8 /6 — preserved|17924 /8544|10380 /5154|15124 /7404|
+|喫茶店 /9 /2 — preserved|7324 /3368|2932 /1336|288 /146|
+|青緑店舗 /82 /2|16480 /8206|2160 /1082|260 /138|
+|ファミレス /59 /2|3020 /1518|2612 /1314|268 /142|
+|コンビニ /10 /2|3868 /1942|2308 /1162|252 /134|
+|パン屋 /56 /2|3672 /1552|1392 /700|252 /130|
+|ドラッグストア /66 /2|3476 /1746|1700 /858|156 /86|
+|長屋型店舗 /67 /2|3524 /1770|2876 /1446|252 /134|
+|理髪店 /91 /1|3112 /1454|2800 /1298|180 /98|
+|クリーニング店 /92 /1|2852 /1434|2396 /1206|132 /74|
+|町中華 /93 /1|2768 /1362|2504 /1230|156 /86|
+
+**Retained exception:** ID8 rev6 has its previously published detailed Far15124-vertex output. It has not been silently replaced or described as meeting the new320-vertex limit. The user requested preserving the completed grocery/cafe; a future grocery Far reduction should be scoped and verified independently. This delivery's nine updated/new daily shops meet the small Far limit. No geometry counts or Linux CPU test times are GPU-performance evidence. The convenience-store parking variant remains optional and unimplemented; its compact corner site counts once.
+
+## Final verification and remaining platform limits
+
+- Relevant executables build successfully. The official `web-ui-release` build still stops at missing Linux target `metroplex_web_ui_probe` ([log](batch4-official-preset.txt)); Windows/DX12 visual, shader and GPU checks remain unperformed.
+- Selected19 CTest cases:18pass, one pre-existing `metroplex_tests` subprocess abort ([log](batch4-delivery-tests.txt)). There are207 registered CTest cases, not207 executed cases. The selected set covers nine daily shops, grocery/cafe/retail operations, actual Near/Compact pedestrian sweeps at four rotations and closing states, direct construction, physical bounds, product geometry and the two photo reviews.
+- The one aggregate executable emits685 literal `FAIL:` lines across12 distinct expressions, exactly matching the pre-change ordered lines and multiplicities. They concern runtime texture/UI atlas expectations and zoning hashes. Earlier “17 tests” is a different, unmapped unit; it is not equivalent to685 log lines. The abort prevents judging subsequent checks. [Machine-readable comparison](batch4-failure-units.json).
+- All170 baseline revision documents and Near mesh hashes remain unchanged on GCC14 Linux ([mesh comparison](batch4-legacy-parity.txt)). Previous six stores' recorded Near/Compact/Far mesh hashes also match their published image manifests ([evidence](batch4-prior-mesh-parity.txt)). This is not a crosscompiler guarantee or exhaustive test of arbitrary city saves.
+- Old rev1 saves are constructed against the old document/lot, encoded, decoded and restored with the original UUID/revision. Current saves preserve their revision and appearance seed. New growth reaches current revisions and rejects undersized lots. Only current revisions acquire new routes; old buildings are not auto-migrated.
+- Historical product tests for ID59 continue checking the original sign/door taxonomy against archived rev1; current selection explicitly checks rev2 and its current footprint. No historical expected hash or geometry assertions were removed. Old ID9 archive reference corrections from batch3 remain intact.
+- The maximum12 visible guests, one per store, connection suppression and existing economy/save schema remain unchanged. No new LFS game material or bitmap was introduced; existing texture LFS rules remain in force. Only exact paths of review PNGs are exempted for ordinary Git delivery.
+
+The overview is an arrangement of existing images with labels, with source image SHA256 in [all-eleven-shops-sources.json](all-eleven-shops-sources.json). It does not repaint or generate any game pixels.

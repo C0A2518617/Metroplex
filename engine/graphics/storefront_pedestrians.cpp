@@ -53,9 +53,13 @@ std::optional<StorefrontRoute> storefront_route(const assets::AssetRevision& rev
     if(daily>=0) {
         const auto room=assets::daily_shops::layout(daily);
         const double x=room.entry,front=room.front,edge=double(doc.growable.footprint_depth)*.5-.05;
-        route.port.position={x,.15,edge};
+        const double floor=daily==82?.12:.15;
+        route.port.position={x,floor,edge};
         route.port.ground_approach_width_metres=1.0;
-        route.waypoints={{{x,.15,edge}},{{x,.15,front-.65}},{{x,.15,.2},StorefrontStop::Browse,4.},{{x,.15,-1.5},StorefrontStop::Pay,3.}};
+        route.waypoints={{{x,floor,edge}},{{x,floor,front-.65}},{{x,floor,.2},StorefrontStop::Browse,4.},{{x,floor,-1.5},StorefrontStop::Pay,3.}};
+        if(daily==59 || daily==93){const double seat_z=daily==59?1.2:1.3,seat_x=daily==59?1.65:.5;
+            route.waypoints={{{x,floor,edge}},{{x,floor,front-.65}},{{x,floor,-1.5},StorefrontStop::Order,3.},{{x,floor,seat_z}},{{seat_x,floor,seat_z},StorefrontStop::Seat,8.}};
+        }
     } else if(cafe) {
         // Reserve the main right aisle. Seat dwell is beside the right chair,
         // not a fabricated seated animation intersecting the chair cushion.

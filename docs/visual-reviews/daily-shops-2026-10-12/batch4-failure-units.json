@@ -1,0 +1,42 @@
+{
+  "unit": "literal FAIL: output line emitted inside one CTest executable; not a CTest case count",
+  "baseline_commit": "ba3a507529f65d9a2c2de74f77b1e4e755c27e22",
+  "baseline_selected_ctest_cases": 4,
+  "baseline_passed_ctest_cases": 3,
+  "baseline_failed_ctest_cases": [
+    "metroplex_tests (subprocess abort)"
+  ],
+  "current_registered_ctest_cases": 207,
+  "current_selected_ctest_cases": 19,
+  "current_passed_ctest_cases": 18,
+  "current_failed_ctest_cases": [
+    "metroplex_tests (subprocess abort)"
+  ],
+  "baseline_fail_lines": 685,
+  "current_fail_lines": 685,
+  "baseline_unique_fail_expressions": 12,
+  "current_unique_fail_expressions": 12,
+  "ordered_fail_lines_equal": true,
+  "failure_multisets_equal": true,
+  "baseline_fail_lines_sha256": "05992baa20b4ad50a64741e143b531790538176f9de6f417cb34970679ca17e7",
+  "current_fail_lines_sha256": "05992baa20b4ad50a64741e143b531790538176f9de6f417cb34970679ca17e7",
+  "expression_counts": {
+    "FAIL: atlas->entries.size() == semantic_count * ui_icon_raster_sizes.size()": 1,
+    "FAIL: decode_ui_icon_atlas_payload(encoded, decoded, &message)": 1,
+    "FAIL: decoded.valid()": 1,
+    "FAIL: encode_ui_icon_atlas_payload(decoded, &message) == encoded": 1,
+    "FAIL: entry.icon == icon": 370,
+    "FAIL: entry.pixel_width == size && entry.pixel_height == size": 300,
+    "FAIL: loaded": 1,
+    "FAIL: system.resolve(UiIcon::Roads, 17.0F).pixel_width == 20U": 1,
+    "FAIL: system.resolve(UiIcon::Roads, 25.0F).pixel_width == 32U": 1,
+    "FAIL: textures.definitions().size() == expected_texture_count": 1,
+    "FAIL: textures.metrics().resident == expected_texture_count": 1,
+    "FAIL: zoning_hashes[left] != zoning_hashes[right]": 6
+  },
+  "limitations": [
+    "Only the selected CTest cases ran; full registered suite was not run.",
+    "Aggregate abort prevents assessment of checks after the abort.",
+    "A prior report of 17 failures is not mapped to these logs and is not treated as equivalent."
+  ]
+}

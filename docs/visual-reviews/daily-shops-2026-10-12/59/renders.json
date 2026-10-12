@@ -1,0 +1,800 @@
+[
+  {
+    "file": "near-day.png",
+    "slot": 59,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "ad04f4842f14d6dfe782716647240e386bcb53c71aae158fa3b6e4b1f27fe4a0",
+    "image_sha256": "0ca51e6a78bbfa657fffa8bf67608074e1e91c4bc070031091990daba74a4b74",
+    "vertices": 3020,
+    "visible_triangles": 1492,
+    "camera": {
+      "name": "near",
+      "world_height": 28,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 36.4712469057,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -16.243782072,
+        19.0878088301,
+        26.4942814381
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "near-night.png",
+    "slot": 59,
+    "hour": 19.5,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "ad04f4842f14d6dfe782716647240e386bcb53c71aae158fa3b6e4b1f27fe4a0",
+    "image_sha256": "79051deb3ac01df24d9634c2ce5fea0a5a7edba9a5977383e9ced0c295a1a918",
+    "vertices": 3020,
+    "visible_triangles": 1492,
+    "camera": {
+      "name": "near",
+      "world_height": 28,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 36.4712469057,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -16.243782072,
+        19.0878088301,
+        26.4942814381
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "near-closed.png",
+    "slot": 59,
+    "hour": 1,
+    "state": 0,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "ad04f4842f14d6dfe782716647240e386bcb53c71aae158fa3b6e4b1f27fe4a0",
+    "image_sha256": "ce05b9ea322890808bf872225d23748dad1de160cdbe6d5befdb9083f5f68bb7",
+    "vertices": 3020,
+    "visible_triangles": 1516,
+    "camera": {
+      "name": "near",
+      "world_height": 28,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 36.4712469057,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -16.243782072,
+        19.0878088301,
+        26.4942814381
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "front-day.png",
+    "slot": 59,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "ad04f4842f14d6dfe782716647240e386bcb53c71aae158fa3b6e4b1f27fe4a0",
+    "image_sha256": "b9ab164d89ecf7649b105d68573908bcbeec30345dd257f7efbb090e688d9c08",
+    "vertices": 3020,
+    "visible_triangles": 1492,
+    "camera": {
+      "name": "front",
+      "world_height": 28,
+      "pitch": 1.4,
+      "yaw": 3.14159265359,
+      "distance": 36.4712469057,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -4.40145167654e-15,
+        6.19891363457,
+        35.9405804156
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "rear-day.png",
+    "slot": 59,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "ad04f4842f14d6dfe782716647240e386bcb53c71aae158fa3b6e4b1f27fe4a0",
+    "image_sha256": "d8981ed9903720fa66902c060c0956c41e6f262c3bd1b028571ea4e63451ad70",
+    "vertices": 3020,
+    "visible_triangles": 1492,
+    "camera": {
+      "name": "rear",
+      "world_height": 28,
+      "pitch": 1.02,
+      "yaw": -0.55,
+      "distance": 36.4712469057,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        16.243782072,
+        19.0878088301,
+        -26.4942814381
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "left-day.png",
+    "slot": 59,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "ad04f4842f14d6dfe782716647240e386bcb53c71aae158fa3b6e4b1f27fe4a0",
+    "image_sha256": "5e67145f0db20a6e72f2a063a89cf526c9e346a447ca0eac486de3706330d9de",
+    "vertices": 3020,
+    "visible_triangles": 1492,
+    "camera": {
+      "name": "left",
+      "world_height": 28,
+      "pitch": 1.02,
+      "yaw": -1.57079632679,
+      "distance": 36.4712469057,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        31.0774420589,
+        19.0878088301,
+        -1.90294449715e-15
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "right-day.png",
+    "slot": 59,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "ad04f4842f14d6dfe782716647240e386bcb53c71aae158fa3b6e4b1f27fe4a0",
+    "image_sha256": "f94edd96e1daabf46f13a4c93df47c6ef1f802e31e354c0a08559577dad4ad9b",
+    "vertices": 3020,
+    "visible_triangles": 1492,
+    "camera": {
+      "name": "right",
+      "world_height": 28,
+      "pitch": 1.02,
+      "yaw": 1.57079632679,
+      "distance": 36.4712469057,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -31.0774420589,
+        19.0878088301,
+        -1.90294449715e-15
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "roof-day.png",
+    "slot": 59,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "ad04f4842f14d6dfe782716647240e386bcb53c71aae158fa3b6e4b1f27fe4a0",
+    "image_sha256": "896d4eddb9e66f09f7d1e91c267fd6f143c1810f31d1bbdcd3cbc15fec93861c",
+    "vertices": 3020,
+    "visible_triangles": 1492,
+    "camera": {
+      "name": "roof",
+      "world_height": 32,
+      "pitch": 0.35,
+      "yaw": 2.59159265359,
+      "distance": 41.6814250351,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -7.47049115008,
+        39.1543933106,
+        12.1846805217
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "medium-day.png",
+    "slot": 59,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "ad04f4842f14d6dfe782716647240e386bcb53c71aae158fa3b6e4b1f27fe4a0",
+    "image_sha256": "43fbc847ed367352c66d113012607a451bdfa5e59515336e2fbeaa8c86f373c7",
+    "vertices": 3020,
+    "visible_triangles": 1492,
+    "camera": {
+      "name": "medium",
+      "world_height": 55,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 71.6399492791,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -31.90742907,
+        37.4939102021,
+        52.042338539
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "compact-day.png",
+    "slot": 59,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-compact.mesh",
+    "mesh_sha256": "f4e8bee97d893401bcfb45a952a8c6c9a91b2f6387c33628f17e3d187a2cc7b4",
+    "image_sha256": "c142a93697da6a77961c6ca79bb6679de8372e824ce79fccecb2d3b76e230e65",
+    "vertices": 2612,
+    "visible_triangles": 1288,
+    "camera": {
+      "name": "near",
+      "world_height": 28,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 36.4712469057,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -16.243782072,
+        19.0878088301,
+        26.4942814381
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "compact-night.png",
+    "slot": 59,
+    "hour": 19.5,
+    "state": 1,
+    "mesh": "shop-compact.mesh",
+    "mesh_sha256": "f4e8bee97d893401bcfb45a952a8c6c9a91b2f6387c33628f17e3d187a2cc7b4",
+    "image_sha256": "3e2536d128549414b73ef2318c1087dadbfad8bdecc047d1447bc909921b4073",
+    "vertices": 2612,
+    "visible_triangles": 1288,
+    "camera": {
+      "name": "near",
+      "world_height": 28,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 36.4712469057,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -16.243782072,
+        19.0878088301,
+        26.4942814381
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "far-day.png",
+    "slot": 59,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-far.mesh",
+    "mesh_sha256": "c26197292859318932e92755acfc6838508ed6fc718112ccc869807250802530",
+    "image_sha256": "c8923daabb12bb3d7160f3714d14e59bd8d8ee43ccc0eedd8498ae7914b56984",
+    "vertices": 268,
+    "visible_triangles": 142,
+    "camera": {
+      "name": "medium",
+      "world_height": 55,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 71.6399492791,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -31.90742907,
+        37.4939102021,
+        52.042338539
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "palette0-day.png",
+    "slot": 59,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-palette0.mesh",
+    "mesh_sha256": "bc1a59a7542999b3f73024fa4b129e9ec4a070ad4e1f5e43e8a7ca73244ebb5a",
+    "image_sha256": "d19d1c3d07ac9fc08d9ec34c875e066b11e56859bb60fc350e50dbf461a34f6c",
+    "vertices": 3020,
+    "visible_triangles": 1492,
+    "camera": {
+      "name": "near",
+      "world_height": 28,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 36.4712469057,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -16.243782072,
+        19.0878088301,
+        26.4942814381
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "palette1-day.png",
+    "slot": 59,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-palette1.mesh",
+    "mesh_sha256": "447c61b36f2a31a57c7382eae386861ecd073c8029b6cc805b72bd7f07cb8545",
+    "image_sha256": "a3aa63688c1362194698c1ec9b5aa4325cca7bf8fb9dcb971991e0a64cde5e64",
+    "vertices": 3020,
+    "visible_triangles": 1492,
+    "camera": {
+      "name": "near",
+      "world_height": 28,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 36.4712469057,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -16.243782072,
+        19.0878088301,
+        26.4942814381
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "palette2-day.png",
+    "slot": 59,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-palette2.mesh",
+    "mesh_sha256": "5c3fdca9d8f1708bf46db5e3e9894960bc475fa05185b1b994f2fd8c76d5d5e6",
+    "image_sha256": "0e852067852d8d4cac4cc842da721affe485ee14ae057b286d2b074f232ee2e9",
+    "vertices": 3020,
+    "visible_triangles": 1492,
+    "camera": {
+      "name": "near",
+      "world_height": 28,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 36.4712469057,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -16.243782072,
+        19.0878088301,
+        26.4942814381
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "route-day.png",
+    "slot": 59,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "ad04f4842f14d6dfe782716647240e386bcb53c71aae158fa3b6e4b1f27fe4a0",
+    "image_sha256": "3e1f44098d0d9fc164b98b5d402662ad9d761ccf09dc2aeb102cb2fe356b40f5",
+    "vertices": 3020,
+    "visible_triangles": 1492,
+    "camera": {
+      "name": "roof",
+      "world_height": 32,
+      "pitch": 0.35,
+      "yaw": 2.59159265359,
+      "distance": 41.6814250351,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -7.47049115008,
+        39.1543933106,
+        12.1846805217
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": true,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "far-night.png",
+    "slot": 59,
+    "hour": 19.5,
+    "state": 1,
+    "mesh": "shop-far.mesh",
+    "mesh_sha256": "c26197292859318932e92755acfc6838508ed6fc718112ccc869807250802530",
+    "image_sha256": "02cf0e115ade42bf88de492888aefbead5f1e67b6a1732445f48fc67fa468cd8",
+    "vertices": 268,
+    "visible_triangles": 142,
+    "camera": {
+      "name": "medium",
+      "world_height": 55,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 71.6399492791,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -31.90742907,
+        37.4939102021,
+        52.042338539
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "far-closed.png",
+    "slot": 59,
+    "hour": 1,
+    "state": 0,
+    "mesh": "shop-far.mesh",
+    "mesh_sha256": "c26197292859318932e92755acfc6838508ed6fc718112ccc869807250802530",
+    "image_sha256": "6edf1ae76814c12c63b8dbac1e3115e4374c317603645509028d2447359eef0c",
+    "vertices": 268,
+    "visible_triangles": 142,
+    "camera": {
+      "name": "medium",
+      "world_height": 55,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 71.6399492791,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -31.90742907,
+        37.4939102021,
+        52.042338539
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "medium-night.png",
+    "slot": 59,
+    "hour": 19.5,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "ad04f4842f14d6dfe782716647240e386bcb53c71aae158fa3b6e4b1f27fe4a0",
+    "image_sha256": "df317f8d12537fe5bb064127bd2940a884e6249f8ed21e1c2d7b3f58e98df648",
+    "vertices": 3020,
+    "visible_triangles": 1492,
+    "camera": {
+      "name": "medium",
+      "world_height": 55,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 71.6399492791,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -31.90742907,
+        37.4939102021,
+        52.042338539
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "medium-closed.png",
+    "slot": 59,
+    "hour": 1,
+    "state": 0,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "ad04f4842f14d6dfe782716647240e386bcb53c71aae158fa3b6e4b1f27fe4a0",
+    "image_sha256": "b2ebf655a1bc7daaef95be5beaabcaced88be045bf44517ab38f583e8e86e9b1",
+    "vertices": 3020,
+    "visible_triangles": 1516,
+    "camera": {
+      "name": "medium",
+      "world_height": 55,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 71.6399492791,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -31.90742907,
+        37.4939102021,
+        52.042338539
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  },
+  {
+    "file": "compact-closed.png",
+    "slot": 59,
+    "hour": 1,
+    "state": 0,
+    "mesh": "shop-compact.mesh",
+    "mesh_sha256": "f4e8bee97d893401bcfb45a952a8c6c9a91b2f6387c33628f17e3d187a2cc7b4",
+    "image_sha256": "91f2f44cd5513079c8f174f1e7134e2a18bcb25f1159e2c69dfc13d6ab02e3f9",
+    "vertices": 2612,
+    "visible_triangles": 1312,
+    "camera": {
+      "name": "near",
+      "world_height": 28,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 36.4712469057,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -16.243782072,
+        19.0878088301,
+        26.4942814381
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 64,
+    "diagnostic_cutaway": false,
+    "limits": "Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state."
+  }
+]

@@ -400,7 +400,7 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
          object.name=="Grocery market stacked basket end [retail:trading]" ||
          object.name=="Grocery market basket exterior side rim [retail:trading]" ||
          object.name=="Grocery market basket exterior end rim [retail:trading]");
-    const bool daily_volume=assets::daily_shops::owns_lot(document);
+    const bool daily_volume=assets::daily_shops::owns_lot(document) && (assets::daily_shops::index(document)!=82 || object.name.starts_with("Teal "));
     const bool cafe_volume=document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+9) &&
         document.provenance.starts_with("Metroplex Komorebi cafe v2;") &&
         (object.name.find("wall")!=std::string::npos || object.name.find("pier")!=std::string::npos ||
@@ -412,7 +412,7 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     for (std::size_t face=0;face<faces.size();++face) {
         if((visible_faces&(1U<<face))==0U) continue;
         if ((limits.compact_facade_panels || limits.facade_detail_only) &&
-            !metropolitan_letter_volume(object.name) && !authored_life_detail_part(object.name) && !cafe_life_detail_part(document,object.name) && !(daily_volume && object.name.starts_with("Detail "))) {
+            !metropolitan_letter_volume(object.name) && !authored_life_detail_part(object.name) && !cafe_life_detail_part(document,object.name) && !(assets::daily_shops::owns_lot(document) && object.name.starts_with("Detail "))) {
             const int axis = (grocery_wall_volume || grocery_storage_volume || grocery_market_basket_volume || cafe_volume || daily_volume) ? -1 : object.dimensions[0] <= .20F ? 0 :
                 object.dimensions[2] <= .20F ? 2 : -1;
             if (axis >= 0) {

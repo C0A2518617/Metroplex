@@ -59,7 +59,7 @@ int main() {
     try {
         using namespace metroplex;
         auto catalog=assets::make_builtin_growable_buildings();
-        require(catalog.size()==93,"catalog remains append-only");
+        require(catalog.size()==94,"catalog remains append-only");
         assets::GrowableBuildingCatalog revisions;revisions.reset_to_builtins();
         std::size_t wall_condensers=0,street_sleeves=0,header_tanks=0;
         for (const auto& asset:catalog) {

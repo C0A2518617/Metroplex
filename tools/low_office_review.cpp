@@ -378,7 +378,7 @@ int main(int argc,char** argv) try {
     check(argc==2 || argc==3,"usage: low_office_review assets_source [output]");
     const std::filesystem::path root=argv[1],output=argc==3?argv[2]:"out/low-office-review";
     std::filesystem::create_directories(output);
-    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==93,"catalog includes industrial expansion");
+    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==94,"catalog includes industrial expansion");
     for(std::size_t i=0;i<assets::low_office_rebuilds::indices.size();++i)inspect_office(root,output,catalog,i);
     std::cout<<"PASS: 4 low-office revisions, immutable archives, editor/runtime/save, growth, rotated construction and LOD\n";
     return 0;

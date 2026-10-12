@@ -210,14 +210,14 @@ void export_mesh(const graphics::RoadRenderMesh& mesh,const std::filesystem::pat
     check(bool(out),"production mesh export");
 }
 void catalog_and_archives(const assets::GrowableBuildingCatalog& catalog) {
-    check(catalog.size()==93,"catalog includes older sites and seven new industrial sites");
+    check(catalog.size()==94,"catalog includes older sites and seven new industrial sites");
     for(std::size_t i=0;i<original_hashes.size();++i)
         check(assets::deterministic_hash((i==9 || i==8 || i==0 || i==2 || i==36 || i==3 || i==4 || (i>=15 && i<=21) || assets::residential_rebuilds::owns_lot(catalog.assets()[i].document) || assets::low_office_rebuilds::owns_lot(catalog.assets()[i].document) || assets::medium_office_rebuilds::owns_lot(catalog.assets()[i].document) || assets::high_office_rebuilds::owns_lot(catalog.assets()[i].document) || assets::daily_shops::owns_lot(catalog.assets()[i].document))?*catalog.resolve({catalog.assets()[i].revision.id,1}):catalog.assets()[i].document)==review::baseline_hash(i,original_hashes[i]),
             "existing document changed: "+std::to_string(i));
     for(const auto& h:houses) {
         const auto& a=catalog.assets()[h.slot];
         check(a.revision.id==assets::older_neighborhood::id(h.slot) && a.document.id==a.revision.id &&
-              a.revision.revision==1 && a.document.revision==0,"new stable identity and revision");
+              a.revision.revision==(h.slot==82?2U:1U) && a.document.revision==0,"new stable identity and revision");
         check(a.document.growable.use==use(h),"explicit single-use game classification");
     }
 }
@@ -237,12 +237,12 @@ void natural_selection(const assets::GrowableBuildingCatalog& catalog,const Hous
     for(std::uint64_t seed=0;seed<1024;++seed) {
         const auto pick=catalog.select(use(h),assets::GrowableBuildingDensity::Low,1,h.width,h.depth,seed);
         if(pick && pick->revision.id==id) {
-            check(pick->scale==1 && pick->revision.revision==1,"natural growth uses full-size replacement revision1");reachable=true;
+            check(pick->scale==1 && pick->revision==catalog.assets()[h.slot].revision,"natural growth uses full-size replacement revision1");reachable=true;
         }
         for(const auto shape:std::array<std::array<float,2>,3>{{{h.width-.05F,h.depth},{h.width,h.depth-.05F},{20,20}}}) {
             const auto choice=catalog.select(use(h),assets::GrowableBuildingDensity::Low,1,shape[0],shape[1],seed);
             if(choice)for(const auto& other:houses)if(choice->revision.id==catalog.assets()[other.slot].revision.id)
-                check(choice->revision.revision==1,"archived geometry excluded from natural selection");
+                check(choice->revision==catalog.assets()[other.slot].revision,"archived geometry excluded from natural selection");
             if(shape[0]<h.width || shape[1]<h.depth)check(!choice || choice->revision.id!=id,"too-small lot cannot shrink completed site");
         }
     }
@@ -400,7 +400,7 @@ void palette_and_undo(const assets::GrowableBuildingCatalog& catalog) {
             [&](const auto& candidate){return candidate.revision.id==id;});
         check(asset!=catalog.assets().end(),"photo direct asset exists");
         const auto spec=*building::direct_building_spec(*asset);
-        check(spec.revision.revision==1 && spec.photo_palette_variation && spec.household_seed==slot,
+        check(spec.revision==catalog.assets()[slot].revision && spec.photo_palette_variation && spec.household_seed==slot,
             "only current photo palettes opt into per-placement visual identity");
         check(asset->document.appearances.size()==2,"two restrained authored palettes");
         auto reordered=asset->document;

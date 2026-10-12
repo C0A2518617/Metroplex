@@ -1620,6 +1620,7 @@ void GrowableBuildingCatalog::reset_to_builtins() {
     replace_photo_detached_buildings(assets_);
     replace_residential_buildings(assets_);
     append_older_neighborhood_buildings(assets_);
+    legacy_revisions_.push_back(assets_[82]);
     rebuild_industrial_buildings(assets_);
     rebuild_low_office_buildings(assets_);
     rebuild_medium_office_buildings(assets_);

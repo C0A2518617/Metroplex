@@ -6,6 +6,9 @@ ROOT=Path(__file__).resolve().parents[3]
 args=sys.argv[sys.argv.index('--')+1:];OUT=Path(args[0]);slot=int(args[1]);requested=args[2:]
 cameras={c['name']:c for c in json.loads((OUT/'cameras.json').read_text())}
 views=[('near-day','near','near',12),('near-night','near','near',19.5),('near-closed','near','near',1),('front-day','front','near',12),('rear-day','rear','near',12),('left-day','left','near',12),('right-day','right','near',12),('roof-day','roof','near',12),('medium-day','medium','near',12),('compact-day','near','compact',12),('compact-night','near','compact',19.5),('far-day','medium','far',12)]
+if slot in (59,93,82):
+ views += [("palette"+str(i)+"-day","near","palette"+str(i),12) for i in range(2 if slot==82 else 3)]
+ views += [("route-day","roof","near",12),("far-night","medium","far",19.5),("far-closed","medium","far",1),("medium-night","medium","near",19.5),("medium-closed","medium","near",1),("compact-closed","near","compact",1)]
 if requested:views=[v for v in views if v[0] in requested]
 textures=[l.split('|')[3] for l in (ROOT/'assets_source/textures/buildings/textures.manifest').read_text().splitlines() if l.startswith('texture|')]
 records=json.loads((OUT/'renders.json').read_text()) if (OUT/'renders.json').exists() else []
@@ -13,7 +16,7 @@ for name,camera,layer,hour in views:
  bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
  scene=bpy.context.scene;scene.render.engine='CYCLES';scene.cycles.device='CPU';scene.cycles.samples=64;scene.cycles.use_denoising=False;scene.cycles.seed=71
  scene.render.resolution_x=1280;scene.render.resolution_y=720;scene.render.resolution_percentage=100;scene.render.image_settings.file_format='PNG';scene.view_settings.view_transform='Standard';scene.view_settings.exposure=0
- night=hour<7 or hour>19;state=1 if slot==10 or 8<=hour<20 else 2 if 20<=hour<20.5 else 0
+ night=hour<7 or hour>19;close=22.5 if slot in (59,93) else 20;state=1 if slot==10 or 8<=hour<close else 2 if close<=hour<close+.5 else 0
  scene.world.use_nodes=True;bg=scene.world.node_tree.nodes.get('Background');bg.inputs['Color'].default_value=(.22,.28,.4,1) if night else (.65,.72,.8,1);bg.inputs['Strength'].default_value=.10 if night else .65
  sun=bpy.data.lights.new('reference sun','SUN');sun.energy=.025 if night else 2.2;so=bpy.data.objects.new('sun',sun);bpy.context.collection.objects.link(so);so.rotation_euler=(.45,-.55,-.65)
  bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,-.035));ground=bpy.context.object;gm=bpy.data.materials.new('neutral review ground');gm.diffuse_color=(.25,.28,.27,1);ground.data.materials.append(gm)
@@ -47,15 +50,26 @@ for name,camera,layer,hour in views:
     links.new(albedo,bs.inputs.get('Emission Color') or bs.inputs.get('Emission'));bs.inputs['Emission Strength'].default_value=emission
    mats[key]=len(mesh.materials);mesh.materials.append(mat)
   poly.material_index=mats[key]
+ if name=='route-day':
+  # Diagnostic cutaway of actual mesh; remove geometry above head height to reveal floor route.
+  import bmesh
+  bm=bmesh.new();bm.from_mesh(mesh);bmesh.ops.delete(bm,geom=[f for f in bm.faces if any(v.co.z>2.10 for v in f.verts)],context='FACES');bm.to_mesh(mesh);bm.free()
+  pts=json.loads((OUT/'route.json').read_text())['points'];rm=bpy.data.materials.new('diagnostic route cyan');rm.diffuse_color=(.04,.9,.7,1)
+  for p,q in zip(pts,pts[1:]):
+   curve=bpy.data.curves.new('reserved public path','CURVE');curve.dimensions='3D';curve.bevel_depth=.045;sp=curve.splines.new('POLY');sp.points.add(1)
+   for v,t in zip(sp.points,(p,q)):v.co=(t[0],t[2],t[1]+.03,1)
+   ob=bpy.data.objects.new('route diagnostic',curve);bpy.context.collection.objects.link(ob);ob.data.materials.append(rm)
+  for p in pts:
+   bpy.ops.mesh.primitive_uv_sphere_add(segments=12,ring_count=6,radius=.12,location=(p[0],p[2],p[1]+.1));bpy.context.object.data.materials.append(rm)
  # Reference illumination uses the same authored room bounds/fixture centre.
  # Cycles area-light shadows/indirect light differ from the bounded HLSL field.
  if state and layer!='far':
   lamp=bpy.data.lights.new('authored task fixture reference','AREA');lamp.energy=95 if state==1 else 45;lamp.shape='DISK';lamp.size=1.2;lamp.color=(1,.87,.68)
-  lo=bpy.data.objects.new('task light',lamp);bpy.context.collection.objects.link(lo);lo.location={10:(0,-.4,2.88),56:(.65,-1,2.88),66:(.5,-.8,3.3),67:(.7,-.5,3.02),91:(.6,-.4,2.86),92:(.6,-.65,3.06)}[slot]
-  if slot==67:
-   for dx in (-4.8,4.8):
+  lo=bpy.data.objects.new('task light',lamp);bpy.context.collection.objects.link(lo);lo.location={10:(0,-.4,2.88),56:(.65,-1,2.88),66:(.5,-.8,3.3),67:(.7,-.5,3.02),91:(.6,-.4,2.86),92:(.6,-.65,3.06),59:(0,-.6,3.56),93:(.65,-.8,3.09),82:(.4,-.5,2.91)}[slot]
+  if slot in (67,59):
+   for dx in ((-4.8,4.8) if slot==67 else (-4.2,4.2)):
     extra=lo.copy();extra.data=lamp.copy();bpy.context.collection.objects.link(extra);extra.location.x+=dx
  caminfo=cameras[camera];cd=bpy.data.cameras.new('sanitized game camera');cam=bpy.data.objects.new('camera',cd);bpy.context.collection.objects.link(cam);scene.camera=cam;eye=caminfo['eye'];target=caminfo['target'];cam.location=(eye[0],eye[2],eye[1]);dest=Vector((target[0],target[2],target[1]));cam.rotation_euler=(dest-cam.location).to_track_quat('-Z','Y').to_euler();cd.type='PERSP';cd.sensor_fit='VERTICAL';cd.sensor_height=24;cd.lens=12/math.tan(caminfo['vertical_fov']/2);cd.clip_start=caminfo['near_clip'];cd.clip_end=10000
  scene.render.filepath=str(OUT/(name+'.png'));bpy.ops.render.render(write_still=True)
- record={'file':name+'.png','slot':slot,'hour':hour,'state':state,'mesh':path.name,'mesh_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'image_sha256':hashlib.sha256((OUT/(name+'.png')).read_bytes()).hexdigest(),'vertices':n,'visible_triangles':len(ix)//3,'camera':caminfo,'resolution':[1280,720],'renderer':'Blender '+bpy.app.version_string+' Cycles CPU','samples':64,'limits':'Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state.'}
+ record={'file':name+'.png','slot':slot,'hour':hour,'state':state,'mesh':path.name,'mesh_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'image_sha256':hashlib.sha256((OUT/(name+'.png')).read_bytes()).hexdigest(),'vertices':n,'visible_triangles':len(ix)//3,'camera':caminfo,'resolution':[1280,720],'renderer':'Blender '+bpy.app.version_string+' Cycles CPU','samples':64,'diagnostic_cutaway':name=='route-day','limits':'Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state.'}
  records=[r for r in records if r['file']!=record['file']]+[record];(OUT/'renders.json').write_text(json.dumps(records,indent=2))

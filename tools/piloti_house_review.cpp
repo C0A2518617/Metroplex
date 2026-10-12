@@ -132,7 +132,7 @@ static void export_mesh(const graphics::RoadRenderMesh& mesh,const std::filesyst
 int main(int argc,char** argv)try {
     check(argc==2 || argc==3,"usage: piloti_house_review assets [output]");
     assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
-    check(catalog.size()==93,"append-only catalogue count");
+    check(catalog.size()==94,"append-only catalogue count");
     const auto& house=catalog.assets()[81];
     check(house.revision.id==assets::piloti_house::id() && assets::piloti_house::owns_lot(house.document),"new independent ID");
     check(catalog.assets()[44].document.name=="Two Tone Townhouse","house44 preserved");
