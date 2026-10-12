@@ -20,7 +20,7 @@ int main(){
     CHECK(retail_state(2,std::nextafter(23.F,0.F))==2);CHECK(retail_state(2,23)==0);
     CHECK(retail_shadow_signature(22.5F,5U)!=retail_shadow_signature(22.49F,5U));
     CHECK(retail_shadow_signature(23.F,5U)!=retail_shadow_signature(22.99F,5U));
-    for(unsigned index:{3U})for(float hour:{0.F,8.F,20.F,20.25F,24.F})CHECK(retail_state(index,hour)==0);
+    for(unsigned index:{3U})for(float hour:{0.F,8.F,20.F,20.25F,24.F})CHECK(retail_state(index,hour)==1);
     for(const RetailSchedule schedule:std::array<RetailSchedule,5>{{{0,0,0},{1440,60,0},{0,1440,0},{0,60,1440},{0,60,1380}}}){
         CHECK(!retail_schedule_valid(schedule));CHECK(retail_state_for_schedule(schedule,1.F)==0);
     }

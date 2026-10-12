@@ -1,0 +1,52 @@
+# Daily shops — staged production review
+
+Baseline branch commit: `ba3a507529f65d9a2c2de74f77b1e4e755c27e22`.
+This is a progress record, not completion of the eleven-store request.
+
+| Slot | Published successor | Old revision retained | Status |
+|---|---|---|---|
+|8|Corner Grocery rev6|all existing|Preserved; previous work|
+|9|Neighborhood Cafe rev2|all existing|Preserved; previous work|
+|10|Koharu Corner Mart rev2|Market Arcade rev1|First batch|
+|56|Bakery Mugi rev2|Shopping Street Hall rev1|First batch|
+|59|Family Restaurant Hoshino|rev1|Pending refinement|
+|66|Hikari Neighborhood Drugstore planned|Covered Shopping Row rev1|Pending|
+|67|Sakura Three Shop Row planned|Market Street Terrace rev1|Pending|
+|82|Teal Tile Shutter House|rev1|Existing model preserved; operations pending|
+|91|Neighborhood barber planned|new ID|Pending|
+|92|Neighborhood dry cleaner planned|new ID|Pending|
+|93|Neighborhood Chinese diner planned|new ID|Pending|
+
+Reusing a slot means publishing a successor revision, not altering its archived revision. Saved bindings resolve the original UUID+revision. New growth and direct catalog construction select the successor. No automatic rewrite of existing buildings. Slots 84–90 remain existing industrial assets. The convenience store currently has the compact corner site only; the optional parking-site variant is not yet implemented.
+
+## First batch
+
+| Store | Metres | Near vertices/triangles | Compact | Far |
+|---|---|---|---|---|
+|Koharu|10 × 10|3868 / 1942|2308 / 1162|252 / 134|
+|Mugi|7 × 9|3672 / 1552|1392 / 700|252 / 130|
+
+Regression ceilings for these small single-store buildings: Near 5000 vertices / 2500 triangles, Compact 3000 vertices, Far 320 vertices / 170 triangles. Far uses opaque sealed massing and identifying roof/canopy shapes, excluding interior fixtures and glass. These counts are geometry costs, not GPU performance measurements.
+
+Koharu opens 24 hours (schedule 3); it has no forced midnight shutter. Mugi uses the existing 08:00–20:00 schedule, exit grace until 20:30, closed sliding door and window blind. Both have a 1.2 m entry, flush path from the lot frontage, authored browse/pay points, and the existing conservative route obstacle sweep. Four rotations, Near/Compact gait clearance, complete visits, closing exit, distance suppression and midnight mart operation are tested. Existing global population limits and disconnected suppression remain unchanged.
+
+Three deterministic finish appearances vary only plaster and trim slots. Glazing, signs, products and equipment are protected. No new bitmap or paid service was used. The bakery's closed gable is a small authored OBJ; all textures reuse existing LFS assets.
+
+## Images and limitations
+
+Each store directory contains 1280×720 daytime, night, 01:00 state, front/rear/sides/roof, medium and LOD diagnostic images. `renders.json` records native mesh and image SHA256 plus sanitized game camera parameters. `near-closed` for Koharu deliberately shows continued trading. `far-day` is the Far mesh enlarged at the medium review camera, not the engine's actual Far switch distance.
+
+These are Blender Cycles CPU reference renders of exported production geometry, colors, UV and operational visibility. They use neutral ground and approximate area lighting; transparent material reflection, indirect lighting and shadows differ from DX12. Windows/DX12 in-game visual and GPU testing remain outstanding. Noise in transparent areas is present at 64 samples. Original pixels were reviewed: bakery gable protrusion and repeated sign UV were corrected; mart corner window and backlit sign were corrected. Roof occlusion at the high camera reduces interior visibility; front views expose the modeled shelves/counters.
+
+- [Koharu day](10/near-day.png), [front/interior](10/front-day.png), [night](10/near-night.png), [01:00 open](10/near-closed.png)
+- [Mugi day](56/near-day.png), [front/interior](56/front-day.png), [night](56/near-night.png), [closed](56/near-closed.png)
+
+## Validation
+
+GCC 14.2, Linux. `web-ui-release` configure succeeds. The official build preset stops because `metroplex_web_ui_probe` is not a target on this platform; the log is retained. Relevant executables were built directly. Initial four focused tests passed before changes. The extended tests pass for product taxonomy (checking archived original categories), direct construction, physical bounds, grocery, cafe, retail operations, storefront pedestrians, and both daily-shop review cases.
+
+The aggregate `metroplex_tests` already aborted before changes on missing runtime UI icon atlas/texture-count expectations. `photo_detached_review` and `older_neighborhood_review` also fail on existing slot 9 hash expectations. Both failures were reproduced by compiling the original HEAD catalog and original corresponding test source against otherwise unchanged engine components; their logs are retained. These are not claimed as passing.
+
+All 170 baseline documents remain resolvable and retain their GCC14 deterministic hashes. The native review tool checks this baseline on GCC14; other toolchains check archive presence because floating procedural math hashes are compiler-dependent. The two mesh-hash files compare all 170 legacy Near outputs using the original catalog and original preview generator reconstructed from the baseline commit versus current code, linked against unchanged supporting engine code. The zero-byte diff confirms matching vertex position/color/UV/profile/material flags and indices in this environment. This is not a Windows cross-compiler result.
+
+Reproduction: configure `cmake --preset web-ui-release`; build `metroplex_daily_shop_review` and associated test targets; run CTest daily-shop cases; invoke `blender -b -t 4 --python docs/visual-reviews/daily-shops-2026-10-12/render.py -- build/web-ui-release/daily-shop-10 10` (and 56). The review test generates the production mesh and camera data required by the renderer.

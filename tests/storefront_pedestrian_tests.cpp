@@ -193,6 +193,23 @@ int main(int argc,char**argv)try {
     const std::filesystem::path root=argc>1?argv[1]:"assets_source";
     const std::filesystem::path out=argc>2?argv[2]:"";
     if(!out.empty())std::filesystem::create_directories(out);
+    for(unsigned slot:{10U,56U})for(double angle:{0.,.63,std::numbers::pi*.5,std::numbers::pi}) {
+        Fixture f(slot,angle);check(f.runtime.statistics().connected==1,"daily shop sidewalk connection");
+        for(auto layer:{graphics::GrowableMeshLayer::Combined,graphics::GrowableMeshLayer::CompactBase}) {
+            graphics::RoadRenderMesh mesh;std::string error;
+            check(graphics::build_growable_building_mesh(f.buildings,f.catalog,root,&f.terrain,1,mesh,nullptr,&error,{},layer),error);
+            const auto road=graphics::build_road_segment_mesh(f.roads,f.roads.segments().front(),nullptr,&f.terrain);
+            const auto base=std::uint32_t(mesh.vertices.size());mesh.vertices.insert(mesh.vertices.end(),road.vertices.begin(),road.vertices.end());
+            for(auto n:road.indices)mesh.indices.push_back(base+n);
+            mesh_clearance(mesh,f.runtime.visits().front(),12);
+            mesh_clearance(mesh,f.runtime.visits().front(),slot==10?0.F:20.F);
+        }
+        for(int tick=0;tick<1600;++tick)f.runtime.tick(12);
+        check(f.runtime.statistics().completed>0,"daily shop complete visit");
+        if(slot==56){const auto count=f.runtime.statistics().spawned;for(int tick=0;tick<1000;++tick)f.runtime.tick(20);check(f.runtime.poses().empty() && f.runtime.statistics().spawned==count,"bakery closing exits");}
+        else {const auto count=f.runtime.statistics().completed;for(int tick=0;tick<1600;++tick)f.runtime.tick(0);check(f.runtime.statistics().completed>count,"24h mart continues at midnight");}
+        f.sync(1,500);check(f.runtime.visits().empty(),"daily shop distance suppression");
+    }
     for(unsigned slot:{8U,9U}) {
         for(double angle:{0.,.63,std::numbers::pi*.5,std::numbers::pi}) {
             Fixture f(slot,angle);

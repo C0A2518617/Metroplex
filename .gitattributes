@@ -849,3 +849,29 @@ docs/visual-reviews/cafe-lod-budget-2026-10-12/actual-far.png -filter -diff -mer
 # Exact storefront route-review images only; game assets stay in LFS.
 docs/visual-reviews/storefront-pedestrians-2026-10-12/grocery-routes.png -filter -diff -merge -text
 docs/visual-reviews/storefront-pedestrians-2026-10-12/cafe-routes.png -filter -diff -merge -text
+
+# Explicit Linux CPU review evidence; game textures retain LFS.
+docs/visual-reviews/daily-shops-2026-10-12/10/compact-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/10/compact-night.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/10/far-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/10/front-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/10/left-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/10/medium-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/10/near-closed.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/10/near-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/10/near-night.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/10/rear-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/10/right-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/10/roof-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/56/compact-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/56/compact-night.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/56/far-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/56/front-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/56/left-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/56/medium-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/56/near-closed.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/56/near-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/56/near-night.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/56/rear-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/56/right-day.png -filter -diff -merge -text
+docs/visual-reviews/daily-shops-2026-10-12/56/roof-day.png -filter -diff -merge -text

@@ -1,0 +1,12 @@
+# Authored closed plaster gable prism, metres, +Z storefront.
+v -2.68 3.035 -3.38
+v 2.68 3.035 -3.38
+v 0 3.760 -3.38
+v -2.68 3.035 2.78
+v 2.68 3.035 2.78
+v 0 3.760 2.78
+f 3 2 1
+f 4 5 6
+f 1 2 5 4
+f 1 4 6 3
+f 3 6 5 2

@@ -1,0 +1,182 @@
+#include "engine/assets/daily_shops.h"
+#include "engine/assets/raised_lettering.h"
+#include <cmath>
+#include <stdexcept>
+
+namespace metroplex::assets::daily_shops {
+namespace {
+using P=std::array<float,3>;
+struct Shop {
+ AssetDocument d;
+ enum : unsigned {Wall,Roof,Stone,Frame,Glass,Wood,Metal,White,Accent,Floor,Dark,Gold,Paper,Red,Lamp,Sign};
+ Shop(std::size_t slot,const char* name,float w,float depth,const char* sign){
+  d.id=id(slot);d.name=name;d.provenance="Metroplex daily shops v2; original metre-authored complete site";
+  d.growable={true,GrowableBuildingUse::Commercial,GrowableBuildingDensity::Low,1,w,depth,w,1,1,"japan"};
+  d.materials={
+   {"Protected plaster finish","wall_sprayed_plaster_smallshop_02",.02F,.89F,0,{.87F,.84F,.76F,1},1.8F},
+   {"Painted folded roof","roof_metal_folded_smallshop_02",.10F,.75F,0,{.36F,.40F,.38F,1},2.5F},
+   {"Grounded concrete apron","concrete001",.02F,.92F,0,{.65F,.65F,.60F,1},1.3F},
+   {"Painted joinery","",.25F,.50F,0,{.26F,.30F,.29F,1},1},
+   {"Architectural clear glazing","",.25F,.18F,0,{.70F,.80F,.84F,.10F},1},
+   {"Counter walnut","cafe_refine_walnut_v01",.05F,.64F,0,{.75F,.63F,.47F,1},1},
+   {"Service stainless steel","",.38F,.42F,0,{.55F,.60F,.60F,1},1},
+   {"Protected warm enamel","",.10F,.68F,0,{.92F,.90F,.82F,1},1},
+   {"Store painted accent","",.05F,.76F,0,{.18F,.38F,.32F,1},1},
+   {"Cleanable shop floor","cafe_refine_floor_v01",.06F,.74F,0,{.82F,.81F,.75F,1},1.2F},
+   {"Protected recess","",.01F,.96F,0,{.12F,.14F,.13F,1},1},
+   {"Baked bread crust","",.02F,.85F,0,{.72F,.43F,.18F,1},1},
+   {"Product cream packaging","",.01F,.89F,0,{.91F,.85F,.63F,1},1},
+   {"Product tomato packaging","",.01F,.86F,0,{.64F,.21F,.13F,1},1},
+   {"Metropolitan continuous emission shop lamp","",.02F,.62F,.50F,{1,.87F,.68F,1},1},
+   {"Protected fictional business sign",sign,.03F,.79F,0,{1,1,1,1},1}};
+  box("Site continuous pavement",{0,.06F,0},{w,.12F,depth},Stone);
+ }
+ AssetObject& box(std::string n,P p,P s,unsigned m){AssetObject o;o.id=std::uint32_t(d.objects.size()+1);o.name=std::move(n);o.position=p;o.dimensions=s;o.face_materials.fill(std::uint16_t(m));d.objects.push_back(std::move(o));return d.objects.back();}
+ void repeat(unsigned x,unsigned y,unsigned z,P spacing){d.objects.back().array_count={x,y,z};d.objects.back().array_spacing=spacing;}
+ void pane(const char* n,P p,float w,float h,unsigned m){auto& o=box(n,p,{w,.01F,h},m);o.kind=AssetObjectKind::Plane;o.rotation_degrees[0]=90;}
+ void frame(float x,float y,float z,float w,float h,unsigned m=Frame){for(float side:{-1.F,1.F})box("Store opening vertical jamb",{x+side*(w*.5F+.025F),y,z},{.05F,h+.10F,.10F},m);for(float side:{-1.F,1.F})box("Store opening horizontal rail",{x,y+side*(h*.5F+.025F),z},{w,.05F,.10F},m);}
+ void shell(float half,float back,float front,float eave,float entry){
+  box("Interior continuous floor",{0,.135F,(front+back)*.5F},{2*half,.03F,front-back},Floor);
+  box("Rear service wall",{0,(eave+.15F)*.5F,back},{2*half,eave-.15F,.16F},Wall);
+  for(float side:{-1.F,1.F})box("Side supported wall",{side*(half-.08F),(eave+.15F)*.5F,(front+back)*.5F},{.16F,eave-.15F,front-back},Wall);
+  box("Store roof bearing slab",{0,eave,(front+back)*.5F},{2*half,.16F,front-back},Wall);
+  box("Storefront continuous header",{0,(eave+2.45F)*.5F,front},{2*half,eave-2.45F,.16F},Wall);
+  const float edge=entry-.68F,left=-half+.18F;
+  const float mid=(edge+left)*.5F,width=edge-left-.08F;
+  box("Storefront low supported sill",{mid,.34F,front},{width+.08F,.38F,.16F},Wall);
+  pane("Storefront transparent display",{mid,1.45F,front-.015F},width,1.8F,Glass);frame(mid,1.45F,front,width,1.8F);
+  const float right=entry+.70F;
+  if(half-right>.02F)box("Entrance right pier",{(half+right)*.5F,1.30F,front},{half-right,2.30F,.16F},Wall);
+  frame(entry,1.285F,front,1.20F,2.27F);
+  pane("Entrance closed leaf [retail:closed]",{entry,1.285F,front+.01F},1.18F,2.25F,Glass);
+  box("Entrance closed meeting stile [retail:closed]",{entry,1.285F,front+.03F},{.04F,2.25F,.055F},Frame);
+  // Sliding leaf parks behind the display, leaving a continuous 1.2m route.
+  pane("Entrance parked sliding leaf [retail:trading]",{entry-1.22F,1.285F,front-.10F},1.18F,2.25F,Glass);
+  box("Entrance sheltered flush approach",{entry,.135F,(front+d.growable.footprint_depth*.5F)*.5F},{1.30F,.03F,d.growable.footprint_depth*.5F-front},Stone);
+ }
+ void service(float half,float back){
+  box("Rear flush service door",{half-1.F,1.20F,back-.09F},{.88F,2.10F,.04F},Frame);
+  box("Detail service door pull",{half-.70F,1.14F,back-.13F},{.035F,.28F,.055F},Metal);
+  box("Rear condenser plinth",{-half+.72F,.19F,back-.40F},{.95F,.14F,.54F},Stone);
+  box("Rear condenser enclosure",{-half+.72F,.56F,back-.40F},{.85F,.60F,.42F},White);
+  box("Rear condenser grille",{-half+.72F,.56F,back-.62F},{.67F,.43F,.015F},Dark);
+  box("Detail condenser horizontal fin",{-half+1.F,.38F,back-.634F},{.53F,.012F,.012F},Metal);repeat(1,9,1,{0,.045F,0});
+  box("Rear rain downpipe",{half-.19F,1.60F,back-.14F},{.065F,2.96F,.065F},Metal);
+  box("Localized downpipe splash stain",{half-.19F,.122F,back-.35F},{.25F,.003F,.38F},Dark);
+ }
+ void shelf(float x,float z,float width){
+  box("Retail fixture shelf backing",{x,1.04F,z},{width,1.78F,.09F},White);
+  for(float h:{.40F,.88F,1.36F}){
+   box("Retail fixture supported shelf",{x,h,z+.19F},{width,.045F,.45F},White);
+   for(unsigned i=0;i<4;++i){box("Detail assorted packaged goods",{x-width*.38F+float(i)*width*.25F,h+.13F,z+.19F},{width*.17F,.22F,.22F},i%2?Paper:Red);}
+  }
+  for(float side:{-1.F,1.F})box("Retail fixture upright",{x+side*(width*.5F-.04F),1.04F,z+.18F},{.06F,1.78F,.38F},Metal);
+ }
+ AssetDocument finish(){
+  for(std::size_t i=0;i<d.objects.size();++i)d.objects[i].id=std::uint32_t(i+1);
+  for(unsigned palette=0;palette<3;++palette){auto wall=d.materials[Wall],accent=d.materials[Accent];
+   if(palette==1){wall.base_color={.82F,.84F,.79F,1};accent.base_color={.24F,.33F,.37F,1};}
+   if(palette==2){wall.base_color={.88F,.80F,.69F,1};accent.base_color={.38F,.29F,.20F,1};}
+   d.appearances.push_back({"finish-"+std::to_string(palette),"Authored wall and trim "+std::to_string(palette),palette==0?6U:1U,{{Wall,wall},{Accent,accent}}});
+  }return std::move(d);
+ }
+};
+AssetDocument convenience(){
+ Shop b(10,"Koharu Corner Mart",10,10,"");
+ b.d.materials[Shop::Floor].texture.clear();b.d.materials[Shop::Floor].base_color={.72F,.74F,.72F,1};
+
+ b.shell(4,-3.8F,3.2F,3.1F,2.6F);b.service(4,-3.8F);
+ // The corner facade turns onto the side lane. Wall bands frame a real opening.
+ std::erase_if(b.d.objects,[](const auto& o){return o.name=="Side supported wall" && o.position[0]>0;});
+ b.box("Corner side rear wall",{3.92F,1.625F,-1.9F},{.16F,2.95F,3.8F},Shop::Wall);
+ b.box("Corner side window sill wall",{3.92F,.35F,1.6F},{.16F,.40F,3.2F},Shop::Wall);
+ b.box("Corner side window header wall",{3.92F,2.745F,1.6F},{.16F,.71F,3.2F},Shop::Wall);
+ auto& side=b.box("Corner side clear display window",{3.92F,1.45F,1.6F},{3.08F,.01F,1.80F},Shop::Glass);side.kind=AssetObjectKind::Plane;side.rotation_degrees={90,90,0};
+ for(float z:{.03F,1.60F,3.17F})b.box("Corner side window vertical jamb",{3.95F,1.45F,z},{.10F,1.90F,.06F},Shop::Frame);
+ for(float y:{.525F,2.375F})b.box("Corner side window horizontal rail",{3.95F,y,1.6F},{.10F,.05F,3.20F},Shop::Frame);
+
+ b.box("Flat waterproof roof with raised edge",{0,3.23F,-.3F},{8.24F,.12F,7.24F},Shop::Roof);
+ for(float side:{-1.F,1.F})b.box("Side continuous parapet coping",{side*4.08F,3.38F,-.3F},{.10F,.18F,7.30F},Shop::Metal);
+ for(float z:{-3.90F,3.30F})b.box("Front rear parapet coping",{0,3.38F,z},{8.26F,.18F,.10F},Shop::Metal);
+ b.box("Corner mart broad white sign fascia",{0,2.98F,3.47F},{8.24F,.62F,.46F},Shop::White);
+ auto sign_light=b.d.materials[Shop::White];sign_light.name="Metropolitan continuous emission mart sign face";sign_light.emission=.16F;
+ const auto sign_face=unsigned(b.d.materials.size());b.d.materials.push_back(sign_light);
+ auto& fascia=b.box("Mart backlit sign face [retail:sales]",{0,2.98F,3.71F},{8.18F,.55F,.01F},Shop::White);fascia.face_materials[0]=std::uint16_t(sign_face);
+ b.box("Corner mart restrained green identity band",{0,2.68F,3.705F},{8.24F,.09F,.025F},Shop::Accent);
+ // Original vector lettering: one physical face per stroke, not a bitmap.
+ const std::string name="KOHARU";const float height=.33F,pitch=.30F;
+ for(std::size_t i=0;i<name.size();++i)for(const auto& s:raised_lettering::glyph(name[i])){
+  const float dx=(s.x0-s.x1)*height,dy=(s.y1-s.y0)*height;
+  auto& o=b.box("Koharu raised sign letter",{.90F-float(i)*pitch-(s.x0+s.x1)*height*.5F,3.01F+(s.y0+s.y1-1)*height*.5F,3.732F},{.025F,std::hypot(dx,dy)+.015F,.018F},Shop::Accent);o.rotation_degrees[2]=-std::atan2(dx,dy)*57.29578F;
+ }
+ b.box("Store canopy sales light [retail:sales]",{0,2.645F,3.40F},{7.8F,.025F,.18F},Shop::Lamp);
+ for(float x:{-2.7F,-.4F})b.shelf(x,-1.F,1.5F);
+ b.shelf(-2.1F,-3.25F,2.6F);
+ b.box("Chilled drinks case insulated body",{-.15F,1.18F,-3.25F},{1.40F,2.06F,.65F},Shop::White);
+ b.pane("Chilled drinks case clear doors",{-.15F,1.18F,-2.915F},1.26F,1.83F,Shop::Glass);
+ b.box("Detail chilled bottle group",{-.58F,.63F,-2.99F},{.12F,.25F,.10F},Shop::Accent);b.repeat(5,3,1,{.20F,.48F,0});
+ b.box("Checkout solid plinth",{1.05F,.64F,-1.85F},{.95F,.98F,1.50F},Shop::White);
+ b.box("Checkout durable top",{1.05F,1.16F,-1.85F},{1.05F,.06F,1.60F},Shop::Wood);
+ b.box("Detail checkout payment terminal",{1.15F,1.32F,-1.60F},{.28F,.24F,.23F},Shop::Dark);
+ b.box("Detail countertop parcel shelf",{1.05F,1.23F,-2.25F},{.60F,.08F,.35F},Shop::Paper);
+ for(float x:{-2.6F,0.F,2.6F})b.box("Interior ceiling task light [retail:task]",{x,2.96F,-.4F},{.17F,.04F,3.0F},Shop::Lamp);
+ // Bins belong beside the shopfront, outside the complete arrival corridor.
+ for(float x:{-3.55F,-2.95F}){
+  b.box("Front recycling cabinet",{x,.61F,3.90F},{.48F,.98F,.52F},Shop::White);
+  b.box("Detail recycling intake",{x,.91F,4.167F},{.27F,.10F,.015F},Shop::Dark);
+ }
+ return b.finish();
+}
+AssetDocument bakery(){
+ Shop b(56,"Bakery Mugi",7,9,"sign_bakery_mugi");
+ b.d.materials[Shop::Accent].base_color={.42F,.28F,.17F,1};
+ b.shell(2.7F,-3.4F,2.8F,3.0F,1.75F);b.service(2.7F,-3.4F);
+ // Shallow pitched roof with a closed triangular end, not a paper awning.
+ for(float side:{-1.F,1.F}){auto& o=b.box("Bakery pitched standing seam roof",{side*1.47F,3.42F,-.30F},{3.05F,.10F,6.64F},Shop::Roof);o.rotation_degrees[2]=-side*15.F;}
+ b.d.mesh_path="models/daily_shops/mugi_gable_v2.obj";
+ auto& gable=b.box("Bakery closed triangular gable prism",{0,3.3975F,-.30F},{5.36F,.725F,6.16F},Shop::Wall);gable.kind=AssetObjectKind::ImportedMesh;
+ b.box("Bakery ridge cap",{0,3.86F,-.30F},{.16F,.10F,6.65F},Shop::Metal);
+ b.box("Bakery supported timber sign housing",{-.65F,2.74F,3.04F},{3.2F,.58F,.24F},Shop::Wood);
+ auto& sign=b.box("Bakery Mugi protected sign face",{-.65F,2.74F,3.166F},{2.90F,.45F,.012F},Shop::Wood);sign.face_materials[0]=Shop::Sign;
+ b.box("Bakery cloth window awning",{-.65F,2.39F,3.23F},{3.40F,.08F,.76F},Shop::Accent);
+ for(float x:{-2.21F,.90F})b.box("Bakery awning wall bracket",{x,2.28F,3.12F},{.04F,.18F,.45F},Shop::Metal);
+ b.box("Bakery entrance flat canopy",{1.75F,2.60F,3.15F},{1.50F,.08F,.80F},Shop::Wood);
+ b.box("Bakery entrance light [retail:sales]",{1.75F,2.54F,3.10F},{.38F,.035F,.12F},Shop::Lamp);
+ b.box("Bread display supported base",{-1.12F,.60F,1.65F},{2.30F,.90F,.73F},Shop::Wood);
+ for(float h:{.83F,1.24F}){
+  b.box("Bread display tray shelf",{-1.12F,h,1.65F},{2.24F,.045F,.70F},Shop::Wood);
+  for(unsigned i=0;i<6;++i){auto& o=b.box("Detail small baked oval loaf",{-2.02F+float(i)*.36F,h+.09F,1.65F},{.24F,.14F,.33F},Shop::Gold);o.kind=AssetObjectKind::Sphere;o.segments=8;}
+ }
+ b.pane("Bread display front glazing",{-1.12F,1.05F,2.025F},2.30F,.95F,Shop::Glass);
+ b.box("Bread display top",{-1.12F,1.55F,1.65F},{2.40F,.05F,.80F},Shop::Wood);
+ b.box("Bakery checkout counter",{.17F,.66F,-1.90F},{1.24F,1.02F,1.15F},Shop::Wood);
+ b.box("Bakery checkout stone top",{.17F,1.20F,-1.90F},{1.32F,.06F,1.22F},Shop::White);
+ b.box("Detail bakery register",{.32F,1.36F,-1.9F},{.30F,.25F,.25F},Shop::Dark);
+ b.box("Bakery rear oven enclosure",{-1.5F,.99F,-2.70F},{1.35F,1.68F,.83F},Shop::Metal);
+ for(float h:{.55F,1.13F}){
+  b.box("Bakery oven black door",{-1.5F,h,-2.271F},{1.12F,.43F,.03F},Shop::Dark);
+  b.box("Bakery oven handle",{-1.5F,h+.13F,-2.225F},{.85F,.035F,.055F},Shop::Metal);
+ }
+ b.box("Bakery extraction hood",{-1.5F,2.38F,-2.74F},{1.52F,.25F,1.04F},Shop::Metal);
+ b.box("Bakery supported exhaust riser",{-1.5F,2.67F,-3.10F},{.27F,.45F,.27F},Shop::Metal);
+ b.shelf(-1.50F,-.75F,1.3F);
+ b.box("Bakery interior task light [retail:task]",{.65F,2.89F,-1.0F},{.12F,.04F,2.1F},Shop::Lamp);
+ b.box("Bakery after-hours blind [retail:closed]",{-.63F,1.45F,2.70F},{3.70F,1.80F,.025F},Shop::Paper);
+ return b.finish();
+}
+}
+AssetDocument document(std::size_t slot){if(slot==10)return convenience();if(slot==56)return bakery();throw std::invalid_argument("unknown daily shop");}
+AssetDocument distant_document(const AssetDocument& source){
+ const int slot=index(source);if(slot<0)return source;auto d=source;d.objects.clear();d.appearances.clear();
+ const bool mart=slot==10;const float half=mart?4.F:2.7F,back=mart?-3.8F:-3.4F,front=mart?3.2F:2.8F,height=mart?3.1F:3.F;
+ auto add=[&](AssetObject o){o.id=std::uint32_t(d.objects.size()+1);d.objects.push_back(std::move(o));};
+ AssetObject body;body.name="Daily shop Far sealed body";body.position={0,(height+.12F)*.5F,(back+front)*.5F};body.dimensions={half*2,height-.12F,front-back};body.face_materials.fill(Shop::Wall);add(body);
+ for(const auto& o:source.objects)if(o.name=="Site continuous pavement" || o.name=="Entrance sheltered flush approach" ||
+  o.name=="Flat waterproof roof with raised edge" || o.name=="Side continuous parapet coping" || o.name=="Front rear parapet coping" ||
+  o.name=="Corner mart broad white sign fascia" || o.name=="Corner mart restrained green identity band" ||
+  o.name=="Bakery pitched standing seam roof" || o.name=="Bakery ridge cap" || o.name=="Bakery supported timber sign housing" ||
+  o.name=="Bakery cloth window awning" || o.name=="Bakery entrance flat canopy")add(o);
+ auto opaque=d.materials[Shop::Dark];opaque.name="Far opaque storefront";opaque.texture.clear();opaque.emission=0;opaque.base_color={.24F,.29F,.27F,1};const auto mat=std::uint16_t(d.materials.size());d.materials.push_back(opaque);
+ AssetObject window;window.name="Far opaque shopfront";window.kind=AssetObjectKind::Plane;window.position={0,1.45F,front+.005F};window.dimensions={half*2-.36F,.01F,1.8F};window.rotation_degrees={90,0,0};window.face_materials.fill(mat);add(window);return d;
+}
+}

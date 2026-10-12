@@ -8,6 +8,7 @@
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/street_lighting.h"
 #include "engine/assets/growable_buildings.h"
+#include "engine/assets/daily_shops.h"
 #include "engine/assets/residential_rebuilds.h"
 #include "engine/assets/industrial_rebuilds.h"
 #include "engine/assets/low_office_rebuilds.h"
@@ -405,6 +406,14 @@ int main() {
         assets::GrowableBuildingCatalog building_revisions;building_revisions.reset_to_builtins();
         require(assets.size()==91 && building_revisions.size()==91,"append-only catalogue has91 selectable entries");
         auto geometry_assets=assets;
+        // New daily shops have dedicated geometry/route coverage. Keep the
+        // original storefront taxonomy tied to immutable published revision1.
+        for(const auto slot:metroplex::assets::daily_shops::indices){
+            const assets::AssetRevision old{assets[slot].revision.id,1};
+            const auto* archived=building_revisions.resolve(old);
+            require(archived!=nullptr,"original daily-shop predecessor resolves");
+            geometry_assets[slot]={old,*archived};
+        }
         geometry_assets.resize(84);
         for(const auto slot:metroplex::assets::industrial_rebuilds::replaced_indices) {
             const metroplex::assets::AssetRevision old{assets[slot].revision.id,1};

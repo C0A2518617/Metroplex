@@ -5,6 +5,7 @@
 #include "engine/assets/grocery_hybrid_materials.h"
 #include "engine/assets/grocery_market_lettering.h"
 #include "shaders/retail_operations.h"
+#include "engine/assets/daily_shops.h"
 #include "shaders/retail_surface_wear.h"
 
 #include <algorithm>
@@ -399,6 +400,7 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
          object.name=="Grocery market stacked basket end [retail:trading]" ||
          object.name=="Grocery market basket exterior side rim [retail:trading]" ||
          object.name=="Grocery market basket exterior end rim [retail:trading]");
+    const bool daily_volume=assets::daily_shops::owns_lot(document);
     const bool cafe_volume=document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+9) &&
         document.provenance.starts_with("Metroplex Komorebi cafe v2;") &&
         (object.name.find("wall")!=std::string::npos || object.name.find("pier")!=std::string::npos ||
@@ -410,8 +412,8 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     for (std::size_t face=0;face<faces.size();++face) {
         if((visible_faces&(1U<<face))==0U) continue;
         if ((limits.compact_facade_panels || limits.facade_detail_only) &&
-            !metropolitan_letter_volume(object.name) && !authored_life_detail_part(object.name) && !cafe_life_detail_part(document,object.name)) {
-            const int axis = (grocery_wall_volume || grocery_storage_volume || grocery_market_basket_volume || cafe_volume) ? -1 : object.dimensions[0] <= .20F ? 0 :
+            !metropolitan_letter_volume(object.name) && !authored_life_detail_part(object.name) && !cafe_life_detail_part(document,object.name) && !(daily_volume && object.name.starts_with("Detail "))) {
+            const int axis = (grocery_wall_volume || grocery_storage_volume || grocery_market_basket_volume || cafe_volume || daily_volume) ? -1 : object.dimensions[0] <= .20F ? 0 :
                 object.dimensions[2] <= .20F ? 2 : -1;
             if (axis >= 0) {
                 const std::size_t positive = axis == 0 ? 3U : 0U;
@@ -586,11 +588,12 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const std::vector<std::uint32_t>& texture_slots, AssetPreviewLimits limits,
     std::string* error) {
     const bool cafe=cafe_operational_document(document);
-    const bool retail=grocery_operational_document(document)||cafe;
+    const bool daily=assets::daily_shops::owns_lot(document);
+    const bool retail=grocery_operational_document(document)||cafe||daily;
     for (const auto& object:document.objects) {
         const auto first_vertex=mesh.vertices.size();
         if (object.kind==assets::AssetObjectKind::ImportedMesh) continue;
-        const bool life_detail=authored_life_detail_part(object.name)||cafe_life_detail_part(document,object.name);
+        const bool life_detail=authored_life_detail_part(object.name)||cafe_life_detail_part(document,object.name)||(daily && object.name.starts_with("Detail "));
         if(limits.compact_facade_panels && life_detail)continue;
         if (limits.facade_detail_only && object.kind != assets::AssetObjectKind::Box && !life_detail) continue;
         // These tiny, genuinely extruded letter parts belong wholly to the
@@ -624,11 +627,13 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                 // Explicit authored grocery schedule0, independent of palette/visual seed.
                 const auto surface_profile=(v.road_profile&0xf0000000U)==0x30000000U?
                     v.road_profile:(0x10000000U|(role<<23U));
-                v.road_profile=surface_profile|(cafe?(2U<<26U):0U)|
+                v.road_profile=surface_profile|((daily?assets::daily_shops::schedule(document):cafe?2U:0U)<<26U)|
                     quant(x*c+z*sn,8.F,16.F,255.F)|
                     (quant((v.position[1]-document.transform.ground_offset)/document.transform.size,0.F,8.F,127.F)<<8U)|
                     (quant(-x*sn+z*c,8.F,16.F,255.F)<<15U);
                 v.asset_material|=architectural_lighting_material_marker;
+                // Retail-only low bits: bit2 identifies daily shops; bits3..6 hold the authored room ordinal.
+                if(daily)v.asset_material|=4U|((assets::daily_shops::index(document)==10?0U:1U)<<3U);
             }
         }
     }

@@ -90,7 +90,7 @@ inline std::optional<DirectBuildingSpec> direct_building_spec(const assets::Publ
                 assets::grocery_wear::owns_lot(asset.document) ||
                 assets::grocery_merchandising::owns_lot(asset.document) ||
                 assets::grocery_market_finish::owns_lot(asset.document) ||
-                assets::cafe_refinement::owns_lot(asset.document)) && asset.document.appearances.size()>1;
+                assets::cafe_refinement::owns_lot(asset.document) || assets::daily_shops::owns_lot(asset.document)) && asset.document.appearances.size()>1;
             s.width=dimensions[0];s.depth=dimensions[1];
             s.household_seed=static_cast<std::uint64_t>(photo_index);
             break;

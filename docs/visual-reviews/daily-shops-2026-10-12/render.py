@@ -1,0 +1,58 @@
+"""Production mesh/UV reference render, Blender Cycles CPU, not Windows/DX12."""
+import bpy,sys,json,math,hashlib
+from pathlib import Path
+from mathutils import Vector
+ROOT=Path(__file__).resolve().parents[3]
+args=sys.argv[sys.argv.index('--')+1:];OUT=Path(args[0]);slot=int(args[1]);requested=args[2:]
+cameras={c['name']:c for c in json.loads((OUT/'cameras.json').read_text())}
+views=[('near-day','near','near',12),('near-night','near','near',19.5),('near-closed','near','near',1),('front-day','front','near',12),('rear-day','rear','near',12),('left-day','left','near',12),('right-day','right','near',12),('roof-day','roof','near',12),('medium-day','medium','near',12),('compact-day','near','compact',12),('compact-night','near','compact',19.5),('far-day','medium','far',12)]
+if requested:views=[v for v in views if v[0] in requested]
+textures=[l.split('|')[3] for l in (ROOT/'assets_source/textures/buildings/textures.manifest').read_text().splitlines() if l.startswith('texture|')]
+records=json.loads((OUT/'renders.json').read_text()) if (OUT/'renders.json').exists() else []
+for name,camera,layer,hour in views:
+ bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
+ scene=bpy.context.scene;scene.render.engine='CYCLES';scene.cycles.device='CPU';scene.cycles.samples=64;scene.cycles.use_denoising=False;scene.cycles.seed=71
+ scene.render.resolution_x=1280;scene.render.resolution_y=720;scene.render.resolution_percentage=100;scene.render.image_settings.file_format='PNG';scene.view_settings.view_transform='Standard';scene.view_settings.exposure=0
+ night=hour<7 or hour>19;state=1 if slot==10 or 8<=hour<20 else 2 if 20<=hour<20.5 else 0
+ scene.world.use_nodes=True;bg=scene.world.node_tree.nodes.get('Background');bg.inputs['Color'].default_value=(.22,.28,.4,1) if night else (.65,.72,.8,1);bg.inputs['Strength'].default_value=.10 if night else .65
+ sun=bpy.data.lights.new('reference sun','SUN');sun.energy=.025 if night else 2.2;so=bpy.data.objects.new('sun',sun);bpy.context.collection.objects.link(so);so.rotation_euler=(.45,-.55,-.65)
+ bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,-.035));ground=bpy.context.object;gm=bpy.data.materials.new('neutral review ground');gm.diffuse_color=(.25,.28,.27,1);ground.data.materials.append(gm)
+ path=OUT/('shop-'+layer+'.mesh')
+ with path.open() as f:n,k=map(int,f.readline().split());rows=[f.readline().split() for _ in range(n)];ix=list(map(int,f.read().split()))
+ def visible(i):
+  profile=int(rows[i][7]);role=0 if profile&0xf0000000==0x30000000 else (profile>>23)&7
+  if profile&0xf0000000 not in (0x10000000,0x30000000):return True
+  return state==1 if role==1 else state!=0 if role==2 else state==0 if role==3 else state!=1 if role==4 else True
+ ix=[v for t in range(0,k,3) if visible(ix[t]) for v in ix[t:t+3]]
+ mesh=bpy.data.meshes.new(name);mesh.from_pydata([(float(r[0]),float(r[2]),float(r[1])) for r in rows],[],[(ix[i],ix[i+2],ix[i+1]) for i in range(0,len(ix),3)]);mesh.update();obj=bpy.data.objects.new('production mesh',mesh);bpy.context.collection.objects.link(obj)
+ uv=mesh.uv_layers.new(name='production UV');mats={}
+ for poly in mesh.polygons:
+  r=rows[poly.vertices[0]];color=tuple(float(v) for v in r[3:7]);profile,flags,asset=int(r[7]),int(r[8]),int(r[11]);ti=((flags>>24)&127)|(128 if asset&(1<<23) and asset&(1<<7) and not asset&(1<<30) else 0);glass=(asset&0x40000080)==0x40000080;role=(profile>>23)&7 if profile&0xf0000000==0x10000000 else 0
+  key=(color,flags,asset,role)
+  for li,vi in zip(poly.loop_indices,poly.vertices):rr=rows[vi];uv.data[li].uv=(float(rr[9]),1-float(rr[10]))
+  if key not in mats:
+   mat=bpy.data.materials.new(str(key));mat.use_nodes=True;nodes=mat.node_tree.nodes;links=mat.node_tree.links;bs=nodes.get('Principled BSDF');bs.inputs['Base Color'].default_value=color;bs.inputs['Roughness'].default_value=((flags>>8)&255)/255
+   rgb=nodes.new('ShaderNodeRGB');rgb.outputs[0].default_value=color;albedo=rgb.outputs[0]
+   if ti:
+    source=ROOT/'assets_source/textures/buildings'/textures[ti-1]
+    if source.read_bytes().startswith(b'version https://git-lfs'):raise RuntimeError('LFS pointer '+str(source))
+    tex=nodes.new('ShaderNodeTexImage');tex.image=bpy.data.images.load(str(source),check_existing=True);mul=nodes.new('ShaderNodeMixRGB');mul.blend_type='MULTIPLY';mul.inputs[0].default_value=1;links.new(tex.outputs['Color'],mul.inputs[1]);links.new(albedo,mul.inputs[2]);albedo=mul.outputs[0]
+   links.new(albedo,bs.inputs['Base Color'])
+   if glass:
+    trans=nodes.new('ShaderNodeBsdfTransparent');gloss=nodes.new('ShaderNodeBsdfGlossy');gloss.inputs['Color'].default_value=(.7,.8,.84,1);gloss.inputs['Roughness'].default_value=.18;mix=nodes.new('ShaderNodeMixShader');mix.inputs[0].default_value=.22;links.new(trans.outputs[0],mix.inputs[1]);links.new(gloss.outputs[0],mix.inputs[2]);links.new(mix.outputs[0],nodes.get('Material Output').inputs['Surface'])
+   else:
+    light=(1 if state==1 else 0) if role==7 else (1 if state==1 else .5 if state==2 else 0)
+    if role==6:light=1 if state==0 else 0
+    emission=((flags>>16)&255)/255*3.1*light
+    links.new(albedo,bs.inputs.get('Emission Color') or bs.inputs.get('Emission'));bs.inputs['Emission Strength'].default_value=emission
+   mats[key]=len(mesh.materials);mesh.materials.append(mat)
+  poly.material_index=mats[key]
+ # Reference illumination uses the same authored room bounds/fixture centre.
+ # Cycles area-light shadows/indirect light differ from the bounded HLSL field.
+ if state and layer!='far':
+  lamp=bpy.data.lights.new('authored task fixture reference','AREA');lamp.energy=95 if state==1 else 45;lamp.shape='DISK';lamp.size=1.2;lamp.color=(1,.87,.68)
+  lo=bpy.data.objects.new('task light',lamp);bpy.context.collection.objects.link(lo);lo.location=(0 if slot==10 else .65,-.4 if slot==10 else -1,2.88)
+ caminfo=cameras[camera];cd=bpy.data.cameras.new('sanitized game camera');cam=bpy.data.objects.new('camera',cd);bpy.context.collection.objects.link(cam);scene.camera=cam;eye=caminfo['eye'];target=caminfo['target'];cam.location=(eye[0],eye[2],eye[1]);dest=Vector((target[0],target[2],target[1]));cam.rotation_euler=(dest-cam.location).to_track_quat('-Z','Y').to_euler();cd.type='PERSP';cd.sensor_fit='VERTICAL';cd.sensor_height=24;cd.lens=12/math.tan(caminfo['vertical_fov']/2);cd.clip_start=caminfo['near_clip'];cd.clip_end=10000
+ scene.render.filepath=str(OUT/(name+'.png'));bpy.ops.render.render(write_still=True)
+ record={'file':name+'.png','slot':slot,'hour':hour,'state':state,'mesh':path.name,'mesh_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'image_sha256':hashlib.sha256((OUT/(name+'.png')).read_bytes()).hexdigest(),'vertices':n,'visible_triangles':len(ix)//3,'camera':caminfo,'resolution':[1280,720],'renderer':'Blender '+bpy.app.version_string+' Cycles CPU','samples':64,'limits':'Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. 24h mart has no closed state.'}
+ records=[r for r in records if r['file']!=record['file']]+[record];(OUT/'renders.json').write_text(json.dumps(records,indent=2))

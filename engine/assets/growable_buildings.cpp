@@ -16,6 +16,7 @@
 #include "engine/assets/business_identity.h"
 #include "engine/assets/metropolitan_buildings.h"
 #include "engine/assets/japan_large_facilities.h"
+#include "engine/assets/daily_shops.h"
 #include "engine/assets/greengrocer.h"
 #include "engine/assets/grocery_rebuild.h"
 #include "engine/assets/grocery_operations.h"
@@ -1556,6 +1557,13 @@ static void rebuild_cafe_refinement(std::vector<PublishedBuildingAsset>& catalog
     catalog[9]={{document.id,2U},std::move(document)};
 }
 
+static void rebuild_daily_shops(std::vector<PublishedBuildingAsset>& catalog) {
+    for(const auto slot:daily_shops::indices) {
+        auto document=daily_shops::document(slot);
+        catalog[slot]={{document.id,2U},std::move(document)};
+    }
+}
+
 std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     auto result=make_legacy_builtin_buildings();
     replace_photo_detached_buildings(result);
@@ -1571,12 +1579,14 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     rebuild_grocery_merchandising(result);
     rebuild_grocery_market_finish(result);
     rebuild_cafe_refinement(result);
+    rebuild_daily_shops(result);
     return result;
 }
 
 void GrowableBuildingCatalog::reset_to_builtins() {
     assets_ = make_legacy_builtin_buildings();
     legacy_revisions_.clear();
+    for(const auto slot:daily_shops::indices)legacy_revisions_.push_back(assets_[slot]);
     legacy_revisions_.push_back(assets_[9]); // Frozen cafe revision1, including palettes.
     legacy_revisions_.push_back(assets_[8]);
     for(const auto slot:high_office_rebuilds::indices)legacy_revisions_.push_back(assets_[slot]);
@@ -1623,6 +1633,7 @@ void GrowableBuildingCatalog::reset_to_builtins() {
     legacy_revisions_.push_back(assets_[8]); // Frozen revision 5 merchandising.
     rebuild_grocery_market_finish(assets_);
     rebuild_cafe_refinement(assets_);
+    rebuild_daily_shops(assets_);
     rebuild_revision_index();
 }
 

@@ -2,6 +2,7 @@
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/async_rail_mesh.h"
 #include "shaders/retail_operations.h"
+#include "engine/assets/daily_shops.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -15,6 +16,7 @@ using Point = rail::StationPedestrianPoint;
 double distance(Point a, Point b) { return std::hypot(std::hypot(a.x-b.x,a.z-b.z),a.y-b.y); }
 Point point(const rail::StationPedestrianPosition& p) { return {p.x,p.y,p.z}; }
 bool supported(const assets::AssetRevision& revision) {
+    for(const auto slot:assets::daily_shops::indices)if(revision==assets::AssetRevision{assets::daily_shops::id(slot),2U})return true;
     return revision == assets::AssetRevision{assets::make_test_asset_uuid(0x47524F5741424C45ULL+8),6U} ||
         revision == assets::AssetRevision{assets::make_test_asset_uuid(0x47524F5741424C45ULL+9),2U};
 }
@@ -38,8 +40,9 @@ std::optional<StorefrontRoute> storefront_route(const assets::AssetRevision& rev
     if(!supported(revision) || doc.id!=revision.id || doc.transform.size!=1.F ||
         doc.transform.ground_offset!=0.F || doc.transform.orientation_degrees!=0.F)return std::nullopt;
     StorefrontRoute route;
-    const bool cafe=revision.revision==2U;
-    route.schedule=cafe?2U:0U;
+    const int daily=assets::daily_shops::index(doc);
+    const bool cafe=revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+9);
+    route.schedule=daily>=0?assets::daily_shops::schedule(doc):cafe?2U:0U;
     route.port.kind=rail::StationPedestrianNodeKind::Entrance;
     route.port.outward_z=1.;
     // Only a 0.12m seam allowance to the actual sidewalk; never invent paving
@@ -47,7 +50,12 @@ std::optional<StorefrontRoute> storefront_route(const assets::AssetRevision& rev
     route.port.maximum_ground_approach_metres=.12;
     route.port.ground_approach_width_metres=.8;
     route.port.position=cafe?Point{1.34,.13,4.25}:Point{-.04,.12,2.90};
-    if(cafe) {
+    if(daily>=0) {
+        const double x=daily==10?2.6:1.75,front=daily==10?3.2:2.8,edge=double(doc.growable.footprint_depth)*.5-.05;
+        route.port.position={x,.15,edge};
+        route.port.ground_approach_width_metres=1.0;
+        route.waypoints={{{x,.15,edge}},{{x,.15,front-.65}},{{x,.15,.2},StorefrontStop::Browse,4.},{{x,.15,-1.5},StorefrontStop::Pay,3.}};
+    } else if(cafe) {
         // Reserve the main right aisle. Seat dwell is beside the right chair,
         // not a fabricated seated animation intersecting the chair cushion.
         route.waypoints={{{1.34,.13,4.25}},{{1.34,.1525,3.18}},{{1.34,.162,2.75}},
@@ -146,6 +154,7 @@ void StorefrontPedestrians::synchronize(const building::ParcelBuildingSystem& sy
         const assets::AssetRevision asset{assets::make_test_asset_uuid(0x47524F5741424C45ULL+slot),slot==8?6U:2U};
         if(const auto* doc=catalog.resolve(asset))mix(assets::deterministic_hash(*doc));
     }
+    for(const auto slot:assets::daily_shops::indices)if(const auto* doc=catalog.resolve({assets::daily_shops::id(slot),2U}))mix(assets::deterministic_hash(*doc));
     if(signature==snapshot_signature_)return;
     snapshot_signature_=signature;
     stats_.candidates=candidates.size();stats_.connected=0;

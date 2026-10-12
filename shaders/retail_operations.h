@@ -27,7 +27,7 @@ RT_CONST RetailSchedule retail_schedule(RT_UINT index) {
     if(index==0U){s.open_minutes=480U;s.close_minutes=1200U;s.closing_minutes=30U;}
     if(index==1U){s.open_minutes=1200U;s.close_minutes=120U;s.closing_minutes=30U;}
     if(index==2U){s.open_minutes=480U;s.close_minutes=1350U;s.closing_minutes=30U;}
-    return s; // Index3 is reserved and fails closed.
+    return s; // Index3 is handled explicitly as 24-hour retail by retail_state.
 }
 RT_CONST bool retail_schedule_valid(RetailSchedule s) {
     if(s.open_minutes>=1440U||s.close_minutes>=1440U||s.open_minutes==s.close_minutes||
@@ -57,6 +57,8 @@ RT_FN RT_UINT retail_state_for_schedule(RetailSchedule s,float hour) {
     return 0U;
 }
 RT_FN RT_UINT retail_state(RT_UINT schedule,float hour) {
+    // Explicit 24-hour retail: no closing leaves, including at midnight.
+    if(schedule==3U)return RT_FINITE(hour)?1U:0U;
     return retail_state_for_schedule(retail_schedule(schedule),hour);
 }
 RT_CONST bool retail_role_visible(RT_UINT role,RT_UINT state) {

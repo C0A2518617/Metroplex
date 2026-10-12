@@ -1802,7 +1802,8 @@ float4 shadeSurface(PixelInput input) {
                 (groundFamily==42U||groundFamily==43U) ? .84f : max(roughness,.82f);
         }
         const bool referenceHouse=input.vegetationData.x==0x484f5553U;
-        const bool operationalCafe=authoredRetail(input) && ((input.vegetationData.y>>3U)&3U)==2U;
+        const bool dailyShop=authoredRetail(input) && (input.assetMaterial&4U)!=0U;
+        const bool operationalCafe=!dailyShop && authoredRetail(input) && ((input.vegetationData.y>>3U)&3U)==2U;
         const bool referenceCafe=input.vegetationData.x==0x43414645U || operationalCafe;
         const bool referenceWorkshop=input.vegetationData.x==0x53484f50U;
         const bool referenceIndustrial=input.vegetationData.x==0x494e4455U;
@@ -2470,7 +2471,17 @@ float4 shadeSurface(PixelInput input) {
             reflectedLight+=assetAlbedo*industrialIrradiance(input.vegetationData.y,local,localNormal)*
                 industrialOpening(input.vegetationData.y,false,lightPadding0*24.0f)*nightFactor*disasterTuning.w;
         }
-        if(referenceRetail && !referenceCafe && !photographicInterior && nightFactor>.001f) {
+        if(dailyShop && !cafeGlass && nightFactor>.001f) {
+            const float3 p=input.foliageNormal;
+            const bool mart=((input.assetMaterial>>3U)&15U)==0U;
+            const float halfWidth=mart?3.82f:2.52f, back=mart?-3.70f:-3.30f, front=mart?3.10f:2.70f;
+            if(abs(p.x)<halfWidth && p.z>back && p.z<front && p.y>.12f && p.y<2.98f) {
+                const float3 delta=p-float3(mart?0.0f:.65f,2.89f,mart?-.4f:-1.0f);
+                reflectedLight+=assetAlbedo*float3(.85f,.74f,.56f)*(1.1f/(1.0f+dot(delta,delta)))*
+                    retail_light_factor(5U,retailState)*nightFactor*disasterTuning.w;
+            }
+        }
+        if(referenceRetail && !dailyShop && !referenceCafe && !photographicInterior && nightFactor>.001f) {
             const float3 p=input.foliageNormal;
             const float3 crossed=cross(ddx(p),ddy(p));
             float3 localNormal=crossed*rsqrt(max(dot(crossed,crossed),1.e-20f));
