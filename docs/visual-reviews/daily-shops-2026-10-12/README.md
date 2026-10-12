@@ -165,3 +165,5 @@ Counts are placed production vertices / triangles, including foundation where pr
 - The maximum12 visible guests, one per store, connection suppression and existing economy/save schema remain unchanged. No new LFS game material or bitmap was introduced; existing texture LFS rules remain in force. Only exact paths of review PNGs are exempted for ordinary Git delivery.
 
 The overview is an arrangement of existing images with labels, with source image SHA256 in [all-eleven-shops-sources.json](all-eleven-shops-sources.json). It does not repaint or generate any game pixels.
+
+Final implementation and images were published in `67b3705e6ff788141bc11b0d7228d6e640f08c44`. All63 new PNGs (62 final-batch views plus the overview) were fetched from GitHub at that exact commit and their Git blob SHA values matched local `git hash-object` results: [remote image verification](batch4-remote-image-hashes.json). All134 daily-shop review images also match their saved SHA256 manifests: [local render verification](batch4-render-verification.json). Earlier batches' remote verification remains recorded alongside their images.
