@@ -2,6 +2,8 @@
 
 作業branch `codex/systems-visibility-review`。開始HEAD `14fcb23aca4c44e457f7a450e7cfb466571bca5a` とremoteの一致を確認して開始。今回は3棟、累計5/11棟の区切り。完成済み49/50 rev2および低密度の制作物を変更せず、残り6枠はまだ元のrevision1。
 
+実装・65画像の公開commit: [`d6981b43006b39ff7552797566ed3b0aacf9a121`](https://github.com/C0A2518617/Metroplex/commit/d6981b43006b39ff7552797566ed3b0aacf9a121)。空のbare Gitへこのcommitを取得し、65 PNGのGit blobとSHA256が一致した（[公開画像検証](remote-image-verification.json)）。後続の証跡commitは画像を変更しない。ゲーム素材のLFSを維持し、確認PNGだけ65のexact-path例外を追加。新規LFS原本はない。
+
 ## 新revisionと寸法
 
 |ID|新revision / 名称|旧revisionを保存|敷地 / 5階躯体|既存商業雇用枠|
@@ -56,7 +58,7 @@ production mesh/UV/材質・営業metadataを出力したBlender4.3.2 Cycles CPU
 
 初回レビューで上部輪郭が似すぎたため、11の上2層をセットバックし、水槽を空調機と干渉しない位置に変更。昭和ビルは小タイルへ変更し、外階段へ支持桁を追加。11のセットバック手摺に文字が隠れないよう上階広告を上げた。73の縦看板は棟全体の深夜回路から各階テナントの回路へ合わせ、焼肉/食事処だけ閉店後も袖看板が点灯し続ける不整合を修正した。初回39の文書object数上限を超えた問題は、同じ踏段・手摺子を既存のarray機構で生成することで解消し、上限は緩めていない。
 
-最終63条件を原寸中心切出しでも確認し、12棟配置と一覧を合わせた65画像を検証した。生成元64メッシュ記録と画像SHA256は[ローカル照合](local-image-verification.json)、公開後の再取得はremote-image-verification.jsonに保存する。
+最終63条件を原寸中心切出しでも確認し、12棟配置と一覧を合わせた65画像を検証した。生成元64メッシュ記録と画像SHA256は[ローカル照合](local-image-verification.json)、公開後の再取得は[remote-image-verification.json](remote-image-verification.json)に保存した。ローカル検証時に64件の生成元メッシュも照合し、その後再生成可能な生メッシュをGit対象外へ移したため、remote記録のsource mesh検査数は0、画像65件の検査数は65となる。
 
 ## 検証と685/693行の基準差
 
