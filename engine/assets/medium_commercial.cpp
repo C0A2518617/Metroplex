@@ -37,6 +37,15 @@ struct Builder {
    if(s==39){d.materials[Wall].texture="wall_small_tile_japan_02";d.materials[Wall].texture_scale_m=2.F;}
   }
 
+  if(broad_site(s)){
+   d.materials[Glass].name="Architectural clear glazing";
+   d.name=s==53?"Minori Community Supermarket":s==58?"Mitsuba Department Store":"Minato Station Plaza";
+   d.materials[Wall].texture=s==58?"wall_tile_beige_01":"wall_sprayed_mortar_japan_02";
+   d.materials[Wall].base_color=s==53?std::array<float,4>{.76F,.78F,.65F,1}:s==58?std::array<float,4>{.68F,.60F,.47F,1}:std::array<float,4>{.69F,.75F,.76F,1};
+   d.materials[Accent].base_color=s==53?std::array<float,4>{.16F,.32F,.20F,1}:s==58?std::array<float,4>{.38F,.22F,.18F,1}:std::array<float,4>{.17F,.34F,.42F,1};
+   d.materials[Sign].texture="";d.materials[Sign].base_color=d.materials[Accent].base_color;d.materials[Sign].emission=.12F;
+  }
+
  }
  AssetObject& box(std::string n,P p,P z,unsigned m){AssetObject o;o.id=std::uint32_t(d.objects.size()+1);o.name=std::move(n);o.position=p;o.dimensions=z;o.face_materials.fill(std::uint16_t(m));d.objects.push_back(std::move(o));return d.objects.back();}
  void repeat(unsigned n,P spacing){d.objects.back().array_count[0]=n;d.objects.back().array_spacing=spacing;}
@@ -244,7 +253,165 @@ AssetDocument build_tenant(int slot,bool far){
  return b.finish();
 }
 
+void broad_ground(Builder& b,float left,float right,float back,float front,const std::vector<float>& entries){
+ const auto r=layout(b.slot);float cx=(left+right)/2,cz=(back+front)/2,width=right-left,depth=front-back;
+ b.box("Interior flush ground floor",{cx,.135F,cz},{width,.03F,depth},Builder::Stone);
+ for(float x:{left+.11F,right-.11F})b.box("Broad ground side wall",{x,(r.eave+.15F)/2,cz},{.22F,r.eave-.15F,depth},Builder::Wall);
+ b.box("Broad ground rear service wall",{cx,(r.eave+.15F)/2,back},{width,r.eave-.15F,.22F},Builder::Wall);
+ b.box("Broad ground supported header",{cx,(r.eave+2.65F)/2,front},{width,r.eave-2.65F,.30F},Builder::Wall);
+ float cursor=left+.18F;
+ auto display=[&](float end){if(end-cursor<.15F)return;float w=end-cursor,x=(cursor+end)/2;
+  b.box("Display masonry sill",{x,.32F,front},{w,.34F,.28F},Builder::Stone);
+  b.frame(x,1.56F,front,w-.12F,2.12F);
+  b.pane("Display clear glass",{x,1.56F,front-.06F},w-.12F,2.12F,Builder::Glass);
+  b.box("Display shallow opaque backplane",{x,1.55F,front-1.25F},{w-.12F,2.1F,.04F},Builder::Dim);
+  b.box("Closed display roller blind [retail:closed]",{x,1.56F,front-.22F},{w-.12F,2.12F,.035F},Builder::Metal);
+ };
+ for(float entry:entries){display(entry-.72F);b.frame(entry,1.39F,front,1.3F,2.48F);
+  b.pane("Public shop leaf parked [retail:trading]",{entry-1.38F,1.39F,front-.12F},1.28F,2.46F,Builder::Glass);
+  b.pane("Public shop leaf closed [retail:closed]",{entry,1.39F,front+.02F},1.28F,2.46F,Builder::Glass);
+  b.box("Closed entrance meeting stile [retail:closed]",{entry,1.39F,front+.06F},{.04F,2.46F,.04F},Builder::Frame);
+  b.box("Common front entrance security luminaire",{entry,2.82F,front+.18F},{.42F,.07F,.2F},Builder::Lamp);
+  b.box("Flush public approach",{entry,.135F,(front+b.d.growable.footprint_depth/2)/2},{1.5F,.03F,b.d.growable.footprint_depth/2-front},Builder::Stone);
+  cursor=entry+.72F;
+ }
+ display(right-.18F);
+ b.box("Common rear delivery security luminaire",{cx,2.8F,back-.3F},{.42F,.07F,.2F},Builder::Lamp);
+ b.box("Rear delivery door",{cx,1.4F,back-.15F},{2.1F,2.5F,.05F},Builder::Metal);
+ b.box("Rear covered delivery apron",{cx,.135F,back-.8F},{3.4F,.03F,1.6F},Builder::Stone);
+ b.box("Rear supported loading awning",{cx,2.95F,back-.7F},{3.4F,.12F,1.4F},Builder::Accent);
+}
+void broad_roof(Builder& b,float left,float right,float back,float front,float top){
+ float cx=(left+right)/2,cz=(back+front)/2,w=right-left,d=front-back;
+ b.box("Closed roof waterproof slab",{cx,top+.10F,cz},{w,.2F,d},Builder::Roof);
+ for(float z:{back,front})b.box("Roof continuous front rear parapet",{cx,top+.46F,z},{w,.72F,.22F},Builder::Stone);
+ for(float x:{left,right})b.box("Roof continuous side parapet",{x,top+.46F,cz},{.22F,.72F,d},Builder::Stone);
+ b.box("Roof supported service headhouse",{right-1.5F,top+1.2F,back+2.F},{2.4F,2.2F,3.F},Builder::Wall);
+ b.box("Roof service headhouse cap",{right-1.5F,top+2.34F,back+2.F},{2.6F,.12F,3.2F},Builder::Roof);
+ b.box("Roof service door",{right-1.5F,top+1.15F,back+3.52F},{.9F,2.1F,.04F},Builder::Frame);
+ for(float x:{left+2.F,left+4.2F}){
+  b.box("Detail roof plant supported plinth",{x,top+.24F,back+3.F},{1.8F,.28F,2.2F},Builder::Stone);
+  b.box("Detail roof packaged air handler",{x,top+1.F,back+3.F},{1.6F,1.3F,2.F},Builder::White);
+  b.box("Detail roof plant intake grille",{x,top+1.66F,back+3.F},{1.25F,.035F,1.6F},Builder::Dark);
+ }
+ b.box("Roof supported water tank base",{cx,top+.35F,front-3.F},{2.1F,.5F,2.1F},Builder::Frame);
+ b.box("Roof water tank silhouette",{cx,top+1.25F,front-3.F},{1.9F,1.3F,1.9F},Builder::Metal);
+ for(float x:{left+.22F,right-.22F})b.box("Detail rear drainage pipe",{x,top/2,back-.24F},{.11F,top,.11F},Builder::Metal);
+}
+void broad_cycles(Builder& b,float start,int count){
+ for(int i=0;i<count;++i){float x=start+float(i)*.64F;
+  b.box("Detail cycle parking ground anchor",{x,.19F,10.2F},{.10F,.14F,1.5F},Builder::Metal);
+  for(float z:{9.7F,10.7F}){auto&o=b.box("Detail parked cycle wheel",{x,.48F,z},{.58F,.055F,.58F},Builder::Dark);o.kind=AssetObjectKind::Cylinder;o.rotation_degrees[2]=90;o.segments=10;}
+  auto&frame=b.box("Detail cycle diagonal tube",{x,.72F,10.2F},{.045F,.72F,.045F},Builder::Accent);frame.rotation_degrees[0]=45;
+  b.box("Detail cycle saddle",{x,.96F,10.02F},{.21F,.065F,.25F},Builder::Dark);
+ }
+}
+void broad_sales(Builder& b){
+ b.box("Interior service counter",{-6.6F,.69F,-1.7F},{1.4F,1.08F,.85F},Builder::Wood);
+ b.box("Interior service counter top",{-6.6F,1.27F,-1.7F},{1.5F,.08F,.95F},Builder::Stone);
+ b.box("Shop bounded sales fixture [retail:task]",{-5.F,3.4F,6.F},{.4F,.045F,1.8F},Builder::Lamp);
+
+}
+AssetDocument build_broad(int slot,bool far){
+ Builder b(slot,far);auto r=layout(slot);const float top=slot==53?16.6F:slot==58?17.8F:16.8F;
+ if(far){
+  b.box("Far complete paved site",{0,.06F,0},{b.d.growable.footprint_width,.12F,b.d.growable.footprint_depth},Builder::Stone);
+  if(slot==12){
+   for(float x:{-7.F,7.F}){
+    b.box("Far sealed station commercial wing",{x,top/2,-1.F},{10.F,top,18.F},Builder::Wall);
+    b.box("Far wing closed roof",{x,top+.18F,-1.F},{10.2F,.36F,18.2F},Builder::Roof);
+    b.box("Far wing roof circulation block",{x+2.5F,top+1.2F,-8.F},{2.4F,2.4F,3.F},Builder::Wall);
+    b.box("Far opaque shop open frontage [retail:trading]",{x,1.5F,8.03F},{7.F,2.F,.035F},Builder::Dim);
+    b.box("Far opaque shop closed frontage [retail:closed]",{x,1.5F,8.06F},{7.F,2.F,.035F},Builder::Metal);
+   }
+   b.box("Far supported connecting passage above public walk",{0,5.7F,0},{4.F,3.4F,4.F},Builder::Accent);
+   b.box("Far public passage canopy",{0,3.4F,8.8F},{4.F,.3F,1.6F},Builder::Accent);
+  }else{
+   if(slot==53){b.box("Far supermarket broad lower volume",{0,3.8F,-1.F},{20.F,7.6F,18.F},Builder::Wall);b.box("Far supermarket setback upper volume",{0,12.1F,-1.F},{16.F,9.F,18.F},Builder::Wall);}
+   else b.box("Far sealed department store",{0,top/2,0},{20.F,top,16.F},Builder::Wall);
+   b.box("Far closed retail roof",{0,top+.2F,slot==53?-1.F:0},{slot==53?16.3F:20.3F,.4F,slot==53?18.3F:16.3F},Builder::Roof);
+   b.box("Far roof mechanical enclosure",{4.F,top+1.1F,-5.F},{5.F,2.2F,4.F},Builder::Wall);
+   b.box("Far broad store identity strip",{0,r.eave-.4F,8.24F},{18.F,.9F,.4F},Builder::Accent);
+   b.box("Far opaque display while trading [retail:trading]",{0,1.5F,8.03F},{18.F,2.F,.035F},Builder::Dim);
+   b.box("Far opaque closed display [retail:closed]",{0,1.5F,8.06F},{18.F,2.F,.035F},Builder::Metal);
+   if(slot==58){for(float x:{-9.6F,-3.3F,3.3F,9.6F})b.box("Far department monumental piers",{x,top/2,8.2F},{.6F,top,.4F},Builder::Stone);}
+  }
+  return b.finish();
+ }
+ b.box("Complete paved retail property",{0,.06F,0},{b.d.growable.footprint_width,.12F,b.d.growable.footprint_depth},Builder::Stone);
+ if(slot==12){broad_ground(b,-12,-2,-10,8,{-5});broad_ground(b,2,12,-10,8,{5});}
+ else broad_ground(b,-10,10,r.back,8,{-5,0,5});
+ broad_sales(b);broad_cycles(b,slot==12?-12.5F:-10.7F,slot==53?7:4);
+ if(slot==53){
+  // Two broad sales floors, with three set-back stock/office levels above.
+  for(int f=0;f<4;++f){float y=f==0?3.8F:7.6F+float(f-1)*3.F,h=f==0?3.8F:3.F,half=f==0?10.F:8.F;
+   b.box("Supermarket continuous floor slab",{0,y,-1.F},{2*half,.2F,18.F},Builder::Stone);
+   auto start=b.d.objects.size();b.elevation(2*half,y,h,4,f);b.rotate_from(start,0,0,8);
+   start=b.d.objects.size();b.elevation(2*half,y,h,3,f);b.rotate_from(start,2,0,-10);
+   for(int side:{-1,1}){start=b.d.objects.size();b.elevation(17.78F,y,h,3,f);b.rotate_from(start,side==1?1:3,float(side)*half,-1);}
+   b.box("Supermarket continuous green floor fascia",{0,y+.22F,8.23F},{2*half+.2F,.44F,.40F},Builder::Accent);
+  }
+  b.box("Supermarket lower roof side ledge",{-9.F,7.7F,-1.F},{2.F,.2F,18.F},Builder::Roof);b.repeat(2,{18.F,0,0});
+  b.box("Supermarket lower roof parapet",{-9.9F,8.12F,-1.F},{.2F,.84F,18.F},Builder::Stone);b.repeat(2,{19.8F,0,0});
+  b.sign("Supermarket primary identity [retail:sales]",0,3.28F,8.4F,18.F,.95F,Builder::Sign);
+  b.sign("Supermarket second floor goods directory [retail:sales]",0,4.35F,8.4F,7.F,.6F,Builder::Sign);
+  for(float x:{-8.F,-2.5F,2.5F,8.F}){
+   b.box("Interior supermarket display base",{x,.55F,7.15F},{1.4F,.8F,.55F},Builder::White);
+   for(float y:{1.F,1.5F}){b.box("Interior supermarket produce shelf",{x,y,7.15F},{1.45F,.07F,.58F},Builder::White);b.box("Detail grocery packaged goods",{x-.5F,y+.14F,7.15F},{.22F,.22F,.4F},Builder::Accent);b.repeat(4,{.33F,0,0});}
+  }
+  b.box("Rear delivery dock platform",{0,.38F,-11.1F},{6.F,.52F,2.F},Builder::Stone);
+  b.box("Rear delivery shutter",{0,1.55F,-10.16F},{3.2F,2.5F,.06F},Builder::Metal);
+  broad_roof(b,-8,8,-10,8,top);b.d.mesh_path="models/medium_commercial/supermarket_letters_v2.obj";
+ }else if(slot==58){
+  for(int f=0;f<4;++f){float y=4.2F+float(f)*3.4F;
+   b.box("Department store supported floor",{0,y,0},{20.F,.24F,16.F},Builder::Stone);
+   auto start=b.d.objects.size();b.elevation(20,y,3.4F,4,f);b.rotate_from(start,0,0,8);
+   start=b.d.objects.size();b.elevation(20,y,3.4F,3,f);b.rotate_from(start,2,0,-8);
+   for(int side:{-1,1}){start=b.d.objects.size();b.elevation(15.78F,y,3.4F,2,f);b.rotate_from(start,side==1?1:3,float(side)*10,0);}
+   b.box("Department deep stone cornice",{0,y+.18F,8.35F},{20.4F,.36F,.8F},Builder::Stone);
+  }
+  for(float x:{-9.6F,-3.3F,3.3F,9.6F}){b.box("Department monumental facade pilaster",{x,9.F,8.5F},{.65F,17.8F,.75F},Builder::Stone);b.box("Department pilaster grounded base",{x,.4F,8.6F},{.9F,.5F,.95F},Builder::Stone);}
+  b.box("Department main entrance flat canopy",{0,2.95F,8.85F},{3.4F,.2F,1.9F},Builder::Metal);
+  b.sign("Department primary identity [retail:sales]",0,3.55F,8.62F,8.6F,1.F,Builder::Sign);
+  for(float x:{-8.F,8.F}){b.box("Interior window display plinth",{x,.5F,7.05F},{1.7F,.3F,.9F},Builder::Stone);auto&o=b.box("Interior window mannequin torso",{x,1.35F,7.05F},{.44F,.68F,.30F},Builder::White);o.kind=AssetObjectKind::Cylinder;o.segments=12;b.box("Interior window mannequin skirt",{x,.93F,7.05F},{.50F,.40F,.35F},Builder::Accent);auto&head=b.box("Interior window mannequin head",{x,1.85F,7.05F},{.24F,.29F,.24F},Builder::White);head.kind=AssetObjectKind::Sphere;head.segments=10;}
+  broad_roof(b,-10,10,-8,8,top);
+  b.box("Department rooftop enclosed plant room",{-3.2F,top+1.1F,-1.F},{5.F,2.F,4.F},Builder::Wall);
+  b.box("Department rooftop plant room cap",{-3.2F,top+2.15F,-1.F},{5.2F,.1F,4.2F},Builder::Roof);
+  b.d.mesh_path="models/medium_commercial/department_letters_v2.obj";
+ }else{
+  for(float cx:{-7.F,7.F}){
+   for(int f=0;f<4;++f){float y=4.F+float(f)*3.2F;
+    b.box("Station wing continuous floor",{cx,y,-1.F},{10.F,.2F,18.F},Builder::Stone);
+    auto start=b.d.objects.size();b.elevation(10,y,3.2F,2,f);b.rotate_from(start,0,cx,8);
+    start=b.d.objects.size();b.elevation(10,y,3.2F,2,f);b.rotate_from(start,2,cx,-10);
+    start=b.d.objects.size();b.elevation(17.78F,y,3.2F,2,f);b.rotate_from(start,cx>0?1:3,cx+(cx>0?5.F:-5.F),-1);
+    const float inner=cx+(cx>0?-4.9F:4.9F);
+    if(f==0){
+     // A real 2m opening joins the supported bridge to each wing.
+     b.box("Station bridge doorway rear bearing wall",{inner,y+1.6F,-5.5F},{.2F,3.2F,9.F},Builder::Wall);
+     b.box("Station bridge doorway front bearing wall",{inner,y+1.6F,4.5F},{.2F,3.2F,7.F},Builder::Wall);
+     b.box("Station bridge doorway lintel",{inner,y+2.9F,0},{.2F,.6F,2.F},Builder::Wall);
+     b.box("Common bridge wing clear entrance",{inner,y+1.3F,0},{.03F,2.6F,1.8F},Builder::Glass);
+    }else b.box("Station internal circulation bearing wall",{inner,y+1.6F,-1.F},{.2F,3.2F,18.F},Builder::Wall);
+   }
+   broad_roof(b,cx-5,cx+5,-10,8,top);
+   b.sign("Station wing identity [retail:sales]",cx,3.4F,8.35F,7.8F,.85F,Builder::Sign);
+  }
+  b.box("Common continuous public passage floor",{0,.135F,0},{4.F,.03F,24.F},Builder::Stone);
+  b.box("Common supported cross-wing bridge floor",{0,4.F,0},{4.2F,.26F,4.F},Builder::Stone);
+  b.box("Common cross-wing bridge closed roof",{0,7.2F,0},{4.2F,.24F,4.F},Builder::Roof);
+  for(float z:{-1.9F,1.9F}){b.box("Common bridge protected glazing proxy",{0,5.6F,z},{4.F,2.9F,.10F},Builder::Dim);b.box("Common bridge window transom",{0,5.6F,z+.06F},{4.F,.10F,.1F},Builder::Frame);}
+  for(float x:{-1.85F,1.85F})for(float z:{-1.85F,1.85F})b.box("Common bridge grounded bearing column",{x,2.F,z},{.26F,4.F,.26F},Builder::Stone);
+  b.box("Common public passage canopy",{0,3.35F,8.75F},{4.2F,.22F,1.5F},Builder::Accent);
+  b.box("Common public passage entry luminaire",{0,3.2F,8.7F},{2.F,.06F,.25F},Builder::Lamp);
+  b.box("Common bridge soffit luminaire",{0,3.8F,0},{.4F,.05F,2.F},Builder::Lamp);
+  b.d.mesh_path="models/medium_commercial/station_plaza_letters_v2.obj";
+ }
+ return b.finish();
+}
+
 AssetDocument build(int slot,bool far){
+ if(broad_site(slot))return build_broad(slot,far);
  if(slot==11 || slot==39 || slot==73)return build_tenant(slot,far);
  if(slot!=49 && slot!=50)throw std::out_of_range("medium commercial unpublished slot");
  Builder b(slot,far);auto r=layout(slot);const float fh=slot==49?2.8F:3.1F,front=slot==49?3.8F:6.F,top=r.eave+4*fh;

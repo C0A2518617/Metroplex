@@ -1,0 +1,21 @@
+Test project /workspace/Metroplex/build/web-ui-release
+    Start 208: metroplex_medium_commercial_49
+1/8 Test #208: metroplex_medium_commercial_49 ...   Passed    2.37 sec
+    Start 209: metroplex_medium_commercial_50
+2/8 Test #209: metroplex_medium_commercial_50 ...   Passed    3.00 sec
+    Start 210: metroplex_medium_commercial_11
+3/8 Test #210: metroplex_medium_commercial_11 ...   Passed    2.19 sec
+    Start 211: metroplex_medium_commercial_39
+4/8 Test #211: metroplex_medium_commercial_39 ...   Passed    2.41 sec
+    Start 212: metroplex_medium_commercial_73
+5/8 Test #212: metroplex_medium_commercial_73 ...   Passed    2.31 sec
+    Start 213: metroplex_medium_commercial_53
+6/8 Test #213: metroplex_medium_commercial_53 ...   Passed    2.33 sec
+    Start 214: metroplex_medium_commercial_58
+7/8 Test #214: metroplex_medium_commercial_58 ...   Passed    2.35 sec
+    Start 215: metroplex_medium_commercial_12
+8/8 Test #215: metroplex_medium_commercial_12 ...   Passed    2.29 sec
+
+100% tests passed out of 8
+
+Total Test time (real) =  19.25 sec

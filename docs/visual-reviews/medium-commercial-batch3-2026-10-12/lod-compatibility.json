@@ -1,0 +1,77 @@
+[
+  {
+    "slot": 11,
+    "layer": "near",
+    "sha256_unchanged": "ffe2c67694a45d0456e71aaa142b049bb34490bb2020efe8a8079a5b2fa39ca3"
+  },
+  {
+    "slot": 11,
+    "layer": "far",
+    "sha256_unchanged": "a50514a6a3fac7c81619db4218f89a78299974d433e5a7c77578fe70c466520d"
+  },
+  {
+    "slot": 11,
+    "near_vertices_triangles": [
+      13749,
+      6427
+    ],
+    "compact_before": [
+      11805,
+      5503
+    ],
+    "compact_after": [
+      4624,
+      2320
+    ]
+  },
+  {
+    "slot": 39,
+    "layer": "near",
+    "sha256_unchanged": "c7db9602c0718c84ff9770b2b9ea471e15d790902e1e85fee6d07f36f24dcb21"
+  },
+  {
+    "slot": 39,
+    "layer": "far",
+    "sha256_unchanged": "0662e08ea223a84bd01a5638562d8075a009139be3c83b8eb13e9019349973a2"
+  },
+  {
+    "slot": 39,
+    "near_vertices_triangles": [
+      18396,
+      8688
+    ],
+    "compact_before": [
+      14388,
+      6732
+    ],
+    "compact_after": [
+      7232,
+      3624
+    ]
+  },
+  {
+    "slot": 73,
+    "layer": "near",
+    "sha256_unchanged": "c534d3611567cbd3d64477bb5bec042942815fd649814d6cd06a60ebfe38fd39"
+  },
+  {
+    "slot": 73,
+    "layer": "far",
+    "sha256_unchanged": "6fbf52dccb6525a57e43c7cbfb929b595b72b2a7309fde6422ba08ce55cbffcb"
+  },
+  {
+    "slot": 73,
+    "near_vertices_triangles": [
+      14559,
+      6501
+    ],
+    "compact_before": [
+      12711,
+      5625
+    ],
+    "compact_after": [
+      5811,
+      2669
+    ]
+  }
+]

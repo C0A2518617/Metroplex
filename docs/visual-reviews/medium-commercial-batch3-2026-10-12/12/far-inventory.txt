@@ -1,0 +1,15 @@
+Far is sealed architectural massing. Unused material definitions do not emit geometry.
+Far complete paved site | kind=0
+Far sealed station commercial wing | kind=0
+Far wing closed roof | kind=0
+Far wing roof circulation block | kind=0
+Far opaque shop open frontage [retail:trading] | kind=0
+Far opaque shop closed frontage [retail:closed] | kind=0
+Far sealed station commercial wing | kind=0
+Far wing closed roof | kind=0
+Far wing roof circulation block | kind=0
+Far opaque shop open frontage [retail:trading] | kind=0
+Far opaque shop closed frontage [retail:closed] | kind=0
+Far supported connecting passage above public walk | kind=0
+Far public passage canopy | kind=0
+external_mesh=

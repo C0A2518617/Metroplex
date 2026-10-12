@@ -1,0 +1,10 @@
+Far is sealed architectural massing. Unused material definitions do not emit geometry.
+Far complete paved site | kind=0
+Far supermarket broad lower volume | kind=0
+Far supermarket setback upper volume | kind=0
+Far closed retail roof | kind=0
+Far roof mechanical enclosure | kind=0
+Far broad store identity strip | kind=0
+Far opaque display while trading [retail:trading] | kind=0
+Far opaque closed display [retail:closed] | kind=0
+external_mesh=

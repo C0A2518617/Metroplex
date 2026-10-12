@@ -1,0 +1,11 @@
+Far is sealed architectural massing. Unused material definitions do not emit geometry.
+Far paved complete site | kind=0
+Far sealed tenant building | kind=0
+Far closed flat roof | kind=0
+Far rooftop circulation silhouette | kind=0
+Far ground identity band | kind=0
+Far opaque trading storefront [retail:trading] | kind=0
+Far opaque closed storefront [retail:closed] | kind=0
+Far vertical sign tower | kind=0
+Far roof billboard silhouette | kind=0
+external_mesh=

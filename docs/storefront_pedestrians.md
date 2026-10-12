@@ -66,3 +66,5 @@ The old six replaced rev1 documents remain in the catalogue archive and do not a
 ID49/50 revision2 add bounded ground-store visits via `medium_commercial::layout`. Their upper residential/clinical appearance adds no simulated population, medical service or indoor exploration. Existing12-person cap and closing exit remain. These two entrants request0.525m road-furniture clearance during sidewalk candidate selection; the previous station/low-shop default remains0.36m. Actual Near/Compact gait sweeps across four rotations, forbidden parcels and missing roads are covered. See [first-batch record](visual-reviews/medium-commercial-2026-10-12/README.md).
 
 中密度第2便（11/39/73 rev2、塾・昭和テナント・飲食雑居）の制作/照明領域15/営業時間/回帰基準は [制作記録](visual-reviews/medium-commercial-batch2-2026-10-12/README.md) を参照。49/50および低密度の公開revisionを変更しない。
+
+中密度第3便（53スーパー・58百貨店・12駅前商業 rev2）と11/39/73のCompact改善は [制作記録](visual-reviews/medium-commercial-batch3-2026-10-12/README.md)。前便Near/Farはhash不変。照明領域14、道路設備による接続拒否、実距離/投影画素のLOD比較を追加。残りは68/41/75。

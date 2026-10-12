@@ -1,0 +1,876 @@
+[
+  {
+    "file": "near-day.png",
+    "slot": 53,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "181eb561c10ef6472229ed23ae9f8a3019ef4d30df7eed22deb3a0032e64bf8b",
+    "image_sha256": "a15bf1f9ca36f1d6f13c47bde696d6c0974e0584029d5a7a000d80eccdfc81e7",
+    "vertices": 16055,
+    "visible_triangles": 7671,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "near-night.png",
+    "slot": 53,
+    "hour": 21,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "181eb561c10ef6472229ed23ae9f8a3019ef4d30df7eed22deb3a0032e64bf8b",
+    "image_sha256": "7c828fb1aac78f3776bb77c4505866683f00cd1a25358e0d92813b7dd9d7268e",
+    "vertices": 16055,
+    "visible_triangles": 7671,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "near-closed.png",
+    "slot": 53,
+    "hour": 3,
+    "state": 0,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "181eb561c10ef6472229ed23ae9f8a3019ef4d30df7eed22deb3a0032e64bf8b",
+    "image_sha256": "751435eb1cf2b813dbcd10cee69e71a7938e7b81a1a0d0fabfb557e728bd470f",
+    "vertices": 16055,
+    "visible_triangles": 7755,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "front-day.png",
+    "slot": 53,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "181eb561c10ef6472229ed23ae9f8a3019ef4d30df7eed22deb3a0032e64bf8b",
+    "image_sha256": "e75e20f0fea3bfb88bc94e055c03197284a3d3da933b040071e9045b73437833",
+    "vertices": 16055,
+    "visible_triangles": 7671,
+    "camera": {
+      "name": "front",
+      "world_height": 42,
+      "pitch": 1.4,
+      "yaw": 3.14159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -6.60217751482e-15,
+        16.2983704519,
+        53.9108706234
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "rear-day.png",
+    "slot": 53,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "181eb561c10ef6472229ed23ae9f8a3019ef4d30df7eed22deb3a0032e64bf8b",
+    "image_sha256": "ccdc69edc8c98917daa6c23ef4aedad6b829eab9f551de5c32c2fa39be3eaec7",
+    "vertices": 16055,
+    "visible_triangles": 7671,
+    "camera": {
+      "name": "rear",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": -0.55,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        24.365673108,
+        35.6317132452,
+        -39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "left-day.png",
+    "slot": 53,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "181eb561c10ef6472229ed23ae9f8a3019ef4d30df7eed22deb3a0032e64bf8b",
+    "image_sha256": "905695b6ef75479fd35babb5121a5ceeaaea5514707cfe7b34268438d0e24de1",
+    "vertices": 16055,
+    "visible_triangles": 7671,
+    "camera": {
+      "name": "left",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": -1.57079632679,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        46.6161630883,
+        35.6317132452,
+        -2.85441674573e-15
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "right-day.png",
+    "slot": 53,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "181eb561c10ef6472229ed23ae9f8a3019ef4d30df7eed22deb3a0032e64bf8b",
+    "image_sha256": "51b94da199bd526dc34eb5725c6f0c14662adc44e1875471f51bb54f5dedd6a9",
+    "vertices": 16055,
+    "visible_triangles": 7671,
+    "camera": {
+      "name": "right",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 1.57079632679,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -46.6161630883,
+        35.6317132452,
+        -2.85441674573e-15
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "roof-day.png",
+    "slot": 53,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "181eb561c10ef6472229ed23ae9f8a3019ef4d30df7eed22deb3a0032e64bf8b",
+    "image_sha256": "f9f13650252684c24f38c0252a28258ceb33ac1a5283bb001bec769091327181",
+    "vertices": 16055,
+    "visible_triangles": 7671,
+    "camera": {
+      "name": "roof",
+      "world_height": 50,
+      "pitch": 0.35,
+      "yaw": 2.59159265359,
+      "distance": 65.1272266173,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -11.672642422,
+        68.1787395478,
+        19.0385633151
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "medium-day.png",
+    "slot": 53,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "181eb561c10ef6472229ed23ae9f8a3019ef4d30df7eed22deb3a0032e64bf8b",
+    "image_sha256": "5bf90f9d6ef91384a811ab80da99da463f15facd821e18d8d752f1632e2f510d",
+    "vertices": 16055,
+    "visible_triangles": 7671,
+    "camera": {
+      "name": "medium",
+      "world_height": 65,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 84.6653946025,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.67732315682,
+      "eye": [
+        -37.70877981,
+        51.3109847843,
+        61.5045819098
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "compact-day.png",
+    "slot": 53,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-compact.mesh",
+    "mesh_sha256": "65171df0470fe58a7ea0676dbdf5a7409683e1ad8fa9693296524a46f9bbb6b1",
+    "image_sha256": "4a8bcbddec17bcc6e25d95c8ccf99adce73638cf8f6d2377ac9178584cd4f0d8",
+    "vertices": 5313,
+    "visible_triangles": 2525,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "compact-night.png",
+    "slot": 53,
+    "hour": 21,
+    "state": 1,
+    "mesh": "shop-compact.mesh",
+    "mesh_sha256": "65171df0470fe58a7ea0676dbdf5a7409683e1ad8fa9693296524a46f9bbb6b1",
+    "image_sha256": "c97e2673e58697fe3e572962fd24ed21782c742683e7544daf8dd5ce08ef811d",
+    "vertices": 5313,
+    "visible_triangles": 2525,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "far-day.png",
+    "slot": 53,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-far.mesh",
+    "mesh_sha256": "6edcd91f8475cc1ff9b0d98c414aa2a159c0671067975376020f298449928183",
+    "image_sha256": "4f04adbcaa87c581887934afafbc5de73dbccbd40d9b7d2f7bf59c5a7e35dccb",
+    "vertices": 200,
+    "visible_triangles": 96,
+    "camera": {
+      "name": "medium",
+      "world_height": 65,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 84.6653946025,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.67732315682,
+      "eye": [
+        -37.70877981,
+        51.3109847843,
+        61.5045819098
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "palette0-day.png",
+    "slot": 53,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-palette0.mesh",
+    "mesh_sha256": "a1b523b1fbcebdf083d1bf2eabe417577f3befa07894d53c409aecd60032a68a",
+    "image_sha256": "4c06b1399077dc31c39271be67c2cea5a360c0f6e64cb85da8cf9678257cb5e1",
+    "vertices": 16055,
+    "visible_triangles": 7671,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "palette1-day.png",
+    "slot": 53,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-palette1.mesh",
+    "mesh_sha256": "b88d5d8e88d23aeb797fd68c6b5138524cca12127c1434778ff3365ab8f7fa7b",
+    "image_sha256": "9645818ff980cf3a25f3c6cfd49d7cf27612277b33f217801a6134d22c242dcc",
+    "vertices": 16055,
+    "visible_triangles": 7671,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "palette2-day.png",
+    "slot": 53,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-palette2.mesh",
+    "mesh_sha256": "a911322b4d902d402d8962504957a8cd5abf92cf6f19f046227bd206a2fc2165",
+    "image_sha256": "d618148e456c554968cacd3d6840614711334aadbba87fc9b98eb7139ae5ead2",
+    "vertices": 16055,
+    "visible_triangles": 7671,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "route-day.png",
+    "slot": 53,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "181eb561c10ef6472229ed23ae9f8a3019ef4d30df7eed22deb3a0032e64bf8b",
+    "image_sha256": "645554c852b624831c9cca0b2ab6472cf80065057a87ce6f05b82ea7e1d246ff",
+    "vertices": 16055,
+    "visible_triangles": 7671,
+    "camera": {
+      "name": "roof",
+      "world_height": 50,
+      "pitch": 0.35,
+      "yaw": 2.59159265359,
+      "distance": 65.1272266173,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -11.672642422,
+        68.1787395478,
+        19.0385633151
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": true,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "far-night.png",
+    "slot": 53,
+    "hour": 21,
+    "state": 1,
+    "mesh": "shop-far.mesh",
+    "mesh_sha256": "6edcd91f8475cc1ff9b0d98c414aa2a159c0671067975376020f298449928183",
+    "image_sha256": "f300a61ca1681774dc6c6a44893dd4522456e7a427195c3b6ae5cf4fc1238642",
+    "vertices": 200,
+    "visible_triangles": 96,
+    "camera": {
+      "name": "medium",
+      "world_height": 65,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 84.6653946025,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.67732315682,
+      "eye": [
+        -37.70877981,
+        51.3109847843,
+        61.5045819098
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "far-closed.png",
+    "slot": 53,
+    "hour": 3,
+    "state": 0,
+    "mesh": "shop-far.mesh",
+    "mesh_sha256": "6edcd91f8475cc1ff9b0d98c414aa2a159c0671067975376020f298449928183",
+    "image_sha256": "ba5b5369c971a78f5b048f8577a9f0dc0b32e453f30888818f5c55ed8988eb8f",
+    "vertices": 200,
+    "visible_triangles": 96,
+    "camera": {
+      "name": "medium",
+      "world_height": 65,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 84.6653946025,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.67732315682,
+      "eye": [
+        -37.70877981,
+        51.3109847843,
+        61.5045819098
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "medium-night.png",
+    "slot": 53,
+    "hour": 21,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "181eb561c10ef6472229ed23ae9f8a3019ef4d30df7eed22deb3a0032e64bf8b",
+    "image_sha256": "51f0dcf9104c97b42ad1ddc3bffbe76ef2a1e9dabe5dc37a02f1cc59c2d6407d",
+    "vertices": 16055,
+    "visible_triangles": 7671,
+    "camera": {
+      "name": "medium",
+      "world_height": 65,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 84.6653946025,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.67732315682,
+      "eye": [
+        -37.70877981,
+        51.3109847843,
+        61.5045819098
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "medium-closed.png",
+    "slot": 53,
+    "hour": 3,
+    "state": 0,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "181eb561c10ef6472229ed23ae9f8a3019ef4d30df7eed22deb3a0032e64bf8b",
+    "image_sha256": "263e382a375834fbef14165858a31ae62b884b72be255c7a7aed4b3ef2502f2f",
+    "vertices": 16055,
+    "visible_triangles": 7755,
+    "camera": {
+      "name": "medium",
+      "world_height": 65,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 84.6653946025,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.67732315682,
+      "eye": [
+        -37.70877981,
+        51.3109847843,
+        61.5045819098
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "compact-closed.png",
+    "slot": 53,
+    "hour": 3,
+    "state": 0,
+    "mesh": "shop-compact.mesh",
+    "mesh_sha256": "65171df0470fe58a7ea0676dbdf5a7409683e1ad8fa9693296524a46f9bbb6b1",
+    "image_sha256": "0e73686646157b9a4763154d887b82348b25f4675d22406702be2e6ebc95f01e",
+    "vertices": 5313,
+    "visible_triangles": 2609,
+    "camera": {
+      "name": "near",
+      "world_height": 42,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 54.7068703586,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -24.365673108,
+        35.6317132452,
+        39.7414221571
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far enlarged at medium camera; not actual Far distance. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "actual-mid-day.png",
+    "slot": 53,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-compact.mesh",
+    "mesh_sha256": "65171df0470fe58a7ea0676dbdf5a7409683e1ad8fa9693296524a46f9bbb6b1",
+    "image_sha256": "d4f586f55c86781fead6e3727b46fa4e55df1d08dea83e990a0d71f2be556d5e",
+    "vertices": 5313,
+    "visible_triangles": 2525,
+    "camera": {
+      "name": "actual-mid",
+      "world_height": 1400,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 1823.56234529,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 14.5884987623,
+      "eye": [
+        -812.1891036,
+        961.390441507,
+        1324.7140719
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Actual default Mid/Far camera distance; reference renderer, not native GPU. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  },
+  {
+    "file": "actual-far-day.png",
+    "slot": 53,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-far.mesh",
+    "mesh_sha256": "6edcd91f8475cc1ff9b0d98c414aa2a159c0671067975376020f298449928183",
+    "image_sha256": "877cd8c881d00d4164b9de0bc5c01b6e179250ce386e245537c947d13abfef37",
+    "vertices": 200,
+    "visible_triangles": 96,
+    "camera": {
+      "name": "actual-far",
+      "world_height": 4000,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 5210.17812939,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 41.6814250351,
+      "eye": [
+        -2320.540296,
+        2733.82983288,
+        3784.89734829
+      ],
+      "target": [
+        0,
+        7,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 32,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Actual default Mid/Far camera distance; reference renderer, not native GPU. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / closed03. Dining upper circuits1 and2; common circuit3."
+  }
+]

@@ -493,7 +493,7 @@ int main() {
             const auto anchor_root=std::filesystem::path(__FILE__).parent_path().parent_path()/"assets_source";
             for(std::size_t anchor_index=58;anchor_index<=60;++anchor_index) {
                 const auto& current_anchor=anchor_catalog.assets()[anchor_index];
-                const auto* old_anchor=anchor_index==59?anchor_catalog.resolve({current_anchor.revision.id,1}):&current_anchor.document;
+                const auto* old_anchor=(anchor_index==58 || anchor_index==59)?anchor_catalog.resolve({current_anchor.revision.id,1}):&current_anchor.document;
                 require(old_anchor!=nullptr,"original anchor geometry resolves at its published revision");
                 const auto& anchor=*old_anchor;
                 const auto& envelope=anchor.growable;

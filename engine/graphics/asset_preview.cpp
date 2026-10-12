@@ -409,10 +409,12 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
          object.name.find("glazing")!=std::string::npos || object.name.find("canopy")!=std::string::npos ||
          object.name.find("apron")!=std::string::npos || object.name.find("landing")!=std::string::npos ||
          object.name.find("approach")!=std::string::npos || object.name.find("floor")!=std::string::npos);
+    const bool flat_medium=assets::medium_commercial::flat_compact_window(document,object.name);
     const auto rigid_first=mesh.vertices.size();
     for (std::size_t face=0;face<faces.size();++face) {
         if((visible_faces&(1U<<face))==0U) continue;
-        if ((limits.compact_facade_panels || limits.facade_detail_only) &&
+        if(flat_medium && ((limits.compact_facade_panels && face!=0U) || (limits.facade_detail_only && face==0U)))continue;
+        if ((limits.compact_facade_panels || limits.facade_detail_only) && !flat_medium && !assets::medium_commercial::near_only(document,object.name) &&
             !metropolitan_letter_volume(object.name) && !authored_life_detail_part(object.name) && !cafe_life_detail_part(document,object.name) && !((assets::daily_shops::owns_lot(document) || assets::medium_commercial::owns_lot(document)) && object.name.starts_with("Detail "))) {
             const int axis = (grocery_wall_volume || grocery_storage_volume || grocery_market_basket_volume || cafe_volume || daily_volume) ? -1 : object.dimensions[0] <= .20F ? 0 :
                 object.dimensions[2] <= .20F ? 2 : -1;
@@ -595,7 +597,7 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     for (const auto& object:document.objects) {
         const auto first_vertex=mesh.vertices.size();
         if (object.kind==assets::AssetObjectKind::ImportedMesh) continue;
-        const bool life_detail=authored_life_detail_part(object.name)||cafe_life_detail_part(document,object.name)||((daily||medium) && object.name.starts_with("Detail "));
+        const bool life_detail=assets::medium_commercial::near_only(document,object.name)||authored_life_detail_part(object.name)||cafe_life_detail_part(document,object.name)||((daily||medium) && object.name.starts_with("Detail "));
         if(limits.compact_facade_panels && life_detail)continue;
         if (limits.facade_detail_only && object.kind != assets::AssetObjectKind::Box && !life_detail) continue;
         // These tiny, genuinely extruded letter parts belong wholly to the
@@ -665,10 +667,12 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
     std::vector<ObjNormal> normals;
     std::vector<ObjUv> uvs;
     std::vector<ObjFace> faces;
+    std::vector<bool> compact_faces;bool compact_group=false;
     std::string line;
     while (std::getline(input,line)) {
         std::istringstream stream(line); std::string tag; stream>>tag;
-        if (tag=="v") {
+        if(tag=="g"){std::string group;stream>>group;compact_group=group=="compact";}
+        else if (tag=="v") {
             ObjVertex vertex; if (!(stream>>vertex.p.x>>vertex.p.y>>vertex.p.z) || !finite(vertex.p)) { fail(error,"invalid OBJ vertex"); return false; }
             positions.push_back(vertex);
         } else if (tag=="vn") {
@@ -698,10 +702,12 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
                 polygon.push_back(corner);
             }
             if (polygon.size()<3U) { fail(error,"OBJ face has fewer than three vertices"); return false; }
-            for (std::size_t index=1;index+1<polygon.size();++index)
+            for (std::size_t index=1;index+1<polygon.size();++index){
+                compact_faces.push_back(compact_group);
                 faces.push_back({{polygon[0].v,polygon[index].v,polygon[index+1].v},
                     {polygon[0].n,polygon[index].n,polygon[index+1].n},
                     {polygon[0].uv,polygon[index].uv,polygon[index+1].uv}});
+            }
         }
         if (positions.size()>limits.max_vertices || faces.size()*3U>limits.max_indices) {
             fail(error,"OBJ geometry limit exceeded"); return false;
@@ -722,6 +728,13 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
         const auto& a=positions[face.vertex[0]].p;
         const auto& b=positions[face.vertex[1]].p;
         const auto& c=positions[face.vertex[2]].p;
+        if(assets::medium_commercial::refined_lod(document)) {
+            const int slot=assets::medium_commercial::index(document);
+            // Published dining OBJ remains byte-identical: retain its roof title and blade signs.
+            // New retail lettering explicitly tags primary identity faces as g compact.
+            const bool keep=slot==73?(a.y>16.5F || a.z>5.1F):compact_faces[std::size_t(&face-faces.data())];
+            if((limits.compact_facade_panels && !keep) || (limits.facade_detail_only && keep))continue;
+        }
         const Point ab{b.x-a.x,b.y-a.y,b.z-a.z};
         const Point ac{c.x-a.x,c.y-a.y,c.z-a.z};
         const Point normal{ab.y*ac.z-ab.z*ac.y,ab.z*ac.x-ab.x*ac.z,ab.x*ac.y-ab.y*ac.x};
@@ -779,7 +792,7 @@ bool build_asset_preview_mesh(const std::filesystem::path& asset_root,
     std::vector<std::uint32_t> texture_slots;
     if (!resolve_texture_slots(asset_root,document,texture_slots,error)) return false;
     RoadRenderMesh generated;
-    if (!limits.facade_detail_only && !document.mesh_path.empty() && !append_obj(asset_root,document,texture_slots,generated,error,limits)) return false;
+    if ((!limits.facade_detail_only || assets::medium_commercial::refined_lod(document)) && !document.mesh_path.empty() && !append_obj(asset_root,document,texture_slots,generated,error,limits)) return false;
     if (!append_objects(generated,document,texture_slots,limits,error)) return false;
     if (!assets::grocery_market_lettering::append(document,generated,limits,error)) return false;
     if (!limits.facade_detail_only && (generated.vertices.empty() || generated.indices.empty())) { fail(error,"asset has no drawable geometry"); return false; }

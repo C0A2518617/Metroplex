@@ -488,3 +488,5 @@ ID8 / ID9に限定した実装例、再利用手順、人数・同期コスト�
 ID49店舗兼住宅・ID50クリニックモールをrev2として追加し、旧rev1を保持した。5階建ての予算、商業容量との境界、独立した共用/住宅風の点灯、歩道上の手足余裕と実三角形検査、残り9棟の下書きは[中密度商業制作記録](visual-reviews/medium-commercial-2026-10-12/README.md)。全11棟完成やWindows/DX12受け入れ済みという意味ではない。
 
 中密度第2便（11/39/73 rev2、塾・昭和テナント・飲食雑居）の制作/照明領域15/営業時間/回帰基準は [制作記録](visual-reviews/medium-commercial-batch2-2026-10-12/README.md) を参照。49/50および低密度の公開revisionを変更しない。
+
+中密度第3便（53スーパー・58百貨店・12駅前商業 rev2）と11/39/73のCompact改善は [制作記録](visual-reviews/medium-commercial-batch3-2026-10-12/README.md)。前便Near/Farはhash不変。照明領域14、道路設備による接続拒否、実距離/投影画素のLOD比較を追加。残りは68/41/75。
