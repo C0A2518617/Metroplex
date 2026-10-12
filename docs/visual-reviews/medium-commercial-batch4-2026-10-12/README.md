@@ -64,12 +64,12 @@ far-day/night/closedは65mで拡大したFar形状検査。actual-mid-dayは表�
 
 開始時の現行94資産文書・Near hashを[固定](baseline-current-hashes.txt)。前便8棟のNear/Compact/Far/3配色48メッシュは[SHA256完全一致](existing-eight-layer-parity.json)。旧170Nearも[一致](legacy-170-mesh-parity.txt)し、[旧](legacy-old-mesh-hashes.txt)/[新](legacy-new-mesh-hashes.txt)の値を保存した。最初の170比較はリンカのBus errorで終了し、同じコマンドの再実行で完走した。失敗を合格として数えない。
 
-正式 `web-ui-release` configure成功、buildはLinuxの `metroplex_web_ui_probe` 不足で不可（[正式build出力](official-build.txt)）。関連ターゲットを[個別build](related-build.txt)。禁止されたBAT/evaluateは使っていない。[選択29検査](delivery-tests.txt)は28成功、集約1件のみ既知abort。[変更前後比較](failure-comparison.json)は685行/12式と順序SHA256の完全一致を確認。追加した透明材質markerとホテル床の非重複検査も[新3棟で成功](final-marker-apron-tests.txt)。画像SHA照合は下記の納品記録へ追記する。集約の685 `FAIL:` 行 /12式はテスト件数ではなく、abort後の未実行箇所は検証済みと扱わない。
+正式 `web-ui-release` configure成功、buildはLinuxの `metroplex_web_ui_probe` 不足で不可（[正式build出力](official-build.txt)）。関連ターゲットを[個別build](related-build.txt)。禁止されたBAT/evaluateは使っていない。[選択29検査](delivery-tests.txt)は28成功、集約1件のみ既知abort。[変更前後比較](failure-comparison.json)は685行/12式と順序SHA256の完全一致を確認。追加した透明材質markerとホテル床の非重複検査も[新3棟で成功](final-marker-apron-tests.txt)。画像SHA照合は末尾の納品記録に保存した。集約の685 `FAIL:` 行 /12式はテスト件数ではなく、abort後の未実行箇所は検証済みと扱わない。
 
-生メッシュとmassetprojは再描画用に `/tmp/medium-batch4-final-raw` へ保管する。途中退避 `/workspace/metroplex-batch3-source-checkpoint.zip` と対応JSONは保持。最終便も `/workspace/metroplex-batch4-source-checkpoint.zip` に退避（SHA256 `c99dc3345276b40b31a93d5dc296ae23a4105cb0e01fad42944d21abc0e3c718`、撮影途中時点のソース/記録）。確認PNGだけexact-pathでLFS対象外とし、ゲーム素材の既存LFSを維持。通常commit/push後に新規bare Gitで公開commitを取り直して、新規74画像と一覧に再利用した前便14原画像、計88画像のSHA256とGit blob hashを確認する。Libraryは使用せずGitHubの画像リンクで納品する。
+生メッシュとmassetprojは再描画用に `/tmp/medium-batch4-final-raw` へ保管する。途中退避 `/workspace/metroplex-batch3-source-checkpoint.zip` と対応JSONは保持。最終便も `/workspace/metroplex-batch4-source-checkpoint.zip` に退避（SHA256 `c99dc3345276b40b31a93d5dc296ae23a4105cb0e01fad42944d21abc0e3c718`、撮影途中時点のソース/記録）。確認PNGだけexact-pathでLFS対象外とし、ゲーム素材の既存LFSを維持。通常commit/push後、新規bare Gitで公開commitを取り直し、新規74画像と一覧に再利用した前便14原画像、計88画像のSHA256とGit blob hashを確認した。Libraryは使用せずGitHubの画像リンクで納品する。
 
 ## 最終画素レビューと納品照合
 
 正面・裏・側面・屋上、Near/Compact/Far、昼/21時/03時、3配色、経路切断図、12棟配置を確認した。ホテルの車寄せ床、68/75の側面の重複帯は修正後の画像で消失。ホテルの21時と03時の客室点灯差、75の21時ゲーム階消灯/カラオケ継続と03時閉店を確認。全11棟の一覧は同一カメラ・昼12時/夜21時で、49/50の夜を新たに撮影し、元の19:30画像を置換していない。
 
-[ローカル画像照合](local-image-verification.json)は新規74画像＋既公開14原画像＝88画像が一致。生メッシュを退避する前に生成元72記録も照合した。公開後のremote照合では画像88件を検証し、raw移動後のsource mesh検査数0は欠落ではない。コードと画像の公開commit・remote検証結果を続けて記録する。
+[ローカル画像照合](local-image-verification.json)は新規74画像＋既公開14原画像＝88画像が一致。生メッシュを退避する前に生成元72記録も照合した。公開後のremote照合では画像88件を検証し、raw移動後のsource mesh検査数0は欠落ではない。コードと画像の公開commitは `6f1b848436285be9f8030e6d0c97b9374676797b`。新規bare Gitで同commitを取得し、88画像のSHA256とGit blob hashが全て一致した（[公開画像照合](remote-image-verification.json)）。
