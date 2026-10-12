@@ -6,6 +6,7 @@
 #include "engine/assets/grocery_market_lettering.h"
 #include "shaders/retail_operations.h"
 #include "engine/assets/daily_shops.h"
+#include "engine/assets/medium_commercial.h"
 #include "shaders/retail_surface_wear.h"
 
 #include <algorithm>
@@ -400,7 +401,7 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
          object.name=="Grocery market stacked basket end [retail:trading]" ||
          object.name=="Grocery market basket exterior side rim [retail:trading]" ||
          object.name=="Grocery market basket exterior end rim [retail:trading]");
-    const bool daily_volume=assets::daily_shops::owns_lot(document) && (assets::daily_shops::index(document)!=82 || object.name.starts_with("Teal "));
+    const bool daily_volume=assets::medium_commercial::owns_lot(document) || (assets::daily_shops::owns_lot(document) && (assets::daily_shops::index(document)!=82 || object.name.starts_with("Teal ")));
     const bool cafe_volume=document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+9) &&
         document.provenance.starts_with("Metroplex Komorebi cafe v2;") &&
         (object.name.find("wall")!=std::string::npos || object.name.find("pier")!=std::string::npos ||
@@ -412,7 +413,7 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     for (std::size_t face=0;face<faces.size();++face) {
         if((visible_faces&(1U<<face))==0U) continue;
         if ((limits.compact_facade_panels || limits.facade_detail_only) &&
-            !metropolitan_letter_volume(object.name) && !authored_life_detail_part(object.name) && !cafe_life_detail_part(document,object.name) && !(assets::daily_shops::owns_lot(document) && object.name.starts_with("Detail "))) {
+            !metropolitan_letter_volume(object.name) && !authored_life_detail_part(object.name) && !cafe_life_detail_part(document,object.name) && !((assets::daily_shops::owns_lot(document) || assets::medium_commercial::owns_lot(document)) && object.name.starts_with("Detail "))) {
             const int axis = (grocery_wall_volume || grocery_storage_volume || grocery_market_basket_volume || cafe_volume || daily_volume) ? -1 : object.dimensions[0] <= .20F ? 0 :
                 object.dimensions[2] <= .20F ? 2 : -1;
             if (axis >= 0) {
@@ -588,12 +589,13 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const std::vector<std::uint32_t>& texture_slots, AssetPreviewLimits limits,
     std::string* error) {
     const bool cafe=cafe_operational_document(document);
+    const bool medium=assets::medium_commercial::owns_lot(document);
     const bool daily=assets::daily_shops::owns_lot(document);
-    const bool retail=grocery_operational_document(document)||cafe||daily;
+    const bool retail=grocery_operational_document(document)||cafe||daily||medium;
     for (const auto& object:document.objects) {
         const auto first_vertex=mesh.vertices.size();
         if (object.kind==assets::AssetObjectKind::ImportedMesh) continue;
-        const bool life_detail=authored_life_detail_part(object.name)||cafe_life_detail_part(document,object.name)||(daily && object.name.starts_with("Detail "));
+        const bool life_detail=authored_life_detail_part(object.name)||cafe_life_detail_part(document,object.name)||((daily||medium) && object.name.starts_with("Detail "));
         if(limits.compact_facade_panels && life_detail)continue;
         if (limits.facade_detail_only && object.kind != assets::AssetObjectKind::Box && !life_detail) continue;
         // These tiny, genuinely extruded letter parts belong wholly to the
@@ -627,13 +629,15 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                 // Explicit authored grocery schedule0, independent of palette/visual seed.
                 const auto surface_profile=(v.road_profile&0xf0000000U)==0x30000000U?
                     v.road_profile:(0x10000000U|(role<<23U));
-                v.road_profile=surface_profile|((daily?assets::daily_shops::schedule(document):cafe?2U:0U)<<26U)|
+                const bool independent=medium && (object.name.starts_with("Upper residential") || object.name.starts_with("Common ") || object.name.starts_with("Independent "));
+                v.road_profile=surface_profile|((medium?(independent?3U:assets::medium_commercial::schedule(document)):daily?assets::daily_shops::schedule(document):cafe?2U:0U)<<26U)|
                     quant(x*c+z*sn,8.F,16.F,255.F)|
                     (quant((v.position[1]-document.transform.ground_offset)/document.transform.size,0.F,8.F,127.F)<<8U)|
                     (quant(-x*sn+z*c,8.F,16.F,255.F)<<15U);
                 v.asset_material|=architectural_lighting_material_marker;
                 // Retail-only low bits: bit2 identifies daily shops; bits3..6 hold the authored room ordinal.
                 if(daily)v.asset_material|=4U|(assets::daily_shops::ordinal(document)<<3U);
+                if(medium)v.asset_material|=4U|((assets::medium_commercial::index(document)==49?9U:10U)<<3U);
             }
         }
     }
@@ -704,8 +708,9 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
         }
     }
     if (positions.empty() || faces.empty()) { fail(error,"OBJ has no drawable geometry"); return false; }
-    const auto* material=document.materials.empty()?nullptr:&document.materials.front();
-    const auto flags=material_flags(material,texture_slots.empty()?0U:texture_slots.front());
+    const auto lettering_material=assets::medium_commercial::owns_lot(document) && document.materials.size()>7U?7U:0U;
+    const auto* material=document.materials.empty()?nullptr:&document.materials[lettering_material];
+    const auto flags=material_flags(material,texture_slots.size()>lettering_material?texture_slots[lettering_material]:0U);
     const auto asset_flags=asset_material_flags(material,
         document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
         (document.provenance.starts_with("Metroplex grocery merchandising v5;") ||

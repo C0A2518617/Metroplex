@@ -193,7 +193,8 @@ int main(int argc,char**argv)try {
     const std::filesystem::path root=argc>1?argv[1]:"assets_source";
     const std::filesystem::path out=argc>2?argv[2]:"";
     if(!out.empty())std::filesystem::create_directories(out);
-    for(unsigned slot:{10U,56U,66U,67U,91U,92U,59U,93U,82U})for(double angle:{0.,.63,std::numbers::pi*.5,std::numbers::pi}) {
+    for(unsigned slot:{10U,56U,66U,67U,91U,92U,59U,93U,82U,49U,50U})for(double angle:{0.,.63,std::numbers::pi*.5,std::numbers::pi}) {
+        std::cout<<"shop="<<slot<<" rotation="<<angle<<std::endl;
         Fixture f(slot,angle);check(f.runtime.statistics().connected==1,"daily shop sidewalk connection");
         for(auto layer:{graphics::GrowableMeshLayer::Combined,graphics::GrowableMeshLayer::CompactBase}) {
             graphics::RoadRenderMesh mesh;std::string error;
@@ -208,6 +209,16 @@ int main(int argc,char**argv)try {
         check(f.runtime.statistics().completed>0,"daily shop complete visit");
         if(slot!=10){const auto count=f.runtime.statistics().spawned;for(int tick=0;tick<1000;++tick)f.runtime.tick((slot==59||slot==93)?22.5F:20.F);check(f.runtime.poses().empty() && f.runtime.statistics().spawned==count,"scheduled shop closing exits");}
         else {const auto count=f.runtime.statistics().completed;for(int tick=0;tick<1600;++tick)f.runtime.tick(0);check(f.runtime.statistics().completed>count,"24h mart continues at midnight");}
+        if(slot==49 || slot==50){
+            const auto revision=f.catalog.assets()[slot].revision;
+            check(!graphics::storefront_route({revision.id,1},*f.catalog.resolve({revision.id,1})),"old medium revision has no new visitor route");
+            building::ParcelFootprint blocked{0,0,100,100,0};
+            const std::array barriers{blocked};f.sync(2,0,true,barriers);
+            check(f.runtime.statistics().connected==0 && !f.runtime.has_active_guests(),"blocked medium entrance fails closed");
+            transport::RoadNetworkSource empty;
+            f.runtime.synchronize(f.buildings,f.catalog,empty,f.terrain,0,0,true,3);
+            check(f.runtime.statistics().connected==0,"disconnected medium site has no visits");
+        }
         f.sync(1,500);check(f.runtime.visits().empty(),"daily shop distance suppression");
     }
     for(unsigned slot:{8U,9U}) {

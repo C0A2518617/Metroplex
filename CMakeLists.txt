@@ -71,6 +71,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/photo_house_4.cpp
     engine/assets/photo_house_4_revision2.cpp
     engine/assets/daily_shops.cpp
+    engine/assets/medium_commercial.cpp
     engine/assets/older_neighborhood.cpp
     engine/app/population_city_fixture.cpp
     engine/app/rail_vertical_slice.cpp
@@ -1670,5 +1671,13 @@ target_link_libraries(metroplex_daily_shop_review PRIVATE metroplex_engine)
 if(BUILD_TESTING)
  foreach(slot 10 56 66 67 91 92 59 93 82)
   add_test(NAME metroplex_daily_shop_${slot} COMMAND metroplex_daily_shop_review "${CMAKE_SOURCE_DIR}/assets_source" "${CMAKE_BINARY_DIR}/daily-shop-${slot}" ${slot})
+ endforeach()
+endif()
+
+add_executable(metroplex_medium_commercial_review tools/medium_commercial_review.cpp)
+target_link_libraries(metroplex_medium_commercial_review PRIVATE metroplex_engine)
+if(BUILD_TESTING)
+ foreach(slot 49 50)
+  add_test(NAME metroplex_medium_commercial_${slot} COMMAND metroplex_medium_commercial_review "${CMAKE_SOURCE_DIR}/assets_source" "${CMAKE_BINARY_DIR}/medium-commercial-${slot}" ${slot})
  endforeach()
 endif()

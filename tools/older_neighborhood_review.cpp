@@ -212,7 +212,7 @@ void export_mesh(const graphics::RoadRenderMesh& mesh,const std::filesystem::pat
 void catalog_and_archives(const assets::GrowableBuildingCatalog& catalog) {
     check(catalog.size()==94,"catalog includes older sites and seven new industrial sites");
     for(std::size_t i=0;i<original_hashes.size();++i)
-        check(assets::deterministic_hash((i==9 || i==8 || i==0 || i==2 || i==36 || i==3 || i==4 || (i>=15 && i<=21) || assets::residential_rebuilds::owns_lot(catalog.assets()[i].document) || assets::low_office_rebuilds::owns_lot(catalog.assets()[i].document) || assets::medium_office_rebuilds::owns_lot(catalog.assets()[i].document) || assets::high_office_rebuilds::owns_lot(catalog.assets()[i].document) || assets::daily_shops::owns_lot(catalog.assets()[i].document))?*catalog.resolve({catalog.assets()[i].revision.id,1}):catalog.assets()[i].document)==review::baseline_hash(i,original_hashes[i]),
+        check(assets::deterministic_hash((i==9 || i==8 || i==0 || i==2 || i==36 || i==3 || i==4 || (i>=15 && i<=21) || assets::residential_rebuilds::owns_lot(catalog.assets()[i].document) || assets::low_office_rebuilds::owns_lot(catalog.assets()[i].document) || assets::medium_office_rebuilds::owns_lot(catalog.assets()[i].document) || assets::high_office_rebuilds::owns_lot(catalog.assets()[i].document) || assets::daily_shops::owns_lot(catalog.assets()[i].document) || assets::medium_commercial::owns_lot(catalog.assets()[i].document))?*catalog.resolve({catalog.assets()[i].revision.id,1}):catalog.assets()[i].document)==review::baseline_hash(i,original_hashes[i]),
             "existing document changed: "+std::to_string(i));
     for(const auto& h:houses) {
         const auto& a=catalog.assets()[h.slot];

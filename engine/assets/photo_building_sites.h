@@ -18,12 +18,13 @@
 #include "engine/assets/grocery_market_finish.h"
 #include "engine/assets/cafe_refinement.h"
 #include "engine/assets/daily_shops.h"
+#include "engine/assets/medium_commercial.h"
 
 namespace metroplex::assets::photo_building_sites {
 // Complete authored sites share fitting/support policy, not economic use or
 // geometry. The original four documents and historical revisions are untouched.
 inline constexpr auto indices=[] {
-    std::array<std::size_t,62+daily_shops::indices.size()> result{37,1,38,43,82,83,0,2,36,3,4};
+    std::array<std::size_t,62+daily_shops::indices.size()+medium_commercial::indices.size()> result{37,1,38,43,82,83,0,2,36,3,4};
     for(std::size_t i=0;i<residential_rebuilds::indices.size();++i)result[11+i]=residential_rebuilds::indices[i];
     for(std::size_t i=0;i<industrial_rebuilds::indices.size();++i)result[24+i]=industrial_rebuilds::indices[i];
     for(std::size_t i=0;i<low_office_rebuilds::indices.size();++i)result[38+i]=low_office_rebuilds::indices[i];
@@ -31,10 +32,11 @@ inline constexpr auto indices=[] {
     for(std::size_t i=0;i<high_office_rebuilds::indices.size();++i)result[51+i]=high_office_rebuilds::indices[i];
     result[61]=8;result[62]=9;
     std::size_t next=63;for(const auto slot:daily_shops::indices)if(slot!=82)result[next++]=slot;
+    for(std::size_t i=0;i<medium_commercial::indices.size();++i)result[next++]=medium_commercial::indices[i];
     return result;
 }();
 inline constexpr auto footprints=[] {
-    std::array<std::array<double,2>,62+daily_shops::indices.size()> result{{
+    std::array<std::array<double,2>,62+daily_shops::indices.size()+medium_commercial::indices.size()> result{{
         {9.2,13.4},{6.4,10.2},{5.8,9.4},{5.4,9.4},{8.6,8.6},{10.4,8.6},
         {12.6,13.8},{13.8,12.6},{12.0,12.8},{15.0,13.0},{14.6,13.0}}};
     for(std::size_t i=0;i<residential_rebuilds::footprints.size();++i)result[11+i]=residential_rebuilds::footprints[i];
@@ -44,9 +46,11 @@ inline constexpr auto footprints=[] {
     for(std::size_t i=0;i<high_office_rebuilds::footprints.size();++i)result[51+i]=high_office_rebuilds::footprints[i];
     result[61]={4.5,6.0};result[62]={6.8,8.6};
     std::size_t next=63;for(std::size_t i=0;i<daily_shops::footprints.size();++i)if(daily_shops::indices[i]!=82)result[next++]=daily_shops::footprints[i];
+    for(const auto size:medium_commercial::footprints)result[next++]=size;
     return result;
 }();
 inline int index(const AssetDocument& doc) {
+    if(const int shop=medium_commercial::index(doc);shop>=0)return shop;
     if(const int shop=daily_shops::index(doc);shop>=0)return shop;
     if(cafe_refinement::owns_lot(doc))return 9;
     if(grocery_market_finish::owns_lot(doc) || grocery_merchandising::owns_lot(doc) || grocery_wear::owns_lot(doc) || grocery_operations::owns_lot(doc) || grocery_rebuild::owns_lot(doc))return 8;
@@ -71,6 +75,7 @@ inline int index(const AssetDocument& doc) {
 inline bool owns_lot(const AssetDocument& doc) {return index(doc)>=0;}
 inline std::uint64_t minimum_revision(int slot) {return slot>=82?1:2;}
 inline GrowableBuildingUse use(int slot) {
+    if(medium_commercial::contains(static_cast<std::size_t>(slot)))return GrowableBuildingUse::Commercial;
     if(slot==8 || slot==9 || daily_shops::contains(static_cast<std::size_t>(slot)))return GrowableBuildingUse::Commercial;
     if(high_office_rebuilds::contains(static_cast<std::size_t>(slot)))return GrowableBuildingUse::Office;
     if(medium_office_rebuilds::contains(static_cast<std::size_t>(slot)))return GrowableBuildingUse::Office;
@@ -79,6 +84,7 @@ inline GrowableBuildingUse use(int slot) {
         slot==82?GrowableBuildingUse::Commercial:GrowableBuildingUse::Residential;
 }
 inline AssetDocument distant_document(const AssetDocument& doc) {
+    if(medium_commercial::owns_lot(doc))return medium_commercial::distant_document(doc);
     if(daily_shops::owns_lot(doc))return daily_shops::distant_document(doc);
     if(cafe_refinement::owns_lot(doc))return cafe_refinement::distant_document(doc);
     if(grocery_market_finish::owns_lot(doc))return grocery_market_finish::distant_document(doc);

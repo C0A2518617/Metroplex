@@ -1,0 +1,18 @@
+{
+  "font_file": "NotoSansCJK-Regular.ttc",
+  "font_face_index": 0,
+  "font_sha256": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a",
+  "version": "Version 2.004;hotconv 1.0.118;makeotfexe 2.5.65603",
+  "family": "Noto Sans CJK JP",
+  "source": "Debian fonts-noto-cjk package, /usr/share/fonts/opentype/noto; Noto CJK under SIL OFL1.1",
+  "blender": "4.3.2",
+  "outline_resolution": 1,
+  "bitmap_generation": false,
+  "texts": [
+    "2F さくら内科",
+    "3F こもれび小児科",
+    "4F ひかり歯科",
+    "5F あおば健診"
+  ],
+  "obj_sha256": "38b06970bcf866d8540e9cc291e775070f69cfed5e2a5732dd507e2bcf86b14e"
+}

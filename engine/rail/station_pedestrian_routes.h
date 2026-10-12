@@ -129,7 +129,8 @@ struct StationPedestrianRoutes {
     const transport::RoadNetworkSource&, const terrain::TerrainHeightfield*,
     std::span<const transport::RoadSegmentCorridorBinding> = {},
     std::span<const building::ParcelFootprint> obstacles = {}, const RailNetwork* rails = nullptr,
-    std::span<const graphics::RoadDrivewayAccess> driveway_accesses = {});
+    std::span<const graphics::RoadDrivewayAccess> driveway_accesses = {},
+    double pedestrian_clearance_radius = .36);
 [[nodiscard]] StationPedestrianRoutes make_station_pedestrian_routes(
     const RailStation&, double heading, double formation_elevation,
     const transport::RoadNetworkSource* roads, const terrain::TerrainHeightfield* terrain = nullptr,

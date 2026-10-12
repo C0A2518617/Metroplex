@@ -3,6 +3,7 @@
 #include "engine/graphics/async_rail_mesh.h"
 #include "shaders/retail_operations.h"
 #include "engine/assets/daily_shops.h"
+#include "engine/assets/medium_commercial.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -16,6 +17,7 @@ using Point = rail::StationPedestrianPoint;
 double distance(Point a, Point b) { return std::hypot(std::hypot(a.x-b.x,a.z-b.z),a.y-b.y); }
 Point point(const rail::StationPedestrianPosition& p) { return {p.x,p.y,p.z}; }
 bool supported(const assets::AssetRevision& revision) {
+    for(const auto slot:assets::medium_commercial::indices)if(revision==assets::AssetRevision{assets::medium_commercial::id(slot),2U})return true;
     for(const auto slot:assets::daily_shops::indices)if(revision==assets::AssetRevision{assets::daily_shops::id(slot),assets::daily_shops::revision(slot)})return true;
     return revision == assets::AssetRevision{assets::make_test_asset_uuid(0x47524F5741424C45ULL+8),6U} ||
         revision == assets::AssetRevision{assets::make_test_asset_uuid(0x47524F5741424C45ULL+9),2U};
@@ -41,6 +43,7 @@ std::optional<StorefrontRoute> storefront_route(const assets::AssetRevision& rev
         doc.transform.ground_offset!=0.F || doc.transform.orientation_degrees!=0.F)return std::nullopt;
     StorefrontRoute route;
     const int daily=assets::daily_shops::index(doc);
+    const int medium=assets::medium_commercial::index(doc);
     const bool cafe=revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+9);
     route.schedule=daily>=0?assets::daily_shops::schedule(doc):cafe?2U:0U;
     route.port.kind=rail::StationPedestrianNodeKind::Entrance;
@@ -50,7 +53,12 @@ std::optional<StorefrontRoute> storefront_route(const assets::AssetRevision& rev
     route.port.maximum_ground_approach_metres=.12;
     route.port.ground_approach_width_metres=.8;
     route.port.position=cafe?Point{1.34,.13,4.25}:Point{-.04,.12,2.90};
-    if(daily>=0) {
+    if(medium>=0) {
+        const auto room=assets::medium_commercial::layout(medium);
+        const double edge=double(doc.growable.footprint_depth)*.5-.05,x=room.entry;
+        route.port.position={x,.15,edge};route.port.ground_approach_width_metres=1.;
+        route.waypoints={{{x,.15,edge}},{{x,.15,room.front-.65}},{{x,.15,.2},StorefrontStop::Browse,4.},{{x,.15,-1.5},StorefrontStop::Pay,3.}};
+    } else if(daily>=0) {
         const auto room=assets::daily_shops::layout(daily);
         const double x=room.entry,front=room.front,edge=double(doc.growable.footprint_depth)*.5-.05;
         const double floor=daily==82?.12:.15;
@@ -160,6 +168,7 @@ void StorefrontPedestrians::synchronize(const building::ParcelBuildingSystem& sy
         if(const auto* doc=catalog.resolve(asset))mix(assets::deterministic_hash(*doc));
     }
     for(const auto slot:assets::daily_shops::indices)if(const auto* doc=catalog.resolve({assets::daily_shops::id(slot),assets::daily_shops::revision(slot)}))mix(assets::deterministic_hash(*doc));
+    for(const auto slot:assets::medium_commercial::indices)if(const auto* doc=catalog.resolve({assets::medium_commercial::id(slot),2U}))mix(assets::deterministic_hash(*doc));
     if(signature==snapshot_signature_)return;
     snapshot_signature_=signature;
     stats_.candidates=candidates.size();stats_.connected=0;
@@ -184,7 +193,7 @@ void StorefrontPedestrians::synchronize(const building::ParcelBuildingSystem& sy
             return p.center_x==c.parcel->footprint.center_x && p.center_z==c.parcel->footprint.center_z && p.width==c.parcel->footprint.width && p.depth==c.parcel->footprint.depth;});
         if(own!=forbidden.end())forbidden.erase(own);
         ++stats_.route_builds;
-        v.sidewalk=rail::discover_public_sidewalk_connection(v.local.port,v.transform,roads,&terrain,bindings,forbidden,rails,driveways);
+        v.sidewalk=rail::discover_public_sidewalk_connection(v.local.port,v.transform,roads,&terrain,bindings,forbidden,rails,driveways,assets::medium_commercial::owns_lot(*doc)?v.local.gait_reach:.36);
         if(v.sidewalk.connected()) {
             for(const auto p:v.sidewalk.path.points)v.path.push_back({p});
             for(std::size_t i=1;i<v.local.waypoints.size();++i){auto w=v.local.waypoints[i];w.position=rail::station_pedestrian_world_point(w.position,v.transform);v.path.push_back(w);}

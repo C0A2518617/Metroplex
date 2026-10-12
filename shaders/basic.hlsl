@@ -2474,6 +2474,17 @@ float4 shadeSurface(PixelInput input) {
         if(dailyShop && !cafeGlass && nightFactor>.001f) {
             const float3 p=input.foliageNormal;
             const uint room=(input.assetMaterial>>3U)&15U;
+            if(room==9U || room==10U) {
+                const bool clinic=room==10U;
+                const float halfWidth=clinic?6.78f:4.78f, front=clinic?5.87f:4.87f;
+                // Ground shop only: no light spill into the separate common lobby or upper floors.
+                if(p.x>-halfWidth && p.x<(clinic?3.28f:2.68f) &&
+                    p.z>-(clinic?5.87f:4.87f) && p.z<front && p.y>.15f && p.y<(clinic?3.48f:3.18f)) {
+                    const float3 delta=p-float3(-.4f,clinic?3.44f:3.14f,-.5f);
+                    reflectedLight+=assetAlbedo*float3(.85f,.74f,.56f)*(1.1f/(1.f+dot(delta,delta)))*
+                        retail_light_factor(5U,retailState)*nightFactor*disasterTuning.w;
+                }
+            } else {
             const bool mart=room==0U;
             const float halfWidth=room==8U?3.32f:room==7U?2.52f:room==6U?6.82f:room==5U?2.07f:room==4U?2.22f:room==3U?2.22f:room==2U?3.82f:mart?3.82f:2.52f, back=room==8U?-3.4f:room==7U?-3.4f:room==6U?-6.9f:room==5U?-2.8f:room==4U?-3.1f:room==3U?-3.60f:room==2U?-4.0f:mart?-3.70f:-3.30f, front=room==8U?2.81f:room==7U?2.8f:room==6U?2.9f:room==5U?2.4f:room==4U?2.5f:room==3U?3.20f:room==2U?3.0f:mart?3.10f:2.70f;
             const float tenant=room==3U?clamp(round(p.x/4.8f),-1.f,1.f)*4.8f:0.f;
@@ -2481,6 +2492,7 @@ float4 shadeSurface(PixelInput input) {
                 const float3 delta=p-float3(room==8U?.4f:room==7U?.65f:room==6U?clamp(round(p.x/4.2f),-1.f,1.f)*4.2f:room>=4U?.6f:room==3U?tenant+.7f:room==2U?.5f:mart?0.0f:.65f,room==8U?2.91f:room==7U?3.09f:room==6U?3.56f:room==5U?3.06f:room==4U?2.86f:room==2U?3.3f:room==3U?3.02f:2.89f,room==8U?-.5f:room==7U?-.8f:room==6U?-.6f:room==5U?-.65f:room==4U?-.4f:room==3U?-.5f:room==2U?-.8f:mart?-.4f:-1.0f);
                 reflectedLight+=assetAlbedo*float3(.85f,.74f,.56f)*(1.1f/(1.0f+dot(delta,delta)))*
                     retail_light_factor(5U,retailState)*nightFactor*disasterTuning.w;
+            }
             }
         }
         if(referenceRetail && !dailyShop && !referenceCafe && !photographicInterior && nightFactor>.001f) {

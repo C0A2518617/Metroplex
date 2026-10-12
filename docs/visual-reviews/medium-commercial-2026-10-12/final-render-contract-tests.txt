@@ -1,0 +1,9 @@
+Test project /workspace/Metroplex/build/web-ui-release
+    Start 208: metroplex_medium_commercial_49
+1/2 Test #208: metroplex_medium_commercial_49 ...   Passed    4.46 sec
+    Start 209: metroplex_medium_commercial_50
+2/2 Test #209: metroplex_medium_commercial_50 ...   Passed    4.98 sec
+
+100% tests passed out of 2
+
+Total Test time (real) =   9.45 sec
