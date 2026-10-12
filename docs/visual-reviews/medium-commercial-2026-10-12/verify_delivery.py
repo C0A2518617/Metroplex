@@ -1,5 +1,5 @@
 """Check local render evidence, optionally fetch every image blob from an exact GitHub commit."""
-import base64,concurrent.futures,hashlib,json,subprocess,sys
+import hashlib,json,os,subprocess,sys,tempfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[3]
 HERE=Path(__file__).resolve().parent
@@ -16,15 +16,21 @@ if overview.exists():records.append({'path':str(overview.relative_to(ROOT)),'sha
 result={'images':len(records),'all_local_hashes_match':True,'records':records}
 if len(sys.argv)>1:
  commit=sys.argv[1];assert len(commit)==40
- tree=json.loads(subprocess.check_output(['gh','api',f'repos/C0A2518617/Metroplex/git/trees/{commit}?recursive=1']))
- assert not tree.get('truncated')
- remote={e['path']:e['sha'] for e in tree['tree'] if e['type']=='blob'}
- def check(r):
-  assert remote[r['path']]==r['git_blob'],r['path']
-  blob=json.loads(subprocess.check_output(['gh','api',f"repos/C0A2518617/Metroplex/git/blobs/{r['git_blob']}"]))
-  data=base64.b64decode(blob['content']);assert hashlib.sha256(data).hexdigest()==r['sha256'],r['path']
-  return r['path']
- with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:result['remote_verified_paths']=list(pool.map(check,records))
+ # A fresh Git object database verifies the remote bytes without using local objects.
+ # GitHub API access is unavailable in this environment; authenticated Git works.
+ with tempfile.TemporaryDirectory(prefix='metroplex-image-remote-') as temp:
+  env=dict(os.environ,GIT_LFS_SKIP_SMUDGE='1')
+  subprocess.run(['git','init','--bare',temp],check=True,stdout=subprocess.DEVNULL)
+  subprocess.run(['git','-C',temp,'fetch','--depth=1','https://github.com/C0A2518617/Metroplex.git',commit],env=env,check=True,stdout=subprocess.DEVNULL)
+  fetched=subprocess.check_output(['git','-C',temp,'rev-parse','FETCH_HEAD'],text=True).strip()
+  assert fetched==commit
+  result['remote_verified_paths']=[]
+  for r in records:
+   data=subprocess.check_output(['git','-C',temp,'show',commit+':'+r['path']])
+   assert hashlib.sha256(data).hexdigest()==r['sha256'],r['path']
+   assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==r['git_blob']
+   result['remote_verified_paths'].append(r['path'])
+ result['verification_transport']='fresh bare Git fetch; no local object alternates/cache'
  result['commit']=commit;result['all_remote_blobs_match']=True
 (HERE/('remote-image-verification.json' if len(sys.argv)>1 else 'local-image-verification.json')).write_text(json.dumps(result,indent=2)+'\n')
 print(json.dumps({k:v for k,v in result.items() if k not in ('records','remote_verified_paths')}))
