@@ -1,0 +1,17 @@
+Test project /workspace/Metroplex/build/web-ui-release
+    Start  82: metroplex_growable_physical_bounds_tests
+1/4 Test  #82: metroplex_growable_physical_bounds_tests ...   Passed    0.55 sec
+    Start 220: metroplex_high_commercial_32
+2/4 Test #220: metroplex_high_commercial_32 ...............   Passed   14.38 sec
+    Start 227: metroplex_high_commercial_33
+3/4 Test #227: metroplex_high_commercial_33 ...............   Passed    5.50 sec
+    Start 228: metroplex_high_commercial_45
+4/4 Test #228: metroplex_high_commercial_45 ...............   Passed    4.58 sec
+
+100% tests passed out of 4
+
+Label Time Summary:
+performance    =   0.55 sec*proc (1 test)
+regression     =   0.55 sec*proc (1 test)
+
+Total Test time (real) =  25.02 sec

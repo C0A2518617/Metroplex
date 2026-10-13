@@ -18,7 +18,7 @@ using Point = rail::StationPedestrianPoint;
 double distance(Point a, Point b) { return std::hypot(std::hypot(a.x-b.x,a.z-b.z),a.y-b.y); }
 Point point(const rail::StationPedestrianPosition& p) { return {p.x,p.y,p.z}; }
 bool supported(const assets::AssetRevision& revision) {
-    for(const auto slot:assets::high_commercial::indices)if(revision==assets::AssetRevision{assets::high_commercial::id(slot),2U})return true;
+    for(const auto slot:assets::high_commercial::indices)if(revision==assets::AssetRevision{assets::high_commercial::id(slot),assets::high_commercial::revision(slot)} || (slot==32 && revision==assets::AssetRevision{assets::high_commercial::id(slot),2U}))return true;
     for(const auto slot:assets::medium_commercial::indices)if(revision==assets::AssetRevision{assets::medium_commercial::id(slot),2U})return true;
     for(const auto slot:assets::daily_shops::indices)if(revision==assets::AssetRevision{assets::daily_shops::id(slot),assets::daily_shops::revision(slot)})return true;
     return revision == assets::AssetRevision{assets::make_test_asset_uuid(0x47524F5741424C45ULL+8),6U} ||
@@ -176,7 +176,7 @@ void StorefrontPedestrians::synchronize(const building::ParcelBuildingSystem& sy
         if(const auto* doc=catalog.resolve(asset))mix(assets::deterministic_hash(*doc));
     }
     for(const auto slot:assets::daily_shops::indices)if(const auto* doc=catalog.resolve({assets::daily_shops::id(slot),assets::daily_shops::revision(slot)}))mix(assets::deterministic_hash(*doc));
-    for(const auto slot:assets::high_commercial::indices)if(const auto* doc=catalog.resolve({assets::high_commercial::id(slot),2U}))mix(assets::deterministic_hash(*doc));
+    for(const auto slot:assets::high_commercial::indices)for(unsigned revision=2;revision<=assets::high_commercial::revision(slot);++revision)if(const auto* doc=catalog.resolve({assets::high_commercial::id(slot),revision}))mix(assets::deterministic_hash(*doc));
     for(const auto slot:assets::medium_commercial::indices)if(const auto* doc=catalog.resolve({assets::medium_commercial::id(slot),2U}))mix(assets::deterministic_hash(*doc));
     if(signature==snapshot_signature_)return;
     snapshot_signature_=signature;

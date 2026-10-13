@@ -1,0 +1,4 @@
+[0/2] Re-checking globbed directories...
+[1/4] Building CXX object CMakeFiles/metroplex_engine.dir/engine/assets/high_commercial.cpp.o
+[2/4] Linking CXX static library lib/libmetroplex_engine.a
+[3/4] Linking CXX executable bin/metroplex_high_commercial_review

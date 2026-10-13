@@ -1,0 +1,222 @@
+[
+  {
+    "slot": 14,
+    "revision": 2,
+    "name": "Grand Terminal Department",
+    "width": 44.0,
+    "depth": 36.0,
+    "objects": 210,
+    "materials": 15,
+    "commercial_capacity": 326.70000000000005,
+    "near": {
+      "vertices": 9136,
+      "triangles": 4280
+    },
+    "compact": {
+      "vertices": 4112,
+      "triangles": 1948
+    },
+    "far": {
+      "vertices": 224,
+      "triangles": 120
+    }
+  },
+  {
+    "slot": 32,
+    "revision": 3,
+    "name": "Railway Galleria",
+    "width": 32.0,
+    "depth": 32.0,
+    "objects": 217,
+    "materials": 15,
+    "commercial_capacity": 211.20000000000002,
+    "near": {
+      "vertices": 29688,
+      "triangles": 14620
+    },
+    "compact": {
+      "vertices": 9154,
+      "triangles": 4498
+    },
+    "far": {
+      "vertices": 176,
+      "triangles": 96
+    }
+  },
+  {
+    "slot": 60,
+    "revision": 2,
+    "name": "Hikari Camera & Electronics",
+    "width": 32.0,
+    "depth": 30.0,
+    "objects": 352,
+    "materials": 15,
+    "commercial_capacity": 198.0,
+    "near": {
+      "vertices": 11916,
+      "triangles": 5436
+    },
+    "compact": {
+      "vertices": 3360,
+      "triangles": 1528
+    },
+    "far": {
+      "vertices": 152,
+      "triangles": 84
+    }
+  },
+  {
+    "slot": 13,
+    "revision": 2,
+    "name": "Commerce Plaza Hotel",
+    "width": 44.0,
+    "depth": 38.0,
+    "objects": 202,
+    "materials": 15,
+    "commercial_capacity": 344.85,
+    "near": {
+      "vertices": 26418,
+      "triangles": 12998
+    },
+    "compact": {
+      "vertices": 5988,
+      "triangles": 2914
+    },
+    "far": {
+      "vertices": 176,
+      "triangles": 96
+    }
+  },
+  {
+    "slot": 46,
+    "revision": 2,
+    "name": "Shopping Street Fashion Block",
+    "width": 40.0,
+    "depth": 32.0,
+    "objects": 168,
+    "materials": 15,
+    "commercial_capacity": 264.0,
+    "near": {
+      "vertices": 10398,
+      "triangles": 4866
+    },
+    "compact": {
+      "vertices": 3843,
+      "triangles": 1815
+    },
+    "far": {
+      "vertices": 224,
+      "triangles": 120
+    }
+  },
+  {
+    "slot": 76,
+    "revision": 2,
+    "name": "Hoshi Department & Cinema",
+    "width": 42.0,
+    "depth": 36.0,
+    "objects": 177,
+    "materials": 15,
+    "commercial_capacity": 311.85,
+    "near": {
+      "vertices": 7011,
+      "triangles": 3101
+    },
+    "compact": {
+      "vertices": 3509,
+      "triangles": 1603
+    },
+    "far": {
+      "vertices": 200,
+      "triangles": 108
+    }
+  },
+  {
+    "slot": 69,
+    "revision": 2,
+    "name": "Showa Department Court",
+    "width": 44.0,
+    "depth": 38.0,
+    "objects": 228,
+    "materials": 15,
+    "commercial_capacity": 344.85,
+    "near": {
+      "vertices": 9474,
+      "triangles": 4390
+    },
+    "compact": {
+      "vertices": 4406,
+      "triangles": 2060
+    },
+    "far": {
+      "vertices": 224,
+      "triangles": 120
+    }
+  },
+  {
+    "slot": 74,
+    "revision": 2,
+    "name": "Koyo Dining & Entertainment Tower",
+    "width": 32.0,
+    "depth": 32.0,
+    "objects": 302,
+    "materials": 18,
+    "commercial_capacity": 211.20000000000002,
+    "near": {
+      "vertices": 14886,
+      "triangles": 6226
+    },
+    "compact": {
+      "vertices": 4119,
+      "triangles": 1817
+    },
+    "far": {
+      "vertices": 176,
+      "triangles": 96
+    }
+  },
+  {
+    "slot": 33,
+    "revision": 2,
+    "name": "Civic Market Terraces",
+    "width": 48.0,
+    "depth": 44.0,
+    "objects": 253,
+    "materials": 15,
+    "commercial_capacity": 435.6,
+    "near": {
+      "vertices": 21873,
+      "triangles": 10607
+    },
+    "compact": {
+      "vertices": 7456,
+      "triangles": 3564
+    },
+    "far": {
+      "vertices": 248,
+      "triangles": 132
+    }
+  },
+  {
+    "slot": 45,
+    "revision": 2,
+    "name": "Ekimae Narrow Tenant Tower",
+    "width": 14.0,
+    "depth": 20.0,
+    "objects": 495,
+    "materials": 15,
+    "commercial_capacity": 57.75,
+    "near": {
+      "vertices": 18917,
+      "triangles": 8405
+    },
+    "compact": {
+      "vertices": 3579,
+      "triangles": 1711
+    },
+    "far": {
+      "vertices": 176,
+      "triangles": 96
+    }
+  }
+]

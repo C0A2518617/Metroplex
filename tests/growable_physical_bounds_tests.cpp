@@ -164,10 +164,14 @@ int main() {
         // storey proportions even when a saved landmark has 72 floors and a
         // stale oversized binding. Exercise all four render/bounds paths.
         std::array<double,4> metropolitan_heights{};
-        const auto builtin_facilities=assets::make_builtin_growable_buildings();
+        assets::GrowableBuildingCatalog builtin_catalog;
+        builtin_catalog.reset_to_builtins();
+        const auto* saved_market=builtin_catalog.resolve({
+            assets::make_test_asset_uuid(0x47524F5741424C45ULL+33U),1U});
+        require(saved_market!=nullptr,"saved civic market revision1 retained");
         for (std::size_t family=0;family<4;++family) {
             auto metropolitan=family<2 ? assets::make_metropolitan_building(family==0?74U:78U) :
-                builtin_facilities[family==2?28U:33U].document;
+                family==2?builtin_catalog.assets()[28U].document:*saved_market;
             for (auto& material:metropolitan.materials) material.texture.clear();
             metropolitan.appearances.clear();
             assets::PublishedAssetCatalog metro_published;

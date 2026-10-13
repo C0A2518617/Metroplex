@@ -1,0 +1,262 @@
+[
+  {
+    "output": "all10-day.png",
+    "slot": 14,
+    "input": "high-commercial-batch1-2026-10-13/14/medium-day.png",
+    "sha256": "e956433ba8a46f8ce52991232f147d35088d2314a1f518017ab74e0624d0cb49",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-day.png",
+    "slot": 32,
+    "input": "high-commercial-batch4-2026-10-13/32/medium-day.png",
+    "sha256": "11c602dcd1789bece69ceffb61423f45e769ab93fa146b3aabbcb59f1c1dd4c3",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-day.png",
+    "slot": 60,
+    "input": "high-commercial-batch1-2026-10-13/60/medium-day.png",
+    "sha256": "e4143472119cc8f43b38e26071108347a32ab6b25e8089761d492cac76aeca3e",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-day.png",
+    "slot": 13,
+    "input": "high-commercial-batch2-2026-10-13/13/medium-day.png",
+    "sha256": "e6a93ed6686654231dd89e398fb3920711a127862545cb0cf009ed5f0430e02b",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-day.png",
+    "slot": 46,
+    "input": "high-commercial-batch2-2026-10-13/46/medium-day.png",
+    "sha256": "c83334952afc8535548f6067b449c5238b87a8d8ba7a7c548d6d1c560de4c291",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-day.png",
+    "slot": 76,
+    "input": "high-commercial-batch2-2026-10-13/76/medium-day.png",
+    "sha256": "02e66b4379ead7dfd9f4a83c7ae4ddb5d9babcdf88d8ac44ca573d7de9807399",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-day.png",
+    "slot": 69,
+    "input": "high-commercial-batch3-2026-10-13/69/medium-day.png",
+    "sha256": "c73ff2d859a5074975f1a5465795ec9bfd148ddda86bd583d79b6a2cba0d8c03",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-day.png",
+    "slot": 74,
+    "input": "high-commercial-batch3-2026-10-13/74/medium-day.png",
+    "sha256": "91436dc7a1cb254d4afc8434786070561c364f89ac296b56f17f787558fa1c9d",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-day.png",
+    "slot": 33,
+    "input": "high-commercial-batch4-2026-10-13/33/medium-day.png",
+    "sha256": "ee2dda2c8271271ccdfb9ef73bf9050a460a9f728be43d26012854067f7f0cc5",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-day.png",
+    "slot": 45,
+    "input": "high-commercial-batch4-2026-10-13/45/medium-day.png",
+    "sha256": "0d879d3786274dcb9a54dfb710c5c20c80601286b8ba5fcbb52e530a3e5aa9fa",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-night.png",
+    "slot": 14,
+    "input": "high-commercial-batch1-2026-10-13/14/medium-night.png",
+    "sha256": "030d3a2b0c0b180f83ffd26ccc68e32a7ece75d1ba9da58a0020734a33fb90d3",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-night.png",
+    "slot": 32,
+    "input": "high-commercial-batch4-2026-10-13/32/medium-night.png",
+    "sha256": "e1c3150c2a0595d85d813e46ac09c9c6d82ff75469b5fbf9ec0f384bf940b390",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-night.png",
+    "slot": 60,
+    "input": "high-commercial-batch1-2026-10-13/60/medium-night.png",
+    "sha256": "1f7cc67280a11061de30a4cb475d19151a9864d397a601a4977597b4378bdd75",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-night.png",
+    "slot": 13,
+    "input": "high-commercial-batch2-2026-10-13/13/medium-night.png",
+    "sha256": "f5e19ed84121dad155422873b88ff7f9725ff46535e269fe10ed4c3ba7ab88a7",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-night.png",
+    "slot": 46,
+    "input": "high-commercial-batch2-2026-10-13/46/medium-night.png",
+    "sha256": "279ae64167ea99b88c9514b1dab88b2c987deea34a56203c832aa56090766515",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-night.png",
+    "slot": 76,
+    "input": "high-commercial-batch2-2026-10-13/76/medium-night.png",
+    "sha256": "da7f7896819bcbf33bf9706976e397ea6f2072d0e706de53d87ff5288b6cc1fd",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-night.png",
+    "slot": 69,
+    "input": "high-commercial-batch3-2026-10-13/69/medium-night.png",
+    "sha256": "c0f92ce5fa004420a059be65145c4209baed277d01578d1ed00a1fba4bccca97",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-night.png",
+    "slot": 74,
+    "input": "high-commercial-batch3-2026-10-13/74/medium-night.png",
+    "sha256": "50c08f67a7d89025cd9c1ef51f2a5c8157529733a479fe137da2df1a1983ea39",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-night.png",
+    "slot": 33,
+    "input": "high-commercial-batch4-2026-10-13/33/medium-night.png",
+    "sha256": "106dcd9b64ae1979c79e14582b9214b624d639a85d17f43762e0c5ddc365006e",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all10-night.png",
+    "slot": 45,
+    "input": "high-commercial-batch4-2026-10-13/45/medium-night.png",
+    "sha256": "5d41a6345457bf9dea0738d3e818f1d89a4c138a32328772945eaeb297c2c88f",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  }
+]

@@ -195,16 +195,16 @@ int main(int argc,char**argv)try {
     if(!out.empty())std::filesystem::create_directories(out);
     // Original road furniture phase puts a physical obstruction at x=-5.
     // Preserve fail-closed behavior, then exercise the complete route on a clear frontage.
-    for(unsigned slot:{53U,58U,12U,68U,14U,32U,60U,13U,46U,76U,69U,74U}){
+    for(unsigned slot:{53U,58U,12U,68U,14U,32U,60U,13U,46U,76U,69U,74U,33U}){
         Fixture blocked(slot);check(blocked.runtime.statistics().connected==0 &&
             blocked.runtime.visits().front().sidewalk.status==rail::StationSidewalkStatus::Blocked,
             "real street furniture blocks broad store entrance");
         for(int tick=0;tick<100;++tick)blocked.runtime.tick(slot==74?21.F:12.F);
         check(blocked.runtime.poses().empty(),"blocked furniture never spawns visitors");
     }
-    for(unsigned slot:{10U,56U,66U,67U,91U,92U,59U,93U,82U,49U,50U,11U,39U,73U,53U,58U,12U,68U,41U,75U,14U,32U,60U,13U,46U,76U,69U,74U})for(double angle:{0.,.63,std::numbers::pi*.5,std::numbers::pi}) {
+    for(unsigned slot:{10U,56U,66U,67U,91U,92U,59U,93U,82U,49U,50U,11U,39U,73U,53U,58U,12U,68U,41U,75U,14U,32U,60U,13U,46U,76U,69U,74U,33U,45U})for(double angle:{0.,.63,std::numbers::pi*.5,std::numbers::pi}) {
         std::cout<<"shop="<<slot<<" rotation="<<angle<<std::endl;
-        Fixture f(slot,angle,0,(slot==53 || slot==58 || slot==12 || slot==68 || slot==14 || slot==32 || slot==60 || slot==13 || slot==46 || slot==76 || slot==69 || slot==74)?3.:0.);check(f.runtime.statistics().connected==1,"daily shop sidewalk connection status="+std::to_string(f.runtime.visits().empty()?-1:int(f.runtime.visits().front().sidewalk.status)));
+        Fixture f(slot,angle,0,(slot==53 || slot==58 || slot==12 || slot==68 || slot==14 || slot==32 || slot==60 || slot==13 || slot==46 || slot==76 || slot==69 || slot==74 || slot==33)?3.:0.);check(f.runtime.statistics().connected==1,"daily shop sidewalk connection status="+std::to_string(f.runtime.visits().empty()?-1:int(f.runtime.visits().front().sidewalk.status)));
         for(auto layer:{graphics::GrowableMeshLayer::Combined,graphics::GrowableMeshLayer::CompactBase}) {
             graphics::RoadRenderMesh mesh;std::string error;
             check(graphics::build_growable_building_mesh(f.buildings,f.catalog,root,&f.terrain,1,mesh,nullptr,&error,{},layer),error);
@@ -212,13 +212,13 @@ int main(int argc,char**argv)try {
             const auto base=std::uint32_t(mesh.vertices.size());mesh.vertices.insert(mesh.vertices.end(),road.vertices.begin(),road.vertices.end());
             for(auto n:road.indices)mesh.indices.push_back(base+n);
             mesh_clearance(mesh,f.runtime.visits().front(),slot==74?21.F:12.F);
-            mesh_clearance(mesh,f.runtime.visits().front(),(slot==10||slot==41)?0.F:(slot==59||slot==93||slot==73||slot==53||slot==75||slot==32||slot==13||slot==76)?22.5F:slot==74?2.F:20.F);
+            mesh_clearance(mesh,f.runtime.visits().front(),(slot==10||slot==41)?0.F:(slot==59||slot==93||slot==73||slot==53||slot==75||slot==32||slot==13||slot==76||slot==33||slot==45)?22.5F:slot==74?2.F:20.F);
         }
         for(int tick=0;tick<1600;++tick)f.runtime.tick(slot==74?21.F:12.F);
         check(f.runtime.statistics().completed>0,"daily shop complete visit");
-        if(slot!=10 && slot!=41){const auto count=f.runtime.statistics().spawned;for(int tick=0;tick<1000;++tick)f.runtime.tick((slot==59||slot==93||slot==73||slot==53||slot==75||slot==32||slot==13||slot==76)?22.5F:slot==74?2.F:20.F);check(f.runtime.poses().empty() && f.runtime.statistics().spawned==count,"scheduled shop closing exits");}
+        if(slot!=10 && slot!=41){const auto count=f.runtime.statistics().spawned;for(int tick=0;tick<1000;++tick)f.runtime.tick((slot==59||slot==93||slot==73||slot==53||slot==75||slot==32||slot==13||slot==76||slot==33||slot==45)?22.5F:slot==74?2.F:20.F);check(f.runtime.poses().empty() && f.runtime.statistics().spawned==count,"scheduled shop closing exits");}
         else {const auto count=f.runtime.statistics().completed;for(int tick=0;tick<1600;++tick)f.runtime.tick(0);check(f.runtime.statistics().completed>count,"24h storefront continues at midnight");}
-        if(slot==49 || slot==50 || slot==11 || slot==39 || slot==73 || slot==53 || slot==58 || slot==12 || slot==68 || slot==41 || slot==75 || slot==14 || slot==32 || slot==60 || slot==13 || slot==46 || slot==76 || slot==69 || slot==74){
+        if(slot==49 || slot==50 || slot==11 || slot==39 || slot==73 || slot==53 || slot==58 || slot==12 || slot==68 || slot==41 || slot==75 || slot==14 || slot==32 || slot==60 || slot==13 || slot==46 || slot==76 || slot==69 || slot==74 || slot==33 || slot==45){
             const auto revision=f.catalog.assets()[slot].revision;
             check(!graphics::storefront_route({revision.id,1},*f.catalog.resolve({revision.id,1})),"old medium revision has no new visitor route");
             building::ParcelFootprint blocked{0,0,100,100,0};

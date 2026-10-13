@@ -641,7 +641,7 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                 v.asset_material|=architectural_lighting_material_marker;
                 // Retail-only low bits: bit2 identifies daily shops; bits3..6 hold the authored room ordinal.
                 if(daily)v.asset_material|=4U|(assets::daily_shops::ordinal(document)<<3U);
-                if(high)v.asset_material|=4U|(14U<<3U);
+                if(high)v.asset_material|=4U|(assets::high_commercial::lighting_region(document)<<3U);
                 if(medium)v.asset_material|=4U|(assets::medium_commercial::lighting_region(document)<<3U);
             }
         }

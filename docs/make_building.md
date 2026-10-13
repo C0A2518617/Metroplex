@@ -502,3 +502,6 @@ ID14・32・60は同UUIDのrevision2として制作。旧rev1と低中密度の�
 高密度商業第2便（13/46/76 rev2）は、ホテル・ファッション・映画館付き百貨商業を完成敷地で追加する。混合回路、個別LOD予算、旧193revisionの保護、公開6棟一覧と残り4棟の引継ぎは[第2便制作記録](visual-reviews/high-commercial-batch2-2026-10-13/README.md)を参照。
 
 高密度商業第3便（69/74 rev2、8/10棟）の実寸・時間帯・限定経路・LOD・検査は[制作記録](visual-reviews/high-commercial-batch3-2026-10-13/README.md)と[続行手順](visual-reviews/high-commercial-batch3-2026-10-13/RESUME.md)を参照。
+
+
+高密度商業最終便で全10棟完成。33/45 rev2と32 rev3を追加し、公開旧198revisionを保護。45の狭小専用入口と照明領域15、32 rev2の経路・保存互換、全10棟LOD/昼夜一覧/検査限界は[最終納品記録](visual-reviews/high-commercial-batch4-2026-10-13/README.md)を参照。CPU参考描画とWindows/DX12未確認を区別する。

@@ -1,0 +1,442 @@
+[
+  {
+    "path": "32/actual-far-day.png",
+    "bytes": 804634,
+    "sha256": "ab69e1e9df3df468a927b53a5c84fabac8d0bcf10ef1d17e8c62707207b255c7"
+  },
+  {
+    "path": "32/actual-mid-day.png",
+    "bytes": 806611,
+    "sha256": "f6987072f3b64ad7def3206d01c120096eadffd9fa97896597472c474fe682dc"
+  },
+  {
+    "path": "32/compact-closed.png",
+    "bytes": 1034609,
+    "sha256": "affb57cad9ff677d1e16214621b49090860b91144d41aae9451837486f684da6"
+  },
+  {
+    "path": "32/compact-day.png",
+    "bytes": 1160946,
+    "sha256": "b23fe31da0c22894eb1fd44691dd3b32b2c7ae57804f3b62b71859b0369ce0fa"
+  },
+  {
+    "path": "32/compact-night.png",
+    "bytes": 1069149,
+    "sha256": "dba39af5beb843985602968119b9aaeee7e7032cf4ceb405bd22f91ee927247b"
+  },
+  {
+    "path": "32/far-closed.png",
+    "bytes": 967647,
+    "sha256": "817cba7564a8f1affd67e5698988e77f798919d1c9689928eb86e9c43d2a7e5d"
+  },
+  {
+    "path": "32/far-day.png",
+    "bytes": 1002192,
+    "sha256": "603c3d6dabe4cca6e6d2dcac2c68232bcdcda795d1e80a48b9c260334476130e"
+  },
+  {
+    "path": "32/far-night.png",
+    "bytes": 967647,
+    "sha256": "3b9ea48b071113742e8b2a1531a67d3a5dde2b86df917c3d2ba160ea2290cff7"
+  },
+  {
+    "path": "32/front-day.png",
+    "bytes": 1069256,
+    "sha256": "13a0df823a5ab8f867150ea0a23244fdd816bafb3d7d0010d3b51c600b76c409"
+  },
+  {
+    "path": "32/left-day.png",
+    "bytes": 1129062,
+    "sha256": "29f94fe939c88f9e41af156a5ad552dad13cea8462730f6267205fa63a0044b7"
+  },
+  {
+    "path": "32/medium-closed.png",
+    "bytes": 1000756,
+    "sha256": "d8abc8802fd0c68b46286a79335f177663b4e48070908920cb47d5a4527eea44"
+  },
+  {
+    "path": "32/medium-day.png",
+    "bytes": 1067290,
+    "sha256": "11c602dcd1789bece69ceffb61423f45e769ab93fa146b3aabbcb59f1c1dd4c3"
+  },
+  {
+    "path": "32/medium-night.png",
+    "bytes": 1023778,
+    "sha256": "e1c3150c2a0595d85d813e46ac09c9c6d82ff75469b5fbf9ec0f384bf940b390"
+  },
+  {
+    "path": "32/near-closed.png",
+    "bytes": 1040262,
+    "sha256": "6a0934735ce61f61769eaffe01a890c4dff97b74b898cbf0864a2ed290cbda2f"
+  },
+  {
+    "path": "32/near-day.png",
+    "bytes": 1168184,
+    "sha256": "472f000459058fa1186529fad38ab8678ea657b7e75f58808ea6c750378a99c4"
+  },
+  {
+    "path": "32/near-night.png",
+    "bytes": 1070052,
+    "sha256": "dc1e7f98b641b72090ed0e2f688de1bccdc810788e1f17fe0e60ae525702d053"
+  },
+  {
+    "path": "32/near-open-night.png",
+    "bytes": 1152416,
+    "sha256": "8f3f5f4441e6610a95a9466d2e412eeb4f7c3c0e7762e28c0c14a267df3db757"
+  },
+  {
+    "path": "32/palette0-day.png",
+    "bytes": 1165638,
+    "sha256": "830c1625fed687cfa5b09de17584b50ea7ec4b710b5b8185189e74f984cb56ea"
+  },
+  {
+    "path": "32/palette1-day.png",
+    "bytes": 1168996,
+    "sha256": "e9ffc9c56bb31ad6653ac9196d95e3e326c954c6f0ff761a5728d601f82a20aa"
+  },
+  {
+    "path": "32/palette2-day.png",
+    "bytes": 1182622,
+    "sha256": "b0279941967514422c7e6bcb3569f0f8650ca25133536e957bf52f2ee8148231"
+  },
+  {
+    "path": "32/rear-day.png",
+    "bytes": 1155310,
+    "sha256": "2490a710d796a27bfbedaa1c59b5d3761c575ff6675d7c078493137ae726d201"
+  },
+  {
+    "path": "32/right-day.png",
+    "bytes": 1112277,
+    "sha256": "cc54526cbe1d2401b4fc1931836185745ca10423714297bfa0be1e05c75eb444"
+  },
+  {
+    "path": "32/roof-day.png",
+    "bytes": 1208647,
+    "sha256": "f9ab68f2acd89455e190adade7eedb1ec17aae05bb8c21b6e5cc221088a19bf3"
+  },
+  {
+    "path": "32/route-day.png",
+    "bytes": 834202,
+    "sha256": "c4e41e9e63ae39344c75a46f9a9e00177d799e9ec69032794aa33d9997d897cd"
+  },
+  {
+    "path": "32/street-day.png",
+    "bytes": 1462997,
+    "sha256": "99a446d282ac474e8d8e5546457a918ee2b0a611a473613670e236e1f0951ad9"
+  },
+  {
+    "path": "32/street-night.png",
+    "bytes": 1252020,
+    "sha256": "8f6a7b9b1223a5491dcf7e4202e9b955eb59ad96a212b30e89cdc09fc2bd09dd"
+  },
+  {
+    "path": "33/actual-far-day.png",
+    "bytes": 804648,
+    "sha256": "868b6a5fcdb1e0f29371f28ab54153db8080dbbdad13650f25a0fed645c4e068"
+  },
+  {
+    "path": "33/actual-mid-day.png",
+    "bytes": 805024,
+    "sha256": "6c9f9d601840c4cf4636724af74686b1ec585938ec952eb1873002c27538d965"
+  },
+  {
+    "path": "33/compact-closed.png",
+    "bytes": 1006361,
+    "sha256": "f4fddc1eb36cc47e39dfc533aa70e3f854810dada480b07fe3164000237cbf13"
+  },
+  {
+    "path": "33/compact-day.png",
+    "bytes": 1096366,
+    "sha256": "8b5c311f5852c49454d9e0fb36267b79196a8e21441adea9fe3d280d76b73706"
+  },
+  {
+    "path": "33/compact-night.png",
+    "bytes": 1091644,
+    "sha256": "72679c97c7e9c49ffbf77f42866323eabf8b9113c9e221da0e94663963eb3310"
+  },
+  {
+    "path": "33/far-closed.png",
+    "bytes": 964660,
+    "sha256": "651a1c12abdc3c9d9808ec8d630434830ac76ca5a2d5281801e2afaeb6a0ffa1"
+  },
+  {
+    "path": "33/far-day.png",
+    "bytes": 1001735,
+    "sha256": "dcf0b46459c1f4594ad43fa2605abf70f0a0f3751aa4a233356130d6a816fbe7"
+  },
+  {
+    "path": "33/far-night.png",
+    "bytes": 964660,
+    "sha256": "04be31a9956abdd9f7c38c660aa92fd4398ccc5f12fcd2905615ce624c56eb52"
+  },
+  {
+    "path": "33/front-day.png",
+    "bytes": 1036746,
+    "sha256": "25db16d3f1602fa098f571ea564ae2362bad1eff9f8f93cef999c48df93c581b"
+  },
+  {
+    "path": "33/left-day.png",
+    "bytes": 1074431,
+    "sha256": "d5b7785c007b93f09e2172fb367af52f234a8444881e26f1e93eee3a45e66712"
+  },
+  {
+    "path": "33/medium-closed.png",
+    "bytes": 990378,
+    "sha256": "0ed8dabb78f8955665f2273105f6ec41f9ce6659ecd5a69e2cdd6a1b530394aa"
+  },
+  {
+    "path": "33/medium-day.png",
+    "bytes": 1053926,
+    "sha256": "ee2dda2c8271271ccdfb9ef73bf9050a460a9f728be43d26012854067f7f0cc5"
+  },
+  {
+    "path": "33/medium-night.png",
+    "bytes": 1058793,
+    "sha256": "106dcd9b64ae1979c79e14582b9214b624d639a85d17f43762e0c5ddc365006e"
+  },
+  {
+    "path": "33/near-closed.png",
+    "bytes": 1009239,
+    "sha256": "a907beac272ddc0323d8ec85bab2920d81c6c82c758070f01b3a563234810b51"
+  },
+  {
+    "path": "33/near-day.png",
+    "bytes": 1104628,
+    "sha256": "9c5d937435e51f22b59126090a41bf864cd11ef21a5bc259d65a78bfe7ed4123"
+  },
+  {
+    "path": "33/near-night.png",
+    "bytes": 1090737,
+    "sha256": "c4f01411f0cd7883b41880f2dc184eacc687f4080629b364a4c114595f878dd4"
+  },
+  {
+    "path": "33/near-open-night.png",
+    "bytes": 1106411,
+    "sha256": "21e5b523b0ed2f018819cdb3d9653c51c6f84cd6a8db0610eca2a553fdeab2ae"
+  },
+  {
+    "path": "33/palette0-day.png",
+    "bytes": 1104717,
+    "sha256": "5eb11816a745fe28bc8fb936e6cabcc9f88699ad4e5d9a73b7fb7fa4e6605e00"
+  },
+  {
+    "path": "33/palette1-day.png",
+    "bytes": 1100599,
+    "sha256": "cc082bef155a79da81dba15c66b86365953804fd3684155e7e39b88482d27776"
+  },
+  {
+    "path": "33/palette2-day.png",
+    "bytes": 1115457,
+    "sha256": "5406d84767798c7da4ee0618c22a2a5b17406c4a39c88ed33a30b541c11bb21c"
+  },
+  {
+    "path": "33/rear-day.png",
+    "bytes": 1085319,
+    "sha256": "81adef72cedfc35830b68545c9b43f30f319bca473704e1571f819ff1c263322"
+  },
+  {
+    "path": "33/right-day.png",
+    "bytes": 1062793,
+    "sha256": "e47cef7b8ec90e38cf2c1c7321e781a770a453e273ffa59ebff9957763b38226"
+  },
+  {
+    "path": "33/roof-day.png",
+    "bytes": 1154342,
+    "sha256": "bb75fbf0ad949a3d8ff7d75fc80c990fb4af37fdb3ff8a11b4311f840bd49143"
+  },
+  {
+    "path": "33/route-day.png",
+    "bytes": 861607,
+    "sha256": "68a8386ee3394be150edcfdf05b50b5330034cb4df41f2d9bfa131c6b9340dd6"
+  },
+  {
+    "path": "33/street-day.png",
+    "bytes": 1656780,
+    "sha256": "0a20017aeed35d811838b9cea7e6d0d77d95144dd3a19d923b9011c0daee067c"
+  },
+  {
+    "path": "33/street-night.png",
+    "bytes": 1382720,
+    "sha256": "1811c9fe39bba6732262c1b8d084f1ccf5eeaa59dcf99e8e40c0f4c19de32e87"
+  },
+  {
+    "path": "45/actual-far-day.png",
+    "bytes": 804655,
+    "sha256": "d8f71a7e01d69ba017b7c37d0d4f90c222574d32260a7e32b498ac831cbadfc3"
+  },
+  {
+    "path": "45/actual-mid-day.png",
+    "bytes": 805158,
+    "sha256": "612039a9be4b1f8ff15be8630c2166a97d203063f8c2f2e70b285d384789abe1"
+  },
+  {
+    "path": "45/compact-closed.png",
+    "bytes": 956302,
+    "sha256": "926a58355c1b11a3040f4209365fa0e07d2c82e277f95ba9af488d1ad70c2130"
+  },
+  {
+    "path": "45/compact-day.png",
+    "bytes": 979419,
+    "sha256": "2a1babe843d8f554cc36bca7030ccb99de7370b091bf14f0ecfc94c2595e8cd5"
+  },
+  {
+    "path": "45/compact-night.png",
+    "bytes": 999297,
+    "sha256": "f64fd969301f2e89629ea6c7cb4b24141e2ceed8ee0fed19bc28d3870d39fd68"
+  },
+  {
+    "path": "45/far-closed.png",
+    "bytes": 943706,
+    "sha256": "794d4058deecc8e33b86c406930eb27819b9caf7a6ba9666cf98660535eb9476"
+  },
+  {
+    "path": "45/far-day.png",
+    "bytes": 937726,
+    "sha256": "241a55df8d569b69759bb635526a42e5412c2931b41f143538851fd786b820d1"
+  },
+  {
+    "path": "45/far-night.png",
+    "bytes": 953151,
+    "sha256": "22b75378f955aedddedcb5d8da3096c8c8710995a442a6f9e7ff58a7d51803e3"
+  },
+  {
+    "path": "45/front-day.png",
+    "bytes": 945386,
+    "sha256": "dbdb4996f397cc221b5d955cc362907952f07e262b195c362c56a41bbf2250a8"
+  },
+  {
+    "path": "45/left-day.png",
+    "bytes": 989472,
+    "sha256": "0bb920db4725d212ba8af3cdf65df56896d2a645985968b3b2ad4a015553b239"
+  },
+  {
+    "path": "45/medium-closed.png",
+    "bytes": 950649,
+    "sha256": "a465f03e4a7ebdc9f280ff7f51c6520bbb00856d301a561f430bc3c7fadf442c"
+  },
+  {
+    "path": "45/medium-day.png",
+    "bytes": 951751,
+    "sha256": "0d879d3786274dcb9a54dfb710c5c20c80601286b8ba5fcbb52e530a3e5aa9fa"
+  },
+  {
+    "path": "45/medium-night.png",
+    "bytes": 986277,
+    "sha256": "5d41a6345457bf9dea0738d3e818f1d89a4c138a32328772945eaeb297c2c88f"
+  },
+  {
+    "path": "45/near-closed.png",
+    "bytes": 959081,
+    "sha256": "c9a7266710bd6c6637c5596c1897e0d1e66f4aad37d4da4061d858fcd6829277"
+  },
+  {
+    "path": "45/near-day.png",
+    "bytes": 981228,
+    "sha256": "fa0dcd16b347fe4d26e279dd433daf126e9b4b42cb320fd4f38912c72ef3c32f"
+  },
+  {
+    "path": "45/near-night.png",
+    "bytes": 1001166,
+    "sha256": "93f51890ac73e4d0067df1f5c6a77a201866a63eff7b025575678ebf24625a9f"
+  },
+  {
+    "path": "45/near-open-night.png",
+    "bytes": 992725,
+    "sha256": "3edc8495b6a7815843f29c1e113d64d25950f1b706e1dbd8b0f38874706677c6"
+  },
+  {
+    "path": "45/palette0-day.png",
+    "bytes": 981186,
+    "sha256": "f353e57072e4c4972eb473f7d6209626cc645ba3014c27c9144af68850ec2487"
+  },
+  {
+    "path": "45/palette1-day.png",
+    "bytes": 970710,
+    "sha256": "c30880e61137e663104d0ad22ede10204246b26193b946cc6a848a6e04a7ba36"
+  },
+  {
+    "path": "45/palette2-day.png",
+    "bytes": 984322,
+    "sha256": "e29a609fe55add4f75072321ccf7182a0165b390f12974f5ee39dd28bba80516"
+  },
+  {
+    "path": "45/rear-day.png",
+    "bytes": 981773,
+    "sha256": "67b401dc3a1347df9f763b63bfb116b3ebdcf077baff4b2193c2c3c0f2ed3b52"
+  },
+  {
+    "path": "45/right-day.png",
+    "bytes": 974973,
+    "sha256": "7cdaa2158ed187c128517026e887998cedb62e8eb4ac69f635d378696abbc115"
+  },
+  {
+    "path": "45/roof-day.png",
+    "bytes": 1024473,
+    "sha256": "c41e04b1ba28fa17df461227d21d760e1b76e0d9f3fd02d5522f0fadd7c3c8f7"
+  },
+  {
+    "path": "45/route-day.png",
+    "bytes": 808230,
+    "sha256": "fe8926978397298305aceb6fee6c44af7dc00cedb7d7feba87be97f4ef4d1d97"
+  },
+  {
+    "path": "45/street-day.png",
+    "bytes": 1260224,
+    "sha256": "9393bd9ff07ec76635b4ef81f15b217e135a30876574756ffa0f61d035bee203"
+  },
+  {
+    "path": "45/street-night.png",
+    "bytes": 1195798,
+    "sha256": "7a126d771efe00143d38fc580d69f67cbe91b4d547d701b705019d06ef9dc564"
+  },
+  {
+    "path": "all10-day.png",
+    "bytes": 3083234,
+    "sha256": "956ebc021e851be82825b761e0127882d0034862ef69f28ddd7fce78360314d4"
+  },
+  {
+    "path": "all10-night.png",
+    "bytes": 2691822,
+    "sha256": "e08aa0a4da4652b59af6fce9383f2d9d31d11af2c83498186da45e99df50e789"
+  },
+  {
+    "path": "block12/block-day.png",
+    "bytes": 976986,
+    "sha256": "adb15a89db8c79e9e73dd6ceeb20e160e2f295859312ca932029bdc8f2408ee5"
+  },
+  {
+    "path": "context45/block-day.png",
+    "bytes": 1000704,
+    "sha256": "68b1dbea95b6e772b2c7a7775b40727123f0d9d81b19037867446d747d395834"
+  },
+  {
+    "path": "final3-day.png",
+    "bytes": 936116,
+    "sha256": "ea7a849408ca9d7ab286b7fb0511489856c611332b3c7e6bea0011a5cd39b360"
+  },
+  {
+    "path": "final3-night.png",
+    "bytes": 834898,
+    "sha256": "83a547a4cd308ceddf8d794233400147fb0ceab2def5901ae07ed744a9b5513a"
+  },
+  {
+    "path": "id32-before-after-front-day.png",
+    "bytes": 979695,
+    "sha256": "c4df954b20bbb7b73340957b506ee0cce059842ec782a88eb53b2373580f9d19"
+  },
+  {
+    "path": "id32-before-after-near-closed.png",
+    "bytes": 926389,
+    "sha256": "dad62710796c7134d8cd39c9981098974dbe52a2a5e32709602c04989ff3b225"
+  },
+  {
+    "path": "id32-before-after-near-day.png",
+    "bytes": 1103824,
+    "sha256": "ede795bf1cd99e637b3c86fe05f7c851c2a07f53aad288d5a3f216af575efb68"
+  },
+  {
+    "path": "id32-before-after-near-night.png",
+    "bytes": 952130,
+    "sha256": "6731f59dca58a51489484f0c6f7a5c83e9b1c8a27c3e3fd708ce7b696cfb0641"
+  }
+]

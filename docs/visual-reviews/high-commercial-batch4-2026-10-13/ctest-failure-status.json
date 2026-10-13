@@ -1,0 +1,9 @@
+{
+  "selected_tests": 40,
+  "passed": 39,
+  "failed": [
+    "metroplex_tests"
+  ],
+  "initial_new_failure": "metroplex_growable_physical_bounds_tests: OBJ input limit exceeded",
+  "resolution": "Legacy save fixture now explicitly resolves ID33 revision1; current successor bounds are checked with real sources in all ten high-commercial reviews. See initial-delivery-tests and physical-bounds-rerun."
+}

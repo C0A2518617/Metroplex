@@ -340,34 +340,25 @@ int main() {
     GrowableBuildingCatalog legacy_offices;
     legacy_offices.append(legacy_office_documents);
     std::filesystem::remove_all(legacy_office_root);
-    // Saved revision 1: a 13 m central frontage must be able to use every compact high-density
-    // office and commercial family through the authored 0.75 minimum scale. The old
-    // unscaled frontage pre-filter left only one stepped asset per use and
-    // produced the repeated station/CBD "comb" skyline.
+    // Archived office revision1 retains its authored 0.75 minimum scale. Current
+    // high-commercial successors reserve complete sites, including the14x20m
+    // narrow tenant, and must not shrink into this13x11m parcel.
     std::set<std::string> narrow_high_office_assets;
-    std::set<std::string> narrow_high_commercial_assets;
     for (std::uint64_t seed = 0U; seed < 512U; ++seed) {
         const auto office = legacy_offices.select(GrowableBuildingUse::Office,
             GrowableBuildingDensity::High, 3U, 13.0F, 11.0F, seed);
         const auto commercial = growables.select(GrowableBuildingUse::Commercial,
             GrowableBuildingDensity::High, 3U, 13.0F, 11.0F, seed);
-        CHECK(office.has_value() && commercial.has_value());
+        CHECK(office.has_value() && !commercial.has_value());
         const auto* office_asset = legacy_offices.resolve(office->revision);
-        const auto* commercial_asset = growables.resolve(commercial->revision);
-        CHECK(office_asset != nullptr && commercial_asset != nullptr);
+        CHECK(office_asset != nullptr);
         narrow_high_office_assets.insert(office_asset->name);
-        narrow_high_commercial_assets.insert(commercial_asset->name);
-        CHECK(office->scale >= 0.75F && commercial->scale >= 0.75F);
+        CHECK(office->scale >= 0.75F);
     }
     // The two large facilities moved to genuinely wider sites. Keep the
     // remaining compact families available instead of squeezing them back in.
     CHECK(narrow_high_office_assets.size() == 5U);
     CHECK(narrow_high_office_assets.count("Metroplex Tower") == 0U);
-    // Six reviewed successors now reserve complete original-scale sites.
-    // The remaining old compact family still fits this narrow frontage.
-    CHECK(narrow_high_commercial_assets.size() == 1U);
-    CHECK(narrow_high_commercial_assets.count("Civic Market Tower") == 0U);
-    CHECK(narrow_high_commercial_assets.count("Hikari Camera & Electronics") == 0U);
     // Existing commercial and archived office street walls fit narrow lots.
     for (const auto use : {GrowableBuildingUse::Commercial, GrowableBuildingUse::Office}) {
         const auto& catalog=use==GrowableBuildingUse::Office?legacy_offices:growables;

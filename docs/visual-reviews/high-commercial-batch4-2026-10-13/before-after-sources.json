@@ -1,0 +1,74 @@
+[
+  {
+    "output": "id32-before-after-front-day.png",
+    "same_conditions": true,
+    "preview_seed": "12938305291401586397",
+    "appearance": "finish-1",
+    "source": [
+      {
+        "path": "high-commercial-batch1-2026-10-13/32/front-day.png",
+        "image_sha256": "bdc9a004af7bbef0cfd31027f974ac5c502e18f5509226c645379e6a1b0700c9",
+        "mesh_sha256": "7346b4a37155edcb2cb4fbd1732b0b1a56c806cdf2fee3a9ad1fdd24714aa662"
+      },
+      {
+        "path": "high-commercial-batch4-2026-10-13/32/front-day.png",
+        "image_sha256": "13a0df823a5ab8f867150ea0a23244fdd816bafb3d7d0010d3b51c600b76c409",
+        "mesh_sha256": "3e80fa7aa2dec8ba1034375b6ae49fe6ddb692e3f317ad027972b102fbce9541"
+      }
+    ]
+  },
+  {
+    "output": "id32-before-after-near-day.png",
+    "same_conditions": true,
+    "preview_seed": "12938305291401586397",
+    "appearance": "finish-1",
+    "source": [
+      {
+        "path": "high-commercial-batch1-2026-10-13/32/near-day.png",
+        "image_sha256": "e2b73d9aeb14a3be3d5c2ac8f7c3cfb4a88594e30cc7ecfeb05bc1e34318c41e",
+        "mesh_sha256": "7346b4a37155edcb2cb4fbd1732b0b1a56c806cdf2fee3a9ad1fdd24714aa662"
+      },
+      {
+        "path": "high-commercial-batch4-2026-10-13/32/near-day.png",
+        "image_sha256": "472f000459058fa1186529fad38ab8678ea657b7e75f58808ea6c750378a99c4",
+        "mesh_sha256": "3e80fa7aa2dec8ba1034375b6ae49fe6ddb692e3f317ad027972b102fbce9541"
+      }
+    ]
+  },
+  {
+    "output": "id32-before-after-near-night.png",
+    "same_conditions": true,
+    "preview_seed": "12938305291401586397",
+    "appearance": "finish-1",
+    "source": [
+      {
+        "path": "high-commercial-batch1-2026-10-13/32/near-night.png",
+        "image_sha256": "bb4c9cc32fb4809c02a3b9b33172899cc35c58e3c517ce928d2f35e78870bd02",
+        "mesh_sha256": "7346b4a37155edcb2cb4fbd1732b0b1a56c806cdf2fee3a9ad1fdd24714aa662"
+      },
+      {
+        "path": "high-commercial-batch4-2026-10-13/32/near-night.png",
+        "image_sha256": "dc1e7f98b641b72090ed0e2f688de1bccdc810788e1f17fe0e60ae525702d053",
+        "mesh_sha256": "3e80fa7aa2dec8ba1034375b6ae49fe6ddb692e3f317ad027972b102fbce9541"
+      }
+    ]
+  },
+  {
+    "output": "id32-before-after-near-closed.png",
+    "same_conditions": true,
+    "preview_seed": "12938305291401586397",
+    "appearance": "finish-1",
+    "source": [
+      {
+        "path": "high-commercial-batch1-2026-10-13/32/near-closed.png",
+        "image_sha256": "5beb6600d9af097aa18ef384a7b5fd23671e45e562586547ead59e3a23e1f1f4",
+        "mesh_sha256": "7346b4a37155edcb2cb4fbd1732b0b1a56c806cdf2fee3a9ad1fdd24714aa662"
+      },
+      {
+        "path": "high-commercial-batch4-2026-10-13/32/near-closed.png",
+        "image_sha256": "6a0934735ce61f61769eaffe01a890c4dff97b74b898cbf0864a2ed290cbda2f",
+        "mesh_sha256": "3e80fa7aa2dec8ba1034375b6ae49fe6ddb692e3f317ad027972b102fbce9541"
+      }
+    ]
+  }
+]

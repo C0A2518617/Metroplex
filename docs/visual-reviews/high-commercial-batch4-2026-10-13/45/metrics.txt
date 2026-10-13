@@ -1,0 +1,23 @@
+name=Ekimae Narrow Tenant Tower
+uuid=41424c72-47524f57-47892062-820e0504
+revision=2
+objects=495
+materials=15
+appearances=3
+width=14
+depth=20
+preview_seed=13327767708695728069
+selected_appearance=finish-0
+binding_scale=1
+near_vertices=18917
+near_triangles=8405
+near_dressed_props=1
+compact_vertices=3579
+compact_triangles=1711
+compact_dressed_props=1
+far_vertices=176
+far_triangles=96
+far_dressed_props=1
+block12_layer=0 vertices=244740 triangles=114072 generation_cpu_ms=123.547 GPU=unmeasured
+block12_layer=1 vertices=66210 triangles=31650 generation_cpu_ms=91.1124 GPU=unmeasured
+block12_layer=4 vertices=2544 triangles=1368 generation_cpu_ms=25.9766 GPU=unmeasured
