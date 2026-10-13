@@ -70,3 +70,5 @@ ID32の部分重なりは[分類記録](ID32.md)を参照。接合部の帯/柱�
 実距離の投影：69はCompact約29.3×27.7px、Far10.3×9.3px。74は22.5×35.5px、7.9×12.2px。焦点距離は1823.56m/5210.18m、0.08m部材は焦点面で0.041px/0.014px。[投影値](projection.csv)。
 
 12棟CPU生成の3回測定はNear42.59–196.68ms（中央値112.53）、Compact19.74–42.78ms（41.97）、Far10.30–20.00ms（17.84）。撮影・コンパイラ終了後の壁時計実測で、共有CPU負荷は固定していない。GPUフレーム時間・速度比較ではない。[全サンプル](quiet-cpu-generation.txt)。
+
+公開実装・画像commit: [`3c3d83a6f7af529cf7898772d0be5bd7d2c1b2dc`](https://github.com/C0A2518617/Metroplex/commit/3c3d83a6f7af529cf7898772d0be5bd7d2c1b2dc)。通常push後、空Git object storeから対象branchを取得して57 PNGと9モデルソースの実体hashを照合した。[remote検証](remote-verification.json)。追加LFS素材は0件、既存ゲームLFSを維持。
