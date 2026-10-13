@@ -7,9 +7,9 @@
 |14|ターミナル百貨店|2|第1便公開済み|
 |32|駅前商業タワー|2|第1便公開済み・今回変更なし|
 |60|家電量販店|2|第1便公開済み|
-|13|都心ホテル外観・商業シミュレーション|2|第2便|
-|46|ファッションビル・中央吹き抜け|2|第2便|
-|76|映画館付き百貨商業|2|第2便|
+|13|都心ホテル外観・商業シミュレーション|2|第2便公開済み|
+|46|ファッションビル・中央吹き抜け|2|第2便公開済み|
+|76|映画館付き百貨商業|2|第2便公開済み|
 |69|昭和大型百貨店、courtを保つ増築、タイル外壁、屋上設備|1|未制作|
 |74|飲食娯楽タワー、階別看板、カラオケ、上階の灯り|1|未制作|
 |33|市場を継承する再開発複合商業、広場、低層店舗、段状上層|1|未制作|
@@ -30,3 +30,5 @@ Linux GCC14.2、python3、Blender4.3.2。CMake/NinjaはPATH=/tmp/metroplex-build
 生メッシュの再生成はmetroplex_high_commercial_review assets_source <output>/<slot> <slot>。render.pyは生産メッシュとゲームカメラ値のCPU参考描画でありWindows/DX12キャプチャではない。第2便rawは/workspace/high-commercial-batch2-rawに保管する。最終公開画像はこのフォルダのrenders.json/image-hashes.json/remote-verification.jsonで追跡する。
 
 集約の既知失敗は685 FAIL行/12式。追加asset_previewとasset_commandは各1式の旧93件前提、core_simulationは7行/4式（旧93件と58/59の古い敷地期待値）。新規失敗なしを開始時点の実行ログと照合する。成功件数やテストケース数とFAIL出力行を混同しない。Windows/DX12・GPU実測は未確認。
+
+第2便公開実装・画像commit: `0f5b3ee3d5e3e3a5c4f77c9312c20cf6ac71e3d3`。remote-verification.jsonで83 PNG/7モデルソースの空Git領域再取得を確認済み。現在196revision/1,764組。次便はこのcurrent-all-layers.txtを開始baselineとして保存し、公開6棟のrevision2を含めて保護する。rawメッシュは上記workspaceフォルダへ移動済み。

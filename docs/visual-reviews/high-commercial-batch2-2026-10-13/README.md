@@ -70,3 +70,5 @@ Blender4.3.2 Cycles CPU、1280×720、16samples、denoiseなし、seed71。生�
 最終撮影79枚と一覧4枚、計83 PNGのhashを記録した。各棟26条件と12棟配置を最終メッシュから撮影し、入力hash/16samplesを検証。最終一覧・歩道・屋根・側面の画素レビューを完了した。
 
 レンダーとコンパイラ終了後の12棟CPU生成を3回計測した。Near83.19–101.53ms、Compact38.69–45.32ms、Far20.18–24.37ms。これはCPU壁時計時間でGPUフレーム時間ではない。[生記録](quiet-cpu-generation.txt)。
+
+公開実装・画像commit: [`0f5b3ee3d5e3e3a5c4f77c9312c20cf6ac71e3d3`](https://github.com/C0A2518617/Metroplex/commit/0f5b3ee3d5e3e3a5c4f77c9312c20cf6ac71e3d3)。通常push後、空Git object storeへ対象branchを取得し、83 PNGと7モデルソースの実体hashを照合した。[remote検証](remote-verification.json)。新規LFS素材は0件で、既存ゲーム素材のLFS設定を維持。
