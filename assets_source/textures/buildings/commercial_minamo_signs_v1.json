@@ -1,0 +1,490 @@
+{
+  "font": "Windows Yu Gothic Bold / Medium",
+  "template": "tools/minamo_sign_template.json",
+  "source": "Original exact Minamo business typography; native template with separate background artwork",
+  "cells": [
+    {
+      "text": "MINAMO FASHION MALL",
+      "position": [
+        5.8,
+        4.0,
+        8.64
+      ],
+      "pixel_rect": [
+        24,
+        24,
+        2000,
+        129
+      ],
+      "metres": [
+        11.627906976744185,
+        0.75
+      ],
+      "group": "compact",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_identity_v2",
+      "material": 51
+    },
+    {
+      "text": "みなもファッション館",
+      "position": [
+        -8.0,
+        4.0,
+        8.64
+      ],
+      "pixel_rect": [
+        24,
+        280,
+        2000,
+        187
+      ],
+      "metres": [
+        8.02139037433155,
+        0.7500000000000001
+      ],
+      "group": "compact",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_identity_v2",
+      "material": 51
+    },
+    {
+      "text": "レディース",
+      "position": [
+        14.833,
+        24.8,
+        7.96
+      ],
+      "pixel_rect": [
+        1560,
+        24,
+        720,
+        142
+      ],
+      "metres": [
+        2.332394366197183,
+        0.46
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    },
+    {
+      "text": "メンズ",
+      "position": [
+        10.5,
+        24.8,
+        7.96
+      ],
+      "pixel_rect": [
+        2328,
+        24,
+        720,
+        214
+      ],
+      "metres": [
+        1.5476635514018693,
+        0.46
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    },
+    {
+      "text": "レディース",
+      "position": [
+        14.833,
+        20.5,
+        7.96
+      ],
+      "pixel_rect": [
+        3096,
+        24,
+        720,
+        142
+      ],
+      "metres": [
+        2.332394366197183,
+        0.46
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    },
+    {
+      "text": "メンズ",
+      "position": [
+        10.5,
+        20.5,
+        7.96
+      ],
+      "pixel_rect": [
+        24,
+        792,
+        720,
+        214
+      ],
+      "metres": [
+        1.5476635514018693,
+        0.46
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    },
+    {
+      "text": "雑貨",
+      "position": [
+        6.167,
+        20.5,
+        7.96
+      ],
+      "pixel_rect": [
+        792,
+        792,
+        720,
+        348
+      ],
+      "metres": [
+        1.2413793103448276,
+        0.6
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    },
+    {
+      "text": "新作\n20% OFF",
+      "position": [
+        -6.167,
+        20.5,
+        7.96
+      ],
+      "pixel_rect": [
+        1560,
+        792,
+        720,
+        310
+      ],
+      "metres": [
+        2.5548387096774197,
+        1.1
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    },
+    {
+      "text": "新作\n春の装い",
+      "position": [
+        -6.167,
+        24.85,
+        7.96
+      ],
+      "pixel_rect": [
+        2328,
+        792,
+        720,
+        349
+      ],
+      "metres": [
+        2.5787965616045847,
+        1.25
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    },
+    {
+      "text": "新生活フェア",
+      "position": [
+        -2.0,
+        19.2,
+        7.73
+      ],
+      "pixel_rect": [
+        24,
+        24,
+        301,
+        2000
+      ],
+      "metres": [
+        1.000825,
+        6.65
+      ],
+      "group": "detail",
+      "layout": "vertical",
+      "weight": "medium",
+      "texture": "commercial_minamo_banner_type_v2",
+      "material": 52
+    },
+    {
+      "text": "SPRING\nFASHION",
+      "position": [
+        2.0,
+        20.2,
+        7.73
+      ],
+      "pixel_rect": [
+        536,
+        24,
+        464,
+        1129
+      ],
+      "metres": [
+        1.5,
+        3.6497844827586206
+      ],
+      "group": "detail",
+      "layout": "rotate-cw",
+      "weight": "medium",
+      "texture": "commercial_minamo_banner_type_v2",
+      "material": 52
+    },
+    {
+      "text": "Cafe",
+      "position": [
+        5.8,
+        2.8,
+        8.75
+      ],
+      "pixel_rect": [
+        792,
+        1560,
+        720,
+        267
+      ],
+      "metres": [
+        1.0247191011235957,
+        0.38
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    },
+    {
+      "text": "焼肉",
+      "position": [
+        5.8,
+        2.07,
+        8.75
+      ],
+      "pixel_rect": [
+        1560,
+        1560,
+        720,
+        351
+      ],
+      "metres": [
+        0.7794871794871795,
+        0.38
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    },
+    {
+      "text": "生活雑貨",
+      "position": [
+        5.8,
+        1.34,
+        8.75
+      ],
+      "pixel_rect": [
+        2328,
+        1560,
+        720,
+        172
+      ],
+      "metres": [
+        1.5906976744186048,
+        0.38
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    },
+    {
+      "text": "SHOES",
+      "position": [
+        1.5,
+        2.8,
+        8.75
+      ],
+      "pixel_rect": [
+        3096,
+        1560,
+        720,
+        169
+      ],
+      "metres": [
+        1.6189349112426035,
+        0.38
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    },
+    {
+      "text": "書籍",
+      "position": [
+        1.5,
+        2.07,
+        8.75
+      ],
+      "pixel_rect": [
+        24,
+        2328,
+        720,
+        350
+      ],
+      "metres": [
+        0.7817142857142858,
+        0.38
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    },
+    {
+      "text": "眼鏡",
+      "position": [
+        1.5,
+        1.34,
+        8.75
+      ],
+      "pixel_rect": [
+        792,
+        2328,
+        720,
+        352
+      ],
+      "metres": [
+        0.7772727272727273,
+        0.38
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    },
+    {
+      "text": "春\nの\n新\n作",
+      "position": [
+        -14.55,
+        2.1,
+        10.54
+      ],
+      "pixel_rect": [
+        1560,
+        2328,
+        178,
+        720
+      ],
+      "metres": [
+        0.4351111111111111,
+        1.76
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    },
+    {
+      "text": "春\nの\n新\n作",
+      "position": [
+        17.45,
+        2.1,
+        10.54
+      ],
+      "pixel_rect": [
+        2328,
+        2328,
+        178,
+        720
+      ],
+      "metres": [
+        0.4351111111111111,
+        1.76
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    },
+    {
+      "text": "春\nの\n新\n作",
+      "position": [
+        -8.05,
+        2.1,
+        11.14
+      ],
+      "pixel_rect": [
+        3096,
+        2328,
+        178,
+        720
+      ],
+      "metres": [
+        0.4351111111111111,
+        1.76
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    },
+    {
+      "text": "FLOOR\nGUIDE\nご案内",
+      "position": [
+        8.8,
+        1.15,
+        10.19
+      ],
+      "pixel_rect": [
+        24,
+        3096,
+        720,
+        597
+      ],
+      "metres": [
+        0.88,
+        0.7296666666666667
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_signs_v1",
+      "material": 32
+    }
+  ]
+}

@@ -1,4 +1,6 @@
 #include "engine/assets/high_commercial.h"
+#include "engine/assets/high_commercial_reference_batch1.h"
+#include "engine/assets/high_commercial_reference_batch2.h"
 #include <stdexcept>
 namespace metroplex::assets::high_commercial {
 namespace {
@@ -139,7 +141,7 @@ void department(Builder& b){
   for(float x:{-19.22F,19.22F})b.box("Department wraparound cornice",{x,y,-3},{.48F,.24F,22.F},Builder::Stone);
  }
  for(float x:{-17.F,-12.8F,-8.6F,-4.3F,0.F,4.3F,8.6F,12.8F,17.F})b.box("Department tall limestone fin",{x,17.1F,8.32F},{.5F,24.2F,.38F},Builder::Stone);
- for(int q=0;q<4;++q){auto start=b.d.objects.size();b.elevation(q%2?22:38,29.6F,5.2F,1,q%2?4:7,true);b.rotate_from(start,q,q==1?19:q==3?-19:0,q==0?8:q==2?-14:-3);}
+ for(int q=0;q<4;++q){auto start=b.d.objects.size();b.elevation(q%2?22.F:38.F,29.6F,5.2F,1,q%2?4:7,true);b.rotate_from(start,q,q==1?19.F:q==3?-19.F:0.F,q==0?8.F:q==2?-14.F:-3.F);}
  b.box("Department restaurant supported floor",{0,29.5F,-3},{37.4F,.2F,21.4F},Builder::Stone);
  b.roof(19,-14,8,34.8F,true);
  b.sign("Grand department identity",0,4.05F,8.48F,23.F,1.1F);
@@ -151,7 +153,7 @@ void tower(Builder& b){
  b.box("Galleria closed lower sales volume",{0,9.3F,-2},{24,9.F,20},Builder::Wall);
  for(float y:{5.F,9.4F,13.8F}){for(float z:{8.2F,-12.2F})b.box("Galleria podium belt",{0,y,z},{24.4F,.25F,.45F},Builder::Accent);for(float x:{-12.2F,12.2F})b.box("Galleria podium belt",{x,y,-2},{.45F,.25F,20},Builder::Accent);}
  // 13 upper levels: office-like retail bays, final two are restaurant circuit.
- for(int q=0;q<4;++q){auto start=b.d.objects.size();b.elevation(q%2?16:18,14.F,3.5F,11,q%2?3:4);b.elevation(q%2?16:18,52.5F,4.4F,2,q%2?3:4,true);b.rotate_from(start,q,q==1?9:q==3?-9:0,q==0?5:q==2?-11:-3);}
+ for(int q=0;q<4;++q){auto start=b.d.objects.size();b.elevation(q%2?16.F:18.F,14.F,3.5F,11,q%2?3:4);b.elevation(q%2?16.F:18.F,52.5F,4.4F,2,q%2?3:4,true);b.rotate_from(start,q,q==1?9.F:q==3?-9.F:0.F,q==0?5.F:q==2?-11.F:-3.F);}
  b.roof(9,-11,5,61.3F,false);
  b.box("Galleria terrace floor",{0,13.92F,6.6F},{24,.24F,2.9F},Builder::Roof);
  b.box("Galleria terrace guard",{0,14.6F,8.05F},{24,1.2F,.18F},Builder::Accent);
@@ -219,7 +221,7 @@ void hotel(Builder& b){
    auto&room=b.box(occupied==0?"Hotel room proxy [retail:task] [hours:always]":"Hotel room proxy [retail:task] [hours:night]",{x,14.8F+3.6F*float(phase),.095F},{1.80F,1.95F,.025F},occupied<4?Builder::Lit:Builder::Dim);
    room.array_count={1,5,1};room.array_spacing={0,10.8F,0};
   }
-  b.rotate_from(first,q,q==1?15:q==3?-7:4,q==0?6:q==2?-10:-2);
+  b.rotate_from(first,q,q==1?15.F:q==3?-7.F:4.F,q==0?6.F:q==2?-10.F:-2.F);
  }
  for(float x:{-7.2F,15.2F})for(float z:{-10.1F,6.1F})b.box("Hotel continuous slab corner pier",{x,40.1F,z},{.4F,54.2F,.4F},Builder::Accent);
  auto roofstart=b.d.objects.size();b.roof(11,-10,6,67.2F,false);b.rotate_from(roofstart,0,4,0);
@@ -332,7 +334,7 @@ void showa_department(Builder& b){
  }
  for(float x:{-17.8F,-13.8F,-9.8F,-5.8F,-1.8F,3.F})b.box("Showa tiled facade narrow vertical pilaster",{x,17.4F,8.12F},{.32F,24.9F,.23F},Builder::Accent);
  // Main restaurant floor has actual apertures; closed retail below stays economical.
- for(int q=0;q<4;++q){auto first=b.d.objects.size();b.elevation(q%2?22:24,30.F,4.2F,1,q%2?4:5,true);b.rotate_from(first,q,q==1?5:q==3?-19:-7,q==0?8:q==2?-14:-3);}
+ for(int q=0;q<4;++q){auto first=b.d.objects.size();b.elevation(q%2?22.F:24.F,30.F,4.2F,1,q%2?4:5,true);b.rotate_from(first,q,q==1?5.F:q==3?-19.F:-7.F,q==0?8.F:q==2?-14.F:-3.F);}
  for(int f=0;f<5;++f){float y=6.9F+4.2F*float(f);
   b.box("Showa annex shallow recessed ribbon frame",{12,y,8.21F},{12,2.1F,.14F},Builder::Frame);
   b.box("Showa annex retail room proxy [retail:task] [hours:day]",{12,y,8.3F},{11.7F,1.85F,.025F},f%2?Builder::Dim:Builder::Lit);
@@ -375,7 +377,7 @@ void entertainment(Builder& b){
    for(int j=0;j<bays;++j){float x=-width/2+(float(j)+.5F)*width/float(bays);
     b.box("Opening Koyo shallow sash",{x,y,0},{width/float(bays)-.45F,2.85F,.16F},Builder::Frame);
     b.box(late?"Koyo karaoke room proxy [retail:task] [hours:night]":"Koyo restaurant room proxy [retail:task] [hours:extended]",{x,y,.10F},{width/float(bays)-.7F,2.58F,.025F},(j+f)%4==0?Builder::Dim:Builder::Lit);
-   }b.rotate_from(first,q,q?-12:-3,q?-1:8.08F);
+   }b.rotate_from(first,q,q?-12.F:-3.F,q?-1.F:8.08F);
   }
   b.sign(late?"Koyo floor directory [hours:night]":"Koyo floor directory [hours:extended]",8.7F,y,8.6F,4.6F,2.95F);
   b.d.objects.back().face_materials.fill(std::uint16_t(15+f%3));
@@ -409,7 +411,7 @@ void civic_market(Builder& b){
   b.box("Opening Civic market mezzanine frame",{x,7.0F,8.24F},{4.1F,2.8F,.16F},Builder::Frame);
   b.box("Civic market room proxy [retail:task] [hours:day]",{x,7.0F,8.34F},{3.8F,2.5F,.02F},int(x)%3?Builder::Lit:Builder::Dim);
  }
- for(int tier=0;tier<2;++tier){float half=tier?10:15,cx=tier?-6:-3,base=tier?34.2F:17.4F,back=tier?-10:-12,front=tier?4:6;int floors=tier?3:4;
+ for(int tier=0;tier<2;++tier){float half=tier?10.F:15.F,cx=tier?-6.F:-3.F,base=tier?34.2F:17.4F,back=tier?-10.F:-12.F,front=tier?4.F:6.F;int floors=tier?3:4;
   // Only shallow apertures around the upper volume; no interior floor fit-out.
   for(int q=0;q<4;++q){auto first=b.d.objects.size();b.elevation(q%2?front-back:half*2,base,4.2F,floors,q%2?3:tier?4:6,true);b.rotate_from(first,q,q==1?cx+half:q==3?cx-half:cx,q==0?front:q==2?back:-3);}
   auto first=b.d.objects.size();b.roof(half,back,front,base+4.2F*float(floors),false);b.rotate_from(first,0,cx,0);
@@ -418,7 +420,7 @@ void civic_market(Builder& b){
  b.box("Civic podium waterproof terrace",{0,17.5F,-3},{40,.2F,22},Builder::Roof);
  for(float z:{-13.9F,7.9F})b.box("Civic podium terrace safe parapet",{0,18.1F,z},{40,1,.22F},Builder::Stone);
  for(float x:{-19.9F,19.9F})b.box("Civic podium terrace side parapet",{x,18.1F,-3},{.22F,1,22},Builder::Stone);
- for(float y:{17.4F,34.2F}){float x=y<20?16:8;
+ for(float y:{17.4F,34.2F}){float x=y<20?16.F:8.F;
   b.box("Civic terrace supported planter",{x,y+.55F,2},{5,.7F,3},Builder::Stone);b.box("Civic terrace low shrub crown",{x,y+1.2F,2},{4.6F,.6F,2.6F},Builder::Green);
  }
  // Public market forecourt stays on the right of the x=-5 indoor approach.
@@ -506,8 +508,181 @@ void narrow_tenant(Builder& b){
 
 AssetDocument build(int slot,bool far){Builder b(slot,far);if(far)b.box("Site continuous pavement",{0,.06F,0},{b.d.growable.footprint_width,.12F,b.d.growable.footprint_depth},Builder::Stone);if(slot==33)civic_market(b);else if(slot==45)narrow_tenant(b);else if(slot==69)showa_department(b);else if(slot==74)entertainment(b);else if(slot==13)hotel(b);else if(slot==46)fashion(b);else if(slot==76)cinema(b);else if(slot==14)department(b);else if(slot==32)tower(b);else electronics(b);if(!far)b.d.mesh_path="models/high_commercial/"+std::to_string(slot)+"_letters_v2.obj";return b.finish();}
 }
+// Reference-driven successor. Keep build()/narrow_tenant() frozen for saved rev2.
+AssetDocument ekimae_revision3(bool far){
+ Builder b(45,far);
+ b.d.provenance+="; revision3 Showa tenant reference; six storeys; coloured tenant boards";
+ b.d.name="Gojo Japanese Tenant Building";
+ b.d.materials[Builder::Wall].texture="wall_brick_narrow_warm_03";
+ b.d.materials[Builder::Wall].base_color={.80F,.76F,.69F,1};
+ b.d.materials[Builder::Wall].texture_scale_m=3;
+ b.d.materials[Builder::Accent].base_color={.19F,.34F,.29F,1};
+ b.d.materials[Builder::Accent].texture="wall_sprayed_mortar_japan_02";
+ b.d.materials[Builder::Accent].texture_scale_m=2;
+ b.d.materials[Builder::Frame].base_color={.15F,.20F,.19F,1};
+ b.d.materials[Builder::Lit].emission=.025F;
+ b.d.materials[Builder::Lit].base_color={.105F,.135F,.115F,1};
+ b.d.materials[Builder::Dim].base_color={.08F,.12F,.13F,1};
+ const auto sign_material=[&](std::array<float,4> c){auto m=b.d.materials[Builder::Sign];m.name="Metropolitan continuous emission tenant colour "+std::to_string(b.d.materials.size());m.base_color=c;m.emission=.22F;b.d.materials.push_back(m);return unsigned(b.d.materials.size()-1);};
+ const unsigned navy=sign_material({.025F,.09F,.16F,1}),red=sign_material({.58F,.035F,.018F,1}),yellow=sign_material({.62F,.38F,.025F,1}),amber=sign_material({.52F,.16F,.015F,1});
+ // Stable slots19..22 are also used by the coloured vector lettering OBJ.
+ const unsigned ivory=sign_material({.90F,.87F,.76F,1});
+ const unsigned red_ink=sign_material({.60F,.025F,.018F,1});
+ const unsigned dark_ink=sign_material({.035F,.026F,.018F,1});
+ const unsigned neon_ink=sign_material({1.F,.28F,.025F,1});
+ b.d.materials[red_ink].emission=.02F;b.d.materials[dark_ink].emission=0;b.d.materials[neon_ink].emission=.75F;
+ b.d.materials[yellow].base_color={.90F,.72F,.10F,1};
+ b.d.materials[amber].base_color={.90F,.35F,.055F,1};
+ constexpr float top=26.4F;
+ if(far){
+  b.box("Site continuous pavement",{0,.06F,0},{14,.12F,20},Builder::Stone);
+  b.box("Ekimae sealed brick mass",{0,13.275F,-1},{8,26.25F,12},Builder::Wall);
+  b.box("Ekimae roof coping silhouette",{0,top+.3F,-1},{8.3F,.6F,12.3F},Builder::Accent);
+  b.box("Ekimae roof tank silhouette",{-1.5F,top+2.5F,-3},{1.8F,3.4F,1.8F},Builder::White);
+  b.box("Ekimae vertical sign silhouette",{3.1F,16,5.65F},{1.65F,14,.4F},navy);
+  b.box("Ekimae upper title silhouette",{0,25.1F,5.3F},{7.3F,1.8F,.25F},navy);
+  b.box("Ekimae middle sign silhouette",{0,16.4F,5.3F},{7.3F,1.55F,.25F},yellow);
+ }else{
+  // Retain the working, unobstructed ground entrance and service doors.
+  narrow_tenant(b);
+  b.d.objects.erase(std::find_if(b.d.objects.begin(),b.d.objects.end(),[](const auto&o){return o.name=="Ekimae narrow bearing volume";}),b.d.objects.end());
+  for(auto&o:b.d.objects)if(o.name.starts_with("Ground narrow ") && o.name!="Ground narrow flush approach")o.face_materials.fill(Builder::Stone);
+  b.box("Ekimae brick bearing volume",{0,15,-1.12F},{7.8F,22.8F,11.7F},Builder::Wall);
+  // Individual ceramic faces carry deterministic firing/age variation.
+  // Their inset joints remain real silhouettes under grazing light; Near only.
+  std::array<unsigned,7> clay{};
+  constexpr std::array<std::array<float,4>,7> colours{{{.53F,.27F,.14F,1},{.62F,.34F,.20F,1},{.43F,.22F,.13F,1},{.69F,.39F,.23F,1},{.50F,.29F,.19F,1},{.24F,.19F,.12F,1},{.20F,.26F,.19F,1}}};
+  for(unsigned i=0;i<clay.size();++i){auto m=b.d.materials[Builder::Wall];m.name="Protected Ekimae fired ceramic "+std::to_string(i);m.texture="";m.base_color=colours[i];clay[i]=unsigned(b.d.materials.size());b.d.materials.push_back(m);}
+  for(float side:{-1.F,1.F})for(unsigned row=0;row<5;++row)for(unsigned col=0;col<5;++col){
+   const unsigned hash=(row*73856093U)^(col*19349663U);const unsigned shade=hash%5;
+   b.pane("Detail Ekimae weathered ceramic tile",{side*3.911F,3.88F+.56F*float(row),-6.60F+.72F*float(col)},.698F,.538F,clay[shade]);
+   b.d.objects.back().rotation_degrees[1]=side*90.F;
+   b.d.objects.back().array_count={1,8,(15-col)/5+1};b.d.objects.back().array_spacing={0,2.8F,3.6F};
+  }
+  for(float side:{-1.F,1.F})for(unsigned drip=0;drip<7;++drip){
+   const float height=.35F+.16F*float((drip*7)%5);
+   b.pane("Detail Ekimae parapet weather streak",{side*3.914F,26.25F-height*.5F,-6.4F+1.6F*float(drip)},.07F,height,clay[drip%3?5:6]);
+   b.d.objects.back().rotation_degrees[1]=side*90.F;
+  }
+  auto tank_finish=b.d.materials[Builder::Stone];tank_finish.name="Protected Ekimae weathered tank coating";tank_finish.base_color={.78F,.72F,.60F,1};tank_finish.texture_scale_m=.8F;
+  const unsigned aged_tank=unsigned(b.d.materials.size());b.d.materials.push_back(tank_finish);
+  b.d.materials[Builder::White].base_color={.66F,.66F,.57F,1};
+  b.d.materials[Builder::Metal].base_color={.31F,.35F,.32F,1};
+  auto rust_finish=b.d.materials[Builder::Metal];rust_finish.name="Protected Ekimae rusted seams";rust_finish.base_color={.37F,.14F,.055F,1};rust_finish.roughness=.9F;
+  const unsigned rust=unsigned(b.d.materials.size());b.d.materials.push_back(rust_finish);
+  auto tube=b.d.materials[Builder::Lamp];tube.name="Metropolitan continuous emission Ekimae blue neon";tube.base_color={.25F,.62F,.88F,1};tube.emission=1.2F;
+  const unsigned blue_neon=unsigned(b.d.materials.size());b.d.materials.push_back(tube);
+  auto paper=b.d.materials[Builder::Lamp];paper.name="Metropolitan continuous emission Ekimae lantern paper";paper.base_color={.96F,.38F,.12F,1};paper.emission=.35F;
+  const unsigned lantern_paper=unsigned(b.d.materials.size());b.d.materials.push_back(paper);
+  for(int f=0;f<5;++f){float y=5.9F+4.2F*float(f);
+   for(float x:{-2.F,1.65F}){
+    b.box("Opening tenant deep sash",{x,y+.2F,5.04F},{3.1F,1.75F,.24F},Builder::Frame);
+    b.box(f>2?"Ekimae tenant room proxy [retail:task] [hours:night]":"Ekimae tenant room proxy [retail:task] [hours:extended]",{x,y+.2F,5.18F},{2.86F,1.48F,.025F},f%3?Builder::Lit:Builder::Dim);
+    b.box("Opening tenant central mullion",{x,y+.2F,5.23F},{.07F,1.50F,.07F},Builder::Metal);
+    b.pane("Detail Ekimae tenant clear glazing",{x,y+.2F,5.225F},2.86F,1.48F,Builder::Glass);
+    b.box("Detail Ekimae oxidised lower sash",{x,y-.58F,5.245F},{2.86F,.07F,.035F},rust);
+    b.box("Detail Ekimae independent window sill",{x,y-.72F,5.21F},{3.30F,.12F,.40F},Builder::Metal);
+    b.box("Detail Ekimae old tenant blind",{x+(f%2?.4F:-.4F),y+.25F,5.205F},{.85F,1.1F,.025F},f%2?Builder::Dim:Builder::Lit);
+   }
+   const unsigned m=f==4?red:f==3?yellow:f==2?amber:f==1?ivory:navy;
+   b.box("Ekimae coloured tenant sign casing",{0,y-2.1F,5.29F},{7.55F,1.85F,.32F},Builder::Frame);
+   b.box("Ekimae coloured tenant face [retail:sign] [hours:extended]",{0,y-2.1F,5.47F},{7.25F,1.57F,.035F},m);
+   b.box("Ekimae green floor trim",{0,y+1.38F,5.23F},{8.1F,.15F,.48F},Builder::Accent);
+  }
+  b.box("Ekimae main roof title casing",{0,25.1F,5.31F},{7.6F,2.1F,.35F},Builder::Frame);
+  b.box("Ekimae main roof title face [retail:sign] [hours:extended]",{0,25.1F,5.51F},{7.3F,1.8F,.04F},navy);
+  for(float y:{24.29F,25.91F})b.box("Ekimae title neon tube [retail:sign]",{0,y,5.55F},{7.12F,.055F,.035F},blue_neon);
+  for(float x:{-3.56F,3.56F})b.box("Ekimae title neon tube [retail:sign]",{x,25.1F,5.55F},{.055F,1.66F,.035F},blue_neon);
+  b.box("Ekimae roof waterproof deck",{0,top+.10F,-1},{8,.2F,12},Builder::Roof);
+  for(float z:{-7.F,5.F})b.box("Ekimae green copper parapet",{0,top+.45F,z},{8.3F,.7F,.3F},Builder::Accent);
+  for(float x:{-4.F,4.F})b.box("Ekimae green copper parapet",{x,top+.45F,-1},{.3F,.7F,12},Builder::Accent);
+  const auto roof_begin=b.d.objects.size();
+  b.box("Ekimae rooftop brick stair headhouse",{-1,top+1.1F,-3.8F},{2.8F,2.2F,3.0F},Builder::Wall);
+  b.box("Ekimae headhouse cap",{-1,top+2.25F,-3.8F},{3,.1F,3.2F},Builder::Roof);
+  for(float x:{.8F,2.2F})for(float z:{-3.7F,-2.3F})b.box("Detail Ekimae tank steel bearing leg",{x,top+.85F,z},{.12F,1.5F,.12F},Builder::Frame);
+  b.box("Detail Ekimae tank bearing platform",{1.5F,top+1.53F,-3},{1.85F,.12F,1.85F},Builder::Frame);
+  for(float x:{.8F,2.2F})for(float tilt:{-43.F,43.F}){auto&brace=b.box("Detail Ekimae tank X frame brace",{x,top+.86F,-3},{.07F,1.95F,.07F},Builder::Frame);brace.rotation_degrees[0]=tilt;}
+  for(float z:{-3.7F,-2.3F})for(float tilt:{-43.F,43.F}){auto&brace=b.box("Detail Ekimae tank X frame brace",{1.5F,top+.86F,z},{.07F,1.95F,.07F},Builder::Frame);brace.rotation_degrees[2]=tilt;}
+  auto&tank=b.box("Detail Ekimae cylindrical rooftop water tank",{1.5F,top+2.55F,-3},{1.95F,2.2F,1.95F},aged_tank);tank.kind=AssetObjectKind::Cylinder;tank.segments=16;
+  auto&lid=b.box("Detail Ekimae water tank lid",{1.5F,top+3.68F,-3},{2.05F,.10F,2.05F},Builder::Metal);lid.kind=AssetObjectKind::Cylinder;lid.segments=16;
+  for(float y:{top+1.52F,top+2.55F,top+3.58F}){auto&ring=b.box("Detail Ekimae tank weathered horizontal seam",{1.5F,y,-3},{1.98F,.055F,1.98F},rust);ring.kind=AssetObjectKind::Cylinder;ring.segments=16;}
+  for(float x:{1.22F,1.78F})b.box("Detail Ekimae tank access ladder rail",{x,top+2.05F,-1.55F},{.08F,3.5F,.08F},Builder::Frame);
+  b.box("Detail Ekimae tank access ladder rung",{1.5F,top+.5F,-1.55F},{.64F,.08F,.08F},rust);b.repeat(10,{0,.32F,0});
+  b.box("Detail Ekimae roof headhouse service door",{-1,top+.92F,-2.27F},{.85F,1.7F,.04F},Builder::Accent);
+  b.box("Detail Ekimae roof AC bearing curb",{-2.7F,top+.3F,1},{1.5F,.4F,1.6F},Builder::Stone);
+  b.box("Detail Ekimae roof AC",{-2.7F,top+.9F,1},{1.3F,.8F,1.4F},Builder::White);
+  b.box("Detail Ekimae roof AC vent",{-2.7F,top+.9F,1.71F},{1.08F,.045F,.025F},Builder::Dark);b.repeat(5,{0,.11F,0});
+  b.box("Detail Ekimae roof utility cabinet",{.2F,top+.6F,-.5F},{.9F,1.1F,.9F},aged_tank);
+  b.box("Detail Ekimae roof cabinet oxidised base",{.2F,top+.15F,-.5F},{1.F,.12F,1.F},rust);
+  b.box("Detail Ekimae roof tank supply riser",{.5F,top+1.22F,-3},{.10F,2.2F,.10F},rust);
+  b.box("Detail Ekimae roof tank supply run",{.5F,top+.24F,-1.25F},{.10F,.10F,3.5F},rust);
+  for(float x:{-1.8F,-.2F}){
+   auto& dish=b.box("Detail Ekimae satellite dish",{x,top+1.1F,2.9F},{1.2F,.2F,1.2F},Builder::Metal);dish.kind=AssetObjectKind::Sphere;dish.segments=12;dish.rotation_degrees[0]=55;
+   b.box("Detail Ekimae satellite support",{x,top+.5F,2.9F},{.1F,.8F,.1F},Builder::Frame);
+  }
+  for(auto i=roof_begin;i<b.d.objects.size();++i){b.d.objects[i].position[0]*=-1;b.d.objects[i].rotation_degrees[2]*=-1;}
+  for(float y:{10.F,16.F,22.F})b.box("Detail Ekimae vertical sign wall bracket",{3.1F,y,5.52F},{1.9F,.12F,.9F},Builder::Metal);
+  b.box("Ekimae vertical sign casing",{3.1F,16,5.84F},{1.85F,14.5F,.45F},Builder::Frame);
+  b.box("Ekimae vertical sign cream rim",{3.1F,16,6.09F},{1.7F,14.3F,.035F},Builder::White);
+  b.box("Ekimae vertical sign face [retail:sign] [hours:night]",{3.1F,16,6.12F},{1.53F,14.1F,.035F},navy);
+  for(auto&o:b.d.objects)if(o.name.starts_with("Ekimae vertical sign") || o.name.starts_with("Detail Ekimae vertical sign")){o.position[0]-=7.85F;o.position[2]-=1.30F;}
+  for(float y:{8.98F,23.02F})b.box("Ekimae blade neon border [retail:sign]",{-4.75F,y,4.94F},{1.52F,.055F,.035F},blue_neon);
+  for(float x:{-5.51F,-3.99F})b.box("Ekimae blade neon border [retail:sign]",{x,16,4.94F},{.055F,14.1F,.035F},blue_neon);
+  // Lanterns and menu stay outside the reserved x=-1 entry route.
+  for(float x:{-2.8F,2.9F}){auto&lantern=b.box("Detail Ekimae red entrance lantern [retail:sign]",{x,2.05F,5.75F},{.66F,1.10F,.66F},lantern_paper);lantern.kind=AssetObjectKind::Cylinder;lantern.segments=12;b.box("Detail Ekimae lantern support",{x,2.7F,5.5F},{.08F,.08F,.65F},Builder::Frame);}
+  b.box("Detail Ekimae pavement menu base",{2.7F,.19F,7},{.9F,.14F,.75F},Builder::Frame);
+  b.box("Detail Ekimae pavement menu",{2.7F,.8F,7},{.7F,1.1F,.10F},Builder::Dark);
+  for(float y:{.54F,.72F,.90F,1.08F})b.box("Detail Ekimae chalk menu line",{2.7F,y,7.06F},{.52F,.025F,.012F},Builder::White);
+  b.box("Detail Ekimae pavement lantern case",{-3.15F,.72F,6.8F},{.75F,1.15F,.75F},Builder::Wood);
+  b.box("Detail Ekimae pavement lantern lit face [retail:sign]",{-3.15F,.72F,7.19F},{.61F,.92F,.025F},Builder::Lamp);
+  for(float x:{-2.8F,2.9F}){
+   for(float y:{1.47F,2.63F}){auto&cap=b.box("Detail Ekimae lantern black cap",{x,y,5.75F},{.70F,.10F,.70F},Builder::Frame);cap.kind=AssetObjectKind::Cylinder;cap.segments=12;}
+   for(float y:{1.72F,2.05F,2.38F}){auto&rib=b.box("Detail Ekimae lantern rib",{x,y,5.75F},{.67F,.025F,.67F},Builder::Wood);rib.kind=AssetObjectKind::Cylinder;rib.segments=12;}
+  }
+  auto&pub_lantern=b.box("Detail Ekimae izakaya paper lantern [retail:sign]",{-2.9F,12.2F,5.96F},{.62F,1.18F,.62F},lantern_paper);pub_lantern.kind=AssetObjectKind::Cylinder;pub_lantern.segments=12;
+  for(float y:{11.58F,12.82F})b.box("Detail Ekimae izakaya lantern cap",{-2.9F,y,5.96F},{.64F,.07F,.64F},Builder::Frame);
+  b.box("Detail Ekimae izakaya lantern bearing",{-2.9F,12.92F,5.6F},{.08F,.08F,.9F},rust);
+  b.box("Detail Ekimae old timber entry surround",{-2.95F,1.49F,5.18F},{1.95F,2.6F,.045F},Builder::Wood);
+  b.box("Detail Ekimae dark shop window recess",{1.95F,1.78F,4.63F},{3.23F,2.03F,.035F},Builder::Dark);
+  for(float x:{-1.9F,-1.45F,-1.F,-.55F,-.1F})b.box("Detail Ekimae old striped entry awning",{x,3.05F,5.8F},{.22F,.025F,1.5F},Builder::White);
+  for(float y:{1.15F,1.75F,2.30F})b.pane("Detail Ekimae faded wall menu card",{-3.1F,y,5.23F},.35F,.42F,ivory);
+  b.box("Detail Ekimae entry curtain rail",{-1,2.82F,5.55F},{1.95F,.05F,.07F},Builder::Frame);
+  for(float x:{-1.68F,-1.23F,-.78F,-.33F})b.box("Detail Ekimae indigo entry noren",{x,2.62F,5.55F},{.40F,.38F,.025F},navy);
+  for(float x:{.55F,1.2F,1.85F,2.5F,3.15F})b.box("Detail Ekimae storefront wood lattice",{x,1.66F,5.02F},{.045F,1.92F,.07F},Builder::Wood);
+  for(float y:{.85F,1.55F,2.25F})b.box("Detail Ekimae shop handwritten poster",{-2.92F,y,5.245F},{.66F,.44F,.02F},ivory);
+  b.box("Detail Ekimae tenant directory panel",{3.55F,1.77F,5.22F},{.38F,1.62F,.06F},Builder::Frame);
+  for(int i=0;i<5;++i)b.box("Detail Ekimae tenant directory label",{3.55F,1.15F+.29F*float(i),5.26F},{.30F,.21F,.012F},i%2?ivory:amber);
+  b.box("Detail Ekimae shop threshold stone",{-1,.155F,5.4F},{1.78F,.015F,.8F},Builder::Dark);
+  b.box("Detail Ekimae entrance timber jamb",{-.02F,1.48F,5.30F},{.14F,2.62F,.16F},Builder::Wood);
+  b.box("Detail Ekimae entrance timber lintel",{-1,2.83F,5.30F},{2.1F,.15F,.16F},Builder::Wood);
+  b.box("Detail Ekimae entrance timber return",{-1.99F,1.48F,5.30F},{.14F,2.62F,.16F},Builder::Wood);
+  b.box("Detail Ekimae menu slate frame",{2.7F,.8F,7.F},{.82F,1.25F,.09F},Builder::Wood);
+  b.box("Detail Ekimae menu slate face",{2.7F,.8F,7.06F},{.68F,1.08F,.02F},Builder::Dark);
+  b.box("Detail Ekimae slate hand lettering",{2.7F,.94F,7.08F},{.43F,.035F,.012F},ivory);b.repeat(4,{0,-.17F,0});
+  auto&drain=b.box("Detail Ekimae side service pipe",{4.15F,13.4F,5.50F},{.30F,26.F,.30F},Builder::Accent);drain.kind=AssetObjectKind::Cylinder;drain.segments=12;
+  b.box("Detail Ekimae green drain bracket",{4.15F,4.4F,5.45F},{.44F,.08F,.42F},rust);b.repeat(5,{0,4.2F,0});
+  for(float y:{8.8F,9.1F})b.box("Detail Ekimae side conduit run",{-3.96F,y,-1},{.12F,.12F,11.2F},Builder::Accent);
+  b.box("Detail Ekimae side conduit riser",{-3.96F,11.7F,-6.5F},{.12F,5.4F,.12F},Builder::Accent);
+  b.d.mesh_path="models/high_commercial/45_letters_v3.obj";
+ }
+ // The reference has a shallower side elevation. Keep the entrance at z=5
+ // and the owned pavement/route fixed; preserve round rooftop equipment.
+ for(auto&o:b.d.objects){
+  if(o.name.starts_with("Site ") || o.name=="Ground narrow flush approach")continue;
+  o.position[2]=5.F+(o.position[2]-5.F)*.78F;
+  o.array_spacing[2]*=.78F;
+  if(o.kind==AssetObjectKind::Plane && std::abs(o.rotation_degrees[1])==90.F)o.dimensions[0]*=.78F;
+  else if(o.kind==AssetObjectKind::Plane && o.rotation_degrees[0]==90.F)o.dimensions[1]*=.78F;
+  else if(o.kind==AssetObjectKind::Box || o.kind==AssetObjectKind::Plane)o.dimensions[2]*=.78F;
+ }
+ for(std::size_t i=0;i<b.d.objects.size();++i)b.d.objects[i].id=std::uint32_t(i+1);
+ auto d=b.finish();
+ // All variations retain the reference's warm brick/green trim identity.
+ for(unsigned i=0;i<d.appearances.size();++i){d.appearances[i].overrides[0].material.base_color=i==1?std::array<float,4>{.72F,.67F,.59F,1}:i==2?std::array<float,4>{.87F,.81F,.72F,1}:d.materials[Builder::Wall].base_color;d.appearances[i].overrides[1].material=d.materials[Builder::Accent];}
+ return d;
+}
 AssetDocument revision2_document(std::size_t slot){if(!contains(slot))throw std::invalid_argument("unsupported high commercial slot");return build(int(slot),false);}
-AssetDocument document(std::size_t slot){auto d=revision2_document(slot);if(slot==32){
+AssetDocument previous_document(std::size_t slot){if(slot==45)return ekimae_revision3(false);auto d=revision2_document(slot);if(slot==32){
  d.provenance+="; revision3 facade joints separated";
  // Keep the published revision2 generator frozen. Move only the continuous
  // piers 3cm inward, along each facade normal; dimensions and materials stay exact.
@@ -517,5 +692,6 @@ AssetDocument document(std::size_t slot){auto d=revision2_document(slot);if(slot
   o.position[2]-=q==0?.03F:q==2?-.03F:0.F;
  }
 }return d;}
-AssetDocument distant_document(const AssetDocument& source){int s=index(source);if(s<0)return source;auto d=build(s,true);d.materials=source.materials;d.appearances=source.appearances;return d;}
+AssetDocument document(std::size_t slot){auto d=previous_document(slot);if(reference_improved(slot)){d.provenance+="; Commercial Gemini reference v1;";reference_batch1::refine(d,slot,false);reference_batch2::refine(d,slot,false);}return d;}
+AssetDocument distant_document(const AssetDocument& source){int s=index(source);if(s<0)return source;auto d=s==45 && source.mesh_path=="models/high_commercial/45_letters_v3.obj"?ekimae_revision3(true):build(s,true);if(source.provenance.find("Commercial Gemini reference v1;")!=std::string::npos){d.provenance+="; Commercial Gemini reference v1;";reference_batch1::refine(d,std::size_t(s),true);reference_batch2::refine(d,std::size_t(s),true);}d.materials=source.materials;d.appearances=source.appearances;return d;}
 }

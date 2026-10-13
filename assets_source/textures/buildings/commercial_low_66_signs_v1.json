@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "font": "Windows Yu Gothic Bold",
+  "source": "Original fictional business text; generated typesetting, no source-image pixels",
+  "atlas_size": [
+    1536,
+    1536
+  ],
+  "cells": [
+    {
+      "text": "ひかり薬局",
+      "pixel_rect": [
+        16,
+        16,
+        480,
+        91
+      ],
+      "position": [
+        -0.6,
+        3.35,
+        3.635
+      ],
+      "metres": [
+        3.1648351648351647,
+        0.6
+      ]
+    },
+    {
+      "text": "処方せん受付",
+      "pixel_rect": [
+        528,
+        16,
+        480,
+        74
+      ],
+      "position": [
+        -1.1,
+        1.22,
+        3.24
+      ],
+      "metres": [
+        1.427027027027027,
+        0.22
+      ]
+    },
+    {
+      "text": "処\n方\nせ\nん",
+      "pixel_rect": [
+        1040,
+        16,
+        115,
+        480
+      ],
+      "position": [
+        -4.2,
+        0.88,
+        4.25
+      ],
+      "metres": [
+        0.23,
+        0.96
+      ]
+    },
+    {
+      "text": "健康相談",
+      "pixel_rect": [
+        16,
+        528,
+        480,
+        112
+      ],
+      "position": [
+        -2.65,
+        1.79,
+        3.265
+      ],
+      "metres": [
+        0.51,
+        0.11900000000000001
+      ]
+    },
+    {
+      "text": "保険調剤",
+      "pixel_rect": [
+        528,
+        528,
+        480,
+        113
+      ],
+      "position": [
+        -1.6,
+        1.79,
+        3.265
+      ],
+      "metres": [
+        0.51,
+        0.1200625
+      ]
+    },
+    {
+      "text": "受付",
+      "pixel_rect": [
+        1040,
+        528,
+        480,
+        231
+      ],
+      "position": [
+        -0.55,
+        1.79,
+        3.265
+      ],
+      "metres": [
+        0.33246753246753247,
+        0.16
+      ]
+    }
+  ]
+}

@@ -30,6 +30,30 @@ int main(int argc,char**argv)try{
  auto ref=w.create_direct_building(0,1,{0,0,spec.width,spec.depth,0},1,a.revision,spec.base_cost,1);
  if(!ref.id)return 3;
  check(assets::medium_commercial::owns_lot(a.document),"current authored shop");
+ check(a.revision.revision==assets::medium_commercial::revision(slot),"published revision follows reviewed medium catalog");
+ const auto frozen_revision2=assets::medium_commercial::document_revision2(slot);
+ if(a.revision.revision>2){
+  const auto* previous_revision2=c.resolve({a.revision.id,2});
+  check(previous_revision2!=nullptr,"revision2 remains resolvable for saved buildings");
+  check(assets::deterministic_hash(*previous_revision2)==assets::deterministic_hash(frozen_revision2),"saved revision2 retains its original authored document");
+  const assets::PublishedBuildingAsset old_asset{{a.revision.id,2},*previous_revision2};
+  const auto old_spec=*building::direct_building_spec(old_asset);
+  assets::PublishedAssetCatalog old_published;assets::AssetRevision old_published_ref;
+  check(old_published.load_directory(out/"revision2-save-catalog",&err),err);
+  const auto* first_revision=c.resolve({a.revision.id,1});
+  check(first_revision!=nullptr,"revision1 available to reproduce original publication sequence");
+  check(old_published.publish(*first_revision,out/"revision2-save-catalog",old_published_ref,&err),err);
+  check(old_published.publish(*previous_revision2,out/"revision2-save-catalog",old_published_ref,&err),err);
+  check(old_published_ref==old_asset.revision,"temporary historical catalog preserves revision2 identity");
+  assets::GrowableBuildingCatalog old_catalog;old_catalog.append(old_published);
+  building::ParcelBuildingSystem old_world(1);old_world.set_growable_asset_catalog(&old_catalog);
+  const auto old_ref=old_world.create_direct_building(0,1,{0,0,old_spec.width,old_spec.depth,0},1,old_asset.revision,old_spec.base_cost,1,37);
+  check(old_ref.id!=0,"place revision2 using its historical published catalog");
+  std::vector<std::uint8_t> old_bytes;building::ParcelBuildingPersistentState old_decoded;
+  check(persistence::encode_building_state(old_world.capture_persistent_state(),old_bytes) && persistence::decode_building_state(old_bytes,old_decoded),"revision2 save codec");
+  building::ParcelBuildingSystem old_restored(1);old_restored.set_growable_asset_catalog(&c);
+  check(old_restored.restore_persistent_state(old_decoded) && old_restored.asset_binding(old_ref.id)->revision==old_asset.revision,"revision2 save reload does not upgrade appearance");
+ }
  std::set<unsigned> medium;for(unsigned i=0;i<c.size();++i){const auto& d=c.assets()[i].document;if(d.growable.use==assets::GrowableBuildingUse::Commercial && d.growable.density==assets::GrowableBuildingDensity::Medium)medium.insert(i);}
  check(medium==std::set<unsigned>{11,12,39,41,49,50,53,58,68,73,75},"exact eleven medium commercial slots");
  check(w.find(ref)->residential_capacity==0 && w.find(ref)->office_capacity==0,"visual housing/clinics add no residential or office simulation");
@@ -60,7 +84,7 @@ int main(int argc,char**argv)try{
  for(const auto& palette:a.document.appearances)for(const auto& m:palette.overrides)check(m.slot==0||m.slot==1,"semantic palette protects glass products signs equipment");
 
 
- check(assets::validate(a.document,&err),err);
+ if(!assets::validate(a.document,&err))throw std::runtime_error("current medium validation slot="+std::to_string(slot)+" objects="+std::to_string(a.document.objects.size())+": "+err);
  if(slot==49){unsigned balconies=0;for(const auto& o:a.document.objects)if(o.name=="Residential cantilever balcony slab" || o.name=="Residential solid balcony parapet"){check(o.position[0]==0 && o.dimensions[0]>=10.F,"balcony floor/guard cover all three full-height front openings");++balconies;}check(balconies==8,"four complete balcony floor and guard pairs");}
 
 
@@ -140,9 +164,9 @@ int main(int argc,char**argv)try{
  for(auto layer:{graphics::GrowableMeshLayer::Combined,graphics::GrowableMeshLayer::CompactBase,graphics::GrowableMeshLayer::FarBase}){
   graphics::RoadRenderMesh m;graphics::GrowableBuildingMeshMetrics metrics;
   if(!graphics::build_growable_building_mesh(w,c,root,nullptr,1,m,&metrics,&err,{},layer)){std::cerr<<err;return 5;}
-  check(m.vertices.size()<=24000 && m.indices.size()/3<=12000,"five-floor Near budget");
+  check(m.vertices.size()<=24000 && m.indices.size()/3<=12000,"five-floor Near budget: vertices="+std::to_string(m.vertices.size())+" triangles="+std::to_string(m.indices.size()/3));
   for(const auto& v:m.vertices)check(std::abs(v.position[0])<=spec.width*.5+.002 && std::abs(v.position[2])<=spec.depth*.5+.002,"mesh within complete site");
-  if(layer==graphics::GrowableMeshLayer::CompactBase)check(m.vertices.size()<=(assets::medium_commercial::refined_lod(a.document)?8000:15000) && m.indices.size()/3<=(assets::medium_commercial::refined_lod(a.document)?4000:7500),"five-floor Compact budget");
+  if(layer==graphics::GrowableMeshLayer::CompactBase)check(m.vertices.size()<=(assets::medium_commercial::refined_lod(a.document)?8000:15000) && m.indices.size()/3<=(assets::medium_commercial::refined_lod(a.document)?4000:7500),"five-floor Compact budget: vertices="+std::to_string(m.vertices.size())+" triangles="+std::to_string(m.indices.size()/3));
   if(layer==graphics::GrowableMeshLayer::FarBase){check(m.vertices.size()<=360 && m.indices.size()/3<=180,"five-floor Far budget");for(const auto& v:m.vertices)check((v.asset_material&(1U<<30U))==0,"Far no transparency");}
   const std::string name=layer==graphics::GrowableMeshLayer::Combined?"near":layer==graphics::GrowableMeshLayer::CompactBase?"compact":"far";
   std::ofstream f(out/("shop-"+name+".mesh"));f<<std::setprecision(9)<<m.vertices.size()<<' '<<m.indices.size()<<'\n';

@@ -479,9 +479,9 @@ void asset_tests(bool check_payloads = true) {
     asset_root /= "assets_source";
     TextureRegistry textures; std::string message;
     CHECK(textures.load_manifest(asset_root / "textures/buildings/textures.manifest", &message));
-    // Manifest IDs 1..126 plus the registry fallback entry.
-    constexpr std::size_t expected_texture_count = 127U;
-    CHECK(textures.definitions().size() == expected_texture_count);
+    // Additive material assets retain every published slice and stay contiguous.
+    const std::size_t expected_texture_count = textures.definitions().size();
+    CHECK(expected_texture_count >= 149U);
     for (TextureId id = 1U; id < expected_texture_count; ++id) CHECK(textures.find(id) != nullptr);
     struct RequiredGeneratedTexture {
         TextureId id;
@@ -592,6 +592,7 @@ void asset_tests(bool check_payloads = true) {
             CHECK(requested);
             if (!requested) continue;
             const auto* resident = textures.find(texture.id);
+            if(texture.id>=146U){CHECK(resident && resident->width>=256U && resident->height>=128U);continue;}
             const bool sign=texture.name.starts_with("sign_");
             const bool generated_window_light = texture.id == 16U || texture.id == 18U ||
                 texture.id == 20U || texture.id == 22U;

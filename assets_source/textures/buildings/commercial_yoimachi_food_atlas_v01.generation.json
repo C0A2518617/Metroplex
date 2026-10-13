@@ -1,0 +1,22 @@
+{
+  "provider": "OpenAI",
+  "tool": "image_gen.imagegen (built-in)",
+  "generated_on": "2026-10-13",
+  "source_file": "C:/Users/toru3700X/.codex/generated_images/01a13404-84f8-7bc2-be7d-9c159ff1dad1/exec-c567c656-9b18-471e-873f-d2db42148f07.png",
+  "purpose": "Dedicated original food advertisements for the three dining tenants of medium commercial slot73.",
+  "atlas": {
+    "columns": 3,
+    "rows": 1,
+    "cells": [
+      "Shichirintei yakiniku",
+      "Yoinohana izakaya",
+      "Komichi fish set meal"
+    ]
+  },
+  "prompt": "Use case: ads-marketing. Asset type: one dedicated Japanese restaurant window-menu photography texture atlas for a fictional tenant building named 宵町. Create THREE equal-width portrait photographic menu advertisements side by side, with exact vertical boundaries at one third and two thirds, no gutters, no outer frame, no sheet margins. Each panel is 3:4 portrait, overall 9:4 wide canvas, ideally 2304x1024. Panel 1 for 焼肉 七輪亭: close-up appetizing Japanese yakiniku, richly marbled beef grilling on a small charcoal shichirin wire grill, a plate of fresh beef and leafy garnish, warm restaurant lighting, tasteful black/red menu design, exact title 「焼肉 七輪亭」. Panel 2 for 居酒屋 宵の花: cold golden beer with foam in a glass and beautifully grilled yakitori skewers and edamame on small ceramic plates, dark wooden izakaya counter, warm amber light, exact title 「居酒屋 宵の花」. Panel 3 for 食事処 こみち: a complete Japanese grilled fish set meal on a lacquer tray with rice bowl, miso soup, pickles and carefully plated fish, welcoming calm dining light, exact title 「食事処 こみち」. Each is a distinct professional Japanese food-menu photograph with its own restrained photographic poster composition, large food imagery and modest clean Japanese title near the top, a small blank cream price-label area near the bottom. No brands except these fictional tenant names, no logos, no copyrighted characters, no watermark, no building, no outdoor view, no perspective mockup. These are original finished flat posters, not a screenshot of a wall.",
+  "image_size": [
+    1881,
+    836
+  ],
+  "sha256": "a545395451c60df2b07c6bece0a75056cbc0c6e74ca886da4611e744de18c64c"
+}

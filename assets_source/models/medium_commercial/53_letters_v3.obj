@@ -1,0 +1,2043 @@
+# Japanese glyph outlines, local font source; game geometry only.
+v -2.5723051 3.3320000 8.5550000
+v -2.5723051 3.2441379 8.5550000
+v -2.6558010 3.2486207 8.5550000
+v -2.9855796 3.2486207 8.5550000
+v -3.0498534 3.2441379 8.5550000
+v -3.0498534 3.3320000 8.5550000
+v -2.9849790 3.3275173 8.5550000
+v -2.6558010 3.3275173 8.5550000
+v -2.0412956 3.2136552 8.5550000
+v -1.9487894 2.9697931 8.5550000
+v -1.9998480 2.9375172 8.5550000
+v -2.0881494 3.1840690 8.5550000
+v -2.1428122 3.4637931 8.5550000
+v -2.1536246 3.5292414 8.5550000
+v -2.1001632 3.5462759 8.5550000
+v -2.3806853 3.5686897 8.5550000
+v -2.4203309 3.6287587 8.5550000
+v -2.4599764 3.5686897 8.5550000
+v -2.4203309 3.5095173 8.5550000
+v -2.3530535 3.5686897 8.5550000
+v -2.4203309 3.4682759 8.5550000
+v -2.4876081 3.5686897 8.5550000
+v -2.4203309 3.6700000 8.5550000
+v -2.3368349 3.2477241 8.5550000
+v -2.4047129 2.9393103 8.5550000
+v -2.4581743 2.9653103 8.5550000
+v -2.3860916 3.2719311 8.5550000
+v -2.2983908 3.5552414 8.5550000
+v -2.2497349 3.5310345 8.5550000
+v -1.3709259 3.3320000 8.5550000
+v -1.3709259 3.2441379 8.5550000
+v -1.4544218 3.2486207 8.5550000
+v -1.7842004 3.2486207 8.5550000
+v -1.8484742 3.2441379 8.5550000
+v -1.8484742 3.3320000 8.5550000
+v -1.7835998 3.3275173 8.5550000
+v -1.4544218 3.3275173 8.5550000
+v -1.1895176 3.5435862 8.5550000
+v -1.1588824 3.5785517 8.5550000
+v -1.1138307 3.5713793 8.5550000
+v -0.8819645 3.5713793 8.5550000
+v -0.8212948 3.5767586 8.5550000
+v -0.8212948 3.4951724 8.5550000
+v -0.8819645 3.4996552 8.5550000
+v -1.1162334 3.4996552 8.5550000
+v -1.0165190 3.2504138 8.5550000
+v -0.7690348 2.9841379 8.5550000
+v -0.8074789 2.9240690 8.5550000
+v -1.0417479 3.1858621 8.5550000
+v -1.2069376 2.9195862 8.5550000
+v -1.2489859 2.9733793 8.5550000
+v -1.0735845 3.2414483 8.5550000
+v -1.1745004 3.5041380 8.5550000
+v -0.3119100 3.6511725 8.5550000
+v -0.2590493 3.6538621 8.5550000
+v -0.2542438 3.5767586 8.5550000
+v -0.2356224 3.2871724 8.5550000
+v -0.2422301 3.1446207 8.5550000
+v -0.2884831 3.1500000 8.5550000
+v -0.2872817 3.2602759 8.5550000
+v -0.4392562 3.5408966 8.5550000
+v -0.5347659 3.2970345 8.5550000
+v -0.3022990 2.9635172 8.5550000
+v -0.3305314 2.8989655 8.5550000
+v -0.5840225 3.2979310 8.5550000
+v -0.4470652 3.6054483 8.5550000
+v -0.2836776 3.4019310 8.5550000
+v 0.2064851 3.5193793 8.5550000
+v 0.2401237 3.2773104 8.5550000
+v 0.3308279 3.0657241 8.5550000
+v 0.3926990 3.2288966 8.5550000
+v 0.1566279 3.5211724 8.5550000
+v -0.0037562 3.2602759 8.5550000
+v 0.1488189 2.9940000 8.5550000
+v 0.2004783 2.9823448 8.5550000
+v 0.1722458 2.9160000 8.5550000
+v -0.0530128 3.2575862 8.5550000
+v 0.1770513 3.5875172 8.5550000
+v 0.4395527 3.2226207 8.5550000
+v 0.3326299 2.9832414 8.5550000
+v 0.1926693 3.2620690 8.5550000
+v 0.5837183 3.4046207 8.5550000
+v 0.6323741 3.4126897 8.5550000
+v 0.6323741 3.3302069 8.5550000
+v 0.6377804 3.2629655 8.5550000
+v 0.8023693 3.3355862 8.5550000
+v 0.7338908 3.5507586 8.5550000
+v 0.7182728 3.5803448 8.5550000
+v 0.7483072 3.6171035 8.5550000
+v 0.7783418 3.6072414 8.5550000
+v 0.9140976 3.5982759 8.5550000
+v 0.9591493 3.6009655 8.5550000
+v 0.9567465 3.5283448 8.5550000
+v 0.9122956 3.5337241 8.5550000
+v 0.7873520 3.5426897 8.5550000
+v 0.8498238 3.3382759 8.5550000
+v 1.0498534 3.1006897 8.5550000
+v 0.9717638 2.9778621 8.5550000
+v 0.8960768 3.0397241 8.5550000
+v 0.8203901 3.2746207 8.5550000
+v 0.6485928 3.1921379 8.5550000
+v 0.8059734 2.9393103 8.5550000
+v 0.7663280 2.8900000 8.5550000
+v 0.6083466 3.1562759 8.5550000
+v 0.5458749 3.0854483 8.5550000
+v 0.5236493 3.1625517 8.5550000
+v 0.5963328 3.2315862 8.5550000
+v 0.8684452 3.2755173 8.5550000
+v 0.9339203 3.0800690 8.5550000
+v 0.9699619 3.0486897 8.5550000
+v 1.0060032 3.1096552 8.5550000
+v -1.1927159 4.3402484 8.5200000
+v -1.1927159 4.1373218 8.5200000
+v -1.2261500 4.1373218 8.5200000
+v -1.2261500 4.1623974 8.5200000
+v -1.3320248 4.1623974 8.5200000
+v -1.3320248 4.1401080 8.5200000
+v -1.3673164 4.1401080 8.5200000
+v -1.3673164 4.3402484 8.5200000
+v -1.2261500 4.1962959 8.5200000
+v -1.2261500 4.3072786 8.5200000
+v -1.3320248 4.3072786 8.5200000
+v -1.3320248 4.1962959 8.5200000
+v -1.0780182 4.5115982 8.5200000
+v -1.2632990 4.5115982 8.5200000
+v -1.2632990 4.4233693 8.5200000
+v -1.0780182 4.4233693 8.5200000
+v -1.0441198 4.5445680 8.5200000
+v -1.0441198 4.3899352 8.5200000
+v -1.2990550 4.3899352 8.5200000
+v -1.2990550 4.5445680 8.5200000
+v -0.9763228 4.3402484 8.5200000
+v -0.9763228 4.1373218 8.5200000
+v -1.0097569 4.1373218 8.5200000
+v -1.0097569 4.1623974 8.5200000
+v -1.1068088 4.1623974 8.5200000
+v -1.1068088 4.1415011 8.5200000
+v -1.1416360 4.1415011 8.5200000
+v -1.1416360 4.3402484 8.5200000
+v -1.0097569 4.1962959 8.5200000
+v -1.0097569 4.3072786 8.5200000
+v -1.1068088 4.3072786 8.5200000
+v -1.1068088 4.1962959 8.5200000
+v -0.5444654 4.5320302 8.5200000
+v -0.5444654 4.3634665 8.5200000
+v -0.4882774 4.1577538 8.5200000
+v -0.5152105 4.1350000 8.5200000
+v -0.5737202 4.2798812 8.5200000
+v -0.6902752 4.2798812 8.5200000
+v -0.6902752 4.1415011 8.5200000
+v -0.7255669 4.1415011 8.5200000
+v -0.7255669 4.2798812 8.5200000
+v -0.8509449 4.2798812 8.5200000
+v -0.8509449 4.1846868 8.5200000
+v -0.8384070 4.1730777 8.5200000
+v -0.7655020 4.1735421 8.5200000
+v -0.7775755 4.1401080 8.5200000
+v -0.8639470 4.1456804 8.5200000
+v -0.8853077 4.1846868 8.5200000
+v -0.8853077 4.5320302 8.5200000
+v -0.5788282 4.4985961 8.5200000
+v -0.6902752 4.4985961 8.5200000
+v -0.6902752 4.4238337 8.5200000
+v -0.5788282 4.4238337 8.5200000
+v -0.8509449 4.4985961 8.5200000
+v -0.8509449 4.4238337 8.5200000
+v -0.7255669 4.4238337 8.5200000
+v -0.7255669 4.4985961 8.5200000
+v -0.5788282 4.3908639 8.5200000
+v -0.6902752 4.3908639 8.5200000
+v -0.6902752 4.3128510 8.5200000
+v -0.5769708 4.3128510 8.5200000
+v -0.5788282 4.3634665 8.5200000
+v -0.8509449 4.3908639 8.5200000
+v -0.8509449 4.3128510 8.5200000
+v -0.7255669 4.3128510 8.5200000
+v -0.7255669 4.3908639 8.5200000
+v -0.1265388 4.3379266 8.5200000
+v -0.3582558 4.3379266 8.5200000
+v -0.3582558 4.2074406 8.5200000
+v -0.1265388 4.2074406 8.5200000
+v -0.1265388 4.3722894 8.5200000
+v -0.1265388 4.4981317 8.5200000
+v -0.3582558 4.4981317 8.5200000
+v -0.3582558 4.3722894 8.5200000
+v -0.0907828 4.5329590 8.5200000
+v -0.0907828 4.1424298 8.5200000
+v -0.1265388 4.1424298 8.5200000
+v -0.1265388 4.1726134 8.5200000
+v -0.3582558 4.1726134 8.5200000
+v -0.3582558 4.1447516 8.5200000
+v -0.3954048 4.1447516 8.5200000
+v -0.3954048 4.5329590 8.5200000
+v 0.2231264 4.4001512 8.5200000
+v 0.2723489 4.3509287 8.5200000
+v 0.2231264 4.3017063 8.5200000
+v 0.1739039 4.3509287 8.5200000
+v 0.6647354 4.3402484 8.5200000
+v 0.6647354 4.1373218 8.5200000
+v 0.6313013 4.1373218 8.5200000
+v 0.6313013 4.1623974 8.5200000
+v 0.5254265 4.1623974 8.5200000
+v 0.5254265 4.1401080 8.5200000
+v 0.4901350 4.1401080 8.5200000
+v 0.4901350 4.3402484 8.5200000
+v 0.6313013 4.1962959 8.5200000
+v 0.6313013 4.3072786 8.5200000
+v 0.5254265 4.3072786 8.5200000
+v 0.5254265 4.1962959 8.5200000
+v 0.7794331 4.5115982 8.5200000
+v 0.5941523 4.5115982 8.5200000
+v 0.5941523 4.4233693 8.5200000
+v 0.7794331 4.4233693 8.5200000
+v 0.8133315 4.5445680 8.5200000
+v 0.8133315 4.3899352 8.5200000
+v 0.5583963 4.3899352 8.5200000
+v 0.5583963 4.5445680 8.5200000
+v 0.8811285 4.3402484 8.5200000
+v 0.8811285 4.1373218 8.5200000
+v 0.8476944 4.1373218 8.5200000
+v 0.8476944 4.1623974 8.5200000
+v 0.7506425 4.1623974 8.5200000
+v 0.7506425 4.1415011 8.5200000
+v 0.7158153 4.1415011 8.5200000
+v 0.7158153 4.3402484 8.5200000
+v 0.8476944 4.1962959 8.5200000
+v 0.8476944 4.3072786 8.5200000
+v 0.7506425 4.3072786 8.5200000
+v 0.7506425 4.1962959 8.5200000
+v 0.9930400 4.2938121 8.5200000
+v 1.0185799 4.2752376 8.5200000
+v 1.0185799 4.4270842 8.5200000
+v 0.9563553 4.3950432 8.5200000
+v 0.9345302 4.4261555 8.5200000
+v 1.1383855 4.5650000 8.5200000
+v 1.1732128 4.5650000 8.5200000
+v 1.3673164 4.4205831 8.5200000
+v 1.3473488 4.3927214 8.5200000
+v 1.2841954 4.4261555 8.5200000
+v 1.2841954 4.1786501 8.5200000
+v 1.3371328 4.1740065 8.5200000
+v 1.3320248 4.1410367 8.5200000
+v 1.1295626 4.1614687 8.5200000
+v 1.1295626 4.1930454 8.5200000
+v 1.2498327 4.1814363 8.5200000
+v 1.2498327 4.2729158 8.5200000
+v 1.1773920 4.2729158 8.5200000
+v 0.9623920 4.1373218 8.5200000
+v 0.9410314 4.1675054 8.5200000
+v 1.0733748 4.2097624 8.5200000
+v 0.9670357 4.2733801 8.5200000
+v 1.1708910 4.4832721 8.5200000
+v 1.1708910 4.4368359 8.5200000
+v 1.2670140 4.4368359 8.5200000
+v 1.1537095 4.5338877 8.5200000
+v 1.0343683 4.4368359 8.5200000
+v 1.1351350 4.4368359 8.5200000
+v 1.1351350 4.4832721 8.5200000
+v 1.0534072 4.3421058 8.5200000
+v 1.0534072 4.3012419 8.5200000
+v 1.2498327 4.3012419 8.5200000
+v 1.2498327 4.3421058 8.5200000
+v 1.0534072 4.3690389 8.5200000
+v 1.2498327 4.3690389 8.5200000
+v 1.2498327 4.4080453 8.5200000
+v 1.0534072 4.4080453 8.5200000
+v 1.0993791 4.2274082 8.5200000
+v 1.1421004 4.2729158 8.5200000
+v 1.0218305 4.2729158 8.5200000
+v -8.2116168 6.9129462 8.7200000
+v -8.3068982 6.9075569 8.7200000
+v -8.4491737 6.9075569 8.7200000
+v -8.5030659 6.9082036 8.7200000
+v -8.5507066 6.9090659 8.7200000
+v -8.5528623 6.9090659 8.7200000
+v -8.5586826 6.9028145 8.7200000
+v -8.5593293 6.8819043 8.7200000
+v -8.5586826 6.8612096 8.7200000
+v -8.5524311 6.8545271 8.7200000
+v -8.5507066 6.8545271 8.7200000
+v -8.4521916 6.8553892 8.7200000
+v -8.2933174 6.8553892 8.7200000
+v -8.2284311 6.8500000 8.7200000
+v -8.2182994 6.8592696 8.7200000
+v -8.4108024 7.6715330 8.7200000
+v -8.4325748 7.6864072 8.7200000
+v -8.4459401 7.6954611 8.7200000
+v -8.4521916 7.6980480 8.7200000
+v -8.4588742 7.6945989 8.7200000
+v -8.5696766 7.5324911 8.7200000
+v -8.5714012 7.5262396 8.7200000
+v -8.5670898 7.5191258 8.7200000
+v -8.5304431 7.4958443 8.7200000
+v -8.5252694 7.4943353 8.7200000
+v -8.5196647 7.4997245 8.7200000
+v -8.5470419 7.7726348 8.7200000
+v -8.5826108 7.7571138 8.7200000
+v -8.5948982 7.7254252 8.7200000
+v -8.5791617 7.6900719 8.7200000
+v -8.5470419 7.6780001 8.7200000
+v -8.5116886 7.6935210 8.7200000
+v -8.4994012 7.7254252 8.7200000
+v -8.5151377 7.7609941 8.7200000
+v -8.5470419 7.7515090 8.7200000
+v -8.5274251 7.7431018 8.7200000
+v -8.5209581 7.7254252 8.7200000
+v -8.5293652 7.7055929 8.7200000
+v -8.5470419 7.6991258 8.7200000
+v -8.5668742 7.7075329 8.7200000
+v -8.5733413 7.7254252 8.7200000
+v -8.5649341 7.7450419 8.7200000
+v -8.1851018 7.5038204 8.7200000
+v -8.2808144 7.6353174 8.7200000
+v -8.3008623 7.7006348 8.7200000
+v -8.3554012 7.6782156 8.7200000
+v -8.3607904 7.6711019 8.7200000
+v -8.3562635 7.6622635 8.7200000
+v -8.3409581 7.6353174 8.7200000
+v -8.2465389 7.4870060 8.7200000
+v -8.2340359 7.4803235 8.7200000
+v -8.2239042 7.4846348 8.7200000
+v -8.2116168 8.3408743 8.7200000
+v -8.3068982 8.3354851 8.7200000
+v -8.4491737 8.3354851 8.7200000
+v -8.5030659 8.3361318 8.7200000
+v -8.5507066 8.3369941 8.7200000
+v -8.5528623 8.3369941 8.7200000
+v -8.5586826 8.3307426 8.7200000
+v -8.5593293 8.3098324 8.7200000
+v -8.5586826 8.2891378 8.7200000
+v -8.5524311 8.2824552 8.7200000
+v -8.5507066 8.2824552 8.7200000
+v -8.4521916 8.2833174 8.7200000
+v -8.2933174 8.2833174 8.7200000
+v -8.2284311 8.2779282 8.7200000
+v -8.2182994 8.2871976 8.7200000
+v -8.4347305 9.0225030 8.7200000
+v -8.5569581 8.9157964 8.7200000
+v -8.5604072 8.9095449 8.7200000
+v -8.5573892 8.9030779 8.7200000
+v -8.5278563 8.8728982 8.7200000
+v -8.5224670 8.8703114 8.7200000
+v -8.5162156 8.8737605 8.7200000
+v -8.4015329 8.9832695 8.7200000
+v -8.2532216 8.8666467 8.7200000
+v -8.2430898 8.8631976 8.7200000
+v -8.2355449 8.8670779 8.7200000
+v -8.1984671 8.8959641 8.7200000
+v -8.2898683 8.9515809 8.7200000
+v -8.3538922 9.0084910 8.7200000
+v -8.4368862 9.1192934 8.7200000
+v -8.3230659 9.1188623 8.7200000
+v -8.2532216 9.1160599 8.7200000
+v -8.2474012 9.1236048 8.7200000
+v -8.2435209 9.1695210 8.7200000
+v -8.3181078 9.1677964 8.7200000
+v -8.4394730 9.1677964 8.7200000
+v -8.4698683 9.1718922 8.7200000
+v -8.4748263 9.1736168 8.7200000
+v -8.4823713 9.1701677 8.7200000
+v -8.5110419 9.1391258 8.7200000
+v -8.5131976 9.1335210 8.7200000
+v -8.5073772 9.1246827 8.7200000
+v -8.4912096 9.1050659 8.7200000
+v -8.2872814 9.9281078 8.7200000
+v -8.3353533 9.9145270 8.7200000
+v -8.3437605 9.9056886 8.7200000
+v -8.3407425 9.8985748 8.7200000
+v -8.3327665 9.8778802 8.7200000
+v -8.3204790 9.7935928 8.7200000
+v -8.3187545 9.7560839 8.7200000
+v -8.3189701 9.7448742 8.7200000
+v -8.3497964 9.8015689 8.7200000
+v -8.3635928 9.7728982 8.7200000
+v -8.3661796 9.7657844 8.7200000
+v -8.3618683 9.7547904 8.7200000
+v -8.3357844 9.6983114 8.7200000
+v -8.3334132 9.6849461 8.7200000
+v -8.3278084 9.6780479 8.7200000
+v -8.2924551 9.6726587 8.7200000
+v -8.2862036 9.6784790 8.7200000
+v -8.2730539 9.7679401 8.7200000
+v -8.2836168 9.8778802 8.7200000
+v -8.4284790 9.9272455 8.7200000
+v -8.4789221 9.9220719 8.7200000
+v -8.4879760 9.9138803 8.7200000
+v -8.4877605 9.9100000 8.7200000
+v -8.4866826 9.8897366 8.7200000
+v -8.4929341 9.7759161 8.7200000
+v -8.4593054 9.6226467 8.7200000
+v -8.3864431 9.5515090 8.7200000
+v -8.3776048 9.5484910 8.7200000
+v -8.3683353 9.5534491 8.7200000
+v -8.3308263 9.5737126 8.7200000
+v -8.4060599 9.6327785 8.7200000
+v -8.4353772 9.6946467 8.7200000
+v -8.4431377 9.7737604 8.7200000
+v -8.4377485 9.8791737 8.7200000
+v -8.4142515 10.5595089 8.7200000
+v -8.3590659 10.3693773 8.7200000
+v -8.2838323 10.3185030 8.7200000
+v -8.2273533 10.3521317 8.7200000
+v -8.2057964 10.4318922 8.7200000
+v -8.2555928 10.5467904 8.7200000
+v -8.3991617 10.6032695 8.7200000
+v -8.5285030 10.5541197 8.7200000
+v -8.5673054 10.4502155 8.7200000
+v -8.4312814 10.2894012 8.7200000
+v -8.4248144 10.2883234 8.7200000
+v -8.4123114 10.2973772 8.7200000
+v -8.3814850 10.3251856 8.7200000
+v -8.4806467 10.3706706 8.7200000
+v -8.5147066 10.4571138 8.7200000
+v -8.4838802 10.5317006 8.7200000
+v -8.4159760 10.5595089 8.7200000
+v -8.3629461 10.5569221 8.7200000
+v -8.2874970 10.5168264 8.7200000
+v -8.2530060 10.4351258 8.7200000
+v -8.2640000 10.3861916 8.7200000
+v -8.2829701 10.3719641 8.7200000
+v -8.3161677 10.3989102 8.7200000
+v -8.3457006 10.4747905 8.7200000
+v -8.4646946 11.1676288 8.7200000
+v -8.4739641 11.2245388 8.7200000
+v -8.4746108 11.2372575 8.7200000
+v -8.4735329 11.2545029 8.7200000
+v -8.5246227 11.2355328 8.7200000
+v -8.5291497 11.2279881 8.7200000
+v -8.5278563 11.2236767 8.7200000
+v -8.5207425 11.2064311 8.7200000
+v -8.5084551 11.1495209 8.7200000
+v -8.5772215 11.1070538 8.7200000
+v -8.5808862 11.1023114 8.7200000
+v -8.5800240 11.0977843 8.7200000
+v -8.5610539 11.0598444 8.7200000
+v -8.5569581 11.0568263 8.7200000
+v -8.5517844 11.0598444 8.7200000
+v -8.4937964 11.1014491 8.7200000
+v -8.4539162 11.0328982 8.7200000
+v -8.4045509 10.9852575 8.7200000
+v -8.3957126 10.9802993 8.7200000
+v -8.3892455 10.9833173 8.7200000
+v -8.3506587 11.0016408 8.7200000
+v -8.4177006 11.0630779 8.7200000
+v -8.4496048 11.1212815 8.7200000
+v -8.3622994 11.1482275 8.7200000
+v -8.3084072 11.0598444 8.7200000
+v -8.2519281 11.0354850 8.7200000
+v -8.2139880 11.0516527 8.7200000
+v -8.1993293 11.0960598 8.7200000
+v -8.2415808 11.1687066 8.7200000
+v -8.3295329 11.1937126 8.7200000
+v -8.3661796 11.2982635 8.7200000
+v -8.3053892 11.2911497 8.7200000
+v -8.2853413 11.2861915 8.7200000
+v -8.2773653 11.2844670 8.7200000
+v -8.2704671 11.2894250 8.7200000
+v -8.2575329 11.3374970 8.7200000
+v -8.2879281 11.3346946 8.7200000
+v -8.2963353 11.3349101 8.7200000
+v -8.3648862 11.3407305 8.7200000
+v -8.3864431 11.3482755 8.7200000
+v -8.3922635 11.3500000 8.7200000
+v -8.3982994 11.3482755 8.7200000
+v -8.4284790 11.3239162 8.7200000
+v -8.4323593 11.3163712 8.7200000
+v -8.4280479 11.3088263 8.7200000
+v -8.4205030 11.2974011 8.7200000
+v -8.4159760 11.2859760 8.7200000
+v -8.3791138 11.1896167 8.7200000
+v -8.3140120 11.1516766 8.7200000
+v -8.2581796 11.1333533 8.7200000
+v -8.2409341 11.1012336 8.7200000
+v -8.2564551 11.0809700 8.7200000
+v -8.2818922 11.0977843 8.7200000
+v 6.5700000 3.2500000 8.5700000
+v 6.5543381 3.3550658 8.5700000
+v 6.5088854 3.4498470 8.5700000
+v 6.4380913 3.5250658 8.5700000
+v 6.3488854 3.5733592 8.5700000
+v 6.2500000 3.5900000 8.5700000
+v 6.1511146 3.5733592 8.5700000
+v 6.0619087 3.5250658 8.5700000
+v 5.9911146 3.4498470 8.5700000
+v 5.9456619 3.3550658 8.5700000
+v 5.9300000 3.2500000 8.5700000
+v 5.9456619 3.1449342 8.5700000
+v 5.9911146 3.0501530 8.5700000
+v 6.0619087 2.9749342 8.5700000
+v 6.1511146 2.9266408 8.5700000
+v 6.2500000 2.9100000 8.5700000
+v 6.3488854 2.9266408 8.5700000
+v 6.4380913 2.9749342 8.5700000
+v 6.5088854 3.0501530 8.5700000
+v 6.5543381 3.1449342 8.5700000
+v 7.0300000 3.3200000 8.5750000
+v 7.0162958 3.4188854 8.5750000
+v 6.9765248 3.5080913 8.5750000
+v 6.9145799 3.5788854 8.5750000
+v 6.8365248 3.6243381 8.5750000
+v 6.7500000 3.6400000 8.5750000
+v 6.6634752 3.6243381 8.5750000
+v 6.5854201 3.5788854 8.5750000
+v 6.5234752 3.5080913 8.5750000
+v 6.4837042 3.4188854 8.5750000
+v 6.4700000 3.3200000 8.5750000
+v 6.4837042 3.2211146 8.5750000
+v 6.5234752 3.1319087 8.5750000
+v 6.5854201 3.0611146 8.5750000
+v 6.6634752 3.0156619 8.5750000
+v 6.7500000 3.0000000 8.5750000
+v 6.8365248 3.0156619 8.5750000
+v 6.9145799 3.0611146 8.5750000
+v 6.9765248 3.1319087 8.5750000
+v 7.0162958 3.2211146 8.5750000
+v 6.7300000 3.7700000 8.5800000
+v 6.4000000 3.9500000 8.5800000
+v 6.3500000 3.6000000 8.5800000
+v 6.3200000 3.5800000 8.5800000
+v 5.9500000 3.8000000 8.5800000
+v 5.8800000 3.5000000 8.5800000
+v -6.9500000 6.9300000 8.1000000
+v -6.7700000 6.5700000 8.1000000
+v -6.5900000 6.9300000 8.1000000
+v -6.9500000 9.9300000 8.1000000
+v -6.7700000 9.5700000 8.1000000
+v -6.5900000 9.9300000 8.1000000
+v -6.9500000 12.9300000 8.1000000
+v -6.7700000 12.5700000 8.1000000
+v -6.5900000 12.9300000 8.1000000
+v -6.9500000 15.9300000 8.1000000
+v -6.7700000 15.5700000 8.1000000
+v -6.5900000 15.9300000 8.1000000
+g compact
+usemtl asset-slot-20
+f 2 1 8
+g compact
+usemtl asset-slot-20
+f 7 6 5
+g compact
+usemtl asset-slot-20
+f 2 8 7
+g compact
+usemtl asset-slot-20
+f 2 7 3
+g compact
+usemtl asset-slot-20
+f 3 7 4
+g compact
+usemtl asset-slot-20
+f 4 7 5
+g compact
+usemtl asset-slot-20
+f 20 23 17
+g compact
+usemtl asset-slot-20
+f 17 23 22
+g compact
+usemtl asset-slot-20
+f 20 17 16
+g compact
+usemtl asset-slot-20
+f 18 17 22
+g compact
+usemtl asset-slot-20
+f 21 20 16
+g compact
+usemtl asset-slot-20
+f 21 16 19
+g compact
+usemtl asset-slot-20
+f 19 18 22
+g compact
+usemtl asset-slot-20
+f 19 22 21
+g compact
+usemtl asset-slot-20
+f 29 28 27
+g compact
+usemtl asset-slot-20
+f 24 29 27
+g compact
+usemtl asset-slot-20
+f 24 27 26
+g compact
+usemtl asset-slot-20
+f 25 24 26
+g compact
+usemtl asset-slot-20
+f 9 15 14
+g compact
+usemtl asset-slot-20
+f 9 14 13
+g compact
+usemtl asset-slot-20
+f 9 13 12
+g compact
+usemtl asset-slot-20
+f 10 9 12
+g compact
+usemtl asset-slot-20
+f 10 12 11
+g compact
+usemtl asset-slot-20
+f 31 30 37
+g compact
+usemtl asset-slot-20
+f 36 35 34
+g compact
+usemtl asset-slot-20
+f 31 37 36
+g compact
+usemtl asset-slot-20
+f 31 36 32
+g compact
+usemtl asset-slot-20
+f 32 36 33
+g compact
+usemtl asset-slot-20
+f 33 36 34
+g compact
+usemtl asset-slot-20
+f 40 39 38
+g compact
+usemtl asset-slot-20
+f 43 42 41
+g compact
+usemtl asset-slot-20
+f 43 41 40
+g compact
+usemtl asset-slot-20
+f 43 40 38
+g compact
+usemtl asset-slot-20
+f 43 38 44
+g compact
+usemtl asset-slot-20
+f 44 38 53
+g compact
+usemtl asset-slot-20
+f 44 53 45
+g compact
+usemtl asset-slot-20
+f 45 53 52
+g compact
+usemtl asset-slot-20
+f 46 45 52
+g compact
+usemtl asset-slot-20
+f 47 46 52
+g compact
+usemtl asset-slot-20
+f 47 52 49
+g compact
+usemtl asset-slot-20
+f 49 52 51
+g compact
+usemtl asset-slot-20
+f 47 49 48
+g compact
+usemtl asset-slot-20
+f 50 49 51
+g compact
+usemtl asset-slot-20
+f 56 55 54
+g compact
+usemtl asset-slot-20
+f 56 54 67
+g compact
+usemtl asset-slot-20
+f 67 66 61
+g compact
+usemtl asset-slot-20
+f 61 66 65
+g compact
+usemtl asset-slot-20
+f 57 56 67
+g compact
+usemtl asset-slot-20
+f 67 61 60
+g compact
+usemtl asset-slot-20
+f 62 61 65
+g compact
+usemtl asset-slot-20
+f 57 67 60
+g compact
+usemtl asset-slot-20
+f 62 65 64
+g compact
+usemtl asset-slot-20
+f 63 62 64
+g compact
+usemtl asset-slot-20
+f 58 57 60
+g compact
+usemtl asset-slot-20
+f 58 60 59
+g compact
+usemtl asset-slot-20
+f 79 78 68
+g compact
+usemtl asset-slot-20
+f 68 78 72
+g compact
+usemtl asset-slot-20
+f 72 78 77
+g compact
+usemtl asset-slot-20
+f 68 72 81
+g compact
+usemtl asset-slot-20
+f 73 72 77
+g compact
+usemtl asset-slot-20
+f 79 68 71
+g compact
+usemtl asset-slot-20
+f 69 68 81
+g compact
+usemtl asset-slot-20
+f 70 69 81
+g compact
+usemtl asset-slot-20
+f 70 81 80
+g compact
+usemtl asset-slot-20
+f 74 73 77
+g compact
+usemtl asset-slot-20
+f 74 77 76
+g compact
+usemtl asset-slot-20
+f 79 71 70
+g compact
+usemtl asset-slot-20
+f 80 79 70
+g compact
+usemtl asset-slot-20
+f 75 74 76
+g compact
+usemtl asset-slot-20
+f 90 89 88
+g compact
+usemtl asset-slot-20
+f 91 90 88
+g compact
+usemtl asset-slot-20
+f 93 92 91
+g compact
+usemtl asset-slot-20
+f 93 91 88
+g compact
+usemtl asset-slot-20
+f 93 88 94
+g compact
+usemtl asset-slot-20
+f 94 88 87
+g compact
+usemtl asset-slot-20
+f 94 87 95
+g compact
+usemtl asset-slot-20
+f 95 87 86
+g compact
+usemtl asset-slot-20
+f 96 95 86
+g compact
+usemtl asset-slot-20
+f 84 83 82
+g compact
+usemtl asset-slot-20
+f 84 82 107
+g compact
+usemtl asset-slot-20
+f 97 96 108
+g compact
+usemtl asset-slot-20
+f 108 96 86
+g compact
+usemtl asset-slot-20
+f 108 86 100
+g compact
+usemtl asset-slot-20
+f 100 86 85
+g compact
+usemtl asset-slot-20
+f 85 84 107
+g compact
+usemtl asset-slot-20
+f 97 108 111
+g compact
+usemtl asset-slot-20
+f 109 108 100
+g compact
+usemtl asset-slot-20
+f 109 100 99
+g compact
+usemtl asset-slot-20
+f 101 100 85
+g compact
+usemtl asset-slot-20
+f 101 85 107
+g compact
+usemtl asset-slot-20
+f 101 107 106
+g compact
+usemtl asset-slot-20
+f 102 101 104
+g compact
+usemtl asset-slot-20
+f 104 101 106
+g compact
+usemtl asset-slot-20
+f 104 106 105
+g compact
+usemtl asset-slot-20
+f 102 104 103
+g compact
+usemtl asset-slot-20
+f 97 111 110
+g compact
+usemtl asset-slot-20
+f 98 97 110
+g compact
+usemtl asset-slot-20
+f 110 109 99
+g compact
+usemtl asset-slot-20
+f 98 110 99
+g detail
+usemtl asset-slot-20
+f 129 128 124
+g detail
+usemtl asset-slot-20
+f 124 128 131
+g detail
+usemtl asset-slot-20
+f 124 131 125
+g detail
+usemtl asset-slot-20
+f 125 131 130
+g detail
+usemtl asset-slot-20
+f 129 124 127
+g detail
+usemtl asset-slot-20
+f 126 125 130
+g detail
+usemtl asset-slot-20
+f 129 127 126
+g detail
+usemtl asset-slot-20
+f 129 126 130
+g detail
+usemtl asset-slot-20
+f 133 132 141
+g detail
+usemtl asset-slot-20
+f 141 132 139
+g detail
+usemtl asset-slot-20
+f 141 139 142
+g detail
+usemtl asset-slot-20
+f 142 139 138
+g detail
+usemtl asset-slot-20
+f 133 141 140
+g detail
+usemtl asset-slot-20
+f 143 142 138
+g detail
+usemtl asset-slot-20
+f 133 140 135
+g detail
+usemtl asset-slot-20
+f 135 140 143
+g detail
+usemtl asset-slot-20
+f 135 143 136
+g detail
+usemtl asset-slot-20
+f 136 143 138
+g detail
+usemtl asset-slot-20
+f 133 135 134
+g detail
+usemtl asset-slot-20
+f 137 136 138
+g detail
+usemtl asset-slot-20
+f 113 112 121
+g detail
+usemtl asset-slot-20
+f 121 112 119
+g detail
+usemtl asset-slot-20
+f 121 119 122
+g detail
+usemtl asset-slot-20
+f 122 119 118
+g detail
+usemtl asset-slot-20
+f 113 121 120
+g detail
+usemtl asset-slot-20
+f 123 122 118
+g detail
+usemtl asset-slot-20
+f 113 120 115
+g detail
+usemtl asset-slot-20
+f 115 120 123
+g detail
+usemtl asset-slot-20
+f 115 123 116
+g detail
+usemtl asset-slot-20
+f 116 123 118
+g detail
+usemtl asset-slot-20
+f 113 115 114
+g detail
+usemtl asset-slot-20
+f 117 116 118
+g detail
+usemtl asset-slot-20
+f 145 144 161
+g detail
+usemtl asset-slot-20
+f 161 144 160
+g detail
+usemtl asset-slot-20
+f 161 160 162
+g detail
+usemtl asset-slot-20
+f 162 160 168
+g detail
+usemtl asset-slot-20
+f 168 160 165
+g detail
+usemtl asset-slot-20
+f 165 160 159
+g detail
+usemtl asset-slot-20
+f 145 161 164
+g detail
+usemtl asset-slot-20
+f 163 162 168
+g detail
+usemtl asset-slot-20
+f 163 168 167
+g detail
+usemtl asset-slot-20
+f 166 165 159
+g detail
+usemtl asset-slot-20
+f 145 164 169
+g detail
+usemtl asset-slot-20
+f 169 164 163
+g detail
+usemtl asset-slot-20
+f 169 163 167
+g detail
+usemtl asset-slot-20
+f 169 167 166
+g detail
+usemtl asset-slot-20
+f 169 166 170
+g detail
+usemtl asset-slot-20
+f 170 166 177
+g detail
+usemtl asset-slot-20
+f 177 166 174
+g detail
+usemtl asset-slot-20
+f 174 166 159
+g detail
+usemtl asset-slot-20
+f 145 169 173
+g detail
+usemtl asset-slot-20
+f 171 170 177
+g detail
+usemtl asset-slot-20
+f 171 177 176
+g detail
+usemtl asset-slot-20
+f 175 174 159
+g detail
+usemtl asset-slot-20
+f 146 145 173
+g detail
+usemtl asset-slot-20
+f 146 173 172
+g detail
+usemtl asset-slot-20
+f 146 172 148
+g detail
+usemtl asset-slot-20
+f 148 172 171
+g detail
+usemtl asset-slot-20
+f 148 171 176
+g detail
+usemtl asset-slot-20
+f 148 176 175
+g detail
+usemtl asset-slot-20
+f 148 175 149
+g detail
+usemtl asset-slot-20
+f 149 175 152
+g detail
+usemtl asset-slot-20
+f 152 175 153
+g detail
+usemtl asset-slot-20
+f 153 175 159
+g detail
+usemtl asset-slot-20
+f 146 148 147
+g detail
+usemtl asset-slot-20
+f 150 149 152
+g detail
+usemtl asset-slot-20
+f 150 152 151
+g detail
+usemtl asset-slot-20
+f 154 153 159
+g detail
+usemtl asset-slot-20
+f 155 154 159
+g detail
+usemtl asset-slot-20
+f 155 159 158
+g detail
+usemtl asset-slot-20
+f 157 156 155
+g detail
+usemtl asset-slot-20
+f 157 155 158
+g detail
+usemtl asset-slot-20
+f 187 186 183
+g detail
+usemtl asset-slot-20
+f 183 186 193
+g detail
+usemtl asset-slot-20
+f 183 193 184
+g detail
+usemtl asset-slot-20
+f 184 193 192
+g detail
+usemtl asset-slot-20
+f 187 183 182
+g detail
+usemtl asset-slot-20
+f 185 184 192
+g detail
+usemtl asset-slot-20
+f 187 182 178
+g detail
+usemtl asset-slot-20
+f 178 182 185
+g detail
+usemtl asset-slot-20
+f 178 185 179
+g detail
+usemtl asset-slot-20
+f 179 185 192
+g detail
+usemtl asset-slot-20
+f 187 178 181
+g detail
+usemtl asset-slot-20
+f 180 179 192
+g detail
+usemtl asset-slot-20
+f 187 181 189
+g detail
+usemtl asset-slot-20
+f 189 181 180
+g detail
+usemtl asset-slot-20
+f 189 180 190
+g detail
+usemtl asset-slot-20
+f 190 180 192
+g detail
+usemtl asset-slot-20
+f 187 189 188
+g detail
+usemtl asset-slot-20
+f 191 190 192
+g detail
+usemtl asset-slot-20
+f 195 194 197
+g detail
+usemtl asset-slot-20
+f 196 195 197
+g detail
+usemtl asset-slot-20
+f 215 214 210
+g detail
+usemtl asset-slot-20
+f 210 214 217
+g detail
+usemtl asset-slot-20
+f 210 217 211
+g detail
+usemtl asset-slot-20
+f 211 217 216
+g detail
+usemtl asset-slot-20
+f 215 210 213
+g detail
+usemtl asset-slot-20
+f 212 211 216
+g detail
+usemtl asset-slot-20
+f 215 213 212
+g detail
+usemtl asset-slot-20
+f 215 212 216
+g detail
+usemtl asset-slot-20
+f 219 218 227
+g detail
+usemtl asset-slot-20
+f 227 218 225
+g detail
+usemtl asset-slot-20
+f 227 225 228
+g detail
+usemtl asset-slot-20
+f 228 225 224
+g detail
+usemtl asset-slot-20
+f 219 227 226
+g detail
+usemtl asset-slot-20
+f 229 228 224
+g detail
+usemtl asset-slot-20
+f 219 226 221
+g detail
+usemtl asset-slot-20
+f 221 226 229
+g detail
+usemtl asset-slot-20
+f 221 229 222
+g detail
+usemtl asset-slot-20
+f 222 229 224
+g detail
+usemtl asset-slot-20
+f 219 221 220
+g detail
+usemtl asset-slot-20
+f 223 222 224
+g detail
+usemtl asset-slot-20
+f 199 198 207
+g detail
+usemtl asset-slot-20
+f 207 198 205
+g detail
+usemtl asset-slot-20
+f 207 205 208
+g detail
+usemtl asset-slot-20
+f 208 205 204
+g detail
+usemtl asset-slot-20
+f 199 207 206
+g detail
+usemtl asset-slot-20
+f 209 208 204
+g detail
+usemtl asset-slot-20
+f 199 206 201
+g detail
+usemtl asset-slot-20
+f 201 206 209
+g detail
+usemtl asset-slot-20
+f 201 209 202
+g detail
+usemtl asset-slot-20
+f 202 209 204
+g detail
+usemtl asset-slot-20
+f 199 201 200
+g detail
+usemtl asset-slot-20
+f 203 202 204
+g detail
+usemtl asset-slot-20
+f 237 236 235
+g detail
+usemtl asset-slot-20
+f 237 235 255
+g detail
+usemtl asset-slot-20
+f 255 235 234
+g detail
+usemtl asset-slot-20
+f 237 255 254
+g detail
+usemtl asset-slot-20
+f 256 255 234
+g detail
+usemtl asset-slot-20
+f 253 252 258
+g detail
+usemtl asset-slot-20
+f 253 258 257
+g detail
+usemtl asset-slot-20
+f 237 254 253
+g detail
+usemtl asset-slot-20
+f 237 253 257
+g detail
+usemtl asset-slot-20
+f 237 257 239
+g detail
+usemtl asset-slot-20
+f 239 257 256
+g detail
+usemtl asset-slot-20
+f 239 256 232
+g detail
+usemtl asset-slot-20
+f 232 256 234
+g detail
+usemtl asset-slot-20
+f 239 232 266
+g detail
+usemtl asset-slot-20
+f 266 232 231
+g detail
+usemtl asset-slot-20
+f 233 232 234
+g detail
+usemtl asset-slot-20
+f 237 239 238
+g detail
+usemtl asset-slot-20
+f 240 239 265
+g detail
+usemtl asset-slot-20
+f 265 239 266
+g detail
+usemtl asset-slot-20
+f 240 265 264
+g detail
+usemtl asset-slot-20
+f 263 266 231
+g detail
+usemtl asset-slot-20
+f 240 264 262
+g detail
+usemtl asset-slot-20
+f 262 264 263
+g detail
+usemtl asset-slot-20
+f 262 263 259
+g detail
+usemtl asset-slot-20
+f 259 263 231
+g detail
+usemtl asset-slot-20
+f 240 262 261
+g detail
+usemtl asset-slot-20
+f 260 259 231
+g detail
+usemtl asset-slot-20
+f 240 261 246
+g detail
+usemtl asset-slot-20
+f 246 261 260
+g detail
+usemtl asset-slot-20
+f 246 260 231
+g detail
+usemtl asset-slot-20
+f 231 230 251
+g detail
+usemtl asset-slot-20
+f 246 231 251
+g detail
+usemtl asset-slot-20
+f 246 251 247
+g detail
+usemtl asset-slot-20
+f 247 251 268
+g detail
+usemtl asset-slot-20
+f 268 251 269
+g detail
+usemtl asset-slot-20
+f 269 251 250
+g detail
+usemtl asset-slot-20
+f 240 246 245
+g detail
+usemtl asset-slot-20
+f 248 247 250
+g detail
+usemtl asset-slot-20
+f 250 247 267
+g detail
+usemtl asset-slot-20
+f 267 247 268
+g detail
+usemtl asset-slot-20
+f 267 269 250
+g detail
+usemtl asset-slot-20
+f 248 250 249
+g detail
+usemtl asset-slot-20
+f 245 244 243
+g detail
+usemtl asset-slot-20
+f 240 245 243
+g detail
+usemtl asset-slot-20
+f 241 240 243
+g detail
+usemtl asset-slot-20
+f 242 241 243
+g detail
+usemtl asset-slot-18
+f 284 270 271
+g detail
+usemtl asset-slot-18
+f 273 274 275
+g detail
+usemtl asset-slot-18
+f 273 275 276
+g detail
+usemtl asset-slot-18
+f 272 273 276
+g detail
+usemtl asset-slot-18
+f 284 271 272
+g detail
+usemtl asset-slot-18
+f 284 272 276
+g detail
+usemtl asset-slot-18
+f 284 276 277
+g detail
+usemtl asset-slot-18
+f 284 277 278
+g detail
+usemtl asset-slot-18
+f 284 278 279
+g detail
+usemtl asset-slot-18
+f 283 284 282
+g detail
+usemtl asset-slot-18
+f 282 284 281
+g detail
+usemtl asset-slot-18
+f 281 284 279
+g detail
+usemtl asset-slot-18
+f 280 281 279
+g detail
+usemtl asset-slot-18
+f 313 314 315
+g detail
+usemtl asset-slot-18
+f 313 315 316
+g detail
+usemtl asset-slot-18
+f 313 316 317
+g detail
+usemtl asset-slot-18
+f 313 317 318
+g detail
+usemtl asset-slot-18
+f 312 313 318
+g detail
+usemtl asset-slot-18
+f 312 318 319
+g detail
+usemtl asset-slot-18
+f 321 312 319
+g detail
+usemtl asset-slot-18
+f 321 319 320
+g detail
+usemtl asset-slot-18
+f 303 296 297
+g detail
+usemtl asset-slot-18
+f 302 303 305
+g detail
+usemtl asset-slot-18
+f 305 303 304
+g detail
+usemtl asset-slot-18
+f 304 303 297
+g detail
+usemtl asset-slot-18
+f 304 297 311
+g detail
+usemtl asset-slot-18
+f 311 297 298
+g detail
+usemtl asset-slot-18
+f 310 311 298
+g detail
+usemtl asset-slot-18
+f 302 305 306
+g detail
+usemtl asset-slot-18
+f 301 302 306
+g detail
+usemtl asset-slot-18
+f 301 306 307
+g detail
+usemtl asset-slot-18
+f 309 310 298
+g detail
+usemtl asset-slot-18
+f 309 298 299
+g detail
+usemtl asset-slot-18
+f 308 309 299
+g detail
+usemtl asset-slot-18
+f 301 307 308
+g detail
+usemtl asset-slot-18
+f 301 308 299
+g detail
+usemtl asset-slot-18
+f 287 288 289
+g detail
+usemtl asset-slot-18
+f 286 287 289
+g detail
+usemtl asset-slot-18
+f 286 289 290
+g detail
+usemtl asset-slot-18
+f 300 301 299
+g detail
+usemtl asset-slot-18
+f 285 286 290
+g detail
+usemtl asset-slot-18
+f 295 285 290
+g detail
+usemtl asset-slot-18
+f 295 290 291
+g detail
+usemtl asset-slot-18
+f 295 291 292
+g detail
+usemtl asset-slot-18
+f 295 292 293
+g detail
+usemtl asset-slot-18
+f 294 295 293
+g detail
+usemtl asset-slot-18
+f 336 322 323
+g detail
+usemtl asset-slot-18
+f 325 326 327
+g detail
+usemtl asset-slot-18
+f 325 327 328
+g detail
+usemtl asset-slot-18
+f 324 325 328
+g detail
+usemtl asset-slot-18
+f 336 323 324
+g detail
+usemtl asset-slot-18
+f 336 324 328
+g detail
+usemtl asset-slot-18
+f 336 328 329
+g detail
+usemtl asset-slot-18
+f 336 329 330
+g detail
+usemtl asset-slot-18
+f 336 330 331
+g detail
+usemtl asset-slot-18
+f 335 336 334
+g detail
+usemtl asset-slot-18
+f 334 336 333
+g detail
+usemtl asset-slot-18
+f 333 336 331
+g detail
+usemtl asset-slot-18
+f 332 333 331
+g detail
+usemtl asset-slot-18
+f 358 359 360
+g detail
+usemtl asset-slot-18
+f 357 358 360
+g detail
+usemtl asset-slot-18
+f 357 360 361
+g detail
+usemtl asset-slot-18
+f 354 355 356
+g detail
+usemtl asset-slot-18
+f 354 356 357
+g detail
+usemtl asset-slot-18
+f 354 357 361
+g detail
+usemtl asset-slot-18
+f 354 361 362
+g detail
+usemtl asset-slot-18
+f 354 362 363
+g detail
+usemtl asset-slot-18
+f 354 363 351
+g detail
+usemtl asset-slot-18
+f 351 363 364
+g detail
+usemtl asset-slot-18
+f 353 354 352
+g detail
+usemtl asset-slot-18
+f 352 354 351
+g detail
+usemtl asset-slot-18
+f 350 351 364
+g detail
+usemtl asset-slot-18
+f 350 364 337
+g detail
+usemtl asset-slot-18
+f 350 337 338
+g detail
+usemtl asset-slot-18
+f 349 350 344
+g detail
+usemtl asset-slot-18
+f 344 350 338
+g detail
+usemtl asset-slot-18
+f 349 344 345
+g detail
+usemtl asset-slot-18
+f 343 344 338
+g detail
+usemtl asset-slot-18
+f 348 349 345
+g detail
+usemtl asset-slot-18
+f 343 338 339
+g detail
+usemtl asset-slot-18
+f 343 339 340
+g detail
+usemtl asset-slot-18
+f 343 340 341
+g detail
+usemtl asset-slot-18
+f 347 348 345
+g detail
+usemtl asset-slot-18
+f 342 343 341
+g detail
+usemtl asset-slot-18
+f 346 347 345
+g detail
+usemtl asset-slot-18
+f 383 365 366
+g detail
+usemtl asset-slot-18
+f 398 384 385
+g detail
+usemtl asset-slot-18
+f 398 385 386
+g detail
+usemtl asset-slot-18
+f 383 366 367
+g detail
+usemtl asset-slot-18
+f 398 386 387
+g detail
+usemtl asset-slot-18
+f 398 387 388
+g detail
+usemtl asset-slot-18
+f 383 367 368
+g detail
+usemtl asset-slot-18
+f 383 368 369
+g detail
+usemtl asset-slot-18
+f 398 388 389
+g detail
+usemtl asset-slot-18
+f 397 398 389
+g detail
+usemtl asset-slot-18
+f 382 383 369
+g detail
+usemtl asset-slot-18
+f 382 369 370
+g detail
+usemtl asset-slot-18
+f 372 373 374
+g detail
+usemtl asset-slot-18
+f 382 370 371
+g detail
+usemtl asset-slot-18
+f 397 389 390
+g detail
+usemtl asset-slot-18
+f 396 397 390
+g detail
+usemtl asset-slot-18
+f 372 374 375
+g detail
+usemtl asset-slot-18
+f 381 382 371
+g detail
+usemtl asset-slot-18
+f 372 375 376
+g detail
+usemtl asset-slot-18
+f 381 371 372
+g detail
+usemtl asset-slot-18
+f 372 376 377
+g detail
+usemtl asset-slot-18
+f 381 372 377
+g detail
+usemtl asset-slot-18
+f 381 377 378
+g detail
+usemtl asset-slot-18
+f 395 396 390
+g detail
+usemtl asset-slot-18
+f 381 378 379
+g detail
+usemtl asset-slot-18
+f 380 381 379
+g detail
+usemtl asset-slot-18
+f 394 395 390
+g detail
+usemtl asset-slot-18
+f 394 390 391
+g detail
+usemtl asset-slot-18
+f 393 394 391
+g detail
+usemtl asset-slot-18
+f 392 393 391
+g detail
+usemtl asset-slot-18
+f 404 405 416
+g detail
+usemtl asset-slot-18
+f 416 405 399
+g detail
+usemtl asset-slot-18
+f 399 405 415
+g detail
+usemtl asset-slot-18
+f 415 405 406
+g detail
+usemtl asset-slot-18
+f 416 399 400
+g detail
+usemtl asset-slot-18
+f 414 415 406
+g detail
+usemtl asset-slot-18
+f 404 416 417
+g detail
+usemtl asset-slot-18
+f 422 416 400
+g detail
+usemtl asset-slot-18
+f 414 406 407
+g detail
+usemtl asset-slot-18
+f 403 404 417
+g detail
+usemtl asset-slot-18
+f 413 414 407
+g detail
+usemtl asset-slot-18
+f 403 417 418
+g detail
+usemtl asset-slot-18
+f 421 422 400
+g detail
+usemtl asset-slot-18
+f 412 413 407
+g detail
+usemtl asset-slot-18
+f 412 407 408
+g detail
+usemtl asset-slot-18
+f 403 418 419
+g detail
+usemtl asset-slot-18
+f 402 403 419
+g detail
+usemtl asset-slot-18
+f 420 421 400
+g detail
+usemtl asset-slot-18
+f 402 419 420
+g detail
+usemtl asset-slot-18
+f 402 420 400
+g detail
+usemtl asset-slot-18
+f 411 412 408
+g detail
+usemtl asset-slot-18
+f 402 400 401
+g detail
+usemtl asset-slot-18
+f 410 411 408
+g detail
+usemtl asset-slot-18
+f 409 410 408
+g detail
+usemtl asset-slot-18
+f 462 463 464
+g detail
+usemtl asset-slot-18
+f 461 462 464
+g detail
+usemtl asset-slot-18
+f 461 464 465
+g detail
+usemtl asset-slot-18
+f 460 461 465
+g detail
+usemtl asset-slot-18
+f 457 458 459
+g detail
+usemtl asset-slot-18
+f 459 460 465
+g detail
+usemtl asset-slot-18
+f 457 459 465
+g detail
+usemtl asset-slot-18
+f 457 465 466
+g detail
+usemtl asset-slot-18
+f 457 466 467
+g detail
+usemtl asset-slot-18
+f 457 467 453
+g detail
+usemtl asset-slot-18
+f 453 467 468
+g detail
+usemtl asset-slot-18
+f 457 453 454
+g detail
+usemtl asset-slot-18
+f 452 453 468
+g detail
+usemtl asset-slot-18
+f 452 468 469
+g detail
+usemtl asset-slot-18
+f 457 454 455
+g detail
+usemtl asset-slot-18
+f 456 457 455
+g detail
+usemtl asset-slot-18
+f 452 469 470
+g detail
+usemtl asset-slot-18
+f 425 426 427
+g detail
+usemtl asset-slot-18
+f 424 425 427
+g detail
+usemtl asset-slot-18
+f 424 427 428
+g detail
+usemtl asset-slot-18
+f 424 428 429
+g detail
+usemtl asset-slot-18
+f 423 424 429
+g detail
+usemtl asset-slot-18
+f 423 429 430
+g detail
+usemtl asset-slot-18
+f 423 430 431
+g detail
+usemtl asset-slot-18
+f 451 452 470
+g detail
+usemtl asset-slot-18
+f 451 470 423
+g detail
+usemtl asset-slot-18
+f 450 451 472
+g detail
+usemtl asset-slot-18
+f 472 451 471
+g detail
+usemtl asset-slot-18
+f 471 451 423
+g detail
+usemtl asset-slot-18
+f 471 423 431
+g detail
+usemtl asset-slot-18
+f 475 471 446
+g detail
+usemtl asset-slot-18
+f 446 471 431
+g detail
+usemtl asset-slot-18
+f 446 431 432
+g detail
+usemtl asset-slot-18
+f 475 446 447
+g detail
+usemtl asset-slot-18
+f 445 446 432
+g detail
+usemtl asset-slot-18
+f 450 472 473
+g detail
+usemtl asset-slot-18
+f 444 445 438
+g detail
+usemtl asset-slot-18
+f 438 445 432
+g detail
+usemtl asset-slot-18
+f 438 432 433
+g detail
+usemtl asset-slot-18
+f 438 433 434
+g detail
+usemtl asset-slot-18
+f 444 438 439
+g detail
+usemtl asset-slot-18
+f 437 438 434
+g detail
+usemtl asset-slot-18
+f 450 473 474
+g detail
+usemtl asset-slot-18
+f 474 475 447
+g detail
+usemtl asset-slot-18
+f 437 434 435
+g detail
+usemtl asset-slot-18
+f 449 450 474
+g detail
+usemtl asset-slot-18
+f 449 474 447
+g detail
+usemtl asset-slot-18
+f 443 444 439
+g detail
+usemtl asset-slot-18
+f 449 447 448
+g detail
+usemtl asset-slot-18
+f 436 437 435
+g detail
+usemtl asset-slot-18
+f 443 439 440
+g detail
+usemtl asset-slot-18
+f 442 443 440
+g detail
+usemtl asset-slot-18
+f 442 440 441
+g detail
+usemtl asset-slot-19
+f 476 477 478
+g detail
+usemtl asset-slot-19
+f 476 478 479
+g detail
+usemtl asset-slot-19
+f 476 479 480
+g detail
+usemtl asset-slot-19
+f 476 480 481
+g detail
+usemtl asset-slot-19
+f 476 481 482
+g detail
+usemtl asset-slot-19
+f 476 482 483
+g detail
+usemtl asset-slot-19
+f 476 483 484
+g detail
+usemtl asset-slot-19
+f 476 484 485
+g detail
+usemtl asset-slot-19
+f 476 485 486
+g detail
+usemtl asset-slot-19
+f 476 486 487
+g detail
+usemtl asset-slot-19
+f 476 487 488
+g detail
+usemtl asset-slot-19
+f 476 488 489
+g detail
+usemtl asset-slot-19
+f 476 489 490
+g detail
+usemtl asset-slot-19
+f 476 490 491
+g detail
+usemtl asset-slot-19
+f 476 491 492
+g detail
+usemtl asset-slot-19
+f 476 492 493
+g detail
+usemtl asset-slot-19
+f 476 493 494
+g detail
+usemtl asset-slot-19
+f 476 494 495
+g detail
+usemtl asset-slot-15
+f 496 497 498
+g detail
+usemtl asset-slot-15
+f 496 498 499
+g detail
+usemtl asset-slot-15
+f 496 499 500
+g detail
+usemtl asset-slot-15
+f 496 500 501
+g detail
+usemtl asset-slot-15
+f 496 501 502
+g detail
+usemtl asset-slot-15
+f 496 502 503
+g detail
+usemtl asset-slot-15
+f 496 503 504
+g detail
+usemtl asset-slot-15
+f 496 504 505
+g detail
+usemtl asset-slot-15
+f 496 505 506
+g detail
+usemtl asset-slot-15
+f 496 506 507
+g detail
+usemtl asset-slot-15
+f 496 507 508
+g detail
+usemtl asset-slot-15
+f 496 508 509
+g detail
+usemtl asset-slot-15
+f 496 509 510
+g detail
+usemtl asset-slot-15
+f 496 510 511
+g detail
+usemtl asset-slot-15
+f 496 511 512
+g detail
+usemtl asset-slot-15
+f 496 512 513
+g detail
+usemtl asset-slot-15
+f 496 513 514
+g detail
+usemtl asset-slot-15
+f 496 514 515
+g detail
+usemtl asset-slot-18
+f 516 517 518
+g detail
+usemtl asset-slot-18
+f 519 520 521
+g detail
+usemtl asset-slot-15
+f 522 523 524
+g detail
+usemtl asset-slot-15
+f 525 526 527
+g detail
+usemtl asset-slot-15
+f 528 529 530
+g detail
+usemtl asset-slot-15
+f 531 532 533

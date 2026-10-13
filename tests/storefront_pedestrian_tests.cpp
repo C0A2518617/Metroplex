@@ -276,8 +276,12 @@ int main(int argc,char**argv)try {
         check(graphics::storefront_sweep_clear(blocked,route.waypoints[0].position,route.waypoints[0].position) &&
             graphics::storefront_sweep_clear(blocked,route.waypoints[1].position,route.waypoints[1].position),"thin-wall fixture endpoints not clear");
         check(!graphics::storefront_sweep_clear(blocked,route.waypoints[0].position,route.waypoints[1].position),"sweep missed mid-edge wall");
-        auto old=f.catalog.assets()[slot].revision;--old.revision;
-        check(!graphics::storefront_route(old,f.catalog.assets()[slot].document),"historical revision enabled");
+        auto old=f.catalog.assets()[slot].revision;old.revision=slot==8?6U:2U;
+        const auto* operational_archive=f.catalog.resolve(old);
+        check(operational_archive && graphics::storefront_route(old,*operational_archive).has_value(),"published operational revision retains its visitor route");
+        old.revision=slot==8?5U:1U;
+        const auto* pre_operations=f.catalog.resolve(old);
+        check(pre_operations && !graphics::storefront_route(old,*pre_operations),"pre-operational revision has no visitor route");
         if(!out.empty()) {
             const std::string prefix=slot==8?"grocery":"cafe";
             graphics::RoadRenderMesh mesh;std::string error;

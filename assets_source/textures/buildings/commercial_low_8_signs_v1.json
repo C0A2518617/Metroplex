@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "font": "Windows Yu Gothic Bold",
+  "source": "Original fictional business text; generated typesetting, no source-image pixels",
+  "atlas_size": [
+    1024,
+    1024
+  ],
+  "cells": [
+    {
+      "text": "青葉青果",
+      "pixel_rect": [
+        16,
+        16,
+        480,
+        114
+      ],
+      "position": [
+        -0.25,
+        2.94,
+        1.685
+      ],
+      "metres": [
+        1.0947368421052632,
+        0.26
+      ]
+    },
+    {
+      "text": "青葉青果",
+      "pixel_rect": [
+        528,
+        16,
+        480,
+        114
+      ],
+      "position": [
+        -0.25,
+        2.49,
+        2.477
+      ],
+      "metres": [
+        0.4421052631578947,
+        0.105
+      ]
+    },
+    {
+      "text": "店主の\nおすすめ",
+      "pixel_rect": [
+        16,
+        528,
+        480,
+        242
+      ],
+      "position": [
+        1.78,
+        0.7,
+        2.86
+      ],
+      "metres": [
+        0.34,
+        0.1714166666666667
+      ]
+    },
+    {
+      "text": "産\n地\n直\n送",
+      "pixel_rect": [
+        528,
+        528,
+        116,
+        480
+      ],
+      "position": [
+        1.68,
+        1.57,
+        2.42
+      ],
+      "metres": [
+        0.23,
+        0.9517241379310346
+      ]
+    }
+  ]
+}

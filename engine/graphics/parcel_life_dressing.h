@@ -15,6 +15,9 @@
 
 namespace metroplex::graphics {
 
+// The same physical bicycle used in parcel cycle parking, for authored lots.
+void append_reviewed_bicycle_geometry(RoadRenderMesh& mesh,double x,double y,double z,double heading);
+
 // Reuses the parcel-life material/primitive vocabulary, but places exactly
 // one user-selected object at a ground-contacting pivot (local +Z is front).
 [[nodiscard]] RoadRenderMesh build_placed_prop_mesh(const world::PlacedProp& prop,

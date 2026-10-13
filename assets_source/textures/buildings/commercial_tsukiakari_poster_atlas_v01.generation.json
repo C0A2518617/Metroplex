@@ -1,0 +1,22 @@
+{
+  "provider": "OpenAI",
+  "tool": "image_gen.imagegen (built-in)",
+  "generated_on": "2026-10-13",
+  "source_file": "C:/Users/toru3700X/.codex/generated_images/01a13404-84f8-7bc2-be7d-9c159ff1dad1/exec-8b4dfff7-3c33-465b-9be5-71b9503a2d29.png",
+  "purpose": "Dedicated original window campaigns for medium commercial slot75; arcade, karaoke and Wi-Fi.",
+  "atlas": {
+    "columns": 3,
+    "rows": 1,
+    "cells": [
+      "Tsukiakari arcade new games",
+      "Tsukiakari karaoke 980 yen",
+      "Tsukiakari free Wi-Fi"
+    ]
+  },
+  "prompt": "Use case: ads-marketing. Asset type: one game texture atlas, dedicated window advertising for the fictional Japanese entertainment tenant building 月灯アミューズ. Create three equal-width portrait posters side by side in one flat image, edge to edge with exact vertical boundaries at one third and two thirds, no gaps or extra sheet margins. Each poster is a 3:4 portrait; overall canvas 9:4 wide, ideally 2304x1024 pixels. Panel 1: a polished Japanese arcade new-games campaign, bright orange/yellow/red graphics, original joystick and arcade-machine imagery, exact headline 「新作ゲーム入荷！」, smaller brand 「月灯ゲーム館」. Panel 2: a stylish purple/magenta karaoke campaign with a photographed microphone, subtle sparkling lights, exact large typography 「歌い放題」 and 「980円」, smaller brand 「月灯カラオケ」. Panel 3: clean white/sky-blue Japanese Wi-Fi information poster, clear wireless icon and friendly modern graphic design, exact large text 「Wi-Fi」 and 「無料」, small brand 「月灯アミューズ」. Render finished printed poster artwork straight on, crisp edges, no building or wall, no perspective, no mockup, no watermarks, no copyrighted game characters. Each panel is independently usable with full-bleed graphics and distinct composition appropriate to its tenant use.",
+  "image_size": [
+    1881,
+    836
+  ],
+  "sha256": "1644ceced8dbd200ae5ad26cf01508259ec6dec65e37493f2fd6ec399019ccbf"
+}

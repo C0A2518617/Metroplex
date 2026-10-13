@@ -5,7 +5,10 @@ namespace metroplex::assets::high_commercial {
 // Only completed successors. Revision1 stays in the catalog archive.
 inline constexpr std::array<std::size_t,10> indices{14,32,60,13,46,76,69,74,33,45};
 inline constexpr std::array<std::array<double,2>,10> footprints{{{44,36},{32,32},{32,30},{44,38},{40,32},{42,36},{44,38},{32,32},{48,44},{14,20}}};
-inline unsigned revision(std::size_t slot){return slot==32?3U:2U;}
+inline constexpr std::array<std::size_t,9> reference_indices{14,60,69,32,13,74,76,33,46};
+inline bool reference_improved(std::size_t slot){return std::find(reference_indices.begin(),reference_indices.end(),slot)!=reference_indices.end();}
+inline unsigned previous_revision(std::size_t slot){return slot==32 || slot==45?3U:2U;}
+inline unsigned revision(std::size_t slot){return previous_revision(slot)+(reference_improved(slot)?1U:0U);}
 inline AssetUuid id(std::size_t slot){return make_test_asset_uuid(0x47524F5741424C45ULL+slot);}
 inline bool contains(std::size_t slot){return std::find(indices.begin(),indices.end(),slot)!=indices.end();}
 inline int index(const AssetDocument& d){
@@ -37,6 +40,7 @@ inline bool flat_compact_window(const AssetDocument& d,std::string_view n){retur
 struct Layout{float half,back,front,eave,entry;};
 inline Layout layout(int s){return s==33?Layout{20,-14,8,4.8F,-5}:s==45?Layout{4,-7,5,3.6F,-1}:s==69?Layout{19,-14,8,4.8F,-5}:s==74?Layout{12,-10,8,4.8F,-5}:s==13?Layout{19,-12,8,4.8F,-5}:s==46?Layout{17,-11,8,4.8F,-5}:s==76?Layout{18,-13,8,4.8F,-5}:s==14?Layout{19,-14,8,4.8F,-5}:s==32?Layout{12,-12,8,4.8F,-5}:Layout{12,-10,8,4.8F,-5};}
 AssetDocument revision2_document(std::size_t slot);
+AssetDocument previous_document(std::size_t slot);
 AssetDocument document(std::size_t slot);
 AssetDocument distant_document(const AssetDocument& source);
 }

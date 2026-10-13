@@ -1,0 +1,53 @@
+{
+  "font": "Windows Yu Gothic Bold",
+  "template": "tools/minamo_sign_template.json",
+  "source": "Native exact typography, two-row identity atlas for the fixed 512px runtime texture array",
+  "cells": [
+    {
+      "text": "MINAMO FASHION MALL",
+      "position": [
+        5.8,
+        4.0,
+        8.64
+      ],
+      "pixel_rect": [
+        24,
+        24,
+        2000,
+        129
+      ],
+      "metres": [
+        11.627906976744185,
+        0.75
+      ],
+      "group": "compact",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_identity_v2",
+      "material": 51
+    },
+    {
+      "text": "みなもファッション館",
+      "position": [
+        -8.0,
+        4.0,
+        8.64
+      ],
+      "pixel_rect": [
+        24,
+        280,
+        2000,
+        187
+      ],
+      "metres": [
+        8.02139037433155,
+        0.7500000000000001
+      ],
+      "group": "compact",
+      "layout": "horizontal",
+      "weight": "bold",
+      "texture": "commercial_minamo_identity_v2",
+      "material": 51
+    }
+  ]
+}

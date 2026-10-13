@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "font": "Windows Yu Gothic Bold",
+  "source": "Original fictional business text; generated typesetting, no source-image pixels",
+  "atlas_size": [
+    1024,
+    1024
+  ],
+  "cells": [
+    {
+      "text": "カフェ＆雑貨 碧",
+      "pixel_rect": [
+        16,
+        16,
+        480,
+        62
+      ],
+      "position": [
+        -0.5,
+        2.84,
+        3.34
+      ],
+      "metres": [
+        2.8645161290322583,
+        0.37
+      ]
+    },
+    {
+      "text": "茶 珈 琲",
+      "pixel_rect": [
+        528,
+        16,
+        480,
+        125
+      ],
+      "position": [
+        0.47,
+        2.21,
+        3.055
+      ],
+      "metres": [
+        0.7296,
+        0.19
+      ]
+    },
+    {
+      "text": "営業中",
+      "pixel_rect": [
+        16,
+        528,
+        480,
+        157
+      ],
+      "position": [
+        -1.02,
+        0.84,
+        3.49
+      ],
+      "metres": [
+        0.3,
+        0.098125
+      ]
+    },
+    {
+      "text": "MENU",
+      "pixel_rect": [
+        528,
+        528,
+        480,
+        127
+      ],
+      "position": [
+        -1.02,
+        0.56,
+        3.49
+      ],
+      "metres": [
+        0.28,
+        0.07408333333333333
+      ]
+    }
+  ]
+}

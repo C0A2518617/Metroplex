@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "font": "Windows Yu Gothic Bold",
+  "source": "Original fictional business text; generated typesetting, no source-image pixels",
+  "atlas_size": [
+    1024,
+    1024
+  ],
+  "cells": [
+    {
+      "text": "営業中",
+      "pixel_rect": [
+        16,
+        16,
+        480,
+        157
+      ],
+      "position": [
+        -0.75,
+        0.85,
+        4.08
+      ],
+      "metres": [
+        0.3,
+        0.098125
+      ]
+    },
+    {
+      "text": "お食事処",
+      "pixel_rect": [
+        528,
+        16,
+        480,
+        115
+      ],
+      "position": [
+        1.16,
+        2.28,
+        3.695
+      ],
+      "metres": [
+        0.8765217391304347,
+        0.21
+      ]
+    }
+  ]
+}

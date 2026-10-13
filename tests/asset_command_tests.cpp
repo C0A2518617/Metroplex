@@ -403,9 +403,9 @@ int main() {
             const auto pick=growables.select(g.use,g.density,g.level,
                 g.footprint_width,g.footprint_depth,seed);
             CHECK(pick.has_value() && pick->scale==1.F && pick->revision.revision==2U);
-            const auto* picked=growables.resolve(pick->revision);
-            CHECK(picked && picked->growable.footprint_width<=g.footprint_width &&
-                picked->growable.footprint_depth<=g.footprint_depth);
+            const auto* selected_document=growables.resolve(pick->revision);
+            CHECK(selected_document && selected_document->growable.footprint_width<=g.footprint_width &&
+                selected_document->growable.footprint_depth<=g.footprint_depth);
             selected_current|=pick->revision==current.revision;
         }
         CHECK(selected_current);
@@ -427,9 +427,9 @@ int main() {
             const auto pick=growables.select(g.use,g.density,g.level,
                 g.footprint_width,g.footprint_depth,seed);
             CHECK(pick.has_value() && pick->scale==1.F && pick->revision.revision==2U);
-            const auto* picked=growables.resolve(pick->revision);
-            CHECK(picked && picked->growable.footprint_width<=g.footprint_width &&
-                picked->growable.footprint_depth<=g.footprint_depth);
+            const auto* selected_document=growables.resolve(pick->revision);
+            CHECK(selected_document && selected_document->growable.footprint_width<=g.footprint_width &&
+                selected_document->growable.footprint_depth<=g.footprint_depth);
             selected_current|=pick->revision==current.revision;
         }
         CHECK(selected_current);

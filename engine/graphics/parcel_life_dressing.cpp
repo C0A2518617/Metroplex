@@ -2179,6 +2179,12 @@ void ParcelLifeDressingCache::end_update() {
     std::erase_if(entries_, [&](const auto& pair) { return pair.second.generation != generation_; });
 }
 
+void append_reviewed_bicycle_geometry(RoadRenderMesh& mesh,double x,double y,double z,double heading) {
+    building::ParcelRecord parcel{};
+    DetailPropBuilder bicycle{mesh,parcel,x,y,z,heading};
+    append_reviewed_bicycle(bicycle);
+}
+
 RoadRenderMesh build_placed_prop_mesh(const world::PlacedProp& prop,
     float ground_y, bool preview, bool valid) {
     RoadRenderMesh mesh;

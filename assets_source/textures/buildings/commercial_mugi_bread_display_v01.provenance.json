@@ -1,0 +1,15 @@
+{
+  "provider": "ChatGPT built-in image_gen",
+  "generated_on": "2026-10-13",
+  "source_path": "C:\\Users\\toru3700X\\.codex\\generated_images\\01a13403-f007-7992-b7a6-1bf8b6e78597\\exec-a09986ac-e44c-42bf-a62c-1ba0cad39ec3.png",
+  "file": "commercial_mugi_bread_display_v01.png",
+  "sha256": "bc7ac23616c5530928061209fcc615fc40deb8351158b7c58ade2ce2d156505c",
+  "reference_image": "C:/Users/toru3700X/Desktop/Metroplex/out/visual_review/commercial-flash-high-2026-10-13/slots/56/gemini-target.jpg",
+  "reference_role": "style and product density only; no building generated",
+  "prompt": "Use case: product-mockup. Asset type: original game texture atlas for the Bakery Mugi bread display only. The reference image shows the desired Japanese neighborhood bakery; use it only as style and product-density reference. Generate a square, front-facing texture atlas divided into EXACTLY 3 columns and 2 rows of equal rectangular cells, no gutters or cell labels. Each cell is an eye-level slightly downward product photograph of one shallow light wooden bakery tray densely filled with one type of fresh Japanese bakery product: top row croissants, round anpan buns, small melonpan; bottom row miniature baguettes, jam Danish pastries, golden butter rolls. Keep all trays and every pastry fully inside their own cell with 6% breathing space. Rich golden browned crust, flour and flaky pastry detail, natural small-shop appearance matching the reference. Camera orthographic-like frontal with only 15 degrees downward tilt, consistent across all six cells. Neutral very dark walnut background behind each tray; soft neutral diffuse light, restrained shadows, reusable albedo texture. This is ONLY the packed bread and tray surfaces, for mapping onto a real modeled display cabinet: do not draw the bakery building, glass, cabinet frame, people, signage, text, prices, watermarks, large perspective vanishing points, or dramatic lighting. Preserve a dense believable bread assortment rather than simple geometric blobs.",
+  "atlas_grid": [
+    3,
+    2
+  ],
+  "use": "dedicated commercial display foods"
+}

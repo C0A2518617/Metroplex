@@ -1,0 +1,15 @@
+{
+  "provider": "ChatGPT built-in image_gen",
+  "generated_on": "2026-10-13",
+  "source_path": "C:\\Users\\toru3700X\\.codex\\generated_images\\01a13403-f007-7992-b7a6-1bf8b6e78597\\exec-cdfa164c-a4e7-41cc-88b7-e554aac71cbf.png",
+  "file": "commercial_chuka_food_samples_v01.png",
+  "sha256": "ff7f463f9118922f54ab835a42b10927d27c90bd0026cbd32fc461444423e74a",
+  "reference_image": "C:/Users/toru3700X/Desktop/Metroplex/out/visual_review/commercial-flash-high-2026-10-13/slots/93/gemini-target.jpg",
+  "reference_role": "style and product density only; no building generated",
+  "prompt": "Use case: product-mockup. Asset type: original game texture atlas of food samples for Minato Japanese neighborhood Chinese diner. Use the reference only for the diner’s specific Japanese machi-chuka food cabinet identity. Generate a square front-facing texture atlas divided into EXACTLY 3 columns and 3 rows of equal cells, no gutters or text. Each cell contains one complete, different realistic Japanese Chinese diner wax/plastic food sample on a dish, camera consistently frontal with 20-degree downward tilt: top row shoyu ramen with chashu and scallions, fried rice with egg, six gyoza dumplings; middle row chahan and small ramen set, mapo tofu rice, stir-fried vegetables with pork; bottom row chashu ramen with egg, sweet-and-sour pork with rice, crispy karaage set. Show specific small-town Japanese Chinese diner dishes, not generic western food. Fine noodle, rice-grain and garnish details, appetizing restrained warm colors and slightly glossy sample-food surface. Each dish fully within its own cell with 8% margin; dark warm walnut background, soft diffuse neutral light, very small shadows. Only dishes and food; no building, cabinet, glass, shelves, signage, prices, Japanese text, people, watermarks or perspective room. Keep all nine individual atlas tiles clearly separated by composition.",
+  "atlas_grid": [
+    3,
+    3
+  ],
+  "use": "dedicated commercial display foods"
+}

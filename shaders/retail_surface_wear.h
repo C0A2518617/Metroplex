@@ -53,7 +53,49 @@ RW_FN float retail_wear_spot(float x,float z,float cx,float cz,float rx,float rz
 }
 RW_FN RetailSurfaceWear retail_surface_wear(RW_UINT semantic,float x,float y,float z,
     float nx,float ny,float nz,float footprint) {
+#ifdef __cplusplus
+    (void)nz;
+#endif
     RetailSurfaceWear result;result.gain=1.0f;result.roughness_delta=0.0f;
+    // Reference successors on broad sites: a distinct local coordinate domain
+    // keeps older eight-metre shops and the approved Gojo finish unchanged.
+    const bool broad_site=semantic==7U;
+    if(broad_site){x*=.25f;y*=.25f;z*=.25f;footprint*=.25f;semantic=6U;}
+    // Ekimae revision3 only. Its reserved wear semantic retains a 32m local
+    // height domain; all earlier wear coordinates and equations stay frozen.
+    if(semantic==6U){
+        if(!RW_FINITE(x)||!RW_FINITE(y)||!RW_FINITE(z)||!RW_FINITE(footprint)||
+            RW_ABS(x)>8.0f||RW_ABS(z)>8.0f||y<0.0f||y>32.0f)return result;
+        const float u=RW_ABS(nx)>.7f?z:x;
+        const float broad=retail_wear_noise((u+16.f)*1.3f,(y+4.f)*1.7f);
+        const float fine=1.f-retail_wear_smooth(.018f,.09f,RW_MAX(0.f,footprint));
+        const float grain=retail_wear_noise((u+16.f)*38.f,(y+4.f)*38.f);
+        const float chips=retail_wear_smooth(.57f,.82f,grain)*fine;
+        const float rain=retail_wear_smooth(.47f,.79f,
+            retail_wear_noise((u+16.f)*13.f,(y+4.f)*.20f));
+        const float edge=retail_wear_smooth(20.f,26.4f,y);
+        const float damp=1.f-retail_wear_smooth(.12f,1.15f,y);
+        const float runoff=retail_wear_noise((u+16.f)*6.3f,(y+4.f)*.13f);
+        const float tide=retail_wear_smooth(.55f,.78f,runoff)*
+            (.35f+.65f*retail_wear_smooth(2.8f,4.3f,y-RW_FLOOR(y/4.2f)*4.2f));
+        result.gain=.73f+.48f*broad-.23f*chips-.30f*rain*(.45f+.55f*edge)-.21f*damp-.20f*tide;
+        if(RW_ABS(ny)>.7f && y<.25f){
+            const float approach=retail_wear_spot(x,z,-1.f,5.9f,2.2f,2.6f);
+            const float ground_broad=retail_wear_noise((x+16.f)*1.3f,(z+16.f)*1.3f);
+            const float ground_grain=retail_wear_noise((x+16.f)*38.f,(z+16.f)*38.f);
+            const float smudge=retail_wear_noise((x+16.f)*3.f,(z+16.f)*3.f);
+            result.gain=.82f+.20f*ground_broad-.30f*smudge*approach-.17f*ground_grain*fine;
+        }
+        if(RW_ABS(ny)>.7f && y>26.f){
+            const float roof_broad=retail_wear_noise((x+16.f)*1.4f,(z+16.f)*1.4f);
+            const float roof_fine=retail_wear_noise((x+16.f)*28.f,(z+16.f)*28.f);
+            result.gain=.67f+.34f*roof_broad-.15f*roof_fine*fine;
+        }
+        result.gain=RW_MAX(.45f,RW_MIN(1.15f,result.gain));
+        result.roughness_delta=.04f+.10f*chips+.06f*rain;
+        if(broad_site){result.gain=1.f+(result.gain-1.f)*.28f;result.roughness_delta*=.5f;}
+        return result;
+    }
     if(!RW_FINITE(x)||!RW_FINITE(y)||!RW_FINITE(z)||!RW_FINITE(footprint)||
         RW_ABS(x)>8.0f||RW_ABS(z)>8.0f||y<0.0f||y>8.0f)return result;
     // Fine wear fades before it becomes unstable subpixel noise.

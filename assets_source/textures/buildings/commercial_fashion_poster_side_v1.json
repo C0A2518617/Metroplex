@@ -1,0 +1,44 @@
+{
+  "model": "gemini-nano-banana-2.1",
+  "usage": {
+    "promptTokenCount": 1451,
+    "candidatesTokenCount": 1525,
+    "totalTokenCount": 3706,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 331
+      },
+      {
+        "modality": "IMAGE",
+        "tokenCount": 1120
+      }
+    ],
+    "candidatesTokensDetails": [
+      {
+        "modality": "IMAGE",
+        "tokenCount": 1120
+      }
+    ],
+    "thoughtsTokenCount": 730,
+    "serviceTier": "standard"
+  },
+  "ok": true,
+  "api_version": 3,
+  "request_id": "0070e836-276d-4ada-b8fe-727dc92eaa8c",
+  "created_at": "2026-10-13T09:13:42.958210+00:00",
+  "elapsed_ms": 18375,
+  "queue_wait_ms": 0,
+  "images": [
+    {
+      "id": "image_1",
+      "name": "gemini-target.jpg",
+      "role": "reference",
+      "mime_type": "image/jpeg",
+      "sha256": "611b4db430726627c9040475fcd09ec386cde120b6396249634a0d4e83afeb19"
+    }
+  ],
+  "brief": "Purpose: ads-marketing texture for the large square side billboard of Minamo Fashion Mall in the reference. A completely frontal edge-to-edge square finished Japanese spring fashion advertisement. A balanced 2x2 graphic composition: top-left original photorealistic anonymous adult Japanese woman in a pale spring blouse against ivory; top-right dusty rose pink with big white Japanese headline「春の新作」; bottom-left dusty rose pink with big white stacked「SPRING SALE」and small「レディス・ファッション」; bottom-right original photorealistic anonymous adult Japanese woman in a muted teal spring jacket against ivory. Genuine catalog fashion photographs, fine fabric detail, elegant readable typography. Preserve the reference's specific pink/ivory campaign identity. No graphic silhouettes, board frame, building, perspective, shadow or watermark. Fill the whole image.\n",
+  "reference": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual_review\\commercial-flash-high-2026-10-13\\slots\\46\\gemini-target.jpg",
+  "reference_sha256": "611b4db430726627c9040475fcd09ec386cde120b6396249634a0d4e83afeb19"
+}

@@ -1,0 +1,44 @@
+{
+  "model": "gemini-nano-banana-2.1",
+  "usage": {
+    "promptTokenCount": 1610,
+    "candidatesTokenCount": 1505,
+    "totalTokenCount": 3862,
+    "promptTokensDetails": [
+      {
+        "modality": "IMAGE",
+        "tokenCount": 1120
+      },
+      {
+        "modality": "TEXT",
+        "tokenCount": 490
+      }
+    ],
+    "candidatesTokensDetails": [
+      {
+        "modality": "IMAGE",
+        "tokenCount": 1120
+      }
+    ],
+    "thoughtsTokenCount": 747,
+    "serviceTier": "standard"
+  },
+  "ok": true,
+  "api_version": 3,
+  "request_id": "f670bbaa-8fdb-4918-a39a-dfbfc57c5325",
+  "created_at": "2026-10-13T09:47:42.509886+00:00",
+  "elapsed_ms": 19438,
+  "queue_wait_ms": 0,
+  "images": [
+    {
+      "id": "image_1",
+      "name": "gemini-target.jpg",
+      "role": "reference",
+      "mime_type": "image/jpeg",
+      "sha256": "95e861ed45953b5119c5644145d19d7d01495ec0f7861786741f40a3ddadfcdb"
+    }
+  ],
+  "brief": "Generate one reusable game-ready BASE COLOR texture for the small OFF-WHITE SQUARE CERAMIC exterior tiles of older Japanese commercial buildings, as seen on the white main wing of the reference department store.\n\nOutput a square, perfectly flat, orthographic, seamless material swatch filling the entire image edge to edge. Show exactly 16 by 16 equally sized SMALL SQUARE tiles in a strict straight aligned grid. All tile edges are horizontal or vertical. Tile width and height must be identical. Do not use brick bond, rectangles, staggered rows, stone slabs, larger decorative panels, or a perspective view. The texture represents a four metre by four metre facade patch, with each ceramic tile about 25 cm square.\n\nTile surfaces are bright ivory white and very pale neutral grey, with restrained subtle natural colour variation and fine ceramic grain. Keep the average colour BRIGHT. Grout lines are narrow muted grey, clear enough to read at game distance but not black. Include a faint bevel tonal line and only extremely subtle age, without strong lighting, shadows, directional highlights, large stains, dark blotches, moss, cracks, graffiti, signage, or dirt camouflage. The game already supplies independent spatial weathering and lighting.\n\nThis is the shared construction MATERIAL only, not an image of a building. No building silhouette, roof, windows, furniture, landscaping, humans, objects, text, title, frame, border, colour swatches, diagram, or watermarks. The pattern must repeat seamlessly on all four boundaries. The tiles should read as sober late-Showa / Heisei Japanese tenant-building and department-store cladding.\n",
+  "reference": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual_review\\commercial-flash-high-2026-10-13\\slots\\69\\gemini-target.jpg",
+  "reference_sha256": "95e861ed45953b5119c5644145d19d7d01495ec0f7861786741f40a3ddadfcdb"
+}

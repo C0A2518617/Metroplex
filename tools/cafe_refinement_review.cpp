@@ -160,7 +160,10 @@ std::multiset<std::array<std::uint64_t,3>> triangles(const graphics::RoadRenderM
 int main(int argc,char**argv){try{
  check(argc>=2,"asset root argument");const std::filesystem::path root=argv[1];
  assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();const auto& a=catalog.assets()[9];const auto& d=a.document;
- check(a.revision.revision==2 && assets::cafe_refinement::owns_lot(d),"new complete-site revision");
+ check(a.revision.revision>=2 && assets::cafe_refinement::owns_lot(d),"current complete-site cafe revision");
+ const auto* previous=catalog.resolve({d.id,2});check(previous!=nullptr,"pre-loop cafe revision2 retained");
+ auto expected_previous=d;assets::cafe_refinement::rebuild(expected_previous);
+ check(assets::deterministic_hash(*previous)==assets::deterministic_hash(expected_previous),"pre-loop cafe geometry materials operations and palettes unchanged");
  std::string error;check(assets::validate(d,&error),error);
  const auto* old=catalog.resolve({d.id,1});check(old && old->growable.footprint_width==5 && old->growable.footprint_depth==6.5F,"revision1 saved document retained");
  auto copied=catalog;check(assets::deterministic_hash(*copied.resolve({d.id,1}))==assets::deterministic_hash(*old),"catalog copy retains archive");

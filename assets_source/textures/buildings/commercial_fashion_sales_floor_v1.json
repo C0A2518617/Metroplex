@@ -1,0 +1,44 @@
+{
+  "model": "gemini-nano-banana-2.1",
+  "usage": {
+    "promptTokenCount": 1420,
+    "candidatesTokenCount": 1871,
+    "totalTokenCount": 4196,
+    "promptTokensDetails": [
+      {
+        "modality": "IMAGE",
+        "tokenCount": 1120
+      },
+      {
+        "modality": "TEXT",
+        "tokenCount": 300
+      }
+    ],
+    "candidatesTokensDetails": [
+      {
+        "modality": "IMAGE",
+        "tokenCount": 1120
+      }
+    ],
+    "thoughtsTokenCount": 905,
+    "serviceTier": "standard"
+  },
+  "ok": true,
+  "api_version": 3,
+  "request_id": "639af7bc-a8a8-4f52-804c-083478efc524",
+  "created_at": "2026-10-13T09:14:03.957376+00:00",
+  "elapsed_ms": 29188,
+  "queue_wait_ms": 0,
+  "images": [
+    {
+      "id": "image_1",
+      "name": "gemini-target.jpg",
+      "role": "reference",
+      "mime_type": "image/jpeg",
+      "sha256": "611b4db430726627c9040475fcd09ec386cde120b6396249634a0d4e83afeb19"
+    }
+  ],
+  "brief": "Purpose: game texture for shallow clothing-store window pockets in the reference Minamo Fashion Mall. Generate a wide completely frontal straight-on view into a realistic Japanese clothing shop, with open garment racks, tidy hanging pale blouses, folded knitwear, one mannequin wearing seasonal clothing, neutral ceiling, recessed lighting and light wood sales fixtures. Clear bright daytime interiors with no windows or glass overlay in the texture, no exterior facade or advertising, no perspective tilt. Eye level at merchandise height. Fill the whole image with believable depth behind a window; subtle warm interior light and quiet ivory/gray/beige palette. Not a flat wall, not a dark opaque rectangle. No real brand logo or watermark.\n",
+  "reference": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual_review\\commercial-flash-high-2026-10-13\\slots\\46\\gemini-target.jpg",
+  "reference_sha256": "611b4db430726627c9040475fcd09ec386cde120b6396249634a0d4e83afeb19"
+}

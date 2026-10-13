@@ -77,13 +77,14 @@ inline void rebuild(AssetDocument& d){
   {"komorebi-forest",{.94F,.91F,.80F,1},{.54F,.61F,.56F,1},{.20F,.33F,.28F,1},{.26F,.33F,.27F,1},{.40F,.24F,.18F,1}},
   {"komorebi-ochre",{.95F,.89F,.78F,1},{.58F,.57F,.51F,1},{.48F,.32F,.18F,1},{.28F,.29F,.23F,1},{.38F,.20F,.17F,1}}
  }}){AssetAppearanceVariant v;v.id=p.id;v.name=p.id;v.weight=1;
-  for(auto [slot,color]:std::array<std::pair<std::uint16_t,std::array<float,4>>,5>{{{0,p.wall},{1,p.roof},{8,p.awning},{6,p.dado},{13,p.seat}}}){auto m=d.materials[slot];m.base_color=color;v.overrides.push_back({slot,m});}d.appearances.push_back(std::move(v));}
+  for(auto [slot,color]:std::array<std::pair<std::uint16_t,std::array<float,4>>,5>{{{std::uint16_t{0},p.wall},{std::uint16_t{1},p.roof},{std::uint16_t{8},p.awning},{std::uint16_t{6},p.dado},{std::uint16_t{13},p.seat}}}){auto m=d.materials[slot];m.base_color=color;v.overrides.push_back({slot,m});}d.appearances.push_back(std::move(v));}
  for(std::size_t i=0;i<d.objects.size();++i)d.objects[i].id=std::uint32_t(i+1);
 }
 // Far is an opaque city-scale proxy, not a filtered Near mesh. The document
 // and all Near geometry above remain immutable. Resolved palette is inherited.
 inline AssetDocument distant_document(const AssetDocument& source){
  auto d=source;d.objects.clear();d.appearances.clear();
+ if(d.mesh_path.starts_with("models/daily_shops/reference_"))d.mesh_path.clear();
  auto box=[&](const char* name,std::array<float,3> p,std::array<float,3> size,std::uint16_t slot)->AssetObject&{
   AssetObject o;o.id=std::uint32_t(d.objects.size()+1);o.name=name;o.position=p;o.dimensions=size;o.face_materials.fill(slot);d.objects.push_back(o);return d.objects.back();
  };

@@ -1,4 +1,6 @@
 #include "engine/graphics/asset_preview.h"
+#include "engine/graphics/broadleaf_tree.h"
+#include "engine/graphics/parcel_life_dressing.h"
 
 #include "engine/assets/material_runtime.h"
 #include "engine/assets/industrial_interiors.h"
@@ -16,13 +18,21 @@
 #include <cctype>
 #include <cmath>
 #include <fstream>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 namespace metroplex::graphics {
 namespace {
+bool reference_lettering(std::string_view path){
+    return path=="models/high_commercial/45_letters_v3.obj" ||
+        (path.starts_with("models/high_commercial/") && path.ends_with("_letters_flash_v3.obj")) ||
+        (path.starts_with("models/medium_commercial/") && path.ends_with("_letters_v3.obj")) ||
+        (path.starts_with("models/daily_shops/reference_") && path.ends_with(".obj"));
+}
 
 constexpr float radians_per_degree = 0.01745329251994329577F;
 struct Point { float x=0, y=0, z=0; };
@@ -78,6 +88,14 @@ std::optional<std::uint32_t> photographic_interior_family(
     return {};
 }
 
+bool commercial_photograph(const assets::AssetMaterialSlot& material) noexcept {
+    return (material.name.starts_with("Commercial photograph: ") || material.name.starts_with("Commercial graphic: ")) && !material.texture.empty() &&
+        (material.alpha_mode==assets::AssetAlphaMode::Opaque || material.alpha_mode==assets::AssetAlphaMode::Mask);
+}
+bool commercial_repeating_texture(const assets::AssetMaterialSlot& material) noexcept {
+    return material.name.starts_with("Commercial repeating texture: ") && !material.texture.empty() && material.alpha_mode==assets::AssetAlphaMode::Opaque;
+}
+
 Point rotate_xyz(Point point, const std::array<float, 3>& degrees) noexcept {
     const float cx=std::cos(degrees[0]*radians_per_degree), sx=std::sin(degrees[0]*radians_per_degree);
     const float cy=std::cos(degrees[1]*radians_per_degree), sy=std::sin(degrees[1]*radians_per_degree);
@@ -123,7 +141,8 @@ std::uint32_t asset_material_flags(const assets::AssetMaterialSlot* material, bo
         flags|=storefront_glazing_material_marker|(3U<<storefront_glazing_family_shift);
     if(const auto column=assets::grocery_hybrid::interior_column(*material))
         flags|=storefront_glazing_material_marker|(*column<<storefront_glazing_family_shift);
-    if ((material->name=="Architectural clear glazing" ||
+    if(commercial_photograph(*material)||commercial_repeating_texture(*material))flags|=storefront_glazing_material_marker;
+    if ((material->name=="Architectural clear glazing" || material->name=="Reference clear glazing" ||
         (grocery_bag && material->name=="Protected merchandising clear plastic bag")) && material->texture.empty() &&
         material->alpha_mode==assets::AssetAlphaMode::Opaque)
         flags|=clear_glazing_material_marker;
@@ -168,7 +187,9 @@ bool resolve_texture_slots(const std::filesystem::path& root,
                     return false;
                 }
                 if (slice>=255U || (slice>=127U && !photographic_interior_family(document.materials[material_index]) &&
-                    !assets::grocery_hybrid::photographic(document.materials[material_index]))) {
+                    !assets::grocery_hybrid::photographic(document.materials[material_index]) &&
+                    !commercial_photograph(document.materials[material_index]) &&
+                    !commercial_repeating_texture(document.materials[material_index]))) {
                     fail(error,"building texture slice limit exceeded");return false;
                 }
                 const auto& grocery_material=document.materials[material_index];
@@ -228,6 +249,15 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         asset_flags |= (seed & 63U) << 2U;
     }
     std::array<std::array<float,2>,4> uv{{{0,repeat_v},{repeat_u,repeat_v},{repeat_u,0},{0,0}}};
+    if(material && commercial_photograph(*material))uv={{{1,1},{0,1},{0,0},{1,0}}};
+    if(material && commercial_photograph(*material)){
+        const auto tag=material->name.find("[atlas:");
+        if(tag!=std::string::npos){unsigned columns=0,rows=0,cell=0;char first=0,second=0;
+            std::istringstream input(material->name.substr(tag+7));input>>columns>>first>>rows>>second>>cell;
+            if(input && first==':' && second==':' && columns>0 && rows>0 && columns<=16 && rows<=16 && cell<columns*rows)
+                for(auto& coordinate:uv){coordinate[0]=(float(cell%columns)+coordinate[0])/float(columns);coordinate[1]=(float(cell/columns)+coordinate[1])/float(rows);}
+        }
+    }
     // The runtime frontage basis reads +X right-to-left from outside +Z.
     // Photographic repeats hid that convention; lettering must face readers.
     if (material && (material->texture.starts_with("sign_") ||
@@ -237,6 +267,20 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     if(material)if(const auto cell=assets::grocery_hybrid::produce_cell(*material))
         for(auto& coordinate:uv)coordinate=assets::grocery_hybrid::produce_uv(*cell,coordinate[0],coordinate[1]);
     unsigned surface_wear=0U;
+    if(material && document.mesh_path=="models/high_commercial/45_letters_v3.obj" &&
+       (material->name.starts_with("Protected Ekimae fired ceramic") ||
+        material->name=="Protected Ekimae weathered tank coating" ||
+        material->name=="Architectural accent" || material->name=="Protected grounded concrete" ||
+        material->name=="Protected sash and reveal" || material->name=="Protected interior timber" ||
+        material->name=="Protected waterproof roof" || material->name=="Protected equipment metal" ||
+        material->name=="Protected Ekimae rusted seams" ||
+        (material->name.starts_with("Metropolitan continuous emission tenant colour ") && material_index>=15U && material_index<=19U)))surface_wear=6U;
+    if(material && ((document.provenance.find("Gemini successor v3;")!=std::string::npos &&
+                     (material->name=="Gemini medium aged finish v3" || material->name=="Gemini medium aged roof v3")) ||
+                    (document.provenance.find("Commercial Gemini reference v1;")!=std::string::npos &&
+                     ((material->name.starts_with("Protected Flash reference ") &&
+                       (material->name.find("tile")!=std::string::npos || material->name.find("concrete")!=std::string::npos || material->name.find("panels")!=std::string::npos)) ||
+                      material->name.starts_with("Commercial reference weathered ")))))surface_wear=7U;
     if(material && material->alpha_mode==assets::AssetAlphaMode::Opaque &&
         document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
         (document.provenance.starts_with("Metroplex grocery wear v4;") ||
@@ -487,10 +531,11 @@ bool append_triangle(RoadRenderMesh& mesh, const assets::AssetDocument& document
     }
     const auto& material=document.materials[material_index];
     const auto flags=material_flags(&material,texture_slots[material_index]);
-    const auto asset_flags=asset_material_flags(&material,
+    auto asset_flags=asset_material_flags(&material,
         document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
         (document.provenance.starts_with("Metroplex grocery merchandising v5;") ||
          document.provenance.starts_with("Metroplex grocery market finish v6;")));
+    if(texture_slots[material_index]>127U)asset_flags|=photographic_texture_high_bit_marker;
     const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::size_t corner=0;corner<3U;++corner) {
         const auto point=document_transform(points[corner],document);
@@ -598,6 +643,8 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const bool retail=grocery_operational_document(document)||cafe||daily||medium||high;
     for (const auto& object:document.objects) {
         const auto first_vertex=mesh.vertices.size();
+        const bool shared_foliage=object.name.find("[shared:foliage]")!=std::string::npos;
+        const bool shared_bicycle=object.name.find("[shared:bicycle]")!=std::string::npos;
         if (object.kind==assets::AssetObjectKind::ImportedMesh) continue;
         const bool life_detail=assets::high_commercial::near_only(document,object.name)||assets::medium_commercial::near_only(document,object.name)||authored_life_detail_part(object.name)||cafe_life_detail_part(document,object.name)||((daily||medium||high) && object.name.starts_with("Detail "));
         if(limits.compact_facade_panels && life_detail)continue;
@@ -610,7 +657,21 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                 for (std::uint32_t iz=0;iz<object.array_count[2];++iz) {
                     const Point offset{ix*object.array_spacing[0],iy*object.array_spacing[1],iz*object.array_spacing[2]};
                     bool success=false;
-                    if (object.kind==assets::AssetObjectKind::Box)
+                    if(shared_foliage || shared_bicycle){
+                        RoadRenderMesh plant;
+                        const auto& tint=document.materials[object.face_materials[0]].base_color;
+                        if(shared_foliage)append_compact_foliage_crown(plant,0,0,0,.7,1,tint,object.id,6);
+                        else append_reviewed_bicycle_geometry(plant,0,0,0,0);
+                        if(mesh.vertices.size()+plant.vertices.size()>limits.max_vertices || mesh.indices.size()+plant.indices.size()>limits.max_indices){fail(error,"shared foliage preview limit exceeded");return false;}
+                        const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+                        for(auto vertex:plant.vertices){
+                            const Point local=shared_foliage?Point{vertex.position[0]*object.dimensions[0],(vertex.position[1]-.5F)*object.dimensions[1],vertex.position[2]*object.dimensions[2]}:Point{vertex.position[0],vertex.position[1],vertex.position[2]};
+                            const auto p=document_transform(object_point(local,object,offset),document);
+                            vertex.position[0]=p.x;vertex.position[1]=p.y;vertex.position[2]=p.z;mesh.vertices.push_back(vertex);
+                        }
+                        for(const auto index:plant.indices)mesh.indices.push_back(base+index);
+                        success=true;
+                    }else if (object.kind==assets::AssetObjectKind::Box)
                         success=append_box(mesh,document,object,offset,texture_slots,limits,error);
                     else if (object.kind==assets::AssetObjectKind::Plane)
                         success=append_plane(mesh,document,object,offset,texture_slots,limits,error);
@@ -620,7 +681,7 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                         success=append_sphere(mesh,document,object,offset,texture_slots,limits,error);
                     if (!success) return false;
                 }
-        if(retail) {
+        if(retail && !shared_foliage && !shared_bicycle) {
             const auto role=retail_object_role(object.name);
             const float angle=document.transform.orientation_degrees*radians_per_degree;
             const float c=std::cos(angle),sn=std::sin(angle);
@@ -633,11 +694,13 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                 // Explicit authored grocery schedule0, independent of palette/visual seed.
                 const auto surface_profile=(v.road_profile&0xf0000000U)==0x30000000U?
                     v.road_profile:(0x10000000U|(role<<23U));
+                const bool broad_wear=((surface_profile>>23U)&7U)==7U;
                 // Per-object circuits preserve mixed tenant and common-entry operation.
                 v.road_profile=surface_profile|((high?assets::high_commercial::object_schedule(document,object.name):medium?assets::medium_commercial::object_schedule(document,object.name):daily?assets::daily_shops::schedule(document):cafe?2U:0U)<<26U)|
-                    quant(x*c+z*sn,8.F,16.F,255.F)|
-                    (quant((v.position[1]-document.transform.ground_offset)/document.transform.size,0.F,8.F,127.F)<<8U)|
-                    (quant(-x*sn+z*c,8.F,16.F,255.F)<<15U);
+                    quant(x*c+z*sn,broad_wear?32.F:8.F,broad_wear?64.F:16.F,255.F)|
+                    (quant((v.position[1]-document.transform.ground_offset)/document.transform.size,0.F,
+                        broad_wear?128.F:((surface_profile>>23U)&7U)==6U?32.F:8.F,127.F)<<8U)|
+                    (quant(-x*sn+z*c,broad_wear?32.F:8.F,broad_wear?64.F:16.F,255.F)<<15U);
                 v.asset_material|=architectural_lighting_material_marker;
                 // Retail-only low bits: bit2 identifies daily shops; bits3..6 hold the authored room ordinal.
                 if(daily)v.asset_material|=4U|(assets::daily_shops::ordinal(document)<<3U);
@@ -671,10 +734,20 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
     std::vector<ObjUv> uvs;
     std::vector<ObjFace> faces;
     std::vector<bool> compact_faces;bool compact_group=false;
+    std::vector<unsigned> face_materials;
+    unsigned obj_material=(assets::medium_commercial::owns_lot(document) || assets::high_commercial::owns_lot(document)) && document.materials.size()>7U?7U:0U;
     std::string line;
     while (std::getline(input,line)) {
         std::istringstream stream(line); std::string tag; stream>>tag;
         if(tag=="g"){std::string group;stream>>group;compact_group=group=="compact";}
+        else if (tag=="usemtl" && reference_lettering(document.mesh_path)) {
+            std::string name;stream>>name;
+            if(!name.starts_with("asset-slot-")){fail(error,"unknown reference lettering material");return false;}
+            try{std::size_t used=0;const auto value=std::stoul(name.substr(11),&used);
+                if(used!=name.size()-11 || value>=document.materials.size())throw std::invalid_argument("slot");
+                obj_material=static_cast<unsigned>(value);
+            }catch(...){fail(error,"invalid reference lettering material");return false;}
+        }
         else if (tag=="v") {
             ObjVertex vertex; if (!(stream>>vertex.p.x>>vertex.p.y>>vertex.p.z) || !finite(vertex.p)) { fail(error,"invalid OBJ vertex"); return false; }
             positions.push_back(vertex);
@@ -707,6 +780,7 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
             if (polygon.size()<3U) { fail(error,"OBJ face has fewer than three vertices"); return false; }
             for (std::size_t index=1;index+1<polygon.size();++index){
                 compact_faces.push_back(compact_group);
+                face_materials.push_back(obj_material);
                 faces.push_back({{polygon[0].v,polygon[index].v,polygon[index+1].v},
                     {polygon[0].n,polygon[index].n,polygon[index+1].n},
                     {polygon[0].uv,polygon[index].uv,polygon[index+1].uv}});
@@ -717,21 +791,28 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
         }
     }
     if (positions.empty() || faces.empty()) { fail(error,"OBJ has no drawable geometry"); return false; }
-    const auto lettering_material=(assets::medium_commercial::owns_lot(document) || assets::high_commercial::owns_lot(document)) && document.materials.size()>7U?7U:0U;
-    const auto* material=document.materials.empty()?nullptr:&document.materials[lettering_material];
-    const auto flags=material_flags(material,texture_slots.size()>lettering_material?texture_slots[lettering_material]:0U);
-    const auto asset_flags=asset_material_flags(material,
-        document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
-        (document.provenance.starts_with("Metroplex grocery merchandising v5;") ||
-         document.provenance.starts_with("Metroplex grocery market finish v6;")));
+    // The planar rev3 lettering uses shared OBJ corners. Retain all triangle
+    // order/material attributes while avoiding three new vertices per glyph face.
+    // Earlier published imports retain their original vertex layout.
+    const bool indexed_lettering=reference_lettering(document.mesh_path);
+    std::map<std::tuple<int,int,unsigned>,std::uint32_t> lettering_vertices;
     for (const auto& face:faces) {
+        const auto lettering_material=face_materials[std::size_t(&face-faces.data())];
+        const auto* material=document.materials.empty()?nullptr:&document.materials[lettering_material];
+        const auto encoded=texture_slots.size()>lettering_material?texture_slots[lettering_material]:0U;
+        const auto flags=material_flags(material,encoded);
+        auto asset_flags=asset_material_flags(material,
+            document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
+            (document.provenance.starts_with("Metroplex grocery merchandising v5;") ||
+             document.provenance.starts_with("Metroplex grocery market finish v6;")));
+        if(encoded>127U)asset_flags|=photographic_texture_high_bit_marker;
         if (mesh.vertices.size()+3U>limits.max_vertices || mesh.indices.size()+3U>limits.max_indices) {
             fail(error,"preview geometry limit exceeded"); return false;
         }
         const auto& a=positions[face.vertex[0]].p;
         const auto& b=positions[face.vertex[1]].p;
         const auto& c=positions[face.vertex[2]].p;
-        if(assets::medium_commercial::refined_lod(document) || assets::high_commercial::owns_lot(document)) {
+        if(reference_lettering(document.mesh_path) || assets::medium_commercial::refined_lod(document) || assets::high_commercial::owns_lot(document)) {
             const int slot=assets::medium_commercial::index(document);
             // Published dining OBJ remains byte-identical: retain its roof title and blade signs.
             // New retail lettering explicitly tags primary identity faces as g compact.
@@ -745,15 +826,24 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
         if (!(normal_length>1.0e-7F) || !std::isfinite(normal_length)) {
             fail(error,"degenerate OBJ face"); return false;
         }
-        const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
         for (std::size_t corner=0;corner<3U;++corner) {
+            const auto key=std::tuple{face.vertex[corner],face.uv[corner],lettering_material};
+            if(indexed_lettering)if(const auto existing=lettering_vertices.find(key);existing!=lettering_vertices.end()){
+                mesh.indices.push_back(existing->second);continue;
+            }
+            const auto vertex_index=static_cast<std::uint32_t>(mesh.vertices.size());
             const auto point=document_transform(positions[face.vertex[corner]].p,document);
             const auto uv=face.uv[corner]>=0?uvs[face.uv[corner]]:ObjUv{};
             const auto color=material==nullptr?std::array<float,4>{0.75F,0.78F,0.82F,1.0F}:material->base_color;
+            const bool low_reference=document.mesh_path.starts_with("models/daily_shops/reference_");
+            const unsigned letter_schedule=document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+9)?2U:
+                assets::daily_shops::owns_lot(document)?assets::daily_shops::schedule(document):0U;
+            const auto letter_profile=low_reference?0x10000000U|(7U<<23U)|(letter_schedule<<26U):0U;
             mesh.vertices.push_back({{point.x,point.y,point.z},{color[0],color[1],color[2],color[3]},
-                {uv.u,1.0F-uv.v},0U,flags,asset_flags});
+                {uv.u,1.0F-uv.v},letter_profile,flags,asset_flags|(low_reference?architectural_lighting_material_marker:0U)});
+            mesh.indices.push_back(vertex_index);
+            if(indexed_lettering)lettering_vertices.emplace(key,vertex_index);
         }
-        mesh.indices.insert(mesh.indices.end(),{base,base+1U,base+2U});
     }
     return true;
 }
@@ -795,7 +885,7 @@ bool build_asset_preview_mesh(const std::filesystem::path& asset_root,
     std::vector<std::uint32_t> texture_slots;
     if (!resolve_texture_slots(asset_root,document,texture_slots,error)) return false;
     RoadRenderMesh generated;
-    if ((!limits.facade_detail_only || assets::medium_commercial::refined_lod(document) || assets::high_commercial::owns_lot(document)) && !document.mesh_path.empty() && !append_obj(asset_root,document,texture_slots,generated,error,limits)) return false;
+    if ((!limits.facade_detail_only || reference_lettering(document.mesh_path) || assets::medium_commercial::refined_lod(document) || assets::high_commercial::owns_lot(document)) && !document.mesh_path.empty() && !append_obj(asset_root,document,texture_slots,generated,error,limits)) return false;
     if (!append_objects(generated,document,texture_slots,limits,error)) return false;
     if (!assets::grocery_market_lettering::append(document,generated,limits,error)) return false;
     if (!limits.facade_detail_only && (generated.vertices.empty() || generated.indices.empty())) { fail(error,"asset has no drawable geometry"); return false; }

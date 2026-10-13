@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "font": "Windows Yu Gothic Bold",
+  "source": "Original fictional business text; generated typesetting, no source-image pixels",
+  "atlas_size": [
+    1024,
+    1024
+  ],
+  "cells": [
+    {
+      "text": "理容 ナカムラ",
+      "pixel_rect": [
+        16,
+        16,
+        480,
+        72
+      ],
+      "position": [
+        -0.2,
+        2.78,
+        2.98
+      ],
+      "metres": [
+        2.0,
+        0.3
+      ]
+    },
+    {
+      "text": "BARBER NAKAMURA",
+      "pixel_rect": [
+        528,
+        16,
+        480,
+        37
+      ],
+      "position": [
+        -0.2,
+        2.57,
+        2.98
+      ],
+      "metres": [
+        1.1675675675675674,
+        0.09
+      ]
+    }
+  ]
+}

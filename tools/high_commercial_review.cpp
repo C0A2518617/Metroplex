@@ -7,6 +7,7 @@
 #include <bit>
 #include <chrono>
 #include "shaders/retail_operations.h"
+#include "shaders/retail_surface_wear.h"
 #include "engine/assets/high_commercial.h"
 #include <fstream>
 #include <iostream>
@@ -64,7 +65,10 @@ int main(int argc,char**argv)try{
  if(slot==45){
   for(std::uint64_t seed=1;seed<256;++seed)check(!c.select(assets::GrowableBuildingUse::Commercial,assets::GrowableBuildingDensity::High,3,13,11,seed),"complete high-commercial sites never shrink into 13x11 lots");
   unsigned landings=0,doors=0;
-  for(const auto& o:a.document.objects){
+  // Published rev2 keeps its exterior stair; rev3 follows the reference's
+  // closed side wall with an internal stair headhouse instead.
+  const auto archived=assets::high_commercial::revision2_document(45);
+  for(const auto& o:archived.objects){
    if(o.name=="Ekimae stair supported floor landing"){++landings;check(o.position[0]-o.dimensions[0]*.5F<3.9F,"external landing overlaps building wall");}
    if(o.name=="Detail Ekimae stair access doorway")++doors;
   }
@@ -89,6 +93,11 @@ int main(int argc,char**argv)try{
 
 
  check(assets::validate(a.document,&err),err);
+ if(assets::high_commercial::reference_improved(slot)){
+  const auto previous_revision=assets::high_commercial::previous_revision(slot);
+  const auto* previous_asset=c.resolve({a.revision.id,previous_revision});
+  check(previous_asset && assets::deterministic_hash(*previous_asset)==assets::deterministic_hash(assets::high_commercial::previous_document(slot)),"pre-reference high-commercial document preserved exactly");
+ }
 
 
  graphics::RoadRenderMesh full,compact,details;graphics::AssetPreviewLimits compact_limits,detail_limits;compact_limits.compact_facade_panels=true;detail_limits.facade_detail_only=true;
@@ -128,7 +137,58 @@ int main(int argc,char**argv)try{
   check(core->position[2]+core->dimensions[2]*.5F>assets::high_commercial::layout(int(slot)).back,"rear escape core joins the upper volume without an air gap");
   for(const auto* port:{staff,loading})check(std::abs(port->position[0]-core->position[0])>(port->dimensions[0]+core->dimensions[0])*.5F+.15F,"rear staff and loading approaches are clear of solid escape core");
  }
- if(slot==45)check(assets::high_commercial::lighting_region(a.document)==15 && assets::high_commercial::layout(45).entry==-1,"narrow ground reuses bounded central lighting region15");
+ if(slot==45){
+  check(assets::high_commercial::lighting_region(a.document)==15 && assets::high_commercial::layout(45).entry==-1,"narrow ground reuses bounded central lighting region15");
+  check(a.revision.revision==3 && a.document.mesh_path=="models/high_commercial/45_letters_v3.obj","reference successor publishes new lettering and revision");
+  const auto* old=c.resolve({a.revision.id,2});
+  check(old && assets::deterministic_hash(*old)==assets::deterministic_hash(assets::high_commercial::revision2_document(45)),"published rev2 is preserved exactly");
+  check(graphics::storefront_route({a.revision.id,2},*old).has_value(),"published rev2 retains its ground-floor pedestrian route");
+  check(a.document.materials[0].texture=="wall_brick_narrow_warm_03","warm tiled reference exterior");
+  float tallest_weather_sample=0;
+  for(const auto&v:full.vertices)if(graphics::retail_wear_profile(v.road_profile,v.asset_material) && graphics::retail_wear_semantic(v.road_profile)==6)
+   tallest_weather_sample=std::max(tallest_weather_sample,float((v.road_profile>>8U)&127U)*32.F/127.F);
+  check(tallest_weather_sample>25,"weather coordinates retain upper-storey height instead of clipping at 8m");
+  const auto wear_a=graphics::retail_surface_wear(6,-3.91F,24.F,1.F,1,0,0,.02F);
+  const auto wear_b=graphics::retail_surface_wear(6,-3.91F,11.F,-2.F,1,0,0,.02F);
+  check(wear_a.gain>=.45F && wear_a.gain<=1.15F && wear_a.gain!=wear_b.gain &&
+        graphics::retail_surface_wear(6,0,33,0,1,0,0,.02F).gain==1,"bounded spatial weathering and out-of-range fallback");
+  unsigned tenant_faces=0;bool tank=false,lantern=false;float top=0;
+  std::set<std::uint16_t> sign_colours;
+  for(const auto&o:a.document.objects){
+   top=std::max(top,o.position[1]+o.dimensions[1]*.5F);
+   if(o.name.starts_with("Ekimae coloured tenant face")){++tenant_faces;sign_colours.insert(o.face_materials[0]);}
+   tank|=o.name=="Detail Ekimae cylindrical rooftop water tank" && o.kind==assets::AssetObjectKind::Cylinder;
+   lantern|=o.name.starts_with("Detail Ekimae red entrance lantern");
+  }
+  check(top>29 && top<31 && tenant_faces==5 && sign_colours.size()==5 && tank && lantern,"six-storey reference mass, coloured tenants, roof tank and entry lanterns");
+  const assets::AssetObject* water_tank=nullptr;
+  for(const auto&o:a.document.objects)if(o.name=="Detail Ekimae cylindrical rooftop water tank")water_tank=&o;
+  unsigned ladder_parts=0;
+  for(const auto&o:a.document.objects)if(o.name.starts_with("Detail Ekimae tank access ladder")){
+   ++ladder_parts;
+   check(water_tank && o.position[2]-o.dimensions[2]*.5F>water_tank->position[2]+water_tank->dimensions[2]*.5F,
+         "roof access ladder stays outside the round tank after depth refinement");
+  }
+  check(ladder_parts>=3,"roof tank has visible ladder rails and rungs");
+ }
+ if(slot==46){
+  unsigned units=0;
+  for(const auto& unit:a.document.objects)if(unit.name=="Detail rooftop air handling unit"){
+   ++units;
+   for(const auto& head:a.document.objects)if(head.name=="Roof lift headhouse" && std::abs(head.position[1]-unit.position[1])<2.F){
+    const bool overlap_x=std::abs(head.position[0]-unit.position[0])<(head.dimensions[0]+unit.dimensions[0])*.5F;
+    const bool overlap_z=std::abs(head.position[2]-unit.position[2])<(head.dimensions[2]+unit.dimensions[2])*.5F;
+    check(!(overlap_x&&overlap_z),"Minamo condenser must not intersect the roof headhouse");
+    // Equipment in front of the headhouse leaves an access lane along its door.
+    if(overlap_x && unit.position[2]>head.position[2])check(unit.position[2]-unit.dimensions[2]*.5F-(head.position[2]+head.dimensions[2]*.5F)>=1.F,"Minamo roof door access clearance");
+   }
+  }
+  check(units==5,"Minamo keeps two lower and three upper roof condensers");
+  for(const auto& o:a.document.objects){
+   if(o.name=="Minamo individual apparel window display")check(o.position[2]>6.3F && o.position[2]<7.F,"Minamo display backgrounds remain behind real furnishings");
+   if(o.name=="Detail reference Minamo coloured window tenant sign")check(o.position[2]<8.15F,"Minamo window labels stay behind glass");
+  }
+ }
  if(slot==74){bool restaurant=false,karaoke=false,dark=false;for(const auto&o:a.document.objects){restaurant|=o.name.starts_with("Koyo restaurant room proxy") && assets::high_commercial::object_schedule(a.document,o.name)==2;karaoke|=o.name.starts_with("Koyo karaoke room proxy") && assets::high_commercial::object_schedule(a.document,o.name)==1;dark|=o.name.find("room proxy")!=std::string::npos && a.document.materials[o.face_materials[0]].emission==0;}check(restaurant&&karaoke&&dark,"Koyo dining evening, karaoke overnight and dark windows coexist");}
  if(slot==76){bool foyer=false;for(const auto&o:a.document.objects)foyer|=o.name.starts_with("Cinema foyer") && assets::high_commercial::object_schedule(a.document,o.name)==2;check(foyer,"cinema foyer extended evening operation");}
  if(slot==14 || slot==32){bool restaurant=false,retail=false;for(const auto&o:a.document.objects){restaurant|=o.name.starts_with("Restaurant room proxy") && assets::high_commercial::object_schedule(a.document,o.name)==2;retail|=assets::high_commercial::object_schedule(a.document,o.name)==0;}check(restaurant&&retail,"independent restaurant and daytime sales circuits");}
@@ -153,9 +213,9 @@ int main(int argc,char**argv)try{
   const std::size_t near_budget=slot==33?36000:slot==45?24000:slot==69?16000:slot==74?20000:slot==13?28000:slot==46?12000:slot==76?8500:40000;
   const std::size_t compact_budget=slot==33?11000:slot==45?6000:slot==69?5500:slot==74?6500:slot==13?6500:slot==46?4500:slot==76?4200:12000;
   const std::size_t far_budget=slot==33?280:slot==45?200:slot==69?256:slot==74?200:slot==13?200:slot==46?256:slot==76?224:480;
-  check(m.vertices.size()<=near_budget && m.indices.size()/3<=near_budget/2,"per-building high-commercial Near budget");
+  check(m.vertices.size()<=near_budget && m.indices.size()/3<=near_budget/2,"per-building high-commercial Near budget: vertices="+std::to_string(m.vertices.size())+" triangles="+std::to_string(m.indices.size()/3)+" max="+std::to_string(near_budget)+"/"+std::to_string(near_budget/2));
   for(const auto& v:m.vertices)check(std::abs(v.position[0])<=spec.width*.5+.002 && std::abs(v.position[2])<=spec.depth*.5+.002,"mesh within complete site");
-  if(layer==graphics::GrowableMeshLayer::CompactBase)check(m.vertices.size()<=compact_budget && m.indices.size()/3<=compact_budget/2,"high-commercial Compact budget");
+  if(layer==graphics::GrowableMeshLayer::CompactBase)check(m.vertices.size()<=compact_budget && m.indices.size()/3<=compact_budget/2,"high-commercial Compact budget: vertices="+std::to_string(m.vertices.size())+" triangles="+std::to_string(m.indices.size()/3)+" max="+std::to_string(compact_budget)+"/"+std::to_string(compact_budget/2));
   if(layer==graphics::GrowableMeshLayer::FarBase){check(m.vertices.size()<=far_budget && m.indices.size()/3<=far_budget/2,"high-commercial Far budget");for(const auto& v:m.vertices)check((v.asset_material&(1U<<30U))==0,"Far no transparency");}
   const std::string name=layer==graphics::GrowableMeshLayer::Combined?"near":layer==graphics::GrowableMeshLayer::CompactBase?"compact":"far";
   std::ofstream f(out/("shop-"+name+".mesh"));f<<std::setprecision(9)<<m.vertices.size()<<' '<<m.indices.size()<<'\n';

@@ -520,6 +520,9 @@ bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& sourc
             vertex.road_profile = 0U;
             vertex.road_flags = 0U;
             vertex.asset_material = data_overlay_material_marker;
+        } else if((vertex.asset_material&0x0c000000U)==0x0c000000U && (vertex.asset_material&(1U<<29U))!=0U && vertex.road_profile==0U){
+            // Shared landscape leaf cards retain their mask/normal metadata;
+            // building window schedules must not overwrite those packed bits.
         } else {
             // ID 46 is the generic storefront placeholder authored into the
             // reusable catalogue. Resolve it once per building, never per

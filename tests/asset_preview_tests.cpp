@@ -2,6 +2,7 @@
 #include "engine/assets/medium_office_rebuilds.h"
 #include "engine/assets/high_office_rebuilds.h"
 #include "engine/assets/high_commercial.h"
+#include "engine/assets/medium_commercial.h"
 #include "engine/assets/asset_builder.h"
 #include "engine/assets/asset_command.h"
 #include "engine/assets/growable_buildings.h"
@@ -461,18 +462,18 @@ int main() {
             preview_assets.push_back({previous,*legacy});
         }
     }
-    CHECK(builtins.size() == 93U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
+    CHECK(builtins.size() == 94U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
     CHECK(builtins[42U].document.name == "Split Atrium Offices");
     CHECK(builtins[44U].document.name == "Two Tone Townhouse");
     CHECK(builtins[48U].document.name == "Business Street Slab");
     CHECK(builtins[52U].document.name == "Rail Side Studio");
     CHECK(builtins[55U].document.name == "Neighbourhood Court Block");
-    CHECK(builtins[56U].document.name == "Shopping Street Hall");
+    CHECK(builtins[56U].document.name == "Bakery Mugi");
     CHECK(builtins[57U].document.name == "Neighbourhood Clinic");
     for (std::size_t i = 56U; i < 58U; ++i) {
         const auto& doc = builtins[i].document;
         CHECK(doc.growable.density == metroplex::assets::GrowableBuildingDensity::Low);
-        CHECK(doc.growable.footprint_width >= 12.0F);
+        CHECK(doc.growable.footprint_width >= (i==56U?7.0F:12.0F));
         CHECK(std::all_of(doc.objects.begin(), doc.objects.end(), [](const auto& o) {
             return o.position[1] + o.dimensions[1] * .5F < 11.0F;
         }));
@@ -481,6 +482,10 @@ int main() {
     // rather than another tier/crown variation of the same landmark. Keep
     // the original medium-office specimens on their saved revision 1 shapes.
     for (std::size_t i=45U;i<53U;++i) {
+        // Rebuilt commercial sites have dedicated production and archived-save
+        // reviews; their historical paired/tiered shapes are not slab offices.
+        if(std::find(metroplex::assets::high_commercial::indices.begin(),metroplex::assets::high_commercial::indices.end(),i)!=metroplex::assets::high_commercial::indices.end() ||
+           std::find(metroplex::assets::medium_commercial::indices.begin(),metroplex::assets::medium_commercial::indices.end(),i)!=metroplex::assets::medium_commercial::indices.end())continue;
         const auto& doc=preview_assets[i].document;
         CHECK(std::none_of(doc.objects.begin(),doc.objects.end(),[](const auto& o) {
             return o.name.find("setback")!=std::string::npos || o.name.find("crown")!=std::string::npos;

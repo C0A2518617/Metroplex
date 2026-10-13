@@ -1,0 +1,53 @@
+{
+  "font": "Windows Yu Gothic Medium",
+  "template": "tools/minamo_sign_template.json",
+  "source": "Native exact typography, two-column banner atlas for the fixed 512px runtime texture array",
+  "cells": [
+    {
+      "text": "新生活フェア",
+      "position": [
+        -2.0,
+        19.2,
+        7.73
+      ],
+      "pixel_rect": [
+        24,
+        24,
+        301,
+        2000
+      ],
+      "metres": [
+        1.000825,
+        6.65
+      ],
+      "group": "detail",
+      "layout": "vertical",
+      "weight": "medium",
+      "texture": "commercial_minamo_banner_type_v2",
+      "material": 52
+    },
+    {
+      "text": "SPRING\nFASHION",
+      "position": [
+        2.0,
+        20.2,
+        7.73
+      ],
+      "pixel_rect": [
+        536,
+        24,
+        464,
+        1129
+      ],
+      "metres": [
+        1.5,
+        3.6497844827586206
+      ],
+      "group": "detail",
+      "layout": "rotate-cw",
+      "weight": "medium",
+      "texture": "commercial_minamo_banner_type_v2",
+      "material": 52
+    }
+  ]
+}

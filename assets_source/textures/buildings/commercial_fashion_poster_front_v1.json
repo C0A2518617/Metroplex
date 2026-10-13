@@ -1,0 +1,44 @@
+{
+  "model": "gemini-nano-banana-2.1",
+  "usage": {
+    "promptTokenCount": 1432,
+    "candidatesTokenCount": 1487,
+    "totalTokenCount": 3230,
+    "promptTokensDetails": [
+      {
+        "modality": "IMAGE",
+        "tokenCount": 1120
+      },
+      {
+        "modality": "TEXT",
+        "tokenCount": 312
+      }
+    ],
+    "candidatesTokensDetails": [
+      {
+        "modality": "IMAGE",
+        "tokenCount": 1120
+      }
+    ],
+    "thoughtsTokenCount": 311,
+    "serviceTier": "standard"
+  },
+  "ok": true,
+  "api_version": 3,
+  "request_id": "38c09e00-1c71-42d8-9e7c-f1b8e0536569",
+  "created_at": "2026-10-13T09:13:29.890726+00:00",
+  "elapsed_ms": 15469,
+  "queue_wait_ms": 0,
+  "images": [
+    {
+      "id": "image_1",
+      "name": "gemini-target.jpg",
+      "role": "reference",
+      "mime_type": "image/jpeg",
+      "sha256": "611b4db430726627c9040475fcd09ec386cde120b6396249634a0d4e83afeb19"
+    }
+  ],
+  "brief": "Purpose: ads-marketing texture for the front tall pink fashion billboard on Minamo Fashion Mall in the reference. Reproduce its specific gentle dusty pink / ivory spring apparel campaign, not a generic pictogram. A vertical, completely frontal, edge-to-edge finished printed advertisement with an original photorealistic anonymous Japanese adult woman wearing a pale beige spring blouse in the upper half. Upper photo ivory background. Lower half dusty rose pink with crisp white Japanese headline「春の新作」and large centered white text「SPRING SALE」. Small footer「レディス・ファッション」. Use attractive real catalog photography, fine fabric detail and clean Japanese retail typography. No billboard frame, building, perspective, cast shadow or watermark. One portrait poster filling the whole image.\n",
+  "reference": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual_review\\commercial-flash-high-2026-10-13\\slots\\46\\gemini-target.jpg",
+  "reference_sha256": "611b4db430726627c9040475fcd09ec386cde120b6396249634a0d4e83afeb19"
+}

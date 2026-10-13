@@ -1,0 +1,5613 @@
+{
+  "description": "Wall surface layout for revision3 neutral ceramic joints. Derived from first revision3 physical apertures; existing mesh and document sources are unchanged.",
+  "buildings": {
+    "11": [
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          0.0,
+          3.625,
+          4.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          8.0,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          0.0,
+          6.0,
+          4.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          8.0,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -3.8375001,
+          4.92500019,
+          4.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -1.33333325,
+          4.92500019,
+          4.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          1.33333349,
+          4.92500019,
+          4.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          3.8375001,
+          4.92500019,
+          4.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          -4.0,
+          3.625,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          8.78000069,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          -4.0,
+          6.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          8.78000069,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          4.92500019,
+          -4.22750044
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          4.92500019,
+          -1.46333337
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          4.92500019,
+          1.46333361
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          4.92500019,
+          4.22750044
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          0.0,
+          6.625,
+          4.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          8.0,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          0.0,
+          9.0,
+          4.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          8.0,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -3.8375001,
+          7.92499971,
+          4.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -1.33333325,
+          7.92499971,
+          4.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          1.33333349,
+          7.92499971,
+          4.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          3.8375001,
+          7.92499971,
+          4.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          -4.0,
+          6.625,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          8.78000069,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          -4.0,
+          9.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          8.78000069,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          7.92499971,
+          -4.22750044
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          7.92499971,
+          -1.46333337
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          7.92499971,
+          1.46333361
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          7.92499971,
+          4.22750044
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          0.0,
+          9.625,
+          3.29999995
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          8.0,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          0.0,
+          12.0,
+          3.29999995
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          8.0,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -3.8375001,
+          10.9250002,
+          3.29999995
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -1.33333325,
+          10.9250002,
+          3.29999995
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          1.33333349,
+          10.9250002,
+          3.29999995
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          3.8375001,
+          10.9250002,
+          3.29999995
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          -4.0,
+          9.625,
+          -0.600000024
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          7.57999992,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          -4.0,
+          12.0,
+          -0.600000024
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          7.57999992,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          10.9250002,
+          -4.22749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          10.9250002,
+          -1.86333334
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          10.9250002,
+          0.663333297
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          10.9250002,
+          3.02750015
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          0.0,
+          12.625,
+          3.29999995
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          8.0,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          0.0,
+          15.0,
+          3.29999995
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          8.0,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -3.8375001,
+          13.9250002,
+          3.29999995
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -1.33333325,
+          13.9250002,
+          3.29999995
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          1.33333349,
+          13.9250002,
+          3.29999995
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          3.8375001,
+          13.9250002,
+          3.29999995
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          -4.0,
+          12.625,
+          -0.600000024
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          7.57999992,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          -4.0,
+          15.0,
+          -0.600000024
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          7.57999992,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          13.9250002,
+          -4.22749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          13.9250002,
+          -1.86333334
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          13.9250002,
+          0.663333297
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          13.9250002,
+          3.02750015
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      }
+    ],
+    "53": [
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          0.0,
+          4.2249999,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          20.0,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          0.0,
+          7.4000001,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          20.0,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -9.83749962,
+          5.92500019,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.54999971,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -5.0,
+          5.92500019,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.54999971,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          0.0,
+          5.92500019,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.54999971,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          5.0,
+          5.92500019,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.54999971,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          9.83749962,
+          5.92500019,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.54999971,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          -10.0,
+          4.2249999,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          17.7800007,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          -10.0,
+          7.4000001,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          17.7800007,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -10.0,
+          5.92500019,
+          -9.72749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.54999971,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -10.0,
+          5.92500019,
+          -3.96333361
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.54999971,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -10.0,
+          5.92500019,
+          1.96333313
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.54999971,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -10.0,
+          5.92500019,
+          7.72749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.54999971,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          0.0,
+          8.02499962,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          16.0,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          0.0,
+          10.4000006,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          16.0,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -7.8375001,
+          9.32499981,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          9.32499981,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          0.0,
+          9.32499981,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          4.0,
+          9.32499981,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          7.8375001,
+          9.32499981,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          -8.0,
+          8.02499962,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          17.7800007,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          -8.0,
+          10.4000006,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          17.7800007,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -8.0,
+          9.32499981,
+          -9.72749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -8.0,
+          9.32499981,
+          -3.96333361
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -8.0,
+          9.32499981,
+          1.96333313
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -8.0,
+          9.32499981,
+          7.72749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          0.0,
+          11.0250006,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          16.0,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          0.0,
+          13.4000006,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          16.0,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -7.8375001,
+          12.3250008,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          12.3250008,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          0.0,
+          12.3250008,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          4.0,
+          12.3250008,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          7.8375001,
+          12.3250008,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          -8.0,
+          11.0250006,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          17.7800007,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          -8.0,
+          13.4000006,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          17.7800007,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -8.0,
+          12.3250008,
+          -9.72749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -8.0,
+          12.3250008,
+          -3.96333361
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -8.0,
+          12.3250008,
+          1.96333313
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -8.0,
+          12.3250008,
+          7.72749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          0.0,
+          14.0250006,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          16.0,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          0.0,
+          16.3999996,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          16.0,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -7.8375001,
+          15.3250008,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -4.0,
+          15.3250008,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          0.0,
+          15.3250008,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          4.0,
+          15.3250008,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          7.8375001,
+          15.3250008,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          -8.0,
+          14.0250006,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          17.7800007,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          -8.0,
+          16.3999996,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          17.7800007,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -8.0,
+          15.3250008,
+          -9.72749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -8.0,
+          15.3250008,
+          -3.96333361
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -8.0,
+          15.3250008,
+          1.96333313
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -8.0,
+          15.3250008,
+          7.72749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          1.75000012,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      }
+    ],
+    "58": [
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          0.0,
+          4.625,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          20.0,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          0.0,
+          7.4000001,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          20.0,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -9.83749962,
+          6.125,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -5.0,
+          6.125,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          0.0,
+          6.125,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          5.0,
+          6.125,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          9.83749962,
+          6.125,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          -10.0,
+          4.625,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          15.7799997,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          -10.0,
+          7.4000001,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          15.7799997,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -10.0,
+          6.125,
+          -7.72749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -10.0,
+          6.125,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -10.0,
+          6.125,
+          7.72749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          0.0,
+          8.02499962,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          20.0,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          0.0,
+          10.8000002,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          20.0,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -9.83749962,
+          9.52499962,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -5.0,
+          9.52499962,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          0.0,
+          9.52499962,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          5.0,
+          9.52499962,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          9.83749962,
+          9.52499962,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          -10.0,
+          8.02499962,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          15.7799997,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          -10.0,
+          10.8000002,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          15.7799997,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -10.0,
+          9.52499962,
+          -7.72749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -10.0,
+          9.52499962,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -10.0,
+          9.52499962,
+          7.72749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          0.0,
+          11.4250002,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          20.0,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          0.0,
+          14.1999998,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          20.0,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -9.83749962,
+          12.9250002,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -5.0,
+          12.9250002,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          0.0,
+          12.9250002,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          5.0,
+          12.9250002,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          9.83749962,
+          12.9250002,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          -10.0,
+          11.4250002,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          15.7799997,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          -10.0,
+          14.1999998,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          15.7799997,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -10.0,
+          12.9250002,
+          -7.72749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -10.0,
+          12.9250002,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -10.0,
+          12.9250002,
+          7.72749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          0.0,
+          14.8250008,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          20.0,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          0.0,
+          17.6000004,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          20.0,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -9.83749962,
+          16.3250008,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -5.0,
+          16.3250008,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          0.0,
+          16.3250008,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          5.0,
+          16.3250008,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          9.83749962,
+          16.3250008,
+          8.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper sill wall band",
+        "position": [
+          -10.0,
+          14.8250008,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          15.7799997,
+          0.850000024,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper lintel wall band",
+        "position": [
+          -10.0,
+          17.6000004,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          15.7799997,
+          0.400000006,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -10.0,
+          16.3250008,
+          -7.72749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -10.0,
+          16.3250008,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.649999976,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Upper aperture bearing pier",
+        "position": [
+          -10.0,
+          16.3250008,
+          7.72749996
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          0.324999988,
+          2.1500001,
+          0.219999999
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      }
+    ],
+    "41": [
+      {
+        "name": "Small room sill wall band",
+        "position": [
+          0.0,
+          4.2249999,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          14.0,
+          0.850000024,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room lintel wall band",
+        "position": [
+          0.0,
+          6.42499971,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          14.0,
+          0.550000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -6.5875001,
+          5.4000001,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.824999988,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -4.19999981,
+          5.4000001,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          1.64999998,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -1.4000001,
+          5.4000001,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          1.64999998,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          1.39999962,
+          5.4000001,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          1.64999998,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          4.19999981,
+          5.4000001,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          1.64999998,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          6.5875001,
+          5.4000001,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.824999988,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room sill wall band",
+        "position": [
+          -7.0,
+          4.2249999,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          13.7799997,
+          0.850000024,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room lintel wall band",
+        "position": [
+          -7.0,
+          6.42499971,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          13.7799997,
+          0.550000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -7.0,
+          5.4000001,
+          -6.45499992
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          2.86999989,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -7.0,
+          5.4000001,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          5.73999977,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -7.0,
+          5.4000001,
+          4.45499992
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          2.86999989,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room sill wall band",
+        "position": [
+          0.0,
+          7.125,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          14.0,
+          0.850000024,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room lintel wall band",
+        "position": [
+          0.0,
+          9.32500076,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          14.0,
+          0.550000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -6.5875001,
+          8.30000019,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.824999988,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -4.19999981,
+          8.30000019,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          1.64999998,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -1.4000001,
+          8.30000019,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          1.64999998,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          1.39999962,
+          8.30000019,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          1.64999998,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          4.19999981,
+          8.30000019,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          1.64999998,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          6.5875001,
+          8.30000019,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.824999988,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room sill wall band",
+        "position": [
+          -7.0,
+          7.125,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          13.7799997,
+          0.850000024,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room lintel wall band",
+        "position": [
+          -7.0,
+          9.32500076,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          13.7799997,
+          0.550000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -7.0,
+          8.30000019,
+          -6.45499992
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          2.86999989,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -7.0,
+          8.30000019,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          5.73999977,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -7.0,
+          8.30000019,
+          4.45499992
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          2.86999989,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room sill wall band",
+        "position": [
+          0.0,
+          10.0250006,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          14.0,
+          0.850000024,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room lintel wall band",
+        "position": [
+          0.0,
+          12.2250004,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          14.0,
+          0.550000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -6.5875001,
+          11.2000008,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.824999988,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -4.19999981,
+          11.2000008,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          1.64999998,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -1.4000001,
+          11.2000008,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          1.64999998,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          1.39999962,
+          11.2000008,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          1.64999998,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          4.19999981,
+          11.2000008,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          1.64999998,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          6.5875001,
+          11.2000008,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.824999988,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room sill wall band",
+        "position": [
+          -7.0,
+          10.0250006,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          13.7799997,
+          0.850000024,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room lintel wall band",
+        "position": [
+          -7.0,
+          12.2250004,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          13.7799997,
+          0.550000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -7.0,
+          11.2000008,
+          -6.45499992
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          2.86999989,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -7.0,
+          11.2000008,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          5.73999977,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -7.0,
+          11.2000008,
+          4.45499992
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          2.86999989,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room sill wall band",
+        "position": [
+          0.0,
+          12.9250011,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          14.0,
+          0.850000024,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room lintel wall band",
+        "position": [
+          0.0,
+          15.1250019,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          14.0,
+          0.550000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -6.5875001,
+          14.1000013,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.824999988,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -4.19999981,
+          14.1000013,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          1.64999998,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -1.4000001,
+          14.1000013,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          1.64999998,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          1.39999962,
+          14.1000013,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          1.64999998,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          4.19999981,
+          14.1000013,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          1.64999998,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          6.5875001,
+          14.1000013,
+          6.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions": [
+          0.824999988,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room sill wall band",
+        "position": [
+          -7.0,
+          12.9250011,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          13.7799997,
+          0.850000024,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room lintel wall band",
+        "position": [
+          -7.0,
+          15.1250019,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          13.7799997,
+          0.550000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -7.0,
+          14.1000013,
+          -6.45499992
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          2.86999989,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -7.0,
+          14.1000013,
+          -1.0
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          5.73999977,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "Small room bearing pier",
+        "position": [
+          -7.0,
+          14.1000013,
+          4.45499992
+        ],
+        "rotation": [
+          0.0,
+          270.0,
+          0.0
+        ],
+        "dimensions": [
+          2.86999989,
+          1.50000012,
+          0.239999995
+        ],
+        "count": [
+          1,
+          1,
+          1
+        ],
+        "spacing": [
+          -0.0,
+          0.0,
+          0.0
+        ]
+      }
+    ]
+  }
+}

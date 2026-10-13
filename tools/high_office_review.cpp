@@ -709,8 +709,8 @@ void inspect_office(const std::filesystem::path& root,const std::filesystem::pat
         bool detected=false;try{office_b_corner_planes(old_corner);}catch(const std::runtime_error&){detected=true;}
         check(detected,"B original five millimetre corner overlap negative fixture detected");
         for(const std::string name:{"Solid floor spandrel band","Tower intermediate supported floor plates","Entrance deep masonry reveal","Vestibule head frame"}){
-            auto old=far_document;bool changed_extent=false;
-            for(auto& o:old.objects)if(o.name==name){
+            auto overlap_fixture=far_document;bool changed_extent=false;
+            for(auto& o:overlap_fixture.objects)if(o.name==name){
                 if(name=="Solid floor spandrel band")o.dimensions[0]+=slot==47?.64F:.36F;
                 else if(name=="Tower intermediate supported floor plates")o.dimensions[0]+=.16F;
                 else if(name=="Entrance deep masonry reveal"){o.position[1]+=.06F;o.dimensions[1]+=.12F;}
@@ -718,7 +718,7 @@ void inspect_office(const std::filesystem::path& root,const std::filesystem::pat
                 changed_extent=true;
             }
             check(changed_extent,"B original exterior extent negative fixture present: "+name);
-            bool caught=false;try{office_b_exterior_planes(old);}catch(const std::runtime_error&){caught=true;}
+            bool caught=false;try{office_b_exterior_planes(overlap_fixture);}catch(const std::runtime_error&){caught=true;}
             check(caught,"B original exterior overlap negative fixture detected: "+name);
         }
 

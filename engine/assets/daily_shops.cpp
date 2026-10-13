@@ -1,6 +1,7 @@
 #include "engine/assets/daily_shops.h"
 #include "engine/assets/raised_lettering.h"
 #include "engine/assets/older_neighborhood.h"
+#include "engine/assets/low_commercial_refinement.h"
 #include <cmath>
 #include <stdexcept>
 
@@ -78,7 +79,7 @@ struct Shop {
   for(unsigned palette=0;palette<3;++palette){auto wall=d.materials[Wall],accent=d.materials[Accent];
    if(palette==1){wall.base_color={.82F,.84F,.79F,1};accent.base_color={.24F,.33F,.37F,1};}
    if(palette==2){wall.base_color={.88F,.80F,.69F,1};accent.base_color={.38F,.29F,.20F,1};}
-   d.appearances.push_back({"finish-"+std::to_string(palette),"Authored wall and trim "+std::to_string(palette),palette==0?6U:1U,{{Wall,wall},{Accent,accent}}});
+   d.appearances.push_back({"finish-"+std::to_string(palette),"Authored wall and trim "+std::to_string(palette),palette==0?6.F:1.F,{{Wall,wall},{Accent,accent}}});
   }return std::move(d);
  }
 };
@@ -97,7 +98,7 @@ AssetDocument convenience(){
  for(float y:{.525F,2.375F})b.box("Corner side window horizontal rail",{3.95F,y,1.6F},{.10F,.05F,3.20F},Shop::Frame);
 
  b.box("Flat waterproof roof with raised edge",{0,3.23F,-.3F},{8.24F,.12F,7.24F},Shop::Roof);
- for(float side:{-1.F,1.F})b.box("Side continuous parapet coping",{side*4.08F,3.38F,-.3F},{.10F,.18F,7.30F},Shop::Metal);
+ for(float edge:{-1.F,1.F})b.box("Side continuous parapet coping",{edge*4.08F,3.38F,-.3F},{.10F,.18F,7.30F},Shop::Metal);
  for(float z:{-3.90F,3.30F})b.box("Front rear parapet coping",{0,3.38F,z},{8.26F,.18F,.10F},Shop::Metal);
  b.box("Corner mart broad white sign fascia",{0,2.98F,3.47F},{8.24F,.62F,.46F},Shop::White);
  auto sign_light=b.d.materials[Shop::White];sign_light.name="Metropolitan continuous emission mart sign face";sign_light.emission=.16F;
@@ -439,9 +440,11 @@ AssetDocument teal_far(const AssetDocument& source){
  return d;
 }
 }
-AssetDocument document(std::size_t slot){if(slot==10)return convenience();if(slot==56)return bakery();if(slot==66)return pharmacy();if(slot==67)return shop_row();if(slot==91)return barber();if(slot==92)return cleaner();if(slot==59)return family_restaurant();if(slot==93)return chinese_diner();if(slot==82)return teal_operations();throw std::invalid_argument("unknown daily shop");}
+AssetDocument previous_document(std::size_t slot){if(slot==10)return convenience();if(slot==56)return bakery();if(slot==66)return pharmacy();if(slot==67)return shop_row();if(slot==91)return barber();if(slot==92)return cleaner();if(slot==59)return family_restaurant();if(slot==93)return chinese_diner();if(slot==82)return teal_operations();throw std::invalid_argument("unknown daily shop");}
+AssetDocument document(std::size_t slot){auto d=previous_document(slot);low_commercial_refinement::rebuild(d,slot);return d;}
 AssetDocument distant_document(const AssetDocument& source){
- const int slot=index(source);if(slot<0)return source;if(slot==82)return teal_far(source);auto d=source;d.objects.clear();d.appearances.clear();
+ const int slot=index(source);if(slot<0)return source;if(slot==82){auto d=teal_far(source);d.mesh_path.clear();return d;}auto d=source;d.objects.clear();d.appearances.clear();
+ if(source.mesh_path.starts_with("models/daily_shops/reference_"))d.mesh_path=slot==56?"models/daily_shops/mugi_gable_v2.obj":"";
  const auto room=layout(slot);const float half=room.half,back=room.back,front=room.front,height=room.eave;
  auto add=[&](AssetObject o){o.id=std::uint32_t(d.objects.size()+1);d.objects.push_back(std::move(o));};
  AssetObject body;body.name="Daily shop Far sealed body";body.position={0,(height+.12F)*.5F,(back+front)*.5F};body.dimensions={half*2,height-.12F,front-back};body.face_materials.fill(Shop::Wall);add(body);

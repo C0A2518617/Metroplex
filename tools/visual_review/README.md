@@ -1,5 +1,8 @@
 # Advisory Visual Review
 
+建物の「撮影→Gemini目標生成→モデル修正→Gemini合否→次へ」は [BUILDING_LOOP.md](BUILDING_LOOP.md) を参照。
+既存の所見レビューとは別の合否エンドポイントを使い、固定目標と判定履歴を保存します。
+
 標準ライブラリだけのPythonクライアント。PNG / JPEG / WebPをローカルGeminiレビュアーサーバーへ送る。既定の接続先は `http://127.0.0.1:8765`（`REVIEW_SERVER_URL` / `--server` で変更可能）。APIキーとGemini実行は外部サーバーが管理する。
 
 ```bat

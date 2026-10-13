@@ -1,0 +1,44 @@
+{
+  "model": "gemini-nano-banana-2.1",
+  "usage": {
+    "promptTokenCount": 1709,
+    "candidatesTokenCount": 1619,
+    "totalTokenCount": 3863,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 589
+      },
+      {
+        "modality": "IMAGE",
+        "tokenCount": 1120
+      }
+    ],
+    "candidatesTokensDetails": [
+      {
+        "modality": "IMAGE",
+        "tokenCount": 1120
+      }
+    ],
+    "thoughtsTokenCount": 535,
+    "serviceTier": "standard"
+  },
+  "ok": true,
+  "api_version": 3,
+  "request_id": "d8d86bbe-1b95-4c01-abc6-075f1b258a05",
+  "created_at": "2026-10-13T09:24:00.622694+00:00",
+  "elapsed_ms": 16812,
+  "queue_wait_ms": 0,
+  "images": [
+    {
+      "id": "image_1",
+      "name": "gemini-target.jpg",
+      "role": "reference",
+      "mime_type": "image/jpeg",
+      "sha256": "ee38af0e470f1826a45d7027ab85c6501c0f3167634ca9e38c03813fe04e4fda"
+    }
+  ],
+  "brief": "Create one dedicated, flat, original movie artwork texture atlas for the three poster frames of the Hoshi Japanese department-store cinema in the reference image.\n\nOutput exactly ONE horizontal triptych, three equal near-square image panels touching edge to edge. All three panels must have identical dimensions. Overall aspect ratio about 3.44:1, each panel about 1.145:1. No gaps, gutters, margins, borders, physical frames, perspective, paper curl, building, street furniture, or surrounding scene. This is a game-ready printed artwork base-color texture, viewed straight on, with consistent subtle print grain.\n\nLEFT THIRD: artwork for the fictional Japanese movie \"Moon Station\". A large pale crescent moon above an atmospheric night railway station and small town, dark teal and navy, restrained golden moonlight, cinematic photographic collage mixed with tasteful illustrated sky. No readable text.\n\nCENTER THIRD: artwork for the fictional Japanese movie \"Wind Garden\". A young adult Japanese woman in a light coat in a green countryside field beside a small rural path, breeze through grass, warm cream and soft yellow sunlight, teal green distance, cinematic editorial photography and sophisticated independent-film campaign composition. No readable text.\n\nRIGHT THIRD: artwork for the fictional Japanese movie \"Tomorrow's Town\". Two adult Japanese friends walking along a traditional town street, layered candid portraits and compact urban architecture, warm cream, blue, terracotta and orange accents, cinematic editorial photographic collage with real human faces and period retail poster charm. No readable text.\n\nUse the attached building only as a style and placement reference for the THREE existing film illustrations. Recreate useful dedicated artwork at full texture resolution rather than showing a building or screenshot. Keep the three artworks distinctive and visually dense. They must look like finished printed film campaign art, not placeholder vector silhouettes, geometric icons, blank rectangles, clipart, or a comparison of buildings. Do not include film titles, subtitles, credit text, lettering, logos, or numbers: the game supplies Japanese titles separately on the lower colored strips. No recognizable real actors, real movie artwork, or real brands.\n",
+  "reference": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual_review\\commercial-flash-high-2026-10-13\\slots\\76-single\\gemini-target.jpg",
+  "reference_sha256": "ee38af0e470f1826a45d7027ab85c6501c0f3167634ca9e38c03813fe04e4fda"
+}

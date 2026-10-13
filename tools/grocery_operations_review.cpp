@@ -208,7 +208,7 @@ void role_compiler_contract(const assets::AssetDocument& document,const std::fil
         check(graphics::build_asset_preview_mesh(root,fixture,mesh,&error),error);
         for(const auto& v:mesh.vertices)check(graphics::retail_profile(v.road_profile,v.asset_material) && graphics::retail_role(v.road_profile)==expected && graphics::retail_schedule_index(v.road_profile)==0,"every actual object compiles to its role, fixed schedule and local-coordinate profile: "+object.name);
     }
-    if(reviewed_revision>=4){
+    if constexpr(reviewed_revision>=4){
         unsigned marked_faces=0;
         for(const auto& object:document.objects){auto fixture=document;fixture.objects={object};graphics::RoadRenderMesh mesh;check(graphics::build_asset_preview_mesh(root,fixture,mesh,&error),error);
             for(const auto& v:mesh.vertices)if((v.road_profile&0xf0000000U)==0x30000000U){++marked_faces;const auto semantic=(v.road_profile>>23U)&7U;
@@ -286,7 +286,7 @@ void operation_mesh_contract(const assets::AssetDocument& doc,const graphics::Ro
     std::array<unsigned,8> luminous{};for(const auto& v:mesh.vertices)if(graphics::retail_profile(v.road_profile,v.asset_material) && ((v.road_flags>>16U)&255U)>0)++luminous[graphics::retail_role(v.road_profile)];
     check(luminous[5]>0 && luminous[7]>0 && graphics::retail_light_factor(5,2)>.0F && graphics::retail_light_factor(7,2)==0,"Closing keeps task circuit and switches off actual sales/sign circuit");
     for(const float hour:{12.F,20.25F,22.F}){
-        const auto visible=visible_mesh(mesh,hour);if(reviewed_revision>=5)merchandising_supports(doc,visible,hour);if(reviewed_revision==6)market_supports(doc,visible,hour);std::array<std::size_t,8> counts{};
+        const auto visible=visible_mesh(mesh,hour);if constexpr(reviewed_revision>=5)merchandising_supports(doc,visible,hour);if constexpr(reviewed_revision==6)market_supports(doc,visible,hour);std::array<std::size_t,8> counts{};
         for(std::size_t t=0;t<visible.indices.size();t+=3){const auto& v=visible.vertices[visible.indices[t]];if(graphics::retail_profile(v.road_profile,v.asset_material))++counts[graphics::retail_role(v.road_profile)];}
         for(unsigned role:{0U,5U,6U,7U})check(counts[role]==raw[role],"shell and physical lamp/sign geometry survive all clock states");
         check(counts[1]==(hour==12?raw[1]:0),"complete front stock exists only Open");
@@ -679,9 +679,9 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
     check(a.revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+slot) && a.revision.revision==reviewed_revision && d.revision==0,"stable UUID/new immutable revision");
     check(assets::photo_building_sites::index(d)==static_cast<int>(slot) && assets::photo_building_sites::owns_lot(d),"complete site dispatch");
     check(assets::validate(d,&error),error);
-    if(reviewed_revision==4){const auto* previous=catalog.resolve({a.revision.id,3});check(previous && assets::deterministic_hash(*previous)==945709188779921004ULL,"exact immutable revision3 document");wear_geometry_parity(d,*previous,root);}
-    if(reviewed_revision==5){const auto* previous=catalog.resolve({a.revision.id,4});check(previous && assets::deterministic_hash(*previous)==1033981243860193549ULL,"exact immutable revision4 document");merchandising_preservation(d,*previous,root);}
-    if(reviewed_revision==6){const auto* previous=catalog.resolve({a.revision.id,5});check(previous && assets::deterministic_hash(*previous)==3251828457918223303ULL,"exact immutable revision5 document");market_produce_preservation(d,*previous,root);}
+    if constexpr(reviewed_revision==4){const auto* previous=catalog.resolve({a.revision.id,3});check(previous && assets::deterministic_hash(*previous)==945709188779921004ULL,"exact immutable revision3 document");wear_geometry_parity(d,*previous,root);}
+    if constexpr(reviewed_revision==5){const auto* previous=catalog.resolve({a.revision.id,4});check(previous && assets::deterministic_hash(*previous)==1033981243860193549ULL,"exact immutable revision4 document");merchandising_preservation(d,*previous,root);}
+    if constexpr(reviewed_revision==6){const auto* previous=catalog.resolve({a.revision.id,5});check(previous && assets::deterministic_hash(*previous)==3251828457918223303ULL,"exact immutable revision5 document");market_produce_preservation(d,*previous,root);}
     check(g.use==assets::GrowableBuildingUse::Commercial && g.density==assets::GrowableBuildingDensity::Low && g.level==1,"commercial low density and level 1 preserved");
     auto altered=d;altered.transform.size=.9F;check(!assets::photo_building_sites::owns_lot(altered),"edited transform cannot borrow canonical site policy");
     altered=d;altered.asset_type=assets::AssetBuilderType::Prop;check(!assets::photo_building_sites::owns_lot(altered),"prop metadata cannot borrow canonical grocery site policy");
@@ -746,8 +746,8 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
     circulation(slot,near);circulation(slot,compact);circulation(slot,far);
     prop_support(slot,near);prop_support(slot,compact);
     role_compiler_contract(d,root);
-    if(reviewed_revision>=5)merchandising_role_contract(d,root);
-    if(reviewed_revision==6){market_lettering_contract(d,root);market_rim_contract(d,root);}
+    if constexpr(reviewed_revision>=5)merchandising_role_contract(d,root);
+    if constexpr(reviewed_revision==6){market_lettering_contract(d,root);market_rim_contract(d,root);}
     operation_mesh_contract(d,near,root);operation_mesh_contract(d,compact,root);
     operation_mesh_contract(assets::photo_building_sites::distant_document(d),far,root);
     auto always_closed=near;
@@ -772,7 +772,7 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
     check(rejected,"route test detects missing floor negative fixture");
     check(graphics::build_asset_preview_mesh(root,*old,before,&error),error);
 
-    if(reviewed_revision==6){
+    if constexpr(reviewed_revision==6){
         for(unsigned lod=0;lod<3;++lod){auto testdoc=lod==2?assets::photo_building_sites::distant_document(d):d;
             std::erase_if(testdoc.objects,[](const auto& o){return o.name.starts_with("Grocery rear closed service door") || o.name=="Grocery rear service door pull";});
             graphics::AssetPreviewLimits aperture_limits;aperture_limits.compact_facade_panels=lod==1;graphics::RoadRenderMesh aperture;
@@ -780,7 +780,7 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
             standing_area(visible_mesh(aperture,12),{.07,-2.25,.83,-1.85,.12,1.95},"rear glazed leaf group removed leaves real service aperture");
         }
     }
-    if(reviewed_revision>=5){auto floating=d;const auto mast=std::find_if(floating.objects.begin(),floating.objects.end(),[](const auto& o){return o.name.starts_with("Grocery merchandising banner mast");});
+    if constexpr(reviewed_revision>=5){auto floating=d;const auto mast=std::find_if(floating.objects.begin(),floating.objects.end(),[](const auto& o){return o.name.starts_with("Grocery merchandising banner mast");});
         check(mast!=floating.objects.end(),"floating mast negative fixture source");mast->position[1]+=.08F;graphics::RoadRenderMesh floating_mesh;
         check(graphics::build_asset_preview_mesh(root,floating,floating_mesh,&error),error);bool caught=false;
         try{merchandising_supports(floating,visible_mesh(floating_mesh,12),12);}catch(const std::runtime_error&){caught=true;}
@@ -847,7 +847,7 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
             const auto old_props=graphics::append_parcel_life_dressing(old_runtime,loaded.parcels().front(),loaded.buildings().front(),preview_seed,{},0,legacy_context);
             check(expected_parts>0 && old_props.props==expected_parts && old_props.vertices==legacy_prop_reference.vertices.size() && old_props.indices==legacy_prop_reference.indices.size(),"archived revision2 includes its original shared property fixture");
             export_mesh(old_runtime,output/("grocery-"+std::to_string(slot)+"-revision2.mesh"));
-            if(reviewed_revision>=4){auto previous_state=legacy;previous_state.asset_bindings.front().revision={a.revision.id,reviewed_revision-1};previous_state.metrics.state_hash=0;
+            if constexpr(reviewed_revision>=4){auto previous_state=legacy;previous_state.asset_bindings.front().revision={a.revision.id,reviewed_revision-1};previous_state.metrics.state_hash=0;
                 check(loaded.restore_persistent_state(previous_state),"restore revision3 comparison");graphics::RoadRenderMesh previous_mesh;
                 check(graphics::build_growable_building_mesh(loaded,catalog,root,nullptr,1,previous_mesh,&old_metrics,&error),error);
                 const auto previous_props=graphics::append_parcel_life_dressing(previous_mesh,loaded.parcels().front(),loaded.buildings().front(),preview_seed,{},0,legacy_context);

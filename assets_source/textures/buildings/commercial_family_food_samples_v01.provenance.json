@@ -1,0 +1,15 @@
+{
+  "provider": "ChatGPT built-in image_gen",
+  "generated_on": "2026-10-13",
+  "source_path": "C:\\Users\\toru3700X\\.codex\\generated_images\\01a13403-f007-7992-b7a6-1bf8b6e78597\\exec-93717afe-6c68-40e5-aa83-786a7f624bb8.png",
+  "file": "commercial_family_food_samples_v01.png",
+  "sha256": "ac5258d64b6127019952ffd4ccac4602855badb42108cea6ac0efd6cc8522771",
+  "reference_image": "C:/Users/toru3700X/Desktop/Metroplex/out/visual_review/commercial-flash-high-2026-10-13/slots/59/gemini-target.jpg",
+  "reference_role": "style and product density only; no building generated",
+  "prompt": "Use case: product-mockup. Asset type: original game texture atlas of Japanese family restaurant plastic food samples for Hoshino. The reference image is only a guide to the restaurant's glass food-sample cabinet and warm everyday Japanese identity. Generate a square front-facing atlas divided into EXACTLY 3 columns and 3 rows of equal cells, no gutters, titles or labels. In each cell place one complete, visually distinct realistic Japanese restaurant sample meal, seen from a consistent frontal camera tilted down 20 degrees: top row hamburger steak with rice and vegetables, omurice with ketchup, Japanese curry and rice; middle row pork cutlet set, spaghetti napolitan, shrimp fried rice; bottom row mixed fried shrimp plate, pancake dessert plate, hamburger patty sizzling platter. Each plate fully contained with 8% margin, no cropped food. Realistic glossy wax/plastic sample food, white or dark ceramic dishes, fine garnish, culturally specific to a small neighborhood family restaurant, matching the rich food display in the reference. Dark warm walnut neutral backdrop within every cell, soft even neutral illumination with minimal baked shadow. ONLY meal samples and their dishes. Do not generate the building, glass, a cabinet, structural shelves, signage, text, prices, people, watermarks, or a combined room scene. All nine meals must remain individual neatly arranged atlas tiles.",
+  "atlas_grid": [
+    3,
+    3
+  ],
+  "use": "dedicated commercial display foods"
+}

@@ -39,5 +39,11 @@ int main(){using namespace metroplex::graphics;
         CHECK(std::abs(far.gain/old.gain-(1.F-.5F*.0975F))<.00001F);
     }
     CHECK(retail_surface_wear(3,0,.12F,0,0,-1,0,0).gain==1);
+    for(int i=0;i<64;++i){
+        const float x=-31.F+float(i),y=float(i)*2.F,z=31.F-float(i);
+        const auto broad=retail_surface_wear(7,x,y,z,1,0,0,.04F);
+        CHECK(std::isfinite(broad.gain) && broad.gain>=.45F && broad.gain<=1.15F);
+    }
+    CHECK(retail_surface_wear(7,0,129,0,1,0,0,.02F).gain==1);
     std::cout<<"PASS restrained floor/wall wear bounds, semantic isolation, normals, distance fading and operation visibility\n";
 }

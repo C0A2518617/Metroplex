@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "font": "Windows Yu Gothic Bold",
+  "source": "Original fictional business text; generated typesetting, no source-image pixels",
+  "atlas_size": [
+    1536,
+    1536
+  ],
+  "cells": [
+    {
+      "text": "中華 みなと",
+      "pixel_rect": [
+        16,
+        16,
+        480,
+        88
+      ],
+      "position": [
+        0.2,
+        2.87,
+        3.317
+      ],
+      "metres": [
+        2.1272727272727274,
+        0.39
+      ]
+    },
+    {
+      "text": "ラーメン・餃子・定食",
+      "pixel_rect": [
+        528,
+        16,
+        480,
+        46
+      ],
+      "position": [
+        -1.93,
+        2.86,
+        3.317
+      ],
+      "metres": [
+        0.91,
+        0.08720833333333333
+      ]
+    },
+    {
+      "text": "中華 みなと",
+      "pixel_rect": [
+        1040,
+        16,
+        480,
+        88
+      ],
+      "position": [
+        -0.65,
+        2.45,
+        3.757
+      ],
+      "metres": [
+        0.6,
+        0.11
+      ]
+    },
+    {
+      "text": "営\n業\n中",
+      "pixel_rect": [
+        16,
+        528,
+        150,
+        480
+      ],
+      "position": [
+        -2.72,
+        0.55,
+        4.025
+      ],
+      "metres": [
+        0.14687499999999998,
+        0.47
+      ]
+    },
+    {
+      "text": "中\n華",
+      "pixel_rect": [
+        528,
+        528,
+        225,
+        480
+      ],
+      "position": [
+        -2.47,
+        2.04,
+        3.515
+      ],
+      "metres": [
+        0.16875,
+        0.36
+      ]
+    }
+  ]
+}

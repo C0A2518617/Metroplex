@@ -1,0 +1,475 @@
+{
+  "version": 1,
+  "description": "Reusable exact-font sign template. Bounds are metres; vertical and rotated banner layouts reserve graphic margins. AI background art is supplied separately.",
+  "fonts": {
+    "bold": "C:/Windows/Fonts/YuGothB.ttc",
+    "medium": "C:/Windows/Fonts/YuGothM.ttc"
+  },
+  "font_pixels": 256,
+  "cell_pixels": 768,
+  "padding_pixels": 24,
+  "labels": [
+    {
+      "id": "label-00",
+      "text": "MINAMO FASHION MALL",
+      "position": [
+        5.8,
+        4.0,
+        8.64
+      ],
+      "bounds": [
+        14.5,
+        0.75
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "compact",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-01",
+      "text": "みなもファッション館",
+      "position": [
+        -8.0,
+        4.0,
+        8.64
+      ],
+      "bounds": [
+        10.8,
+        0.75
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "compact",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-02",
+      "text": "レディース",
+      "position": [
+        14.833,
+        24.8,
+        7.96
+      ],
+      "bounds": [
+        3.3,
+        0.46
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-03",
+      "text": "メンズ",
+      "position": [
+        10.5,
+        24.8,
+        7.96
+      ],
+      "bounds": [
+        3.3,
+        0.46
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-04",
+      "text": "レディース",
+      "position": [
+        14.833,
+        20.5,
+        7.96
+      ],
+      "bounds": [
+        3.3,
+        0.46
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-05",
+      "text": "メンズ",
+      "position": [
+        10.5,
+        20.5,
+        7.96
+      ],
+      "bounds": [
+        3.3,
+        0.46
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-06",
+      "text": "雑貨",
+      "position": [
+        6.167,
+        20.5,
+        7.96
+      ],
+      "bounds": [
+        2.6,
+        0.6
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-07",
+      "text": "新作\n20% OFF",
+      "position": [
+        -6.167,
+        20.5,
+        7.96
+      ],
+      "bounds": [
+        2.6,
+        1.1
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-08",
+      "text": "新作\n春の装い",
+      "position": [
+        -6.167,
+        24.85,
+        7.96
+      ],
+      "bounds": [
+        2.6,
+        1.25
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-09",
+      "text": "新生活フェア",
+      "position": [
+        -2.0,
+        19.2,
+        7.73
+      ],
+      "bounds": [
+        1.02,
+        6.65
+      ],
+      "ink": [
+        29,
+        90,
+        75,
+        255
+      ],
+      "group": "detail",
+      "layout": "vertical",
+      "weight": "medium"
+    },
+    {
+      "id": "label-10",
+      "text": "SPRING\nFASHION",
+      "position": [
+        2.0,
+        20.2,
+        7.73
+      ],
+      "bounds": [
+        1.5,
+        6.0
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "detail",
+      "layout": "rotate-cw",
+      "weight": "medium"
+    },
+    {
+      "id": "label-11",
+      "text": "Cafe",
+      "position": [
+        5.8,
+        2.8,
+        8.75
+      ],
+      "bounds": [
+        3.0,
+        0.38
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-12",
+      "text": "焼肉",
+      "position": [
+        5.8,
+        2.07,
+        8.75
+      ],
+      "bounds": [
+        3.0,
+        0.38
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-13",
+      "text": "生活雑貨",
+      "position": [
+        5.8,
+        1.34,
+        8.75
+      ],
+      "bounds": [
+        3.0,
+        0.38
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-14",
+      "text": "SHOES",
+      "position": [
+        1.5,
+        2.8,
+        8.75
+      ],
+      "bounds": [
+        3.0,
+        0.38
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-15",
+      "text": "書籍",
+      "position": [
+        1.5,
+        2.07,
+        8.75
+      ],
+      "bounds": [
+        3.0,
+        0.38
+      ],
+      "ink": [
+        24,
+        42,
+        51,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-16",
+      "text": "眼鏡",
+      "position": [
+        1.5,
+        1.34,
+        8.75
+      ],
+      "bounds": [
+        3.0,
+        0.38
+      ],
+      "ink": [
+        24,
+        42,
+        51,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-17",
+      "text": "春\nの\n新\n作",
+      "position": [
+        -14.55,
+        2.1,
+        10.54
+      ],
+      "bounds": [
+        0.58,
+        1.76
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-18",
+      "text": "春\nの\n新\n作",
+      "position": [
+        17.45,
+        2.1,
+        10.54
+      ],
+      "bounds": [
+        0.58,
+        1.76
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-19",
+      "text": "春\nの\n新\n作",
+      "position": [
+        -8.05,
+        2.1,
+        11.14
+      ],
+      "bounds": [
+        0.58,
+        1.76
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    },
+    {
+      "id": "label-20",
+      "text": "FLOOR\nGUIDE\nご案内",
+      "position": [
+        8.8,
+        1.15,
+        10.19
+      ],
+      "bounds": [
+        0.88,
+        1.35
+      ],
+      "ink": [
+        250,
+        248,
+        236,
+        255
+      ],
+      "group": "detail",
+      "layout": "horizontal",
+      "weight": "bold"
+    }
+  ]
+}

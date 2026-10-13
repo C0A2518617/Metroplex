@@ -259,9 +259,10 @@ PixelInput main(VertexInput input) {
         retail_profile(input.roadProfile,input.assetMaterial);
     const uint retailWear=retail_wear_profile(input.roadProfile,input.assetMaterial)?retail_wear_semantic(input.roadProfile):0U;
     const uint retailMetadata=(retail_schedule_index(input.roadProfile)<<3U)|retail_role(input.roadProfile)|(retailWear<<5U);
-    const float3 retailLocal=float3(float(input.roadProfile&255U)*(16.0f/255.0f)-8.0f,
-        float((input.roadProfile>>8U)&127U)*(8.0f/127.0f),
-        float((input.roadProfile>>15U)&255U)*(16.0f/255.0f)-8.0f);
+    const float retailSpan=retailWear==7U?64.0f:16.0f;
+    const float3 retailLocal=float3(float(input.roadProfile&255U)*(retailSpan/255.0f)-retailSpan*.5f,
+        float((input.roadProfile>>8U)&127U)*((retailWear==7U?128.0f:retailWear==6U?32.0f:8.0f)/127.0f),
+        float((input.roadProfile>>15U)&255U)*(retailSpan/255.0f)-retailSpan*.5f);
     const uint industrialIndex=(input.roadProfile>>24U)&15U;
     const float3 industrialLocal=float3(input.roadProfile&255U,
         (input.roadProfile>>8U)&255U,(input.roadProfile>>16U)&255U)*(64.0f/255.0f)-32.0f;
@@ -421,7 +422,7 @@ PixelInput main(VertexInput input) {
     float2 oct=input.roadCoordinates;
     if(input.traffic==254U && input.roadProfile==0U &&
         (input.assetMaterial&0x0c000000U)==0x0c000000U &&
-        (input.assetMaterial&0x30000000U)==0U)
+        (input.assetMaterial&0x10000000U)==0U)
         oct=float2((input.assetMaterial>>16U)&31U,(input.assetMaterial>>21U)&31U)*(2.0f/31.0f)-1;
     float3 foliageN=float3(oct.x,1-abs(oct.x)-abs(oct.y),oct.y);
     if(foliageN.y<0) foliageN.xz=(1-abs(foliageN.zx))*float2(oct.x<0?-1:1,oct.y<0?-1:1);
@@ -1885,7 +1886,7 @@ float4 shadeSurface(PixelInput input) {
             const bool signGraphic = (encodedTexture >= 46U && encodedTexture <= 53U) ||
                 (encodedTexture >= 58U && encodedTexture <= 73U) ||
                 (encodedTexture >= 78U && encodedTexture <= 87U) ||
-                (encodedTexture >= 96U && encodedTexture <= 115U) || encodedTexture == 120U;
+                (encodedTexture >= 96U && encodedTexture <= 115U) || encodedTexture == 120U || (encodedTexture>=146U && encodedTexture!=150U);
             const bool propImpostor = encodedTexture == 121U;
             const bool citySurfaceTexture = encodedTexture >= 31U && encodedTexture <= 39U;
             // Reusable architectural surfaces need visible joints/grain close
@@ -1893,9 +1894,9 @@ float4 shadeSurface(PixelInput input) {
             const bool architecturalTexture = encodedTexture == 3U || encodedTexture == 6U ||
                 (encodedTexture >= 23U && encodedTexture <= 28U) ||
                 (encodedTexture >= 40U && encodedTexture <= 45U) ||
-                (encodedTexture >= 88U && encodedTexture <= 91U) ||
+                (encodedTexture >= 88U && encodedTexture <= 91U) || encodedTexture == 94U ||
                 encodedTexture == 116U || encodedTexture == 117U ||
-                encodedTexture == 125U || encodedTexture == 126U;
+                encodedTexture == 125U || encodedTexture == 126U || encodedTexture==150U;
             assetWindowGraphic = windowGraphic;
             diagnosticWindowGraphic=windowGraphic;
             // Window pairs are stored dark/light.  The dark image remains the
@@ -2242,6 +2243,16 @@ float4 shadeSurface(PixelInput input) {
                 localNormal.x,localNormal.y,localNormal.z,footprint);
             assetAlbedo*=wear.gain;
             roughness=clamp(roughness+wear.roughness_delta,.04f,1.0f);
+            if(retailWear==6U){
+                normal=cinemaBump(normal,input.cameraRelativePosition,wear.gain,.018f);
+                // Rust on the rev3 tank and chipped green paint, in local
+                // coordinates so they stay attached through placement rotations.
+                const float mottling=retail_wear_noise((p.x+p.z+32.f)*8.1f,(p.y+4.f)*4.6f);
+                const float tankMask=step(27.9f,p.y)*step(p.y,30.2f)*
+                    step(abs(p.x+1.5f),1.08f)*step(abs(p.z+1.24f),1.08f);
+                assetAlbedo=lerp(assetAlbedo,float3(.30f,.105f,.035f),
+                    tankMask*smoothstep(.43f,.76f,mottling)*.75f);
+            }
         }
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         // Same cascade visibility as roads and terrain: shared boundaries

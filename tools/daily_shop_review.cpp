@@ -29,7 +29,10 @@ int main(int argc,char**argv)try{
  check(assets::daily_shops::owns_lot(a.document),"current authored shop");
  std::set<unsigned> low;for(unsigned i=0;i<c.size();++i){const auto& d=c.assets()[i].document;if(d.growable.use==assets::GrowableBuildingUse::Commercial && d.growable.density==assets::GrowableBuildingDensity::Low)low.insert(i);}
  check(low==std::set<unsigned>{8,9,10,56,59,66,67,82,91,92,93},"exactly eleven selectable low-commercial types; archived revisions are not extra types");
- if(slot==82){const auto* old=c.resolve({a.revision.id,1});check(old!=nullptr,"teal rev1 archive");auto preserved=a.document;preserved.objects.resize(old->objects.size());preserved.materials.resize(old->materials.size());preserved.provenance=old->provenance;for(auto& o:preserved.objects)if(const auto tag=o.name.find(" [retail:closed]");tag!=std::string::npos)o.name.resize(tag);check(assets::deterministic_hash(preserved)==assets::deterministic_hash(*old),"teal original exterior objects and materials unchanged except closed-state tags");}
+ const auto previous=assets::daily_shops::previous_document(slot);
+ const auto* published_previous=c.resolve({a.revision.id,assets::daily_shops::previous_revision(slot)});
+ check(published_previous && assets::deterministic_hash(*published_previous)==assets::deterministic_hash(previous),"pre-loop published daily shop resolves unchanged");
+ if(slot==82){const auto* old=c.resolve({a.revision.id,1});check(old!=nullptr,"teal rev1 archive");auto preserved=previous;preserved.objects.resize(old->objects.size());preserved.materials.resize(old->materials.size());preserved.provenance=old->provenance;for(auto& o:preserved.objects)if(const auto tag=o.name.find(" [retail:closed]");tag!=std::string::npos)o.name.resize(tag);check(assets::deterministic_hash(preserved)==assets::deterministic_hash(*old),"teal pre-loop exterior objects and materials unchanged except closed-state tags");}
 
  check(std::abs(spec.width-a.document.growable.footprint_width)<1.e-5 && std::abs(spec.depth-a.document.growable.footprint_depth)<1.e-5 && spec.photo_palette_variation,"exact direct site and palette");
  std::ifstream baseline(root.parent_path()/"docs/visual-reviews/daily-shops-2026-10-12/baseline-document-hashes.txt");unsigned oldslot,rev;std::uint64_t hash;
@@ -91,9 +94,9 @@ int main(int argc,char**argv)try{
  for(auto layer:{graphics::GrowableMeshLayer::Combined,graphics::GrowableMeshLayer::CompactBase,graphics::GrowableMeshLayer::FarBase}){
   graphics::RoadRenderMesh m;graphics::GrowableBuildingMeshMetrics metrics;
   if(!graphics::build_growable_building_mesh(w,c,root,nullptr,1,m,&metrics,&err,{},layer)){std::cerr<<err;return 5;}
-  check(m.vertices.size()<=(slot==82?20000:slot==59?5000:slot==67?6500:slot==66?6000:5000) && m.indices.size()/3<=(slot==82?10000:slot==59?2500:slot==67?3300:slot==66?3000:2500),"Near budget");
+  check(m.vertices.size()<=(slot==82?20000:slot==59?5000:slot==67?6500:slot==66?6000:5000) && m.indices.size()/3<=(slot==82?10000:slot==59?2500:slot==67?3300:slot==66?3000:2500),"Near budget: vertices="+std::to_string(m.vertices.size())+" triangles="+std::to_string(m.indices.size()/3));
   for(const auto& v:m.vertices)check(std::abs(v.position[0])<=spec.width*.5+.002 && std::abs(v.position[2])<=spec.depth*.5+.002,"mesh within complete site");
-  if(layer==graphics::GrowableMeshLayer::CompactBase)check(m.vertices.size()<=(slot==82?10000:slot==59?3000:slot==67?4500:slot==66?3200:3000),"Compact budget");
+  if(layer==graphics::GrowableMeshLayer::CompactBase)check(m.vertices.size()<=(slot==82?10000:slot==59?3000:slot==67?4500:slot==66?3200:3000),"Compact budget: vertices="+std::to_string(m.vertices.size()));
   if(layer==graphics::GrowableMeshLayer::FarBase){check(m.vertices.size()<=320 && m.indices.size()/3<=170,"Far budget");for(const auto& v:m.vertices)check((v.asset_material&(1U<<30U))==0,"Far no transparency");}
   const std::string name=layer==graphics::GrowableMeshLayer::Combined?"near":layer==graphics::GrowableMeshLayer::CompactBase?"compact":"far";
   std::ofstream f(out/("shop-"+name+".mesh"));f<<std::setprecision(9)<<m.vertices.size()<<' '<<m.indices.size()<<'\n';

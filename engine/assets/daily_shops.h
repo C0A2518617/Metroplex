@@ -22,7 +22,7 @@ inline int index(const AssetDocument& d){
 inline unsigned ordinal(const AssetDocument& d){const auto slot=index(d);for(unsigned i=0;i<indices.size();++i)if(int(indices[i])==slot)return i;return 0;}
 inline bool owns_lot(const AssetDocument& d){return index(d)>=0;}
 inline unsigned schedule(const AssetDocument& d){const auto slot=index(d);return slot==10?3U:(slot==59||slot==93)?2U:0U;}
-inline unsigned revision(std::size_t slot){return slot>=91?1U:2U;}
+inline unsigned revision(std::size_t slot){return slot>=91?2U:3U;}
 struct Layout {float half,back,front,eave,entry;};
 inline Layout layout(int slot){switch(slot){
  case 10:return {4,-3.8F,3.2F,3.1F,2.6F};
@@ -36,5 +36,9 @@ inline Layout layout(int slot){switch(slot){
  case 82:return {3.5F,-3.51F,2.91F,3.04F,.47F};
  default:return {};}}
 AssetDocument document(std::size_t slot);
+// Snapshot of the published pre-Gemini-loop revision. Keep its generators
+// immutable so saved towns can resolve their original geometry and materials.
+inline unsigned previous_revision(std::size_t slot){return slot>=91?1U:2U;}
+AssetDocument previous_document(std::size_t slot);
 AssetDocument distant_document(const AssetDocument& source);
 } // namespace metroplex::assets::daily_shops

@@ -2641,6 +2641,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool quality_rear = arguments.find(L"--quality-rear") != std::wstring::npos;
         const bool quality_close = arguments.find(L"--quality-close") != std::wstring::npos;
         const bool quality_audit_fit = arguments.find(L"--quality-audit-fit") != std::wstring::npos;
+        const bool quality_building_reference = arguments.find(L"--quality-building-reference") != std::wstring::npos;
+        if (quality_building_reference && (!asset_utility_capture || quality_kind!=L"growable" || quality_index<0))
+            throw std::runtime_error("building reference camera requires a single growable capture");
         const bool quality_house_eye = quality_kind==L"growable" &&
             (quality_index==44 || (quality_index==0 && arguments.find(L"--quality-house-eye")!=std::wstring::npos)) &&
             (arguments.find(L"--quality-house-eye")!=std::wstring::npos ||
@@ -6907,6 +6910,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 camera.world_height*=.4;
                 camera.distance=camera.world_height*1.8;
             }
+            if(quality_building_reference) {
+                camera.allow_horizon=true;
+                camera.yaw=-.55;
+                camera.pitch=1.16;
+                camera.world_height=std::max(6.0,layout.maximum_height*1.18);
+                camera.target_height=layout.maximum_height*.44;
+                camera.distance=camera.world_height*1.8;
+            }
             if(quality_shop_eye) {
                 camera.allow_horizon=true;
                 camera.pitch=1.55;
@@ -7012,6 +7023,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool capture_eye_locked = playable_city_capture &&
             (!city_capture_sequence.empty() || !argument_value(L"--capture-eye-x=").empty());
         bool capture_sequence_dof=false;
+        if(quality_building_reference){
+            const double aspect=static_cast<double>(window.width())/std::max(1U,window.height());
+            // Keep the close development view, widening only when the actual
+            // specimen (including a broad shop's complete lot) would be cropped.
+            for(unsigned fit=0;fit<40U;++fit){
+                const auto clip=camera.clip_rows(aspect);bool complete=true;
+                for(const auto& vertex:authored_building_mesh.vertices){
+                    const double x=vertex.position[0]-camera.center_x,y=vertex.position[1],z=vertex.position[2]-camera.center_y;
+                    const double w=clip[12]*x+clip[13]*y+clip[14]*z+clip[15];
+                    if(w<=0){complete=false;break;}
+                    const double px=(clip[0]*x+clip[1]*y+clip[2]*z+clip[3])/w;
+                    const double py=(clip[4]*x+clip[5]*y+clip[6]*z+clip[7])/w;
+                    if(std::abs(px)>=.94 || std::abs(py)>=.94){complete=false;break;}
+                }
+                if(complete)break;
+                camera.world_height*=1.06;camera.distance=camera.world_height*1.8;
+            }
+        }
         const auto capture_preset_camera = camera;
         const auto capture_default_hour = forced_time_of_day;
         auto capture_shot_started = std::chrono::steady_clock::now();
@@ -23697,7 +23726,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 // Ground-following would move that target to the floor and
                 // raise the eye, changing the requested photographic view.
                 if (!japan_night_showcase && !pv_city_showcase && !capture_eye_locked &&
-                    !(asset_utility_capture && (quality_kind==L"vehicle-style" || quality_house_eye || quality_estate_eye || !quality_estate_view.empty() || quality_shop_eye))) {
+                    !(asset_utility_capture && (quality_kind==L"vehicle-style" || quality_building_reference || quality_house_eye || quality_estate_eye || !quality_estate_view.empty() || quality_shop_eye))) {
                     if (metro_overview_hash == 0U) overview_ground_surface.clear();
                     if (metro_ground_fallback.terrain.vertices.empty())
                         coarse_ground_surface.clear();
@@ -26635,6 +26664,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     return *frame_traffic_statistics;
                 };
+                // The development specimen owns an immutable measured view.
+                // UI/terrain focus updates must not lower it to ground level.
+                if(quality_building_reference)camera=capture_preset_camera;
                 renderer.set_camera(camera, stable_metro_band);
                 auto frame_visual_tuning = visual_tuning;
                 if (reference_npc_models &&
@@ -32201,7 +32233,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             rendered_frames, terrain_cache.pages().size(), renderer.frame_metrics().detailed_terrain_draws,
                             terrain_heightfield.sample_render_height(rail_grade_capture_portal_x.value_or(0.0)-4.0,0.0));
                 }
-                if (asset_utility_capture && rendered_frames >= 10U && rail_grade_capture_ready &&
+                // Four complete eight-sample TAA cycles let a fixed reference
+                // view converge using the same renderer as normal gameplay.
+                // Preserve the older timing of unrelated utility captures.
+                const std::uint64_t asset_capture_warmup_frames = quality_building_reference ? 32U : 10U;
+                if (asset_utility_capture && rendered_frames >= asset_capture_warmup_frames && rail_grade_capture_ready &&
                     !asset_utility_capture_requested) {
                     if (!renderer.request_frame_capture(asset_utility_capture_path)) {
                         throw std::runtime_error(
@@ -32626,6 +32662,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "layout=" << (quality_index>=0 ? "single_specimen" : "3_columns_x_2_rows_row_major") << "\n"
                         << "width=" << result->width << "\n"
                         << "height=" << result->height << "\n"
+                        << "capture_rendered_frames=" << rendered_frames << "\n"
+                        << "capture_warmup_frames=" << (quality_building_reference ? 32U : 10U) << "\n"
+                        << "graphics_preset=" << shipping::graphics_preset_name(shipping_settings.graphics) << "\n"
                         << "hour=" << forced_time_of_day.value_or(12.0F) << "\n"
                         << "specimen_index=" << quality_index << "\nrear=" << quality_rear << "\n"
                         << "pixel_hash=" << std::format("{:016x}",
@@ -32646,6 +32685,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         manifest << asset_utility_capture_slugs[index];
                     }
                     manifest << "\n";
+                    if (quality_building_reference) {
+                        const double capture_aspect=static_cast<double>(result->width)/std::max(1U,result->height);
+                        const auto clip=camera.clip_rows(capture_aspect);
+                        double min_x=1e9,max_x=-1e9,min_y=1e9,max_y=-1e9;
+                        bool complete=true;
+                        for(const auto& vertex:authored_building_mesh.vertices){
+                            const double x=vertex.position[0]-camera.center_x,y=vertex.position[1],z=vertex.position[2]-camera.center_y;
+                            const double w=clip[12]*x+clip[13]*y+clip[14]*z+clip[15];
+                            if(w<=0){complete=false;continue;}
+                            const double px=(clip[0]*x+clip[1]*y+clip[2]*z+clip[3])/w;
+                            const double py=(clip[4]*x+clip[5]*y+clip[6]*z+clip[7])/w;
+                            min_x=std::min(min_x,px);max_x=std::max(max_x,px);min_y=std::min(min_y,py);max_y=std::max(max_y,py);
+                            complete=complete && std::abs(px)<.98 && std::abs(py)<.98;
+                        }
+                        manifest << "building_frame_complete=" << complete
+                            << "\nclip_min_x=" << min_x << "\nclip_max_x=" << max_x
+                            << "\nclip_min_y=" << min_y << "\nclip_max_y=" << max_y
+                            << "\ncamera_pitch=" << camera.pitch << "\ncamera_yaw=" << camera.yaw
+                            << "\ncamera_target_height=" << camera.target_height
+                            << "\ncamera_world_height=" << camera.world_height << "\n";
+                    }
                     if (quality_kind==L"vehicle-style") {
                         manifest << "vehicle_view=";
                         for (const auto c:quality_vehicle_view) manifest << static_cast<char>(c);

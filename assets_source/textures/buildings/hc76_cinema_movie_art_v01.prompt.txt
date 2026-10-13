@@ -1,0 +1,11 @@
+Create one dedicated, flat, original movie artwork texture atlas for the three poster frames of the Hoshi Japanese department-store cinema in the reference image.
+
+Output exactly ONE horizontal triptych, three equal near-square image panels touching edge to edge. All three panels must have identical dimensions. Overall aspect ratio about 3.44:1, each panel about 1.145:1. No gaps, gutters, margins, borders, physical frames, perspective, paper curl, building, street furniture, or surrounding scene. This is a game-ready printed artwork base-color texture, viewed straight on, with consistent subtle print grain.
+
+LEFT THIRD: artwork for the fictional Japanese movie "Moon Station". A large pale crescent moon above an atmospheric night railway station and small town, dark teal and navy, restrained golden moonlight, cinematic photographic collage mixed with tasteful illustrated sky. No readable text.
+
+CENTER THIRD: artwork for the fictional Japanese movie "Wind Garden". A young adult Japanese woman in a light coat in a green countryside field beside a small rural path, breeze through grass, warm cream and soft yellow sunlight, teal green distance, cinematic editorial photography and sophisticated independent-film campaign composition. No readable text.
+
+RIGHT THIRD: artwork for the fictional Japanese movie "Tomorrow's Town". Two adult Japanese friends walking along a traditional town street, layered candid portraits and compact urban architecture, warm cream, blue, terracotta and orange accents, cinematic editorial photographic collage with real human faces and period retail poster charm. No readable text.
+
+Use the attached building only as a style and placement reference for the THREE existing film illustrations. Recreate useful dedicated artwork at full texture resolution rather than showing a building or screenshot. Keep the three artworks distinctive and visually dense. They must look like finished printed film campaign art, not placeholder vector silhouettes, geometric icons, blank rectangles, clipart, or a comparison of buildings. Do not include film titles, subtitles, credit text, lettering, logos, or numbers: the game supplies Japanese titles separately on the lower colored strips. No recognizable real actors, real movie artwork, or real brands.

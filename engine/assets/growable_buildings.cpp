@@ -17,6 +17,7 @@
 #include "engine/assets/metropolitan_buildings.h"
 #include "engine/assets/japan_large_facilities.h"
 #include "engine/assets/daily_shops.h"
+#include "engine/assets/low_commercial_refinement.h"
 #include "engine/assets/medium_commercial.h"
 #include "engine/assets/high_commercial.h"
 #include "engine/assets/greengrocer.h"
@@ -1608,6 +1609,8 @@ void GrowableBuildingCatalog::reset_to_builtins() {
     for(const auto slot:high_commercial::indices)legacy_revisions_.push_back(assets_[slot]);
     auto galleria_revision2=high_commercial::revision2_document(32);
     legacy_revisions_.push_back({{galleria_revision2.id,2U},std::move(galleria_revision2)});
+    auto ekimae_revision2=high_commercial::revision2_document(45);
+    legacy_revisions_.push_back({{ekimae_revision2.id,2U},std::move(ekimae_revision2)});
     for(const auto slot:medium_commercial::indices)legacy_revisions_.push_back(assets_[slot]);
     for(const auto slot:daily_shops::indices)if(slot<assets_.size())legacy_revisions_.push_back(assets_[slot]);
     legacy_revisions_.push_back(assets_[9]); // Frozen cafe revision1, including palettes.
@@ -1657,6 +1660,23 @@ void GrowableBuildingCatalog::reset_to_builtins() {
     legacy_revisions_.push_back(assets_[8]); // Frozen revision 5 merchandising.
     rebuild_grocery_market_finish(assets_);
     rebuild_cafe_refinement(assets_);
+    for(const std::size_t slot:{8U,9U}){
+        legacy_revisions_.push_back(assets_[slot]);
+        low_commercial_refinement::rebuild(assets_[slot].document,slot);
+        ++assets_[slot].revision.revision;
+    }
+    for(const auto slot:daily_shops::indices)if(daily_shops::revision(slot)>daily_shops::previous_revision(slot)){
+        auto old=daily_shops::previous_document(slot);
+        legacy_revisions_.push_back({{old.id,daily_shops::previous_revision(slot)},std::move(old)});
+    }
+    for(const auto slot:medium_commercial::indices)if(medium_commercial::revision(slot)>2U){
+        auto old=medium_commercial::document_revision2(slot);
+        legacy_revisions_.push_back({{old.id,2U},std::move(old)});
+    }
+    for(const auto slot:high_commercial::indices)if(high_commercial::reference_improved(slot)){
+        auto old=high_commercial::previous_document(slot);
+        legacy_revisions_.push_back({{old.id,high_commercial::previous_revision(slot)},std::move(old)});
+    }
     rebuild_daily_shops(assets_);
     rebuild_medium_commercial(assets_);
     rebuild_high_commercial(assets_);
