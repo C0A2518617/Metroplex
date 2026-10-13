@@ -1,0 +1,13 @@
+Linux GCC14.2 Release; three sequential runs after render/compiler processes ended. CPU wall-clock generation, not GPU frame time.
+Run 1 slot 69
+block12_layer=0 vertices=146160 triangles=63696 generation_cpu_ms=112.532 GPU=unmeasured
+block12_layer=1 vertices=51150 triangles=23262 generation_cpu_ms=41.9712 GPU=unmeasured
+block12_layer=4 vertices=2400 triangles=1296 generation_cpu_ms=17.8443 GPU=unmeasured
+Run 2 slot 74
+block12_layer=0 vertices=146160 triangles=63696 generation_cpu_ms=42.5912 GPU=unmeasured
+block12_layer=1 vertices=51150 triangles=23262 generation_cpu_ms=19.7395 GPU=unmeasured
+block12_layer=4 vertices=2400 triangles=1296 generation_cpu_ms=10.2981 GPU=unmeasured
+Run 3 slot 69
+block12_layer=0 vertices=146160 triangles=63696 generation_cpu_ms=196.68 GPU=unmeasured
+block12_layer=1 vertices=51150 triangles=23262 generation_cpu_ms=42.7782 GPU=unmeasured
+block12_layer=4 vertices=2400 triangles=1296 generation_cpu_ms=19.9996 GPU=unmeasured

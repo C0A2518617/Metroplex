@@ -1,0 +1,10 @@
+CMake Warning at CMakeLists.txt:255 (message):
+  FreeType/Fontconfig development files were not found; Linux text is
+  metric-only.  Install the system development packages for visible UI and
+  world lettering, or explicitly disable METROPLEX_ENABLE_SYSTEM_FONTS for
+  headless tools.
+
+
+-- Configuring done (0.2s)
+-- Generating done (0.5s)
+-- Build files have been written to: /workspace/Metroplex/build/web-ui-release

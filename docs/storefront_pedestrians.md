@@ -78,3 +78,5 @@ ID14/32/60のrevision2は入口x=-5m、床0.15mの地上経路を使う。従来
 
 
 第2便13/46/76も地上x=-5の限定経路を使用する。13のロビー常時照明と、08–22:30の商業来客経路を区別する。46は日中小売、76は日中売場と延長営業の映画館入口を分け、上階探索を追加しない。全4回転/閉店/道路遮蔽/未接続は[第2便検査記録](visual-reviews/high-commercial-batch2-2026-10-13/README.md)を参照。
+
+高密度商業第3便（69/74 rev2、8/10棟）の実寸・時間帯・限定経路・LOD・検査は[制作記録](visual-reviews/high-commercial-batch3-2026-10-13/README.md)と[続行手順](visual-reviews/high-commercial-batch3-2026-10-13/RESUME.md)を参照。

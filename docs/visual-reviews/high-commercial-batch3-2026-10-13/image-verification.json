@@ -1,0 +1,20 @@
+[
+  {
+    "slot": "69",
+    "verified_frames": 26,
+    "all_current_source_hashes": true,
+    "all_image_hashes": true
+  },
+  {
+    "slot": "74",
+    "verified_frames": 26,
+    "all_current_source_hashes": true,
+    "all_image_hashes": true
+  },
+  {
+    "slot": "block12",
+    "verified_frames": 1,
+    "all_current_source_hashes": true,
+    "all_image_hashes": true
+  }
+]

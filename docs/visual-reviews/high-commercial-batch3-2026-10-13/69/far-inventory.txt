@@ -1,0 +1,11 @@
+Far is sealed architectural massing. Unused material definitions do not emit geometry.
+Site continuous pavement | kind=0
+Showa department grounded base | kind=0
+Showa original main block | kind=0
+Showa later annex | kind=0
+Showa main waterproof crown | kind=0
+Showa annex waterproof crown | kind=0
+Showa rear court roof | kind=0
+Showa main headhouse | kind=0
+Showa annex headhouse | kind=0
+external_mesh=

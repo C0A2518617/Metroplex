@@ -1,0 +1,1042 @@
+[
+  {
+    "file": "near-day.png",
+    "slot": 69,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "a7b73add4849c6fc281e1bb0c819b5c5d9f9f457a41ee6930c5b88c353e66d04",
+    "image_sha256": "0ac1790dbae6f31d90becfb0449af08cdc90b2c754f5435a89540f7e745be9c5",
+    "vertices": 9474,
+    "visible_triangles": 4364,
+    "camera": {
+      "name": "near",
+      "world_height": 115,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 149.79262122,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.19834096976,
+      "eye": [
+        -66.71553351,
+        102.396357695,
+        108.815798763
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "near-night.png",
+    "slot": 69,
+    "hour": 21,
+    "state": 0,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "a7b73add4849c6fc281e1bb0c819b5c5d9f9f457a41ee6930c5b88c353e66d04",
+    "image_sha256": "1416978bce9b611be6477dffde99b858be2e8a56d2b07210896c05ead0cabc4d",
+    "vertices": 9474,
+    "visible_triangles": 4388,
+    "camera": {
+      "name": "near",
+      "world_height": 115,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 149.79262122,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.19834096976,
+      "eye": [
+        -66.71553351,
+        102.396357695,
+        108.815798763
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "near-closed.png",
+    "slot": 69,
+    "hour": 3,
+    "state": 0,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "a7b73add4849c6fc281e1bb0c819b5c5d9f9f457a41ee6930c5b88c353e66d04",
+    "image_sha256": "5e35be3dd66c7fa7448ca1ff64872b6b9ad5ab7e487de76c238b16c11a7aa7dd",
+    "vertices": 9474,
+    "visible_triangles": 4388,
+    "camera": {
+      "name": "near",
+      "world_height": 115,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 149.79262122,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.19834096976,
+      "eye": [
+        -66.71553351,
+        102.396357695,
+        108.815798763
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "front-day.png",
+    "slot": 69,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "a7b73add4849c6fc281e1bb0c819b5c5d9f9f457a41ee6930c5b88c353e66d04",
+    "image_sha256": "eb52a5cc2233d81f88e919ee5c07208901813a1b05cf0c8e4eaa19e8f3dc22e8",
+    "vertices": 9474,
+    "visible_triangles": 4364,
+    "camera": {
+      "name": "front",
+      "world_height": 115,
+      "pitch": 1.4,
+      "yaw": 3.14159265359,
+      "distance": 149.79262122,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.19834096976,
+      "eye": [
+        -1.80773908144e-14,
+        49.4598238563,
+        147.613098135
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "rear-day.png",
+    "slot": 69,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "a7b73add4849c6fc281e1bb0c819b5c5d9f9f457a41ee6930c5b88c353e66d04",
+    "image_sha256": "9aefa5fb321815a3327cf8123ec57e51ee77181c40204fd51b3e8efca96374b0",
+    "vertices": 9474,
+    "visible_triangles": 4364,
+    "camera": {
+      "name": "rear",
+      "world_height": 115,
+      "pitch": 1.02,
+      "yaw": -0.55,
+      "distance": 149.79262122,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.19834096976,
+      "eye": [
+        66.71553351,
+        102.396357695,
+        -108.815798763
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "left-day.png",
+    "slot": 69,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "a7b73add4849c6fc281e1bb0c819b5c5d9f9f457a41ee6930c5b88c353e66d04",
+    "image_sha256": "388587f426e46f23437f16d7bbe10dd33708a605716f73b2c7e6efbc1118f402",
+    "vertices": 9474,
+    "visible_triangles": 4364,
+    "camera": {
+      "name": "left",
+      "world_height": 115,
+      "pitch": 1.02,
+      "yaw": -1.57079632679,
+      "distance": 149.79262122,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.19834096976,
+      "eye": [
+        127.63949417,
+        102.396357695,
+        -7.81566489902e-15
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "right-day.png",
+    "slot": 69,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "a7b73add4849c6fc281e1bb0c819b5c5d9f9f457a41ee6930c5b88c353e66d04",
+    "image_sha256": "bef5b93ecb96af813c036a5bbb049f9356a61db6bac512d786e05bc3a2b3d655",
+    "vertices": 9474,
+    "visible_triangles": 4364,
+    "camera": {
+      "name": "right",
+      "world_height": 115,
+      "pitch": 1.02,
+      "yaw": 1.57079632679,
+      "distance": 149.79262122,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.19834096976,
+      "eye": [
+        -127.63949417,
+        102.396357695,
+        -7.81566489902e-15
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "roof-day.png",
+    "slot": 69,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "a7b73add4849c6fc281e1bb0c819b5c5d9f9f457a41ee6930c5b88c353e66d04",
+    "image_sha256": "30d252de08916e4b91cbf79ce6d0173ace609fd5cf9abb973287109183cc0003",
+    "vertices": 9474,
+    "visible_triangles": 4364,
+    "camera": {
+      "name": "roof",
+      "world_height": 110,
+      "pitch": 0.35,
+      "yaw": 2.59159265359,
+      "distance": 143.279898558,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.14623918847,
+      "eye": [
+        -25.6798133284,
+        158.593227005,
+        41.8848392932
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "medium-day.png",
+    "slot": 69,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "a7b73add4849c6fc281e1bb0c819b5c5d9f9f457a41ee6930c5b88c353e66d04",
+    "image_sha256": "c73ff2d859a5074975f1a5465795ec9bfd148ddda86bd583d79b6a2cba0d8c03",
+    "vertices": 9474,
+    "visible_triangles": 4364,
+    "camera": {
+      "name": "medium",
+      "world_height": 135,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 175.843511867,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.40674809493,
+      "eye": [
+        -78.31823499,
+        116.03050686,
+        127.740285505
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "compact-day.png",
+    "slot": 69,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-compact.mesh",
+    "mesh_sha256": "0dcffeeec33cdbe290f305a6d3b13277a4be3e2e53f1773bc87ced5073cbb2fe",
+    "image_sha256": "26033e87b26cb1587400d7ecda6df938a4b42ab988e02a5ed50c9759da147836",
+    "vertices": 4406,
+    "visible_triangles": 2034,
+    "camera": {
+      "name": "near",
+      "world_height": 115,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 149.79262122,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.19834096976,
+      "eye": [
+        -66.71553351,
+        102.396357695,
+        108.815798763
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "compact-night.png",
+    "slot": 69,
+    "hour": 21,
+    "state": 0,
+    "mesh": "shop-compact.mesh",
+    "mesh_sha256": "0dcffeeec33cdbe290f305a6d3b13277a4be3e2e53f1773bc87ced5073cbb2fe",
+    "image_sha256": "88edaf41931821863b1879e05cf96b739a63e0afdeaf3279277b16f327aa1ac2",
+    "vertices": 4406,
+    "visible_triangles": 2058,
+    "camera": {
+      "name": "near",
+      "world_height": 115,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 149.79262122,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.19834096976,
+      "eye": [
+        -66.71553351,
+        102.396357695,
+        108.815798763
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "far-day.png",
+    "slot": 69,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-far.mesh",
+    "mesh_sha256": "59ba6a497f5c9b1d59a329fcd811eba8676e4634fc22d070acce8566e357f35e",
+    "image_sha256": "ffb349e59440827b8d28f34e2f45a66a1276d0d899c5e739e49e6f4bc504dfcc",
+    "vertices": 224,
+    "visible_triangles": 120,
+    "camera": {
+      "name": "medium",
+      "world_height": 135,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 175.843511867,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.40674809493,
+      "eye": [
+        -78.31823499,
+        116.03050686,
+        127.740285505
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "palette0-day.png",
+    "slot": 69,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-palette0.mesh",
+    "mesh_sha256": "0487ad99f0a76444dc5ef424ca574d65f6012fcd24d444be9febabdce5f15221",
+    "image_sha256": "6f52f0238cfeda6b93bbf4824cb2523d1987fe9aafba0abb40f682fe0948185e",
+    "vertices": 9474,
+    "visible_triangles": 4364,
+    "camera": {
+      "name": "near",
+      "world_height": 115,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 149.79262122,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.19834096976,
+      "eye": [
+        -66.71553351,
+        102.396357695,
+        108.815798763
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "palette1-day.png",
+    "slot": 69,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-palette1.mesh",
+    "mesh_sha256": "b7de89aaf621159eaf42672019847c593d878d1f1f0701e7ca19cb9ccb996341",
+    "image_sha256": "f72d04f556f0425d5e5dded1733d9d785b9d177935dc78a7bf620630f73eaa2d",
+    "vertices": 9474,
+    "visible_triangles": 4364,
+    "camera": {
+      "name": "near",
+      "world_height": 115,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 149.79262122,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.19834096976,
+      "eye": [
+        -66.71553351,
+        102.396357695,
+        108.815798763
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "palette2-day.png",
+    "slot": 69,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-palette2.mesh",
+    "mesh_sha256": "653ad9117ae3ef5902efd6c3fe03d0cb44fa32724114f66451efd639cb60340c",
+    "image_sha256": "71b758be1e472aca8cba9df5d0f89ba869f39d099a4ec2af788755881b7e8594",
+    "vertices": 9474,
+    "visible_triangles": 4364,
+    "camera": {
+      "name": "near",
+      "world_height": 115,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 149.79262122,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.19834096976,
+      "eye": [
+        -66.71553351,
+        102.396357695,
+        108.815798763
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "route-day.png",
+    "slot": 69,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "a7b73add4849c6fc281e1bb0c819b5c5d9f9f457a41ee6930c5b88c353e66d04",
+    "image_sha256": "85aec8ad26e54cb167bf3047bf6e91ee391dc46076a6add3b181f37fd853ee55",
+    "vertices": 9474,
+    "visible_triangles": 4364,
+    "camera": {
+      "name": "roof",
+      "world_height": 110,
+      "pitch": 0.35,
+      "yaw": 2.59159265359,
+      "distance": 143.279898558,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.14623918847,
+      "eye": [
+        -25.6798133284,
+        158.593227005,
+        41.8848392932
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": true,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "far-night.png",
+    "slot": 69,
+    "hour": 21,
+    "state": 0,
+    "mesh": "shop-far.mesh",
+    "mesh_sha256": "59ba6a497f5c9b1d59a329fcd811eba8676e4634fc22d070acce8566e357f35e",
+    "image_sha256": "2ccf5177479fa9cbe7f4d91e96f58a259e121d95044fb8e3954de38e6bbb6c9c",
+    "vertices": 224,
+    "visible_triangles": 120,
+    "camera": {
+      "name": "medium",
+      "world_height": 135,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 175.843511867,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.40674809493,
+      "eye": [
+        -78.31823499,
+        116.03050686,
+        127.740285505
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "far-closed.png",
+    "slot": 69,
+    "hour": 3,
+    "state": 0,
+    "mesh": "shop-far.mesh",
+    "mesh_sha256": "59ba6a497f5c9b1d59a329fcd811eba8676e4634fc22d070acce8566e357f35e",
+    "image_sha256": "262b64f720981afb5e2e5d3d63f26fa33f7ed9be72573c9dc5af1db06b77ddc3",
+    "vertices": 224,
+    "visible_triangles": 120,
+    "camera": {
+      "name": "medium",
+      "world_height": 135,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 175.843511867,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.40674809493,
+      "eye": [
+        -78.31823499,
+        116.03050686,
+        127.740285505
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "medium-night.png",
+    "slot": 69,
+    "hour": 21,
+    "state": 0,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "a7b73add4849c6fc281e1bb0c819b5c5d9f9f457a41ee6930c5b88c353e66d04",
+    "image_sha256": "c0f92ce5fa004420a059be65145c4209baed277d01578d1ed00a1fba4bccca97",
+    "vertices": 9474,
+    "visible_triangles": 4388,
+    "camera": {
+      "name": "medium",
+      "world_height": 135,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 175.843511867,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.40674809493,
+      "eye": [
+        -78.31823499,
+        116.03050686,
+        127.740285505
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "medium-closed.png",
+    "slot": 69,
+    "hour": 3,
+    "state": 0,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "a7b73add4849c6fc281e1bb0c819b5c5d9f9f457a41ee6930c5b88c353e66d04",
+    "image_sha256": "5b453dd4e8fbbd295620a6c36a033ccc4b162f9cedef70366a73c85b569436e5",
+    "vertices": 9474,
+    "visible_triangles": 4388,
+    "camera": {
+      "name": "medium",
+      "world_height": 135,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 175.843511867,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.40674809493,
+      "eye": [
+        -78.31823499,
+        116.03050686,
+        127.740285505
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "compact-closed.png",
+    "slot": 69,
+    "hour": 3,
+    "state": 0,
+    "mesh": "shop-compact.mesh",
+    "mesh_sha256": "0dcffeeec33cdbe290f305a6d3b13277a4be3e2e53f1773bc87ced5073cbb2fe",
+    "image_sha256": "54cf50cddd1ba37e8af4f3afbb4f014b5712cbe13a884628605e8b0c13050340",
+    "vertices": 4406,
+    "visible_triangles": 2058,
+    "camera": {
+      "name": "near",
+      "world_height": 115,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 149.79262122,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.19834096976,
+      "eye": [
+        -66.71553351,
+        102.396357695,
+        108.815798763
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "near-open-night.png",
+    "slot": 69,
+    "hour": 19.5,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "a7b73add4849c6fc281e1bb0c819b5c5d9f9f457a41ee6930c5b88c353e66d04",
+    "image_sha256": "96570f9cd07c096be92c0c8f0fc261add86399f781dc05b5c718d070713f6018",
+    "vertices": 9474,
+    "visible_triangles": 4364,
+    "camera": {
+      "name": "near",
+      "world_height": 115,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 149.79262122,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 1.19834096976,
+      "eye": [
+        -66.71553351,
+        102.396357695,
+        108.815798763
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "street-day.png",
+    "slot": 69,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "a7b73add4849c6fc281e1bb0c819b5c5d9f9f457a41ee6930c5b88c353e66d04",
+    "image_sha256": "8a7db19e5a3977bbf9ca54fb3fbd18a9a636194def0eb328a81665f5894e31e2",
+    "vertices": 9474,
+    "visible_triangles": 4364,
+    "camera": {
+      "name": "street",
+      "world_height": 32,
+      "pitch": 1.4,
+      "yaw": 2.59159265359,
+      "distance": 41.6814250351,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -21.4693512955,
+        10.0844727252,
+        35.0174013044
+      ],
+      "target": [
+        0,
+        3,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "street-night.png",
+    "slot": 69,
+    "hour": 21,
+    "state": 0,
+    "mesh": "shop-near.mesh",
+    "mesh_sha256": "a7b73add4849c6fc281e1bb0c819b5c5d9f9f457a41ee6930c5b88c353e66d04",
+    "image_sha256": "972eb58e3e40e192c73c3c5da8d5a6890557c72ca8ed433c7bc51c88794aa77c",
+    "vertices": 9474,
+    "visible_triangles": 4388,
+    "camera": {
+      "name": "street",
+      "world_height": 32,
+      "pitch": 1.4,
+      "yaw": 2.59159265359,
+      "distance": 41.6814250351,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 0.1,
+      "eye": [
+        -21.4693512955,
+        10.0844727252,
+        35.0174013044
+      ],
+      "target": [
+        0,
+        3,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "actual-mid-day.png",
+    "slot": 69,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-compact.mesh",
+    "mesh_sha256": "0dcffeeec33cdbe290f305a6d3b13277a4be3e2e53f1773bc87ced5073cbb2fe",
+    "image_sha256": "720d368444ecc36037936d171e54847f9740ba80cc83f96e62798cf6456bfd66",
+    "vertices": 4406,
+    "visible_triangles": 2034,
+    "camera": {
+      "name": "actual-mid",
+      "world_height": 1400,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 1823.56234529,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 14.5884987623,
+      "eye": [
+        -812.1891036,
+        978.390441507,
+        1324.7140719
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  },
+  {
+    "file": "actual-far-day.png",
+    "slot": 69,
+    "hour": 12,
+    "state": 1,
+    "mesh": "shop-far.mesh",
+    "mesh_sha256": "59ba6a497f5c9b1d59a329fcd811eba8676e4634fc22d070acce8566e357f35e",
+    "image_sha256": "2fbabe1447059d27cd5e9a18051e676c328329fc67c4f167474fd56769b94634",
+    "vertices": 224,
+    "visible_triangles": 120,
+    "camera": {
+      "name": "actual-far",
+      "world_height": 4000,
+      "pitch": 1.02,
+      "yaw": 2.59159265359,
+      "distance": 5210.17812939,
+      "vertical_fov": 0.733038285838,
+      "near_clip": 41.6814250351,
+      "eye": [
+        -2320.540296,
+        2750.82983288,
+        3784.89734829
+      ],
+      "target": [
+        0,
+        24,
+        0
+      ]
+    },
+    "resolution": [
+      1280,
+      720
+    ],
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "samples": 16,
+    "denoising": false,
+    "max_bounces": 6,
+    "diagnostic_cutaway": false,
+    "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 69 retail0 and restaurant2; 74 dining2, karaoke/lobby1; dark window subsets; common3."
+  }
+]
