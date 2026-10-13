@@ -4,9 +4,9 @@
 
 |ID|既存カタログ名|対応案|今回|
 |---|---|---|---|
-|14|Grand Department|ターミナル百貨店：重厚な低層部・屋上庭園・搬入口|rev2完成|
-|32|Railway Galleria|駅前商業タワー：大入口・敷地内連絡デッキ外観・上階レストラン|rev2完成|
-|60|Hikari Camera & Electronics|大型家電店：看板・側面ガラス階段・荷捌き|rev2完成|
+|14|Grand Department|ターミナル百貨店：重厚な低層部・屋上庭園・搬入口|rev2公開|
+|32|Railway Galleria|駅前商業タワー：大入口・敷地内連絡デッキ外観・上階レストラン|rev2公開|
+|60|Hikari Camera & Electronics|大型家電店：看板・側面ガラス階段・荷捌き|rev2公開|
 |46|Shopping Street Block|大型ファッションビル：街路側の小売を保ち、ショーウィンドー・局所吹抜け・広告|未着手 rev1|
 |13|Commerce Plaza|都心ホテル：商業用途の後継外観、車寄せ・宴会低層棟・客室窓|未着手 rev1|
 |76|Hoshi Department Tower|映画館付き百貨商業：百貨店を残し映画館の上階を追加、盲壁・ポスター|未着手 rev1|
@@ -35,3 +35,6 @@ Linux GCC14.2 / python3 3.12 / Blender4.3.2。CMake/Ninjaは `/tmp/metroplex-bui
 `verify_preservation.py` はこの便の開始baselineを固定している。次便はこの便のcurrent-all-layers.txtを次便の開始baselineとして別フォルダへコピーし、既存便の証拠を上書きしない。32 CTestは31成功、集約は旧来685 FAIL行/12式でabort。追加3targetの早期停止も記録済み。旧headと現行を同じCTest working directoryで比較した結果はfailure-comparison.jsonを参照。古い93件やID58/59の敷地前提を高密度制作の成功件数へ数えない。
 
 近景で透明階段や庇下面を評価するにはstreet/left/rightも見る。夜21時は14/60の小売閉店後なので、営業中評価は19:30のnear-open-nightを使用。Windows/DX12実画面とGPU性能受け入れは引き続き未確認。
+
+
+第1便の実装・画像公開commitは `23abf442d2f2017ab4b10978c2cea690808ebb01`。その後の文書commitも含め、再開時は必ずremote HEADを取得して確認する。81 PNGの空Git再取得hash照合済み。制作待ちは13/33/45/46/69/74/76の7棟。次の便ではホテル・ファッション・映画館付き百貨商業（13/46/76）を推奨する。

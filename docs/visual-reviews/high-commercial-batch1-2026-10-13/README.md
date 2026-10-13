@@ -63,3 +63,10 @@ X横/Y上/+Z正面、m単位、原点は完成敷地中央、scale1。地上床0
 最終入力メッシュと79枚のレンダー（3棟×26＋12棟配置1）のhash/条件を照合済み。一覧2枚を加えた全81 PNGを保存した。全26条件の一覧を画素レビューし、入口・看板・閉店・側面・屋根・経路は個別画像でも確認した。透過面のCyclesノイズ以外に撮影上の破損・欠落は見つからなかった。
 
 撮影・コンパイル終了後の単独CPU生成1回は、12棟Near289.181ms、Compact86.0145ms、Far36.8963ms。[生ログ](quiet-cpu-generation.txt)。コンテナのwall-clock値で、中央値・GPU速度・実ゲームFPSではない。他のmetricsは並行処理中の値も含む。再書出しメッシュが撮影入力とbyte一致することも確認した。
+
+
+## 公開確認
+
+実装・画像公開commit：[`23abf442d2f2017ab4b10978c2cea690808ebb01`](https://github.com/C0A2518617/Metroplex/commit/23abf442d2f2017ab4b10978c2cea690808ebb01)。`codex/systems-visibility-review`への通常push後、別の空Gitストア `/tmp/high-commercial-remote-proof` から同branch/commitを取得し、81 PNG全てのSHA256・Git blob ID・PNG実体、3文字OBJとライセンスの公開時bytesを照合した。[再取得結果](remote-verification.json)。PNGのexact-pathだけを普通Gitとして保存し、ゲーム素材LFSの規則を維持。新規LFS素材なし。確認後の文書追記では画像/メッシュを変えていない（ライセンス導入文だけ商業看板の名称へ訂正）。
+
+本便は14/32/60のrev2を公開した区切り。残り13/33/45/46/69/74/76は現行rev1のまま未制作。親の続行依頼後に[RESUME.md](RESUME.md)から再開する。

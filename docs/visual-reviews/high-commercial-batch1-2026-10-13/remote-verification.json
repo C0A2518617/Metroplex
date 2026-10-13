@@ -1,0 +1,514 @@
+{
+  "published_commit": "23abf442d2f2017ab4b10978c2cea690808ebb01",
+  "branch": "codex/systems-visibility-review",
+  "fresh_store": "/tmp/high-commercial-remote-proof",
+  "verified_image_count": 81,
+  "images": [
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/actual-far-day.png",
+      "sha256": "28d1c8484207f1ea0a5b4e082eb854244770bb86934a8551e55cc8c8d42204c0",
+      "git_blob": "8db5b0df5b69eacd6bc3c81386336d3916c7e19f",
+      "bytes": 804662
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/actual-mid-day.png",
+      "sha256": "880f020804f6831f94461371c59298b25977798456434ac58ee4868d536779d6",
+      "git_blob": "c5de702deabda3cd4e344e76cdd7593ee1365882",
+      "bytes": 806103
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/compact-closed.png",
+      "sha256": "c585866253864eb05478fd98df4af8c5b246d2118cb114d848f28da19e210732",
+      "git_blob": "2dc6cdc297e8170a845447ec27a8d02a302f8fb5",
+      "bytes": 1018629
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/compact-day.png",
+      "sha256": "957b13556f26207d9f47d60bda149fb69369fcdd64daadd003f030d76a4e355c",
+      "git_blob": "d9820ef0c4a4bb40805b68638831ecad0c79205c",
+      "bytes": 1134149
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/compact-night.png",
+      "sha256": "772f47678f093ca5c3a644f720e1e1beb71c5672a30a16eba1349e33c51cf81b",
+      "git_blob": "bc4378762e06b56418f2ff3717a8e6704ba3065a",
+      "bytes": 1052791
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/far-closed.png",
+      "sha256": "86d733bba71d2e59fd6c4a330fc654d1406597ae4342c277d8f1faffdbd2e835",
+      "git_blob": "a6148e8568b258aa780c8ff3d689404950e0d0cd",
+      "bytes": 964499
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/far-day.png",
+      "sha256": "f5ef6bfffc20f285099f8fd2af60b69ac0209de569c3235b1686e50b2cb09fa0",
+      "git_blob": "862becf0114e13288f51760afcefc2c8f6110b46",
+      "bytes": 1007389
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/far-night.png",
+      "sha256": "55b589efe2a9a500b9a39660e186aa79b3b26b7308db3b2340944b9e4f989403",
+      "git_blob": "51bd62268a467a7d7b6928b3fa2993088e348223",
+      "bytes": 964499
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/front-day.png",
+      "sha256": "f8d8624a9058a40a48b51eb5fa4238e3e1ab5e9473e0ccc7d3892f0215161c6b",
+      "git_blob": "b07bf1488705778e087acda06089d17b7260656a",
+      "bytes": 1075455
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/left-day.png",
+      "sha256": "e5904575dcde58d4853d5effd3abbd72b2fa95e19738eee9130383b9cc78a06e",
+      "git_blob": "551e65ab08b40450dcbb010f016b6978882a05d3",
+      "bytes": 1105063
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/medium-closed.png",
+      "sha256": "09c424470e5384c5f0c270a5188ed20025be0e03bfcbc4f73997973201e16855",
+      "git_blob": "635ef827be448e0d0c66839729238e786a345318",
+      "bytes": 985695
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/medium-day.png",
+      "sha256": "e956433ba8a46f8ce52991232f147d35088d2314a1f518017ab74e0624d0cb49",
+      "git_blob": "d15d7da6be05fb56e7ed9c14dcd94411906f6fa7",
+      "bytes": 1047893
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/medium-night.png",
+      "sha256": "030d3a2b0c0b180f83ffd26ccc68e32a7ece75d1ba9da58a0020734a33fb90d3",
+      "git_blob": "d1fb10675a9f4af8188b0403d3bc2292add41a3e",
+      "bytes": 1014192
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/near-closed.png",
+      "sha256": "677bc85dceb81d08ebfcb56f94a09060585c01847cc00bb835f1e3239ff58ec1",
+      "git_blob": "a6680bda04daea392c31310a681be0ccee843012",
+      "bytes": 1021421
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/near-day.png",
+      "sha256": "f12d4011fee606cfc4a23bacd9142866e0e422770a322d02079acdfba86cb864",
+      "git_blob": "241408935e1b6e728bdc8869918153bc21a3a912",
+      "bytes": 1139516
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/near-night.png",
+      "sha256": "6fde1389e76517ac9ab72eae29ee78592acb21e641f8d09f1244d9bd184ca146",
+      "git_blob": "2a374174146968083492fae76457091b417da752",
+      "bytes": 1054113
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/near-open-night.png",
+      "sha256": "ae1c5418653dbeedee95f7063c8599d00d9a0252c6d646698c3766bab82b3b5e",
+      "git_blob": "1536bf681cc6f9e9584d6a8acb5f408739b4ba56",
+      "bytes": 1063769
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/palette0-day.png",
+      "sha256": "bbe55fbef5f2219172f77b59f384061fb58f754cd14ce10b684267da2b96efdd",
+      "git_blob": "655b78be423aede433e384c2275f1dd036326132",
+      "bytes": 1139516
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/palette1-day.png",
+      "sha256": "fe172ee2095b7897d464b99b5dee95e6f3afba43794589e0ad70b410ed3fcee1",
+      "git_blob": "af103dbd77fd39c42eea930312b80fad027d5d24",
+      "bytes": 1120397
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/palette2-day.png",
+      "sha256": "7a27d72db133443fec0c4e4b179bb6174df8ccd1f1ac0b582080aaae0da2e9e4",
+      "git_blob": "3a07f475a27f537c5f843d0fad7256e886e2fd42",
+      "bytes": 1138424
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/rear-day.png",
+      "sha256": "54cc06457091509ab17dd5542688e4e313b8e65f70b8ca8be390ec4270ee8dc3",
+      "git_blob": "1a573ae20080ed60203402779720655d701f03aa",
+      "bytes": 1126246
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/right-day.png",
+      "sha256": "8ef4f98fa6c519ffae9cb085d37d5d15b9574c9469dcd4433f01c4f9fd8546df",
+      "git_blob": "601bc6bbfa1cbabee333febded525a4599f15d54",
+      "bytes": 1093736
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/roof-day.png",
+      "sha256": "d01d1a5e1472aacf1b9c701723486d2182a0e3c109b9e35c63c6e68e68a499e8",
+      "git_blob": "e440f1460c009b8b35a449e3c01c81224a8712cb",
+      "bytes": 1212770
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/route-day.png",
+      "sha256": "4628625b1f3f69952f2a015933497ae72e08962193017b5d5d7eb6db579dc137",
+      "git_blob": "80d458ad4eb16cdff42139856482c34b73a9faa0",
+      "bytes": 849669
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/street-day.png",
+      "sha256": "88b568e98c417190911f8aff95209d47374ba4f703c597f1cfea032fd754ea4d",
+      "git_blob": "84000883785b1a5592aaa0abed6e6a6090f65b0f",
+      "bytes": 1622803
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/14/street-night.png",
+      "sha256": "8a54e8d56dd4f84d44ac948cddb7acf755b2cc2f834905d7a56692d341461b4a",
+      "git_blob": "59b3be17bafbd5f876b8042a9758092a3c3d239d",
+      "bytes": 1300615
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/actual-far-day.png",
+      "sha256": "97954dacef5e2c6af246a36fc1e99ec99f4409d6a9498502ae75d320b5f7ad21",
+      "git_blob": "45ace50b3628c2220ed97d8f4bb1cd22b61ff6b7",
+      "bytes": 804634
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/actual-mid-day.png",
+      "sha256": "f5f54fe812e5c25d8ef491af9e3c97093d554693db90e0ff5386400ec9528efa",
+      "git_blob": "3b2554b693598740d1145df9799a612b8ba1f3dc",
+      "bytes": 806932
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/compact-closed.png",
+      "sha256": "9ac4e6f085326b77e27b09d83a0cea17b305623df57427b4678c882c69b82aa2",
+      "git_blob": "3ca586f83226a80815bc650bd38b523a8bf6b098",
+      "bytes": 1052096
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/compact-day.png",
+      "sha256": "81436485a8b025a6a4514ebfd4ce922a28a28e1b206a82a38c2a8bccf73a3e43",
+      "git_blob": "fed1800f323aa9fbbebe4cf1fde61086a637ef7e",
+      "bytes": 1175794
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/compact-night.png",
+      "sha256": "7fb11242931216d455f68b9520793e0b270fd5861460cb5b7aec4713b0455937",
+      "git_blob": "096c38da19c67b8e275a41c57253cd6498d6e5b6",
+      "bytes": 1078899
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/far-closed.png",
+      "sha256": "0992a60748cc17283e40274073716d31cce74cb70b6301b321816ac989a186db",
+      "git_blob": "d49fa62bea0020432bd29ae0bb285061edddde7b",
+      "bytes": 967647
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/far-day.png",
+      "sha256": "6131ee44d9e8cb1eeddef427ac961e989f41d85d40978a0e9b6a27d5d5e3628a",
+      "git_blob": "36f680eeac118130940cd35d951acb4650173605",
+      "bytes": 1002192
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/far-night.png",
+      "sha256": "2024a7fa3d1742cfb88e01f94ebf22a187293d75683278b894ce78ff8e5a835e",
+      "git_blob": "53be7ebb6eb00692336919eebd8ad5a8168f5091",
+      "bytes": 967647
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/front-day.png",
+      "sha256": "bdc9a004af7bbef0cfd31027f974ac5c502e18f5509226c645379e6a1b0700c9",
+      "git_blob": "487da996376530f6e3f2452b8321b79ab62e0e1a",
+      "bytes": 1071177
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/left-day.png",
+      "sha256": "16ea747033212f6845a9acf5bc1e1d9c6e234645d505d4947e4c868922c194bf",
+      "git_blob": "4b6e9f17acef60bdbafe7fc62efa0e397b8af8c8",
+      "bytes": 1133689
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/medium-closed.png",
+      "sha256": "4211749f089fbee936fe8050ad842137842836d78bcb038df4ed07d4359f3065",
+      "git_blob": "d76a2e905193c31cff6d7dcc2da1d51cc6103f4d",
+      "bytes": 1010593
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/medium-day.png",
+      "sha256": "e0432e2763c4cdd1f8e19c953dcc197a7520766f7adbe43c265f938cba2a1af2",
+      "git_blob": "a47dd4583c84cf1743ca46f7e5494c31a3b5f9c8",
+      "bytes": 1074202
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/medium-night.png",
+      "sha256": "7bfdc257be5297e64901956bf91fa214e2a49faa9d222603b9851fb2b9e99e44",
+      "git_blob": "9f363163653ffad572c4e580ab4854deebe76ed6",
+      "bytes": 1033183
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/near-closed.png",
+      "sha256": "5beb6600d9af097aa18ef384a7b5fd23671e45e562586547ead59e3a23e1f1f4",
+      "git_blob": "842930669dd9f7868dcb6f89af207e614a3cf6a5",
+      "bytes": 1056125
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/near-day.png",
+      "sha256": "e2b73d9aeb14a3be3d5c2ac8f7c3cfb4a88594e30cc7ecfeb05bc1e34318c41e",
+      "git_blob": "af49b43f14adc9ab8e2b159d61b883833765d105",
+      "bytes": 1178929
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/near-night.png",
+      "sha256": "bb4c9cc32fb4809c02a3b9b33172899cc35c58e3c517ce928d2f35e78870bd02",
+      "git_blob": "ce59b54204caf2f8fd6b105783b838422254d380",
+      "bytes": 1081635
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/near-open-night.png",
+      "sha256": "7b561f51f9945fef38423cc9de7071c8bec71b582289165e9bfda144d029424c",
+      "git_blob": "8be2ddf3a3f45ec228b4a0dc9914458f262d5f2f",
+      "bytes": 1161101
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/palette0-day.png",
+      "sha256": "37408d9efeb3b83c2ea3da17628f3e1d759b077768ee0f237a79a8cf2d91334a",
+      "git_blob": "057a1ff57690805d4699e923a8751cca981cc5c8",
+      "bytes": 1176170
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/palette1-day.png",
+      "sha256": "d4c237e5f8571349c3511980412d4d17bc78186c57f54097f7e422d93e37268e",
+      "git_blob": "850a3675c0bf1a24d789d8f1f72f036029bc358c",
+      "bytes": 1179566
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/palette2-day.png",
+      "sha256": "cad3abe5f70449b17e0710989506b8fc5736c0ffb23b0bd4ea2fce06848a1f8e",
+      "git_blob": "4cf0fe087bc8c014b85c4743f04ee38628ae0b5c",
+      "bytes": 1193705
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/rear-day.png",
+      "sha256": "5ab5ffa5ed23131d3085b24f84ebe33103dfd1b592b51f70d520646f4480aa42",
+      "git_blob": "7108fe9e394b0924d4b400d4cf37cef60fcba8a7",
+      "bytes": 1165781
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/right-day.png",
+      "sha256": "598dcb90d79ae0d639fbc7f509dddd43ce94c9efd0e13678eba4fe14d0d08b28",
+      "git_blob": "2f9e69776efc99ce83db4ff98a13c5c7c0296d61",
+      "bytes": 1115272
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/roof-day.png",
+      "sha256": "134eb2a407ac08786013b8d9a77034c8b4100ccecbb39fa4d09a47be0558bc93",
+      "git_blob": "e0c28e6adf32d90432f9618da2c707a52179dd08",
+      "bytes": 1213404
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/route-day.png",
+      "sha256": "f6ef154600e46534e8026408ffffffeb45b3b48c8fb8e0c0f1db7ea97e90d5f8",
+      "git_blob": "05900f88f0f6b8d09c45717e6e999211272fab11",
+      "bytes": 834202
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/street-day.png",
+      "sha256": "7500947e51c1d52fff187597949ccd4ea3f6d1d02ec818fc679e36ba451f8a4e",
+      "git_blob": "ca59324248ba67ba2e2732dc22276b04588372e7",
+      "bytes": 1465960
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/32/street-night.png",
+      "sha256": "cddad3f2ccdf95613c34c7740a1d6beed5ab41b4e7643c7a30dba2478ba94fb9",
+      "git_blob": "2e39c1196b256eef2594ef716a6d4a1a1c4bf4fd",
+      "bytes": 1253238
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/actual-far-day.png",
+      "sha256": "0c5152b8d2ebd05f04a148bc897af7c578be81113d81c12bfb48585b732f0e66",
+      "git_blob": "df8fbbd6576bae56142b7a1d5a575d30a35aad29",
+      "bytes": 804658
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/actual-mid-day.png",
+      "sha256": "f56434096757f99784275670d9ffa6e9ad76762baae8ff68cad7d0a44a7d5372",
+      "git_blob": "f5b0d48576dd7fd090997cf3d469169980dd6e98",
+      "bytes": 805231
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/compact-closed.png",
+      "sha256": "078e36f1c32972333ceb8b4f1bca19457a47b538f6999809c69ea7d532279459",
+      "git_blob": "4d99202088c8f1936eabbcfca728d02a7d9811f8",
+      "bytes": 990110
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/compact-day.png",
+      "sha256": "d26d5eb37a43ff0dd4893c6bba204de7f1ae05126032dbdb186f0e7589c71a33",
+      "git_blob": "e3416664f90257061e7d46736e74ced130a75896",
+      "bytes": 1064935
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/compact-night.png",
+      "sha256": "12c66d75de3d5a923552f917c3d682bcbab236d46300469d4c57efc9c1528daf",
+      "git_blob": "bee4086c3c04d60032838f62a926b8a889b091c5",
+      "bytes": 990110
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/far-closed.png",
+      "sha256": "b66ddefda1d57b13153bea8274f9ad94627af9c1ad6c9a1e6620d4ab177e590d",
+      "git_blob": "fc1a5ba181f0d3eb9a45ece4ce01183706dc1da3",
+      "bytes": 958278
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/far-day.png",
+      "sha256": "db4e9a720973c352d02a428cb16adceac9b154ab1bebabd12e66ec43cec7970a",
+      "git_blob": "11f78f142db6fe2ad2319ed9b6cd7afa41bb7d11",
+      "bytes": 983747
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/far-night.png",
+      "sha256": "e9478234b2a4afb36d849b6461998291e23349d7a4fe6fba7ee92f255a2b3fb4",
+      "git_blob": "7e4e0815290b65b52398ec93c289ab582e562d08",
+      "bytes": 958278
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/front-day.png",
+      "sha256": "37ed6845f281eb49f440298eac81813fb1472e59bb94d4da646d6a03ec1fe601",
+      "git_blob": "b54db8fe51d6b945e302f62da215f36ad9f5e350",
+      "bytes": 1032374
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/left-day.png",
+      "sha256": "e6fccd76abc408f8e434e1259e66cfcb2b8abb1a187bd107971a36ba71fb6978",
+      "git_blob": "64bb18bcdd6c5c2e495fe644110f520f3f615fa9",
+      "bytes": 1081460
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/medium-closed.png",
+      "sha256": "5305d366919ec0cbff9d5e41387d4f3c3d5c983095ddb05131b69ae06749f62a",
+      "git_blob": "120cecb5b08889e0f6c85dd8d72dd58466d1ac7d",
+      "bytes": 965163
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/medium-day.png",
+      "sha256": "e4143472119cc8f43b38e26071108347a32ab6b25e8089761d492cac76aeca3e",
+      "git_blob": "bd63823b8e1b6d93e0a1e600ae36e5276e37833d",
+      "bytes": 995820
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/medium-night.png",
+      "sha256": "1f7cc67280a11061de30a4cb475d19151a9864d397a601a4977597b4378bdd75",
+      "git_blob": "5bfdc0c486fe1d0bc2dac42d90c6848da672460a",
+      "bytes": 965163
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/near-closed.png",
+      "sha256": "9a141dd2b58a606ae6e44d1df753a1a26bf2cae2f459c61f59992965d89e28ae",
+      "git_blob": "903e378ca84a8fb31b20f55f1741920d8a605811",
+      "bytes": 993030
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/near-day.png",
+      "sha256": "673c188953a7394f1bb4110b6cfb42aece9478eec6347af3f522cac392b7c131",
+      "git_blob": "53839d2fa0074a402fce2d383eb252960de21af0",
+      "bytes": 1070673
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/near-night.png",
+      "sha256": "038fdebba209773739bfb7b6d900733ebaaf23bbf1fd0090b15229a0f4d7717a",
+      "git_blob": "071c5db93009c0441db70d02f0996f904bb0239f",
+      "bytes": 993030
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/near-open-night.png",
+      "sha256": "a5b772c9f58e84eb698919726472dd7ba67c1de26e911650c62efb53c10b8cbf",
+      "git_blob": "6207e81c927661737d3ac36595b627161403dc7d",
+      "bytes": 1040967
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/palette0-day.png",
+      "sha256": "83e80434a74601dae50cc410451bcc372096d1dd3bd78fa42ee844005a5a3f43",
+      "git_blob": "d620d1bb2389bffff5f0769f9a65790d003bc81f",
+      "bytes": 1070402
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/palette1-day.png",
+      "sha256": "ff89e578900596e1d79f8d7b9663fe4c73127849e9dc773a4e57e969a5f1384b",
+      "git_blob": "5dd106e35e501edb41d2416b5fb4cdfd3f313575",
+      "bytes": 1075611
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/palette2-day.png",
+      "sha256": "52736134e2dc8a397f264a6ec1604473e56acabaa87c883f1910c15830e7fa96",
+      "git_blob": "0b7f93195f9a90afeb8252544845a1c20285a82b",
+      "bytes": 1089353
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/rear-day.png",
+      "sha256": "0c6a0c0e73721b3f7d536fc0d5455f5132eb2f19b586fc0ebc1e3102d41461ab",
+      "git_blob": "040579d4936d166f4529e4419784c30e248f6c90",
+      "bytes": 1052782
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/right-day.png",
+      "sha256": "9e09c5478f1c48cd3f2ffce7b5ad263e7956dce2df4f768cadfc5ecd7d4266e4",
+      "git_blob": "018ad587fe0ddd309e42de6e61e47cdc90349476",
+      "bytes": 1053802
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/roof-day.png",
+      "sha256": "cefee4edcba9ecfb2b7c0f6f40af78cbad6ce30928cf2cd5e0a73a6a6828b87e",
+      "git_blob": "04304abe1c924030d730c351056ae717cd279a43",
+      "bytes": 1133753
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/route-day.png",
+      "sha256": "8d3f86a6672f5c07cb45c76a518c64e48b4d3da3dced675c1bdd7a951a71743e",
+      "git_blob": "86779cc35f6f80fcff0ae0b2b577bd7fca992553",
+      "bytes": 829618
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/street-day.png",
+      "sha256": "1d6dd7c4ff3eb0464cbbb1eb35af490fbb8ec7c8bae049830f1a0b27e18f460d",
+      "git_blob": "eba7cf818684ef73f4e4c85adf2d81a05e140fdc",
+      "bytes": 1532546
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/60/street-night.png",
+      "sha256": "f7059017e9d0eaf37b766c36f0a1d634e34c7f2cf14ef8be185a65d7de3681f8",
+      "git_blob": "50f9bba42ea7a39107d5c05866a07b1e2c364de8",
+      "bytes": 1206633
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/block12/block-day.png",
+      "sha256": "f2a7df8149a706dc14ea5510bfeae53a879143360402802c6b07a81c2bd901d3",
+      "git_blob": "e9db4aafa1b3f6c259dbc2a4dfba7e7abc91e53c",
+      "bytes": 1043746
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/first3-day.png",
+      "sha256": "b92e479020c1ee12e69bd7a426a15c2d96476d1ab35008b21082fb258de5154a",
+      "git_blob": "8d14c698e574a2d60555643e54c5e01c57afa881",
+      "bytes": 978049
+    },
+    {
+      "path": "docs/visual-reviews/high-commercial-batch1-2026-10-13/first3-night.png",
+      "sha256": "8736726006b2468e01860f95c160fc339514aeb51af9c47800182b7f6fa8d86d",
+      "git_blob": "12a819565ae240dc814bd9b74dab630bb95bb233",
+      "bytes": 798997
+    }
+  ],
+  "verified_model_sources": [
+    {
+      "path": "assets_source/models/high_commercial/60_letters_v2.obj",
+      "sha256": "8432c1f950ca7bb66ac2ff252735da2328bcbc1f291aa20ac37cec93affe3886"
+    },
+    {
+      "path": "assets_source/models/high_commercial/LETTERING.LICENSE",
+      "sha256": "875e65ac0327f9a5a2aca74b7de01ed99ad5f6d4e6958febbae116e203afe51f"
+    },
+    {
+      "path": "assets_source/models/high_commercial/14_letters_v2.obj",
+      "sha256": "a7743439b234c06101a69fa8b8c4c1c111118a0b55a967abc8a35eb5983f1426"
+    },
+    {
+      "path": "assets_source/models/high_commercial/32_letters_v2.obj",
+      "sha256": "e0b0e61b87f6ae9048e50ca89892c40f25a78b763dea38442463a6c974be7488"
+    }
+  ],
+  "new_lfs_assets": 0,
+  "lfs_note": "No new LFS material. PNG exact paths are ordinary Git; original game LFS policy is retained."
+}

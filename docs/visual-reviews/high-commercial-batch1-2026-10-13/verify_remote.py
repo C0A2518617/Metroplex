@@ -20,7 +20,7 @@ for row in json.loads((p/'image-hashes.json').read_text()):
 models=[]
 for f in (root/'assets_source/models/high_commercial').iterdir():
  if f.is_file():
-  name=str(f.relative_to(root));a=hashlib.sha256(f.read_bytes()).hexdigest();assert hashlib.sha256((dest/name).read_bytes()).hexdigest()==a;models.append(dict(path=name,sha256=a))
+  name=str(f.relative_to(root));a=hashlib.sha256(subprocess.check_output(['git','show',commit+':'+name],cwd=root)).hexdigest();assert hashlib.sha256((dest/name).read_bytes()).hexdigest()==a;models.append(dict(path=name,sha256=a))
 report=dict(published_commit=commit,branch='codex/systems-visibility-review',fresh_store=str(dest),verified_image_count=len(result),images=result,verified_model_sources=models,new_lfs_assets=0,lfs_note='No new LFS material. PNG exact paths are ordinary Git; original game LFS policy is retained.')
 (p/'remote-verification.json').write_text(json.dumps(report,indent=2)+'\n')
 print('PASS fresh remote',commit,len(result),'PNG hashes and',len(models),'model source files')
