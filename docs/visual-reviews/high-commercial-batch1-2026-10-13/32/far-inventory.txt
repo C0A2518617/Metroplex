@@ -1,0 +1,9 @@
+Far is sealed architectural massing. Unused material definitions do not emit geometry.
+Site continuous pavement | kind=0
+Galleria sealed podium | kind=0
+Galleria stepped upper tower | kind=0
+Galleria restaurant crown | kind=0
+Galleria enclosed deck | kind=0
+Galleria roof | kind=0
+Galleria headhouse | kind=0
+external_mesh=

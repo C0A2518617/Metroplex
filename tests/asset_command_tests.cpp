@@ -1,6 +1,7 @@
 #include "engine/assets/low_office_rebuilds.h"
 #include "engine/assets/medium_office_rebuilds.h"
 #include "engine/assets/high_office_rebuilds.h"
+#include "engine/assets/high_commercial.h"
 #include "engine/assets/asset_command.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/assets/residential_rebuilds.h"
@@ -219,7 +220,8 @@ int main() {
         const auto& anchor=growables.assets()[index];
         CHECK(anchor.revision.id==make_test_asset_uuid(
             0x47524F5741424C45ULL+index));
-        CHECK(anchor.revision.revision==1U);
+        if(index==60U) CHECK(anchor.revision.revision==2U);
+        else CHECK(anchor.revision.revision==1U);
         CHECK(anchor.document.name==commercial_anchor_names[offset]);
         CHECK(anchor.document.growable.use==GrowableBuildingUse::Commercial);
     }
@@ -285,7 +287,7 @@ int main() {
         const bool replaced_house=index==1U || index==37U || index==38U || index==43U;
         const bool photo_v2_house=index==0U || index==2U || index==36U;
         const bool revised_estate=index==3U || index==4U;
-        const bool revised_residence=high_office_rebuilds::owns_lot(asset.document) || medium_office_rebuilds::owns_lot(asset.document) || low_office_rebuilds::owns_lot(asset.document) || residential_rebuilds::owns_lot(asset.document) || (industrial_rebuilds::owns_lot(asset.document) && index<84);
+        const bool revised_residence=high_commercial::owns_lot(asset.document) || high_office_rebuilds::owns_lot(asset.document) || medium_office_rebuilds::owns_lot(asset.document) || low_office_rebuilds::owns_lot(asset.document) || residential_rebuilds::owns_lot(asset.document) || (industrial_rebuilds::owns_lot(asset.document) && index<84);
         CHECK(asset.revision.revision == (index==8U?6U:index==15U?4U:industrial_rebuilds::contains(index)?(index<84U?3U:2U):replaced_house || revised_estate?3U:photo_v2_house || revised_residence?2U:1U) && validate(asset.document, &error));
         const auto use = asset.document.growable.use == GrowableBuildingUse::Residential ? 0U :
             asset.document.growable.use == GrowableBuildingUse::Commercial ? 1U :
@@ -361,11 +363,11 @@ int main() {
     // remaining compact families available instead of squeezing them back in.
     CHECK(narrow_high_office_assets.size() == 5U);
     CHECK(narrow_high_office_assets.count("Metroplex Tower") == 0U);
-    // The electronics anchor fits this frontage alongside the five compact
-    // high-density commercial families; it must participate in normal picks.
-    CHECK(narrow_high_commercial_assets.size() == 6U);
+    // Three reviewed successors now reserve complete original-scale sites.
+    // The remaining three old compact families still fit this narrow frontage.
+    CHECK(narrow_high_commercial_assets.size() == 3U);
     CHECK(narrow_high_commercial_assets.count("Civic Market Tower") == 0U);
-    CHECK(narrow_high_commercial_assets.count("Hikari Camera & Electronics") == 1U);
+    CHECK(narrow_high_commercial_assets.count("Hikari Camera & Electronics") == 0U);
     // Existing commercial and archived office street walls fit narrow lots.
     for (const auto use : {GrowableBuildingUse::Commercial, GrowableBuildingUse::Office}) {
         const auto& catalog=use==GrowableBuildingUse::Office?legacy_offices:growables;

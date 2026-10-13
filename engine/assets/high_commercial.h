@@ -1,0 +1,35 @@
+#pragma once
+#include "engine/assets/asset_builder.h"
+#include <algorithm>
+namespace metroplex::assets::high_commercial {
+// Only completed successors. Revision1 stays in the catalog archive.
+inline constexpr std::array<std::size_t,3> indices{14,32,60};
+inline constexpr std::array<std::array<double,2>,3> footprints{{{44,36},{32,32},{32,30}}};
+inline AssetUuid id(std::size_t slot){return make_test_asset_uuid(0x47524F5741424C45ULL+slot);}
+inline bool contains(std::size_t slot){return std::find(indices.begin(),indices.end(),slot)!=indices.end();}
+inline int index(const AssetDocument& d){
+ if(!d.provenance.starts_with("Metroplex high commercial v2;") || !d.growable.enabled ||
+ d.growable.use!=GrowableBuildingUse::Commercial || d.growable.density!=GrowableBuildingDensity::High ||
+ d.growable.level!=3 || d.growable.minimum_scale!=1 || d.growable.maximum_scale!=1 ||
+ d.transform.size!=1 || d.transform.ground_offset!=0 || d.transform.orientation_degrees!=0)return -1;
+ for(std::size_t i=0;i<indices.size();++i)if(d.id==id(indices[i]) && d.growable.footprint_width==float(footprints[i][0]) &&
+ d.growable.footprint_depth==float(footprints[i][1]) && d.growable.road_frontage==float(footprints[i][0]))return int(indices[i]);
+ return -1;
+}
+inline bool owns_lot(const AssetDocument& d){return index(d)>=0;}
+inline unsigned schedule(const AssetDocument& d){return index(d)==32?2U:0U;}
+inline unsigned object_schedule(const AssetDocument& d,const std::string& n){
+ if(n.starts_with("Common "))return 3;
+ if(n.find("[hours:extended]")!=std::string::npos)return 2;
+ if(n.find("[hours:day]")!=std::string::npos)return 0;
+ return schedule(d);
+}
+inline bool near_only(const AssetDocument& d,std::string_view n){return owns_lot(d) &&
+ (n.starts_with("Detail ") || (n.starts_with("Interior ") && n!="Interior flush ground floor"));}
+inline bool flat_compact_window(const AssetDocument& d,std::string_view n){return owns_lot(d) &&
+ (n.starts_with("Opening ") || n.find("room proxy")!=std::string_view::npos);}
+struct Layout{float half,back,front,eave,entry;};
+inline Layout layout(int s){return s==14?Layout{19,-14,8,4.8F,-5}:s==32?Layout{12,-12,8,4.8F,-5}:Layout{12,-10,8,4.8F,-5};}
+AssetDocument document(std::size_t slot);
+AssetDocument distant_document(const AssetDocument& source);
+}

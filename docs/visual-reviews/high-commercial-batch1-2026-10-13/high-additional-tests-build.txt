@@ -1,0 +1,366 @@
+[0/2] Re-checking globbed directories...
+[1/9] cd /workspace/Metroplex/build/web-ui-release && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E make_directory /workspace/Metroplex/build/web-ui-release/bin/assets/models && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/models /workspace/Metroplex/build/web-ui-release/bin/assets/models
+[2/9] cd /workspace/Metroplex/build/web-ui-release && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E make_directory /workspace/Metroplex/build/web-ui-release/bin/assets && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/buildings /workspace/Metroplex/build/web-ui-release/bin/assets/buildings && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/materials /workspace/Metroplex/build/web-ui-release/bin/assets/materials && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/textures /workspace/Metroplex/build/web-ui-release/bin/assets/textures && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/projects /workspace/Metroplex/build/web-ui-release/bin/assets/projects && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/published /workspace/Metroplex/build/web-ui-release/bin/assets/published && /tmp/metroplex-build-tools/cmake/data/bin/cmake -DGEODATA_ROOT=/workspace/Metroplex/assets_source/geodata -DMANIFEST=/workspace/Metroplex/assets_source/geodata/required_runtime_files.txt -P /workspace/Metroplex/scripts/verify_required_geodata.cmake && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/geodata /workspace/Metroplex/build/web-ui-release/bin/assets/geodata && /tmp/metroplex-build-tools/cmake/data/bin/cmake -DGEODATA_ROOT=/workspace/Metroplex/build/web-ui-release/bin/assets/geodata -DMANIFEST=/workspace/Metroplex/assets_source/geodata/required_runtime_files.txt -P /workspace/Metroplex/scripts/verify_required_geodata.cmake && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/audio /workspace/Metroplex/build/web-ui-release/bin/assets/audio && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/voicevox /workspace/Metroplex/build/web-ui-release/bin/assets/voicevox
+[3/9] Building CXX object CMakeFiles/metroplex_core_simulation_tests.dir/tests/core_simulation_tests.cpp.o
+/workspace/Metroplex/tests/core_simulation_tests.cpp: In function ‘metroplex::rail::RailNetwork {anonymous}::make_rail()’:
+/workspace/Metroplex/tests/core_simulation_tests.cpp:260:44: warning: missing initializer for member ‘metroplex::rail::RailTrackPlacementRequest::start_elevation’ [-Wmissing-field-initializers]
+  260 |     const auto edge_a = network.build_track({1.0, 1.0, 8.0, 1.0}, terrain).edge;
+      |                         ~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:260:44: warning: missing initializer for member ‘metroplex::rail::RailTrackPlacementRequest::end_elevation’ [-Wmissing-field-initializers]
+/workspace/Metroplex/tests/core_simulation_tests.cpp:261:44: warning: missing initializer for member ‘metroplex::rail::RailTrackPlacementRequest::start_elevation’ [-Wmissing-field-initializers]
+  261 |     const auto edge_b = network.build_track({8.0, 1.0, 15.0, 1.0}, terrain).edge;
+      |                         ~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:261:44: warning: missing initializer for member ‘metroplex::rail::RailTrackPlacementRequest::end_elevation’ [-Wmissing-field-initializers]
+/workspace/Metroplex/tests/core_simulation_tests.cpp: In function ‘void {anonymous}::parcel_building_foundation_tests()’:
+/workspace/Metroplex/tests/core_simulation_tests.cpp:487:240: warning: missing initializer for member ‘metroplex::building::ParcelFormationInput::candidates’ [-Wmissing-field-initializers]
+  487 |     for (std::size_t i = 0; i < inputs.size(); ++i) inputs[i] = {static_cast<regional::MunicipalityId>(1U + i % 2U), 1.0, static_cast<std::uint64_t>(i + 1U), 0.9, 0.0, static_cast<building::BuildingUse>(i % building::BuildingUseCount), 1.0};
+      |                                                                                                                                                                                                                                                ^
+/workspace/Metroplex/tests/core_simulation_tests.cpp:550:197: warning: missing initializer for member ‘metroplex::building::ParcelFormationInput::candidates’ [-Wmissing-field-initializers]
+  550 |     building::ParcelBuildingSystem excluded(1U); std::vector<building::ParcelFormationInput> excluded_input(1U); excluded_input[0] = {1U, 1.0, 1U, 0.9, 1.0, building::BuildingUse::Residential, 1.0};
+      |                                                                                                                                                                                                     ^
+/workspace/Metroplex/tests/core_simulation_tests.cpp: In function ‘void {anonymous}::local_zoned_parcel_invalidation_tests()’:
+/workspace/Metroplex/tests/core_simulation_tests.cpp:791:28: warning: missing initializer for member ‘metroplex::transport::RoadSourceSegment::curve’ [-Wmissing-field-initializers]
+  791 |     CHECK(roads.add_segment({1U, 1U, 2U, transport::RoadProfile::Local,
+      |           ~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  792 |         transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:50:29: note: in definition of macro ‘CHECK’
+   50 | #define CHECK(value) check((value), #value)
+      |                             ^~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp: In function ‘void {anonymous}::geographic_district_parcel_tests()’:
+/workspace/Metroplex/tests/core_simulation_tests.cpp:822:28: warning: missing initializer for member ‘metroplex::transport::RoadSourceSegment::curve’ [-Wmissing-field-initializers]
+  822 |     CHECK(roads.add_segment({1U, 1U, 2U, transport::RoadProfile::Local,
+      |           ~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  823 |         transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:50:29: note: in definition of macro ‘CHECK’
+   50 | #define CHECK(value) check((value), #value)
+      |                             ^~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:826:28: warning: missing initializer for member ‘metroplex::transport::RoadSourceSegment::curve’ [-Wmissing-field-initializers]
+  826 |     CHECK(roads.add_segment({2U, 3U, 4U, transport::RoadProfile::Local,
+      |           ~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  827 |         transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:50:29: note: in definition of macro ‘CHECK’
+   50 | #define CHECK(value) check((value), #value)
+      |                             ^~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:830:28: warning: missing initializer for member ‘metroplex::transport::RoadSourceSegment::curve’ [-Wmissing-field-initializers]
+  830 |     CHECK(roads.add_segment({3U, 5U, 6U, transport::RoadProfile::Local,
+      |           ~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  831 |         transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:50:29: note: in definition of macro ‘CHECK’
+   50 | #define CHECK(value) check((value), #value)
+      |                             ^~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:832:21: warning: loop variable ‘site’ creates a copy from type ‘const std::pair<double, double>’ [-Wrange-loop-construct]
+  832 |     for (const auto site : {std::pair{-20'000.0, -8'000.0},
+      |                     ^~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:832:21: note: use reference type to prevent copying
+  832 |     for (const auto site : {std::pair{-20'000.0, -8'000.0},
+      |                     ^~~~
+      |                     &
+/workspace/Metroplex/tests/core_simulation_tests.cpp: In function ‘void {anonymous}::player_growable_bridge_scenario_tests()’:
+/workspace/Metroplex/tests/core_simulation_tests.cpp:865:28: warning: missing initializer for member ‘metroplex::transport::RoadSourceSegment::curve’ [-Wmissing-field-initializers]
+  865 |     CHECK(roads.add_segment({1U, 1U, 2U, transport::RoadProfile::Local,
+      |           ~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  866 |         transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:50:29: note: in definition of macro ‘CHECK’
+   50 | #define CHECK(value) check((value), #value)
+      |                             ^~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:1025:40: warning: missing initializer for member ‘metroplex::transport::RoadSourceSegment::curve’ [-Wmissing-field-initializers]
+ 1025 |         CHECK(crossed_roads.add_segment({2U, 3U, 4U,
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~
+ 1026 |             transport::RoadProfile::Local,
+      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 1027 |             transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:50:29: note: in definition of macro ‘CHECK’
+   50 | #define CHECK(value) check((value), #value)
+      |                             ^~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:1051:44: warning: missing initializer for member ‘metroplex::rail::RailTrackPlacementRequest::start_elevation’ [-Wmissing-field-initializers]
+ 1051 |     CHECK(parcel_exclusion_rail.build_track(
+      |           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+ 1052 |         {34.0, 0.0, 34.0, 40.0}, rail_reservation_terrain).success());
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:50:29: note: in definition of macro ‘CHECK’
+   50 | #define CHECK(value) check((value), #value)
+      |                             ^~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:1051:44: warning: missing initializer for member ‘metroplex::rail::RailTrackPlacementRequest::end_elevation’ [-Wmissing-field-initializers]
+ 1051 |     CHECK(parcel_exclusion_rail.build_track(
+      |           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+ 1052 |         {34.0, 0.0, 34.0, 40.0}, rail_reservation_terrain).success());
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:50:29: note: in definition of macro ‘CHECK’
+   50 | #define CHECK(value) check((value), #value)
+      |                             ^~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:1055:32: warning: missing initializer for member ‘metroplex::rail::RailTrackPlacementRequest::start_elevation’ [-Wmissing-field-initializers]
+ 1055 |     CHECK(rear_rail.build_track({8.0, rear_rail_z, 60.0, rear_rail_z},
+      |           ~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 1056 |         rail_reservation_terrain).success());
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:50:29: note: in definition of macro ‘CHECK’
+   50 | #define CHECK(value) check((value), #value)
+      |                             ^~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:1055:32: warning: missing initializer for member ‘metroplex::rail::RailTrackPlacementRequest::end_elevation’ [-Wmissing-field-initializers]
+ 1055 |     CHECK(rear_rail.build_track({8.0, rear_rail_z, 60.0, rear_rail_z},
+      |           ~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 1056 |         rail_reservation_terrain).success());
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:50:29: note: in definition of macro ‘CHECK’
+   50 | #define CHECK(value) check((value), #value)
+      |                             ^~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:1103:38: warning: missing initializer for member ‘metroplex::transport::RoadSourceSegment::curve’ [-Wmissing-field-initializers]
+ 1103 |     CHECK(off_world_roads.add_segment({11U, 11U, 12U, transport::RoadProfile::Local,
+      |           ~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 1104 |         transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+      |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:50:29: note: in definition of macro ‘CHECK’
+   50 | #define CHECK(value) check((value), #value)
+      |                             ^~~~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp: In function ‘void {anonymous}::statistical_development_scenario_tests()’:
+/workspace/Metroplex/tests/core_simulation_tests.cpp:1400:85: warning: missing initializer for member ‘metroplex::building::ParcelFormationInput::candidates’ [-Wmissing-field-initializers]
+ 1400 |     formation[0] = {1U, 1.0, 1U, 0.95, 0.0, building::BuildingUse::Residential, 0.30};
+      |                                                                                     ^
+/workspace/Metroplex/tests/core_simulation_tests.cpp:1401:84: warning: missing initializer for member ‘metroplex::building::ParcelFormationInput::candidates’ [-Wmissing-field-initializers]
+ 1401 |     formation[1] = {1U, 1.0, 2U, 0.95, 0.0, building::BuildingUse::Commercial, 0.30};
+      |                                                                                    ^
+/workspace/Metroplex/tests/core_simulation_tests.cpp:1402:84: warning: missing initializer for member ‘metroplex::building::ParcelFormationInput::candidates’ [-Wmissing-field-initializers]
+ 1402 |     formation[2] = {2U, 1.0, 3U, 0.95, 0.0, building::BuildingUse::Industrial, 0.30};
+      |                                                                                    ^
+/workspace/Metroplex/tests/core_simulation_tests.cpp:1403:79: warning: missing initializer for member ‘metroplex::building::ParcelFormationInput::candidates’ [-Wmissing-field-initializers]
+ 1403 |     formation[3] = {2U, 1.0, 4U, 0.95, 0.0, building::BuildingUse::Mixed, 0.30};
+      |                                                                               ^
+/workspace/Metroplex/tests/core_simulation_tests.cpp: In function ‘void {anonymous}::use_specific_parcel_market_tests()’:
+/workspace/Metroplex/tests/core_simulation_tests.cpp:1765:71: warning: missing initializer for member ‘metroplex::building::ParcelFormationInput::candidates’ [-Wmissing-field-initializers]
+ 1765 |         1U, 0.9, 1U, 0.9, 0.0, building::BuildingUse::Commercial, 0.30}};
+      |                                                                       ^
+/workspace/Metroplex/tests/core_simulation_tests.cpp: In function ‘void {anonymous}::building_save_continuation_tests()’:
+/workspace/Metroplex/tests/core_simulation_tests.cpp:1823:210: warning: missing initializer for member ‘metroplex::building::ParcelFormationInput::candidates’ [-Wmissing-field-initializers]
+ 1823 |         const auto use = static_cast<building::BuildingUse>(index % building::BuildingUseCount); formation[index] = {static_cast<regional::MunicipalityId>(1U + index % 4U), 0.9, index + 1U, 0.9, 0.0, use, 0.30};
+      |                                                                                                                                                                                                                  ^
+/workspace/Metroplex/tests/core_simulation_tests.cpp: In function ‘void {anonymous}::authored_growable_redevelopment_tests()’:
+/workspace/Metroplex/tests/core_simulation_tests.cpp:2104:48: warning: missing initializer for member ‘metroplex::building::ParcelFormationInput::candidates’ [-Wmissing-field-initializers]
+ 2104 |         building::BuildingUse::Residential, 1.0};
+      |                                                ^
+/workspace/Metroplex/tests/core_simulation_tests.cpp:2222:21: warning: loop variable ‘ids’ creates a copy from type ‘const std::vector<long unsigned int>’ [-Wrange-loop-construct]
+ 2222 |     for (const auto ids : {
+      |                     ^~~
+/workspace/Metroplex/tests/core_simulation_tests.cpp:2222:21: note: use reference type to prevent copying
+ 2222 |     for (const auto ids : {
+      |                     ^~~
+      |                     &
+[4/9] Building CXX object CMakeFiles/metroplex_asset_preview_tests.dir/tests/asset_preview_tests.cpp.o
+In file included from /workspace/Metroplex/engine/assets/high_office_rebuilds.h:3,
+                 from /workspace/Metroplex/tests/asset_preview_tests.cpp:3:
+/workspace/Metroplex/engine/assets/high_office_b.h: In function ‘int metroplex::assets::high_office_b::index(const metroplex::assets::AssetDocument&)’:
+/workspace/Metroplex/engine/assets/high_office_b.h:10:2: warning: this ‘for’ clause does not guard... [-Wmisleading-indentation]
+   10 |  for(std::size_t i=0;i<indices.size();++i)if(d.id==id(indices[i])&&std::abs(d.growable.footprint_width-footprints[i][0])<.001&&std::abs(d.growable.footprint_depth-footprints[i][1])<.001&&std::abs(d.growable.road_frontage-footprints[i][0])<.001)return int(indices[i]);return -1;
+      |  ^~~
+/workspace/Metroplex/engine/assets/high_office_b.h:10:268: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘for’
+   10 |  for(std::size_t i=0;i<indices.size();++i)if(d.id==id(indices[i])&&std::abs(d.growable.footprint_width-footprints[i][0])<.001&&std::abs(d.growable.footprint_depth-footprints[i][1])<.001&&std::abs(d.growable.road_frontage-footprints[i][0])<.001)return int(indices[i]);return -1;
+      |                                                                                                                                                                                                                                                                            ^~~~~~
+In file included from /workspace/Metroplex/tests/asset_preview_tests.cpp:11:
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h: In member function ‘void metroplex::assets::kansa_buildings::Author::stair(float, float, float, unsigned int, float, float)’:
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:129:32: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  129 |             const float y=base+floor*rise;
+      |                                ^~~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:134:54: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  134 |                     box("Emergency stair tread",sx,y+flight*half+(step+1)*half/8.F,z+dir*(-length*.5F+(step+.5F)*length/8.F),.68F,.09F,length/8.F+.025F,10);
+      |                                                      ^~~~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:134:71: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  134 |                     box("Emergency stair tread",sx,y+flight*half+(step+1)*half/8.F,z+dir*(-length*.5F+(step+.5F)*length/8.F),.68F,.09F,length/8.F+.025F,10);
+      |                                                                  ~~~~~^~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:134:104: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  134 |                     box("Emergency stair tread",sx,y+flight*half+(step+1)*half/8.F,z+dir*(-length*.5F+(step+.5F)*length/8.F),.68F,.09F,length/8.F+.025F,10);
+      |                                                                                                        ^~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:136:65: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  136 |                     beam("Stair structural stringer",{sx+side,y+flight*half,z-dir*length*.5F},{sx+side,y+(flight+1)*half,z+dir*length*.5F},.07F,7);
+      |                                                                 ^~~~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:136:113: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  136 |                     beam("Stair structural stringer",{sx+side,y+flight*half,z-dir*length*.5F},{sx+side,y+(flight+1)*half,z+dir*length*.5F},.07F,7);
+      |                                                                                                          ~~~~~~~^~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:137:54: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  137 |                     beam("Stair handrail",{sx+side,y+flight*half+.90F,z-dir*length*.5F},{sx+side,y+(flight+1)*half+.90F,z+dir*length*.5F},.035F,7);
+      |                                                      ^~~~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:137:107: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  137 |                     beam("Stair handrail",{sx+side,y+flight*half+.90F,z-dir*length*.5F},{sx+side,y+(flight+1)*half+.90F,z+dir*length*.5F},.035F,7);
+      |                                                                                                    ~~~~~~~^~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:143:58: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  143 |         box("Emergency stair support posts",x-.71F,(base+floors*rise)*.5F,z-length*.5F-.48F,.10F,base+floors*rise,.10F,7);
+      |                                                          ^~~~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:143:103: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  143 |         box("Emergency stair support posts",x-.71F,(base+floors*rise)*.5F,z-length*.5F-.48F,.10F,base+floors*rise,.10F,7);
+      |                                                                                                       ^~~~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h: In function ‘void metroplex::assets::kansa_buildings::apartments(Author&, std::size_t)’:
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:150:72: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  150 |     const unsigned floors=skyline?11U:9U;const float rise=3.F,top=3.1F+floors*rise;
+      |                                                                        ^~~~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:153:51: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  153 |     a.box("Residential tower",skyline?-.6F:0,3.1F+floors*rise*.5F,-.5F,w-(skyline?1.2F:0),floors*rise,d-4.2F,5);
+      |                                                   ^~~~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:153:91: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  153 |     a.box("Residential tower",skyline?-.6F:0,3.1F+floors*rise*.5F,-.5F,w-(skyline?1.2F:0),floors*rise,d-4.2F,5);
+      |                                                                                           ^~~~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:155:66: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  155 |     const unsigned bays=skyline?4U:3U;const float pitch=(bw-.5F)/bays,start=cx-(bays-1)*pitch*.5F;
+      |                                                                  ^~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:155:85: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  155 |     const unsigned bays=skyline?4U:3U;const float pitch=(bw-.5F)/bays,start=cx-(bays-1)*pitch*.5F;
+      |                                                                                ~~~~~^~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h: In function ‘void metroplex::assets::kansa_buildings::industrial(Author&, std::size_t)’:
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:216:62: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  216 |     const unsigned doors=w>12?3U:2U;const float pitch=w*.69F/doors,dw=pitch-.35F,start=-w*.08F-(doors-1)*pitch*.5F;
+      |                                                              ^~~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:216:102: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  216 |     const unsigned doors=w>12?3U:2U;const float pitch=w*.69F/doors,dw=pitch-.35F,start=-w*.08F-(doors-1)*pitch*.5F;
+      |                                                                                                ~~~~~~^~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:255:37: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  255 |                 const float z=back+(tooth+.5F)*pitch_z;
+      |                                     ^~~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h: In function ‘void metroplex::assets::kansa_buildings::low_shops(Author&, std::size_t)’:
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:380:39: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  380 |                 const float x=-w*.31F+bay*.88F;
+      |                                       ^~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:423:41: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  423 |             const float x=-w*.5F+pitch*(shop+.5F),h=shop==1?3.65F:3.2F;
+      |                                         ^~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h: In function ‘void metroplex::assets::kansa_buildings::retail_floors(Author&, std::size_t)’:
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:490:32: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  490 |     const float pitch=(h-3.4F)/floors;
+      |                                ^~~~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:496:69: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  496 |     const unsigned bays=tenant || mall?2U:3U;const float bw=(w-.7F)/bays;
+      |                                                                     ^~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:549:70: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  549 |         const unsigned piers=grand?7:5;const float pp=(w-.60F)/(piers-1);
+      |                                                                ~~~~~~^~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:556:57: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  556 |             a.box("Department stepped cornice",0,h-.58F+step*.19F,(front+back)*.5F,w+.10F+step*.09F,.19F,dep+.10F+step*.09F,9);
+      |                                                         ^~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:556:91: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  556 |             a.box("Department stepped cornice",0,h-.58F+step*.19F,(front+back)*.5F,w+.10F+step*.09F,.19F,dep+.10F+step*.09F,9);
+      |                                                                                           ^~~~
+/workspace/Metroplex/engine/assets/kansa_building_rebuild.h:556:115: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+  556 |             a.box("Department stepped cornice",0,h-.58F+step*.19F,(front+back)*.5F,w+.10F+step*.09F,.19F,dep+.10F+step*.09F,9);
+      |                                                                                                                   ^~~~
+In file included from /workspace/Metroplex/tests/asset_preview_tests.cpp:13:
+/workspace/Metroplex/engine/assets/japan_large_facilities.h: In function ‘void metroplex::assets::japan_large_facilities::guard(metroplex::assets::kansa_buildings::Author&, float, float, float, float)’:
+/workspace/Metroplex/engine/assets/japan_large_facilities.h:86:66: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+   86 |         a.box("Terrace slender metal pickets", x - width * .5F + first * spacing,
+      |                                                                  ^~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp: In lambda function:
+/workspace/Metroplex/tests/asset_preview_tests.cpp:566:55: warning: declaration of ‘material’ shadows a previous local [-Wshadow]
+  566 |         kawara_house->materials.end(), [](const auto& material) {
+      |                                           ~~~~~~~~~~~~^~~~~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp:299:10: note: shadowed declaration is here
+  299 |     auto material = document("models/tri.obj"); material.materials.push_back({"preview", "", 1.0F, 0.0F, 1.0F}); CHECK(loads(root, material, mesh)); CHECK((mesh.vertices.front().road_flags & 0x80000000U) != 0U); CHECK((mesh.vertices.front().road_flags & 0xffU) == 255U); CHECK(((mesh.vertices.front().road_flags >> 8U) & 0xffU) == 0U); CHECK(((mesh.vertices.front().road_flags >> 16U) & 0xffU) == 255U);
+      |          ^~~~~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp: In lambda function:
+/workspace/Metroplex/tests/asset_preview_tests.cpp:575:55: warning: declaration of ‘material’ shadows a previous local [-Wshadow]
+  575 |         kawara_house->materials.end(), [](const auto& material) {
+      |                                           ~~~~~~~~~~~~^~~~~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp:299:10: note: shadowed declaration is here
+  299 |     auto material = document("models/tri.obj"); material.materials.push_back({"preview", "", 1.0F, 0.0F, 1.0F}); CHECK(loads(root, material, mesh)); CHECK((mesh.vertices.front().road_flags & 0x80000000U) != 0U); CHECK((mesh.vertices.front().road_flags & 0xffU) == 255U); CHECK(((mesh.vertices.front().road_flags >> 8U) & 0xffU) == 0U); CHECK(((mesh.vertices.front().road_flags >> 16U) & 0xffU) == 255U);
+      |          ^~~~~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp: In lambda function:
+/workspace/Metroplex/tests/asset_preview_tests.cpp:579:55: warning: declaration of ‘material’ shadows a previous local [-Wshadow]
+  579 |         kawara_house->materials.end(), [](const auto& material) {
+      |                                           ~~~~~~~~~~~~^~~~~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp:299:10: note: shadowed declaration is here
+  299 |     auto material = document("models/tri.obj"); material.materials.push_back({"preview", "", 1.0F, 0.0F, 1.0F}); CHECK(loads(root, material, mesh)); CHECK((mesh.vertices.front().road_flags & 0x80000000U) != 0U); CHECK((mesh.vertices.front().road_flags & 0xffU) == 255U); CHECK(((mesh.vertices.front().road_flags >> 8U) & 0xffU) == 0U); CHECK(((mesh.vertices.front().road_flags >> 16U) & 0xffU) == 255U);
+      |          ^~~~~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp: In function ‘int main()’:
+/workspace/Metroplex/tests/asset_preview_tests.cpp:1249:63: warning: conversion from ‘unsigned int’ to ‘std::array<float, 3>::value_type’ {aka ‘float’} may change value [-Wconversion]
+ 1249 |                     const std::array<float,3> p{o.position[0]+x*o.array_spacing[0],
+      |                                                               ^
+/workspace/Metroplex/tests/asset_preview_tests.cpp:1250:39: warning: conversion from ‘unsigned int’ to ‘std::array<float, 3>::value_type’ {aka ‘float’} may change value [-Wconversion]
+ 1250 |                         o.position[1]+y*o.array_spacing[1],o.position[2]+z*o.array_spacing[2]};
+      |                                       ^
+/workspace/Metroplex/tests/asset_preview_tests.cpp:1250:74: warning: conversion from ‘unsigned int’ to ‘std::array<float, 3>::value_type’ {aka ‘float’} may change value [-Wconversion]
+ 1250 |                         o.position[1]+y*o.array_spacing[1],o.position[2]+z*o.array_spacing[2]};
+      |                                                                          ^
+/workspace/Metroplex/tests/asset_preview_tests.cpp: In lambda function:
+/workspace/Metroplex/tests/asset_preview_tests.cpp:1368:61: warning: declaration of ‘material’ shadows a previous local [-Wshadow]
+ 1368 |             builtin.document.materials.end(),[](const auto& material) {
+      |                                                 ~~~~~~~~~~~~^~~~~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp:299:10: note: shadowed declaration is here
+  299 |     auto material = document("models/tri.obj"); material.materials.push_back({"preview", "", 1.0F, 0.0F, 1.0F}); CHECK(loads(root, material, mesh)); CHECK((mesh.vertices.front().road_flags & 0x80000000U) != 0U); CHECK((mesh.vertices.front().road_flags & 0xffU) == 255U); CHECK(((mesh.vertices.front().road_flags >> 8U) & 0xffU) == 0U); CHECK(((mesh.vertices.front().road_flags >> 16U) & 0xffU) == 255U);
+      |          ^~~~~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp: In function ‘int main()’:
+/workspace/Metroplex/tests/asset_preview_tests.cpp:1410:60: warning: conversion from ‘unsigned int’ to ‘std::array<float, 3>::value_type’ {aka ‘float’} may change value [-Wconversion]
+ 1410 |                             const float x=wall.position[0]+ix*wall.array_spacing[0];
+      |                                                            ^~
+/workspace/Metroplex/tests/asset_preview_tests.cpp:1411:60: warning: conversion from ‘unsigned int’ to ‘std::array<float, 3>::value_type’ {aka ‘float’} may change value [-Wconversion]
+ 1411 |                             const float y=wall.position[1]+iy*wall.array_spacing[1];
+      |                                                            ^~
+/workspace/Metroplex/tests/asset_preview_tests.cpp:1412:60: warning: conversion from ‘unsigned int’ to ‘std::array<float, 3>::value_type’ {aka ‘float’} may change value [-Wconversion]
+ 1412 |                             const float z=wall.position[2]+iz*wall.array_spacing[2];
+      |                                                            ^~
+/workspace/Metroplex/tests/asset_preview_tests.cpp: In lambda function:
+/workspace/Metroplex/tests/asset_preview_tests.cpp:1919:39: warning: declaration of ‘material’ shadows a previous local [-Wshadow]
+ 1919 |                         [](const auto material) { return material == 5U; });
+      |                            ~~~~~~~~~~~^~~~~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp:299:10: note: shadowed declaration is here
+  299 |     auto material = document("models/tri.obj"); material.materials.push_back({"preview", "", 1.0F, 0.0F, 1.0F}); CHECK(loads(root, material, mesh)); CHECK((mesh.vertices.front().road_flags & 0x80000000U) != 0U); CHECK((mesh.vertices.front().road_flags & 0xffU) == 255U); CHECK(((mesh.vertices.front().road_flags >> 8U) & 0xffU) == 0U); CHECK(((mesh.vertices.front().road_flags >> 16U) & 0xffU) == 255U);
+      |          ^~~~~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp: In lambda function:
+/workspace/Metroplex/tests/asset_preview_tests.cpp:1924:39: warning: declaration of ‘material’ shadows a previous local [-Wshadow]
+ 1924 |                         [](const auto material) { return material == 0U; });
+      |                            ~~~~~~~~~~~^~~~~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp:299:10: note: shadowed declaration is here
+  299 |     auto material = document("models/tri.obj"); material.materials.push_back({"preview", "", 1.0F, 0.0F, 1.0F}); CHECK(loads(root, material, mesh)); CHECK((mesh.vertices.front().road_flags & 0x80000000U) != 0U); CHECK((mesh.vertices.front().road_flags & 0xffU) == 255U); CHECK(((mesh.vertices.front().road_flags >> 8U) & 0xffU) == 0U); CHECK(((mesh.vertices.front().road_flags >> 16U) & 0xffU) == 255U);
+      |          ^~~~~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp: In lambda function:
+/workspace/Metroplex/tests/asset_preview_tests.cpp:2078:58: warning: declaration of ‘material’ shadows a previous local [-Wshadow]
+ 2078 |         storefront_source.materials.end(),[](const auto& material) {
+      |                                              ~~~~~~~~~~~~^~~~~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp:299:10: note: shadowed declaration is here
+  299 |     auto material = document("models/tri.obj"); material.materials.push_back({"preview", "", 1.0F, 0.0F, 1.0F}); CHECK(loads(root, material, mesh)); CHECK((mesh.vertices.front().road_flags & 0x80000000U) != 0U); CHECK((mesh.vertices.front().road_flags & 0xffU) == 255U); CHECK(((mesh.vertices.front().road_flags >> 8U) & 0xffU) == 0U); CHECK(((mesh.vertices.front().road_flags >> 16U) & 0xffU) == 255U);
+      |          ^~~~~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp: In lambda function:
+/workspace/Metroplex/tests/asset_preview_tests.cpp:2470:52: warning: declaration of ‘mesh’ shadows a previous local [-Wshadow]
+ 2470 |             const auto has_texture=[&](const auto& mesh) {
+      |                                        ~~~~~~~~~~~~^~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp:236:20: note: shadowed declaration is here
+  236 |     RoadRenderMesh mesh{}; std::string error;
+      |                    ^~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp: In function ‘int main()’:
+/workspace/Metroplex/tests/asset_preview_tests.cpp:3413:78: warning: conversion from ‘unsigned int’ to ‘float’ may change value [-Wconversion]
+ 3413 |                             CHECK(std::abs(object.rotation_degrees[2]-120.0F*blade)<.01F);
+      |                                                                              ^~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp:36:38: note: in definition of macro ‘CHECK’
+   36 | #define CHECK(expression) do { if (!(expression)) { std::cerr << "asset preview check failed at line " << __LINE__ << ": " << #expression << '\n'; return 1; } } while (false)
+      |                                      ^~~~~~~~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp:3430:47: warning: conversion from ‘unsigned int’ to ‘std::array<float, 3>::value_type’ {aka ‘float’} may change value [-Wconversion]
+ 3430 |                         (object.array_count[0]-1U)*object.array_spacing[0]));
+      |                         ~~~~~~~~~~~~~~~~~~~~~~^~~~
+/workspace/Metroplex/tests/asset_preview_tests.cpp:3432:47: warning: conversion from ‘unsigned int’ to ‘std::array<float, 3>::value_type’ {aka ‘float’} may change value [-Wconversion]
+ 3432 |                         (object.array_count[2]-1U)*object.array_spacing[2]));
+      |                         ~~~~~~~~~~~~~~~~~~~~~~^~~~
+[5/9] Building CXX object CMakeFiles/metroplex_asset_command_tests.dir/tests/asset_command_tests.cpp.o
+In file included from /workspace/Metroplex/engine/assets/high_office_rebuilds.h:3,
+                 from /workspace/Metroplex/tests/asset_command_tests.cpp:3:
+/workspace/Metroplex/engine/assets/high_office_b.h: In function ‘int metroplex::assets::high_office_b::index(const metroplex::assets::AssetDocument&)’:
+/workspace/Metroplex/engine/assets/high_office_b.h:10:2: warning: this ‘for’ clause does not guard... [-Wmisleading-indentation]
+   10 |  for(std::size_t i=0;i<indices.size();++i)if(d.id==id(indices[i])&&std::abs(d.growable.footprint_width-footprints[i][0])<.001&&std::abs(d.growable.footprint_depth-footprints[i][1])<.001&&std::abs(d.growable.road_frontage-footprints[i][0])<.001)return int(indices[i]);return -1;
+      |  ^~~
+/workspace/Metroplex/engine/assets/high_office_b.h:10:268: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘for’
+   10 |  for(std::size_t i=0;i<indices.size();++i)if(d.id==id(indices[i])&&std::abs(d.growable.footprint_width-footprints[i][0])<.001&&std::abs(d.growable.footprint_depth-footprints[i][1])<.001&&std::abs(d.growable.road_frontage-footprints[i][0])<.001)return int(indices[i]);return -1;
+      |                                                                                                                                                                                                                                                                            ^~~~~~
+/workspace/Metroplex/tests/asset_command_tests.cpp: In function ‘int main()’:
+/workspace/Metroplex/tests/asset_command_tests.cpp:415:25: warning: declaration of ‘picked’ shadows a previous local [-Wshadow]
+  415 |             const auto* picked=growables.resolve(pick->revision);
+      |                         ^~~~~~
+/workspace/Metroplex/tests/asset_command_tests.cpp:140:16: note: shadowed declaration is here
+  140 |     const auto picked = select_asset_appearance(document, 0x12345678ULL);
+      |                ^~~~~~
+/workspace/Metroplex/tests/asset_command_tests.cpp:439:25: warning: declaration of ‘picked’ shadows a previous local [-Wshadow]
+  439 |             const auto* picked=growables.resolve(pick->revision);
+      |                         ^~~~~~
+/workspace/Metroplex/tests/asset_command_tests.cpp:140:16: note: shadowed declaration is here
+  140 |     const auto picked = select_asset_appearance(document, 0x12345678ULL);
+      |                ^~~~~~
+[6/9] Linking CXX executable bin/metroplex_core_simulation_tests
+[7/9] Linking CXX executable bin/metroplex_asset_preview_tests
+[8/9] Linking CXX executable bin/metroplex_asset_command_tests

@@ -1,0 +1,28 @@
+"""Blender vector-outline lettering. Extract NotoSansCJK-Regular.ttc face0 to an OTF with fontTools first; pass that path after --. No raster texture is generated."""
+import bpy, bmesh, sys
+from pathlib import Path
+bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
+f=bpy.data.fonts.load(sys.argv[sys.argv.index('--')+1])
+# Original fictional tenant identities. Vector outlines only; no bitmap assets.
+slot=int(sys.argv[sys.argv.index('--')+2])
+labels={14:[('大央百貨店',0,4.05,8.64,21,0.85,True),('大央百貨店',0,26.7,8.81,12,1.15,False)],32:[('港都ガレリア',1.8,10.8,8.64,14,1.3,True),('レストラン街',0,58.6,5.54,12,0.9,False)],60:[('ひかりカメラ',-1.5,29.5,8.71,17,2.4,True),('電器・家電',-1.5,26,8.71,16,2.0,True),('カメラ・音楽',-1.5,18.2,8.71,16,1.3,False),('暮らしの家電',-1.5,15.7,8.71,16,1.3,False),('ひかりカメラ・電器',0,4,8.64,18,0.7,False)]}[slot]
+verts=[];faces=[];groups=[]
+for text,x,y,z,w,h,compact in labels:
+ c=bpy.data.curves.new('Fictional tenant label','FONT');c.body=text;c.font=f;c.size=1;c.resolution_u=1;c.align_x='CENTER';c.align_y='CENTER';o=bpy.data.objects.new(text,c);bpy.context.collection.objects.link(o);bpy.context.view_layer.objects.active=o;o.select_set(True)
+ bpy.ops.object.convert(target='MESH');m=o.data
+ bm=bmesh.new();bm.from_mesh(m);bmesh.ops.triangulate(bm,faces=list(bm.faces));bm.to_mesh(m);bm.free()
+ xmin=min(v.co.x for v in m.vertices);xmax=max(v.co.x for v in m.vertices);ymin=min(v.co.y for v in m.vertices);ymax=max(v.co.y for v in m.vertices);sc=min(w/(xmax-xmin),h/(ymax-ymin));off=len(verts)
+ for v in m.vertices:verts.append((x-(v.co.x-(xmin+xmax)/2)*sc,y+(v.co.y-(ymin+ymax)/2)*sc,z))
+ for p in m.polygons:
+  a,b,c=p.vertices
+  # Flip source X, reverse winding to retain +Z facade normal.
+  va,vb,vc=(verts[off+j] for j in (a,c,b))
+  area=abs((vb[0]-va[0])*(vc[1]-va[1])-(vb[1]-va[1])*(vc[0]-va[0]))
+  if area>1.e-7:faces.append((off+a+1,off+c+1,off+b+1));groups.append(compact)
+ o.select_set(False)
+p=Path(__file__).resolve().parents[1]/'assets_source/models/high_commercial';p.mkdir(parents=True,exist_ok=True)
+with (p/(str(slot)+'_letters_v2.obj')).open('w') as out:
+ out.write('# Noto Sans CJK Japanese outlines; SIL OFL1.1, see LETTERING.LICENSE. Original fictional text.\n')
+ for v in verts:out.write('v '+' '.join(f'{x:.7f}' for x in v)+'\n')
+ for f,g in zip(faces,groups):out.write(('g compact\n' if g else 'g detail\n')+'f '+' '.join(map(str,f))+'\n')
+print('LETTERING',len(verts),len(faces))

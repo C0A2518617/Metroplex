@@ -1,0 +1,32 @@
+[
+  {
+    "target": "asset_preview",
+    "version": "baseline",
+    "exit": 1
+  },
+  {
+    "target": "asset_preview",
+    "version": "current",
+    "exit": 1
+  },
+  {
+    "target": "asset_command",
+    "version": "baseline",
+    "exit": 1
+  },
+  {
+    "target": "asset_command",
+    "version": "current",
+    "exit": 1
+  },
+  {
+    "target": "core_simulation",
+    "version": "baseline",
+    "exit": 1
+  },
+  {
+    "target": "core_simulation",
+    "version": "current",
+    "exit": 1
+  }
+]

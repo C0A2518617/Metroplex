@@ -1,0 +1,125 @@
+{
+  "note": "12-copy visual block with four rotations; each type uses its exported preview seed. CPU benchmark separately uses12 seeds. No roads or native GPU evidence.",
+  "copies": [
+    {
+      "slot": 14,
+      "mesh_sha256": "1178f4850ccee0b1d0c724b5d71aff012cc7f3f8beb186a3a02672904700eb97",
+      "translation": [
+        -78.0,
+        0,
+        -46
+      ],
+      "yaw": 0.0
+    },
+    {
+      "slot": 32,
+      "mesh_sha256": "7346b4a37155edcb2cb4fbd1732b0b1a56c806cdf2fee3a9ad1fdd24714aa662",
+      "translation": [
+        -26.0,
+        0,
+        -46
+      ],
+      "yaw": 1.5707963267948966
+    },
+    {
+      "slot": 60,
+      "mesh_sha256": "66d4ca05080ba19cdfa97fb1420dbe2e66edd3d48522ec99c0765879816665af",
+      "translation": [
+        26.0,
+        0,
+        -46
+      ],
+      "yaw": 3.141592653589793
+    },
+    {
+      "slot": 14,
+      "mesh_sha256": "1178f4850ccee0b1d0c724b5d71aff012cc7f3f8beb186a3a02672904700eb97",
+      "translation": [
+        78.0,
+        0,
+        -46
+      ],
+      "yaw": 4.71238898038469
+    },
+    {
+      "slot": 32,
+      "mesh_sha256": "7346b4a37155edcb2cb4fbd1732b0b1a56c806cdf2fee3a9ad1fdd24714aa662",
+      "translation": [
+        -78.0,
+        0,
+        0
+      ],
+      "yaw": 0.0
+    },
+    {
+      "slot": 60,
+      "mesh_sha256": "66d4ca05080ba19cdfa97fb1420dbe2e66edd3d48522ec99c0765879816665af",
+      "translation": [
+        -26.0,
+        0,
+        0
+      ],
+      "yaw": 1.5707963267948966
+    },
+    {
+      "slot": 14,
+      "mesh_sha256": "1178f4850ccee0b1d0c724b5d71aff012cc7f3f8beb186a3a02672904700eb97",
+      "translation": [
+        26.0,
+        0,
+        0
+      ],
+      "yaw": 3.141592653589793
+    },
+    {
+      "slot": 32,
+      "mesh_sha256": "7346b4a37155edcb2cb4fbd1732b0b1a56c806cdf2fee3a9ad1fdd24714aa662",
+      "translation": [
+        78.0,
+        0,
+        0
+      ],
+      "yaw": 4.71238898038469
+    },
+    {
+      "slot": 60,
+      "mesh_sha256": "66d4ca05080ba19cdfa97fb1420dbe2e66edd3d48522ec99c0765879816665af",
+      "translation": [
+        -78.0,
+        0,
+        46
+      ],
+      "yaw": 0.0
+    },
+    {
+      "slot": 14,
+      "mesh_sha256": "1178f4850ccee0b1d0c724b5d71aff012cc7f3f8beb186a3a02672904700eb97",
+      "translation": [
+        -26.0,
+        0,
+        46
+      ],
+      "yaw": 1.5707963267948966
+    },
+    {
+      "slot": 32,
+      "mesh_sha256": "7346b4a37155edcb2cb4fbd1732b0b1a56c806cdf2fee3a9ad1fdd24714aa662",
+      "translation": [
+        26.0,
+        0,
+        46
+      ],
+      "yaw": 3.141592653589793
+    },
+    {
+      "slot": 60,
+      "mesh_sha256": "66d4ca05080ba19cdfa97fb1420dbe2e66edd3d48522ec99c0765879816665af",
+      "translation": [
+        78.0,
+        0,
+        46
+      ],
+      "yaw": 4.71238898038469
+    }
+  ]
+}

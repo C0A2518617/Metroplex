@@ -1966,7 +1966,7 @@ void japan_commercial_growth_tests() {
         AnchorCase{59U,"Family Restaurant Hoshino",assets::GrowableBuildingDensity::Low,
             building::DevelopmentDensity::Low,12.0F,10.0F,.20,.20,.0},
         AnchorCase{60U,"Hikari Camera & Electronics",assets::GrowableBuildingDensity::High,
-            building::DevelopmentDensity::High,13.0F,10.0F,1.0,1.0,1.0},
+            building::DevelopmentDensity::High,32.0F,30.0F,1.0,1.0,1.0},
     };
     for(const auto& expected:anchors) {
         const auto& published=catalog.assets()[expected.catalog_index];
@@ -1985,11 +1985,11 @@ void japan_commercial_growth_tests() {
         for(std::uint64_t world_seed=1U;world_seed<=4096U && !selected_in_runtime;++world_seed) {
             building::ParcelBuildingConfig config{};
             config.seed=world_seed;
-            config.chunk_world_size=32.0;
+            config.chunk_world_size=expected.catalog_index==60U?128.0:32.0;
             config.minimum_area=20.0;
             config.minimum_frontage=4.0;
-            config.maximum_frontage=16.0;
-            config.usable_depth=10.0;
+            config.maximum_frontage=expected.catalog_index==60U?64.0:16.0;
+            config.usable_depth=expected.catalog_index==60U?64.0:10.0;
             building::ParcelBuildingSystem runtime(1U,config);
             runtime.set_growable_asset_catalog(&catalog);
             building::ParcelFormationInput formation;

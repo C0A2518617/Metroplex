@@ -10,6 +10,7 @@
 #include "engine/assets/growable_buildings.h"
 #include "engine/assets/daily_shops.h"
 #include "engine/assets/medium_commercial.h"
+#include "engine/assets/high_commercial.h"
 #include "engine/assets/residential_rebuilds.h"
 #include "engine/assets/industrial_rebuilds.h"
 #include "engine/assets/low_office_rebuilds.h"
@@ -423,6 +424,12 @@ int main() {
             require(archived!=nullptr,"original medium-commercial predecessor resolves");
             geometry_assets[slot]={old,*archived};
         }
+        for(const auto slot:metroplex::assets::high_commercial::indices){
+            const assets::AssetRevision old{assets[slot].revision.id,1};
+            const auto* archived=building_revisions.resolve(old);
+            require(archived!=nullptr,"original high-commercial predecessor resolves");
+            geometry_assets[slot]={old,*archived};
+        }
         geometry_assets.resize(84);
         for(const auto slot:metroplex::assets::industrial_rebuilds::replaced_indices) {
             const metroplex::assets::AssetRevision old{assets[slot].revision.id,1};
@@ -493,7 +500,7 @@ int main() {
             const auto anchor_root=std::filesystem::path(__FILE__).parent_path().parent_path()/"assets_source";
             for(std::size_t anchor_index=58;anchor_index<=60;++anchor_index) {
                 const auto& current_anchor=anchor_catalog.assets()[anchor_index];
-                const auto* old_anchor=(anchor_index==58 || anchor_index==59)?anchor_catalog.resolve({current_anchor.revision.id,1}):&current_anchor.document;
+                const auto* old_anchor=anchor_catalog.resolve({current_anchor.revision.id,1});
                 require(old_anchor!=nullptr,"original anchor geometry resolves at its published revision");
                 const auto& anchor=*old_anchor;
                 const auto& envelope=anchor.growable;

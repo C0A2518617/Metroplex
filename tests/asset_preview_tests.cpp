@@ -1,6 +1,7 @@
 #include "engine/assets/low_office_rebuilds.h"
 #include "engine/assets/medium_office_rebuilds.h"
 #include "engine/assets/high_office_rebuilds.h"
+#include "engine/assets/high_commercial.h"
 #include "engine/assets/asset_builder.h"
 #include "engine/assets/asset_command.h"
 #include "engine/assets/growable_buildings.h"
@@ -407,6 +408,11 @@ int main() {
     // Historic high-office taxonomy and exact facade/material slots belong to
     // saved revision 1. Current production meshes run in high_office_review.
     for(const auto slot:metroplex::assets::high_office_rebuilds::indices) {
+        const metroplex::assets::AssetRevision old{builtins[slot].revision.id,1};
+        const auto* archived=builtin_revisions.resolve(old);CHECK(archived);
+        preview_assets[slot]={old,*archived};
+    }
+    for(const auto slot:metroplex::assets::high_commercial::indices) {
         const metroplex::assets::AssetRevision old{builtins[slot].revision.id,1};
         const auto* archived=builtin_revisions.resolve(old);CHECK(archived);
         preview_assets[slot]={old,*archived};
