@@ -13,3 +13,5 @@ LinuxはPATH=/tmp/metroplex-build-tools/bin:$PATH、PYTHONPATH=/tmp/metroplex-bu
 新33/45の前庭は地上限定経路。45は入口x=-1・既存照明領域15、33はx=-5・領域14。外階段・駅連絡デッキや上階へ来客AIを追加しない。限定歩行は最大12人/100m/20Hz。ホテルや映画館等は既存商業容量で、別の宿泊・娯楽経済を導入していない。
 
 公開後はverify_remote.pyへ実装commitと存在しない取得先を指定し、対象branchを空Git領域へ取得して画像・OBJ実体hashを検証する。ゲーム素材LFS維持、画像のexact-pathだけ通常Git。evaluate BAT / tools/visual_review/check.bat / ユーザー宅Gemini API / 認証変更・課金は禁止。
+
+最終実装・画像の公開commitは`0727b0686a99d0605b0d596a067899869c2ecded`。空Git領域から88 PNG・11モデルソースの実体取得とhash照合を完了。検証記録追加commitはこの後の通常docs commitで、モデル・画像を変更しない。

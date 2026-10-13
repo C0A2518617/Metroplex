@@ -84,3 +84,5 @@ FAIL行比較だけでは例外メッセージの検査を見落とすため、v
 [実距離投影値](projection.csv)： ID33 actual-mid=32.6×33.2px。 ID33 actual-far=11.5×11.5px。 ID45 actual-mid=11.4×25.2px。 ID45 actual-far=4.0×8.8px。 ID32 actual-mid=22.5×38.0px。 ID32 actual-far=7.9×13.2px。 焦点距離は1,823.56m/5,210.18m、0.08m部材は焦点面0.041px/0.014px。
 
 [12棟CPU生成3回](quiet-cpu-generation.json)： Near 98.86–134.75ms（中央値100.63）。 Compact 57.19–65.63ms（中央値60.73）。 Far 20.67–21.59ms（中央値21.21）。 自分の撮影・コンパイラ・CTest終了後、同一プロセス内の素材cacheが暖まった段階の12棟メッシュ生成壁時計時間。共有host負荷は固定していない。GPU速度やフレーム時間の比較ではない。
+
+公開実装・画像commit: [`0727b0686a99d0605b0d596a067899869c2ecded`](https://github.com/C0A2518617/Metroplex/commit/0727b0686a99d0605b0d596a067899869c2ecded)。通常push後、空Git object storeへ対象branchを取得し、88 PNGと11モデルソースの実体hashを照合した。[remote検証](remote-verification.json)。新LFS素材0件、旧ゲームLFSの設定を維持。全10棟の制作待ちは0棟。
