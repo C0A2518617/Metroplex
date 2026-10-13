@@ -1,0 +1,10 @@
+Far is sealed architectural massing. Unused material definitions do not emit geometry.
+Site continuous pavement | kind=0
+Hoshi department lower sales block | kind=0
+Hoshi cinema screen one opaque volume | kind=0
+Hoshi cinema screen two opaque volume | kind=0
+Hoshi cinema roof one | kind=0
+Hoshi cinema roof two | kind=0
+Hoshi marquee silhouette | kind=0
+Hoshi front poster rhythm | kind=0
+external_mesh=

@@ -1,0 +1,11 @@
+{
+  "slot": 32,
+  "revision": 2,
+  "vertices": 29688,
+  "triangles": 14620,
+  "mesh_sha256": "7346b4a37155edcb2cb4fbd1732b0b1a56c806cdf2fee3a9ad1fdd24714aa662",
+  "exact_duplicate_position_triangles": 0,
+  "exact_duplicate_full_attribute_triangles": 0,
+  "note": "Orientation-independent triangle keys. Shared adjacent edges are not duplicate triangles. Repeated aperture jambs/sills/reveals are retained in Near; their side/back faces are partitioned into Detail and absent from Compact. This inspection does not prove all occluded surfaces redundant; no published geometry changed.",
+  "partial_coplanar_followup": "See coplanar-band-pier-audit.json: 468 positive-area band/pier face pairs (141.96 square metres summed). Exact triangle matching alone cannot detect partial overlap. Published rev2 preserved; DX12 impact unverified."
+}

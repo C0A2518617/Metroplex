@@ -1,0 +1,11 @@
+Far is sealed architectural massing. Unused material definitions do not emit geometry.
+Site continuous pavement | kind=0
+Fashion complete retail base | kind=0
+Fashion tall west wing | kind=0
+Fashion stepped east wing | kind=0
+Fashion opaque atrium silhouette | kind=0
+Fashion west roof | kind=0
+Fashion east roof | kind=0
+Fashion parapet crown | kind=0
+Fashion advert panel mass | kind=0
+external_mesh=

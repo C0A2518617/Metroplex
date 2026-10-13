@@ -7,7 +7,7 @@ struct Builder {
  AssetDocument d;int slot;bool far;
  enum:unsigned{Wall,Accent,Roof,Stone,Frame,Glass,Dark,White,Wood,Metal,Lamp,Sign,Lit,Dim,Green};
  Builder(int s,bool f):slot(s),far(f){
-  d.id=id(std::size_t(s));d.name=s==14?"Grand Terminal Department":s==32?"Railway Galleria":"Hikari Camera & Electronics";
+  d.id=id(std::size_t(s));d.name=s==13?"Commerce Plaza Hotel":s==46?"Shopping Street Fashion Block":s==76?"Hoshi Department & Cinema":s==14?"Grand Terminal Department":s==32?"Railway Galleria":"Hikari Camera & Electronics";
   d.provenance="Metroplex high commercial v2; metre-authored complete site; station deck and tenant uses visual only";
   auto size=footprints[std::size_t(std::find(indices.begin(),indices.end(),std::size_t(s))-indices.begin())];
   d.growable={true,GrowableBuildingUse::Commercial,GrowableBuildingDensity::High,3,float(size[0]),float(size[1]),float(size[0]),1,1,"japan"};
@@ -27,6 +27,9 @@ struct Builder {
    {"Metropolitan continuous emission occupied room proxy","",.06F,.6F,.14F,{.32F,.28F,.18F,1},1},
    {"Protected unlit room proxy","",.08F,.5F,0,{.19F,.27F,.28F,1},1},
    {"Protected garden foliage","",.01F,.92F,0,{.19F,.30F,.13F,1},1}};
+  if(s==13){d.materials[Wall].base_color={.76F,.73F,.64F,1};d.materials[Accent].base_color={.19F,.22F,.25F,1};}
+  if(s==46){d.materials[Wall].base_color={.82F,.80F,.76F,1};d.materials[Accent].base_color={.33F,.14F,.20F,1};}
+  if(s==76){d.materials[Wall].base_color={.55F,.59F,.61F,1};d.materials[Accent].base_color={.17F,.19F,.28F,1};}
  }
  AssetObject& box(std::string n,P p,P z,unsigned m){AssetObject o;o.id=std::uint32_t(d.objects.size()+1);o.name=std::move(n);o.position=p;o.dimensions=z;o.face_materials.fill(std::uint16_t(m));d.objects.push_back(std::move(o));return d.objects.back();}
  void repeat(unsigned n,P spacing){d.objects.back().array_count[0]=n;d.objects.back().array_spacing=spacing;}
@@ -43,8 +46,8 @@ struct Builder {
   const auto grid=[&](unsigned nx,float dx){auto&o=d.objects.back();o.array_count={nx,unsigned(floors),1};o.array_spacing={dx,fh,0};};
   box("Upper bearing sill band",{0,base+.45F,0},{width,.9F,.30F},Wall);grid(1,0);
   box("Upper bearing lintel band",{0,base+fh-.20F,0},{width,.40F,.30F},Wall);grid(1,0);
-  for(float x:{-width/2+.15F,width/2-.15F})box("Upper continuous edge pier",{x,base+fh*float(floors)/2,0},{.3F,fh*float(floors),.30F},Wall);
-  box("Upper continuous aperture pier",{-width/2+pitch,base+fh*float(floors)/2,0},{.6F,fh*float(floors),.30F},Wall);repeat(unsigned(bays-1),{pitch,0,0});
+  for(float x:{-width/2+.15F,width/2-.15F})box("Upper continuous edge pier",{x,base+fh*float(floors)/2,slot==46?-.03F:0.F},{.3F,fh*float(floors),.30F},Wall);
+  box("Upper continuous aperture pier",{-width/2+pitch,base+fh*float(floors)/2,slot==46?-.03F:0.F},{.6F,fh*float(floors),.30F},Wall);repeat(unsigned(bays-1),{pitch,0,0});
   float first=-width/2+pitch/2,hh=wh-.16F,w=ww-.16F,cy=base+.9F+wh/2;
   for(float dx:{-w/2-.04F,w/2+.04F}){box("Opening jamb",{first+dx,cy,.02F},{.08F,hh+.16F,.22F},Frame);grid(unsigned(bays),pitch);}
   for(float dy:{-hh/2-.04F,hh/2+.04F}){box("Opening sill head",{first,cy+dy,.02F},{w,.08F,.24F},Frame);grid(unsigned(bays),pitch);}
@@ -99,21 +102,21 @@ struct Builder {
   for(float x:{-8.3F,-1.7F})box("Entrance canopy bearing pier",{x,1.64F,r.front+2.25F},{.26F,3.0F,.26F},Stone);
   box("Common entrance low security light",{-5,3.01F,r.front+1.4F},{1.6F,.035F,.18F},Lamp);
   box("Ground continuous flush approach",{-5,.135F,(r.front+d.growable.footprint_depth/2)/2},{4.0F,.03F,d.growable.footprint_depth/2-r.front},Stone);
-  box("Interior task fixture [retail:task]",{-5,3.4F,6},{.22F,.06F,1.6F},Lamp);
-  box("Interior service counter",{-7,.72F,-1.5F},{1.7F,1.14F,1.2F},Wood);
+  box(slot==13?"Interior task fixture [retail:task] [hours:always]":"Interior task fixture [retail:task]",{-5,3.4F,6},{.22F,.06F,1.6F},Lamp);
+  box(slot==13?"Interior hotel reception counter [hours:always]":"Interior service counter",{-7,.72F,-1.5F},{1.7F,1.14F,1.2F},Wood);
   box("Interior service counter top",{-7,1.31F,-1.5F},{1.85F,.05F,1.3F},Stone);
-  for(float x:{0.F,4.F,8.F}){box("Interior supported display plinth",{x,.6F,5.8F},{2.7F,.9F,1.2F},Stone);box("Interior display merchandise",{x,1.38F,5.8F},{1.5F,.65F,.70F},slot==60?Dark:Accent);}
+  for(float x:{0.F,4.F,8.F}){if(slot==13){box("Interior hotel lounge sofa base [hours:always]",{x,.36F,5.8F},{2.7F,.42F,1.2F},Wood);box("Interior hotel lounge backrest [hours:always]",{x,.91F,5.25F},{2.7F,.7F,.17F},Accent);}else{box("Interior supported display plinth",{x,.6F,5.8F},{2.7F,.9F,1.2F},Stone);box("Interior display merchandise",{x,1.38F,5.8F},{1.5F,.65F,.70F},slot==60?Dark:Accent);}}
   if(slot==60)for(float x:{0.F,4.F,8.F})box("Interior display television screen [retail:sales]",{x,1.38F,6.16F},{1.36F,.51F,.015F},Lit);
   box("Interior limited sales backing",{3.5F,1.6F,2.5F},{12,2.9F,.18F},White);
-  for(int i=0;i<4;++i){float x=8.5F+float(i)*.65F,z=r.front+3.6F;
+  for(int i=0;i<4;++i){float x=(slot==13?-15.F:8.5F)+float(i)*.65F,z=r.front+3.6F;
    box("Detail cycle rack grounded",{x,.22F,z},{.12F,.20F,1.6F},Metal);
    for(float dz:{-.5F,.5F}){auto&o=box("Detail bicycle wheel",{x,.49F,z+dz},{.62F,.06F,.62F},Dark);o.kind=AssetObjectKind::Cylinder;o.rotation_degrees[2]=90;o.segments=12;}
    auto&o=box("Detail bicycle diagonal frame",{x,.67F,z},{.045F,.7F,.045F},Accent);o.rotation_degrees[0]=45;
    box("Detail bicycle handlebar",{x,1.1F,z+.45F},{.42F,.035F,.035F},Metal);
   }
-  float coreTop=slot==32?61.3F:slot==60?36.1F:34.8F;
-  box(slot==32?"Rear grounded service riser":"Rear grounded escape core",{r.half-2,(coreTop+.15F)/2,r.back-.8F},{3,coreTop-.15F,1.3F},Wall);
-  box(slot==32?"Detail rear service access":"Detail rear escape exit",{r.half-2,1.25F,r.back-1.48F},{1.05F,2.2F,.035F},Frame);
+  float coreTop=slot==13?67.2F:slot==46?31.2F:slot==76?36.6F:slot==32?61.3F:slot==60?36.1F:34.8F;
+  box(slot==32?"Rear grounded service riser":"Rear grounded escape core",{slot==13?14.F:r.half-2,(coreTop+.15F)/2,slot==13?r.back+.2F:(slot==46||slot==76)?r.back-.65F:r.back-.8F},{3,coreTop-.15F,slot==13?4.F:(slot==46||slot==76)?1.6F:1.3F},Wall);
+  box(slot==32?"Detail rear service access":"Detail rear escape exit",{slot==13?14.F:r.half-2,1.25F,slot==13?r.back-1.82F:r.back-1.48F},{1.05F,2.2F,.035F},Frame);
  }
  AssetDocument finish(){for(unsigned p=0;p<3;++p){auto w=d.materials[Wall],a=d.materials[Accent];if(p==1){w.base_color={.77F,.78F,.71F,1};a.base_color={.27F,.35F,.40F,1};}if(p==2){w.base_color={.74F,.66F,.53F,1};a.base_color={.40F,.26F,.19F,1};}d.appearances.push_back({"finish-"+std::to_string(p),"Wall and architectural accent "+std::to_string(p),p?1.F:6.F,{{Wall,w},{Accent,a}}});}return std::move(d);}
 };
@@ -178,7 +181,126 @@ void electronics(Builder& b){
  b.sign("Hikari product directory",-1.5F,17.F,8.55F,19.F,5.F);
  b.sign("Hikari entrance identity",0,4.F,8.48F,20.F,1.F);
 }
-AssetDocument build(int slot,bool far){Builder b(slot,far);if(far)b.box("Site continuous pavement",{0,.06F,0},{b.d.growable.footprint_width,.12F,b.d.growable.footprint_depth},Builder::Stone);if(slot==14)department(b);else if(slot==32)tower(b);else electronics(b);if(!far)b.d.mesh_path="models/high_commercial/"+std::to_string(slot)+"_letters_v2.obj";return b.finish();}
+// Batch2 uses fewer repeated solids: opaque shallow room pockets and bearing bands,
+// not full guest-room interiors. Published batch1 builders above remain frozen.
+void hotel(Builder& b){
+ if(b.far){
+  b.box("Hotel banquet podium",{0,6.4F,-2},{38,12.5F,20},Builder::Wall);
+  b.box("Hotel guest slab",{4,39.8F,-2},{22,54.8F,16},Builder::Wall);
+  b.box("Hotel vertical end accents",{-7.15F,40,-2},{.3F,54.4F,16},Builder::Accent);
+  b.box("Hotel supported arrival canopy",{8,3.9F,12},{17,.3F,6},Builder::Accent);
+  b.box("Hotel slab roof",{4,67.3F,-2},{22,.2F,16},Builder::Roof);
+  b.box("Hotel headhouse",{10,68.7F,-6},{4,2.8F,4},Builder::Wall);return;
+ }
+ b.ground();
+ b.box("Hotel banquet hall supported podium",{0,8.9F,-2},{38,8.2F,20},Builder::Wall);
+ b.box("Hotel banquet projecting band",{0,12.77F,-2},{38.4F,.4F,20.4F},Builder::Accent);
+ b.box("Hotel podium continuous waterproof roof",{0,13.06F,-2},{38,.12F,20},Builder::Roof);
+ for(float x:{-15.F,-11.F,-7.F,-3.F,1.F,5.F,9.F,13.F,17.F}){
+  b.box("Hotel banquet window reveal",{x,9.2F,8.22F},{2.5F,3.5F,.20F},Builder::Frame);
+  b.box("Hotel banquet room proxy [retail:task] [hours:extended]",{x,9.2F,8.34F},{2.18F,3.16F,.025F},int(x)%3?Builder::Dim:Builder::Lit);
+ }
+ b.box("Hotel guest slab bearing volume",{4,40.1F,-2},{21.8F,54.2F,15.8F},Builder::Wall);
+ for(int q=0;q<4;++q){auto first=b.d.objects.size();float width=q%2?16.F:22.F;int bays=q%2?4:6;float pitch=width/float(bays);
+  auto&frame=b.box("Opening hotel recessed frame",{-width/2+pitch/2,14.8F,0},{2.1F,2.2F,.16F},Builder::Frame);
+  frame.array_count={unsigned(bays),15,1};frame.array_spacing={pitch,3.6F,0};
+  auto&sill=b.box("Opening hotel supported sill",{-width/2+pitch/2,13.65F,.10F},{2.3F,.14F,.35F},Builder::Stone);
+  sill.array_count={unsigned(bays),15,1};sill.array_spacing={pitch,3.6F,0};
+  for(int phase=0;phase<3;++phase)for(int j=0;j<bays;++j){float x=-width/2+pitch*(float(j)+.5F);int occupied=(j*7+phase*3+q)%9;
+   auto&room=b.box(occupied==0?"Hotel room proxy [retail:task] [hours:always]":"Hotel room proxy [retail:task] [hours:night]",{x,14.8F+3.6F*float(phase),.095F},{1.80F,1.95F,.025F},occupied<4?Builder::Lit:Builder::Dim);
+   room.array_count={1,5,1};room.array_spacing={0,10.8F,0};
+  }
+  b.rotate_from(first,q,q==1?15:q==3?-7:4,q==0?6:q==2?-10:-2);
+ }
+ for(float x:{-7.2F,15.2F})for(float z:{-10.1F,6.1F})b.box("Hotel continuous slab corner pier",{x,40.1F,z},{.4F,54.2F,.4F},Builder::Accent);
+ auto roofstart=b.d.objects.size();b.roof(11,-10,6,67.2F,false);b.rotate_from(roofstart,0,4,0);
+ b.box("Hotel banquet terrace waterproof deck",{-13.15F,13.15F,-2},{11.2F,.2F,20},Builder::Roof);
+ for(float z:{-11.9F,7.9F})b.box("Hotel banquet terrace safe parapet",{-13.15F,13.75F,z},{11.2F,1,.22F},Builder::Accent);
+ b.box("Hotel banquet terrace outer parapet",{-18.65F,13.75F,-2},{.22F,1,20},Builder::Accent);
+ for(float z:{-6.F,3.F}){b.box("Hotel terrace supported planter",{-13,13.6F,z},{6,.7F,2.4F},Builder::Stone);b.box("Hotel terrace low shrubs",{-13,14.25F,z},{5.6F,.6F,2},Builder::Green);}
+ // Arrival lane stays on the right of the public x=-5 aisle; columns never enter it.
+ b.box("Hotel port cochere roof",{8,3.95F,12},{17,.3F,6},Builder::Accent);
+ for(float x:{.2F,15.8F})for(float z:{10.F,14.F})b.box("Hotel arrival canopy ground column",{x,2.0F,z},{.34F,3.7F,.34F},Builder::Stone);
+ b.box("Hotel arrival lane contrasting pavement",{8,.125F,12.8F},{17,.01F,7.4F},Builder::Dark);
+ b.box("Common hotel canopy downlight [hours:always]",{8,3.78F,12},{5,.03F,.2F},Builder::Lamp);
+ b.sign("Hotel entry identity [hours:always]",-5,4,8.48F,14,1.05F);
+ b.sign("Hotel slab crown identity [hours:always]",4,65.9F,6.35F,17,1.1F);
+}
+void fashion(Builder& b){
+ if(b.far){
+  b.box("Fashion complete retail base",{0,2.5F,-1.5F},{34,4.7F,19},Builder::Wall);
+  b.box("Fashion tall west wing",{-10.5F,18.F,-1.5F},{13,26.4F,19},Builder::Wall);
+  b.box("Fashion stepped east wing",{10.5F,15.8F,-1.5F},{13,22,19},Builder::Wall);
+  b.box("Fashion opaque atrium silhouette",{0,18,-1.5F},{8,26.4F,19},Builder::Accent);
+  b.box("Fashion west roof",{-10.5F,31.3F,-1.5F},{13,.2F,19},Builder::Roof);
+  b.box("Fashion east roof",{10.5F,26.9F,-1.5F},{13,.2F,19},Builder::Roof);
+  b.box("Fashion parapet crown",{-10.5F,31.8F,-1.5F},{13.3F,1,19.3F},Builder::Accent);
+  b.box("Fashion advert panel mass",{-12.5F,19,8.2F},{6.3F,10,.2F},Builder::Accent);return;
+ }
+ b.ground();
+ for(float x:{0.F,4.F,8.F}){auto&head=b.box("Interior fashion display mannequin head",{x,1.99F,5.8F},{.28F,.34F,.28F},Builder::White);head.kind=AssetObjectKind::Sphere;head.segments=8;b.box("Interior fashion display garment",{x,1.57F,5.8F},{.60F,.65F,.35F},Builder::Wood);}
+ for(int wing=0;wing<2;++wing){float x=wing?10.5F:-10.5F,top=wing?26.8F:31.2F;int floors=wing?5:6;
+  b.box("Fashion wing closed sales volume",{x,(top+4.8F)/2,-1.8F},{13,top-4.8F,18.4F},Builder::Wall);
+  auto first=b.d.objects.size();b.elevation(13,4.8F,4.4F,floors,3);b.rotate_from(first,0,x,8);
+  first=b.d.objects.size();b.roof(6.5F,-11,8,top,false);b.rotate_from(first,0,x,0);
+ }
+ b.box("Fashion atrium back wall",{0,18,3.7F},{8,26.4F,.2F},Builder::Dark);
+ b.box("Fashion atrium side return",{-3.9F,18,5.9F},{.2F,26.4F,4.4F},Builder::Accent);
+ b.box("Fashion atrium side return",{3.9F,18,5.9F},{.2F,26.4F,4.4F},Builder::Accent);
+ b.box("Fashion supported atrium roof",{0,31.3F,5.9F},{8.2F,.2F,4.6F},Builder::Roof);
+ b.box("Fashion atrium clear front",{0,18,8.10F},{7.7F,26.4F,.025F},Builder::Glass);
+ for(float x:{-3.8F,0.F,3.8F})b.box("Fashion atrium continuous mullion",{x,18,8.18F},{.13F,26.4F,.18F},Builder::Frame);
+ for(int f=0;f<7;++f){float y=4.8F+4.4F*float(f);b.box("Fashion atrium transom",{0,y,8.18F},{8,.13F,.18F},Builder::Frame);}
+ // Only two shallow bridge hints and one supported escalator, no all-floor interiors.
+ for(float y:{4.8F,9.2F})b.box("Interior fashion atrium bridge",{0,y-.12F,4.9F},{7.6F,.24F,1.3F},Builder::Stone);
+ auto&o=b.box("Interior fashion escalator supported diagonal",{0,6.9F,6.2F},{6.7F,.45F,1.3F},Builder::Metal);o.rotation_degrees[2]=39;
+ auto&rail=b.box("Interior fashion escalator side guard",{0,7.45F,6.85F},{6.7F,.8F,.05F},Builder::Frame);rail.rotation_degrees[2]=39;
+ b.box("Detail fashion escalator bearing pedestal",{-2.5F,5.3F,6.2F},{.5F,1,.9F},Builder::Stone);
+ b.box("Fashion atrium subtle wash [retail:task] [hours:day]",{0,15.F,3.83F},{2.5F,8.F,.025F},Builder::Lit);
+ b.sign("Fashion front primary identity",0,4,8.48F,26,1.1F);
+ b.sign("Fashion seasonal advertising",-12.5F,19,8.55F,6.3F,10);
+ // Original graphic poster built from simple protected color shapes, no external brand bitmap.
+ b.box("Fashion poster cream field",{-12.5F,19,8.71F},{5.8F,9.5F,.02F},Builder::White);
+ b.box("Fashion poster title band",{-12.5F,16.2F,8.75F},{5.2F,1.6F,.02F},Builder::Dark);
+ b.box("Fashion poster inset original graphic",{-12.5F,20.5F,8.735F},{4.3F,4.3F,.02F},Builder::Sign);
+ b.box("Fashion east roof garden planter",{10.5F,27.4F,5.5F},{8,1,2},Builder::Stone);
+ b.box("Fashion east roof low greenery",{10.5F,28.1F,5.5F},{7.6F,.7F,1.6F},Builder::Green);
+}
+void cinema(Builder& b){
+ if(b.far){
+  b.box("Hoshi department lower sales block",{0,11.3F,-2.5F},{36,22.3F,21},Builder::Wall);
+  b.box("Hoshi cinema screen one opaque volume",{-7.5F,29.5F,-2.5F},{21,14.2F,21},Builder::Accent);
+  b.box("Hoshi cinema screen two opaque volume",{10.5F,28,-2.5F},{15,11.2F,21},Builder::Accent);
+  b.box("Hoshi cinema roof one",{-7.5F,36.7F,-2.5F},{21,.2F,21},Builder::Roof);
+  b.box("Hoshi cinema roof two",{10.5F,33.7F,-2.5F},{15,.2F,21},Builder::Roof);
+  b.box("Hoshi marquee silhouette",{-5,3.8F,9.4F},{12,.5F,3.2F},Builder::Accent);
+  b.box("Hoshi front poster rhythm",{-3,12,8.2F},{25,6,.2F},Builder::Accent);return;
+ }
+ b.ground();
+ b.box("Hoshi department deep sales floors",{0,13.6F,-2.5F},{36,17.6F,21},Builder::Wall);
+ for(float y:{5.F,9.2F,13.6F,18.F,22.4F}){b.box("Hoshi department horizontal cornice",{0,y,8.23F},{36.4F,.23F,.45F},Builder::Stone);for(float x:{-18.12F,18.12F})b.box("Hoshi department side floor band",{x,y,-2.5F},{.25F,.23F,21},Builder::Stone);}
+ // Cinema foyer band below two opaque acoustic halls; lower department remains a department store.
+ for(float x:{-15.F,-10.F,-5.F,0.F,5.F,10.F,15.F}){
+  b.box("Opening cinema foyer frame",{x,20.1F,8.27F},{4.2F,3.1F,.16F},Builder::Frame);
+  b.box("Cinema foyer room proxy [retail:task] [hours:extended]",{x,20.1F,8.38F},{3.85F,2.8F,.02F},int(x)%3?Builder::Lit:Builder::Dim);
+ }
+ b.box("Hoshi cinema acoustically closed screen one",{-7.5F,29.5F,-2.5F},{21,14.2F,21},Builder::Accent);
+ b.box("Hoshi cinema acoustically closed screen two",{10.5F,28,-2.5F},{15,11.2F,21},Builder::Accent);
+ for(int j=0;j<18;++j)b.box("Hoshi cinema shallow acoustic facade rib",{-17.5F+2.F*float(j),28.F,8.12F},{.09F,10.8F,.24F},Builder::Frame);
+ auto first=b.d.objects.size();b.roof(10.5F,-13,8,36.6F,false);b.rotate_from(first,0,-7.5F,0);
+ first=b.d.objects.size();b.roof(7.5F,-13,8,33.6F,false);b.rotate_from(first,0,10.5F,0);
+ b.sign("Hoshi department entry identity [hours:day]",2,4,8.48F,28,1.1F);
+ b.sign("Hoshi cinema upper identity [hours:extended]",-7.5F,29.8F,8.42F,17,2.4F);
+ b.box("Cinema entrance marquee supported cap",{-5,3.8F,9.45F},{12,.4F,3.4F},Builder::Accent);
+ b.box("Cinema evening entrance marquee [retail:sign] [hours:extended]",{-5,3.82F,11.18F},{11.5F,.3F,.04F},Builder::Lamp);
+ for(int j=0;j<3;++j){float x=-12.F+9.F*float(j);b.sign("Cinema original poster frame [hours:extended]",x,12,8.55F,5.5F,6);
+  b.box("Cinema poster protected paper",{x,12,8.71F},{5.15F,5.65F,.02F},Builder::White);
+  b.box("Cinema poster title band",{x,10.1F,8.75F},{4.9F,1.2F,.02F},Builder::Dark);
+  auto&o=b.box("Cinema original abstract poster art",{x,12.8F,8.735F},{3.5F,2.8F,.02F},j==1?Builder::Sign:Builder::Dark);o.rotation_degrees[2]=float(j-1)*12;
+ }
+}
+
+AssetDocument build(int slot,bool far){Builder b(slot,far);if(far)b.box("Site continuous pavement",{0,.06F,0},{b.d.growable.footprint_width,.12F,b.d.growable.footprint_depth},Builder::Stone);if(slot==13)hotel(b);else if(slot==46)fashion(b);else if(slot==76)cinema(b);else if(slot==14)department(b);else if(slot==32)tower(b);else electronics(b);if(!far)b.d.mesh_path="models/high_commercial/"+std::to_string(slot)+"_letters_v2.obj";return b.finish();}
 }
 AssetDocument document(std::size_t slot){if(!contains(slot))throw std::invalid_argument("unsupported high commercial slot");return build(int(slot),false);}
 AssetDocument distant_document(const AssetDocument& source){int s=index(source);if(s<0)return source;auto d=build(s,true);d.materials=source.materials;d.appearances=source.appearances;return d;}

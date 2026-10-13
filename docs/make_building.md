@@ -497,3 +497,6 @@ ID49店舗兼住宅・ID50クリニックモールをrev2として追加し、�
 ## 高密度商業の完成敷地・第1便（2026-10-13）
 
 ID14・32・60は同UUIDのrevision2として制作。旧rev1と低中密度の文書・LOD・配色hashを保護する。実測予算、CPU参考撮影、道路接続検査、残り7枠の対応は [制作記録](visual-reviews/high-commercial-batch1-2026-10-13/README.md) と [続行手順](visual-reviews/high-commercial-batch1-2026-10-13/RESUME.md) を参照。ホテル経済・駅接続・上階経路を外観から推定しない。
+
+
+高密度商業第2便（13/46/76 rev2）は、ホテル・ファッション・映画館付き百貨商業を完成敷地で追加する。混合回路、個別LOD予算、旧193revisionの保護、公開6棟一覧と残り4棟の引継ぎは[第2便制作記録](visual-reviews/high-commercial-batch2-2026-10-13/README.md)を参照。

@@ -1,0 +1,13 @@
+Linux GCC14.2 Release; sequential runs after all render/compiler processes finished. CPU wall-clock generation of 12 mixed buildings, not GPU frame times.
+Run 13
+block12_layer=0 vertices=175308 triangles=83860 generation_cpu_ms=84.5875 GPU=unmeasured
+block12_layer=1 vertices=53360 triangles=25328 generation_cpu_ms=38.6919 GPU=unmeasured
+block12_layer=4 vertices=2400 triangles=1296 generation_cpu_ms=24.3742 GPU=unmeasured
+Run 46
+block12_layer=0 vertices=175308 triangles=83860 generation_cpu_ms=101.525 GPU=unmeasured
+block12_layer=1 vertices=53360 triangles=25328 generation_cpu_ms=45.3206 GPU=unmeasured
+block12_layer=4 vertices=2400 triangles=1296 generation_cpu_ms=20.1842 GPU=unmeasured
+Run 76
+block12_layer=0 vertices=175308 triangles=83860 generation_cpu_ms=83.1906 GPU=unmeasured
+block12_layer=1 vertices=53360 triangles=25328 generation_cpu_ms=39.711 GPU=unmeasured
+block12_layer=4 vertices=2400 triangles=1296 generation_cpu_ms=20.8887 GPU=unmeasured

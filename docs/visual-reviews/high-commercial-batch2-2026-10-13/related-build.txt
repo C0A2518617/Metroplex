@@ -1,0 +1,41 @@
+[0/2] Re-checking globbed directories...
+[1/21] cd /workspace/Metroplex/build/web-ui-release && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E make_directory /workspace/Metroplex/build/web-ui-release/bin/assets/models && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/models /workspace/Metroplex/build/web-ui-release/bin/assets/models
+[2/21] Linking CXX executable bin/metroplex_asset_compiler
+[3/21] Compiling selected Tabler SVGs into the Metroplex UI icon atlas
+compiled UI icon atlas /workspace/Metroplex/build/web-ui-release/generated/assets/ui/icons/metroplex_ui_icons.masset
+icons=75 entries=375 atlas=512x1024 pages=1 pixel_bytes=524288 asset_bytes=530336 content_hash=14646205233663215287
+[4/21] Generating bin/assets/ui/icons/metroplex_ui_icons.masset
+[5/21] cd /workspace/Metroplex/build/web-ui-release && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E make_directory /workspace/Metroplex/build/web-ui-release/bin/assets && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/buildings /workspace/Metroplex/build/web-ui-release/bin/assets/buildings && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/materials /workspace/Metroplex/build/web-ui-release/bin/assets/materials && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/textures /workspace/Metroplex/build/web-ui-release/bin/assets/textures && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/projects /workspace/Metroplex/build/web-ui-release/bin/assets/projects && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/published /workspace/Metroplex/build/web-ui-release/bin/assets/published && /tmp/metroplex-build-tools/cmake/data/bin/cmake -DGEODATA_ROOT=/workspace/Metroplex/assets_source/geodata -DMANIFEST=/workspace/Metroplex/assets_source/geodata/required_runtime_files.txt -P /workspace/Metroplex/scripts/verify_required_geodata.cmake && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/geodata /workspace/Metroplex/build/web-ui-release/bin/assets/geodata && /tmp/metroplex-build-tools/cmake/data/bin/cmake -DGEODATA_ROOT=/workspace/Metroplex/build/web-ui-release/bin/assets/geodata -DMANIFEST=/workspace/Metroplex/assets_source/geodata/required_runtime_files.txt -P /workspace/Metroplex/scripts/verify_required_geodata.cmake && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/audio /workspace/Metroplex/build/web-ui-release/bin/assets/audio && /tmp/metroplex-build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/voicevox /workspace/Metroplex/build/web-ui-release/bin/assets/voicevox
+[6/21] Linking CXX executable bin/metroplex_tests
+[7/21] Linking CXX executable bin/metroplex_growable_physical_bounds_tests
+[8/21] Linking CXX executable bin/metroplex_product_geometry_tests
+[9/21] Linking CXX executable bin/metroplex_core_simulation_tests
+[10/21] Linking CXX executable bin/metroplex_station_pedestrian_routes_tests
+[11/21] Linking CXX executable bin/metroplex_asset_preview_tests
+[12/21] Linking CXX executable bin/metroplex_asset_command_tests
+[13/21] Linking CXX executable bin/metroplex_photo_detached_review
+[14/21] Linking CXX executable bin/metroplex_direct_construction_tests
+[15/21] Linking CXX executable bin/metroplex_older_neighborhood_review
+[16/21] Linking CXX executable bin/metroplex_storefront_pedestrian_tests
+[17/21] Linking CXX executable bin/metroplex_daily_shop_review
+[18/21] Linking CXX executable bin/metroplex_medium_commercial_review
+[19/21] Building CXX object CMakeFiles/metroplex_high_commercial_review.dir/tools/high_commercial_review.cpp.o
+In file included from /workspace/Metroplex/engine/assets/high_office_rebuilds.h:3,
+                 from /workspace/Metroplex/engine/assets/photo_building_sites.h:13,
+                 from /workspace/Metroplex/engine/building/direct_construction.h:4,
+                 from /workspace/Metroplex/tools/high_commercial_review.cpp:2:
+/workspace/Metroplex/engine/assets/high_office_b.h: In function ‘int metroplex::assets::high_office_b::index(const metroplex::assets::AssetDocument&)’:
+/workspace/Metroplex/engine/assets/high_office_b.h:10:2: warning: this ‘for’ clause does not guard... [-Wmisleading-indentation]
+   10 |  for(std::size_t i=0;i<indices.size();++i)if(d.id==id(indices[i])&&std::abs(d.growable.footprint_width-footprints[i][0])<.001&&std::abs(d.growable.footprint_depth-footprints[i][1])<.001&&std::abs(d.growable.road_frontage-footprints[i][0])<.001)return int(indices[i]);return -1;
+      |  ^~~
+/workspace/Metroplex/engine/assets/high_office_b.h:10:268: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘for’
+   10 |  for(std::size_t i=0;i<indices.size();++i)if(d.id==id(indices[i])&&std::abs(d.growable.footprint_width-footprints[i][0])<.001&&std::abs(d.growable.footprint_depth-footprints[i][1])<.001&&std::abs(d.growable.road_frontage-footprints[i][0])<.001)return int(indices[i]);return -1;
+      |                                                                                                                                                                                                                                                                            ^~~~~~
+/workspace/Metroplex/tools/high_commercial_review.cpp: In function ‘int main(int, char**)’:
+/workspace/Metroplex/tools/high_commercial_review.cpp:150:4: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  150 |    if(i)palettes<<",";palettes<<"{\"index\":"<<i<<",\"id\":\""<<a.document.appearances[i].id<<"\",\"seed\":"<<seed<<"}";
+      |    ^~
+/workspace/Metroplex/tools/high_commercial_review.cpp:150:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  150 |    if(i)palettes<<",";palettes<<"{\"index\":"<<i<<",\"id\":\""<<a.document.appearances[i].id<<"\",\"seed\":"<<seed<<"}";
+      |                       ^~~~~~~~
+[20/21] Linking CXX executable bin/metroplex_high_commercial_review

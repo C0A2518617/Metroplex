@@ -1,0 +1,158 @@
+[
+  {
+    "output": "all6-day.png",
+    "slot": 14,
+    "input": "high-commercial-batch1-2026-10-13/14/medium-day.png",
+    "sha256": "e956433ba8a46f8ce52991232f147d35088d2314a1f518017ab74e0624d0cb49",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all6-day.png",
+    "slot": 32,
+    "input": "high-commercial-batch1-2026-10-13/32/medium-day.png",
+    "sha256": "e0432e2763c4cdd1f8e19c953dcc197a7520766f7adbe43c265f938cba2a1af2",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all6-day.png",
+    "slot": 60,
+    "input": "high-commercial-batch1-2026-10-13/60/medium-day.png",
+    "sha256": "e4143472119cc8f43b38e26071108347a32ab6b25e8089761d492cac76aeca3e",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all6-day.png",
+    "slot": 13,
+    "input": "high-commercial-batch2-2026-10-13/13/medium-day.png",
+    "sha256": "e6a93ed6686654231dd89e398fb3920711a127862545cb0cf009ed5f0430e02b",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all6-day.png",
+    "slot": 46,
+    "input": "high-commercial-batch2-2026-10-13/46/medium-day.png",
+    "sha256": "c83334952afc8535548f6067b449c5238b87a8d8ba7a7c548d6d1c560de4c291",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all6-day.png",
+    "slot": 76,
+    "input": "high-commercial-batch2-2026-10-13/76/medium-day.png",
+    "sha256": "02e66b4379ead7dfd9f4a83c7ae4ddb5d9babcdf88d8ac44ca573d7de9807399",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all6-night.png",
+    "slot": 14,
+    "input": "high-commercial-batch1-2026-10-13/14/medium-night.png",
+    "sha256": "030d3a2b0c0b180f83ffd26ccc68e32a7ece75d1ba9da58a0020734a33fb90d3",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all6-night.png",
+    "slot": 32,
+    "input": "high-commercial-batch1-2026-10-13/32/medium-night.png",
+    "sha256": "7bfdc257be5297e64901956bf91fa214e2a49faa9d222603b9851fb2b9e99e44",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all6-night.png",
+    "slot": 60,
+    "input": "high-commercial-batch1-2026-10-13/60/medium-night.png",
+    "sha256": "1f7cc67280a11061de30a4cb475d19151a9864d397a601a4977597b4378bdd75",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all6-night.png",
+    "slot": 13,
+    "input": "high-commercial-batch2-2026-10-13/13/medium-night.png",
+    "sha256": "f5e19ed84121dad155422873b88ff7f9725ff46535e269fe10ed4c3ba7ab88a7",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all6-night.png",
+    "slot": 46,
+    "input": "high-commercial-batch2-2026-10-13/46/medium-night.png",
+    "sha256": "279ae64167ea99b88c9514b1dab88b2c987deea34a56203c832aa56090766515",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  },
+  {
+    "output": "all6-night.png",
+    "slot": 76,
+    "input": "high-commercial-batch2-2026-10-13/76/medium-night.png",
+    "sha256": "da7f7896819bcbf33bf9706976e397ea6f2072d0e706de53d87ff5288b6cc1fd",
+    "crop": [
+      360,
+      40,
+      920,
+      680
+    ],
+    "resampled": false
+  }
+]

@@ -1,0 +1,14 @@
+[
+  {
+    "target": "asset_preview",
+    "exit": 1
+  },
+  {
+    "target": "asset_command",
+    "exit": 1
+  },
+  {
+    "target": "core_simulation",
+    "exit": 1
+  }
+]

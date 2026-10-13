@@ -363,9 +363,9 @@ int main() {
     // remaining compact families available instead of squeezing them back in.
     CHECK(narrow_high_office_assets.size() == 5U);
     CHECK(narrow_high_office_assets.count("Metroplex Tower") == 0U);
-    // Three reviewed successors now reserve complete original-scale sites.
-    // The remaining three old compact families still fit this narrow frontage.
-    CHECK(narrow_high_commercial_assets.size() == 3U);
+    // Six reviewed successors now reserve complete original-scale sites.
+    // The remaining old compact family still fits this narrow frontage.
+    CHECK(narrow_high_commercial_assets.size() == 1U);
     CHECK(narrow_high_commercial_assets.count("Civic Market Tower") == 0U);
     CHECK(narrow_high_commercial_assets.count("Hikari Camera & Electronics") == 0U);
     // Existing commercial and archived office street walls fit narrow lots.

@@ -75,3 +75,6 @@ ID49/50 revision2 add bounded ground-store visits via `medium_commercial::layout
 ## 高密度商業 第1便
 
 ID14/32/60のrevision2は入口x=-5m、床0.15mの地上経路を使う。従来の最大12人・近距離100m・20Hzを維持し、デッキや上階へ探索を追加しない。ID32は地上共用商業の延長営業、それ以外は日中小売。4回転、道路設備、閉店、未接続fallbackの検査と参考画像は [制作記録](visual-reviews/high-commercial-batch1-2026-10-13/README.md) を参照。旧revisionは新経路を有効化しない。
+
+
+第2便13/46/76も地上x=-5の限定経路を使用する。13のロビー常時照明と、08–22:30の商業来客経路を区別する。46は日中小売、76は日中売場と延長営業の映画館入口を分け、上階探索を追加しない。全4回転/閉店/道路遮蔽/未接続は[第2便検査記録](visual-reviews/high-commercial-batch2-2026-10-13/README.md)を参照。

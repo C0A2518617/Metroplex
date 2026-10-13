@@ -1,0 +1,23 @@
+name=Shopping Street Fashion Block
+uuid=41424c73-47524f57-e5c09a1b-820e0504
+revision=2
+objects=168
+materials=15
+appearances=3
+width=40
+depth=32
+preview_seed=12541365197416228632
+selected_appearance=finish-0
+binding_scale=1
+near_vertices=10398
+near_triangles=4866
+near_dressed_props=1
+compact_vertices=3843
+compact_triangles=1815
+compact_dressed_props=1
+far_vertices=224
+far_triangles=120
+far_dressed_props=1
+block12_layer=0 vertices=175308 triangles=83860 generation_cpu_ms=101.525 GPU=unmeasured
+block12_layer=1 vertices=53360 triangles=25328 generation_cpu_ms=45.3206 GPU=unmeasured
+block12_layer=4 vertices=2400 triangles=1296 generation_cpu_ms=20.1842 GPU=unmeasured
