@@ -1589,3 +1589,7 @@ docs/visual-reviews/minamo-polish-2026-10-14/front-day-comparison.png -filter -d
 docs/visual-reviews/minamo-polish-2026-10-14/street-day-comparison.png -filter -diff -merge -text
 docs/visual-reviews/minamo-polish-2026-10-14/near-day-comparison.png -filter -diff -merge -text
 docs/visual-reviews/minamo-polish-2026-10-14/minamo-front-after.png -filter -diff -merge -text
+
+# Exact reviewed Gojo revision3 Linux captures.
+docs/visual-reviews/gojo-linux-2026-10-14/gojo-oblique-day.png -filter -diff -merge -text
+docs/visual-reviews/gojo-linux-2026-10-14/gojo-entrance-day.png -filter -diff -merge -text
