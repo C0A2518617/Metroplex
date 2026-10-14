@@ -1593,3 +1593,8 @@ docs/visual-reviews/minamo-polish-2026-10-14/minamo-front-after.png -filter -dif
 # Exact reviewed Gojo revision3 Linux captures.
 docs/visual-reviews/gojo-linux-2026-10-14/gojo-oblique-day.png -filter -diff -merge -text
 docs/visual-reviews/gojo-linux-2026-10-14/gojo-entrance-day.png -filter -diff -merge -text
+
+# Exact reviewed Gojo revision4 comparison images; game assets remain LFS.
+docs/visual-reviews/gojo-polish-2026-10-14/gojo-oblique-comparison.png -filter -diff -merge -text
+docs/visual-reviews/gojo-polish-2026-10-14/gojo-entrance-comparison.png -filter -diff -merge -text
+docs/visual-reviews/gojo-polish-2026-10-14/gojo-oblique-after.png -filter -diff -merge -text

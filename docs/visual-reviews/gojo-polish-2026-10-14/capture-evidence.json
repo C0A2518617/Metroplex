@@ -1,0 +1,350 @@
+{
+  "before_source_sha": "8fff6e2ac4a4b1f0f24c1d1f16df60744a546bff",
+  "after_source_sha": "ee24e680109e0c299756ad608eedb1625f00eec3",
+  "records": [
+    {
+      "comparison": "gojo-oblique-comparison.png",
+      "before": {
+        "loaded_textures": {
+          "assets_source/textures/buildings/concrete001.jpg": {
+            "sha256": "621e4d4b3534b5c8c560efff21ecbfba1b8d813e104c4e8d45b35e13c3ec7179",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/wall_brick_narrow_warm_03.png": {
+            "sha256": "5676ecd6a1c1671a8b85afdd8595075f4a63ee146ba7623478229375c103b7e0",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/wall_sprayed_mortar_japan_02.png": {
+            "sha256": "0de5ff1a2eab5f05d3f5c5af84beca323aefa40da53f45ffd3963ab113dcca92",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/cafe_refine_walnut_v01.png": {
+            "sha256": "d3316d16ce0dc8a3bc1dff18d5fe0bcbf3c39ed6c830ce9a8760654572fd0c5a",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/roof_waterproof_japan_02.png": {
+            "sha256": "10f756e0161c179d189d574294fcf7ec66196c6502b7fe565897f7993a2b6db0",
+            "decoded_size": [
+              512,
+              512
+            ]
+          }
+        },
+        "file": "near-day.png",
+        "slot": 45,
+        "hour": 12,
+        "state": 1,
+        "mesh": "shop-near.mesh",
+        "mesh_sha256": "888f3070aa4f397ab9f72b38a7d017624cf5f4542ffbb63a0cbf8fdad853b0d6",
+        "image_sha256": "86084e491716ed094b3f8decff52847e74fb84fac3d82f32f32c8e43d4baa212",
+        "vertices": 18215,
+        "visible_triangles": 10783,
+        "camera": {
+          "name": "near",
+          "world_height": 39,
+          "pitch": 1.16,
+          "yaw": 2.59159265359,
+          "distance": 50.7992367615,
+          "vertical_fov": 0.733038285838,
+          "near_clip": 0.1,
+          "eye": [
+            -24.3430590962,
+            34.7861433025,
+            39.7045377671
+          ],
+          "target": [
+            0,
+            14.5,
+            0
+          ]
+        },
+        "resolution": [
+          900,
+          1000
+        ],
+        "renderer": "Blender 4.3.2 Cycles CPU",
+        "samples": 48,
+        "denoising": false,
+        "max_bounces": 6,
+        "diagnostic_cutaway": false,
+        "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 33 market0 and dining2; 45 entry2 and upper-night1; 32 retail0 and restaurant2; dark window subsets; common3."
+      },
+      "after": {
+        "loaded_textures": {
+          "assets_source/textures/buildings/commercial_gojo_wayfinding_v4.png": {
+            "sha256": "8c90200c8dcad5c41c63a0c7e328dae8456c55f64d0b415f9f333fc4d702c396",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/commercial_gojo_directory_v4.png": {
+            "sha256": "040b97712c942c2da5913e6b8002bbf6f3ee2d2f7a266fa2afbca4c94103e450",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/concrete001.jpg": {
+            "sha256": "621e4d4b3534b5c8c560efff21ecbfba1b8d813e104c4e8d45b35e13c3ec7179",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/wall_sprayed_mortar_japan_02.png": {
+            "sha256": "0de5ff1a2eab5f05d3f5c5af84beca323aefa40da53f45ffd3963ab113dcca92",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/cafe_refine_walnut_v01.png": {
+            "sha256": "d3316d16ce0dc8a3bc1dff18d5fe0bcbf3c39ed6c830ce9a8760654572fd0c5a",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/wall_brick_narrow_warm_03.png": {
+            "sha256": "5676ecd6a1c1671a8b85afdd8595075f4a63ee146ba7623478229375c103b7e0",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/roof_waterproof_japan_02.png": {
+            "sha256": "10f756e0161c179d189d574294fcf7ec66196c6502b7fe565897f7993a2b6db0",
+            "decoded_size": [
+              512,
+              512
+            ]
+          }
+        },
+        "file": "near-day.png",
+        "slot": 45,
+        "hour": 12,
+        "state": 1,
+        "mesh": "shop-near.mesh",
+        "mesh_sha256": "273b466645c5cf14ae84ab1e2748ab9f31d75ba8c5ac4d8f4adfe5736cc2646b",
+        "image_sha256": "44eb3806b107863f218c704e778b87ca4751aa741ba9f3504c0d6207cd80e820",
+        "vertices": 17699,
+        "visible_triangles": 10098,
+        "camera": {
+          "name": "near",
+          "world_height": 39,
+          "pitch": 1.16,
+          "yaw": 2.59159265359,
+          "distance": 50.7992367615,
+          "vertical_fov": 0.733038285838,
+          "near_clip": 0.1,
+          "eye": [
+            -24.3430590962,
+            34.7861433025,
+            39.7045377671
+          ],
+          "target": [
+            0,
+            14.5,
+            0
+          ]
+        },
+        "resolution": [
+          900,
+          1000
+        ],
+        "renderer": "Blender 4.3.2 Cycles CPU",
+        "samples": 48,
+        "denoising": false,
+        "max_bounces": 6,
+        "diagnostic_cutaway": false,
+        "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 33 market0 and dining2; 45 entry2 and upper-night1; 32 retail0 and restaurant2; dark window subsets; common3."
+      },
+      "unscaled_source_pixels": true
+    },
+    {
+      "comparison": "gojo-entrance-comparison.png",
+      "before": {
+        "loaded_textures": {
+          "assets_source/textures/buildings/concrete001.jpg": {
+            "sha256": "621e4d4b3534b5c8c560efff21ecbfba1b8d813e104c4e8d45b35e13c3ec7179",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/wall_brick_narrow_warm_03.png": {
+            "sha256": "5676ecd6a1c1671a8b85afdd8595075f4a63ee146ba7623478229375c103b7e0",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/wall_sprayed_mortar_japan_02.png": {
+            "sha256": "0de5ff1a2eab5f05d3f5c5af84beca323aefa40da53f45ffd3963ab113dcca92",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/cafe_refine_walnut_v01.png": {
+            "sha256": "d3316d16ce0dc8a3bc1dff18d5fe0bcbf3c39ed6c830ce9a8760654572fd0c5a",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/roof_waterproof_japan_02.png": {
+            "sha256": "10f756e0161c179d189d574294fcf7ec66196c6502b7fe565897f7993a2b6db0",
+            "decoded_size": [
+              512,
+              512
+            ]
+          }
+        },
+        "file": "front-day.png",
+        "slot": 45,
+        "hour": 12,
+        "state": 1,
+        "mesh": "shop-near.mesh",
+        "mesh_sha256": "888f3070aa4f397ab9f72b38a7d017624cf5f4542ffbb63a0cbf8fdad853b0d6",
+        "image_sha256": "36c558ca3c367d2a576b714de933437927c88718d0b83c81f4b2197be03b71d6",
+        "vertices": 18215,
+        "visible_triangles": 10783,
+        "camera": {
+          "name": "front",
+          "world_height": 22,
+          "pitch": 1.4,
+          "yaw": 3.14159265359,
+          "distance": 28.6559797116,
+          "vertical_fov": 0.733038285838,
+          "near_clip": 0.1,
+          "eye": [
+            -3.45828346014e-15,
+            10.8705749986,
+            28.2390274694
+          ],
+          "target": [
+            0,
+            6,
+            0
+          ]
+        },
+        "resolution": [
+          900,
+          1000
+        ],
+        "renderer": "Blender 4.3.2 Cycles CPU",
+        "samples": 48,
+        "denoising": false,
+        "max_bounces": 6,
+        "diagnostic_cutaway": false,
+        "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 33 market0 and dining2; 45 entry2 and upper-night1; 32 retail0 and restaurant2; dark window subsets; common3."
+      },
+      "after": {
+        "loaded_textures": {
+          "assets_source/textures/buildings/commercial_gojo_wayfinding_v4.png": {
+            "sha256": "8c90200c8dcad5c41c63a0c7e328dae8456c55f64d0b415f9f333fc4d702c396",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/commercial_gojo_directory_v4.png": {
+            "sha256": "040b97712c942c2da5913e6b8002bbf6f3ee2d2f7a266fa2afbca4c94103e450",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/concrete001.jpg": {
+            "sha256": "621e4d4b3534b5c8c560efff21ecbfba1b8d813e104c4e8d45b35e13c3ec7179",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/wall_sprayed_mortar_japan_02.png": {
+            "sha256": "0de5ff1a2eab5f05d3f5c5af84beca323aefa40da53f45ffd3963ab113dcca92",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/cafe_refine_walnut_v01.png": {
+            "sha256": "d3316d16ce0dc8a3bc1dff18d5fe0bcbf3c39ed6c830ce9a8760654572fd0c5a",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/wall_brick_narrow_warm_03.png": {
+            "sha256": "5676ecd6a1c1671a8b85afdd8595075f4a63ee146ba7623478229375c103b7e0",
+            "decoded_size": [
+              512,
+              512
+            ]
+          },
+          "assets_source/textures/buildings/roof_waterproof_japan_02.png": {
+            "sha256": "10f756e0161c179d189d574294fcf7ec66196c6502b7fe565897f7993a2b6db0",
+            "decoded_size": [
+              512,
+              512
+            ]
+          }
+        },
+        "file": "front-day.png",
+        "slot": 45,
+        "hour": 12,
+        "state": 1,
+        "mesh": "shop-near.mesh",
+        "mesh_sha256": "273b466645c5cf14ae84ab1e2748ab9f31d75ba8c5ac4d8f4adfe5736cc2646b",
+        "image_sha256": "e79b26f4f6bcfb00b5b8f81ba2ae08aa2d7b9685647f08cc087bd58749f87db0",
+        "vertices": 17699,
+        "visible_triangles": 10098,
+        "camera": {
+          "name": "front",
+          "world_height": 22,
+          "pitch": 1.4,
+          "yaw": 3.14159265359,
+          "distance": 28.6559797116,
+          "vertical_fov": 0.733038285838,
+          "near_clip": 0.1,
+          "eye": [
+            -3.45828346014e-15,
+            10.8705749986,
+            28.2390274694
+          ],
+          "target": [
+            0,
+            6,
+            0
+          ]
+        },
+        "resolution": [
+          900,
+          1000
+        ],
+        "renderer": "Blender 4.3.2 Cycles CPU",
+        "samples": 48,
+        "denoising": false,
+        "max_bounces": 6,
+        "diagnostic_cutaway": false,
+        "limits": "Mixed schedules resolved per vertex. Far-day enlarged for inspection; actual-mid/far use recorded game-camera distances. Actual production geometry, UV and visibility. Reference area lighting/glass/indirect shadows differ from DX12. Neutral ground, no city dressing. Native GPU unmeasured. Day12 / night21 / retail-closed03. 33 market0 and dining2; 45 entry2 and upper-night1; 32 retail0 and restaurant2; dark window subsets; common3."
+      },
+      "unscaled_source_pixels": true
+    }
+  ]
+}

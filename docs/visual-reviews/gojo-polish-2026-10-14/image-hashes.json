@@ -1,0 +1,14 @@
+{
+  "gojo-oblique-after.png": {
+    "sha256": "44eb3806b107863f218c704e778b87ca4751aa741ba9f3504c0d6207cd80e820",
+    "bytes": 1301355
+  },
+  "gojo-entrance-comparison.png": {
+    "sha256": "afbcc81cc6d93ae4c7ae384ad731bfcec936b75e7811c1ee3be16b1384b4d80d",
+    "bytes": 2164641
+  },
+  "gojo-oblique-comparison.png": {
+    "sha256": "2ad06e63781f40c037812b48977e37231d8f11fd7be2f68d2682025f5aeb4d39",
+    "bytes": 1709335
+  }
+}

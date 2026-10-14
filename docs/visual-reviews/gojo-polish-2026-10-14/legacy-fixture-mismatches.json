@@ -1,0 +1,107 @@
+[
+  {
+    "slot": 8,
+    "revision": 6,
+    "legacy_fixture_mesh_hash": "6524150287956322939",
+    "before_edit_mesh_hash": "12557786269142966147",
+    "after_edit_mesh_hash": "12557786269142966147"
+  },
+  {
+    "slot": 9,
+    "revision": 2,
+    "legacy_fixture_mesh_hash": "9379575198972137001",
+    "before_edit_mesh_hash": "7422655732105186065",
+    "after_edit_mesh_hash": "7422655732105186065"
+  },
+  {
+    "slot": 10,
+    "revision": 2,
+    "legacy_fixture_mesh_hash": "6552738546796818321",
+    "before_edit_mesh_hash": "2411441409137830345",
+    "after_edit_mesh_hash": "2411441409137830345"
+  },
+  {
+    "slot": 11,
+    "revision": 2,
+    "legacy_fixture_mesh_hash": "1459089391256135334",
+    "before_edit_mesh_hash": "17890338890816736510",
+    "after_edit_mesh_hash": "17890338890816736510"
+  },
+  {
+    "slot": 12,
+    "revision": 2,
+    "legacy_fixture_mesh_hash": "14007663282766631154",
+    "before_edit_mesh_hash": "13333082666874750410",
+    "after_edit_mesh_hash": "13333082666874750410"
+  },
+  {
+    "slot": 39,
+    "revision": 2,
+    "legacy_fixture_mesh_hash": "14670274104947175908",
+    "before_edit_mesh_hash": "16857938686935790948",
+    "after_edit_mesh_hash": "16857938686935790948"
+  },
+  {
+    "slot": 49,
+    "revision": 2,
+    "legacy_fixture_mesh_hash": "14111413251111962567",
+    "before_edit_mesh_hash": "3604881946376348839",
+    "after_edit_mesh_hash": "3604881946376348839"
+  },
+  {
+    "slot": 50,
+    "revision": 2,
+    "legacy_fixture_mesh_hash": "1849859792689464694",
+    "before_edit_mesh_hash": "12044790901829191110",
+    "after_edit_mesh_hash": "12044790901829191110"
+  },
+  {
+    "slot": 53,
+    "revision": 2,
+    "legacy_fixture_mesh_hash": "1840922271166575364",
+    "before_edit_mesh_hash": "1319518385618442060",
+    "after_edit_mesh_hash": "1319518385618442060"
+  },
+  {
+    "slot": 56,
+    "revision": 2,
+    "legacy_fixture_mesh_hash": "10625242823513445459",
+    "before_edit_mesh_hash": "12298252906552685659",
+    "after_edit_mesh_hash": "12298252906552685659"
+  },
+  {
+    "slot": 58,
+    "revision": 2,
+    "legacy_fixture_mesh_hash": "17167816309971385664",
+    "before_edit_mesh_hash": "15372449598569511920",
+    "after_edit_mesh_hash": "15372449598569511920"
+  },
+  {
+    "slot": 59,
+    "revision": 2,
+    "legacy_fixture_mesh_hash": "12736457271016749573",
+    "before_edit_mesh_hash": "13188017704951705185",
+    "after_edit_mesh_hash": "13188017704951705185"
+  },
+  {
+    "slot": 66,
+    "revision": 2,
+    "legacy_fixture_mesh_hash": "4787267824019153757",
+    "before_edit_mesh_hash": "6994643303141058765",
+    "after_edit_mesh_hash": "6994643303141058765"
+  },
+  {
+    "slot": 67,
+    "revision": 2,
+    "legacy_fixture_mesh_hash": "18332837064014040509",
+    "before_edit_mesh_hash": "15275288056855311953",
+    "after_edit_mesh_hash": "15275288056855311953"
+  },
+  {
+    "slot": 73,
+    "revision": 2,
+    "legacy_fixture_mesh_hash": "2674320097871166165",
+    "before_edit_mesh_hash": "17631244786771683965",
+    "after_edit_mesh_hash": "17631244786771683965"
+  }
+]
