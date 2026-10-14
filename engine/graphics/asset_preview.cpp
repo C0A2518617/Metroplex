@@ -29,6 +29,7 @@ namespace metroplex::graphics {
 namespace {
 bool reference_lettering(std::string_view path){
     return path=="models/high_commercial/45_letters_v3.obj" ||
+        path=="models/high_commercial/45_letters_polish_v4.obj" ||
         (path.starts_with("models/high_commercial/") && path.ends_with("_letters_flash_v3.obj")) ||
         path=="models/high_commercial/46_letters_polish_v4.obj" ||
         (path.starts_with("models/medium_commercial/") && path.ends_with("_letters_v3.obj")) ||

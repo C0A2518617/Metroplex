@@ -139,7 +139,7 @@ int main(int argc,char**argv)try{
  }
  if(slot==45){
   check(assets::high_commercial::lighting_region(a.document)==15 && assets::high_commercial::layout(45).entry==-1,"narrow ground reuses bounded central lighting region15");
-  check(a.revision.revision==3 && a.document.mesh_path=="models/high_commercial/45_letters_v3.obj","reference successor publishes new lettering and revision");
+  check(a.revision.revision==4 && a.document.mesh_path=="models/high_commercial/45_letters_polish_v4.obj","reference successor publishes new lettering and revision");
   const auto* old=c.resolve({a.revision.id,2});
   check(old && assets::deterministic_hash(*old)==assets::deterministic_hash(assets::high_commercial::revision2_document(45)),"published rev2 is preserved exactly");
   check(graphics::storefront_route({a.revision.id,2},*old).has_value(),"published rev2 retains its ground-floor pedestrian route");

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "created": "2026-10-14",
+  "method": "Native Japanese typesetting, Pillow; no image generation or evaluator",
+  "font": "Noto Sans CJK JP Bold, TTC index 0",
+  "font_source": "https://github.com/notofonts/noto-cjk",
+  "font_license": "SIL Open Font License 1.1",
+  "font_sha256": "faa5f3656a78b2e2d450d27fe8382c778bc2b6bb5ea29c986664a6a435056ceb",
+  "generator": "tools/generate_gojo_polish_labels.py",
+  "assets": {
+    "commercial_gojo_wayfinding_v4.png": "8c90200c8dcad5c41c63a0c7e328dae8456c55f64d0b415f9f333fc4d702c396",
+    "commercial_gojo_directory_v4.png": "040b97712c942c2da5913e6b8002bbf6f3ee2d2f7a266fa2afbca4c94103e450"
+  },
+  "floors": {
+    "1": "五条食堂",
+    "2": "五条事務所",
+    "3": "ドラッグストア",
+    "4": "居酒屋 三平",
+    "5": "カラオケ まねきねこ",
+    "6": "ラーメン 龍神"
+  },
+  "preserved": "Revision3 title, tenant lettering and pictograms retained as vector outlines; revision3 source OBJ remains unchanged."
+}

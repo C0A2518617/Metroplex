@@ -2,6 +2,7 @@
 #include "engine/assets/high_commercial_reference_batch1.h"
 #include "engine/assets/high_commercial_reference_batch2.h"
 #include "engine/assets/minamo_storefront_polish.h"
+#include "engine/assets/gojo_tenant_polish.h"
 #include <stdexcept>
 namespace metroplex::assets::high_commercial {
 namespace {
@@ -694,6 +695,6 @@ AssetDocument previous_document(std::size_t slot){if(slot==45)return ekimae_revi
  }
 }return d;}
 AssetDocument reference_document(std::size_t slot){auto d=previous_document(slot);if(reference_improved(slot)){d.provenance+="; Commercial Gemini reference v1;";reference_batch1::refine(d,slot,false);reference_batch2::refine(d,slot,false);}return d;}
-AssetDocument document(std::size_t slot){auto d=reference_document(slot);if(slot==46)minamo_storefront_polish::refine(d);return d;}
-AssetDocument distant_document(const AssetDocument& source){int s=index(source);if(s<0)return source;auto d=s==45 && source.mesh_path=="models/high_commercial/45_letters_v3.obj"?ekimae_revision3(true):build(s,true);if(source.provenance.find("Commercial Gemini reference v1;")!=std::string::npos){d.provenance+="; Commercial Gemini reference v1;";reference_batch1::refine(d,std::size_t(s),true);reference_batch2::refine(d,std::size_t(s),true);}d.materials=source.materials;d.appearances=source.appearances;return d;}
+AssetDocument document(std::size_t slot){auto d=reference_document(slot);if(slot==46)minamo_storefront_polish::refine(d);if(slot==45)gojo_tenant_polish::refine(d);return d;}
+AssetDocument distant_document(const AssetDocument& source){int s=index(source);if(s<0)return source;auto d=s==45 && (source.mesh_path=="models/high_commercial/45_letters_v3.obj" || source.mesh_path=="models/high_commercial/45_letters_polish_v4.obj")?ekimae_revision3(true):build(s,true);if(source.provenance.find("Commercial Gemini reference v1;")!=std::string::npos){d.provenance+="; Commercial Gemini reference v1;";reference_batch1::refine(d,std::size_t(s),true);reference_batch2::refine(d,std::size_t(s),true);}if(s==45 && source.mesh_path=="models/high_commercial/45_letters_polish_v4.obj")gojo_tenant_polish::refine_far(d);d.materials=source.materials;d.appearances=source.appearances;return d;}
 }
