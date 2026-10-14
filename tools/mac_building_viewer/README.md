@@ -55,7 +55,10 @@ directional light, an sRGB mipmapped 512px texture array, authored vertex
 colour, alpha masks, a separate depth-read/no-write clear-glazing pass,
 daytime authored emission, bounds-based camera fitting and 4x MSAA. Masked
 lettering uses a one-level mip bias plus derivative-smoothed coverage so thin
-glyphs survive oblique minification. Clear glazing triangles are sorted
+glyphs survive oblique minification. Alpha-bearing PNGs decoded by Core Graphics
+arrive as premultiplied BGRA; masked texture colour is converted back to straight
+colour before source-alpha coverage is applied, preventing thin glyph coverage
+from being multiplied twice. Clear glazing triangles are sorted
 back-to-front for each camera. A 2048px directional shadow map with 3x3 PCF
 adds contact, canopy and rooftop-equipment shadows; alpha-masked surfaces are
 also cut out in that shadow pass.

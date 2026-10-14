@@ -1622,3 +1622,15 @@ docs/visual-reviews/mac-building-viewer-product-quality-2026-10-14/shirakabe-obl
 docs/visual-reviews/mac-building-viewer-product-quality-2026-10-14/shirakabe-close-high.png -filter -diff -merge -text
 docs/visual-reviews/mac-building-viewer-product-quality-2026-10-14/shirakabe-compact-standard.png -filter -diff -merge -text
 docs/visual-reviews/mac-building-viewer-product-quality-2026-10-14/shirakabe-far-draft.png -filter -diff -merge -text
+
+# Exact reviewed Minamo premultiplied-alpha correction captures.
+docs/visual-reviews/mac-building-viewer-minamo-alpha-fix-2026-10-14/front-center-after-1x.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-minamo-alpha-fix-2026-10-14/front-center-before-1x.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-minamo-alpha-fix-2026-10-14/front-ground-after-1x.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-minamo-alpha-fix-2026-10-14/front-ground-before-1x.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-minamo-alpha-fix-2026-10-14/minamo-front-high-after.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-minamo-alpha-fix-2026-10-14/minamo-front-standard-after.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-minamo-alpha-fix-2026-10-14/minamo-front-standard-before.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-minamo-alpha-fix-2026-10-14/minamo-oblique-high-after.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-minamo-alpha-fix-2026-10-14/minamo-oblique-standard-after.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-minamo-alpha-fix-2026-10-14/minamo-oblique-standard-before.png -filter -diff -merge -text

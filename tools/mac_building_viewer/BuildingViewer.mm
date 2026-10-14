@@ -68,6 +68,11 @@ fragment float4 building_fragment(Varying in [[stage_in]], texture2d_array<float
         // smooth the authored threshold so oblique lettering keeps its
         // strokes without disabling mip filtering for opaque surfaces.
         sampled=atlas.sample(texture_sampler,in.uv,in.texture_slice,bias(-1.0));
+        // Core Graphics expands alpha PNGs to premultiplied BGRA. Recover
+        // straight colour before SourceAlpha blending; otherwise minified
+        // glyph coverage is multiplied twice and filled strokes collapse into
+        // a thin, dark fringe.
+        sampled.rgb=sampled.a>0.001 ? sampled.rgb/sampled.a : float3(0.0);
         float transition=max(fwidth(sampled.a),1.0/255.0);
         sampled.a=smoothstep(in.alpha_cutoff-transition,in.alpha_cutoff+transition,sampled.a);
         if(sampled.a<=0.001) discard_fragment();
@@ -443,7 +448,7 @@ static double capture(const fs::path& root,const std::string& building,const std
     save_png(color,output);
     const auto elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
     const double gpu_ms=cb.GPUEndTime>cb.GPUStartTime?(cb.GPUEndTime-cb.GPUStartTime)*1000.0:-1.0;
-    std::cout<<"backend=Metal\ndevice="<<[[device name] UTF8String]<<"\nbuilding="<<building<<"\nlod="<<lod<<"\nopaque_vertices="<<scene.vertices.size()<<"\ntransparent_vertices="<<scene.transparent_vertices.size()<<"\ntextures="<<scene.texture_paths.size()-1<<"\nquality="<<quality.name<<"\ntexture_size="<<quality.texture_size<<"\nmsaa_samples="<<quality.samples<<"\nalpha_mask_filter=lod-bias-smoothstep\ntransparent_order=back-to-front\nshadow_map="<<quality.shadow_size<<"\nhdr=RGBA16Float\ntone_map=ACES-fitted\nexposure="<<exposure<<"\ncamera_scale="<<camera_scale<<"\ngpu_ms="<<gpu_ms<<"\ncapture_ms="<<elapsed<<"\noutput="<<output<<"\n";
+    std::cout<<"backend=Metal\ndevice="<<[[device name] UTF8String]<<"\nbuilding="<<building<<"\nlod="<<lod<<"\nopaque_vertices="<<scene.vertices.size()<<"\ntransparent_vertices="<<scene.transparent_vertices.size()<<"\ntextures="<<scene.texture_paths.size()-1<<"\nquality="<<quality.name<<"\ntexture_size="<<quality.texture_size<<"\nmsaa_samples="<<quality.samples<<"\nalpha_source=premultiplied-bgra\nalpha_mask_filter=unpremultiply-lod-bias-smoothstep\ntransparent_order=back-to-front\nshadow_map="<<quality.shadow_size<<"\nhdr=RGBA16Float\ntone_map=ACES-fitted\nexposure="<<exposure<<"\ncamera_scale="<<camera_scale<<"\ngpu_ms="<<gpu_ms<<"\ncapture_ms="<<elapsed<<"\noutput="<<output<<"\n";
     return elapsed;
 }
 

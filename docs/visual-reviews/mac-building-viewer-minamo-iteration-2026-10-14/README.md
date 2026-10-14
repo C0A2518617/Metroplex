@@ -1,5 +1,10 @@
 # Native Metal Minamo rendering iteration
 
+> Superseded for alpha-masked typography: the later
+> `mac-building-viewer-minamo-alpha-fix-2026-10-14` review found and corrected
+> premultiplied colour being blended as straight alpha. The files here remain
+> unchanged as before/after evidence for the earlier shadow and mask-filter pass.
+
 All captures use the same production Minamo slot 46 revision 4 Near mesh,
 unchanged production camera direction, bounds-based 8% framing, and 1920 x 1080
 output on an Apple M1 Pro. The `before` and `after` pairs therefore compare the

@@ -1,5 +1,9 @@
 # Native Metal building viewer: product-quality pass
 
+> The Minamo images in this directory precede the subsequent premultiplied-alpha
+> correction. Use `../mac-building-viewer-minamo-alpha-fix-2026-10-14/` for the
+> current Minamo Standard/High typography acceptance images.
+
 These captures were produced on an Apple M1 Pro by the dedicated native Metal
 viewer. They use the production revision 4 mesh, UV, texture, camera and material
 flag exports. No building was remodeled for this review.
