@@ -96,6 +96,9 @@ def main() -> None:
                     "--width", "960", "--height", "540",
                 ])
                 if ("backend=Metal" not in result.stdout or "msaa_samples=4" not in result.stdout
+                        or "alpha_mask_filter=lod-bias-smoothstep" not in result.stdout
+                        or "transparent_order=back-to-front" not in result.stdout
+                        or "shadow_map=2048" not in result.stdout
                         or "transparent_vertices=" not in result.stdout
                         or png_size(output) != (960, 540)):
                     raise RuntimeError(f"invalid Metal capture: {result.stdout}")

@@ -49,8 +49,14 @@ Metal's right-handed view consistently, rather than mirroring only bitmap UVs.
 It uses the default Apple Metal device, flat production triangle normals, one
 directional light, an sRGB mipmapped 512px texture array, authored vertex
 colour, alpha masks, a separate depth-read/no-write clear-glazing pass,
-daytime authored emission, bounds-based camera fitting and 4x MSAA.
+daytime authored emission, bounds-based camera fitting and 4x MSAA. Masked
+lettering uses a one-level mip bias plus derivative-smoothed coverage so thin
+glyphs survive oblique minification. Clear glazing triangles are sorted
+back-to-front for each camera. A 2048px directional shadow map with 3x3 PCF
+adds contact, canopy and rooftop-equipment shadows; alpha-masked surfaces are
+also cut out in that shadow pass.
 It does not reproduce DX12 wear/interior shaders, TAA, atmosphere, city context,
-reflection treatment or post-processing. Transparent surfaces are not sorted.
-Linux/Vulkan has not been implemented or tested; the exported viewer contract
-is deliberately backend-neutral for a later backend.
+reflection treatment or post-processing. Intersecting transparent triangles
+remain an approximation even after centroid sorting. Linux/Vulkan has not been
+implemented or tested; the exported viewer contract is deliberately
+backend-neutral for a later backend.

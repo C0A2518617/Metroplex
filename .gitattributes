@@ -1602,3 +1602,8 @@ docs/visual-reviews/mac-building-viewer-2026-10-14/minamo-metal-oblique.png -fil
 docs/visual-reviews/mac-building-viewer-2026-10-14/gojo-metal-oblique.png -filter -diff -merge -text
 docs/visual-reviews/mac-building-viewer-2026-10-14/minamo-metal-oblique-before.png -filter -diff -merge -text
 docs/visual-reviews/mac-building-viewer-2026-10-14/gojo-metal-oblique-before.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-minamo-iteration-2026-10-14/minamo-front-before.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-minamo-iteration-2026-10-14/minamo-oblique-before.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-minamo-iteration-2026-10-14/minamo-front-after.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-minamo-iteration-2026-10-14/minamo-oblique-after.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-minamo-iteration-2026-10-14/gojo-oblique-regression.png -filter -diff -merge -text

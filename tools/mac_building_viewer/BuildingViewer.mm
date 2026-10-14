@@ -6,6 +6,7 @@
 
 #include <simd/simd.h>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -26,17 +27,49 @@ static NSString* const shader_source = @R"METAL(
 #include <metal_stdlib>
 using namespace metal;
 struct Vertex { float4 position; float4 normal; float4 color; float2 uv; uint texture_slice; float emission; float alpha; float alpha_cutoff; };
-struct Uniforms { float4x4 mvp; float4 light_direction; };
-struct Varying { float4 position [[position]]; float3 normal; float4 color; float2 uv; uint texture_slice [[flat]]; float emission; float alpha; float alpha_cutoff; };
+struct Uniforms { float4x4 mvp; float4x4 light_mvp; float4 light_direction; };
+struct Varying { float4 position [[position]]; float4 shadow_position; float3 normal; float3 light_direction; float4 color; float2 uv; uint texture_slice [[flat]]; float emission; float alpha; float alpha_cutoff; };
 vertex Varying building_vertex(uint id [[vertex_id]], constant Vertex* vertices [[buffer(0)]], constant Uniforms& uniforms [[buffer(1)]]) {
-    Vertex v=vertices[id]; Varying o; o.position=uniforms.mvp*v.position; o.normal=v.normal.xyz; o.color=v.color; o.uv=v.uv; o.texture_slice=v.texture_slice; o.emission=v.emission; o.alpha=v.alpha; o.alpha_cutoff=v.alpha_cutoff; return o;
+    Vertex v=vertices[id]; Varying o; o.position=uniforms.mvp*v.position; o.shadow_position=uniforms.light_mvp*v.position; o.normal=v.normal.xyz; o.light_direction=uniforms.light_direction.xyz; o.color=v.color; o.uv=v.uv; o.texture_slice=v.texture_slice; o.emission=v.emission; o.alpha=v.alpha; o.alpha_cutoff=v.alpha_cutoff; return o;
 }
-fragment float4 building_fragment(Varying in [[stage_in]], texture2d_array<float> atlas [[texture(0)]], sampler texture_sampler [[sampler(0)]]) {
+struct ShadowVarying { float4 position [[position]]; float2 uv; uint texture_slice [[flat]]; float alpha_cutoff; };
+vertex ShadowVarying shadow_vertex(uint id [[vertex_id]], constant Vertex* vertices [[buffer(0)]], constant Uniforms& uniforms [[buffer(1)]]) {
+    Vertex v=vertices[id]; ShadowVarying o; o.position=uniforms.light_mvp*v.position; o.uv=v.uv; o.texture_slice=v.texture_slice; o.alpha_cutoff=v.alpha_cutoff; return o;
+}
+fragment void shadow_fragment(ShadowVarying in [[stage_in]], texture2d_array<float> atlas [[texture(0)]], sampler texture_sampler [[sampler(0)]]) {
+    if(in.alpha_cutoff>=0.0) {
+        float alpha=atlas.sample(texture_sampler,in.uv,in.texture_slice,bias(-1.0)).a;
+        if(alpha<in.alpha_cutoff) discard_fragment();
+    }
+}
+fragment float4 building_fragment(Varying in [[stage_in]], texture2d_array<float> atlas [[texture(0)]], depth2d<float> shadow_map [[texture(1)]], sampler texture_sampler [[sampler(0)]]) {
     float4 sampled=in.texture_slice ? atlas.sample(texture_sampler,in.uv,in.texture_slice) : float4(1.0);
-    if(in.alpha_cutoff>=0.0 && sampled.a<in.alpha_cutoff) discard_fragment();
+    if(in.alpha_cutoff>=0.0) {
+        // Coverage in the automatically generated mip can fall below the
+        // authored cutout threshold even when a thin glyph is still visible
+        // in the source level.  Sample one level sharper and analytically
+        // smooth the authored threshold so oblique lettering keeps its
+        // strokes without disabling mip filtering for opaque surfaces.
+        sampled=atlas.sample(texture_sampler,in.uv,in.texture_slice,bias(-1.0));
+        float transition=max(fwidth(sampled.a),1.0/255.0);
+        sampled.a=smoothstep(in.alpha_cutoff-transition,in.alpha_cutoff+transition,sampled.a);
+        if(sampled.a<=0.001) discard_fragment();
+    }
     float4 albedo=in.color*sampled;
-    float diffuse=max(dot(normalize(in.normal),normalize(-float3(0.35,-0.8,0.45))),0.0);
-    float3 linear=albedo.rgb*(0.30+0.85*diffuse)+albedo.rgb*in.emission;
+    float3 normal=normalize(in.normal), light=normalize(in.light_direction.xyz);
+    float diffuse=max(dot(normal,light),0.0);
+    float3 shadow_ndc=in.shadow_position.xyz/in.shadow_position.w;
+    float2 shadow_uv=float2(shadow_ndc.x*0.5+0.5,0.5-shadow_ndc.y*0.5);
+    constexpr sampler shadow_sampler(coord::normalized,address::clamp_to_edge,filter::linear,compare_func::less_equal);
+    float shadow=1.0;
+    if(all(shadow_uv>=0.0) && all(shadow_uv<=1.0) && shadow_ndc.z>=0.0 && shadow_ndc.z<=1.0) {
+        float bias=max(0.0007*(1.0-dot(normal,light)),0.00018);
+        shadow=0.0;
+        for(int y=-1;y<=1;++y) for(int x=-1;x<=1;++x)
+            shadow+=shadow_map.sample_compare(shadow_sampler,shadow_uv+float2(x,y)/2048.0,shadow_ndc.z-bias);
+        shadow/=9.0;
+    }
+    float3 linear=albedo.rgb*(0.22+0.86*diffuse*(0.18+0.82*shadow))+albedo.rgb*in.emission;
     return float4(linear,sampled.a*in.alpha);
 }
 )METAL";
@@ -48,7 +81,7 @@ struct GPUVertex {
     float emission, alpha, alpha_cutoff;
 };
 static_assert(sizeof(GPUVertex)==80);
-struct Uniforms { simd_float4x4 mvp; simd_float4 light_direction; };
+struct Uniforms { simd_float4x4 mvp, light_mvp; simd_float4 light_direction; };
 
 struct RawVertex {
     simd_float3 position{};
@@ -138,6 +171,38 @@ static LoadedScene load_scene(const fs::path& asset_dir,const std::string& lod) 
 static simd_float4x4 columns(simd_float4 a,simd_float4 b,simd_float4 c,simd_float4 d){simd_float4x4 m;m.columns[0]=a;m.columns[1]=b;m.columns[2]=c;m.columns[3]=d;return m;}
 static simd_float4x4 perspective(float fovy,float aspect,float near_z,float far_z){const float y=1.F/std::tan(fovy*.5F),x=y/aspect,z=far_z/(near_z-far_z);return columns((simd_float4){x,0,0,0},(simd_float4){0,y,0,0},(simd_float4){0,0,z,-1},(simd_float4){0,0,z*near_z,0});}
 static simd_float4x4 look_at(simd_float3 eye,simd_float3 target){auto z=simd_normalize(eye-target),x=simd_normalize(simd_cross((simd_float3){0,1,0},z)),y=simd_cross(z,x);return columns((simd_float4){x.x,y.x,z.x,0},(simd_float4){x.y,y.y,z.y,0},(simd_float4){x.z,y.z,z.z,0},(simd_float4){-simd_dot(x,eye),-simd_dot(y,eye),-simd_dot(z,eye),1});}
+static simd_float4x4 orthographic(float left,float right,float bottom,float top,float near_z,float far_z) {
+    return columns((simd_float4){2.F/(right-left),0,0,0},(simd_float4){0,2.F/(top-bottom),0,0},
+        (simd_float4){0,0,1.F/(near_z-far_z),0},
+        (simd_float4){-(right+left)/(right-left),-(top+bottom)/(top-bottom),near_z/(near_z-far_z),1});
+}
+
+// Match the production review light's right-to-left ground shadow while
+// keeping enough frontal component to read facade materials.
+static constexpr simd_float3 light_direction={.45F,.80F,-.35F};
+static simd_float4x4 light_matrix(simd_float3 minimum,simd_float3 maximum) {
+    const auto center=(minimum+maximum)*.5F;
+    const float radius=std::max(simd_length(maximum-minimum)*.5F,1.F);
+    const auto direction=simd_normalize(light_direction);
+    const auto view=look_at(center+direction*radius*2.5F,center);
+    const auto projection=orthographic(-radius*1.15F,radius*1.15F,-radius*1.15F,radius*1.15F,.1F,radius*5.F);
+    return simd_mul(projection,view);
+}
+
+static std::vector<GPUVertex> sorted_transparent(const LoadedScene& scene,simd_float3 eye) {
+    struct Triangle { float distance; std::array<GPUVertex,3> vertices; };
+    std::vector<Triangle> triangles;triangles.reserve(scene.transparent_vertices.size()/3);
+    for(std::size_t i=0;i<scene.transparent_vertices.size();i+=3) {
+        const auto& a=scene.transparent_vertices[i];const auto& b=scene.transparent_vertices[i+1];const auto& c=scene.transparent_vertices[i+2];
+        const simd_float3 center={(a.position.x+b.position.x+c.position.x)/3.F,(a.position.y+b.position.y+c.position.y)/3.F,(a.position.z+b.position.z+c.position.z)/3.F};
+        const auto delta=center-eye;
+        triangles.push_back({simd_dot(delta,delta),{a,b,c}});
+    }
+    std::stable_sort(triangles.begin(),triangles.end(),[](const auto& a,const auto& b){return a.distance>b.distance;});
+    std::vector<GPUVertex> result;result.reserve(scene.transparent_vertices.size());
+    for(const auto& triangle:triangles)result.insert(result.end(),triangle.vertices.begin(),triangle.vertices.end());
+    return result;
+}
 
 static Camera fit_camera(Camera source,simd_float3 minimum,simd_float3 maximum,float aspect) {
     const auto center=(minimum+maximum)*.5F;
@@ -173,13 +238,61 @@ static id<MTLTexture> load_atlas(id<MTLDevice> device,const LoadedScene& scene) 
 -(void)zoom:(float)delta;
 @end
 
-@implementation MetalRenderer { MTKView* _view; id<MTLDevice> _device; id<MTLCommandQueue> _queue; id<MTLRenderPipelineState> _pipeline; id<MTLDepthStencilState> _depth,_transparent_depth; id<MTLSamplerState> _sampler; id<MTLBuffer> _vertices,_transparent_vertices; id<MTLTexture> _atlas; fs::path _root; std::string _building,_lod; LoadedScene _scene; float _yaw,_pitch,_distance; simd_float3 _target; }
--(instancetype)initWithView:(MTKView*)view assetsRoot:(fs::path)root building:(std::string)building lod:(std::string)lod { if((self=[super init])){_view=view;_device=view.device;_queue=[_device newCommandQueue];NSError* error=nil;id<MTLLibrary> library=[_device newLibraryWithSource:shader_source options:nil error:&error];if(!library)throw std::runtime_error([[error localizedDescription] UTF8String]);MTLRenderPipelineDescriptor* pd=[MTLRenderPipelineDescriptor new];pd.vertexFunction=[library newFunctionWithName:@"building_vertex"];pd.fragmentFunction=[library newFunctionWithName:@"building_fragment"];pd.colorAttachments[0].pixelFormat=view.colorPixelFormat;pd.colorAttachments[0].blendingEnabled=YES;pd.colorAttachments[0].sourceRGBBlendFactor=MTLBlendFactorSourceAlpha;pd.colorAttachments[0].destinationRGBBlendFactor=MTLBlendFactorOneMinusSourceAlpha;pd.depthAttachmentPixelFormat=MTLPixelFormatDepth32Float;pd.rasterSampleCount=view.sampleCount;_pipeline=[_device newRenderPipelineStateWithDescriptor:pd error:&error];if(!_pipeline)throw std::runtime_error([[error localizedDescription] UTF8String]);MTLDepthStencilDescriptor* dd=[MTLDepthStencilDescriptor new];dd.depthCompareFunction=MTLCompareFunctionLess;dd.depthWriteEnabled=YES;_depth=[_device newDepthStencilStateWithDescriptor:dd];dd.depthWriteEnabled=NO;_transparent_depth=[_device newDepthStencilStateWithDescriptor:dd];MTLSamplerDescriptor* sd=[MTLSamplerDescriptor new];sd.minFilter=MTLSamplerMinMagFilterLinear;sd.magFilter=MTLSamplerMinMagFilterLinear;sd.mipFilter=MTLSamplerMipFilterLinear;sd.sAddressMode=MTLSamplerAddressModeRepeat;sd.tAddressMode=MTLSamplerAddressModeRepeat;_sampler=[_device newSamplerStateWithDescriptor:sd];_root=root;_lod=lod;[self selectBuilding:building];}return self; }
+@implementation MetalRenderer { MTKView* _view; id<MTLDevice> _device; id<MTLCommandQueue> _queue; id<MTLRenderPipelineState> _pipeline,_shadow_pipeline; id<MTLDepthStencilState> _depth,_transparent_depth; id<MTLSamplerState> _sampler; id<MTLBuffer> _vertices,_transparent_vertices; id<MTLTexture> _atlas,_shadow_map; fs::path _root; std::string _building,_lod; LoadedScene _scene; float _yaw,_pitch,_distance; simd_float3 _target; }
+-(instancetype)initWithView:(MTKView*)view assetsRoot:(fs::path)root building:(std::string)building lod:(std::string)lod {
+    if((self=[super init])) {
+        _view=view;_device=view.device;_queue=[_device newCommandQueue];NSError* error=nil;
+        id<MTLLibrary> library=[_device newLibraryWithSource:shader_source options:nil error:&error];
+        if(!library)throw std::runtime_error([[error localizedDescription] UTF8String]);
+        MTLRenderPipelineDescriptor* pd=[MTLRenderPipelineDescriptor new];
+        pd.vertexFunction=[library newFunctionWithName:@"building_vertex"];
+        pd.fragmentFunction=[library newFunctionWithName:@"building_fragment"];
+        pd.colorAttachments[0].pixelFormat=view.colorPixelFormat;pd.colorAttachments[0].blendingEnabled=YES;
+        pd.colorAttachments[0].sourceRGBBlendFactor=MTLBlendFactorSourceAlpha;
+        pd.colorAttachments[0].destinationRGBBlendFactor=MTLBlendFactorOneMinusSourceAlpha;
+        pd.depthAttachmentPixelFormat=MTLPixelFormatDepth32Float;pd.rasterSampleCount=view.sampleCount;
+        _pipeline=[_device newRenderPipelineStateWithDescriptor:pd error:&error];
+        if(!_pipeline)throw std::runtime_error([[error localizedDescription] UTF8String]);
+        MTLRenderPipelineDescriptor* sp=[MTLRenderPipelineDescriptor new];
+        sp.vertexFunction=[library newFunctionWithName:@"shadow_vertex"];
+        sp.fragmentFunction=[library newFunctionWithName:@"shadow_fragment"];
+        sp.depthAttachmentPixelFormat=MTLPixelFormatDepth32Float;
+        _shadow_pipeline=[_device newRenderPipelineStateWithDescriptor:sp error:&error];
+        if(!_shadow_pipeline)throw std::runtime_error([[error localizedDescription] UTF8String]);
+        MTLTextureDescriptor* td=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float width:2048 height:2048 mipmapped:NO];
+        td.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;td.storageMode=MTLStorageModePrivate;
+        _shadow_map=[_device newTextureWithDescriptor:td];
+        MTLDepthStencilDescriptor* dd=[MTLDepthStencilDescriptor new];dd.depthCompareFunction=MTLCompareFunctionLess;dd.depthWriteEnabled=YES;
+        _depth=[_device newDepthStencilStateWithDescriptor:dd];dd.depthWriteEnabled=NO;
+        _transparent_depth=[_device newDepthStencilStateWithDescriptor:dd];
+        MTLSamplerDescriptor* sd=[MTLSamplerDescriptor new];sd.minFilter=MTLSamplerMinMagFilterLinear;sd.magFilter=MTLSamplerMinMagFilterLinear;sd.mipFilter=MTLSamplerMipFilterLinear;sd.sAddressMode=MTLSamplerAddressModeRepeat;sd.tAddressMode=MTLSamplerAddressModeRepeat;
+        _sampler=[_device newSamplerStateWithDescriptor:sd];_root=root;_lod=lod;[self selectBuilding:building];
+    }
+    return self;
+}
 -(void)selectBuilding:(const std::string&)building {_building=building;_scene=load_scene(_root/building,_lod);_vertices=[_device newBufferWithBytes:_scene.vertices.data() length:_scene.vertices.size()*sizeof(GPUVertex) options:MTLResourceStorageModeShared];_transparent_vertices=_scene.transparent_vertices.empty()?nil:[_device newBufferWithBytes:_scene.transparent_vertices.data() length:_scene.transparent_vertices.size()*sizeof(GPUVertex) options:MTLResourceStorageModeShared];_atlas=load_atlas(_device,_scene);_target=(_scene.bounds_min+_scene.bounds_max)*.5F;auto offset=_scene.oblique.eye-_scene.oblique.target;_distance=simd_length(offset);_yaw=std::atan2(offset.x,offset.z);_pitch=std::asin(std::clamp(offset.y/_distance,-1.F,1.F));_view.window.title=[NSString stringWithFormat:@"Metroplex Viewer — %s rev4 (%s)",building.c_str(),_lod.c_str()];}
 -(void)orbitDX:(float)dx dy:(float)dy {_yaw-=dx*.008F;_pitch=std::clamp(_pitch+dy*.008F,-1.45F,1.45F);}
 -(void)zoom:(float)delta {_distance=std::clamp(_distance*std::exp(delta*.06F),2.F,1000.F);}
 -(void)mtkView:(MTKView*)view drawableSizeWillChange:(CGSize)size {}
--(void)drawInMTKView:(MTKView*)view { @autoreleasepool {auto drawable=view.currentDrawable;auto pass=view.currentRenderPassDescriptor;if(!drawable||!pass)return;simd_float3 eye=_target+(simd_float3){std::sin(_yaw)*std::cos(_pitch)*_distance,std::sin(_pitch)*_distance,std::cos(_yaw)*std::cos(_pitch)*_distance};Uniforms u{simd_mul(perspective(.7330383F,float(view.drawableSize.width/view.drawableSize.height),.1F,10000.F),look_at(eye,_target)),{.35F,-.8F,.45F,0}};id<MTLCommandBuffer> cb=[_queue commandBuffer];id<MTLRenderCommandEncoder> e=[cb renderCommandEncoderWithDescriptor:pass];[e setRenderPipelineState:_pipeline];[e setDepthStencilState:_depth];[e setVertexBuffer:_vertices offset:0 atIndex:0];[e setVertexBytes:&u length:sizeof(u) atIndex:1];[e setFragmentTexture:_atlas atIndex:0];[e setFragmentSamplerState:_sampler atIndex:0];[e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:_scene.vertices.size()];if(_transparent_vertices){[e setDepthStencilState:_transparent_depth];[e setVertexBuffer:_transparent_vertices offset:0 atIndex:0];[e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:_scene.transparent_vertices.size()];}[e endEncoding];[cb presentDrawable:drawable];[cb commit];}}
+-(void)drawInMTKView:(MTKView*)view { @autoreleasepool {
+    auto drawable=view.currentDrawable;auto pass=view.currentRenderPassDescriptor;if(!drawable||!pass)return;
+    simd_float3 eye=_target+(simd_float3){std::sin(_yaw)*std::cos(_pitch)*_distance,std::sin(_pitch)*_distance,std::cos(_yaw)*std::cos(_pitch)*_distance};
+    Uniforms u{simd_mul(perspective(.7330383F,float(view.drawableSize.width/view.drawableSize.height),.1F,10000.F),look_at(eye,_target)),light_matrix(_scene.bounds_min,_scene.bounds_max),{light_direction.x,light_direction.y,light_direction.z,0}};
+    if(!_scene.transparent_vertices.empty()) {
+        auto sorted=sorted_transparent(_scene,eye);
+        _transparent_vertices=[_device newBufferWithBytes:sorted.data() length:sorted.size()*sizeof(GPUVertex) options:MTLResourceStorageModeShared];
+    }
+    id<MTLCommandBuffer> cb=[_queue commandBuffer];
+    MTLRenderPassDescriptor* shadow_pass=[MTLRenderPassDescriptor renderPassDescriptor];
+    shadow_pass.depthAttachment.texture=_shadow_map;shadow_pass.depthAttachment.loadAction=MTLLoadActionClear;shadow_pass.depthAttachment.storeAction=MTLStoreActionStore;shadow_pass.depthAttachment.clearDepth=1;
+    id<MTLRenderCommandEncoder> shadow=[cb renderCommandEncoderWithDescriptor:shadow_pass];
+    [shadow setRenderPipelineState:_shadow_pipeline];[shadow setDepthStencilState:_depth];[shadow setDepthBias:.0015F slopeScale:2.F clamp:.01F];
+    [shadow setVertexBuffer:_vertices offset:0 atIndex:0];[shadow setVertexBytes:&u length:sizeof(u) atIndex:1];[shadow setFragmentTexture:_atlas atIndex:0];[shadow setFragmentSamplerState:_sampler atIndex:0];
+    [shadow drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:_scene.vertices.size()];[shadow endEncoding];
+    id<MTLRenderCommandEncoder> e=[cb renderCommandEncoderWithDescriptor:pass];[e setRenderPipelineState:_pipeline];[e setDepthStencilState:_depth];[e setVertexBuffer:_vertices offset:0 atIndex:0];[e setVertexBytes:&u length:sizeof(u) atIndex:1];[e setFragmentTexture:_atlas atIndex:0];[e setFragmentTexture:_shadow_map atIndex:1];[e setFragmentSamplerState:_sampler atIndex:0];[e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:_scene.vertices.size()];
+    if(_transparent_vertices){[e setDepthStencilState:_transparent_depth];[e setVertexBuffer:_transparent_vertices offset:0 atIndex:0];[e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:_scene.transparent_vertices.size()];}
+    [e endEncoding];[cb presentDrawable:drawable];[cb commit];
+}}
 @end
 
 @interface ViewerView : MTKView
@@ -195,6 +308,7 @@ static id<MTLTexture> load_atlas(id<MTLDevice> device,const LoadedScene& scene) 
 @end
 
 static id<MTLRenderPipelineState> make_pipeline(id<MTLDevice> device,MTLPixelFormat format,NSUInteger samples) {NSError* error=nil;id<MTLLibrary> library=[device newLibraryWithSource:shader_source options:nil error:&error];if(!library)throw std::runtime_error([[error localizedDescription] UTF8String]);MTLRenderPipelineDescriptor* pd=[MTLRenderPipelineDescriptor new];pd.vertexFunction=[library newFunctionWithName:@"building_vertex"];pd.fragmentFunction=[library newFunctionWithName:@"building_fragment"];pd.colorAttachments[0].pixelFormat=format;pd.colorAttachments[0].blendingEnabled=YES;pd.colorAttachments[0].sourceRGBBlendFactor=MTLBlendFactorSourceAlpha;pd.colorAttachments[0].destinationRGBBlendFactor=MTLBlendFactorOneMinusSourceAlpha;pd.depthAttachmentPixelFormat=MTLPixelFormatDepth32Float;pd.rasterSampleCount=samples;auto state=[device newRenderPipelineStateWithDescriptor:pd error:&error];if(!state)throw std::runtime_error([[error localizedDescription] UTF8String]);return state;}
+static id<MTLRenderPipelineState> make_shadow_pipeline(id<MTLDevice> device) {NSError* error=nil;id<MTLLibrary> library=[device newLibraryWithSource:shader_source options:nil error:&error];if(!library)throw std::runtime_error([[error localizedDescription] UTF8String]);MTLRenderPipelineDescriptor* pd=[MTLRenderPipelineDescriptor new];pd.vertexFunction=[library newFunctionWithName:@"shadow_vertex"];pd.fragmentFunction=[library newFunctionWithName:@"shadow_fragment"];pd.depthAttachmentPixelFormat=MTLPixelFormatDepth32Float;auto state=[device newRenderPipelineStateWithDescriptor:pd error:&error];if(!state)throw std::runtime_error([[error localizedDescription] UTF8String]);return state;}
 
 static void save_png(id<MTLTexture> texture,const fs::path& path) {const auto width=texture.width,height=texture.height,row=width*4;std::vector<std::uint8_t> bytes(row*height);[texture getBytes:bytes.data() bytesPerRow:row fromRegion:MTLRegionMake2D(0,0,width,height) mipmapLevel:0];CGDataProviderRef provider=CGDataProviderCreateWithData(nullptr,bytes.data(),bytes.size(),nullptr);CGColorSpaceRef cs=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);const auto bitmap_info=static_cast<CGBitmapInfo>(static_cast<std::uint32_t>(kCGImageAlphaPremultipliedFirst)|static_cast<std::uint32_t>(kCGBitmapByteOrder32Little));CGImageRef image=CGImageCreate(width,height,8,32,row,cs,bitmap_info,provider,nullptr,false,kCGRenderingIntentDefault);NSURL* url=[NSURL fileURLWithPath:@(path.string().c_str())];CGImageDestinationRef dest=CGImageDestinationCreateWithURL((__bridge CFURLRef)url,CFSTR("public.png"),1,nullptr);if(!provider||!cs||!image||!dest)throw std::runtime_error("failed to create PNG encoder: "+path.string());CGImageDestinationAddImage(dest,image,nullptr);if(!CGImageDestinationFinalize(dest))throw std::runtime_error("failed to write PNG: "+path.string());CFRelease(dest);CGImageRelease(image);CGColorSpaceRelease(cs);CGDataProviderRelease(provider);}
 
@@ -206,8 +320,8 @@ static double capture(const fs::path& root,const std::string& building,const std
     auto scene=load_scene(root/building,lod);
     id<MTLTexture> atlas=load_atlas(device,scene);
     auto pipeline=make_pipeline(device,MTLPixelFormatBGRA8Unorm_sRGB,samples);
+    auto shadow_pipeline=make_shadow_pipeline(device);
     id<MTLBuffer> vertices=[device newBufferWithBytes:scene.vertices.data() length:scene.vertices.size()*sizeof(GPUVertex) options:MTLResourceStorageModeShared];
-    id<MTLBuffer> transparent=scene.transparent_vertices.empty()?nil:[device newBufferWithBytes:scene.transparent_vertices.data() length:scene.transparent_vertices.size()*sizeof(GPUVertex) options:MTLResourceStorageModeShared];
     MTLTextureDescriptor* cd=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:width height:height mipmapped:NO];
     cd.usage=MTLTextureUsageRenderTarget;cd.storageMode=MTLStorageModeShared;
     id<MTLTexture> color=[device newTextureWithDescriptor:cd];
@@ -216,6 +330,9 @@ static double capture(const fs::path& root,const std::string& building,const std
     MTLTextureDescriptor* dd=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float width:width height:height mipmapped:NO];
     dd.textureType=MTLTextureType2DMultisample;dd.sampleCount=samples;dd.usage=MTLTextureUsageRenderTarget;dd.storageMode=MTLStorageModePrivate;
     id<MTLTexture> depth=[device newTextureWithDescriptor:dd];
+    MTLTextureDescriptor* shadow_descriptor=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float width:2048 height:2048 mipmapped:NO];
+    shadow_descriptor.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;shadow_descriptor.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> shadow_map=[device newTextureWithDescriptor:shadow_descriptor];
     MTLRenderPassDescriptor* pass=[MTLRenderPassDescriptor renderPassDescriptor];
     pass.colorAttachments[0].texture=multisample_color;pass.colorAttachments[0].resolveTexture=color;
     pass.colorAttachments[0].loadAction=MTLLoadActionClear;pass.colorAttachments[0].storeAction=MTLStoreActionMultisampleResolve;pass.colorAttachments[0].clearColor=MTLClearColorMake(.16,.20,.23,1);
@@ -227,16 +344,23 @@ static double capture(const fs::path& root,const std::string& building,const std
     id<MTLSamplerState> sampler=[device newSamplerStateWithDescriptor:sd];
     auto camera=view_name=="front"?scene.front:scene.oblique;
     camera=fit_camera(camera,scene.bounds_min,scene.bounds_max,float(width)/float(height));
-    Uniforms u{simd_mul(perspective(camera.fov,float(width)/float(height),camera.near_clip,10000.F),look_at(camera.eye,camera.target)),{.35F,-.8F,.45F,0}};
-    id<MTLCommandQueue> queue=[device newCommandQueue];id<MTLCommandBuffer> cb=[queue commandBuffer];id<MTLRenderCommandEncoder> e=[cb renderCommandEncoderWithDescriptor:pass];
-    [e setRenderPipelineState:pipeline];[e setDepthStencilState:depth_state];[e setVertexBuffer:vertices offset:0 atIndex:0];[e setVertexBytes:&u length:sizeof(u) atIndex:1];[e setFragmentTexture:atlas atIndex:0];[e setFragmentSamplerState:sampler atIndex:0];
+    auto sorted=sorted_transparent(scene,camera.eye);
+    id<MTLBuffer> transparent=sorted.empty()?nil:[device newBufferWithBytes:sorted.data() length:sorted.size()*sizeof(GPUVertex) options:MTLResourceStorageModeShared];
+    Uniforms u{simd_mul(perspective(camera.fov,float(width)/float(height),camera.near_clip,10000.F),look_at(camera.eye,camera.target)),light_matrix(scene.bounds_min,scene.bounds_max),{light_direction.x,light_direction.y,light_direction.z,0}};
+    id<MTLCommandQueue> queue=[device newCommandQueue];id<MTLCommandBuffer> cb=[queue commandBuffer];
+    MTLRenderPassDescriptor* shadow_pass=[MTLRenderPassDescriptor renderPassDescriptor];
+    shadow_pass.depthAttachment.texture=shadow_map;shadow_pass.depthAttachment.loadAction=MTLLoadActionClear;shadow_pass.depthAttachment.storeAction=MTLStoreActionStore;shadow_pass.depthAttachment.clearDepth=1;
+    id<MTLRenderCommandEncoder> shadow=[cb renderCommandEncoderWithDescriptor:shadow_pass];
+    [shadow setRenderPipelineState:shadow_pipeline];[shadow setDepthStencilState:depth_state];[shadow setDepthBias:.0015F slopeScale:2.F clamp:.01F];[shadow setVertexBuffer:vertices offset:0 atIndex:0];[shadow setVertexBytes:&u length:sizeof(u) atIndex:1];[shadow setFragmentTexture:atlas atIndex:0];[shadow setFragmentSamplerState:sampler atIndex:0];[shadow drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:scene.vertices.size()];[shadow endEncoding];
+    id<MTLRenderCommandEncoder> e=[cb renderCommandEncoderWithDescriptor:pass];
+    [e setRenderPipelineState:pipeline];[e setDepthStencilState:depth_state];[e setVertexBuffer:vertices offset:0 atIndex:0];[e setVertexBytes:&u length:sizeof(u) atIndex:1];[e setFragmentTexture:atlas atIndex:0];[e setFragmentTexture:shadow_map atIndex:1];[e setFragmentSamplerState:sampler atIndex:0];
     [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:scene.vertices.size()];
     if(transparent){[e setDepthStencilState:transparent_depth];[e setVertexBuffer:transparent offset:0 atIndex:0];[e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:scene.transparent_vertices.size()];}
     [e endEncoding];[cb commit];[cb waitUntilCompleted];
     if(cb.status!=MTLCommandBufferStatusCompleted)throw std::runtime_error("Metal command failed");
     save_png(color,output);
     const auto elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
-    std::cout<<"backend=Metal\ndevice="<<[[device name] UTF8String]<<"\nbuilding="<<building<<"\nlod="<<lod<<"\nopaque_vertices="<<scene.vertices.size()<<"\ntransparent_vertices="<<scene.transparent_vertices.size()<<"\ntextures="<<scene.texture_paths.size()-1<<"\nmsaa_samples="<<samples<<"\ncapture_ms="<<elapsed<<"\noutput="<<output<<"\n";
+    std::cout<<"backend=Metal\ndevice="<<[[device name] UTF8String]<<"\nbuilding="<<building<<"\nlod="<<lod<<"\nopaque_vertices="<<scene.vertices.size()<<"\ntransparent_vertices="<<scene.transparent_vertices.size()<<"\ntextures="<<scene.texture_paths.size()-1<<"\nmsaa_samples="<<samples<<"\nalpha_mask_filter=lod-bias-smoothstep\ntransparent_order=back-to-front\nshadow_map=2048\ncapture_ms="<<elapsed<<"\noutput="<<output<<"\n";
     return elapsed;
 }
 
