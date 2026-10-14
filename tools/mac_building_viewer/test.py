@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -54,6 +55,11 @@ def main() -> None:
                           "--lod", lod, "--validate"])
             if f"valid building={building} lod={lod}" not in result.stdout:
                 raise RuntimeError(f"unexpected validation output: {result.stdout}")
+            if "handedness=production-left-to-metal-right uv_u=production" not in result.stdout:
+                raise RuntimeError(f"coordinate/UV contract regression: {result.stdout}")
+            transparent = re.search(r"transparent_triangles=(\d+)", result.stdout)
+            if lod == "near" and (not transparent or int(transparent.group(1)) == 0):
+                raise RuntimeError(f"clear glazing was not routed to its own pass: {result.stdout}")
 
     with tempfile.TemporaryDirectory(prefix="metroplex-viewer-test-") as temporary:
         root = Path(temporary)
@@ -89,7 +95,9 @@ def main() -> None:
                     "--lod", "near", "--view", "oblique", "--capture", str(output),
                     "--width", "960", "--height", "540",
                 ])
-                if "backend=Metal" not in result.stdout or png_size(output) != (960, 540):
+                if ("backend=Metal" not in result.stdout or "msaa_samples=4" not in result.stdout
+                        or "transparent_vertices=" not in result.stdout
+                        or png_size(output) != (960, 540)):
                     raise RuntimeError(f"invalid Metal capture: {result.stdout}")
                 print(result.stdout, end="")
 

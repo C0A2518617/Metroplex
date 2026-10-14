@@ -44,9 +44,12 @@ python3 tools/mac_building_viewer/test.py \
   --assets-root out/mac-building-viewer/assets
 ```
 
-The renderer uses the default Apple Metal device, flat production triangle
-normals, one directional light, an sRGB 512px texture array, authored vertex
-colour, alpha masks, approximate glass alpha and daytime authored emission.
+The renderer converts the production left-handed asset/camera contract to
+Metal's right-handed view consistently, rather than mirroring only bitmap UVs.
+It uses the default Apple Metal device, flat production triangle normals, one
+directional light, an sRGB mipmapped 512px texture array, authored vertex
+colour, alpha masks, a separate depth-read/no-write clear-glazing pass,
+daytime authored emission, bounds-based camera fitting and 4x MSAA.
 It does not reproduce DX12 wear/interior shaders, TAA, atmosphere, city context,
 reflection treatment or post-processing. Transparent surfaces are not sorted.
 Linux/Vulkan has not been implemented or tested; the exported viewer contract
