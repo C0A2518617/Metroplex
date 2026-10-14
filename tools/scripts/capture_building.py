@@ -18,6 +18,10 @@ import sys
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 BUILDINGS = {
+    "shirakabe": {
+        "slot": 0,
+        "camera": "tools/mac_building_viewer/cameras/low-rise.json",
+    },
     "gojo": {
         "slot": 45,
         "camera": "docs/visual-reviews/gojo-polish-2026-10-14/cameras.json",
@@ -27,7 +31,7 @@ BUILDINGS = {
         "camera": "docs/visual-reviews/minamo-polish-2026-10-14/cameras.json",
     },
 }
-BUILDING_ALIASES = {"45": "gojo", "46": "minamo", **{name: name for name in BUILDINGS}}
+BUILDING_ALIASES = {"0": "shirakabe", "45": "gojo", "46": "minamo", **{name: name for name in BUILDINGS}}
 LODS = ("near", "compact", "far")
 VIEWS = ("front", "oblique")
 
@@ -175,10 +179,15 @@ def build_exporter_with_clang(build_directory: Path) -> Path:
 
 def ensure_exporter(cmake: Path | None, build_directory: Path, no_build: bool) -> Path:
     exporter = build_directory / "bin" / "metroplex_building_capture_export"
-    if exporter.is_file() and os.access(exporter, os.X_OK):
+    exporter_inputs = [REPOSITORY / "tools/scripts/building_capture_export.cpp",
+                       REPOSITORY / "CMakeLists.txt"]
+    current = (exporter.is_file() and os.access(exporter, os.X_OK)
+               and exporter.stat().st_mtime >= max(path.stat().st_mtime for path in exporter_inputs))
+    if current:
         return exporter
     if no_build:
-        raise CaptureError(f"exporter is missing: {exporter}; rerun without --no-build")
+        state = "stale" if exporter.is_file() else "missing"
+        raise CaptureError(f"exporter is {state}: {exporter}; rerun without --no-build")
     if not cmake:
         return build_exporter_with_clang(build_directory)
     configure = run([
@@ -278,7 +287,7 @@ def main() -> int:
         description="Render actual production Metroplex building meshes and textures on macOS.",
         epilog="Exports a backend-neutral, self-contained viewer contract; it is not Windows/DX12 acceptance.",
     )
-    parser.add_argument("--building", help="building name or catalog slot: minamo/46, gojo/45")
+    parser.add_argument("--building", help="building name or catalog slot: shirakabe/0, minamo/46, gojo/45")
     parser.add_argument("--output", type=Path, help="capture output directory")
     parser.add_argument("--views", default="front,oblique", help="comma-separated: front,oblique")
     parser.add_argument("--lod", default="near", help="comma-separated: near,compact,far")
@@ -295,7 +304,7 @@ def main() -> int:
         return 0
 
     if not args.building or args.building.lower() not in BUILDING_ALIASES:
-        raise CaptureError("--building is required and must be one of: minamo, 46, gojo, 45")
+        raise CaptureError("--building is required and must be one of: shirakabe, 0, minamo, 46, gojo, 45")
     building_name = BUILDING_ALIASES[args.building.lower()]
     building = BUILDINGS[building_name]
     views = parse_csv(args.views, VIEWS, "view")

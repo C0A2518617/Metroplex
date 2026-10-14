@@ -13,11 +13,14 @@ python3 tools/scripts/capture_building.py --building minamo \
   --output out/mac-building-viewer/assets/minamo --lod near,compact,far
 python3 tools/scripts/capture_building.py --building gojo \
   --output out/mac-building-viewer/assets/gojo --lod near,compact,far
+python3 tools/scripts/capture_building.py --building shirakabe \
+  --output out/mac-building-viewer/assets/shirakabe --lod near,compact,far
 ```
 
 The exporter selects the current built-in catalog revision (Minamo slot 46
-revision 4 and Gojo slot 45 revision 4). Required LFS images must exist in the
-local LFS object cache. Pointer files are never rendered. All referenced real
+revision 4, Gojo slot 45 revision 4 and Shirakabe slot 0 revision 2). Required
+LFS images must exist in the local LFS object cache. Pointer files are never
+rendered. All referenced real
 textures and the manifest are copied into each generated asset directory, so
 the JSON/mesh/camera/texture contract contains only relative paths and can be
 moved independently of the repository or consumed by another graphics backend.
@@ -33,7 +36,8 @@ build/mac-building-viewer/metroplex_building_viewer \
 ```
 
 Launch the interactive viewer by omitting `--capture`. Drag to orbit, use the
-mouse wheel to zoom, press `1` for Minamo and `2` for Gojo. `--lod` selects
+mouse wheel to zoom, and press `1`, `2` or `3` for Minamo, Gojo or Shirakabe.
+`--lod` selects
 `near`, `compact` or `far` at startup.
 
 Run the loader error checks and repeatable Metal captures with:

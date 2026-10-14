@@ -380,7 +380,7 @@ static RenderQuality render_quality(const std::string& name) {
 -(void)mouseDown:(NSEvent*)event{self.lastPoint=[self convertPoint:event.locationInWindow fromView:nil];}
 -(void)mouseDragged:(NSEvent*)event{NSPoint p=[self convertPoint:event.locationInWindow fromView:nil];[self.renderer orbitDX:p.x-self.lastPoint.x dy:p.y-self.lastPoint.y];self.lastPoint=p;}
 -(void)scrollWheel:(NSEvent*)event{[self.renderer zoom:event.scrollingDeltaY];}
--(void)keyDown:(NSEvent*)event{if([event.characters isEqualToString:@"1"])[self.renderer selectBuilding:"minamo"];else if([event.characters isEqualToString:@"2"])[self.renderer selectBuilding:"gojo"];else [super keyDown:event];}
+-(void)keyDown:(NSEvent*)event{if([event.characters isEqualToString:@"1"])[self.renderer selectBuilding:"minamo"];else if([event.characters isEqualToString:@"2"])[self.renderer selectBuilding:"gojo"];else if([event.characters isEqualToString:@"3"])[self.renderer selectBuilding:"shirakabe"];else [super keyDown:event];}
 @end
 
 static id<MTLRenderPipelineState> make_pipeline(id<MTLDevice> device,MTLPixelFormat format,NSUInteger samples) {NSError* error=nil;id<MTLLibrary> library=[device newLibraryWithSource:shader_source options:nil error:&error];if(!library)throw std::runtime_error([[error localizedDescription] UTF8String]);MTLRenderPipelineDescriptor* pd=[MTLRenderPipelineDescriptor new];pd.vertexFunction=[library newFunctionWithName:@"building_vertex"];pd.fragmentFunction=[library newFunctionWithName:@"building_fragment"];pd.colorAttachments[0].pixelFormat=format;pd.colorAttachments[0].blendingEnabled=YES;pd.colorAttachments[0].sourceRGBBlendFactor=MTLBlendFactorSourceAlpha;pd.colorAttachments[0].destinationRGBBlendFactor=MTLBlendFactorOneMinusSourceAlpha;pd.depthAttachmentPixelFormat=MTLPixelFormatDepth32Float;pd.rasterSampleCount=samples;auto state=[device newRenderPipelineStateWithDescriptor:pd error:&error];if(!state)throw std::runtime_error([[error localizedDescription] UTF8String]);return state;}
@@ -470,7 +470,7 @@ int main(int argc,const char* argv[]) {
                 else if(a=="--camera-scale")camera_scale=std::stof(need());
                 else if(a=="--validate")validate=true;
                 else if(a=="--help") {
-                    std::cout<<"usage: metroplex_building_viewer [--assets-root DIR] [--building NAME] [--lod near|compact|far] [--quality draft|standard|high] [--exposure 0.25..4] [--camera-scale 0.65..2] [--capture FILE.png --view front|oblique --width N --height N] [--validate]\nknown exports: minamo, gojo; interactive: drag=orbit, wheel=zoom, 1=Minamo, 2=Gojo\n";
+                    std::cout<<"usage: metroplex_building_viewer [--assets-root DIR] [--building NAME] [--lod near|compact|far] [--quality draft|standard|high] [--exposure 0.25..4] [--camera-scale 0.65..2] [--capture FILE.png --view front|oblique --width N --height N] [--validate]\nknown exports: minamo, gojo, shirakabe; interactive: drag=orbit, wheel=zoom, 1=Minamo, 2=Gojo, 3=Shirakabe\n";
                     return 0;
                 } else throw std::runtime_error("unknown option: "+a);
             }

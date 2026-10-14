@@ -56,7 +56,7 @@ def main() -> None:
     expect_failure([viewer, "--assets-root", str(assets), "--camera-scale", "0.5", "--validate"],
                    "camera scale must be between 0.65 and 2")
 
-    for building in ("minamo", "gojo"):
+    for building in ("minamo", "gojo", "shirakabe"):
         for lod in ("near", "compact", "far"):
             result = run([viewer, "--assets-root", str(assets), "--building", building,
                           "--lod", lod, "--validate"])
@@ -65,7 +65,8 @@ def main() -> None:
             if "handedness=production-left-to-metal-right uv_u=production" not in result.stdout:
                 raise RuntimeError(f"coordinate/UV contract regression: {result.stdout}")
             transparent = re.search(r"transparent_triangles=(\d+)", result.stdout)
-            if lod == "near" and (not transparent or int(transparent.group(1)) == 0):
+            if (building in ("minamo", "gojo") and lod == "near"
+                    and (not transparent or int(transparent.group(1)) == 0)):
                 raise RuntimeError(f"clear glazing was not routed to its own pass: {result.stdout}")
 
     with tempfile.TemporaryDirectory(prefix="metroplex-viewer-test-") as temporary:
@@ -95,7 +96,7 @@ def main() -> None:
         expect_failure(base, "must contain front and near cameras")
 
         if not args.skip_capture:
-            for building in ("minamo", "gojo"):
+            for building in ("minamo", "gojo", "shirakabe"):
                 output = root / f"{building}.png"
                 result = run([
                     viewer, "--assets-root", str(assets), "--building", building,

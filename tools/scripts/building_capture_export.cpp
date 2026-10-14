@@ -140,13 +140,14 @@ int main(int argc, char** argv) {
     }
     const auto* placed = world.find(reference);
     const auto* binding = world.asset_binding(reference.id);
+    const auto* appearance = placed ? assets::select_asset_appearance(
+        asset.document, placed->variation_seed) : nullptr;
     std::cout << "name=" << asset.document.name << '\n'
               << "slot=" << slot << '\n'
               << "revision=" << asset.revision.revision << '\n'
               << "seed=" << (placed ? placed->variation_seed : 0) << '\n'
               << "appearance="
-              << (placed ? assets::select_asset_appearance(asset.document,
-                     placed->variation_seed)->id : std::string{}) << '\n'
+              << (appearance ? appearance->id : "base") << '\n'
               << "binding_scale=" << (binding ? binding->scale : 0.0F) << '\n';
     return 0;
 }

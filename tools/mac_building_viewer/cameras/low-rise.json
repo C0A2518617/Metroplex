@@ -1,0 +1,24 @@
+[
+  {
+    "name": "near",
+    "world_height": 24,
+    "pitch": 1.02,
+    "yaw": 2.59159265359,
+    "distance": 31.260989,
+    "vertical_fov": 0.733038285838,
+    "near_clip": 0.1,
+    "eye": [-13.923, 20.372, 22.710],
+    "target": [0, 4, 0]
+  },
+  {
+    "name": "front",
+    "world_height": 24,
+    "pitch": 1.4,
+    "yaw": 3.14159265359,
+    "distance": 31.260989,
+    "vertical_fov": 0.733038285838,
+    "near_clip": 0.1,
+    "eye": [0, 9.313, 30.806],
+    "target": [0, 4, 0]
+  }
+]
