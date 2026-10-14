@@ -29,7 +29,7 @@ python3 tools/mac_building_viewer/build.py
 build/mac-building-viewer/metroplex_building_viewer \
   --assets-root out/mac-building-viewer/assets --building minamo --lod near \
   --capture out/mac-building-viewer/minamo-oblique.png --view oblique \
-  --width 960 --height 540
+  --width 960 --height 540 --quality standard --exposure 1
 ```
 
 Launch the interactive viewer by omitting `--capture`. Drag to orbit, use the
@@ -55,8 +55,28 @@ glyphs survive oblique minification. Clear glazing triangles are sorted
 back-to-front for each camera. A 2048px directional shadow map with 3x3 PCF
 adds contact, canopy and rooftop-equipment shadows; alpha-masked surfaces are
 also cut out in that shadow pass.
+
+Lighting and transparent composition are performed in an RGBA16Float linear
+target, followed by a single ACES-fitted tone-map pass into the sRGB drawable or
+PNG. The material shader consumes the production reflectivity and roughness
+bytes with a bounded GGX dielectric response and a deterministic neutral studio
+environment. The current asset contract does not carry a metallic channel, so
+the viewer does not infer one from colour or building identity. Clear glass uses
+the authored roughness, reflectivity, tint and alpha with a documented neutral
+studio-reflection fallback rather than a building-specific cubemap.
+
+`--quality draft` selects 1x rasterization, a 1024px shadow map, and a 512px
+texture array; `--quality standard` (the default) selects 4x MSAA, 2048px
+shadows, and a 1024px texture array; and `--quality high` retains 4x MSAA with
+4096px shadows and a 2048px texture array. `--exposure` accepts
+0.25 through 4.0 and defaults to 1.0, allowing repeatable comparisons without
+changing the authored materials or light direction. `--camera-scale` accepts
+0.65 through 2.0 and deterministically moves the fixed capture camera toward or
+away from its fitted position; 1.0 frames the complete building and values below
+1.0 produce close-ups. Capture output reports CPU wall time and Metal
+command-buffer GPU time separately.
 It does not reproduce DX12 wear/interior shaders, TAA, atmosphere, city context,
-reflection treatment or post-processing. Intersecting transparent triangles
-remain an approximation even after centroid sorting. Linux/Vulkan has not been
+reflection probes, bloom or other post-effects. Intersecting transparent
+triangles remain an approximation even after centroid sorting. Linux/Vulkan has not been
 implemented or tested; the exported viewer contract is deliberately
 backend-neutral for a later backend.

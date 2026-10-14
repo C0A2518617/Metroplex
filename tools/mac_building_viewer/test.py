@@ -49,6 +49,13 @@ def main() -> None:
     viewer = str(args.viewer.resolve())
     assets = args.assets_root.resolve()
 
+    expect_failure([viewer, "--assets-root", str(assets), "--quality", "ultra", "--validate"],
+                   "quality must be draft, standard, or high")
+    expect_failure([viewer, "--assets-root", str(assets), "--exposure", "8", "--validate"],
+                   "exposure must be between 0.25 and 4")
+    expect_failure([viewer, "--assets-root", str(assets), "--camera-scale", "0.5", "--validate"],
+                   "camera scale must be between 0.65 and 2")
+
     for building in ("minamo", "gojo"):
         for lod in ("near", "compact", "far"):
             result = run([viewer, "--assets-root", str(assets), "--building", building,
@@ -99,10 +106,27 @@ def main() -> None:
                         or "alpha_mask_filter=lod-bias-smoothstep" not in result.stdout
                         or "transparent_order=back-to-front" not in result.stdout
                         or "shadow_map=2048" not in result.stdout
+                        or "quality=standard" not in result.stdout
+                        or "texture_size=1024" not in result.stdout
+                        or "hdr=RGBA16Float" not in result.stdout
+                        or "tone_map=ACES-fitted" not in result.stdout
+                        or "camera_scale=1" not in result.stdout
+                        or not re.search(r"gpu_ms=\d", result.stdout)
                         or "transparent_vertices=" not in result.stdout
                         or png_size(output) != (960, 540)):
                     raise RuntimeError(f"invalid Metal capture: {result.stdout}")
                 print(result.stdout, end="")
+
+            draft = root / "minamo-draft.png"
+            result = run([
+                viewer, "--assets-root", str(assets), "--building", "minamo",
+                "--lod", "far", "--view", "front", "--quality", "draft",
+                "--capture", str(draft), "--width", "320", "--height", "180",
+            ])
+            if ("quality=draft" not in result.stdout or "msaa_samples=1" not in result.stdout
+                    or "shadow_map=1024" not in result.stdout or "texture_size=512" not in result.stdout
+                    or png_size(draft) != (320, 180)):
+                raise RuntimeError(f"invalid draft capture: {result.stdout}")
 
     print("native viewer tests passed")
 

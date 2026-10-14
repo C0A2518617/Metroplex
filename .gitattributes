@@ -1607,3 +1607,13 @@ docs/visual-reviews/mac-building-viewer-minamo-iteration-2026-10-14/minamo-obliq
 docs/visual-reviews/mac-building-viewer-minamo-iteration-2026-10-14/minamo-front-after.png -filter -diff -merge -text
 docs/visual-reviews/mac-building-viewer-minamo-iteration-2026-10-14/minamo-oblique-after.png -filter -diff -merge -text
 docs/visual-reviews/mac-building-viewer-minamo-iteration-2026-10-14/gojo-oblique-regression.png -filter -diff -merge -text
+
+# Exact reviewed native Metal product-quality captures; game assets remain LFS.
+docs/visual-reviews/mac-building-viewer-product-quality-2026-10-14/minamo-front-standard.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-product-quality-2026-10-14/minamo-oblique-standard.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-product-quality-2026-10-14/minamo-close-high.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-product-quality-2026-10-14/gojo-front-standard.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-product-quality-2026-10-14/gojo-oblique-standard.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-product-quality-2026-10-14/gojo-close-high.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-product-quality-2026-10-14/minamo-compact-standard.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-product-quality-2026-10-14/gojo-far-draft.png -filter -diff -merge -text
