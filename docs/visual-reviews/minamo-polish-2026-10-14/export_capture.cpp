@@ -1,0 +1,8 @@
+#include "engine/assets/growable_buildings.h"
+#include "engine/building/direct_construction.h"
+#include "engine/graphics/growable_building_mesh.h"
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+using namespace metroplex;
+int main(int argc,char**argv){if(argc!=3)return 2;std::filesystem::path root=argv[1],out=argv[2];assets::GrowableBuildingCatalog c;c.reset_to_builtins();const auto&a=c.assets()[46];auto spec=*building::direct_building_spec(a);building::ParcelBuildingSystem w(1);w.set_growable_asset_catalog(&c);auto ref=w.create_direct_building(0,1,{0,0,spec.width,spec.depth,0},1,a.revision,spec.base_cost,1);if(!ref.id)return 3;std::string err;graphics::RoadRenderMesh m;graphics::GrowableBuildingMeshMetrics metrics;if(!graphics::build_growable_building_mesh(w,c,root,nullptr,1,m,&metrics,&err,{},graphics::GrowableMeshLayer::Combined)){std::cerr<<err;return 4;}std::ofstream f(out/"shop-near.mesh");f<<std::setprecision(9)<<m.vertices.size()<<' '<<m.indices.size()<<'\n';for(const auto&v:m.vertices){for(float p:v.position)f<<p<<' ';for(float p:v.color)f<<p<<' ';f<<v.road_profile<<' '<<v.road_flags<<' '<<v.road_coordinates[0]<<' '<<v.road_coordinates[1]<<' '<<v.asset_material<<'\n';}for(auto i:m.indices)f<<i<<' ';if(!assets::save_document(out/"shop-document.massetproj",a.document,&err))return 5;std::cout<<"name="<<a.document.name<<"\nrevision="<<a.revision.revision<<"\nvertices="<<m.vertices.size()<<"\ntriangles="<<m.indices.size()/3<<"\nseed="<<w.find(ref)->variation_seed<<"\nappearance="<<assets::select_asset_appearance(a.document,w.find(ref)->variation_seed)->id<<"\nbinding_scale="<<w.asset_binding(ref.id)->scale<<"\n";}

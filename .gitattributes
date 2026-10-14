@@ -1583,3 +1583,9 @@ docs/visual-reviews/high-commercial-batch4-2026-10-13/id32-before-after-near-nig
 docs/visual-reviews/minamo-linux-2026-10-14/near-day.png -filter -diff -merge binary
 docs/visual-reviews/minamo-linux-2026-10-14/street-day.png -filter -diff -merge binary
 docs/visual-reviews/minamo-linux-2026-10-14/front-day.png -filter -diff -merge binary
+
+# Exact reviewed Minamo revision4 comparisons.
+docs/visual-reviews/minamo-polish-2026-10-14/front-day-comparison.png -filter -diff -merge -text
+docs/visual-reviews/minamo-polish-2026-10-14/street-day-comparison.png -filter -diff -merge -text
+docs/visual-reviews/minamo-polish-2026-10-14/near-day-comparison.png -filter -diff -merge -text
+docs/visual-reviews/minamo-polish-2026-10-14/minamo-front-after.png -filter -diff -merge -text
