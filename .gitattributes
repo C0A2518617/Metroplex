@@ -1578,3 +1578,8 @@ docs/visual-reviews/high-commercial-batch4-2026-10-13/id32-before-after-front-da
 docs/visual-reviews/high-commercial-batch4-2026-10-13/id32-before-after-near-closed.png -filter -diff -merge -text
 docs/visual-reviews/high-commercial-batch4-2026-10-13/id32-before-after-near-day.png -filter -diff -merge -text
 docs/visual-reviews/high-commercial-batch4-2026-10-13/id32-before-after-near-night.png -filter -diff -merge -text
+
+# Reviewed Minamo Linux captures; game asset LFS rules unchanged.
+docs/visual-reviews/minamo-linux-2026-10-14/near-day.png -filter -diff -merge binary
+docs/visual-reviews/minamo-linux-2026-10-14/street-day.png -filter -diff -merge binary
+docs/visual-reviews/minamo-linux-2026-10-14/front-day.png -filter -diff -merge binary
