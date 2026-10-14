@@ -1691,6 +1691,8 @@ endif()
 
 add_executable(metroplex_high_commercial_review tools/high_commercial_review.cpp)
 target_link_libraries(metroplex_high_commercial_review PRIVATE metroplex_engine)
+add_executable(metroplex_building_capture_export tools/scripts/building_capture_export.cpp)
+target_link_libraries(metroplex_building_capture_export PRIVATE metroplex_engine)
 if(BUILD_TESTING)
  foreach(slot 14 32 60 13 46 76 69 74 33 45)
   add_test(NAME metroplex_high_commercial_${slot} COMMAND metroplex_high_commercial_review "${CMAKE_SOURCE_DIR}/assets_source" "${CMAKE_BINARY_DIR}/high-commercial-${slot}" ${slot})

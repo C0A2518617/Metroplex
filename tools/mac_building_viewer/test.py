@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""End-to-end loader and Metal capture checks for the native viewer."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import tempfile
+
+
+def run(command: list[str], expected: int = 0) -> subprocess.CompletedProcess[str]:
+    result = subprocess.run(command, text=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, check=False)
+    if result.returncode != expected:
+        raise RuntimeError(
+            f"expected exit {expected}, got {result.returncode}: {' '.join(command)}\n{result.stdout}"
+        )
+    return result
+
+
+def expect_failure(command: list[str], message: str) -> None:
+    result = subprocess.run(command, text=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, check=False)
+    if result.returncode == 0 or message not in result.stdout:
+        raise RuntimeError(
+            f"expected failure containing {message!r}: {' '.join(command)}\n{result.stdout}"
+        )
+
+
+def png_size(path: Path) -> tuple[int, int]:
+    data = path.read_bytes()
+    if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        raise RuntimeError(f"capture is not a PNG: {path}")
+    return struct.unpack(">II", data[16:24])
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--viewer", type=Path, required=True)
+    parser.add_argument("--assets-root", type=Path, required=True)
+    parser.add_argument("--skip-capture", action="store_true",
+                        help="run loader tests without requiring a Metal device")
+    args = parser.parse_args()
+    viewer = str(args.viewer.resolve())
+    assets = args.assets_root.resolve()
+
+    for building in ("minamo", "gojo"):
+        for lod in ("near", "compact", "far"):
+            result = run([viewer, "--assets-root", str(assets), "--building", building,
+                          "--lod", lod, "--validate"])
+            if f"valid building={building} lod={lod}" not in result.stdout:
+                raise RuntimeError(f"unexpected validation output: {result.stdout}")
+
+    with tempfile.TemporaryDirectory(prefix="metroplex-viewer-test-") as temporary:
+        root = Path(temporary)
+        shutil.copytree(assets / "minamo", root / "minamo")
+        base = [viewer, "--assets-root", str(root), "--building", "minamo",
+                "--lod", "near", "--validate"]
+
+        contract_path = root / "minamo/viewer-contract.json"
+        contract = json.loads(contract_path.read_text(encoding="utf-8"))
+        texture_root = root / "minamo" / contract["texture_source_root"]
+        texture = next(path for path in texture_root.iterdir()
+                       if path.is_file() and path.name != "textures.manifest")
+        texture.unlink()
+        expect_failure(base, "missing texture:")
+
+        shutil.rmtree(root / "minamo")
+        shutil.copytree(assets / "minamo", root / "minamo")
+        (root / "minamo/shop-near.mesh").write_text(
+            "3 3\n0 0 0 1 1 1 1 0 0 0 0 0\n", encoding="utf-8"
+        )
+        expect_failure(base, "truncated mesh vertices")
+
+        shutil.rmtree(root / "minamo")
+        shutil.copytree(assets / "minamo", root / "minamo")
+        (root / "minamo/cameras.json").write_text("[]\n", encoding="utf-8")
+        expect_failure(base, "must contain front and near cameras")
+
+        if not args.skip_capture:
+            for building in ("minamo", "gojo"):
+                output = root / f"{building}.png"
+                result = run([
+                    viewer, "--assets-root", str(assets), "--building", building,
+                    "--lod", "near", "--view", "oblique", "--capture", str(output),
+                    "--width", "960", "--height", "540",
+                ])
+                if "backend=Metal" not in result.stdout or png_size(output) != (960, 540):
+                    raise RuntimeError(f"invalid Metal capture: {result.stdout}")
+                print(result.stdout, end="")
+
+    print("native viewer tests passed")
+
+
+if __name__ == "__main__":
+    main()
