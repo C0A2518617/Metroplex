@@ -5,7 +5,7 @@ photographic room backing; they deliberately leave most of each window open.
 """
 
 
-def append_displays(vertices, uvs, faces):
+def append_displays(vertices, uvs, faces, *, varied=False):
     start_faces = len(faces)
     start_vertices = len(vertices)
 
@@ -67,10 +67,23 @@ def append_displays(vertices, uvs, faces):
     for wing, floors in ((-10.5, 4), (10.5, 3)):
         for floor_index in range(floors):
             floor = 5.79 + floor_index * 4.4
+            if varied:
+                # Revision 4: let the distinct photographic departments carry
+                # their products, with sparse asymmetrical foreground anchors.
+                # The quiet top floor deliberately has no mannequin silhouette.
+                if floor_index == 3:
+                    continue
+                side = -1 if (floor_index + int(wing > 0)) % 2 else 1
+                mannequin(wing + side * 4.333 + .25 * side, floor, 7.1,
+                          (7, 15, 24)[floor_index], floor_index == 0)
+                if floor_index == 0:
+                    rack(wing - side * 4.333, floor, 7.1, int(wing > 0))
+                bays += 1 + int(floor_index == 0)
+                continue
             for bay in (0, 2):
                 mannequin(wing - 4.333 + bay * 4.333, floor, 7.1,
                           (7, 22, 24)[(floor_index + bay) % 3], (floor_index + bay) % 2 == 0)
             rack(wing, floor, 7.1, floor_index)
             bays += 3
-    return dict(bays=bays, mannequins=14, racks=7, vertices=len(vertices) - start_vertices,
+    return dict(bays=bays, mannequins=6 if varied else 14, racks=2 if varied else 7, vertices=len(vertices) - start_vertices,
                 triangles=len(faces) - start_faces)

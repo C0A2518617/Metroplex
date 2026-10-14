@@ -1679,6 +1679,8 @@ void GrowableBuildingCatalog::reset_to_builtins() {
     }
     rebuild_daily_shops(assets_);
     rebuild_medium_commercial(assets_);
+    auto minamo_revision3=high_commercial::reference_document(46);
+    legacy_revisions_.push_back({{minamo_revision3.id,3U},std::move(minamo_revision3)});
     rebuild_high_commercial(assets_);
     rebuild_revision_index();
 }
