@@ -1598,3 +1598,5 @@ docs/visual-reviews/gojo-linux-2026-10-14/gojo-entrance-day.png -filter -diff -m
 docs/visual-reviews/gojo-polish-2026-10-14/gojo-oblique-comparison.png -filter -diff -merge -text
 docs/visual-reviews/gojo-polish-2026-10-14/gojo-entrance-comparison.png -filter -diff -merge -text
 docs/visual-reviews/gojo-polish-2026-10-14/gojo-oblique-after.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-2026-10-14/minamo-metal-oblique.png -filter -diff -merge -text
+docs/visual-reviews/mac-building-viewer-2026-10-14/gojo-metal-oblique.png -filter -diff -merge -text
