@@ -46,6 +46,16 @@ elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 endif()
 
 include(CTest)
+if(BUILD_TESTING)
+    add_executable(metroplex_weather_transition_tests
+        tests/weather_transition_tests.cpp)
+    target_include_directories(metroplex_weather_transition_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_features(metroplex_weather_transition_tests PRIVATE cxx_std_20)
+    add_test(NAME metroplex_weather_transition_tests COMMAND metroplex_weather_transition_tests)
+    set_tests_properties(metroplex_weather_transition_tests PROPERTIES
+        TIMEOUT 10 LABELS "environment;weather;cpu;regression")
+endif()
 include(cmake/MetroplexShaders.cmake)
 
 set(METROPLEX_ENGINE_SOURCES
