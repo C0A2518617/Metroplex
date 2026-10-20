@@ -1031,13 +1031,11 @@ void ParcelBuildingSystem::update_building(BuildingEntity& building, const Parce
     const auto* binding = asset_binding(building.id);
     const bool player_placed = binding && binding->player_placed;
     if (building.lifecycle == BuildingLifecycleState::RedevelopmentCandidate) {
-        if (!player_placed) {
-            (void)start_redevelopment(building, input, tick_value);
-            return;
-        }
-        // A pinned candidate can exist in a save made before the transition
-        // guard below. Resume normal market/condition updates immediately;
-        // pinning preserves architecture, never occupancy or economic health.
+        if (!player_placed && start_redevelopment(building, input, tick_value)) return;
+        // A blocked redevelopment must keep receiving market/condition updates.
+        // A pinned candidate can also exist in an older save. Resume ordinary
+        // operation while demand, regulation or construction resources prevent
+        // rebuilding; neither case freezes occupancy or economic health.
         building.lifecycle = building.condition <= config_.abandonment_condition ?
             BuildingLifecycleState::Abandoned : BuildingLifecycleState::Active;
         if (auto* parcel = find_mutable(building.parcel))

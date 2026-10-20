@@ -1764,3 +1764,11 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_resource_profitability_tests COMMAND metroplex_resource_profitability_tests)
     set_tests_properties(metroplex_resource_profitability_tests PROPERTIES TIMEOUT 60 LABELS "economy;resources;regression")
 endif()
+
+# Adoption unit: blocked-redevelopment
+if(BUILD_TESTING)
+    add_executable(metroplex_blocked_redevelopment_tests tests/blocked_redevelopment_tests.cpp)
+    target_link_libraries(metroplex_blocked_redevelopment_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_blocked_redevelopment_tests COMMAND metroplex_blocked_redevelopment_tests)
+    set_tests_properties(metroplex_blocked_redevelopment_tests PROPERTIES TIMEOUT 30 LABELS "building;cpu;regression")
+endif()
