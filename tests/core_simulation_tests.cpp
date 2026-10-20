@@ -1127,7 +1127,7 @@ void player_growable_bridge_scenario_tests() {
     building::ParcelBuildingSystem buildings(world.chunks().size(), config);
     assets::GrowableBuildingCatalog catalog;
     catalog.reset_to_builtins();
-    CHECK(catalog.size() == 93U);
+    CHECK(catalog.size() == 94U);
 
     // Older saves may contain the same rectangular parcel facing 180 degrees
     // away from its road. Rebuilding must migrate the occupied parcel in place,
@@ -1962,9 +1962,9 @@ void japan_commercial_growth_tests() {
     };
     constexpr std::array anchors{
         AnchorCase{58U,"Mitsuba Department Store",assets::GrowableBuildingDensity::Medium,
-            building::DevelopmentDensity::Medium,14.0F,10.0F,.70,.70,.0},
+            building::DevelopmentDensity::Medium,24.0F,24.0F,.70,.70,.0},
         AnchorCase{59U,"Family Restaurant Hoshino",assets::GrowableBuildingDensity::Low,
-            building::DevelopmentDensity::Low,12.0F,10.0F,.20,.20,.0},
+            building::DevelopmentDensity::Low,18.0F,20.0F,.20,.20,.0},
         AnchorCase{60U,"Hikari Camera & Electronics",assets::GrowableBuildingDensity::High,
             building::DevelopmentDensity::High,32.0F,30.0F,1.0,1.0,1.0},
     };
@@ -1988,8 +1988,10 @@ void japan_commercial_growth_tests() {
             config.chunk_world_size=expected.catalog_index==60U?128.0:32.0;
             config.minimum_area=20.0;
             config.minimum_frontage=4.0;
-            config.maximum_frontage=expected.catalog_index==60U?64.0:16.0;
-            config.usable_depth=expected.catalog_index==60U?64.0:10.0;
+            config.maximum_frontage=expected.catalog_index==60U?64.0:
+                std::max(16.0, static_cast<double>(expected.width));
+            config.usable_depth=expected.catalog_index==60U?64.0:
+                std::max(10.0, static_cast<double>(expected.depth));
             building::ParcelBuildingSystem runtime(1U,config);
             runtime.set_growable_asset_catalog(&catalog);
             building::ParcelFormationInput formation;
@@ -2234,7 +2236,14 @@ void authored_growable_redevelopment_tests() {
     CHECK(high_document!=nullptr);
     if (high_document) {
         CHECK(assets::residential_rebuilds::owns_lot(*high_document));
-        CHECK(high_binding->revision.revision==2U && high_binding->scale==1.F);
+        // New construction binds the current immutable revision; old saves
+        // must still resolve the archived revision2 for this same stable UUID.
+        const auto current_asset=std::find_if(catalog.assets().begin(),catalog.assets().end(),
+            [&](const auto& asset){return asset.revision.id==high_binding->revision.id;});
+        CHECK(current_asset!=catalog.assets().end());
+        if(current_asset!=catalog.assets().end())
+            CHECK(high_binding->revision==current_asset->revision && high_binding->scale==1.F);
+        CHECK(catalog.resolve({high_binding->revision.id,2U})!=nullptr);
         // Per-plan openings, stairs, balcony support and roof geometry are
         // verified on the actual meshes by residential_rebuild_review.
         CHECK(std::any_of(high_document->objects.begin(),high_document->objects.end(),
