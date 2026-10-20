@@ -331,6 +331,17 @@ bool RoadNetworkSource::restore_persistent_state(const RoadNetworkSourcePersiste
     rebuilt.set_spatial_bucket_size(state.spatial_bucket_size);
     for (const auto& node : state.nodes) if (!rebuilt.add_node({node.id, node.position, {}})) return fail("invalid road source node");
     for (const auto& segment : state.segments) if (!rebuilt.add_segment(segment)) return fail("invalid road source segment");
+    // Segment storage swaps the last element into an erased slot, whereas node
+    // adjacency retains insertion order. Both are persisted authoritative data.
+    for (const auto& saved_node : state.nodes) {
+        const auto index = rebuilt.find_node_index(saved_node.id);
+        auto expected = rebuilt.nodes_[index].connected_segments;
+        auto supplied = saved_node.connected_segments;
+        std::sort(expected.begin(), expected.end());
+        std::sort(supplied.begin(), supplied.end());
+        if (supplied != expected) return fail("invalid road source saved adjacency");
+        rebuilt.nodes_[index].connected_segments = saved_node.connected_segments;
+    }
     rebuilt.grid_width_ = state.grid_width;
     rebuilt.grid_height_ = state.grid_height;
     rebuilt.topology_version_ = state.topology_version;

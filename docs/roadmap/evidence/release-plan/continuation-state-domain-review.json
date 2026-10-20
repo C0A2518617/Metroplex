@@ -1,0 +1,120 @@
+{
+  "utc": "2026-10-20T08:37:25.777540+00:00",
+  "status": "STRICT_CONTINUATION_FAIL_RETAINED_READ_ONLY_DOMAIN_REVIEW",
+  "evidence": "next-tenk/runs/continuation-082548-bf9043/RESULTS.json",
+  "solarHour": {
+    "declaredContract": "Presentation clock: visual day2realhours, wall time while running, independent simulation speed; preserving visual phase on load is intentional existing behavior",
+    "references": [
+      {
+        "file": "current-source/engine/graphics/day_night.h",
+        "line": 43,
+        "anchor": "// Presentation clock:"
+      },
+      {
+        "file": "current-source/engine/app/main.cpp",
+        "line": 21196,
+        "anchor": "solar_clock.advance(frame_delta"
+      },
+      {
+        "file": "current-source/engine/app/main.cpp",
+        "line": 10692,
+        "anchor": "city.world.solar_hour = solar_clock.hour;"
+      },
+      {
+        "file": "current-source/engine/app/main.cpp",
+        "line": 10871,
+        "anchor": "solar_clock.hour = city.world.solar_hour;"
+      },
+      {
+        "file": "current-source/engine/persistence/world_save.cpp",
+        "line": 2062,
+        "anchor": "writer.f64(state.solar_hour);"
+      }
+    ],
+    "observedEffects": [
+      "renderer lighting/dayphase/clock and photo time UI use solar hour",
+      "storefront_pedestrians.apply_opening_state and tick use hour: guests spawn/exit based on storefront schedule; routes/poses change visually",
+      "StorefrontPedestrians explicitly declares presentation only: no demand,money,citizen journeys or save fields"
+    ],
+    "impactReferences": [
+      {
+        "file": "current-source/engine/app/main.cpp",
+        "line": 26615,
+        "anchor": "storefront_pedestrians.tick(forced_time_of_day"
+      },
+      {
+        "file": "current-source/engine/graphics/storefront_pedestrians.h",
+        "line": 10,
+        "anchor": "// Presentation only:"
+      },
+      {
+        "file": "current-source/engine/graphics/storefront_pedestrians.cpp",
+        "line": 235,
+        "anchor": "void StorefrontPedestrians::apply_opening_state"
+      },
+      {
+        "file": "current-source/engine/app/main.cpp",
+        "line": 32027,
+        "anchor": "presentation.clock_hour = clock.display_hour;"
+      }
+    ],
+    "economicImpactFinding": "No observed path from solar hour to household/firm/migration/finance/capacity in bounded direct-reference audit. Different resumed lighting/visible shopper phase is real observable behavior; cannot claim the fields have no behavior effect.",
+    "deterministicDomainAssessment": "Intentionally wall-time presentation state should be specified separately from deterministic city economics in future design. It must remain reproducible as saved visual phase. Deriving from fixedtick now or dropping it from current strict hash would change the contract and is not authorized."
+  },
+  "operationsMs": {
+    "producerAndSerialization": [
+      {
+        "file": "current-source/engine/rail/rail_network.cpp",
+        "line": 2593,
+        "anchor": "metrics_.operations_ms ="
+      },
+      {
+        "file": "current-source/engine/rail/rail_network.cpp",
+        "line": 2650,
+        "anchor": "RailNetwork::capture_persistent_state()"
+      },
+      {
+        "file": "current-source/engine/persistence/world_save.cpp",
+        "line": 1915,
+        "anchor": "w.f64(m.operations_ms)"
+      }
+    ],
+    "coreImpactFinding": "No direct timetable/demand/fare/cash formula reads operations_ms found. RailNetwork::recompute_hash does not read it. It is overwritten with another wall duration on RailNetwork::tick, including empty rail.",
+    "nonEconomicBehaviorPath": "app::station_extension_history_signature reads metrics.operations_ms from captured state. main undo/redo guard compares this signature and rejects if changed; the metric is therefore not universally behavior-free. Other structural/simulation fields often also change, but this audit cannot prove the metric never independently affects a rejection.",
+    "guardReferences": [
+      {
+        "file": "current-source/engine/app/station_extension_preview.h",
+        "line": 132,
+        "anchor": "scalar(metrics.operations_ms);"
+      },
+      {
+        "file": "current-source/engine/app/main.cpp",
+        "line": 12350,
+        "anchor": "if (app::station_extension_history_signature(rail_network) !="
+      }
+    ],
+    "deterministicDomainAssessment": "Profiling latency should be diagnostics rather than economic decision state in future explicit specification. Current serializer and edit-guard dependency must be reviewed together with focused tests before altering persistence. No exclusion/zeroing/candidate change is made here."
+  },
+  "strictDecision": {
+    "continuation": "FAIL remains; identical monthlyCSV does not override complete saved-state hash divergence",
+    "growth": "Parent reports full120months ended population4 NOT_REACHED; this is the substantive growth failure and remains independent of state-domain G02 issue",
+    "priority": "G02 domain/strict determinism TODO lower than diagnosing real growth stop; no roadmap acceptance increase or green label"
+  },
+  "limits": [
+    "bounded static references, not a formal whole-program call graph",
+    "no new compile, execution, rerun, or source mutation",
+    "reviewer binary section-diff correlation remains separate evidence; this review does not independently prove these are sole differing fields",
+    "future plugins/features or dynamic paths may introduce additional hour/metric consumption",
+    "no blanket hash exclusion, timing threshold change, or economic tuning justified by this review"
+  ],
+  "sourceSHA256": {
+    "graphics/day_night.h": "6511498a2b67873cf0d67466cb83ec8e50eb7881ca30827130e2a30ad7f041f0",
+    "app/main.cpp": "8634ef4df665e909044c65c8682f182a9a5b1acf589d86219ee0221228fbdcdd",
+    "graphics/storefront_pedestrians.h": "5a2237762e192ade0818108ee39a21f044628870a125090866d257c789ad6696",
+    "graphics/storefront_pedestrians.cpp": "a401021449cf102e2d7e127729d3bd388d754b5a1c5808369863c737663660cf",
+    "rail/rail_network.cpp": "89727ce8037acd84adf6523e52eaa517ed4af5c0de6458a2e4fb9b59b91b7c65",
+    "rail/rail_network.h": "56e689edfff64c3ba1fb3e90631ddd4a3f40a17fdeadaecb8ceefb3a2cb5f054",
+    "app/station_extension_preview.h": "f3b4814b21fe9cb339108bb441f152cc28ff0d78d13d07668a3bc0d7215dd0c8",
+    "persistence/world_save.cpp": "7b4c90b738c25fd25ff3d51be4a21bbdc4635c4d76ff0e0bd849afa4d9d53a7a"
+  }
+}

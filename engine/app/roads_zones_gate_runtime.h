@@ -1,0 +1,229 @@
+#pragma once
+#include "engine/game/roads_zones_gate.h"
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cwctype>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <locale>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+
+namespace metroplex::tenk_gate {
+inline std::string json_quote(std::string_view value) {
+    std::ostringstream out; out << '"';
+    for (const unsigned char c : value) {
+        if (c == '"' || c == '\\') out << '\\' << char(c);
+        else if (c < 32U) out << "\\u" << std::hex << std::setw(4) << std::setfill('0') << unsigned(c) << std::dec;
+        else out << char(c);
+    }
+    out << '"'; return out.str();
+}
+inline std::string json_number(double value) {
+    if (!std::isfinite(value)) return "null";
+    std::ostringstream out; out.imbue(std::locale::classic()); out << std::setprecision(17) << value; return out.str();
+}
+inline bool path_inside(const std::filesystem::path& child, const std::filesystem::path& parent) {
+    std::error_code error;
+    const auto a = std::filesystem::weakly_canonical(child, error); if (error) return false;
+    const auto b = std::filesystem::weakly_canonical(parent, error); if (error) return false;
+    auto i = a.begin();
+    for (auto j = b.begin(); j != b.end(); ++i, ++j) {
+        if (i == a.end()) return false;
+        auto x = i->wstring(), y = j->wstring();
+        std::transform(x.begin(), x.end(), x.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); });
+        std::transform(y.begin(), y.end(), y.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); });
+        if (x != y) return false;
+    }
+    return i != a.end(); // Separate nested profile, never the output root itself.
+}
+inline std::wstring diagnostic_output_argument(std::wstring_view arguments) {
+    constexpr std::wstring_view key = L"--roads-zones-gate-output=";
+    const auto found = arguments.find(key); if (found == std::wstring_view::npos) return {};
+    auto start = found + key.size();
+    const bool quoted_key = found > 0 && arguments[found - 1] == L'"';
+    const bool quoted_value = start < arguments.size() && arguments[start] == L'"';
+    if (quoted_value) ++start;
+    auto end = arguments.find_first_of(quoted_key || quoted_value ? L"\"" : L" \t\r\n", start);
+    if (end == std::wstring_view::npos) end = arguments.size();
+    return std::wstring(arguments.substr(start, end - start));
+}
+inline bool same_path(const std::filesystem::path& a, const std::filesystem::path& b) {
+    std::error_code error;
+    auto x=std::filesystem::weakly_canonical(a,error).wstring(); if(error) return false;
+    auto y=std::filesystem::weakly_canonical(b,error).wstring(); if(error) return false;
+    const auto lower=[](wchar_t c){return static_cast<wchar_t>(std::towlower(c));};
+    std::transform(x.begin(),x.end(),x.begin(),lower); std::transform(y.begin(),y.end(),y.begin(),lower);
+    return x==y;
+}
+// Called before logging/settings access. The operator supplies a dedicated
+// LOCALAPPDATA and TEMP/TMP nested under this new diagnostic output directory.
+inline bool profile_is_isolated(std::wstring_view arguments, const std::filesystem::path& profile) {
+    if (arguments.find(L"--roads-zones-gate-output=") == std::wstring_view::npos) return true;
+    const std::filesystem::path output(diagnostic_output_argument(arguments));
+    std::error_code error; const auto temporary = std::filesystem::temp_directory_path(error);
+    if (!output.is_absolute() || error || !path_inside(profile,output) || !path_inside(temporary,output) ||
+        !same_path(profile,output/"profile"/"Metroplex") || !same_path(temporary,output/"temp")) return false;
+    // A fresh diagnostic profile cannot contain the player's settings/saves.
+    const bool profile_exists=std::filesystem::exists(profile,error); if(error) return false;
+    if(profile_exists && (!std::filesystem::is_directory(profile,error) || error || !std::filesystem::is_empty(profile,error) || error)) return false;
+    if(std::filesystem::exists(output/"trace.jsonl",error) || error ||
+        std::filesystem::exists(output/"result.json",error) || error ||
+        std::filesystem::exists(output/"checkpoint.mplxsave",error) || error) return false;
+    return true;
+}
+
+class Runtime {
+public:
+    void open(const std::filesystem::path& output, unsigned smoke_months, unsigned maximum_wall_seconds) {
+        if (!output.is_absolute() || smoke_months > growth_budget_months ||
+            maximum_wall_seconds == 0 || maximum_wall_seconds > 3600)
+            throw std::runtime_error("invalid roads/zones gate output or budget");
+        output_ = output; smoke_months_ = smoke_months; maximum_wall_seconds_ = maximum_wall_seconds;
+        std::filesystem::create_directories(output_);
+        if (std::filesystem::exists(output_ / "trace.jsonl") || std::filesystem::exists(output_ / "result.json"))
+            throw std::runtime_error("roads/zones gate requires a fresh output directory");
+        trace_.open(output_ / "trace.jsonl"); trace_.imbue(std::locale::classic()); trace_ << std::setprecision(17);
+        if (!trace_) throw std::runtime_error("cannot create roads/zones trace");
+        opened_ = true; started_ = last_checkpoint_ = last_heartbeat_ = Clock::now();
+        trace_ << "{\"event\":\"protocol\",\"seed\":" << seed
+            << ",\"mode\":\"Standard\",\"difficulty\":\"Normal\",\"terrain\":\"Flat reproduction fixture\",\"target\":10000,\"growth_months\":120,\"hold_months\":12,\"month_ticks\":2400,\"smoke_months\":"
+            << smoke_months_ << ",\"maximum_wall_seconds\":" << maximum_wall_seconds_
+            << ",\"auto_zone_new_roads\":false,\"automatic_import_capacity\":600,\"automatic_import_monthly_fee\":150}\n";
+        flush();
+    }
+    bool opened() const noexcept { return opened_; }
+    bool finished() const noexcept { return outcome_ != "RUNNING"; }
+    bool input_complete() const noexcept { return input_complete_; }
+    bool command_failed() const noexcept { return command_failed_; }
+    std::uint64_t roads() const noexcept { return roads_; }
+    std::uint64_t zones() const noexcept { return zones_; }
+    std::uint64_t forbidden() const noexcept { return forbidden_; }
+    unsigned smoke_months() const noexcept { return smoke_months_; }
+    const std::filesystem::path& output() const noexcept { return output_; }
+    const Controller& controller() const noexcept { return controller_; }
+    int exit_code() const noexcept { return exit_code_; }
+    void start(const RunConfig& config, const Sample& sample, std::string_view details) {
+        apply(controller_.start(config, sample), sample, details);
+    }
+    void finish_input(const Sample& sample, std::string_view details) {
+        input_complete_ = true;
+        if (command_failed_) { fail("input command rejected or made no change"); return; }
+        apply(controller_.finish_input(sample), sample, details);
+    }
+    void command(std::uint64_t sequence, std::uint64_t tick, std::string_view kind,
+        bool allowed, bool success, bool changed, double cost, double before, double after, std::string_view message, unsigned code) {
+        if (!opened_) return;
+        if (!allowed) ++forbidden_;
+        if (success && changed && allowed) {
+            if (kind == "road" || kind == "road_grid") ++roads_;
+            if (kind == "zone") ++zones_;
+        }
+        if (!success || !changed || !allowed || input_complete_ ||
+            !std::isfinite(cost) || !std::isfinite(before) || !std::isfinite(after)) command_failed_ = true;
+        trace_ << "{\"event\":\"command\",\"sequence\":" << sequence << ",\"tick\":" << tick
+            << ",\"kind\":" << json_quote(kind) << ",\"allowed\":" << (allowed ? "true" : "false")
+            << ",\"success\":" << (success ? "true" : "false") << ",\"changed\":" << (changed ? "true" : "false")
+            << ",\"estimated_cost\":" << json_number(cost) << ",\"cash_before\":" << json_number(before)
+            << ",\"cash_after\":" << json_number(after) << ",\"result_code\":" << code
+            << ",\"message\":" << json_quote(message) << "}\n"; flush();
+        if(command_failed_) fail("input command failure: sequence="+std::to_string(sequence)+" kind="+std::string(kind)+" code="+std::to_string(code)+" message="+std::string(message));
+    }
+    void observe(const Sample& sample, std::string_view details) {
+        if (finished()) return;
+        if (command_failed_) { fail("post-input or rejected command"); return; }
+        const auto result = sample.tick % ticks_per_month == 0 ?
+            controller_.observe_month(sample) : controller_.observe_tick(sample);
+        apply(result, sample, details);
+        if (!finished() && smoke_months_ != 0 && sample.tick >= std::uint64_t(smoke_months_) * ticks_per_month)
+            stop("SMOKE_BUDGET", "short run is not full acceptance", 5);
+    }
+    bool periodic_checkpoint_due() const { return opened_ && Clock::now() - last_checkpoint_ >= std::chrono::seconds(600); }
+    void mark_checkpoint(const std::filesystem::path& path, std::uint64_t tick,
+        std::uint64_t world_hash, std::uint64_t session_hash, bool equal) {
+        trace_ << "{\"event\":\"checkpoint\",\"tick\":" << tick << ",\"path\":" << json_quote(path.generic_string())
+            << ",\"world_hash\":" << world_hash << ",\"session_hash\":" << session_hash
+            << ",\"save_load_restore_equal\":" << (equal ? "true" : "false") << "}\n";
+        checkpoint_path_ = path; checkpoint_world_hash_ = world_hash; checkpoint_session_hash_ = session_hash;
+        checkpoint_equal_ = equal; last_checkpoint_ = Clock::now(); flush();
+        if (!equal) fail("checkpoint save/load/restore hash mismatch");
+    }
+    void poll_stop() {
+        if (!opened_ || finished()) return;
+        if (Clock::now()-last_heartbeat_ >= std::chrono::seconds(10)) {
+            const auto& state=controller_.checkpoint();
+            trace_ << "{\"event\":\"wall_heartbeat\",\"wall_seconds\":"
+                << std::chrono::duration<double>(Clock::now()-started_).count() << ",\"tick\":" << state.last_tick
+                << ",\"month\":" << state.completed_months << ",\"population\":" << json_number(state.last_accepted_sample.population) << "}\n";
+            flush(); last_heartbeat_=Clock::now();
+        }
+        if (std::filesystem::exists(output_ / "STOP")) stop("OPERATOR_STOP", "operator stop file", 7);
+        else if (Clock::now() - started_ >= std::chrono::seconds(maximum_wall_seconds_))
+            stop("WALL_BUDGET", "maximum wall budget reached", 6);
+    }
+    void audit(std::string_view event, std::uint64_t tick, std::string_view details) {
+        trace_ << "{\"event\":" << json_quote(event) << ",\"tick\":" << tick;
+        if (!details.empty()) trace_ << ',' << details;
+        trace_ << "}\n"; flush();
+    }
+    void fail(std::string_view reason) { stop("FAIL", reason, 3); }
+    void write_result() {
+        std::ofstream out(output_ / "result.json"); out.imbue(std::locale::classic());
+        const auto& state = controller_.checkpoint();
+        const bool passed = outcome_ == "GATE_PASS" && checkpoint_equal_ && smoke_months_ == 0;
+        out << "{\"status\":" << json_quote(outcome_) << ",\"gate_passed\":false,\"controller_growth_hold_passed\":" << (passed ? "true" : "false")
+            << ",\"full_runtime_acceptance\":false,\"reason\":" << json_quote(reason_)
+            << ",\"exit_code\":" << exit_code_ << ",\"tick\":" << state.last_tick
+            << ",\"month\":" << state.completed_months << ",\"reached_month\":" << state.reached_month
+            << ",\"held_months\":" << state.held_months << ",\"controller_verdict\":" << unsigned(state.verdict)
+            << ",\"controller_error\":" << unsigned(state.error) << ",\"checkpoint\":" << json_quote(checkpoint_path_.generic_string())
+            << ",\"world_hash\":" << checkpoint_world_hash_ << ",\"session_hash\":" << checkpoint_session_hash_
+            << ",\"checkpoint_equal\":" << (checkpoint_equal_ ? "true" : "false") << "}\n";
+        if (!out) throw std::runtime_error("cannot write roads/zones gate result");
+    }
+private:
+    using Clock = std::chrono::steady_clock;
+    void flush() { trace_.flush(); if (!trace_) throw std::runtime_error("roads/zones trace write failed"); }
+    void stop(std::string_view outcome, std::string_view reason, int code) {
+        if (outcome_ == "FAIL") {
+            if (opened_) audit("secondary_failure", controller_.checkpoint().last_tick,
+                "\"status\":"+json_quote(outcome)+",\"reason\":"+json_quote(reason));
+            return; // Preserve the first actual failure; subsequent checkpoint diagnostics remain evidence.
+        }
+        outcome_ = outcome; reason_ = reason; exit_code_ = code;
+    }
+    void apply(const Result& result, const Sample& sample, std::string_view details) {
+        if (result.emit_progress || result.write_checkpoint || !result.accepted || result.checkpoint.verdict != Verdict::Running) {
+            trace_ << "{\"event\":\"sample\",\"accepted\":" << (result.accepted ? "true" : "false")
+                << ",\"tick\":" << sample.tick << ",\"month\":" << sample.month
+                << ",\"population\":" << json_number(sample.population) << ",\"completed_people_capacity\":" << json_number(sample.completed_housing_people_capacity)
+                << ",\"cash\":" << json_number(sample.cash) << ",\"monthly_balance\":" << json_number(sample.monthly_balance)
+                << ",\"road_commands\":" << sample.road_commands << ",\"zone_commands\":" << sample.zone_commands
+                << ",\"forbidden_commands\":" << sample.forbidden_commands << ",\"player_facilities\":" << sample.public_player_facilities
+                << ",\"phase\":" << unsigned(result.checkpoint.phase) << ",\"verdict\":" << unsigned(result.checkpoint.verdict)
+                << ",\"error\":" << unsigned(result.checkpoint.error);
+            if (!details.empty()) trace_ << ',' << details;
+            trace_ << "}\n"; flush();
+        }
+        if (!result.accepted || result.checkpoint.verdict == Verdict::Fail) fail("controller rejected sample or hold failed");
+        else if (result.checkpoint.verdict == Verdict::NotReached) stop("NOT_REACHED", "growth budget exhausted", 4);
+        else if (result.checkpoint.verdict == Verdict::Pass) {
+            if (smoke_months_ != 0) stop("SMOKE_BUDGET", "short run cannot certify full acceptance", 5);
+            else stop("GATE_PASS", "growth and fixed-tick hold passed; continuation validation remains separate", 0);
+        }
+    }
+    Controller controller_;
+    std::filesystem::path output_, checkpoint_path_;
+    std::ofstream trace_;
+    Clock::time_point started_{}, last_checkpoint_{}, last_heartbeat_{};
+    std::uint64_t roads_ = 0, zones_ = 0, forbidden_ = 0, checkpoint_world_hash_ = 0, checkpoint_session_hash_ = 0;
+    unsigned smoke_months_ = 0, maximum_wall_seconds_ = 600;
+    bool opened_ = false, input_complete_ = false, command_failed_ = false, checkpoint_equal_ = false;
+    std::string outcome_ = "RUNNING", reason_;
+    int exit_code_ = 3;
+};
+} // namespace metroplex::tenk_gate

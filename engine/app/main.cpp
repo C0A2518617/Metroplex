@@ -8,6 +8,7 @@
 #endif
 #include "build_identity.h"
 #include "engine/game/simulation_clock.h"
+#include "engine/app/roads_zones_gate_runtime.h"
 #include "engine/simulation/population_demography.h"
 #include "engine/app/performance_statistics.h"
 #include "engine/app/diagnostic_city_input.h"
@@ -2419,6 +2420,8 @@ std::string_view web_tutorial_highlight(metroplex::ui::TutorialHighlightTarget t
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
     using namespace metroplex;
     const auto runtime_paths = shipping::RuntimePaths::from_process();
+    if (!tenk_gate::profile_is_isolated(command_line ? std::wstring_view(command_line) : std::wstring_view{},
+            runtime_paths.user_data_root)) return 64;
     core::LogRetentionPolicy logging_policy;
     logging_policy.flush_every_message = command_line &&
         std::wstring_view(command_line).find(L"--perf-flush-every-log") != std::wstring_view::npos;
@@ -2605,6 +2608,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool smoke_test = arguments.find(L"--smoke-test") != std::wstring::npos;
         const auto city_soak_source = argument_value(L"--city-soak-source=");
         const bool city_soak = !city_soak_source.empty();
+        const auto roads_zones_gate_output_text = argument_value(L"--roads-zones-gate-output=");
+        const bool roads_zones_gate_requested = !roads_zones_gate_output_text.empty();
+        tenk_gate::Runtime roads_zones_gate;
+        if (roads_zones_gate_requested && (arguments.find(L"--city-soak") != std::wstring::npos ||
+            arguments.find(L"--play-city") != std::wstring::npos || arguments.find(L"--benchmark") != std::wstring::npos ||
+            arguments.find(L"--perf-") != std::wstring::npos || arguments.find(L"self-test") != std::wstring::npos ||
+            arguments.find(L"--smoke-test") != std::wstring::npos || arguments.find(L"--visual-scene") != std::wstring::npos))
+            throw std::runtime_error("roads/zones gate requires an independent normal NewGame run");
         const bool save_self_test = arguments.find(L"--save-self-test") != std::wstring::npos;
         [[maybe_unused]] const bool asset_builder_mode =
             arguments.find(L"--asset-builder") != std::wstring::npos;
@@ -3063,7 +3074,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             benchmark_city_population == 0U && perf_capture_path.empty() &&
             ui_icon_capture_path.empty() && ui_screenshot_path.empty() &&
             !catalog_visual_capture && !japan_night_showcase && !pv_city_showcase &&
-            !playable_city_capture && !smoke_test && !render_benchmark;
+            !playable_city_capture && !smoke_test && !render_benchmark && !roads_zones_gate_requested;
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
         // The WebView is the product UI. Keep benchmark/smoke-test runs
         // headless and deterministic, but retain it for the explicit cab-view
@@ -3203,7 +3214,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool startup_ux_test = arguments.find(L"--startup-ux-test") != std::wstring::npos;
         const bool startup_cancel_test = arguments.find(L"--startup-cancel-test") != std::wstring::npos;
         const bool automated_startup = arguments.find(L"self-test") != std::wstring::npos ||
-            arguments.find(L"--simulate-gpu-failure") != std::wstring::npos || city_soak;
+            arguments.find(L"--simulate-gpu-failure") != std::wstring::npos || city_soak || roads_zones_gate_requested;
         report_fatal_to_user = interactive_window_mode && !automated_startup &&
             !startup_ux_test && !startup_cancel_test;
         platform::windows::StartupLoadingWindow startup_loading;
@@ -3855,6 +3866,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             return value == 0U ? 0x4D4554524F504C58ULL : value;
         };
         const auto new_game_city_id = [&] {
+            if (roads_zones_gate_requested) return std::string("roads-zones-10k-54454e4b4e4f524d");
             return std::format("{:016x}{:016x}", new_game_seed(), new_game_seed());
         };
         const auto terrain_fixture_name = [](terrain::TerrainFixture fixture,
@@ -10382,7 +10394,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (!zoning.restore_persistent_state(city.world.zoning, error) || !visual_housing.restore_persistent_state(city.world.housing, error) || !visual_land_use.restore_persistent_state(city.world.land_use, error) ||
                 !visual_migration.restore_persistent_state(loaded_migration, error) || !water_network.restore_persistent_state(loaded_water, error) || !sewage_network.restore_persistent_state(loaded_sewage, error) || !utility_loop.restore_persistent_state(city.world.water_loop, error) ||
                 !power_network.restore_persistent_state(loaded_power, error) || !power_loop.restore_persistent_state(city.world.power_loop, error) || !visual_land_value.restore_persistent_state(city.world.land_value, error) ||
-                !visual_civic.restore_persistent_state(city.world.civic, error) || !visual_outcomes.restore_persistent_state(city.world.outcomes, error) || !visual_transport.restore_persistent_state(city.world.transport_demand, error) || !visual_goods.restore_persistent_state(city.world.goods_flow, error) ||
+                !visual_civic.restore_persistent_state(city.world.civic, error) || !visual_outcomes.restore_persistent_state(city.world.outcomes, error, false) || !visual_transport.restore_persistent_state(city.world.transport_demand, error) || !visual_goods.restore_persistent_state(city.world.goods_flow, error) ||
                 !visual_development.restore_persistent_state(city.world.building_development, error) || !visual_finance.restore_persistent_state(city.world.municipal_finance, error) || !rail_network.restore_persistent_state(city.world.rail, error)) return false;
             if (!disasters.restore_persistent_state(city.world.disasters, error)) return false;
             disaster_presentation.reset();
@@ -12291,9 +12303,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 return game_session.is_unlocked(game::UnlockId::LocalStreet);
             };
             for (const auto& command : player_commands.drain()) {
+                const auto gate_cash_before = roads_zones_gate_requested ? visual_finance.cash_balance() : 0.0;
+                const auto gate_command_kind = std::visit([](const auto& payload) -> std::string_view {
+                    using T = std::decay_t<decltype(payload)>;
+                    if constexpr (std::is_same_v<T, ui::BuildRoadCommand>) return "road";
+                    else if constexpr (std::is_same_v<T, ui::BuildRoadGridCommand>) return "road_grid";
+                    else if constexpr (std::is_same_v<T, ui::ApplyZoneCommand>) return "zone";
+                    else return "forbidden";
+                }, command.payload);
                 auto result = ui::validate_command(command);
                 std::optional<game::TutorialAction> tutorial_action;
                 if (!result.success()) {
+                    if (roads_zones_gate_requested && roads_zones_gate.opened())
+                        roads_zones_gate.command(command.sequence, utility_tick, gate_command_kind, gate_command_kind != "forbidden",
+                            false, false, result.estimated_cost, gate_cash_before, visual_finance.cash_balance(), result.message_key, unsigned(result.code));
                     notification_feed.push(result.message_key, ui::NotificationSeverity::Warning, utility_tick);
                     core::log_format(core::LogLevel::Warning, "Player command {} rejected: {}", command.sequence, result.message_key);
                     continue;
@@ -12967,6 +12990,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     }
                 }, command.payload);
+                if (roads_zones_gate_requested && roads_zones_gate.opened())
+                    roads_zones_gate.command(command.sequence, utility_tick, gate_command_kind, gate_command_kind != "forbidden",
+                        result.success(), result.state_changed, result.estimated_cost, gate_cash_before, visual_finance.cash_balance(), result.message_key, unsigned(result.code));
                 const auto audio_action = std::visit([](const auto& payload) {
                     using T = std::decay_t<decltype(payload)>;
                     if constexpr (std::is_same_v<T, ui::BuildRoadCommand> ||
@@ -15785,6 +15811,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 "Experience acceptance: Standard start cash={} x={} z={} difficulty={}",
                 visual_finance.cash_balance(), x, z, static_cast<unsigned>(pending_game_difficulty));
         }
+        #include "engine/app/roads_zones_gate_main.inc"
         if (perf_ui_soak && perf_fixed_speed != 0U) {
             player_ui.speed = perf_fixed_speed == 100U ? ui::SimulationSpeed::Hundred :
                 perf_fixed_speed == 10U ? ui::SimulationSpeed::Ten :
@@ -19894,12 +19921,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // interactive worlds pipeline immutable transport jobs across one
         // existing update interval. Committed rates remain available meanwhile;
         // publication still occurs at a fixed tick, not whenever a worker wins.
-        visual_transport.set_async_enabled(!render_benchmark && !smoke_test && !city_soak &&
+        visual_transport.set_async_enabled(!render_benchmark && !smoke_test && !city_soak && !roads_zones_gate_requested &&
             (perf_capture_path.empty() || perf_ui_soak) &&
             utility_world.total_population() >= 5'000'000ULL &&
             arguments.find(L"--perf-sync-transport") == std::wstring::npos,
             visual_transport.config().update_period);
-        bool road_activity_async_enabled = !render_benchmark && !smoke_test && !city_soak &&
+        bool road_activity_async_enabled = !render_benchmark && !smoke_test && !city_soak && !roads_zones_gate_requested &&
             !playable_city_capture && (perf_capture_path.empty() || perf_ui_soak) &&
             arguments.find(L"--perf-sync-road-activity") == std::wstring::npos &&
             arguments.find(L"--perf-uncached-road-activity") == std::wstring::npos;
@@ -25443,6 +25470,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     simulation_steps = static_cast<std::uint8_t>(std::min<std::uint64_t>(64U,
                         std::min(city_soak_end, next_month) - utility_tick));
                 }
+                if (roads_zones_gate_requested && !roads_zones_gate.finished()) {
+                    const auto next_month = (utility_tick / tenk_gate::ticks_per_month + 1U) * tenk_gate::ticks_per_month;
+                    simulation_steps = static_cast<std::uint8_t>(std::min<std::uint64_t>(64U, next_month - utility_tick));
+                }
                 // Synchronize even while paused. A newly commissioned service
                 // therefore materializes its first consist at the platform in
                 // the same frame instead of waiting for simulation time to move.
@@ -25526,7 +25557,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     // Return to the message pump between catch-up batches. A
                     // single atomic system tick can still exceed this budget.
-                    if(!city_soak && simulation_step>0U &&
+                    if(!city_soak && !roads_zones_gate_requested && simulation_step>0U &&
                         std::chrono::steady_clock::now()-simulation_started >
                             std::chrono::milliseconds{simulation_priority_mode?20:8}) {
                         simulation_accumulator+=(simulation_steps-simulation_step)*simulation_tick_period;
@@ -26496,6 +26527,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                         if (game_session.paused_for_critical()) player_ui.speed = ui::SimulationSpeed::Paused;
                     });
+                    if (roads_zones_gate_requested && !roads_zones_gate.finished()) {
+                        const bool gate_critical = game_session.paused_for_critical() || game_session.failure_state() == game::FailureState::Failed;
+                        const auto gate_sample = roads_zones_sample(true);
+                        if (utility_tick % tenk_gate::ticks_per_month == 0U) roads_zones_gate.poll_stop();
+                        if (!roads_zones_gate.finished()) roads_zones_gate.observe(gate_sample,
+                            utility_tick % tenk_gate::ticks_per_month == 0U ? roads_zones_details() : std::string{});
+                        if (gate_critical) {
+                            roads_zones_gate.audit("session_failure", utility_tick, roads_zones_details());
+                            roads_zones_gate.fail("normal session critical pause or failure");
+                        }
+                        if (utility_tick % tenk_gate::ticks_per_month == 0U)
+                            core::log_format(core::LogLevel::Info, "Roads/zones gate month={} tick={} population={} capacity={} cash={}",
+                                gate_sample.month, utility_tick, gate_sample.population, gate_sample.completed_housing_people_capacity, gate_sample.cash);
+                        if (roads_zones_gate.finished()) {
+                            simulation_steps = static_cast<std::uint8_t>(simulation_step + 1U);
+                            frame_simulation_diagnostics.last_tick = utility_tick;
+                            player_ui.speed = ui::SimulationSpeed::Paused;
+                            break;
+                        }
+                    }
                 }
                 // Simulation can advance dozens of fixed ticks in one rendered
                 // frame at x100. Only the final parcel state is visible, so
@@ -26588,6 +26639,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         frame_simulation_diagnostics.thread_cpu_ms =
                             static_cast<double>(*finished - *simulation_thread_cpu_started) * 0.0001;
                     }
+                }
+                if (roads_zones_gate_requested) {
+                    roads_zones_gate.poll_stop();
+                    if (roads_zones_gate.finished()) {
+                        roads_zones_checkpoint(true);
+                        roads_zones_gate.write_result();
+                        const auto code = roads_zones_gate.exit_code();
+                        renderer.shutdown(); core::shutdown_logging(); return code;
+                    }
+                    if ((utility_tick % tenk_gate::ticks_per_month == 0U && utility_tick != roads_zones_last_checkpoint_tick) ||
+                        roads_zones_gate.periodic_checkpoint_due()) {
+                        roads_zones_checkpoint(false);
+                        roads_zones_last_checkpoint_tick = utility_tick;
+                    }
+                    // CPU acceptance: preserve the normal fixed-tick body and message pump,
+                    // skip presentation after each batch exactly as city_soak does.
+                    continue;
                 }
                 if (city_soak) {
                     if (utility_tick % game::realtime_ticks_per_city_month == 0U) record_city_soak();

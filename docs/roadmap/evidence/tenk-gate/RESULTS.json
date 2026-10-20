@@ -1,0 +1,727 @@
+{
+  "status": "RELATED_BUGFIX_BUILD_AND_RUNTIME_VERIFIED_GROWTH_GATE_NOT_ACCEPTED",
+  "baseCommit": "ed29aaa8ae54b61789f59058fa16f04c675546de",
+  "utc": "2026-10-20T08:38:04.467663+00:00",
+  "fixes": [
+    "Preserve validated saved road adjacency order with transactional rejection of invalid adjacency",
+    "Preserve serialized Economy modifiers/age while restoring Civic state in normal city load",
+    "Allocate small-town working-age residents exactly across income classes consistently for resident labor/cohorts/skills"
+  ],
+  "diagnosticGate": "Opt-in default-off normal NewGame roads/zones frozen protocol; no injected population/cash/material/capacity, no gate relaxation",
+  "build": {
+    "steps": {
+      "current-configure": {
+        "exitCode": 0,
+        "logSHA256": "4cb9e79ed07ae5538eb6e0ccf3fe043032bb80ff0e64900b301d0e69cebf5d3c"
+      },
+      "current-build": {
+        "exitCode": 0,
+        "logSHA256": "f7eee43f56e596a3e849798b3230a9ca36f9215317a3cfd64af6ff30f707939c"
+      },
+      "current-controller-tests": {
+        "exitCode": 0,
+        "logSHA256": "cd825fa368d2f214b8eb27f454c3b24400256f652e32adc3970a2e3eb3dcf2e0"
+      },
+      "current-restore-related-tests": {
+        "exitCode": 0,
+        "logSHA256": "9219089692c2ff9ca354a702180e1d40e32da88b9c144b43b9e5d1839e63cec1"
+      },
+      "current-economy-bootstrap-tests": {
+        "exitCode": 0,
+        "logSHA256": "805774f91f6f97ebd351f075b3644382060a80a020079fd175752c5d5feb579c"
+      },
+      "current-growth-economy-tests": {
+        "exitCode": 0,
+        "logSHA256": "dab95aa0470ab8cc0c33d0be31e50512f798db07f0c8ab5c793538b9642e37d6"
+      },
+      "current-civic-services-tests": {
+        "exitCode": 0,
+        "logSHA256": "962ee2740c83d7089fd7e67ac62acc775325e258faf5f90486bac58affeac719"
+      },
+      "current-core-persistence-tests": {
+        "exitCode": 0,
+        "logSHA256": "ed67acc176df99db6083642bf788ce1f6a9860c708b049d26f2f0319bcc19caf"
+      },
+      "current-continuation-probe-build": {
+        "exitCode": 0,
+        "logSHA256": "cbcefa97df7347bd4f48063c85163892c4f6808ed2dc74f94f918780044fbc9d"
+      },
+      "head-configure": {
+        "exitCode": 0,
+        "logSHA256": "63b7044a8705e5c93c49a859ecbfe32353bb4fa51bb84b00e46a7ef2340fe1e3"
+      },
+      "head-build": {
+        "exitCode": 0,
+        "logSHA256": "53021e2952735a4eb211ed098da0951e9d61dce20c510513b53bf081baac1685"
+      },
+      "head-controller-tests": {
+        "exitCode": 0,
+        "logSHA256": "cd825fa368d2f214b8eb27f454c3b24400256f652e32adc3970a2e3eb3dcf2e0"
+      },
+      "head-restore-related-tests": {
+        "exitCode": 0,
+        "logSHA256": "0c1c2dc2018d07b9df1e94502e6683ba8114c88288a92d35626f6b74e06b9bc4"
+      },
+      "head-economy-bootstrap-tests": {
+        "exitCode": 0,
+        "logSHA256": "805774f91f6f97ebd351f075b3644382060a80a020079fd175752c5d5feb579c"
+      },
+      "head-growth-economy-tests": {
+        "exitCode": 0,
+        "logSHA256": "dab95aa0470ab8cc0c33d0be31e50512f798db07f0c8ab5c793538b9642e37d6"
+      },
+      "head-civic-services-tests": {
+        "exitCode": 0,
+        "logSHA256": "962ee2740c83d7089fd7e67ac62acc775325e258faf5f90486bac58affeac719"
+      },
+      "head-core-persistence-tests": {
+        "exitCode": 0,
+        "logSHA256": "ed67acc176df99db6083642bf788ce1f6a9860c708b049d26f2f0319bcc19caf"
+      }
+    },
+    "sharedWrites": false,
+    "currentMainSHA256": "8634ef4df665e909044c65c8682f182a9a5b1acf589d86219ee0221228fbdcdd",
+    "currentLaborSourcePins": {
+      "engine/economy/household_cohort_allocation.h": "b38f96c44e2631c46352e2d0a932122f0d6a034240a0b281e35ad3320232344c",
+      "engine/economy/aggregate_economy.cpp": "05cf86aa443986f89f3e34eff3ba0236da4ddaa052006aaed369486c5fc4c5bc",
+      "tests/economy_bootstrap_tests.cpp": "099e2c2ab603d6595f1979700697489fa6ba05fbdd4c6483dad49c7aae71a174"
+    },
+    "currentExeSHA256": "ffd439bbdfebc572e83c07e90b0c6b020b2a7f8e3a65137aa6cb14dbb24bbe40",
+    "headMainSHA256": "f9c2ab43afeed1049b37d0a8e5fbd19f567ccd1f64c0516cc7cb98c4ad0b2d6a",
+    "headLaborSourcePins": {
+      "engine/economy/household_cohort_allocation.h": "b38f96c44e2631c46352e2d0a932122f0d6a034240a0b281e35ad3320232344c",
+      "engine/economy/aggregate_economy.cpp": "05cf86aa443986f89f3e34eff3ba0236da4ddaa052006aaed369486c5fc4c5bc",
+      "tests/economy_bootstrap_tests.cpp": "099e2c2ab603d6595f1979700697489fa6ba05fbdd4c6483dad49c7aae71a174"
+    },
+    "headExeSHA256": "1e980c59082245ef20486eb870599f0cafddbeec9f775bd3f1fe2774074361e2",
+    "status": "CURRENT_AND_PUBLIC_HEAD_GAME_GATE_BUILDS_PASS"
+  },
+  "tests": {
+    "economyBootstrapChecks": 2138,
+    "baselineLaborRegression": "Old production source reproduces failure; candidate passes",
+    "baselineLaborEvidenceSHA256": "8afc0ab70593664b4654fbd5488ded9d72726f81c9c257c7d165a92973d3c4bf",
+    "monolithicCoreSuite": "NOT COMPLETE: cwd-dependent asset error, then source-cwd run exceeded external120s; focused civic and persistence passed; no full-suite PASS claim",
+    "existingWebUI": "190 tests reused; JS/TS unchanged in this batch"
+  },
+  "growthFixedRun": {
+    "phase": "full",
+    "steps": {
+      "normal-full": {
+        "args": [
+          "--roads-zones-gate-output=C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\full-081743\\output",
+          "--roads-zones-gate-max-wall-seconds=1800"
+        ],
+        "output": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\full-081743\\output",
+        "exeSHA256": "ffd439bbdfebc572e83c07e90b0c6b020b2a7f8e3a65137aa6cb14dbb24bbe40",
+        "ownedJob": {
+          "jobAssignedBeforeResume": true,
+          "jobAssignedAtCreate": true,
+          "descendantsCleanupConfirmed": false,
+          "forcedDescendantCleanup": false,
+          "cleanupErrors": [],
+          "PID": 17792,
+          "threadID": 22252,
+          "jobAssignmentMechanism": "PROC_THREAD_ATTRIBUTE_JOB_LIST",
+          "state": "RUNNING",
+          "activeJobProcesses": 7
+        },
+        "progress": {
+          "event": "checkpoint",
+          "tick": 283200
+        },
+        "job": {
+          "jobAssignedBeforeResume": true,
+          "jobAssignedAtCreate": true,
+          "descendantsCleanupConfirmed": true,
+          "forcedDescendantCleanup": false,
+          "cleanupErrors": [],
+          "PID": 17792,
+          "threadID": 22252,
+          "jobAssignmentMechanism": "PROC_THREAD_ATTRIBUTE_JOB_LIST",
+          "exitCode": 4,
+          "childExitConfirmed": true,
+          "activeJobProcessesAfterCleanup": 0,
+          "totalJobProcesses": 17
+        }
+      }
+    },
+    "fullRuntimeAcceptance": false,
+    "sharedWrites": false,
+    "simulation": {
+      "status": "NOT_REACHED",
+      "gate_passed": false,
+      "controller_growth_hold_passed": false,
+      "full_runtime_acceptance": false,
+      "reason": "growth budget exhausted",
+      "exit_code": 4,
+      "tick": 288000,
+      "month": 120,
+      "reached_month": 0,
+      "held_months": 0,
+      "controller_verdict": 3,
+      "controller_error": 0,
+      "checkpoint": "C:/Users/sanak/Documents/Codex/2026-10-20/task-2/next-tenk/runs/full-081743/output/checkpoint.mplxsave",
+      "world_hash": 9288601322507154859,
+      "session_hash": 10280993817334998910,
+      "checkpoint_equal": true
+    },
+    "status": "SIMULATION_RESULT_RECORDED_NOT_FULL_ACCEPTANCE",
+    "runtimeFilesUnchanged": 875,
+    "saveOriginalsUnchanged": 24
+  },
+  "continuation": {
+    "status": "FAIL",
+    "gateOutput": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\full-081743\\output",
+    "sourceTick": 288000,
+    "targetTick": 290400,
+    "steps": {
+      "inspect-source": {
+        "args": [
+          "inspect-city",
+          "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\full-081743\\output\\checkpoint.mplxsave"
+        ],
+        "binary": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\current-build\\bin\\metroplex_shipping_probe.exe",
+        "binarySHA256": "07244c75193f304305db1355366a7f0e37132d27947a3cf8721aae786eb3b9f0",
+        "output": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\continuation-082548-bf9043\\inspect-source",
+        "wallLimitSeconds": 300,
+        "ownedJob": {
+          "jobAssignedBeforeResume": true,
+          "jobAssignedAtCreate": true,
+          "descendantsCleanupConfirmed": false,
+          "forcedDescendantCleanup": false,
+          "cleanupErrors": [],
+          "PID": 9732,
+          "threadID": 2996,
+          "jobAssignmentMechanism": "PROC_THREAD_ATTRIBUTE_JOB_LIST",
+          "state": "RUNNING"
+        },
+        "job": {
+          "jobAssignedBeforeResume": true,
+          "jobAssignedAtCreate": true,
+          "descendantsCleanupConfirmed": true,
+          "forcedDescendantCleanup": false,
+          "cleanupErrors": [],
+          "PID": 9732,
+          "threadID": 2996,
+          "jobAssignmentMechanism": "PROC_THREAD_ATTRIBUTE_JOB_LIST",
+          "exitCode": 0,
+          "childExitConfirmed": true,
+          "activeJobProcessesAfterCleanup": 0,
+          "totalJobProcesses": 2
+        },
+        "logSHA256": "4c253819e6243f3868cd6a2244a5022c88edf541f7b69fb36cda6586174aff6c"
+      },
+      "continue-A": {
+        "args": [
+          "--city-soak-source=C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\full-081743\\output\\checkpoint.mplxsave",
+          "--city-soak-months=1"
+        ],
+        "binary": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\gate-runtime-ffd439bbdfeb\\metroplex.exe",
+        "binarySHA256": "ffd439bbdfebc572e83c07e90b0c6b020b2a7f8e3a65137aa6cb14dbb24bbe40",
+        "output": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\continuation-082548-bf9043\\A",
+        "wallLimitSeconds": 300,
+        "ownedJob": {
+          "jobAssignedBeforeResume": true,
+          "jobAssignedAtCreate": true,
+          "descendantsCleanupConfirmed": false,
+          "forcedDescendantCleanup": false,
+          "cleanupErrors": [],
+          "PID": 20528,
+          "threadID": 11572,
+          "jobAssignmentMechanism": "PROC_THREAD_ATTRIBUTE_JOB_LIST",
+          "state": "RUNNING",
+          "activeJobProcesses": 7
+        },
+        "lastCsvLine": [
+          "288000,4,1,0,-3467.6482730511761,0,0,0,0,0,0.4781138194444452,0,0,0,0,0"
+        ],
+        "job": {
+          "jobAssignedBeforeResume": true,
+          "jobAssignedAtCreate": true,
+          "descendantsCleanupConfirmed": true,
+          "forcedDescendantCleanup": false,
+          "cleanupErrors": [],
+          "PID": 20528,
+          "threadID": 11572,
+          "jobAssignmentMechanism": "PROC_THREAD_ATTRIBUTE_JOB_LIST",
+          "exitCode": 0,
+          "childExitConfirmed": true,
+          "activeJobProcessesAfterCleanup": 0,
+          "totalJobProcesses": 7
+        },
+        "logSHA256": "8b01b278d8be6c99422c633f353a0ea9c7971095589afcf79d8487927af17fdc"
+      },
+      "inspect-A": {
+        "args": [
+          "inspect-city",
+          "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\continuation-082548-bf9043\\A\\profile\\Metroplex\\saves\\cities\\roads-zones-10k-54454e4b4e4f524d\\city.mplxsave"
+        ],
+        "binary": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\current-build\\bin\\metroplex_shipping_probe.exe",
+        "binarySHA256": "07244c75193f304305db1355366a7f0e37132d27947a3cf8721aae786eb3b9f0",
+        "output": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\continuation-082548-bf9043\\inspect-A",
+        "wallLimitSeconds": 300,
+        "ownedJob": {
+          "jobAssignedBeforeResume": true,
+          "jobAssignedAtCreate": true,
+          "descendantsCleanupConfirmed": false,
+          "forcedDescendantCleanup": false,
+          "cleanupErrors": [],
+          "PID": 22304,
+          "threadID": 4592,
+          "jobAssignmentMechanism": "PROC_THREAD_ATTRIBUTE_JOB_LIST",
+          "state": "RUNNING"
+        },
+        "job": {
+          "jobAssignedBeforeResume": true,
+          "jobAssignedAtCreate": true,
+          "descendantsCleanupConfirmed": true,
+          "forcedDescendantCleanup": false,
+          "cleanupErrors": [],
+          "PID": 22304,
+          "threadID": 4592,
+          "jobAssignmentMechanism": "PROC_THREAD_ATTRIBUTE_JOB_LIST",
+          "exitCode": 0,
+          "childExitConfirmed": true,
+          "activeJobProcessesAfterCleanup": 0,
+          "totalJobProcesses": 2
+        },
+        "logSHA256": "c5e91df45441ce2c272c448164b5bbc21355b2525b1a585bb899dbe1f11b78f5"
+      },
+      "continue-B": {
+        "args": [
+          "--city-soak-source=C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\full-081743\\output\\checkpoint.mplxsave",
+          "--city-soak-months=1"
+        ],
+        "binary": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\gate-runtime-ffd439bbdfeb\\metroplex.exe",
+        "binarySHA256": "ffd439bbdfebc572e83c07e90b0c6b020b2a7f8e3a65137aa6cb14dbb24bbe40",
+        "output": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\continuation-082548-bf9043\\B",
+        "wallLimitSeconds": 300,
+        "ownedJob": {
+          "jobAssignedBeforeResume": true,
+          "jobAssignedAtCreate": true,
+          "descendantsCleanupConfirmed": false,
+          "forcedDescendantCleanup": false,
+          "cleanupErrors": [],
+          "PID": 8652,
+          "threadID": 2276,
+          "jobAssignmentMechanism": "PROC_THREAD_ATTRIBUTE_JOB_LIST",
+          "state": "RUNNING",
+          "activeJobProcesses": 7
+        },
+        "lastCsvLine": [
+          "288000,4,1,0,-3467.6482730511761,0,0,0,0,0,0.4781138194444452,0,0,0,0,0"
+        ],
+        "job": {
+          "jobAssignedBeforeResume": true,
+          "jobAssignedAtCreate": true,
+          "descendantsCleanupConfirmed": true,
+          "forcedDescendantCleanup": false,
+          "cleanupErrors": [],
+          "PID": 8652,
+          "threadID": 2276,
+          "jobAssignmentMechanism": "PROC_THREAD_ATTRIBUTE_JOB_LIST",
+          "exitCode": 0,
+          "childExitConfirmed": true,
+          "activeJobProcessesAfterCleanup": 0,
+          "totalJobProcesses": 7
+        },
+        "logSHA256": "dd0323a9f98fbb6a1c3b20062501f0ec6aec06a6530958b7a2ea3c5c9fedd71d"
+      },
+      "inspect-B": {
+        "args": [
+          "inspect-city",
+          "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\continuation-082548-bf9043\\B\\profile\\Metroplex\\saves\\cities\\roads-zones-10k-54454e4b4e4f524d\\city.mplxsave"
+        ],
+        "binary": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\current-build\\bin\\metroplex_shipping_probe.exe",
+        "binarySHA256": "07244c75193f304305db1355366a7f0e37132d27947a3cf8721aae786eb3b9f0",
+        "output": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\continuation-082548-bf9043\\inspect-B",
+        "wallLimitSeconds": 300,
+        "ownedJob": {
+          "jobAssignedBeforeResume": true,
+          "jobAssignedAtCreate": true,
+          "descendantsCleanupConfirmed": false,
+          "forcedDescendantCleanup": false,
+          "cleanupErrors": [],
+          "PID": 19700,
+          "threadID": 19512,
+          "jobAssignmentMechanism": "PROC_THREAD_ATTRIBUTE_JOB_LIST",
+          "state": "RUNNING"
+        },
+        "job": {
+          "jobAssignedBeforeResume": true,
+          "jobAssignedAtCreate": true,
+          "descendantsCleanupConfirmed": true,
+          "forcedDescendantCleanup": false,
+          "cleanupErrors": [],
+          "PID": 19700,
+          "threadID": 19512,
+          "jobAssignmentMechanism": "PROC_THREAD_ATTRIBUTE_JOB_LIST",
+          "exitCode": 0,
+          "childExitConfirmed": true,
+          "activeJobProcessesAfterCleanup": 0,
+          "totalJobProcesses": 2
+        },
+        "logSHA256": "648bf8c1396a4d2e9058b8514616e8a7006fabfad55a2620fa285a51770b1997"
+      }
+    },
+    "wallLimitPerChildSeconds": 300,
+    "fullRuntimeAcceptance": false,
+    "sharedWrites": false,
+    "formalGrowthHoldComponent": false,
+    "probeReceipt": {
+      "probeExeSHA256": "07244c75193f304305db1355366a7f0e37132d27947a3cf8721aae786eb3b9f0",
+      "sameSourceTargetBuild": true,
+      "codecCompatibilityVerified": false,
+      "sourceHashes": {
+        "engine/persistence/world_save.cpp": "7b4c90b738c25fd25ff3d51be4a21bbdc4635c4d76ff0e0bd849afa4d9d53a7a",
+        "engine/persistence/world_save.h": "c9c090a568010149649621a6f856d110a787c4b2cb3bd31932e2bf55c2ddb11d",
+        "engine/shipping/city_save.cpp": "d88e506ba863e43f801f016547c6d496e62b729433df118d01dcb9da774bb9fb",
+        "engine/game/game_session_save.cpp": "6f1d91fb48a03c4ad779f47fb0705bdba9f7797f7feb3bace9cda33ff1a3e841"
+      },
+      "buildCommand": "cmake --build current-build --config Release --target metroplex_shipping_probe",
+      "buildExitCode": 0,
+      "buildLogSHA256": "cbcefa97df7347bd4f48063c85163892c4f6808ed2dc74f94f918780044fbc9d",
+      "note": "Parent must record actual successful build/executable hash and set sameSourceTargetBuild=true. Existing older binary accepted only with explicit codecCompatibilityVerified=true and matching sourceHashes; no automatic compatibility assumption.",
+      "buildReceipt": "next-tenk\\main-build-081448\\RESULTS.json"
+    },
+    "probePath": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\current-build\\bin\\metroplex_shipping_probe.exe",
+    "probeExeSHA256": "07244c75193f304305db1355366a7f0e37132d27947a3cf8721aae786eb3b9f0",
+    "probeTargetBuildRequiredIfNoCompatibleReceipt": true,
+    "probeSameSourceTargetBuild": true,
+    "sourceCodecSHA256": {
+      "engine/persistence/world_save.cpp": "7b4c90b738c25fd25ff3d51be4a21bbdc4635c4d76ff0e0bd849afa4d9d53a7a",
+      "engine/persistence/world_save.h": "c9c090a568010149649621a6f856d110a787c4b2cb3bd31932e2bf55c2ddb11d",
+      "engine/shipping/city_save.cpp": "d88e506ba863e43f801f016547c6d496e62b729433df118d01dcb9da774bb9fb",
+      "engine/game/game_session_save.cpp": "6f1d91fb48a03c4ad779f47fb0705bdba9f7797f7feb3bace9cda33ff1a3e841"
+    },
+    "originalRuntimeFileCount": 875,
+    "originalSaveFileCount": 24,
+    "ownedJobHelperSHA256": "79f1f918aed5d65ed8ac841f8b86c7587947d72ae8ee4d0faf9bb85269ee1e51",
+    "sourceInspection": {
+      "tick": 288000,
+      "population": 4,
+      "roads": 144,
+      "zoning": 136704,
+      "parcels": 1389,
+      "buildings": 1,
+      "hash": 9288601322507154859,
+      "cash": 0.0
+    },
+    "A": {
+      "finalSave": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\continuation-082548-bf9043\\A\\profile\\Metroplex\\saves\\cities\\roads-zones-10k-54454e4b4e4f524d\\city.mplxsave",
+      "cityId": "roads-zones-10k-54454e4b4e4f524d",
+      "saveSHA256": "2cda60cc7b5af89c4defc66359f29de6f8273a8abbc9aedd9618c94e4d9dbc43",
+      "inspection": {
+        "tick": 290400,
+        "population": 4,
+        "roads": 144,
+        "zoning": 136704,
+        "parcels": 1389,
+        "buildings": 1,
+        "hash": 752061960424334189,
+        "cash": 0.0
+      },
+      "csv": {
+        "rows": [
+          {
+            "tick": "288000",
+            "population": "4",
+            "buildings": "1",
+            "cash": "0",
+            "balance": "-3467.6482730511761",
+            "riders": "0",
+            "denied": "0",
+            "fares": "0",
+            "rail_cost": "0",
+            "road_od": "0",
+            "land_value": "0.4781138194444452",
+            "job_access": "0",
+            "frequency": "0",
+            "headway": "0",
+            "capacity": "0",
+            "max_road_vc": "0"
+          },
+          {
+            "tick": "290400",
+            "population": "4",
+            "buildings": "1",
+            "cash": "0",
+            "balance": "-3467.6641777100558",
+            "riders": "0",
+            "denied": "0",
+            "fares": "0",
+            "rail_cost": "0",
+            "road_od": "0",
+            "land_value": "0.4781138194444452",
+            "job_access": "0",
+            "frequency": "0",
+            "headway": "0",
+            "capacity": "0",
+            "max_road_vc": "0"
+          }
+        ],
+        "uniqueRows": [
+          {
+            "tick": "288000",
+            "population": "4",
+            "buildings": "1",
+            "cash": "0",
+            "balance": "-3467.6482730511761",
+            "riders": "0",
+            "denied": "0",
+            "fares": "0",
+            "rail_cost": "0",
+            "road_od": "0",
+            "land_value": "0.4781138194444452",
+            "job_access": "0",
+            "frequency": "0",
+            "headway": "0",
+            "capacity": "0",
+            "max_road_vc": "0"
+          },
+          {
+            "tick": "290400",
+            "population": "4",
+            "buildings": "1",
+            "cash": "0",
+            "balance": "-3467.6641777100558",
+            "riders": "0",
+            "denied": "0",
+            "fares": "0",
+            "rail_cost": "0",
+            "road_od": "0",
+            "land_value": "0.4781138194444452",
+            "job_access": "0",
+            "frequency": "0",
+            "headway": "0",
+            "capacity": "0",
+            "max_road_vc": "0"
+          }
+        ],
+        "duplicateCount": 0
+      }
+    },
+    "B": {
+      "finalSave": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\continuation-082548-bf9043\\B\\profile\\Metroplex\\saves\\cities\\roads-zones-10k-54454e4b4e4f524d\\city.mplxsave",
+      "cityId": "roads-zones-10k-54454e4b4e4f524d",
+      "saveSHA256": "c050d99c7cf5abed15e6adf571d652baee0bd585b503304b3c8205cd40e796bb",
+      "inspection": {
+        "tick": 290400,
+        "population": 4,
+        "roads": 144,
+        "zoning": 136704,
+        "parcels": 1389,
+        "buildings": 1,
+        "hash": 1072614988011675820,
+        "cash": 0.0
+      },
+      "csv": {
+        "rows": [
+          {
+            "tick": "288000",
+            "population": "4",
+            "buildings": "1",
+            "cash": "0",
+            "balance": "-3467.6482730511761",
+            "riders": "0",
+            "denied": "0",
+            "fares": "0",
+            "rail_cost": "0",
+            "road_od": "0",
+            "land_value": "0.4781138194444452",
+            "job_access": "0",
+            "frequency": "0",
+            "headway": "0",
+            "capacity": "0",
+            "max_road_vc": "0"
+          },
+          {
+            "tick": "290400",
+            "population": "4",
+            "buildings": "1",
+            "cash": "0",
+            "balance": "-3467.6641777100558",
+            "riders": "0",
+            "denied": "0",
+            "fares": "0",
+            "rail_cost": "0",
+            "road_od": "0",
+            "land_value": "0.4781138194444452",
+            "job_access": "0",
+            "frequency": "0",
+            "headway": "0",
+            "capacity": "0",
+            "max_road_vc": "0"
+          }
+        ],
+        "uniqueRows": [
+          {
+            "tick": "288000",
+            "population": "4",
+            "buildings": "1",
+            "cash": "0",
+            "balance": "-3467.6482730511761",
+            "riders": "0",
+            "denied": "0",
+            "fares": "0",
+            "rail_cost": "0",
+            "road_od": "0",
+            "land_value": "0.4781138194444452",
+            "job_access": "0",
+            "frequency": "0",
+            "headway": "0",
+            "capacity": "0",
+            "max_road_vc": "0"
+          },
+          {
+            "tick": "290400",
+            "population": "4",
+            "buildings": "1",
+            "cash": "0",
+            "balance": "-3467.6641777100558",
+            "riders": "0",
+            "denied": "0",
+            "fares": "0",
+            "rail_cost": "0",
+            "road_od": "0",
+            "land_value": "0.4781138194444452",
+            "job_access": "0",
+            "frequency": "0",
+            "headway": "0",
+            "capacity": "0",
+            "max_road_vc": "0"
+          }
+        ],
+        "duplicateCount": 0
+      }
+    },
+    "error": "RuntimeError('strict authoritative world hash divergence')",
+    "sourceCheckpointUnchanged": true,
+    "originalRuntimeUnchanged": true,
+    "originalSaveUnchanged": true,
+    "diagnosticRuntimeUnchanged": true
+  },
+  "continuationInterpretation": {
+    "strictHash": "FAIL_RETAINED",
+    "matchingSections": 25,
+    "totalSections": 27,
+    "onlyDifferingFields": [
+      "Rail.operations_ms",
+      "Chronology.solar_hour"
+    ],
+    "limitedSuccess": "Population/accounting and all25 other serialized sections byte-identical; full acceptance false",
+    "followup": "G02 clock/profiling/save authority contract TODO; no after-failure field masking or excluded sections"
+  },
+  "runtimeVerification": {
+    "steps": {
+      "title": {
+        "jobAssignedBeforeResume": true,
+        "jobAssignedAtCreate": true,
+        "descendantsCleanupConfirmed": true,
+        "forcedDescendantCleanup": false,
+        "cleanupErrors": [],
+        "PID": 19552,
+        "threadID": 11168,
+        "jobAssignmentMechanism": "PROC_THREAD_ATTRIBUTE_JOB_LIST",
+        "exitCode": 0,
+        "childExitConfirmed": true,
+        "activeJobProcessesAfterCleanup": 0,
+        "totalJobProcesses": 7
+      },
+      "copied-player-save": {
+        "jobAssignedBeforeResume": true,
+        "jobAssignedAtCreate": true,
+        "descendantsCleanupConfirmed": true,
+        "forcedDescendantCleanup": false,
+        "cleanupErrors": [],
+        "PID": 2544,
+        "threadID": 13736,
+        "jobAssignmentMechanism": "PROC_THREAD_ATTRIBUTE_JOB_LIST",
+        "exitCode": 0,
+        "childExitConfirmed": true,
+        "activeJobProcessesAfterCleanup": 0,
+        "totalJobProcesses": 1
+      }
+    },
+    "sharedWrites": false,
+    "status": "FINAL_EXACT_RUNTIME_TITLE_AND_COPIED_CITY_PASS",
+    "exeSHA256": "ffd439bbdfebc572e83c07e90b0c6b020b2a7f8e3a65137aa6cb14dbb24bbe40",
+    "runtime": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\gate-runtime-ffd439bbdfeb",
+    "runtimeCompositionFiles": 875,
+    "originalRuntimeFilesPreserved": 875,
+    "originalSaveFilesPreserved": 24,
+    "copiedSaveSHA256Unchanged": "c6efe5c6369d1eb7f6c3c7ce5237b4680d2f82a6bb9da7d7aafbb014f494844e",
+    "physicalInputTested": false,
+    "newWindowsBuyerEnvironmentTested": false,
+    "legacyCopiedSave": {
+      "inputToImmediateRestoredExact": false,
+      "inheritedNormalizationSections": [
+        8,
+        9,
+        10,
+        12,
+        20
+      ],
+      "sameExactNormalizationsAsPriorProduct": true,
+      "economySection2NormalizationRemoved": true,
+      "savedLoadedLiveHash": 7683280710136250861,
+      "savedLoadedLiveEqual": true,
+      "priorLogSHA256": "016cce61cbfeedc409b886b64000f94f0138b49469613cdd4078d8e6c42537e6",
+      "currentLogSHA256": "9a4b17541049bcce6bfc9bcfcd4d5d378b3b41b22952bf80f5841af74eb0a29b",
+      "scope": "No claim that initial legacy input bytes equal normalized live state; existing five normalizations are unchanged and original remains read-only"
+    }
+  },
+  "deployment": {
+    "status": "DEPLOYED_VERIFIED_EXE_ONLY",
+    "exeSHA256": "ffd439bbdfebc572e83c07e90b0c6b020b2a7f8e3a65137aa6cb14dbb24bbe40",
+    "previousExeSHA256": "5282dca8938ceea20cc19a7ecfa40563693cc4703d8186471d0c64b80912db92",
+    "uiSHA256": "c310d5f0014059c2ea3b43a9d35434bc2f7d9d5040220426607cc9a3326d9d8a",
+    "unrelatedRuntimeFilesUnchanged": 874,
+    "saveOriginalsUnchanged": 24,
+    "backup": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\deployment-final\\before\\metroplex.exe",
+    "targets": [
+      "metroplex.exe"
+    ],
+    "growthGate": "NOT_REACHED_120_MONTHS_POPULATION_4",
+    "continuationStrictHash": "FAIL_RETAINED",
+    "releaseAcceptance": false,
+    "sourcePublication": "PENDING"
+  },
+  "scopeLimits": [
+    "Development host only; physical input and new Windows buyer environment not tested",
+    "Current dirty-source runtime preserves existing user edits; clean published-source game separately built and related tests passed",
+    "Roads/zones fixed scenario reaches population4 at120months: NOT_REACHED, no10k hold acceptance",
+    "Material/external-market construction bootstrap remains G01 next priority; do not force gate pass by resource injection",
+    "8percent recalibration, normal/hard design, terrainv3/exteriorv4/v5 remain TODO/HOLD"
+  ],
+  "roadmapAcceptance": "1/42; Phase0/11 unchanged",
+  "publication": "This evidence is published with its containing source commit; remote confirmation is recorded separately after push",
+  "sourcePayloadSHA256": {
+    "CMakeLists.txt": "2262fdf4560caeff053bd9700b33dae52d085eb1948476f8b780e0a5f9748d2a",
+    "engine/app/main.cpp": "f9c2ab43afeed1049b37d0a8e5fbd19f567ccd1f64c0516cc7cb98c4ad0b2d6a",
+    "engine/app/roads_zones_gate_runtime.h": "05aae8600d590baad4a33da01d4d12d5d7390c903697376b3a39bcc883646a59",
+    "engine/app/roads_zones_gate_main.inc": "7170b7e9863198be7a28c1d4f67b664644d472c779537c13971ec08bcd90b9d3",
+    "engine/game/roads_zones_gate.h": "8b8721249486ebf70bd502edaf08fe77a351cddc1098f3fbd33bbce29c7716a4",
+    "tests/roads_zones_gate_tests.cpp": "98863743b38e52a442179d87e437fba8b58437f16f82d72288175b2129912e91",
+    "tests/road_upgrade_tests.cpp": "a737bfbd47ca237b00e8a58dbdd6fa6e78763c3bccb7aa455324086b10c2fe5f",
+    "tests/test_main.cpp": "edb47a00ccc390cbd9bc0e31850f7de78ac5d9e548a44b024eb6222db34efa65",
+    "engine/civic/civic_outcomes.cpp": "1c5f32651574e6edc684b8ac7813483fb18f847e30ff8aef473be908d7c3d030",
+    "engine/civic/civic_outcomes.h": "1024f6fc33ad513e61fcffa60062ea8bb7a7dfca29102769eda7c376ee24d9ff",
+    "engine/transport/road_network_source.cpp": "afc043a212339fa3baa9365bc67add3b42673028080ff062d89a7003ee7d815f",
+    "tests/economy_bootstrap_tests.cpp": "8067efc0ea936f74a0fb6ab3e5d9a24aaf343d837c2b56aeac387ded0edf0d3a",
+    "engine/economy/aggregate_economy.cpp": "05cf86aa443986f89f3e34eff3ba0236da4ddaa052006aaed369486c5fc4c5bc",
+    "engine/economy/household_cohort_allocation.h": "d83d229bc94a22372e9f771c9d1fee4d97bb55abffe70b59959a33993c8ee00f"
+  },
+  "newlineOnlyPublicationNormalization": {
+    "tests/economy_bootstrap_tests.cpp": {
+      "testedSHA256": "099e2c2ab603d6595f1979700697489fa6ba05fbdd4c6483dad49c7aae71a174",
+      "publishedLFSHA256": "8067efc0ea936f74a0fb6ab3e5d9a24aaf343d837c2b56aeac387ded0edf0d3a",
+      "onlyCRLFtoLF": true
+    },
+    "engine/economy/household_cohort_allocation.h": {
+      "testedSHA256": "b38f96c44e2631c46352e2d0a932122f0d6a034240a0b281e35ad3320232344c",
+      "publishedLFSHA256": "d83d229bc94a22372e9f771c9d1fee4d97bb55abffe70b59959a33993c8ee00f",
+      "onlyCRLFtoLF": true
+    }
+  }
+}

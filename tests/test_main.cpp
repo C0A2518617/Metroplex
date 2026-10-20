@@ -110,6 +110,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <numbers>
 #include <numeric>
 #include <string>
@@ -11231,6 +11232,64 @@ void civic_service_tests() {
     CHECK(severed.services[police_slot].unused_capacity > 0.0);
     CHECK(civic_system.validate_invariants());
 
+    {
+        // An outcome update between publication boundaries ages its own state
+        // without republishing the already serialized economy input snapshot.
+        world::ChunkWorld source_world({100U,2U,0x4F5554434F4D45ULL});
+        economy::AggregateEconomy source_economy(source_world);
+        land_use::ResidentialHousingSystem source_housing(source_world);
+        land_use::GeneralizedLandUseSystem source_land(source_world,source_housing,source_economy);
+        civic::CivicServiceSystem source_civic(source_world,source_economy,source_housing,source_land);
+        civic::CivicOutcomeConfig cfg{}; cfg.update_period=8U;
+        civic::CivicOutcomeSystem source_outcomes(source_world,source_civic,source_economy,cfg);
+        CHECK(source_outcomes.update(0U).stable);
+        const auto aged=source_outcomes.update(7U);
+        CHECK(aged.stable && !aged.updated);
+        const auto saved_world=source_world.capture_persistent_state();
+        const auto saved_economy=source_economy.capture_persistent_state();
+        const auto saved_housing=source_housing.capture_persistent_state();
+        const auto saved_land=source_land.capture_persistent_state();
+        const auto saved_civic=source_civic.capture_persistent_state();
+        const auto saved_outcomes=source_outcomes.capture_persistent_state();
+        CHECK(saved_economy.outcome_state_age==0U);
+        CHECK(saved_outcomes.state_age==7U);
+        CHECK(saved_economy.outcome_input_generation==saved_outcomes.modifier_generation);
+        const auto serialized_economy_hash=[](const economy::AggregateEconomyPersistentState& state) {
+            auto snapshot=std::make_unique<persistence::WorldSaveState>();
+            snapshot->economy=state;
+            return persistence::authoritative_state_hash(*snapshot);
+        };
+        const auto expected_hash=serialized_economy_hash(saved_economy);
+        world::ChunkWorld restored_world({0U,1U,0U});
+        CHECK(restored_world.restore_persistent_state(saved_world));
+        economy::AggregateEconomy restored_economy(restored_world);
+        land_use::ResidentialHousingSystem restored_housing(restored_world);
+        land_use::GeneralizedLandUseSystem restored_land(restored_world,restored_housing,restored_economy);
+        civic::CivicServiceSystem restored_civic(restored_world,restored_economy,restored_housing,restored_land);
+        civic::CivicOutcomeSystem restored_outcomes(restored_world,restored_civic,restored_economy,cfg);
+        // Dependencies exist before restoring the serialized economy, as in a
+        // normal city load. Constructor publication cannot replace that state.
+        CHECK(restored_economy.restore_persistent_state(saved_economy));
+        CHECK(restored_housing.restore_persistent_state(saved_housing));
+        CHECK(restored_land.restore_persistent_state(saved_land));
+        CHECK(restored_civic.restore_persistent_state(saved_civic));
+        CHECK(restored_outcomes.restore_persistent_state(saved_outcomes,nullptr,false));
+        CHECK(serialized_economy_hash(restored_economy.capture_persistent_state())==expected_hash);
+        CHECK(restored_outcomes.state_hash()==source_outcomes.state_hash());
+        // Existing callers still publish by default; this control must differ
+        // only because it deliberately requests the historical refresh behavior.
+        CHECK(restored_outcomes.restore_persistent_state(saved_outcomes));
+        const auto republished=restored_economy.capture_persistent_state();
+        CHECK(republished.outcome_state_age==7U);
+        CHECK(republished.outcome_input_generation==saved_economy.outcome_input_generation);
+        CHECK(serialized_economy_hash(republished)!=expected_hash);
+        // Updating after opt-out remains ordinary publishing behavior.
+        CHECK(restored_economy.restore_persistent_state(saved_economy));
+        CHECK(restored_outcomes.restore_persistent_state(saved_outcomes,nullptr,false));
+        CHECK(restored_outcomes.update(8U).stable);
+        CHECK(restored_economy.capture_persistent_state().outcome_input_generation>
+            saved_economy.outcome_input_generation);
+    }
 }
 
 void building_development_tests() {
@@ -16609,6 +16668,11 @@ void shipping_demo_save_tests() {
 }
 
 int main(int argc,char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--civic-services-only") {
+        civic_service_tests();
+        std::cout << "civic service regressions: " << failures << " failure(s)\n";
+        return failures == 0 ? 0 : 1;
+    }
     if (argc > 1 && std::string_view(argv[1]) == "--asset-catalog-only") {
         asset_tests(false);
         std::cout << "asset catalog regressions: " << failures << " failure(s)\n";

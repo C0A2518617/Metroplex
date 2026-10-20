@@ -71,6 +71,51 @@ transport::RoadNetworkSource parallel_roads(double spacing,
 }
 
 int main() {
+    {
+        // Ordinary edit history creates independent adjacency/storage orders.
+        transport::RoadNetworkSource source;
+        CHECK(source.add_node({1U,{0.0,0.0}}));
+        CHECK(source.add_node({2U,{20.0,0.0}}));
+        CHECK(source.add_node({3U,{0.0,20.0}}));
+        CHECK(source.add_node({4U,{-20.0,0.0}}));
+        for (unsigned i=0; i<3; ++i) {
+            transport::RoadSourceSegment segment;
+            segment.id=(i+1U)*10U; segment.from_node=1U; segment.to_node=i+2U;
+            CHECK(source.add_segment(segment));
+        }
+        CHECK(source.remove_segment(10U));
+        CHECK(source.validate());
+        const auto saved=source.capture_persistent_state();
+        CHECK(saved.segments[0].id==30U && saved.segments[1].id==20U);
+        CHECK((source.find_node(1U)->connected_segments==
+            std::vector<transport::RoadSegmentId>{20U,30U}));
+        transport::RoadNetworkSource restored;
+        CHECK(restored.restore_persistent_state(saved));
+        const auto captured=restored.capture_persistent_state();
+        CHECK(captured.nodes.size()==saved.nodes.size());
+        for (std::size_t i=0; i<saved.nodes.size(); ++i) {
+            CHECK(captured.nodes[i].id==saved.nodes[i].id);
+            CHECK(captured.nodes[i].connected_segments==saved.nodes[i].connected_segments);
+        }
+        CHECK(captured.segments[0].id==30U && captured.segments[1].id==20U);
+        CHECK(captured.topology_version==saved.topology_version);
+        CHECK(captured.cost_capacity_version==saved.cost_capacity_version);
+        CHECK(captured.next_node_id==saved.next_node_id);
+        CHECK(captured.next_segment_id==saved.next_segment_id);
+        CHECK(restored.validate());
+        for (unsigned invalid=0; invalid<4; ++invalid) {
+            auto malformed=saved;
+            if (invalid==0) malformed.nodes[0].connected_segments={20U,20U}; // duplicate
+            if (invalid==1) malformed.nodes[0].connected_segments={20U,999U}; // unknown
+            if (invalid==2) malformed.nodes[0].connected_segments={20U}; // missing
+            if (invalid==3) malformed.nodes[2].connected_segments={30U}; // wrong endpoint
+            CHECK(!restored.restore_persistent_state(malformed));
+            const auto after=restored.capture_persistent_state();
+            for (std::size_t i=0; i<saved.nodes.size(); ++i)
+                CHECK(after.nodes[i].connected_segments==saved.nodes[i].connected_segments);
+            CHECK(restored.validate());
+        }
+    }
     for (const int geometry_kind : {0,1,2}) {
         auto roads=make_road(geometry_kind);
         CHECK(roads.find_segment(7U));

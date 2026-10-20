@@ -1,0 +1,244 @@
+std::uint64_t roads_zones_last_checkpoint_tick = 0U;
+// Opt-in adapter only: all authoritative state advances in the normal loop.
+const auto roads_zones_sample = [&](bool input_complete) {
+    tenk_gate::Sample sample;
+    sample.tick = utility_tick;
+    sample.month = static_cast<std::uint32_t>(utility_tick / tenk_gate::ticks_per_month);
+    sample.population = static_cast<double>(utility_world.total_population());
+    const auto completed = parcel_buildings.completed_residential_capacity_by_chunk();
+    sample.completed_housing_people_capacity = std::accumulate(completed.begin(), completed.end(), 0.0) * visual_housing.config().residents_per_unit;
+    sample.cash = visual_finance.cash_balance();
+    sample.monthly_balance = visual_finance.metrics().operating_balance;
+    sample.road_commands = roads_zones_gate.roads(); sample.zone_commands = roads_zones_gate.zones();
+    sample.forbidden_commands = roads_zones_gate.forbidden();
+    sample.public_player_facilities = utility_facility_placements.size() + visual_civic.facilities().size() +
+        rail_network.stations().size() + rail_network.depots().size() + rail_network.edges().size() + rail_network.services().size();
+    sample.input_complete = input_complete;
+    return sample;
+};
+const auto roads_zones_details = [&] {
+    std::ostringstream out; out.imbue(std::locale::classic()); out << std::setprecision(17);
+    const auto session = game_session.capture_persistent_state();
+    const auto market = visual_economy.totals();
+    bool finite = true;
+    const auto number = [&](double value) { finite = finite && std::isfinite(value); return tenk_gate::json_number(value); };
+    out << "\"mode\":" << unsigned(session.rules.mode) << ",\"difficulty\":" << unsigned(session.rules.difficulty)
+        << ",\"seed\":" << session.rules.seed << ",\"session_hash\":" << game_session.state_hash()
+        << ",\"failure_state\":" << unsigned(game_session.failure_state())
+        << ",\"roads\":" << road_source.segments().size() << ",\"zones\":" << zoning.designations().size()
+        << ",\"formed_parcels\":" << parcel_buildings.parcels().size()
+        << ",\"buildings\":" << parcel_buildings.buildings().size()
+        << ",\"construction_starts\":" << parcel_buildings.metrics().construction_starts
+        << ",\"construction_completions\":" << parcel_buildings.metrics().construction_completions
+        << ",\"residents_per_unit\":" << number(visual_housing.config().residents_per_unit)
+        << ",\"connected_gateways\":" << visual_goods.metrics().connected_gateways
+        << ",\"automatic_import_node\":" << road_distribution.import_node
+        << ",\"automatic_import_capacity\":" << number(utilities::starter_import_capacity)
+        << ",\"automatic_import_monthly_fee\":" << number(utilities::starter_import_monthly_fee)
+        << ",\"reserve\":" << number(visual_finance.reserve_balance())
+        << ",\"debt\":" << number(visual_finance.outstanding_debt())
+        << ",\"unfunded_expenditure\":" << number(visual_finance.metrics().unfunded_expenditure)
+        << ",\"household_income\":" << number(market.household_income)
+        << ",\"disposable_income\":" << number(market.disposable_income)
+        << ",\"consumption\":" << number(market.consumption)
+        << ",\"labor_force\":" << number(market.labor_force)
+        << ",\"employed\":" << number(market.employed) << ",\"unemployed\":" << number(market.unemployed)
+        << ",\"migration_in\":" << visual_migration.last_metrics().external_in_population
+        << ",\"migration_out\":" << visual_migration.last_metrics().external_out_population;
+    const auto array = [&](std::string_view key, const auto& values) {
+        out << ",\"" << key << "\":[";
+        for (std::size_t i=0; i<values.size(); ++i) { if (i) out << ','; out << number(values[i]); }
+        out << ']';
+    };
+    array("production", market.production); array("inventory", market.inventory); array("imports", market.imports);
+    std::array<double,economy::EssentialServiceCount> public_supply{}, private_supply{}, household_supply{}, informal_supply{}, unmet{};
+    std::array<double,economy::HouseholdAdaptationCount> household_installed{}, household_pending{};
+    double household_capex=0, household_maintenance=0, household_materials=0;
+    for (const auto& service : visual_economy.residual_services()) {
+        for (std::size_t i=0; i<unmet.size(); ++i) {
+            public_supply[i]+=service.public_delivered[i]; private_supply[i]+=service.private_delivered[i];
+            household_supply[i]+=service.household_delivered[i]; informal_supply[i]+=service.informal_delivered[i]; unmet[i]+=service.unmet[i];
+        }
+        for (std::size_t i=0; i<household_installed.size(); ++i) {
+            household_installed[i]+=service.resilience.installed[i]; household_pending[i]+=service.resilience.pending[i];
+        }
+        household_capex+=service.resilience.investment_cost; household_maintenance+=service.resilience.maintenance_cost;
+        household_materials+=service.resilience.materials_consumed;
+    }
+    array("public_delivered",public_supply); array("private_delivered",private_supply);
+    array("household_delivered",household_supply); array("informal_delivered",informal_supply); array("unmet",unmet);
+    array("household_installed",household_installed); array("household_pending",household_pending);
+    out << ",\"household_capex\":" << number(household_capex) << ",\"household_maintenance\":" << number(household_maintenance)
+        << ",\"household_materials\":" << number(household_materials) << ",\"private_utility_assets\":[";
+    bool first=true;
+    for (const auto& asset : visual_economy.private_utility_assets()) {
+        if (!first) out << ',';
+        first=false;
+        out << "{\"building\":" << asset.building_id << ",\"chunk\":" << asset.chunk_index << ",\"kind\":" << unsigned(asset.kind)
+            << ",\"installed\":" << number(asset.installed_capacity) << ",\"pending\":" << number(asset.pending_capacity)
+            << ",\"ready_tick\":" << asset.pending_ready_tick << ",\"operating\":" << number(asset.last_operating_capacity)
+            << ",\"capex\":" << number(asset.last_capex) << ",\"debt\":" << number(asset.capital_debt)
+            << ",\"maintenance\":" << number(asset.last_maintenance) << ",\"materials\":" << number(asset.last_materials_used)
+            << ",\"labor\":" << number(asset.last_construction_labor) << '}';
+    }
+    out << "],\"firm_accounts\":["; first=true;
+    for (std::size_t chunk=0; chunk<visual_economy.chunks().size(); ++chunk)
+        for (const auto& firm : visual_economy.chunks()[chunk].firms) {
+            if (firm.jobs_available==0 && firm.revenue==0 && firm.operating_cost==0) continue;
+            if (!first) out << ',';
+        first=false;
+            out << "{\"chunk\":" << chunk << ",\"industry\":" << unsigned(firm.industry)
+                << ",\"jobs\":" << number(firm.jobs_available) << ",\"filled\":" << number(firm.jobs_filled)
+                << ",\"revenue\":" << number(firm.revenue) << ",\"cost\":" << number(firm.operating_cost)
+                << ",\"viability\":" << number(firm.viability) << ",\"closure_signal\":" << number(firm.closure_pressure)
+                << ",\"expansion_signal\":" << number(firm.expansion_pressure) << '}';
+        }
+    out << "],\"all_reported_finite\":" << (finite ? "true" : "false");
+    if (!finite) roads_zones_gate.fail("non-finite core simulation metric");
+    return out.str();
+};
+const auto roads_zones_checkpoint = [&](bool restore_live) {
+    const auto path = roads_zones_gate.output() / "checkpoint.mplxsave";
+    const auto city = capture_city_state();
+    const auto expected_world = persistence::authoritative_state_hash(city.world);
+    const auto expected_session = game_session.state_hash();
+    const auto expected_sections = persistence::authoritative_section_fingerprints(city.world);
+    const auto diagnose = [&](std::string_view stage,const auto& actual,std::uint64_t actual_session,bool succeeded,std::string_view error) {
+        std::ostringstream out;
+        out << "\"stage\":" << tenk_gate::json_quote(stage) << ",\"succeeded\":" << (succeeded?"true":"false")
+            << ",\"expected_world_hash\":" << expected_world << ",\"actual_world_hash\":" << persistence::authoritative_state_hash(actual)
+            << ",\"expected_session_hash\":" << expected_session << ",\"actual_session_hash\":" << actual_session
+            << ",\"error\":" << tenk_gate::json_quote(error) << ",\"expected_sections\":[";
+        const auto sections = [&](const auto& values) {
+            bool first=true;
+            for(const auto& part:values) {
+                if(!first) out << ',';
+                first=false;
+                out << "{\"id\":" << static_cast<std::uint32_t>(part.id) << ",\"version\":" << part.version
+                    << ",\"bytes\":" << part.bytes << ",\"hash\":" << part.hash << '}';
+            }
+        };
+        sections(expected_sections); out << "],\"actual_sections\":[";
+        sections(persistence::authoritative_section_fingerprints(actual)); out << ']';
+        roads_zones_gate.audit("checkpoint_diagnostic",utility_tick,out.str());
+    };
+    shipping::CitySaveState loaded; std::string error;
+    bool equal = shipping::save_city(path,city,{},&error) && shipping::load_city(path,loaded,&error);
+    if (equal) {
+        game::GameSession restored_session(loaded.session.rules,loaded.session.start);
+        const bool restored = restored_session.restore_persistent_state(loaded.session,&error);
+        equal = persistence::authoritative_state_hash(loaded.world)==expected_world && restored && restored_session.state_hash()==expected_session;
+        diagnose("disk_load",loaded.world,restored_session.state_hash(),equal,error);
+    } else roads_zones_gate.audit("checkpoint_io_failure",utility_tick,"\"error\":"+tenk_gate::json_quote(error));
+    if (equal && restore_live) {
+        const bool restored = restore_city_state(loaded,&error);
+        const auto actual = capture_city_state();
+        equal = restored && persistence::authoritative_state_hash(actual.world)==expected_world && game_session.state_hash()==expected_session;
+        diagnose("normal_live_restore",actual.world,game_session.state_hash(),equal,error);
+        if (!equal) {
+            // Failure evidence only: never replace the authoritative input checkpoint.
+            const auto diagnostic_path=roads_zones_gate.output()/"post-restore.mplxsave";
+            std::string diagnostic_error;
+            const bool written=!std::filesystem::exists(diagnostic_path) &&
+                shipping::save_city(diagnostic_path,actual,{},&diagnostic_error);
+            roads_zones_gate.audit("post_restore_diagnostic_save",utility_tick,
+                "\"path\":"+tenk_gate::json_quote(diagnostic_path.generic_string())+
+                ",\"written\":"+(written?std::string("true"):std::string("false"))+
+                ",\"error\":"+tenk_gate::json_quote(diagnostic_error));
+        }
+    }
+    roads_zones_gate.mark_checkpoint(path,utility_tick,expected_world,expected_session,equal);
+    core::log_format(equal?core::LogLevel::Info:core::LogLevel::Error,
+        "Roads/zones checkpoint tick={} world={} session={} equal={} {}",utility_tick,expected_world,expected_session,equal,error);
+};
+if (roads_zones_gate_requested) {
+    const auto smoke_text=argument_value(L"--roads-zones-gate-months=");
+    const auto wall_text=argument_value(L"--roads-zones-gate-max-wall-seconds=");
+    const auto unsigned_argument=[](const std::wstring& text,unsigned fallback,unsigned maximum) {
+        if(text.empty()) return fallback;
+        std::size_t used=0; const auto value=std::stoul(text,&used);
+        if(used!=text.size() || value==0 || value>maximum) throw std::runtime_error("invalid roads/zones gate budget argument");
+        return static_cast<unsigned>(value);
+    };
+    roads_zones_gate.open(std::filesystem::path(roads_zones_gate_output_text),
+        unsigned_argument(smoke_text,0,120),unsigned_argument(wall_text,600,3600));
+    pending_game_difficulty=game::Difficulty::Normal; pending_rail_ready_start=false;
+    pending_terrain_config.fixture=terrain::TerrainFixture::Flat;
+    pending_terrain_config.generator_version=terrain::terrain_generator_current_version;
+    pending_terrain_config.water_level=-100.0; pending_terrain_config.seed=tenk_gate::seed;
+    auto_zone_new_roads=false;
+    start_new_game(); player_ui.speed=ui::SimulationSpeed::Paused;
+    const auto initial=roads_zones_sample(false);
+    tenk_gate::RunConfig config;
+    config.world_seed=game_session.capture_persistent_state().rules.seed;
+    config.preset=tenk_gate::WorldPreset::Standard; config.difficulty=tenk_gate::Difficulty::Normal;
+    config.from_normal_new_game=game_active && game_session.capture_persistent_state().rules.mode==game::GameMode::Standard &&
+        game_session.capture_persistent_state().rules.difficulty==game::Difficulty::Normal && game_start.starting_cash_override<0;
+    config.initially_blank=utility_tick==0 && utility_world.total_population()==0 && road_source.segments().empty() &&
+        zoning.designations().empty() && parcel_buildings.buildings().empty() && visual_economy.private_utility_assets().empty() && initial.public_player_facilities==0;
+    roads_zones_gate.start(config,initial,roads_zones_details());
+    if(!roads_zones_gate.finished()) {
+        const double left=camera.center_x-256.0,bottom=camera.center_y-256.0;
+        ui::BuildRoadGridCommand grid;
+        for(unsigned i=0;i<=8;++i) {
+            transport::RoadPlacementRequest horizontal,vertical;
+            horizontal.points={{left,bottom+i*64.0},{left+512.0,bottom+i*64.0}};
+            vertical.points={{left+i*64.0,bottom},{left+i*64.0,bottom+512.0}};
+            grid.requests.push_back(horizontal); grid.requests.push_back(vertical);
+        }
+        player_commands.enqueue(grid); process_player_commands();
+        if(!roads_zones_gate.command_failed()) {
+            const auto cells=land_use::build_complete_roadside_zoning_grid(road_source,
+                {.frontage_depth=12.0,.maximum_cells=std::numeric_limits<std::size_t>::max()});
+            ui::ApplyZoneCommand homes,shops; homes.density=2; shops.density=1; shops.type=land_use::ZoningDesignationType::Commercial;
+            for(const auto& cell:cells) {
+                const auto center=land_use::zoning_rect_center(cell);
+                const auto x=static_cast<int>(std::floor((center.x-left)/64.0)),z=static_cast<int>(std::floor((center.z-bottom)/64.0));
+                if(x<0 || x>=8 || z<0 || z>=8) continue;
+                if((x+8*z)%4==3) shops.areas.push_back(cell); else homes.areas.push_back(cell);
+            }
+            if(homes.areas.empty() || shops.areas.empty()) roads_zones_gate.fail("grid produced no legal residential/commercial cells");
+            else {
+                const auto input_zones = [&](const ui::ApplyZoneCommand& full) {
+                    constexpr std::size_t limit=16'384U; // Normal public validator contract; never raise or truncate.
+                    std::size_t submitted=0;
+                    for(std::size_t begin=0;begin<full.areas.size() && !roads_zones_gate.finished();begin+=limit) {
+                        ui::ApplyZoneCommand batch;
+                        batch.type=full.type; batch.density=full.density;
+                        const auto end=std::min(begin+limit,full.areas.size());
+                        batch.areas.assign(full.areas.begin()+static_cast<std::ptrdiff_t>(begin),full.areas.begin()+static_cast<std::ptrdiff_t>(end));
+                        batch.area=batch.areas.front();
+                        std::size_t invalid=0;
+                        double minimum_x=std::numeric_limits<double>::infinity(),minimum_z=minimum_x;
+                        double maximum_x=-minimum_x,maximum_z=-minimum_x;
+                        for(const auto& area:batch.areas) {
+                            if(!std::isfinite(area.minimum_x) || !std::isfinite(area.maximum_x) ||
+                                !std::isfinite(area.minimum_z) || !std::isfinite(area.maximum_z) ||
+                                area.minimum_x>=area.maximum_x || area.minimum_z>=area.maximum_z) ++invalid;
+                            minimum_x=std::min(minimum_x,area.minimum_x); minimum_z=std::min(minimum_z,area.minimum_z);
+                            maximum_x=std::max(maximum_x,area.maximum_x); maximum_z=std::max(maximum_z,area.maximum_z);
+                        }
+                        const auto sequence=player_commands.enqueue(batch);
+                        std::ostringstream bounds;
+                        bounds << "\"sequence\":" << sequence << ",\"type\":" << unsigned(full.type) << ",\"density\":" << full.density
+                            << ",\"full_cell_count\":" << full.areas.size() << ",\"begin\":" << begin << ",\"end\":" << end
+                            << ",\"batch_count\":" << batch.areas.size() << ",\"invalid_area_count\":" << invalid
+                            << ",\"minimum_x\":" << tenk_gate::json_number(minimum_x) << ",\"minimum_z\":" << tenk_gate::json_number(minimum_z)
+                            << ",\"maximum_x\":" << tenk_gate::json_number(maximum_x) << ",\"maximum_z\":" << tenk_gate::json_number(maximum_z);
+                        roads_zones_gate.audit("zone_input_geometry",utility_tick,bounds.str());
+                        if(invalid!=0) { roads_zones_gate.fail("invalid frozen zoning rectangle bounds"); break; }
+                        process_player_commands(); submitted+=batch.areas.size();
+                    }
+                    roads_zones_gate.audit("zone_input_total",utility_tick,"\"type\":"+std::to_string(unsigned(full.type))+
+                        ",\"expected_cells\":"+std::to_string(full.areas.size())+",\"submitted_cells\":"+std::to_string(submitted));
+                    if(submitted!=full.areas.size() && !roads_zones_gate.finished()) roads_zones_gate.fail("incomplete frozen zoning input");
+                };
+                input_zones(homes);
+                if(!roads_zones_gate.finished()) input_zones(shops);
+            }
+        }
+        if(!roads_zones_gate.finished()) roads_zones_gate.finish_input(roads_zones_sample(true),roads_zones_details());
+    }
+    roads_zones_checkpoint(false);
+    player_ui.speed=roads_zones_gate.finished()?ui::SimulationSpeed::Paused:ui::SimulationSpeed::One;
+}

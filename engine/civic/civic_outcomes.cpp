@@ -368,12 +368,13 @@ CivicOutcomePersistentState CivicOutcomeSystem::capture_persistent_state() const
     return {config_, chunks_, external_health_stress_, summary_, outcome_generation_, modifier_generation_, last_service_fingerprint_, last_update_tick_, state_age_, dirty_};
 }
 
-bool CivicOutcomeSystem::restore_persistent_state(const CivicOutcomePersistentState& state, std::string* error) {
+bool CivicOutcomeSystem::restore_persistent_state(const CivicOutcomePersistentState& state, std::string* error,
+    bool publish_economy_modifiers) {
     const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
     if (!valid_config(state.config) || state.chunks.size() != world_.chunks().size() || state.external_health_stress.size() != world_.chunks().size()) return fail("invalid outcome state size/config");
     config_ = state.config; chunks_ = state.chunks; external_health_stress_ = state.external_health_stress; summary_ = state.summary; outcome_generation_ = state.outcome_generation; modifier_generation_ = state.modifier_generation;
     last_service_fingerprint_ = state.last_service_fingerprint; last_update_tick_ = state.last_update_tick; state_age_ = state.state_age; dirty_ = state.dirty;
-    publish_modifiers();
+    if (publish_economy_modifiers) publish_modifiers();
     return validate_invariants() ? true : fail("restored outcome invariant failure");
 }
 

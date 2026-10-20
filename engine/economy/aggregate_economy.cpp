@@ -1,4 +1,5 @@
 #include "engine/economy/aggregate_economy.h"
+#include "engine/economy/household_cohort_allocation.h"
 
 #include <algorithm>
 #include <bit>
@@ -110,16 +111,10 @@ double coordinate_factor(world::ChunkCoord coord) noexcept {
 double resident_labor_force(const world::PopulationAggregate& aggregate,
     const std::array<double, HouseholdClassCount>& participation,
     double external_labor_supply_index) noexcept {
-    const std::array<std::uint64_t, HouseholdClassCount> class_population{
-        aggregate.low_income, aggregate.middle_income, aggregate.high_income};
-    const auto class_total = std::accumulate(class_population.begin(), class_population.end(), std::uint64_t{0});
+    const auto counts=detail::household_cohort_counts(aggregate);
     double labor_force = 0.0;
     for (std::size_t class_index = 0; class_index < HouseholdClassCount; ++class_index) {
-        const auto share = class_total > 0U ?
-            static_cast<double>(class_population[class_index]) / static_cast<double>(class_total) :
-            kFallbackHouseholdShares[class_index];
-        const auto working_age = static_cast<std::uint64_t>(
-            static_cast<double>(aggregate.working_age_population) * share);
+        const auto working_age=counts.working_age[class_index];
         labor_force += std::min(static_cast<double>(working_age), static_cast<double>(working_age) *
             participation[class_index] * external_labor_supply_index);
     }
@@ -449,21 +444,15 @@ void AggregateEconomy::update_household_and_firm_state(const EconomyShock& shock
         const auto commercial_tax_burden = std::max(input.tax_burden, input.commercial_tax_burden);
         const auto industrial_tax_burden = std::max(input.tax_burden, input.industrial_tax_burden);
         const auto office_tax_burden = std::max(input.tax_burden, input.office_tax_burden);
-        const std::array<std::uint64_t, HouseholdClassCount> class_population{
-            aggregate.low_income, aggregate.middle_income, aggregate.high_income};
-        std::uint64_t class_total = class_population[0] + class_population[1] + class_population[2];
-        if (class_total == 0) class_total = 1;
+        const auto counts=detail::household_cohort_counts(aggregate);
         chunk.disposable_income = 0.0;
         chunk.consumption_capacity = 0.0;
         chunk.housing_cost_burden = 0.0;
         chunk.tax_burden = 0.0;
         for (std::size_t class_index = 0; class_index < HouseholdClassCount; ++class_index) {
             auto& cohort = chunk.household_cohorts[class_index];
-            const auto share = class_population[class_index] > 0 ?
-                static_cast<double>(class_population[class_index]) / static_cast<double>(class_total) : kFallbackHouseholdShares[class_index];
-            cohort.population = class_population[class_index] > 0 ? class_population[class_index] :
-                static_cast<std::uint64_t>(static_cast<double>(aggregate.population) * share);
-            cohort.working_age_population = static_cast<std::uint64_t>(static_cast<double>(aggregate.working_age_population) * share);
+            cohort.population = counts.population[class_index];
+            cohort.working_age_population = counts.working_age[class_index];
             cohort.labor_force = std::min(static_cast<double>(cohort.working_age_population),
                 static_cast<double>(cohort.working_age_population) * config_.household_participation[class_index] *
                     external_economy_.labor_supply_index);
@@ -1379,24 +1368,12 @@ EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode 
         const auto& aggregate = world_.chunks()[chunk_index].aggregate();
         city_labor += resident_labor_force(aggregate,
             config_.household_participation, external_economy_.labor_supply_index);
-        const auto class_total = std::max<std::uint64_t>(1U,
-            aggregate.low_income + aggregate.middle_income + aggregate.high_income);
-        std::array<double, EmploymentCategoryCount> skill_labor{
-            static_cast<double>(aggregate.working_age_population) *
-                static_cast<double>(aggregate.low_income) / static_cast<double>(class_total) *
-                config_.household_participation[0] * external_economy_.labor_supply_index,
-            static_cast<double>(aggregate.working_age_population) *
-                static_cast<double>(aggregate.middle_income) / static_cast<double>(class_total) *
-                config_.household_participation[1] * external_economy_.labor_supply_index,
-            static_cast<double>(aggregate.working_age_population) *
-                static_cast<double>(aggregate.high_income) / static_cast<double>(class_total) *
-                config_.household_participation[2] * external_economy_.labor_supply_index};
-        if (class_total == 1U && aggregate.low_income == 0U &&
-            aggregate.middle_income == 0U && aggregate.high_income == 0U) {
-            const auto total = resident_labor_force(aggregate,
-                config_.household_participation, external_economy_.labor_supply_index);
-            skill_labor = {total * 0.50, total * 0.35, total * 0.15};
-        }
+        const auto counts=detail::household_cohort_counts(aggregate);
+        std::array<double, EmploymentCategoryCount> skill_labor{};
+        for (std::size_t skill=0;skill<EmploymentCategoryCount;++skill)
+            skill_labor[skill]=std::min(static_cast<double>(counts.working_age[skill]),
+                static_cast<double>(counts.working_age[skill]) *
+                    config_.household_participation[skill] * external_economy_.labor_supply_index);
         const auto training = std::clamp(
             outcome_modifiers_[chunk_index].human_capital_modifier[2] - 1.0,
             0.0, 0.50);

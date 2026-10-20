@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "frozenUtc": "2026-10-20T06:57:42.660113+00:00",
+  "owner": "root integration",
+  "status": "FROZEN_BEFORE_MEASUREMENT_NOT_EXECUTED",
+  "sourceHead": "2decd2e15e1dec6fce8f5c520af71c56a4ffa253",
+  "seedHex": "54454E4B4E4F524D",
+  "gameMode": "Standard",
+  "difficulty": "Normal",
+  "terrain": "Flat reproducible map fixture; game economic defaults unchanged",
+  "targetPopulation": 10000,
+  "ticksPerMonth": 2400,
+  "growthBudgetMonths": 120,
+  "holdMonthsAfterReach": 12,
+  "engineeringBudgetNotOriginalSpecificationYearCount": true,
+  "scenario": {
+    "newGame": true,
+    "initialPopulation": 0,
+    "roadGrid": {
+      "blocksX": 8,
+      "blocksZ": 8,
+      "pitchMetres": 64,
+      "lineCount": 18,
+      "sideMetres": 512,
+      "origin": "New Game suggested start, camera center",
+      "roadProfile": "ordinary initially unlocked local street, normal cost"
+    },
+    "zoning": {
+      "source": "actual complete road-aligned grid cells",
+      "residentialDensity": 2,
+      "commercialDensity": 1,
+      "blockRatioResidentialToCommercial": "3:1 deterministic block modulo",
+      "industrialOrOffice": "not injected; any later permitted inputs must be frozen in ledger before fullmeasurement",
+      "autoZoneRoads": false
+    },
+    "allInputBeforeTick": 1
+  },
+  "allowedPlayerInputs": [
+    "BuildRoadGridCommand",
+    "BuildRoadCommand",
+    "ApplyZoneCommand"
+  ],
+  "forbidden": [
+    "public civic facility placement",
+    "public utility facility/line placement",
+    "rail assets",
+    "population/household/cash/demand injection",
+    "forced unlock/develop",
+    "utility/goods capacity mutation",
+    "tax/difficulty/timing changes",
+    "external save original as input"
+  ],
+  "normalSystemOwnedExternalContracts": {
+    "allowed": true,
+    "utilityCapacityPerService": 600,
+    "monthlyCost": 150,
+    "goodsGateway": 5000,
+    "meaning": "Observed existing ordinary New Game behavior, not seeded probe utilities"
+  },
+  "orchestration": "Reuse actual app NewGame, player command dispatcher and fixed-tick simulation loop. city-soak-style64 tick batch; no duplicated simplified economy loop.",
+  "progress": {
+    "monthlyJSONLFlush": true,
+    "inputLedgerWithCommandSequencesAndResults": true,
+    "wallTimeHeartbeatSeconds": 10,
+    "checkpointSeconds": 600,
+    "maximumWallSeconds": 3600,
+    "operatorStopFile": true,
+    "stopDoesNotMeanPass": true
+  },
+  "invariants": [
+    "exact initial blank StandardNormal",
+    "only frozen legal command inputs, every command accepted",
+    "all finite monetary and capacity observations",
+    "population <= completed physical residential capacity in people",
+    "zero player public facilities/rail",
+    "no tick/month reversal/skipping",
+    "actual paid cash ledger and state hashes recorded",
+    "natural service/private investment observed without synthetic supply"
+  ],
+  "acceptance": "Reach10000 within120month budget, then each of12 subsequent complete monthly boundaries haspopulation>=10000, no invariant or game failure; exact save/load authoritative hash and continuation check. Fullroadmap acceptance additionally requires all relevant original requirements; this gate alone is not P07/P08 wholeacceptance.",
+  "nonPassResults": [
+    "SMOKE_COMPLETE",
+    "STOPPED",
+    "WALL_LIMIT",
+    "NOT_REACHED",
+    "HOLD_FAIL",
+    "INVARIANT_FAIL",
+    "SAVE_HASH_FAIL",
+    "RUNTIME_ERROR"
+  ],
+  "stageOrder": [
+    "compilecontroller and meaningfulnegative tests",
+    "validateHEAD/current hook parity and default-off behavior",
+    "short smoke budget withacceptance=false",
+    "reviewactual input/output/bottlenecks",
+    "freeze fullrun artifact hashes and execute withvisibleprogress",
+    "classification/fix only provenbugs without acceptance threshold changes"
+  ],
+  "sourceSpecificationSHA256": "fa1b3a8457a4c572393b539dd8225ec2a173ff7d7b2de98b765d640901849fb7"
+}

@@ -143,7 +143,10 @@ public:
     void set_external_health_stress(std::span<const double> stress);
 
     [[nodiscard]] CivicOutcomePersistentState capture_persistent_state() const;
-    bool restore_persistent_state(const CivicOutcomePersistentState& state, std::string* error = nullptr);
+    // Normal city load restores economy inputs separately; avoid republishing
+    // their saved generation/age when publish_economy_modifiers is false.
+    bool restore_persistent_state(const CivicOutcomePersistentState& state, std::string* error = nullptr,
+        bool publish_economy_modifiers = true);
 
 private:
     [[nodiscard]] static double clamp01(double value) noexcept;
