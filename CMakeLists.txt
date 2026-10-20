@@ -1808,3 +1808,11 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_economy_bootstrap_tests COMMAND metroplex_economy_bootstrap_tests)
     set_tests_properties(metroplex_economy_bootstrap_tests PROPERTIES TIMEOUT 30 LABELS "economy;cpu;regression")
 endif()
+
+# Explicit completed-building floor capacity must preserve real zero stock.
+if(BUILD_TESTING)
+    add_executable(metroplex_land_use_completed_capacity_tests tests/land_use_completed_capacity_tests.cpp)
+    target_link_libraries(metroplex_land_use_completed_capacity_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_land_use_completed_capacity_tests COMMAND metroplex_land_use_completed_capacity_tests)
+    set_tests_properties(metroplex_land_use_completed_capacity_tests PROPERTIES TIMEOUT 15 LABELS "cpu;regression")
+endif()

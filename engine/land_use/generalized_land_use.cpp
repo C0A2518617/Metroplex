@@ -84,6 +84,16 @@ GeneralizedLandUseSystem::GeneralizedLandUseSystem(
         state.existing = state.desired;
         state.max_developable_fraction = config_.max_developable_fraction;
         state.suitability = 1.0;
+        // Synthetic initial stock belongs only to constructor fixtures. A later
+        // explicit completed-building capacity of zero must remain authoritative.
+        const auto scale = density_multiplier(housing_.chunks()[index].density_class) *
+            state.suitability * state.land_value_density_feedback;
+        state.commercial.floor_space = static_cast<double>(config_.base_non_residential_capacity_per_chunk) *
+            state.existing[LandUseComponent::Commercial] * scale * config_.commercial_density_multiplier;
+        state.industrial.floor_space = static_cast<double>(config_.base_non_residential_capacity_per_chunk) * 0.85 *
+            state.existing[LandUseComponent::Industrial] * scale * config_.industrial_density_multiplier;
+        state.office.floor_space = static_cast<double>(config_.base_non_residential_capacity_per_chunk) * 0.90 *
+            state.existing[LandUseComponent::Office] * scale * config_.office_density_multiplier;
         refresh_capacity(index);
         state.commercial.floor_space = state.capacity[static_cast<std::size_t>(LandUseComponent::Commercial)];
         state.industrial.floor_space = state.capacity[static_cast<std::size_t>(LandUseComponent::Industrial)];
@@ -130,12 +140,6 @@ void GeneralizedLandUseSystem::refresh_capacity(std::size_t chunk_index) noexcep
     state.capacity[static_cast<std::size_t>(LandUseComponent::Residential)] =
         static_cast<double>(housing_state.residential_capacity);
     const auto scale = density_multiplier(housing_state.density_class) * state.suitability * state.land_value_density_feedback;
-    const auto commercial_capacity = static_cast<double>(config_.base_non_residential_capacity_per_chunk) * state.existing[LandUseComponent::Commercial] * scale * config_.commercial_density_multiplier;
-    const auto industrial_capacity = static_cast<double>(config_.base_non_residential_capacity_per_chunk) * 0.85 * state.existing[LandUseComponent::Industrial] * scale * config_.industrial_density_multiplier;
-    const auto office_capacity = static_cast<double>(config_.base_non_residential_capacity_per_chunk) * 0.90 * state.existing[LandUseComponent::Office] * scale * config_.office_density_multiplier;
-    if (state.commercial.floor_space <= 0.0) state.commercial.floor_space = commercial_capacity;
-    if (state.industrial.floor_space <= 0.0) state.industrial.floor_space = industrial_capacity;
-    if (state.office.floor_space <= 0.0) state.office.floor_space = office_capacity;
     state.capacity[static_cast<std::size_t>(LandUseComponent::Commercial)] = std::max(0.0, state.commercial.floor_space);
     state.capacity[static_cast<std::size_t>(LandUseComponent::Industrial)] = std::max(0.0, state.industrial.floor_space);
     state.capacity[static_cast<std::size_t>(LandUseComponent::Office)] = std::max(0.0, state.office.floor_space);
@@ -203,6 +207,10 @@ bool GeneralizedLandUseSystem::set_built_capacity(std::size_t chunk_index, LandU
     auto& property = component == LandUseComponent::Commercial ? state.commercial :
         component == LandUseComponent::Industrial ? state.industrial : state.office;
     property.floor_space = capacity;
+    const auto space_per_job = component == LandUseComponent::Commercial ? config_.commercial_space_per_job :
+        component == LandUseComponent::Industrial ? config_.industrial_space_per_job : config_.office_space_per_job;
+    property.realized_employment = std::min(property.realized_employment,
+        property.floor_space / std::max(0.10, space_per_job));
     property.occupied_space = std::min(property.occupied_space, property.floor_space);
     property.vacant_space = std::max(0.0, property.floor_space - property.occupied_space);
     const auto current = state.existing[component];
