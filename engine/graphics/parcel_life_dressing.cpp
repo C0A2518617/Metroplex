@@ -2131,6 +2131,7 @@ const ParcelLifeDressingCache::Result& ParcelLifeDressingCache::get(
     mix(budget.max_vertices); mix(budget.max_indices); mix(budget.max_props);
     mix(budget.family_filter ? 1U + static_cast<unsigned>(*budget.family_filter) : 0U);
     mix(context.building_mesh_present); mix(static_cast<bool>(context.sample_ground_height));
+    mix(std::bit_cast<std::uint32_t>(context.building_clearance));
     mix(context.surface_only);
     mix(context.landscaped_backland);
     mix(static_cast<std::uint32_t>(context.photo_detached_index));

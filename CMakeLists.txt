@@ -1772,3 +1772,11 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_blocked_redevelopment_tests COMMAND metroplex_blocked_redevelopment_tests)
     set_tests_properties(metroplex_blocked_redevelopment_tests PROPERTIES TIMEOUT 30 LABELS "building;cpu;regression")
 endif()
+
+# Adoption unit: clearance-cache
+if(BUILD_TESTING)
+    add_executable(metroplex_clearance_cache_tests tests/clearance_cache_tests.cpp)
+    target_link_libraries(metroplex_clearance_cache_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_clearance_cache_tests COMMAND metroplex_clearance_cache_tests)
+    set_tests_properties(metroplex_clearance_cache_tests PROPERTIES TIMEOUT 30 LABELS "parcel;cpu;regression")
+endif()
