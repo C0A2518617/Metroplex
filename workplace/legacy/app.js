@@ -2603,9 +2603,18 @@ window.applyHistorySnapshot = (history, calendar = {}) => {
   const populationDelta = document.getElementById('populationDelta');
   if (populationDelta) {
     const values = popSeries.population.values;
-    const delta = values.length > 1 ? Math.round(values[values.length - 1] - values[values.length - 2]) : 0;
-    populationDelta.textContent = `${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${Math.abs(delta).toLocaleString()}`;
-    populationDelta.classList.toggle('negative', delta < 0);
+    const recorded = Array.isArray(history.population) ? history.population : [];
+    const knownPopulation = value => (typeof value === 'number' ||
+      (typeof value === 'string' && value.trim() !== '')) &&
+      Number.isFinite(Number(value)) && Number(value) >= 0 &&
+      Number(value) <= Number.MAX_SAFE_INTEGER;
+    const hasDelta = values.length > 1 && recorded.length > 1 &&
+      knownPopulation(recorded[recorded.length - 1]) &&
+      knownPopulation(recorded[recorded.length - 2]);
+    const delta = hasDelta ? Math.round(values[values.length - 1] - values[values.length - 2]) : null;
+    populationDelta.textContent = delta === null ? '—' :
+      `${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${Math.abs(delta).toLocaleString()}`;
+    populationDelta.classList.toggle('negative', delta !== null && delta < 0);
   }
   popSeries.childPopulation.values = nonnegativeHistory(history.childPopulation);
   popSeries.workingAgePopulation.values = nonnegativeHistory(history.workingAgePopulation);
