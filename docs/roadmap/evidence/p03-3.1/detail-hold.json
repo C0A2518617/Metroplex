@@ -1,0 +1,38 @@
+{
+  "status": "DETAIL_V5_HOLD_NOT_ADOPTED",
+  "utc": "2026-10-20T06:43:10.753462+00:00",
+  "native": [
+    {
+      "mode": "current",
+      "receipt": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\fixture-validation\\current-matrix-064036\\RESULTS.json",
+      "ctestExitCode": 8,
+      "candidateSHA256": "79a870bb006b41dfb1a2c3162f2ec2250b583f56202a01d3b16891339be2b071",
+      "rawLogSHA256": "c4fb860b540c1399b0a6296a0303aaec08b9e807241f4a5ebaced249691b6db3",
+      "packagedLog": "current-detail-v5-hold.log",
+      "packagedLogSHA256": "c4fb860b540c1399b0a6296a0303aaec08b9e807241f4a5ebaced249691b6db3",
+      "sourceAdopted": false
+    },
+    {
+      "mode": "head",
+      "receipt": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\fixture-validation\\head-matrix-064156\\RESULTS.json",
+      "ctestExitCode": 8,
+      "candidateSHA256": "79a870bb006b41dfb1a2c3162f2ec2250b583f56202a01d3b16891339be2b071",
+      "rawLogSHA256": "acde6d83181a84c1e8b4cd8039108a0455eb46de981e255a52ab19e0243dbdbb",
+      "packagedLog": "head-detail-v5-hold.log",
+      "packagedLogSHA256": "acde6d83181a84c1e8b4cd8039108a0455eb46de981e255a52ab19e0243dbdbb",
+      "sourceAdopted": false
+    }
+  ],
+  "currentFirstFailure": "catalog lacks verified horizontal and sleeve sign housings",
+  "interpretation": "All10 current photoowned gallery green0, all20 document bodygreen0 and full/base/detail parity, legacy3r1/4r1 seeds exact8/16 were observed in bothengine diagnostic. V5 passes these blocks but current later sign-discovery contract fails. No new expectation changes or production edits made. Diagnostic exit0 is not testPASS.",
+  "publishedUnits": [
+    "bc6de2605b5a908d4300a25c461cc87be1b5c6e5",
+    "2c5d6a556a8be7beae0c92c6fefe0a4858887973",
+    "8afd22f6100aa3802bdffb4d76a67a99fcc89215"
+  ],
+  "notAdopted": [
+    "building_detail_tests-v5.cpp",
+    "CMake three commercial-model fixture directory copies"
+  ],
+  "next": "Inventory current and archived horizontal/sleeve sign-housing geometry, tags, skin/projection bounds across all relevant catalog revisions before proposing any test repair."
+}

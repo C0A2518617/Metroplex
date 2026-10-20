@@ -1,0 +1,2590 @@
+{
+  "schema": 1,
+  "status": "DIAGNOSTICS_INTERPRETED_DETAIL_V4_HOLD_COHERENT_TEST_REPAIR_FEASIBLE",
+  "scope": "All10houses, bothlegacy/currentdocuments, bothrawHEAD/currentengine, observedCPUdiagnostics only",
+  "evidenceReceipt": "fixture-validation/house-contract-matrix-063420/RESULTS.json",
+  "receiptSHA256": "d46022c345f665bd420551a5342e62edee090928bbf01e17be135ce79d953254",
+  "nativeExit0Meaning": "Configure/build/diagnostic completed. No fullbuilding_detail_tests PASS and no GPUvisualacceptance implied.",
+  "environments": [
+    {
+      "environment": "head",
+      "log": "fixture-validation/house-contract-matrix-063420/head-diagnostic.log",
+      "logSHA256": "2f8478d6e4aee11fd938b857db3b4475581767e472f62df341b05586437bc01f",
+      "status": "DIAGNOSTICS_COMPLETE_NOT_TEST_PASS",
+      "documents": 20,
+      "all20FullBaseDetailAndSplitParity": true,
+      "all20BodyGreen0": true,
+      "all10GalleryBuildAndGreen0": true,
+      "currentGallerySameRGBVertexRows": 0,
+      "legacyBindingRows": [
+        {
+          "kind": "legacyNormalBinding",
+          "slot": 3,
+          "revision": 1,
+          "seed": 1,
+          "restored": true,
+          "built": true,
+          "greenVertices": 16,
+          "oldGenericExpected": 16,
+          "parcelWidth": 14.72,
+          "parcelDepth": 9.5,
+          "restoreError": "",
+          "error": ""
+        },
+        {
+          "kind": "legacyNormalBinding",
+          "slot": 3,
+          "revision": 1,
+          "seed": 4294967297,
+          "restored": true,
+          "built": true,
+          "greenVertices": 8,
+          "oldGenericExpected": 8,
+          "parcelWidth": 14.72,
+          "parcelDepth": 9.5,
+          "restoreError": "",
+          "error": ""
+        },
+        {
+          "kind": "legacyNormalBinding",
+          "slot": 4,
+          "revision": 1,
+          "seed": 1,
+          "restored": true,
+          "built": true,
+          "greenVertices": 16,
+          "oldGenericExpected": 16,
+          "parcelWidth": 14.72,
+          "parcelDepth": 9.5,
+          "restoreError": "",
+          "error": ""
+        },
+        {
+          "kind": "legacyNormalBinding",
+          "slot": 4,
+          "revision": 1,
+          "seed": 4294967297,
+          "restored": true,
+          "built": true,
+          "greenVertices": 8,
+          "oldGenericExpected": 8,
+          "parcelWidth": 14.72,
+          "parcelDepth": 9.5,
+          "restoreError": "",
+          "error": ""
+        }
+      ],
+      "all4LegacyBindingsExact8or16": true,
+      "legacySameRGBVertexRows": 48
+    },
+    {
+      "environment": "current",
+      "log": "fixture-validation/house-contract-matrix-063420/current-diagnostic.log",
+      "logSHA256": "735adb1277406616986c6261762428b8049badb5b676d5cb72e942d081546c31",
+      "status": "DIAGNOSTICS_COMPLETE_NOT_TEST_PASS",
+      "documents": 20,
+      "all20FullBaseDetailAndSplitParity": true,
+      "all20BodyGreen0": true,
+      "all10GalleryBuildAndGreen0": true,
+      "currentGallerySameRGBVertexRows": 0,
+      "legacyBindingRows": [
+        {
+          "kind": "legacyNormalBinding",
+          "slot": 3,
+          "revision": 1,
+          "seed": 1,
+          "restored": true,
+          "built": true,
+          "greenVertices": 16,
+          "oldGenericExpected": 16,
+          "parcelWidth": 14.72,
+          "parcelDepth": 9.5,
+          "restoreError": "",
+          "error": ""
+        },
+        {
+          "kind": "legacyNormalBinding",
+          "slot": 3,
+          "revision": 1,
+          "seed": 4294967297,
+          "restored": true,
+          "built": true,
+          "greenVertices": 8,
+          "oldGenericExpected": 8,
+          "parcelWidth": 14.72,
+          "parcelDepth": 9.5,
+          "restoreError": "",
+          "error": ""
+        },
+        {
+          "kind": "legacyNormalBinding",
+          "slot": 4,
+          "revision": 1,
+          "seed": 1,
+          "restored": true,
+          "built": true,
+          "greenVertices": 16,
+          "oldGenericExpected": 16,
+          "parcelWidth": 14.72,
+          "parcelDepth": 9.5,
+          "restoreError": "",
+          "error": ""
+        },
+        {
+          "kind": "legacyNormalBinding",
+          "slot": 4,
+          "revision": 1,
+          "seed": 4294967297,
+          "restored": true,
+          "built": true,
+          "greenVertices": 8,
+          "oldGenericExpected": 8,
+          "parcelWidth": 14.72,
+          "parcelDepth": 9.5,
+          "restoreError": "",
+          "error": ""
+        }
+      ],
+      "all4LegacyBindingsExact8or16": true,
+      "legacySameRGBVertexRows": 48
+    }
+  ],
+  "legacyCrossEngineEquality": [
+    {
+      "slot": 0,
+      "allDiagnosticFieldsExactlyMatch": true
+    },
+    {
+      "slot": 1,
+      "allDiagnosticFieldsExactlyMatch": true
+    },
+    {
+      "slot": 2,
+      "allDiagnosticFieldsExactlyMatch": true
+    },
+    {
+      "slot": 36,
+      "allDiagnosticFieldsExactlyMatch": true
+    },
+    {
+      "slot": 37,
+      "allDiagnosticFieldsExactlyMatch": true
+    },
+    {
+      "slot": 38,
+      "allDiagnosticFieldsExactlyMatch": true
+    },
+    {
+      "slot": 43,
+      "allDiagnosticFieldsExactlyMatch": true
+    },
+    {
+      "slot": 44,
+      "allDiagnosticFieldsExactlyMatch": true
+    },
+    {
+      "slot": 3,
+      "allDiagnosticFieldsExactlyMatch": true
+    },
+    {
+      "slot": 4,
+      "allDiagnosticFieldsExactlyMatch": true
+    }
+  ],
+  "models": [
+    {
+      "slot": 0,
+      "legacy": {
+        "revision": 1,
+        "name": "Maple Detached",
+        "provenance": "Metroplex Japanese narrow-lot homes v1; original project-authored geometry; Japanese domestic street fittings v2",
+        "dimensions": [
+          4,
+          6
+        ],
+        "materialCount": 14,
+        "objectCount": 120,
+        "boundaryFourLabels": 4,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Sash",
+            "texture": "",
+            "rgba": [
+              0.68,
+              0.65,
+              0.57,
+              1
+            ],
+            "roughness": 0.46,
+            "reflectivity": 0.28,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 5,
+            "name": "Glass",
+            "texture": "window01_dark",
+            "rgba": [
+              0.66,
+              0.76,
+              0.83,
+              1
+            ],
+            "roughness": 0.35,
+            "reflectivity": 0.18,
+            "emission": 1,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 10,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 0,
+          "revision": 1,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 0
+      },
+      "head": {
+        "revision": 2,
+        "name": "Shirakabe Kawara House",
+        "provenance": "Metroplex photo kawara v2; user front photo inspected 2026-10-08; original editable geometry; assumed dimensions and hidden elevations",
+        "dimensions": [
+          12.6,
+          13.8
+        ],
+        "materialCount": 13,
+        "objectCount": 509,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Recessed blue grey glass",
+            "texture": "",
+            "rgba": [
+              0.24,
+              0.32,
+              0.34,
+              1
+            ],
+            "roughness": 0.22,
+            "reflectivity": 0.25,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 53,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 0,
+          "revision": 2,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 0
+      },
+      "current": {
+        "revision": 4,
+        "name": "Shirakabe Kawara House",
+        "provenance": "Metroplex photo kawara v2; user front photo inspected 2026-10-08; original editable geometry; Japanese reference detail refinement 2026-10-16; pass2 diffuse plaster and curtain-backed glazing; assumed dimensions and hidden elevations; first4 reference house v1; first4 reference pass2",
+        "dimensions": [
+          12.6,
+          13.8
+        ],
+        "materialCount": 16,
+        "objectCount": 511,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Reference clear glazing",
+            "texture": "",
+            "rgba": [
+              0.88,
+              0.92,
+              0.9,
+              1
+            ],
+            "roughness": 0.25,
+            "reflectivity": 0.25,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 28,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 0,
+          "revision": 4,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 0
+      },
+      "legacyObservationsMatch": true,
+      "headGallery": {
+        "kind": "currentGallery",
+        "slot": 0,
+        "revision": 2,
+        "ok": true,
+        "vertices": 29372,
+        "greenVertices": 0,
+        "oldFixtureExpected": 0,
+        "seed": 11400714819323198485,
+        "error": ""
+      },
+      "currentGallery": {
+        "kind": "currentGallery",
+        "slot": 0,
+        "revision": 4,
+        "ok": true,
+        "vertices": 36868,
+        "greenVertices": 0,
+        "oldFixtureExpected": 0,
+        "seed": 11400714819323198485,
+        "error": ""
+      },
+      "classification": "CURRENT_GALLERY_GREEN0_MATCHES_FINISHED_SITE_CONTRACT",
+      "boundaryClassification": "Legacy exact4, current0 oldlabels duecompletephotoreplacement; do notinfermissingnewboundary"
+    },
+    {
+      "slot": 1,
+      "legacy": {
+        "revision": 1,
+        "name": "Cedar Cottage",
+        "provenance": "Metroplex Japanese narrow-lot homes v1; original project-authored geometry; Japanese domestic street fittings v2",
+        "dimensions": [
+          4.5,
+          6.5
+        ],
+        "materialCount": 14,
+        "objectCount": 104,
+        "boundaryFourLabels": 4,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Sash",
+            "texture": "",
+            "rgba": [
+              0.68,
+              0.65,
+              0.57,
+              1
+            ],
+            "roughness": 0.46,
+            "reflectivity": 0.28,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 5,
+            "name": "Glass",
+            "texture": "window01_dark",
+            "rgba": [
+              0.66,
+              0.76,
+              0.83,
+              1
+            ],
+            "roughness": 0.35,
+            "reflectivity": 0.18,
+            "emission": 1,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 7,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 1,
+          "revision": 1,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 0
+      },
+      "head": {
+        "revision": 3,
+        "name": "Raised Entry Charcoal House",
+        "provenance": "Metroplex photo detached v2; original editable geometry; parent-inspected IMG_3413 direction; assumed dimensions, concealed plan and rear elevation; curated per-house palettes revision3",
+        "dimensions": [
+          6.4,
+          10.2
+        ],
+        "materialCount": 14,
+        "objectCount": 314,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [
+          "photo-charcoal-1",
+          "raised-navy-slate",
+          "raised-warm-gray"
+        ],
+        "overrideSlots": [
+          0,
+          4,
+          12,
+          13
+        ],
+        "semanticMaterials": [
+          {
+            "materialSlot": 3,
+            "name": "Blue grey recessed glass",
+            "texture": "",
+            "rgba": [
+              0.22,
+              0.32,
+              0.36,
+              1
+            ],
+            "roughness": 0.24,
+            "reflectivity": 0.035,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 31,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 1,
+          "revision": 3,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 3
+      },
+      "current": {
+        "revision": 4,
+        "name": "Raised Entry Charcoal House",
+        "provenance": "Metroplex photo detached v2; original editable geometry; parent-inspected IMG_3413 direction; assumed dimensions, concealed plan and rear elevation; curated per-house palettes revision3; batch107 candidate v1",
+        "dimensions": [
+          6.4,
+          10.2
+        ],
+        "materialCount": 21,
+        "objectCount": 318,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [
+          "photo-charcoal-1",
+          "raised-navy-slate",
+          "raised-warm-gray"
+        ],
+        "overrideSlots": [
+          0,
+          4,
+          12,
+          13,
+          14,
+          15
+        ],
+        "semanticMaterials": [
+          {
+            "materialSlot": 3,
+            "name": "Blue grey recessed glass",
+            "texture": "",
+            "rgba": [
+              0.16,
+              0.19,
+              0.19,
+              1
+            ],
+            "roughness": 0.38,
+            "reflectivity": 0.035,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 17,
+            "name": "Reference satin silver sash",
+            "texture": "",
+            "rgba": [
+              0.55,
+              0.57,
+              0.56,
+              1
+            ],
+            "roughness": 0.62,
+            "reflectivity": 0.025,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 18,
+            "name": "Reference upper right bronze sash",
+            "texture": "",
+            "rgba": [
+              0.27,
+              0.23,
+              0.19,
+              1
+            ],
+            "roughness": 0.68,
+            "reflectivity": 0.025,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 31,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 1,
+          "revision": 4,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 3
+      },
+      "legacyObservationsMatch": true,
+      "headGallery": {
+        "kind": "currentGallery",
+        "slot": 1,
+        "revision": 3,
+        "ok": true,
+        "vertices": 9712,
+        "greenVertices": 0,
+        "oldFixtureExpected": 0,
+        "seed": 4354685564936845354,
+        "error": ""
+      },
+      "currentGallery": {
+        "kind": "currentGallery",
+        "slot": 1,
+        "revision": 4,
+        "ok": true,
+        "vertices": 9808,
+        "greenVertices": 0,
+        "oldFixtureExpected": 0,
+        "seed": 4354685564936845354,
+        "error": ""
+      },
+      "classification": "CURRENT_GALLERY_GREEN0_MATCHES_FINISHED_SITE_CONTRACT",
+      "boundaryClassification": "Legacy exact4, current0 oldlabels duecompletephotoreplacement; do notinfermissingnewboundary"
+    },
+    {
+      "slot": 2,
+      "legacy": {
+        "revision": 1,
+        "name": "Canal Row House",
+        "provenance": "Metroplex Japanese narrow-lot homes v1; original project-authored geometry; Japanese domestic street fittings v2",
+        "dimensions": [
+          5,
+          7
+        ],
+        "materialCount": 14,
+        "objectCount": 146,
+        "boundaryFourLabels": 4,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Sash",
+            "texture": "",
+            "rgba": [
+              0.68,
+              0.65,
+              0.57,
+              1
+            ],
+            "roughness": 0.46,
+            "reflectivity": 0.28,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 5,
+            "name": "Glass",
+            "texture": "window01_dark",
+            "rgba": [
+              0.66,
+              0.76,
+              0.83,
+              1
+            ],
+            "roughness": 0.35,
+            "reflectivity": 0.18,
+            "emission": 1,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 12,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 2,
+          "revision": 1,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 0
+      },
+      "head": {
+        "revision": 2,
+        "name": "Colonnade Wave Villa",
+        "provenance": "Metroplex photo colonnade v2; user front photo inspected 2026-10-09; authored neoclassical side/rear elevations and domestic equipment; docs/make_building.md compliant",
+        "dimensions": [
+          13.8,
+          12.6
+        ],
+        "materialCount": 13,
+        "objectCount": 436,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Recessed warm luxury glass",
+            "texture": "",
+            "rgba": [
+              0.24,
+              0.32,
+              0.36,
+              1
+            ],
+            "roughness": 0.18,
+            "reflectivity": 0.35,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 71,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 2,
+          "revision": 2,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 0
+      },
+      "current": {
+        "revision": 6,
+        "name": "Colonnade Wave Villa",
+        "provenance": "Metroplex photo colonnade v2; user front photo inspected 2026-10-09; authored neoclassical side/rear elevations and domestic equipment; docs/make_building.md compliant; batch107 candidate v1; reference details pass08 0002; batch107 candidate v1; reference details pass08 v2 0002; batch107 candidate v1; calibrated paint pass09 0002; batch107 candidate v1",
+        "dimensions": [
+          13.8,
+          12.6
+        ],
+        "materialCount": 20,
+        "objectCount": 436,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Recessed warm luxury glass",
+            "texture": "",
+            "rgba": [
+              0.36,
+              0.47,
+              0.49,
+              1
+            ],
+            "roughness": 0.32,
+            "reflectivity": 0.18,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 71,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 2,
+          "revision": 6,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 0
+      },
+      "legacyObservationsMatch": true,
+      "headGallery": {
+        "kind": "currentGallery",
+        "slot": 2,
+        "revision": 2,
+        "ok": true,
+        "vertices": 14208,
+        "greenVertices": 0,
+        "oldFixtureExpected": 0,
+        "seed": 15755400384260043839,
+        "error": ""
+      },
+      "currentGallery": {
+        "kind": "currentGallery",
+        "slot": 2,
+        "revision": 6,
+        "ok": true,
+        "vertices": 14056,
+        "greenVertices": 0,
+        "oldFixtureExpected": 0,
+        "seed": 15755400384260043839,
+        "error": ""
+      },
+      "classification": "CURRENT_GALLERY_GREEN0_MATCHES_FINISHED_SITE_CONTRACT",
+      "boundaryClassification": "Legacy exact4, current0 oldlabels duecompletephotoreplacement; do notinfermissingnewboundary"
+    },
+    {
+      "slot": 36,
+      "legacy": {
+        "revision": 1,
+        "name": "Machiya Shop House",
+        "provenance": "Metroplex Japanese narrow-lot homes v1; original project-authored geometry; Japanese domestic street fittings v2",
+        "dimensions": [
+          4.6,
+          7.8
+        ],
+        "materialCount": 14,
+        "objectCount": 146,
+        "boundaryFourLabels": 4,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Sash",
+            "texture": "",
+            "rgba": [
+              0.35,
+              0.25,
+              0.16,
+              1
+            ],
+            "roughness": 0.46,
+            "reflectivity": 0.28,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 5,
+            "name": "Glass",
+            "texture": "window01_dark",
+            "rgba": [
+              0.66,
+              0.76,
+              0.83,
+              1
+            ],
+            "roughness": 0.35,
+            "reflectivity": 0.18,
+            "emission": 1,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 10,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 36,
+          "revision": 1,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 0
+      },
+      "head": {
+        "revision": 2,
+        "name": "Ochre Louver House",
+        "provenance": "Metroplex photo ochre louver v2; user front photo inspected 2026-10-09; original editable geometry; assumed dimensions and hidden elevations",
+        "dimensions": [
+          12,
+          12.8
+        ],
+        "materialCount": 13,
+        "objectCount": 213,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Recessed blue grey glass",
+            "texture": "",
+            "rgba": [
+              0.22,
+              0.3,
+              0.33,
+              1
+            ],
+            "roughness": 0.22,
+            "reflectivity": 0.28,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 16,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 36,
+          "revision": 2,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 0
+      },
+      "current": {
+        "revision": 3,
+        "name": "Ochre Louver House",
+        "provenance": "Metroplex photo ochre louver v2; user front photo inspected 2026-10-09; original editable geometry; assumed dimensions and hidden elevations; batch107 candidate v1",
+        "dimensions": [
+          12,
+          12.8
+        ],
+        "materialCount": 14,
+        "objectCount": 211,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Recessed blue grey glass",
+            "texture": "",
+            "rgba": [
+              0.35,
+              0.4,
+              0.41,
+              1
+            ],
+            "roughness": 0.35,
+            "reflectivity": 0.28,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 17,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 36,
+          "revision": 3,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 0
+      },
+      "legacyObservationsMatch": true,
+      "headGallery": {
+        "kind": "currentGallery",
+        "slot": 36,
+        "revision": 2,
+        "ok": true,
+        "vertices": 8516,
+        "greenVertices": 0,
+        "oldFixtureExpected": 0,
+        "seed": 15998078693348208393,
+        "error": ""
+      },
+      "currentGallery": {
+        "kind": "currentGallery",
+        "slot": 36,
+        "revision": 3,
+        "ok": true,
+        "vertices": 8540,
+        "greenVertices": 0,
+        "oldFixtureExpected": 0,
+        "seed": 15998078693348208393,
+        "error": ""
+      },
+      "classification": "CURRENT_GALLERY_GREEN0_MATCHES_FINISHED_SITE_CONTRACT",
+      "boundaryClassification": "Legacy exact4, current0 oldlabels duecompletephotoreplacement; do notinfermissingnewboundary"
+    },
+    {
+      "slot": 37,
+      "legacy": {
+        "revision": 1,
+        "name": "Compact Hipped House",
+        "provenance": "Metroplex Japanese narrow-lot homes v1; original project-authored geometry; Japanese domestic street fittings v2",
+        "dimensions": [
+          5.4,
+          6.8
+        ],
+        "materialCount": 14,
+        "objectCount": 173,
+        "boundaryFourLabels": 4,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Sash",
+            "texture": "",
+            "rgba": [
+              0.68,
+              0.65,
+              0.57,
+              1
+            ],
+            "roughness": 0.46,
+            "reflectivity": 0.28,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 5,
+            "name": "Glass",
+            "texture": "window01_dark",
+            "rgba": [
+              0.66,
+              0.76,
+              0.83,
+              1
+            ],
+            "roughness": 0.35,
+            "reflectivity": 0.18,
+            "emission": 1,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 13,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 37,
+          "revision": 1,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 0
+      },
+      "head": {
+        "revision": 3,
+        "name": "Broad Charcoal Deck House",
+        "provenance": "Metroplex photo detached v2; reference 1 parent-inspected description; original editable geometry; assumed dimensions, hidden plan and rear elevation; curated per-house palettes revision3",
+        "dimensions": [
+          9.2,
+          13.4
+        ],
+        "materialCount": 14,
+        "objectCount": 312,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [
+          "photo-charcoal-37",
+          "broad-warm-stone",
+          "broad-clay-taupe",
+          "broad-warm-white"
+        ],
+        "overrideSlots": [
+          0,
+          6,
+          7,
+          12,
+          13
+        ],
+        "semanticMaterials": [
+          {
+            "materialSlot": 2,
+            "name": "Blue grey recessed glass",
+            "texture": "",
+            "rgba": [
+              0.2,
+              0.32,
+              0.37,
+              1
+            ],
+            "roughness": 0.19,
+            "reflectivity": 0.04,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 39,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 37,
+          "revision": 3,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 4
+      },
+      "current": {
+        "revision": 4,
+        "name": "Broad Charcoal Deck House",
+        "provenance": "Metroplex photo detached v2; reference 1 parent-inspected description; original editable geometry; assumed dimensions, hidden plan and rear elevation; curated per-house palettes revision3; batch107 candidate v1",
+        "dimensions": [
+          9.2,
+          13.4
+        ],
+        "materialCount": 14,
+        "objectCount": 314,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [
+          "photo-charcoal-37",
+          "broad-warm-stone",
+          "broad-clay-taupe",
+          "broad-warm-white"
+        ],
+        "overrideSlots": [
+          0,
+          6,
+          7,
+          12,
+          13
+        ],
+        "semanticMaterials": [
+          {
+            "materialSlot": 2,
+            "name": "Blue grey recessed glass",
+            "texture": "",
+            "rgba": [
+              0.2,
+              0.32,
+              0.37,
+              1
+            ],
+            "roughness": 0.19,
+            "reflectivity": 0.04,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 39,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 37,
+          "revision": 4,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 4
+      },
+      "legacyObservationsMatch": true,
+      "headGallery": {
+        "kind": "currentGallery",
+        "slot": 37,
+        "revision": 3,
+        "ok": true,
+        "vertices": 9214,
+        "greenVertices": 0,
+        "oldFixtureExpected": 0,
+        "seed": 8952049438961855262,
+        "error": ""
+      },
+      "currentGallery": {
+        "kind": "currentGallery",
+        "slot": 37,
+        "revision": 4,
+        "ok": true,
+        "vertices": 9286,
+        "greenVertices": 0,
+        "oldFixtureExpected": 0,
+        "seed": 8952049438961855262,
+        "error": ""
+      },
+      "classification": "CURRENT_GALLERY_GREEN0_MATCHES_FINISHED_SITE_CONTRACT",
+      "boundaryClassification": "Legacy exact4, current0 oldlabels duecompletephotoreplacement; do notinfermissingnewboundary"
+    },
+    {
+      "slot": 38,
+      "legacy": {
+        "revision": 1,
+        "name": "Narrow Mono House",
+        "provenance": "Metroplex Japanese narrow-lot homes v1; original project-authored geometry; Japanese domestic street fittings v2",
+        "dimensions": [
+          4.2,
+          7.4
+        ],
+        "materialCount": 14,
+        "objectCount": 150,
+        "boundaryFourLabels": 4,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Sash",
+            "texture": "",
+            "rgba": [
+              0.68,
+              0.65,
+              0.57,
+              1
+            ],
+            "roughness": 0.46,
+            "reflectivity": 0.28,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 5,
+            "name": "Glass",
+            "texture": "window01_dark",
+            "rgba": [
+              0.66,
+              0.76,
+              0.83,
+              1
+            ],
+            "roughness": 0.35,
+            "reflectivity": 0.18,
+            "emission": 1,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 10,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 38,
+          "revision": 1,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 0
+      },
+      "head": {
+        "revision": 3,
+        "name": "White Loggia Charcoal House",
+        "provenance": "Metroplex photo detached v2; original editable geometry; parent-inspected IMG_3414 direction; assumed dimensions, hidden rear and internal layout; curated per-house palettes revision3",
+        "dimensions": [
+          5.8,
+          9.4
+        ],
+        "materialCount": 15,
+        "objectCount": 351,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [
+          "charcoal-white-loggia",
+          "loggia-steel-blue",
+          "loggia-greige"
+        ],
+        "overrideSlots": [
+          0,
+          5,
+          13,
+          14
+        ],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Recessed blue grey glass",
+            "texture": "",
+            "rgba": [
+              0.19,
+              0.29,
+              0.34,
+              1
+            ],
+            "roughness": 0.24,
+            "reflectivity": 0.04,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 7,
+            "name": "Window gasket and open drain",
+            "texture": "",
+            "rgba": [
+              0.026,
+              0.032,
+              0.034,
+              1
+            ],
+            "roughness": 0.85,
+            "reflectivity": 0.04,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 8,
+            "name": "Pale aluminium window trim",
+            "texture": "",
+            "rgba": [
+              0.83,
+              0.86,
+              0.84,
+              1
+            ],
+            "roughness": 0.36,
+            "reflectivity": 0.04,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 39,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 38,
+          "revision": 3,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 3
+      },
+      "current": {
+        "revision": 5,
+        "name": "White Loggia Charcoal House",
+        "provenance": "Metroplex photo detached v2; original editable geometry; parent-inspected IMG_3414 direction; assumed dimensions, hidden rear and internal layout; curated per-house palettes revision3; batch107 candidate v1; reference details pass08 0038; batch107 candidate v1",
+        "dimensions": [
+          5.8,
+          9.4
+        ],
+        "materialCount": 19,
+        "objectCount": 357,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [
+          "charcoal-white-loggia",
+          "loggia-steel-blue",
+          "loggia-greige"
+        ],
+        "overrideSlots": [
+          0,
+          5,
+          13,
+          14,
+          16
+        ],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Recessed blue grey glass",
+            "texture": "",
+            "rgba": [
+              0.19,
+              0.29,
+              0.34,
+              1
+            ],
+            "roughness": 0.24,
+            "reflectivity": 0.04,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 7,
+            "name": "Window gasket and open drain",
+            "texture": "",
+            "rgba": [
+              0.026,
+              0.032,
+              0.034,
+              1
+            ],
+            "roughness": 0.85,
+            "reflectivity": 0.04,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 8,
+            "name": "Pale aluminium window trim",
+            "texture": "",
+            "rgba": [
+              0.83,
+              0.86,
+              0.84,
+              1
+            ],
+            "roughness": 0.36,
+            "reflectivity": 0.04,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 17,
+            "name": "Architectural clear glazing",
+            "texture": "",
+            "rgba": [
+              0.24,
+              0.29,
+              0.28,
+              0.23
+            ],
+            "roughness": 0.24,
+            "reflectivity": 0.22,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 40,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 38,
+          "revision": 5,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 3
+      },
+      "legacyObservationsMatch": true,
+      "headGallery": {
+        "kind": "currentGallery",
+        "slot": 38,
+        "revision": 3,
+        "ok": true,
+        "vertices": 11266,
+        "greenVertices": 0,
+        "oldFixtureExpected": 0,
+        "seed": 1906020184575502131,
+        "error": ""
+      },
+      "currentGallery": {
+        "kind": "currentGallery",
+        "slot": 38,
+        "revision": 5,
+        "ok": true,
+        "vertices": 11818,
+        "greenVertices": 0,
+        "oldFixtureExpected": 0,
+        "seed": 1906020184575502131,
+        "error": ""
+      },
+      "classification": "CURRENT_GALLERY_GREEN0_MATCHES_FINISHED_SITE_CONTRACT",
+      "boundaryClassification": "Legacy exact4, current0 oldlabels duecompletephotoreplacement; do notinfermissingnewboundary"
+    },
+    {
+      "slot": 43,
+      "legacy": {
+        "revision": 1,
+        "name": "Roof Terrace House",
+        "provenance": "Metroplex Japanese narrow-lot homes v1; original project-authored geometry; Metroplex reference detailing 2026-09-16; Japanese domestic street fittings v2",
+        "dimensions": [
+          5.4,
+          7
+        ],
+        "materialCount": 17,
+        "objectCount": 204,
+        "boundaryFourLabels": 4,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Sash",
+            "texture": "",
+            "rgba": [
+              0.68,
+              0.65,
+              0.57,
+              1
+            ],
+            "roughness": 0.46,
+            "reflectivity": 0.28,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 5,
+            "name": "Glass",
+            "texture": "window01_dark",
+            "rgba": [
+              0.66,
+              0.76,
+              0.83,
+              1
+            ],
+            "roughness": 0.35,
+            "reflectivity": 0.18,
+            "emission": 1,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 13,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 43,
+          "revision": 1,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 0
+      },
+      "head": {
+        "revision": 3,
+        "name": "Lantern Gable House",
+        "provenance": "Metroplex photo detached v2; original editable geometry; parent-inspected IMG_3415 direction; assumed dimensions, rear services and internal stairs; curated per-house palettes revision3",
+        "dimensions": [
+          5.4,
+          9.4
+        ],
+        "materialCount": 17,
+        "objectCount": 438,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [
+          "photo-charcoal-43",
+          "lantern-umber-gray",
+          "lantern-midnight-blue"
+        ],
+        "overrideSlots": [
+          0,
+          5,
+          6,
+          14,
+          15,
+          16
+        ],
+        "semanticMaterials": [
+          {
+            "materialSlot": 2,
+            "name": "Lantern graphite metal frames",
+            "texture": "",
+            "rgba": [
+              0.085,
+              0.1,
+              0.11,
+              1
+            ],
+            "roughness": 0.45,
+            "reflectivity": 0.04,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 7,
+            "name": "Lantern warm occupied glazing",
+            "texture": "",
+            "rgba": [
+              0.27,
+              0.245,
+              0.205,
+              1
+            ],
+            "roughness": 0.24,
+            "reflectivity": 0.24,
+            "emission": 0.38,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 8,
+            "name": "Lantern utility glazing",
+            "texture": "",
+            "rgba": [
+              0.2,
+              0.28,
+              0.32,
+              1
+            ],
+            "roughness": 0.24,
+            "reflectivity": 0.04,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 14,
+            "name": "Lantern graphite metal frames / architectural trim",
+            "texture": "",
+            "rgba": [
+              0.085,
+              0.1,
+              0.11,
+              1
+            ],
+            "roughness": 0.45,
+            "reflectivity": 0.04,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 16,
+            "name": "Lantern graphite metal frames / architectural roof",
+            "texture": "",
+            "rgba": [
+              0.085,
+              0.1,
+              0.11,
+              1
+            ],
+            "roughness": 0.45,
+            "reflectivity": 0.04,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 15,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 43,
+          "revision": 3,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 3
+      },
+      "current": {
+        "revision": 4,
+        "name": "Lantern Gable House",
+        "provenance": "Metroplex photo detached v2; original editable geometry; parent-inspected IMG_3415 direction; assumed dimensions, rear services and internal stairs; curated per-house palettes revision3; batch107 candidate v1",
+        "dimensions": [
+          5.4,
+          9.4
+        ],
+        "materialCount": 18,
+        "objectCount": 446,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [
+          "photo-charcoal-43",
+          "lantern-umber-gray",
+          "lantern-midnight-blue"
+        ],
+        "overrideSlots": [
+          0,
+          5,
+          6,
+          14,
+          15,
+          16,
+          17
+        ],
+        "semanticMaterials": [
+          {
+            "materialSlot": 2,
+            "name": "Lantern graphite metal frames",
+            "texture": "",
+            "rgba": [
+              0.26,
+              0.22,
+              0.16,
+              1
+            ],
+            "roughness": 0.72,
+            "reflectivity": 0.04,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 7,
+            "name": "Lantern warm occupied glazing",
+            "texture": "",
+            "rgba": [
+              0.27,
+              0.245,
+              0.205,
+              1
+            ],
+            "roughness": 0.24,
+            "reflectivity": 0.24,
+            "emission": 0.38,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 8,
+            "name": "Lantern utility glazing",
+            "texture": "",
+            "rgba": [
+              0.2,
+              0.28,
+              0.32,
+              1
+            ],
+            "roughness": 0.24,
+            "reflectivity": 0.04,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 14,
+            "name": "Lantern graphite metal frames / architectural trim",
+            "texture": "",
+            "rgba": [
+              0.26,
+              0.22,
+              0.16,
+              1
+            ],
+            "roughness": 0.45,
+            "reflectivity": 0.04,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 16,
+            "name": "Lantern graphite metal frames / architectural roof",
+            "texture": "",
+            "rgba": [
+              0.23,
+              0.27,
+              0.3,
+              1
+            ],
+            "roughness": 0.8,
+            "reflectivity": 0.055,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 15,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 43,
+          "revision": 4,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 3
+      },
+      "legacyObservationsMatch": true,
+      "headGallery": {
+        "kind": "currentGallery",
+        "slot": 43,
+        "revision": 3,
+        "ok": true,
+        "vertices": 12232,
+        "greenVertices": 0,
+        "oldFixtureExpected": 0,
+        "seed": 3569362060062839708,
+        "error": ""
+      },
+      "currentGallery": {
+        "kind": "currentGallery",
+        "slot": 43,
+        "revision": 4,
+        "ok": true,
+        "vertices": 12568,
+        "greenVertices": 0,
+        "oldFixtureExpected": 0,
+        "seed": 3569362060062839708,
+        "error": ""
+      },
+      "classification": "CURRENT_GALLERY_GREEN0_MATCHES_FINISHED_SITE_CONTRACT",
+      "boundaryClassification": "Legacy exact4, current0 oldlabels duecompletephotoreplacement; do notinfermissingnewboundary"
+    },
+    {
+      "slot": 44,
+      "legacy": {
+        "revision": 1,
+        "name": "Two Tone Townhouse",
+        "provenance": "Metroplex Japanese narrow-lot homes v1; original project-authored geometry; Japanese domestic street fittings v2; townhouse frontage v1; parcel perimeter v2; researched reference townhouse 2026-10-06 v1",
+        "dimensions": [
+          4.6,
+          7.4
+        ],
+        "materialCount": 21,
+        "objectCount": 200,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [
+          "townhouse-white-navy",
+          "townhouse-white-navy-micro",
+          "townhouse-beige-brown",
+          "townhouse-beige-brown-micro",
+          "townhouse-gray-charcoal",
+          "townhouse-gray-charcoal-micro",
+          "townhouse-cream-mutedgreen",
+          "townhouse-cream-mutedgreen-micro",
+          "townhouse-warmwhite-darkgray",
+          "townhouse-warmwhite-darkgray-micro",
+          "townhouse-weathered-lowchroma",
+          "townhouse-weathered-lowchroma-micro"
+        ],
+        "overrideSlots": [
+          0,
+          1,
+          14,
+          15,
+          18
+        ],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Sash",
+            "texture": "",
+            "rgba": [
+              0.39,
+              0.41,
+              0.4,
+              1
+            ],
+            "roughness": 0.48,
+            "reflectivity": 0.24,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 5,
+            "name": "Glass",
+            "texture": "window01_dark",
+            "rgba": [
+              0.74,
+              0.8,
+              0.83,
+              1
+            ],
+            "roughness": 0.35,
+            "reflectivity": 0.18,
+            "emission": 1,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 6,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 44,
+          "revision": 1,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 12
+      },
+      "head": {
+        "revision": 1,
+        "name": "Two Tone Townhouse",
+        "provenance": "Metroplex Japanese narrow-lot homes v1; original project-authored geometry; Japanese domestic street fittings v2; townhouse frontage v1; parcel perimeter v2; researched reference townhouse 2026-10-06 v1",
+        "dimensions": [
+          4.6,
+          7.4
+        ],
+        "materialCount": 21,
+        "objectCount": 200,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [
+          "townhouse-white-navy",
+          "townhouse-white-navy-micro",
+          "townhouse-beige-brown",
+          "townhouse-beige-brown-micro",
+          "townhouse-gray-charcoal",
+          "townhouse-gray-charcoal-micro",
+          "townhouse-cream-mutedgreen",
+          "townhouse-cream-mutedgreen-micro",
+          "townhouse-warmwhite-darkgray",
+          "townhouse-warmwhite-darkgray-micro",
+          "townhouse-weathered-lowchroma",
+          "townhouse-weathered-lowchroma-micro"
+        ],
+        "overrideSlots": [
+          0,
+          1,
+          14,
+          15,
+          18
+        ],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Sash",
+            "texture": "",
+            "rgba": [
+              0.39,
+              0.41,
+              0.4,
+              1
+            ],
+            "roughness": 0.48,
+            "reflectivity": 0.24,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 5,
+            "name": "Glass",
+            "texture": "window01_dark",
+            "rgba": [
+              0.74,
+              0.8,
+              0.83,
+              1
+            ],
+            "roughness": 0.35,
+            "reflectivity": 0.18,
+            "emission": 1,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 6,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 44,
+          "revision": 1,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 12
+      },
+      "current": {
+        "revision": 2,
+        "name": "Two Tone Townhouse",
+        "provenance": "Metroplex Japanese narrow-lot homes v1; original project-authored geometry; Japanese domestic street fittings v2; townhouse frontage v1; parcel perimeter v2; researched reference townhouse 2026-10-06 v1; batch107 candidate v1",
+        "dimensions": [
+          4.6,
+          7.4
+        ],
+        "materialCount": 22,
+        "objectCount": 217,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [
+          "townhouse-white-navy",
+          "townhouse-white-navy-micro",
+          "townhouse-beige-brown",
+          "townhouse-beige-brown-micro",
+          "townhouse-gray-charcoal",
+          "townhouse-gray-charcoal-micro",
+          "townhouse-cream-mutedgreen",
+          "townhouse-cream-mutedgreen-micro",
+          "townhouse-warmwhite-darkgray",
+          "townhouse-warmwhite-darkgray-micro",
+          "townhouse-weathered-lowchroma",
+          "townhouse-weathered-lowchroma-micro"
+        ],
+        "overrideSlots": [
+          0,
+          1,
+          14,
+          15,
+          18
+        ],
+        "semanticMaterials": [
+          {
+            "materialSlot": 4,
+            "name": "Sash",
+            "texture": "",
+            "rgba": [
+              0.2,
+              0.2,
+              0.18,
+              1
+            ],
+            "roughness": 0.65,
+            "reflectivity": 0.1,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 5,
+            "name": "Glass",
+            "texture": "window01_dark",
+            "rgba": [
+              0.74,
+              0.8,
+              0.83,
+              1
+            ],
+            "roughness": 0.35,
+            "reflectivity": 0.18,
+            "emission": 1,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 6,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 44,
+          "revision": 2,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 12
+      },
+      "legacyObservationsMatch": true,
+      "headGallery": {
+        "kind": "currentGallery",
+        "slot": 44,
+        "revision": 1,
+        "ok": true,
+        "vertices": 4928,
+        "greenVertices": 0,
+        "oldFixtureExpected": 0,
+        "seed": 14970076879386038193,
+        "error": ""
+      },
+      "currentGallery": {
+        "kind": "currentGallery",
+        "slot": 44,
+        "revision": 2,
+        "ok": true,
+        "vertices": 6512,
+        "greenVertices": 0,
+        "oldFixtureExpected": 0,
+        "seed": 14970076879386038193,
+        "error": ""
+      },
+      "classification": "CURRENT_GALLERY_GREEN0_MATCHES_FINISHED_SITE_CONTRACT",
+      "boundaryClassification": "Legacy andcurrent exact0 obsoletebarriers; explicitopenfrontagecontract"
+    },
+    {
+      "slot": 3,
+      "legacy": {
+        "revision": 1,
+        "name": "Sakura Walkup",
+        "provenance": "Metroplex Japanese apartment slabs v14; human-scale openings and sparse balcony life",
+        "dimensions": [
+          6,
+          8
+        ],
+        "materialCount": 16,
+        "objectCount": 92,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [
+          "ivory-teal",
+          "terra-cream",
+          "charcoal-champagne",
+          "sage-offwhite",
+          "pale-blue-brick"
+        ],
+        "overrideSlots": [
+          0,
+          1,
+          4,
+          5,
+          6,
+          7,
+          8,
+          11,
+          12,
+          13
+        ],
+        "semanticMaterials": [
+          {
+            "materialSlot": 6,
+            "name": "Daytime glazing",
+            "texture": "window01_dark",
+            "rgba": [
+              0.78,
+              0.84,
+              0.88,
+              1
+            ],
+            "roughness": 0.24,
+            "reflectivity": 0.48,
+            "emission": 0.65,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 7,
+            "name": "Sash and equipment",
+            "texture": "",
+            "rgba": [
+              0.43,
+              0.46,
+              0.46,
+              1
+            ],
+            "roughness": 0.52,
+            "reflectivity": 0.22,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 14,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 3,
+          "revision": 1,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 5
+      },
+      "head": {
+        "revision": 3,
+        "name": "Modern Eaves Court Villa",
+        "provenance": "Metroplex photo modern eaves villa v3; revised from local production images and Two Tone Townhouse 2026-10-09",
+        "dimensions": [
+          15,
+          13
+        ],
+        "materialCount": 16,
+        "objectCount": 345,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 5,
+            "name": "Architectural clear glazing",
+            "texture": "",
+            "rgba": [
+              0.2,
+              0.26,
+              0.25,
+              0.2
+            ],
+            "roughness": 0.15,
+            "reflectivity": 0.28,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 112,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 3,
+          "revision": 3,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": true,
+        "photo4Owns": false,
+        "appearanceCount": 0
+      },
+      "current": {
+        "revision": 5,
+        "name": "Modern Eaves Court Villa",
+        "provenance": "Metroplex photo modern eaves villa v3; revised from local production images and Two Tone Townhouse 2026-10-09; batch107 candidate v1; reference details pass08 0003; batch107 candidate v1",
+        "dimensions": [
+          15,
+          13
+        ],
+        "materialCount": 16,
+        "objectCount": 353,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 5,
+            "name": "Architectural clear glazing",
+            "texture": "",
+            "rgba": [
+              0.2,
+              0.26,
+              0.25,
+              0.2
+            ],
+            "roughness": 0.15,
+            "reflectivity": 0.28,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 112,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 3,
+          "revision": 5,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": true,
+        "photo4Owns": false,
+        "appearanceCount": 0
+      },
+      "legacyObservationsMatch": true,
+      "headGallery": {
+        "kind": "currentGallery",
+        "slot": 3,
+        "revision": 3,
+        "ok": true,
+        "vertices": 12572,
+        "greenVertices": 0,
+        "oldFixtureExpected": 16,
+        "seed": 8709371129873690708,
+        "error": ""
+      },
+      "currentGallery": {
+        "kind": "currentGallery",
+        "slot": 3,
+        "revision": 5,
+        "ok": true,
+        "vertices": 15092,
+        "greenVertices": 0,
+        "oldFixtureExpected": 16,
+        "seed": 8709371129873690708,
+        "error": ""
+      },
+      "classification": "SOURCE_OWNERSHIP_ROUTE_CHANGED_OLD16_EXPECTATION_MISAPPLIED_TO_COMPLETE_PHOTO_SITE",
+      "boundaryClassification": "Legacy/current0 oldnarrowlotlabels; separatemedium-to-photo typology"
+    },
+    {
+      "slot": 4,
+      "legacy": {
+        "revision": 1,
+        "name": "Riverside Flats",
+        "provenance": "Metroplex Japanese apartment slabs v14; human-scale openings and sparse balcony life",
+        "dimensions": [
+          6.5,
+          8.5
+        ],
+        "materialCount": 16,
+        "objectCount": 62,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [
+          "ivory-teal",
+          "terra-cream",
+          "charcoal-champagne",
+          "sage-offwhite",
+          "pale-blue-brick"
+        ],
+        "overrideSlots": [
+          0,
+          1,
+          4,
+          5,
+          6,
+          7,
+          8,
+          11,
+          12,
+          13
+        ],
+        "semanticMaterials": [
+          {
+            "materialSlot": 6,
+            "name": "Daytime glazing",
+            "texture": "window01_dark",
+            "rgba": [
+              0.78,
+              0.84,
+              0.88,
+              1
+            ],
+            "roughness": 0.24,
+            "reflectivity": 0.48,
+            "emission": 0.65,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 7,
+            "name": "Sash and equipment",
+            "texture": "",
+            "rgba": [
+              0.43,
+              0.46,
+              0.46,
+              1
+            ],
+            "roughness": 0.52,
+            "reflectivity": 0.22,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 16,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 4,
+          "revision": 1,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": false,
+        "appearanceCount": 5
+      },
+      "head": {
+        "revision": 3,
+        "name": "Yamate Tile Gate Estate",
+        "provenance": "Metroplex photo yamate tile gate estate v3; revised from local production images and Two Tone Townhouse 2026-10-09",
+        "dimensions": [
+          14.6,
+          13
+        ],
+        "materialCount": 19,
+        "objectCount": 497,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 9,
+            "name": "Architectural clear glazing",
+            "texture": "",
+            "rgba": [
+              0.2,
+              0.25,
+              0.24,
+              0.22
+            ],
+            "roughness": 0.15,
+            "reflectivity": 0.28,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 15,
+            "name": "Dark aluminum window sashes and gutters",
+            "texture": "",
+            "rgba": [
+              0.18,
+              0.19,
+              0.2,
+              1
+            ],
+            "roughness": 0.5,
+            "reflectivity": 0.03,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 119,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 4,
+          "revision": 3,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": true,
+        "appearanceCount": 0
+      },
+      "current": {
+        "revision": 4,
+        "name": "Yamate Tile Gate Estate",
+        "provenance": "Metroplex photo yamate tile gate estate v3; revised from local production images and Two Tone Townhouse 2026-10-09; batch107 candidate v1",
+        "dimensions": [
+          14.6,
+          13
+        ],
+        "materialCount": 22,
+        "objectCount": 442,
+        "boundaryFourLabels": 0,
+        "appearanceIds": [],
+        "overrideSlots": [],
+        "semanticMaterials": [
+          {
+            "materialSlot": 9,
+            "name": "Architectural clear glazing",
+            "texture": "",
+            "rgba": [
+              0.2,
+              0.25,
+              0.24,
+              0.22
+            ],
+            "roughness": 0.15,
+            "reflectivity": 0.28,
+            "emission": 0,
+            "alphaMode": 0
+          },
+          {
+            "materialSlot": 15,
+            "name": "Dark aluminum window sashes and gutters",
+            "texture": "",
+            "rgba": [
+              0.18,
+              0.19,
+              0.2,
+              1
+            ],
+            "roughness": 0.5,
+            "reflectivity": 0.03,
+            "emission": 0,
+            "alphaMode": 0
+          }
+        ],
+        "roleGeometryCount": 119,
+        "allLoggedRoleFaceSlotsValid": true,
+        "mesh": {
+          "kind": "documentMesh",
+          "slot": 4,
+          "revision": 4,
+          "fullOk": true,
+          "baseOk": true,
+          "detailOk": true,
+          "splitParity": true,
+          "bodyGreenVertices": 0,
+          "fullError": "",
+          "baseError": "",
+          "detailError": ""
+        },
+        "photo3Owns": false,
+        "photo4Owns": true,
+        "appearanceCount": 0
+      },
+      "legacyObservationsMatch": true,
+      "headGallery": {
+        "kind": "currentGallery",
+        "slot": 4,
+        "revision": 3,
+        "ok": true,
+        "vertices": 26652,
+        "greenVertices": 0,
+        "oldFixtureExpected": 16,
+        "seed": 1663341875487337577,
+        "error": ""
+      },
+      "currentGallery": {
+        "kind": "currentGallery",
+        "slot": 4,
+        "revision": 4,
+        "ok": true,
+        "vertices": 21628,
+        "greenVertices": 0,
+        "oldFixtureExpected": 16,
+        "seed": 1663341875487337577,
+        "error": ""
+      },
+      "classification": "SOURCE_OWNERSHIP_ROUTE_CHANGED_OLD16_EXPECTATION_MISAPPLIED_TO_COMPLETE_PHOTO_SITE",
+      "boundaryClassification": "Legacy/current0 oldnarrowlotlabels; separatemedium-to-photo typology"
+    }
+  ],
+  "decision": {
+    "productionGreenboxBugDemonstrated": false,
+    "colorFalsePositive": false,
+    "actualCause": "BothHEAD/current currentgallery all10 exactgreen0. Bodyfullpreview all20 also exactgreen0, so no identicalRGBroof/body misclassification in theseobservations. Originalfixture expects16 for slots3/4, buttheir currentcompletephotoowned sites take explicit earlyreturn beforegenericplanters.",
+    "legacyContractRecoverable": true,
+    "legacyProof": "BothHEAD/current existingnormal savedbindingAPI renders old3r1 and4r1 atseed1 as16greenvertices, seed4294967297 as8, restored/built true, errors empty. No historicalgalleryAPI needed.",
+    "zeroContract": "Currentgallery all10 remains exact0, independently asserted by owner/provenance contract. Combined0/8/16 behavior is preservable acrosscurrentownedsite andlegacynormalgeneric cases.",
+    "v4HoldReasons": [
+      "V4 still misapplies old3/4generic16expectation to currentphotoownedgallery andfailsbothengine configurations.",
+      "Diagnosticexit0 is not testPASS; laterwhole-detailintegration path notyetvalidated aftercoherentfixturecorrection.",
+      "V3dirty10argAPI rejected; mustnever import into testrepair.",
+      "Somecurrentrevisions/palette roles belong shareduncommittedassetwork; donot pin testto their addedslots orpublishassets withtestfix."
+    ],
+    "repairFeasible": "Yes,test-only using existingpublic APIs andcompletearchiveddocuments, once independentlyreviewed andfullynativevalidated."
+  },
+  "coherentNextProposal": [
+    "Keepsevenlegacyhouse exact4boundary sourcegeometry/material/height/envelope checks andtownhouse44 exact0/openfrontage/servicechecks.",
+    "Currentgallery: explicitcurrentcompletephotoownership for3/4, then exactgreen0 for all10; keepbodycolorbaseline0 check sofuture sameRGBauthoredsurfaces do not silentlyinvalidate oracle.",
+    "Restoreoldnegativegeneric8/16checks as separate normalpublicsavedbindingtests for3r1/4r1 atbothseedclasses (fourcases perengine). Requirebindingexactrevision+scale, nonemptygeometry, count8/16 and greencomponentpositions/materialflags whereuseful.",
+    "Currentallcatalogfull/base/detailsplit andrigidsign/cache/async tests remain; no uniform windowframe/glassslots orvariantcount acrossallhouse typologies.",
+    "Resolvepalette/frame expectedroles frompermodelactualgeometry/materialsemantics andimmutable revision fixture, neverlexicalglassmatchalone (Glazedkawara isroof).",
+    "Retainlimitedfixturemodelstaging andalloriginalimportcaps/negativebounds; no countinequality orasset-skips.",
+    "Afteronecoherentproposal, runfullbuildingdetail/relatednative suite onbothrawHEAD andcurrent; onlythenpublicationdecision."
+  ],
+  "notClaimed": [
+    "Allhouse windowframe/glass artisticcolorcorrectness",
+    "GPUvisiblepixels/visualquality",
+    "Wholecatalog latestassets publication",
+    "Detail suitePASS"
+  ],
+  "newCandidatePrepared": true,
+  "sharedEdits": false,
+  "childCompilerGPU": false,
+  "followupCandidate": "V5 subsequently authorized; sourcebuilding_detail_tests-v5.cpp andV5-JUSTIFICATION.json. Nativefullsuite stillpending."
+}

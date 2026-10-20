@@ -1,0 +1,44 @@
+{
+  "steps": {
+    "current-15-suites": {
+      "exitCode": 0,
+      "logSHA256": "63d0b1b91972e5c7aaed9e1364ae7336d9bc804e15e5860ed5409db5e11f1a2a",
+      "originalRawLogSHA256": "63d0b1b91972e5c7aaed9e1364ae7336d9bc804e15e5860ed5409db5e11f1a2a",
+      "packagedRelativeLog": "current-15-suites.log",
+      "onlyCRLFNormalized": true
+    },
+    "current-34-family-probe": {
+      "exitCode": 0,
+      "logSHA256": "de5a32ace5bb5573113b9155d50958c2b81d8be57a514c162b40de50ea7dfc66",
+      "originalRawLogSHA256": "831f68819bd9deb047c291607fca500b20af87317d12c1e0de440d741ad96665",
+      "packagedRelativeLog": "current-family.jsonl",
+      "onlyCRLFNormalized": true
+    },
+    "current-12-ground-positive-12-negative": {
+      "exitCode": 0,
+      "logSHA256": "2f3678edd40b40bfe6b131e28c0a648e518fbe6daac9825c0b52b55083624f93",
+      "originalRawLogSHA256": "4007aadb4f1002165d182c67c112410184c13fb0cd1c735a046d290f76e656d7",
+      "packagedRelativeLog": "ground-positive-negative.log",
+      "onlyCRLFNormalized": true
+    },
+    "head-15-suites": {
+      "exitCode": 0,
+      "logSHA256": "1f455b39d12cf6750eddd68c58879341ac86552914ba99b336c076a1c5f7b176",
+      "originalRawLogSHA256": "1f455b39d12cf6750eddd68c58879341ac86552914ba99b336c076a1c5f7b176",
+      "packagedRelativeLog": "head-15-suites.log",
+      "onlyCRLFNormalized": true
+    },
+    "head-34-family-probe": {
+      "exitCode": 0,
+      "logSHA256": "6878bf98e409e029da0f0a99d90dc94029fff23f428dbd7b9868b743b71c6da3",
+      "originalRawLogSHA256": "7f63010e9dad751e828f418bc2dec7b98bf13094caecc143aa594c93e904741f",
+      "packagedRelativeLog": "head-family.jsonl",
+      "onlyCRLFNormalized": true
+    }
+  },
+  "excluded": "Unpublished building_detail fixture v4 still fails exact planter contract; no threshold relaxed",
+  "status": "PUBLISHED_UNITS_CURRENT_AND_HEAD_15_OF_15_PASS",
+  "currentSuites": 15,
+  "pureHeadSuites": 15,
+  "runtimeUnchanged": true
+}

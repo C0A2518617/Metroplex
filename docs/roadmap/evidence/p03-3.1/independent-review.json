@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "utc": "2026-10-20T06:03:02.9256747Z",
+  "reviewer": "utility_review independent read-only",
+  "scope": "P03-3.1 original four audit requirements only",
+  "status": "RECOMMEND_ACCEPT_AUDIT_1_OF_42_AFTER_OWNER_PUBLICATION",
+  "blockingFindings": [],
+  "recommendation": {
+    "acceptAudit": true,
+    "canonicalCountAfterPublication": "1/42",
+    "reason": "All four original requirements are auditing, checking, investigation, and triage. They do not require repairing every finding or proving all-family GPU pixel quality. Inventory, source gates/LOD, ownership regions, CPU reachability/cache diagnostics and explicit render observation boundaries form a reviewable audit deliverable.",
+    "condition": "Publish/link the reviewed audit evidence and preserve audit-only scope in canonical progress. Reviewer has not edited or accepted canonical roadmap."
+  },
+  "originalContract": {
+    "source": "docs/roadmap/元仕様.md:126-131; 元仕様対応表.md P03-3.1-C001..C004",
+    "C001": "Audit existing33 parcel_life_dressing families. Current34 inventory retains historical33 and explains addedSideCycleCourt.",
+    "C002": "Check existing Prop types, placement conditions, visibility distances andLOD. Matrix records per-family/common gates, marker distinctions, bands, cache/transfer/draw routes.",
+    "C003": "Investigate usablefront/side/rear/roof regions. Generic authored/fallback/photo/piloti/townhouse ownership, exclusions and specialbodyground vs accessory semantics documented.",
+    "C004": "Distinguish missingProp vs unnaturalplacement vs notdrawn. Known vocabulary, intendedgate, metric, source/art/fixture conflicts and conditional rendering are separately classified. Unmeasured GPU pixels remain explicitly unknown, not mislabeled PASS."
+  },
+  "evidenceChecks": {
+    "auditSHA256": "cb37db471190803b601dba33d1df4ee5fc315d1a963f40f78abf2d07154f81e8",
+    "matrixSHA256": "cb0f73e484d7b3dbbd59ec9ff0804a564c118e7317eaf458dc2ba4452d9b7bed",
+    "sourcePinsChecked": 17,
+    "sourcePinMismatches": [],
+    "nativeReceiptSHA256": "9bbd318e894114e9c46a6ef3ed96c7acf16c7a402c3230e7f9818ec8796889c1",
+    "nativeProbeLogSHA256": "831f68819bd9deb047c291607fca500b20af87317d12c1e0de440d741ad96665",
+    "probeCppAndCmakeHashesMatch": true,
+    "nativeLogJSONLRows": 44,
+    "nativeFamilyRows": 34,
+    "uniqueFamilyIds": 34,
+    "allFamilyGeometryNonempty": true,
+    "allExactSpecimenOracles": true,
+    "nativeSites": 8,
+    "nativeConditions": 48,
+    "allCacheDirectOracles": true,
+    "receiptStatus": "PASS_CPU_DIAGNOSTICS_ONLY",
+    "probeIndependenceLimit": "Specimen and direct oracle intentionally use the same public production path. This corroborates reachability, deterministic field equality and cache accounting; it does not independently establish artistic correctness or GPU visibility."
+  },
+  "overclaimReview": {
+    "foundBlockingOverclaim": false,
+    "validClaims": [
+      "Complete original audit scope,34 reachable families and documented gates/ownership.",
+      "Representative generic5uses plus3specialroutes, sixconditions each.",
+      "Conditional source transfer/draw path known; no family-wise transfer or pixel evidence."
+    ],
+    "forbiddenPromotions": [
+      "All34 naturally spawn in every normalcity or currentcamera.",
+      "No missingdraw or unnaturalplacement defect exists.",
+      "All34 transferred/visible/rendered onGPU.",
+      "Rigidprops completely contact arbitrary terrain.",
+      "GPUinstancing,visualquality,performance orPhase3featureacceptance complete.",
+      "Existing failing suites fixed merely because their failures were classified."
+    ],
+    "auditMaintainsBoundaries": true
+  },
+  "nonBlockingNotes": [
+    "Core/detail findings are recorded against existing baseline runs and may change after parent-owned fixture repairs. When publishing alongside later fixes, label those as historical baseline findings with separate newer outcomes; do not rewrite baselineFAIL toPASS.",
+    "C004 closure means diagnostic taxonomy and available evidence/limits are delivered. Unknown family-wise pixels must remain open for future concrete incident diagnosis.",
+    "The canonical accepted=false in MATRIX correctly awaits owner publication; this review does not itself change canonical count."
+  ],
+  "notPerformed": [
+    "No compiler/test/GPU execution by reviewer.",
+    "No shared repository,current-source,asset,index orsave edits.",
+    "No canonical roadmap changes."
+  ],
+  "deniedActions": []
+}

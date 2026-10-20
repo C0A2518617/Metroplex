@@ -1,0 +1,22 @@
+{
+  "normalization": "Text evidence uses LF; native-results retains original rawSHA separately and hashes each packaged log correctly",
+  "files": {
+    "AUDIT.md": "9f9b7a544865578d543d4a8e9f034a5955ede6449246fd41fea6ec0c7f7c950f",
+    "authored-ground-contract.cpp": "e7c935d75e1caaabc2264f0250a547fc5242270512368605b0e5359d22eeec07",
+    "current-15-suites.log": "63d0b1b91972e5c7aaed9e1364ae7336d9bc804e15e5860ed5409db5e11f1a2a",
+    "current-detail-v5-hold.log": "c4fb860b540c1399b0a6296a0303aaec08b9e807241f4a5ebaced249691b6db3",
+    "current-family.jsonl": "de5a32ace5bb5573113b9155d50958c2b81d8be57a514c162b40de50ea7dfc66",
+    "detail-hold.json": "15a6a9cab7b3408b1d989515a7c5775dd9222ca63b20eaeefadf25c884d6400f",
+    "ground-positive-negative.log": "2f3678edd40b40bfe6b131e28c0a648e518fbe6daac9825c0b52b55083624f93",
+    "head-15-suites.log": "1f455b39d12cf6750eddd68c58879341ac86552914ba99b336c076a1c5f7b176",
+    "head-detail-v5-hold.log": "acde6d83181a84c1e8b4cd8039108a0455eb46de981e255a52ab19e0243dbdbb",
+    "head-family.jsonl": "6878bf98e409e029da0f0a99d90dc94029fff23f428dbd7b9868b743b71c6da3",
+    "house-contract-matrix.json": "3d2f447b32298e4feae04d97f4400abb311f37acd4ee249226e6560d6b525664",
+    "house-contract-matrix.md": "e1d50459a328217b49723d68978932d61dd8c7b03c3a65d1b5e1df6c626f904f",
+    "independent-review.json": "0a230b9eec1ed9fff4b71be1f519c3fb770a623a84c4b2d7c95e49d6a104c58e",
+    "MATRIX.json": "f08cf0feff0b81c81ee99d75428a4ca9e780e97091ede9b36382c378181070ab",
+    "native-results.json": "3f9673593a490756d0c414a466daf83a686ca14cc101a8a552aa52e7b8c2b841",
+    "probe.cmake": "9ae13a39875ba8df9493697e216a8b74f09a87a68fb794cefdb68ae1c8a8fd27",
+    "probe.cpp": "87aafc1c1f0239524a05e6b2ecd17eb940294329ad539051de769b6a66636d6f"
+  }
+}

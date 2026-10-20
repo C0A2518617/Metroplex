@@ -1,0 +1,420 @@
+{
+  "utc": "2026-10-20T06:40:10.974781+00:00",
+  "status": "PREPARATION_ONLY_NOT_RUN",
+  "observedHEAD": "8afd22f6100aa3802bdffb4d76a67a99fcc89215",
+  "canonicalAcceptanceBeforeRun": "P03-3.1 owner acceptance1/42; no new feature accepted by this plan",
+  "requirements": {
+    "source": "C:\\Users\\sanak\\Desktop\\Metroplex\\docs\\roadmap\\原仕様.md",
+    "sha256": "fa1b3a8457a4c572393b539dd8225ec2a173ff7d7b2de98b765d640901849fb7",
+    "rows": [
+      {
+        "line": 401,
+        "text": "**プレイヤーが道路を建設し、ゾーニングするだけで都市が成立する。**"
+      },
+      {
+        "line": 403,
+        "text": "- [ ] New Gameから道路とゾーンだけで都市が発展するようにする。"
+      },
+      {
+        "line": 404,
+        "text": "- [ ] 民間企業による住宅・商業・工業・オフィス開発を成立させる。"
+      },
+      {
+        "line": 405,
+        "text": "- [ ] 民間施設が需要と採算に応じて自然発生するようにする。"
+      },
+      {
+        "line": 406,
+        "text": "- [ ] 最小限の電力・上下水道供給が自律的に成立する仕組みを設計する。"
+      },
+      {
+        "line": 407,
+        "text": "- [ ] 外部インフラ接続と民間供給の役割を明確にする。"
+      },
+      {
+        "line": 408,
+        "text": "- [ ] プレイヤーが公共施設を一つも建てなくても、一定規模まで都市が成立するようにする。"
+      },
+      {
+        "line": 409,
+        "text": "- [ ] ただし、民間供給だけで必ず効率的な都市になるとは限らない。"
+      },
+      {
+        "line": 410,
+        "text": "- [ ] インフラ容量、サービス格差、交通混雑などの制約を維持する。"
+      },
+      {
+        "line": 414,
+        "text": "### Commercial"
+      },
+      {
+        "line": 416,
+        "text": "- [ ] 私立学校"
+      },
+      {
+        "line": 417,
+        "text": "- [ ] 私立病院"
+      },
+      {
+        "line": 418,
+        "text": "- [ ] 民間診療所"
+      },
+      {
+        "line": 419,
+        "text": "- [ ] 民間保育施設"
+      },
+      {
+        "line": 420,
+        "text": "- [ ] 民間公園・有料レクリエーション施設"
+      },
+      {
+        "line": 421,
+        "text": "- [ ] その他の生活サービス施設"
+      },
+      {
+        "line": 423,
+        "text": "### Industrial"
+      },
+      {
+        "line": 425,
+        "text": "- [ ] 民間発電所"
+      },
+      {
+        "line": 426,
+        "text": "- [ ] 民間ポンプ施設"
+      },
+      {
+        "line": 427,
+        "text": "- [ ] 民間下水処理施設"
+      },
+      {
+        "line": 428,
+        "text": "- [ ] 民間焼却施設"
+      },
+      {
+        "line": 429,
+        "text": "- [ ] 民間廃棄物処理施設"
+      },
+      {
+        "line": 430,
+        "text": "- [ ] その他の産業インフラ施設"
+      },
+      {
+        "line": 432,
+        "text": "### 開発条件"
+      },
+      {
+        "line": 434,
+        "text": "- [ ] 施設の立地を需要、地価、交通アクセス、土地利用規制によって判断する。"
+      },
+      {
+        "line": 435,
+        "text": "- [ ] 施設の規模を需要と期待収益に応じて決定する。"
+      },
+      {
+        "line": 436,
+        "text": "- [ ] 需要が不足する地域では過剰投資を抑制する。"
+      },
+      {
+        "line": 437,
+        "text": "- [ ] 施設の利用率、売上、運営費、利益を集約計算する。"
+      },
+      {
+        "line": 438,
+        "text": "- [ ] 赤字が続く民間施設は縮小、売却、閉鎖、撤退する。"
+      },
+      {
+        "line": 439,
+        "text": "- [ ] 民間施設の撤退によってサービス不足が発生し得るようにする。"
+      },
+      {
+        "line": 443,
+        "text": "- [ ] 私立学校や私立病院は採算を重視する。"
+      },
+      {
+        "line": 444,
+        "text": "- [ ] 所得階層によって利用可能なサービスに差を設ける。"
+      },
+      {
+        "line": 445,
+        "text": "- [ ] サービスの存在と、実際に利用できることを区別する。"
+      },
+      {
+        "line": 446,
+        "text": "- [ ] 料金、収容能力、交通アクセスを利用率に反映する。"
+      },
+      {
+        "line": 447,
+        "text": "- [ ] 低所得地域では民間供給が不足する場合があるようにする。"
+      },
+      {
+        "line": 448,
+        "text": "- [ ] 公共施設や補助金によって不足を補えるようにする。"
+      },
+      {
+        "line": 449,
+        "text": "- [ ] 民間施設と公共施設が同じ需要を奪い合う場合を考慮する。"
+      },
+      {
+        "line": 451,
+        "text": "## 7.4 住宅の自給自足"
+      },
+      {
+        "line": 453,
+        "text": "- [ ] 住宅用ソーラーパネルを実装する。"
+      },
+      {
+        "line": 454,
+        "text": "- [ ] 住宅の自家発電量を集約的に計算する。"
+      },
+      {
+        "line": 455,
+        "text": "- [ ] 天候や日照によって発電量を変化させる。"
+      },
+      {
+        "line": 456,
+        "text": "- [ ] 自家発電の導入費用と維持費を考慮する。"
+      },
+      {
+        "line": 457,
+        "text": "- [ ] 住宅の自家処理・自宅焼却などを実装する。"
+      },
+      {
+        "line": 458,
+        "text": "- [ ] 自家処理による大気汚染や効率低下を考慮する。"
+      },
+      {
+        "line": 459,
+        "text": "- [ ] 自給自足設備の普及率を所得、地価、インフラ料金に応じて変化させる。"
+      },
+      {
+        "line": 460,
+        "text": "- [ ] 自給自足が公共インフラ需要を減少させるようにする。"
+      },
+      {
+        "line": 461,
+        "text": "- [ ] 自給自足だけで無制限に都市が成立しないよう、容量と効率の制約を設ける。"
+      },
+      {
+        "line": 463,
+        "text": "### 完了条件"
+      },
+      {
+        "line": 465,
+        "text": "- 道路とゾーニングだけで人口1万人以上の都市を成立させられる。"
+      },
+      {
+        "line": 466,
+        "text": "- 民間施設が需要に応じて発生・成長・撤退する。"
+      },
+      {
+        "line": 467,
+        "text": "- 所得階層によってサービス利用状況が異なる。"
+      },
+      {
+        "line": 468,
+        "text": "- プレイヤーの公共投資には明確な役割が残る。"
+      },
+      {
+        "line": 469,
+        "text": "- 民間供給だけでも都市が成長するが、問題が自然発生する。"
+      },
+      {
+        "line": 773,
+        "text": "- [ ] New Gameから人口1万人までの最小ゲームループを検証する。"
+      },
+      {
+        "line": 774,
+        "text": "- [ ] 民間施設の発生・成長・撤退を検証する。"
+      },
+      {
+        "line": 775,
+        "text": "- [ ] RCIO / RCO / CIOの用途選択を検証する。"
+      },
+      {
+        "line": 776,
+        "text": "- [ ] 高さ制限と再開発の関係を検証する。"
+      },
+      {
+        "line": 777,
+        "text": "- [ ] 建物の空室・劣化・廃墟・再開発を検証する。"
+      },
+      {
+        "line": 778,
+        "text": "- [ ] 公営施設の維持費と財政への影響を検証する。"
+      },
+      {
+        "line": 779,
+        "text": "- [ ] 民間施設と公共施設のサービス供給を検証する。"
+      },
+      {
+        "line": 780,
+        "text": "- [ ] 交通混雑が都市の成長に影響することを検証する。"
+      },
+      {
+        "line": 781,
+        "text": "- [ ] 所得階層とサービス格差を検証する。"
+      },
+      {
+        "line": 782,
+        "text": "- [ ] セーブ・ロード後に都市状態が維持されることを検証する。"
+      },
+      {
+        "line": 783,
+        "text": "- [ ] 同一条件・同一シードで結果が再現可能であることを確認する。"
+      }
+    ]
+  },
+  "sourcePins": {
+    "tools/shipping_probe.cpp": "64a6f09342d170caedf57715801d7f73bb9635d18d47afb3f0ac8a7c374607c1",
+    "scripts/run_standard_new_game_acceptance.py": "e519b8adf4cdd00c98973ee2cf37d68945a2bf47a79051bced1a98000f16e10d",
+    "tests/growth_economy_tests.cpp": "59357a5a08da4d4963ca6b501ebecf4b4960615524245ae3b05ddd80ddd04191",
+    "engine/app/main.cpp": "77dd81e38292c7e3f1287081a482366bb3cc6836d6eb961b875c2fc76a9f1182",
+    "engine/game/game_session.h": "eda0c4541a5f5780c96cce9eae15c76eccc11c08aeec2873be1d65867944a7da",
+    "engine/economy/private_utility_assets.cpp": "1d5ed5cacd5613af57f0bbf6a0f599bc91fefb525357cf7c58636c4bb8e654fc",
+    "engine/world/chunk_world.h": "a265852d774d3945f3531dbf1683de58cbe0532d06f89a812aa28c5fc96f8592"
+  },
+  "reuseAssessment": {
+    "standardAcceptance": "Useful lowerintegration smoke only. shipping_probe.cpp:145..210 starts blankStandard with fixed difficulty-derivedseed/roadR+C;211..278 creates3public utility facilities and25000capacity nodes/lines;growth breaks~534..540 atpopulation>0 andSettlement, then constructs rail service. validator~726..815requires utilities3,2stations/rail/tutorial. Neither10k nor roads/zones-only.",
+    "script": "run_standard_new_game_acceptance.py executes easy/normal/hard create+load and savesreport. Use directnormal command for this scope; running all difficulties is unrelated to8%/normal-hard design and unnecessary extra work.",
+    "growthRegression": "ordinary_building_to_migration_regression tests organic housing capacity/migration and construction400ticks, but sets testmarket/service inputs and uses smallcase. standard_city_time_migration_regression pins rates/cadence. Reuse as unit controls, not natural10k acceptance.",
+    "application": "engine/app/main.cpp:6155explicitly labels--play-city Sandbox. --seed exists but no verified headless roads/zones10k command or replay runner found. Physical UI/DOM not provided by semanticAPI adapters."
+  },
+  "manifestProposal": {
+    "schema": 1,
+    "scenario": "standard-normal-roads-zones-only-10k",
+    "seedHex": "0x54454E4B4E4F524D",
+    "seedDecimal": 6072345757922316877,
+    "mode": "Standard",
+    "difficulty": "Normal; current shipped config unchanged",
+    "initialPopulation": 0,
+    "initialTreasury": "GameSession difficulty default; no added money or forced loans",
+    "events": "Normal product defaults for primary run; no permanent event/shock neutralization. A separate events-off diagnostic may isolate a failure and cannot replace primary gate.",
+    "worldAndTerrain": "Normal New Game world/terrain defaults, with fixed seed; freeze generated map/source config/hash before actions. Flat diagnostic is separate and not primary normalgame proof.",
+    "zoningPolicy": "Initially unlockedR/C only. I and mixed/office use only if naturally unlocked and legal by current UI/API rules; never set unlock flags.",
+    "actionPolicy": "Only paid public road placement and legal zoning designation/removal commands. No player power/water/sewage/rail/civic construction. Private service assets, household self-supply and informal responses must arise through normal production systems.",
+    "layoutProposal": {
+      "status": "Candidate coordinates require validating generated ground, legal boundary and costs before manifest freeze",
+      "grid": "Start with8x8 blocks of64m pitch in one connected grid; two 512m boundary axes connect to normal external road gateway. Use actual playable bounds to translate origin; record every endpoint and rejected action.",
+      "zones": "Disjoint strips12m deep within legal roadside zoning grid; repeat3 residential blocks then1 commercial block; industrial/office added only at normal unlock and demand, using fixed rule recorded in input ledger.",
+      "expansion": "At each accounting month, if completed housing vacancy<15% and legal formed-zoned land exhausted, append the next planned8x8 block sector. If unemployed>15% and jobs vacancies<5%, apply next legal employment-zone sector. These15/5 values are proposed input-policy thresholds, not economic acceptance limits. No capacity injection.",
+      "freeze": "Dry source validation may adjust candidate coordinates/capacity once before measurement, then freeze full action policy/seed/manifest. Do not tune thresholds or choose seeds after observing success/failure."
+    },
+    "growthBudget": {
+      "provisionalEngineeringBudget": true,
+      "maxSimulatedMonths": 120,
+      "ticksPerMonth": 2400,
+      "maxGrowthTicks": 288000,
+      "checkpointEveryTicks": 2400,
+      "wallBudgetMinutes": 30,
+      "interpretation": "Record NOT_REACHED_WITHIN_FROZEN_BUDGET if limit hit, not proof that growth is mathematically impossible. Needs owner freeze before running; no long simulation now."
+    },
+    "hold": {
+      "provisionalEngineeringCriterion": true,
+      "monthsAfterFirst10k": 12,
+      "minimumPopulationAtEveryAccountingCheckpoint": 10000,
+      "noNewPlayerActionsDuringHold": true,
+      "reason": "Original requires成立;12month stability is a proposed measurable persistence check rather than a quoted original threshold."
+    }
+  },
+  "observations": [
+    "Initial world/session/config/state hashes, population0, roads/zones/buildings/private assets empty, Standard/Normal, exact unlock list and default treasury/tax/burden/credit/migration/construction parameters",
+    "Append-only input ledger: tick, public operation, endpoints/zone rectangle, eligibility, actual cost/cash change and error; every world mutation outside tick must map to seed/config/road/zoning or save/restore",
+    "Per2400ticks plus0/firstpermit/completion/1k/5k/10k: population by age/income/household, births/deaths/in/out migrants, receiving desired/realized/blocked, physical dwelling units and people-cap (units*residents_per_unit), occupancy/vacancy",
+    "R/C/I/O completed versus construction stock, permits/rejections with reason, demolition/redevelopment; no completed job/housing capacity before ordinary completion",
+    "Employment/labor/vacancy/wage/commute, firm revenue/cost/profitability/viability/closure/expansion, actual firm entry/exit counts if implemented; signals alone do not prove actual exit",
+    "Household income/spending/affordability and self-equipment eligibility/investment/maintenance; essential demand public/private/household/informal/delivered/unmet by service and income",
+    "Private utility building UUID/industry, installed/pending/operating capacity, cash surplus/capex/debt/materials/labor; investment total respects shared surplus budget and ready_tick delay",
+    "Municipal cash/reserve/debt/revenue/expenses/unfunded expenditure/arrears and session distress; period account conservation; all data finite and subsystem invariants valid",
+    "Per-checkpoint authoritative statehash + tracehash; save at first10k, holdend; fresh-process reconstruct then same normalticks and replay inputs; compare checkpoint hashes and explain any accepted non-authoritative differences"
+  ],
+  "failureCriteria": [
+    "Any population/cash/inventory/demand/job/housing/utility capacity injection, Sandbox/play-city/demo fixture, forced unlock/force_develop, modified rates/default taxes/difficulty or accelerated construction invalidates primary run",
+    "Any player operation other than ordinary paid roads/zone or legal save/restore invalidates roads/zones-only claim; public utilities baseline remains separate",
+    "Illegal zoning accepted, unaccounted expenditure, nonfinite balances, negative population, housing occupancy beyond physical unit-to-person cap, contradictory ledger or invariant failure ->FAIL with firstbad tick",
+    "No organic housing construction/immigration/jobs evidence, population<10000 by frozen budget ->NOT_REACHED with causal bottleneck; do not substitute sidefixture population",
+    "After first10k, any monthcheckpoint below10000 during proposed12month no-action hold ->HOLD_FAIL; outmigration is recorded, never disabled to force pass",
+    "GameSession failed or manual rescue/cheat required ->FAIL; automatically legal standard debt/default informal/selfprovision behavior remains observable, not silently blocked",
+    "Fresh-process load cannot reconstruct or same-input nextmonth deterministic statehash differs ->FAIL; original saves never used as output",
+    "Any known unimplemented firm exit/recovery or unsupported income/service detail stays explicit partial coverage, not wholeP07/P09 completion"
+  ],
+  "executionCandidates": [
+    {
+      "purpose": "List existing normal create/load prerequisites only; no simulation",
+      "available": true,
+      "argv": [
+        "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\bin\\ctest.exe",
+        "--test-dir",
+        "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\current-build",
+        "-N",
+        "-R",
+        "^metroplex_standard_acceptance_normal_(create|load)$"
+      ]
+    },
+    {
+      "purpose": "Baseline Standard normal create; does NOT establish roads/zones-only or10k",
+      "available": true,
+      "argv": [
+        "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\current-build\\bin\\metroplex_shipping_probe.exe",
+        "create-standard-acceptance",
+        "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\tenk-gate\\planned-run\\baseline-standard-normal.mplxsave",
+        "normal"
+      ],
+      "writes": "Only new workspace save/log profile; acquire owner CPU lock before actual execution"
+    },
+    {
+      "purpose": "Fresh-process baseline load/reconstruction",
+      "available": true,
+      "argv": [
+        "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\current-build\\bin\\metroplex_shipping_probe.exe",
+        "validate-standard-acceptance",
+        "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\tenk-gate\\planned-run\\baseline-standard-normal.mplxsave",
+        "normal"
+      ]
+    },
+    {
+      "purpose": "Relevant existing regression targets, isolated build only after lock",
+      "available": true,
+      "argv": [
+        "C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\bin\\ctest.exe",
+        "--test-dir",
+        "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\current-build",
+        "--output-on-failure",
+        "-j",
+        "1",
+        "-R",
+        "^metroplex_(growth_economy|economy_extensions|private_utility_capital|resource_profitability|blocked_redevelopment|finance_arrears|save_recovery|statistics_consistency)_tests$"
+      ]
+    },
+    {
+      "purpose": "New roads/zones-only10k growth+hold+fresh-process resume",
+      "available": false,
+      "proposedInterface": [
+        "metroplex_shipping_probe",
+        "create-roads-zones-10k",
+        "<new-workspace-save>",
+        "normal",
+        "<frozen-manifest.json>"
+      ],
+      "warning": "Proposed interface only, not a supported flag/command. Implement scoped mode or equivalent scenario target before use; no fabricated successful command."
+    }
+  ],
+  "implementationBeforeExecution": [
+    "Add an isolated scenario mode/target that executes the same production per-tick orchestration as normal game, including household self-equipment/residual/firm/private-utility, debt/resources, transport/civic/finance cadence and asynchronous publication boundaries. Do not merely extend old positive-service probe with a10k threshold.",
+    "Register/freeze operation manifest with public eligibility+cost validation. Log actual accesses and forced setters; fixture assembly may configure seed/mode only, not economicstate.",
+    "Add JSONL checkpoints and bounded-slice save/restart, deterministic replay. Compare initial/config/tick-order pins with normal application.",
+    "Preflight geometric zoning/roadfront/capacity feasibility without starting population; choose sufficient legal land rather than inflate per-building capacity. Freeze budget and layout.",
+    "Owner obtains CPU/compiler ownership for later build/run, runs relevant existing suites first, then growth run in monthchunks with progress and safe cancellation/checkpointing. No compiler/GPU now."
+  ],
+  "openConditions": [
+    "NormalNewGame defaultmap/chunkcount/initial public/informal infrastructure and genuine externalgateway: inspect exported initial snapshot before freeze; synthetic external_access=true alone may bypass main gating.",
+    "Sufficient physically legalland and R/C/I/O route, current unlock progression and capacity binding for10k. Initial8x8 proposal must be checked against map/house capacities; no success assumed.",
+    "Can product support roads/zones-only startup without public utilities? Currentprobe does not answer. Diagnose source/observed demand/labor/inventory/private service feedback, do not add public facilities to make target pass.",
+    "Default economic time horizon for成立 is not specified; freeze proposed120growth+12holdmonths with owner before run, separate runbudget exhaustion from correctnessfault.",
+    "Native mainorchestrator reuse and event seeds/async scheduling may require extraction/instrumentation; design a bounded adapter rather than unreviewed duplicated simulation loop.",
+    "Actual firm exit/household distress counters may be missing; document missing observable/behavior separately instead of treating viability signals as exits.",
+    "No physical native input surface currently available. Native scenario could prove simulation only; full P10 novice/physical control acceptance staysopen."
+  ],
+  "completionDefinition": "One successful frozen-seed10k grow+hold+reload trace is evidence for targeted P07/P11 clauses, not all P07/P09 or phase completion; require owner mapping/review before any canonical counter change.",
+  "noCompilerGPUSharedWriteOrSimulation": true
+}
