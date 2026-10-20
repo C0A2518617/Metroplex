@@ -731,11 +731,6 @@ void AggregateEconomy::update_household_and_firm_state(const EconomyShock& shock
             firm.operating_cost += private_utility_maintenance_by_chunk_[
                 chunk_index][2] * firm.jobs_filled /
                 std::max(1.0, chunk.jobs_filled);
-            firm.profitability = std::clamp((firm.revenue - firm.operating_cost) / std::max(1.0, firm.revenue), -1.0, 1.0);
-            firm.viability = std::clamp(0.70 + firm.profitability * 0.30 - firm_tax_burden * 0.20 + input.utility_reliability * 0.10 +
-                (outcome_modifiers_[chunk_index].public_safety_modifier - 1.0) * 0.20, 0.0, 1.0);
-            firm.closure_pressure = std::clamp((-firm.profitability) * config_.firm_closure_rate + firm_tax_burden * 0.10, 0.0, 1.0);
-            firm.expansion_pressure = std::clamp((firm.profitability + 0.20) * config_.firm_expansion_rate + firm.vacancies / std::max(1.0, firm.jobs_available) * 0.10, 0.0, 1.0);
             chunk.firm_revenue += firm.revenue;
             chunk.firm_costs += firm.operating_cost;
             chunk.external_exports += firm.exports;
@@ -781,8 +776,6 @@ void AggregateEconomy::update_household_and_firm_state(const EconomyShock& shock
                 firm.exports *= 1.0 - sensitivity * (1.0 - water_ratio);
                 firm.operating_cost += std::max(0.0,
                     firm.solid_waste_generated - firm.solid_waste_handled) * 0.10;
-                firm.profitability = std::clamp((firm.revenue - firm.operating_cost) /
-                    std::max(1.0, firm.revenue), -1.0, 1.0);
                 chunk.firm_revenue += firm.revenue;
                 chunk.firm_costs += firm.operating_cost;
                 chunk.external_exports += firm.exports;
@@ -790,6 +783,17 @@ void AggregateEconomy::update_household_and_firm_state(const EconomyShock& shock
                 if (firm.sector == FirmSector::Office)
                     chunk.office_tax_base += firm.revenue;
             }
+        }
+        // Assess the final measured accounts, including water-related sales
+        // losses and unhandled-waste costs, before publishing business signals.
+        for (auto& firm : chunk.firms) {
+            const auto firm_tax_burden = firm.sector == FirmSector::Office ? office_tax_burden :
+                firm.sector == FirmSector::Commercial ? commercial_tax_burden : industrial_tax_burden;
+            firm.profitability = std::clamp((firm.revenue - firm.operating_cost) / std::max(1.0, firm.revenue), -1.0, 1.0);
+            firm.viability = std::clamp(0.70 + firm.profitability * 0.30 - firm_tax_burden * 0.20 + input.utility_reliability * 0.10 +
+                (outcome_modifiers_[chunk_index].public_safety_modifier - 1.0) * 0.20, 0.0, 1.0);
+            firm.closure_pressure = std::clamp((-firm.profitability) * config_.firm_closure_rate + firm_tax_burden * 0.10, 0.0, 1.0);
+            firm.expansion_pressure = std::clamp((firm.profitability + 0.20) * config_.firm_expansion_rate + firm.vacancies / std::max(1.0, firm.jobs_available) * 0.10, 0.0, 1.0);
         }
         // Nominal gross value added: price each department's output once.
         // Imported inputs do not constitute domestic value added; exports are

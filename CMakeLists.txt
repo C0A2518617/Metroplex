@@ -1756,3 +1756,11 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_private_utility_capital_tests COMMAND metroplex_private_utility_capital_tests)
     set_tests_properties(metroplex_private_utility_capital_tests PROPERTIES TIMEOUT 60 LABELS "economy;utilities;regression")
 endif()
+
+# Final business signals include measured water losses and waste costs.
+if(BUILD_TESTING)
+    add_executable(metroplex_resource_profitability_tests tests/resource_profitability_tests.cpp)
+    target_link_libraries(metroplex_resource_profitability_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_resource_profitability_tests COMMAND metroplex_resource_profitability_tests)
+    set_tests_properties(metroplex_resource_profitability_tests PROPERTIES TIMEOUT 60 LABELS "economy;resources;regression")
+endif()
