@@ -72,6 +72,7 @@ def main() -> int:
     png_path = web_root / "icons" / "metroplex_ui_icons.png"
     html_path = web_root / "final.html"
     localization_path = web_root / "localization.js"
+    title_background_path = web_root / "title-background.png"
     icon_runtime_path = web_root / "web_icons.js"
     legacy_app_path = web_root / "legacy" / "app.js"
     legacy_asset_builder_path = web_root / "legacy" / "asset-builder.js"
@@ -83,7 +84,7 @@ def main() -> int:
     native_atlas_path = build_dir / "bin" / "assets" / "ui" / "icons" / "metroplex_ui_icons.masset"
 
     check = Verification()
-    required = (manifest, metadata_path, png_path, html_path, localization_path,
+    required = (manifest, metadata_path, png_path, html_path, localization_path, title_background_path,
                 icon_runtime_path, legacy_app_path, legacy_asset_builder_path,
                 legacy_css_path, asset_builder_css_path, modular_app_path,
                 modular_css_path, react_license_path, native_atlas_path)
@@ -187,7 +188,7 @@ def main() -> int:
                       'data-asset-action="loadStation"',
                       'data-asset-action="clearStation"')),
                   "Station Builder actions are exposed in the Demo 1 host UI")
-    check.require('../bg.jpg' in legacy_css and 'url("bg.jpg")' not in legacy_css,
+    check.require('../title-background.png' in legacy_css and 'url("title-background.png")' not in legacy_css,
                   "extracted legacy CSS no longer resolves the staged background")
     check.require(re.search(r'<script(?![^>]*\bsrc=)[^>]*>', html) is None and
                   '<style' not in html,
@@ -304,7 +305,9 @@ def main() -> int:
                       'id="newWorldLayer"', 'id="systemSettingsLayer"',
                       'id="newWorldTerrainPreview"',
                       'id="demoEndingLayer"', 'window.applySystemScreens',
-                      'data-system-control="NewGameConfirm"',
+                      'id="newWorldMapGrid"', 'id="newWorldSettingsStep"',
+                      'id="newWorldName"', 'id="newWorldCreate"',
+                      "type:'newWorldCreate'", "type:'newWorldPreset'",
                       'data-system-control="SettingsBack"',
                       'data-system-control="DemoContinueToFull"')) and
                   'window.applySystemScreens?.(state)' in runtime and

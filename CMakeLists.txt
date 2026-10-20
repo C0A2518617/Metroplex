@@ -380,6 +380,9 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/final.html"
             "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/final.html"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/title-background.png"
+            "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/title-background.png"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/bg.jpg"
             "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/bg.jpg"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -433,6 +436,9 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/final.html"
             "$<TARGET_FILE_DIR:metroplex>/web_ui/final.html"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/title-background.png"
+            "$<TARGET_FILE_DIR:metroplex>/web_ui/title-background.png"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
             "$<TARGET_FILE_DIR:metroplex>/web_ui/runtime.js"
@@ -976,6 +982,9 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/final.html"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/final.html"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/title-background.png"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/title-background.png"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/bg.jpg"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/bg.jpg"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -1009,6 +1018,7 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
             "${METROPLEX_WEB_UI_ICON_METADATA}"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/icons/metroplex_ui_icons.js"
         DEPENDS metroplex_web_ui_icon_assets metroplex_web_ui_bundle
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/title-background.png"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/final.html"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/bg.jpg"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
@@ -1843,4 +1853,12 @@ if(BUILD_TESTING)
     target_compile_definitions(metroplex_private_procurement_bootstrap_tests PRIVATE PRIVATE_PROCUREMENT_AVAILABLE=1)
     add_executable(metroplex_private_procurement_world_save_tests tests/private_procurement_world_save_tests.cpp)
     target_link_libraries(metroplex_private_procurement_world_save_tests PRIVATE metroplex_engine)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(metroplex_new_world_creation_tests tests/new_world_creation_tests.cpp)
+    target_include_directories(metroplex_new_world_creation_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_features(metroplex_new_world_creation_tests PRIVATE cxx_std_20)
+    add_test(NAME metroplex_new_world_creation_tests COMMAND metroplex_new_world_creation_tests)
+    set_tests_properties(metroplex_new_world_creation_tests PROPERTIES TIMEOUT 10 LABELS "ui;startup;regression")
 endif()

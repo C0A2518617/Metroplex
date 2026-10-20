@@ -9,6 +9,7 @@
 #include "build_identity.h"
 #include "engine/game/simulation_clock.h"
 #include "engine/app/roads_zones_gate_runtime.h"
+#include "engine/app/new_world_setup.h"
 #include "engine/simulation/population_demography.h"
 #include "engine/app/performance_statistics.h"
 #include "engine/app/diagnostic_city_input.h"
@@ -3947,6 +3948,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             if (leaving_japan && !terrain::terrain_fixture_is_japan(pending_terrain_config.fixture))
                 pending_terrain_config.seed = new_game_seed();
+        };
+
+        app::new_world::Creation new_world_creation;
+        const auto pending_terrain_preset_index = [&]() -> std::size_t {
+            if(pending_terrain_config.fixture==terrain::TerrainFixture::Japan)return 0;
+            if(pending_terrain_config.fixture==terrain::TerrainFixture::JapanFull)return 1;
+            if(pending_terrain_config.fixture==terrain::TerrainFixture::RiverValley) {
+                if(pending_terrain_config.blueprint_preset==terrain::TerrainBlueprintPreset::LakesideBasin)return 8;
+                if(pending_terrain_config.blueprint_preset==terrain::TerrainBlueprintPreset::MountainBasin)return 7;
+                return 6;
+            }
+            return static_cast<std::size_t>(pending_terrain_config.fixture)+2;
+        };
+        const auto select_pending_terrain_preset = [&](std::string_view id) {
+            const auto target=app::new_world::preset_index(id);
+            if(!target)return false;
+            const auto current=pending_terrain_preset_index();
+            if(*target!=current)cycle_pending_terrain_fixture(static_cast<int>((*target+9-current)%9));
+            return true;
         };
         struct PendingTerrainPreviewCache {
             terrain::TerrainFixture fixture = terrain::TerrainFixture::Rolling;
@@ -13740,6 +13760,67 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             core::log_format(core::LogLevel::Info, "UI: New Game terrain seed {}", terrain_heightfield.config().seed);
             core::log(core::LogLevel::Info, "UI: New Game ready");
         };
+
+        const auto create_new_world = [&](const app::new_world::Request& request) {
+            if(new_world_creation.begin(request,player_ui.screen==ui::UiScreen::NewGameSetup)!=
+                    app::new_world::Admission::Start)return;
+            // Admission validates name and all settings before any reset or
+            // mutation of the active city's authoritative state.
+            (void)select_pending_terrain_preset(request.preset_id);
+            pending_game_difficulty=request.difficulty=="Easy"?game::Difficulty::Easy:
+                request.difficulty=="Hard"?game::Difficulty::Hard:game::Difficulty::Normal;
+            pending_rail_ready_start=request.start_preset=="RailReady";
+            pending_tutorial_enabled=*request.tutorial_enabled;
+            pending_tutorial_course=game::TutorialCourse::CityFoundation;
+            game_rules.city_name=request.city_name;
+            try {
+                start_new_game();
+                new_world_creation.succeed(game_session.rules().city_id);
+            } catch(const std::exception& error) {
+                new_world_creation.fail();
+                core::log_format(core::LogLevel::Error,"New world creation failed: {}",error.what());
+                player_ui.screen=ui::UiScreen::NewGameSetup;
+                player_ui.speed=ui::SimulationSpeed::Paused;
+            }
+        };
+        if(const auto test_output=argument_value(L"--new-world-create-test-output=");!test_output.empty()) {
+            const std::filesystem::path output(test_output);
+            if(!output.is_absolute() || std::filesystem::exists(output/"RESULTS.json"))
+                throw std::runtime_error("new world test requires fresh absolute output");
+            std::filesystem::create_directories(output);
+            const auto require=[](bool ok,const char* text){if(!ok)throw std::runtime_error(text);};
+            player_ui.screen=ui::UiScreen::NewGameSetup;
+            for(std::size_t i=0;i<app::new_world::presets.size();++i) {
+                require(select_pending_terrain_preset(app::new_world::presets[i].id),"direct preset rejected");
+                require(pending_terrain_preset_index()==i,"direct preset selected wrong map");
+            }
+            const auto state_before=persistence::authoritative_state_hash(capture_city_state().world);
+            const auto session_before=game_session.state_hash();
+            app::new_world::Request request{"native-create-1","","Flat","Normal","Empty",false};
+            create_new_world(request);
+            require(new_world_creation.status().error==app::new_world::Error::InvalidName &&
+                persistence::authoritative_state_hash(capture_city_state().world)==state_before &&
+                game_session.state_hash()==session_before,"invalid name reset or mutated current world");
+            request.city_name="川瀬UI検証";
+            create_new_world(request);
+            require(new_world_creation.status().state=="success" && game_session.rules().city_name==request.city_name &&
+                terrain_heightfield.config().fixture==terrain::TerrainFixture::Flat,"named creation failed");
+            const auto id=game_session.rules().city_id;
+            const auto named_hash=persistence::authoritative_state_hash(capture_city_state().world);
+            create_new_world(request);
+            require(game_session.rules().city_id==id && persistence::authoritative_state_hash(capture_city_state().world)==named_hash,
+                "duplicate request reset the named world");
+            const auto city=capture_city_state();std::string error;shipping::CitySaveState loaded;
+            require(shipping::save_city(output/"named-city.mplxsave",city,{},&error),"named city save failed");
+            require(shipping::load_city(output/"named-city.mplxsave",loaded,&error),"named city load failed");
+            require(loaded.session.rules.city_name==request.city_name && loaded.session.rules.city_id==id &&
+                persistence::authoritative_state_hash(loaded.world)==named_hash,"named city save identity mismatch");
+            std::ofstream result(output/"RESULTS.json");
+            result<<"{\"status\":\"DIRECT_PRESETS_NAMED_CREATE_DUPLICATE_AND_SAVE_PASS\",\"cityName\":\""
+                <<json_escape(game_session.rules().city_name)<<"\",\"cityId\":\""<<id
+                <<"\",\"invalidRequestPreservedWorld\":true,\"duplicatePreservedWorld\":true,\"presetCount\":9}\n";
+            result.close();renderer.shutdown();core::shutdown_logging();return 0;
+        }
         const auto load_save_id = [&](std::string_view save_id) {
             (void)poll_background_autosave(true);
             shipping::CitySaveState loaded{};
@@ -14061,8 +14142,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 return;
             }
             if (control == NewGameCancel) { audio_system.emit(audio::make_audio_event(audio::AudioEventType::UiCancel, utility_tick)); player_ui.screen = ui::UiScreen::MainMenu; player_ui.speed = ui::SimulationSpeed::Paused; return; }
-            if (control == NewGameConfirm) { start_new_game(); return; }
+            if (control == NewGameConfirm) { if(player_ui.screen==ui::UiScreen::NewGameSetup && !new_world_creation.creating()) start_new_game(); return; }
             if (control == MainNewGame) {
+                if(new_world_creation.creating())return;
+                new_world_creation.reset_status();
                 core::log(core::LogLevel::Info, "UI: New Game selected");
                 pending_tutorial_enabled = true;
                 pending_rail_ready_start = false;
@@ -17823,6 +17906,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     selected.reset();
                     road_cache.set_selected({});
                     page_upload_required = true;
+                    continue;
+                }
+
+                if (*type == "newWorldPreset") {
+                    if(player_ui.screen!=ui::UiScreen::NewGameSetup || new_world_creation.creating())continue;
+                    if(!select_pending_terrain_preset(web_json_string(message,"presetId").value_or("")))
+                        new_world_creation.reject({},app::new_world::Error::InvalidPreset,"Select a valid map");
+                    continue;
+                }
+                if (*type == "newWorldCreate") {
+                    create_new_world({web_json_string(message,"requestId").value_or(""),
+                        web_json_string(message,"cityName").value_or(""),web_json_string(message,"presetId").value_or(""),
+                        web_json_string(message,"difficulty").value_or(""),web_json_string(message,"startPreset").value_or(""),
+                        web_json_bool(message,"tutorialEnabled")});
                     continue;
                 }
                 if (*type == "newGameDifficulty") {
@@ -30060,7 +30157,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         snapshot << ']';
                     }
                     snapshot << ",\"newWorld\":{\"active\":"
-                        << (player_ui.screen == ui::UiScreen::NewGameSetup ? "true" : "false")
+                        << (player_ui.screen == ui::UiScreen::NewGameSetup ? "true" : "false");
+
+                    snapshot << ",\"presetId\":\"" << app::new_world::presets[pending_terrain_preset_index()].id
+                        << "\",\"presets\":[";
+                    for(std::size_t index=0;index<app::new_world::presets.size();++index) {
+                        if(index)snapshot<<',';
+                        const auto& preset=app::new_world::presets[index];
+                        snapshot<<"{\"id\":\""<<preset.id<<"\",\"name\":\""<<json_escape(std::string(preset.name))<<"\"}";
+                    }
+                    const auto& creation=new_world_creation.status();
+                    snapshot<<"],\"defaultCityName\":\"Metroplex\",\"creating\":"<<(new_world_creation.creating()?"true":"false")
+                        <<",\"createStatus\":{\"requestId\":\""<<json_escape(creation.request_id)<<"\",\"state\":\""<<creation.state
+                        <<"\",\"message\":\""<<json_escape(creation.message)<<"\",\"errorCode\":\""<<app::new_world::error_name(creation.error)
+                        <<"\",\"cityId\":\""<<json_escape(creation.city_id)<<"\",\"revision\":"<<creation.revision<<'}';
+                    snapshot
                         << ",\"mode\":\"" << (demo_build ? "Demo" : "Standard") << "\""
                         << ",\"terrain\":\"" << terrain_fixture_name(pending_terrain_config.fixture,
                             pending_terrain_config.generator_version,

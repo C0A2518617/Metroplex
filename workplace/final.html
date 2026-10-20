@@ -1197,33 +1197,62 @@
       </div>
     </div>
   </section>
-  <section class="system-layer" id="newWorldLayer" hidden role="dialog" aria-modal="true" aria-label="新しい都市">
+  <section class="system-layer" id="newWorldLayer" hidden role="dialog" aria-modal="true" aria-labelledby="newWorldStageLabel">
     <div class="system-window new-world-window">
-      <div class="system-window-head"><span>Metroplex — New World</span><span>新しい都市</span></div>
-      <div class="system-window-body">
-        <div class="system-kicker" id="newWorldKicker">都市生成設定 / WORLD GENERATION</div>
-        <div class="new-world-layout">
-          <div class="terrain-seed-preview" id="newWorldTerrainPreviewPanel">
-            <canvas id="newWorldTerrainPreview" width="96" height="54" role="img" aria-label="生成予定の地形プレビュー"></canvas>
-            <div class="terrain-seed-preview-caption"><strong id="newWorldTerrainPreviewSummary">地形を解析中…</strong><span><i class="terrain-start-key"></i>開始地点</span></div>
+      <div class="system-window-head"><span>Metroplex — New World</span><span id="newWorldStageLabel">1 / 2 マップを選ぶ</span></div>
+      <div class="system-window-body new-world-body">
+        <section class="new-world-step" id="newWorldMapStep">
+          <div class="new-world-map-layout">
+            <div class="new-world-map-picker">
+              <h2>都市の舞台を選ぶ</h2>
+              <p class="system-note">地形を選んで、次の画面で都市の名前と設定を決めます。</p>
+              <div class="new-world-map-grid" id="newWorldMapGrid" role="radiogroup" aria-label="マップ選択">
+                <button type="button" class="new-world-map" role="radio" aria-checked="false" tabindex="-1" data-new-world-map="Japan"><span class="new-world-map-number" aria-hidden="true">01</span><strong>日本</strong><small>実地形・縮尺マップ</small></button>
+                <button type="button" class="new-world-map" role="radio" aria-checked="false" tabindex="-1" data-new-world-map="JapanFull"><span class="new-world-map-number" aria-hidden="true">02</span><strong>日本 1:1</strong><small>実地形・実距離</small></button>
+                <button type="button" class="new-world-map" role="radio" aria-checked="false" tabindex="-1" data-new-world-map="Flat"><span class="new-world-map-number" aria-hidden="true">03</span><strong>平原</strong><small>広い平坦地</small></button>
+                <button type="button" class="new-world-map" role="radio" aria-checked="false" tabindex="-1" data-new-world-map="Rolling"><span class="new-world-map-number" aria-hidden="true">04</span><strong>丘陵</strong><small>ゆるやかな起伏</small></button>
+                <button type="button" class="new-world-map" role="radio" aria-checked="false" tabindex="-1" data-new-world-map="Ridge"><span class="new-world-map-number" aria-hidden="true">05</span><strong>尾根</strong><small>山の稜線</small></button>
+                <button type="button" class="new-world-map" role="radio" aria-checked="false" tabindex="-1" data-new-world-map="Coastal"><span class="new-world-map-number" aria-hidden="true">06</span><strong>海岸</strong><small>海辺の都市</small></button>
+                <button type="button" class="new-world-map" role="radio" aria-checked="false" tabindex="-1" data-new-world-map="RiverTerrace"><span class="new-world-map-number" aria-hidden="true">07</span><strong>河岸段丘</strong><small>川と段丘・丘陵</small></button>
+                <button type="button" class="new-world-map" role="radio" aria-checked="false" tabindex="-1" data-new-world-map="MountainBasin"><span class="new-world-map-number" aria-hidden="true">08</span><strong>山間盆地</strong><small>山に囲まれた盆地</small></button>
+                <button type="button" class="new-world-map" role="radio" aria-checked="false" tabindex="-1" data-new-world-map="LakesideBasin"><span class="new-world-map-number" aria-hidden="true">09</span><strong>湖畔盆地</strong><small>湖と湿地のある盆地</small></button>
+              </div>
+            </div>
+            <aside class="new-world-map-info" aria-label="選択したマップ">
+              <h2 id="newWorldTerrain">—</h2>
+              <div class="terrain-seed-preview" id="newWorldTerrainPreviewPanel">
+                <canvas id="newWorldTerrainPreview" width="96" height="54" role="img" aria-label="生成予定の地形プレビュー"></canvas>
+                <div class="terrain-seed-preview-caption"><strong id="newWorldTerrainPreviewSummary">地形を解析中…</strong><span><i class="terrain-start-key"></i>開始地点</span></div>
+              </div>
+              <p class="system-note" id="newWorldTerrainNote">地形ごとに平地、水辺、急斜面の割合が変わり、建設しやすい場所が変わります。</p>
+              <p class="system-note" id="newWorldMapStatus" role="status" hidden>選択した地形を読み込み中…</p>
+              <div class="new-world-map-actions"><button type="button" class="system-btn" id="newWorldCancel">タイトルへ戻る</button><button type="button" class="system-btn primary" id="newWorldNext">進む</button></div>
+            </aside>
           </div>
-          <div class="new-world-controls">
-            <div class="system-row"><span class="system-label">ゲームモード</span><div class="system-controls"><strong class="system-value" id="newWorldMode">Standard</strong></div></div>
-            <div class="system-note" id="newWorldModeNote">Standardは資金・解禁・都市失敗があります。Sandboxは全解禁・失敗なしですが、この通常の新規開始では選択できません。</div>
-            <div class="system-row" id="newWorldGuideRow"><span class="system-label">最初の都市ガイド</span><div class="system-controls" role="group" aria-label="最初の都市ガイド"><button class="system-btn" data-new-game-guide="true">あり</button><button class="system-btn" data-new-game-guide="false">なし</button></div></div>
-            <div class="system-note" id="newWorldGuideNote">道路、住宅、外部供給、着工、入居までこの都市で案内します。</div>
-            <div class="system-row"><span class="system-label">マップ</span><div class="system-controls"><button class="system-btn" data-system-control="NewGameTerrainPrev">◀</button><strong class="system-value" id="newWorldTerrain">—</strong><button class="system-btn" data-system-control="NewGameTerrainNext">▶</button></div></div>
-            <div class="system-note" id="newWorldTerrainNote">地形ごとに平地、水辺、急斜面の割合が変わり、建設しやすい場所が変わります。</div>
-            <div class="system-row"><span class="system-label">ワールドシード</span><div class="system-controls"><strong class="system-value" id="newWorldSeed">—</strong><button class="system-btn" data-system-control="NewGameSeedReroll">再生成</button></div></div>
-            <div class="system-row"><span class="system-label">難易度</span><div class="system-controls"><button class="system-btn" data-new-game-difficulty="Easy">Easy</button><button class="system-btn" data-new-game-difficulty="Normal">Normal</button><button class="system-btn" data-new-game-difficulty="Hard">Hard</button></div></div>
-            <div class="system-note" id="newWorldDifficultyNote">Normal：開始資金 $500,000。標準の建設費・維持費・需要・イベントです。</div>
-            <div class="system-row"><span class="system-label">開始プラン</span><div class="system-controls"><button class="system-btn" data-new-game-preset="Empty">空の都市</button><button class="system-btn" data-new-game-preset="RailReady">鉄道準備型</button></div></div>
-            <div class="system-note" id="newWorldPresetNote">空の土地からすべてを建設します。</div>
-            <div class="system-row"><span class="system-label">水位</span><div class="system-controls"><button class="system-btn" id="newWorldWaterDown" data-system-control="NewGameWaterDown">−</button><strong class="system-value" id="newWorldWater">—</strong><button class="system-btn" id="newWorldWaterUp" data-system-control="NewGameWaterUp">＋</button></div></div>
-            <div class="system-note" id="newWorldNote">空の都市として開始します。道路、公共設備、ゾーンは引き継がれません。</div>
-            <div class="system-actions"><button class="system-btn" data-system-control="NewGameCancel">キャンセル</button><button class="system-btn primary" data-system-control="NewGameConfirm">都市を作成</button></div>
-          </div>
-        </div>
+        </section>
+        <section class="new-world-step" id="newWorldSettingsStep" hidden>
+          <div class="new-world-settings-head"><h2>あなたの都市をつくる</h2><span id="newWorldSelectedMap">—</span></div>
+          <fieldset class="new-world-settings-fields" id="newWorldSettingsFields">
+            <div class="new-world-name"><label for="newWorldName">都市の名前</label><input id="newWorldName" type="text" maxlength="96" autocomplete="off" spellcheck="false" aria-describedby="newWorldNameHint newWorldNameCount" aria-invalid="false"><small id="newWorldNameHint">最大96バイト（日本語はおよそ32文字）。名前はあとから変更できます。</small><output id="newWorldNameCount" for="newWorldName">0 / 96 bytes</output></div>
+            <div class="system-kicker" id="newWorldKicker">都市生成設定 / WORLD GENERATION</div>
+            <div class="new-world-controls">
+              <div class="system-row"><span class="system-label">ゲームモード</span><div class="system-controls"><strong class="system-value" id="newWorldMode">Standard</strong></div></div>
+              <div class="system-note" id="newWorldModeNote">Standardは資金・解禁・都市失敗があります。Sandboxは全解禁・失敗なしですが、この通常の新規開始では選択できません。</div>
+              <div class="system-row" id="newWorldGuideRow"><span class="system-label">最初の都市ガイド</span><div class="system-controls" role="group" aria-label="最初の都市ガイド"><button class="system-btn" data-new-game-guide="true">あり</button><button class="system-btn" data-new-game-guide="false">なし</button></div></div>
+              <div class="system-note" id="newWorldGuideNote">道路、住宅、外部供給、着工、入居までこの都市で案内します。</div>
+              <div class="system-row"><span class="system-label">ワールドシード</span><div class="system-controls"><strong class="system-value" id="newWorldSeed">—</strong><button class="system-btn" data-system-control="NewGameSeedReroll">再生成</button></div></div>
+              <div class="system-row"><span class="system-label">難易度</span><div class="system-controls"><button class="system-btn" data-new-game-difficulty="Easy">Easy</button><button class="system-btn" data-new-game-difficulty="Normal">Normal</button><button class="system-btn" data-new-game-difficulty="Hard">Hard</button></div></div>
+              <div class="system-note" id="newWorldDifficultyNote">Normal：開始資金 $500,000。標準の建設費・維持費・需要・イベントです。</div>
+              <div class="system-row"><span class="system-label">開始プラン</span><div class="system-controls"><button class="system-btn" data-new-game-preset="Empty">空の都市</button><button class="system-btn" data-new-game-preset="RailReady">鉄道準備型</button></div></div>
+              <div class="system-note" id="newWorldPresetNote">空の土地からすべてを建設します。</div>
+              <div class="system-row"><span class="system-label">水位</span><div class="system-controls"><button class="system-btn" id="newWorldWaterDown" data-system-control="NewGameWaterDown">−</button><strong class="system-value" id="newWorldWater">—</strong><button class="system-btn" id="newWorldWaterUp" data-system-control="NewGameWaterUp">＋</button></div></div>
+              <div class="system-note" id="newWorldNote">空の都市として開始します。道路、公共設備、ゾーンは引き継がれません。</div>
+
+            </div>
+          </fieldset>
+          <div class="new-world-create-status" id="newWorldCreateStatus" role="status" hidden></div>
+          <div class="system-actions new-world-create-actions"><button type="button" class="system-btn" id="newWorldBack">マップ選択に戻る</button><button type="button" class="system-btn primary" id="newWorldCreate">ワールドを作成</button></div>
+        </section>
       </div>
     </div>
   </section>

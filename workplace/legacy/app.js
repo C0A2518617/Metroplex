@@ -88,17 +88,26 @@ const postSystemControl = name => window.chrome?.webview?.postMessage({type:'con
 document.querySelectorAll('[data-system-control]').forEach(button =>
   button.addEventListener('click', () => postSystemControl(button.dataset.systemControl)));
 document.querySelectorAll('[data-new-game-difficulty]').forEach(button =>
-  button.addEventListener('click', () => window.chrome?.webview?.postMessage({
-    type:'newGameDifficulty', value:button.dataset.newGameDifficulty
-  })));
+  button.addEventListener('click', () => {
+    const value = button.dataset.newGameDifficulty;
+    if (!newWorldWizard.setSetting('difficulty', value)) return;
+    window.chrome?.webview?.postMessage({type:'newGameDifficulty', value:value});
+    if (latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
+  }));
 document.querySelectorAll('[data-new-game-preset]').forEach(button =>
-  button.addEventListener('click', () => window.chrome?.webview?.postMessage({
-    type:'newGamePreset', value:button.dataset.newGamePreset
-  })));
+  button.addEventListener('click', () => {
+    const value = button.dataset.newGamePreset;
+    if (!newWorldWizard.setSetting('startPreset', value)) return;
+    window.chrome?.webview?.postMessage({type:'newGamePreset', value:value});
+    if (latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
+  }));
 document.querySelectorAll('[data-new-game-guide]').forEach(button =>
-  button.addEventListener('click', () => window.chrome?.webview?.postMessage({
-    type:'newGameGuide', enabled:button.dataset.newGameGuide === 'true'
-  })));
+  button.addEventListener('click', () => {
+    const value = button.dataset.newGameGuide === 'true';
+    if (!newWorldWizard.setSetting('tutorialEnabled', value)) return;
+    window.chrome?.webview?.postMessage({type:'newGameGuide', enabled:value});
+    if (latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
+  }));
 document.querySelectorAll('[data-audio-channel]').forEach(input =>
   input.addEventListener('input', () => window.chrome?.webview?.postMessage({
     type:'audioSettings', channel:input.dataset.audioChannel, value:Number(input.value)
@@ -208,6 +217,261 @@ document.addEventListener('metroplex:localechange', () => {
   if (!deleteAllSavesConfirm.hidden && resetConfirmationStage >= 0)
     renderResetConfirmation();
 });
+// BEGIN NEW WORLD WIZARD
+// These IDs match the nine native terrain presets, not renderer generator IDs.
+const newWorldMaps = [
+  {id:'Japan', ja:'日本', en:'Japan', tagJa:'実地形・縮尺マップ', tagEn:'Real terrain · scaled'},
+  {id:'JapanFull', ja:'日本 1:1', en:'Japan 1:1', tagJa:'実地形・実距離', tagEn:'Real terrain · full scale'},
+  {id:'Flat', ja:'平原', en:'Flat', tagJa:'広い平坦地', tagEn:'Open flat land'},
+  {id:'Rolling', ja:'丘陵', en:'Rolling', tagJa:'ゆるやかな起伏', tagEn:'Gentle rolling hills'},
+  {id:'Ridge', ja:'尾根', en:'Ridge', tagJa:'山の稜線', tagEn:'Mountain ridges'},
+  {id:'Coastal', ja:'海岸', en:'Coastal', tagJa:'海辺の都市', tagEn:'A city by the sea'},
+  {id:'RiverTerrace', ja:'河岸段丘', en:'River Terrace', tagJa:'川と段丘・丘陵', tagEn:'River, terraces and hills'},
+  {id:'MountainBasin', ja:'山間盆地', en:'Mountain Basin', tagJa:'山に囲まれた盆地', tagEn:'A basin within mountains'},
+  {id:'LakesideBasin', ja:'湖畔盆地', en:'Lakeside Basin', tagJa:'湖と湿地のある盆地', tagEn:'A basin with lake and wetlands'}
+];
+function validateNewWorldName(value) {
+  if (/[\x00-\x1f\x7f]/.test(value)) return 'city name contains a control character';
+  if (!value.trim()) return 'city name cannot be empty';
+  if (new TextEncoder().encode(value.trim()).length > 96) return 'city name is too long';
+  return '';
+}
+function newWorldMapId(snapshot) {
+  if (newWorldMaps.some(map => map.id === snapshot.presetId)) return snapshot.presetId;
+  // Initial snapshots from the previous host can still show their selected map.
+  // A changed map must be acknowledged by presetId before proceeding.
+  if (Number(snapshot.terrainGenerator) === 14) return 'Japan';
+  if (Number(snapshot.terrainGenerator) === 15) return 'JapanFull';
+  if (['Flat','Rolling','Ridge','Coastal'].includes(snapshot.terrain)) return snapshot.terrain;
+  if (['RiverTerrace','MountainBasin','LakesideBasin'].includes(snapshot.blueprintPreset))
+    return snapshot.blueprintPreset;
+  return null;
+}
+function createNewWorldWizardModel() {
+  const state = {active:false, step:'map', mapId:null, pendingMap:null,
+    name:'', creating:false, canceling:false, requestId:'', error:'', errorCode:'None',
+    settings:{difficulty:'Normal', startPreset:'Empty', tutorialEnabled:true}, pendingSettings:{}};
+  let sequence = 0;
+  const requestPrefix = `city-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`;
+  return {
+    state,
+    apply(snapshot, defaultName) {
+      const active = Boolean(snapshot.active);
+      if (active && !state.active) {
+        Object.assign(state, {step:'map', mapId:newWorldMapId(snapshot), pendingMap:null,
+          name:defaultName, creating:false, canceling:false, requestId:'', error:'', errorCode:'None',
+          settings:{difficulty:snapshot.difficulty || 'Normal', startPreset:snapshot.startPreset || 'Empty',
+            tutorialEnabled:snapshot.tutorialEnabled !== false}, pendingSettings:{}});
+      }
+      state.active = active;
+      if (!active) { state.creating = false; state.canceling = false; return; }
+      const mapId = newWorldMapId(snapshot);
+      if (mapId) state.mapId = mapId;
+      if (snapshot.presetId === state.pendingMap) state.pendingMap = null;
+      for (const key of ['difficulty','startPreset','tutorialEnabled']) {
+        const value = snapshot[key];
+        if (value === undefined) continue;
+        if (state.pendingSettings[key] !== undefined) {
+          if (state.pendingSettings[key] !== value) continue;
+          delete state.pendingSettings[key];
+        }
+        state.settings[key] = value;
+      }
+      const status = snapshot.createStatus;
+      if (snapshot.creating && !state.requestId) {
+        state.creating = true; state.requestId = status?.requestId || ''; state.step = 'settings';
+      }
+      if (state.creating && status?.requestId === state.requestId && status.state === 'error') {
+        state.creating = false;
+        state.error = status.message || 'Unable to create city';
+        state.errorCode = status.errorCode || 'None';
+      }
+    },
+    canProceed() { return state.active && Boolean(state.mapId) && !state.pendingMap && !state.creating && !state.canceling; },
+    selectMap(id) {
+      if (!state.active || state.creating || state.canceling || !newWorldMaps.some(map => map.id === id) ||
+          id === (state.pendingMap || state.mapId)) return null;
+      state.pendingMap = id; state.error = '';
+      return {type:'newWorldPreset', presetId:id};
+    },
+    next() { if (!this.canProceed()) return false; state.step = 'settings'; return true; },
+    back() { if (state.creating || state.canceling) return false; state.step = 'map'; return true; },
+    rename(value) { if (!state.creating) { state.name = value; state.error = ''; } },
+    setSetting(key, value) {
+      if (!state.active || state.creating || state.canceling || !['difficulty','startPreset','tutorialEnabled'].includes(key)) return false;
+      state.settings[key] = value; state.pendingSettings[key] = value;
+      return true;
+    },
+    submit() {
+      if (state.step !== 'settings' || !this.canProceed()) return null;
+      state.error = validateNewWorldName(state.name);
+      if (state.error) return null;
+      state.creating = true; state.name = state.name.trim(); state.errorCode = 'None';
+      state.requestId = `${requestPrefix}-${++sequence}`;
+      return {type:'newWorldCreate', requestId:state.requestId, cityName:state.name, presetId:state.mapId,
+        difficulty:state.settings.difficulty, startPreset:state.settings.startPreset,
+        tutorialEnabled:state.settings.tutorialEnabled};
+    },
+    cancel() {
+      if (!state.active || state.creating || state.canceling) return null;
+      state.canceling = true;
+      return {type:'control', name:'NewGameCancel'};
+    }
+  };
+}
+// END NEW WORLD WIZARD MODEL
+const newWorldWizard = createNewWorldWizardModel();
+let latestNewWorldWizardSnapshot = null;
+let renderedNewWorldStep = '';
+const wizardLayer = document.getElementById('newWorldLayer');
+const wizardName = document.getElementById('newWorldName');
+const wizardGrid = document.getElementById('newWorldMapGrid');
+const wizardPost = command => { if (command) window.chrome?.webview?.postMessage(command); };
+function newWorldErrorText(message, code = 'None') {
+  const errors = {
+    'city name cannot be empty':uiString('都市の名前を入力してください。', 'Enter a city name.'),
+    'city name is too long':uiString('名前はUTF-8で96バイト以内にしてください。', 'Keep the name within 96 UTF-8 bytes.'),
+    'city name contains a control character':uiString('名前に改行や制御文字は使えません。', 'Names cannot contain line breaks or control characters.'),
+    'Unable to create city':uiString('都市を作成できませんでした。設定を確認して再度お試しください。', 'Unable to create the city. Check the settings and try again.')
+  };
+  const codes = {
+    InvalidName:uiString('都市の名前を確認してください（96バイト以内・改行不可）。', 'Check the city name (up to 96 bytes, no line breaks).'),
+    InvalidPreset:uiString('マップを選び直してください。', 'Select the map again.'),
+    InvalidSettings:uiString('ワールド設定を確認してください。', 'Check the world settings.'),
+    InvalidRequest:uiString('作成要求を確認できませんでした。', 'The create request could not be validated.'),
+    NotInSetup:uiString('新しい都市の設定画面から作成してください。', 'Create the city from New World setup.'),
+    Conflict:uiString('作成要求が競合しました。もう一度お試しください。', 'The create request conflicted. Try again.'),
+    CreateFailed:errors['Unable to create city']
+  };
+  return errors[message] || codes[code] || message;
+}
+function renderNewWorldWizard(snapshot) {
+  latestNewWorldWizardSnapshot = snapshot;
+  newWorldWizard.apply(snapshot, snapshot.defaultCityName || uiString('新しい都市', 'New City'));
+  const state = newWorldWizard.state;
+  if (!state.active) { renderedNewWorldStep = ''; return; }
+  const settings = state.step === 'settings';
+  document.getElementById('newWorldMapStep').hidden = settings;
+  document.getElementById('newWorldSettingsStep').hidden = !settings;
+  document.getElementById('newWorldStageLabel').textContent = settings ?
+    uiString('2 / 2　都市の設定', '2 / 2  City settings') : uiString('1 / 2　マップを選ぶ', '1 / 2  Choose a map');
+  const selected = state.pendingMap || state.mapId;
+  for (const button of wizardGrid.querySelectorAll('[data-new-world-map]')) {
+    const map = newWorldMaps.find(item => item.id === button.dataset.newWorldMap);
+    button.querySelector('strong').textContent = uiString(map.ja, map.en);
+    button.querySelector('small').textContent = uiString(map.tagJa, map.tagEn);
+    button.setAttribute('aria-checked', String(map.id === selected));
+    button.tabIndex = map.id === selected ? 0 : -1;
+    button.disabled = state.creating || state.canceling;
+  }
+  const map = newWorldMaps.find(item => item.id === selected);
+  document.getElementById('newWorldTerrain').textContent = map ? uiString(map.ja, map.en) : '—';
+  document.getElementById('newWorldSelectedMap').textContent = map ? uiString(map.ja, map.en) : '—';
+  document.getElementById('newWorldTerrainPreviewPanel').hidden = Boolean(state.pendingMap);
+  document.getElementById('newWorldTerrainNote').hidden = Boolean(state.pendingMap);
+  const mapStatus = document.getElementById('newWorldMapStatus');
+  mapStatus.hidden = !state.pendingMap;
+  mapStatus.textContent = uiString('選択した地形を読み込み中…', 'Loading the selected terrain…');
+  document.getElementById('newWorldNext').disabled = !newWorldWizard.canProceed();
+  document.getElementById('newWorldCancel').disabled = state.creating || state.canceling;
+  document.getElementById('newWorldSettingsFields').disabled = state.creating || state.canceling;
+  document.getElementById('newWorldBack').disabled = state.creating || state.canceling;
+  for (const [selector, key, property] of [
+    ['[data-new-game-difficulty]','difficulty','newGameDifficulty'],
+    ['[data-new-game-preset]','startPreset','newGamePreset'],
+    ['[data-new-game-guide]','tutorialEnabled','newGameGuide']
+  ]) {
+    wizardLayer.querySelectorAll(selector).forEach(button => {
+      const value = property === 'newGameGuide' ? button.dataset[property] === 'true' : button.dataset[property];
+      button.classList.toggle('selected', value === state.settings[key]);
+    });
+  }
+  for (const [key, id] of [['difficulty','newWorldDifficultyNote'],['startPreset','newWorldPresetNote'],['tutorialEnabled','newWorldGuideNote']]) {
+    if (state.pendingSettings[key] !== undefined) document.getElementById(id).textContent =
+      uiString('設定の反映を待っています…', 'Updating the setting…');
+  }
+  const create = document.getElementById('newWorldCreate');
+  create.disabled = !newWorldWizard.canProceed();
+  create.textContent = state.creating ? uiString('都市を作成中…', 'Creating city…') : uiString('ワールドを作成', 'Create world');
+  wizardLayer.setAttribute('aria-busy', String(state.creating));
+  if (wizardName.value !== state.name && document.activeElement !== wizardName) wizardName.value = state.name;
+  wizardName.setAttribute('aria-invalid', String(Boolean(validateNewWorldName(state.name))));
+  document.getElementById('newWorldNameCount').textContent = `${new TextEncoder().encode(state.name.trim()).length} / 96 bytes`;
+  const error = document.getElementById('newWorldCreateStatus');
+  error.hidden = !state.error && !state.creating;
+  error.classList.toggle('error', Boolean(state.error));
+  error.textContent = state.error ? newWorldErrorText(state.error, state.errorCode) :
+    uiString('都市を作成しています。そのままお待ちください。', 'Creating your city. Please wait.');
+  if (renderedNewWorldStep !== state.step) {
+    renderedNewWorldStep = state.step;
+    (settings ? wizardName : wizardGrid.querySelector('[aria-checked="true"]'))?.focus();
+  }
+}
+wizardGrid.addEventListener('click', event => {
+  const button = event.target.closest('[data-new-world-map]');
+  if (!button) return;
+  wizardPost(newWorldWizard.selectMap(button.dataset.newWorldMap));
+  if (latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
+});
+wizardGrid.addEventListener('keydown', event => {
+  const button = event.target.closest('[data-new-world-map]');
+  if (!button || event.isComposing) return;
+  const columns = getComputedStyle(wizardGrid).gridTemplateColumns.split(' ').filter(Boolean).length || 3;
+  const offset = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-columns, ArrowDown:columns}[event.key];
+  if (offset === undefined && event.key !== 'Home' && event.key !== 'End') return;
+  event.preventDefault(); event.stopPropagation();
+  const index = newWorldMaps.findIndex(map => map.id === button.dataset.newWorldMap);
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? newWorldMaps.length - 1 :
+    Math.max(0, Math.min(newWorldMaps.length - 1, index + offset));
+  const target = wizardGrid.querySelector(`[data-new-world-map="${newWorldMaps[next].id}"]`);
+  target?.click(); target?.focus();
+});
+document.getElementById('newWorldNext').addEventListener('click', () => {
+  if (newWorldWizard.next() && latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
+});
+document.getElementById('newWorldBack').addEventListener('click', () => {
+  if (newWorldWizard.back() && latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
+});
+document.getElementById('newWorldCancel').addEventListener('click', () => {
+  wizardPost(newWorldWizard.cancel());
+  if (latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
+});
+wizardName.addEventListener('input', () => {
+  newWorldWizard.rename(wizardName.value);
+  if (latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
+});
+document.getElementById('newWorldCreate').addEventListener('click', () => {
+  const command = newWorldWizard.submit();
+  if (latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
+  wizardPost(command);
+  if (!command && newWorldWizard.state.error) wizardName.focus();
+});
+wizardLayer.addEventListener('keydown', event => {
+  if (event.isComposing) return;
+  if (event.key === 'Escape') {
+    event.preventDefault(); event.stopPropagation();
+    if (newWorldWizard.state.step === 'settings') document.getElementById('newWorldBack').click();
+    else document.getElementById('newWorldCancel').click();
+  } else if (event.key === 'Enter' || event.key === ' ') {
+    event.stopPropagation();
+    if (event.target === wizardName && event.key === 'Enter') event.preventDefault();
+  } else if (event.key === 'Tab') {
+    const focusable = [...wizardLayer.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]')]
+      .filter(element => element.getClientRects().length && element.tabIndex >= 0);
+    if (!focusable.length) { event.preventDefault(); return; }
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+  }
+});
+wizardLayer.addEventListener('keyup', event => {
+  if (['Enter',' ','Escape','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)) event.stopPropagation();
+});
+document.addEventListener('metroplex:localechange', () => {
+  if (latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
+});
+// END NEW WORLD WIZARD
+
 const terrainPreviewAlphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const terrainPreviewPalette = [
   [39, 102, 142],  // water
@@ -433,6 +697,7 @@ window.applySystemScreens = state => {
     : autosaveSeconds >= 60 && autosaveSeconds % 60 === 0
       ? `${autosaveSeconds / 60} ${localized('分')}`
       : `${autosaveSeconds} ${localized('秒')}`;
+  renderNewWorldWizard(newWorld);
 };
 document.querySelectorAll('[data-title-control]').forEach(button => {
   button.addEventListener('click', () => window.chrome?.webview?.postMessage({

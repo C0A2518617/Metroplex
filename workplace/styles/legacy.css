@@ -144,7 +144,7 @@ html, body, #frame, #frame * { cursor:none !important; }
   overflow: hidden;
   background:
     linear-gradient(rgba(4,8,13,.05), rgba(4,8,13,.22)),
-    url("../bg.jpg");
+    url("../title-background.png");
 }
 #frame::after {
   content:"";
@@ -3380,7 +3380,7 @@ html, body {
   position:absolute;
   inset:0;
   background:linear-gradient(90deg, rgba(10,18,23,.94) 0%, rgba(18,32,39,.72) 46%, rgba(18,32,39,.3) 100%),
-    url("../bg.jpg") center/cover no-repeat;
+    url("../title-background.png") center/cover no-repeat;
   filter:saturate(.65) contrast(1.08);
 }
 .title-shell {
@@ -4781,3 +4781,55 @@ body.cab-mode #cityStatusHud { display:none; }
 .bottom .direct-construction-gap { display:block; flex:0 0 40px; width:40px; height:40px; }
 .bottom .tool-direct-construction { width:70px; flex:0 0 70px; flex-direction:column; gap:1px; }
 .direct-construction-label { font-size:10px; line-height:12px; white-space:nowrap; }
+
+/* Two-step new-city setup; existing material surfaces and controls are reused. */
+#newWorldLayer .new-world-window { width:min(1120px,96vw); }
+.new-world-step[hidden],#newWorldTerrainPreviewPanel[hidden],#newWorldTerrainNote[hidden] { display:none; }
+.new-world-step h2 { font-size:18px; margin:0 0 8px; color:var(--text); }
+.new-world-map-layout { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(260px,1fr); gap:20px; }
+.new-world-map-picker,.new-world-map-info { min-width:0; }
+.new-world-map-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:14px; }
+.new-world-map { position:relative; display:flex; flex-direction:column; justify-content:flex-end; gap:7px; min-width:0; min-height:122px; padding:14px 10px 12px; text-align:left; cursor:pointer; color:var(--text); background:var(--ui-face); border:1px solid var(--ui-dark); border-radius:6px; }
+.new-world-map:hover { border-color:var(--accent); }
+.new-world-map:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.new-world-map[aria-checked="true"] { border-color:var(--accent); box-shadow:inset 0 0 0 2px var(--accent); }
+.new-world-map strong { display:block; font-size:14px; line-height:1.3; overflow-wrap:anywhere; }
+.new-world-map small { font-size:10px; line-height:1.4; color:var(--muted); }
+.new-world-map-number { font:600 20px/1 Consolas,monospace; color:var(--accent); margin-bottom:auto; opacity:.8; }
+.new-world-map-info { display:flex; flex-direction:column; gap:10px; }
+.new-world-map-info .terrain-seed-preview { margin:0; }
+.new-world-map-info .system-note { line-height:1.65; }
+.new-world-map-actions { display:flex; gap:10px; justify-content:space-between; margin-top:auto; padding-top:14px; }
+.new-world-map-actions .primary { min-width:105px; }
+.new-world-settings-head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:12px; }
+.new-world-settings-head > span { color:var(--accent); font-weight:700; }
+.new-world-settings-fields { min-width:0; margin:0; padding:0; border:0; }
+.new-world-name { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:7px 12px; margin-bottom:20px; }
+.new-world-name label { grid-column:1 / -1; font-size:13px; font-weight:700; }
+.new-world-name input { grid-column:1 / -1; box-sizing:border-box; width:100%; min-width:0; padding:11px 12px; font:inherit; font-size:17px; color:var(--text); background:var(--ui-face); border:1px solid var(--ui-dark); border-radius:4px; }
+.new-world-name input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.new-world-name input[aria-invalid="true"] { border-color:var(--warn); }
+.new-world-name small,.new-world-name output { font-size:10px; color:var(--muted); line-height:1.5; }
+.new-world-name small { min-width:0; }
+.new-world-create-status { padding:10px 12px; margin-top:10px; font-size:12px; line-height:1.5; color:var(--accent); border:1px solid currentColor; }
+.new-world-create-status.error { color:var(--warn); }
+.new-world-create-status[hidden] { display:none; }
+.new-world-create-actions { margin-top:18px; justify-content:space-between; }
+.new-world-create-actions .primary { min-width:150px; }
+@media(max-width:800px) {
+  .new-world-map-layout { grid-template-columns:minmax(0,1fr); gap:18px; }
+  .new-world-map-info .terrain-seed-preview { max-width:440px; }
+  .new-world-map-info canvas.japan-map { max-width:220px; }
+  .new-world-map { min-height:100px; }
+}
+@media(max-width:480px) {
+  .new-world-map-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .new-world-map { min-height:100px; }
+  .new-world-create-actions,.new-world-map-actions { flex-wrap:wrap; }
+  .new-world-name { grid-template-columns:minmax(0,1fr); }
+}
+
+/* Captured title backdrop also overrides optional local Glass material styles. */
+body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .title-layer::before {
+  background-image:linear-gradient(90deg,rgba(18,18,18,.94) 0%,rgba(30,30,30,.72) 46%,rgba(30,30,30,.3) 100%),url("../title-background.png");
+}
