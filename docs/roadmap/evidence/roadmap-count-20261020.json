@@ -61,7 +61,8 @@
     "complete": [
       "F01",
       "F02",
-      "S01"
+      "S01",
+      "U03"
     ],
     "partial": [
       "F04",
@@ -70,7 +71,9 @@
       "F10",
       "F12",
       "T01",
-      "G01"
+      "G01",
+      "U01",
+      "U02"
     ],
     "notStarted": [
       "F03",
@@ -79,21 +82,18 @@
       "F09",
       "F11",
       "D01",
-      "D02",
-      "U01",
-      "U02",
-      "U03"
+      "D02"
     ],
     "hold": [
       "G02"
     ],
-    "notComplete": 18
+    "notComplete": 17
   },
-  "remainingTotalItemsIncludingUnconfirmed": 59,
+  "remainingTotalItemsIncludingUnconfirmed": 58,
   "originalCheckboxCountUnchanged": 439,
   "definitions": {
     "originalComplete": "Whole original item explicitly accepted",
-    "additionalComplete": "Bounded improvement scope implementation+required checks+push+required deployment done;F01/F02 only",
+    "additionalComplete": "Bounded improvement implementation+required checks+push+required deployment done;U01/U02 remain partial until actual input acceptance",
     "partial": "Evidence exists but full scope or actual input acceptance remains",
     "notStarted": "No implementation of this improvement yet,including dependency waiting",
     "hold": "KnownFAIL/model-contract decision blocks progress",
@@ -107,5 +107,6 @@
     "Then U03 real gameplay image background"
   ],
   "originalsNeverWritten": true,
-  "S01CompletedEvidence": "docs/roadmap/evidence/city-glassui-capture-20261020.json"
+  "S01CompletedEvidence": "docs/roadmap/evidence/city-glassui-capture-20261020.json",
+  "startupUiEvidence": "docs/roadmap/evidence/startup-ui-integration-20261020.json"
 }

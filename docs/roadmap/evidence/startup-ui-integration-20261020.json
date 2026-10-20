@@ -1,0 +1,54 @@
+{
+  "status": "IMPLEMENTED_PUSHED_DEPLOYED_WITH_EXPLICIT_INPUT_ACCEPTANCE_LIMITS",
+  "recordedUTC": "2026-10-20T16:20:27.573862+00:00",
+  "codeCommit": "1b729cce825dbdce42bf58d782624062e5fcd920",
+  "runtimeExeSHA256": "26253f971bd0a187b8f585d5a8dc5ee9769b1f4af76d178f4e1ddfbda2414605",
+  "behavior": [
+    "Left nine stable map IDs and native information/preview plus Next",
+    "Local settings stage with city name and existing settings;Back retains draft",
+    "Validate name/settings before world reset;unique request and replay/conflict guard",
+    "Authentic captured200000-population Kawase background;normal game asset remains LFS"
+  ],
+  "checks": {
+    "workingFullReleaseWebUI": "PASS",
+    "workingVitestTests": 191,
+    "cleanNativeGameBuild": "PASS; existing WebUI=OFF configuration",
+    "nativeRequestChecksPerVariant": 48,
+    "startupSourceChecksPerVariant": 27,
+    "existingFinanceChecksPerVariant": 33,
+    "nativeCreationSave": "Actual direct preset mapping,named Flat/Normal creation,invalid name preserves state,duplicate preserves city,strict name/ID/world save roundtrip PASS",
+    "actualWebView": "Title actual background and left-grid/right-info map screenshots visually reviewed",
+    "copiedPlayerSave": "PASS;original untouched",
+    "exactDeployedStartup": "PASS"
+  },
+  "protection": {
+    "originalSaveFilesUnchanged": 24,
+    "unrelatedRuntimeFilesUnchanged": 870,
+    "userSourceIndexAssetsMinamo": "Unrelated preserved",
+    "optionalUntrackedGlassCSS": "Preserved byte-for-byte;tracked legacy CSS rule overrides title image only",
+    "rootLfsAttributes": "Unchanged",
+    "imagesSharedCommit": "dcf72879e54e1dcd65f548242b6efa3e4d38a3fd",
+    "runtimeBackgroundLfsUpload": "1object2.6MB confirmed normal push"
+  },
+  "remaining": {
+    "U01": "Physical map/card/keyboard and small viewport bilingual acceptance pending",
+    "U02": "Actual WebView settings->Create physical input,IME and small viewport bilingual acceptance pending;model/native/save checks complete",
+    "U03": "Complete:actual provided game image visible in real WebView title and deployed"
+  },
+  "blockedOperation": {
+    "action": "UI-worker isolated headless Chromium DOM/layout launch",
+    "target": "task-3/startup-ui/dom-check.cjs fixture",
+    "status": "failed before page load;not retried or bypassed",
+    "reason": "0xC0000022 access denied;not automatic approval review rejection",
+    "separateAllowedOperation": "Existing product-native real WebView capture and native save regression completed"
+  },
+  "evidenceLocal": {
+    "contract": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\big-city-capture\\STARTUP-API-CONTRACT.json",
+    "build": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\startup-ui-integration\\composed-build-161318\\RESULTS.json",
+    "runtime": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\startup-ui-integration\\runtime-161412\\RESULTS.json",
+    "deployment": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\startup-ui-integration\\deployment-161735\\RESULTS.json",
+    "postDeployment": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\startup-ui-integration\\deployed-check-161826\\RESULTS.json",
+    "titleScreenshot": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\startup-ui-integration\\runtime-161412\\real-title.png",
+    "mapScreenshot": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\startup-ui-integration\\runtime-161412\\real-map.png"
+  }
+}
