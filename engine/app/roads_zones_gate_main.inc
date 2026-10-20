@@ -15,6 +15,10 @@ const auto roads_zones_sample = [&](bool input_complete) {
     sample.forbidden_commands = roads_zones_gate.forbidden();
     sample.public_player_facilities = utility_facility_placements.size() + visual_civic.facilities().size() +
         rail_network.stations().size() + rail_network.depots().size() + rail_network.edges().size() + rail_network.services().size();
+    sample.population_flow_tracked = true;
+    const auto& flow=visual_demography.current_month();
+    sample.population_flow={flow.month_index,flow.population_before,flow.population_after,
+        flow.births,flow.deaths,flow.in_migration,flow.out_migration,flow.reconciled,flow.fully_tracked};
     sample.input_complete = input_complete;
     return sample;
 };
@@ -105,7 +109,14 @@ const auto roads_zones_details = [&] {
                 << ",\"viability\":" << number(firm.viability) << ",\"closure_signal\":" << number(firm.closure_pressure)
                 << ",\"expansion_signal\":" << number(firm.expansion_pressure) << '}';
         }
-    out << "],\"all_reported_finite\":" << (finite ? "true" : "false");
+    const auto& flow=visual_demography.current_month();
+    out << "],\"population_flow\":{\"month_index\":" << flow.month_index
+        << ",\"population_before\":" << flow.population_before << ",\"population_after\":" << flow.population_after
+        << ",\"births\":" << flow.births << ",\"deaths\":" << flow.deaths
+        << ",\"in_migration\":" << flow.in_migration << ",\"out_migration\":" << flow.out_migration
+        << ",\"reconciled\":" << (flow.reconciled?"true":"false")
+        << ",\"fully_tracked\":" << (flow.fully_tracked?"true":"false") << '}';
+    out << ",\"all_reported_finite\":" << (finite ? "true" : "false");
     if (!finite) roads_zones_gate.fail("non-finite core simulation metric");
     return out.str();
 };
@@ -186,6 +197,7 @@ if (roads_zones_gate_requested) {
     config.preset=tenk_gate::WorldPreset::Standard; config.difficulty=tenk_gate::Difficulty::Normal;
     config.from_normal_new_game=game_active && game_session.capture_persistent_state().rules.mode==game::GameMode::Standard &&
         game_session.capture_persistent_state().rules.difficulty==game::Difficulty::Normal && game_start.starting_cash_override<0;
+    config.require_population_flow=true;
     config.initially_blank=utility_tick==0 && utility_world.total_population()==0 && road_source.segments().empty() &&
         zoning.designations().empty() && parcel_buildings.buildings().empty() && visual_economy.private_utility_assets().empty() && initial.public_player_facilities==0;
     roads_zones_gate.start(config,initial,roads_zones_details());

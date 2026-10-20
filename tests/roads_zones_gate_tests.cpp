@@ -155,9 +155,82 @@ void clock_and_checkpoints() {
     { auto c = ready(); auto s = input(); s.tick = 10; check(c.observe_tick(s).accepted, "first intermediate tick");
       s.tick = 9; rejected(c.observe_tick(s), Error::NonMonotonicTick); }
 }
+template<class S> void flow(S& s,std::uint64_t before,std::uint64_t births,
+    std::uint64_t deaths,std::uint64_t arrivals,std::uint64_t departures) {
+    if constexpr(requires { s.population_flow; }) {
+        s.population_flow_tracked=true;
+        s.population_flow={s.tick==0?0:(s.tick-1)/ticks_per_month,before,
+            static_cast<std::uint64_t>(s.population),births,deaths,arrivals,departures,true,true};
+    }
+}
+template<class C> void require_flow(C& c) {
+    if constexpr(requires { c.require_population_flow; }) c.require_population_flow=true;
+}
+template<class E> E invalid_flow() {
+    if constexpr(requires { E::PopulationFlowInvalid; }) return E::PopulationFlowInvalid;
+    else return E::HousingCapacityExceeded;
+}
+template<class S> void damage_flow(S& s,unsigned kind) {
+    if constexpr(requires { s.population_flow; }) {
+        if(kind==0)s.population_flow.reconciled=false;
+        if(kind==1)s.population_flow.fully_tracked=false;
+        if(kind==2)++s.population_flow.month_index;
+        if(kind==3)++s.population_flow.population_before;
+        if(kind==4)++s.population_flow.population_after;
+        if(kind==5)s.population_flow_tracked=false;
+    }
+}
+Controller flow_ready() {
+    Controller c;auto cfg=config();require_flow(cfg);auto s=initial();flow(s,0,0,0,0,0);
+    check(c.start(cfg,s).accepted,"flow-tracked blank NewGame");s=input();flow(s,0,0,0,0,0);
+    check(c.finish_input(s).accepted,"flow-tracked input");return c;
+}
+Sample populated_tick(std::uint64_t tick,double p=24,double capacity=24) {
+    auto s=input();s.tick=tick;s.month=static_cast<std::uint32_t>(tick/ticks_per_month);
+    s.population=p;s.completed_housing_people_capacity=capacity;return s;
+}
+Controller flow_full() {
+    auto c=flow_ready();auto s=populated_tick(1);flow(s,0,0,0,24,0);
+    check(c.observe_tick(s).accepted,"actual migrant arrivals fit completed housing");return c;
+}
+void natural_overcrowding_and_population_proof() {
+    auto c=flow_full();auto born=populated_tick(2400,25);flow(born,0,1,0,24,0);
+    check(c.observe_month(born).accepted,"recorded birth25 over housing24 is valid demographic overcrowding");
+    auto carry=populated_tick(2401,25);flow(carry,25,0,0,0,0);
+    check(c.observe_tick(carry).accepted,"legitimate birth overcrowding persists across monthly reset");
+    auto another=populated_tick(4800,26);flow(another,25,1,0,0,0);
+    check(c.observe_month(another).accepted,"another recorded birth grows only its own allowance");
+    check(c.checkpoint().verdict==Verdict::Running && c.checkpoint().reached_month==0,
+        "birth exception never accepts10000 growth target");
+    { auto x=flow_full();auto s=populated_tick(2400,26);flow(s,0,1,0,25,0);
+      rejected(x.observe_month(s),Error::HousingCapacityExceeded); }
+    { auto x=flow_full();auto s=populated_tick(2,25);flow(s,0,0,0,25,0);
+      rejected(x.observe_tick(s),Error::HousingCapacityExceeded); }
+    { auto x=flow_full();auto s=populated_tick(2,25);flow(s,0,0,0,24,0);
+      rejected(x.observe_tick(s),invalid_flow<Error>()); }
+    { auto x=flow_full();auto s=populated_tick(2,24,23);flow(s,0,0,0,24,0);
+      rejected(x.observe_tick(s),Error::HousingCapacityExceeded); }
+    { auto x=flow_full();auto s=populated_tick(2,23);flow(s,0,0,0,23,0);
+      rejected(x.observe_tick(s),invalid_flow<Error>()); }
+    for(unsigned k=0;k<6;++k) {auto x=flow_full();auto s=populated_tick(2400,25);flow(s,0,1,0,24,0);damage_flow(s,k);
+      rejected(x.observe_month(s),invalid_flow<Error>());}
+    { auto x=flow_full();auto s=born;check(x.observe_month(s).accepted,"old birth-credit fixture");
+      s=populated_tick(2401,26);flow(s,25,0,0,1,0);rejected(x.observe_tick(s),Error::HousingCapacityExceeded); }
+    { auto x=flow_full();check(x.observe_month(born).accepted,"capacity recovery fixture");
+      auto s=populated_tick(2401,25,26);flow(s,25,0,0,0,0);check(x.observe_tick(s).accepted,"real completed housing removes overcrowding");
+      s=populated_tick(2402,27,26);flow(s,25,0,0,2,0);rejected(x.observe_tick(s),Error::HousingCapacityExceeded); }
+    { auto x=flow_full();check(x.observe_month(born).accepted,"death/departure fixture");
+      auto s=populated_tick(2401,24);flow(s,25,0,2,1,0);rejected(x.observe_tick(s),Error::HousingCapacityExceeded); }
+    { auto x=flow_full();auto s=populated_tick(2,23);flow(s,0,0,1,24,0);
+      check(x.observe_tick(s).accepted,"previous tick death genuinely frees completed room");
+      s=populated_tick(3,24);flow(s,0,0,1,25,0);check(x.observe_tick(s).accepted,"later arrival may fill already freed room"); }
+    { Controller x;auto cfg=config();require_flow(cfg);rejected(x.start(cfg,initial()),invalid_flow<Error>()); }
+}
+
 }
 int main() {
     try {
+        natural_overcrowding_and_population_proof();
         pass_twelve_after_reach(); budget_boundaries(); lost_hold_and_smoke();
         prerequisites(); broken_samples(); clock_and_checkpoints();
         std::cout << "roads/zones observation gate tests PASS: " << checks << " checks\n";
