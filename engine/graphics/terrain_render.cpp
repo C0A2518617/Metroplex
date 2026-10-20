@@ -315,7 +315,9 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
     dest.contains_edited_terrain = dest.contains_edited_terrain || source.edited;
     const auto resolution = source.resolution;
     const auto step = terrain_source_step(source, extent, render_step, memo);
-    const std::uint32_t render_resolution = (resolution - 1U) / step + 1U;
+    // Include the last source edge even when the LOD step does not divide
+    // the page stride, or exceeds it. Floor division leaves an uncovered strip.
+    const std::uint32_t render_resolution = (resolution - 2U) / step + 2U;
     const auto vertex_offset = static_cast<std::uint32_t>(dest.mesh.vertices.size());
     dest.mesh.vertices.reserve(dest.mesh.vertices.size() + static_cast<std::size_t>(render_resolution) * render_resolution);
     dest.visual_values.reserve(dest.visual_values.size() + static_cast<std::size_t>(render_resolution) * render_resolution);
@@ -551,7 +553,9 @@ void append_terrain_source_visual(std::vector<std::uint8_t>& dest,
     const auto resolution = source.resolution;
     const auto step = terrain_source_step(source,
         (resolution - 1U) * source.sample_spacing, render_step, memo);
-    const std::uint32_t render_resolution = (resolution - 1U) / step + 1U;
+    // Include the last source edge even when the LOD step does not divide
+    // the page stride, or exceeds it. Floor division leaves an uncovered strip.
+    const std::uint32_t render_resolution = (resolution - 2U) / step + 2U;
     dest.reserve(dest.size() + static_cast<std::size_t>(render_resolution) * render_resolution);
     for (std::uint32_t z = 0; z < render_resolution; ++z) {
         for (std::uint32_t x = 0; x < render_resolution; ++x) {

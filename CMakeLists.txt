@@ -1780,3 +1780,11 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_clearance_cache_tests COMMAND metroplex_clearance_cache_tests)
     set_tests_properties(metroplex_clearance_cache_tests PROPERTIES TIMEOUT 30 LABELS "parcel;cpu;regression")
 endif()
+
+# Adoption unit: terrain-lod-extent-ceiling-only
+if(BUILD_TESTING)
+    add_executable(metroplex_terrain_lod_extent_tests tests/terrain_lod_extent_tests.cpp)
+    target_link_libraries(metroplex_terrain_lod_extent_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_terrain_lod_extent_tests COMMAND metroplex_terrain_lod_extent_tests)
+    set_tests_properties(metroplex_terrain_lod_extent_tests PROPERTIES TIMEOUT 120 LABELS "terrain;cpu;regression")
+endif()
