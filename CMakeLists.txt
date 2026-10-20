@@ -1734,3 +1734,17 @@ target_link_libraries(metroplex_gojo_polish_review PRIVATE metroplex_engine)
 if(BUILD_TESTING)
  add_test(NAME metroplex_gojo_polish_review COMMAND metroplex_gojo_polish_review "${CMAKE_SOURCE_DIR}/assets_source")
 endif()
+
+if(BUILD_TESTING)
+# Optional integration hook. Apply only in the integration owner's approved checkout.
+# Production fixes are patches01..04. These component tests add no runtime settings.
+# Copy tests/finance_arrears_tests.cpp and tests/finance_save_codec.inc into repo tests/.
+add_executable(metroplex_finance_arrears_tests tests/finance_arrears_tests.cpp)
+target_link_libraries(metroplex_finance_arrears_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_finance_arrears_tests COMMAND metroplex_finance_arrears_tests)
+
+# The codec include is pinned, unchanged production finance-section serialization.
+# Refresh via prepare_save_codec.py when its production source changes.
+# Full city-file integration and live WebView acceptance are separate gates.
+
+endif()

@@ -29377,6 +29377,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"debtToProduct\":" << visual_finance.credit_state().debt_to_product
                         << ",\"maturityDueNextYear\":" << visual_finance.credit_state().maturity_due_next_year
                         << ",\"annualRefinancingNeed\":" << visual_finance.credit_state().annual_refinancing_need
+                        << ",\"unfundedExpenditure\":" << visual_finance.metrics().unfunded_expenditure
+                        << ",\"overduePrincipal\":" << visual_finance.overdue_principal()
                         << ",\"stress\":" << visual_finance.fiscal_stress_index()
                         << ",\"operatingBalance\":" << visual_finance.metrics().operating_balance
                         << ",\"totalBalance\":" << visual_finance.metrics().total_balance
@@ -29389,8 +29391,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"principal\":" << web_expenditure.principal_repayment
                         << ",\"debtService\":" << web_expenditure.debt_service
                         << ",\"collectionEfficiency\":" << visual_finance.config().collection_efficiency
-                        << ",\"railFareEstimate\":" << rail_network.demand().fare_per_hour
-                        << ",\"railCostEstimate\":" << rail_network.demand().operating_per_hour
+                        << ",\"railFareEstimate\":" << economy::monthly_from_hourly(rail_network.demand().fare_per_hour)
+                        << ",\"railCostEstimate\":" << economy::monthly_from_hourly(rail_network.demand().operating_per_hour)
                         << ",\"healthcareOperatingCost\":" << web_expenditure.operating[static_cast<std::size_t>(finance::OperatingCategory::Healthcare)]
                         << ",\"healthcareFeeElasticity\":[" << visual_finance.config().healthcare_fee_elasticity[0] << ','
                         << visual_finance.config().healthcare_fee_elasticity[1] << ',' << visual_finance.config().healthcare_fee_elasticity[2] << "]"

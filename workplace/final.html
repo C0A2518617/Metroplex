@@ -529,8 +529,9 @@
             <div class="kpi-row month-kpis">
               <div class="kpi"><div class="k">月初資金</div><div class="v" id="monthOpeningCash">—</div><div class="d">今月の開始時点</div></div>
               <div class="kpi"><div class="k">現在資金</div><div class="v" id="monthCurrentCash">—</div><div class="d" id="monthImmediateNet">臨時収支 —</div></div>
-              <div class="kpi"><div class="k">月末予測</div><div class="v" id="monthForecastCash">—</div><div class="d" id="monthForecastNet">経常収支 —</div></div>
+              <div class="kpi"><div class="k">前回収支据置の参考現金</div><div class="v" id="monthForecastCash">—</div><div class="d" id="monthForecastNet">前回決算収支 —</div></div>
             </div>
+            <div class="note">参考現金は現在現金に前回決算の収支を足した値です。政策変更、人口変化、次回満期、準備金移動、追加借入を予測しません。</div>
             <div class="month-flow-grid">
               <section class="month-card">
                 <h3>今月の資金移動</h3>
@@ -610,7 +611,7 @@
             <div class="kpi-row">
               <div class="kpi"><div class="k">債務残高</div><div class="v" id="debtBal">—</div><div class="d" id="debtGdp">収入比 —</div></div>
               <div class="kpi"><div class="k">財政健全度</div><div class="v" id="debtRate">—</div><div class="d">実会計値から算出</div></div>
-              <div class="kpi"><div class="k">返済額</div><div class="v" id="debtPay">—</div><div class="d">利息 — / 元金 —</div></div>
+              <div class="kpi"><div class="k">前回決算の債務支払義務</div><div class="v" id="debtPay">—</div><div class="d">利息 — / 元金 —</div></div>
             </div>
             <div class="note" id="debtActualNote">市債は固定利率です。発行額は現金へ入り、利払い・満期償還・繰上償還は実会計へ反映されます。</div>
             <div class="note" id="municipalCreditStatus" role="status"></div>

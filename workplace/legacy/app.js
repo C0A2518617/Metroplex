@@ -3341,6 +3341,9 @@ document.querySelectorAll('[data-nav="stats"] .side-sub[data-chart-owner] .side-
 });
 
 const financeSliderEdits = new WeakMap();
+function restoreFinanceSliderStep(input) {
+  if (input.dataset.originalStep !== undefined) input.step = input.dataset.originalStep;
+}
 document.querySelectorAll('.tax-row input, .maint-row input, .citizen-row input').forEach(input => {
   input.addEventListener('pointerdown', event => {
     financeSliderEdits.set(input, { active:true });
@@ -3354,16 +3357,20 @@ document.querySelectorAll('.tax-row input, .maint-row input, .citizen-row input'
   });
   input.addEventListener('pointerup', () => setTimeout(() => {
     if (financeSliderEdits.get(input)?.active) financeSliderEdits.delete(input);
-    if (input.dataset.originalStep) input.step = input.dataset.originalStep;
+    restoreFinanceSliderStep(input);
   }, 0));
-  input.addEventListener('pointercancel', () => financeSliderEdits.delete(input));
+  input.addEventListener('pointercancel', () => {
+    financeSliderEdits.delete(input);
+    restoreFinanceSliderStep(input);
+  });
   input.addEventListener('change', () => {
     financeSliderEdits.set(input, { value:Number(input.value), until:performance.now() + 3000 });
-    if (input.dataset.originalStep) input.step = input.dataset.originalStep;
+    restoreFinanceSliderStep(input);
   });
   input.addEventListener('blur', () => {
     const edit = financeSliderEdits.get(input);
     if (edit?.active) financeSliderEdits.delete(input);
+    restoreFinanceSliderStep(input);
   });
 });
 function preserveFinanceSlider(row, target) {
@@ -3465,7 +3472,7 @@ window.applyCitizenPolicyPreview = policy => {
     uiString('医療施設の利用実績ができると、収入と受診控えを予測できます。',
       'Revenue and deferred-care forecasts appear after healthcare activity is recorded.');
   document.getElementById('citizenPolicyWarning').textContent = warning + ' ' +
-    uiString('決定値がすべて反映された場合の月次収支: ', 'Monthly balance after targets fully take effect: ') +
+    uiString('市民政策だけを変更した参考月額収支（税率・予算等は前回決算のまま）: ', 'Reference monthly balance replacing citizen policies only; other taxes and funding remain at the last settlement: ') +
     money(Number(policy.targetBalance) || 0);
 };
 function renderVBar(track, parts, maxTotal) {
@@ -3523,7 +3530,7 @@ function renderMonthlyCashFlow(finance) {
   set('monthCurrentCash', money(number(current.closingCash)));
   set('monthForecastCash', cashMoney(finance.forecastClosingCash));
   set('monthImmediateNet', `${uiString('臨時収支', 'One-time net')} ${signedMoney(currentImmediate)}`);
-  set('monthForecastNet', `${uiString('経常収支', 'Recurring net')} ${signedMoney(forecastNet)}`);
+  set('monthForecastNet', `${uiString('前回決算収支', 'Last settled recurring net')} ${signedMoney(forecastNet)}`);
   set('monthConstruction', `−${money(number(current.construction))}`);
   set('monthBorrowing', `+${money(number(current.borrowing))}`);
   set('monthDebtRepayment', `−${money(number(current.debtRepayment))}`);
@@ -3614,6 +3621,12 @@ window.applyFinanceSnapshot = finance => {
   setText('financeNote', balance >= 0 ?
     uiString('現在の月次経常予算は黒字です。建設費は今月の収支で確認できます。', 'The recurring monthly budget is in surplus. Construction appears in This Month.') :
     uiString('現在の月次経常予算は赤字です。税率と運営費を確認してください。', 'The recurring monthly budget is in deficit. Review tax rates and operating costs.'));
+  if (Number(finance.unfundedExpenditure) > 0) {
+    const note = document.getElementById('financeNote');
+    if (note) note.textContent += ' ' +
+      uiString('未払い義務 ', 'Unpaid obligations ') + money(Number(finance.unfundedExpenditure)) +
+      uiString('（うち満期超過元本 ', ' (including overdue principal ') + money(Number(finance.overduePrincipal) || 0) + ')';
+  }
   const makeRows = (hostId, parts, total) => {
     const host = document.getElementById(hostId);
     if (!host) return;

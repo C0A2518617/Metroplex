@@ -256,6 +256,8 @@ public:
     void set_construction_frozen(bool frozen) noexcept;
     [[nodiscard]] double reserve_balance() const noexcept { return reserve_balance_; }
     [[nodiscard]] double outstanding_debt() const noexcept { return outstanding_debt_; }
+    // Derived from live bonds, so manual repayment and save/load need no new save slot.
+    [[nodiscard]] double overdue_principal() const noexcept;
     [[nodiscard]] double interest_rate() const noexcept { return interest_rate_; }
     [[nodiscard]] std::span<const MunicipalBondState> bonds() const noexcept { return bonds_; }
     [[nodiscard]] const MunicipalCreditState& credit_state() const noexcept { return credit_; }

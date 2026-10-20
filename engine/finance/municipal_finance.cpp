@@ -186,6 +186,16 @@ bool MunicipalFinanceSystem::set_household_support(IncomeTier tier, double amoun
     return true;
 }
 
+double MunicipalFinanceSystem::overdue_principal() const noexcept {
+    const auto periods_per_year = std::max<std::uint64_t>(1U,
+        config_.annual_period_ticks / config_.accounting_period_ticks);
+    return std::accumulate(bonds_.begin(), bonds_.end(), 0.0,
+        [this, periods_per_year](double total, const MunicipalBondState& bond) {
+            return total + (bond_maturity(bond, periods_per_year) <= fiscal_period_ ?
+                bond.principal : 0.0);
+        });
+}
+
 double MunicipalFinanceSystem::debt_ceiling() const noexcept {
     const auto revenue_ceiling = std::max(1.0, metrics_.annualized_revenue) *
         config_.debt_ceiling_revenue_ratio;
@@ -278,6 +288,7 @@ bool MunicipalFinanceSystem::restructure_debt(double principal_haircut_fraction,
         extension_years > 30U || !std::isfinite(land_sale_proceeds) ||
         land_sale_proceeds != 0.0) return false;
     const auto before = outstanding_debt_;
+    const auto rescheduled_overdue_principal = overdue_principal();
     const auto periods_per_year = std::max<std::uint64_t>(1U,
         config_.annual_period_ticks / config_.accounting_period_ticks);
     for (auto& bond : bonds_) {
@@ -302,6 +313,8 @@ bool MunicipalFinanceSystem::restructure_debt(double principal_haircut_fraction,
     });
     refresh_debt_totals();
     credit_.cumulative_haircut += before - outstanding_debt_;
+    metrics_.unfunded_expenditure = std::max(0.0,
+        metrics_.unfunded_expenditure - rescheduled_overdue_principal);
     credit_.phase = MunicipalCreditPhase::Recovery;
     credit_.recovery_periods = 0;
     recompute_hash();
@@ -364,8 +377,11 @@ bool MunicipalFinanceSystem::borrow(double amount) noexcept {
 bool MunicipalFinanceSystem::repay(double amount) noexcept {
     if (!std::isfinite(amount) || amount <= 0.0 || cash_balance_ <= 0.0) return false;
     const auto accepted = std::min({amount, cash_balance_, outstanding_debt_});
+    const auto overdue_payment = std::min(accepted, overdue_principal());
     cash_balance_ -= accepted;
     reduce_bonds(accepted);
+    metrics_.unfunded_expenditure = std::max(0.0,
+        metrics_.unfunded_expenditure - overdue_payment);
     record_cash_transaction(CashTransactionKind::DebtRepayment, "Debt repayment", -accepted);
     recompute_hash();
     return accepted > 0.0;
@@ -387,6 +403,11 @@ bool MunicipalFinanceSystem::redeem_bond(std::uint64_t bond_id, double amount) n
     });
     if (found == bonds_.end() || !std::isfinite(amount) || amount <= 0.0 ||
         amount > found->principal + 1.0e-6 || amount > cash_balance_ + 1.0e-6) return false;
+    const auto periods_per_year = std::max<std::uint64_t>(1U,
+        config_.annual_period_ticks / config_.accounting_period_ticks);
+    if (bond_maturity(*found, periods_per_year) <= fiscal_period_)
+        metrics_.unfunded_expenditure = std::max(0.0,
+            metrics_.unfunded_expenditure - amount);
     found->principal = std::max(0.0, found->principal - amount);
     cash_balance_ -= amount;
     record_cash_transaction(CashTransactionKind::DebtRepayment, "Early bond redemption", -amount);
@@ -406,6 +427,11 @@ bool MunicipalFinanceSystem::refinance_bond(std::uint64_t bond_id,
     const auto new_rate = offered_bond_rate(term_years);
     if (found->term_years == term_years &&
         std::abs(found->annual_interest_rate - new_rate) <= 1.0e-12) return false;
+    const auto old_periods_per_year = std::max<std::uint64_t>(1U,
+        config_.annual_period_ticks / config_.accounting_period_ticks);
+    if (bond_maturity(*found, old_periods_per_year) <= fiscal_period_)
+        metrics_.unfunded_expenditure = std::max(0.0,
+            metrics_.unfunded_expenditure - found->principal);
     found->annual_interest_rate = new_rate;
     found->term_years = term_years;
     found->issued_fiscal_period = fiscal_period_;
@@ -569,7 +595,10 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
     const auto previous = metrics_;
     // Unpaid obligations are not silently forgiven. They are carried into the
     // next monthly posting and paid before the city can report a surplus.
-    const double carried_unpaid_obligations = nonnegative(previous.unfunded_expenditure);
+    // Overdue principal remains on its bond and is billed by maturity below.
+    // Carry only non-principal arrears into Other, avoiding a second charge.
+    const double carried_unpaid_obligations = std::max(0.0,
+        nonnegative(previous.unfunded_expenditure) - overdue_principal());
     metrics_ = {};
     metrics_.tick = tick_value;
     if (!config_.enabled || (has_update_tick_ && tick_value <= last_update_tick_) || tick_value % config_.accounting_period_ticks != 0U || world.chunks().size() != tax_bases_.size() ||
@@ -692,7 +721,9 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
             return total + bond.principal * bond.annual_interest_rate;
         });
     expenditure_.interest = economy::monthly_from_annual(annual_interest);
-    const auto scheduled_principal = std::max(0.0, revenue_.total - expenditure_.operating_total) *
+    // Voluntary amortization uses surplus after coupon, never unpaid principal.
+    const auto scheduled_principal = std::max(0.0,
+        revenue_.total - expenditure_.operating_total - expenditure_.interest) *
         config_.principal_repayment_rate;
     expenditure_.principal_repayment = std::min(outstanding_debt_,
         std::max(matured_principal, scheduled_principal));
@@ -705,7 +736,6 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
     current_cash_flow_.operating_expenditure = expenditure_.operating_total;
     current_cash_flow_.debt_service = expenditure_.debt_service;
     cash_balance_ += fiscal_surplus_deficit_;
-    reduce_bonds(expenditure_.principal_repayment);
     if (cash_balance_ < 0.0 && reserve_balance_ > 0.0) {
         const auto transfer = std::min(reserve_balance_, -cash_balance_);
         reserve_balance_ -= transfer;
@@ -716,6 +746,19 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
     metrics_.annualized_operating_expenditure = economy::annualize(expenditure_.operating_total);
     metrics_.annualized_capital_expenditure = economy::annualize(expenditure_.capital_total);
     if (cash_balance_ < 0.0) { const auto need = -cash_balance_; const auto before = outstanding_debt_; (void)borrow(need); metrics_.new_borrowing = outstanding_debt_ - before; cash_balance_ = std::max(0.0, cash_balance_); metrics_.unfunded_expenditure = need - metrics_.new_borrowing; }
+    // Pay operating obligations, then coupon, then principal. Shortfalls do not
+    // redeem bonds or create artificial borrowing headroom. Principal is retried
+    // via its original maturity, retaining its contractual interest rate.
+    const auto unpaid_principal = std::min(expenditure_.principal_repayment,
+        metrics_.unfunded_expenditure);
+    const auto unpaid_interest = std::min(expenditure_.interest,
+        std::max(0.0, metrics_.unfunded_expenditure - unpaid_principal));
+    const auto unpaid_operating = std::max(0.0,
+        metrics_.unfunded_expenditure - unpaid_principal - unpaid_interest);
+    reduce_bonds(expenditure_.principal_repayment - unpaid_principal);
+    // Budget totals are obligations due; the cash ledger records payments made.
+    current_cash_flow_.operating_expenditure -= unpaid_operating;
+    current_cash_flow_.debt_service -= unpaid_principal + unpaid_interest;
     if (fiscal_surplus_deficit_ > 0.0 && reserve_balance_ < config_.reserve_target) {
         const auto transfer = std::min(fiscal_surplus_deficit_ * config_.reserve_allocation_rate,
             config_.reserve_target - reserve_balance_);
