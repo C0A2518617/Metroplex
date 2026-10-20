@@ -477,7 +477,7 @@ std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& in) {
             {"Only " + percent(in.civic_utilization[0]) +
                 " of accessible Fire capacity is serving current demand",
              "The operating budget is in deficit"},
-            "Consider reducing Fire funding before raising taxes. Effective capacity falls in monthly policy steps, so monitor Fire service after each step",
+            "The operating budget is in deficit, while current demand uses less than 35% of accessible Fire capacity.",
             screen_target(NavigationTargetKind::OpenFinance, UiScreen::Finance),
             1.0 - in.civic_utilization[0]);
     }

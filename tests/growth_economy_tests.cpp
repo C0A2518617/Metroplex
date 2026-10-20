@@ -750,6 +750,31 @@ void growth_advice_regression() {
     CHECK(issue_mentions(issues, "finance.fire.low_utilization",
         "accessible Fire capacity"));
     CHECK(has_issue(issues, "finance.operating_deficit"));
+
+    // A diagnosis reports the observed deficit and spare capacity; it must not
+    // rank cutting Fire funding ahead of changing taxation.
+    const auto fire_issue = std::find_if(issues.begin(), issues.end(), [](const auto& issue) {
+        return issue.issue_key == "finance.fire.low_utilization";
+    });
+    CHECK(fire_issue != issues.end());
+    CHECK(fire_issue->recommended_action.find("before raising taxes") == std::string::npos);
+    CHECK(fire_issue->recommended_action.find("reducing Fire funding") == std::string::npos);
+    CHECK(fire_issue->recommended_action.find("deficit") != std::string::npos);
+    CHECK(fire_issue->recommended_action.find("35%") != std::string::npos);
+
+    // Keep the incident's factual preconditions at their original boundaries.
+    auto at_capacity_boundary = overbuilt_fire;
+    at_capacity_boundary.civic_utilization[0] = 0.35;
+    CHECK(!has_issue(ui::diagnose_advisor_issues(at_capacity_boundary), "finance.fire.low_utilization"));
+    auto balanced_budget = overbuilt_fire;
+    balanced_budget.operating_balance = 0.0;
+    CHECK(!has_issue(ui::diagnose_advisor_issues(balanced_budget), "finance.fire.low_utilization"));
+    auto empty_city = overbuilt_fire;
+    empty_city.population = 0U;
+    CHECK(!has_issue(ui::diagnose_advisor_issues(empty_city), "finance.fire.low_utilization"));
+    auto low_funding_boundary = overbuilt_fire;
+    low_funding_boundary.effective_civic_funding[0] = 0.30;
+    CHECK(!has_issue(ui::diagnose_advisor_issues(low_funding_boundary), "finance.fire.low_utilization"));
 }
 
 metroplex::finance::MunicipalFinanceConfig product_finance_config(
