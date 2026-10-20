@@ -26196,8 +26196,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const auto& completed_job_capacity = completed_jobs_for_batch();
                         const auto committed_capacity = parcel_buildings.chunk_aggregates();
                         // Neither population nor buildings change while assembling these inputs.
+                        const bool private_wait_for_residents = utility_world.total_population() == 0U;
                         const bool empty_city_bootstrap = parcel_buildings.metrics().building_count == 0U &&
-                            utility_world.total_population() == 0U;
+                            private_wait_for_residents;
                         const auto vacancy_ratio = [](double capacity, double occupied) {
                             return capacity > 0.0 ?
                                 std::clamp(1.0 - occupied / capacity, 0.0, 1.0) : 0.0;
@@ -26242,6 +26243,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 input.committed_vacancy[4] = vacancy_ratio(
                                     input.committed_capacity[4], economy_chunk.office_jobs_filled);
                             }
+                            // Establish real customers/workers before outside-financed
+                            // business permits consume the initial private credit line.
+                            input.private_investment_wait_for_residents = private_wait_for_residents;
+                            // Full occupied homes express the next housing need. Only
+                            // otherwise legal/viable housing quotes can protect funds;
+                            // actual permits and migration retain their demand gates.
+                            input.residential_credit_priority = housing.occupied_units > 0U &&
+                                housing.vacant_units == 0U;
                             input.available_floor_space = {};
                             input.available_floor_space[static_cast<std::size_t>(building::BuildingUse::Commercial)] = land.commercial.vacant_space;
                             input.available_floor_space[static_cast<std::size_t>(building::BuildingUse::Industrial)] = land.industrial.vacant_space;

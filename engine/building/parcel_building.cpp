@@ -1010,7 +1010,8 @@ DevelopmentRejectionReason ParcelBuildingSystem::rejection_for(const ParcelRecor
 }
 
 BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, BuildingUse use,
-    const ParcelDevelopmentInput& input, std::uint64_t tick_value) {
+    const ParcelDevelopmentInput& input, std::uint64_t tick_value,
+    double residential_credit_floor) {
     if (can_sell_municipal_land({parcel.id, parcel.generation})) return {};
     BuildingEntity building{}; building.asset_id = 1U + static_cast<std::uint64_t>(use) * 10U;
     const double intensity = std::clamp(input.land_value_for(use) * 0.40 + input.accessibility * 0.35 + input.rail_accessibility * 0.25, 0.0, 1.0);
@@ -1072,6 +1073,8 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
         const auto credit = config_.maximum_frontage * config_.usable_depth * 0.55 *
             static_cast<double>(floors_for(DevelopmentDensity::Low)) * 1.25 *
             std::min(market.external_capital_index, market.external_import_index);
+        const bool housing_project = use == BuildingUse::Residential || use == BuildingUse::Mixed;
+        if (input.private_investment_wait_for_residents && !first_starter_home) return {};
         if (!market.enabled || !private_development_dispatch_initialized_ ||
             building.development_level != DevelopmentDensity::Low ||
             !std::binary_search(market.reachable_chunks.begin(), market.reachable_chunks.end(), parcel.chunk_index) ||
@@ -1083,6 +1086,11 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
         // A falling current external credit index blocks new exposure without
         // rewriting the contract or deleting old principal/reservations.
         if (staged_ledger.state().principal + staged_ledger.state().reserved + units * price > credit) return {};
+        const auto allocation_credit = std::min(credit,
+            staged_ledger.state().terms.principal_limit);
+        if (!housing_project && staged_ledger.state().principal +
+            staged_ledger.state().reserved + units * price +
+            residential_credit_floor > allocation_credit) return {};
         const PrivateDevelopmentOwner owner{parcel.id, parcel.generation,
             next_building_id_, 1U, tick_value + 1U};
         const auto reserved = staged_ledger.reserve(next_building_id_, owner, units, price, tick_value / 2400U);
@@ -1331,6 +1339,68 @@ ParcelBuildingMetrics ParcelBuildingSystem::tick(std::uint64_t tick_value,
     constexpr std::uint64_t permit_cohorts = 4U;
     const auto permit_cohort = (tick_value / std::max<std::uint64_t>(1U,
         config_.update_period)) % permit_cohorts;
+    // Protect one feasible housing quote inside the EXISTING unused line.
+    // This is derived allocation, never a ledger reservation/cash/debt entry.
+    // Scan a bounded set, in stable chunk/parcel order; do not issue a permit
+    // or relax smoothed pressure, utility, land, vacancy or delivery checks.
+    const bool full_housing_market = std::any_of(inputs.begin(), inputs.end(),
+        [](const auto& input) { return input.residential_credit_priority; });
+    std::array<bool, BuildingUseCount> business_credit_wait{};
+    if (full_housing_market) {
+        std::array<double, BuildingUseCount> capacity{}, vacant{};
+        for (const auto& input : inputs) {
+            for (const auto use : {BuildingUse::Residential, BuildingUse::Commercial, BuildingUse::Industrial, BuildingUse::Office}) {
+                const auto index = static_cast<std::size_t>(use);
+                capacity[index] += input.committed_capacity[index];
+                vacant[index] += input.committed_capacity[index] * input.committed_vacancy[index];
+            }
+        }
+        for (const auto use : {BuildingUse::Residential, BuildingUse::Commercial, BuildingUse::Industrial, BuildingUse::Office}) {
+            const auto index = static_cast<std::size_t>(use);
+            business_credit_wait[index] = capacity[index] > 0.0 &&
+                vacant[index] > capacity[index] * healthy_committed_vacancy(use);
+        }
+        business_credit_wait[static_cast<std::size_t>(BuildingUse::Mixed)] = business_credit_wait[0];
+    }
+    double residential_credit_floor = std::numeric_limits<double>::infinity();
+    std::uint32_t housing_evaluations = 0U;
+    for (std::size_t chunk = 0; chunk < inputs.size(); ++chunk) {
+        const auto& input = inputs[chunk];
+        if (!input.residential_credit_priority) continue;
+        for (const auto& parcel : parcels_for_chunk(static_cast<std::uint32_t>(chunk))) {
+            if (housing_evaluations++ >= config_.maximum_parcel_evaluations) break;
+            if (parcel.building.id != 0U || parcel.land_use != BuildingUse::Residential ||
+                can_sell_municipal_land({parcel.id, parcel.generation}) ||
+                parcel.development_state == ParcelDevelopmentState::Demolished) continue;
+            const auto raw = pressure_for(parcel, input)[0];
+            if (rejection_for(parcel, input, BuildingUse::Residential, raw) !=
+                DevelopmentRejectionReason::None) continue;
+            const auto intensity = std::clamp(input.land_value_for(BuildingUse::Residential) * 0.40 +
+                input.accessibility * 0.35 + input.rail_accessibility * 0.25, 0.0, 1.0);
+            const auto density = std::min(intensity >= 0.72 ? DevelopmentDensity::High :
+                intensity >= 0.45 ? DevelopmentDensity::Medium : DevelopmentDensity::Low,
+                parcel.maximum_density);
+            if (density != DevelopmentDensity::Low || !private_development_market_.enabled ||
+                !private_development_dispatch_initialized_ ||
+                !std::binary_search(private_development_market_.reachable_chunks.begin(),
+                    private_development_market_.reachable_chunks.end(), parcel.chunk_index)) continue;
+            const auto quote = parcel.area * 0.55 * static_cast<double>(floors_for(density)) /
+                std::max(0.25, input.construction_material_availability) *
+                private_development_market_.package_price_index;
+            const auto& ledger = private_development_ledger_.state();
+            const auto current_credit = config_.maximum_frontage * config_.usable_depth *
+                0.55 * static_cast<double>(floors_for(DevelopmentDensity::Low)) * 1.25 *
+                std::min(private_development_market_.external_capital_index,
+                    private_development_market_.external_import_index);
+            const auto available_credit = std::min(current_credit,
+                ledger.initialized ? ledger.terms.principal_limit : current_credit) -
+                ledger.principal - ledger.reserved;
+            if (std::isfinite(quote) && quote > 0.0 && quote <= available_credit)
+                residential_credit_floor = std::min(residential_credit_floor, quote);
+        }
+        if (housing_evaluations >= config_.maximum_parcel_evaluations) break;
+    }
+    if (!std::isfinite(residential_credit_floor)) residential_credit_floor = 0.0;
     defer_metric_refresh_ = true;
     for (; evaluated < config_.maximum_parcel_evaluations && !parcels_.empty(); ++evaluated) {
         const auto index = static_cast<std::size_t>(parcel_cursor_++ % parcels_.size()); auto& parcel = parcels_[index];
@@ -1359,7 +1429,22 @@ ParcelBuildingMetrics ParcelBuildingSystem::tick(std::uint64_t tick_value,
         if (reason == DevelopmentRejectionReason::None && starts >= start_limit)
             reason = DevelopmentRejectionReason::RateLimited;
         if (reason != DevelopmentRejectionReason::None) { ++metrics_.rejected_reasons[static_cast<std::size_t>(reason)]; continue; }
-        if (start_development(parcel, use, inputs[parcel.chunk_index], tick_value).id != 0U) ++starts;
+        auto financed_input = inputs[parcel.chunk_index];
+        // A shared credit line must not pre-finance the same unfilled business
+        // market in several chunks while occupied homes await expansion.
+        financed_input.private_investment_wait_for_residents =
+            financed_input.private_investment_wait_for_residents || business_credit_wait[best];
+        if (start_development(parcel, use, financed_input, tick_value,
+                residential_credit_floor).id != 0U) {
+            ++starts;
+            if (use == BuildingUse::Residential || use == BuildingUse::Mixed) {
+                residential_credit_floor = 0.0; // the real project now owns its reservation
+                if (full_housing_market) {
+                    business_credit_wait[0] = true;
+                    business_credit_wait[static_cast<std::size_t>(BuildingUse::Mixed)] = true;
+                }
+            } else if (full_housing_market) business_credit_wait[best] = true;
+        }
     }
     defer_metric_refresh_ = false;
     finish_phase(0);

@@ -256,6 +256,9 @@ struct ParcelDevelopmentInput {
     bool starter_bootstrap = false;
     double external_bootstrap_capital_index = 0.0;
     double external_bootstrap_import_index = 0.0;
+    // Derived permit inputs; neither a reservation nor additional financing.
+    bool private_investment_wait_for_residents = false;
+    bool residential_credit_priority = false;
 };
 
 [[nodiscard]] std::array<double, BuildingUseCount> mixed_tenant_shares(
@@ -579,7 +582,8 @@ private:
     [[nodiscard]] DevelopmentRejectionReason rejection_for(const ParcelRecord& parcel,
         const ParcelDevelopmentInput& input, BuildingUse use, double pressure) const noexcept;
     BuildingReference start_development(ParcelRecord& parcel, BuildingUse use,
-        const ParcelDevelopmentInput& input, std::uint64_t tick);
+        const ParcelDevelopmentInput& input, std::uint64_t tick,
+        double residential_credit_floor = 0.0);
     void update_building(BuildingEntity& building, const ParcelDevelopmentInput& input,
         std::uint64_t tick);
     void bind_asset(const BuildingEntity& building, const ParcelRecord& parcel);

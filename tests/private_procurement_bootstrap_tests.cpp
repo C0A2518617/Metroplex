@@ -109,9 +109,78 @@ void delivery_period_boundaries(){
 }
 #endif
 
+
+template<class Input> void housing_policy(Input& in,bool priority,bool wait) {
+ if constexpr(requires {in.residential_credit_priority;in.private_investment_wait_for_residents;}) {
+  in.residential_credit_priority=priority;in.private_investment_wait_for_residents=wait;
+ }
+}
+void housing_investment_priority(bool wait_only=false,bool invalid_housing=false,unsigned business_market=0) {
+ building::ParcelBuildingConfig cfg{};cfg.maximum_frontage=14;cfg.usable_depth=10;
+ cfg.maximum_parcels_per_chunk=2;cfg.pressure_smoothing=1;cfg.update_period=1;cfg.maximum_starts=8;
+ building::ParcelBuildingSystem system(2,cfg);
+ const std::array<building::ParcelFormationInput,2> form{{
+  {1U,1.0,1U,1.0,0.0,building::BuildingUse::Commercial,1.0},
+  {1U,1.0,1U,1.0,0.0,building::BuildingUse::Residential,1.0}}};
+ check(system.rebuild_dirty(form)==2,"priority component parcels built");
+ const auto homes=system.parcels_for_chunk(1);check(homes.size()==2,"starter and additional housing lots");
+ const building::ParcelReference seed{homes[0].id,homes[0].generation};
+ std::array<building::ParcelDevelopmentInput,2> in{};
+ for(auto& i:in){i.land_value=.2;i.accessibility=.2;i.freight_accessibility=1;i.demand={1,1,1,1,1};}
+ in[0].demand={0,1,0,0,0};in[1].demand={1,0,0,0,0};
+ in[1].starter_bootstrap=true;in[1].external_bootstrap_capital_index=1;in[1].external_bootstrap_import_index=1;
+ system.set_private_construction_budget(0,0);
+ building::PrivateDevelopmentMarketInput m{};m.enabled=true;m.goods_update_tick=0;m.external_capital_index=1;m.external_import_index=1;m.package_price_index=1;m.reachable_chunks={0,1};
+ check(system.set_private_development_market(m,5000),"priority finite market");
+ if(business_market==4){in[1].external_bootstrap_capital_index=0;housing_policy(in[1],false,true);}
+ check(system.force_develop(seed,in[1],0).id==1,business_market==4?"existing bounded paid starter fallback must remain available":"priority keeps original starter contract");
+ if(business_market==4){
+  check(system.construction_is_externally_procured(1),"paid starter fallback is an actual reservation, not free initial capital");
+  const auto before=system.private_development_ledger().state();check(before.reserved>0&&before.principal==0&&before.cash==0,"starter fallback reserves the same finite line");
+  m.goods_update_tick=1;check(system.set_private_development_market(m,5000),"starter fallback delivery");
+  const auto after=system.private_development_ledger().state();check(after.principal>0&&after.supplier_paid==after.principal&&after.reserved==0,"starter fallback debt requires actual paid supply");return;
+ }
+ in[1].starter_bootstrap=false;in[1].committed_capacity[0]=2;in[1].committed_vacancy[0]=0;
+ housing_policy(in[0],false,wait_only);housing_policy(in[1],true,false);
+ if(wait_only)in[1].development_enabled=false;
+ if(invalid_housing)in[1].utility_service={0,0,0,0,0};
+ if(business_market==1||business_market==2){in[1].development_enabled=false;in[1].committed_capacity[1]=10;in[1].committed_vacancy[1]=business_market==1?.9:.1;}
+ if(business_market==3){in[0].development_enabled=false;in[0].committed_capacity[0]=2;in[0].committed_vacancy[0]=1;}
+ for(std::uint64_t tick=1;tick<=4;++tick)(void)system.tick(tick,in,true);
+ const auto ledger=system.private_development_ledger().capture_persistent_state();
+ const auto housing=std::count_if(system.buildings().begin(),system.buildings().end(),[](const auto& b){return b.land_use==building::BuildingUse::Residential;});
+ if(business_market==3)check(ledger.orders.empty(),"pending housing elsewhere cannot consume another housing loan before its demand buffer clears");
+ else if(business_market==1)check(ledger.orders.empty(),"unused same-use business capacity cannot exhaust housing finance while housing permit is pending");
+ else if(business_market==2)check(!ledger.orders.empty(),"healthy occupied business capacity does not impose an unconditional credit freeze");
+ else if(wait_only)check(ledger.orders.empty(),"no outside business debt before real residents");
+ else if(invalid_housing)check(!ledger.orders.empty()&&housing==1,"illegal housing cannot immobilize a valid business quote");
+ else {
+  if(housing!=2){
+   std::cerr<<"housing="<<housing<<" orders="<<ledger.orders.size()<<" reserved="<<ledger.reserved<<" cap="<<ledger.terms.principal_limit<<'\n';
+   for(const auto& p:system.parcels()){
+    const auto e=system.evaluate_development({p.id,p.generation},in[p.chunk_index]);
+    std::cerr<<"parcel="<<p.id<<" chunk="<<p.chunk_index<<" area="<<p.area<<" building="<<p.building.id<<" rejection="<<static_cast<unsigned>(e.rejection)<<" pressure="<<e.pressure<<'\n';
+   }
+  }
+  check(housing==2,"unused finite credit reaches additional housing before business parcels");
+ }
+ check(ledger.principal==0&&ledger.supplier_paid==0&&ledger.cash==0,"allocation is no cash, debt, or delivery");
+ if(ledger.initialized)check(ledger.principal+ledger.reserved<=ledger.terms.principal_limit,"one existing credit line cannot be reused");
+ const auto captured=system.capture_persistent_state();building::ParcelBuildingSystem restored(2,cfg);
+ check(restored.restore_persistent_state(captured),"priority save restoration");
+ check(restored.metrics().state_hash==system.metrics().state_hash,"derived priority creates no extra persistent account");
+ if(!wait_only&&!invalid_housing&&!business_market){
+  m.goods_update_tick=8;check(restored.set_private_development_market(m,5000),"reserved housing physically delivered");
+  const auto paid=restored.private_development_ledger().state();
+  check(paid.principal>0&&paid.reserved==0&&paid.supplier_paid==paid.principal,"real delivery books one actual debt and supplier payment");
+  (void)restored.tick(2400,in,true);const auto after=restored.private_development_ledger().state();
+  check(after.principal==paid.principal&&after.unpaid_interest>0,"existing principal and interest are not waived by priority");
+ }
+}
 }
 int main()try{run(building::BuildingUse::Commercial);run(building::BuildingUse::Industrial);
 #if defined(PRIVATE_PROCUREMENT_AVAILABLE)
  delivery_period_boundaries();
+ housing_investment_priority();housing_investment_priority(true);housing_investment_priority(false,true);housing_investment_priority(false,false,1);housing_investment_priority(false,false,2);housing_investment_priority(false,false,3);housing_investment_priority(false,false,4);
 #endif
 std::cout<<"private procurement bootstrap: "<<checks<<" checks PASS\n";return 0;}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
