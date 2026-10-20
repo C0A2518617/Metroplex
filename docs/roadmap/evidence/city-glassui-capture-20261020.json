@@ -1,0 +1,43 @@
+{
+  "status": "ACTUAL_COPIED_CITY_IMAGES_VISUALLY_VERIFIED_AND_DELIVERED",
+  "cityName": "New 200K / Kawase",
+  "population": 200000,
+  "buildings": 8679,
+  "simulationTick": 0,
+  "sourceType": "Existing authored New200K/Kawase city preset,not a naturally grown10000 acceptance city",
+  "citySourceAndCopySHA256": "f3f942e8e4a3e38b4533ef2dd37a4d68a407f899b04da3f2189325380d919905",
+  "runtimeExeSHA256": "551e0f6bab0cc08e71fca14737bff6e3b46f83d9a54ec4fcf7ee7ee586f2147f",
+  "captureMethod": "Built-in standard capture: actual DX12 city frame plus actual WebView GlassUI; clean background uses same copied city and camera withUI omitted;not an atomic DWM capture",
+  "visualReview": "GlassUI image shows New200K/Kawase and200000HUD; background has noHUD/toolbar; same city and framing",
+  "images": {
+    "GlassUI": {
+      "path": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\big-city-capture\\deliverables\\New200K-Kawase-200000-GlassUI.png",
+      "filename": "New200K-Kawase-200000-GlassUI.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "b191a9cdf8aebd3a7ccde649c49c5985341d9e9455a4b3a98f0fc2307328e10a"
+    },
+    "background": {
+      "path": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\big-city-capture\\deliverables\\New200K-Kawase-200000-background.png",
+      "filename": "New200K-Kawase-200000-background.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "89cca2fdfdf141571e0d1d2cd54204bee0f8a30c9f5975ffe227d371862eb6f1"
+    }
+  },
+  "sourceAndCopyUnchanged": true,
+  "originalSaveFilesUnchanged": 24,
+  "runtimeFilesUnchanged": 875,
+  "startupUiImplementedBeforeCapture": false,
+  "initialDiagnosticFailureRetained": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\big-city-capture\\capture-153530\\RESULTS.json",
+  "captureRecovery": "Copy-source screenshot default wait15seconds was shorter than terrain/building readiness;existing delay30seconds yielded45second capture budget. No app code change or new economic runs.",
+  "fixturePopulationNotGrowthAcceptance": true,
+  "checkedUTC": "2026-10-20T15:41:49.598293+00:00",
+  "shareArchive": {
+    "path": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\big-city-capture\\Metroplex-New200K-GlassUI-1920x1080.zip",
+    "sha256": "1760b2f3729a157ab18da14e45c75c6dfc5ecc503f4eb9f3fc18855226d7693f",
+    "bytes": 5073739
+  },
+  "captureReceipt": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\big-city-capture\\capture-153817\\RESULTS.json",
+  "cityIdentityReceipt": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\big-city-capture\\CITY-IDENTITY.json"
+}

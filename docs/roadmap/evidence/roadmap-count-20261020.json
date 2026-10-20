@@ -60,7 +60,8 @@
     "total": 21,
     "complete": [
       "F01",
-      "F02"
+      "F02",
+      "S01"
     ],
     "partial": [
       "F04",
@@ -79,7 +80,6 @@
       "F11",
       "D01",
       "D02",
-      "S01",
       "U01",
       "U02",
       "U03"
@@ -87,9 +87,9 @@
     "hold": [
       "G02"
     ],
-    "notComplete": 19
+    "notComplete": 18
   },
-  "remainingTotalItemsIncludingUnconfirmed": 60,
+  "remainingTotalItemsIncludingUnconfirmed": 59,
   "originalCheckboxCountUnchanged": 439,
   "definitions": {
     "originalComplete": "Whole original item explicitly accepted",
@@ -106,5 +106,6 @@
     "Then U02 name/settings/create",
     "Then U03 real gameplay image background"
   ],
-  "originalsNeverWritten": true
+  "originalsNeverWritten": true,
+  "S01CompletedEvidence": "docs/roadmap/evidence/city-glassui-capture-20261020.json"
 }
