@@ -47,6 +47,17 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(metroplex_household_eligibility_tests
+        tests/household_eligibility_tests.cpp
+        engine/economy/household_resilience.cpp)
+    target_include_directories(metroplex_household_eligibility_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_features(metroplex_household_eligibility_tests PRIVATE cxx_std_20)
+    add_test(NAME metroplex_household_eligibility_tests COMMAND metroplex_household_eligibility_tests)
+    set_tests_properties(metroplex_household_eligibility_tests PROPERTIES
+        TIMEOUT 10 LABELS "economy;household;cpu;regression")
+endif()
+if(BUILD_TESTING)
     add_executable(metroplex_weather_transition_tests
         tests/weather_transition_tests.cpp)
     target_include_directories(metroplex_weather_transition_tests PRIVATE

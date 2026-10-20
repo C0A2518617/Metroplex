@@ -61,9 +61,11 @@ void advance_household_resilience(HouseholdResilienceState& state,
     if (eligible > 0U && goods > 0.0 && labor > 0.0) {
         const auto per_solution_budget = budget / static_cast<double>(eligible);
         for (std::size_t kind = 0; kind < HouseholdAdaptationCount; ++kind) {
-            const auto deficit = valid_nonnegative(input.shortage[kind]) -
-                state.available_capacity[kind];
-            if (state.pending[kind] > 0.0 || deficit <= 1.0) continue;
+            const auto shortage = valid_nonnegative(input.shortage[kind]);
+            const auto deficit = shortage - state.available_capacity[kind];
+            // Fund only the same eligible solutions counted for this budget.
+            if (state.pending[kind] > 0.0 || shortage <=
+                    state.available_capacity[kind] * 1.10 + 1.0) continue;
             const auto unit_cash = CashPerCapacity[kind] * price;
             const auto units = std::min({deficit, per_solution_budget / unit_cash,
                 budget / unit_cash, goods / GoodsPerCapacity[kind],
