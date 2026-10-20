@@ -753,9 +753,10 @@ int main(int argc, char** argv) {
         // This fixture pins the original urban material/sidewall routing.
         // Rebuilt offices have individually authored finishes and production
         // coverage in medium_office_review and high_office_review; old saves retain this exact route.
-        const auto* source=(assets::medium_office_rebuilds::owns_lot(published.document) ||
-            assets::high_office_rebuilds::owns_lot(published.document)) ?
-            urban_revisions.resolve({published.revision.id,1U}) : &published.document;
+        // Every assertion in this block describes the original generic urban
+        // routing, not individually reviewed versioned successors. Resolve the
+        // first published revision explicitly and keep all original tolerances.
+        const auto* source=urban_revisions.resolve({published.revision.id,1U});
         if(!source)return fail(40,"original office material route unavailable");
         const auto& doc=*source;
         std::string validation_error;

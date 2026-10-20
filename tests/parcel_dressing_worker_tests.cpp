@@ -1,5 +1,7 @@
 #include "engine/graphics/async_parcel_dressing.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/graphics/residential_buildings.h"
+#include <limits>
 #include <bit>
 #include <chrono>
 #include <iostream>
@@ -104,6 +106,102 @@ int main(){
             item.civic_quality=.5;item.freight_accessibility=.5;item.municipality_condition=.5;}
         for(std::uint64_t tick=0;tick<720;++tick)(void)system.tick(tick,inputs,true);
         auto initial=system.capture_persistent_state();require(initial.buildings.size()==3&&initial.parcels.size()==3,"fixture size");
+        // Current complete-site worker contract, independent of the legacy
+        // saved fixtures below. Inspect natural current selection before pinning.
+        {
+            const auto current_initial=initial;
+            std::vector<building::BuildingId> current_ids;
+            for(const auto& entity:initial.buildings)current_ids.push_back(entity.id);
+            for(std::size_t i=0;i<initial.asset_bindings.size();++i) {
+                const auto& binding=initial.asset_bindings[i];
+                const auto slot=i==0?38U:83U;
+                require(binding.revision==catalog.assets()[slot].revision,
+                    "natural current worker UUID/revision changed");
+                require(binding.scale==1.F && binding.offset_x==0.F,
+                    "natural current worker authored scale changed");
+            }
+            auto scene_state=initial;
+            for(std::size_t i=0;i<3;++i){scene_state.parcels[i].footprint.center_x=std::array{120.,140.,800.}[i];scene_state.parcels[i].footprint.center_z=0;}
+            std::string current_error;
+            const auto restore_current=[&](auto state){state.metrics.state_hash=0;require(system.restore_persistent_state(state,&current_error),current_error.c_str());system.set_growable_asset_catalog(&catalog);};
+            restore_current(scene_state);
+            terrain::TerrainConfig current_tc;current_tc.fixture=terrain::TerrainFixture::Flat;current_tc.water_level=-10;
+            terrain::TerrainHeightfield current_terrain(current_tc);
+            auto current_support=std::make_shared<graphics::ParcelDressingGroundSupport>();
+            current_support->corridors.push_back({{80,20},{200,20},3});
+            current_support->reserved_surfaces.push_back(graphics::parcel_ground::corners({105,-18,10,8,0}));
+            const graphics::ParcelDressingOptions current_options{{true,128,0,260},true};
+            // Explicit flat-terrain/photo-site public context schema. This
+            // bypasses context_for, tile builder and AsyncParcelDressing.
+            const auto current_oracle=[&] {
+                graphics::parcel_ground::Plan current_plan;current_plan.corridors=current_support->corridors;
+                for(const auto& polygon:current_support->reserved_surfaces)current_plan.reserve(polygon);
+                current_plan.prepare(system.parcels());
+                Triangles expected;
+                for(const auto& entity:system.buildings()) {
+                    const auto* parcel=system.find(entity.parcel);const auto* binding=system.asset_binding(entity.id);
+                    require(parcel && binding,"current worker oracle lost binding");
+                    const auto* document=catalog.resolve(binding->revision);require(document,"current worker oracle revision unavailable");
+                    const bool loggia=binding->revision.id==catalog.assets()[38].revision.id;
+                    require(loggia || binding->revision.id==catalog.assets()[83].revision.id,"current worker oracle unexpected typology");
+                    graphics::ParcelLifeDressingContext context;
+                    context.surface_override=binding->surface_override;
+                    context.detail_density=1.F;context.landscaped_backland=false;
+                    context.surface_only=std::hypot(parcel->footprint.center_x-128.,parcel->footprint.center_z)>260.;
+                    context.ground_boundary=current_plan.property(*parcel,system.parcels());
+                    context.sample_ground_height=[&](double x,double z){return static_cast<float>(current_terrain.sample_render_height(x,z));};
+                    context.building_mesh_present=true;
+                    context.photo_detached_index=loggia?38:83;
+                    context.building_occupancy=building::fitted_building_occupancy_footprint(parcel->footprint,document->growable.footprint_width,document->growable.footprint_depth,binding->scale,binding->offset_x,binding->offset_z);
+                    const auto& f=*context.building_occupancy;
+                    const auto grounding=graphics::sample_building_grounding(&current_terrain,f.center_x,f.center_z,f.rotation,f.width,f.depth);
+                    require(grounding.valid,"current worker oracle grounding unavailable");
+                    context.photo_detached_house_height=grounding.placement_height;
+                    // These reviewed current site schemas have no legacy
+                    // Street entrance threshold/Entrance step marker. Their
+                    // ground/entry slabs have separate strict body coverage.
+                    for(const auto& object:document->objects)
+                        require(object.name!="Street entrance threshold" && object.name!="Entrance step" && object.name!="Reference lobby landing" && object.name!="Reference shopfront floor","current entry context schema changed");
+                    graphics::RoadRenderMesh mesh;
+                    const graphics::ParcelLifeDressingBudget unlimited{std::numeric_limits<std::uint32_t>::max(),std::numeric_limits<std::uint32_t>::max(),std::numeric_limits<std::size_t>::max()};
+                    const auto ground_y=static_cast<float>(current_terrain.sample_render_height(parcel->footprint.center_x,parcel->footprint.center_z));
+                    (void)graphics::append_parcel_life_dressing(mesh,*parcel,entity,entity.variation_seed,unlimited,ground_y,context);
+                    add(expected,mesh);
+                }
+                return expected;
+            };
+            graphics::AsyncParcelDressing current_worker;
+            const auto submit_current=[&](std::uint64_t epoch=20){current_worker.request(system,catalog,current_terrain,current_ids,{},current_support,current_options,epoch);};
+            const auto expected_current=current_oracle();
+            submit_current();auto current_first=drain(current_worker);
+            require(current_first && current_first->tiles.size()==3 && geometry(*current_first)==expected_current,"current authored worker differs from direct context oracle");
+            submit_current();auto current_reused=drain(current_worker);require(current_reused && current_reused->rebuilt_tiles==0,"unchanged current authored tiles rebuilt");
+            auto current_construction=scene_state;current_construction.buildings[0].lifecycle=building::BuildingLifecycleState::UnderConstruction;current_construction.buildings[0].construction_duration=160;current_construction.parcels[0].development_state=building::ParcelDevelopmentState::UnderConstruction;
+            restore_current(current_construction);submit_current();auto current_started=drain(current_worker);require(current_started && current_started->rebuilt_tiles==1 && current_started->tiles[0]->mesh.indices.empty(),"current construction retained lot or rebuilt neighbors");
+            restore_current(scene_state);submit_current();auto current_completed=drain(current_worker);require(current_completed && current_completed->rebuilt_tiles==1 && geometry(*current_completed)==expected_current,"current completion lost exact authored dressing");
+            auto current_moved=scene_state;current_moved.parcels[1].footprint.center_x=150;
+            restore_current(current_moved);submit_current();auto current_neighbor=drain(current_worker);require(current_neighbor && current_neighbor->rebuilt_tiles==2 && current_neighbor->reused_tiles==1 && current_neighbor->tiles[2]==current_first->tiles[2],"current local edit invalidated distant tile");
+            require(geometry(*current_neighbor)==current_oracle(),"current neighbor context stale");
+            submit_current(21);restore_current(scene_state);submit_current(22);auto current_latest=drain(current_worker);require(current_latest && current_latest->epoch==22 && geometry(*current_latest)==expected_current,"current stale epoch published");
+            require(geometry(*current_first)==expected_current,"current later edits mutated retained scene");
+            restore_current(current_initial);
+        }
+
+        // This fixture owns the original procedural lot/entrance contract.
+        // Merely forcing revision1 is insufficient: slot83 was already a
+        // complete authored site at its first revision. Pin named original
+        // generic residential UUIDs, independently of current growth selection.
+        constexpr std::array<std::size_t,3> legacy_slots{0U,2U,36U};
+        require(initial.asset_bindings.size()==legacy_slots.size(),"legacy fixture binding count");
+        for(std::size_t i=0;i<legacy_slots.size();++i) {
+            auto& binding=initial.asset_bindings[i];
+            binding.revision={catalog.assets()[legacy_slots[i]].revision.id,1U};
+            binding.scale=1.F;binding.offset_x=0.F;binding.offset_z=0.F;
+            const auto* archived=catalog.resolve(binding.revision);
+            require(archived!=nullptr,"named legacy revision1 unavailable");
+            require(archived->growable.minimum_scale<=1.F && archived->growable.maximum_scale>=1.F,
+                "legacy fixture scale outside archived contract");
+        }
         std::vector<building::BuildingId> ids;for(const auto& entity:initial.buildings)ids.push_back(entity.id);
         for(std::size_t i=0;i<3;++i){initial.parcels[i].footprint.center_x=std::array{120.,140.,800.}[i];initial.parcels[i].footprint.center_z=0;}
         std::string error;
@@ -182,7 +280,13 @@ int main(){
         entrance_parcel.footprint={120,10,10,14,.37};
         auto& entrance_binding=*std::find_if(entrance_state.asset_bindings.begin(),
             entrance_state.asset_bindings.end(),[&](const auto& value){return value.building_id==ids[0];});
-        const auto& detached=catalog.assets()[0];
+        // The offset-door/0.85-scale fixture describes original Maple Detached,
+        // not the current fixed1:1 complete kawara site. Preserve every endpoint
+        // and .098m procedural paving assertion against its saved revision1.
+        const assets::AssetRevision detached_revision{catalog.assets()[0].revision.id,1U};
+        const auto* archived_detached=catalog.resolve(detached_revision);
+        require(archived_detached!=nullptr,"legacy detached entrance revision1 unavailable");
+        const assets::PublishedBuildingAsset detached{detached_revision,*archived_detached};
         const auto step=std::find_if(detached.document.objects.begin(),detached.document.objects.end(),
             [](const auto& object){return object.name=="Entrance step";});
         require(step!=detached.document.objects.end(),"detached entrance fixture missing");
