@@ -4,6 +4,7 @@
 #include "engine/terrain/terrain_heightfield.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -49,7 +50,8 @@ TerrainHeightfield make_flat_terrain() {
     return terrain;
 }
 
-LinearNetwork make_linear_network(const TerrainHeightfield& terrain, bool reverse_first = false) {
+LinearNetwork make_linear_network(const TerrainHeightfield& terrain, bool reverse_first = false,
+    bool short_middle = false) {
     LinearNetwork result{};
     const auto first = reverse_first ? result.network.build_track({100.0, 0.0, 0.0, 0.0}, terrain) :
         result.network.build_track({0.0, 0.0, 100.0, 0.0}, terrain);
@@ -58,7 +60,10 @@ LinearNetwork make_linear_network(const TerrainHeightfield& terrain, bool revers
     result.first_edge = first.edge;
     result.second_edge = second.edge;
     result.first_station = result.network.add_station(0.0, 0.0, "A", terrain);
-    result.middle_station = result.network.add_station(100.0, 0.0, "B", terrain);
+    result.middle_station = result.network.add_station(100.0, 0.0, "B", terrain, 2U,
+        metroplex::rail::RailElevationMode::Surface, {}, short_middle ?
+        metroplex::rail::RailStationLayout::LocalThreeCar :
+        metroplex::rail::RailStationLayout::LegacyCompact);
     result.last_station = result.network.add_station(200.0, 0.0, "C", terrain);
     const std::vector<metroplex::rail::RailStationId> stops{
         result.first_station, result.middle_station, result.last_station};
@@ -133,6 +138,46 @@ int main() {
         CHECK(labels.network.services().front().display_name == "Airport Rapid");
     }
 
+    // A rapid passes a short platform: only scheduled stops constrain formation length.
+    {
+        auto passing = make_linear_network(terrain, false, true);
+        CHECK(passing.service != 0U);
+        CHECK(passing.network.assign_trainsets(passing.service, 1U));
+        auto motion = motion_spec();
+        motion.train_length_metres = 70.0;
+        CHECK(passing.network.set_service_formation(passing.service, motion, 320U));
+        CHECK(passing.network.service_opening_status(passing.service).status ==
+            metroplex::rail::RailServiceOpeningStatus::PlatformTooShortForFormation);
+        RailVehicleRuntime local(runtime_config());
+        CHECK(local.bind_service(passing.network, passing.service, motion).status ==
+            RailVehicleBindStatus::PlatformTooShortForFormation);
+        const std::array<std::uint8_t, 3U> pattern{1U, 0U, 1U};
+        CHECK(passing.network.set_service_pattern(passing.service, pattern));
+        CHECK(passing.network.service_opening_status(passing.service).ready());
+        CHECK(passing.network.set_service_state(passing.service, RailOperatingState::Active));
+        RailVehicleRuntime rapid(runtime_config());
+        CHECK(rapid.bind_service(passing.network, passing.service, motion).success());
+        bool reached_last = false;
+        for (unsigned tick = 0U; tick < 1000U; ++tick) {
+            CHECK(rapid.tick(passing.network).invalid_vehicles == 0U);
+            const auto& pose = rapid.poses().front();
+            CHECK(pose.valid);
+            CHECK(!pose.dwelling || pose.station_id != passing.middle_station);
+            CHECK(rapid.station_timeline(passing.network, 0U).size() == 2U);
+            if (pose.dwelling && pose.station_id == passing.last_station) {
+                reached_last = true;
+                break;
+            }
+        }
+        CHECK(reached_last);
+        const std::array<std::uint8_t, 3U> all_stops{1U, 1U, 1U};
+        CHECK(passing.network.set_service_pattern(passing.service, all_stops));
+        CHECK(passing.network.service_opening_status(passing.service).status ==
+            metroplex::rail::RailServiceOpeningStatus::PlatformTooShortForFormation);
+        RailVehicleRuntime stopping(runtime_config());
+        CHECK(stopping.bind_service(passing.network, passing.service, motion).status ==
+            RailVehicleBindStatus::PlatformTooShortForFormation);
+    }
 
     RailVehicleRuntime runtime(runtime_config());
     const auto bound = runtime.bind_service(linear.network, linear.service, motion_spec());

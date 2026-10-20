@@ -445,7 +445,8 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
             result.status = RailVehicleBindStatus::InvalidStoppingPattern;
             return result;
         }
-        if (!formation_fits_platform(*station, motion.train_length_metres)) {
+        if (service->stopping_pattern[index] &&
+            !formation_fits_platform(*station, motion.train_length_metres)) {
             result.status = RailVehicleBindStatus::PlatformTooShortForFormation;
             result.station_id = station->id;
             result.required_metres = motion.train_length_metres;
@@ -1167,8 +1168,8 @@ bool RailVehicleRuntime::plan_matches_service(const RailNetwork& network,
         const auto resolved = network.resolve_service_stop(requested);
         if (!resolved || !(*resolved == plan.source_stop_points[index])) return false;
         const auto* station = find_station(network, resolved->station_id);
-        if (station == nullptr || !formation_fits_platform(*station,
-                plan.motion.train_length_metres)) return false;
+        if (station == nullptr || (service.stopping_pattern[index] &&
+                !formation_fits_platform(*station, plan.motion.train_length_metres))) return false;
     }
     return true;
 }

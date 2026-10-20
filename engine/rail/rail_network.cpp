@@ -2366,13 +2366,15 @@ RailServiceOpeningResult RailNetwork::service_opening_status(
         result.status = RailServiceOpeningStatus::NoTrainsets;
         return result;
     }
-    for (const auto station_id : service->stops) {
+    for (std::size_t index = 0U; index < service->stops.size(); ++index) {
+        const auto station_id = service->stops[index];
         const auto* station = find_station(station_id);
         if (station == nullptr) {
             result.status = RailServiceOpeningStatus::StopsInvalid;
             result.station_id = station_id;
             return result;
         }
+        if (!service->stopping_pattern[index]) continue;
         if (station->layout == RailStationLayout::LegacyCompact &&
             station->platform_length_metres == 0.0) continue;
         const auto platform_length = rail_station_spec(*station).platform_length;
