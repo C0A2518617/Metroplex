@@ -1,0 +1,1068 @@
+{
+  "status": "FINITE_HOUSING_PRIORITY_AND_BIRTH_FLOW_GATE_PARTIALLY_ADOPTED_10K_NOT_REACHED",
+  "sourceCommits": {
+    "gate": "51c78859570c04c575c298330a0ea5bedb70a0a1",
+    "housing": "6a17995ca0779e1c9b1383b619788c9cabf8ca4d"
+  },
+  "adoption": {
+    "status": "LIMITED_V2_AND_DEMOGRAPHIC_GATE_ADOPTION_10K_NOT_REACHED",
+    "adoptHousingPriority": true,
+    "deploymentAllowed": true,
+    "candidateExeSHA256": "551e0f6bab0cc08e71fca14737bff6e3b46f83d9a54ec4fcf7ee7ee586f2147f",
+    "testedRuntime": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\gate-runtime-551e0f6bab0c",
+    "sourceFiles": {
+      "working": {
+        "engine/building/parcel_building.cpp": "0556bb5b5d496a4e0d4547bbe836c3da253e56aea295c2128331194a9d743b60",
+        "engine/building/parcel_building.h": "f8f9163d7fdff5b7c29b322779b8e4a2cc8459a6d94ca5656b7a72880113f679",
+        "engine/app/main.cpp": "0be0548eb55a9f69ebd57cb11f715dfdcdf2b66b69f59b5c780a81f7953930bc",
+        "tests/private_procurement_bootstrap_tests.cpp": "bb24206d94f13938650f0cb8c03060d92edbcb80c814e4b562d2650b2ead79eb",
+        "engine/game/roads_zones_gate.h": "ae911fa3749fcdef73d2ace5ef97ee84fd288bae74ca9888ee6bf9f81431e3de",
+        "engine/app/roads_zones_gate_main.inc": "82c606dd664bfce7376c5e93cf75893fe79363bd409c7588f6782ec54a49ebe2",
+        "tests/roads_zones_gate_tests.cpp": "f8832626f18913482f0335cc6452cc21b0e28ee28ec743aa621a40f991109c02"
+      },
+      "clean": {
+        "engine/building/parcel_building.cpp": "0208218b7523d0275c383fcba22041070f81ea16bead4b699dbb2f5bde523864",
+        "engine/building/parcel_building.h": "8a855d03b30cfc50ecb107352b80040692f15e8af98d8eb470e6ee3552702467",
+        "engine/app/main.cpp": "87df97adebb02dd19e25852e37886088bbb489bc68e7017d032672ebac77b133",
+        "tests/private_procurement_bootstrap_tests.cpp": "bb24206d94f13938650f0cb8c03060d92edbcb80c814e4b562d2650b2ead79eb",
+        "engine/game/roads_zones_gate.h": "ae911fa3749fcdef73d2ace5ef97ee84fd288bae74ca9888ee6bf9f81431e3de",
+        "engine/app/roads_zones_gate_main.inc": "82c606dd664bfce7376c5e93cf75893fe79363bd409c7588f6782ec54a49ebe2",
+        "tests/roads_zones_gate_tests.cpp": "f8832626f18913482f0335cc6452cc21b0e28ee28ec743aa621a40f991109c02"
+      }
+    },
+    "buildReceipt": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\housing-flow\\build-150441\\RESULTS.json",
+    "gateRedGreenReceipt": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\housing-flow\\gate-native-150358\\RESULTS.json",
+    "priorHousingNativeReceipt": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\housing-priority\\native-134424\\RESULTS.json",
+    "smokeReceipt": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\smoke-150825\\RESULTS.json",
+    "fullReceipt": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\full-150946\\RESULTS.json",
+    "candidateLastSample": {
+      "event": "sample",
+      "accepted": true,
+      "tick": 288000,
+      "month": 120,
+      "population": 25,
+      "completed_people_capacity": 24,
+      "cash": 288249.16672942514,
+      "monthly_balance": -920.1048179846593,
+      "road_commands": 1,
+      "zone_commands": 10,
+      "forbidden_commands": 0,
+      "player_facilities": 0,
+      "phase": 4,
+      "verdict": 3,
+      "error": 0,
+      "mode": 0,
+      "difficulty": 1,
+      "seed": 6072345757922316877,
+      "session_hash": 3799092527439599721,
+      "failure_state": 0,
+      "roads": 144,
+      "zones": 136704,
+      "formed_parcels": 1389,
+      "buildings": 5,
+      "construction_starts": 5,
+      "construction_completions": 5,
+      "developer_principal": 532.2785683925526,
+      "developer_reserved": 0,
+      "developer_interest": 186.29749893739333,
+      "developer_cash": 0,
+      "developer_supplier_paid": 532.2785683925526,
+      "developer_surplus_received": 0,
+      "developer_principal_repaid": 0,
+      "developer_inventory": 0,
+      "developer_orders": 4,
+      "residents_per_unit": 3,
+      "connected_gateways": 1,
+      "automatic_import_node": 3,
+      "automatic_import_capacity": 600,
+      "automatic_import_monthly_fee": 150,
+      "reserve": 50000,
+      "debt": 0,
+      "unfunded_expenditure": 0,
+      "household_income": 2.376776351205019,
+      "disposable_income": 1.1712248737632989,
+      "consumption": 0.860707273838191,
+      "labor_force": 8.25,
+      "employed": 2.7962074720059045,
+      "unemployed": 5.4537925279940955,
+      "migration_in": 0,
+      "migration_out": 0,
+      "production": [
+        0,
+        0,
+        3.78009443073875
+      ],
+      "inventory": [
+        0,
+        0,
+        3.5475004278995823
+      ],
+      "imports": [
+        0,
+        0,
+        0.6958044195541093
+      ],
+      "public_delivered": [
+        24,
+        2.4559241494397437,
+        19.647393195517957,
+        0,
+        0,
+        0,
+        0
+      ],
+      "private_delivered": [
+        0,
+        2.914335439641036e-16,
+        0,
+        0.17235045860939113,
+        0,
+        0,
+        0
+      ],
+      "household_delivered": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "informal_delivered": [
+        0,
+        0,
+        0,
+        1.2000000000000002,
+        0,
+        0,
+        0
+      ],
+      "unmet": [
+        0,
+        5.412337245047638e-16,
+        0,
+        22.627649541390607,
+        0.216,
+        107.53423686842112,
+        8
+      ],
+      "household_installed": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "household_pending": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "household_capex": 0,
+      "household_maintenance": 0,
+      "household_materials": 0,
+      "private_utility_assets": [
+        {
+          "building": 2,
+          "chunk": 65,
+          "kind": 2,
+          "installed": 0,
+          "pending": 0,
+          "ready_tick": 0,
+          "operating": 0,
+          "capex": 0,
+          "debt": 0,
+          "maintenance": 0,
+          "materials": 0,
+          "labor": 0
+        }
+      ],
+      "firm_accounts": [
+        {
+          "chunk": 65,
+          "industry": 1,
+          "jobs": 0.29140229503642434,
+          "filled": 0.29140229503642434,
+          "revenue": 0.06809184457824129,
+          "cost": 0.38017526559837433,
+          "viability": 0.6640016842997499,
+          "closure_signal": 0.03925676665457785,
+          "expansion_signal": 0
+        },
+        {
+          "chunk": 65,
+          "industry": 2,
+          "jobs": 0.36462053571428577,
+          "filled": 0.29959365771491836,
+          "revenue": 0.07000591664935624,
+          "cost": 0.48768422711186243,
+          "viability": 0.6323232174670379,
+          "closure_signal": 0.04770435780996769,
+          "expansion_signal": 0
+        },
+        {
+          "chunk": 65,
+          "industry": 3,
+          "jobs": 0.36462053571428577,
+          "filled": 0.29959365771491836,
+          "revenue": 0.07000591664935624,
+          "cost": 0.5078918193247336,
+          "viability": 0.6262609398031765,
+          "closure_signal": 0.049320965186997384,
+          "expansion_signal": 0
+        },
+        {
+          "chunk": 65,
+          "industry": 4,
+          "jobs": 0.36462053571428577,
+          "filled": 0.29959365771491836,
+          "revenue": 0.06989911021553392,
+          "cost": 0.42533850388557926,
+          "viability": 0.6509948925047762,
+          "closure_signal": 0.04272524446657083,
+          "expansion_signal": 0
+        },
+        {
+          "chunk": 65,
+          "industry": 10,
+          "jobs": 0.029140229503642437,
+          "filled": 0.029140229503642437,
+          "revenue": 0,
+          "cost": 0.03916589647797871,
+          "viability": 0.7458769416623962,
+          "closure_signal": 0.0174233646912055,
+          "expansion_signal": 0.009650046211321277
+        },
+        {
+          "chunk": 65,
+          "industry": 12,
+          "jobs": 0.2430803571428572,
+          "filled": 0.1997291051432789,
+          "revenue": 0,
+          "cost": 0.3239860405698631,
+          "viability": 0.6604308984348308,
+          "closure_signal": 0.04020897621855625,
+          "expansion_signal": 0
+        },
+        {
+          "chunk": 65,
+          "industry": 13,
+          "jobs": 0.2430803571428572,
+          "filled": 0.1997291051432789,
+          "revenue": 0,
+          "cost": 0.27423352047867233,
+          "viability": 0.6753566544621881,
+          "closure_signal": 0.03622877461126099,
+          "expansion_signal": 0
+        },
+        {
+          "chunk": 65,
+          "industry": 14,
+          "jobs": 0.2430803571428572,
+          "filled": 0.1997291051432789,
+          "revenue": 0.17235045860939113,
+          "cost": 0.2900545077164711,
+          "viability": 0.7223154958736658,
+          "closure_signal": 0.0237064169015336,
+          "expansion_signal": 0.009272882253533031
+        },
+        {
+          "chunk": 65,
+          "industry": 15,
+          "jobs": 0.36462053571428577,
+          "filled": 0.29959365771491836,
+          "revenue": 0.07000591664935653,
+          "cost": 0.3963381208745839,
+          "viability": 0.6597270493382216,
+          "closure_signal": 0.04039666931098539,
+          "expansion_signal": 0
+        },
+        {
+          "chunk": 65,
+          "industry": 16,
+          "jobs": 0.2430803571428572,
+          "filled": 0.1997291051432789,
+          "revenue": 0.04667061109957083,
+          "cost": 0.25461844395899746,
+          "viability": 0.6952423607479618,
+          "closure_signal": 0.030925919601721332,
+          "expansion_signal": 0.003858255228392232
+        },
+        {
+          "chunk": 65,
+          "industry": 17,
+          "jobs": 0.2430803571428572,
+          "filled": 0.1997291051432789,
+          "revenue": 0,
+          "cost": 0.3119823213507521,
+          "viability": 0.6640320142005641,
+          "closure_signal": 0.03924867868102737,
+          "expansion_signal": 0
+        }
+      ],
+      "population_flow": {
+        "month_index": 119,
+        "population_before": 25,
+        "population_after": 25,
+        "births": 0,
+        "deaths": 0,
+        "in_migration": 0,
+        "out_migration": 0,
+        "reconciled": true,
+        "fully_tracked": true
+      },
+      "all_reported_finite": true
+    },
+    "controllerResult": {
+      "status": "NOT_REACHED",
+      "gate_passed": false,
+      "controller_growth_hold_passed": false,
+      "full_runtime_acceptance": false,
+      "reason": "growth budget exhausted",
+      "exit_code": 4,
+      "tick": 288000,
+      "month": 120,
+      "reached_month": 0,
+      "held_months": 0,
+      "controller_verdict": 3,
+      "controller_error": 0,
+      "checkpoint": "C:/Users/sanak/Documents/Codex/2026-10-20/task-2/next-tenk/runs/full-150946/output/checkpoint.mplxsave",
+      "world_hash": 7600526164702871836,
+      "session_hash": 3799092527439599721,
+      "checkpoint_equal": true
+    },
+    "ownerFinanceReceipt": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\housing-flow\\owner-read-145012\\RESULTS.json",
+    "ownerFinance": {
+      "owned_building_ids": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "pure_read_transferable_surplus": 0,
+      "household_housing_charge_derived": 0.8095357212540593,
+      "city_firm_revenue": 0.5877139605243655,
+      "city_firm_cost": 3.655188204955362,
+      "owned_industry_allocation": [
+        {
+          "chunk": 65,
+          "industry": 1,
+          "share": 1,
+          "revenue": 0.06809184457855956,
+          "cost": 0.3763570250514485,
+          "wage_expenditure": 0.2476919507809607,
+          "owned_revenue": 0.06809184457855956,
+          "owned_cost": 0.3763570250514485,
+          "owned_net": -0.308265180472889
+        },
+        {
+          "chunk": 65,
+          "industry": 2,
+          "share": 1,
+          "revenue": 0.07000591664922662,
+          "cost": 0.4829065654389561,
+          "wage_expenditure": 0.32595789959170407,
+          "owned_revenue": 0.07000591664922662,
+          "owned_cost": 0.4829065654389561,
+          "owned_net": -0.4129006487897295
+        },
+        {
+          "chunk": 65,
+          "industry": 3,
+          "share": 1,
+          "revenue": 0.07000591664922662,
+          "cost": 0.5031141576516956,
+          "wage_expenditure": 0.3437837222256254,
+          "owned_revenue": 0.07000591664922662,
+          "owned_cost": 0.5031141576516956,
+          "owned_net": -0.43310824100246903
+        },
+        {
+          "chunk": 65,
+          "industry": 4,
+          "share": 1,
+          "revenue": 0.0698991425262046,
+          "cost": 0.42056084652498604,
+          "wage_expenditure": 0.26738733950881977,
+          "owned_revenue": 0.0698991425262046,
+          "owned_cost": 0.42056084652498604,
+          "owned_net": -0.35066170399878144
+        },
+        {
+          "chunk": 65,
+          "industry": 10,
+          "share": 1,
+          "revenue": 0,
+          "cost": 0.03878405295136289,
+          "wage_expenditure": 0.026750730684343763,
+          "owned_revenue": 0,
+          "owned_cost": 0.03878405295136289,
+          "owned_net": -0.03878405295136289
+        },
+        {
+          "chunk": 65,
+          "industry": 13,
+          "share": 1,
+          "revenue": 0,
+          "cost": 0.27104827923518726,
+          "wage_expenditure": 0.17656052894550636,
+          "owned_revenue": 0,
+          "owned_cost": 0.27104827923518726,
+          "owned_net": -0.27104827923518726
+        },
+        {
+          "chunk": 65,
+          "industry": 14,
+          "share": 1,
+          "revenue": 0.19303461237243674,
+          "cost": 0.2898256032888575,
+          "wage_expenditure": 0.1663743445832656,
+          "owned_revenue": 0.19303461237243674,
+          "owned_cost": 0.2898256032888575,
+          "owned_net": -0.09679099091642074
+        },
+        {
+          "chunk": 65,
+          "industry": 15,
+          "share": 1,
+          "revenue": 0.07000591664922691,
+          "cost": 0.3915604592022738,
+          "wage_expenditure": 0.23937533251265766,
+          "owned_revenue": 0.07000591664922691,
+          "owned_cost": 0.3915604592022738,
+          "owned_net": -0.3215545425530469
+        },
+        {
+          "chunk": 65,
+          "industry": 16,
+          "share": 1,
+          "revenue": 0.046670611099484414,
+          "cost": 0.2514333361775201,
+          "wage_expenditure": 0.1493973706461977,
+          "owned_revenue": 0.046670611099484414,
+          "owned_cost": 0.2514333361775201,
+          "owned_net": -0.2047627250780357
+        }
+      ],
+      "owned_firm_revenue": 0.5877139605243655,
+      "owned_firm_cost": 3.025590325522288,
+      "owned_firm_net_before_equipment": -2.4378763649979227,
+      "owned_buildings": [
+        {
+          "id": 2,
+          "use": 1,
+          "lifecycle": 3,
+          "floor_area": 108.9
+        },
+        {
+          "id": 3,
+          "use": 0,
+          "lifecycle": 3,
+          "floor_area": 133.10000000000002
+        },
+        {
+          "id": 4,
+          "use": 0,
+          "lifecycle": 3,
+          "floor_area": 145.20000000000002
+        },
+        {
+          "id": 5,
+          "use": 0,
+          "lifecycle": 3,
+          "floor_area": 133.10000000000002
+        }
+      ]
+    },
+    "housingV2FourFilesByteIdenticalToPreservedCandidate": true,
+    "revenueModelChanged": false,
+    "resourcesOrCreditIncreased": false,
+    "demographyChanged": false,
+    "fullFeatureAcceptance": false,
+    "fullCTest": "Prior278complete221PASS57FAIL and classification retained; not rerun",
+    "priorContinuation": "strict25/27sections HOLD retained",
+    "nextDesignDecision": "Actual commercial owned net is negative. Household housing cost is an expense proxy with no landlord cash recipient. Specify ownership/rent/maintenance/tenant debit and landlord credit before any new rent transfer; do not count imputed housing burden as free cash."
+  },
+  "finalFinance": {
+    "status": "FINAL120_READ_ONLY_FINANCE_PASS",
+    "fullReceipt": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\full-150946\\RESULTS.json",
+    "probeExeSHA256": "69c3e71b4d47435d3d22a61408889afb492d8239ed8cc7108c4ce6379163be0d",
+    "probeSourceSHA256": "da46ad7c3fe1a333fc49ebdcb2dbfbd43002bd171bd2984193a0f4562e7ff298",
+    "inputSHA256": "720cb79bc58639466a6dfd3286186ee98e3f64acd285e16ce9b515fe4570cedc",
+    "inputUnchanged": true,
+    "snapshotSHA256": "fccfded87c7fc893c0679002d5d2a6530af7e945fd886ab166a4f5116df762e0",
+    "finance": {
+      "initialized": true,
+      "principal_limit": 544.5,
+      "annual_interest_rate": 0.035,
+      "principal": 532.2785683925526,
+      "reserved": 0,
+      "unpaid_interest": 186.29749893739333,
+      "cash": 0,
+      "supplier_paid": 532.2785683925526,
+      "principal_repaid": 0,
+      "interest_paid": 0,
+      "business_surplus_received": 0,
+      "orders": 4,
+      "minimum_parcel_area": 40,
+      "maximum_frontage": 36,
+      "usable_depth": 11,
+      "market_capital_index": 1,
+      "market_import_index": 1,
+      "package_price_index": 1.0625,
+      "derived_current_credit_low_two_floors": 544.5,
+      "derived_remaining_credit": 12.221431607447357
+    },
+    "ownerFinance": {
+      "owned_building_ids": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "pure_read_transferable_surplus": 0,
+      "household_housing_charge_derived": 0.8303426265529581,
+      "city_firm_revenue": 0.5670297744508062,
+      "city_firm_cost": 3.691468667347868,
+      "owned_industry_allocation": [
+        {
+          "chunk": 65,
+          "industry": 1,
+          "share": 1,
+          "revenue": 0.06809184457824129,
+          "cost": 0.38017526559837433,
+          "wage_expenditure": 0.24769195078096068,
+          "owned_revenue": 0.06809184457824129,
+          "owned_cost": 0.38017526559837433,
+          "owned_net": -0.31208342102013303
+        },
+        {
+          "chunk": 65,
+          "industry": 2,
+          "share": 1,
+          "revenue": 0.07000591664935624,
+          "cost": 0.48768422711186243,
+          "wage_expenditure": 0.3259578995938312,
+          "owned_revenue": 0.07000591664935624,
+          "owned_cost": 0.48768422711186243,
+          "owned_net": -0.4176783104625062
+        },
+        {
+          "chunk": 65,
+          "industry": 3,
+          "share": 1,
+          "revenue": 0.07000591664935624,
+          "cost": 0.5078918193247336,
+          "wage_expenditure": 0.3437837222278688,
+          "owned_revenue": 0.07000591664935624,
+          "owned_cost": 0.5078918193247336,
+          "owned_net": -0.43788590267537736
+        },
+        {
+          "chunk": 65,
+          "industry": 4,
+          "share": 1,
+          "revenue": 0.06989911021553392,
+          "cost": 0.42533850388557926,
+          "wage_expenditure": 0.26738733951056465,
+          "owned_revenue": 0.06989911021553392,
+          "owned_cost": 0.42533850388557926,
+          "owned_net": -0.35543939367004534
+        },
+        {
+          "chunk": 65,
+          "industry": 10,
+          "share": 1,
+          "revenue": 0,
+          "cost": 0.03916589647797871,
+          "wage_expenditure": 0.02675073068434376,
+          "owned_revenue": 0,
+          "owned_cost": 0.03916589647797871,
+          "owned_net": -0.03916589647797871
+        },
+        {
+          "chunk": 65,
+          "industry": 13,
+          "share": 1,
+          "revenue": 0,
+          "cost": 0.27423352047867233,
+          "wage_expenditure": 0.17656052894665855,
+          "owned_revenue": 0,
+          "owned_cost": 0.27423352047867233,
+          "owned_net": -0.27423352047867233
+        },
+        {
+          "chunk": 65,
+          "industry": 14,
+          "share": 1,
+          "revenue": 0.17235045860939113,
+          "cost": 0.2900545077164711,
+          "wage_expenditure": 0.16637434458435132,
+          "owned_revenue": 0.17235045860939113,
+          "owned_cost": 0.2900545077164711,
+          "owned_net": -0.11770404910707999
+        },
+        {
+          "chunk": 65,
+          "industry": 15,
+          "share": 1,
+          "revenue": 0.07000591664935653,
+          "cost": 0.3963381208745839,
+          "wage_expenditure": 0.23937533251421975,
+          "owned_revenue": 0.07000591664935653,
+          "owned_cost": 0.3963381208745839,
+          "owned_net": -0.3263322042252274
+        },
+        {
+          "chunk": 65,
+          "industry": 16,
+          "share": 1,
+          "revenue": 0.04667061109957083,
+          "cost": 0.25461844395899746,
+          "wage_expenditure": 0.14939737064717262,
+          "owned_revenue": 0.04667061109957083,
+          "owned_cost": 0.25461844395899746,
+          "owned_net": -0.20794783285942664
+        }
+      ],
+      "owned_firm_revenue": 0.5670297744508062,
+      "owned_firm_cost": 3.055500305427253,
+      "owned_firm_net_before_equipment": -2.488470530976447,
+      "owned_buildings": [
+        {
+          "id": 2,
+          "use": 1,
+          "lifecycle": 3,
+          "floor_area": 108.9
+        },
+        {
+          "id": 3,
+          "use": 0,
+          "lifecycle": 3,
+          "floor_area": 133.10000000000002
+        },
+        {
+          "id": 4,
+          "use": 0,
+          "lifecycle": 3,
+          "floor_area": 145.20000000000002
+        },
+        {
+          "id": 5,
+          "use": 0,
+          "lifecycle": 3,
+          "floor_area": 133.10000000000002
+        }
+      ]
+    },
+    "housing": {
+      "world_chunk_count": 144,
+      "detailed_chunk_count": 144,
+      "population": 25,
+      "working_age": 13,
+      "completed_dwellings": 8,
+      "completed_people_nominal": 24,
+      "receiving_people_recapped_saved_estimate_api": 0,
+      "occupied_units": 8,
+      "vacant_units": 0,
+      "receiving_people": 0,
+      "household_labor_force": 8.25,
+      "household_employed": 2.7962074720059045,
+      "household_unemployed_difference": 5.4537925279940955,
+      "completed_jobs_commercial": 3.403125,
+      "completed_jobs_industrial": 0,
+      "completed_jobs_office": 0,
+      "sector_labor_supply": [
+        0,
+        0,
+        3.403125
+      ],
+      "sector_employment": [
+        0,
+        0,
+        2.7962074720059045
+      ],
+      "sector_demand": [
+        4.286226157070816,
+        2.657460217383905,
+        4.8950542215759665
+      ]
+    },
+    "migration": {
+      "updated": true,
+      "population_conserved": true,
+      "chunks_scored": 144,
+      "candidate_pairs_evaluated": 0,
+      "flows_generated": 0,
+      "desired_population": 9,
+      "realized_population": 0,
+      "housing_blocked_population": 0,
+      "outbound_population": 0,
+      "inbound_population": 0,
+      "external_in_population": 0,
+      "external_out_population": 0,
+      "external_in_blocked_population": 9,
+      "internal_same_region_population": 0,
+      "internal_cross_region_population": 0,
+      "total_distance_proxy": 0,
+      "bidirectional_churn": 0,
+      "generation_ms": 0,
+      "application_ms": 0
+    }
+  },
+  "revenueDiagnosis": {
+    "status": "NO_CLEAR_DISCONNECTED_EXPECTED_RECEIPT_FOUND_MODEL_LIMIT_RECORDED",
+    "readOnlyReceipt": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\housing-flow\\owner-read-145012\\RESULTS.json",
+    "inputSHA256": "44bffa7246303e318035a55a40d5fd2b3e7b0e84d464edffccf80bced041aaff",
+    "sourcePins": {
+      "engine/economy/aggregate_economy.cpp": "52547919798fc5b630ffb1132041e27735c9cbf71c7991dfc95c7d45a44c9881",
+      "engine/economy/aggregate_economy.h": "935270bb15f62ca78a42526440b23b18ba59c771135885aba89850cf58b7568c",
+      "engine/building/private_development_ledger.cpp": "ab357ffcd4d2773f4562260f2eb41942323309ab32fe28cf2ad3f6dc2c3b404c",
+      "engine/app/main.cpp": "0be0548eb55a9f69ebd57cb11f715dfdcdf2b66b69f59b5c780a81f7953930bc"
+    },
+    "snapshot": {
+      "finance": {
+        "initialized": true,
+        "principal_limit": 544.5,
+        "annual_interest_rate": 0.035,
+        "principal": 532.2785683925526,
+        "reserved": 0,
+        "unpaid_interest": 184.74501977958172,
+        "cash": 0,
+        "supplier_paid": 532.2785683925526,
+        "principal_repaid": 0,
+        "interest_paid": 0,
+        "business_surplus_received": 0,
+        "orders": 4,
+        "minimum_parcel_area": 40,
+        "maximum_frontage": 36,
+        "usable_depth": 11,
+        "market_capital_index": 1,
+        "market_import_index": 1,
+        "package_price_index": 1.0625,
+        "derived_current_credit_low_two_floors": 544.5,
+        "derived_remaining_credit": 12.221431607447357
+      },
+      "owner": {
+        "owned_building_ids": [
+          2,
+          3,
+          4,
+          5
+        ],
+        "pure_read_transferable_surplus": 0,
+        "household_housing_charge_derived": 0.8095357212540593,
+        "city_firm_revenue": 0.5877139605243655,
+        "city_firm_cost": 3.655188204955362,
+        "owned_industry_allocation": [
+          {
+            "chunk": 65,
+            "industry": 1,
+            "share": 1,
+            "revenue": 0.06809184457855956,
+            "cost": 0.3763570250514485,
+            "wage_expenditure": 0.2476919507809607,
+            "owned_revenue": 0.06809184457855956,
+            "owned_cost": 0.3763570250514485,
+            "owned_net": -0.308265180472889
+          },
+          {
+            "chunk": 65,
+            "industry": 2,
+            "share": 1,
+            "revenue": 0.07000591664922662,
+            "cost": 0.4829065654389561,
+            "wage_expenditure": 0.32595789959170407,
+            "owned_revenue": 0.07000591664922662,
+            "owned_cost": 0.4829065654389561,
+            "owned_net": -0.4129006487897295
+          },
+          {
+            "chunk": 65,
+            "industry": 3,
+            "share": 1,
+            "revenue": 0.07000591664922662,
+            "cost": 0.5031141576516956,
+            "wage_expenditure": 0.3437837222256254,
+            "owned_revenue": 0.07000591664922662,
+            "owned_cost": 0.5031141576516956,
+            "owned_net": -0.43310824100246903
+          },
+          {
+            "chunk": 65,
+            "industry": 4,
+            "share": 1,
+            "revenue": 0.0698991425262046,
+            "cost": 0.42056084652498604,
+            "wage_expenditure": 0.26738733950881977,
+            "owned_revenue": 0.0698991425262046,
+            "owned_cost": 0.42056084652498604,
+            "owned_net": -0.35066170399878144
+          },
+          {
+            "chunk": 65,
+            "industry": 10,
+            "share": 1,
+            "revenue": 0,
+            "cost": 0.03878405295136289,
+            "wage_expenditure": 0.026750730684343763,
+            "owned_revenue": 0,
+            "owned_cost": 0.03878405295136289,
+            "owned_net": -0.03878405295136289
+          },
+          {
+            "chunk": 65,
+            "industry": 13,
+            "share": 1,
+            "revenue": 0,
+            "cost": 0.27104827923518726,
+            "wage_expenditure": 0.17656052894550636,
+            "owned_revenue": 0,
+            "owned_cost": 0.27104827923518726,
+            "owned_net": -0.27104827923518726
+          },
+          {
+            "chunk": 65,
+            "industry": 14,
+            "share": 1,
+            "revenue": 0.19303461237243674,
+            "cost": 0.2898256032888575,
+            "wage_expenditure": 0.1663743445832656,
+            "owned_revenue": 0.19303461237243674,
+            "owned_cost": 0.2898256032888575,
+            "owned_net": -0.09679099091642074
+          },
+          {
+            "chunk": 65,
+            "industry": 15,
+            "share": 1,
+            "revenue": 0.07000591664922691,
+            "cost": 0.3915604592022738,
+            "wage_expenditure": 0.23937533251265766,
+            "owned_revenue": 0.07000591664922691,
+            "owned_cost": 0.3915604592022738,
+            "owned_net": -0.3215545425530469
+          },
+          {
+            "chunk": 65,
+            "industry": 16,
+            "share": 1,
+            "revenue": 0.046670611099484414,
+            "cost": 0.2514333361775201,
+            "wage_expenditure": 0.1493973706461977,
+            "owned_revenue": 0.046670611099484414,
+            "owned_cost": 0.2514333361775201,
+            "owned_net": -0.2047627250780357
+          }
+        ],
+        "owned_firm_revenue": 0.5877139605243655,
+        "owned_firm_cost": 3.025590325522288,
+        "owned_firm_net_before_equipment": -2.4378763649979227,
+        "owned_buildings": [
+          {
+            "id": 2,
+            "use": 1,
+            "lifecycle": 3,
+            "floor_area": 108.9
+          },
+          {
+            "id": 3,
+            "use": 0,
+            "lifecycle": 3,
+            "floor_area": 133.10000000000002
+          },
+          {
+            "id": 4,
+            "use": 0,
+            "lifecycle": 3,
+            "floor_area": 145.20000000000002
+          },
+          {
+            "id": 5,
+            "use": 0,
+            "lifecycle": 3,
+            "floor_area": 133.10000000000002
+          }
+        ]
+      }
+    },
+    "derivedMonthlyInterest": 1.552479157811612,
+    "housingBurdenExpenseProxyUpperBound": 0.8095357212540593,
+    "housingProxyEvenBeforeAnyLandlordCostBelowInterest": true,
+    "flowPath": [
+      "FirmAggregateState.revenue comes from sector sales/price and actual private delivered service charges",
+      "operating_cost includes1.10*wage_expenditure,available jobs/rent pressure/land value,existing taxes and relevant resource/maintenance costs",
+      "private_development_owned_building_ids selects actual outstanding order owner building references",
+      "private_development_operating_surplus allocates current net by tenant staffing vs max(firm jobs,all tenant staffing), nets same-owner losses, subtracts prior equipment commitments,clamps only final portfolio to0",
+      "AggregateEconomy::tick captures the closed OLD flow after equipment and before refreshing firm flows; nonclosing/replayed periods return0",
+      "Main closes one month-specific BusinessSurplus receipt and pays debt from existing ledger cash; repay pays interest then principal,never uses municipal cash",
+      "receive_business_surplus and repay persist receipts and full accounting identities; existing conservation/period replay tests are part of new build verification"
+    ],
+    "housingPath": [
+      "Household wage_income * housing_cost_burden is subtracted before household disposable income",
+      "BuildingTenantState allocates business industries; residential-only buildings are not a business cash source",
+      "No matching existing landlord cash account/explicit rent receipt/tenure allocation was found; treating housing expense proxy as spendable owner cash would introduce a new ownership/rent model"
+    ],
+    "decision": "No economic product code changed. Do not manufacture positive income,waive interest,increase credit or add subsidy. New rent ownership/maintenance/debit/credit design requires a separate decision.",
+    "recommendation": [
+      "Define household tenant/owner occupancy and actual rent payer/recipient with conserved cash ledgers before adding landlord revenue",
+      "Calibrate business sales,wages,operating costs and debt service in common monthly units, including small-city viability; do not tune only this seed to10000",
+      "Assess project-level net serviceable cash flow and finite reinvestment while preserving already contracted debt and actual supplier settlement"
+    ],
+    "limitations": [
+      "Saved post-tick profit query diagnoses available current flow,not the exact old flow settled at every preceding monthly boundary",
+      "Housing expense proxy is an upper bound comparison only,not actual collected landlord cash",
+      "Revenue source assertions apply to inspected current model; no new rent system implemented"
+    ]
+  },
+  "postDeployment": {
+    "steps": {
+      "finance-webview": {
+        "job": {
+          "jobAssignedBeforeResume": true,
+          "jobAssignedAtCreate": true,
+          "descendantsCleanupConfirmed": true,
+          "forcedDescendantCleanup": false,
+          "cleanupErrors": [],
+          "PID": 424,
+          "threadID": 19488,
+          "jobAssignmentMechanism": "PROC_THREAD_ATTRIBUTE_JOB_LIST",
+          "exitCode": 0,
+          "childExitConfirmed": true,
+          "activeJobProcessesAfterCleanup": 0,
+          "totalJobProcesses": 7
+        },
+        "logSHA256": "c19f4c09c5a827446ce36248e96afe9e7be2f75665e5f9e5bb063faa002347c4"
+      },
+      "copied-save": {
+        "job": {
+          "jobAssignedBeforeResume": true,
+          "jobAssignedAtCreate": true,
+          "descendantsCleanupConfirmed": true,
+          "forcedDescendantCleanup": false,
+          "cleanupErrors": [],
+          "PID": 22060,
+          "threadID": 10048,
+          "jobAssignmentMechanism": "PROC_THREAD_ATTRIBUTE_JOB_LIST",
+          "exitCode": 0,
+          "childExitConfirmed": true,
+          "activeJobProcessesAfterCleanup": 0,
+          "totalJobProcesses": 1
+        },
+        "logSHA256": "6a1f66cab3e78c2b38936e7a3d1f738e96235bfe1977b21407e2df1ebf711552"
+      }
+    },
+    "scope": "Exact deployed product path: real finance WebView capture plus copied-save self-test, isolated profile/temp; no manual-input acceptance",
+    "status": "EXACT_DEPLOYED_WEBVIEW_AND_COPIED_SAVE_PASS",
+    "exeSHA256": "551e0f6bab0cc08e71fca14737bff6e3b46f83d9a54ec4fcf7ee7ee586f2147f",
+    "runtimeFilesUnchanged": 875,
+    "originalSaveFilesUnchanged": 24,
+    "copiedSaveSHA256Unchanged": "c6efe5c6369d1eb7f6c3c7ce5237b4680d2f82a6bb9da7d7aafbb014f494844e",
+    "screenshotSHA256": "6087391bf40716846e8028344d7a478fe6dadaff069e14dedb9e121c1ad3a6a5"
+  },
+  "evidenceSHA256": {
+    "next-tenk/housing-flow/build-150441/RESULTS.json": "42cd830433dc63b159fccf1bf2e20bea441d77531817254eb6855fbd2760a001",
+    "next-tenk/housing-flow/gate-native-150358/RESULTS.json": "17500139bcf0e5d685ffdda39ddf07695886f91655e03d2581350ab958c043db",
+    "next-tenk/housing-priority/native-134424/RESULTS.json": "ec4133c4bc3be132e561ccf1c29d8c6b17058ba4db944d942ecf38e6a827491e",
+    "next-tenk/runs/smoke-150825/RESULTS.json": "369ec87e97e4ab3bc008d756fe6f62a7aa76c862f5cb9d264cbd6217ce99b627",
+    "next-tenk/runs/full-150946/RESULTS.json": "424f13fc5973a6ea4d76ca083814af7c74d943fa5acfa7292551140b23bb2cc7",
+    "next-tenk/housing-flow/owner-read-145012/RESULTS.json": "aef6dfd39b1482bae91179ab9d320a58f780cee4ca83d8ff68a13353a423144c",
+    "next-tenk/housing-flow/final-owner-read-151918/RESULTS.json": "af8feb7d87b4eb8cb2275d80cfffcdf69f73122811ab3ba9df8f5055e02ef49c",
+    "next-tenk/housing-flow/OWNER-FINANCE-DIAGNOSIS.json": "1c9568e7dc08ad24bddf78e0f862ded78c6ad818107a1aea7de4be444c72ddd5",
+    "next-tenk/housing-flow/deployed-check-152205/RESULTS.json": "9c6fd81b0ac79dc833b285e786bd5d4ce411690927519b1674f42dabd26d229e",
+    "next-tenk/PROTOCOL-ADDENDUM-04.json": "6548f83338fd606ccd1df89dbb4046d7563e704702a647790bfdd77931d7175c",
+    "next-tenk/PROTOCOL-ADDENDUM-05.json": "0cc2442a71a0cd4a90dc38b7e1bc8421df4337bfbf1d30358c8a58398ac864ca",
+    "next-tenk/housing-flow/partial-v3a/RESULTS.json": "9f895ae8e29733a3158a3efd5d789ce5cef501c7e2a1065685f4a836c78b439e",
+    "next-tenk/housing-priority/FINAL-RESULT.json": "9778ac0a23f0b740d1daf33fab32f39d41e50673ef14a2ce5023e030e554e1e1"
+  },
+  "protocolAddendum": {
+    "frozenUTC": "2026-10-20T14:55:02.857385+00:00",
+    "scope": "Observational gate reconciles existing newborn overcrowding, not economic changes",
+    "authorization": "Parent explicitly authorizes keep births, separately validate migration capacity and population ledger",
+    "previousFailure": "full-142636 tick285600/month119 births1,24->25 over housing24; strict saved flow reconciles",
+    "unchanged": [
+      "seed54454E4B4E4F524D",
+      "normal game NewGame",
+      "frozen R/C inputs",
+      "target10000",
+      "growth120months",
+      "hold12months",
+      "accounting/checkpoint strict equality",
+      "finite paid credit/principal/interest",
+      "no additional money/materials/credit/guarantee",
+      "existing population demography"
+    ],
+    "newRequiredProof": [
+      "Every product observation carries authoritative fully-tracked/reconciled month flow",
+      "Month anchor and before/after identities match previous accepted population",
+      "Flow counters cannot roll back or tracking disappear",
+      "Only newly recorded births explain additional overcrowding",
+      "New immigration cannot exceed actual completed capacity before current births",
+      "Capacity loss cannot manufacture birth allowance"
+    ],
+    "negativeAndPositiveReceipt": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\housing-flow\\gate-native-145203\\RESULTS.json",
+    "revenueDecision": "No clear disconnected anticipated receipt found: owned commercial net is negative, housing rent recipient ledger absent. New rent model intentionally not implemented.",
+    "oldFailureRetained": true,
+    "longFullRunsAfterThisAddendumPlanned": 1
+  },
+  "acceptance": "1/42;Phase0/11",
+  "originalSavesWritten": false,
+  "fullCTest": "Prior278complete221PASS57FAIL retained with classification; no full rerun",
+  "priorContinuation": "strict25/27sections HOLD retained",
+  "unchangedPublishedF10T01": {
+    "F10": "17088825c96e028e06e2da55a3f06cf261c94a4b",
+    "T01": "adfd15613c8260f9791f1f516510dc74b2238ba1"
+  },
+  "phaseOrderAddendum": {
+    "frozenUTC": "2026-10-20T15:03:51.365549+00:00",
+    "scope": "Tighten migration capacity check to real loop ordering: migration before births AND deaths",
+    "cancelledPartialRun": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\full-145822\\RESULTS.json",
+    "cancelledRunStatus": "OPERATOR_STOP at58months, not full result or acceptance",
+    "newNegative": "One same-tick natural death cannot allow an otherwise overflowing arrival; a preceding-tick death may free room",
+    "finalCompleteLongRunPlanned": 1,
+    "noEconomicGameplayOrResourceChanges": true,
+    "targetAndBudgetsUnchanged": true
+  },
+  "cancelledPartialRun": {
+    "status": "PARTIAL_MEASUREMENT_STOPPED_NOT_ACCEPTANCE",
+    "runReceipt": "C:\\Users\\sanak\\Documents\\Codex\\2026-10-20\\task-2\\next-tenk\\runs\\full-145822\\RESULTS.json",
+    "stopMonth": 58,
+    "reason": "Additional phase-order negative found: migration occurs before natural deaths. Same-tick deaths must not hide migration above completed capacity.",
+    "candidateSourcePins": {
+      "currentSourcePins": {
+        "engine/building/parcel_building.cpp": "0556bb5b5d496a4e0d4547bbe836c3da253e56aea295c2128331194a9d743b60",
+        "engine/building/parcel_building.h": "f8f9163d7fdff5b7c29b322779b8e4a2cc8459a6d94ca5656b7a72880113f679",
+        "engine/app/main.cpp": "0be0548eb55a9f69ebd57cb11f715dfdcdf2b66b69f59b5c780a81f7953930bc",
+        "tests/private_procurement_bootstrap_tests.cpp": "bb24206d94f13938650f0cb8c03060d92edbcb80c814e4b562d2650b2ead79eb",
+        "engine/game/roads_zones_gate.h": "6e9623487337478dfeb4b2c43e8234a81161f91476afe8be654af3a0a07cddcd",
+        "engine/app/roads_zones_gate_main.inc": "82c606dd664bfce7376c5e93cf75893fe79363bd409c7588f6782ec54a49ebe2",
+        "tests/roads_zones_gate_tests.cpp": "a63703616734401f9d9d09c03a754c6aaeb0a3f57cdb3673d010702db5c28d85",
+        "engine/economy/aggregate_economy.cpp": "52547919798fc5b630ffb1132041e27735c9cbf71c7991dfc95c7d45a44c9881",
+        "tests/economy_extensions_tests.cpp": "2f6918fc23a0c63600f62882364647ce754d72497742d023e8b0259af1c347e3",
+        "CMakeLists.txt": "4b09e8485e6de695fd2b7bcaa3210cd0652096d06844699a9ecce998dc7e6256"
+      },
+      "headSourcePins": {
+        "engine/building/parcel_building.cpp": "0208218b7523d0275c383fcba22041070f81ea16bead4b699dbb2f5bde523864",
+        "engine/building/parcel_building.h": "8a855d03b30cfc50ecb107352b80040692f15e8af98d8eb470e6ee3552702467",
+        "engine/app/main.cpp": "87df97adebb02dd19e25852e37886088bbb489bc68e7017d032672ebac77b133",
+        "tests/private_procurement_bootstrap_tests.cpp": "bb24206d94f13938650f0cb8c03060d92edbcb80c814e4b562d2650b2ead79eb",
+        "engine/game/roads_zones_gate.h": "6e9623487337478dfeb4b2c43e8234a81161f91476afe8be654af3a0a07cddcd",
+        "engine/app/roads_zones_gate_main.inc": "82c606dd664bfce7376c5e93cf75893fe79363bd409c7588f6782ec54a49ebe2",
+        "tests/roads_zones_gate_tests.cpp": "a63703616734401f9d9d09c03a754c6aaeb0a3f57cdb3673d010702db5c28d85",
+        "engine/economy/aggregate_economy.cpp": "52547919798fc5b630ffb1132041e27735c9cbf71c7991dfc95c7d45a44c9881",
+        "tests/economy_extensions_tests.cpp": "2f6918fc23a0c63600f62882364647ce754d72497742d023e8b0259af1c347e3",
+        "CMakeLists.txt": "5e72ebcc936c1e0a93f29fc6fbd082934d81b9feb363dc7fba7055384bbfed1c"
+      }
+    },
+    "originalsAndRuntimeProtected": true,
+    "ownedJobClosed": true
+  },
+  "gateChecksPerVariant": 518
+}
