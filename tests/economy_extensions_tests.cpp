@@ -1013,9 +1013,88 @@ void first_home_uses_one_bounded_external_contractor() {
     CHECK(economy.validate_invariants());
 }
 
+
+// Hiring must use scarce workers once, independent of excess vacancy count.
+void physical_jobs_match_available_skills_once() {
+    using namespace metroplex;
+    world::ChunkWorld world({2'000U, 2U, 0x4C41424F52ULL});
+    const auto hire = [&](double vacancies, double multiplier) {
+        economy::AggregateEconomy system(world);
+        std::array<economy::JobCapacityInput, 2> jobs{};
+        for (std::size_t i=0; i<jobs.size(); ++i) {
+            jobs[i].chunk=world.chunks()[i].coord();
+            jobs[i].commercial=vacancies;
+        }
+        system.set_job_capacity_inputs(jobs);
+        economy::EconomyShock shock{}; shock.employment_multiplier=multiplier;
+        (void)system.tick(0U,economy::EconomyMode::AllHotReference,shock);
+        CHECK(system.validate_invariants());
+        double employed=0.0;
+        for (const auto& chunk:system.chunks())
+            for (const auto& sector:chunk.sectors) {
+                CHECK(sector.employment<=sector.labor_supply+1e-9);
+                employed+=sector.employment;
+            }
+        const auto& skill=system.skill_labor_market();
+        const double supply=std::accumulate(skill.supply.begin(),skill.supply.end(),0.0);
+        const double matched=std::accumulate(skill.filled.begin(),skill.filled.end(),0.0);
+        CHECK(employed<=supply+1e-6);
+        if (vacancies>=10'000.0 && multiplier==1.0) {
+            CHECK(near(matched,supply));
+            CHECK(near(employed,matched));
+        }
+        if (multiplier==0.0) CHECK(near(employed,0.0));
+        economy::AggregateEconomy restored(world);
+        CHECK(restored.restore_persistent_state(system.capture_persistent_state()));
+        CHECK(restored.state_hash()==system.state_hash());
+        return employed;
+    };
+    const double scarce=hire(10'000.0,1.0);
+    const double more=hire(20'000.0,1.0);
+    CHECK(scarce>0.0);
+    CHECK(near(more,scarce));
+    // A fractional physical job is fractional once, not capacity squared.
+    const double one=hire(1.0,1.0);
+    const double half=hire(0.5,1.0);
+    CHECK(near(half,one*0.5));
+    CHECK(near(hire(1.0,0.1),one*0.1));
+    CHECK(near(hire(1.0,0.0),0.0));
+    CHECK(near(hire(0.0,1.0),0.0));
+
+    // Different sectors/chunks compete for the same finite skill supplies.
+    economy::AggregateEconomy mixed(world);
+    std::array<economy::JobCapacityInput,2> jobs{};
+    jobs[0].chunk=world.chunks()[0].coord(); jobs[0].industrial=20'000.0;
+    jobs[1].chunk=world.chunks()[1].coord(); jobs[1].office=20'000.0;
+    mixed.set_job_capacity_inputs(jobs);
+    (void)mixed.tick(0U,economy::EconomyMode::AllHotReference);
+    const auto& skills=mixed.skill_labor_market();
+    for (std::size_t i=0;i<skills.supply.size();++i) {
+        CHECK(skills.filled[i]<=skills.supply[i]+1e-9);
+        CHECK(near(skills.required[i],skills.filled[i]+skills.shortage[i]));
+    }
+    double hired=0.0;
+    for(const auto& chunk:mixed.chunks())for(const auto& sector:chunk.sectors)hired+=sector.employment;
+    CHECK(near(hired,std::accumulate(skills.filled.begin(),skills.filled.end(),0.0)));
+    CHECK(mixed.validate_invariants());
+
+    // A tiny population cannot fill an office with skills it does not have.
+    world::ChunkWorld sparse({3U,1U,0x4C41424F52ULL});
+    economy::AggregateEconomy limited(sparse);
+    const std::array<economy::JobCapacityInput,1> office{{{sparse.chunks()[0].coord(),0.0,0.0,100.0}}};
+    limited.set_job_capacity_inputs(office);
+    (void)limited.tick(0U,economy::EconomyMode::AllHotReference);
+    const auto& small=limited.skill_labor_market();
+    CHECK(std::any_of(small.supply.begin(),small.supply.end(),[](double n){return n==0.0;}));
+    CHECK(limited.totals().employment<100.0);
+    CHECK(limited.totals().employment<=std::accumulate(small.supply.begin(),small.supply.end(),0.0)+1e-9);
+    CHECK(limited.validate_invariants());
+}
+
 } // namespace
 
 int main() {
+    physical_jobs_match_available_skills_once();
     bounded_cycle_and_public_procurement();
     monthly_finance_units_and_bounded_credit();
     default_restructure_and_recovery();

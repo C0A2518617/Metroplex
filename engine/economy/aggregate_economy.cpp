@@ -1437,13 +1437,9 @@ EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode 
     deltas.assign(chunk_count, 1);
     substeps.assign(chunk_count, 1);
     std::uint32_t maximum_substeps = 1;
-    double city_labor = 0.0;
-    double city_job_capacity = 0.0;
     skill_labor_market_ = {};
     for (std::size_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index) {
         const auto& aggregate = world_.chunks()[chunk_index].aggregate();
-        city_labor += resident_labor_force(aggregate,
-            config_.household_participation, external_economy_.labor_supply_index);
         const auto counts=detail::household_cohort_counts(aggregate);
         std::array<double, EmploymentCategoryCount> skill_labor{};
         for (std::size_t skill=0;skill<EmploymentCategoryCount;++skill)
@@ -1460,7 +1456,6 @@ EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode 
             skill_labor_market_.supply[skill] += std::max(0.0, skill_labor[skill]);
         if (job_capacity_inputs_enabled_) {
             const auto& jobs = job_capacity_inputs_[chunk_index];
-            city_job_capacity += jobs.commercial + jobs.industrial + jobs.office;
             const auto food_jobs = jobs.industrial * kLaborShares[0] /
                 (kLaborShares[0] + kLaborShares[1]);
             const auto manufacturing_jobs = jobs.industrial - food_jobs;
@@ -1530,12 +1525,9 @@ EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode 
                         sector_index == static_cast<std::size_t>(Sector::Manufacturing) ?
                             jobs.industrial * kLaborShares[1] / (kLaborShares[0] + kLaborShares[1]) :
                             jobs.commercial + jobs.office;
-                    sector.labor_supply = city_job_capacity > 0.0 ?
-                        city_labor * sector_capacity / city_job_capacity : 0.0;
                     const auto request = sector_capacity * market_fill *
                         std::clamp(0.80 + sector_signal * 0.10, 0.80, 1.0) *
                         clamp_finite(shock.employment_multiplier, 0.0, 4.0, 1.0);
-                    sector.employment = std::min({sector_capacity, sector.labor_supply, std::max(0.0, request)});
                     double qualification = 0.0;
                     for (std::size_t skill = 0; skill < EmploymentCategoryCount; ++skill) {
                         const auto share = sector_index == static_cast<std::size_t>(Sector::Food) ?
@@ -1544,10 +1536,16 @@ EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode 
                                 kManufacturingSkills[skill] :
                                 (jobs.commercial * kCommercialSkills[skill] +
                                     jobs.office * kOfficeSkills[skill]) /
-                                    std::max(1.0, jobs.commercial + jobs.office);
+                                    (jobs.commercial + jobs.office > 0.0 ?
+                                        jobs.commercial + jobs.office : 1.0);
                         qualification += share * skill_fill[skill];
                     }
-                    sector.employment *= std::clamp(qualification, 0.0, 1.0);
+                    // Skill fill already rations the city's available workers
+                    // against physical vacancies. Apply it to those vacancies,
+                    // not to an employment count capped by labor a second time.
+                    sector.labor_supply = sector_capacity * std::clamp(qualification, 0.0, 1.0);
+                    sector.employment = std::min({sector_capacity, sector.labor_supply,
+                        std::max(0.0, request)});
                 } else {
                     sector.labor_supply = labor * kLaborShares[sector_index];
                     const auto request = desired_employment * kLaborShares[sector_index] *
