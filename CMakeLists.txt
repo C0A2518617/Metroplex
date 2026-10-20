@@ -1748,3 +1748,11 @@ add_test(NAME metroplex_finance_arrears_tests COMMAND metroplex_finance_arrears_
 # Full city-file integration and live WebView acceptance are separate gates.
 
 endif()
+
+# Shared private-water/sanitation capital must not duplicate industry surplus.
+if(BUILD_TESTING)
+    add_executable(metroplex_private_utility_capital_tests tests/private_utility_capital_allocation_tests.cpp)
+    target_link_libraries(metroplex_private_utility_capital_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_private_utility_capital_tests COMMAND metroplex_private_utility_capital_tests)
+    set_tests_properties(metroplex_private_utility_capital_tests PROPERTIES TIMEOUT 60 LABELS "economy;utilities;regression")
+endif()

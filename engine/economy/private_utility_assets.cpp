@@ -1,6 +1,7 @@
 #include "engine/economy/aggregate_economy.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numeric>
 
@@ -90,6 +91,10 @@ void AggregateEconomy::update_private_utility_assets() noexcept {
         building_tenants_.size() * 3U);
     std::vector<double> remaining_materials(states_.size());
     std::vector<double> remaining_labor(states_.size());
+    // A chunk industry's operating surplus belongs to all of its tenants.
+    // Employment snapshots can lag current firms, so cap the total share too.
+    std::vector<std::array<double, 2>> remaining_cash_share(
+        states_.size(), std::array<double, 2>{1.0, 1.0});
     for (std::size_t chunk = 0; chunk < states_.size(); ++chunk) {
         remaining_materials[chunk] = states_[chunk].sectors[
             static_cast<std::size_t>(Sector::Manufacturing)].inventory;
@@ -144,6 +149,14 @@ void AggregateEconomy::update_private_utility_assets() noexcept {
                 static_cast<std::size_t>(EssentialService::PotableWater) :
                 static_cast<std::size_t>(EssentialService::Sanitation);
             const auto& firm = states_[chunk].firms[industry_index];
+            double capital_share = 0.0;
+            if (!solar) {
+                auto& remaining_share = remaining_cash_share[chunk][kind];
+                const auto current_jobs = positive(firm.jobs_filled);
+                capital_share = current_jobs > 0.0 ? std::min(remaining_share,
+                    positive(staffed_jobs) / current_jobs) : 0.0;
+                remaining_share = std::max(0.0, remaining_share - capital_share);
+            }
             const auto& manufacturing = states_[chunk].sectors[
                 static_cast<std::size_t>(Sector::Manufacturing)];
             PrivateUtilityAssetInput input{};
@@ -161,12 +174,14 @@ void AggregateEconomy::update_private_utility_assets() noexcept {
                 infrastructure_services_[chunk].power_service_ratio;
             input.firm_revenue = solar ?
                 std::accumulate(tenant.revenue.begin(),
-                    tenant.revenue.end(), 0.0) : firm.revenue;
+                    tenant.revenue.end(), 0.0) :
+                positive(firm.revenue) * capital_share;
             input.firm_operating_cost = solar ?
                 input.firm_revenue * std::clamp(
                     states_[chunk].firm_costs /
                         std::max(1.0, states_[chunk].firm_revenue),
-                    0.0, 2.0) : firm.operating_cost;
+                    0.0, 2.0) :
+                positive(firm.operating_cost) * capital_share;
             input.external_capital_availability =
                 external_economy_.capital_availability;
             input.interest_rate = external_economy_.interest_rate;
