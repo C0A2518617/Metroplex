@@ -208,6 +208,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/land_use/zoning_placement.cpp
     engine/building/building_development.cpp
     engine/building/parcel_building.cpp
+    engine/building/private_development_ledger.cpp
     engine/building/zoned_parcel_bridge.cpp
     engine/persistence/world_save.cpp
     engine/persistence/core_simulation_save.cpp
@@ -1815,4 +1816,31 @@ if(BUILD_TESTING)
     target_link_libraries(metroplex_land_use_completed_capacity_tests PRIVATE metroplex_engine)
     add_test(NAME metroplex_land_use_completed_capacity_tests COMMAND metroplex_land_use_completed_capacity_tests)
     set_tests_properties(metroplex_land_use_completed_capacity_tests PROPERTIES TIMEOUT 15 LABELS "cpu;regression")
+endif()
+
+# Bounded privately financed, physically delivered construction procurement.
+if(BUILD_TESTING)
+    add_executable(metroplex_private_development_ledger_tests tests/private_development_ledger_tests.cpp)
+    target_link_libraries(metroplex_private_development_ledger_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_private_development_ledger_tests COMMAND metroplex_private_development_ledger_tests)
+    set_tests_properties(metroplex_private_development_ledger_tests PROPERTIES TIMEOUT 60 LABELS "economy;building;save;regression")
+    add_executable(metroplex_private_procurement_bootstrap_tests tests/private_procurement_bootstrap_tests.cpp)
+    target_link_libraries(metroplex_private_procurement_bootstrap_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_private_procurement_bootstrap_tests COMMAND metroplex_private_procurement_bootstrap_tests)
+    set_tests_properties(metroplex_private_procurement_bootstrap_tests PROPERTIES TIMEOUT 60 LABELS "economy;building;save;regression")
+    add_executable(metroplex_construction_goods_supply_tests tests/construction_goods_supply_tests.cpp)
+    target_link_libraries(metroplex_construction_goods_supply_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_construction_goods_supply_tests COMMAND metroplex_construction_goods_supply_tests)
+    set_tests_properties(metroplex_construction_goods_supply_tests PROPERTIES TIMEOUT 60 LABELS "economy;building;save;regression")
+    add_executable(metroplex_private_development_surplus_tests tests/private_development_surplus_tests.cpp)
+    target_link_libraries(metroplex_private_development_surplus_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_private_development_surplus_tests COMMAND metroplex_private_development_surplus_tests)
+    set_tests_properties(metroplex_private_development_surplus_tests PROPERTIES TIMEOUT 60 LABELS "economy;building;save;regression")
+    add_executable(metroplex_private_procurement_save_tests tests/private_procurement_save_tests.cpp)
+    target_link_libraries(metroplex_private_procurement_save_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_private_procurement_save_tests COMMAND metroplex_private_procurement_save_tests)
+    set_tests_properties(metroplex_private_procurement_save_tests PROPERTIES TIMEOUT 60 LABELS "economy;building;save;regression")
+    target_compile_definitions(metroplex_private_procurement_bootstrap_tests PRIVATE PRIVATE_PROCUREMENT_AVAILABLE=1)
+    add_executable(metroplex_private_procurement_world_save_tests tests/private_procurement_world_save_tests.cpp)
+    target_link_libraries(metroplex_private_procurement_world_save_tests PRIVATE metroplex_engine)
 endif()

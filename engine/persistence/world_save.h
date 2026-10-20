@@ -37,7 +37,7 @@
 
 namespace metroplex::persistence {
 
-inline constexpr std::uint32_t SaveFormatVersion = 26;
+inline constexpr std::uint32_t SaveFormatVersion = 27;
 inline constexpr std::uint32_t MinimumCompatibleSaveFormatVersion = 14;
 inline constexpr std::uint32_t SaveEndianMarker = 0x01020304U;
 inline constexpr std::uint64_t SaveMagic = 0x4D504C5853415645ULL; // MPLXSAVE

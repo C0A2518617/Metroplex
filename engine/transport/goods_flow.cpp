@@ -100,7 +100,34 @@ AggregateGoodsFlow::AggregateGoodsFlow(std::size_t chunk_count, GoodsFlowConfig 
     }
 }
 
+void AggregateGoodsFlow::invalidate_construction_supply() noexcept {
+    construction_supply_valid_ = false;
+    construction_import_headroom_ = 0.0;
+    construction_access_nodes_.clear();
+    construction_reachable_chunks_.clear();
+}
+
+double AggregateGoodsFlow::construction_import_headroom(
+    std::uint64_t goods_tick, const RoadNetwork& network) const noexcept {
+    if (!construction_supply_valid_ || !config_.enabled || !metrics_.updated ||
+        goods_tick != construction_supply_tick_ || metrics_.tick != goods_tick ||
+        network.revision() != construction_network_revision_ ||
+        network.cost_capacity_revision() != construction_cost_revision_) return 0.0;
+    return construction_import_headroom_;
+}
+
+bool AggregateGoodsFlow::construction_gateway_reachable(
+    std::uint64_t goods_tick, std::uint32_t chunk_index,
+    const RoadNetwork& network, const ChunkAccessMapping& mapping) const noexcept {
+    return construction_import_headroom(goods_tick, network) > config_.shipment_minimum &&
+        chunk_index < construction_reachable_chunks_.size() &&
+        chunk_index < mapping.access_nodes.size() &&
+        mapping.access_nodes[chunk_index] == construction_access_nodes_[chunk_index] &&
+        construction_reachable_chunks_[chunk_index];
+}
+
 bool AggregateGoodsFlow::add_gateway(GoodsGateway gateway) {
+    invalidate_construction_supply();
     if (gateway.id == 0 || gateway.chunk_index >= chunks_.size() ||
         std::any_of(gateways_.begin(), gateways_.end(), [&](const auto& existing) { return existing.id == gateway.id; })) return false;
     gateway.import_capacity = nonnegative(gateway.import_capacity);
@@ -115,11 +142,13 @@ bool AggregateGoodsFlow::add_gateway(GoodsGateway gateway) {
 }
 
 bool AggregateGoodsFlow::set_gateway_enabled(std::uint64_t id, bool enabled) noexcept {
+    invalidate_construction_supply();
     for (auto& gateway : gateways_) if (gateway.id == id) { gateway.enabled = enabled; return true; }
     return false;
 }
 
 bool AggregateGoodsFlow::set_gateway_chunk(std::uint64_t id, std::uint32_t chunk_index) noexcept {
+    invalidate_construction_supply();
     if (chunk_index >= chunks_.size()) return false;
     for (auto& gateway : gateways_) if (gateway.id == id) {
         gateway.chunk_index = chunk_index;
@@ -129,6 +158,7 @@ bool AggregateGoodsFlow::set_gateway_chunk(std::uint64_t id, std::uint32_t chunk
 }
 
 bool AggregateGoodsFlow::set_gateway_capacity(std::uint64_t id, double import_capacity, double export_capacity) noexcept {
+    invalidate_construction_supply();
     if (!std::isfinite(import_capacity) || !std::isfinite(export_capacity) || import_capacity < 0.0 || export_capacity < 0.0) return false;
     for (auto& gateway : gateways_) {
         if (gateway.id != id) continue;
@@ -147,6 +177,7 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
     AggregateTransportDemand& transport,
     RoadNetwork& network,
     const ChunkAccessMapping& mapping) {
+    invalidate_construction_supply();
     const auto previous_metrics = metrics_;
     metrics_ = {};
     metrics_.tick = tick_value;
@@ -466,6 +497,50 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
     metrics_.updated = true;
     last_update_tick_ = tick_value;
     has_update_tick_ = true;
+    // Construction may use only gateway 1's unused import allowance from THIS
+    // allocation. Consumer shipments already paid for are not material supply.
+    for (std::size_t i = 0; i < gateways_.size(); ++i) {
+        const auto& gateway = gateways_[i];
+        if (gateway.id != 1U || !gateway_connected(gateway)) continue;
+        const auto capacity = nonnegative(gateway.import_capacity * external.import_capacity);
+        const auto demand_cap = gateway.external_import_demand > 0.0 ?
+            nonnegative(gateway.external_import_demand * external.import_capacity) : capacity;
+        construction_import_headroom_ = std::max(0.0, std::min(capacity, demand_cap) - gateway_imported[i]);
+        if (construction_import_headroom_ <= config_.shipment_minimum) break;
+        construction_access_nodes_ = mapping.access_nodes;
+        construction_reachable_chunks_.assign(chunks_.size(), false);
+        // Reverse traversal proves chunk -> gateway connectivity without one
+        // new whole-network shortest-path search per parcel/chunk.
+        std::vector<std::vector<RoadNodeId>> incoming(network.nodes().size());
+        for (const auto& edge : network.edges()) {
+            if (edge.enabled && edge.from < incoming.size() && edge.to < incoming.size() &&
+                std::isfinite(edge.free_flow_cost) && edge.free_flow_cost >= 0.0) {
+                incoming[edge.to].push_back(edge.from);
+            }
+        }
+        const auto gateway_node = mapping.access_nodes[gateway.chunk_index];
+        std::vector<bool> can_return(incoming.size(), false);
+        std::vector<RoadNodeId> pending{gateway_node};
+        can_return[gateway_node] = true;
+        for (std::size_t next = 0; next < pending.size(); ++next) {
+            for (const auto node : incoming[pending[next]]) {
+                if (!can_return[node]) { can_return[node] = true; pending.push_back(node); }
+            }
+        }
+        const auto tree = freight_distance_cache_.find(gateway_node);
+        if (tree != freight_distance_cache_.end()) {
+            for (std::size_t chunk = 0; chunk < chunks_.size(); ++chunk) {
+                const auto node = mapping.access_nodes[chunk];
+                construction_reachable_chunks_[chunk] = node < can_return.size() && can_return[node] &&
+                    node < tree->second.size() && std::isfinite(tree->second[node]);
+            }
+        }
+        construction_supply_tick_ = tick_value;
+        construction_network_revision_ = network.revision();
+        construction_cost_revision_ = network.cost_capacity_revision();
+        construction_supply_valid_ = true;
+        break;
+    }
     std::uint64_t hash = 1469598103934665603ULL;
     for (const auto& state : chunks_) for (const auto value : {state.goods_production_potential, state.goods_production, state.goods_demand,
         state.household_goods_demand, state.commercial_goods_demand, state.goods_supplied, state.goods_unmet_demand, state.goods_surplus,
@@ -542,6 +617,7 @@ GoodsFlowPersistentState AggregateGoodsFlow::capture_persistent_state() const {
 }
 
 bool AggregateGoodsFlow::restore_persistent_state(const GoodsFlowPersistentState& state, std::string* error) {
+    invalidate_construction_supply();
     const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
     config_ = state.config;
     chunks_ = state.chunks;

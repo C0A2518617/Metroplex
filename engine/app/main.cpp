@@ -25762,17 +25762,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 utility_loop.metrics().service_state_age);
                             visual_economy.set_residual_service_inputs(residual);
                             visual_economy.set_industry_resource_inputs(industry_resources);
+                        }
+                        const auto prior_cycle = visual_economy.cycle_state();
+                        const bool development_period_due = !prior_cycle.initialized ||
+                            (utility_tick >= prior_cycle.last_period_tick &&
+                             utility_tick - prior_cycle.last_period_tick >= game::realtime_ticks_per_city_month);
+                        if (development_period_due) {
                             double private_pipeline = 0.0;
                             double external_pipeline = 0.0;
                             const auto previous_period = visual_economy.cycle_state().last_period_tick;
                             for (const auto& building : parcel_buildings.buildings())
                                 if (building.lifecycle != building::BuildingLifecycleState::Demolished &&
+                                    !parcel_buildings.construction_is_externally_procured(building.id) &&
                                     building.construction_started_tick > previous_period &&
                                     building.construction_started_tick <= utility_tick) {
                                     private_pipeline += building.construction_cost;
                                     if (building.external_bootstrap_financed)
                                         external_pipeline += building.construction_cost;
                                 }
+                            // Outside packages enter the economy only when the supplier
+                            // is paid on physical delivery, never on a credit reservation.
+                            const auto supplier_paid = parcel_buildings.private_development_supplier_paid_for_period(
+                                previous_period, utility_tick);
+                            private_pipeline += supplier_paid;
+                            external_pipeline += supplier_paid;
                             const auto market = visual_economy.totals();
                             const auto manufacturing = static_cast<std::size_t>(economy::Sector::Manufacturing);
                             const auto labor_capacity = market.unemployed *
@@ -25812,7 +25825,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 game_session.difficulty_config().demand_sensitivity);
                         event_shock.employment_multiplier = std::max(0.0, 1.0 - event_modifier.unemployment);
                         event_shock.export_capacity_multiplier = std::max(0.0, 1.0 + event_modifier.export_capacity);
-                        const auto economy_timing = visual_economy.tick(utility_tick, economy::EconomyMode::Lod, event_shock);
+                        const auto owned = development_period_due && prior_cycle.initialized ?
+                            parcel_buildings.private_development_owned_building_ids() : std::vector<building::BuildingId>{};
+                        double private_surplus = 0.0;
+                        const auto economy_timing = visual_economy.tick(utility_tick, economy::EconomyMode::Lod,
+                            event_shock, owned, &private_surplus);
+                        if (prior_cycle.initialized &&
+                            visual_economy.cycle_state().last_period_tick > prior_cycle.last_period_tick &&
+                            parcel_buildings.private_development_ledger().state().initialized) {
+                                // Firm accounts are monthly flows, not an existing cash stock.
+                                // Settle the same private owner's finalized net operating surplus
+                                // once per month, after utility and other capital commitments.
+                                const auto month = visual_economy.cycle_state().last_period_tick / game::realtime_ticks_per_city_month;
+                                const auto settled = parcel_buildings.receive_private_development_surplus(
+                                    month + 1U, private_surplus, month);
+                                if (settled) {
+                                    const auto paid = parcel_buildings.repay_private_development_debt(
+                                        month + 1U, std::numeric_limits<double>::max(), month);
+                                    if (!paid) core::log_format(core::LogLevel::Error,
+                                        "Private development repayment month={} error={}", month, unsigned(paid.error));
+                                } else core::log_format(core::LogLevel::Error,
+                                    "Private development settlement month={} error={}", month, unsigned(settled.error));
+                            }
                         parcel_buildings.set_private_construction_budget(
                             visual_economy.cycle_state().last_period_tick,
                             visual_economy.private_construction_capacity());
@@ -25940,6 +25974,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             measure_simulation_phase(frame_phases.goods_inner_ms[0], [&] {
                                 const auto transport_mapping = city_transport_mapping();
                                 (void)visual_goods.tick(utility_tick, utility_world, visual_economy, visual_land_use, visual_transport, routing, transport_mapping);
+                                if (visual_goods.metrics().updated) {
+                                    const auto& external = visual_economy.external_economy();
+                                    building::PrivateDevelopmentMarketInput construction_market;
+                                    construction_market.goods_update_tick = utility_tick;
+                                    construction_market.external_capital_index = std::clamp(external.capital_availability, 0.0, 1.0);
+                                    construction_market.external_import_index = std::clamp(external.import_capacity, 0.0, 1.0);
+                                    construction_market.package_price_index = std::max(0.01,
+                                        visual_economy.totals().price[static_cast<std::size_t>(economy::Sector::Manufacturing)]);
+                                    construction_market.annual_interest_rate = external.interest_rate;
+                                    const auto delivery_capacity = visual_goods.construction_import_headroom(utility_tick, routing);
+                                    if (delivery_capacity > 0.0)
+                                        for (std::uint32_t chunk = 0; chunk < utility_world.chunks().size(); ++chunk)
+                                            if (visual_goods.construction_gateway_reachable(utility_tick, chunk, routing, transport_mapping))
+                                                construction_market.reachable_chunks.push_back(chunk);
+                                    construction_market.enabled = !construction_market.reachable_chunks.empty() &&
+                                        construction_market.external_capital_index > 0.0 && construction_market.external_import_index > 0.0;
+                                    (void)parcel_buildings.set_private_development_market(std::move(construction_market), delivery_capacity);
+                                }
                             });
                             // Poll after enqueue so updated means publication on
                             // this tick, not merely that a job was requested.

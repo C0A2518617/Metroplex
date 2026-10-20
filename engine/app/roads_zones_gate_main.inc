@@ -1,4 +1,6 @@
 std::uint64_t roads_zones_last_checkpoint_tick = 0U;
+const bool roads_zones_industry_comparison =
+    arguments.find(L"--roads-zones-gate-industry-comparison") != std::wstring::npos;
 // Opt-in adapter only: all authoritative state advances in the normal loop.
 const auto roads_zones_sample = [&](bool input_complete) {
     tenk_gate::Sample sample;
@@ -20,6 +22,7 @@ const auto roads_zones_details = [&] {
     std::ostringstream out; out.imbue(std::locale::classic()); out << std::setprecision(17);
     const auto session = game_session.capture_persistent_state();
     const auto market = visual_economy.totals();
+    const auto& developer = parcel_buildings.private_development_ledger().state();
     bool finite = true;
     const auto number = [&](double value) { finite = finite && std::isfinite(value); return tenk_gate::json_number(value); };
     out << "\"mode\":" << unsigned(session.rules.mode) << ",\"difficulty\":" << unsigned(session.rules.difficulty)
@@ -30,6 +33,15 @@ const auto roads_zones_details = [&] {
         << ",\"buildings\":" << parcel_buildings.buildings().size()
         << ",\"construction_starts\":" << parcel_buildings.metrics().construction_starts
         << ",\"construction_completions\":" << parcel_buildings.metrics().construction_completions
+        << ",\"developer_principal\":" << number(developer.principal)
+        << ",\"developer_reserved\":" << number(developer.reserved)
+        << ",\"developer_interest\":" << number(developer.unpaid_interest)
+        << ",\"developer_cash\":" << number(developer.cash)
+        << ",\"developer_supplier_paid\":" << number(developer.supplier_paid)
+        << ",\"developer_surplus_received\":" << number(developer.business_surplus_received)
+        << ",\"developer_principal_repaid\":" << number(developer.principal_repaid)
+        << ",\"developer_inventory\":" << number(developer.inventory_units)
+        << ",\"developer_orders\":" << developer.orders.size()
         << ",\"residents_per_unit\":" << number(visual_housing.config().residents_per_unit)
         << ",\"connected_gateways\":" << visual_goods.metrics().connected_gateways
         << ",\"automatic_import_node\":" << road_distribution.import_node
@@ -177,6 +189,9 @@ if (roads_zones_gate_requested) {
     config.initially_blank=utility_tick==0 && utility_world.total_population()==0 && road_source.segments().empty() &&
         zoning.designations().empty() && parcel_buildings.buildings().empty() && visual_economy.private_utility_assets().empty() && initial.public_player_facilities==0;
     roads_zones_gate.start(config,initial,roads_zones_details());
+    roads_zones_gate.audit("input_scenario", utility_tick,
+        std::string("\"scenario\":") + tenk_gate::json_quote(roads_zones_industry_comparison ?
+            "R_C_I_DIAGNOSTIC_CHANGED_INPUT_NOT_FROZEN_GATE" : "FROZEN_R_C"));
     if(!roads_zones_gate.finished()) {
         const double left=camera.center_x-256.0,bottom=camera.center_y-256.0;
         ui::BuildRoadGridCommand grid;
@@ -190,12 +205,15 @@ if (roads_zones_gate_requested) {
         if(!roads_zones_gate.command_failed()) {
             const auto cells=land_use::build_complete_roadside_zoning_grid(road_source,
                 {.frontage_depth=12.0,.maximum_cells=std::numeric_limits<std::size_t>::max()});
-            ui::ApplyZoneCommand homes,shops; homes.density=2; shops.density=1; shops.type=land_use::ZoningDesignationType::Commercial;
+            ui::ApplyZoneCommand homes,shops,industry; homes.density=2; shops.density=1; shops.type=land_use::ZoningDesignationType::Commercial;
+            industry.density=1; industry.type=land_use::ZoningDesignationType::Industrial;
             for(const auto& cell:cells) {
                 const auto center=land_use::zoning_rect_center(cell);
                 const auto x=static_cast<int>(std::floor((center.x-left)/64.0)),z=static_cast<int>(std::floor((center.z-bottom)/64.0));
                 if(x<0 || x>=8 || z<0 || z>=8) continue;
-                if((x+8*z)%4==3) shops.areas.push_back(cell); else homes.areas.push_back(cell);
+                if((x+8*z)%4==3) shops.areas.push_back(cell);
+                else if(roads_zones_industry_comparison && (x+8*z)%8==6) industry.areas.push_back(cell);
+                else homes.areas.push_back(cell);
             }
             if(homes.areas.empty() || shops.areas.empty()) roads_zones_gate.fail("grid produced no legal residential/commercial cells");
             else {
@@ -235,6 +253,7 @@ if (roads_zones_gate_requested) {
                 };
                 input_zones(homes);
                 if(!roads_zones_gate.finished()) input_zones(shops);
+                if(!roads_zones_gate.finished() && !industry.areas.empty()) input_zones(industry);
             }
         }
         if(!roads_zones_gate.finished()) roads_zones_gate.finish_input(roads_zones_sample(true),roads_zones_details());

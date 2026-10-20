@@ -831,6 +831,70 @@ double AggregateEconomy::private_construction_capacity() const noexcept {
             cycle_.construction_material_capacity) - cycle_.public_investment);
 }
 
+double AggregateEconomy::private_development_operating_surplus(
+    std::span<const std::uint64_t> owned_building_ids) const {
+    if (owned_building_ids.empty()) return 0.0;
+    std::vector<std::uint64_t> owners(owned_building_ids.begin(), owned_building_ids.end());
+    std::sort(owners.begin(), owners.end());
+    owners.erase(std::unique(owners.begin(), owners.end()), owners.end());
+    std::vector<std::array<double, FirmIndustryCount>> total_staff(states_.size());
+    std::vector<std::array<double, FirmIndustryCount>> owned_staff(states_.size());
+    std::vector<bool> owned_chunks(states_.size(), false);
+    for (const auto& tenant : building_tenants_) {
+        const bool owned = std::binary_search(owners.begin(), owners.end(), tenant.building_id);
+        if (tenant.chunk_index >= states_.size()) { if (owned) return 0.0; else continue; }
+        for (std::size_t industry = 0; industry < FirmIndustryCount; ++industry) {
+            const auto floor = tenant.floor_area[industry];
+            const auto staff = tenant.employment[industry];
+            if (!std::isfinite(floor) || !std::isfinite(staff) || floor < 0.0 || staff < 0.0)
+                return 0.0;
+            if (floor <= 0.0 || staff <= 0.0) continue;
+            total_staff[tenant.chunk_index][industry] += staff;
+            if (owned) {
+                owned_staff[tenant.chunk_index][industry] += staff;
+                owned_chunks[tenant.chunk_index] = true;
+            }
+        }
+    }
+    double surplus = 0.0;
+    for (std::size_t chunk = 0; chunk < states_.size(); ++chunk) {
+        if (!owned_chunks[chunk]) continue;
+        for (std::size_t industry = 0; industry < FirmIndustryCount; ++industry) {
+            const auto owned = owned_staff[chunk][industry];
+            if (owned <= 0.0) continue;
+            const auto& firm = states_[chunk].firms[industry];
+            if (!std::isfinite(firm.jobs_filled) || !std::isfinite(firm.revenue) ||
+                !std::isfinite(firm.operating_cost) || !std::isfinite(total_staff[chunk][industry]) ||
+                firm.jobs_filled <= 0.0 || firm.revenue < 0.0 || firm.operating_cost < 0.0)
+                return 0.0;
+            // allocate_building_tenants gives floor and employment the same share.
+            // Normalize against ALL tenants as well: stale snapshots must not let
+            // different owners each claim the whole current industry surplus.
+            const auto denominator = std::max(firm.jobs_filled, total_staff[chunk][industry]);
+            const auto share = std::clamp(owned / denominator, 0.0, 1.0);
+            surplus += (firm.revenue - firm.operating_cost) * share;
+        }
+        if (chunk < gpu_markets_.size()) {
+            const auto investment = gpu_markets_[chunk].investment_spending;
+            if (!std::isfinite(investment) || investment < 0.0) return 0.0;
+            // GPU investment has no owner allocation. Withhold the whole chunk
+            // amount as a conservative upper bound, rather than reuse its cash.
+            surplus -= investment;
+        }
+    }
+    for (const auto& asset : private_utility_assets_) {
+        if (!std::binary_search(owners.begin(), owners.end(), asset.building_id)) continue;
+        if (!std::isfinite(asset.last_capex) || !std::isfinite(asset.last_maintenance) ||
+            !std::isfinite(asset.capital_debt) || asset.last_capex < 0.0 ||
+            asset.last_maintenance < 0.0 || asset.capital_debt < 0.0) return 0.0;
+        // Cash/borrowing shares are not recorded. Withhold the whole expense.
+        // Existing utility repayment is <=5% of pre-repayment debt, followed by
+        // nonnegative new borrowing, hence repayment <= end_debt / 19.
+        surplus -= asset.last_capex + asset.last_maintenance + asset.capital_debt / 19.0;
+    }
+    return std::isfinite(surplus) ? std::max(0.0, surplus) : 0.0;
+}
+
 double AggregateEconomy::gpu_land_value_pressure(
     std::size_t chunk_index) const noexcept {
     if (chunk_index >= states_.size() ||
@@ -1348,10 +1412,22 @@ void AggregateEconomy::update_gpu_markets() noexcept {
     }
 }
 
-EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode mode, const EconomyShock& shock) {
+EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode mode,
+    const EconomyShock& shock, std::span<const std::uint64_t> private_owner_ids,
+    double* private_surplus) {
+    if (private_surplus != nullptr) *private_surplus = 0.0;
     EconomyTickMetrics metrics{};
     const auto total_start = std::chrono::steady_clock::now();
+    const auto previous_period = cycle_.last_period_tick;
+    const auto had_period = cycle_.initialized;
     update_business_cycle(tick_value);
+    // Utility/solar and GPU commitments above spend the existing firms' monthly
+    // flows using the existing tenant allocation. Settle their remainder before
+    // this tick recomputes those flows or the caller refreshes tenant ownership.
+    // Initializing a cycle and replaying a period do not earn another month.
+    if (private_surplus != nullptr && had_period && cycle_.initialized &&
+        cycle_.last_period_tick > previous_period)
+        *private_surplus = private_development_operating_surplus(private_owner_ids);
     update_infrastructure_feedback(tick_value, metrics);
     const auto chunk_count = states_.size();
     auto& due = tick_due_;

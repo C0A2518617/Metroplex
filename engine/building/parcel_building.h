@@ -2,6 +2,7 @@
 
 #include "engine/assets/asset_builder.h"
 #include "engine/building/parcel_footprint.h"
+#include "engine/building/private_development_ledger.h"
 #include "engine/building/building_development.h"
 #include "engine/regional/regional_system.h"
 #include "engine/transport/road_network_source.h"
@@ -339,6 +340,18 @@ struct BuildingFireState {
     std::uint32_t phase_ticks = 0;
     std::uint64_t last_tick = 0;
 };
+// Authoritative permit quote/connectivity snapshot. Delivery headroom is used
+// only inside set_private_development_market and is never carried forward.
+struct PrivateDevelopmentMarketInput {
+    bool enabled = false;
+    std::uint64_t goods_update_tick = 0;
+    double external_capital_index = 0.0;
+    double external_import_index = 0.0;
+    double package_price_index = 1.0;
+    double annual_interest_rate = 0.035;
+    std::vector<std::uint32_t> reachable_chunks;
+};
+
 struct ParcelBuildingPersistentState {
     ParcelBuildingConfig config{};
     std::vector<ParcelRecord> parcels;
@@ -362,6 +375,10 @@ struct ParcelBuildingPersistentState {
     bool private_construction_budget_enabled = false;
     std::uint64_t private_construction_budget_epoch = 0;
     double private_construction_budget_remaining = 0.0;
+    PrivateDevelopmentLedgerState private_development_ledger{};
+    PrivateDevelopmentMarketInput private_development_market{};
+    bool private_development_dispatch_initialized = false;
+    std::uint64_t private_development_last_dispatch_tick = 0;
 };
 
 struct BuildingCreationRequest {
@@ -446,6 +463,22 @@ public:
     // labor/material flow. Repeated calls for one epoch do not replenish them.
     void set_private_construction_budget(std::uint64_t period_tick,
         double cost_capacity) noexcept;
+    // One citywide residual gateway capacity, dispatched once per goods tick.
+    bool set_private_development_market(PrivateDevelopmentMarketInput market,
+        double delivery_capacity);
+    [[nodiscard]] const PrivateDevelopmentLedger& private_development_ledger() const noexcept {
+        return private_development_ledger_;
+    }
+    [[nodiscard]] bool construction_is_externally_procured(BuildingId id) const noexcept;
+    [[nodiscard]] std::vector<BuildingId> private_development_owned_building_ids() const;
+    // Economy bills before same-tick goods delivery: use [begin, end).
+    [[nodiscard]] double private_development_supplier_paid_for_period(
+        std::uint64_t begin_inclusive, std::uint64_t end_exclusive) const noexcept;
+    // Caller supplies only finalized, already-debited owner business surplus.
+    PrivateDevelopmentResult receive_private_development_surplus(
+        std::uint64_t receipt, double amount, std::uint64_t month);
+    PrivateDevelopmentResult repay_private_development_debt(
+        std::uint64_t receipt, double maximum, std::uint64_t month);
     // Derived tenant-market signal, refreshed after monthly economy updates.
     void set_building_market_viability(BuildingId id, double viability);
     [[nodiscard]] double remaining_private_construction_budget() const noexcept {
@@ -521,6 +554,11 @@ private:
     bool private_construction_budget_enabled_ = false;
     std::uint64_t private_construction_budget_epoch_ = 0;
     double private_construction_budget_remaining_ = 0.0;
+    PrivateDevelopmentLedger private_development_ledger_{};
+    PrivateDevelopmentMarketInput private_development_market_{};
+    bool private_development_dispatch_initialized_ = false;
+    std::uint64_t private_development_last_dispatch_tick_ = 0;
+    [[nodiscard]] std::uint64_t private_development_hash(std::uint64_t hash) const noexcept;
     std::unordered_map<BuildingId, double> building_market_viability_;
     std::vector<MunicipalLandHolding> municipal_land_holdings_;
     [[nodiscard]] static std::uint64_t next_derived_revision() noexcept;

@@ -2492,7 +2492,17 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::GoodsFlow: goods_seen = true; ok = read_goods_flow(reader, state.goods_flow); break;
         case SaveSectionId::MunicipalFinance: finance_seen = true; ok = read_municipal_finance(reader, state.municipal_finance, entry.version); break;
         case SaveSectionId::BuildingDevelopment: building_seen = true; ok = read_building_development(reader, state.building_development, entry.version); break;
-        case SaveSectionId::ParcelBuildings: parcel_buildings_seen = true; ok = read_parcel_buildings(reader, state, entry.version); break;
+        case SaveSectionId::ParcelBuildings:
+            parcel_buildings_seen = true;
+            // A new-format city cannot silently omit its authoritative private
+            // obligations by carrying an older, ledger-free building section.
+            if (version >= 27U && entry.version < 14U) {
+                error(error_out, SaveErrorCode::UnsupportedVersion,
+                    "private procurement save requires building section version 14");
+                return false;
+            }
+            ok = read_parcel_buildings(reader, state, entry.version);
+            break;
         case SaveSectionId::UtilityFacilities: utility_facilities_seen = true; ok = read_utility_facilities(reader, state, entry.version); break;
         case SaveSectionId::Rail:
             rail_seen = true;

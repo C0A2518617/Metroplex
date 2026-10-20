@@ -1,5 +1,7 @@
 #include "engine/persistence/building_save.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <limits>
@@ -27,8 +29,131 @@ struct Reader {
     template<class T> bool vector(std::vector<T>& values) { static_assert(std::is_trivially_copyable_v<T>); std::uint64_t count = 0; if (!pod(count) || count > MaximumRecords || count > std::numeric_limits<std::size_t>::max() / sizeof(T)) return false; const auto size = static_cast<std::size_t>(count) * sizeof(T); if (offset > bytes.size() || size > bytes.size() - offset) return false; if (budget) budget->records<T>(count); values.resize(static_cast<std::size_t>(count)); if (size > 0U) std::memcpy(values.data(), bytes.data() + offset, size); offset += size; return true; }
 };
 
+// v14 appends the authoritative private procurement ledger. These records are
+// field-wise encoded: neither vector internals nor ABI padding enter the save.
+void write_private_development_ledger(Writer& writer,
+    const building::PrivateDevelopmentLedgerState& state) {
+    writer.pod(static_cast<std::uint8_t>(state.initialized));
+    writer.pod(state.terms.principal_limit); writer.pod(state.terms.annual_interest_rate);
+    writer.pod(state.interest_epoch);
+    for (const auto value : {state.principal, state.unpaid_interest, state.reserved,
+        state.inventory_units, state.cash, state.supplier_paid, state.principal_repaid,
+        state.interest_paid, state.interest_accrued, state.business_surplus_received,
+        state.cash_withdrawn}) writer.pod(value);
+    writer.pod(static_cast<std::uint64_t>(state.orders.size()));
+    for (const auto& order : state.orders) {
+        writer.pod(order.id);
+        writer.pod(order.owner.parcel_id); writer.pod(order.owner.parcel_generation);
+        writer.pod(order.owner.building_id); writer.pod(order.owner.building_generation);
+        writer.pod(order.owner.delivery_ready_tick); writer.pod(order.reserved_epoch);
+        for (const auto value : {order.requested_units, order.unit_price,
+            order.delivered_units, order.consumed_units, order.cancelled_units}) writer.pod(value);
+        writer.pod(static_cast<std::uint8_t>(order.cancelled)); writer.pod(order.cancel_epoch);
+    }
+    writer.pod(static_cast<std::uint64_t>(state.receipts.size()));
+    for (const auto& receipt : state.receipts) {
+        writer.pod(static_cast<std::uint8_t>(receipt.kind));
+        writer.pod(receipt.id); writer.pod(receipt.order_id); writer.pod(receipt.epoch);
+        writer.pod(receipt.observed_tick);
+        for (const auto value : {receipt.units, receipt.requested_amount, receipt.amount,
+            receipt.principal_paid, receipt.interest_paid}) writer.pod(value);
+    }
+}
+
+bool read_private_development_ledger(Reader& reader,
+    building::PrivateDevelopmentLedgerState& state) {
+    std::uint8_t initialized{};
+    if (!reader.pod(initialized) || initialized > 1U ||
+        !reader.pod(state.terms.principal_limit) || !reader.pod(state.terms.annual_interest_rate) ||
+        !reader.pod(state.interest_epoch)) return false;
+    state.initialized = initialized != 0U;
+    for (auto* value : {&state.principal, &state.unpaid_interest, &state.reserved,
+        &state.inventory_units, &state.cash, &state.supplier_paid, &state.principal_repaid,
+        &state.interest_paid, &state.interest_accrued, &state.business_surplus_received,
+        &state.cash_withdrawn}) if (!reader.pod(*value)) return false;
+    std::uint64_t count{};
+    // Fixed wire sizes: Order97 and Receipt73 bytes, independent of struct ABI.
+    if (!reader.pod(count) || count > building::max_private_development_orders || reader.offset > reader.bytes.size() ||
+        count > (reader.bytes.size() - reader.offset) / 97U) return false;
+    if (reader.budget) reader.budget->records<building::PrivateDevelopmentOrder>(count);
+    state.orders.resize(static_cast<std::size_t>(count));
+    for (auto& order : state.orders) {
+        if (!reader.pod(order.id) || !reader.pod(order.owner.parcel_id) ||
+            !reader.pod(order.owner.parcel_generation) || !reader.pod(order.owner.building_id) ||
+            !reader.pod(order.owner.building_generation) || !reader.pod(order.owner.delivery_ready_tick) ||
+            !reader.pod(order.reserved_epoch)) return false;
+        for (auto* value : {&order.requested_units, &order.unit_price, &order.delivered_units,
+            &order.consumed_units, &order.cancelled_units}) if (!reader.pod(*value)) return false;
+        std::uint8_t cancelled{};
+        if (!reader.pod(cancelled) || cancelled > 1U || !reader.pod(order.cancel_epoch)) return false;
+        order.cancelled = cancelled != 0U;
+    }
+    if (!reader.pod(count) || count > building::max_private_development_receipts || reader.offset > reader.bytes.size() ||
+        count > (reader.bytes.size() - reader.offset) / 73U) return false;
+    if (reader.budget) reader.budget->records<building::PrivateDevelopmentReceipt>(count);
+    state.receipts.resize(static_cast<std::size_t>(count));
+    for (auto& receipt : state.receipts) {
+        std::uint8_t kind{};
+        if (!reader.pod(kind) || kind > static_cast<std::uint8_t>(
+                building::PrivateDevelopmentReceiptKind::Cancellation) ||
+            !reader.pod(receipt.id) || !reader.pod(receipt.order_id) || !reader.pod(receipt.epoch) ||
+            !reader.pod(receipt.observed_tick)) return false;
+        receipt.kind = static_cast<building::PrivateDevelopmentReceiptKind>(kind);
+        for (auto* value : {&receipt.units, &receipt.requested_amount, &receipt.amount,
+            &receipt.principal_paid, &receipt.interest_paid}) if (!reader.pod(*value)) return false;
+    }
+    return true; // Semantic validation runs before the decoded state is committed.
+}
+
+bool valid_private_development_market(const building::PrivateDevelopmentMarketInput& market,
+    std::size_t chunk_count) {
+    if (!std::isfinite(market.external_capital_index) || market.external_capital_index < 0.0 ||
+        !std::isfinite(market.external_import_index) || market.external_import_index < 0.0 ||
+        !std::isfinite(market.package_price_index) || market.package_price_index <= 0.0 ||
+        !std::isfinite(market.annual_interest_rate) || market.annual_interest_rate < 0.0 ||
+        market.reachable_chunks.size() > chunk_count) return false;
+    auto sorted = market.reachable_chunks;
+    std::sort(sorted.begin(), sorted.end());
+    return (sorted.empty() || sorted.back() < chunk_count) &&
+        std::adjacent_find(sorted.begin(), sorted.end()) == sorted.end();
+}
+
+void write_private_development_market(Writer& writer,
+    const building::ParcelBuildingPersistentState& state) {
+    const auto& market = state.private_development_market;
+    writer.pod(static_cast<std::uint8_t>(market.enabled)); writer.pod(market.goods_update_tick);
+    writer.pod(market.external_capital_index); writer.pod(market.external_import_index);
+    writer.pod(market.package_price_index); writer.pod(market.annual_interest_rate);
+    writer.vector(market.reachable_chunks);
+    writer.pod(static_cast<std::uint8_t>(state.private_development_dispatch_initialized));
+    writer.pod(state.private_development_last_dispatch_tick);
+}
+
+bool read_private_development_market(Reader& reader,
+    building::ParcelBuildingPersistentState& state) {
+    auto& market = state.private_development_market;
+    std::uint8_t enabled{}, dispatch_initialized{};
+    std::uint64_t count{};
+    if (!reader.pod(enabled) || enabled > 1U || !reader.pod(market.goods_update_tick) ||
+        !reader.pod(market.external_capital_index) || !reader.pod(market.external_import_index) ||
+        !reader.pod(market.package_price_index) || !reader.pod(market.annual_interest_rate) ||
+        !reader.pod(count) || count > state.dirty_chunks.size() || count > MaximumRecords ||
+        reader.offset > reader.bytes.size() ||
+        count > (reader.bytes.size() - reader.offset) / sizeof(std::uint32_t)) return false;
+    market.enabled = enabled != 0U;
+    if (reader.budget) reader.budget->records<std::uint32_t>(count);
+    market.reachable_chunks.resize(static_cast<std::size_t>(count));
+    for (auto& chunk : market.reachable_chunks) if (!reader.pod(chunk)) return false;
+    if (!reader.pod(dispatch_initialized) || dispatch_initialized > 1U ||
+        !reader.pod(state.private_development_last_dispatch_tick)) return false;
+    state.private_development_dispatch_initialized = dispatch_initialized != 0U;
+    return true;
+}
+
 void write_state(Writer& writer, const building::ParcelBuildingPersistentState& state) {
     writer.pod(state.config); writer.vector(state.parcels); writer.vector(state.buildings); writer.vector(state.dirty_chunks); writer.vector(state.parcel_begin_by_chunk); writer.vector(state.parcel_count_by_chunk); writer.pod(state.metrics); writer.pod(state.next_parcel_id); writer.pod(state.next_building_id); writer.vector(state.chunk_aggregates); writer.vector(state.municipality_aggregates); writer.pod(state.parcel_cursor); writer.pod(state.building_cursor); writer.pod(state.last_update_tick); writer.pod(state.has_update_tick); writer.vector(state.asset_bindings); writer.vector(state.names); writer.vector(state.fires); writer.vector(state.municipal_land_holdings); writer.pod(state.private_construction_budget_enabled); writer.pod(state.private_construction_budget_epoch); writer.pod(state.private_construction_budget_remaining);
+    write_private_development_ledger(writer, state.private_development_ledger);
+    write_private_development_market(writer, state);
 }
 
 bool read_parcels(Reader& reader, std::uint32_t version,
@@ -121,10 +246,15 @@ bool read_state(Reader& reader, std::uint32_t version,
         (version < 12U ||
             (reader.pod(state.private_construction_budget_enabled) &&
              reader.pod(state.private_construction_budget_epoch) &&
-             reader.pod(state.private_construction_budget_remaining)));
+             reader.pod(state.private_construction_budget_remaining))) &&
+        (version < 14U ||
+            (read_private_development_ledger(reader, state.private_development_ledger) &&
+             read_private_development_market(reader, state)));
 }
 
 bool validate(const building::ParcelBuildingPersistentState& state) {
+    if (!building::PrivateDevelopmentLedger::validate_state(state.private_development_ledger)) return false;
+    if (!valid_private_development_market(state.private_development_market, state.dirty_chunks.size())) return false;
     if (state.dirty_chunks.empty()) return false; building::ParcelBuildingSystem candidate(state.dirty_chunks.size(), state.config); return candidate.restore_persistent_state(state);
 }
 

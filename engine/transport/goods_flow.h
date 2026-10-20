@@ -163,6 +163,14 @@ public:
     [[nodiscard]] const GoodsFlowMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
     [[nodiscard]] bool validate_invariants() const noexcept;
+    // Ephemeral, shared gateway-1 capacity remaining AFTER ordinary goods allocation.
+    // Caller dispatches once per goods tick and owns material/payment persistence.
+    // Repeated queries do not reserve capacity; never sum the headroom per parcel.
+    [[nodiscard]] double construction_import_headroom(
+        std::uint64_t goods_tick, const RoadNetwork& network) const noexcept;
+    [[nodiscard]] bool construction_gateway_reachable(
+        std::uint64_t goods_tick, std::uint32_t chunk_index,
+        const RoadNetwork& network, const ChunkAccessMapping& mapping) const noexcept;
     [[nodiscard]] GoodsFlowPersistentState capture_persistent_state() const;
     bool restore_persistent_state(const GoodsFlowPersistentState& state, std::string* error = nullptr);
 
@@ -187,6 +195,15 @@ public:
         const ChunkAccessMapping& mapping);
 
 private:
+    void invalidate_construction_supply() noexcept;
+    // Derived only from a completed live goods update, never restored or hashed.
+    bool construction_supply_valid_ = false;
+    std::uint64_t construction_supply_tick_ = 0;
+    std::uint64_t construction_network_revision_ = 0;
+    std::uint64_t construction_cost_revision_ = 0;
+    double construction_import_headroom_ = 0.0;
+    std::vector<RoadNodeId> construction_access_nodes_;
+    std::vector<bool> construction_reachable_chunks_;
     GoodsFlowConfig config_{};
     std::vector<GoodsChunkState> chunks_;
     std::vector<GoodsGateway> gateways_;

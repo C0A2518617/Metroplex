@@ -647,6 +647,11 @@ public:
     // Lagged month signal for real public bids and private permit reservation.
     [[nodiscard]] double construction_cost_multiplier() const noexcept;
     [[nodiscard]] double private_construction_capacity() const noexcept;
+    // Conservative monthly transferable surplus; NOT a cash debit/posting API.
+    // IDs must be verified private buildings of the SAME ledger owner by caller.
+    // Ledger persists the single accounting-period receipt and actual cash stock.
+    [[nodiscard]] double private_development_operating_surplus(
+        std::span<const std::uint64_t> owned_building_ids) const;
     [[nodiscard]] double gpu_land_value_pressure(std::size_t chunk_index) const noexcept;
     [[nodiscard]] double building_gpu_market_viability(
         std::uint64_t building_id) const noexcept;
@@ -697,7 +702,9 @@ public:
     EconomyTickMetrics tick(
         std::uint64_t tick,
         EconomyMode mode,
-        const EconomyShock& shock = {});
+        const EconomyShock& shock = {},
+        std::span<const std::uint64_t> private_owner_ids = {},
+        double* private_surplus = nullptr);
 
 private:
     [[nodiscard]] bool local_update_due(std::size_t chunk_index, std::uint64_t tick, EconomyMode mode) const noexcept;

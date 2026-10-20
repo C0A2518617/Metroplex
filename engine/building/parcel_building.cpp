@@ -403,12 +403,142 @@ void ParcelBuildingSystem::set_private_construction_budget(
         // commitments once; v12 saves keep the already-debited balance.
         for (const auto& building : buildings_)
             if (!building.external_bootstrap_financed &&
+                !construction_is_externally_procured(building.id) &&
                 building.lifecycle != BuildingLifecycleState::Demolished &&
                 building.construction_started_tick >= period_tick)
                 private_construction_budget_remaining_ = std::max(0.0,
                     private_construction_budget_remaining_ -
                         building.construction_cost);
     }
+}
+
+bool ParcelBuildingSystem::construction_is_externally_procured(BuildingId id) const noexcept {
+    const auto* order = private_development_ledger_.find_order(id);
+    if (!order) return false;
+    const auto* building = find(BuildingReference{id, order->owner.building_generation});
+    // Later ordinary medium/high redevelopment uses the local contractor pool.
+    return building && building->development_level == DevelopmentDensity::Low;
+}
+
+std::vector<BuildingId> ParcelBuildingSystem::private_development_owned_building_ids() const {
+    std::vector<BuildingId> result;
+    for (const auto& order : private_development_ledger_.state().orders) {
+        const auto* building = find(BuildingReference{order.owner.building_id,
+            order.owner.building_generation});
+        if (building && building->lifecycle != BuildingLifecycleState::Demolished)
+            result.push_back(building->id);
+    }
+    return result;
+}
+
+double ParcelBuildingSystem::private_development_supplier_paid_for_period(
+    std::uint64_t begin_inclusive, std::uint64_t end_exclusive) const noexcept {
+    double result = 0.0;
+    for (const auto& receipt : private_development_ledger_.state().receipts)
+        if (receipt.kind == PrivateDevelopmentReceiptKind::Delivery &&
+            receipt.observed_tick >= begin_inclusive && receipt.observed_tick < end_exclusive)
+            result += receipt.amount;
+    return result;
+}
+
+PrivateDevelopmentResult ParcelBuildingSystem::receive_private_development_surplus(
+    std::uint64_t receipt, double amount, std::uint64_t month) {
+    auto result = private_development_ledger_.receive_business_surplus(receipt, amount, month);
+    if (result.applied) recompute_hash();
+    return result;
+}
+PrivateDevelopmentResult ParcelBuildingSystem::repay_private_development_debt(
+    std::uint64_t receipt, double maximum, std::uint64_t month) {
+    auto result = private_development_ledger_.repay(receipt, maximum, month);
+    if (result.applied) recompute_hash();
+    return result;
+}
+
+bool ParcelBuildingSystem::set_private_development_market(
+    PrivateDevelopmentMarketInput market, double delivery_capacity) {
+    if (!std::isfinite(delivery_capacity) || delivery_capacity < 0.0 ||
+        !std::isfinite(market.external_capital_index) || market.external_capital_index < 0.0 || market.external_capital_index > 1.0 ||
+        !std::isfinite(market.external_import_index) || market.external_import_index < 0.0 || market.external_import_index > 1.0 ||
+        !std::isfinite(market.package_price_index) || market.package_price_index <= 0.0 ||
+        !std::isfinite(market.annual_interest_rate) || market.annual_interest_rate < 0.0 || market.annual_interest_rate > 1.0)
+        return false;
+    std::sort(market.reachable_chunks.begin(), market.reachable_chunks.end());
+    market.reachable_chunks.erase(std::unique(market.reachable_chunks.begin(),
+        market.reachable_chunks.end()), market.reachable_chunks.end());
+    if (!market.reachable_chunks.empty() && market.reachable_chunks.back() >= dirty_chunks_.size()) return false;
+    // Replayed/same-tick setters cannot replace the authoritative snapshot or
+    // mint a second allocation, including after save/load.
+    if (private_development_dispatch_initialized_ &&
+        market.goods_update_tick <= private_development_last_dispatch_tick_) return false;
+    // Allocate a conservative receipt-ID budget before any authoritative
+    // mutation. A rejected epoch must leave snapshot, ledger and hashes intact.
+    std::uint64_t greatest_receipt_id = 0U;
+    for (const auto& receipt : private_development_ledger_.state().receipts)
+        greatest_receipt_id = std::max(greatest_receipt_id, receipt.id);
+    if (greatest_receipt_id == std::numeric_limits<std::uint64_t>::max() ||
+        buildings_.size() > std::numeric_limits<std::uint64_t>::max() - greatest_receipt_id)
+        return false;
+    auto next_receipt_id = greatest_receipt_id + 1U;
+    auto accrued_ledger = private_development_ledger_;
+    if (accrued_ledger.state().initialized &&
+        !accrued_ledger.accrue(market.goods_update_tick / 2400U)) return false;
+    private_development_ledger_ = std::move(accrued_ledger);
+    private_development_market_ = std::move(market);
+    private_development_dispatch_initialized_ = true;
+    private_development_last_dispatch_tick_ = private_development_market_.goods_update_tick;
+    const auto tick = private_development_market_.goods_update_tick;
+    const auto month = tick / 2400U;
+    if (private_development_market_.enabled) {
+        // Building order is stable ID order. The one residual citywide budget
+        // is depleted here, never copied into each parcel/chunk input.
+        for (auto& building : buildings_) {
+            const auto* order = private_development_ledger_.find_order(building.id);
+            const auto* parcel = find(building.parcel);
+            if (!order || order->cancelled || order->owner.building_generation != building.generation ||
+                building.lifecycle != BuildingLifecycleState::UnderConstruction || !parcel ||
+                !std::binary_search(private_development_market_.reachable_chunks.begin(),
+                    private_development_market_.reachable_chunks.end(), parcel->chunk_index) ||
+                tick < order->owner.delivery_ready_tick ||
+                order->consumed_units >= order->requested_units) continue;
+            const auto units = std::min(delivery_capacity,
+                std::max(0.0, order->requested_units - order->delivered_units));
+            if (units <= 0.0) continue;
+            auto staged = private_development_ledger_;
+            const auto receipt_id = next_receipt_id;
+            const auto delivered = staged.deliver(building.id, receipt_id, units, month, tick);
+            if (!delivered || !delivered.applied) continue;
+            const auto* updated = staged.find_order(building.id);
+            bool started = false;
+            if (updated->delivered_units >= updated->requested_units) {
+                const auto consumed = staged.consume(building.id, receipt_id,
+                    updated->requested_units, month);
+                if (!consumed || !consumed.applied) continue;
+                started = true;
+            }
+            private_development_ledger_ = std::move(staged);
+            if (next_receipt_id != std::numeric_limits<std::uint64_t>::max()) ++next_receipt_id;
+            delivery_capacity = std::max(0.0, delivery_capacity - units);
+            if (started) building.construction_started_tick = tick;
+        }
+    }
+    refresh_metrics();
+    return true;
+}
+
+std::uint64_t ParcelBuildingSystem::private_development_hash(std::uint64_t hash) const noexcept {
+    if (private_development_ledger_.state().initialized)
+        hash = mix(hash, private_development_ledger_.state_hash());
+    if (private_development_dispatch_initialized_) {
+        hash = mix(hash, 0x505249564D41524BULL);
+        hash = mix(hash, private_development_last_dispatch_tick_);
+        const auto& m = private_development_market_;
+        hash = mix(hash, m.enabled); hash = mix(hash, m.goods_update_tick);
+        hash = mix(hash, bits(m.external_capital_index)); hash = mix(hash, bits(m.external_import_index));
+        hash = mix(hash, bits(m.package_price_index)); hash = mix(hash, bits(m.annual_interest_rate));
+        hash = mix(hash, m.reachable_chunks.size());
+        for (auto chunk : m.reachable_chunks) hash = mix(hash, chunk);
+    }
+    return hash;
 }
 
 void ParcelBuildingSystem::set_building_market_viability(
@@ -932,18 +1062,49 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
             building.external_bootstrap_financed = true;
         }
     }
-    if (needs_external_bootstrap && !building.external_bootstrap_financed)
-        return {};
+    auto staged_ledger = private_development_ledger_;
+    bool privately_procured = false;
+    if (needs_external_bootstrap && !building.external_bootstrap_financed) {
+        const auto& market = private_development_market_;
+        const auto units = building.floor_area *
+            (1.0 + static_cast<double>(building.development_level) * 0.35);
+        const auto price = building.construction_cost / units * market.package_price_index;
+        const auto credit = config_.maximum_frontage * config_.usable_depth * 0.55 *
+            static_cast<double>(floors_for(DevelopmentDensity::Low)) * 1.25 *
+            std::min(market.external_capital_index, market.external_import_index);
+        if (!market.enabled || !private_development_dispatch_initialized_ ||
+            building.development_level != DevelopmentDensity::Low ||
+            !std::binary_search(market.reachable_chunks.begin(), market.reachable_chunks.end(), parcel.chunk_index) ||
+            !std::isfinite(units) || units <= 0.0 || !std::isfinite(price) || price <= 0.0 ||
+            !std::isfinite(credit) || credit <= 0.0 || units * price > credit ||
+            tick_value == std::numeric_limits<std::uint64_t>::max()) return {};
+        if (!staged_ledger.state().initialized &&
+            !staged_ledger.configure({credit, market.annual_interest_rate}, tick_value / 2400U)) return {};
+        // A falling current external credit index blocks new exposure without
+        // rewriting the contract or deleting old principal/reservations.
+        if (staged_ledger.state().principal + staged_ledger.state().reserved + units * price > credit) return {};
+        const PrivateDevelopmentOwner owner{parcel.id, parcel.generation,
+            next_building_id_, 1U, tick_value + 1U};
+        const auto reserved = staged_ledger.reserve(next_building_id_, owner, units, price, tick_value / 2400U);
+        if (!reserved || !reserved.applied) return {};
+        privately_procured = true;
+        building.construction_cost = units * price;
+        // Existing visual progress guards future starts. Completion below also
+        // explicitly checks delivery; no free elapsed work accrues while waiting.
+        building.construction_started_tick = std::numeric_limits<std::uint64_t>::max();
+    }
     building.tax_base_contribution = building.floor_area * input.land_value_for(use); parcel.land_use = use;
     const auto result = create_building({parcel.id, parcel.generation}, building);
     if (result.id != 0U) {
+        if (privately_procured) private_development_ledger_ = std::move(staged_ledger);
         if (private_construction_budget_enabled_ &&
-            !building.external_bootstrap_financed)
+            !building.external_bootstrap_financed && !privately_procured)
             private_construction_budget_remaining_ = std::max(0.0,
                 private_construction_budget_remaining_ - building.construction_cost);
         ++metrics_.construction_starts;
         parcel.development_state = ParcelDevelopmentState::UnderConstruction;
         if (const auto* created = std::as_const(*this).find(result)) bind_asset(*created, parcel);
+        if (!defer_metric_refresh_) refresh_metrics();
     }
     return result;
 }
@@ -1022,7 +1183,14 @@ void ParcelBuildingSystem::update_building(BuildingEntity& building, const Parce
         fire && (fire->phase == BuildingFirePhase::Burned || fire->intensity >= 0.5F)) return;
     ++building.age_ticks;
     if (building.lifecycle == BuildingLifecycleState::UnderConstruction) {
-        if (tick_value - building.construction_started_tick >= building.construction_duration && input.construction_material_availability >= 0.25) {
+        const auto* order = construction_is_externally_procured(building.id)
+            ? private_development_ledger_.find_order(building.id) : nullptr;
+        const bool paid_package = order && !order->cancelled &&
+            order->consumed_units >= order->requested_units;
+        if (order && !paid_package) return;
+        if (tick_value >= building.construction_started_tick &&
+            tick_value - building.construction_started_tick >= building.construction_duration &&
+            (paid_package || input.construction_material_availability >= 0.25)) {
             building.lifecycle = BuildingLifecycleState::Active; ++metrics_.construction_completions;
             if (auto* parcel = find_mutable(building.parcel)) parcel->development_state = ParcelDevelopmentState::Developed;
         }
@@ -1147,6 +1315,11 @@ ParcelBuildingMetrics ParcelBuildingSystem::tick(std::uint64_t tick_value,
     };
     if (inputs.size() != dirty_chunks_.size()) { metrics_.stable = false; return metrics_; }
     if (!force && has_update_tick_ && tick_value - last_update_tick_ < config_.update_period) return metrics_;
+    if (private_development_ledger_.state().initialized &&
+        !private_development_ledger_.accrue(tick_value / 2400U)) {
+        metrics_.stable = false;
+        return metrics_;
+    }
     std::uint32_t evaluated = 0U, starts = 0U;
     // Scale permit throughput slowly with the developed map rather than
     // allowing every eligible lot to break ground in the same update. Four
@@ -1234,6 +1407,12 @@ BuildingReference ParcelBuildingSystem::force_develop(ParcelReference parcel_ref
 bool ParcelBuildingSystem::demolish(BuildingReference reference) {
     auto* building = find_mutable(reference); if (building == nullptr || building->lifecycle == BuildingLifecycleState::Demolished) return false;
     auto* parcel = find_mutable(building->parcel); if (parcel == nullptr || parcel->building.id != building->id || parcel->building.generation != building->generation) return false;
+    if (const auto* order = private_development_ledger_.find_order(building->id);
+        order && !order->cancelled) {
+        const auto month = std::max(private_development_ledger_.state().interest_epoch,
+            std::max(last_update_tick_, private_development_market_.goods_update_tick) / 2400U);
+        if (!private_development_ledger_.cancel(order->id, month)) return false;
+    }
     building->lifecycle = BuildingLifecycleState::Demolished; building->residential_occupancy = 0.0; building->commercial_occupancy = 0.0;
     building->industrial_occupancy = 0.0; building->office_occupancy = 0.0; building->employment_occupancy = 0.0; ++building->generation;
     parcel->building = {}; parcel->development_state = ParcelDevelopmentState::Vacant; ++parcel->generation;
@@ -1260,6 +1439,18 @@ std::optional<DemolishedBuilding> ParcelBuildingSystem::demolition_record(Buildi
 bool ParcelBuildingSystem::restore_demolished(const DemolishedBuilding& record) {
     const auto& original = record.building;
     const auto& lot = record.parcel;
+    if (const auto* order = private_development_ledger_.find_order(original.id);
+        order && order->cancelled) {
+        // Fully paid/completed construction can use ordinary demolition Undo.
+        // Its cancelled order, delivered inventory, consumption and debt remain
+        // untouched; unfinished cancelled work must never be resurrected.
+        if (order->owner.building_id != original.id ||
+            order->owner.building_generation != original.generation ||
+            original.parcel.id != lot.id || original.parcel.generation != lot.generation ||
+            original.lifecycle == BuildingLifecycleState::UnderConstruction ||
+            order->delivered_units != order->requested_units ||
+            order->consumed_units != order->requested_units) return false;
+    }
     if (original.lifecycle == BuildingLifecycleState::Demolished ||
         lot.chunk_index >= parcel_begin_by_chunk_.size()) return false;
     auto* tombstone = find_mutable(BuildingReference{original.id, original.generation + 1U});
@@ -1615,7 +1806,7 @@ void ParcelBuildingSystem::refresh_metrics(bool update_aggregates) {
         hash = mix(hash, static_cast<std::uint8_t>(binding.surface_override));
         if (binding.player_placed) hash = mix(hash, 0x504C41594552ULL);
     }
-    metrics_.state_hash = hash;
+    metrics_.state_hash = private_development_hash(hash);
     const auto validation_start = std::chrono::steady_clock::now();
     metrics_.stable = records_valid && validate_invariants_impl(true);
     tick_profile_ms_[4] = std::chrono::duration<double, std::milli>(validation_start - hash_start).count();
@@ -1690,6 +1881,34 @@ bool ParcelBuildingSystem::validate_invariants_impl(bool records_checked) const 
     if (!finite_nonnegative(config_.chunk_world_size) || config_.chunk_world_size <= 0.0 || config_.maximum_parcels_per_chunk == 0U || parcel_begin_by_chunk_.size() != dirty_chunks_.size() || parcel_count_by_chunk_.size() != dirty_chunks_.size()) return false;
     if (!finite_nonnegative(private_construction_budget_remaining_) ||
         private_construction_budget_remaining_ > 1.0e9) return false;
+    if (!private_development_ledger_.validate_invariants()) return false;
+    const auto& market = private_development_market_;
+    if (!std::isfinite(market.external_capital_index) || market.external_capital_index < 0.0 || market.external_capital_index > 1.0 ||
+        !std::isfinite(market.external_import_index) || market.external_import_index < 0.0 || market.external_import_index > 1.0 ||
+        !std::isfinite(market.package_price_index) || market.package_price_index <= 0.0 ||
+        !std::isfinite(market.annual_interest_rate) || market.annual_interest_rate < 0.0 || market.annual_interest_rate > 1.0 ||
+        !std::is_sorted(market.reachable_chunks.begin(), market.reachable_chunks.end()) ||
+        std::adjacent_find(market.reachable_chunks.begin(), market.reachable_chunks.end()) != market.reachable_chunks.end() ||
+        (!market.reachable_chunks.empty() && market.reachable_chunks.back() >= dirty_chunks_.size())) return false;
+    if (private_development_dispatch_initialized_) {
+        if (market.goods_update_tick != private_development_last_dispatch_tick_) return false;
+    } else if (market.enabled || market.goods_update_tick != 0U || !market.reachable_chunks.empty() ||
+        private_development_last_dispatch_tick_ != 0U || market.external_capital_index != 0.0 ||
+        market.external_import_index != 0.0 || market.package_price_index != 1.0 ||
+        market.annual_interest_rate != 0.035) return false;
+    for (const auto& order : private_development_ledger_.state().orders) {
+        const auto historical = std::lower_bound(buildings_.begin(), buildings_.end(), order.owner.building_id,
+            [](const auto& building, auto id) { return building.id < id; });
+        if (order.id != order.owner.building_id || historical == buildings_.end() ||
+            historical->id != order.owner.building_id || historical->generation < order.owner.building_generation) return false;
+        if (!order.cancelled && order.consumed_units < order.requested_units) {
+            if (historical->generation != order.owner.building_generation ||
+                historical->lifecycle != BuildingLifecycleState::UnderConstruction ||
+                historical->construction_started_tick != std::numeric_limits<std::uint64_t>::max() ||
+                historical->parcel.id != order.owner.parcel_id || historical->parcel.generation != order.owner.parcel_generation ||
+                !find(historical->parcel)) return false;
+        }
+    }
     // A verified existing index proves uniqueness without allocating one hash
     // node per parcel every simulation update. If mutable access made the
     // index stale, retain the original set-based check rather than trusting it.
@@ -1794,7 +2013,9 @@ ParcelBuildingPersistentState ParcelBuildingSystem::capture_persistent_state() c
         last_update_tick_, has_update_tick_, asset_bindings_, names_, fires_,
         municipal_land_holdings_, private_construction_budget_enabled_,
         private_construction_budget_epoch_,
-        private_construction_budget_remaining_};
+        private_construction_budget_remaining_, private_development_ledger_.capture_persistent_state(),
+        private_development_market_, private_development_dispatch_initialized_,
+        private_development_last_dispatch_tick_};
 }
 bool ParcelBuildingSystem::restore_persistent_state(const ParcelBuildingPersistentState& state, std::string* error) {
     const auto fail = [&](const char* message) { if (error != nullptr) *error = message; return false; };
@@ -1823,6 +2044,10 @@ bool ParcelBuildingSystem::restore_persistent_state(const ParcelBuildingPersiste
         restored_config.construction_duration_high = config_.construction_duration_high;
     }
     ParcelBuildingSystem candidate(state.dirty_chunks.size(), restored_config); candidate.parcels_ = state.parcels; candidate.buildings_ = state.buildings; candidate.dirty_chunks_ = state.dirty_chunks; candidate.parcel_begin_by_chunk_ = state.parcel_begin_by_chunk; candidate.parcel_count_by_chunk_ = state.parcel_count_by_chunk; candidate.metrics_ = state.metrics; candidate.next_parcel_id_ = state.next_parcel_id; candidate.next_building_id_ = state.next_building_id; candidate.chunk_aggregates_ = state.chunk_aggregates; candidate.municipality_aggregates_ = state.municipality_aggregates; candidate.parcel_cursor_ = state.parcel_cursor; candidate.building_cursor_ = state.building_cursor; candidate.last_update_tick_ = state.last_update_tick; candidate.has_update_tick_ = state.has_update_tick; candidate.asset_bindings_ = state.asset_bindings; candidate.names_ = state.names; candidate.fires_ = state.fires; candidate.municipal_land_holdings_ = state.municipal_land_holdings; candidate.private_construction_budget_enabled_ = state.private_construction_budget_enabled; candidate.private_construction_budget_epoch_ = state.private_construction_budget_epoch; candidate.private_construction_budget_remaining_ = state.private_construction_budget_remaining;
+    if (!candidate.private_development_ledger_.restore_persistent_state(state.private_development_ledger, error)) return false;
+    candidate.private_development_market_ = state.private_development_market;
+    candidate.private_development_dispatch_initialized_ = state.private_development_dispatch_initialized;
+    candidate.private_development_last_dispatch_tick_ = state.private_development_last_dispatch_tick;
     for (const auto& entry : candidate.names_) if (entry.text.back() != 0) return fail("invalid building name");
     for (auto& building : candidate.buildings_) {
         if (building.lifecycle != BuildingLifecycleState::UnderConstruction ||
@@ -1883,7 +2108,7 @@ void ParcelBuildingSystem::recompute_hash() noexcept {
         hash = mix(hash, fire.phase_ticks);
         hash = mix(hash, fire.last_tick);
     }
-    metrics_.state_hash = hash;
+    metrics_.state_hash = private_development_hash(hash);
 }
 
 } // namespace metroplex::building

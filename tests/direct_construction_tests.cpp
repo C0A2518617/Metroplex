@@ -5,6 +5,11 @@
 #include "engine/persistence/building_save.h"
 #include "engine/finance/municipal_finance.h"
 #include "engine/ui/web_message_contract.h"
+#include <array>
+#include <cstddef>
+#include <cstring>
+#include <type_traits>
+#include <vector>
 #include <iostream>
 #include <numbers>
 #include <limits>
@@ -12,6 +17,90 @@
 #include <set>
 using namespace metroplex;
 void require(bool value, const char* label) { if (!value) throw std::runtime_error(label); }
+// v12 wrote the historical POD prefix in this exact order. It predates the
+// player pin and procurement suffix; never derive it by trimming latest bytes.
+struct LegacyBindingV12 {
+    building::BuildingId building_id = 0;
+    assets::AssetRevision revision{};
+    float scale = 1.0F;
+    float offset_x = 0.0F;
+    float offset_z = 0.0F;
+    building::ParcelSurfaceOverride surface_override = building::ParcelSurfaceOverride::Auto;
+};
+using CurrentBinding = building::BuildingAssetBinding;
+static_assert(std::is_standard_layout_v<LegacyBindingV12> &&
+    std::is_standard_layout_v<CurrentBinding> && std::is_trivially_copyable_v<LegacyBindingV12>);
+static_assert(alignof(LegacyBindingV12) == alignof(CurrentBinding));
+static_assert(offsetof(LegacyBindingV12, building_id) == offsetof(CurrentBinding, building_id));
+static_assert(offsetof(LegacyBindingV12, revision) == offsetof(CurrentBinding, revision));
+static_assert(offsetof(LegacyBindingV12, scale) == offsetof(CurrentBinding, scale));
+static_assert(offsetof(LegacyBindingV12, offset_x) == offsetof(CurrentBinding, offset_x));
+static_assert(offsetof(LegacyBindingV12, offset_z) == offsetof(CurrentBinding, offset_z));
+static_assert(offsetof(LegacyBindingV12, surface_override) == offsetof(CurrentBinding, surface_override));
+static_assert(sizeof(LegacyBindingV12) ==
+    (offsetof(CurrentBinding, player_placed) + alignof(CurrentBinding) - 1) /
+        alignof(CurrentBinding) * alignof(CurrentBinding));
+struct LegacyV12Writer {
+    std::vector<std::uint8_t> bytes;
+    template<class T> void pod(const T& value) {
+        static_assert(std::is_trivially_copyable_v<T>);
+        const auto* data = reinterpret_cast<const std::uint8_t*>(&value);
+        bytes.insert(bytes.end(), data, data + sizeof(T));
+    }
+    template<class T> void vector(const std::vector<T>& values) {
+        static_assert(std::is_trivially_copyable_v<T>);
+        pod(static_cast<std::uint64_t>(values.size()));
+        if (!values.empty()) {
+            const auto* data = reinterpret_cast<const std::uint8_t*>(values.data());
+            bytes.insert(bytes.end(), data, data + sizeof(T) * values.size());
+        }
+    }
+    void binding(const CurrentBinding& value) {
+        // Historical padding is deterministic and does not contain player_placed.
+        std::array<std::uint8_t, sizeof(LegacyBindingV12)> wire{};
+        const auto field = [&]<class T>(std::size_t offset, const T& member) {
+            std::memcpy(wire.data() + offset, &member, sizeof(member));
+        };
+        field(offsetof(LegacyBindingV12, building_id), value.building_id);
+        field(offsetof(LegacyBindingV12, revision), value.revision);
+        field(offsetof(LegacyBindingV12, scale), value.scale);
+        field(offsetof(LegacyBindingV12, offset_x), value.offset_x);
+        field(offsetof(LegacyBindingV12, offset_z), value.offset_z);
+        field(offsetof(LegacyBindingV12, surface_override), value.surface_override);
+        bytes.insert(bytes.end(), wire.begin(), wire.end());
+    }
+};
+std::vector<std::uint8_t> historical_v12_fixture(const building::ParcelBuildingPersistentState& state) {
+    require(!state.private_development_ledger.initialized &&
+        state.private_development_ledger.orders.empty() && state.private_development_ledger.receipts.empty() &&
+        !state.private_development_market.enabled && !state.private_development_dispatch_initialized,
+        "legacy fixture cannot discard procurement obligations");
+    LegacyV12Writer writer;
+    writer.pod(state.config);
+    writer.vector(state.parcels);
+    writer.vector(state.buildings);
+    writer.vector(state.dirty_chunks);
+    writer.vector(state.parcel_begin_by_chunk);
+    writer.vector(state.parcel_count_by_chunk);
+    writer.pod(state.metrics);
+    writer.pod(state.next_parcel_id);
+    writer.pod(state.next_building_id);
+    writer.vector(state.chunk_aggregates);
+    writer.vector(state.municipality_aggregates);
+    writer.pod(state.parcel_cursor);
+    writer.pod(state.building_cursor);
+    writer.pod(state.last_update_tick);
+    writer.pod(state.has_update_tick);
+    writer.pod(static_cast<std::uint64_t>(state.asset_bindings.size()));
+    for (const auto& binding : state.asset_bindings) writer.binding(binding);
+    writer.vector(state.names);
+    writer.vector(state.fires);
+    writer.vector(state.municipal_land_holdings);
+    writer.pod(state.private_construction_budget_enabled);
+    writer.pod(state.private_construction_budget_epoch);
+    writer.pod(state.private_construction_budget_remaining);
+    return writer.bytes;
+}
 void verify_photo_direct_variation(const assets::GrowableBuildingCatalog& catalog) {
     for(const auto slot:assets::photo_detached_houses::indices) {
         const auto id=assets::make_test_asset_uuid(0x47524F5741424C45ULL+slot);
@@ -250,7 +339,12 @@ int main() { try {
     require(entity && restored.find(entity->parcel)->footprint.rotation == footprint.rotation,"save orientation");
     finance::MunicipalFinanceSystem restored_finance(1,config);
     require(restored_finance.restore_persistent_state(finance.capture_persistent_state()) && restored_finance.cash_balance() == finance.cash_balance(),"finance restore");
-    require(persistence::decode_building_state(bytes,loaded,nullptr,12),"legacy v12");
+    require(!persistence::decode_building_state(bytes,loaded,nullptr,12),"v14 payload cannot masquerade as v12");
+    require(loaded.asset_bindings.front().player_placed,"rejected version disguise leaves destination unchanged");
+    const auto legacy_bytes = historical_v12_fixture(world.capture_persistent_state());
+    require(persistence::decode_building_state(legacy_bytes,loaded,nullptr,12),"legacy v12");
+    require(loaded.asset_bindings.front().revision == spec.revision &&
+        loaded.asset_bindings.front().building_id == built.id,"legacy binding identity");
     require(!loaded.asset_bindings.front().player_placed,"legacy pin initialization");
     std::array<building::ParcelFormationInput,1> formation{};
     formation[0].use_explicit_candidates = true;
