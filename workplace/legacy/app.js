@@ -3439,12 +3439,50 @@ function money(n) {
 }
 let citizenPreviewSequence = 0;
 let citizenPreviewKey = '';
+let citizenPreviewDraft = null;
+let citizenPreviewPopulation = null;
+function renderCitizenSupportCosts(finance, values, population = finance.citizenPolicy?.population) {
+  document.querySelectorAll('.citizen-row.support[data-citizen-tier]').forEach(row => {
+    const index = Number(row.dataset.citizenTier);
+    const detail = row.querySelector('.support-cost');
+    if (!detail) return;
+    const people = Number(population?.[index]);
+    const amount = Number(values.support[index]);
+    const effective = Number(finance.effectiveHouseholdSupport?.[index]);
+    if (!Number.isFinite(people) || people < 0 || !Number.isFinite(amount)) {
+      detail.textContent = uiString('人数・月額総額を確認中', 'Checking population and monthly total');
+      return;
+    }
+    const count = people.toLocaleString('en-US');
+    detail.textContent = uiString(
+      `参考人口 ${count}人 × ${money(amount)}/人/月 = ${money(people * amount)}/月`,
+      `Reference population ${count} × ${money(amount)}/person/month = ${money(people * amount)}/month`);
+    if (Number.isFinite(effective)) detail.textContent += uiString(
+      ` · 実効額換算 ${money(people * effective)}/月`,
+      ` · At effective rate ${money(people * effective)}/month`);
+  });
+}
+
 function renderCitizenPolicy(finance, draft = null) {
   if (!finance) return;
   const values = draft || citizenPolicyDraft();
   const key = JSON.stringify([values, finance.citizenPolicy?.population, finance.citizenPolicy?.baselineVisits, finance.healthcareOperatingCost, finance.totalBalance]);
-  if (key === citizenPreviewKey) return;
+  if (key === citizenPreviewKey) {
+    renderCitizenSupportCosts(finance, values, citizenPreviewPopulation || finance.citizenPolicy?.population);
+    return;
+  }
+  citizenPreviewPopulation = null;
+  renderCitizenSupportCosts(finance, values);
   citizenPreviewKey = key;
+  citizenPreviewDraft = {fees:[...values.fees], support:[...values.support]};
+  for (const id of ['citizenFeeRevenue', 'citizenSupportExpense', 'citizenPolicyNet']) {
+    const element = document.getElementById(id);
+    element.textContent = '—';
+  }
+  document.getElementById('healthcareAccessRows').replaceChildren();
+  document.getElementById('citizenPolicyWarning').textContent = uiString(
+    '参考値を更新中。スライダーを離すと決定値を送信します。実効値は徐々に追従し、支出は会計更新で反映されます。',
+    'Updating reference. Release the slider to send the target. Effective values adjust gradually; expenses post at settlement.');
   window.chrome?.webview?.postMessage({type:'financeCitizenPolicyPreview', requestId:++citizenPreviewSequence,
     fee0:values.fees[0], fee1:values.fees[1], fee2:values.fees[2],
     support0:values.support[0], support1:values.support[1], support2:values.support[2]});
@@ -3452,6 +3490,8 @@ function renderCitizenPolicy(finance, draft = null) {
 window.applyCitizenPolicyPreview = policy => {
   if (policy.requestId !== citizenPreviewSequence) return;
   const population = (policy.population || [0,0,0]).map(Number);
+  citizenPreviewPopulation = policy.population;
+  renderCitizenSupportCosts(window.latestFinanceSnapshot || {}, citizenPreviewDraft, policy.population);
   const baseline = Number(policy.baselineVisits) || 0;
   const access = (policy.healthcareAccess || [1,1,1]).map(Number);
   const feeRevenue = Number(policy.feeRevenue) || 0;

@@ -2243,6 +2243,7 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   margin:8px 0;
   font-size:11px;
 }
+.support-cost { grid-column:1 / -1; color:var(--muted); font-size:10px; line-height:1.45; overflow-wrap:anywhere; }
 .access-table { margin-top:9px; border-top:1px solid var(--line); padding-top:6px; }
 .access-row { display:grid; grid-template-columns:54px 1fr 62px; gap:7px; font-size:10px; color:var(--muted); margin:4px 0; }
 .access-row i { height:5px; background:rgba(255,255,255,.08); border-radius:5px; overflow:hidden; align-self:center; }

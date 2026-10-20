@@ -597,11 +597,11 @@
               </section>
               <section class="tax-group">
                 <h3>所得別 生活支援</h3>
-                <p class="citizen-policy-copy">市民1人へ毎月支給します。対象人口に比例して支出へ計上されます。</p>
-                <div class="citizen-row support" data-citizen-tier="0"><span>低所得</span><input type="range" min="0" max="500" step="5" value="0"><strong>$0</strong><em class="policy-effective">実効 $0</em></div>
-                <div class="citizen-row support" data-citizen-tier="1"><span>中所得</span><input type="range" min="0" max="500" step="5" value="0"><strong>$0</strong><em class="policy-effective">実効 $0</em></div>
-                <div class="citizen-row support" data-citizen-tier="2"><span>高所得</span><input type="range" min="0" max="500" step="5" value="0"><strong>$0</strong><em class="policy-effective">実効 $0</em></div>
-                <div class="citizen-policy-warning" id="citizenPolicyWarning">利用料収入と給付支出は次の会計更新で反映されます。</div>
+                <p class="citizen-policy-copy">金額は1人あたり月額です。人数×金額が月額総額の参考値になります。スライダーを離すと決定値を送信します。0にしても実効額は徐々に下がります。</p>
+                <div class="citizen-row support" data-citizen-tier="0"><span>低所得</span><input type="range" min="0" max="500" step="5" value="0"><strong>$0</strong><em class="policy-effective">実効 $0</em><small class="support-cost">人数・月額総額を確認中</small></div>
+                <div class="citizen-row support" data-citizen-tier="1"><span>中所得</span><input type="range" min="0" max="500" step="5" value="0"><strong>$0</strong><em class="policy-effective">実効 $0</em><small class="support-cost">人数・月額総額を確認中</small></div>
+                <div class="citizen-row support" data-citizen-tier="2"><span>高所得</span><input type="range" min="0" max="500" step="5" value="0"><strong>$0</strong><em class="policy-effective">実効 $0</em><small class="support-cost">人数・月額総額を確認中</small></div>
+                <div class="citizen-policy-warning" id="citizenPolicyWarning" role="status">利用料収入と給付支出は次の会計更新で反映されます。</div>
               </section>
             </div>
             <div class="policy-lag-note">所得階層ごとの人口・受診行動を使って月次収支を計算します。決定値には他の財政政策と同じ反映遅延があります。</div>

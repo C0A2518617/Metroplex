@@ -9,6 +9,12 @@
   // source phrase beside its translation lets legacy UI handlers recover the
   // semantic value even after the visible label has changed.
   const english = new Map(Object.entries({
+    '人数・月額総額を確認中':'Checking population and monthly total',
+    '前回収支据置の参考現金':'Reference cash using the last settlement balance',
+    '前回決算の債務支払義務':'Debt payment obligations at the last settlement',
+    '前回決算収支 —':'Last settlement balance —',
+    '参考現金は現在現金に前回決算の収支を足した値です。政策変更、人口変化、次回満期、準備金移動、追加借入を予測しません。':'Reference cash adds the last settlement balance to current cash. It does not forecast policy changes, population changes, upcoming maturities, reserve transfers or additional borrowing.',
+    '金額は1人あたり月額です。人数×金額が月額総額の参考値になります。スライダーを離すと決定値を送信します。0にしても実効額は徐々に下がります。':'Amounts are per person per month. Population multiplied by the amount gives a reference monthly total. Release the slider to send the target. Even when the target is zero, the effective amount decreases gradually.',
     'ホームを延長':'Extend platforms',
     '駅を建て替えずにホームの長さだけを変更します。':'Change the platform length without rebuilding the station.',
     '3両':'3 cars', '8両':'8 cars', '10両':'10 cars', '12両':'12 cars', '15両':'15 cars',
