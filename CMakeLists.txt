@@ -1367,10 +1367,12 @@ if(BUILD_TESTING)
     set_tests_properties(metroplex_city_load_safety PROPERTIES
         DEPENDS metroplex_standard_acceptance_normal_create TIMEOUT 90 LABELS "save;regression;concurrency")
     if(WIN32)
-        add_test(NAME metroplex_web_ui_ready_handshake
-            COMMAND $<TARGET_FILE:metroplex_web_ui_probe> --self-test)
-        set_tests_properties(metroplex_web_ui_ready_handshake PROPERTIES
-            TIMEOUT 30 LABELS "web-ui;startup;shipping")
+        if(TARGET metroplex_web_ui_probe)
+            add_test(NAME metroplex_web_ui_ready_handshake
+                COMMAND $<TARGET_FILE:metroplex_web_ui_probe> --self-test)
+            set_tests_properties(metroplex_web_ui_ready_handshake PROPERTIES
+                TIMEOUT 30 LABELS "web-ui;startup;shipping")
+        endif()
         add_test(NAME metroplex_title_ui_capture
             COMMAND $<TARGET_FILE:metroplex>
                 --ui-screenshot=${CMAKE_CURRENT_BINARY_DIR}/title_ui_capture.png)
@@ -1395,10 +1397,12 @@ if(BUILD_TESTING)
         set_tests_properties(metroplex_startup_cancel_regression PROPERTIES
             TIMEOUT 45 RUN_SERIAL TRUE LABELS "startup;regression"
             ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/startup_cancel_profile")
-        add_test(NAME metroplex_web_ui_f2_hud_regression
-            COMMAND $<TARGET_FILE:metroplex_web_ui_probe> --hud-self-test)
-        set_tests_properties(metroplex_web_ui_f2_hud_regression PROPERTIES
-            TIMEOUT 40 LABELS "web-ui;regression;dx12;ui" RUN_SERIAL TRUE)
+        if(TARGET metroplex_web_ui_probe)
+            add_test(NAME metroplex_web_ui_f2_hud_regression
+                COMMAND $<TARGET_FILE:metroplex_web_ui_probe> --hud-self-test)
+            set_tests_properties(metroplex_web_ui_f2_hud_regression PROPERTIES
+                TIMEOUT 40 LABELS "web-ui;regression;dx12;ui" RUN_SERIAL TRUE)
+        endif()
         add_test(NAME metroplex_100k_facility_preview_regression
             COMMAND $<TARGET_FILE:metroplex> --play-city=100000 --flat-terrain
                 --facility-preview-self-test
