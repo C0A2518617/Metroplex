@@ -9,6 +9,16 @@
   // source phrase beside its translation lets legacy UI handlers recover the
   // semantic value even after the visible label has changed.
   const english = new Map(Object.entries({
+    '収入（月額）':"Revenue (monthly)",
+    '支出（月額）':"Expenses (monthly)",
+    '「その他」に含まれる項目':"Items included in Other",
+    '決算ベースの月額です。下の金額は上の「その他」に含まれており、合計へ加算する必要はありません。':"These are monthly amounts from settlement. The amounts below are already included in Other above; do not add them to the total.",
+    '医療利用料（その他収入に含む）':"Healthcare fees (included in Other Revenue)",
+    '生活支援（その他運営に含む）':"Household support (included in Other Operations)",
+    'その他収入には医療利用料・鉄道運賃・税収連動の付随収入、その他運営には生活支援・鉄道費用・繰越未払義務などを含みます。全項目の金額内訳は未表示です。':"Other Revenue includes healthcare fees, rail fares and tax-linked ancillary revenue. Other Operations includes household support, rail costs and carried unpaid obligations. A complete monetary breakdown is not displayed.",
+    '鉄道の月次見込は次回決算の参考値です。決算ベースの「その他」と合算・差引せずに確認してください。':"Rail monthly estimates are references for the next settlement. Do not add them to or subtract them from settlement-based Other amounts.",
+    '所得税・売上税は用途別スライダーとは別に計上されます。この画面では両税の税率の確認・変更に対応していません。':"Income Tax and Sales Tax are accounted for separately from the land-use sliders. This screen does not show or change those two tax rates.",
+
     '人数・月額総額を確認中':'Checking population and monthly total',
     '前回収支据置の参考現金':'Reference cash using the last settlement balance',
     '前回決算の債務支払義務':'Debt payment obligations at the last settlement',

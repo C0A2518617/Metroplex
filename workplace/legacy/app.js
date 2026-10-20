@@ -3596,6 +3596,19 @@ function renderMonthlyCashFlow(finance) {
     return `<div class="month-transaction"><span class="kind">${defaultLabel}</span><span>${escapeHtml(label)}</span><span class="amount ${amount >= 0 ? 'in' : 'out'}">${signedMoney(amount)}</span></div>`;
   }).join('');
 }
+function renderFinanceIncludedAmounts(finance) {
+  const included = [
+    ['financeIncludedHealthcareFees', finance.citizenPolicy?.feeRevenue],
+    ['financeIncludedHouseholdSupport', finance.citizenPolicy?.supportExpense]
+  ];
+  for (const [id, value] of included) {
+    const element = document.getElementById(id);
+    if (!element) continue;
+    const amount = Number(value);
+    element.textContent = value !== null && value !== undefined && Number.isFinite(amount) && amount >= 0 ?
+      money(amount) + uiString('/月', '/month') : '—';
+  }
+}
 function updateBudgetLive() {
   const finance = window.latestFinanceSnapshot;
   if (!finance) return;
@@ -3682,6 +3695,7 @@ window.applyFinanceSnapshot = finance => {
   if (Number(finance.debtService) > 0) expenses.push({name:uiString('債務返済', 'Debt Service'),v:Number(finance.debtService),color:'#c984ff'});
   makeRows('financeRevenueRows', revenues, Number(finance.revenueTotal) || 0);
   makeRows('financeExpenseRows', expenses, Number(finance.expenseTotal) || 0);
+  renderFinanceIncludedAmounts(finance);
   document.querySelectorAll('.tax-row[data-tax-index]').forEach(row => {
     const index = Number(row.dataset.taxIndex);
     const rate = Number(finance.taxRates?.[index]) * 100;

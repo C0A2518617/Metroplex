@@ -511,14 +511,22 @@
             </div>
             <div class="fin-cols">
               <div>
-                <div class="fin-head"><span>収入</span><span id="financeRevenueTotal" style="color:#74d79a">—</span></div>
+                <div class="fin-head"><span>収入（月額）</span><span id="financeRevenueTotal" style="color:#74d79a">—</span></div>
                 <div id="financeRevenueRows"></div>
               </div>
               <div>
-                <div class="fin-head"><span>支出</span><span id="financeExpenseTotal" style="color:#ff8a92">—</span></div>
+                <div class="fin-head"><span>支出（月額）</span><span id="financeExpenseTotal" style="color:#ff8a92">—</span></div>
                 <div id="financeExpenseRows"></div>
               </div>
             </div>
+            <details class="policy-help" id="financeOtherDisclosure">
+              <summary>「その他」に含まれる項目</summary>
+              <p>決算ベースの月額です。下の金額は上の「その他」に含まれており、合計へ加算する必要はありません。</p>
+              <div class="month-flow-row"><span>医療利用料（その他収入に含む）</span><strong id="financeIncludedHealthcareFees">—</strong></div>
+              <div class="month-flow-row"><span>生活支援（その他運営に含む）</span><strong id="financeIncludedHouseholdSupport">—</strong></div>
+              <p>その他収入には医療利用料・鉄道運賃・税収連動の付随収入、その他運営には生活支援・鉄道費用・繰越未払義務などを含みます。全項目の金額内訳は未表示です。</p>
+              <small>鉄道の月次見込は次回決算の参考値です。決算ベースの「その他」と合算・差引せずに確認してください。</small>
+            </details>
             <div class="note" id="financeNote">現在の税率と運営費による月次見込みです。建設費は含みません。</div>
           </div>
           <div class="win-pane" id="bud-month">
@@ -566,6 +574,7 @@
                 <div class="tax-row" data-tax-index="3"><span>オフィス</span><input type="range" min="0" max="20" step="0.1" value="0"><strong>—</strong><em class="policy-effective">実効 —</em></div>
               </section>
             </div>
+            <div class="note">所得税・売上税は用途別スライダーとは別に計上されます。この画面では両税の税率の確認・変更に対応していません。</div>
             <div class="policy-lag-note">決定値は保存され、実効値が毎月50%ずつ追従します。税収・需要への影響は実効値から計算されます。</div>
             <details class="policy-help" open><summary>変更すると、いつ・何が変わる?</summary><p id="taxPolicyHelp">決定値 → 実効値 → 次回会計 → 税収と需要、の順に反映します。</p><small>変更せず現在値を観察しても構いません。</small></details>
           </div>
