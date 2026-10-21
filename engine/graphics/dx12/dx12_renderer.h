@@ -622,6 +622,8 @@ private:
         std::size_t destination_offset = 0U, bool preserve_pending = false);
     void flush_default_uploads();
     void update_resource_pool_metrics() noexcept;
+    void upload_default_streaming(Dx12Buffer& dest,
+        std::span<const std::span<const std::byte>> streams);
     void record_default_resident(ID3D12Resource* resource, UINT64 bytes);
     [[nodiscard]] FrameCaptureResult finish_frame_capture(
         const std::filesystem::path& path,

@@ -1,3 +1,4 @@
+#include "engine/world/chunk_world.h"
 #include "engine/app/population_city_fixture.h"
 #include "engine/transport/road_corridor.h"
 #include "engine/graphics/parcel_life_dressing.h"
@@ -1092,7 +1093,7 @@ CitySettlement make_city_settlement(const PopulationCityBlueprint& blueprint) {
         if (residential) result.residents+=entry.occupied;
         else result.jobs+=entry.occupied;
     }
-    if (blueprint.config.enable_new200k) {
+    if (blueprint.config.enable_new200k || blueprint.config.enable_frontage_city) {
         std::uint64_t units = 0U;
         for (std::size_t i = 0; i < blueprint.parcels.size(); ++i) {
             auto& entry = result.parcels[i];
@@ -1121,6 +1122,24 @@ CitySettlement make_city_settlement(const PopulationCityBlueprint& blueprint) {
             result.residents += entry.occupied;
         }
     }
+    if (blueprint.config.enable_frontage_city) {
+        std::vector<std::uint64_t> units(blueprint.config.chunk_count), residents(units.size());
+        for (std::size_t i=0;i<blueprint.parcels.size();++i) {
+            const auto chunk=blueprint.parcels[i].chunk_index;
+            units[chunk]+=result.parcels[i].dwelling_units;
+            if (blueprint.parcels[i].formation.land_use==building::BuildingUse::Residential)
+                residents[chunk]+=result.parcels[i].occupied;
+        }
+        for (std::size_t i=0;i<units.size();++i) {
+            world::PopulationAggregate population{};
+            population.population=residents[i];
+            population.child_population=residents[i]*20U/100U;
+            population.working_age_population=residents[i]*65U/100U;
+            population.senior_population=residents[i]-population.child_population-population.working_age_population;
+            if (world::estimated_households(population)>units[i])
+                throw std::runtime_error("Frontage city physical dwellings cannot house the seeded age-mix households");
+        }
+    }
     if (blueprint.config.enable_megaregion) {
         // This scenario requests actual initial residents, not nominal capacity.
         // Prefix apportionment preserves the exact total; vacant capacity remains
@@ -1146,8 +1165,10 @@ CitySettlement make_city_settlement(const PopulationCityBlueprint& blueprint) {
 }
 
 #include "engine/app/new200k_city_blueprint.inl"
+#include "engine/app/frontage_city_blueprint.inl"
 
 PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig config) {
+    if (config.enable_frontage_city) return make_frontage_city_blueprint(config);
     if (config.enable_new200k) return make_new200k_blueprint(config);
     if (config.blocks_x == 0U || config.blocks_z == 0U || config.blocks_x == std::numeric_limits<std::uint32_t>::max() ||
         config.blocks_z == std::numeric_limits<std::uint32_t>::max() || config.chunk_count == 0U ||
@@ -3668,6 +3689,7 @@ PopulationCityMetrics measure_population_city_blueprint(const PopulationCityBlue
 rail::RailPersistentState make_population_city_rail_fixture(
     const PopulationCityBlueprint& blueprint,
     const terrain::TerrainHeightfield& terrain) {
+    if (blueprint.config.enable_frontage_city) return make_frontage_city_rail(blueprint);
     rail::RailPersistentState state{};
     const double city_width = static_cast<double>(blueprint.config.blocks_x) *
         blueprint.config.block_spacing;
@@ -3894,6 +3916,7 @@ std::vector<PopulationCityRailCrossing> population_city_rail_crossings(
 }
 
 bool validate_population_city_blueprint(const PopulationCityBlueprint& blueprint, std::string* error) {
+    if (blueprint.config.enable_frontage_city) return validate_frontage_city_blueprint(blueprint,error);
     if (blueprint.config.chunk_count == 0U || blueprint.parcel_formation.size() != blueprint.config.chunk_count) {
         set_error(error, "parcel formation chunk count mismatch"); return false;
     }
@@ -6842,6 +6865,7 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
     bool include_rail_visuals, std::size_t maximum_vertices, std::size_t maximum_indices,
     PopulationCityParcelSurfaceOwner parcel_surface_owner) {
     PopulationCityLandscapeResult result{};
+    if (blueprint.config.enable_frontage_city) return result; // durable ordinary parcel ground owns the scene
     LandscapeWriter writer{result.mesh, maximum_vertices, maximum_indices};
     const bool owns_private_ground=parcel_surface_owner==PopulationCityParcelSurfaceOwner::LandscapePreview;
     writer.public_ground=&result.public_ground_footprints;

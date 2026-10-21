@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "engine/graphics/async_building_base.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include <bit>
@@ -176,6 +177,29 @@ int main() {
             "demolition retained old geometry or omitted tombstones");
         require(first->metrics.authored_buildings==3&&!first->tiles[0]->mesh.indices.empty(),
             "later changes mutated previously published immutable scene");
+        // Camera-distance LOD retains every identity and the complete near
+        // geometry; moving the focus replaces only tiles changing class.
+        restore(initial);
+        graphics::AsyncBuildingBase distance_worker;
+        distance_worker.request(system,catalog,root,terrain,900,77);
+        auto full=drain(distance_worker);
+        distance_worker.request(system,catalog,root,terrain,900,77,
+            graphics::GrowableMeshLayer::CompactBase,{true,64,64,1});
+        auto focused=drain(distance_worker);
+        require(full&&focused&&focused->metrics.rendered_building_ids==full->metrics.rendered_building_ids,
+            "distance LOD dropped authoritative building IDs");
+        require(focused->metrics.body_vertices<full->metrics.body_vertices,"far bodies were not reduced");
+        for (const auto& tile:focused->tiles) if(tile->tile.x==0) {
+            const auto found=std::find_if(full->tiles.begin(),full->tiles.end(),[](auto& t){return t->tile.x==0;});
+            require(found!=full->tiles.end()&&*found==tile,"near base geometry changed");
+        }
+        distance_worker.request(system,catalog,root,terrain,900,77,
+            graphics::GrowableMeshLayer::CompactBase,{true,192,64,1});
+        auto panned=drain(distance_worker);
+        require(panned&&panned->metrics.rendered_building_ids==full->metrics.rendered_building_ids,
+            "panning dropped building IDs");
+        require(panned->rebuilt_tiles==2&&panned->reused_tiles==1,
+            "panning rebuilt unrelated distant tiles or retained a stale near/far class");
         std::cout<<"incremental building base geometry, reuse, terrain, deletion and async tests passed\n";
         return 0;
     } catch(const std::exception& exception) {std::cerr<<exception.what()<<'\n';return 1;}

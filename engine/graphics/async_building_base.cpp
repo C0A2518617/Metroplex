@@ -1,3 +1,4 @@
+#include <cmath>
 #include "engine/graphics/async_building_base.h"
 #include "engine/graphics/authored_surface_tags.h"
 #include "engine/graphics/industrial_smoke.h"
@@ -36,6 +37,7 @@ struct AsyncBuildingBase::State {
         std::shared_ptr<const terrain::TerrainHeightfield> terrain;
         std::uint64_t tick = 0, epoch = 0, sequence = 0, reset_generation = 0;
         GrowableMeshLayer layer = GrowableMeshLayer::CompactBase;
+        GrowableDetailFocus body_focus{};
     };
     struct Output { BuildingBaseResult result; std::uint64_t sequence = 0; };
     std::atomic<std::uint64_t> sequence{0};
@@ -87,7 +89,16 @@ struct AsyncBuildingBase::State {
                 for (const auto& item : revisions) {
                     if (sequence.load() != input->sequence) return output;
                     const BuildingDetailTile coordinate{item.x,item.z};
-                    const auto revision = combine(item.revision, identity);
+                    auto tile_layer=input->layer;
+                    if (input->body_focus.enabled && tile_layer==GrowableMeshLayer::CompactBase) {
+                        const double dx=(coordinate.x+.5)*128.-input->body_focus.x;
+                        const double dz=(coordinate.z+.5)*128.-input->body_focus.z;
+                        // Include the tile diagonal so foreground bodies never
+                        // lose their authored base at a residency boundary.
+                        if (std::hypot(dx,dz)>input->body_focus.radius+91.)
+                            tile_layer=GrowableMeshLayer::FarBase;
+                    }
+                    const auto revision = combine(combine(item.revision, identity),static_cast<unsigned>(tile_layer));
                     const auto found = cache.find(coordinate.key());
                     std::shared_ptr<const BuildingBaseTile> tile;
                     if (found != cache.end() && found->second->revision == revision) {
@@ -99,7 +110,7 @@ struct AsyncBuildingBase::State {
                         const auto region = coordinate.bounds();
                         if (!build_growable_building_mesh(input->buildings, input->catalog, input->root,
                             input->terrain.get(), input->tick, replacement->mesh, &replacement->metrics,
-                            &output.result.error, {true,0,0,260}, input->layer, &region)) {
+                            &output.result.error, {true,0,0,260}, tile_layer, &region)) {
                             if (output.result.error.empty()) output.result.error = "building base tile build failed";
                             return output;
                         }
@@ -144,7 +155,7 @@ void AsyncBuildingBase::invalidate() {
 }
 void AsyncBuildingBase::request(const building::ParcelBuildingSystem& buildings,
     const assets::GrowableBuildingCatalog& catalog, const std::filesystem::path& root,
-    const terrain::TerrainHeightfield& terrain, std::uint64_t tick, std::uint64_t scene_epoch, GrowableMeshLayer layer) {
+    const terrain::TerrainHeightfield& terrain, std::uint64_t tick, std::uint64_t scene_epoch, GrowableMeshLayer layer, GrowableDetailFocus body_focus) {
     auto& state = *state_;
     if (!state.terrain_snapshot || state.terrain_snapshot->render_content_hash()!=terrain.render_content_hash()) {
         state.terrain_snapshot = terrain.render_world_snapshot();
@@ -153,6 +164,7 @@ void AsyncBuildingBase::request(const building::ParcelBuildingSystem& buildings,
     snapshot->buildings = buildings; snapshot->catalog = catalog; snapshot->root = root;
     snapshot->terrain = state.terrain_snapshot; snapshot->tick = tick; snapshot->epoch = scene_epoch;
     snapshot->layer = layer==GrowableMeshLayer::FarBase?layer:GrowableMeshLayer::CompactBase;
+    snapshot->body_focus=body_focus;
     snapshot->reset_generation = state.reset_generation;
     snapshot->sequence = ++state.sequence;
     state.pending = std::move(snapshot);

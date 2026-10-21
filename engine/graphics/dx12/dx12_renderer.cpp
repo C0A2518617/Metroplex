@@ -2214,7 +2214,55 @@ void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> page
             packed_index_count <= maximum_packed_bytes / sizeof(std::uint32_t) &&
             packed_traffic_count <= maximum_packed_bytes;
     }
-    if (pack_initial) {
+    // Large initial cities must not duplicate all mesh streams on the CPU or
+    // retain a second city-sized UPLOAD heap until the first frame. Preserve
+    // all page geometry and offsets; upload existing page spans in bounded,
+    // fence-completed chunks instead.
+    const bool stream_initial = pack_initial &&
+        (packed_vertex_count * sizeof(RoadRenderVertex) +
+         packed_index_count * sizeof(std::uint32_t) + packed_traffic_count > 64U * 1024U * 1024U);
+    if (stream_initial) {
+        std::vector<std::span<const std::byte>> vertices, indices, traffic;
+        vertices.reserve(pages.size()); indices.reserve(pages.size()); traffic.reserve(pages.size());
+        road_pages_.reserve(pages.size());
+        std::size_t vertex_offset=0U, index_offset=0U, traffic_offset=0U;
+        for (const auto* page : pages) {
+            vertices.push_back(std::as_bytes(std::span(page->mesh.vertices)));
+            indices.push_back(std::as_bytes(std::span(page->mesh.indices)));
+            traffic.push_back(std::as_bytes(std::span(page->traffic_values)));
+            auto& gpu=road_pages_[page->id];
+            gpu.packed_vertex_offset=vertex_offset;
+            gpu.packed_index_offset=index_offset;
+            gpu.packed_traffic_offset=traffic_offset;
+            gpu.packed_vertex_bytes=static_cast<std::uint32_t>(vertices.back().size());
+            gpu.packed_traffic_bytes=static_cast<std::uint32_t>(traffic.back().size());
+            gpu.lamp_positions=collect_lamp_positions(page->mesh);
+            gpu.visibility_bounds=mesh_vertex_bounds(page->mesh.vertices);
+            gpu.bounds=page->bounds;
+            gpu.index_count=static_cast<std::uint32_t>(page->mesh.indices.size());
+            gpu.used_bytes=vertices.back().size()+indices.back().size()+traffic.back().size();
+            gpu.geometry_revision=page->geometry_revision;
+            gpu.traffic_revision=page->traffic_revision;
+            gpu.packed=true;
+            vertex_offset+=vertices.back().size();
+            index_offset+=indices.back().size();
+            traffic_offset+=traffic.back().size();
+        }
+        const auto capacity=[](std::size_t bytes) {
+            return align_up(std::max<std::size_t>(4096U,bytes),4096U);
+        };
+        replace_default_buffer(packed_road_vertices_,capacity(vertex_offset));
+        replace_default_buffer(packed_road_indices_,capacity(index_offset));
+        replace_default_buffer(packed_road_traffic_,capacity(traffic_offset));
+        upload_default_streaming(*packed_road_vertices_,vertices);
+        upload_default_streaming(*packed_road_indices_,indices);
+        upload_default_streaming(*packed_road_traffic_,traffic);
+        frame_metrics_.last_upload_bytes+=vertex_offset+index_offset+traffic_offset;
+        ++frame_metrics_.rebuild_count;
+        core::log_format(core::LogLevel::Info,
+            "initial road bounded upload: pages={} bytes={} chunk_bytes={}",
+            pages.size(),vertex_offset+index_offset+traffic_offset,16U*1024U*1024U);
+    } else if (pack_initial) {
         std::vector<RoadRenderVertex> vertices; vertices.reserve(packed_vertex_count);
         std::vector<std::uint32_t> indices; indices.reserve(packed_index_count);
         std::vector<std::uint8_t> traffic; traffic.reserve(packed_traffic_count);
@@ -2277,15 +2325,18 @@ void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> page
             gpu.visibility_bounds = mesh_vertex_bounds(page->mesh.vertices);
             const auto vertex_capacity = align_up(std::max<std::size_t>(4096U, vertex_bytes.size_bytes() + vertex_bytes.size_bytes() / 4U), 4096U);
             const auto index_capacity = align_up(std::max<std::size_t>(4096U, index_bytes.size_bytes() + index_bytes.size_bytes() / 4U), 4096U);
-            if (!gpu.vertices || gpu.vertices->cpu_visible() || gpu.vertices->size_bytes() < vertex_bytes.size_bytes()) {
-                replace_default_buffer(gpu.vertices, vertex_capacity);
+            if (!gpu.vertices || gpu.vertices->cpu_visible() || gpu.vertices->size_bytes() < vertex_bytes.size_bytes() ||
+                (gpu.vertices->size_bytes()>65536U && vertex_bytes.size_bytes()<gpu.vertices->size_bytes()/4U)) {
+                replace_default_buffer(gpu.vertices, vertex_capacity, vertex_capacity * 2U);
             }
-            if (!gpu.indices || gpu.indices->cpu_visible() || gpu.indices->size_bytes() < index_bytes.size_bytes()) {
-                replace_default_buffer(gpu.indices, index_capacity);
+            if (!gpu.indices || gpu.indices->cpu_visible() || gpu.indices->size_bytes() < index_bytes.size_bytes() ||
+                (gpu.indices->size_bytes()>65536U && index_bytes.size_bytes()<gpu.indices->size_bytes()/4U)) {
+                replace_default_buffer(gpu.indices, index_capacity, index_capacity * 2U);
             }
             const auto traffic_capacity = align_up(std::max<std::size_t>(4096U, traffic_bytes.size_bytes() + traffic_bytes.size_bytes() / 4U), 4096U);
-            if (!gpu.traffic || gpu.traffic->cpu_visible() || gpu.traffic->size_bytes() < traffic_bytes.size_bytes()) {
-                replace_default_buffer(gpu.traffic, traffic_capacity);
+            if (!gpu.traffic || gpu.traffic->cpu_visible() || gpu.traffic->size_bytes() < traffic_bytes.size_bytes() ||
+                (gpu.traffic->size_bytes()>65536U && traffic_bytes.size_bytes()<gpu.traffic->size_bytes()/4U)) {
+                replace_default_buffer(gpu.traffic, traffic_capacity, traffic_capacity * 2U);
             }
             queue_default_upload(*gpu.vertices, vertex_bytes);
             queue_default_upload(*gpu.indices, index_bytes);
@@ -2296,7 +2347,8 @@ void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> page
             gpu.traffic_revision = page->traffic_revision;
         } else if (!gpu.packed && gpu.traffic_revision != page->traffic_revision) {
             if (!gpu.traffic || gpu.traffic->cpu_visible() ||
-                gpu.traffic->size_bytes() < traffic_bytes.size_bytes()) {
+                gpu.traffic->size_bytes() < traffic_bytes.size_bytes() ||
+                (gpu.traffic->size_bytes()>65536U && traffic_bytes.size_bytes()<gpu.traffic->size_bytes()/4U)) {
                 const auto traffic_capacity = align_up(std::max<std::size_t>(4096U,
                     traffic_bytes.size_bytes() + traffic_bytes.size_bytes() / 4U), 4096U);
                 replace_default_buffer(gpu.traffic, traffic_capacity);
@@ -2654,7 +2706,8 @@ bool Dx12Renderer::stage_road_lod(CorridorRenderLod lod,
         }
         if (!gpu.vertices || gpu.vertices->size_bytes() < vertex_bytes.size_bytes() ||
             !gpu.indices || gpu.indices->size_bytes() < index_bytes.size_bytes() ||
-            !gpu.traffic || gpu.traffic->size_bytes() < traffic_bytes.size_bytes()) break;
+            !gpu.traffic || gpu.traffic->size_bytes() < traffic_bytes.size_bytes() ||
+                (gpu.traffic->size_bytes()>65536U && traffic_bytes.size_bytes()<gpu.traffic->size_bytes()/4U)) break;
         const auto upload_chunk = [&](Dx12Buffer& destination, std::span<const std::byte> bytes,
                                       std::size_t& progress) {
             if (upload_capacity_rejected || upload_creation_deferred ||
@@ -2902,10 +2955,12 @@ bool Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
             const auto visual_capacity = align_up(std::max<std::size_t>(4096U, visual_bytes.size_bytes() + visual_bytes.size_bytes() / 4U), 4096U);
             if (!gpu.vertices || gpu.vertices->cpu_visible() || gpu.vertices->size_bytes() < vertex_bytes.size_bytes() ||
                 gpu.geometry_version != page->geometry_version) {
-                if (!gpu.vertices || gpu.vertices->cpu_visible() || gpu.vertices->size_bytes() < vertex_bytes.size_bytes()) {
+                if (!gpu.vertices || gpu.vertices->cpu_visible() || gpu.vertices->size_bytes() < vertex_bytes.size_bytes() ||
+                (gpu.vertices->size_bytes()>65536U && vertex_bytes.size_bytes()<gpu.vertices->size_bytes()/4U)) {
                     replace_default_buffer(gpu.vertices, vertex_capacity);
                 }
-                if (!gpu.indices || gpu.indices->cpu_visible() || gpu.indices->size_bytes() < index_bytes.size_bytes()) {
+                if (!gpu.indices || gpu.indices->cpu_visible() || gpu.indices->size_bytes() < index_bytes.size_bytes() ||
+                (gpu.indices->size_bytes()>65536U && index_bytes.size_bytes()<gpu.indices->size_bytes()/4U)) {
                     replace_default_buffer(gpu.indices, index_capacity);
                 }
                 queue_default_upload(*gpu.vertices, vertex_bytes);
@@ -3046,13 +3101,16 @@ void Dx12Renderer::update_water_pages(std::span<const WaterRenderPage* const> pa
             const auto traffic_capacity = align_up(std::max({std::size_t{4096U},
                 traffic_bytes.size_bytes() + traffic_bytes.size_bytes() / 4U,
                 maximum_traffic_bytes}), 4096U);
-            if (!gpu.vertices || gpu.vertices->cpu_visible() || gpu.vertices->size_bytes() < vertex_bytes.size_bytes()) {
+            if (!gpu.vertices || gpu.vertices->cpu_visible() || gpu.vertices->size_bytes() < vertex_bytes.size_bytes() ||
+                (gpu.vertices->size_bytes()>65536U && vertex_bytes.size_bytes()<gpu.vertices->size_bytes()/4U)) {
                 replace_default_buffer(gpu.vertices, vertex_capacity);
             }
-            if (!gpu.indices || gpu.indices->cpu_visible() || gpu.indices->size_bytes() < index_bytes.size_bytes()) {
+            if (!gpu.indices || gpu.indices->cpu_visible() || gpu.indices->size_bytes() < index_bytes.size_bytes() ||
+                (gpu.indices->size_bytes()>65536U && index_bytes.size_bytes()<gpu.indices->size_bytes()/4U)) {
                 replace_default_buffer(gpu.indices, index_capacity);
             }
-            if (!gpu.traffic || gpu.traffic->cpu_visible() || gpu.traffic->size_bytes() < traffic_bytes.size_bytes()) {
+            if (!gpu.traffic || gpu.traffic->cpu_visible() || gpu.traffic->size_bytes() < traffic_bytes.size_bytes() ||
+                (gpu.traffic->size_bytes()>65536U && traffic_bytes.size_bytes()<gpu.traffic->size_bytes()/4U)) {
                 replace_default_buffer(gpu.traffic, traffic_capacity);
             }
             queue_default_upload(*gpu.vertices, vertex_bytes);
@@ -5199,6 +5257,75 @@ void Dx12Renderer::queue_default_upload(Dx12Buffer& dest, std::span<const std::b
         static_cast<UINT64>(data.size_bytes()), static_cast<UINT64>(destination_offset),
         dest.size_bytes()});
     pending_default_staging_.push_back(std::move(staging));
+}
+
+void Dx12Renderer::upload_default_streaming(Dx12Buffer& dest,
+    std::span<const std::span<const std::byte>> streams) {
+    // This path is used before the initial road scene is submitted. Its own
+    // allocator/list leaves pending building/terrain uploads untouched.
+    constexpr std::size_t chunk_bytes=16U*1024U*1024U;
+    std::size_t total=0U;
+    for (const auto stream:streams)
+        if (!checked_add(total,stream.size(),total)) throw std::overflow_error("road upload byte count");
+    if (total==0U) return;
+    if (dest.cpu_visible() || total>dest.size_bytes())
+        throw std::out_of_range("streamed DEFAULT upload destination");
+    cancel_pending_default_uploads(dest.native_resource());
+    dest.mark_updated();
+    Microsoft::WRL::ComPtr<ID3D12CommandAllocator> allocator;
+    Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> list;
+    throw_if_failed(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT,
+        IID_PPV_ARGS(allocator.GetAddressOf())),"Create road upload allocator");
+    throw_if_failed(device_->CreateCommandList(0,D3D12_COMMAND_LIST_TYPE_DIRECT,
+        allocator.Get(),nullptr,IID_PPV_ARGS(list.GetAddressOf())),"Create road upload list");
+    const auto category=resource_category_;
+    resource_category_=ResourceCategory::Staging;
+    auto raw=create_buffer({std::min(chunk_bytes,total),true});
+    resource_category_=category;
+    std::unique_ptr<Dx12Buffer> staging(static_cast<Dx12Buffer*>(raw.release()));
+    std::vector<std::byte> bytes(std::min(chunk_bytes,total));
+    std::size_t source_index=0U, source_offset=0U, destination_offset=0U;
+    while (destination_offset<total) {
+        const auto count=std::min(chunk_bytes,total-destination_offset);
+        std::size_t filled=0U;
+        while (filled<count) {
+            const auto stream=streams[source_index];
+            const auto copied=std::min(count-filled,stream.size()-source_offset);
+            if (copied) std::memcpy(bytes.data()+filled,stream.data()+source_offset,copied);
+            filled+=copied;source_offset+=copied;
+            if (source_offset==stream.size()) {++source_index;source_offset=0U;}
+        }
+        staging->update(std::span<const std::byte>(bytes.data(),count));
+        if (destination_offset==0U && default_resident_.contains(dest.native_resource())) {
+            D3D12_RESOURCE_BARRIER barrier{};
+            barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            barrier.Transition={dest.native_resource(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                D3D12_RESOURCE_STATE_GENERIC_READ,D3D12_RESOURCE_STATE_COPY_DEST};
+            list->ResourceBarrier(1,&barrier);
+        }
+        list->CopyBufferRegion(dest.native_resource(),destination_offset,
+            staging->native_resource(),0,count);
+        const bool last=destination_offset+count==total;
+        if (last) {
+            D3D12_RESOURCE_BARRIER barrier{};
+            barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            barrier.Transition={dest.native_resource(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_STATE_GENERIC_READ};
+            list->ResourceBarrier(1,&barrier);
+        }
+        throw_if_failed(list->Close(),"Close bounded road upload");
+        ID3D12CommandList* lists[]{list.Get()};
+        command_queue_->ExecuteCommandLists(1,lists);
+        // The staging allocation and allocator cannot be reused until this
+        // exact submission completes. No city-sized pending queue accumulates.
+        wait_idle();
+        destination_offset+=count;
+        if (!last) {
+            throw_if_failed(allocator->Reset(),"Reset road upload allocator");
+            throw_if_failed(list->Reset(allocator.Get(),nullptr),"Reset road upload list");
+        }
+    }
+    record_default_resident(dest.native_resource(),dest.size_bytes());
 }
 
 void Dx12Renderer::record_default_resident(ID3D12Resource* resource, UINT64 bytes) {

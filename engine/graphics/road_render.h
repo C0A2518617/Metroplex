@@ -639,6 +639,7 @@ public:
     }
     void set_corridor_bindings(std::span<const transport::RoadSegmentCorridorBinding> bindings);
     bool set_detail_level(CorridorRenderLod lod) noexcept;
+    bool set_detail_focus(std::optional<std::array<double,3U>> focus);
 
     void mark_created(transport::RoadSegmentId segment);
     void mark_modified(transport::RoadSegmentId segment);
@@ -662,6 +663,8 @@ private:
     struct SegmentEntry {
         RoadRenderMesh mesh;
         RoadRenderPageId page{};
+        RoadRenderBounds detail_bounds{};
+        CorridorRenderLod lod=CorridorRenderLod::Near;
     };
     struct PageEntry {
         std::unordered_set<transport::RoadSegmentId> segments;
@@ -677,6 +680,8 @@ private:
     void rebuild_page(PageEntry& page);
     void publish_pages();
 
+    [[nodiscard]] CorridorRenderLod detail_for_bounds(const RoadRenderBounds& bounds) const noexcept;
+    std::optional<std::array<double,3U>> detail_focus_;
     double page_size_ = 64.0;
     std::unordered_map<transport::RoadSegmentId, SegmentEntry> segment_entries_;
     std::unordered_map<transport::RoadSourceNodeId, RoadRenderPageId> node_pages_;

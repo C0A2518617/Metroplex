@@ -81,6 +81,7 @@ struct PopulationCityConfig {
     bool enable_metropolitan_redevelopment = false;
     // Geography-led showcase, with its own road/parcel and landscape authoring.
     bool enable_new200k = false;
+    bool enable_frontage_city = false;
 };
 
 // Selects a physical fixture scale for a requested simulation population.
@@ -180,6 +181,7 @@ struct PopulationCityBlueprint {
 // A named playable region, separate from the exact-population benchmark fixtures.
 [[nodiscard]] PopulationCityConfig shinkyo_city_config();
 [[nodiscard]] PopulationCityConfig new200k_city_config();
+[[nodiscard]] PopulationCityConfig frontage_city_config(bool sample = false);
 struct MegaregionCityCenter {
     const char* name;
     double x, z, radius_x, radius_z; // Fractions of the regional extent.

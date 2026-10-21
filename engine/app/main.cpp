@@ -2526,6 +2526,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool shinkyo_city_fixture=playable_city_argument==L"shinkyo";
         const bool hachiyo_city_fixture=playable_city_argument==L"hachiyo";
         const bool new200k_city_fixture=playable_city_argument==L"new200k";
+        const bool frontage_city_sample=playable_city_argument==L"tokyo-sample";
+        const bool frontage_city_fixture=frontage_city_sample || playable_city_argument==L"tokyo1m";
+        const bool physical_city_fixture=new200k_city_fixture || frontage_city_fixture;
         const bool reference_npc_enabled =
             arguments.find(L"--npc-reference-man") != std::wstring::npos;
         if (reference_npc_enabled && !new200k_city_fixture)
@@ -2543,7 +2546,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool regional_city_fixture=shinkyo_city_fixture || hachiyo_city_fixture;
         std::uint64_t benchmark_city_population = 0U;
         if (!benchmark_city_argument.empty() || playable_city_fixture) {
-            benchmark_city_population = new200k_city_fixture ? 200'000U : hachiyo_city_fixture ? app::hachiyo_city_config().target_population : shinkyo_city_fixture ? app::shinkyo_city_config().target_population : std::stoull(playable_city_fixture ?
+            benchmark_city_population = frontage_city_fixture ? app::frontage_city_config(frontage_city_sample).target_population : new200k_city_fixture ? 200'000U : hachiyo_city_fixture ? app::hachiyo_city_config().target_population : shinkyo_city_fixture ? app::shinkyo_city_config().target_population : std::stoull(playable_city_fixture ?
                 playable_city_argument : benchmark_city_argument);
             if (benchmark_city_population == 0U)
                 throw std::runtime_error("city fixture population must be greater than zero");
@@ -3328,7 +3331,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::vector<app::CityCivicSite> city_civic_sites;
         if (playable_city_fixture && !road_visual_fixture) {
             const auto blueprint_started = std::chrono::steady_clock::now();
-            auto city_config = new200k_city_fixture ? app::new200k_city_config() : hachiyo_city_fixture ? app::hachiyo_city_config() : shinkyo_city_fixture ? app::shinkyo_city_config() :
+            auto city_config = frontage_city_fixture ? app::frontage_city_config(frontage_city_sample) : new200k_city_fixture ? app::new200k_city_config() : hachiyo_city_fixture ? app::hachiyo_city_config() : shinkyo_city_fixture ? app::shinkyo_city_config() :
                 app::population_city_config_for_target(benchmark_city_population);
             city_config.enable_station_skyline = arguments.find(L"--station-skyline") != std::wstring::npos;
             city_config.enable_metropolitan_redevelopment =
@@ -3343,7 +3346,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (regional_city_fixture) {
                 city_civic_sites = app::reserve_city_civic_sites(*playable_city_blueprint);
             }
-            if (regional_city_fixture || new200k_city_fixture) {
+            if (regional_city_fixture || physical_city_fixture) {
                 playable_city_settlement=app::make_city_settlement(*playable_city_blueprint);
                 benchmark_city_population=playable_city_settlement->residents;
                 core::log_format(core::LogLevel::Info,"Regional settlement: residents={} occupied_jobs={}",
@@ -3381,7 +3384,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (!corridor_runtime.restore({}, road_source, {}, &corridor_restore_error)) {
             throw std::runtime_error("could not initialize corridor runtime: " + corridor_restore_error);
         }
-        if (new200k_city_fixture) {
+        if (physical_city_fixture) {
             // Use the same editable/saved corridor as player-built narrow streets.
             // Leave cul-de-sacs two-way and avoid consecutive one-way junctions.
             std::unordered_set<transport::RoadSourceNodeId> narrow_street_nodes;
@@ -3504,6 +3507,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             terrain_config.fixture = terrain::TerrainFixture::RiverValley;
             terrain_config.water_level = -1.0;
         }
+        if (frontage_city_fixture) { terrain_config.fixture=terrain::TerrainFixture::Flat; terrain_config.water_level=-100.; }
         terrain::TerrainConfig pending_terrain_config = terrain_config;
         renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
             static_cast<float>(terrain_config.water_level), terrain_debug_mode, terrain_config.generator_version);
@@ -4248,7 +4252,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // uses a wider east-bank strip with smaller real parcel buildings, so
         // Close shows streets, façades, shoreline, and relief in one frame.
         parcel_building_config.chunk_world_size = render_benchmark ? 32.0 : 16.0;
-        parcel_building_config.minimum_area = new200k_city_fixture ? 30.0 : render_benchmark ? 20.0 : 40.0;
+        parcel_building_config.minimum_area = physical_city_fixture ? 30.0 : render_benchmark ? 20.0 : 40.0;
         parcel_building_config.minimum_frontage = 4.0;
         parcel_building_config.maximum_frontage = playable_city_blueprint ?
             playable_city_blueprint->config.maximum_frontage :
@@ -4374,19 +4378,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         }
         (void)parcel_buildings.rebuild_dirty(parcel_formation);
         if (benchmark_city_population > 0U) {
+            std::unordered_multimap<transport::RoadSegmentId,const app::CityParcelBlueprint*> bootstrap_frontages;
+            if (playable_city_blueprint) for (const auto& candidate:playable_city_blueprint->parcels)
+                if (candidate.buildable) bootstrap_frontages.emplace(candidate.formation.road_id,&candidate);
             const auto find_city_parcel = [&](const building::ParcelRecord& parcel) ->
                 const app::CityParcelBlueprint* {
                 if (!playable_city_blueprint) return nullptr;
-                const auto found = std::find_if(playable_city_blueprint->parcels.begin(),
-                    playable_city_blueprint->parcels.end(), [&](const auto& candidate) {
-                        return candidate.buildable &&
-                            candidate.formation.road_id == parcel.road_id &&
-                            std::abs(candidate.formation.footprint.center_x -
-                                parcel.footprint.center_x) < 1.0e-6 &&
-                            std::abs(candidate.formation.footprint.center_z -
-                                parcel.footprint.center_z) < 1.0e-6;
-                    });
-                return found == playable_city_blueprint->parcels.end() ? nullptr : &*found;
+                const auto [first,last]=bootstrap_frontages.equal_range(parcel.road_id);
+                for (auto it=first;it!=last;++it) {
+                    const auto* candidate=it->second;
+                    if (std::abs(candidate->formation.footprint.center_x-parcel.footprint.center_x)<1.0e-6 &&
+                        std::abs(candidate->formation.footprint.center_z-parcel.footprint.center_z)<1.0e-6)
+                        return candidate;
+                }
+                return nullptr;
             };
             const auto building_count = static_cast<std::uint64_t>(parcel_buildings.parcels().size());
             const auto residential_count = static_cast<std::uint64_t>(std::count_if(
@@ -4424,7 +4429,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             double residential_weight_seen = 0.0;
             double employment_weight_seen = 0.0;
             std::vector<std::uint64_t> new200k_dwelling_units_by_chunk(utility_world.chunks().size());
-            if (new200k_city_fixture && playable_city_settlement) {
+            if (physical_city_fixture && playable_city_settlement) {
                 for (std::size_t i = 0; i < playable_city_blueprint->parcels.size(); ++i)
                     new200k_dwelling_units_by_chunk[playable_city_blueprint->parcels[i].chunk_index] +=
                         playable_city_settlement->parcels[i].dwelling_units;
@@ -4509,10 +4514,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const double residents_per_household=seeded.households>0U ?
                             static_cast<double>(seeded.population)/static_cast<double>(seeded.households) :
                             visual_housing_config.residents_per_unit;
-                        prototype.residential_capacity=new200k_city_fixture ?
+                        prototype.residential_capacity=physical_city_fixture ?
                             static_cast<double>(settled.dwelling_units) :
                             std::ceil(static_cast<double>(settled.capacity)/residents_per_household);
-                        prototype.residential_occupancy=new200k_city_fixture ?
+                        prototype.residential_occupancy=physical_city_fixture ?
                             prototype.residential_capacity * std::clamp(
                                 static_cast<double>(seeded.households) /
                                 std::max(1.0, static_cast<double>(new200k_dwelling_units_by_chunk[parcel.chunk_index])),
@@ -4591,6 +4596,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 new200k_city_fixture ? 652.0 : playable_city_blueprint->config.blocks_z * playable_city_blueprint->config.block_spacing * .49,
                 260.0};
         }
+        const bool defer_initial_city_mesh=parcel_buildings.buildings().size()>=8192U && !playable_city_capture;
         app::PopulationCityLandscapeMetrics population_city_landscape_metrics{};
         std::vector<graphics::RoadDrivewayAccess> city_driveway_accesses;
         std::uint64_t city_driveway_revision = 1U;
@@ -4814,9 +4820,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 graphics::ParcelLifeDressingContext context{};
                 context.landscaped_backland=terrain_heightfield.config().generator_version==
                     terrain::terrain_generator_new200k_version;
-                if (playable_city_blueprint &&
-                    playable_city_blueprint->config.enable_megaregion &&
-                    growable_detail_focus.enabled) {
+                if (((playable_city_blueprint && playable_city_blueprint->config.enable_megaregion) ||
+                    parcel_buildings.buildings().size()>=8192U) && growable_detail_focus.enabled) {
                     const auto distance = std::hypot(
                         parcel->footprint.center_x - growable_detail_focus.x,
                         parcel->footprint.center_z - growable_detail_focus.z);
@@ -4947,7 +4952,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 mesh.indices.size() <= maximum_authored_indices;
         };
         startup_stage(.38F, L"街並みを組み立てています", L"Preparing building geometry");
-        {
+        if (!defer_initial_city_mesh) {
             const auto authored_mesh_started = std::chrono::steady_clock::now();
             std::string authored_error;
             if (!graphics::build_growable_building_mesh(parcel_buildings,
@@ -4976,7 +4981,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             authored_building_metrics.skipped_limits != 0U)
             throw std::runtime_error("Regional capture rejected: building bodies exceeded geometry budget");
         const bool initial_city_dressing_complete = append_playable_city_dressing(
-            authored_building_mesh, authored_building_metrics);
+            authored_building_mesh, authored_building_metrics, defer_initial_city_mesh);
         if (playable_city_capture && !initial_city_dressing_complete)
             throw std::runtime_error("Capture rejected: incomplete city landscape/life dressing");
         if (playable_city_blueprint) {
@@ -5867,13 +5872,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         game_rules.city_id = playable_city_fixture ?
             std::format("fixture-{}-{:016x}", benchmark_city_population,
                 game_rules.seed) : new_game_city_id();
-        game_rules.city_name = new200k_city_fixture ? "New 200K / Kawase" : hachiyo_city_fixture ? "Hachiyo 80M" : shinkyo_city_fixture ? "Shinkyo" : playable_city_fixture ?
+        game_rules.city_name = frontage_city_fixture ? (frontage_city_sample ? "Azuma / Frontage Sample" : "Azuma / Tokyo-inspired 1M") : new200k_city_fixture ? "New 200K / Kawase" : hachiyo_city_fixture ? "Hachiyo 80M" : shinkyo_city_fixture ? "Shinkyo" : playable_city_fixture ?
             (benchmark_city_population >= 1'000'000U ?
                 "Metroplex 1M Metropolis" :
                 benchmark_city_population >= 150'000U ?
                     "Metroplex 200K Regional City" :
                     benchmark_city_population >= 100'000U ?
                         "Tamagawa 100K" : "Metroplex 50K Sandbox") : "Metroplex";
+        if (frontage_city_fixture) game_rules.city_id=std::format("frontage-city-v1-{}-{:016x}",benchmark_city_population,game_rules.seed);
         game_rules.region_name = hachiyo_city_fixture ? "Hachiyo Eight-City Megaregion" : shinkyo_city_fixture ? "Shinkyo Metropolitan Region" : "Metroplex Region";
         game::StartConfiguration game_start{};
         game_start.starting_cash_override = regional_city_fixture ? initial_city_cash : playable_city_fixture ?
@@ -7350,6 +7356,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             });
         };
         const auto refresh_road_lod_prewarm = [&](graphics::CorridorRenderLod desired_lod) {
+            // Large scenes use a mixed cache: near detail only around the
+            // camera, with real Far pavement everywhere else. Do not prebuild
+            // another uniform city-sized near/medium cache in the background.
+            if (road_source.segments().size()>=8192U) {
+                if (road_lod_in_flight || std::any_of(ready_road_lods.begin(),ready_road_lods.end(),
+                    [](const auto& cache){return cache!=nullptr;})) cancel_road_lod_prewarm();
+                return;
+            }
             road_lod_suppressed_signatures[road_lod_index(desired_lod)]=0U;
             const auto signature = road_lod_content_signature();
             if (signature != road_lod_signature) {
@@ -8586,7 +8600,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 facility_tile(3,facility.id,key,cached.mesh);
             }
             construction_base_worker.request(update->model,growable_building_catalog,
-                runtime_paths.asset_root,*update->terrain,update->tick,construction_epoch,update->base_layer);
+                runtime_paths.asset_root,*update->terrain,update->tick,construction_epoch,update->base_layer,
+                update->model.buildings().size()>=8192U ? graphics::GrowableDetailFocus{true,growable_detail_focus.x,growable_detail_focus.z,512.} : graphics::GrowableDetailFocus{});
             construction_update = std::move(update);
             core::log_format(core::LogLevel::Info,"Construction snapshot: revision={} ms={:.3f}",revision,
                 std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count());
@@ -8636,7 +8651,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 options.focus = growable_detail_focus;
                 options.detail_density = update.detail_density;
                 options.mid_cards = update.mid_cards;
-                options.surface_only_far = playable_city_blueprint && playable_city_blueprint->config.enable_megaregion;
+                options.surface_only_far = (playable_city_blueprint && playable_city_blueprint->config.enable_megaregion) || update.model.buildings().size()>=8192U;
                 construction_lot_worker.request(update.model,growable_building_catalog,*update.terrain,
                     update.bodies->metrics.rendered_building_ids,fallbacks,update.support,options,construction_epoch);
                 update.lots_requested = true;
@@ -8757,6 +8772,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 growable_detail_focus.x = camera.center_x;
                 growable_detail_focus.z = camera.center_y;
             }
+            const bool stream_lot_ornaments=parcel_buildings.buildings().size()>=8192U;
+            if (stream_lot_ornaments) {
+                growable_detail_focus.x=std::floor(camera.center_x/128.)*128.+64.;
+                growable_detail_focus.z=std::floor(camera.center_y/128.)*128.+64.;
+            }
             graphics::GrowableBuildingRevisions building_revisions;
             if (growable_detail_focus.enabled) {
                 building_revisions.body = graphics::growable_building_body_revision(
@@ -8777,6 +8797,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 return hash ^ (value + 0x9E3779B97F4A7C15ULL +
                     (hash << 6U) + (hash >> 2U));
             };
+            // Only optional lot ornaments follow camera tiles; all bodies and
+            // paved ground stay authoritative and resident. Tile caches reuse
+            // every lot whose near/far classification did not change.
+            if (stream_lot_ornaments) {
+                revision=mix_revision(revision,std::bit_cast<std::uint64_t>(growable_detail_focus.x));
+                revision=mix_revision(revision,std::bit_cast<std::uint64_t>(growable_detail_focus.z));
+            }
             revision = mix_revision(revision, road_source.topology_version());
             revision = mix_revision(revision, construction_parcel_layout_revision);
             revision = mix_revision(revision, std::bit_cast<std::uint32_t>(active_detail_density));
@@ -16426,6 +16453,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool ui_screenshot_exit_when_complete = !ui_screenshot_path.empty();
         std::uint32_t ui_screenshot_ready_frames = 0U;
         auto ui_screenshot_armed_at = std::chrono::steady_clock::now();
+        bool ui_screenshot_scene_wait_completed = false;
 #endif
         double simulation_accumulator = 0.0;
         // Wheel input adds log-space velocity. Integrating the decaying
@@ -17813,6 +17841,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 "screenshots" / std::format("metroplex_ui_{}.png", timestamp);
             ui_screenshot_ready_frames = 0U;
             ui_screenshot_armed_at = std::chrono::steady_clock::now();
+            ui_screenshot_scene_wait_completed = false;
             ui_screenshot_stage = UiScreenshotStage::AwaitingUi;
             core::log_format(core::LogLevel::Info,
                 "UI screenshot armed for {}", ui_screenshot_output.string());
@@ -31318,6 +31347,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     renderer.update_water_pages(water_cache.pages()); water_upload_required = false;
                     frame_phases.water_upload_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-upload_started).count();
                 }
+                if (road_source.segments().size()>=8192U) {
+                    const auto desired=visual_road_lod_for_camera(camera.world_height,active_road_lod);
+                    if (road_cache.set_detail_level(desired)) {
+                        active_road_lod=desired;
+                        renderer.reset_road_lod(desired);
+                        geometry_dirty=true;
+                    }
+                    if (road_cache.set_detail_focus(std::array<double,3U>{
+                        std::floor(camera.center_x/128.0)*128.0,
+                        std::floor(camera.center_y/128.0)*128.0,640.0})) geometry_dirty=true;
+                } else if (road_cache.set_detail_focus(std::nullopt)) geometry_dirty=true;
                 if (geometry_dirty || city_driveway_accesses_dirty) {
                     road_cache.set_driveway_accesses(city_driveway_accesses);
                     city_driveway_accesses_dirty = false;
@@ -31356,6 +31396,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     geometry_dirty = false;
                 }
                 const auto run_render_prewarm = [&] {
+                if (road_source.segments().size()>=8192U) return;
                 const auto upload_desired_road_lod =
                     visual_road_lod_for_camera(camera.world_height, active_road_lod);
                 std::size_t prewarm_upload_budget = 4U * 1024U * 1024U;
@@ -32546,9 +32587,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
                 if (ui_screenshot_stage == UiScreenshotStage::AwaitingUi) {
+                    // A UI wait deadline must not expire during synchronous
+                    // road uploads or the asynchronous initial city build.
+                    // Arm it when the actual scene is ready; retain the
+                    // existing bounded WebView deadline and readiness gates.
+                    const auto screenshot_time=std::chrono::steady_clock::now();
+                    if (!ui_screenshot_scene_wait_completed) {
+                        ui_screenshot_armed_at=screenshot_time;
+                        ui_screenshot_scene_wait_completed=construction_scene_ready &&
+                            !authored_building_upload_required && !building_upload_required &&
+                            !page_upload_required;
+                    }
                     const double screenshot_timeout = ui_screenshot_view == L"new-city" || playable_city_fixture ?
                         180.0 : 15.0;
-                    if (std::chrono::duration<double>(frame_time -
+                    if (ui_screenshot_scene_wait_completed &&
+                        std::chrono::duration<double>(screenshot_time -
                             ui_screenshot_armed_at).count() >
                             screenshot_timeout + ui_screenshot_delay_seconds) {
                         throw std::runtime_error(
@@ -32596,7 +32649,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 (void)web_ui.exercise_test_control(ui_screenshot_view == L"stats-power" ? 8U : ui_screenshot_view == L"stats-waste" ? 9U : 10U);
                         }
                         const auto ui_ready_seconds = std::chrono::duration<double>(
-                            frame_time - ui_screenshot_armed_at).count();
+                            screenshot_time - ui_screenshot_armed_at).count();
                         // CSS side panels animate for 180 ms. Frame count alone
                         // can elapse much faster than wall time on a capture run.
                         const bool settled_view = ui_ready_seconds >=

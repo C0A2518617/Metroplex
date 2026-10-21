@@ -3412,6 +3412,26 @@ bool RoadRenderPageCache::set_detail_level(CorridorRenderLod lod) noexcept {
     return true;
 }
 
+CorridorRenderLod RoadRenderPageCache::detail_for_bounds(const RoadRenderBounds& bounds) const noexcept {
+    if (!detail_focus_) return detail_level_;
+    const auto [x,z,radius]=*detail_focus_;
+    const double dx=std::max({bounds.minimum_x-x,0.0,x-bounds.maximum_x});
+    const double dz=std::max({bounds.minimum_y-z,0.0,z-bounds.maximum_y});
+    return dx*dx+dz*dz<=radius*radius ? detail_level_ : CorridorRenderLod::Far;
+}
+
+bool RoadRenderPageCache::set_detail_focus(std::optional<std::array<double,3U>> focus) {
+    if (focus && (!std::isfinite((*focus)[0]) || !std::isfinite((*focus)[1]) ||
+        !std::isfinite((*focus)[2]) || (*focus)[2]<=0.0))
+        throw std::invalid_argument("road detail focus must be finite with positive radius");
+    if (focus==detail_focus_) return false;
+    detail_focus_=focus;
+    bool changed=false;
+    for (const auto& [id,entry]:segment_entries_)
+        if (detail_for_bounds(entry.detail_bounds)!=entry.lod) {dirty_.insert(id);changed=true;}
+    return changed;
+}
+
 void RoadRenderPageCache::mark_created(transport::RoadSegmentId id) {
     dirty_.insert(id); removed_.erase(id); node_cache_.mark_segment_created(id);
 }
@@ -3617,12 +3637,29 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
         }
         const auto binding = corridor_bindings_.find(id);
         const auto* runtime = binding == corridor_bindings_.end() ? nullptr : binding->second;
-        auto mesh = build_road_segment_mesh(source, *segment, nullptr, terrain_, runtime, detail_level_,
+        // The Bezier control hull is conservative even for a long curve
+        // whose endpoints are far away but which crosses the camera area.
+        RoadRenderBounds detail_bounds{};
+        bool have_bounds=false;
+        const auto include=[&](transport::RoadGeometryPoint point) {
+            if (!have_bounds) {detail_bounds={point.x,point.y,point.x,point.y};have_bounds=true;}
+            else {detail_bounds.minimum_x=std::min(detail_bounds.minimum_x,point.x);
+                detail_bounds.minimum_y=std::min(detail_bounds.minimum_y,point.y);
+                detail_bounds.maximum_x=std::max(detail_bounds.maximum_x,point.x);
+                detail_bounds.maximum_y=std::max(detail_bounds.maximum_y,point.y);}
+        };
+        if (const auto* node=source.find_node(segment->from_node)) include({node->position.x,node->position.y});
+        if (const auto* node=source.find_node(segment->to_node)) include({node->position.x,node->position.y});
+        for (const auto point:segment->geometry) include(point);
+        if (segment->curve) for (const auto point:{segment->curve->p0,segment->curve->p1,
+            segment->curve->p2,segment->curve->p3}) include(point);
+        const auto lod=detail_for_bounds(detail_bounds);
+        auto mesh = build_road_segment_mesh(source, *segment, nullptr, terrain_, runtime, lod,
             node_cache_.find_segment_cutbacks(id), segment_driveways(driveway_accesses_, id));
         const auto previous_entry = segment_entries_.find(id);
         const bool has_utility_links = !mesh.utility_anchors.empty() ||
             (previous_entry != segment_entries_.end() && !previous_entry->second.mesh.utility_anchors.empty());
-        segment_entries_[id] = {std::move(mesh), page_id};
+        segment_entries_[id] = {std::move(mesh), page_id, detail_bounds, lod};
         if (has_utility_links) {
             for (auto endpoint : {segment->from_node, segment->to_node}) {
                 if (const auto owner = node_pages_.find(endpoint); owner != node_pages_.end())
