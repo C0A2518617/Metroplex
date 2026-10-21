@@ -57,7 +57,7 @@
     "phasesTotal": 11
   },
   "additional": {
-    "total": 21,
+    "total": 22,
     "complete": [
       "F01",
       "F02",
@@ -82,14 +82,15 @@
       "F09",
       "F11",
       "D01",
-      "D02"
+      "D02",
+      "V01"
     ],
     "hold": [
       "G02"
     ],
-    "notComplete": 17
+    "notComplete": 18
   },
-  "remainingTotalItemsIncludingUnconfirmed": 58,
+  "remainingTotalItemsIncludingUnconfirmed": 59,
   "originalCheckboxCountUnchanged": 439,
   "definitions": {
     "originalComplete": "Whole original item explicitly accepted",
@@ -108,5 +109,59 @@
   ],
   "originalsNeverWritten": true,
   "S01CompletedEvidence": "docs/roadmap/evidence/city-glassui-capture-20261020.json",
-  "startupUiEvidence": "docs/roadmap/evidence/startup-ui-integration-20261020.json"
+  "startupUiEvidence": "docs/roadmap/evidence/startup-ui-integration-20261020.json",
+  "visualEvaluationTodoMapping": [
+    {
+      "observation": "密度と見せ場・建物繰り返し",
+      "owner": "V01",
+      "newManagementItem": true,
+      "related": [
+        "P05-5.3"
+      ],
+      "scope": "生成都市プリセットの景観品質。通常成長G01や人口の実装受入と分離"
+    },
+    {
+      "observation": "空き芝地の舗装・庭・駐車場・境界・街路樹",
+      "owner": "P03-3.2",
+      "newManagementItem": false,
+      "related": [
+        "P02-2.1",
+        "P03-3.3",
+        "P03-3.4"
+      ],
+      "scope": "既存の道路/敷地/意味的Prop作業の具体化。監査受入P03-3.1を機能完了へ読み替えない"
+    },
+    {
+      "observation": "夕景の暖色光と陰の読みやすさ",
+      "owner": "P05-5.1",
+      "newManagementItem": false,
+      "related": [
+        "P05-5.3",
+        "P04-4.4"
+      ],
+      "scope": "既存の時間帯色彩・視覚品質の比較条件"
+    },
+    {
+      "observation": "上部指標の意味と下部情報欄整理",
+      "owner": "P09-9.3",
+      "newManagementItem": false,
+      "related": [
+        "P10-10.1",
+        "P10-10.4"
+      ],
+      "scope": "既存の統計情報表示・GUI監査/受入の具体化。財政内訳F10と混同しない"
+    }
+  ],
+  "latestLocalUpdate": {
+    "date": "2026-10-21",
+    "previousRemaining": 58,
+    "currentRemaining": 59,
+    "newManagementIDs": [
+      "V01"
+    ],
+    "existingItemRefinements": 3,
+    "publication": "USER_AUTHORIZED_DOCS_ONLY_COMMIT_PUSH",
+    "implementationPerformed": false,
+    "permanentGlassAndExternalEvaluationIncluded": false
+  }
 }
