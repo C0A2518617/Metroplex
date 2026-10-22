@@ -2437,7 +2437,7 @@ void write_header(Writer& w, std::uint32_t section_count, std::uint64_t file_siz
     w.u64(SaveMagic); w.u32(SaveFormatVersion); w.u32(SaveEndianMarker); w.u32(40U); w.u32(section_count); w.u64(file_size); w.u64(checksum);
 }
 
-bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& state, SaveReport* report, SaveError* error_out, LoadMemoryBudget& budget) {
+bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, SaveReport* report, SaveError* error_out, LoadMemoryBudget& budget) {
     Reader header_reader(bytes);
     std::uint64_t magic{}, file_size{}, whole_checksum{}; std::uint32_t version{}, endian{}, header_size{}, section_count{};
     if (!header_reader.u64(magic) || !header_reader.u32(version) || !header_reader.u32(endian) || !header_reader.u32(header_size) || !header_reader.u32(section_count) || !header_reader.u64(file_size) || !header_reader.u64(whole_checksum)) { error(error_out, SaveErrorCode::Truncated, "save header is truncated"); return false; }
@@ -2447,8 +2447,13 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
     if (endian != SaveEndianMarker || header_size != 40U || section_count == 0U || section_count > 64U || file_size != bytes.size()) { error(error_out, SaveErrorCode::InvalidHeader, "invalid save header"); return false; }
     if (bytes.size() < 40U + static_cast<std::size_t>(section_count) * 32U) { error(error_out, SaveErrorCode::Truncated, "save directory is truncated"); return false; }
     budget.bytes(bytes.size());
-    auto checksum_bytes = bytes; for (std::size_t i = 32; i < 40; ++i) checksum_bytes[i] = 0;
-    if (hash_bytes(checksum_bytes) != whole_checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "whole-file checksum mismatch"); return false; }
+    // Hash the on-disk checksum slot as zero without duplicating the file.
+    auto calculated_checksum=hash_bytes(std::span<const std::uint8_t>(bytes).first(32U));
+    for (unsigned i=0;i<8U;++i) calculated_checksum*=1099511628211ULL;
+    for (const auto value:std::span<const std::uint8_t>(bytes).subspan(40U)) {
+        calculated_checksum^=value;calculated_checksum*=1099511628211ULL;
+    }
+    if (calculated_checksum != whole_checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "whole-file checksum mismatch"); return false; }
     struct DirectoryEntry { SaveSectionId id{}; std::uint32_t version = 0; std::uint64_t offset = 0; std::uint64_t size = 0; std::uint64_t checksum = 0; };
     std::vector<DirectoryEntry> directory; directory.reserve(section_count);
     std::unordered_set<std::uint32_t> seen;
@@ -2543,6 +2548,10 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false;
     }
     state.has_chronology = chronology_seen;
+    // All payloads now own their decoded data. Release the input before
+    // constructing cross-reference validators; retain every validation rule.
+    header_reader=Reader({});directory_reader=Reader({});
+    std::vector<std::uint8_t>().swap(bytes);
     if (!validate_demography(state, error_out)) return false;
     if (!valid_disaster_references(state)) {
         error(error_out, SaveErrorCode::InvalidReference, "invalid disaster reference"); return false;
@@ -3110,14 +3119,16 @@ bool save_world(const std::filesystem::path& path, const WorldSaveState& state, 
     const std::uint64_t header_size = 40U + directory_bytes;
     std::uint64_t payload_size = 0; for (const auto& section : sections) payload_size += section.second.size();
     const auto file_size = header_size + payload_size;
-    Writer file_writer; write_header(file_writer, static_cast<std::uint32_t>(sections.size()), file_size, 0);
+    Writer file_writer; file_writer.bytes.reserve(static_cast<std::size_t>(file_size));
+    write_header(file_writer, static_cast<std::uint32_t>(sections.size()), file_size, 0);
     std::uint64_t offset = header_size;
     for (const auto& section : sections) { file_writer.u32(static_cast<std::uint32_t>(section.first)); file_writer.u32(section_version(section.first)); file_writer.u64(offset); file_writer.u64(section.second.size()); file_writer.u64(hash_bytes(section.second)); offset += section.second.size(); }
     for (const auto& section : sections) file_writer.bytes_raw(section.second);
-    auto checksum_bytes = file_writer.bytes; const auto checksum = hash_bytes(checksum_bytes); file_writer.bytes.clear(); write_header(file_writer, static_cast<std::uint32_t>(sections.size()), file_size, checksum);
-    offset = header_size;
-    for (const auto& section : sections) { file_writer.u32(static_cast<std::uint32_t>(section.first)); file_writer.u32(section_version(section.first)); file_writer.u64(offset); file_writer.u64(section.second.size()); file_writer.u64(hash_bytes(section.second)); offset += section.second.size(); }
-    for (const auto& section : sections) file_writer.bytes_raw(section.second);
+    const auto checksum=hash_bytes(file_writer.bytes);
+    // Patch only the little-endian checksum field; every other output byte
+    // is the already serialized original payload.
+    for (unsigned i=0;i<8U;++i)
+        file_writer.bytes[32U+i]=static_cast<std::uint8_t>(checksum>>(i*8U));
     const auto temporary = path.string() + ".tmp";
     const auto write_start = std::chrono::steady_clock::now();
     { std::ofstream output(temporary, std::ios::binary | std::ios::trunc); if (!output) { error(error_out, SaveErrorCode::Io, "cannot open temporary save file"); return false; } output.write(reinterpret_cast<const char*>(file_writer.bytes.data()), static_cast<std::streamsize>(file_writer.bytes.size())); output.flush(); if (!output) { error(error_out, SaveErrorCode::Io, "cannot write save file"); return false; } }
@@ -3147,7 +3158,7 @@ bool load_world(const std::filesystem::path& path, WorldSaveState& state, SaveRe
     const auto decode_start = read_end; if (!decode_sections(bytes, decoded, report, error_out, budget)) return false; const auto decode_end = std::chrono::steady_clock::now();
     if (decoded.asset_schema_version != 1U || decoded.projection_version != 1U) { error(error_out, SaveErrorCode::AssetVersionMismatch, "save requires an unsupported asset or projection version"); return false; }
     state = std::move(decoded);
-    if (report != nullptr) { report->file_size = bytes.size(); report->file_read_ms = std::chrono::duration<double, std::milli>(read_end - read_start).count(); report->decode_ms = std::chrono::duration<double, std::milli>(decode_end - decode_start).count(); report->authoritative_hash_after = authoritative_state_hash(state); report->total_load_ms = std::chrono::duration<double, std::milli>(decode_end - total_start).count(); }
+    if (report != nullptr) { report->file_size = static_cast<std::size_t>(end); report->file_read_ms = std::chrono::duration<double, std::milli>(read_end - read_start).count(); report->decode_ms = std::chrono::duration<double, std::milli>(decode_end - decode_start).count(); report->authoritative_hash_after = authoritative_state_hash(state); report->total_load_ms = std::chrono::duration<double, std::milli>(decode_end - total_start).count(); }
     return true;
 } catch (const LoadMemoryExceeded& e) {
     error(error_out, SaveErrorCode::Bounds, e.what()); return false;

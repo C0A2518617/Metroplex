@@ -4782,6 +4782,19 @@ body.cab-mode #cityStatusHud { display:none; }
 .bottom .tool-direct-construction { width:70px; flex:0 0 70px; flex-direction:column; gap:1px; }
 .direct-construction-label { font-size:10px; line-height:12px; white-space:nowrap; }
 
+/* Native UI cursor is composited by Windows, independent of the render loop.
+   World/road placement retains its existing tool cursor. No visual UI sizes,
+   paints or material surfaces are changed. */
+html.native-runtime :is(#titleLayer,.system-layer,.modal-layer,.menu-layer,.title-layer,.data-layer,.article-layer,.side-panel,.context-dock,.top-status,.bottom,.corner-left,.corner-right,.panel,.hud,.tutorial-card,.mp-feature-tray,button,input,select,textarea,[role="button"],[role="dialog"],[role="menu"]),
+html.native-runtime :is(#titleLayer,.system-layer,.modal-layer,.menu-layer,.title-layer,.data-layer,.article-layer,.side-panel,.context-dock,.top-status,.bottom,.corner-left,.corner-right,.panel,.hud,.tutorial-card,.mp-feature-tray,button,input,select,textarea,[role="button"],[role="dialog"],[role="menu"]) * { cursor:auto !important; }
+html.native-runtime :is(#frame,#metroplexFeatureRoot,.system-layer,.modal-layer,.title-layer) :is(button,[role="button"],[data-chart]),
+html.native-runtime :is(#frame,#metroplexFeatureRoot,.system-layer,.modal-layer,.title-layer) :is(button,[role="button"],[data-chart]) * { cursor:pointer !important; }
+html.native-runtime :is(#frame,#metroplexFeatureRoot,.system-layer,.modal-layer,.title-layer) :is(input[type="text"],input[type="number"],textarea,[contenteditable="true"]),
+html.native-runtime :is(#frame,#metroplexFeatureRoot,.system-layer,.modal-layer,.title-layer) :is(input[type="text"],input[type="number"],textarea,[contenteditable="true"]) * { cursor:text !important; }
+html.native-runtime :is(#frame,#metroplexFeatureRoot,.system-layer,.modal-layer,.title-layer) :is(button:disabled,input:disabled,select:disabled,textarea:disabled,[aria-disabled="true"]),
+html.native-runtime :is(#frame,#metroplexFeatureRoot,.system-layer,.modal-layer,.title-layer) :is(button:disabled,input:disabled,select:disabled,textarea:disabled,[aria-disabled="true"]) * { cursor:not-allowed !important; }
+html.native-runtime #metroplexCursor.ui-system-pointer { opacity:0; transition:none; }
+
 /* Two-step new-city setup; existing material surfaces and controls are reused. */
 #newWorldLayer .new-world-window { width:min(1120px,96vw); }
 .new-world-step[hidden],#newWorldTerrainPreviewPanel[hidden],#newWorldTerrainNote[hidden] { display:none; }

@@ -82,6 +82,8 @@ struct PopulationCityConfig {
     // Geography-led showcase, with its own road/parcel and landscape authoring.
     bool enable_new200k = false;
     bool enable_frontage_city = false;
+    // Fresh 50K station capture only; never a saved-city migration.
+    bool enable_corridor_station_capture = false;
 };
 
 // Selects a physical fixture scale for a requested simulation population.

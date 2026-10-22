@@ -6,6 +6,11 @@
   const selectionBody = panel.querySelector('.inspection-body');
   const controls = document.getElementById('visualInspectorControls');
   const status = document.getElementById('visualInspectorStatus');
+  const presetButtons = [
+    {id:'visualPresetLow',purpose:1,quality:'Low',labels:['低性能PC用','Low PC']},
+    {id:'visualPresetHigh',purpose:2,quality:'Cinematic',labels:['高性能PC用','High PC']},
+    {id:'visualPresetPhoto',purpose:3,quality:'Cinematic',labels:['撮影用（画質優先）','Photo (quality first)']}
+  ];
   const entries = new Map();
   const groups = new Map();
   let open = false;
@@ -49,6 +54,21 @@
     latestInspection = inspection;
     selectionVisible = Boolean(inspection?.visible);
     if (!snapshot || !Array.isArray(snapshot.controls)) return;
+    const purpose = snapshot.controls.find(control => control.key === 'renderPurpose')?.value;
+    let selectedPreset;
+    for (const preset of presetButtons) {
+      const selected = purpose === preset.purpose && snapshot.graphicsPreset === preset.quality;
+      const button = document.getElementById(preset.id);
+      if (button) {
+        button.textContent = preset.labels[language() === 'en' ? 1 : 0];
+        button.setAttribute('aria-pressed', String(selected));
+      }
+      if (selected) selectedPreset = preset;
+    }
+    const presetStatus = document.getElementById('visualPresetStatus');
+    if (presetStatus) presetStatus.textContent = selectedPreset ?
+      selectedPreset.labels[language() === 'en' ? 1 : 0] :
+      (language() === 'en' ? 'Custom / detailed settings' : 'カスタム・詳細設定');
     sequence = Math.max(sequence, Number(snapshot.requestId) || 0);
     if (lastRevision === snapshot.revision && lastRequestId === snapshot.requestId && !budget?.measured) {
       if (status) status.textContent = snapshot.status || '';
@@ -120,6 +140,13 @@
       }
     }
     if (status) status.textContent = snapshot.status || '';
+  }
+  for (const preset of presetButtons) {
+    document.getElementById(preset.id)?.addEventListener('click', () => {
+      const id = send({type:'visualRenderPreset', purpose:preset.purpose});
+      const entry = entries.get('renderPurpose');
+      if (entry) entry.pending = id;
+    });
   }
   document.getElementById('visualInspectorBtn')?.addEventListener('click', () => setOpen(!open));
   document.getElementById('inspectionVisualToggle')?.addEventListener('click', () => setOpen(!open));

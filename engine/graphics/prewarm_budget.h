@@ -2,9 +2,20 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cmath>
 #include <limits>
 
 namespace metroplex::graphics {
+
+// Spend only a bounded part of the completed frame's measured GPU wait on
+// construction uploads, capped at 2 ms so an interactive frame retains room
+// for UI/driver work. Byte/resource limits are unchanged. No GPU waits
+// are introduced to discover headroom, and busy CPU frames retain 1.5 ms.
+inline double construction_upload_slice_ms(double completed_gpu_wait_ms,bool loading) noexcept {
+    if(loading)return 32.0;
+    if(!std::isfinite(completed_gpu_wait_ms))return 1.5;
+    return std::clamp(completed_gpu_wait_ms*.5,1.5,2.0);
+}
 
 // Leave six milliseconds for submission/Present and a bounded staging batch.
 // A busy frame may defer background LOD work, but never more than three times.

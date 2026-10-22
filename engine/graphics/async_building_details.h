@@ -38,6 +38,9 @@ public:
     ~AsyncBuildingDetails();
     void prepare(const building::ParcelBuildingSystem&, const assets::GrowableBuildingCatalog&,
         const std::filesystem::path&, const terrain::TerrainHeightfield&, std::uint64_t tick);
+    void prepare_shared(std::shared_ptr<const building::ParcelBuildingSystem>,
+        const assets::GrowableBuildingCatalog&, const std::filesystem::path&,
+        std::shared_ptr<const terrain::TerrainHeightfield>, std::uint64_t tick);
     void invalidate();
     bool request(BuildingDetailTile, bool compact_base = false, float detail_density = 1.F,
         GrowableMeshLayer layer = GrowableMeshLayer::NearDetails);

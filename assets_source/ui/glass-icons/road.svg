@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="road-title">
+<title id="road-title">道路 / Metroplex concept</title>
+<defs>
+  <linearGradient id="road-body" x1="0" y1="0" x2=".65" y2="1" gradientUnits="objectBoundingBox">
+    <stop stop-color="var(--road-top,#607e94)"/>
+    <stop offset="1" stop-color="var(--road-bottom,#283f55)"/>
+  </linearGradient>
+  <linearGradient id="road-surface" x1="0" y1="0" x2="1" y2="1">
+    <stop stop-color="var(--light-color,#ffffff)"/><stop offset=".58" stop-color="var(--light-color,#ffffff)" stop-opacity=".12"/><stop offset="1" stop-color="var(--light-color,#ffffff)" stop-opacity="0"/>
+  </linearGradient>
+  <clipPath id="road-clip"><path d="M22 9H42L52 54H12Z"/></clipPath>
+</defs>
+<path d="M22 9H42L52 54H12Z" transform="translate(0 2)" fill="#061a2b" opacity="var(--shadow-opacity,.18)" style="filter:blur(var(--shadow-blur,1.15px))"/>
+<path d="M22 9H42L52 54H12Z" fill="url(#road-body)" opacity="var(--body-opacity,.94)" stroke="var(--edge-color,#13314b)" stroke-opacity="var(--edge-opacity,.42)" stroke-width="1.5" stroke-linejoin="round"/>
+<g clip-path="url(#road-clip)">
+  <path d="M9 5H55V29Q33 42 9 28Z" fill="url(#road-surface)" opacity="var(--surface-opacity,.27)"/>
+</g>
+<path d="M23 11H40M20 24L14 51" fill="none" stroke="var(--light-color,#ffffff)" stroke-opacity="var(--rim-opacity,.86)" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M32 15V22M32 29V36M32 43V49" fill="none" stroke="var(--detail-color,#f4fcff)" stroke-width="3.6" stroke-linecap="round"/>
+</svg>

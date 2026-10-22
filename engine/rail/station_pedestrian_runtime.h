@@ -47,6 +47,8 @@ struct StationPedestrianAgent {
     double walking_speed = 0.0;
     std::uint32_t appearance_seed = 0U;
     bool fallback_waiting = false;
+    // Presentation-only previous tick state for a continuous walk/idle blend.
+    double previous_walking_speed = 0.0;
     friend bool operator==(const StationPedestrianAgent&, const StationPedestrianAgent&) = default;
 };
 

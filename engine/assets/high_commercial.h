@@ -21,6 +21,7 @@ inline int index(const AssetDocument& d){
  return -1;
 }
 inline bool owns_lot(const AssetDocument& d){return index(d)>=0;}
+inline bool minamo_operational(const AssetDocument& d){return index(d)==46 && d.mesh_path=="models/high_commercial/46_letters_polish_v4.obj";}
 inline unsigned schedule(const AssetDocument& d){return index(d)==74?1U:index(d)==32 || index(d)==33 || index(d)==45 || index(d)==13 || index(d)==76?2U:0U;}
 inline unsigned object_schedule(const AssetDocument& d,const std::string& n){
  if(n.starts_with("Common ") || n.find("[hours:always]")!=std::string::npos)return 3;

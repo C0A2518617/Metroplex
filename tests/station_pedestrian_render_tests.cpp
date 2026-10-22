@@ -14,7 +14,7 @@ int main(){
  std::vector<rail::StationPedestrianAgent> agents;
  for(unsigned i=0;i<240;++i){rail::StationPedestrianAgent a{};a.id=i+1U;a.station_id=i/80U+1U;
   a.appearance_seed=i+17U;a.previous_position={double(i),1.24,0};a.position={double(i)+.06,1.24,0};
-  a.walking_speed=1.2;a.previous_travelled_metres=.1;a.travelled_metres=.16;a.previous_gait_metres=.1;a.gait_metres=.16;
+  a.walking_speed=1.2;a.previous_walking_speed=1.2;a.previous_travelled_metres=.1;a.travelled_metres=.16;a.previous_gait_metres=.1;a.gait_metres=.16;
   a.previous_heading_radians=3.13;a.heading_radians=-3.13;a.phase=rail::StationPedestrianPhase::ToPlatform;agents.push_back(a);}
  const auto original=agents;
  graphics::RoadRenderMesh near;
@@ -57,7 +57,7 @@ int main(){
  graphics::RoadRenderMesh none;const auto bad=graphics::append_station_pedestrian_visuals(none,invalid);
  CHECK(bad.invalid_agents==3U&&none.vertices.empty());
  // Waiting has an actual feet-together pose, not a frozen mid-stride frame.
- auto idle=agents.front();idle.walking_speed=0;idle.phase=rail::StationPedestrianPhase::DoorQueue;
+ auto idle=agents.front();idle.walking_speed=0;idle.previous_walking_speed=0;idle.phase=rail::StationPedestrianPhase::DoorQueue;
  graphics::RoadRenderMesh idle_a,idle_b;(void)graphics::append_station_pedestrian_visuals(idle_a,{&idle,1},0.);
  idle.travelled_metres=17.;idle.previous_travelled_metres=16.;(void)graphics::append_station_pedestrian_visuals(idle_b,{&idle,1},0.);
  CHECK(idle_a.vertices.size()==idle_b.vertices.size());
@@ -82,5 +82,17 @@ int main(){
    CHECK(stepped_mesh.vertices[i].position[1]==idle_a.vertices[i].position[1]);
  }
  CHECK(std::abs(step_low-idle_low-.20)<.0001);
- std::cout<<"Station pedestrian renderer passed stable identity/order, interpolation, normals, LOD/bounds/caps and idle pose checks\n";
+ // Tick boundaries preserve the same root and gait endpoint when walking stops/starts.
+ auto moving=agents.front();moving.previous_walking_speed=moving.walking_speed=1.2;
+ auto stopped=moving;stopped.previous_position=stopped.position;stopped.previous_heading_radians=stopped.heading_radians;
+ stopped.previous_gait_metres=stopped.gait_metres;stopped.previous_walking_speed=1.2;stopped.walking_speed=0;
+ auto settled=stopped;settled.previous_walking_speed=0;
+ auto starting=settled;starting.walking_speed=1.2;starting.position.x+=.06;starting.gait_metres+=.06;
+ const auto single=[](const auto& a,double alpha){graphics::RoadRenderMesh mesh;(void)graphics::append_station_pedestrian_visuals(mesh,{&a,1},alpha);return mesh;};
+ const auto same=[](const auto& a,const auto& b){if(a.vertices.size()!=b.vertices.size()||a.indices!=b.indices)return false;for(std::size_t i=0;i<a.vertices.size();++i)for(unsigned c=0;c<3;++c)if(std::abs(a.vertices[i].position[c]-b.vertices[i].position[c])>1.e-6)return false;return true;};
+ CHECK(same(single(moving,1.),single(stopped,0.)));
+ CHECK(same(single(stopped,1.),single(settled,0.)));
+ CHECK(same(single(settled,1.),single(starting,0.)));
+ CHECK(same(single(settled,0.),single(settled,1.)));
+ std::cout<<"Station pedestrian renderer passed stable identity/order, interpolation, normals, LOD/bounds/caps, idle pose and walk/stop temporal boundary checks\n";
 }

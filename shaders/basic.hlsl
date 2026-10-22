@@ -1,3 +1,14 @@
+#ifndef METROPLEX_WIND_HDR_V1
+#define METROPLEX_WIND_HDR_V1 0
+#endif
+// Compile heavy glass work only into its explicitly selected PSO.
+#ifndef METROPLEX_COLOURED_GLAZING
+#define METROPLEX_COLOURED_GLAZING 0
+#endif
+#ifndef METROPLEX_GLASS_SCENE_REFLECTION
+#define METROPLEX_GLASS_SCENE_REFLECTION 0
+#endif
+
 #include "vehicle_material.h"
 #include "station_material.h"
 #include "station_lighting.h"
@@ -5,7 +16,9 @@
 #include "junction_signal_phase.h"
 #include "maintenance_cover_material.h"
 #include "parcel_material.h"
+#include "glazing_optics.h"
 #include "retail_operations.h"
+#include "minamo_lighting.hlsli"
 #include "retail_surface_wear.h"
 #include "vegetation_lod.h"
 #include "information_view.hlsli"
@@ -17,6 +30,9 @@ struct VertexInput {
     uint roadProfile : ROAD_PROFILE;
     uint roadFlags : ROAD_FLAGS;
     uint assetMaterial : ASSET_MATERIAL;
+#if METROPLEX_WIND_HDR_V1
+    float emissionHdrV1 : EMISSION_HDR_V1;
+#endif
     uint traffic : TRAFFIC0;
 };
 
@@ -66,6 +82,11 @@ struct PixelInput {
     float3 cameraRelativePosition : TEXCOORD7;
     float3 foliageNormal : TEXCOORD8;
     nointerpolation uint2 vegetationData : TEXCOORD9;
+    nointerpolation float4 retailCircuits : TEXCOORD10; // Per-primitive work/sales/emission/state.
+    float3 retailLowIrradiance : TEXCOORD11; // Low uses vertex lighting; High/Photo retain per-pixel falloff.
+#if METROPLEX_WIND_HDR_V1
+    nointerpolation float emissionHdrV1 : TEXCOORD12;
+#endif
 };
 
 cbuffer CameraConstants : register(b0) {
@@ -131,7 +152,7 @@ float3 roughVehiclePaintEnvironment(float3 reflected, float3 sun, float3 tint,
 
 float3 sceneAmbientColor() {
     return lerp(float3(0.105f, 0.120f, 0.150f) * nightAmbientScale(),
-        float3(0.30f, 0.36f, 0.44f), daylight);
+        float3(0.30f, 0.36f, 0.44f), daylight) * sceneIndirectScale();
 }
 
 float3 metroFogColor() {
@@ -194,6 +215,60 @@ float load_opaque_depth(float2 uv) {
     return opaqueDepth.Load(int3(pixel, 0));
 }
 
+// Bound screen-space reflection to validated opaque depth intersections.
+// Camera-relative coordinates support both the orthographic editor and gameplay.
+bool glass_project(float3 p, out float2 uv, out float gap) {
+    const float4 q = float4(p, 1);
+    const float4 clip = float4(dot(cameraRow0,q),dot(cameraRow1,q),
+        dot(cameraRow2,q),dot(cameraRow3,q));
+    uv = float2(clip.x, -clip.y) / max(clip.w,1.e-6f) * .5f + .5f;
+    gap = -1.e6f;
+    if (clip.w <= 0 || any(uv <= .002f) || any(uv >= .998f)) return false;
+    const float depth = load_opaque_depth(uv);
+    if (depth >= .99999f) return false;
+    const float perspective = dot(cameraRow3.xyz,cameraRow3.xyz);
+    if (perspective < 1.e-10f)
+        gap = (clip.z / clip.w - depth) / max(length(cameraRow2.xyz),1.e-8f);
+    else {
+        const float a = dot(cameraRow2.xyz,cameraRow3.xyz) / perspective;
+        const float b = cameraRow2.w - a * cameraRow3.w;
+        const float denominator = depth-a;
+        if (abs(denominator) < 1.e-8f) return false;
+        gap = clip.w - b / denominator;
+    }
+    return true;
+}
+
+float3 glass_scene_reflection(float3 origin, float3 direction, float3 fallback) {
+    float previous = .08f;
+    float2 uv; float previousGap;
+    bool previousValid = glass_project(origin+direction*previous,uv,previousGap);
+    [loop] for (uint i=0U;i<16U;++i) {
+        const float t = .15f + .25f * (i+1U) * (i+1U);
+        float gap;
+        const bool valid = glass_project(origin+direction*t,uv,gap);
+        if (valid && previousValid && previousGap < 0 && gap >= 0) {
+            float low=previous, high=t;
+            [unroll] for(uint j=0U;j<6U;++j) {
+                const float mid=(low+high)*.5f;
+                float2 midUv;float midGap;
+                if(glass_project(origin+direction*mid,midUv,midGap) && midGap>=0)
+                    high=mid;
+                else low=mid;
+            }
+            float2 hitUv;float hitGap;
+            if(glass_project(origin+direction*high,hitUv,hitGap) &&
+                hitGap>=0 && hitGap < .12f+.003f*high) {
+                // Fade only confidence near the screen boundary, not artwork.
+                const float edge=min(min(hitUv.x,hitUv.y),min(1-hitUv.x,1-hitUv.y));
+                return lerp(fallback,load_opaque_scene(hitUv).rgb,saturate(edge*25));
+            }
+        }
+        previous=t;previousGap=gap;previousValid=valid;
+    }
+    return fallback;
+}
+
 bool trace_water_reflection(float3 origin, float3 direction, out float3 reflection) {
     const int maximumSteps = shadowQuality > 1.5f ? 28 : (shadowQuality > 0.5f ? 18 : 10);
     float distanceAlongRay = max(0.65f, cameraWorldHeight * 0.0025f);
@@ -247,22 +322,38 @@ float fireNoise(float2 p) {
 
 PixelInput main(VertexInput input) {
     PixelInput output;
+#if METROPLEX_WIND_HDR_V1
+    output.emissionHdrV1 = input.emissionHdrV1;
+#endif
     const bool referenceHouse=input.traffic==254U && (input.roadFlags&0x80000000U)!=0U &&
         (input.assetMaterial&(1U<<25U))!=0U && (input.roadProfile&0xc0000000U)==0xc0000000U;
     const bool referenceCafe=input.traffic==254U && (input.roadFlags&0x80000000U)!=0U &&
         (input.assetMaterial&(1U<<25U))!=0U && (input.roadProfile&0xc0000000U)==0x80000000U;
     const bool referenceWorkshop=input.traffic==254U && (input.roadFlags&0x80000000U)!=0U &&
-        (input.assetMaterial&(1U<<31U))!=0U && (input.roadProfile&0xc0000000U)==0x40000000U;
+        (input.assetMaterial&(1U<<31U))!=0U && (input.roadProfile&0xc0000000U)==0x40000000U &&
+        !retail_profile(input.roadProfile,input.assetMaterial);
     const bool referenceIndustrial=input.traffic==254U && (input.roadFlags&0x80000000U)!=0U &&
         (input.assetMaterial&(1U<<31U))!=0U && (input.roadProfile&0xf0000000U)==0x20000000U;
     const bool referenceRetail=input.traffic==254U && (input.roadFlags&0x80000000U)!=0U &&
         retail_profile(input.roadProfile,input.assetMaterial);
     const uint retailWear=retail_wear_profile(input.roadProfile,input.assetMaterial)?retail_wear_semantic(input.roadProfile):0U;
-    const uint retailMetadata=(retail_schedule_index(input.roadProfile)<<3U)|retail_role(input.roadProfile)|(retailWear<<5U);
-    const float retailSpan=retailWear==7U?64.0f:16.0f;
+    const bool tallRetail=referenceRetail && (input.roadProfile&0xf0000000U)==0x50000000U;
+    const uint retailMetadata=(retail_schedule_index(input.roadProfile)<<3U)|retail_role(input.roadProfile)|(retailWear<<5U)|(tallRetail?256U:0U);
+    const float retailSpan=(tallRetail||retailWear==7U)?64.0f:16.0f;
     const float3 retailLocal=float3(float(input.roadProfile&255U)*(retailSpan/255.0f)-retailSpan*.5f,
-        float((input.roadProfile>>8U)&127U)*((retailWear==7U?128.0f:retailWear==6U?32.0f:8.0f)/127.0f),
+        float((input.roadProfile>>8U)&127U)*((tallRetail?64.0f:retailWear==7U?128.0f:retailWear==6U?32.0f:8.0f)/127.0f),
         float((input.roadProfile>>15U)&255U)*(retailSpan/255.0f)-retailSpan*.5f);
+    output.retailCircuits=0;
+    output.retailLowIrradiance=0;
+    [branch] if(tallRetail) {
+        const uint schedule=retail_schedule_index(input.roadProfile);
+        const float hour=lightPadding0*24.0f;
+        output.retailCircuits=float4(minamo_circuit_factor(5U,schedule,hour),
+            minamo_circuit_factor(7U,schedule,hour),
+            minamo_circuit_factor(retail_role(input.roadProfile),schedule,hour),
+            float(retail_state(schedule,hour)));
+        [branch] if(!cinemaEnabled())output.retailLowIrradiance=minamoRetailIrradiance(retailLocal,output.retailCircuits,nightFactor);
+    }
     const uint industrialIndex=(input.roadProfile>>24U)&15U;
     const float3 industrialLocal=float3(input.roadProfile&255U,
         (input.roadProfile>>8U)&255U,(input.roadProfile>>16U)&255U)*(64.0f/255.0f)-32.0f;
@@ -416,6 +507,8 @@ PixelInput main(VertexInput input) {
     output.roadProfile = smoothActor ? 0U : input.roadProfile;
     output.roadFlags = input.roadFlags;
     output.materialTint = input.vertexColor;
+    // 2+sky visibility is a runtime floor payload, not transparency or HDR alpha.
+    if(referenceRetail && input.vertexColor.a>=1.99f) output.color.a=1.0f;
     if(is_station_fixture_bounce(input.traffic,input.roadProfile,input.roadFlags,input.assetMaterial))
         output.color.a=1.0f;
     output.assetMaterial = input.assetMaterial;
@@ -480,7 +573,85 @@ float2 unpack_unit_pair(uint packed) {
     return float2(packed&65535U,packed>>16U)*(2.0f/65535.0f)-1.0f;
 }
 
-PixelInput actorInstancedVS(VertexInput input, CompactActorInstanceInput instance) {
+struct TileDictionaryAttribute {
+    float4 color;
+    float2 roadCoordinates;
+    uint roadProfile;
+    uint roadFlags;
+    uint assetMaterial;
+};
+ByteAddressBuffer tileAttributes : register(t10);
+struct TileDictionaryInput {
+    float3 position : POSITION;
+    uint attribute : TILE_ATTRIBUTE;
+};
+PixelInput tileDictionaryVS(TileDictionaryInput packed) {
+    // Surface tag occupies the unused upper eight attribute-index bits.
+    // Position, UV, colour and material retain their original float32 bits.
+    uint3 attribute=tileAttributes.Load3((packed.attribute&0x00ffffffU)*12U);
+    uint styleOffset=attribute.z*4U;
+    uint4 color=tileAttributes.Load4(styleOffset);
+    uint3 material=tileAttributes.Load3(styleOffset+16U);
+    VertexInput input=(VertexInput)0;
+    input.position=packed.position;input.vertexColor=asfloat(color);
+    input.roadCoordinates=asfloat(attribute.xy);input.roadProfile=material.x;
+    input.roadFlags=material.y;input.assetMaterial=material.z;
+    input.traffic=packed.attribute>>24U;
+    return main(input);
+}
+
+PixelInput tileSharedShapeVS(uint vertex : SV_VertexID) {
+    uint3 offsets=tileAttributes.Load3(0U)*4U;
+    uint packedAttribute;
+    VertexInput input=(VertexInput)0;
+    if ((vertex&0x80000000U)!=0U) {
+        uint record=offsets.y+((vertex&0x7fffffffU)>>3U)*44U;
+        float2 xz=asfloat(tileAttributes.Load2(record+(vertex&3U)*8U));
+        float y=asfloat(tileAttributes.Load(record+32U+((vertex>>2U)&1U)*4U));
+        input.position=float3(xz.x,y,xz.y);
+        packedAttribute=tileAttributes.Load(record+40U);
+    } else {
+        uint4 v=tileAttributes.Load4(offsets.x+vertex*16U);
+        input.position=asfloat(v.xyz);packedAttribute=v.w;
+    }
+    uint3 attribute=tileAttributes.Load3(offsets.z+(packedAttribute&0x00ffffffU)*12U);
+    uint style=offsets.z+attribute.z*4U;
+    input.vertexColor=asfloat(tileAttributes.Load4(style));
+    uint3 material=tileAttributes.Load3(style+16U);
+    input.roadCoordinates=asfloat(attribute.xy);input.roadProfile=material.x;
+    input.roadFlags=material.y;input.assetMaterial=material.z;input.traffic=packedAttribute>>24U;
+    return main(input);
+}
+
+// Stock traffic has no authored-building, smoke, cable or retail deformation.
+// CPU validation gates this entry; keep projection, material words and packed
+// normals identical to main(), including the instance yaw applied below.
+PixelInput stockActorVertex(VertexInput input) {
+    PixelInput output=(PixelInput)0;
+    float3 relative=input.position;
+    relative.xz-=cameraOriginXZ;
+    const float4 world=float4(relative,1.0f);
+    output.position=float4(dot(cameraRow0,world),dot(cameraRow1,world),dot(cameraRow2,world),dot(cameraRow3,world));
+    output.color=input.vertexColor;
+    output.worldPosition=input.position;
+    output.traffic=input.traffic;
+    output.roadCoordinates=input.roadCoordinates;
+    const bool smoothActor=input.traffic==50U&&(input.roadFlags&(1U<<15U))!=0U;
+    output.roadProfile=smoothActor?0U:input.roadProfile;
+    output.roadFlags=input.roadFlags;
+    output.materialTint=input.vertexColor;
+    output.assetMaterial=input.assetMaterial;
+    const float2 oct=input.roadCoordinates;
+    float3 normal=float3(oct.x,1-abs(oct.x)-abs(oct.y),oct.y);
+    if(normal.y<0)normal.xz=(1-abs(normal.zx))*float2(oct.x<0?-1:1,oct.y<0?-1:1);
+    output.foliageNormal=normalize(normal);
+    if(smoothActor)output.foliageNormal=normalize(float3(input.roadProfile&1023U,
+        (input.roadProfile>>10U)&1023U,(input.roadProfile>>20U)&1023U)*(2.0f/1023.0f)-1.0f);
+    output.cameraRelativePosition=relative;
+    return output;
+}
+
+PixelInput compactActorVertex(VertexInput input, CompactActorInstanceInput instance, bool stockOnly) {
     const float interpolation=saturate(asfloat(clipPad));
     // The authored gait samples are evaluated once per actor on the CPU.
     // Linear interpolation remains continuous across the phase wrap and
@@ -520,11 +691,20 @@ PixelInput actorInstancedVS(VertexInput input, CompactActorInstanceInput instanc
         vehicle_material_from(input.roadFlags)==vehicle_material_paint)
         input.vertexColor.rgb*=instance.tint.rgb;
     input.vertexColor.a*=instance.tint.a;
-    PixelInput output=main(input);
+    PixelInput output;
+    if(stockOnly) output=stockActorVertex(input);
+    else output=main(input);
     const float2 normalXZ=output.foliageNormal.xz;
     output.foliageNormal.xz=float2(normalXZ.x*cosine-normalXZ.y*sine,
         normalXZ.x*sine+normalXZ.y*cosine);
     return output;
+}
+
+PixelInput actorInstancedVS(VertexInput input, CompactActorInstanceInput instance) {
+    return compactActorVertex(input,instance,false);
+}
+PixelInput aerialActorInstancedVS(VertexInput input, CompactActorInstanceInput instance) {
+    return compactActorVertex(input,instance,true);
 }
 
 PixelInput actorInterpolatedVS(VertexInput input, ActorInterpolationInput previous) {
@@ -1251,7 +1431,8 @@ void clipAuthoredPedestrianFade(PixelInput input) {
 }
 
 bool trueOverlayTransparency(PixelInput input) {
-    return (input.color.a < .999f && !authoredPedestrian(input)) ||
+    return is_authored_clear_glazing(input.traffic,input.roadProfile,input.assetMaterial) ||
+        (input.color.a < .999f && !authoredPedestrian(input)) ||
         input.assetMaterial == 0x534d4b45U ||
         is_vehicle_clear_glazing(input.traffic,input.roadFlags);
 }
@@ -1274,6 +1455,7 @@ bool authoredRetail(PixelInput input) {
         (input.assetMaterial&0x80000000U)!=0U;
 }
 uint authoredRetailState(PixelInput input) {
+    if((input.vegetationData.y&256U)!=0U)return uint(input.retailCircuits.w+.5f);
     return retail_state((input.vegetationData.y>>3U)&3U,lightPadding0*24.0f);
 }
 void clipRetailOperation(PixelInput input) {
@@ -1293,7 +1475,10 @@ void foliageDepthPS(PixelInput input) {
     // retain the legacy full-caster policy through their zero readiness bits;
     // sharing colour readiness here would fade toward an absent Far caster.
     clipFoliageLodTransition(input, float2(clipMinX, clipMinZ));
-    clipSmallOptionalProp(input, float2(clipMinX, clipMinZ));
+    // Optional props use the same texel-snapped origin as this shadow map.
+    // Within a light cell its cached cutout is now exact; colour still uses
+    // the unsnapped view origin. The fade differs only by that bounded snap.
+    clipSmallOptionalProp(input, cameraOriginXZ);
     // Preserve the supplied sign silhouette in the shadow map as well.
     if (japaneseRoadSign(input)) clip(japaneseRoadSignArt(input).a - .20f);
     if (input.roadProfile != 0U &&
@@ -1809,10 +1994,23 @@ float4 shadeSurface(PixelInput input) {
         const bool referenceWorkshop=input.vegetationData.x==0x53484f50U;
         const bool referenceIndustrial=input.vegetationData.x==0x494e4455U;
         const bool referenceRetail=authoredRetail(input);
+        const float floorSky=referenceRetail && input.materialTint.a>=1.99f ?
+            saturate(input.materialTint.a-2.0f) : 1.0f;
+        // Integer bits 1/2 remain reflection/transmission flags. The fractional
+        // quarter stores 0..1 sky strength, below their rounding boundary.
+        const float skyAmount=saturate(frac(materialResponse.w)*4.0f)*daylight;
+        // Retain bounded unresolved local bounce; attenuate daylight sky fill,
+        // never the direct sun, emission, authored colour or nighttime lights.
+        const float floorSkyScale=lerp(1.0f,.25f+.75f*floorSky,skyAmount);
         const uint retailState=referenceRetail?authoredRetailState(input):0U;
         const float retailLighting=referenceRetail?retail_light_factor(input.vegetationData.y&7U,retailState):0.0f;
-        const bool cafeGlass=referenceCafe && is_authored_clear_glazing(input.traffic,input.roadProfile,input.assetMaterial);
+        const bool clearAssetGlass=is_authored_clear_glazing(input.traffic,input.roadProfile,input.assetMaterial);
+#if METROPLEX_WIND_HDR_V1
+        const float legacyEmission = float((input.roadFlags >> 16U) & 0xffU) / 255.0f;
+        const float emission = isfinite(input.emissionHdrV1) && input.emissionHdrV1 > 1.0f && input.emissionHdrV1 <= 1000.0f ? input.emissionHdrV1 : legacyEmission;
+#else
         const float emission = float((input.roadFlags >> 16U) & 0xffU) / 255.0f;
+#endif
         // Named photographic room/produce atlases extend the seven-bit texture field.
         // Bit 7 is otherwise a window seed; bit 30 distinguishes clear glazing.
         const bool extendedRoomTexture=(input.assetMaterial&(1U<<23U))!=0U &&
@@ -1846,7 +2044,7 @@ float4 shadeSurface(PixelInput input) {
         // Only smooth, reflective, emissive pane materials qualify; concrete,
         // metal equipment and ground patches must not inherit glass radiance.
         const bool analyticPane = encodedTexture == 0U && !parcelGroundSurface &&
-            !cafeGlass && roughness < 0.34f && reflectivity >= 0.23f && (emission > 0.05f || publicGlazing);
+            !clearAssetGlass && roughness < 0.34f && reflectivity >= 0.23f && (emission > 0.05f || publicGlazing);
         diagnosticAnalyticPane=analyticPane;
         // Window tint is not opaque blue paint. Keep its authored night
         // emission above, but let reflected sky dominate daytime glass.
@@ -2270,7 +2468,7 @@ float4 shadeSurface(PixelInput input) {
         // Display encoding now preserves dark values without a large diffuse
         // pedestal. Retain night fill, but let direct sun define daytime faces.
         const float3 authoredAmbient = lerp(sceneAmbientColor(),
-            sceneAmbientColor() * 0.58f, daylight);
+            sceneAmbientColor() * 0.58f, daylight)*floorSkyScale;
         const float3 lighting = authoredAmbient * (0.65f + hemi * 0.50f) +
             moonColor * moonNdotl * 0.36f +
             sunColor * (ndotl * 1.10f * daylight * shadow);
@@ -2359,7 +2557,8 @@ float4 shadeSurface(PixelInput input) {
             emissionTint=1.0f.xxx;
         }
         if(groceryInterior)emissionTint=1.0f.xxx;
-        if(referenceRetail)emissionSchedule=retailLighting;
+        if(referenceRetail)emissionSchedule=(input.vegetationData.y&256U)!=0U ?
+            input.retailCircuits.z:retailLighting;
         if(referenceCafe) emissionSchedule=(operationalCafe?retailLighting:cafeOpening(lightPadding0*24.0f))*
             (input.foliageNormal.z>3.005f?nightFactor:1.0f);
         if(referenceWorkshop) {
@@ -2383,27 +2582,62 @@ float4 shadeSurface(PixelInput input) {
             reflectedLight+=cinemaSurfaceEnvironment(normal,viewToEye,normalize(sunDirection),
                 sunColor,daylight,wetness,roughness,lerp(.035f,.07f,reflectivity));
         if (cinemaEnabled()) {
+            // Band-limit grain in its actual procedural coordinate space.
+            // Exclude glazing, lettering/photographs and existing textures.
+            [branch] if(materialResponse.x>.001f && encodedTexture==0U &&
+                input.color.a>=.999f && !clearAssetGlass && !assetWindowGraphic &&
+                !analyticPane && !parcelGroundSurface && !organicBark && roughness>.35f &&
+                materialTuning.w<=1.0f) {
+                const float2 grainUv=input.worldPosition.xz*11.0f+
+                    input.worldPosition.y*float2(7.3f,9.1f);
+                const float footprint=max(length(ddx(grainUv)),length(ddy(grainUv)));
+                const float precisionFloor=max(abs(grainUv.x),abs(grainUv.y))*1.1920929e-7f;
+                const float fade=1-smoothstep(.15f,.45f,max(footprint,precisionFloor));
+                const float grain=cinemaNoise(grainUv);
+                const float amount=saturate(materialResponse.x)*fade;
+                assetAlbedo*=1+(grain-.5f)*.06f*amount;
+                normal=cinemaBump(normal,input.cameraRelativePosition,grain,.012f*amount);
+            }
             const float bumpHeight=organicBark ? barkHeight :
                 dot(assetAlbedo,float3(.2126f,.7152f,.0722f));
             if(organicBark)
                 normal=cinemaBump(normal,input.cameraRelativePosition,bumpHeight,.075f);
+            // Normal-variance roughness filtering bounds subpixel specular
+            // highlights without blurring the sign/letter texture itself.
+            [branch] if(materialResponse.y>.001f && !clearAssetGlass &&
+                !assetWindowGraphic && !analyticPane && input.color.a>=.999f) {
+                const float normalVariance=dot(ddx(normal),ddx(normal))+dot(ddy(normal),ddy(normal));
+                roughness=sqrt(saturate(roughness*roughness+
+                    min(.25f,normalVariance*.25f*clamp(materialResponse.y,0,2))));
+            }
             const float dryRoughness=(assetWindowGraphic||analyticPane) ?
                 clamp(roughness,.12f,.32f) :
                 clamp(roughness+(bumpHeight-.5f)*.06f,.16f,.94f);
             const float effectiveRoughness=lerp(dryRoughness,.18f,
                 wetness*saturate(normal.y)*.6f);
-            reflectedLight=assetAlbedo*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)+
+            reflectedLight=assetAlbedo*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*floorSkyScale+
                 cinemaDirect(assetAlbedo,normal,viewToEye,normalize(sunDirection),
-                    effectiveRoughness,lerp(.035f,.07f,reflectivity))*sunColor*3.5f*(1-wetness*.68f)*daylight*shadow+
+                    effectiveRoughness,lerp(.035f,.07f,reflectivity))*sunColor*lerp(4.05f,3.5f,wetness)*(1-wetness*.68f)*daylight*shadow+
                 assetAlbedo*moonColor*moonNdotl*.20f;
             if (!assetWindowGraphic && !analyticPane)
                 reflectedLight+=cinemaSurfaceEnvironment(normal,viewToEye,normalize(sunDirection),
                     sunColor,daylight,wetness,effectiveRoughness,lerp(.035f,.07f,reflectivity));
-            if (encodedTexture==30U||encodedTexture==38U) {
-                const float metalRoughness=encodedTexture==30U ? .48f : .32f;
+            const bool authoredBareMetal=encodedTexture==0U && (input.assetMaterial&0x01800000U)==authored_bare_metal_marker;
+            if (encodedTexture==30U||encodedTexture==38U||authoredBareMetal) {
+                const float metalRoughness=authoredBareMetal ? effectiveRoughness : (encodedTexture==30U ? .48f : .32f);
                 const float grain=dot(assetAlbedo,float3(.2126f,.7152f,.0722f));
-                const float3 metalF0=float3(.53f,.56f,.59f)*(.82f+saturate(grain)*.28f);
-                reflectedLight=cinemaBareMetal(metalF0,normal,viewToEye,
+                const float3 metalF0=authoredBareMetal ? assetAlbedo : float3(.53f,.56f,.59f)*(.82f+saturate(grain)*.28f);
+                // Explicit authored bare metal only: orthographic viewing rays are parallel.
+                // Textured metal, perspective and every nonmetal path retain the old ray.
+                const float metalViewLengthSquared=dot(cameraRow2.xyz,cameraRow2.xyz);
+                const bool parallelMetalView=authoredBareMetal &&
+                    dot(cameraRow3.xyz,cameraRow3.xyz)<1.e-10f &&
+                    isfinite(cameraRow2.x) && isfinite(cameraRow2.y) &&
+                    isfinite(cameraRow2.z) && isfinite(metalViewLengthSquared) &&
+                    metalViewLengthSquared>1.e-20f;
+                float3 metalView=viewToEye;
+                [branch] if(parallelMetalView)metalView=-normalize(cameraRow2.xyz);
+                reflectedLight=cinemaBareMetal(metalF0,normal,metalView,
                     normalize(sunDirection),metalRoughness,sunColor,
                     daylight,nightFactor,wetness,shadow);
             }
@@ -2461,7 +2695,7 @@ float4 shadeSurface(PixelInput input) {
             reflectedLight+=assetAlbedo*houseNightIrradiance(local,localNormal,
                 (input.assetMaterial>>18U)&15U,lightPadding0*24.0f)*nightFactor*disasterTuning.w;
         }
-        if(referenceCafe && !cafeGlass) {
+        if(referenceCafe && !clearAssetGlass) {
             const float3 local=input.foliageNormal;
             const float3 crossed=cross(ddx(local),ddy(local));
             const float3 localNormal=crossed*rsqrt(max(dot(crossed,crossed),1.e-20f));
@@ -2482,7 +2716,7 @@ float4 shadeSurface(PixelInput input) {
             reflectedLight+=assetAlbedo*industrialIrradiance(input.vegetationData.y,local,localNormal)*
                 industrialOpening(input.vegetationData.y,false,lightPadding0*24.0f)*nightFactor*disasterTuning.w;
         }
-        if(dailyShop && !cafeGlass && nightFactor>.001f) {
+        if(dailyShop && !clearAssetGlass && nightFactor>.001f) {
             const float3 p=input.foliageNormal;
             const uint room=(input.assetMaterial>>3U)&15U;
             if(room==13U) {
@@ -2610,14 +2844,50 @@ float4 shadeSurface(PixelInput input) {
         const float3 farEmission = float3(1.0f, 0.73f, 0.45f) *
             (0.024f + farRooms * 0.21f) * farWindowBlend * nightFactor *
             disasterTuning.w * saturate(farDensity);
+        if(referenceRetail && (input.vegetationData.y&256U)!=0U && !clearAssetGlass) {
+            float3 localLight=input.retailLowIrradiance;
+            [branch] if(cinemaEnabled())localLight=minamoRetailIrradiance(input.foliageNormal,input.retailCircuits,nightFactor);
+            reflectedLight+=assetAlbedo*localLight*disasterTuning.w;
+        }
         lit = reflectedLight + emittedLight + farEmission;
-        if(cafeGlass) {
-            const float fresnel=.04f+.96f*pow(1-saturate(abs(dot(normal,viewToEye))),5);
-            // Straight-alpha reflection over the actual furnished room. Never
-            // invent curtain graphics or emission on a transparent shop pane.
-            input.color.a=clamp(.18f+fresnel*.72f,.18f,.86f);
-            lit=cinemaGlazingEnvironment(reflect(-viewToEye,normal),
+        if(clearAssetGlass) {
+            const uint responseFlags=uint(materialResponse.w+.5f);
+            const bool physicalGlass=METROPLEX_COLOURED_GLAZING && cinemaEnabled() && (responseFlags&4U)!=0U;
+            const bool sceneReflection=METROPLEX_GLASS_SCENE_REFLECTION && cinemaEnabled() && (responseFlags&2U)!=0U;
+            // Orthographic rays are parallel; a finite eye would invent pane
+            // curvature and move reflection/Fresnel across a flat facade.
+            const float3 glassView=(physicalGlass||sceneReflection) &&
+                dot(cameraRow3.xyz,cameraRow3.xyz)<1.e-10f ?
+                -normalize(cameraRow2.xyz) : viewToEye;
+            const float cosine=saturate(abs(dot(normal,glassView)));
+            const float fresnel=.04f+.96f*pow(1-cosine,5);
+            const float3 reflected=reflect(-glassView,normal);
+            lit=cinemaGlazingEnvironment(reflected,
                 normalize(sunDirection),sunColor,daylight,wetness);
+            [branch] if(sceneReflection) {
+                const float3 facingNormal=dot(normal,glassView)>=0 ? normal : -normal;
+                lit=glass_scene_reflection(input.cameraRelativePosition+facingNormal*.04f,
+                    reflected,lit);
+            }
+            [branch] if(physicalGlass) {
+                const GlazingOptics optics=glazingOptics(cosine);
+                const float f=clamp(optics.reflectance*clamp(lightingResponse.z,.5f,1.5f),.02f,.98f);
+                // Thin authored tint is optical absorption, not a painted pane.
+                const float3 transmission=saturate(pow(max(input.materialTint.rgb,.01f.xxx),
+                    optics.path)*clamp(lightingResponse.w,.5f,1.25f));
+                const float minimum=min(transmission.r,min(transmission.g,transmission.b));
+                const float alpha=max(.001f,1-(1-f)*minimum);
+                // The dedicated dual-source blend supplies coloured destination
+                // transmission directly; no HDR copy is needed for absorption.
+                lit=f*lit/alpha;
+                input.color.a=alpha;
+            } else {
+                const float baseCoverage=clamp(.18f+fresnel*.72f,.18f,.86f);
+                const float reflectedCoverage=clamp(baseCoverage*
+                    clamp(lightingResponse.z,.5f,1.5f),.02f,.92f);
+                input.color.a=clamp(1-(1-reflectedCoverage)*
+                    clamp(lightingResponse.w,.5f,1.25f),.02f,.95f);
+            }
         }
         // Fire is encoded on the already transformed growable body, so the
         // effect follows its real roof and window geometry across all assets.
@@ -2896,7 +3166,7 @@ float4 shadeSurface(PixelInput input) {
             const float roughness = physicalTrain && metal ? .38f : vehicle_material_roughness(material);
             const float3 view = normalize(cameraEyeRelative-input.cameraRelativePosition);
             const float3 diffuse = metal ? float3(0,0,0) : input.color.rgb * (satinMetal ? .65f : 1.0f);
-            lit=diffuse*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)+
+            lit=diffuse*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()+
                 cinemaDirect(diffuse,normal,view,normalize(sunDirection),
                     roughness,vehicle_material_f0(material))*sunColor*3.5f*daylight*shadow;
             if (satinMetal) {
@@ -3357,7 +3627,7 @@ float4 shadeSurface(PixelInput input) {
             shadow=lerp(shadow,1.0f,0.40f*
                 smoothstep(350.0f,1800.0f,canopyDistance));
         }
-        lit=albedo*cinemaAmbient(n,daylight, nightFactor * nightAmbientScale(),wetness);
+        lit=albedo*cinemaAmbient(n,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale();
         if (cinemaEnabled()) {
             const float leafRoughness=foliage ? .72f : .85f;
             lit+=cinemaDirect(albedo,n,-normalize(cameraRow2.xyz),normalize(sunDirection),leafRoughness,.025f)*
@@ -3438,6 +3708,8 @@ float4 shadeSurface(PixelInput input) {
         (reflectionGuide > 0.0f ? 1.0f+reflectionGuide : input.color.a));
 }
 
+#include "aerial_authored.hlsli"
+
 // The generic mesh/rail path is opaque too: quality specimens and public
 // parked cars use it instead of the compact road-actor pipeline.
 float4 mainPS(PixelInput input) : SV_TARGET {
@@ -3464,6 +3736,33 @@ float4 opaqueOverlayPS(PixelInput input) : SV_TARGET {
     float4 result=mainPS(input);
     if (authoredPedestrian(input)) result.a=1.0f;
     return result;
+}
+
+struct GlazingOutput {
+    float4 source : SV_TARGET0;
+    float4 transmission : SV_TARGET1;
+};
+
+GlazingOutput authoredGlazingPS(PixelInput input) {
+    clip(trueOverlayTransparency(input) ? 1.0f : -1.0f);
+    float4 result=shadeSurface(input);
+    result.a=saturate(result.a);
+    GlazingOutput output;
+    output.source=float4(result.rgb*result.a,result.a);
+    output.transmission=(1-result.a).xxxx;
+    if(cinemaEnabled() && (uint(materialResponse.w+.5f)&4U)!=0U &&
+        is_authored_clear_glazing(input.traffic,input.roadProfile,input.assetMaterial)) {
+        const float3 normal=surfaceNormal(input);
+        const float3 view=dot(cameraRow3.xyz,cameraRow3.xyz)<1.e-10f ?
+            -normalize(cameraRow2.xyz) : normalize(cameraEyeRelative-input.cameraRelativePosition);
+        const float cosine=saturate(abs(dot(normal,view)));
+        const GlazingOptics optics=glazingOptics(cosine);
+        const float f=clamp(optics.reflectance*clamp(lightingResponse.z,.5f,1.5f),.02f,.98f);
+        const float3 t=saturate(pow(max(input.materialTint.rgb,.01f.xxx),
+            optics.path)*clamp(lightingResponse.w,.5f,1.25f));
+        output.transmission.rgb=(1-f)*t;
+    }
+    return output;
 }
 
 float4 transparentOverlayPS(PixelInput input) : SV_TARGET {

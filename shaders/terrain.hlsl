@@ -58,7 +58,7 @@ bool cinemaEnabled() { return informationWeatherPacked >= 4.0f; }
 
 float3 sceneAmbientColor() {
     return lerp(float3(0.120f, 0.135f, 0.170f) * nightAmbientScale(),
-        float3(0.30f, 0.36f, 0.44f), daylight);
+        float3(0.30f, 0.36f, 0.44f), daylight) * sceneIndirectScale();
 }
 
 float3 metroFogColor() {
@@ -172,13 +172,18 @@ float3 sampleTerrainTriplanar(float3 world, float3 worldDx,
     float slice, uint salt) {
     float3 weights = pow(abs(baseNormal), 4.0f);
     weights /= max(dot(weights, 1.0f.xxx), 1.0e-5f);
-    const float3 x = sampleTerrainInteriorPatches(world.zy,
-        worldDx.zy, worldDy.zy, patchMetres, slice, salt ^ 0x41U).rgb;
-    const float3 y = sampleTerrainInteriorPatches(world.xz,
-        worldDx.xz, worldDy.xz, patchMetres, slice, salt ^ 0x53U).rgb;
-    const float3 z = sampleTerrainInteriorPatches(world.xy,
-        worldDx.xy, worldDy.xy, patchMetres, slice, salt ^ 0x67U).rgb;
-    return x * weights.x + y * weights.y + z * weights.z;
+    // Smoothly remove weak axes and renormalize: no hard dominant-axis seam.
+    const float cutoff = lerp(.0f,.045f,1-saturate(gpuWorkTuning.z));
+    weights = max(0,weights-cutoff);
+    weights /= max(dot(weights,1.0f.xxx),1.e-5f);
+    float3 result=0;
+    [branch] if(weights.x>0) result += weights.x*sampleTerrainInteriorPatches(world.zy,
+        worldDx.zy,worldDy.zy,patchMetres,slice,salt^0x41U).rgb;
+    [branch] if(weights.y>0) result += weights.y*sampleTerrainInteriorPatches(world.xz,
+        worldDx.xz,worldDy.xz,patchMetres,slice,salt^0x53U).rgb;
+    [branch] if(weights.z>0) result += weights.z*sampleTerrainInteriorPatches(world.xy,
+        worldDx.xy,worldDy.xy,patchMetres,slice,salt^0x67U).rgb;
+    return result;
 }
 
 float terrainReliefCorner(int3 cell) {
@@ -583,7 +588,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         // The footprint describes projected source texels. Camera altitude
         // alone must not erase a nearby mountain face from an aerial camera.
         const float metresPerPixel = max(length(dpdx), length(dpdy));
-        const float textureFade = 1.0f - smoothstep(.25f, 2.4f,
+        const float textureFade = 1.0f - smoothstep(.25f, 2.4f*max(.25f,gpuWorkTuning.z),
             metresPerPixel);
         // All texture gradients were captured before this divergent guard.
         [branch] if (textureFade > .001f) {
@@ -942,7 +947,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         length(ddy(input.worldPosition)));
     // Fade the small-scale structural field before its level curves occupy
     // only a few pixels. Larger rock/soil distribution and mesh normals stay.
-    const float reliefFade = 1.0f - smoothstep(.50f, 3.0f,
+    const float reliefFade = 1.0f - smoothstep(.50f, 3.0f*max(.25f,gpuWorkTuning.z),
         surfaceFootprint);
     if (mineralSurfaceWeight > .001f && reliefFade > 0.0f) {
         const float reliefMetres = lerp(3.0f, 7.0f,
@@ -979,7 +984,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         terrainSpec * (0.010f + (1.0f - surface_roughness) * 0.075f + highland * 0.012f) * sunColor * daylight +
         moonSpec * (0.012f + highland * 0.016f) * moonColor);
     if (cinemaEnabled()) {
-        lit=color*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)+
+        lit=color*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()+
             cinemaDirect(color,normal,-normalize(cameraRow2.xyz),sun,
                 lerp(surface_roughness,.76f,wetness),.035f)*sunColor*3.5f*(1-wetness*.68f)*shadow*daylight+
             color*moonColor*moonNdotl*.20f;

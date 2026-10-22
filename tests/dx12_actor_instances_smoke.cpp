@@ -152,6 +152,16 @@ int main(int argc,char** argv) {
         renderer.render_frame();
         renderer.render_frame();
 
+        const auto full_shadow_bytes=renderer.static_shadow_depth_bytes();
+        auto shadow_tuning=renderer.visual_tuning();
+        for(const float scale:{.5F,.25F,1.F}) {
+            (void)shadow_tuning.set(graphics::VisualTuningId::ShadowResolution,scale);
+            renderer.set_visual_tuning(shadow_tuning);
+            renderer.render_frame();renderer.render_frame();
+            if(renderer.static_shadow_depth_bytes()!=static_cast<std::size_t>(full_shadow_bytes*scale*scale))
+                throw std::runtime_error("shadow allocation did not follow quality change");
+        }
+
         graphics::RoadRenderMesh triangle;
         triangle.vertices.resize(3U);
         triangle.vertices[0].position[0]=-.8F;triangle.vertices[0].position[1]=0.F;
@@ -161,7 +171,7 @@ int main(int argc,char** argv) {
             vertex.position[2]=0.F;vertex.color[0]=vertex.color[1]=vertex.color[2]=vertex.color[3]=1.F;
             vertex.road_flags=graphics::vehicle_material_with(0U,graphics::vehicle_material_paint);
         }
-        triangle.indices={0U,1U,2U};triangle.structural_values.assign(3U,30U);
+        triangle.indices={0U,1U,2U};triangle.structural_values.assign(3U,50U);
         graphics::RoadActorInstanceScene scene;
         graphics::RoadActorInstanceGroup group;
         group.template_key=0U;
@@ -182,10 +192,81 @@ int main(int argc,char** argv) {
         }
         renderer.begin_resource_uploads();renderer.render_frame();
         const auto metrics=renderer.frame_metrics();
-        if(metrics.compact_actor_draws<2U) { std::cerr<<"compact actor instance passes did not draw\n";return 3; }
+        if(metrics.compact_actor_draws!=1U) { std::cerr<<"opaque actor replayed in transparency\n";return 3; }
         if(metrics.compact_actor_visible!=1U||metrics.compact_actor_culled!=1U) {
             std::cerr<<"compact actor swept-frustum culling failed\n";return 4;
         }
+        // A guard fade makes even an otherwise opaque template transparent.
+        // Omitting its replay would make vehicles pop out at the view edge.
+        graphics::RoadActorInstanceScene fading_scene;
+        graphics::RoadActorInstanceGroup fading_group;
+        fading_group.template_key=0U;fading_group.geometry=geometry;
+        auto fading_actor=actor;fading_actor.tint[3]=.5F;
+        fading_group.instances.push_back(fading_actor);
+        fading_group.instances.push_back(actor);
+        fading_actor.stable_id+=1U;fading_group.instances.push_back(fading_actor);
+        fading_scene.groups.push_back(std::move(fading_group));fading_scene.actor_count=3U;
+        renderer.set_road_actor_instances(std::move(fading_scene),.05);
+        renderer.render_frame();
+        if(renderer.frame_metrics().compact_actor_draws!=3U) {
+            std::cerr<<"opaque template lost its instance guard fade\n";return 11;
+        }
+        graphics::RoadActorInstanceScene all_faded_scene;
+        graphics::RoadActorInstanceGroup all_faded_group;
+        all_faded_group.template_key=0U;all_faded_group.geometry=geometry;
+        all_faded_group.instances.push_back(fading_actor);
+        all_faded_scene.groups.push_back(std::move(all_faded_group));all_faded_scene.actor_count=1U;
+        renderer.set_road_actor_instances(std::move(all_faded_scene),.05);
+        renderer.render_frame();
+        if(renderer.frame_metrics().compact_actor_draws!=1U ||
+            std::any_of(renderer.frame_metrics().compact_actor_shadow_visible.begin(),
+                renderer.frame_metrics().compact_actor_shadow_visible.end(),[](auto count){return count!=0U;})) {
+            std::cerr<<"fully faded actor entered opaque or shadow pass\n";return 12;
+        }
+        // The specialized vertex shader must preserve projected geometry,
+        // packed normals, tint, interpolation and guard fades exactly.
+        const auto saved_tuning=renderer.visual_tuning();
+        const auto saved_camera=camera;
+        auto aerial_tuning=saved_tuning;
+        (void)aerial_tuning.set(graphics::VisualTuningId::GpuTimeBudgetMs,0.F);
+        (void)aerial_tuning.set(graphics::VisualTuningId::GpuMaterialQualityLimit,.45F);
+        renderer.set_visual_tuning(aerial_tuning);
+        camera.distance=600.;camera.world_height=600.;
+        auto test_mesh=std::make_shared<graphics::RoadRenderMesh>(*geometry);
+        for (auto& vertex:test_mesh->vertices) {
+            for (auto& coordinate:vertex.position) coordinate*=50.F;
+            vertex.road_flags|=1U<<15U;
+            vertex.road_profile=512U|(1023U<<10U)|(512U<<20U);
+        }
+        const auto compare_directory=std::filesystem::temp_directory_path()/
+            ("metroplex_actor_vertex_"+std::to_string(GetCurrentProcessId()));
+        const auto capture_vertex=[&](bool fast) {
+            renderer.set_actor_vertex_fast_path(fast);
+            if (!renderer.request_frame_capture(compare_directory/(fast?"fast.bmp":"reference.bmp")))
+                throw std::runtime_error("actor vertex capture request failed");
+            renderer.begin_resource_uploads();renderer.render_frame();
+            const auto result=renderer.take_frame_capture_result();
+            if (!result || !result->success) throw std::runtime_error("actor vertex readback failed");
+            return result->non_ui_pixel_hash;
+        };
+        for (const double pitch:{.4,1.1}) for (const float fade:{.5F,1.F}) {
+            camera.pitch=pitch;renderer.set_camera(camera,graphics::MetroZoomBand::Close);
+            graphics::RoadActorInstanceScene test_scene;
+            graphics::RoadActorInstanceGroup test_group;
+            test_group.template_key=0U;test_group.geometry=test_mesh;
+            auto test_actor=actor;test_actor.tint[3]=fade;
+            test_group.instances.push_back(test_actor);
+            test_scene.groups.push_back(std::move(test_group));test_scene.actor_count=1U;
+            renderer.set_road_actor_instances(std::move(test_scene),.05);
+            renderer.advance_road_actor_interpolation(.025);
+            renderer.render_frame();renderer.render_frame();
+            const auto reference=capture_vertex(false);
+            if (capture_vertex(true)!=reference)
+                throw std::runtime_error("specialized actor vertex shader changed pixels");
+        }
+        renderer.set_actor_vertex_fast_path(true);
+        renderer.set_visual_tuning(saved_tuning);
+        camera=saved_camera;renderer.set_camera(camera,graphics::MetroZoomBand::Close);
         const auto publish=[&](std::uint32_t copies) {
             graphics::RoadActorInstanceScene next;
             for(std::uint32_t key=0U;key<graphics::road_actor_template_count;++key) {
@@ -205,10 +286,9 @@ int main(int argc,char** argv) {
         const auto verify=[&](std::size_t expected_visible,std::size_t max_creations) {
             renderer.begin_resource_uploads();renderer.render_frame();
             const auto& frame=renderer.frame_metrics();
-            // Authored pedestrian slots are opaque and no longer replay in
-            // the blended pass; the other compact templates still do.
-            const auto expected_draws = 2U*graphics::road_actor_authored_pedestrian_base +
-                (graphics::road_actor_template_count - graphics::road_actor_authored_pedestrian_base);
+            // This fixture supplies opaque geometry and opaque instances for
+            // every key; each template needs exactly one colour draw.
+            const auto expected_draws = graphics::road_actor_template_count;
             if(frame.compact_actor_visible!=expected_visible||frame.compact_actor_culled!=graphics::road_actor_template_count||
                 frame.compact_actor_draws!=expected_draws||frame.resource_creations>max_creations||
                 frame.compact_actor_geometry_resources!=2U||frame.compact_actor_instance_resources!=2U) {

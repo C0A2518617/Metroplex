@@ -272,3 +272,220 @@ NearだけIC筐体と案内板ケースの角に面取りを付ける。駅舎�
 `WorldTextShapeCache` はNearの駅文字に1pxの実フォント形状を使い、Medium/既存の遠い表示には2pxの形状を使う。日本語の穴・画線と字送りを保持し、長い同一幅の縦画はまとめる。共有する低精細文字も同じ見た目のまま再分割されることがある。文字列128・字形256・保持run数81,920までのスレッド単位LRUとfont atlas変更時の破棄を持つ。文字だけのCPU試験は全フレームやGPUの高速化を証明しない。形状増加はNearの文字、アクセス部材、その他に分けて予算を検査する。
 
 Localメッシュの容量予約改善は、27番目の駅回帰試験でcold/warmの初期化済み全頂点フィールド・index・構造タグの一致、名前/LOD別の容量、不可視・混在・運行案内・上限超過時のfallbackを検査する。画質・面数・Far形状を削ってCPU値を下げる変更ではないため、49497f2の形状画像は引き続き有効である。
+
+## HDR bloom tuning
+
+The Visual Inspector exposes independent `bloomThreshold`, `bloomKnee`, and
+`bloomRadius` controls alongside the existing `bloomStrength`. Each new control
+is a multiplier with a default of `1.0`, preserving the existing High/Cinematic
+bright-pass and blur response. Geometry, text, sign artwork and material assets
+are unaffected.
+
+| Control | Range | Effect |
+| --- | --- | --- |
+| `bloomThreshold` | 0.5–2.0 | Scales the day/night HDR extraction threshold; raise it before reducing scene exposure if white paving blooms. |
+| `bloomKnee` | 0.1–2.0 | Scales the soft transition into the bright pass; the positive lower bound prevents division by zero. |
+| `bloomRadius` | 0.25–2.0 | Scales the quarter-resolution halo footprint, independently of the tight half-resolution glow and overall strength. |
+
+The default retains the original normalized nine-tap downsample at every
+post-quality tier. Opt-in `bloomLowCost=1` uses a normalized five-tap cross
+only at effective post-budget tiers 2/3. This adds no texture allocation or full-resolution pass. It is
+an artistic control surface, not screen-space/global illumination or a promise
+of reference-image matching. Validate daytime white signs/paving, emissive
+night signs, glass interiors and thin trim at the target resolution before
+choosing non-default values. GPU cost and visual quality require runtime
+measurement; compilation alone does not validate either.
+### Reference daylight response controls
+
+`indirectLight` scales ambient sky radiance independently of direct sun and
+emission. This is analytic fill plus existing depth-based AO, not GI or ray
+tracing. `aoRadius` scales the broad AO footprint; `aoMinimumVisibility` bounds
+the final AO proxy to preserve indoor and shaded detail. `contactStrength`
+continues to control the existing depth/normal-guided contact term.
+
+`shadowSoftness` scales the finite-sun penumbra on High/Cinematic. Defaults
+retain the original four-blocker/nine-filter path and 2.5-texel radius limit.
+Opt-in `softShadowFilter=1` uses 12 fixed disk blocker/filter samples and a
+bounded six-texel radius on these tiers;
+Medium retains weighted nine-tap PCF and Low four taps. This changes filtering,
+not caster eligibility, and does not fix unidentified caster artifacts.
+
+Clear authored glazing uses the existing shared material tag, including on
+non-cafe buildings. That tag also routes alpha-one clear panes into the
+transparent pass. Opaque glass artwork, road actors and untagged materials do
+not acquire this response. `glassReflection` controls coating coverage and
+`glassTransmission` the view of actual geometry behind it. It does not create
+screen-space reflected buildings or invented room images.
+
+Cinematic `materialMicroDetail` adds derivative-faded grain only to close,
+untextured opaque surfaces. Clear glass, sign artwork, photographic atlases,
+existing textures and bark are excluded. `specularAntiAliasing` filters normal
+variance into roughness, preserving the original letter texture. Both controls
+default to zero, honor the material budget scale, and exclude translucent
+surfaces. Grain fades out before its procedural footprint reaches half a cell
+per pixel. The AO visibility floor also defaults to zero so old profiles keep
+the existing response. The existing
+High/Cinematic temporal resolve is separately adjustable through
+`temporalStability` (0.50–0.95); higher values need motion/ghosting checks.
+
+The opt-in `examples/visual_inspector_soft_daylight.ini` is a starting candidate
+for a separate test profile. It does not alter user settings or automatically
+replace defaults. Check the same building at noon/night, at moving camera and
+at Near/Mid transitions; inspect white signs, window floors, canopy glass,
+roof contact and grass. Compare Low/Medium/High/Cinematic and record GPU timings.
+These controls and their compiled shaders are not evidence of a visual match;
+a runtime comparison remains required before accepting the candidate values.
+
+## Render purposes (opt-in)
+
+The visual Inspector performance control `renderPurpose` selects an effective
+rendering purpose without changing the existing Low/Medium/High/Cinematic enum.
+`0` restores the saved custom controls; `1` is low PC, `2` high PC, and `3` photo.
+Inspector Save/Load persists this selection with the normal visual INI. Switching
+purpose derives effective values without overwriting the stored custom values.
+The Inspector reports both stored and effective controls.
+
+| Purpose | Suggested existing graphics preset | Clear glazing | Extra HDR snapshot |
+| --- | --- | --- | --- |
+| Low PC (`1`) | Low | Legacy coverage | None |
+| High PC (`2`) | Cinematic | Authored colour absorption, dielectric reflection | None |
+| Photo (`3`) | Cinematic | Absorption plus validated screen-space scene reflection | One when visible glass requires it |
+
+Examples are `examples/visual_purpose_low_pc.ini`,
+`examples/visual_purpose_high_pc.ini`, and `examples/visual_purpose_photo.ini`.
+These files are optional examples; they are never installed over a user profile.
+Advanced glazing is part of the Cinematic shading path. Choosing an existing
+non-Cinematic preset still works and keeps its existing shading path.
+
+Low PC forces scene reflection, absorption, opaque grain and specular filtering
+off, limits material/post quality to 0.5 and shadow cascades to one, and uses the
+low-cost bloom filter. High PC enables absorption and bounded material detail,
+retains three cascades, and forces scene reflection off even if the saved custom
+controls came from photo work. Photo enables scene reflection, the full bloom
+filter, and a wider geometry-based screen-space AO contact response. A zero
+purpose retains the pre-existing custom behaviour and no new effects are enabled
+by default.
+
+Clear absorption uses the authored tint and view angle. A dual-source blend
+composes reflected radiance plus per-channel transmission directly over the
+existing destination, avoiding the earlier HDR copy needed just for tinting.
+Photo reflection reuses the existing water HDR snapshot allocation, validates
+depth crossings, refines the first hit, and falls back to the analytic environment
+for missing/offscreen geometry. It does not reflect offscreen objects or provide
+ray-traced GI. The opaque snapshot excludes later transparent layers. Existing
+glass ordering is retained; arbitrary intersecting panes are not order-independent.
+
+The AO adjustment is an approximation from visible opaque depth. It adds contact
+depth where the camera sees the room geometry; it cannot measure hidden ceiling
+occlusion or replace baked/ray-traced interior sky visibility. No room-shaped image
+masks, authored geometry changes or sign-text substitutions are involved.
+
+Performance must be measured for the actual scene and machine. A photo result on
+the Ryzen 5 7530U integrated GPU does not establish high-PC FPS. GPU timestamp
+samples exclude CPU startup, PNG encoding and display wait; they are not city
+simulation performance or a thermal soak test.
+
+
+### Steady capture timing
+
+The default 32-frame building-reference capture is a screenshot warmup, not a
+steady-performance acceptance window. For performance use a fixed view with
+`--quality-reference-warmup=160` (32..600, fixed-reference mode only), take the last
+16 GPU samples, and compare an earlier settled window to detect drift. Record AC
+state and saver/plan state, exact shader/executable hashes, camera, resolution and
+lighting. Never compare an independent launch's startup window against a later
+quality-sweep window as evidence of a rendering regression.
+
+The CSV labels GPU timestamp results as delayed readback. CPU submission is a
+separate measurement; process launch wall time also includes initialization and
+PNG capture. Per-phase GPU values share the delayed frame; draw/triangle counters
+belong to the current submitted frame. Screenshot/transition frames and two-frame
+timestamp latency must be accounted for. GPU phase boundaries include barriers
+and queue effects, not just pure shader execution.
+
+For shader isolation use an independent runtime copy, retain assets and the same
+executable, validate old shader hashes, and alternate old/new order. Preserve the
+working tree and user's runtime profiles. Unavailable clock/temperature telemetry
+must be reported as unavailable rather than inferred from frame time.
+
+
+### Asset-local interior floor sky visibility
+
+`interiorSkyOcclusion` (0..1, custom default 0) modulates daylight sky fill on
+explicit opaque horizontal interior/display/showroom floor parts of high/medium
+commercial documents. Purpose 1/2/3 selects strength 0.55/0.85/1.0. Authored RGB,
+geometry, signs, direct sunlight, emission and night lighting are preserved.
+This is a limited ambient correction; it does not guarantee that bright floors
+are solved when direct sunlight or unoccluded environment reflection dominates.
+
+Mesh preparation traces 32 deterministic cosine-weighted sky samples through a
+temporary triangle BVH of the complete asset. Clear glazing and alpha masks do
+not become opaque sky blockers. Compact/detail receivers use complete-document
+occluders, so their visibility agrees with the full mesh. Only vertex alpha
+temporarily carries `2 + visibility`; Basic VS restores opacity and reuses the
+existing material-tint varying. There is no new per-frame ray pass, render target
+or vertex stride. A 25% residual approximates unresolved local bounce; this is
+not multi-bounce GI, neighbouring-building occlusion or dynamic sun visibility.
+Fully enclosed authored shells correctly produce zero direct sky visibility;
+real openings require actual geometry rather than a lighting mask.
+
+SceneLightConstants remain 496 bytes. The fractional quarter of materialResponse.w
+carries sky strength while rounded integer bits preserve glazing switches.
+The reference-only `--quality-reference-oblique` camera is available for checking
+view independence. Synthetic room tests use `--sky-visibility-only`; the test
+executable's `--sky-catalog-audit <asset-root>` also verifies full/compact/detail
+receiver agreement for the two sampled real buildings. The existing unrelated
+catalogue material-count failure is still reported by the complete preview test.
+
+
+### Minamo display-room geometry
+
+Current Minamo revision4 keeps its exterior wing faces, window framing, campaign
+artwork and lettering while its21 furnished display bays use3.02m floor depth,
+real80mm ceiling slabs and coherent matte stone/oak/terrazzo floor finishes.
+Atrium plaster remains separate. Revisions1..3 and user project files are not
+rewritten. The three existing render purposes and exposure/grade controls are
+unchanged.
+
+The explicitly named Minamo interior-aperture wing is compiled with rectangular
+openings in its internal front construction face. Retained front infill maps
+back to the original full-face UV plane; the other five box faces are unchanged.
+These are real mesh openings, not alpha or screen-coordinate masks. Full and
+Compact+Detail geometry partition, exterior bounds/UVs, real rear/edge sun rays,
+LOD budgets and save/revision restoration are covered by minamo_polish_review.
+The coplanar audit also passes.
+
+The noon reference submits430 additional triangles with unchanged draw count;
+there is no new shader, render target or per-frame CPU ray pass. Sky baking
+continues to run during mesh generation and use existing template caches.
+Daytime low/high/photo GPU comparisons from the AC-connected local verification
+session were too variable for acceptance. Keep those raw timings distinct from
+earlier battery-session results and from visual acceptance.
+
+
+### Combined render-preset buttons
+
+The Inspector now offers Low PC, High PC and Photo buttons before its detailed
+controls. Each explicit preset applies the tested pair together: Low + purpose1,
+Cinematic + purpose2, or Cinematic + purpose3. No lighting/shader parameter values
+are retuned. The preset changes only the graphics quality and purpose, retaining
+all stored manual detail values, VSync and frame-limit settings.
+
+Save settings persists both the graphics settings and visual Inspector INI so the
+pair survives a restart. Detailed controls remain available under Custom details;
+the legacy numeric purpose control and old INI files retain their independent
+semantics. A manual quality/purpose combination that differs from a paired preset
+is shown as Custom rather than being silently changed.
+
+
+### Native 1440p reference photos
+
+Building-reference capture accepts `--quality-resolution=2560x1440` (or explicit
+`1920x1080`). The default remains 1080p. This flag is rejected outside the isolated
+building-reference capture path; it does not change normal play or desktop display
+settings. The capture-only borderless window is created at the requested client
+size before DX12 initialization, so the scene HDR target and final backbuffer
+render at that size rather than upscaling an earlier PNG. Camera composition stays
+16:9. The capture log records actual GPU resource dimensions and the manifest
+records requested and exported dimensions. A 400-frame fixed-view warmup allows
+TAA to settle before export.

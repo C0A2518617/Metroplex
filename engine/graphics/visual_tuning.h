@@ -37,7 +37,9 @@ enum class VisualTuningId : std::size_t {
     AtmosphereClose, AtmosphereBlock, AtmosphereDistrict, AtmosphereCity,
     AtmosphereMetropolitan, AtmosphereNational, GpuPostQualityLimit,
     TsunamiBandWidth, MidDetailDensity, NightAmbient,
-    ColorContrast, ColorSaturation, ColorTemperature, ColorVignette, ColorGrain, Count
+    ColorContrast, ColorSaturation, ColorTemperature, ColorVignette, ColorGrain,
+    BloomThreshold, BloomKnee, BloomRadius,
+    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, Count
 };
 
 struct VisualTuningDescriptor {
@@ -122,6 +124,32 @@ inline constexpr std::array<VisualTuningDescriptor,
     {VisualTuningId::ColorTemperature, "colorTemperature", "lighting", "色温度", -1.0F, 1.0F, .05F, .05F},
     {VisualTuningId::ColorVignette, "colorVignette", "lighting", "周辺減光", 0.0F, 1.0F, .05F, 0.0F},
     {VisualTuningId::ColorGrain, "colorGrain", "lighting", "フィルム粒子", 0.0F, 1.0F, .05F, 0.0F},
+    {VisualTuningId::BloomThreshold, "bloomThreshold", "lighting", "Bloom threshold", .5F, 2.0F, .05F, 1.0F},
+    {VisualTuningId::BloomKnee, "bloomKnee", "lighting", "Bloom soft knee", .1F, 2.0F, .05F, 1.0F},
+    {VisualTuningId::BloomRadius, "bloomRadius", "lighting", "Bloom radius", .25F, 2.0F, .05F, 1.0F},
+    {VisualTuningId::IndirectLight, "indirectLight", "lighting", "Indirect sky light", 0.50F, 1.50F, 0.05F, 1.00F},
+    {VisualTuningId::ShadowSoftness, "shadowSoftness", "shadow", "Sun penumbra", 0.50F, 3.00F, 0.05F, 1.00F},
+    {VisualTuningId::GlassReflection, "glassReflection", "material", "Clear glass reflection", 0.50F, 1.50F, 0.05F, 1.00F},
+    {VisualTuningId::GlassTransmission, "glassTransmission", "material", "Clear glass transmission", 0.50F, 1.25F, 0.05F, 1.00F},
+    {VisualTuningId::MaterialMicroDetail, "materialMicroDetail", "material", "Opaque surface grain", 0.00F, 1.00F, 0.05F, 0.00F},
+    {VisualTuningId::SpecularAntiAliasing, "specularAntiAliasing", "material", "Specular antialiasing", 0.00F, 2.00F, 0.05F, 0.00F},
+    {VisualTuningId::AoRadius, "aoRadius", "shadow", "Ambient occlusion radius", 0.50F, 2.00F, 0.05F, 1.00F},
+    {VisualTuningId::AoMinimumVisibility, "aoMinimumVisibility", "shadow", "Ambient visibility floor", 0.00F, 0.75F, 0.05F, 0.00F},
+    {VisualTuningId::TemporalStability, "temporalStability", "lighting", "Temporal stability", 0.50F, 0.95F, 0.01F, 0.84F},
+    {VisualTuningId::SoftShadowFilter, "softShadowFilter", "shadow", "Disk sun shadow filter", 0.0F, 1.0F, 1.0F, 0.0F},
+    {VisualTuningId::BloomLowCost, "bloomLowCost", "lighting", "Low budget bloom filter", 0.0F, 1.0F, 1.0F, 0.0F},
+    {VisualTuningId::GlassSceneReflection, "glassSceneReflection", "material", "Clear glass scene reflection", 0.0F, 1.0F, 1.0F, 0.0F},
+    {VisualTuningId::GlassPhysicalTransmission, "glassPhysicalTransmission", "material", "Clear glass absorption", 0.0F, 1.0F, 1.0F, 0.0F},
+    {VisualTuningId::RenderPurpose, "renderPurpose", "performance", "Purpose: 0 custom / 1 low PC / 2 high PC / 3 photo", 0.0F, 3.0F, 1.0F, 0.0F},
+    {VisualTuningId::InteriorSkyOcclusion, "interiorSkyOcclusion", "lighting", "Interior sky visibility", 0.0F, 1.0F, .05F, 0.0F},
+    {VisualTuningId::RenderScale, "renderScale", "performance", "3D render scale", .5F, 1.F, .05F, 1.F},
+    {VisualTuningId::DynamicResolutionMinimum, "dynamicResolutionMinimum", "performance", "Adaptive 3D minimum", .5F, 1.F, .05F, .7F},
+    {VisualTuningId::ShadowFarResolution, "shadowFarResolution", "performance", "Far shadow resolution ratio", .5F, 1.F, .5F, .5F},
+    {VisualTuningId::ShadowDetailPixels, "shadowDetailPixels", "performance", "Shadow detail minimum pixels", 0.F, 2.F, .25F, .5F},
+    {VisualTuningId::DistantShadowFilter, "distantShadowFilter", "performance", "Reduced distant shadow filter", 0.F, 1.F, 1.F, 1.F},
+    {VisualTuningId::TerrainDetailBudget, "terrainDetailBudget", "performance", "Terrain detail budget", .25F, 1.F, .05F, .75F},
+    {VisualTuningId::PostDetailBudget, "postDetailBudget", "performance", "Post detail budget", .25F, 1.F, .05F, .75F},
+    {VisualTuningId::ShadowResolution, "shadowResolution", "performance", "Shadow map resolution ratio", .25F, 1.F, .25F, 1.F},
 }};
 
 [[nodiscard]] constexpr std::span<const VisualTuningDescriptor> visual_tuning_descriptors() noexcept {
@@ -166,6 +194,37 @@ public:
 private:
     std::array<float, static_cast<std::size_t>(VisualTuningId::Count)> values_{};
 };
+
+// Purpose is independent of the existing Low/Medium/High/Cinematic enum.
+// Keep the stored custom controls intact; derive effective values each frame.
+[[nodiscard]] inline VisualTuningValues visual_tuning_for_purpose(const VisualTuningValues& stored) {
+    auto effective=stored;
+    const auto purpose=static_cast<unsigned>(stored.get(VisualTuningId::RenderPurpose));
+    if (purpose==0U) return effective;
+    const bool low=purpose==1U, photo=purpose==3U;
+    const auto set=[&](VisualTuningId id,float value){(void)effective.set(id,value);};
+    // Always overwrite expensive switches, including when leaving photo mode.
+    set(VisualTuningId::GlassSceneReflection,photo ? 1.F : 0.F);
+    set(VisualTuningId::GlassPhysicalTransmission,low ? 0.F : 1.F);
+    set(VisualTuningId::InteriorSkyOcclusion,low ? .55F : photo ? 1.F : .85F);
+    set(VisualTuningId::GpuMaterialQualityLimit,low ? .5F : 1.F);
+    set(VisualTuningId::GpuPostQualityLimit,low ? .5F : 1.F);
+    set(VisualTuningId::GpuShadowCascadeLimit,low ? 1.F : 3.F);
+    set(VisualTuningId::SoftShadowFilter,low ? 0.F : 1.F);
+    set(VisualTuningId::BloomLowCost,photo ? 0.F : 1.F);
+    set(VisualTuningId::MaterialMicroDetail,low ? 0.F : .5F);
+    set(VisualTuningId::SpecularAntiAliasing,low ? 0.F : 1.25F);
+    set(VisualTuningId::AoRadius,photo ? 1.5F : 1.15F);
+    set(VisualTuningId::ContactStrength,photo ? 1.15F : .85F);
+    set(VisualTuningId::AoMinimumVisibility,photo ? .2F : .4F);
+    set(VisualTuningId::ShadowFarResolution,photo ? 1.F : .5F);
+    set(VisualTuningId::ShadowDetailPixels,photo ? 0.F : .5F);
+    set(VisualTuningId::DistantShadowFilter,photo ? 0.F : 1.F);
+    set(VisualTuningId::TerrainDetailBudget,photo ? 1.F : low ? .5F : .85F);
+    set(VisualTuningId::PostDetailBudget,photo ? 1.F : low ? .5F : .85F);
+    set(VisualTuningId::GpuTimeBudgetMs,low ? 33.F : 0.F);
+    return effective;
+}
 
 struct VisualGpuBudgetStatus {
     float ema_ms = 0.0F;

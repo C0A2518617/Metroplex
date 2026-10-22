@@ -300,6 +300,22 @@ int main(int argc,char**argv)try {
         for(int i=0;i<300;++i)f.runtime.tick(12);
         check(f.runtime.poses().empty(),"missing road spawned");
     }
+    // Minamo uses the same street-connected visitor runtime and clock as lights.
+    {
+        Fixture mall(46,0,0,3.);check(mall.runtime.statistics().connected==1,"Minamo connected frontage");
+        for(int i=0;i<100;++i)mall.runtime.tick(19.5F);
+        check(mall.runtime.has_active_guests(),"Minamo open at night has active visitors");
+        const auto spawned=mall.runtime.statistics().spawned,builds=mall.runtime.statistics().route_builds;
+        for(int i=0;i<1000;++i)mall.runtime.tick(20.F);
+        check(!mall.runtime.has_active_guests() && mall.runtime.statistics().spawned==spawned,"Minamo cleanup exits without new arrivals");
+        for(float hour:{21.F,24.F,0.F,7.75F}){mall.runtime.tick(hour);check(!mall.runtime.has_active_guests(),"Minamo closed/pre-open has no visitors");}
+        for(int i=0;i<300;++i)mall.runtime.tick(8.F);
+        check(mall.runtime.statistics().spawned>spawned,"Minamo reopens next morning");
+        mall.runtime.apply_opening_state(21.F);check(!mall.runtime.has_active_guests(),"forced closed time immediately culls guests");
+        for(int i=0;i<100;++i)mall.runtime.tick(32.F);
+        check(mall.runtime.has_active_guests(),"wrapped forced time reopens Minamo");
+        check(mall.runtime.statistics().route_builds==builds,"clock changes do not rebuild Minamo route");
+    }
     feet_at_curb(8,root);feet_at_curb(9,root);
     bounded_runtime_tests();
     Fixture f(8);for(int i=0;i<300;++i)f.runtime.tick(12);

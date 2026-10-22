@@ -182,7 +182,8 @@ int main() {
 
     GrowableBuildingCatalog growables;
     growables.reset_to_builtins();
-    CHECK(growables.size() == 93U);
+    // The 94 existing palette slots stay fixed when publishing new revisions.
+    CHECK(growables.size() == 94U);
     CHECK(!metroplex::asset_cli::editable_builtin(growables, growables.size()));
     for (std::size_t index = 73U; index <= 80U; ++index) {
         const auto& original = growables.assets()[index];
@@ -220,8 +221,7 @@ int main() {
         const auto& anchor=growables.assets()[index];
         CHECK(anchor.revision.id==make_test_asset_uuid(
             0x47524F5741424C45ULL+index));
-        if(index==60U) CHECK(anchor.revision.revision==2U);
-        else CHECK(anchor.revision.revision==1U);
+        CHECK(anchor.revision.revision==3U);
         CHECK(anchor.document.name==commercial_anchor_names[offset]);
         CHECK(anchor.document.growable.use==GrowableBuildingUse::Commercial);
     }
@@ -278,17 +278,20 @@ int main() {
             const auto* asset = growables.resolve(pick->revision);
             CHECK(asset != nullptr);
             const auto& g = asset->growable;
-            CHECK(g.footprint_width * g.footprint_depth * pick->scale * pick->scale > 120.0F);
+            // The corner grocery owns a fixed neighbourhood lot even when
+            // selected on a larger parcel; it must not be stretched to fill it.
+            const bool fixed_site=g.minimum_scale==1.F && g.maximum_scale==1.F;
+            CHECK(fixed_site ? (pick->scale==1.F && g.footprint_width<=15.F &&
+                g.footprint_depth<=(use==GrowableBuildingUse::Office?16.F:11.F)) :
+                g.footprint_width * g.footprint_depth * pick->scale * pick->scale > 120.0F);
         }
     }
     std::array<std::array<std::size_t, 3>, 4> coverage{};
     for (std::size_t index=0;index<growables.size();++index) {
         const auto& asset=growables.assets()[index];
-        const bool replaced_house=index==1U || index==37U || index==38U || index==43U;
-        const bool photo_v2_house=index==0U || index==2U || index==36U;
-        const bool revised_estate=index==3U || index==4U;
-        const bool revised_residence=high_commercial::owns_lot(asset.document) || high_office_rebuilds::owns_lot(asset.document) || medium_office_rebuilds::owns_lot(asset.document) || low_office_rebuilds::owns_lot(asset.document) || residential_rebuilds::owns_lot(asset.document) || (industrial_rebuilds::owns_lot(asset.document) && index<84);
-        CHECK(asset.revision.revision == (index==8U?6U:index==15U?4U:industrial_rebuilds::contains(index)?(index<84U?3U:2U):replaced_house || revised_estate?3U:photo_v2_house || revised_residence?2U:1U) && validate(asset.document, &error));
+        // Golden baseline revisions plus the three explicitly released first-four revisions.
+        constexpr std::array<unsigned,94> expected_revisions{4U,3U,2U,3U,3U,2U,2U,2U,9U,3U,3U,3U,3U,3U,3U,6U,3U,3U,3U,3U,3U,3U,2U,2U,2U,2U,2U,2U,2U,2U,2U,2U,4U,3U,2U,2U,2U,3U,3U,3U,2U,3U,2U,3U,1U,4U,4U,2U,2U,3U,3U,2U,2U,3U,2U,2U,3U,2U,3U,3U,3U,2U,2U,2U,2U,2U,3U,3U,3U,3U,2U,2U,2U,3U,3U,3U,3U,2U,2U,2U,2U,1U,3U,1U,2U,2U,2U,2U,2U,2U,2U,2U,2U,2U};
+        CHECK(asset.revision.revision==expected_revisions[index] && validate(asset.document,&error));
         const auto use = asset.document.growable.use == GrowableBuildingUse::Residential ? 0U :
             asset.document.growable.use == GrowableBuildingUse::Commercial ? 1U :
             asset.document.growable.use == GrowableBuildingUse::Industrial ? 2U : 3U;
@@ -329,6 +332,8 @@ int main() {
         medium_office_rebuilds::indices.end());
     legacy_office_slots.insert(legacy_office_slots.end(),high_office_rebuilds::indices.begin(),
         high_office_rebuilds::indices.end());
+    constexpr std::array<std::size_t,11> legacy_commercial_slots{11,12,39,41,49,50,53,58,68,73,75};
+    legacy_office_slots.insert(legacy_office_slots.end(),legacy_commercial_slots.begin(),legacy_commercial_slots.end());
     for(const auto slot:legacy_office_slots) {
         const AssetRevision old{growables.assets()[slot].revision.id,1U};
         const auto* archived=growables.resolve(old);
@@ -361,7 +366,7 @@ int main() {
     CHECK(narrow_high_office_assets.count("Metroplex Tower") == 0U);
     // Existing commercial and archived office street walls fit narrow lots.
     for (const auto use : {GrowableBuildingUse::Commercial, GrowableBuildingUse::Office}) {
-        const auto& catalog=use==GrowableBuildingUse::Office?legacy_offices:growables;
+        const auto& catalog=legacy_offices;
         std::set<std::string> streets;
         for (std::uint64_t seed=0;seed<512;++seed) {
             const auto pick=catalog.select(use,GrowableBuildingDensity::Medium,2U,7.0F,9.0F,seed);

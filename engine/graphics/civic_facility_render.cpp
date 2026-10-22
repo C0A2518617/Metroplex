@@ -1309,6 +1309,15 @@ void append_healthcare_facility(RoadRenderMesh& mesh,
 }
 
 #include "engine/graphics/japanese_civic_details.h"
+#include "engine/graphics/reference_batch/civic_fire_major.h"
+#include "engine/graphics/reference_batch/civic_education_standard.h"
+#include "engine/graphics/reference_batch/civic_education_major.h"
+
+#include "engine/graphics/reference_batch/civic_police_standard.h"
+#include "engine/graphics/reference_batch/civic_police_major.h"
+#include "engine/graphics/reference_batch/civic_healthcare_standard.h"
+#include "engine/graphics/reference_batch/civic_healthcare_major.h"
+
 
 } // namespace
 
@@ -1349,7 +1358,14 @@ RoadRenderMesh build_civic_facility_mesh(const civic::CivicFacility& facility,
 
     append_box(mesh, facility.x, facility.z, facility.rotation, 0.0, 0.0,
         width, depth, ground + 0.04, 0.14, paving);
-    if (append_japanese_civic(mesh,facility,ground,preview,placement_valid)) {
+    if (batch_civic_police_standard::append(mesh,facility,ground,preview,placement_valid) ||
+        batch_civic_police_major::append(mesh,facility,ground,preview,placement_valid) ||
+        batch_civic_healthcare_standard::append(mesh,facility,ground,preview,placement_valid) ||
+        batch_civic_healthcare_major::append(mesh,facility,ground,preview,placement_valid) ||
+        batch_civic_fire_major::append(mesh,facility,ground,preview,placement_valid) ||
+        batch_civic_education_standard::append(mesh,facility,ground,preview,placement_valid) ||
+        batch_civic_education_major::append(mesh,facility,ground,preview,placement_valid) ||
+        append_japanese_civic(mesh,facility,ground,preview,placement_valid)) {
         if(facility.service==civic::CivicServiceType::Police)
             append_station_patrol(mesh,facility,ground,preview,placement_valid);
         mesh.structural_values.resize(mesh.vertices.size(),0U);

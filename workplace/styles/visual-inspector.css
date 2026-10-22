@@ -21,3 +21,11 @@
 #meltdownReactor { min-width:0; flex:1; color:var(--text); background:var(--glass-panel); border:1px solid var(--line); padding:5px; }
 #meltdownTrigger { width:100%; color:#ffe2dd; background:#673b3b; border:1px solid #b86662; padding:8px; cursor:pointer; margin-bottom:8px; }
 #meltdownTrigger:disabled { opacity:.45; cursor:not-allowed; }
+
+.visual-render-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.visual-render-presets button{min-height:48px;white-space:normal;padding:8px;border:1px solid #49616d;background:#142630;color:#e8f0f4;font:inherit;cursor:pointer}
+.visual-render-presets button:hover{background:#203d49}
+.visual-render-presets button:focus-visible{outline:2px solid #9dcbd9;outline-offset:2px}
+.visual-render-presets button[aria-pressed="true"]{border-color:#9dcbd9;background:#254754;box-shadow:inset 0 0 0 1px #9dcbd9}
+#visualPresetStatus{display:block;margin:0 0 12px;color:#b8dce6}
+#visualInspectorAdvanced>summary{cursor:pointer;padding:10px 0}

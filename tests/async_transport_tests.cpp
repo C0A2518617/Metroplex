@@ -45,6 +45,14 @@ int main() {
         economy::AggregateEconomy economy(world);
         for (std::uint64_t tick = 0; tick < 16; ++tick)
             require(economy.tick(tick, economy::EconomyMode::AllHotReference).stable, "economy stable");
+        // A large building-level economy must produce the exact same transport
+        // result as the live reference, without being copied into worker inputs.
+        std::vector<economy::BuildingTenantInput> tenants;
+        for (std::uint64_t id = 1; id <= 20'000; ++id)
+            tenants.push_back({id, static_cast<std::uint32_t>(id % 16),
+                100.0 + static_cast<double>(id % 13), {0.2,0.3,0.1,0.0,0.4}});
+        economy.reconcile_building_tenants(tenants);
+        require(economy.building_tenants().size() == tenants.size(), "tenant fixture");
         transport::TransportDemandConfig config{};
         config.update_period = 1;
         config.congestion.threads = 2;

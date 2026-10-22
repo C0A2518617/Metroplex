@@ -1,3 +1,6 @@
+#include "engine/transport/min_priority_heap.h"
+#include "engine/transport/road_geometry_length_cache.h"
+#include <queue>
 #include "engine/transport/road_network.h"
 
 #include <algorithm>
@@ -74,8 +77,59 @@ void set_flows(RoadNetwork& network) {
 }
 }
 
+void check_priority_and_length_caches() {
+    using Item=std::pair<double,unsigned>;
+    std::mt19937 random(777);
+    detail::IndexedMinQueue queue;
+    for (unsigned pass=0;pass<8;++pass) {
+        std::vector<double> distances(1024,std::numeric_limits<double>::infinity());
+        std::priority_queue<Item,std::vector<Item>,std::greater<>> reference_queue;
+        queue.reset(distances);
+        for (unsigned i=0;i<20000;++i) {
+            const auto node=random()%1024;
+            const auto value=std::isfinite(distances[node]) ? distances[node]-static_cast<double>(random()%16) : static_cast<double>(random()%64);
+            distances[node]=value;queue.push_or_decrease(node);reference_queue.push({value,node});
+            if (i%3==0) {
+                while (!reference_queue.empty() && reference_queue.top().first!=distances[reference_queue.top().second]) reference_queue.pop();
+                const auto expected=reference_queue.top();reference_queue.pop();
+                require(queue.pop()==expected.second,"indexed queue changed cost/node tie order");
+                distances[expected.second]=std::numeric_limits<double>::infinity();
+            }
+        }
+        while (!queue.empty()) {
+            while (!reference_queue.empty() && reference_queue.top().first!=distances[reference_queue.top().second]) reference_queue.pop();
+            const auto expected=reference_queue.top();reference_queue.pop();
+            require(queue.pop()==expected.second,"indexed queue drain differs");
+            distances[expected.second]=std::numeric_limits<double>::infinity();
+        }
+    }
+    auto source=RoadNetworkSource::make_irregular_fixture();
+    RoadGeometryLengthCache cache;
+    const auto verify=[&] {
+        cache.prepare(source);
+        for (const auto& segment:source.segments()) {
+            const auto* a=source.find_node(segment.from_node);const auto* b=source.find_node(segment.to_node);
+            const auto actual=cache.find(source,segment.id);
+            require(actual.has_value(),"length cache missed a road");
+            const auto expected=polyline_length(segment_centerline(segment,a->position,b->position));
+            require(std::bit_cast<std::uint64_t>(*actual)==std::bit_cast<std::uint64_t>(expected),"cached curved road length changed bits");
+        }
+    };
+    verify();verify();
+    auto state=source.capture_persistent_state();
+    require(!state.segments.empty(),"road length fixture empty");
+    state.segments.front().geometry={{.1,.2},{.4,.5}};
+    std::string error;
+    require(source.restore_persistent_state(state,&error),"road cache restore failed");verify();
+    source=RoadNetworkSource::make_bridge_fixture();verify();
+    const auto segment=source.segments().front().id;
+    require(source.remove_segment(segment),"road cache deletion failed");verify();
+    require(!cache.find(source,segment),"removed road retained cached length");
+}
+
 int main(int argc, char** argv) {
     try {
+        check_priority_and_length_caches();
         verify(RoadNetwork{});
         auto network = RoadNetwork::make_grid(12, 12, 77U);
         set_flows(network);

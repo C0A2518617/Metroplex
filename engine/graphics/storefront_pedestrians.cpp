@@ -5,6 +5,7 @@
 #include "engine/assets/daily_shops.h"
 #include "engine/assets/medium_commercial.h"
 #include "engine/assets/high_commercial.h"
+#include "engine/assets/reference_batch/registry.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -17,11 +18,16 @@ namespace {
 using Point = rail::StationPedestrianPoint;
 double distance(Point a, Point b) { return std::hypot(std::hypot(a.x-b.x,a.z-b.z),a.y-b.y); }
 Point point(const rail::StationPedestrianPosition& p) { return {p.x,p.y,p.z}; }
-bool supported(const assets::AssetRevision& revision) {
+bool supported(const assets::AssetRevision& current, const assets::AssetDocument& document) {
+    // The batch successor preserves the authored entry route and operating schedule.
+    // Check only its exact predecessor against the existing supported ranges.
+    auto revision=current;
+    if(assets::reference_batch::owns_candidate(document) && revision.revision>0U)
+        --revision.revision;
     for(const auto slot:assets::high_commercial::indices)if(revision.id==assets::high_commercial::id(slot) && revision.revision>=2U && revision.revision<=assets::high_commercial::revision(slot))return true;
     for(const auto slot:assets::medium_commercial::indices)if(revision.id==assets::medium_commercial::id(slot) && revision.revision>=2U && revision.revision<=assets::medium_commercial::revision(slot))return true;
     for(const auto slot:assets::daily_shops::indices)if(revision.id==assets::daily_shops::id(slot) && revision.revision>=assets::daily_shops::previous_revision(slot) && revision.revision<=assets::daily_shops::revision(slot))return true;
-    return (revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) && revision.revision>=6U && revision.revision<=7U) ||
+    return (revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) && revision.revision>=6U && revision.revision<=9U) ||
         (revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+9) && revision.revision>=2U && revision.revision<=3U);
 }
 // Conservative continuous segment versus body-expanded box; endpoints alone
@@ -41,7 +47,7 @@ bool intersects(Point a, Point b, Point lo, Point hi) {
 }
 }
 std::optional<StorefrontRoute> storefront_route(const assets::AssetRevision& revision,const assets::AssetDocument& doc) {
-    if(!supported(revision) || doc.id!=revision.id || doc.transform.size!=1.F ||
+    if(!supported(revision,doc) || doc.id!=revision.id || doc.transform.size!=1.F ||
         doc.transform.ground_offset!=0.F || doc.transform.orientation_degrees!=0.F)return std::nullopt;
     StorefrontRoute route;
     const int daily=assets::daily_shops::index(doc);
@@ -157,7 +163,9 @@ void StorefrontPedestrians::synchronize(const building::ParcelBuildingSystem& sy
             entity.lifecycle!=building::BuildingLifecycleState::Demolished &&
             std::hypot(parcel->footprint.center_x-x,parcel->footprint.center_z-z)<camera_radius+50.)obstacles.push_back(parcel->footprint);
         const auto* binding=system.asset_binding(entity.id);
-        if(!binding || !supported(binding->revision) || binding->scale!=1.F || entity.lifecycle!=building::BuildingLifecycleState::Active)continue;
+        if(!binding)continue;
+        const auto* candidate_document=catalog.resolve(binding->revision);
+        if(!candidate_document || !supported(binding->revision,*candidate_document) || binding->scale!=1.F || entity.lifecycle!=building::BuildingLifecycleState::Active)continue;
         const double d=std::hypot(parcel->footprint.center_x-x,parcel->footprint.center_z-z);
         if(d<=camera_radius)candidates.push_back({&entity,binding,parcel,d});
     }

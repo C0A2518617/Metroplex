@@ -221,7 +221,8 @@ struct GrowablePhysicalBoundsMetrics {
     GrowableMeshLayer layer = GrowableMeshLayer::Combined,
     const RoadRenderBounds* region = nullptr,
     building::BuildingId only_building = 0,
-    bool include_destroyed_body = false);
+    bool include_destroyed_body = false,
+    std::span<const building::BuildingEntity* const> tile_members = {});
 
 // Capture one actual transformed authored body, excluding yard/roof props.
 // Call before demolition removes its asset binding; intended for bounded
@@ -271,7 +272,8 @@ struct GrowablePhysicalBoundsMetrics {
     GrowableBuildingGalleryLayout* layout = nullptr,
     std::string* error = nullptr,
     bool operating_industrial = false,
-    std::string_view appearance_id = {});
+    std::string_view appearance_id = {},
+    std::uint64_t reference_revision = 0U);
 
 // Repeated-model stress fixture using runtime transforms, material seeds and lot dressing.
 [[nodiscard]] bool build_growable_building_street_mesh(

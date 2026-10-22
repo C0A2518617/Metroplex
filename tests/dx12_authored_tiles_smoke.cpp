@@ -45,14 +45,26 @@ void stage(Renderer& renderer, std::uint64_t key, std::uint64_t revision,
     const RoadRenderMesh& mesh, std::size_t budget = 8U * 1024U * 1024U, bool loading = false) {
     const auto tags = authored_surface_tags(mesh);
     const auto bounds = mesh_vertex_bounds(mesh.vertices);
+    // Cover both owner-packed and worker-prepared transactions, including
+    // narrow/wide indices and shared shapes. Readbacks below verify exact bytes.
+    const bool prepare=mesh.vertices.size()>=1024U && key%2U==0U;
+    auto packed=prepare?compact_tile_mesh(mesh,tags):CompactedTileMesh{};
     for (int attempt = 0; attempt < 200; ++attempt) {
-        if (renderer.stage_authored_building_tile(key, revision, mesh, bounds, tags, {}, budget, loading)) return;
+        if (renderer.stage_authored_building_tile(key, revision, mesh, bounds, tags, {}, budget, loading,
+            prepare?&packed:nullptr)) return;
         frame(renderer);
     }
     throw std::runtime_error("base tile staging made no bounded progress");
 }
 bool commit(Renderer& renderer, std::initializer_list<Revision> revisions) {
     return renderer.commit_authored_building_tiles(std::span(revisions.begin(), revisions.size()));
+}
+RoadRenderMesh dictionary_fixture(RoadRenderMesh mesh) {
+    // Exercise dictionary GPU fetch/readback without changing a single
+    // triangle of the independent legacy framebuffer reference.
+    const auto original=mesh.vertices;
+    while(mesh.vertices.size()<2048U)mesh.vertices.push_back(original[mesh.vertices.size()%original.size()]);
+    return mesh;
 }
 void stage_detail(Renderer& renderer, std::uint64_t key, const RoadRenderMesh& mesh) {
     for (int attempt = 0; attempt < 100; ++attempt) {
@@ -80,11 +92,16 @@ int main() {
         const auto directory = std::filesystem::temp_directory_path() /
             ("metroplex_authored_tiles_" + std::to_string(GetCurrentProcessId()));
         auto ground = box(0, 180, .1F, {.35F,.4F,.3F});
-        const auto old_mesh = box(-30, 18, 55, {.8F,.2F,.1F});
-        const auto new_mesh = box(35, 22, 75, {.1F,.25F,.85F});
+        const auto old_mesh = dictionary_fixture(box(-30, 18, 55, {.8F,.2F,.1F}));
+        const auto new_mesh = dictionary_fixture(box(35, 22, 75, {.1F,.25F,.85F}));
         renderer.set_authored_building_mesh(ground);
         frame(renderer);
         const auto empty = capture(renderer, directory / "ground.bmp");
+        require(renderer.photo_target_bytes()==0,"disabled DOF retains full-resolution targets");
+        renderer.set_photo_effects({100.F,1.F,0.F});frame(renderer);
+        require(renderer.photo_target_bytes()==640ULL*480ULL*12ULL,"DOF targets not allocated on demand");
+        renderer.set_photo_effects({0,0,0});frame(renderer);
+        require(renderer.photo_target_bytes()==0,"DOF targets retained after disabling");
         require(capture(renderer, directory / "ground_repeat.bmp") == empty, "fixture pixels are not deterministic");
         // Startup can prepare more tiles per frame, but repeated calls share
         // the same byte/time/resource limits; no fresh allowance per key.
@@ -131,7 +148,7 @@ int main() {
         require(capture(renderer, directory / "partial.bmp") == old_pixels, "partial replacement changed old geometry or shadows");
         require(!commit(renderer, {{1,20},{2,30}}), "incomplete transaction was accepted");
         require(renderer.has_authored_building_tile(1,10), "failed transaction retired old tile");
-        stage(renderer,1,20,new_mesh,64);
+        stage(renderer,1,20,new_mesh,256);
         require(capture(renderer, directory / "ready_uncommitted.bmp") == old_pixels,
             "ready replacement changed geometry before batch commit");
         require(commit(renderer, {{1,20}}), "replacement commit failed");
@@ -192,9 +209,17 @@ int main() {
             stage(renderer,key,1,distant);
             many.emplace_back(key,1);
         }
+        const auto remote_shadow_renders=renderer.authored_upload_metrics().shadow_rendered;
         require(renderer.commit_authored_building_tiles(many), "uncapped base batch commit failed");
         require(renderer.authored_tile_metrics().resident_tiles == 131, "base tile residency was capped or evicted");
         require(capture(renderer,directory / "offscreen.bmp") == new_pixels, "offscreen tiles changed view or shadows");
+        require(renderer.authored_upload_metrics().shadow_rendered==remote_shadow_renders,
+            "remote caster publication invalidated an unrelated shadow cascade");
+        auto remote_update=distant;for(auto& vertex:remote_update.vertices)vertex.position[1]*=2.F;
+        stage(renderer,100,2,remote_update);require(commit(renderer,{{100,2}}),"remote update commit failed");
+        require(capture(renderer,directory/"offscreen-updated.bmp")==new_pixels &&
+            renderer.authored_upload_metrics().shadow_rendered==remote_shadow_renders,
+            "remote caster update changed cached shadow pixels or redrew unrelated cascades");
         const RoadRenderMesh tombstone;
         stage(renderer,1,50,tombstone);
         require(capture(renderer,directory / "uncommitted_delete.bmp") == new_pixels, "staged deletion removed tile early");
@@ -205,6 +230,240 @@ int main() {
         frame(renderer);
         require(renderer.authored_tile_metrics().resident_bytes == 0 &&
             renderer.authored_tile_metrics().staging_bytes == 0, "clear retained base tile ownership");
+        // Reordering opaque colour must retain the exact final pixels and
+        // geometry/resource counts where a road crosses behind a building.
+        renderer.set_road_mesh(ground);
+        renderer.set_authored_building_mesh(new_mesh);
+        // Exclude High's changing TAA jitter/history from this order check.
+        renderer.set_deterministic_capture(true);
+        for (const auto quality : {0U, 1U, 2U}) {
+            renderer.set_visual_quality(quality);
+            renderer.set_opaque_buildings_first(false);
+            frame(renderer);
+            const auto reference = capture(renderer, directory / "ground_first.bmp");
+            const auto reference_draws = renderer.frame_metrics().draw_calls;
+            const auto reference_triangles = renderer.frame_metrics().triangles;
+            const auto reference_bytes = renderer.frame_metrics().live_default_bytes;
+            renderer.set_opaque_buildings_first(true);
+            frame(renderer);
+            require(capture(renderer, directory / "buildings_first.bmp") == reference,
+                "opaque ordering changed framebuffer pixels");
+            require(renderer.frame_metrics().draw_calls == reference_draws &&
+                renderer.frame_metrics().triangles == reference_triangles,
+                "opaque ordering changed submitted geometry");
+            require(renderer.frame_metrics().live_default_bytes == reference_bytes,
+                "opaque ordering allocated extra GPU geometry");
+        }
+        const auto catalog = BuildingAssetCatalog::make_procedural_generalized();
+        BuildingVisualPage city;
+        city.resident = true;
+        city.minimum_x = city.minimum_z = -1000;
+        city.maximum_x = city.maximum_z = 1000;
+        for (std::uint32_t i = 0U; i < 512U; ++i) {
+            BuildingInstance instance;
+            instance.stable_id = i + 1U;
+            instance.asset_id = catalog.archetypes().front().id;
+            instance.position_x = static_cast<float>(i % 32U) * 30.0F - 450.0F;
+            instance.position_z = static_cast<float>(i / 32U) * 30.0F - 225.0F;
+            instance.rotation = static_cast<float>(i % 5U) * .4F;
+            instance.foundation_depth = i % 11U == 0U ? 20.0F : .18F;
+            city.instances.push_back(instance);
+        }
+        const std::array pages{city};
+        renderer.update_building_pages(pages,catalog);
+        for (const auto quality : {0U,1U,2U}) {
+            renderer.set_visual_quality(quality);
+            for (const auto yaw : {0.0,.7}) {
+                camera.yaw = yaw;
+                renderer.set_camera(camera,MetroZoomBand::Close);
+                renderer.set_authored_culling(false);
+                renderer.set_opaque_buildings_first(false);
+                frame(renderer);
+                const auto all_pixels = capture(renderer,directory / "all_instances.bmp");
+                const auto all_triangles = renderer.frame_metrics().triangles;
+                const auto all_bytes = renderer.frame_metrics().live_default_bytes;
+                renderer.set_authored_culling(true);
+                frame(renderer);
+                require(capture(renderer,directory / "visible_instances_late.bmp") == all_pixels,
+                    "instance range culling changed pixels or offscreen shadows");
+                require(renderer.frame_metrics().triangles < all_triangles,
+                    "instance range culling did not reject offscreen work");
+                renderer.set_opaque_buildings_first(true);
+                frame(renderer);
+                require(capture(renderer,directory / "visible_instance_ranges.bmp") == all_pixels,
+                    "instance range culling/early depth changed pixels or offscreen shadows");
+                require(renderer.frame_metrics().resident_instances == city.instances.size(),
+                    "instance culling discarded resident buildings");
+                require(renderer.frame_metrics().live_default_bytes == all_bytes,
+                    "instance visibility allocated another GPU instance buffer");
+            }
+        }
+        renderer.update_building_pages({},catalog);
+        // One resident buffer contains both visible and far-away geometry.
+        // Fine ranges must retain exact colour and offscreen-caster shadows,
+        // even when the containing tile as a whole intersects the camera.
+        RoadRenderMesh wide;
+        for (unsigned n=0;n<180;++n) {
+            const auto part=box(n<90 ? 100000.0F : 0.0F,10,30,{.4F,.5F,.6F});
+            const auto wide_offset=static_cast<std::uint32_t>(wide.vertices.size());
+            wide.vertices.insert(wide.vertices.end(),part.vertices.begin(),part.vertices.end());
+            for(const auto index:part.indices)wide.indices.push_back(wide_offset+index);
+        }
+        stage(renderer,9000,1,wide);
+        require(commit(renderer,{{9000,1}}),"wide tile commit failed");
+        const std::array<std::uint64_t,1> wide_detail{9001};
+        renderer.select_building_details(wide_detail);
+        stage_detail(renderer,9001,wide);
+        for(const auto quality:{0U,1U,2U})for(const auto yaw:{0.0,.7}) {
+            renderer.set_visual_quality(quality);
+            camera.yaw=yaw;renderer.set_camera(camera,MetroZoomBand::Close);
+            renderer.set_authored_culling(false);frame(renderer);
+            const auto reference=capture(renderer,directory / "whole_buffer.bmp");
+            const auto triangles=renderer.frame_metrics().triangles;
+            const auto bytes=renderer.frame_metrics().live_default_bytes;
+            renderer.set_authored_culling(true);frame(renderer);
+            require(capture(renderer,directory / "fine_ranges.bmp")==reference,
+                "fine tile/detail ranges changed pixels or offscreen shadows");
+            require(renderer.frame_metrics().triangles<triangles,
+                "fine tile/detail ranges did not reduce offscreen geometry");
+            require(renderer.frame_metrics().live_default_bytes==bytes,
+                "fine ranges duplicated resident GPU data");
+        }
+        // Independent legacy draws exercise both compact index formats,
+        // including 65535 as a valid triangle-list index and the wide fallback.
+        renderer.clear_authored_building_tiles();
+        renderer.clear_building_details();
+        renderer.set_authored_culling(false);
+        auto boundary_mesh=box(0,18,55,{.8F,.2F,.1F});
+        const auto corner=boundary_mesh.vertices.front();
+        while(boundary_mesh.vertices.size()<65537U) {
+            auto v=corner;v.position[0]=1000000.F+static_cast<float>(boundary_mesh.vertices.size());
+            boundary_mesh.vertices.push_back(v);
+        }
+        // Include each format's highest index in a degenerate triangle: it
+        // contributes no pixels but still exercises the IA/VS boundary fetch.
+        for(const auto vertex_count:{65536U,65537U}) {
+            auto mesh=boundary_mesh;mesh.vertices.resize(vertex_count);
+            mesh.indices.insert(mesh.indices.end(),3U,vertex_count-1U);
+            renderer.set_authored_building_tiles_visible(false);
+            renderer.set_authored_building_mesh(mesh);frame(renderer);
+            const auto reference=capture(renderer,directory/"compact_legacy.bmp");
+            renderer.set_authored_building_mesh({});
+            stage(renderer,9100,vertex_count,mesh);
+            require(commit(renderer,{{9100,vertex_count}}),"compact boundary commit failed");
+            frame(renderer); // Execute queued copies before independent readback.
+            require(renderer.verify_authored_building_tile(9100,vertex_count,mesh,authored_surface_tags(mesh)),
+                "compact vertex/index/tag buffer readback differs");
+            renderer.set_authored_building_tiles_visible(true);frame(renderer);
+            require(capture(renderer,directory/(vertex_count==65536U?"compact16.bmp":"compact32.bmp"))==reference,
+                "compact index boundary changed legacy pixels");
+        }
+        // Shared extruded-quad instances must produce identical pixels and
+        // uploaded bytes to the ordinary vertex path, including shadow passes.
+        renderer.clear_authored_building_tiles();
+        RoadRenderMesh shared_boxes;
+        for(int z=0;z<10;++z)for(int x=0;x<20;++x) {
+            auto item=box(static_cast<float>(x-10)*5.F,1.5F,10.F,{.5F,.4F,.3F});
+            const auto base=static_cast<std::uint32_t>(shared_boxes.vertices.size());
+            for(auto v:item.vertices) {v.position[2]+=static_cast<float>(z-5)*5.F;shared_boxes.vertices.push_back(v);}
+            for(auto index:item.indices)shared_boxes.indices.push_back(base+index);
+        }
+        const auto shared_tags=authored_surface_tags(shared_boxes);
+        require(compact_tile_mesh(shared_boxes,shared_tags).shared_shape_mode(),"GPU shared shape fixture did not select shared storage");
+        renderer.set_authored_building_tiles_visible(false);
+        renderer.set_authored_building_mesh(shared_boxes);frame(renderer);
+        const auto shared_reference=capture(renderer,directory/"shared_reference.bmp");
+        renderer.set_authored_building_mesh({});stage(renderer,9200,1,shared_boxes);
+        require(commit(renderer,{{9200,1}}),"shared shapes commit failed");frame(renderer);
+        require(renderer.verify_authored_building_tile(9200,1,shared_boxes,shared_tags),"shared shape GPU bytes differ");
+        renderer.set_authored_building_tiles_visible(true);frame(renderer);
+        require(capture(renderer,directory/"shared_shapes.bmp")==shared_reference,"shared shape shader changed pixels");
+        // Exercise actual dusk/night emitters against an unfiltered reference.
+        // Both paths keep the same 64 selected lights, occlusion taps and order.
+        renderer.clear_authored_building_tiles();
+        renderer.set_authored_building_tiles_visible(false);
+        renderer.set_authored_building_mesh(ground);
+        RoadRenderMesh lamps;
+        for(int z=-3;z<=3;++z)for(int x=-5;x<=4;++x) {
+            auto lamp=box(static_cast<float>(x)*24.F, .4F, 7.F, {1.F,.8F,.5F});
+            const auto lamp_vertex_offset=static_cast<std::uint32_t>(lamps.vertices.size());
+            for(auto& v:lamp.vertices) {
+                v.position[1]+=7.F; // emitter collector uses the head's lower face
+                v.position[2]+=static_cast<float>(z)*24.F;
+                v.road_profile=1U;v.road_flags=RoadRenderLampHead;
+                lamps.vertices.push_back(v);
+            }
+            for(auto index:lamp.indices)lamps.indices.push_back(lamp_vertex_offset+index);
+        }
+        renderer.set_road_mesh(lamps);
+        for(const auto quality:{0U,1U,2U,3U})for(const float hour:{17.233333F,22.F})
+        for(const float span:{80.F,180.F,320.F}) {
+            renderer.set_visual_quality(quality);renderer.set_time_of_day(hour);
+            camera.center_x=quality==3U?50.F:0.F;camera.world_height=span;
+            camera.projection=CameraProjection::Perspective;renderer.set_camera(camera,MetroZoomBand::Close);
+            renderer.set_local_lamp_tiling(false);frame(renderer);
+            const auto stem="lamps-"+std::to_string(quality)+"-"+std::to_string(static_cast<int>(hour))+"-"+std::to_string(static_cast<int>(span));
+            const auto reference=capture(renderer,directory/(stem+"-reference.bmp"));
+            renderer.set_local_lamp_tiling(true);frame(renderer);
+            require(capture(renderer,directory/(stem+"-tiled.bmp"))==reference,
+                "local-lamp tiling changed dusk/night framebuffer pixels");
+        }
+        for(const auto milliseconds:renderer.frame_metrics().gpu_post_detail_ms)
+            require(milliseconds>0.0,"post-pass timestamp was not resolved/read back");
+        // Packed tags live in the attribute SRV. Their missing separate tag
+        // stream must not prevent a complete district body from taking over.
+        renderer.set_authored_building_mesh({});
+        stage(renderer,9300,1,shared_boxes);
+        require(commit(renderer,{{9300,1}}),"district shared shapes commit failed");
+        renderer.set_authored_building_tiles_visible(true);
+        MetroOverviewMesh overview;
+        overview.terrain.vertices.resize(3);
+        overview.terrain.indices={0,1,2};
+        overview.terrain_visual.resize(3);
+        overview.terrain.vertices[0].position[0]=-100000.F;
+        overview.terrain.vertices[1].position[0]=100000.F;
+        overview.terrain.vertices[2].position[2]=100000.F;
+        overview.overlay=shared_boxes;
+        overview.bounds={-100000.0,-100000.0,100000.0,100000.0};
+        overview.structure_range_known=true;
+        overview.content_hash=9300;
+        overview.structure_index_count=static_cast<std::uint32_t>(shared_boxes.indices.size());
+        renderer.update_metro_overview(overview);
+        camera.projection=CameraProjection::Orthographic;camera.world_height=3000;camera.distance=6000;
+        renderer.set_camera(camera,MetroZoomBand::District);frame(renderer);
+        const auto district=renderer.preview_building_detail_draw_intent(camera,window.width(),window.height());
+        if(!district.valid || !district.overview_covers_view) {
+            const auto& bounds=district.footprint.bounds;
+            std::cerr<<"district fixture valid="<<district.valid<<" covers="<<district.overview_covers_view
+                <<" footprint="<<district.footprint.valid<<" bounds="<<bounds.minimum_x<<","<<bounds.minimum_y
+                <<".."<<bounds.maximum_x<<","<<bounds.maximum_y<<'\n';
+        }
+        require(district.valid && district.overview_covers_view,"district overview fixture does not cover the current view");
+        require(district.metro_band==MetroZoomBand::District && district.visual_band<=VisualDetailBand::Far,
+            "district handoff fixture has wrong LOD");
+        const auto proof=renderer.request_authored_body_source(9300,district.visual_band==VisualDetailBand::Far?4:1);
+        renderer.publish_authored_body_scene(proof,true);
+        require(renderer.preview_building_detail_draw_intent(camera,window.width(),window.height()).native_body_owner,
+            "packed shared tile was ignored by district body handoff");
+        renderer.set_time_of_day(12.F);
+        camera.world_height=180;camera.distance=360;
+        renderer.set_camera(camera,MetroZoomBand::Close);
+        // Exercise real DX12 resize, native-size capture, restoration and
+        // shadow-copy reuse. Photo mode must recover full-resolution targets.
+        renderer.set_visual_quality(1U);
+        auto gpu_tuning=renderer.visual_tuning();
+        (void)gpu_tuning.set(VisualTuningId::RenderScale,.75F);
+        renderer.set_visual_tuning(gpu_tuning);frame(renderer);
+        const auto reduced=renderer.scene_extent();
+        require(reduced.width>0 && reduced.height>0,"scaled scene is empty");
+        const auto scaled_hash=capture(renderer,directory/"scaled-scene.bmp");
+        require(scaled_hash!=0,"scaled scene capture failed");
+        (void)gpu_tuning.set(VisualTuningId::RenderScale,1.F);
+        renderer.set_visual_tuning(gpu_tuning);frame(renderer);
+        require(renderer.scene_extent().width>reduced.width,"native scene resolution did not restore");
+        const auto reuses=renderer.live_shadow_reuses();
+        for(unsigned i=0;i<4;++i)frame(renderer);
+        require(renderer.live_shadow_reuses()>reuses,"unchanged live shadow slices were recopied");
         renderer.shutdown();
         window.destroy();
         std::cout << "Authored base tile transaction, pixels, shadows, residency and retirement passed\n";

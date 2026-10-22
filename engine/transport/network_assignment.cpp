@@ -1,3 +1,4 @@
+#include "engine/transport/min_priority_heap.h"
 #include "engine/transport/network_assignment.h"
 #include "engine/jobs/job_system.h"
 #include "engine/transport/traffic_limits.h"
@@ -25,16 +26,6 @@ struct TreeResult {
     std::vector<RoadEdgeId> predecessor;
     std::uint64_t nodes_settled = 0;
     std::uint64_t edges_relaxed = 0;
-};
-
-struct QueueItem {
-    double distance = 0.0;
-    RoadNodeId node = 0;
-
-    bool operator>(const QueueItem& other) const noexcept {
-        if (distance != other.distance) return distance > other.distance;
-        return node > other.node;
-    }
 };
 
 std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept {
@@ -66,18 +57,14 @@ const TreeResult& dijkstra(
     thread_local std::vector<std::uint8_t> settled;
     settled.assign(network.nodes().size(), 0U);
     result.distance[origin] = 0.0;
-    thread_local std::vector<QueueItem> queue;
-    queue.clear();
-    if (queue.capacity() < network.edges().size())
-        queue.reserve(network.edges().size());
-    queue.push_back({0.0, origin});
+    thread_local detail::IndexedMinQueue queue;
+    queue.reset(result.distance);
+    queue.push_or_decrease(origin);
     std::size_t remaining_targets = 0;
     for (const auto target : target_nodes) remaining_targets += target != 0 ? 1U : 0U;
     while (!queue.empty()) {
-        std::pop_heap(queue.begin(), queue.end(), std::greater<>{});
-        const auto current = queue.back();
-        queue.pop_back();
-        if (current.distance != result.distance[current.node] || settled[current.node]) continue;
+        const auto node=queue.pop();
+        const struct { double distance; RoadNodeId node; } current{result.distance[node],node};
         settled[current.node] = 1U;
         ++result.nodes_settled;
         if (current.node < target_nodes.size() && target_nodes[current.node] != 0) {
@@ -98,8 +85,7 @@ const TreeResult& dijkstra(
                 (candidate == result.distance[edge.to] && edge_id < result.predecessor[edge.to])) {
                 result.distance[edge.to] = candidate;
                 result.predecessor[edge.to] = edge_id;
-                queue.push_back({candidate, edge.to});
-                std::push_heap(queue.begin(), queue.end(), std::greater<>{});
+                queue.push_or_decrease(edge.to);
             }
         }
     }

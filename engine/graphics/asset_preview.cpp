@@ -1,4 +1,5 @@
 #include "engine/graphics/asset_preview.h"
+#include "engine/graphics/asset_sky_visibility.h"
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/parcel_life_dressing.h"
 
@@ -154,6 +155,10 @@ std::uint32_t asset_material_flags(const assets::AssetMaterialSlot* material, bo
         else if (material->name.starts_with("Metropolitan continuous emission"))
             flags |= architectural_lighting_material_marker;
     }
+    // Explicit authoring semantic: paint remains a dielectric material.
+    if(material->name.starts_with("Architectural bare metal: ") && material->texture.empty() &&
+        material->alpha_mode==assets::AssetAlphaMode::Opaque)
+        flags|=authored_bare_metal_marker;
     return flags;
 }
 
@@ -375,6 +380,9 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     // Keep the exact exterior and aperture-facing reveal geometry in every
     // compile mode, including the compact/detail complementary pair.
     unsigned visible_faces=63U;
+    const bool minamo_apertures=assets::high_commercial::index(document)==46 &&
+        object.name=="Fashion wing open sales volume [interior aperture +Z]";
+
     if(object.name=="Workshop rear photographic feature wall [face +Z]" &&
         photographic_interior_family(document.materials[object.face_materials[0]])==2U)
         visible_faces=1U;
@@ -488,6 +496,29 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                     face_distance(positive) >= face_distance(negative) ? positive : negative;
                 if (limits.facade_detail_only ? face == outward : face != outward) continue;
             } else if (limits.facade_detail_only) continue;
+        }
+        if(minamo_apertures && face==0U) {
+            // Keep the original front infill around actual bay openings.
+            // Map every retained vertex to the original full-face UV plane.
+            std::vector<float> xs{-x,x},ys{-y,y};
+            for(int bay=-1;bay<=1;++bay){xs.push_back(float(bay)*4.333F-1.775F);xs.push_back(float(bay)*4.333F+1.775F);}
+            const unsigned floors=object.position[0]>0?3U:4U;
+            for(unsigned level=0;level<floors;++level){const float cy=7.25F+4.4F*float(level)-object.position[1];ys.push_back(cy-1.47F);ys.push_back(cy+1.47F);}
+            std::sort(xs.begin(),xs.end());std::sort(ys.begin(),ys.end());
+            const auto material=object.face_materials[face];const float scale=document.materials[material].texture_scale_m;
+            for(std::size_t ix=1;ix<xs.size();++ix)for(std::size_t iy=1;iy<ys.size();++iy){
+                const float mx=(xs[ix-1]+xs[ix])*.5F,my=(ys[iy-1]+ys[iy])*.5F;
+                bool opening=false;
+                for(int bay=-1;bay<=1;++bay)for(unsigned level=0;level<floors;++level)
+                    opening|=std::abs(mx-float(bay)*4.333F)<1.775F && std::abs(my+object.position[1]-(7.25F+4.4F*float(level)))<1.47F;
+                if(opening)continue;
+                const std::array<Point,4> local{{{xs[ix-1],ys[iy-1],z},{xs[ix],ys[iy-1],z},{xs[ix],ys[iy],z},{xs[ix-1],ys[iy],z}}};
+                auto points=local;for(auto& p:points)p=object_point(p,object,offset);
+                const auto first=mesh.vertices.size();
+                if(!append_quad(mesh,document,texture_slots,material,points,(xs[ix]-xs[ix-1])/scale,(ys[iy]-ys[iy-1])/scale,limits,error))return false;
+                for(unsigned corner=0;corner<4;++corner){mesh.vertices[first+corner].road_coordinates[0]=(local[corner].x+x)/scale;mesh.vertices[first+corner].road_coordinates[1]=(y-local[corner].y)/scale;}
+            }
+            continue;
         }
         std::array<Point,4> transformed{};
         for (std::size_t corner=0;corner<4U;++corner)
@@ -645,6 +676,7 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const bool retail=grocery_operational_document(document)||cafe||daily||medium||high;
     for (const auto& object:document.objects) {
         const auto first_vertex=mesh.vertices.size();
+        const auto first_index=mesh.indices.size();
         const bool shared_foliage=object.name.find("[shared:foliage]")!=std::string::npos;
         const bool shared_bicycle=object.name.find("[shared:bicycle]")!=std::string::npos;
         if (object.kind==assets::AssetObjectKind::ImportedMesh) continue;
@@ -683,6 +715,28 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                         success=append_sphere(mesh,document,object,offset,texture_slots,limits,error);
                     if (!success) return false;
                 }
+        // Semantic horizontal interior floors only. Never infer a room from
+        // screen position or darken advertisements/lettering/whole facades.
+        if(high || medium) {
+            auto name=object.name;
+            std::transform(name.begin(),name.end(),name.begin(),[](unsigned char c){return char(std::tolower(c));});
+            const bool interior_floor=name.find("floor")!=std::string::npos &&
+                (name.find("interior")!=std::string::npos || name.find("display")!=std::string::npos || name.find("showroom")!=std::string::npos) &&
+                name.find("directory")==std::string::npos;
+            if(interior_floor) for(std::size_t i=first_index;i+2<mesh.indices.size();i+=3) {
+                const auto& a=mesh.vertices[mesh.indices[i]];
+                const auto& b=mesh.vertices[mesh.indices[i+1]];
+                const auto& c=mesh.vertices[mesh.indices[i+2]];
+                const std::array<float,3> e1{b.position[0]-a.position[0],b.position[1]-a.position[1],b.position[2]-a.position[2]},
+                    e2{c.position[0]-a.position[0],c.position[1]-a.position[1],c.position[2]-a.position[2]};
+                const auto n=asset_sky_detail::cross(e1,e2);
+                if(n[1]*n[1] < .95F*.95F*asset_sky_detail::dot(n,n))continue;
+                for(unsigned j=0;j<3;++j) {
+                    auto& v=mesh.vertices[mesh.indices[i+j]];
+                    if(v.color[3]>=.999F && ((v.road_flags>>16U)&255U)==0U) v.color[3]=2.F;
+                }
+            }
+        }
         if(retail && !shared_foliage && !shared_bicycle) {
             const auto role=retail_object_role(object.name);
             const float angle=document.transform.orientation_degrees*radians_per_degree;
@@ -694,16 +748,18 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                     return static_cast<std::uint32_t>(std::lround(std::clamp((value+offset)/range,0.F,1.F)*maximum));
                 };
                 // Explicit authored grocery schedule0, independent of palette/visual seed.
-                const auto surface_profile=(v.road_profile&0xf0000000U)==0x30000000U?
+                const bool tall=assets::high_commercial::minamo_operational(document);
+                const auto surface_profile=tall ? (0x50000000U|(role<<23U)) : (v.road_profile&0xf0000000U)==0x30000000U?
                     v.road_profile:(0x10000000U|(role<<23U));
-                const bool broad_wear=((surface_profile>>23U)&7U)==7U;
+                const bool broad_wear=!tall && ((surface_profile>>23U)&7U)==7U;
                 // Per-object circuits preserve mixed tenant and common-entry operation.
                 v.road_profile=surface_profile|((high?assets::high_commercial::object_schedule(document,object.name):medium?assets::medium_commercial::object_schedule(document,object.name):daily?assets::daily_shops::schedule(document):cafe?2U:0U)<<26U)|
-                    quant(x*c+z*sn,broad_wear?32.F:8.F,broad_wear?64.F:16.F,255.F)|
+                    quant(x*c+z*sn,(broad_wear||tall)?32.F:8.F,(broad_wear||tall)?64.F:16.F,255.F)|
                     (quant((v.position[1]-document.transform.ground_offset)/document.transform.size,0.F,
-                        broad_wear?128.F:((surface_profile>>23U)&7U)==6U?32.F:8.F,127.F)<<8U)|
-                    (quant(-x*sn+z*c,broad_wear?32.F:8.F,broad_wear?64.F:16.F,255.F)<<15U);
+                        tall?64.F:broad_wear?128.F:((surface_profile>>23U)&7U)==6U?32.F:8.F,127.F)<<8U)|
+                    (quant(-x*sn+z*c,(broad_wear||tall)?32.F:8.F,(broad_wear||tall)?64.F:16.F,255.F)<<15U);
                 v.asset_material|=architectural_lighting_material_marker;
+                if(tall)v.asset_material|=0x02000004U; // Tall retail tag; disjoint from workshop coordinates.
                 // Retail-only low bits: bit2 identifies daily shops; bits3..6 hold the authored room ordinal.
                 if(daily)v.asset_material|=4U|(assets::daily_shops::ordinal(document)<<3U);
                 if(high)v.asset_material|=4U|(assets::high_commercial::lighting_region(document)<<3U);
@@ -929,6 +985,28 @@ bool build_asset_preview_mesh(const std::filesystem::path& asset_root,
             v.asset_material|=architectural_lighting_material_marker;
         }
     }
+    const bool sky_receivers=std::any_of(generated.vertices.begin(),generated.vertices.end(),
+        [](const auto& v){return v.color[3]>=1.99F;});
+    if(sky_receivers && (limits.compact_facade_panels || limits.facade_detail_only)) {
+        // Detail and compact meshes omit complementary walls/ceilings. Sky
+        // visibility belongs to the complete document, independent of LOD.
+        RoadRenderMesh complete;
+        auto complete_limits=limits;
+        complete_limits.compact_facade_panels=false;
+        complete_limits.facade_detail_only=false;
+        if(!build_asset_preview_mesh(asset_root,document,complete,error,complete_limits))return false;
+        (void)bake_asset_sky_visibility(generated,&complete);
+    } else if(sky_receivers) (void)bake_asset_sky_visibility(generated);
+    if(assets::high_commercial::minamo_operational(document))for(auto& v:generated.vertices)
+        if(v.road_profile==0U && (v.road_flags&0x80000000U)!=0U){
+            const auto q=[](float x,float offset,float span,float maximum){return std::uint32_t(std::lround(std::clamp((x+offset)/span,0.F,1.F)*maximum));};
+            // Imported lettering on the movable A-frame follows its stand.
+            const bool movable=v.position[0]>8.15F && v.position[0]<9.45F &&
+                v.position[1]>.1F && v.position[1]<2.3F && v.position[2]>9.65F && v.position[2]<10.35F;
+            v.road_profile=0x50000000U|((movable?2U:7U)<<23U)|q(v.position[0],32,64,255)|
+                (q(v.position[1],0,64,127)<<8U)|(q(v.position[2],32,64,255)<<15U);
+            v.asset_material|=architectural_lighting_material_marker|0x02000004U|(14U<<3U);
+        }
     output=std::move(generated);
     if (error != nullptr) error->clear();
     return true;

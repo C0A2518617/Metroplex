@@ -207,6 +207,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "infrastructurePlan") return "type action kind radius id";
     if (type == "municipalLand") return "type action id generation";
     if (type == "disaster") return "type action kind radius severity generatorId";
+    if (type == "visualRenderPreset") return "type purpose";
     if (type == "visualTuning") return "type key value";
     if (type == "buildingPlacement") return "type id generation x z";
     if (type == "buildingSurface") return "type id generation surface";
@@ -270,6 +271,10 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "networkUpgrade") return "type kind enabled";
     if (type == "assist") return "type name";
     if (type == "speed") return "type value";
+    if (type == "nativeGlassBegin") return "type version serial epoch nonce count theme viewportWidth viewportHeight dpr opacity reducedMotion highContrast reduceTransparency";
+    if (type == "nativeGlassSurface") return "type version serial epoch nonce index id parentId zOrder x y width height radius clipLeft clipTop clipRight clipBottom hovered pressed";
+    if (type == "nativeGlassCommit") return "type version serial epoch nonce count";
+    if (type == "nativeGlassToolbar") return "type version serial epoch nonce theme visible x y width height radius clipLeft clipTop clipRight clipBottom viewportWidth viewportHeight dpr hovered pressed";
     if (type == "uiInputCapture") return "type modal text pointer";
     if (type == "pointer") return "type phase button x y viewportWidth viewportHeight";
     if (type == "wheel") return "type delta x y viewportWidth viewportHeight";
@@ -344,6 +349,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "infrastructurePlan") return "action";
         if (type == "municipalLand") return "action id generation";
         if (type == "disaster") return "action";
+        if (type == "visualRenderPreset") return "purpose";
         if (type == "visualTuning") return "key value";
         if (type == "buildingPlacement") return "id generation x z";
         if (type == "buildingSurface") return "id generation surface";
@@ -383,6 +389,10 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "control") return "name";
         if (type == "networkUpgrade") return "kind enabled";
         if (type == "assist") return "name";
+        if (type == "nativeGlassBegin") return "version serial epoch nonce count theme viewportWidth viewportHeight dpr opacity reducedMotion highContrast reduceTransparency";
+        if (type == "nativeGlassSurface") return "version serial epoch nonce index id parentId zOrder x y width height radius clipLeft clipTop clipRight clipBottom hovered pressed";
+        if (type == "nativeGlassCommit") return "version serial epoch nonce count";
+        if (type == "nativeGlassToolbar") return "version serial epoch nonce theme visible x y width height radius clipLeft clipTop clipRight clipBottom viewportWidth viewportHeight dpr hovered pressed";
         if (type == "uiInputCapture") return "modal text pointer";
         if (type == "pointer") return "phase button x y viewportWidth viewportHeight";
         if (type == "wheel") return "delta x y viewportWidth viewportHeight";
@@ -432,6 +442,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "audioSettings") valid = string_is("channel", {"master", "effects", "ambient", "music"}) && number_is("value", 0.0, 1.0);
     else if (type == "musicPlayer") valid = string_is("action", {"select", "next", "previous", "pause", "resume", "automatic"}) &&
         (find_field(fields, "action")->string_value != "select" || number_is("track", 0.0, 5.0, true));
+    else if (type == "visualRenderPreset") valid = number_is("purpose", 1.0, 3.0, true);
     else if (type == "visualTuning") valid = string_field("key") &&
         graphics::find_visual_tuning(find_field(fields, "key")->string_value).has_value() &&
         number_is("value", -1.0e6, 1.0e6);
@@ -570,6 +581,63 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "control") valid = string_field("name");
     else if (type == "assist") valid = string_is("name", {"Anarchy", "RailSnap", "FacilityPositionSnap", "FacilityAngleSnap", "Snap", "SnapMaster", "スナップ", "SnapNode", "SnapSegment", "Angle", "SnapGuideline", "角度", "SnapOrthogonal", "Length", "SnapLength", "長さ", "SnapGrid", "GridMode", "FreeMode", "Brush", "Marquee", "Fill", "Rotate", "Parallel", "並行", "RoadGrid", "Straight", "Curve", "曲面"});
     else if (type == "speed") valid = number_is("value", 0.0, 10.0, true);
+    else if (type == "nativeGlassBegin" || type == "nativeGlassSurface" || type == "nativeGlassCommit") {
+        valid = number_is("version",2.0,2.0,true) && number_is("serial",1.0,4294967295.0,true) &&
+            number_is("epoch",1.0,9007199254740991.0,true) && number_is("nonce",1.0,4294967295.0,true);
+        if (type == "nativeGlassBegin") {
+            valid = valid && number_is("count",0.0,32.0,true) && string_is("theme",{"modern","glass","glass-low"}) &&
+                number_is("viewportWidth",1.0,16384.0) && number_is("viewportHeight",1.0,16384.0) &&
+                number_is("dpr",.5,4.0) && number_is("opacity",0.0,1.0) &&
+                bool_is("reducedMotion") && bool_is("highContrast") && bool_is("reduceTransparency");
+            if (valid && (!string_is("theme",{"glass"}) || find_field(fields,"reduceTransparency")->boolean_value ||
+                find_field(fields,"highContrast")->boolean_value))
+                valid = number_is("count",0.0,0.0,true);
+        } else if (type == "nativeGlassSurface") {
+            valid = valid && number_is("index",0.0,31.0,true) && number_is("id",1.0,4294967295.0,true) &&
+                number_is("parentId",0.0,0.0,true) && number_is("zOrder",0.0,31.0,true) &&
+                number_is("x",0.0,16384.0) && number_is("y",0.0,16384.0) &&
+                number_is("width",8.0,16384.0) && number_is("height",8.0,16384.0) &&
+                number_is("radius",0.0,8192.0) && number_is("clipLeft",0.0,16384.0) &&
+                number_is("clipTop",0.0,16384.0) && number_is("clipRight",0.0,16384.0) &&
+                number_is("clipBottom",0.0,16384.0) && bool_is("hovered") && bool_is("pressed");
+            if (valid) {
+                const auto n=[&](std::string_view key){return find_field(fields,key)->number_value;};
+                // Compound ancestor clips are deliberately rejected. Only a
+                // complete uniform rounded rectangle can release its CSS plate.
+                valid = n("radius")<=std::min(n("width"),n("height"))*.5+.01 &&
+                    std::abs(n("clipLeft")-n("x"))<=.01 && std::abs(n("clipTop")-n("y"))<=.01 &&
+                    std::abs(n("clipRight")-n("x")-n("width"))<=.01 &&
+                    std::abs(n("clipBottom")-n("y")-n("height"))<=.01;
+            }
+        } else valid = valid && number_is("count",0.0,32.0,true);
+    }
+    else if (type == "nativeGlassToolbar") {
+        valid = number_is("version",1.0,1.0,true) &&
+            number_is("serial",1.0,4294967295.0,true) &&
+            number_is("epoch",1.0,9007199254740991.0,true) &&
+            number_is("nonce",1.0,4294967295.0,true) &&
+            string_is("theme",{"modern","glass","glass-low"}) &&
+            bool_is("visible") && bool_is("hovered") && bool_is("pressed") &&
+            number_is("viewportWidth",1.0,16384.0) && number_is("viewportHeight",1.0,16384.0) &&
+            number_is("dpr",.5,4.0) && number_is("x",-100000.0,100000.0) &&
+            number_is("y",-100000.0,100000.0) && number_is("width",0.0,100000.0) &&
+            number_is("height",0.0,100000.0) && number_is("radius",0.0,100000.0) &&
+            number_is("clipLeft",-100000.0,100000.0) && number_is("clipTop",-100000.0,100000.0) &&
+            number_is("clipRight",-100000.0,100000.0) && number_is("clipBottom",-100000.0,100000.0);
+        if (valid && find_field(fields,"visible")->boolean_value) {
+            const auto number = [&](std::string_view key) { return find_field(fields,key)->number_value; };
+            valid = string_is("theme",{"glass"}) && number("x") >= 0.0 && number("y") >= 0.0 &&
+                number("width") >= 8.0 && number("height") >= 8.0 &&
+                number("x")+number("width") <= number("viewportWidth")+.01 &&
+                number("y")+number("height") <= number("viewportHeight")+.01 &&
+                number("radius") <= std::min(number("width"),number("height"))*.5+.01 &&
+                number("clipLeft") >= 0.0 && number("clipTop") >= 0.0 &&
+                number("clipRight") <= number("viewportWidth") && number("clipBottom") <= number("viewportHeight") &&
+                number("clipLeft") < number("clipRight") && number("clipTop") < number("clipBottom") &&
+                number("clipLeft") < number("x")+number("width") && number("clipRight") > number("x") &&
+                number("clipTop") < number("y")+number("height") && number("clipBottom") > number("y");
+        }
+    }
     else if (type == "uiInputCapture") valid = bool_is("modal") &&
         bool_is("text") && bool_is("pointer");
     else if (type == "pointer") valid = string_is("phase", {"down", "move", "up", "cancel"}) && number_is("button", 0.0, 2.0, true) && number_is("x", -100000.0, 100000.0) && number_is("y", -100000.0, 100000.0) && number_is("viewportWidth", 1.0, 100000.0) && number_is("viewportHeight", 1.0, 100000.0);
@@ -642,6 +710,11 @@ WebMessageValidationResult validate_web_message(std::string_view json) noexcept 
             return result;
         }
         result.type = type->string_value;
+        if ((result.type == "nativeGlassToolbar" || result.type == "nativeGlassBegin" ||
+            result.type == "nativeGlassSurface" || result.type == "nativeGlassCommit") && json.size() > 2048U) {
+            result.error = "native glass metadata exceeds its byte limit";
+            return result;
+        }
         if (!validate_schema(fields, result.type, result.error)) return result;
         for (const auto& field : fields) {
             const auto limit = field.key == "meshPath" || field.key.ends_with("Texture") ?

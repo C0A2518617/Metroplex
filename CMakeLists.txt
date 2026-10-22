@@ -79,6 +79,10 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/high_office_b.cpp
     engine/assets/high_office_c.cpp
     engine/assets/industrial_small.cpp
+    engine/assets/first4_baseline/industrial_small.cpp
+    engine/assets/first4_baseline/photo_house_0.cpp
+    engine/assets/first4_pass1/photo_house_0.cpp
+    engine/assets/first4_pass1/industrial_small.cpp
     engine/assets/industrial_medium.cpp
     engine/assets/industrial_heavy.cpp
     engine/assets/medium_residences.cpp
@@ -111,6 +115,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/growable_buildings.cpp
     engine/assets/published_asset_catalog.cpp
     engine/graphics/asset_preview.cpp
+    engine/graphics/wind_hdr_v1.cpp
     engine/graphics/fallback_building_mesh.cpp
     engine/graphics/growable_building_mesh.cpp
     engine/graphics/utility_info_view.cpp
@@ -139,6 +144,8 @@ set(METROPLEX_ENGINE_SOURCES
     engine/rail/station_pedestrian_runtime.cpp
     engine/graphics/road_visuals.cpp
     engine/graphics/civic_facility_render.cpp
+    engine/graphics/first4_baseline_civic.cpp
+    engine/graphics/first4_pass1_civic.cpp
     engine/graphics/utility_facility_render.cpp
     engine/graphics/residential_buildings.cpp
     engine/graphics/static_instances.cpp
@@ -527,6 +534,10 @@ add_executable(metroplex_web_message_contract_tests
     tests/web_message_contract_tests.cpp)
 target_link_libraries(metroplex_web_message_contract_tests PRIVATE metroplex_engine)
 add_executable(metroplex_train_selection_tests tests/train_selection_tests.cpp)
+add_executable(metroplex_road_ray_bounds_tests tests/road_ray_bounds_tests.cpp)
+target_link_libraries(metroplex_road_ray_bounds_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_road_ray_bounds_tests COMMAND metroplex_road_ray_bounds_tests)
+set_tests_properties(metroplex_road_ray_bounds_tests PROPERTIES TIMEOUT 60 LABELS "road;ui;regression")
 target_link_libraries(metroplex_train_selection_tests PRIVATE metroplex_engine)
 add_test(NAME metroplex_train_selection_tests COMMAND metroplex_train_selection_tests)
 set_tests_properties(metroplex_train_selection_tests PROPERTIES TIMEOUT 60 LABELS "rail;ui;regression")
@@ -922,6 +933,11 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
         DEPENDS "${METROPLEX_WEB_UI_ICON_PNG}" "${METROPLEX_WEB_UI_ICON_METADATA}")
 
     find_program(METROPLEX_NPM_EXECUTABLE NAMES npm.cmd npm REQUIRED)
+    get_filename_component(METROPLEX_NPM_DIRECTORY "${METROPLEX_NPM_EXECUTABLE}" DIRECTORY)
+    # npm scripts may invoke npm/node again; retain the discovered toolchain
+    # even when CMake was launched from a shell without it on PATH.
+    set(METROPLEX_NPM_COMMAND ${CMAKE_COMMAND} -E env --modify
+        "PATH=path_list_prepend:${METROPLEX_NPM_DIRECTORY}" -- "${METROPLEX_NPM_EXECUTABLE}")
     set(METROPLEX_WEB_UI_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/workplace/ui")
     set(METROPLEX_WEB_UI_BUNDLE_DIR "${CMAKE_BINARY_DIR}/generated/web_ui/app")
     set(METROPLEX_WEB_UI_NPM_STAMP "${CMAKE_BINARY_DIR}/generated/web_ui/npm.stamp")
@@ -940,7 +956,7 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
         "${METROPLEX_WEB_UI_SOURCE_DIR}/src/*.css")
     add_custom_command(
         OUTPUT "${METROPLEX_WEB_UI_NPM_STAMP}"
-        COMMAND "${METROPLEX_NPM_EXECUTABLE}" ci --ignore-scripts --no-audit --no-fund
+        COMMAND ${METROPLEX_NPM_COMMAND} ci --ignore-scripts --no-audit --no-fund
         COMMAND ${CMAKE_COMMAND} -E touch "${METROPLEX_WEB_UI_NPM_STAMP}"
         WORKING_DIRECTORY "${METROPLEX_WEB_UI_SOURCE_DIR}"
         DEPENDS
@@ -951,7 +967,7 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     )
     add_custom_command(
         OUTPUT "${METROPLEX_WEB_UI_CHECK_STAMP}"
-        COMMAND "${METROPLEX_NPM_EXECUTABLE}" run ${METROPLEX_WEB_UI_CHECK_COMMAND}
+        COMMAND ${METROPLEX_NPM_COMMAND} run ${METROPLEX_WEB_UI_CHECK_COMMAND}
         COMMAND ${CMAKE_COMMAND} -E touch "${METROPLEX_WEB_UI_CHECK_STAMP}"
         WORKING_DIRECTORY "${METROPLEX_WEB_UI_SOURCE_DIR}"
         DEPENDS "${METROPLEX_WEB_UI_NPM_STAMP}" ${METROPLEX_WEB_UI_SOURCES}
@@ -963,7 +979,7 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     add_custom_command(
         OUTPUT "${METROPLEX_WEB_UI_BUNDLE_JS}" "${METROPLEX_WEB_UI_BUNDLE_CSS}"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${METROPLEX_WEB_UI_BUNDLE_DIR}"
-        COMMAND "${METROPLEX_NPM_EXECUTABLE}" run build -- --outDir "${METROPLEX_WEB_UI_BUNDLE_DIR}"
+        COMMAND ${METROPLEX_NPM_COMMAND} run build -- --outDir "${METROPLEX_WEB_UI_BUNDLE_DIR}"
         WORKING_DIRECTORY "${METROPLEX_WEB_UI_SOURCE_DIR}"
         DEPENDS "${METROPLEX_WEB_UI_CHECK_STAMP}" ${METROPLEX_WEB_UI_SOURCES}
             "${METROPLEX_WEB_UI_SOURCE_DIR}/vite.config.ts"
@@ -1110,6 +1126,17 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/assets_source/models")
     add_dependencies(metroplex_runtime_assets metroplex_model_assets)
 endif()
 add_dependencies(metroplex metroplex_runtime_assets)
+if(WIN32)
+    add_custom_target(metroplex_bc7_textures ALL
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/compile_bc7_textures.py"
+            --root "${CMAKE_SOURCE_DIR}"
+            --output "${METROPLEX_STAGED_ASSET_ROOT}/textures/bc7"
+            --texconv "${CMAKE_SOURCE_DIR}/build/tools/DirectXTex/texconv.exe"
+        DEPENDS metroplex_runtime_assets
+        VERBATIM)
+    add_dependencies(metroplex metroplex_bc7_textures)
+    add_dependencies(metroplex_render_benchmark metroplex_bc7_textures)
+endif()
 add_dependencies(metroplex_render_benchmark metroplex_runtime_assets)
 add_dependencies(metroplex_tests metroplex_runtime_assets)
 add_dependencies(metroplex_asset_station_train_tests metroplex_runtime_assets)

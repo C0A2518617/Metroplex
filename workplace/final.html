@@ -6,11 +6,14 @@
 <link rel="stylesheet" href="styles/asset-builder.css">
 <link rel="stylesheet" href="styles/visual-inspector.css">
 <link rel="stylesheet" href="app/metroplex-ui.css">
+<link rel="stylesheet" href="styles/material-themes.css">
+<link rel="stylesheet" href="styles/glass-polish.css">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Metroplex</title>
 
 </head>
 <body data-ui-theme="civic95">
+<script src="legacy/material-theme.js"></script>
 <div id="metroplexCursor" aria-hidden="true"></div>
 <div id="dataHoverTooltip" class="data-hover-tooltip" hidden aria-live="polite"></div>
 <div id="frame">
@@ -18,7 +21,7 @@
     <div class="title-shell">
       <h1 class="title-wordmark">Metroplex</h1>
       <p class="title-subtitle">Metropolitan planning and operations system</p>
-      <div class="title-window">
+      <div class="title-window" data-glass-surface="title-actions">
         <div class="title-window-head">都市運営システム</div>
         <div class="title-window-body">
           <button class="title-action" id="titleContinue" data-title-control="MainContinue">都市を続ける</button>
@@ -59,7 +62,7 @@
   </div>
 
   <section id="cityStatusHud" aria-label="都市ステータス">
-  <div class="top-status" id="topStatus" aria-label="都市サービス状態">
+  <div class="top-status" id="topStatus" data-glass-surface="city-status" aria-label="都市サービス状態">
     <button type="button" class="status idle" title="シミュレーションと同期中"><span class="sicon" data-ui-icon="StatusInfoViews" data-ui-icon-size="18"></span><span class="svalue">—</span><span class="slabel">同期中</span></button>
   </div>
   <button type="button" class="city-diagnostics" id="cityDiagnostics" data-expanded="false" hidden aria-label="都市デバッグ情報・詳細を表示" aria-expanded="false" aria-controls="diagnosticsDetails">
@@ -126,7 +129,15 @@
     </div>
     <section id="visualInspectorBody" hidden>
       <p>設定はその場で反映されます。保存すると次回起動時にも適用されます。都市のシミュレーションには影響しません。</p>
-      <div id="visualInspectorControls"></div>
+      <div class="visual-render-presets" role="group" aria-label="描画プリセット">
+        <button type="button" id="visualPresetLow" aria-pressed="false">低性能PC用</button>
+        <button type="button" id="visualPresetHigh" aria-pressed="false">高性能PC用</button>
+        <button type="button" id="visualPresetPhoto" aria-pressed="false">撮影用（画質優先）</button>
+      </div>
+      <output id="visualPresetStatus" aria-live="polite"></output>
+      <details id="visualInspectorAdvanced"><summary>詳細設定（カスタム）</summary>
+        <div id="visualInspectorControls"></div>
+      </details>
       <div class="visual-inspector-actions">
         <button type="button" id="visualInspectorSave">設定を保存</button>
         <button type="button" id="visualInspectorReset">すべて初期値へ</button>
@@ -394,9 +405,9 @@
         <div class="month-progress" id="monthProgress" role="progressbar" aria-label="今月の進行" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="month-progress-fill"></div></div>
       </div>
       <div class="city-name" id="cityName" role="textbox" tabindex="0" aria-label="街名" aria-multiline="false" spellcheck="false" title="クリックして改名">蘇我</div>
-      <button class="metric" type="button" data-chart="pop" aria-label="人口グラフを開く"><span class="label">人口</span><strong class="value">0</strong><small id="populationDelta">±0</small></button>
+      <button class="metric" type="button" data-chart="pop" aria-label="人口グラフを開く"><span class="glass-metric-icon" data-ui-icon="Population" data-ui-icon-size="16" aria-hidden="true"></span><span class="label">人口</span><strong class="value">0</strong><small id="populationDelta">±0</small></button>
       <div class="cash-metrics">
-        <button class="metric" id="serviceBudgetShortcut" type="button" data-chart="money" aria-label="公共サービス予算を開く"><span class="label">資金</span><strong class="value">$0</strong></button>
+        <button class="metric" id="serviceBudgetShortcut" type="button" data-chart="money" aria-label="公共サービス予算を開く"><span class="glass-metric-icon" data-ui-icon="Budget" data-ui-icon-size="16" aria-hidden="true"></span><span class="label">資金</span><strong class="value">$0</strong></button>
         <button class="metric metric-delta" type="button" data-chart="net" aria-label="収支グラフを開く"><span class="value">$0/月</span></button>
       </div>
       <button class="city-feed-ticker" id="cityFeedTicker" type="button" aria-label="都市フィードを開く">
@@ -1118,7 +1129,7 @@
   </div>
 
   <div class="menu-layer" id="menuLayer">
-    <div class="menu-window">
+    <div class="menu-window" data-glass-surface="pause-menu">
       <div class="win-kicker">一時停止中</div>
       <h2 id="menuCity">蘇我</h2>
       <button type="button" class="menu-item" data-menu="resume">ゲームに戻る</button>
@@ -1263,6 +1274,13 @@
         <div class="system-kicker">表示・操作・保存 / SYSTEM SETTINGS</div>
         <div class="system-row"><span class="system-label">表示言語</span><div class="system-controls"><select class="system-select" id="systemLanguage"><option value="ja-JP">日本語</option><option value="en-US">English</option></select></div></div>
         <div class="system-row"><span class="system-label">表示モード</span><div class="system-controls"><button class="system-btn" id="settingsFullscreen" data-system-control="SettingsFullscreen">フルスクリーン —</button><strong class="system-value" id="settingsResolution">—</strong></div></div>
+        <div class="system-row"><span class="system-label" id="materialThemeLabel">UI Theme / テーマ</span><div class="system-controls material-theme-options" role="group" aria-labelledby="materialThemeLabel"><button type="button" class="system-btn" data-material-choice="modern" aria-pressed="true">Modern</button><button type="button" class="system-btn" data-material-choice="glass" aria-pressed="false">Glass</button><button type="button" class="system-btn" data-material-choice="glass-low" aria-pressed="false">Glass(Low)</button></div></div>
+        <div class="system-row material-opacity-row"><label class="system-label" for="materialGlassOpacity">ガラスの着色濃度</label><div class="system-controls"><input id="materialGlassOpacity" type="range" min="0" max="100" step="1" value="35" aria-describedby="materialGlassOpacityHint"><output class="system-value" id="materialGlassOpacityValue" for="materialGlassOpacity">35%</output></div></div>
+        <p class="material-appearance-hint" id="materialGlassOpacityHint">左で透明、右で不透明。本文と一覧は読みやすい下地を保ちます。</p>
+        <div class="system-row"><label class="material-motion-option"><input id="materialReduceMotion" type="checkbox"><span>動きを抑える</span></label></div>
+        <div class="system-row"><label class="material-motion-option"><input id="materialReduceTransparency" type="checkbox"><span>透明度を下げる</span></label></div>
+        <div class="system-row"><label class="material-motion-option"><input id="materialHighContrast" type="checkbox"><span>コントラストを上げる</span></label></div>
+        <p id="materialThemeStatus" role="status" aria-live="polite"></p>
         <div class="system-row"><span class="system-label">UI密度</span><div class="system-controls"><button class="system-btn" data-ui-density="compact">Compact</button><button class="system-btn" data-ui-density="standard">Standard</button><button class="system-btn" data-ui-density="accessible">Accessible</button></div></div>
         <div class="system-row"><span class="system-label">グラフィック品質</span><div class="system-controls"><button class="system-btn" data-setting-graphics="Low" data-system-control="SettingsGraphicsLow">Low</button><button class="system-btn" data-setting-graphics="Medium" data-system-control="SettingsGraphicsMedium">Medium</button><button class="system-btn" data-setting-graphics="High" data-system-control="SettingsGraphicsHigh">High</button><button class="system-btn" data-setting-graphics="Cinematic" data-system-control="SettingsGraphicsCinematic" title="美観優先：材質・反射・間接光・大気。RT/PT/FG不使用。GPU負荷増。">Cinematic</button></div></div>
         <div class="system-row"><span class="system-label">垂直同期 / FPS</span><div class="system-controls"><button class="system-btn" id="settingsVsync" data-system-control="SettingsVsync">VSync —</button><button class="system-btn" data-system-control="SettingsFrameRateDown">−</button><strong class="system-value" id="settingsFrameRate">—</strong><button class="system-btn" data-system-control="SettingsFrameRateUp">＋</button></div></div>
@@ -1403,6 +1421,8 @@
 <script src="web_icons.js"></script>
 <script src="legacy/pro-camera.js"></script>
 <script src="runtime.js"></script>
+<script src="legacy/glass-ui-interaction.js"></script>
+<script src="icons/glass-ui-icons.js"></script>
 <script src="legacy/visual-inspector.js"></script>
 <script src="legacy/music-player.js"></script>
 <script src="legacy/disasters.js"></script>

@@ -1,4 +1,5 @@
 #include "shaders/retail_operations.h"
+#include "shaders/minamo_operations.h"
 #include "shaders/parcel_material.h"
 #include <array>
 #include <chrono>
@@ -42,6 +43,25 @@ int main(){
     CHECK(is_authored_clear_glazing(254,0x10000000U,0xc0000080U));
     CHECK(!is_authored_clear_glazing(254,0x10000000U,0x40000080U));CHECK(!is_authored_clear_glazing(254,0x20000000U,0xc0000080U));
     CHECK(!is_authored_clear_glazing(254,0x10000000U,0x80000000U));CHECK(is_authored_clear_glazing(254,0,0x40000080U));
+    CHECK(minamo_circuit_factor(5,0,7.74F)==0);CHECK(minamo_circuit_factor(5,0,7.75F)==.30F);
+    CHECK(minamo_circuit_factor(5,0,8)==1);CHECK(minamo_circuit_factor(7,0,19.74F)==1);
+    CHECK(minamo_circuit_factor(7,0,19.75F)==.75F);CHECK(minamo_circuit_factor(7,0,20)==0);
+    CHECK(minamo_circuit_factor(5,0,20)==.5F);CHECK(minamo_circuit_factor(5,0,20.49F)==.5F);
+    CHECK(minamo_circuit_factor(5,0,20.5F)==0);CHECK(minamo_circuit_factor(6,0,21)==1);
+    CHECK(minamo_circuit_factor(5,0,31.75F)==.30F);CHECK(minamo_circuit_factor(5,0,-4)==.5F);
+    CHECK(minamo_circuit_factor(7,1,1.75F)==.75F);CHECK(minamo_circuit_factor(5,1,2)==.5F);
+    CHECK(minamo_circuit_factor(5,1,2.5F)==0);CHECK(minamo_circuit_factor(7,3,0)==1);
+    for(float hour:{0.F,8.F,19.75F,20.F,20.5F,24.F})CHECK(minamo_circuit_factor(5,3,hour)==1);
+    CHECK(minamo_circuit_factor(5,0,std::numeric_limits<float>::quiet_NaN())==0);
+    for(unsigned schedule=0;schedule<4;++schedule)for(unsigned role=0;role<8;++role){
+        const auto p=0x50000000U|(schedule<<26U)|(role<<23U)|0x007fffffU;
+        CHECK(retail_profile(p,0x82000004U));CHECK(!retail_profile(p,0x80000000U));CHECK(retail_role(p)==role);CHECK(retail_schedule_index(p)==schedule);
+    }
+    CHECK(!retail_profile(1374279897U,2147516416U)); // Actual legacy workshop coordinate/material pair.
+    CHECK(!retail_profile(0x50000000U,0x82000000U));CHECK(!retail_profile(0x50000000U,0x80000004U));
+    CHECK(is_authored_clear_glazing(254,0x50000000U,0xc2000084U));
+    CHECK(!is_authored_clear_glazing(254,0x50000000U,0xc0000080U));
+    CHECK(!is_authored_clear_glazing(254,0x50000000U,0x40000080U));
     unsigned changes=0,previous=retail_shadow_signature(0);
     for(unsigned minute=1;minute<=1440;++minute){const auto signature=retail_shadow_signature(float(minute)/60.F);if(signature!=previous)++changes;previous=signature;CHECK(retail_shadow_signature(float(minute)/60.F,0)==0);}
     CHECK(changes==3);CHECK(retail_shadow_signature(2.25F,2U)==8U);CHECK(retail_shadow_signature(2.5F,2U)==0);

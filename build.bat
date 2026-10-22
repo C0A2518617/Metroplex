@@ -39,7 +39,8 @@ if /i "%ACTION%"=="rebuild" (
 )
 
 echo [Metroplex] Building every web-ui-release target...
-cmake --build build\web-ui-release --config Release --parallel
+if not defined CMAKE_BUILD_PARALLEL_LEVEL set "CMAKE_BUILD_PARALLEL_LEVEL=3"
+cmake --build build\web-ui-release --config Release --parallel %CMAKE_BUILD_PARALLEL_LEVEL%
 set "BUILD_EXIT=!errorlevel!"
 if not "!BUILD_EXIT!"=="0" exit /b !BUILD_EXIT!
 

@@ -348,6 +348,28 @@ bool footprint_intersects_any_road_surface(
         });
 }
 
+// One pre-topology recipe drives both the fresh station and its civil reserve.
+// Normal 50K and every saved-city load retain their existing path.
+rail::RailStation corridor_capture_station(const PopulationCityConfig& config) noexcept {
+    const double width = static_cast<double>(config.blocks_x) * config.block_spacing;
+    const double depth = static_cast<double>(config.blocks_z) * config.block_spacing;
+    rail::RailStation station{};
+    station.x = width * .5;
+    station.z = rail_corridor_z_at(config, width, depth, station.x);
+    station.layout = rail::RailStationLayout::CorridorThreeCar;
+    station.civic_concourse = true;
+    const double sample = std::max(.5, config.block_spacing * .04);
+    station.heading_radians = std::atan2(
+        rail_corridor_z_at(config, width, depth, station.x + sample) -
+            rail_corridor_z_at(config, width, depth, station.x - sample), sample * 2.0);
+    return station;
+}
+
+rail::RailStationSiteLayout corridor_capture_site(const PopulationCityConfig& config) noexcept {
+    const auto station = corridor_capture_station(config);
+    return rail::rail_station_site_layout(station, station.heading_radians);
+}
+
 bool footprint_intersects_rail_with_clearance(
     const PopulationCityConfig& config,
     const building::ParcelFootprint& footprint,
@@ -386,6 +408,31 @@ bool footprint_intersects_rail_with_clearance(
         previous = current;
     }
     return false;
+}
+
+// Parcel/site exclusion is distinct from physical track intersection.
+// Station public-realm validation must not intersect its own civil reserve.
+bool footprint_intersects_capture_station_reserve(const PopulationCityConfig& config,
+    const building::ParcelFootprint& footprint, double clearance) noexcept {
+    if (!config.enable_corridor_station_capture) return false;
+    if (!std::isfinite(clearance) || clearance < 0.0 ||
+        !std::isfinite(footprint.center_x) || !std::isfinite(footprint.center_z) ||
+        !std::isfinite(footprint.width) || !std::isfinite(footprint.depth) ||
+        !std::isfinite(footprint.rotation) || footprint.width < 0.0 || footprint.depth < 0.0)
+        return false;
+    const auto site = corridor_capture_site(config);
+    for (auto reserved : site.protected_footprints()) {
+        reserved.width += 2.0 * clearance;
+        reserved.depth += 2.0 * clearance;
+        if (building::parcel_footprints_overlap(footprint, reserved)) return true;
+    }
+    return false;
+}
+
+bool footprint_intersects_building_rail_reserve(const PopulationCityConfig& config,
+    const building::ParcelFootprint& footprint) noexcept {
+    return footprint_intersects_rail_with_clearance(config, footprint, building_rail_setback) ||
+        footprint_intersects_capture_station_reserve(config, footprint, building_rail_setback);
 }
 
 bool footprint_intersects_rail(const PopulationCityConfig& config,
@@ -1168,6 +1215,10 @@ CitySettlement make_city_settlement(const PopulationCityBlueprint& blueprint) {
 #include "engine/app/frontage_city_blueprint.inl"
 
 PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig config) {
+    if (config.enable_corridor_station_capture &&
+            (config.target_population != 50'000U || config.enable_new200k ||
+                config.enable_megaregion || config.enable_metropolis_hierarchy))
+        throw std::invalid_argument("corridor station capture requires the ordinary 50K profile");
     if (config.enable_frontage_city) return make_frontage_city_blueprint(config);
     if (config.enable_new200k) return make_new200k_blueprint(config);
     if (config.blocks_x == 0U || config.blocks_z == 0U || config.blocks_x == std::numeric_limits<std::uint32_t>::max() ||
@@ -1252,6 +1303,8 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
     };
     const auto central_station_forecourt =
         central_station_forecourt_footprint(central_station_layout);
+    const auto corridor_capture_reserve = config.enable_corridor_station_capture ?
+        corridor_capture_site(config) : rail::RailStationSiteLayout{};
     const std::array<building::ParcelFootprint, 4U> station_road_reserve{{
         central_station_layout.hall,
         central_station_layout.street_plaza,
@@ -1392,9 +1445,16 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                     return line_intersects_expanded_footprint(footprint, a, b,
                         road_corridor_half_width(profile) + 0.50);
                 }) ||
-            (tamagawa_scale && line_intersects_expanded_footprint(
-                three_car_platform_reserve, a, b,
-                road_corridor_half_width(profile) + 0.50)))
+            ((tamagawa_scale || config.enable_corridor_station_capture) &&
+                line_intersects_expanded_footprint(three_car_platform_reserve, a, b,
+                    road_corridor_half_width(profile) + 0.50)) ||
+            (config.enable_corridor_station_capture &&
+                std::any_of(corridor_capture_reserve.protected_footprints().begin(),
+                    corridor_capture_reserve.protected_footprints().end(),
+                    [&](const auto& footprint) {
+                        return line_intersects_expanded_footprint(footprint, a, b,
+                            road_corridor_half_width(profile) + 0.50);
+                    })))
             return false;
         // The rail reserve is a real barrier. Only four authored north-south
         // streets cross it, all between stations; every other street stops on
@@ -1764,7 +1824,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                     f.width = 6.8; f.depth = 6.2;
                     f.rotation += pi; // entrance faces the avenue, not the tracks
                     if (footprint_intersects_any_road(result.roads, f) ||
-                        footprint_intersects_rail(config, f) ||
+                        footprint_intersects_building_rail_reserve(config, f) ||
                         std::any_of(station_solids.begin(), station_solids.end(),
                             [&](const auto& obstacle) { return footprints_overlap(f, obstacle); }) ||
                         std::any_of(result.parcels.begin(), result.parcels.end(),
@@ -1828,7 +1888,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
         building::ParcelFootprint footprint{
             building_x, building_z, width, depth, pose->rotation};
         if (footprint_intersects_any_road(result.roads, footprint) ||
-            footprint_intersects_rail(config, footprint) ||
+            footprint_intersects_building_rail_reserve(config, footprint) ||
             std::any_of(result.parcels.begin(), result.parcels.end(),
                 [&](const auto& existing) {
                     return (existing.buildable || existing.station_edge_pocket) &&
@@ -2641,7 +2701,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 parcel.formation.footprint = {parcel_x, parcel_z, width, depth,
                     frontage_pose->rotation};
                 if (footprint_intersects_any_road(result.roads, parcel.formation.footprint) ||
-                    footprint_intersects_rail(config, parcel.formation.footprint) ||
+                    footprint_intersects_building_rail_reserve(config, parcel.formation.footprint) ||
                     overlaps_existing_parcel(parcel.formation.footprint, true) ||
                     std::any_of(station_edge_pocket_reserves.begin(),
                         station_edge_pocket_reserves.end(), [&](const auto& pocket) {
@@ -2861,7 +2921,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                         (candidate.minimum_z + candidate.maximum_z) * 0.5,
                         residual_width, residual_depth, 0.0};
                     if (footprint_intersects_any_road(result.roads, footprint) ||
-                        footprint_intersects_rail(config, footprint)) continue;
+                        footprint_intersects_building_rail_reserve(config, footprint)) continue;
                     const bool overlaps_existing =
                         overlaps_existing_parcel(footprint, false);
                     if (overlaps_existing) continue;
@@ -2955,7 +3015,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                             if(length<.1 || length>=best_length)continue;
                             building::ParcelFootprint access{(edge_x+selected_residual->center_x)*.5,
                                 (edge_z+selected_residual->center_z)*.5,1.8,length,std::atan2(-dx,dz)};
-                            if(footprint_intersects_rail(config,access) || footprint_intersects_any_road_surface(result.roads,access,.0) ||
+                            if(footprint_intersects_building_rail_reserve(config,access) || footprint_intersects_any_road_surface(result.roads,access,.0) ||
                                overlaps_existing_parcel(access,false))continue;
                             residual.pedestrian_access=access;best_length=length;
                             residual.formation.road_id=access_road;residual.formation.road_access=1;
@@ -3024,9 +3084,9 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                     });
                 if (!joins_square) continue;
                 if (footprint_intersects_any_road(result.roads,shop) ||
-                    footprint_intersects_rail(config,shop) ||
+                    footprint_intersects_building_rail_reserve(config,shop) ||
                     footprint_intersects_any_road_surface(result.roads,walk,.05) ||
-                    footprint_intersects_rail(config,walk) ||
+                    footprint_intersects_building_rail_reserve(config,walk) ||
                     std::any_of(station_renderer_obstacles.begin(),station_renderer_obstacles.end(),
                         [&](const auto& obstacle) {return footprints_overlap(shop,obstacle);}) ||
                     footprints_overlap(walk,central_station_layout.hall) ||
@@ -3115,7 +3175,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 clearance.width+=planting_only ? .2:1.0;
                 clearance.depth+=planting_only ? .2:1.0;
                 if (footprint_intersects_any_road_surface(result.roads,clearance,.15) ||
-                    footprint_intersects_rail(config,clearance) ||
+                    footprint_intersects_building_rail_reserve(config,clearance) ||
                     std::any_of(station_renderer_obstacles.begin(),station_renderer_obstacles.end(),
                         [&](const auto& obstacle) {return footprints_overlap(clearance,obstacle);}) ||
                     std::any_of(result.parcels.begin(),result.parcels.end(),[&](const auto& p) {
@@ -3222,7 +3282,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                         footprint.center_x>city_width-12.0 || footprint.center_z>city_depth-12.0)
                         continue;
                     if (footprint_intersects_any_road(result.roads,footprint) ||
-                        footprint_intersects_rail(config,footprint)) continue;
+                        footprint_intersects_building_rail_reserve(config,footprint)) continue;
                     if (std::any_of(station_renderer_obstacles.begin(),station_renderer_obstacles.end(),
                             [&](const auto& obstacle) {return footprints_overlap(footprint,obstacle);}) ||
                         footprints_overlap(footprint,central_station_forecourt)) continue;
@@ -3747,7 +3807,8 @@ rail::RailPersistentState make_population_city_rail_fixture(
         blueprint.config.target_population >= 750'000U ? 6'000.0 :
             blueprint.config.target_population >= 150'000U ? 3'600.0 : 2'400.0);
     state.stations.back().civic_concourse = true;
-    if (blueprint.config.target_population == 100'000U || blueprint.config.enable_new200k) {
+    if (blueprint.config.target_population == 100'000U || blueprint.config.enable_new200k ||
+            blueprint.config.enable_corridor_station_capture) {
         // The three-car service needs a real 65 m platform, not the legacy
         // 18 m placeholder. Persist the layout so tracks, stops and rendering
         // agree after loading the fixture, too.
@@ -3758,6 +3819,13 @@ rail::RailPersistentState make_population_city_rail_fixture(
             extended_rail_corridor_z_at(blueprint.config, city_width, city_depth, central.x + sample) -
                 extended_rail_corridor_z_at(blueprint.config, city_width, city_depth, central.x - sample),
             sample * 2.0);
+    }
+    if (blueprint.config.enable_corridor_station_capture) {
+        const auto recipe = corridor_capture_station(blueprint.config);
+        auto& central = state.stations.back();
+        central.layout = recipe.layout;
+        central.heading_radians = recipe.heading_radians;
+        central.civic_concourse = recipe.civic_concourse;
     }
     add_station(6U, blueprint.config.enable_megaregion ? "Higashihama" : "East Works", 2U);
     if(blueprint.config.enable_new200k) {
@@ -6638,7 +6706,8 @@ void append_population_city_rail_corridor(
             if (near_feature(mid, crossings, 9.0 + (end-start)*0.5) ||
                 near_feature(mid, station_xs, 15.0 + (end-start)*0.5))
                 continue;
-            if (blueprint.config.target_population == 100'000U &&
+            if ((blueprint.config.target_population == 100'000U ||
+                blueprint.config.enable_corridor_station_capture) &&
                 std::abs(mid - city_width * 0.5) <
                     rail::rail_station_layout_spec(rail::RailStationLayout::CorridorThreeCar).
                         half_track_length + (end-start)*0.5)

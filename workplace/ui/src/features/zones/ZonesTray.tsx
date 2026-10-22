@@ -92,6 +92,9 @@ export function ZonesTray({ close }: FeatureProps) {
   const [detailsExpanded, setDetailsExpanded] = useState(new URLSearchParams(location.search).get("details") === "1");
   const entry = zoneData[category as keyof typeof zoneData];
   const industrialUnlocked = snapshot?.unlocks?.industrial === true;
+  const industrialLockReason = typeof snapshot?.unlocks?.industrialReason === "string" &&
+    snapshot.unlocks.industrialReason.trim() ? snapshot.unlocks.industrialReason :
+    (english ? "Industrial unlocks after reaching a milestone" : "工業はマイルストーン達成後に利用できます");
   const availableCategoryIds = categoryIds.filter(id => id !== "industrial" || industrialUnlocked);
   const categories = availableCategoryIds.map((id) => ({ id, label:english ? {
     residential:"Residential", commercial:"Commercial", industrial:"Industrial", office:"Office",
@@ -155,7 +158,7 @@ export function ZonesTray({ close }: FeatureProps) {
       Number(dev.buildings) > 0 ? `${Number(dev.buildings).toLocaleString()}${english ? " completed buildings" : "棟が完成"}` :
       (english ? "Evaluating development" : "開発判定中"));
   const percent = (value: unknown) => `${Math.round(Math.max(0, Math.min(1, Number(value) || 0)) * 100)}%`;
-  const status = <><strong>{statusLabel}</strong>{dev && <span>{english ? "Pressure" : "開発圧力"} {percent(pressure)} · {english ? "Services" : "供給"} ⚡{percent(dev.powerService)} / 💧{percent(dev.waterService)} / ⇣{percent(dev.sewageService)}</span>}</>;
+  const status = <><strong>{statusLabel}</strong>{dev && <span>{english ? "Pressure" : "開発圧力"} {percent(pressure)} · {english ? "Services" : "供給"} ⚡{percent(dev.powerService)} / 💧{percent(dev.waterService)} / ⇣{percent(dev.sewageService)}</span>}{snapshot?.unlocks?.industrial === false && <span>{industrialLockReason}</span>}</>;
 
   return <CompactConstructionTray ariaLabel={english ? "Zoning" : "ゾーニング"} title={english ? "Zoning" : "ゾーニング"}
     categories={categories} category={category} onCategory={selectCategory} items={items} selectedId={selectedId}

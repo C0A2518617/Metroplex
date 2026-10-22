@@ -609,7 +609,7 @@ void StationPedestrianRuntime::tick(const RailNetwork& network,std::span<const R
     for(std::size_t index=0;index<r.agents.size();++index) {
         auto& a=r.agents[index];auto* s=r.station(a.visual.station_id);if(!s){a.removed=true;continue;}
         auto& v=a.visual;v.previous_position=v.position;v.previous_heading_radians=v.heading_radians;
-        v.previous_travelled_metres=v.travelled_metres;v.walking_speed=0.;
+        v.previous_travelled_metres=v.travelled_metres;v.previous_walking_speed=v.walking_speed;v.walking_speed=0.;
         v.previous_stride_scale=v.stride_scale;v.previous_gait_metres=v.gait_metres;
         v.previous_left_foot_raise=v.left_foot_raise;v.previous_right_foot_raise=v.right_foot_raise;
         v.step_pose=Impl::near_steps(a);

@@ -487,13 +487,16 @@ void reference_liftback_geometry_and_shared_identity() {
                 group.template_key%graphics::road_actor_templates_per_lod/4U!=sedan_style) continue;
             require(group.template_key/graphics::road_actor_templates_per_lod==lod,
                 "reference traffic fixture did not select the intended LOD");
-            require(group.geometry && group.geometry->vertices.size()==parked[lod].vertices.size() &&
-                group.geometry->indices==parked[lod].indices &&
-                group.geometry->structural_values==parked[lod].structural_values,
-                "parked and moving reference liftbacks use different topology");
-            for(std::size_t i=0;i<parked[lod].vertices.size();++i) {
-                const auto& a=parked[lod].vertices[i];
-                const auto& b=group.geometry->vertices[i];
+            require(group.geometry && group.geometry->indices.size()==parked[lod].indices.size(),
+                "parked and moving reference liftbacks use different primitives");
+            // Moving templates may share bit-identical vertices. Compare the
+            // expanded primitive stream rather than the storage vertex IDs.
+            for(std::size_t i=0;i<parked[lod].indices.size();++i) {
+                const auto parked_index=parked[lod].indices[i],moving_index=group.geometry->indices[i];
+                require(parked[lod].structural_values[parked_index]==group.geometry->structural_values[moving_index],
+                    "parked and moving reference liftbacks use different semantic tags");
+                const auto& a=parked[lod].vertices[parked_index];
+                const auto& b=group.geometry->vertices[moving_index];
                 const auto material=graphics::vehicle_material_from(a.road_flags);
                 require(material==graphics::vehicle_material_from(b.road_flags) &&
                     (a.road_flags&smooth_normal)==(b.road_flags&smooth_normal),

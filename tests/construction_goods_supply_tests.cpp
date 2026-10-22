@@ -89,9 +89,38 @@ void disabled_and_disconnected() {
     disconnected.tick(2, f.world, f.economy, f.land_use, f.transport, f.network, f.mapping);
     require(!disconnected.construction_gateway_reachable(2, 3, f.network, f.mapping), "disconnected parcel");
 }
+void hot_connectivity_matches_cold_restore() {
+    Fixture f;
+    AggregateGoodsFlow hot(4, config()); hot.add_gateway(gateway());
+    for (std::uint64_t tick = 0; tick < 24; tick += 2) {
+        if (tick == 4) f.mapping.access_nodes[3] = 2;
+        if (tick == 6) hot.set_gateway_chunk(1, 1);
+        if (tick == 8) f.network.remove_edge(0);
+        if (tick == 10) hot.set_gateway_enabled(1, false);
+        if (tick == 12) hot.set_gateway_enabled(1, true);
+        if (tick == 14) f.network.set_capacity(2, 100.0);
+        AggregateGoodsFlow cold(4, config());
+        require(cold.restore_persistent_state(hot.capture_persistent_state()), "cold copy");
+        // Disable transport demand mutation: compare exact goods/connectivity
+        // results with and without previously populated derived caches.
+        TransportDemandConfig tc; tc.enabled = false;
+        AggregateTransportDemand a(4, tc), b(4, tc);
+        auto other_network = f.network;
+        auto other_land = f.land_use;
+        hot.tick(tick, f.world, f.economy, f.land_use, a, f.network, f.mapping);
+        cold.tick(tick, f.world, f.economy, other_land, b, other_network, f.mapping);
+        require(hot.state_hash() == cold.state_hash(), "hot/cold goods state");
+        require(hot.construction_import_headroom(tick, f.network) ==
+            cold.construction_import_headroom(tick, other_network), "hot/cold allowance");
+        for (std::uint32_t chunk = 0; chunk < 4; ++chunk)
+            require(hot.construction_gateway_reachable(tick, chunk, f.network, f.mapping) ==
+                cold.construction_gateway_reachable(tick, chunk, other_network, f.mapping),
+                "hot/cold reachability after mutation");
+    }
+}
 }
 int main() {
-    try { live_budget_and_invalidation(); disabled_and_disconnected(); }
+    try { live_budget_and_invalidation(); disabled_and_disconnected(); hot_connectivity_matches_cold_restore(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     std::cout << "construction goods supply PASS\n";
 }

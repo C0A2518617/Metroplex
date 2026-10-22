@@ -1482,6 +1482,10 @@ void station_platform_route_label(RoadRenderMesh& mesh, unsigned platform, bool 
 // A single raised ticket hall controls both side platforms. Only its street
 // approach reaches ground; every bridge stair starts inside the paid boundary.
 // This is physical presentation, not a payment processor or passenger router.
+#include "engine/graphics/reference_batch/rail_local.h"
+#include "engine/graphics/reference_batch/rail_central.h"
+#include "engine/graphics/reference_batch/rail_depot.h"
+
 void append_local_paid_station_access(RoadRenderMesh& mesh, const rail::RailStation& station,
     double heading, double elevation, CorridorRenderLod lod) {
     using namespace local_station_access;
@@ -1869,6 +1873,8 @@ void append_local_paid_station_access(RoadRenderMesh& mesh, const rail::RailStat
             part(bridge_u,v,bridge_floor+2.485,1.18,.23,.015,metal);
         }
     }
+    const auto batch_local_end=mesh.vertices.size();
+    batch_rail_local::apply(mesh,first,batch_local_end,station,heading,elevation,lod);
     for(auto i=first;i<mesh.vertices.size();++i)
         mesh.vertices[i].asset_material|=rail_station_access_marker;
 }
@@ -3992,6 +3998,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
             const double hall_z = central_layout.hall.center_z;
             const bool central_walking=station.layout==rail::RailStationLayout::CentralTenCar &&
                 station.elevation_mode==rail::RailElevationMode::Surface;
+            const auto batch_central_first=mesh.vertices.size();
             const auto hall_floor_with_lift_opening=[&](double floor_y,double thickness,double length) {
                 // A true 2.1 x 2.3 m shaft opening in both intermediate and
                 // upper slabs, with continuous landings around all four sides.
@@ -4312,6 +4319,9 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
 
                 // The street entrance stays open; no opaque "door glass"
                 // covers the sightline to the three ticket-gate lanes.
+
+                const auto batch_central_end=mesh.vertices.size();
+                batch_rail_central::apply(mesh,batch_central_first,batch_central_end,station,heading,elevation,lod);
 
                 // Keep the over-track bridge subordinate to the street hall.
                 // A taller warm hall, a compact roof core, and a skylight make
@@ -6303,6 +6313,7 @@ void append_rail_depot_visual(RoadRenderMesh& mesh, const rail::RailDepot& depot
     // A recognisable two-storey operations building anchors the street side.
     // The operations block sits beyond the full 2.86 m train envelope of
     // storage road +7.2. Its previous 6.7 m depth occupied that running road.
+    const auto batch_depot_first=mesh.vertices.size();
     prism(-32.5, 11.5, 0.18, 10.4, 4.1, 4.55, wall);
     prism(-32.5, 11.5, 4.73, 11.0, 4.65, 0.32, roof);
     {
@@ -6317,6 +6328,9 @@ void append_rail_depot_visual(RoadRenderMesh& mesh, const rail::RailDepot& depot
     prism(-36.6, 9.38, 0.20, 1.25, 0.24, 2.35, depot_blue);
     for(double along:{-35.4,-32.5,-29.6})for(double side:{9.38,13.62})
         prism(along,side,1.34,.065,.06,1.50,steel);
+
+    const auto batch_depot_end=mesh.vertices.size();
+    batch_rail_depot::apply(mesh,batch_depot_first,batch_depot_end,depot,heading,elevation);
 
     // Substation, stores and wash plant make the unused side of the yard busy
     // without hiding the storage roads.

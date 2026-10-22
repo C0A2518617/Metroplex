@@ -123,7 +123,7 @@ float3 cinemaAmbient(float3 n,float day,float night,float wet) {
     // up/down gradient instead of becoming a directionless grey constant.
     float3 overcast=lerp(float3(.082f,.090f,.098f),
         float3(.145f,.162f,.182f),hemi);
-    return lerp(clear,overcast,wet)*day+
+    return lerp(clear*.80f,overcast,wet)*day+
         float3(.065f,.074f,.090f)*night;
 }
 

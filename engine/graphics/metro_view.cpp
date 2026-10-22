@@ -1854,6 +1854,7 @@ MetroOverviewMesh build_metro_overview(
     }
     result.rock_index_count = static_cast<std::uint32_t>(
         result.overlay.indices.size() - result.rock_index_first);
+    result.structure_index_first=static_cast<std::uint32_t>(result.overlay.indices.size());
     if (draw_structure_overlay) {
         const auto clustered=band>=MetroZoomBand::City?cluster_metro_structures(structures,
             [&](double x0,double z0,double x1,double z1) {
@@ -1891,6 +1892,9 @@ MetroOverviewMesh build_metro_overview(
             ++result.urban_cells;
         }
     }
+
+    result.structure_index_count=static_cast<std::uint32_t>(result.overlay.indices.size())-result.structure_index_first;
+    result.structure_range_known=true;
 
     if (rails != nullptr && draw_aggregate_overlay) {
         for (const auto& edge : rails->edges()) {
@@ -1977,6 +1981,9 @@ MetroOverviewMesh build_metro_overview(
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.major_road_segments));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.road_segments));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.rail_edges));
+    result.content_hash=mix_u64(result.content_hash,result.structure_index_first);
+    result.content_hash=mix_u64(result.content_hash,result.structure_index_count);
+    result.content_hash=mix_u64(result.content_hash,result.structure_range_known?1U:0U);
     if (draw_structure_overlay) {
         for (const auto& structure : structures) {
             if (!point_in_bounds(structure.center_x, structure.center_z, result.bounds)) continue;

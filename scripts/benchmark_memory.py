@@ -1,0 +1,124 @@
+"""Run an isolated city and retain reproducible performance and memory data."""
+import argparse
+import csv
+import hashlib
+import json
+import os
+from pathlib import Path
+import statistics
+import shutil
+import subprocess
+
+
+def summarize(directory):
+    rows = list(csv.DictReader((directory / 'perf.txt.telemetry.csv').open()))
+    settled = [row for row in rows if float(row['seconds']) >= 10]
+    if len(settled) < 3:
+        raise RuntimeError('fewer than three settled telemetry samples')
+    return {key: {'median_bytes': statistics.median(int(row[key]) for row in settled),
+                  'max_sampled_bytes': max(int(row[key]) for row in rows)}
+            for key in ('private_bytes', 'working_set', 'local_vram')}
+
+
+def summarize_performance(directory):
+    values = {}
+    for line in (directory / 'perf.txt').read_text(encoding='utf-8').splitlines():
+        if '=' in line:
+            key, value = line.split('=', 1)
+            values[key] = value
+    keys = ('fps', 'fps_1p_low', 'frame_time_p95_ms', 'frame_time_p99_ms',
+            'gpu_ms', 'gpu_shadow_ms', 'gpu_shadow_static_ms',
+            'gpu_shadow_copy_ms', 'gpu_shadow_dynamic_ms',
+            'gpu_shadow_near_ground_ms', 'gpu_shadow_near_roads_ms',
+            'gpu_shadow_near_foliage_ms', 'gpu_shadow_near_authored_ms',
+            'gpu_shadow_near_detail_ms',
+            'shadow_static_redraw_cascades_per_frame',
+            'shadow_live_refresh_cascades_per_frame', 'gpu_terrain_roads_ms',
+            'gpu_buildings_ms', 'gpu_water_ms', 'gpu_post_ms',
+            'gpu_early_buildings_ms', 'gpu_early_building_color_ms',
+            'gpu_early_fallback_depth_ms', 'gpu_terrain_detail_ms',
+            'gpu_early_building_mesh_ms', 'gpu_early_building_tiles_ms',
+            'gpu_early_building_wind_ms',
+            'gpu_roads_transport_ms', 'gpu_vegetation_ms',
+            'gpu_late_buildings_ms', 'gpu_glass_ms',
+            'gpu_glass_transport_ms', 'gpu_glass_parked_ms', 'gpu_glass_authored_ms',
+            'gpu_post_ao_ms', 'gpu_post_temporal_ms',
+            'gpu_post_bloom_ms', 'gpu_post_composite_ms',
+            'sim_ms', 'simulation_to_wall_ratio',
+            'simulation_completion_ratio', 'gpu_budget_final_tier',
+            'gpu_budget_tier_0_frames', 'gpu_budget_tier_1_frames',
+            'gpu_budget_tier_2_frames', 'gpu_budget_tier_3_frames')
+    result = {key: float(values[key]) for key in keys if key in values}
+    with (directory / 'perf.txt.frames.csv').open(newline='') as frame_file:
+        frames = [float(row['frame_ms']) for row in csv.DictReader(frame_file)]
+    if frames:
+        result['frame_time_max_ms'] = max(frames)
+        result['frames_over_30fps_budget_percent'] = 100 * sum(ms > 1000 / 30 for ms in frames) / len(frames)
+    return result
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--exe', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--city', default='200000')
+    parser.add_argument('--height', default='145')
+    parser.add_argument('--scenario', default='city200k')
+    parser.add_argument('--compare', type=Path)
+    parser.add_argument('--tuning', type=Path)
+    parser.add_argument('--still', action='store_true')
+    parser.add_argument('--hour')
+    parser.add_argument('--warmup', default='60', help='warmup frames after the scene is ready')
+    parser.add_argument('--seconds', default='30', help='capture duration in seconds')
+    parser.add_argument('--live', action='store_true', help='run the simulation at the selected speed')
+    parser.add_argument('--speed', choices=('1', '2', '10', '100'), default='1')
+    parser.add_argument('--cpu-serial', action='store_true', help='serialize background construction for UMA contention diagnosis')
+    parser.add_argument('--performance-only', action='store_true',
+                        help='allow short captures without settled memory samples')
+    args = parser.parse_args()
+    if args.performance_only and args.compare:
+        parser.error('--compare requires memory samples')
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    profile = output / 'profile'
+    if args.tuning:
+        (profile / 'Metroplex').mkdir(parents=True)
+        shutil.copyfile(args.tuning, profile / 'Metroplex' / 'visual_inspector.ini')
+    command = [str(args.exe.resolve()), f'--play-city={args.city}', '--flat-terrain',
+               f'--perf-scenario={args.scenario}', '--perf-ui-soak',
+               f'--perf-profile={profile}', f'--perf-capture={output / "perf.txt"}',
+               f'--perf-seconds={args.seconds}', f'--perf-warmup={args.warmup}', '--perf-require-ready-scene',
+               '--perf-scene-capture', '--perf-scene-png', '--perf-width=1920', '--perf-height=1080',
+               f'--perf-camera-height={args.height}']
+    if args.live:
+        command += [f'--perf-fixed-speed={args.speed}']
+    else:
+        command += ['--perf-paused']
+    if args.cpu_serial:
+        command += ['--perf-cpu-serial']
+    if args.still:
+        command += ['--perf-still-camera', '--perf-fixed-ui']
+    if args.hour:
+        command += [f'--time-of-day={args.hour}']
+    metadata = {'command': command, 'exe_sha256': hashlib.sha256(args.exe.read_bytes()).hexdigest(),
+                'shader_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                                  for path in sorted((args.exe.parent / 'shaders').glob('*.cso'))},
+                'tuning_sha256': hashlib.sha256(args.tuning.read_bytes()).hexdigest() if args.tuning else None,
+                'settled_sample_start_seconds': 10, 'units': 'bytes',
+                'note': 'UMA GPU memory overlaps system memory; do not add the RAM and GPU savings.'}
+    (output / 'run.json').write_text(json.dumps(metadata, indent=2), encoding='utf-8')
+    env = dict(os.environ, LOCALAPPDATA=str(profile))
+    startup = subprocess.STARTUPINFO()
+    startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    startup.wShowWindow = 0
+    with (output / 'stdout.log').open('w', encoding='utf-8') as log:
+        subprocess.run(command, env=env, startupinfo=startup, stdout=log, stderr=subprocess.STDOUT, check=True)
+    result = {'performance': summarize_performance(output)}
+    if not args.performance_only:
+        result['after'] = summarize(output)
+    if args.compare and not args.performance_only:
+        result['before'] = summarize(args.compare)
+        result['saved_GB'] = {key: (result['before'][key]['median_bytes'] - result['after'][key]['median_bytes']) / 1e9
+                              for key in result['after']}
+    (output / 'memory.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
+    print(json.dumps(result, indent=2))

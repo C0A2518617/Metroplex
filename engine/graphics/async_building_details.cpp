@@ -47,7 +47,14 @@ std::vector<BuildingDetailTile> building_detail_tiles(const RoadCamera& camera,
     // Orthographic scale is uniform. Perspective scale varies across depth:
     // the distant focus can be subpixel while near-eye ground stays legible.
     const double pixel_threshold = tuning.get(VisualTuningId::DetailPixelThreshold);
-    if(!perspective && feature_size*static_cast<double>(viewport_height)/camera.world_height<pixel_threshold)
+    // Near and Mid optional meshes remain active down to the Mid->Far
+    // hysteresis floor. Demand must not discard all tiles at the Near boundary
+    // while the layer selector still requests Near/Mid geometry.
+    const float orthographic_prewarm_floor =
+        tuning.get(VisualTuningId::DetailPixelThreshold) * .4F *
+        (1.F - tuning.get(VisualTuningId::DetailHysteresis));
+    if(!perspective && visual_detail_feature_pixels(feature_size, viewport_height,
+        camera.distance, camera.vertical_fov, camera.world_height, false) < orthographic_prewarm_floor)
         return result;
     const double x=perspective?eye[0]:camera.center_x;
     const double z=perspective?eye[2]:camera.center_y;
@@ -116,14 +123,14 @@ std::vector<BuildingDetailTile> building_detail_tiles(const RoadCamera& camera,
 }
 struct AsyncBuildingDetails::State {
     struct Scene {
-        building::ParcelBuildingSystem buildings;
+        std::shared_ptr<const building::ParcelBuildingSystem> buildings;
         assets::GrowableBuildingCatalog catalog;
         std::filesystem::path root;
         std::shared_ptr<const terrain::TerrainHeightfield> terrain;
         std::uint64_t tick;
-        Scene(const building::ParcelBuildingSystem& b, const assets::GrowableBuildingCatalog& c,
+        Scene(std::shared_ptr<const building::ParcelBuildingSystem> b, const assets::GrowableBuildingCatalog& c,
             const std::filesystem::path& r, std::shared_ptr<const terrain::TerrainHeightfield> t, std::uint64_t time)
-            : buildings(b), catalog(c), root(r), terrain(std::move(t)), tick(time) {}
+            : buildings(std::move(b)), catalog(c), root(r), terrain(std::move(t)), tick(time) {}
     };
     struct Output { BuildingDetailResult result; std::uint64_t epoch; };
     std::uint64_t epoch = 0;
@@ -150,7 +157,14 @@ void AsyncBuildingDetails::prepare(const building::ParcelBuildingSystem& b,
             throw std::runtime_error("building detail snapshot: " + error);
         terrain_snapshot=std::move(replacement);
     }
-    auto scene = std::make_shared<State::Scene>(b,c,root,std::move(terrain_snapshot),tick);
+    prepare_shared(std::make_shared<const building::ParcelBuildingSystem>(b),c,root,
+        std::move(terrain_snapshot),tick);
+}
+void AsyncBuildingDetails::prepare_shared(std::shared_ptr<const building::ParcelBuildingSystem> buildings,
+    const assets::GrowableBuildingCatalog& catalog,const std::filesystem::path& root,
+    std::shared_ptr<const terrain::TerrainHeightfield> terrain,std::uint64_t tick) {
+    if (!buildings || !terrain) throw std::invalid_argument("detail snapshot is null");
+    auto scene=std::make_shared<State::Scene>(std::move(buildings),catalog,root,std::move(terrain),tick);
     ++state_->epoch;
     state_->scene = std::move(scene);
 }
@@ -164,7 +178,7 @@ bool AsyncBuildingDetails::request(BuildingDetailTile tile, bool compact_base, f
             BuildingDetailResult result;
             result.tile = tile;
             const auto bounds = tile.bounds();
-            (void)build_growable_building_mesh(scene->buildings,scene->catalog,scene->root,
+            (void)build_growable_building_mesh(*scene->buildings,scene->catalog,scene->root,
                 scene->terrain.get(),scene->tick,result.mesh,&result.metrics,&result.error,
                 {true,0,0,260},compact_base?(layer==GrowableMeshLayer::FarBase?layer:GrowableMeshLayer::CompactBase):layer,
                 compact_base?nullptr:&bounds);

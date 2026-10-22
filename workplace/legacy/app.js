@@ -25,10 +25,12 @@ const tutorialLibraryLayer = document.getElementById('tutorialLibraryLayer');
 const tutorialLibraryOpen = document.querySelector('[data-tutorial-library-open]');
 const closeTutorialLibrary = (restoreFocus = true) => {
   tutorialLibraryLayer.hidden = true;
+  window.MetroplexTheme?.syncReadingOwner?.();
   if (restoreFocus) tutorialLibraryOpen?.focus();
 };
 tutorialLibraryOpen?.addEventListener('click', () => {
   tutorialLibraryLayer.hidden = false;
+  window.MetroplexTheme?.syncReadingOwner?.();
   tutorialLibraryLayer.querySelector('[data-tutorial-course]')?.focus();
 });
 document.querySelector('[data-tutorial-library-close]')?.addEventListener('click', closeTutorialLibrary);
@@ -172,6 +174,7 @@ const closeResetSettings = () => {
   if (resetDeletionPending) return;
   closeDeleteAllSavesConfirm(false);
   resetSettingsLayer.hidden = true;
+  window.MetroplexTheme?.syncReadingOwner?.();
   if (resetDeletionSucceeded)
     document.querySelector('[data-title-control="MainNewGame"]')?.focus();
   else settingsResetOpen.focus();
@@ -184,6 +187,7 @@ settingsResetOpen.addEventListener('click', () => {
   resetSettingsBack.textContent = uiString('設定へ戻る', 'Back to settings');
   resetActionStatus.hidden = true;
   resetSettingsLayer.hidden = false;
+  window.MetroplexTheme?.syncReadingOwner?.();
   deleteAllSavesOpen.focus();
 });
 resetSettingsBack.addEventListener('click', closeResetSettings);
@@ -536,6 +540,7 @@ window.applySystemScreens = state => {
   document.getElementById('systemSettingsLayer').hidden = !settings.active;
   document.getElementById('demoEndingLayer').hidden = !demo.active;
   document.getElementById('creditsLayer').hidden = !credits.active;
+  window.MetroplexTheme?.syncReadingOwner?.();
   document.getElementById('creditsVersion').textContent = credits.version || '—';
   document.getElementById('creditsCommit').textContent = `${credits.commit || '—'}${credits.dirty === 'true' ? ' (dirty)' : ''}`;
   document.getElementById('supportActionStatus').textContent = localized(credits.status || '診断情報は自動送信されません。');
@@ -741,7 +746,19 @@ const paintMetroplexCursor = () => {
     }
   }
 };
+const nativeCursorUiSelector = '.system-layer,.modal-layer,.menu-layer,.title-layer,.data-layer,.article-layer,.side-panel,.context-dock,.top-status,.bottom,.corner-left,.corner-right,.panel,.hud,.tutorial-card,.mp-feature-tray,button,input,select,textarea,[role="button"],[role="dialog"],[role="menu"]';
 document.addEventListener('pointermove', event => {
+  if (document.documentElement.classList.contains('native-runtime') && event.target.closest?.(nativeCursorUiSelector)) {
+    // Menus and controls use the platform cursor, independently of WebView/GPU
+    // frame scheduling. Keep the existing world/road placement cursor.
+    pendingCursorEvent = null;
+    if (cursorAnimationFrame) { cancelAnimationFrame(cursorAnimationFrame); cursorAnimationFrame = 0; }
+    if (metroplexCursor.classList.contains('visible')) metroplexCursor.classList.remove('visible');
+    if (!metroplexCursor.classList.contains('ui-system-pointer')) metroplexCursor.classList.add('ui-system-pointer');
+    if (dataHoverTooltip?.classList.contains('visible')) dataHoverTooltip.classList.remove('visible');
+    return;
+  }
+  if (metroplexCursor.classList.contains('ui-system-pointer')) metroplexCursor.classList.remove('ui-system-pointer');
   pendingCursorEvent = event;
   if (!cursorAnimationFrame) cursorAnimationFrame = requestAnimationFrame(paintMetroplexCursor);
 }, { passive:true });
@@ -929,7 +946,7 @@ const toolData = {
   }
 };
 let constructionUnlocks = {
-  collector:false, arterial:false, industrial:false, civic:false,
+  collector:false, arterial:false, industrial:false, industrialReason:'', civic:false,
   rail:false, highway:false, rapidRail:false
 };
 let gameTuning = { construction:1, maintenance:1 };
@@ -956,8 +973,15 @@ const constructionItemUnlocked = (tool, genre, label) => {
       !['石油発電所', '原子力発電所', '給水塔', '下水処理場'].includes(label)) return constructionUnlocks.civic;
   return true;
 };
+const constructionItemLockReason = (tool, genre) => {
+  if (tool === 'zones' && genre === '工業' && constructionUnlocks.industrialReason.trim())
+    return constructionUnlocks.industrialReason;
+  return 'マイルストーン達成後に利用できます';
+};
 window.updateConstructionAvailability = unlocks => {
-  const next = { ...constructionUnlocks, ...(unlocks || {}) };
+  const next = { ...constructionUnlocks, ...(unlocks || {}),
+    industrialReason:typeof unlocks?.industrialReason === 'string' ?
+      unlocks.industrialReason : constructionUnlocks.industrialReason };
   if (JSON.stringify(next) === JSON.stringify(constructionUnlocks)) return;
   constructionUnlocks = next;
   const railTool = document.querySelector('.tool[data-tool="transit"]');
@@ -1915,7 +1939,11 @@ function fillItems(items) {
   const normalized = items.map((entry, index) => {
     const item = typeof entry === 'string' ? { label:entry } : entry;
     const label = item.label || '';
-    return { item, label, index, meta:constructionItemMeta(activeContextKey, activeContextGenre, label, item) };
+    const meta = constructionItemMeta(activeContextKey, activeContextGenre, label, item);
+    const lockedIndustry = activeContextKey === 'zones' && activeContextGenre === '工業' &&
+      !constructionItemUnlocked(activeContextKey, activeContextGenre, label);
+    return { item, label, index, meta:lockedIndustry ?
+      { ...meta, condition:constructionItemLockReason(activeContextKey, activeContextGenre) } : meta };
   });
   const ordered = normalized;
   let firstImplemented = null;
@@ -1939,7 +1967,7 @@ function fillItems(items) {
     if (item.roadBuilder) c.dataset.roadBuilder = 'open';
     if (item.assetKey) c.dataset.roadAsset = item.assetKey;
     if (item.editAssetKey) c.dataset.editRoadAsset = item.editAssetKey;
-    c.title = unlocked ? (item.title || label) : 'マイルストーン達成後に利用できます';
+    c.title = unlocked ? (item.title || label) : constructionItemLockReason(activeContextKey, activeContextGenre);
     if (palette) {
       const density = Number.isInteger(item.zoneDensity) ? item.zoneDensity : zoneDensity(label, index);
       const color = palette.colors[density];

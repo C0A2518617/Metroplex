@@ -131,6 +131,334 @@ bool append_japanese_civic(RoadRenderMesh& mesh,
     };
 
     if(f.service==civic::CivicServiceType::Fire) {
+        if(!major) {
+            // Standard station only. Keep the original two-storey volumes,
+            // two appliance bays and 18 x 14 simulation site. Visible finish
+            // follows the whole/roof references; hidden rear details below
+            // are conservative continuations, not reference-confirmed views.
+            const auto plaster=tint({.88F,.86F,.79F,1},preview,valid);
+            const auto stone=tint({.72F,.73F,.71F,1},preview,valid);
+            const auto coping=tint({.43F,.44F,.40F,1},preview,valid);
+            const auto sash=tint({.37F,.39F,.35F,1},preview,valid);
+            const auto shutter=tint({.79F,.80F,.77F,1},preview,valid);
+            const auto equipment=tint({.77F,.78F,.75F,1},preview,valid);
+            // Separate the cream painted shell from the grey concrete base.
+            // Texture 34 used on both multiplied the same grey mortar into
+            // both colours; changing exposure cannot restore that separation.
+            const auto stone_mat=authored_material_flags(.02F,.93F,0,3);
+            const auto shell_mat=authored_material_flags(.015F,.92F,0,0);
+            const auto roof_mat=authored_material_flags(.03F,.95F,0,32);
+            // Thin surface ribs use quads instead of six-face boxes. Their
+            // winding matches append_authored_box's street-facing (-Z) face.
+            const auto face=[&](double x,double z,double w,double y,double h,
+                                Color color,std::uint32_t mat) {
+                append_authored_quad(mesh,f.x,f.z,f.rotation,
+                    {LocalPoint{x-w/2,ground+y,z},LocalPoint{x+w/2,ground+y,z},
+                     LocalPoint{x+w/2,ground+y+h,z},LocalPoint{x-w/2,ground+y+h,z}},
+                    color,mat,0U,static_cast<float>(w),static_cast<float>(h));
+            };
+            // Axis-aware sash, so side windows have the same real frame and
+            // sill depth as the front. Avoid the common wing's ground-floor
+            // windows across the genkan door and its heavy weather hoods.
+            const auto station_window=[&](double x,double z,double w,double y,double h,
+                                         int axis,int outward,std::uint32_t floor,std::uint32_t bay) {
+                const auto part=[&](double u,double v,double width,double depth,
+                                    double bottom,double height,Color color,
+                                    std::uint32_t mat,std::uint32_t metadata=0U) {
+                    // Applied glazing/frame layers retain their exact outward
+                    // surface and depth offsets. Their sub-9cm box backs/edges
+                    // add no useful silhouette at city scale; keep the deep
+                    // sill solid and stay inside the original station budget.
+                    if(depth<=.09) {
+                        LocalPoint a,b;
+                        if(axis==0) {
+                            a={x+u+outward*width/2,ground+bottom,z+outward*(v+depth/2)};
+                            b={x+u-outward*width/2,ground+bottom,z+outward*(v+depth/2)};
+                        } else {
+                            a={x+outward*(v+depth/2),ground+bottom,z+u-outward*width/2};
+                            b={x+outward*(v+depth/2),ground+bottom,z+u+outward*width/2};
+                        }
+                        auto c=b;auto d=a;c[1]+=height;d[1]+=height;
+                        append_authored_quad(mesh,f.x,f.z,f.rotation,{a,b,c,d},
+                            color,mat,metadata,static_cast<float>(width)*.35F,
+                            static_cast<float>(height)*.35F);
+                        return;
+                    }
+                    if(axis==0) box(x+u,z+outward*v,width,depth,bottom,height,color,mat,metadata);
+                    else box(x+outward*v,z+u,depth,width,bottom,height,color,mat,metadata);
+                };
+                part(0,.015,w+.16,.09,y-.08,h+.16,dark,paint);
+                part(0,.075,w,.045,y,h,glass,glazing,fire_window_metadata(floor,bay));
+                for(double u:{-w/2,0.0,w/2}) part(u,.12,.055,.09,y,h,sash,steel);
+                for(double dy:{0.0,h}) part(0,.12,w+.10,.09,y+dy,.055,sash,steel);
+                part(0,.14,w+.20,.18,y-.12,.08,coping,stone_mat);
+            };
+            const auto station_roof=[&](double x,double z,double w,double d,double y) {
+                box(x,z,w,d,y,.12,dark,roof_mat);
+                for(double dz:{-d/2+.07,d/2-.07}) {
+                    box(x,z+dz,w,.14,y,.31,coping,stone_mat);
+                    box(x,z+dz,w+.10,.20,y+.31,.055,sash,steel);
+                }
+                for(double dx:{-w/2+.07,w/2-.07}) {
+                    box(x+dx,z,.14,d,y,.31,coping,stone_mat);
+                    box(x+dx,z,.20,d+.10,y+.31,.055,sash,steel);
+                }
+                // Retain two rectangular units even on the tower (the whole
+                // image's tank differs from the original building equipment).
+                const double uw=std::min(1.30,w*.30),ud=std::min(1.0,d*.27);
+                const double uy=y+.22,uz=z+d*.19;
+                for(double dx:{-w*.23,w*.23}) {
+                    box(x+dx,uz,uw+.18,ud+.16,y+.12,.10,stone,stone_mat);
+                    box(x+dx,uz,uw,ud,uy,.65,equipment,steel);
+                    box(x+dx,uz,uw+.05,ud+.05,uy+.65,.045,equipment,steel);
+                    for(double q:{-.25,.25}) {
+                        const double gx=x+dx+q*uw;
+                        face(gx,uz-ud/2-.0275,uw*.39,uy+.12,.43,dark,paint);
+                        for(int j=0;j<6;++j)
+                            face(gx,uz-ud/2-.031,uw*.37,uy+.14+j*.065,.018,equipment,steel);
+                        face(gx,uz-ud/2-.0475,.025,uy+.12,.43,equipment,steel);
+                    }
+                }
+                box(x,uz,w*.46,.24,uy+.16,.19,equipment,steel);
+                box(x+w*.29,z-d*.23,std::min(1.05,w*.29),std::min(.85,d*.27),
+                    y+.12,.14,stone,stone_mat);
+            };
+            // Stone-faced garage: closed side walls, deep jambs and a stone
+            // transfer beam, with smooth plaster only on the office storey.
+            box(-2.8,2.2,10.16,6.36,.22,.22,stone,stone_mat);
+            box(-2.8,5.3,10,.22,.44,4.04,stone,stone_mat);
+            for(double x:{-7.80,2.20}) box(x,2.2,.24,6.2,.44,4.04,stone,stone_mat);
+            for(double x:{-7.8,-2.8,2.2}) box(x,-.90,.28,.36,.44,4.04,stone,stone_mat);
+            box(-2.8,2.2,10.2,6.4,4.48,.35,stone,stone_mat);
+            box(-2.8,-.90,10,.36,4.24,.24,stone,stone_mat);
+            for(int bay=0;bay<2;++bay) {
+                const double x=-5.3+bay*5.0;
+                box(x,-.73,4.70,.12,.45,3.70,dark,paint);
+                box(x,-.83,4.53,.10,.49,3.49,shutter,steel);
+                for(int j=0;j<23;++j)
+                    face(x,-.886,4.50,.56+j*.147,.018,coping,paint);
+                for(double dx:{-2.30,2.30})
+                    box(x+dx,-.91,.075,.15,.46,3.59,sash,steel);
+                box(x,-.93,4.72,.20,4.04,.20,equipment,steel);
+                box(x,-.94,4.55,.12,.46,.065,sash,steel);
+                box(x,-1.17,4.62,.10,.192,.018,dark,paint);
+                for(double dx:{-1.85,1.85}) box(x+dx,-3.5,.07,4.5,.205,.015,white,paint);
+            }
+            box(-2.8,2.2,10,6.2,4.83,2.80,plaster,shell_mat);
+            // Reuse the existing readable civic identity; exact garage and
+            // vertical campaign lettering needs separate atlas work by owner.
+            board(-2.8,-1.07,3.40,4.66,coping,82U);
+            for(int i=0;i<3;++i)
+                station_window(-6.10+i*3.30,-.93,2.43,5.48,1.40,0,-1,1,i);
+            for(double z:{.75,3.55})
+                station_window(-7.84,z,1.20,5.48,1.40,1,-1,1,4);
+            // INFERRED: retain a modest rear office window rhythm and drains.
+            for(int i=0;i<3;++i)
+                station_window(-6.10+i*3.30,5.34,2.30,5.48,1.40,0,1,1,i+9);
+            for(double x:{-7.64,2.04}) {
+                box(x,5.47,.075,.075,.44,7.24,sash,steel);
+                box(x,5.40,.22,.19,7.42,.16,coping,steel);
+            }
+            station_roof(-2.8,2.2,10.15,6.35,7.63);
+            box(-7.98,-.73,.075,.075,.44,7.15,sash,steel);
+            for(double y:{.62,3.90,7.25}) box(-7.95,-.73,.15,.13,y,.055,sash,steel);
+            // Independent two-storey entrance block. Preserve the source's
+            // two upper apertures rather than merging them as the generated
+            // reference does. Keep the actual sliding door unobstructed below.
+            box(6.25,1.0,3.56,4.56,.22,.23,stone,stone_mat);
+            box(6.25,1.0,3.4,4.4,.45,5.57,plaster,shell_mat);
+            for(int bay=0;bay<2;++bay)
+                station_window(5.40+bay*1.70,-1.24,1.173,3.97,1.40,0,-1,1,bay);
+            for(int floor=0;floor<2;++floor) {
+                for(double z:{.0,1.9}) {
+                    station_window(4.51,z,.76,1.00+floor*2.9,1.27,1,-1,floor,5);
+                    station_window(7.99,z,.76,1.00+floor*2.9,1.27,1,1,floor,6);
+                }
+            }
+            // Rear lower window is inferred; the tower occupies the rear upper
+            // wall, so do not add a floating window behind that junction.
+            station_window(6.25,3.24,1.55,.98,1.30,0,1,0,9);
+            box(6.25,-1.25,1.95,.14,.30,2.28,dark,paint);
+            for(double dx:{-.44,.44})
+                box(6.25+dx,-1.34,.83,.055,.38,2.09,glass,glazing);
+            for(double dx:{-.90,0.0,.90})
+                box(6.25+dx,-1.40,.055,.07,.34,2.20,sash,steel);
+            for(double dx:{-.10,.10}) box(6.25+dx,-1.45,.035,.055,1.06,.37,metal,steel);
+            box(6.25,-1.42,1.89,.10,.30,.08,sash,steel);
+            box(6.25,-2.0,2.5,1.65,.22,.065,stone,stone_mat);
+            box(6.25,-2.0,2.95,1.85,2.82,.13,coping,steel);
+            for(double x:{4.94,7.56}) pole(x,-2.65,.045,.285,2.535,sash,steel);
+            board(6.25,-1.36,2.60,3.08,coping,82U);
+            for(int i=0;i<4;++i)
+                box(6.25,-2.93-i*.20,1.10,.06,.205,.024,
+                    tint({.70F,.60F,.24F,1},preview,valid),paint);
+            // Do not introduce lights, intercoms or lanterns invented in the
+            // generated details; the adopted handoff excludes extra fixtures.
+            station_roof(6.25,1.0,3.55,4.55,6.02);
+            // Training tower: preserve height and three landing positions,
+            // but give its tall doors divided sashes and closed rail returns.
+            box(6.4,4.68,2.5,2.5,.22,11.4,plaster,shell_mat);
+            for(int i=0;i<3;++i) {
+                const double y=3.1+i*3.0;
+                station_window(6.4,3.39,1.35,y,1.60,0,-1,i,12);
+                box(6.4,3.08,2.70,.70,y-.20,.16,stone,stone_mat);
+                rail(6.4,2.75,2.70,y);
+                for(double x:{5.08,7.72}) {
+                    box(x,3.03,.055,.60,y+1.03,.055,metal,steel);
+                    box(x,3.03,.055,.60,y+.50,.055,metal,steel);
+                    box(x,3.31,.055,.055,y,1.08,metal,steel);
+                }
+            }
+            station_roof(6.4,4.68,2.65,2.65,11.62);
+            pole(6.4,4.68,.045,12.10,2.0,metal,steel);
+            // White civic ink uses only existing supported Japanese shapes:
+            // 0=U+6D88,1=U+9632,2=U+7F72 from sign_civic_fire.png's title;
+            // U+672C below is the five ordinary monoline strokes of hon.
+            // Existing identity coverage spans are reduced to 16px em,
+            // are merged at 16px em and emitted as outward flat ink quads.
+            // No font backend, new texture, repeated full box backs or emission.
+            static constexpr std::array<std::array<unsigned char,5>,70> civic_ink{{
+                {0,3,1,1,1},
+                {0,9,1,2,4},
+                {0,2,2,3,1},
+                {0,6,2,2,1},
+                {0,13,2,2,1},
+                {0,4,3,1,1},
+                {0,7,3,1,2},
+                {0,12,3,2,1},
+                {0,12,4,1,1},
+                {0,2,5,1,1},
+                {0,7,5,7,1},
+                {0,2,6,2,1},
+                {0,6,6,8,1},
+                {0,3,7,1,1},
+                {0,6,7,2,1},
+                {0,13,7,1,1},
+                {0,6,8,8,1},
+                {0,6,9,2,2},
+                {0,12,9,2,2},
+                {0,3,10,2,2},
+                {0,6,11,8,1},
+                {0,2,12,2,2},
+                {0,6,12,2,3},
+                {0,13,12,1,1},
+                {0,12,13,2,1},
+                {0,2,14,1,1},
+                {0,11,14,3,1},
+                {1,9,1,2,3},
+                {1,1,2,5,1},
+                {1,1,3,2,3},
+                {1,4,3,2,1},
+                {1,4,4,11,1},
+                {1,4,5,1,1},
+                {1,8,5,2,2},
+                {1,1,6,4,1},
+                {1,1,7,2,8},
+                {1,4,7,2,4},
+                {1,8,7,6,1},
+                {1,8,8,2,1},
+                {1,12,8,2,4},
+                {1,8,9,1,1},
+                {1,7,10,2,2},
+                {1,4,11,1,1},
+                {1,6,12,2,1},
+                {1,12,12,1,1},
+                {1,5,13,2,1},
+                {1,10,13,3,2},
+                {1,5,14,1,1},
+                {2,2,1,12,1},
+                {2,2,2,2,1},
+                {2,5,2,2,1},
+                {2,9,2,2,1},
+                {2,12,2,2,1},
+                {2,2,3,12,1},
+                {2,6,4,2,1},
+                {2,12,4,2,2},
+                {2,3,5,8,1},
+                {2,6,6,2,1},
+                {2,10,6,3,1},
+                {2,1,7,14,1},
+                {2,6,8,4,1},
+                {2,4,9,9,1},
+                {2,1,10,5,1},
+                {2,11,10,2,1},
+                {2,5,11,8,1},
+                {2,5,12,1,1},
+                {2,11,12,2,1},
+                {2,5,13,8,1},
+                {2,5,14,1,1},
+                {2,11,14,2,1},
+            }};
+            const auto ink=tint({.97F,.97F,.94F,1},preview,valid);
+            const auto blue=tint({.045F,.11F,.35F,1},preview,valid);
+            const auto sign_red=tint({.72F,.045F,.035F,1},preview,valid);
+            const auto sign_mat=authored_material_flags(.015F,.88F,0,0);
+            const auto letter=[&](unsigned glyph,double x,double z,double y,
+                                  double size,int axis,int outward) {
+                if(glyph==3U) {
+                    // Hon: top crossbar, stem, two falling strokes, lower bar.
+                    // Native solid lettering, not a guessed atlas character.
+                    constexpr std::array<std::array<double,4>,5> strokes{{
+                        {.12,.70,.88,.70},{.50,.94,.50,.06},
+                        {.50,.70,.10,.18},{.50,.70,.90,.18},{.29,.28,.71,.28}}};
+                    const auto point=[&](double u,double v)->LocalPoint {
+                        if(axis==0) return {x-outward*(u-.5)*size,ground+y+v*size,z};
+                        return {x,ground+y+v*size,z+outward*(u-.5)*size};
+                    };
+                    for(const auto& stroke:strokes) {
+                        const double dx=stroke[2]-stroke[0],dy=stroke[3]-stroke[1];
+                        const double length=std::hypot(dx,dy),nx=-dy/length*.045,ny=dx/length*.045;
+                        append_authored_quad(mesh,f.x,f.z,f.rotation,
+                            {point(stroke[0]-nx,stroke[1]-ny),point(stroke[2]-nx,stroke[3]-ny),
+                             point(stroke[2]+nx,stroke[3]+ny),point(stroke[0]+nx,stroke[1]+ny)},
+                            ink,sign_mat,0U,1.F,1.F);
+                    }
+                    return;
+                }
+                for(const auto& run:civic_ink) {
+                    if(run[0]!=glyph) continue;
+                    const double u=((run[1]+run[3]*.5)/16.0-.5)*size;
+                    const double w=run[3]*size/16.0,h=run[4]*size/16.0;
+                    const double bottom=ground+y+(16-run[2]-run[4])*size/16.0;
+                    LocalPoint a,b;
+                    if(axis==0) {
+                        a={x-outward*u+outward*w/2,bottom,z};
+                        b={x-outward*u-outward*w/2,bottom,z};
+                    } else {
+                        a={x,bottom,z+outward*u-outward*w/2};
+                        b={x,bottom,z+outward*u+outward*w/2};
+                    }
+                    auto c=b;auto d=a;c[1]+=h;d[1]+=h;
+                    append_authored_quad(mesh,f.x,f.z,f.rotation,{a,b,c,d},
+                        ink,sign_mat,0U,1.F,1.F);
+                }
+            };
+            // Reference-confirmed hierarchy: blue identity on the garage's
+            // LEFT front corner (not the moved annex sign in side-v2), red
+            // headquarters plaque above the bay, and a three-face blue crown.
+            // All sign housings stay outside the vehicle/entrance apertures.
+            box(-8.0,-.32,.12,.88,1.25,5.85,blue,sign_mat);
+            for(unsigned i=0;i<3;++i)
+                letter(i,-8.068,-.32,5.90-i*1.90,.72,1,-1);
+            box(-7.52,-1.18,.52,.12,5.44,1.65,sign_red,sign_mat);
+            letter(3,-7.52,-1.247,6.48,.40,0,-1);
+            letter(2,-7.52,-1.247,5.72,.40,0,-1);
+            box(6.4,3.28,2.86,.12,11.24,.70,blue,sign_mat);
+            for(double x:{5.0,7.8}) box(x,4.68,.12,2.86,11.24,.70,blue,sign_mat);
+            for(unsigned i=0;i<3;++i) {
+                const double u=(static_cast<double>(i)-1.0)*.72;
+                letter(i,6.4+u,3.213,11.29,.58,0,-1);
+                letter(i,4.933,4.68-u,11.29,.58,1,-1);
+                letter(i,7.867,4.68+u,11.29,.58,1,1);
+            }
+            // Hydrant retains the existing location and compact silhouette.
+            pole(7.95,-4.8,.15,.22,.12,red,paint);
+            pole(7.95,-4.8,.11,.34,.66,red,paint);
+            box(7.95,-4.8,.36,.16,.68,.13,red,paint);
+            pole(7.95,-4.8,.135,1.0,.10,red,paint);
+            tree(-7.6,6.0,.55); tree(8.0,6.0,.45);
+            return true;
+        }
         const int bays=major?4:2;
         const double hallw=major?12.4:10.0,hallx=major?-1.7:-2.8;
         const double front=-.9,back=5.3;

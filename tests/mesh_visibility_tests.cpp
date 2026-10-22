@@ -1,3 +1,5 @@
+#include "engine/graphics/gpu_work_reduction.h"
+#include "engine/graphics/contiguous_mesh_visibility.h"
 #include "engine/graphics/mesh_visibility.h"
 #include "engine/graphics/metro_view.h"
 #include "engine/graphics/photo_effects.h"
@@ -9,6 +11,32 @@
 
 int main() {
     using namespace metroplex::graphics;
+    // Complete fades must use the nearest point of the whole cluster. Mixed
+    // geometry, lights, and subpixel-but-long silhouettes must survive.
+    MeshVisibilityRange optional{0,3,{319,0,0},{321,1,1},320};
+    if(optional_range_faded(optional,0,0,1))return 60;
+    optional.minimum[0]=321;
+    if(!optional_range_faded(optional,0,0,1) || optional_range_faded(optional,0,0,2))return 61;
+    optional.optional_fade_end=0;
+    if(optional_range_faded(optional,0,0,1))return 62;
+    if(gpu_render_scale(1,.7F,3,true,false)!=.7F ||
+       gpu_render_scale(.8F,.7F,0,false,false)!=.8F ||
+       gpu_render_scale(.5F,.5F,3,true,true)!=1.F)return 63;
+    std::array<float,20> test_light{};test_light[0]=test_light[5]=test_light[10]=test_light[15]=1;
+    if(!subpixel_shadow_range({0,3,{0,0,0},{.0001F,.0001F,.0001F}},test_light,2048,.5F) ||
+        subpixel_shadow_range({0,3,{0,0,0},{1,.0001F,.0001F}},test_light,2048,.5F))return 64;
+    RoadRenderMesh optional_mesh;optional_mesh.vertices.resize(6);
+    optional_mesh.indices={0,1,2,3,4,5};
+    for(auto& v:optional_mesh.vertices)v.asset_material=0x80000040U;
+    auto optional_ranges=contiguous_mesh_visibility_ranges(optional_mesh,1);
+    if(optional_ranges.size()!=2 || optional_ranges[0].optional_fade_end!=320)return 65;
+    optional_mesh.vertices[3].asset_material=0;
+    optional_ranges=contiguous_mesh_visibility_ranges(optional_mesh,1);
+    if(optional_ranges[1].optional_fade_end!=0)return 66;
+    std::vector<std::pair<unsigned,unsigned>> draws;
+    draw_selected_ranges(optional_ranges,[](const auto& r){return r.optional_fade_end==0;},
+        [&](unsigned first,unsigned count){draws.emplace_back(first,count);});
+    if(draws!=std::vector<std::pair<unsigned,unsigned>>{{3,3}})return 67;
     std::array<float, 20> identity{};
     identity[0] = identity[5] = identity[10] = identity[15] = 1;
     const auto box = [](float x, float y, float z, float size) {

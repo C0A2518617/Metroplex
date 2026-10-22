@@ -264,6 +264,36 @@ InspectionModel inspect_building(const building::BuildingEntity& entity, const b
         if (minimum_utility < 0.35) result.reasons.push_back({"Development is constrained", "Utility service is below the development threshold", "Expand utility coverage or capacity", NotificationSeverity::Critical});
         if (environment->accessibility < 0.25) result.reasons.push_back({"Occupancy demand is weak", "The parcel has poor transport accessibility", "Connect the parcel to roads or rail", NotificationSeverity::Warning});
     }
+    // A drawn utility line is not proof of service at the selected road.
+    // Use the same road mask/rates as development; report unknown data honestly.
+    constexpr std::array<std::string_view,3> utility_names{"電気", "上水", "下水"};
+    for (unsigned kind = 0; kind < utility_names.size(); ++kind) {
+        const std::string name{utility_names[kind]};
+        if (parcel == nullptr) {
+            row(result, name, "接続・供給率未確認（道路情報なし）");
+        } else if (!(utility_access & (1U << kind))) {
+            row(result, name, "未接続 / 地区供給率 0%");
+            result.reasons.push_back({name + "が未接続です",
+                "この道路地区へ有効な供給経路が届いていません",
+                "供給済みの道路地区につなぐか、稼働中の供給源から幹線の端点をこの道路につないでください。下水も別途必要です",
+                NotificationSeverity::Critical});
+        } else if (environment == nullptr ||
+            !std::isfinite(environment->utility_service[kind]) ||
+            environment->utility_service[kind] < 0.0 || environment->utility_service[kind] > 1.0) {
+            row(result, name, "接続経路あり / 地区供給率未確認");
+        } else {
+            const double service = environment->utility_service[kind];
+            row(result, name, "接続済み / 地区供給率 " + percent(service));
+            if (service < 0.99999) {
+                result.reasons.push_back({name + "の供給が不足しています",
+                    "接続経路はありますが、地区への供給率は " + percent(service) + " です",
+                    "供給源の稼働と容量、幹線の容量を確認してください。上水は浄水能力、下水は処理能力も必要です",
+                    service < 0.35 ? NotificationSeverity::Critical : NotificationSeverity::Warning});
+            }
+        }
+    }
+    if (parcel != nullptr && (utility_access & 7U) != 7U)
+        row(result, "発展に必要な供給", "電気・上水・下水の3系統すべてが必要です");
     advanced_row(result, "Construction cost", format_money(entity.construction_cost));
     advanced_row(result, "Asset ID", std::to_string(entity.asset_id));
     advanced_row(result, "Building generation", std::to_string(entity.generation));

@@ -56,6 +56,19 @@
     '前回決算収支 —':'Last settlement balance —',
     '参考現金は現在現金に前回決算の収支を足した値です。政策変更、人口変化、次回満期、準備金移動、追加借入を予測しません。':'Reference cash adds the last settlement balance to current cash. It does not forecast policy changes, population changes, upcoming maturities, reserve transfers or additional borrowing.',
     '金額は1人あたり月額です。人数×金額が月額総額の参考値になります。スライダーを離すと決定値を送信します。0にしても実効額は徐々に下がります。':'Amounts are per person per month. Population multiplied by the amount gives a reference monthly total. Release the slider to send the target. Even when the target is zero, the effective amount decreases gradually.',
+    'ガラスの着色濃度':'Glass tint opacity',
+    '左で透明、右で不透明。本文と一覧は読みやすい下地を保ちます。':'Left is transparent, right is opaque. Text and lists keep a readable background.',
+    '動きを抑える':'Reduce motion',
+    '透明度を下げる':'Reduce transparency',
+    'コントラストを上げる':'Increase contrast',
+    '描画プリセット':'Rendering presets',
+    '低性能PC用':'Low PC',
+    '高性能PC用':'High PC',
+    '撮影用（画質優先）':'Photo (quality first)',
+    '詳細設定（カスタム）':'Detailed settings (custom)',
+    'カスタム・詳細設定':'Custom / detailed settings',
+    'プリセット適用済み・未保存':'Preset applied (not saved)',
+
     'ホームを延長':'Extend platforms',
     '駅を建て替えずにホームの長さだけを変更します。':'Change the platform length without rebuilding the station.',
     '3両':'3 cars', '8両':'8 cars', '10両':'10 cars', '12両':'12 cars', '15両':'15 cars',
@@ -863,7 +876,9 @@
     '情報ビューで不足を探し、財政画面で毎月の収支を確認します。':'Use data views to find shortages and check the monthly balance in City Finances.',
     '鉄道は利用者数だけでなく、運行間隔と混雑率も確認すると改善点が見つかります。':'For rail, check headway and crowding as well as ridership to find what to improve.',
     '90°回転 (R)':'Rotate 90° (R)', '駅・車庫を90°回転 (R)':'Rotate station/depot 90° (R)',
-    '運行を休止':'Suspend service', '運行開始':'Start service', '運行中':'In service', '運休中':'Suspended'
+    '運行を休止':'Suspend service', '運行開始':'Start service', '運行中':'In service', '運休中':'Suspended',
+    'UI Theme / テーマ':'UI Theme',
+    'Reduce motion / 動きを抑える':'Reduce motion'
   }));
 
   // Exact translations take precedence. These fragments cover composed live
@@ -993,7 +1008,10 @@
       root.querySelectorAll?.('*').forEach(translateAttributes);
     }
     nodes.forEach(translateTextNode);
-    document.documentElement.lang = locale;
+    // Glass control updates can add many text nodes; avoid redundant lang style invalidation.
+    if (document.documentElement.lang !== locale) {
+      document.documentElement.lang = locale;
+    }
     preservingSources = previousPreserving;
     applying = false;
   };

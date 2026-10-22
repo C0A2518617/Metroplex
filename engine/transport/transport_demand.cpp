@@ -1,3 +1,4 @@
+#include "engine/transport/min_priority_heap.h"
 #include "engine/transport/traffic_limits.h"
 #include "engine/transport/transport_demand.h"
 #include "engine/jobs/job_system.h"
@@ -29,23 +30,22 @@ double decay_cost(double cost, double decay) noexcept {
 }
 
 void shortest_cost_tree(const RoadNetwork& network, RoadNodeId origin,
-    bool congested, std::vector<double>& distance) {
+    bool congested, std::vector<double>& distance,
+    std::span<const std::uint8_t> targets, std::size_t remaining_targets) {
     distance.resize(network.nodes().size());
     std::fill(distance.begin(), distance.end(),
         std::numeric_limits<double>::infinity());
     if (origin >= distance.size()) return;
-    using QueueEntry = std::pair<double, RoadNodeId>;
-    thread_local std::vector<QueueEntry> queue;
-    queue.clear();
-    if (queue.capacity() < network.edges().size())
-        queue.reserve(network.edges().size());
+    thread_local detail::IndexedMinQueue queue;
+    queue.reset(distance);
     distance[origin] = 0.0;
-    queue.emplace_back(0.0, origin);
+    queue.push_or_decrease(origin);
     while (!queue.empty()) {
-        std::pop_heap(queue.begin(), queue.end(), std::greater<>{});
-        const auto [current_distance, node] = queue.back();
-        queue.pop_back();
-        if (current_distance != distance[node]) continue;
+        const auto node=queue.pop();
+        const auto current_distance=distance[node];
+        // All observed access-node distances are final at removal from the
+        // queue. Unreachable targets still exhaust the reachable component.
+        if (node < targets.size() && targets[node] && --remaining_targets == 0U) break;
         for (const auto edge_id : network.outgoing_edges(node)) {
             if (edge_id >= network.edges().size()) continue;
             const auto& edge = network.edges()[edge_id];
@@ -55,8 +55,7 @@ void shortest_cost_tree(const RoadNetwork& network, RoadNodeId origin,
             const auto candidate = current_distance + cost;
             if (candidate < distance[edge.to]) {
                 distance[edge.to] = candidate;
-                queue.emplace_back(candidate, edge.to);
-                std::push_heap(queue.begin(), queue.end(), std::greater<>{});
+                queue.push_or_decrease(edge.to);
             }
         }
     }
@@ -290,6 +289,16 @@ TransportDemandMetrics AggregateTransportDemand::tick(
     }
     for (auto& trees : accessibility_trees_)
         trees.needs_free_flow = free_flow_needed[trees.node] != 0U;
+    // Reuse this existing temporary byte array after the per-origin flags have
+    // been consumed, keeping the workspace and worker count unchanged.
+    std::fill(free_flow_needed.begin(), free_flow_needed.end(), std::uint8_t{0});
+    std::size_t access_target_count = 0U;
+    for (const auto node : mapping.access_nodes) {
+        if (node < free_flow_needed.size() && !free_flow_needed[node]) {
+            free_flow_needed[node] = 1U;
+            ++access_target_count;
+        }
+    }
     const bool free_flow_cache_valid =
         free_flow_cache_network_revision_ == network.revision() &&
         free_flow_cache_cost_revision_ == network.cost_capacity_revision();
@@ -304,11 +313,11 @@ TransportDemandMetrics AggregateTransportDemand::tick(
     const auto build_tree_range = [&](std::size_t begin, std::size_t end) {
         for (auto index = begin; index < end; ++index) {
             auto& trees = accessibility_trees_[index];
-            shortest_cost_tree(network, trees.node, true, trees.congested);
+            shortest_cost_tree(network, trees.node, true, trees.congested, free_flow_needed, access_target_count);
             if (trees.needs_free_flow &&
                 (!free_flow_cache_valid ||
                     trees.free_flow.size() != network.nodes().size()))
-                shortest_cost_tree(network, trees.node, false, trees.free_flow);
+                shortest_cost_tree(network, trees.node, false, trees.free_flow, free_flow_needed, access_target_count);
         }
     };
     if (job_system_ && accessibility_trees_.size() > 1U) {

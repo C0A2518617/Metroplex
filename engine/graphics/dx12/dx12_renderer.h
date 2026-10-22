@@ -1,4 +1,6 @@
 #pragma once
+#include "engine/graphics/tile_mesh_compaction.h"
+#include "engine/graphics/wind_hdr_v1.h"
 
 #include "engine/graphics/rhi/rhi.h"
 #include "engine/graphics/upload_delta.h"
@@ -9,6 +11,7 @@
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/road_activity.h"
 #include "engine/graphics/metro_view.h"
+#include "engine/graphics/building_detail_draw_intent.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/static_instances.h"
 #include "engine/graphics/terrain_render.h"
@@ -26,6 +29,8 @@
 #include <dxgi1_6.h>
 #include <wrl/client.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <chrono>
 #include <cmath>
@@ -64,16 +69,161 @@ private:
     std::uint64_t revision_ = 0;
 };
 
+namespace temporal_jitter_policy {
+// Hold only an identical valid camera; no epsilon or motion deadband.
+struct State {
+    RoadCamera anchor{};
+    std::uint32_t width=0,height=0,phase=1;
+    bool initialized=false;
+};
+[[nodiscard]] inline bool finite_pose(const RoadCamera& c) noexcept {
+    return std::isfinite(c.center_x) && std::isfinite(c.center_y) &&
+        std::isfinite(c.target_height) && std::isfinite(c.world_height) &&
+        std::isfinite(c.distance) && std::isfinite(c.yaw) &&
+        std::isfinite(c.pitch) && std::isfinite(c.vertical_fov) &&
+        c.world_height>0. && c.distance>0. && c.vertical_fov>0. && c.vertical_fov<3.141592653589793;
+}
+[[nodiscard]] inline bool moved(const RoadCamera& a,const RoadCamera& b,
+    std::uint32_t height) noexcept {
+    if(!height || !finite_pose(a) || !finite_pose(b))return true;
+    // No deadband: every representable camera change advances the next sample.
+    return a.center_x!=b.center_x || a.center_y!=b.center_y ||
+        a.target_height!=b.target_height || a.world_height!=b.world_height ||
+        a.distance!=b.distance || a.yaw!=b.yaw || a.pitch!=b.pitch ||
+        a.vertical_fov!=b.vertical_fov || a.projection!=b.projection ||
+        a.allow_horizon!=b.allow_horizon || a.high_resolution!=b.high_resolution;
+}
+[[nodiscard]] inline std::uint32_t select(State& s,const RoadCamera& current,
+    std::uint32_t width,std::uint32_t height,bool deterministic_capture) noexcept {
+    // A canonical diagnostic frame must never consume or replace normal-play state.
+    if(deterministic_capture)return 1U;
+    if(!width || !height)return s.phase;
+    if(!finite_pose(current)){s.phase=(s.phase+1U)%8U;return s.phase;}
+    if(!s.initialized){s.anchor=current;s.width=width;s.height=height;s.initialized=true;return s.phase;}
+    if(width!=s.width || height!=s.height || moved(current,s.anchor,height)){
+        s.phase=(s.phase+1U)%8U;s.anchor=current;s.width=width;s.height=height;
+    }
+    return s.phase;
+}
+} // namespace temporal_jitter_policy
+
+// Opt-in single DOM toolbar metadata in physical backbuffer pixels. Main thread only.
+struct NativeGlassToolbar {
+    bool enabled = false;
+    float x=0, y=0, width=0, height=0, radius=0;
+    float clip_left=0, clip_top=0, clip_right=0, clip_bottom=0;
+    float hover=0, pressed=0;
+    std::uint64_t serial=0;
+    std::uint32_t viewport_width=0, viewport_height=0;
+};
+
+// Bounded physical-pixel scene backdrop regions. Snapshot replacement is atomic.
+struct NativeGlassSurface : NativeGlassToolbar {
+    std::uint64_t id=0, parent_id=0;
+    std::int32_t z_order=0;
+    float opacity=.35F;
+    bool reduced_motion=false,high_contrast=false,reduce_transparency=false;
+};
+struct NativeGlassSnapshot {
+    static constexpr std::uint32_t capacity=32;
+    std::array<NativeGlassSurface,capacity> surfaces{};
+    std::uint32_t count=0;
+    std::uint64_t serial=0;
+    std::uint32_t viewport_width=0,viewport_height=0;
+};
+
 class Dx12Renderer final : public rhi::RenderDevice {
 public:
     static constexpr std::uint32_t frame_count = 2;
-    static constexpr std::uint32_t timestamps_per_frame = 14;
+    static constexpr std::uint32_t timestamps_per_frame = 40;
 
     Dx12Renderer() = default;
     ~Dx12Renderer() override;
 
     Dx12Renderer(const Dx12Renderer&) = delete;
     Dx12Renderer& operator=(const Dx12Renderer&) = delete;
+
+    enum class VehicleOrderV1Reason : std::uint32_t {
+        Disabled=0, NoActors=1, Safe=2, Projection=3, UnknownAggregate=4,
+        OtherTransparent=5, Water=6, Geometry=7, AmbiguousOverlap=8, Cycle=9,
+        EnumerationLimit=10, PhotoPurpose=11, InsufficientActors=12, AlreadyOrdered=13
+    };
+    struct VehicleOrderV1Node {
+        std::uint64_t stable_id=0;
+        std::uint32_t template_key=0, local_index=0;
+        float fade=0;
+        std::array<double,3> world_min{},world_max{};
+        std::array<double,4> pixel_bounds{};
+    };
+    struct VehicleOrderV1Certificate {
+        std::uint64_t far_id=0,near_id=0;
+        std::uint32_t axis=0;
+        double world_gap=0, minimum_depth_gap=0;
+    };
+    struct VehicleOrderV1Issue {
+        std::uint64_t stable_id=0;
+        std::uint32_t template_key=0,local_index=0,rank=0,range_count=1;
+    };
+    struct VehicleOrderV1Metrics {
+        bool enabled=false,attempted=false,applied=false,enumeration_complete=false;
+        VehicleOrderV1Reason reason=VehicleOrderV1Reason::Disabled;
+        std::uint64_t renderer_serial=0,submitted_fence=0;
+        std::uint64_t planned_events=0,ordinary_draws=0;
+        std::array<double,3> increasing_depth_ray{};
+        // One current template batch (limit64), not global scene order or GPU pixel IDs.
+        std::vector<VehicleOrderV1Node> nodes;
+        std::vector<VehicleOrderV1Certificate> certificates;
+        std::vector<VehicleOrderV1Issue> issued_events;
+    };
+    void set_vehicle_order_v1(bool enabled);
+    void set_vehicle_order_v1_trace(bool enabled) noexcept { vehicle_order_v1_trace_=enabled; }
+    [[nodiscard]] const VehicleOrderV1Metrics& vehicle_order_v1_metrics() const noexcept {
+        return vehicle_order_v1_metrics_;
+    }
+
+    // Diagnostic-only GPU timestamps: saved source metadata, never GPU CB readback.
+    struct NativeGlassGpuTiming {
+        bool valid=false,requested=false,issued=false,capture_requested=false,deterministic_capture=false;
+        std::uint64_t source_serial=0,submitted_fence=0,observed_completed_fence=0,timestamp_frequency=0,toolbar_serial=0;
+        std::uint32_t width=0,height=0,quality=0,present_interval=0,present_flags=0;
+        RoadCamera camera{};
+        std::array<float,20> camera_constants{};
+        float post_history=0,budget_target_ms=0;
+        VisualGpuBudgetStatus budget{};
+        std::uint64_t draw_calls=0,triangles=0;
+        std::array<std::uint64_t,18> raw_ticks{};
+        double gpu_frame_ms=0,tone_map_ms=0,tone_and_glass_ms=0;
+        std::optional<double> glass_ms; // OFF/fallback is N/A, never a measured zero.
+    };
+    void set_native_glass_timing_enabled(bool enabled) noexcept;
+    [[nodiscard]] std::optional<NativeGlassGpuTiming> take_native_glass_gpu_timing() noexcept;
+    enum class NativeGlassMode : std::uint32_t { Off=0, Glass=1, OpaqueFallback=2 };
+    struct NativeGlassFrameProof {
+        NativeGlassMode mode=NativeGlassMode::Off;
+        std::uint64_t source_serial=0,submitted_fence=0,observed_completed_fence=0;
+        NativeGlassToolbar toolbar{};
+        std::uint32_t width=0,height=0; // Actual submitted backbuffer, including Off/resize.
+        double age_ms=0;
+        bool submitted=false,completed=false;
+    };
+    [[nodiscard]] NativeGlassFrameProof native_glass_frame_proof() const noexcept;
+    struct NativeGlassSurfacesFrameProof {
+        std::uint64_t source_serial=0,submitted_fence=0,observed_completed_fence=0,snapshot_serial=0;
+        NativeGlassSnapshot snapshot{};
+        std::array<NativeGlassMode,NativeGlassSnapshot::capacity> modes{};
+        std::array<double,NativeGlassSnapshot::capacity> ages_ms{};
+        std::uint32_t width=0,height=0,composite_draw_count=0,shared_blur_count=0;
+        std::uint64_t scissor_pixel_area=0; // Sum, intentionally counts overlaps.
+        bool submitted=false,completed=false,multi_surface=false;
+    };
+    void set_native_glass_surfaces(const NativeGlassSnapshot& snapshot) noexcept;
+    [[nodiscard]] bool native_glass_surfaces_ready() const noexcept;
+    [[nodiscard]] std::uint64_t native_glass_surfaces_drawn_serial() const noexcept { return native_glass_drawn_snapshot_serial_; }
+    [[nodiscard]] NativeGlassSurfacesFrameProof native_glass_surfaces_frame_proof() const noexcept;
+    void set_native_glass_enabled(bool enabled) noexcept;
+    void set_native_glass_toolbar(const NativeGlassToolbar& toolbar) noexcept;
+    [[nodiscard]] bool native_glass_toolbar_ready() const noexcept;
+    [[nodiscard]] std::uint64_t native_glass_toolbar_drawn_serial() const noexcept { return native_glass_drawn_serial_; }
 
     void initialize(HWND window, std::uint32_t width, std::uint32_t height);
     void shutdown() noexcept;
@@ -91,6 +241,8 @@ public:
         std::uint64_t frame_serial = 0;
         std::uint64_t pixel_hash = 0;
         std::uint64_t non_ui_pixel_hash = 0;
+        NativeGlassSurfacesFrameProof native_glass_surfaces{};
+        NativeGlassFrameProof native_glass{}; // This exact captured native frame, not a later ACK.
         std::string error;
     };
 
@@ -145,11 +297,13 @@ public:
     void set_rail_train_mesh(const RoadRenderMesh& mesh);
     void set_rail_train_mesh(RoadRenderMesh&& mesh);
     void set_placed_props_mesh(RoadRenderMesh mesh) {
+        props_bounds_ = mesh_vertex_bounds(mesh.vertices);
         pending_props_ = std::move(mesh); ++props_revision_;
     }
     // Animated collapse fragments are an independent small batch; updating
     // them never copies or reuploads the authored city or placed props.
     void set_building_debris_mesh(RoadRenderMesh mesh) {
+        debris_bounds_ = mesh_vertex_bounds(mesh.vertices);
         pending_debris_ = std::move(mesh); ++debris_revision_;
     }
     // Event strength is transient (zero outside an active quake); the two
@@ -181,14 +335,25 @@ public:
         const RoadRenderMesh& mesh, const MeshVisibilityRange& bounds,
         std::span<const std::uint8_t> surface_tags,
         std::span<const MeshVisibilityRange> smoke_ranges = {},
-        std::size_t budget = 8U * 1024U * 1024U, bool loading = false);
+        std::size_t budget = 8U * 1024U * 1024U, bool loading = false,
+        CompactedTileMesh* prepared = nullptr, double preparation_ms = 0.0);
     [[nodiscard]] bool authored_building_tile_ready(std::uint64_t key, std::uint64_t revision) const;
     [[nodiscard]] bool has_authored_building_tile(std::uint64_t key, std::uint64_t revision) const;
     bool commit_authored_building_tiles(std::span<const std::pair<std::uint64_t, std::uint64_t>> tiles);
     void cancel_authored_building_tile_updates();
     void clear_authored_building_tiles();
     void set_authored_building_tiles_visible(bool visible) noexcept;
+    [[nodiscard]] BuildingBodyProof request_authored_body_source(std::uint64_t source,int layer) noexcept;
+    void suspend_authored_body_handoff() noexcept { body_wanted_.valid=false; }
+    void publish_authored_body_scene(BuildingBodyProof proof,bool complete) noexcept {
+        body_published_=proof;body_scene_complete_=complete && proof.valid;
+    }
     struct AuthoredTileMetrics {
+        std::uint64_t dictionary_tiles = 0, dictionary_source_bytes = 0, dictionary_stored_bytes = 0;
+        double dictionary_build_ms = 0;
+        std::uint64_t compact_source_vertices=0,compact_stored_vertices=0;
+        std::uint64_t compact_source_indices_bytes=0,compact_stored_indices_bytes=0;
+        double stage_cpu_ms=0, allocation_ms=0, queue_ms=0, classification_ms=0;
         std::uint64_t requested = 0, transferred = 0, updates = 0, cancelled = 0;
         std::size_t resident_tiles = 0, resident_bytes = 0, staging_bytes = 0;
     };
@@ -207,6 +372,8 @@ public:
     // until their replacement has uploaded all three buffers.
     void refresh_building_details() noexcept;
     void select_building_details(std::span<const std::uint64_t> keys);
+    [[nodiscard]] BuildingDetailDrawIntent preview_building_detail_draw_intent(
+        const RoadCamera& camera, std::uint32_t width, std::uint32_t height) const noexcept;
     [[nodiscard]] bool has_building_detail(std::uint64_t key) const;
     // Upload at most budget bytes; the tile is drawable only after ALL buffers
     // have been queued. The renderer's normal fence retirement owns eviction.
@@ -214,6 +381,17 @@ public:
         std::size_t budget = 2U * 1024U * 1024U);
     void set_building_visual_events(std::span<const BuildingVisualEvent> events);
     void set_preview_mesh(const RoadRenderMesh& mesh);
+    void set_wind_hdr_v1_enabled(bool enabled);
+    void set_wind_hdr_v1_diagnostics(bool enabled);
+    void set_wind_hdr_v1_mesh(WindHdrV1Mesh mesh);
+    struct WindHdrV1Metrics {
+        bool enabled=false,color_issued=false;
+        std::uint64_t revision=0,frame_serial=0,emission_stream_hash=0;
+        std::size_t vertices=0,indices=0,selected_vertices=0,hdr_vertices=0;
+        std::size_t shadow_draws=0;
+        float selected_source_min=0,selected_source_max=0;
+    };
+    [[nodiscard]] WindHdrV1Metrics wind_hdr_v1_metrics() const noexcept { return wind_hdr_v1_metrics_; }
     [[nodiscard]] std::uint64_t preview_revision() const noexcept { return preview_revision_; }
     void set_information_regions(std::span<const InformationColorRegion> regions, std::uint64_t revision);
     void clear_information_regions();
@@ -248,13 +426,21 @@ public:
             terrain::terrain_fixture_is_japan(fixture);
     }
     void set_vsync(bool enabled) noexcept { vsync_ = enabled; }
+    [[nodiscard]] rhi::Extent2D scene_extent() const noexcept { return scene_extent_; }
+    [[nodiscard]] std::uint64_t live_shadow_copies() const noexcept { return live_shadow_copies_; }
+    [[nodiscard]] std::uint64_t live_shadow_reuses() const noexcept { return live_shadow_reuses_; }
     void set_shadow_cache(bool enabled) noexcept { shadow_cache_enabled_ = enabled; }
-    [[nodiscard]] static constexpr std::size_t static_shadow_depth_bytes() noexcept {
-        return static_shadow_bytes_;
+    // Reference switch for framebuffer equivalence tests of opaque ordering.
+    void set_opaque_buildings_first(bool enabled) noexcept { opaque_buildings_first_ = enabled; }
+    // Unfiltered reference for exact local-light framebuffer comparisons.
+    void set_local_lamp_tiling(bool enabled) noexcept { local_lamp_tiling_ = enabled; }
+    [[nodiscard]] std::size_t static_shadow_depth_bytes() const noexcept {
+        return static_cast<std::size_t>(shadow_map_size_)*shadow_map_size_*shadow_cascade_count_*sizeof(float);
     }
     void set_stable_authored_indices(bool enabled) noexcept { stable_authored_indices_ = enabled; }
     void set_full_spatial_rebuilds(bool enabled) noexcept { full_spatial_rebuilds_ = enabled; }
     void set_authored_culling(bool enabled) noexcept { authored_culling_ = enabled; }
+    void set_actor_vertex_fast_path(bool enabled) noexcept { actor_vertex_fast_path_ = enabled; }
     void set_full_authored_uploads(bool enabled) noexcept { full_authored_uploads_ = enabled; }
     struct AuthoredUploadMetrics { std::uint64_t requested = 0, transferred = 0, updates = 0, spatial_reused = 0, spatial_rebuilt = 0; double spatial_ms = 0; std::uint64_t shadow_reused = 0, shadow_rendered = 0; };
     [[nodiscard]] const AuthoredUploadMetrics& authored_upload_metrics() const { return authored_upload_metrics_; }
@@ -361,6 +547,11 @@ public:
         information_view_strength_ = std::clamp(strength, 0.0F, 1.0F);
     }
     void set_photo_effects(std::array<float,3> parameters) noexcept { photo_effects_ = parameters; }
+    [[nodiscard]] std::uint64_t photo_target_bytes() const noexcept {
+        if (!photo_prepared_target_) return 0;
+        return (static_cast<std::uint64_t>(extent_.width)*extent_.height +
+            2ULL*((extent_.width+1U)/2U)*((extent_.height+1U)/2U))*8ULL;
+    }
     void set_photo_lens(std::array<float,2> cursor, bool autofocus, float sharp_range) noexcept {
         photo_cursor_ = cursor; photo_autofocus_ = autofocus; photo_sharp_range_ = sharp_range;
     }
@@ -434,6 +625,10 @@ public:
     struct FrameMetrics {
         double cpu_submission_ms = 0.0;
         double gpu_frame_ms = 0.0;
+        // Same direct-queue timestamps. The inter-frame gap also includes any
+        // uploads outside the timed render bracket; it is not pure GPU idle.
+        double gpu_between_frames_ms = 0.0;
+        double submit_to_gpu_start_ms = 0.0;
         double overlay_gpu_ms = 0.0;
         std::size_t draw_calls = 0;
         std::size_t triangles = 0;
@@ -513,6 +708,25 @@ public:
         double ui_gpu_ms = 0.0;
         // Shadow, terrain/roads, buildings, water, post-process, native UI.
         std::array<double, 6> gpu_phase_ms{};
+        // Static shadow redraw, static-to-live copy, and dynamic caster pass.
+        std::array<double, 3> gpu_shadow_detail_ms{};
+        // First cascade: ground, roads/rail, foliage, authored, fallback/detail.
+        std::array<double, 5> gpu_shadow_near_detail_ms{};
+        std::uint32_t shadow_static_redraw_cascades = 0;
+        std::uint32_t shadow_live_refresh_cascades = 0;
+        // Opaque authored, vegetation, detail/instances, and clear glazing.
+        std::array<double, 4> gpu_scene_detail_ms{};
+        // Transparent transport actors, parked panes, authored building panes.
+        std::array<double, 3> gpu_glass_detail_ms{};
+        // Ground/terrain work after early buildings, then road/transport work.
+        std::array<double, 2> gpu_ground_detail_ms{};
+        // Authored building colour, then fallback instance depth preparation.
+        std::array<double, 2> gpu_early_building_detail_ms{};
+        // Authored mesh, authored tiles, then wind geometry within the colour pass.
+        std::array<double, 3> gpu_early_building_color_detail_ms{};
+        // AO/setup, temporal resolve, bloom, final composite/photo work.
+        std::array<double, 4> gpu_post_detail_ms{};
+        std::array<std::size_t, 4> scene_detail_triangles{};
         // Synchronous screenshot capture is deliberately kept separate from
         // normal render-frame work.  A benchmark can exclude a frame whenever
         // either of the first two flags is set, yet still publish the full
@@ -605,7 +819,12 @@ private:
     void write_scene_sampling_descriptors();
     void create_depth_buffer();
     void create_shadow_resources();
+    [[nodiscard]] bool ensure_native_glass_resources() noexcept;
+    [[nodiscard]] bool native_glass_geometry_valid() const noexcept;
+    [[nodiscard]] bool native_glass_surface_valid(const NativeGlassSurface& surface) const noexcept;
+    void release_native_glass_resources() noexcept;
     void create_post_process_resources();
+    void update_photo_resources();
     void create_post_process_pipeline();
     void upload_ui_font_atlas(const ui::UiFontAtlas& atlas);
     void upload_ui_icon_atlas(const ui::UiIconAtlas& atlas);
@@ -657,7 +876,19 @@ private:
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> authored_opaque_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> authored_opaque_culled_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_authored_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_authored_culled_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_glass_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_actor_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> stock_actor_pipeline_state_,stock_actor_transparent_pipeline_state_;
+    bool actor_vertex_fast_path_ = true;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_actor_transparent_pipeline_state_;
+    std::unordered_map<ID3D12PipelineState*,Microsoft::WRL::ComPtr<ID3D12PipelineState>> tile_dictionary_pipelines_;
+    std::unordered_map<ID3D12PipelineState*,Microsoft::WRL::ComPtr<ID3D12PipelineState>> tile_shared_shape_pipelines_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> authored_glass_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> tinted_glass_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> photo_glass_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_instance_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_instance_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_pipeline_state_;
@@ -679,7 +910,9 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_water_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_detail_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> building_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> building_depth_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_shadow_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> road_shadow_culled_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_fallback_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> building_shadow_pipeline_state_;
@@ -691,16 +924,32 @@ private:
     Microsoft::WRL::ComPtr<ID3D12Resource> shadow_map_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> static_shadow_dsv_heap_;
     Microsoft::WRL::ComPtr<ID3D12Resource> static_shadow_map_;
-    static constexpr std::uint32_t shadow_map_size_ = 2048U;
+    std::uint32_t shadow_map_size_ = 2048U;
     static constexpr std::uint32_t shadow_cascade_count_ = 3U;
-    static constexpr std::size_t static_shadow_bytes_ =
-        static_cast<std::size_t>(shadow_map_size_) * shadow_map_size_ *
-        shadow_cascade_count_ * sizeof(float);
     std::unique_ptr<Dx12Buffer> light_constant_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> terrain_shadow_coverage_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> terrain_material_field_;
     std::unique_ptr<Dx12Buffer> terrain_material_field_empty_;
     std::uint64_t terrain_material_field_hash_ = 0;
+    bool native_glass_enabled_=false, native_glass_attempted_=false, native_glass_ready_=false;
+    NativeGlassSnapshot native_glass_snapshot_{};
+    NativeGlassSnapshot native_glass_safe_snapshot_{};
+    bool native_glass_multi_=false,native_glass_snapshot_ready_=false,native_glass_safe_snapshot_valid_=false;
+    std::uint64_t native_glass_drawn_snapshot_serial_=0;
+    NativeGlassSurfacesFrameProof native_glass_surfaces_proof_{};
+    NativeGlassToolbar native_glass_toolbar_{};
+    NativeGlassToolbar native_glass_last_safe_{};
+    std::chrono::steady_clock::time_point native_glass_last_safe_updated_{};
+    bool native_glass_last_safe_valid_=false,native_glass_mode_logged_=false;
+    NativeGlassMode native_glass_logged_mode_=NativeGlassMode::Off;
+    std::uint64_t native_glass_logged_serial_=0;
+    NativeGlassFrameProof native_glass_frame_proof_{};
+    std::chrono::steady_clock::time_point native_glass_updated_{};
+    std::uint64_t native_glass_drawn_serial_=0;
+    Microsoft::WRL::ComPtr<ID3D12RootSignature> native_glass_root_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> native_glass_blur_pso_,native_glass_composite_pso_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> native_glass_rtv_heap_,native_glass_srv_heap_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> native_glass_tone_target_,native_glass_blur_target_;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> post_process_root_signature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> ssao_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> temporal_pipeline_state_;
@@ -723,6 +972,7 @@ private:
     std::array<float, 16U> previous_temporal_clip_rows_{};
     std::array<float, 2U> previous_temporal_origin_xz_{};
     RoadCamera previous_temporal_camera_{};
+    temporal_jitter_policy::State temporal_jitter_state_{};
     bool temporal_history_valid_ = false;
     bool deterministic_capture_ = false;
     std::uint32_t post_process_rtv_descriptor_size_ = 0U;
@@ -822,6 +1072,7 @@ private:
         std::uint32_t water_index_begin = 0;
         float depth_separation = 0.0F;
         std::uint32_t overlay_index_count = 0;
+        BuildingProxyRange structure_proxy;
         std::uint32_t rock_index_first = 0;
         std::uint32_t rock_index_count = 0;
         std::uint64_t content_hash = 0;
@@ -832,13 +1083,15 @@ private:
     };
     void upload_metro_overview(GpuMetroOverview& slot, const MetroOverviewMesh& overview);
     [[nodiscard]] bool verify_buffer_uploads(std::span<Dx12Buffer* const> buffers,
-        std::span<const std::span<const std::byte>> expected);
+        std::span<const std::span<const std::byte>> expected,
+        std::span<const std::size_t> source_offsets = {});
     [[nodiscard]] bool staged_untracked_default_bytes(std::size_t& bytes) const noexcept;
     GpuMetroOverview metro_ground_fallback_;
     GpuMetroOverview metro_overview_;
     GpuMetroOverview staged_metro_overview_;
     struct GpuInstanceBatch {
         std::unique_ptr<Dx12Buffer> instances;
+        std::vector<MeshVisibilityRange> visibility_ranges;
         RoadRenderBounds bounds{};
         std::size_t used_bytes = 0;
         std::uint32_t instance_count = 0;
@@ -849,6 +1102,7 @@ private:
     std::unique_ptr<Dx12Buffer> building_vertex_buffer_;
     std::unique_ptr<Dx12Buffer> building_index_buffer_;
     std::vector<FallbackBuildingMeshPrototype> building_mesh_prototypes_;
+    std::unordered_map<std::uint32_t, std::array<MeshVisibilityRange, 3>> building_mesh_bounds_;
     std::uint64_t building_mesh_catalog_hash_ = 0U;
     Microsoft::WRL::ComPtr<ID3D12Resource> building_texture_array_;
     Microsoft::WRL::ComPtr<ID3D12Resource> building_normal_map_;
@@ -929,9 +1183,15 @@ private:
     std::unique_ptr<Dx12Buffer> riparian_traffic_buffer_;
     std::uint32_t riparian_index_count_ = 0U;
     struct AuthoredBuildingTileGpu {
-        std::array<std::unique_ptr<Dx12Buffer>, 3> buffers, next_buffers;
-        std::array<std::size_t, 3> progress{}, sizes{};
+        std::array<std::unique_ptr<Dx12Buffer>, 4> buffers, next_buffers;
+        std::array<std::size_t, 4> progress{}, sizes{};
+        std::array<std::size_t, 4> offsets{}, next_offsets{}, used_sizes{};
+        CompactedTileMesh next_compact;
+        bool dictionary = false, next_dictionary_enabled = false;
+        bool shared_shapes = false, next_shared_shapes = false;
+        bool narrow_indices = false, next_narrow_indices = false;
         MeshVisibilityRange bounds{}, next_bounds{};
+        std::vector<MeshVisibilityRange> colour_ranges, next_colour_ranges;
         std::vector<MeshVisibilityRange> smoke_ranges, next_smoke_ranges;
         std::vector<std::pair<std::uint32_t, std::uint32_t>> glass_ranges, next_glass_ranges;
         std::uint64_t revision = 0, next_revision = 0;
@@ -943,6 +1203,9 @@ private:
     AuthoredTileMetrics authored_tile_metrics_;
     std::uint64_t authored_tile_revision_ = 0;
     bool authored_building_tiles_visible_ = false;
+    BuildingBodyProof body_wanted_{},body_published_{};
+    std::uint64_t body_request_serial_=0;
+    bool body_scene_complete_=false;
     std::uint64_t authored_tile_budget_frame_ = UINT64_MAX;
     std::size_t authored_tile_frame_bytes_ = 0;
     double authored_tile_frame_ms_ = 0;
@@ -953,6 +1216,7 @@ private:
         std::vector<std::uint8_t> traffic_values;
         std::vector<MeshVisibilityRange> smoke_ranges;
         std::vector<MeshVisibilityRange> next_smoke_ranges;
+        std::vector<MeshVisibilityRange> colour_ranges, next_colour_ranges;
         std::size_t bytes = 0, next_bytes = 0;
         std::uint64_t last_used = 0;
         std::uint64_t generation = 0;
@@ -975,6 +1239,8 @@ private:
     bool stable_authored_indices_ = true;
     bool full_spatial_rebuilds_ = false;
     bool shadow_cache_enabled_ = true;
+    bool opaque_buildings_first_ = true;
+    bool local_lamp_tiling_ = true;
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_cache_keys_;
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_key_scratch_;
     std::uint64_t authored_visibility_revision_ = 0;
@@ -995,6 +1261,19 @@ private:
     RoadRenderMesh pending_fire_;
     std::uint64_t fire_revision_ = 1;
     RoadRenderMesh pending_preview_;
+    bool wind_hdr_v1_enabled_=false;
+    bool wind_hdr_v1_diagnostics_=false;
+    WindHdrV1Mesh pending_wind_hdr_v1_;
+    WindHdrV1Metrics wind_hdr_v1_metrics_{};
+    std::uint64_t wind_hdr_v1_revision_=1;
+    std::uint64_t wind_hdr_v1_buffer_revisions_[frame_count]{};
+    std::unique_ptr<Dx12Buffer> wind_hdr_v1_vertices_[frame_count];
+    std::unique_ptr<Dx12Buffer> wind_hdr_v1_indices_[frame_count];
+    std::unique_ptr<Dx12Buffer> wind_hdr_v1_traffic_[frame_count];
+    std::unique_ptr<Dx12Buffer> wind_hdr_v1_emission_[frame_count];
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> wind_hdr_v1_pipeline_state_;
+    void upload_wind_hdr_v1();
+    void draw_wind_hdr_v1(bool shadow);
     std::uint64_t preview_revision_ = 1;
     float information_view_strength_ = 0.0F;
     std::unique_ptr<Dx12Buffer> information_region_buffer_;
@@ -1027,6 +1306,11 @@ private:
     RoadRenderMesh pending_rail_;
     std::vector<std::uint32_t> rail_glass_indices_;
     std::uint64_t rail_revision_ = 1;
+    std::vector<MeshVisibilityRange> rail_ranges_;
+    void rebuild_rail_ranges();
+    std::uint64_t live_shadow_copies_=0,live_shadow_reuses_=0;
+    std::array<bool,shadow_cascade_count_> live_shadow_valid_{};
+    std::array<std::vector<std::uint64_t>,shadow_cascade_count_> live_shadow_keys_{};
     bool initial_rail_upload_timing_logged_ = false;
     std::unique_ptr<Dx12Buffer> rail_train_vertex_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> rail_train_index_buffers_[frame_count];
@@ -1073,6 +1357,9 @@ private:
         std::uint32_t visible_counts[frame_count][1U+shadow_cascade_count_]{};
         std::uint32_t index_count = 0U;
         float bounds_radius = 0.25F;
+        bool has_transparent_geometry = true;
+        bool stock_vertex_compatible = false;
+        float maximum_source_alpha = 0.0F;
     };
     // Keep GPU residency in step with the shared actor catalogue and LOD keys.
     std::array<RoadActorInstanceTemplate,road_actor_template_count> road_actor_instance_templates_{};
@@ -1080,6 +1367,24 @@ private:
     // is bounded by twice its peak population; no per-template/pass allocations.
     std::unique_ptr<Dx12Buffer> road_actor_instance_arenas_[frame_count];
     std::vector<GpuRoadActorInstance> road_actor_instance_scratch_;
+    bool vehicle_order_v1_enabled_ = false;
+    bool vehicle_order_v1_trace_ = false;
+    // Last visited batch only; capture diagnostics enumerate all visited batches.
+    VehicleOrderV1Metrics vehicle_order_v1_metrics_{};
+    struct VehicleOrderV1BatchReport {
+        std::uint32_t template_key=0,participants=0;
+        VehicleOrderV1Metrics metrics;
+    };
+    std::vector<VehicleOrderV1BatchReport> vehicle_order_v1_batch_reports_;
+    std::uint64_t vehicle_order_v1_batches_seen_=0,vehicle_order_v1_batches_changed_=0;
+    std::vector<std::size_t> vehicle_order_v1_schedule_;
+    struct VehicleOrderV1LocalBounds {
+        std::shared_ptr<const RoadRenderMesh> source;
+        bool valid=false;
+        std::array<double,3> minimum{},maximum{};
+    };
+    std::array<VehicleOrderV1LocalBounds,road_actor_template_count> vehicle_order_v1_local_bounds_{};
+    void prepare_vehicle_order_v1(const std::array<float,20>& camera, VehicleOrderV1Reason externalReason, std::uint32_t template_key);
     std::uint64_t road_actor_instance_revision_ = 1U;
     float road_actor_instance_interpolation_ = 1.0F;
     double road_actor_instance_interpolation_seconds_ = 0.05;
@@ -1087,6 +1392,7 @@ private:
     std::uint64_t road_actor_publications_ = 0U;
     std::uint64_t road_actor_interpolation_eligible_ = 0U;
     RoadRenderMesh pending_props_;
+    MeshVisibilityRange props_bounds_{}, debris_bounds_{};
     std::uint64_t props_revision_ = 1;
     std::uint64_t props_buffer_revisions_[frame_count]{};
     std::unique_ptr<Dx12Buffer> props_vertex_buffers_[frame_count];
@@ -1123,11 +1429,18 @@ private:
     HANDLE fence_event_ = nullptr;
     HWND window_ = nullptr;
     rhi::Extent2D extent_{};
+    rhi::Extent2D scene_extent_{};
+    void update_scene_resolution();
     std::uint32_t frame_index_ = 0;
     std::uint64_t next_fence_value_ = 1;
     std::uint32_t rtv_descriptor_size_ = 0;
     std::uint64_t timestamp_frequency_ = 0;
+    std::uint64_t last_resolved_gpu_end_ = 0;
+    std::array<std::uint64_t, frame_count> submit_gpu_clock_{};
     bool timestamp_pending_[frame_count]{};
+    bool native_glass_timing_enabled_=false;
+    std::array<NativeGlassGpuTiming,frame_count> native_glass_timestamp_tags_{};
+    std::optional<NativeGlassGpuTiming> native_glass_resolved_timing_;
     bool initialized_ = false;
     bool vsync_ = true;
     bool underground_view_ = false;
@@ -1165,6 +1478,8 @@ private:
     std::optional<FrameCaptureResult> completed_frame_capture_;
     std::uint64_t frame_serial_ = 0;
     std::uint64_t prewarm_reservation_frame_serial_ = std::numeric_limits<std::uint64_t>::max();
+    [[nodiscard]] BuildingDetailDrawIntent compute_building_detail_draw_intent(
+        const RoadCamera&, std::uint32_t, std::uint32_t) const noexcept;
     void begin_prewarm_frame();
     std::size_t prewarm_memory_limit_ = 512U * 1024U * 1024U;
     std::uint64_t prewarm_budget_query_frame_ = std::numeric_limits<std::uint64_t>::max();

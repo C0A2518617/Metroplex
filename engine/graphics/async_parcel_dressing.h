@@ -7,6 +7,7 @@ namespace metroplex::graphics {
 // Plain immutable source data. The worker prepares spatial indices and ground
 // polygons; callers do not copy or rebuild landscape geometry to edit a lot.
 struct ParcelDressingGroundSupport {
+    // Owner change hint; cache identity is derived from the complete contents.
     std::uint64_t revision = 0;
     std::vector<parcel_ground::Corridor> corridors;
     std::vector<parcel_ground::Polygon> reserved_surfaces;
@@ -42,6 +43,10 @@ struct ParcelDressingScene {
     ParcelLifeDressingMetrics metrics;
     std::size_t rebuilt_tiles = 0, reused_tiles = 0;
     double build_ms = 0;
+    double geometry_ms=0, tags_ms=0, compression_ms=0;
+    double geometry_cpu_ms=0, compression_cpu_ms=0, worker_cpu_ms=0;
+    std::uint64_t content_hash=0;
+    double compression_probe_ms=0, compression_encode_ms=0, compression_hash_ms=0;
 };
 struct ParcelDressingResult {
     std::shared_ptr<const ParcelDressingScene> scene;
@@ -51,13 +56,18 @@ struct ParcelDressingResult {
 // parcel layouts, so moving/deleting a lot also repairs adjacent properties.
 class AsyncParcelDressing {
 public:
-    AsyncParcelDressing();
+    explicit AsyncParcelDressing(unsigned tile_workers=2);
     ~AsyncParcelDressing();
     void request(const building::ParcelBuildingSystem&, const assets::GrowableBuildingCatalog&,
         const terrain::TerrainHeightfield&, std::span<const building::BuildingId> authored_ids,
         std::span<const ParcelDressingFallback> fallbacks,
         std::shared_ptr<const ParcelDressingGroundSupport>, ParcelDressingOptions,
         std::uint64_t scene_epoch);
+    void request_shared(std::shared_ptr<const building::ParcelBuildingSystem>,
+        const assets::GrowableBuildingCatalog&, const terrain::TerrainHeightfield&,
+        std::span<const building::BuildingId> authored_ids, std::span<const ParcelDressingFallback>,
+        std::shared_ptr<const ParcelDressingGroundSupport>, ParcelDressingOptions, std::uint64_t scene_epoch,
+        std::shared_ptr<const terrain::TerrainHeightfield> terrain_snapshot = {});
     void invalidate();
     [[nodiscard]] bool busy() const noexcept;
     [[nodiscard]] std::optional<ParcelDressingResult> poll();

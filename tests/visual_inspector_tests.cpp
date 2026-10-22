@@ -1,5 +1,8 @@
 #include "engine/app/visual_inspector.h"
+#include "engine/app/reference_capture.h"
 #include "engine/ui/web_message_contract.h"
+#include "shaders/parcel_material.h"
+#include "shaders/glazing_optics.h"
 #include <chrono>
 #include <cmath>
 #include <iostream>
@@ -12,7 +15,95 @@ void require(bool valid, const char* message) { if (!valid) throw std::runtime_e
 int main() {
     using namespace metroplex;
     try {
+        {
+            static_assert((graphics::authored_bare_metal_marker & 0x007fffffU)==0U,"metal semantic overlaps retail room/alpha fields");
+            const auto normal=graphics::glazingOptics(1.F);
+            require(std::abs(normal.reflectance-1.F/13.F)<1.e-6F,"sheet Fresnel at normal incidence");
+            float previous=normal.reflectance;
+            for(int i=100;i>=0;--i){const auto o=graphics::glazingOptics(float(i)/100.F);
+                require(std::isfinite(o.reflectance)&&o.reflectance>=previous-1.e-6F&&o.reflectance<=1.F,"sheet Fresnel energy and monotonicity");
+                require(o.path>=.19999F&&o.path<=.269F,"refracted absorption path bounded");
+                const float t=std::pow(.7F,o.path);
+                require(o.reflectance+(1-o.reflectance)*t<=1.000001F,"glass reflects and transmits no more than incident energy");
+                previous=o.reflectance;
+            }
+        }
+        {
+            const auto hd=app::reference_capture_resolution(L"1920x1080",true);
+            const auto qhd=app::reference_capture_resolution(L"2560x1440",true);
+            require(hd && hd->width==1920 && hd->height==1080,"1080p capture changed");
+            require(qhd && qhd->width==2560 && qhd->height==1440,"1440p capture size wrong");
+            require(!app::reference_capture_resolution(L"2560x1440",false),"capture resolution leaked into normal play");
+            for(const auto invalid : {L"",L"2560x",L"0x1440",L"2560x1440extra",L"2560X1440",L"3840x2160"})
+                require(!app::reference_capture_resolution(invalid,true),"unsupported capture size accepted");
+        }
+        {
+            graphics::VisualTuningValues custom;
+            require(custom.set("exposure", 1.25F) && custom.set("glassSceneReflection", 1.F), "custom setup failed");
+            const auto original = custom;
+            shipping::SettingsState settings;settings.graphics=shipping::GraphicsPreset::Medium;
+            settings.vsync=false;settings.frame_rate_limit=144;
+            for(unsigned purpose=1;purpose<=3;++purpose){
+                require(app::apply_visual_render_preset(purpose,settings,custom), "preset rejected");
+                require(settings.graphics==(purpose==1 ? shipping::GraphicsPreset::Low : shipping::GraphicsPreset::Cinematic), "quality/purpose pairing wrong");
+                require(custom.get(graphics::VisualTuningId::RenderPurpose)==float(purpose), "purpose not applied");
+                require(!settings.vsync && settings.frame_rate_limit==144, "preset overwrote unrelated shipping settings");
+                for(const auto& d:graphics::visual_tuning_descriptors())if(d.id!=graphics::VisualTuningId::RenderPurpose)
+                    require(custom.get(d.id)==original.get(d.id), "preset overwrote a stored detail value");
+            }
+            require(!app::apply_visual_render_preset(0,settings,custom) && !app::apply_visual_render_preset(4,settings,custom), "invalid preset accepted");
+            require(settings.graphics==shipping::GraphicsPreset::Cinematic && custom.get(graphics::VisualTuningId::RenderPurpose)==3, "invalid preset mutated state");
+            require(custom.set("renderPurpose",0) && graphics::visual_tuning_for_purpose(custom).get(graphics::VisualTuningId::GlassSceneReflection)==1, "legacy custom controls no longer restore");
+            const auto json=app::visual_inspector_json(custom,1,1,"",nullptr,"Cinematic");
+            require(json.find("\"graphicsPreset\":\"Cinematic\"")!=std::string::npos, "quality missing from UI acknowledgement");
+        }
         graphics::VisualTuningValues tuning;
+        for(const auto id : {graphics::VisualTuningId::MaterialMicroDetail,
+                graphics::VisualTuningId::SpecularAntiAliasing, graphics::VisualTuningId::AoMinimumVisibility,
+                graphics::VisualTuningId::SoftShadowFilter, graphics::VisualTuningId::BloomLowCost,
+                graphics::VisualTuningId::GlassSceneReflection,
+                graphics::VisualTuningId::GlassPhysicalTransmission, graphics::VisualTuningId::InteriorSkyOcclusion})
+            require(tuning.get(id)==0.0F, "new effects must remain opt-in for existing profiles");
+        {
+            auto stored=tuning;
+            require(stored.set("renderPurpose",3),"photo purpose rejected");
+            require(stored.set("glassSceneReflection",1),"stored custom reflection rejected");
+            auto photo=graphics::visual_tuning_for_purpose(stored);
+            require(photo.get(graphics::VisualTuningId::GlassSceneReflection)==1 &&
+                photo.get(graphics::VisualTuningId::GlassPhysicalTransmission)==1,"photo effects missing");
+            require(stored.set("renderPurpose",1),"low purpose rejected");
+            auto low=graphics::visual_tuning_for_purpose(stored);
+            require(low.get(graphics::VisualTuningId::GlassSceneReflection)==0 &&
+                low.get(graphics::VisualTuningId::GlassPhysicalTransmission)==0 &&
+                low.get(graphics::VisualTuningId::MaterialMicroDetail)==0,"photo leaked into low PC");
+            require(stored.set("renderPurpose",2),"high purpose rejected");
+            auto high=graphics::visual_tuning_for_purpose(stored);
+            require(high.get(graphics::VisualTuningId::GlassSceneReflection)==0 &&
+                high.get(graphics::VisualTuningId::GlassPhysicalTransmission)==1,"photo copy leaked into high PC");
+            require(stored.set("renderPurpose",0),"custom purpose rejected");
+            require(graphics::visual_tuning_for_purpose(stored).get(
+                graphics::VisualTuningId::GlassSceneReflection)==1,"custom value was overwritten");
+        }
+        // Clear-glass tagging is shared with GPU colour/depth/shadow routing.
+        constexpr auto clear=0x40000080U;
+        require(graphics::is_authored_clear_glazing(254,0,clear) &&
+            graphics::is_authored_clear_glazing(29,0,clear), "authored/station clear pane rejected");
+        require(!graphics::is_authored_clear_glazing(50,0,clear) &&
+            !graphics::is_authored_clear_glazing(254,1,clear) &&
+            !graphics::is_authored_clear_glazing(254,0,0) &&
+            !graphics::is_authored_clear_glazing(254,0,0x40000000U) &&
+            !graphics::is_authored_clear_glazing(254,0,0x00800001U), "clear pane tag leaked into another material domain");
+        require(graphics::is_authored_clear_glazing(254,0x80000000U,clear|0x02000000U) &&
+            graphics::is_authored_clear_glazing(254,0x10000000U,clear|0x80000000U),
+            "legacy cafe/retail clear pane encoding changed");
+
+        for (const auto id : {graphics::VisualTuningId::BloomThreshold,
+                graphics::VisualTuningId::BloomKnee, graphics::VisualTuningId::BloomRadius})
+            require(tuning.get(id) == 1.0F, "bloom defaults changed the existing presentation");
+        require(tuning.set("bloomThreshold", 1.35F) && tuning.set("bloomKnee", .7F) &&
+            tuning.set("bloomRadius", 1.5F), "independent bloom controls rejected");
+        require(!tuning.set("bloomKnee", std::numeric_limits<float>::infinity()),
+            "infinite bloom knee accepted");
         require(tuning.set("drawDistance", 1.7F), "known control rejected");
         require(!tuning.set("missing", 1), "unknown control accepted");
         require(!tuning.set("drawDistance", std::numeric_limits<float>::quiet_NaN()), "NaN accepted");
@@ -77,12 +168,48 @@ int main() {
         require(tuning.set("nightAmbient", .40F) &&
             tuning.get(graphics::VisualTuningId::NightWindowStrength) == window_strength,
             "night ambient control changed window emission");
+        const std::array<std::pair<std::string_view,float>,15> responses{{
+            {"indirectLight",1.15F},{"shadowSoftness",1.6F},{"glassReflection",.9F},
+            {"glassTransmission",1.05F},{"materialMicroDetail",.5F},{"specularAntiAliasing",1.25F},
+            {"aoRadius",1.2F},{"aoMinimumVisibility",.4F},{"temporalStability",.9F},
+            {"softShadowFilter",1.0F},{"bloomLowCost",1.0F},
+            {"glassSceneReflection",1.0F},{"glassPhysicalTransmission",1.0F},{"renderPurpose",3.0F},{"interiorSkyOcclusion",.85F}
+        }};
+        for(const auto& [key,value]:responses) {
+            require(tuning.set(key,value), "reference response control rejected");
+            require(!tuning.set(key,std::numeric_limits<float>::quiet_NaN()), "NaN response accepted");
+        }
         require(app::save_visual_inspector(path, tuning, &error), "settings save failed");
         graphics::VisualTuningValues restored;
         require(app::load_visual_inspector(path, restored), "settings reload failed");
         require(restored.get(graphics::VisualTuningId::DrawDistance) == 2, "settings did not round trip");
+        for(const auto& [key,value]:responses) {
+            const auto id=graphics::find_visual_tuning(key);
+            require(id.has_value() && std::abs(restored.get(*id)-value)<.001F,
+                "lighting/material response did not round trip");
+        }
+        require(ui::validate_web_message(R"({"type":"visualTuning","key":"glassTransmission","value":1.05})").accepted,
+            "clear glass response UI command rejected");
+        require(std::abs(restored.get(graphics::VisualTuningId::BloomThreshold) - 1.35F) < .001F &&
+            std::abs(restored.get(graphics::VisualTuningId::BloomKnee) - .7F) < .001F &&
+            std::abs(restored.get(graphics::VisualTuningId::BloomRadius) - 1.5F) < .001F,
+            "independent bloom settings did not round trip");
+        require(ui::validate_web_message(R"({"type":"visualTuning","key":"bloomRadius","value":1.5})").accepted,
+            "bloom radius slider command rejected");
         require(std::abs(restored.get(graphics::VisualTuningId::NightAmbient) - .40F) < .001F,
             "night ambient did not round trip");
+        { std::ofstream out(path); out << "exposure=1.0\n"; }
+        graphics::VisualTuningValues legacy;
+        require(app::load_visual_inspector(path,legacy) &&
+            legacy.get(graphics::VisualTuningId::MaterialMicroDetail)==0.0F &&
+            legacy.get(graphics::VisualTuningId::SpecularAntiAliasing)==0.0F &&
+            legacy.get(graphics::VisualTuningId::AoMinimumVisibility)==0.0F &&
+            legacy.get(graphics::VisualTuningId::SoftShadowFilter)==0.0F &&
+            legacy.get(graphics::VisualTuningId::BloomLowCost)==0.0F &&
+            legacy.get(graphics::VisualTuningId::GlassSceneReflection)==0.0F &&
+            legacy.get(graphics::VisualTuningId::GlassPhysicalTransmission)==0.0F &&
+            legacy.get(graphics::VisualTuningId::ShadowSoftness)==1.0F,
+            "legacy profile implicitly enabled new effects");
         { std::ofstream out(path); out << "drawDistance=1.5\nexposure=nan\n"; }
         require(!app::load_visual_inspector(path, restored), "invalid file accepted");
         require(restored.get(graphics::VisualTuningId::DrawDistance) == 2, "partial invalid file applied");
@@ -100,6 +227,14 @@ int main() {
         const auto snapshot = app::visual_inspector_json(tuning, 2, 4, "Saved");
         require(snapshot.find("\"requestId\":4") != std::string::npos &&
             snapshot.find("\"key\":\"exposure\"") != std::string::npos, "snapshot omitted acknowledgement or controls");
+        const auto preset=std::filesystem::path(__FILE__).parent_path().parent_path() /
+            "examples/visual_inspector_soft_daylight.ini";
+        require(std::filesystem::exists(preset), "soft daylight candidate missing");
+        graphics::VisualTuningValues candidate;
+        require(app::load_visual_inspector(preset,candidate) &&
+            std::abs(candidate.get(graphics::VisualTuningId::GlassTransmission)-1.05F)<.001F &&
+            std::abs(candidate.get(graphics::VisualTuningId::TemporalStability)-.84F)<.001F,
+            "soft daylight candidate did not load with independent glass/AA settings");
         std::cout << "Visual Inspector validation, persistence and command boundary passed\n";
         return 0;
     } catch (const std::exception& error) {

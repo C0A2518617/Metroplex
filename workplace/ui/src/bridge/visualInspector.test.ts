@@ -30,6 +30,19 @@ function fixture() {
   return {node,document,window,messages,snapshot,row};
 }
 describe('visual Inspector native synchronization',()=>{
+  it('offers three combined presets and highlights only acknowledged quality/purpose pairs',()=>{
+    const ui=fixture();
+    for(const [id,purpose] of [['visualPresetLow',1],['visualPresetHigh',2],['visualPresetPhoto',3]] as const){
+      ui.node(id).listeners.get('click')!();
+      expect(ui.messages.at(-1)).toMatchObject({type:'visualRenderPreset',purpose});
+    }
+    const purpose={...ui.snapshot.controls[0],key:'renderPurpose',value:1};
+    ui.window.MetroplexVisualInspector.update({...ui.snapshot,revision:2,graphicsPreset:'Low',controls:[purpose]},{visible:false});
+    expect(ui.node('visualPresetLow').attributes['aria-pressed']).toBe('true');
+    ui.window.MetroplexVisualInspector.update({...ui.snapshot,revision:2,graphicsPreset:'Cinematic',controls:[purpose]},{visible:false});
+    expect(ui.node('visualPresetLow').attributes['aria-pressed']).toBe('false');
+    expect(ui.node('visualPresetStatus').textContent).toContain('カスタム');
+  });
   it('preserves slider identity and draft across stale snapshots, applies normalized acknowledgement after blur',()=>{
     const ui=fixture();
     const slider=ui.row.children[1];

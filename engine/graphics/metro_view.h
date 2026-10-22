@@ -146,6 +146,9 @@ struct MetroOverviewMesh {
     RoadRenderMesh overlay;
     // Local rocks share the overlay buffers, but have their own opaque,
     // depth-writing draw even when symbolic overview layers are hidden.
+    // Exact contiguous physical structure-box indices; legacy/custom meshes leave unknown.
+    std::uint32_t structure_index_first=0,structure_index_count=0;
+    bool structure_range_known=false;
     std::uint32_t rock_index_first = 0;
     std::uint32_t rock_index_count = 0;
     RoadRenderBounds bounds{};

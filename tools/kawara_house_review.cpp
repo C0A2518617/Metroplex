@@ -68,7 +68,7 @@ int main(int argc,char** argv)try {
     assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
     check(catalog.size()==94,"catalog includes seven new industrial sites");
     const auto& a=catalog.assets()[0];
-    check(a.revision.id==assets::photo_house_0::id() && a.revision.revision==2 && a.document.revision==0,"same UUID, published revision2, editable revision0");
+    check(a.revision.id==assets::photo_house_0::id() && a.revision.revision==4 && a.document.revision==0,"same UUID, published revision4, editable revision0");
     const auto* old=catalog.resolve({a.revision.id,1});
     check(old && old->name=="Maple Detached" && assets::deterministic_hash(*old)==11989062824352436400ULL,"exact original archive");
     check(!assets::photo_building_sites::owns_lot(*old),"old revision retains original fitting");

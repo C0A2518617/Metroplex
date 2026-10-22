@@ -76,9 +76,9 @@ void inspect_industrial(const std::filesystem::path& root,const std::filesystem:
     const auto dimensions=assets::industrial_rebuilds::footprints[ordinal];
     const double width=dimensions[0],depth=dimensions[1];std::string error;
     std::cout<<"Review "<<slot<<" "<<d.name<<std::endl;
-    check(a.revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+slot) && a.revision.revision==(slot==15?4U:slot<84?3U:2U) && d.revision==0,"stable UUID/new immutable revision");
+    check(a.revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+slot) && a.revision.revision==(slot==15?6U:slot<84?3U:2U) && d.revision==0,"stable UUID/new immutable revision");
     const auto filename=slug(d.name);
-    const std::vector<unsigned> previous_revisions=slot==15?std::vector<unsigned>{2U,3U}:
+    const std::vector<unsigned> previous_revisions=slot==15?std::vector<unsigned>{2U,3U,4U,5U}:
         std::vector<unsigned>{slot<84?2U:1U};
     for(const unsigned previous_revision:previous_revisions) {
         const auto* previous=catalog.resolve({a.revision.id,previous_revision});
@@ -209,6 +209,7 @@ void inspect_industrial(const std::filesystem::path& root,const std::filesystem:
             check(graphics::build_growable_building_mesh(world,catalog,root,nullptr,1,mesh,&metrics,&error,{},layer),error);
             check(metrics.authored_buildings==1 && !metrics.skipped_limits,"placed mesh generated");
             graphics::transform_asset_preview_mesh(mesh,0,0,0,-rotation);inspect(mesh,width,depth);
+            if(mesh.vertices.size()>=(layer==graphics::GrowableMeshLayer::FarBase?10000U:18000U)) std::cerr<<"placed slot="<<slot<<" rotation="<<rotation<<" layer="<<static_cast<int>(layer)<<" vertices="<<mesh.vertices.size()<<std::endl;
             check(mesh.vertices.size()<(layer==graphics::GrowableMeshLayer::FarBase?10000U:18000U),"placed geometry budget");
             if(rotation==0)export_mesh(mesh,output/("factory-"+std::to_string(slot)+"-"+
                 (layer==graphics::GrowableMeshLayer::Combined?"near":layer==graphics::GrowableMeshLayer::CompactBase?"compact":"far")+".mesh"));
@@ -239,13 +240,16 @@ int main(int argc,char** argv) try {
     check(argc==2 || argc==3,"usage: industrial_rebuild_review assets_source [output]");
     const std::filesystem::path root=argv[1],output=argc==3?argv[2]:"out/industrial-rebuild-review";
     std::filesystem::create_directories(output);
-    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==94,"93 selectable assets");
+    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==94,"94 selectable assets");
     std::size_t industrial_count=0;
     for(const auto& a:catalog.assets())if(a.document.growable.use==assets::GrowableBuildingUse::Industrial)++industrial_count;
     check(industrial_count==14,"14 industrial models");
     std::size_t immutable_archives=0;
     for(std::size_t i=0;i<assets::industrial_rebuilds::indices.size();++i)inspect_industrial(root,output,catalog,i,immutable_archives);
-    check(immutable_archives==22,"22 independently verified immutable industrial archives");
-    std::cout<<"PASS: 14 industrial models, 22 immutable archives, editor/runtime/save, growth, rotated construction and LOD\n";
+    // Workshop revisions 1..5 (5), six other original factories' 1..2 (12),
+    // and seven later factories' revision 1 (7): 24 distinct old revisions.
+    constexpr std::size_t expected_archives=5U+6U*2U+7U;
+    check(immutable_archives==expected_archives,"24 independently verified immutable industrial archives");
+    std::cout<<"PASS: 14 industrial models, 24 immutable archives, editor/runtime/save, growth, rotated construction and LOD\n";
     return 0;
 } catch(const std::exception& e) {std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}

@@ -1,7 +1,9 @@
 #include "engine/building/parcel_building.h"
+#include "engine/building/completed_job_totals_cache.h"
 #include "engine/rail/rail_network.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -159,6 +161,46 @@ void aggregate_reference(const building::ParcelBuildingSystem& system) {
     }
 }
 
+void job_totals_tests() {
+    using namespace building;
+    ParcelBuildingSystem system(4);
+    std::vector<ParcelFormationInput> formation(4);
+    for (std::size_t i=0;i<formation.size();++i)
+        formation[i]={1,1.0,1U+i,.95,0.0,BuildingUse::Commercial,.30};
+    require(system.rebuild_dirty(formation)==4,"job totals parcel formation");
+    std::vector<BuildingCreationRequest> requests;
+    for (const auto& p:system.parcels()) {
+        BuildingEntity b{};b.asset_id=1;b.floor_area=120;b.floor_count=2;b.lifecycle=BuildingLifecycleState::Active;
+        b.commercial_capacity=p.id*.12345;b.industrial_capacity=p.id*.56789;b.office_capacity=p.id*.32109;
+        requests.push_back({{p.id,p.generation},b});
+    }
+    const auto ids=system.create_buildings(requests);
+    require(ids.size()==requests.size() && ids.size()>1,"job totals fixture buildings");
+    CompletedJobTotalsCache cache;
+    const auto verify=[&](const auto& model,std::uint64_t edit=0) {
+        std::array<double,4> expected{};
+        for (const auto& c:model.completed_job_capacity_by_chunk()) {
+            expected[1]+=c.commercial;expected[2]+=c.industrial;expected[3]+=c.office;
+        }
+        const auto& actual=cache.get(model,edit);
+        for (std::size_t i=0;i<4;++i)
+            require(std::bit_cast<std::uint64_t>(actual[i])==std::bit_cast<std::uint64_t>(expected[i]),
+                "cached job totals changed legacy accumulation bits");
+    };
+    verify(system);verify(system);require(cache.rebuilds()==1,"unchanged jobs were rescanned");
+    verify(system,1);require(cache.rebuilds()==2,"edit generation failed to invalidate job totals");
+    require(system.demolish(ids.front()),"job totals demolition");verify(system,1);
+    require(cache.rebuilds()==3,"demolition retained stale job totals");
+    const auto saved=system.capture_persistent_state();std::string error;
+    require(system.restore_persistent_state(saved,&error),"job totals restore");verify(system,1);
+    require(cache.rebuilds()==4,"restored city retained job totals");
+    auto forked=system;require(forked.demolish(ids.back()),"job totals copied-city mutation");verify(forked,1);verify(system,1);
+    auto* escaped=system.find(ids.back());require(escaped!=nullptr,"job totals mutable fixture");
+    escaped->condition=0;escaped->commercial_capacity+=17;verify(system,1);
+    const auto uncached_rebuilds=cache.rebuilds();escaped->office_capacity+=.75;verify(system,1);
+    require(cache.rebuilds()==uncached_rebuilds+1,"retained mutable pointer used stale job totals");
+    escaped->lifecycle=BuildingLifecycleState::Abandoned;verify(system,1);
+}
 void building_tests() {
     using namespace building;
     ParcelBuildingConfig config{}; config.update_period = 1; config.maximum_building_evaluations = 7;
@@ -242,6 +284,6 @@ void building_tests() {
 }
 
 int main() {
-    try { rail_tests(); building_tests(); std::cout << "city derived work tests passed\n"; return 0; }
+    try { rail_tests(); job_totals_tests(); building_tests(); std::cout << "city derived work tests passed\n"; return 0; }
     catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

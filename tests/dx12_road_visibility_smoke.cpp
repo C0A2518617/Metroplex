@@ -179,6 +179,25 @@ int main() {
         transition(CorridorRenderLod::Far,narrow_views,road_pixels);
         const auto narrow_pixels=capture(renderer,captures/"far_lod.png");
         require(narrow_pixels!=road_pixels,"LOD fixture did not change rendered width");
+        // A saved city may reuse the previous city's page IDs and revisions.
+        // A complete load reset must discard both active and staged geometry.
+        auto loaded_pages=narrow_pages;
+        for(auto& page:loaded_pages)page.geometry_revision=1U;
+        const std::array<const RoadRenderPage*,3U> loaded_views{
+            &loaded_pages[0],&loaded_pages[1],&loaded_pages[2]};
+        renderer.begin_resource_uploads();
+        renderer.reset_road_lod(CorridorRenderLod::Near);
+        renderer.update_road_pages(page_views);
+        renderer.render_frame();
+        require(capture(renderer,captures/"load_original.png")==road_pixels,
+            "city load reset failed to restore packed original roads");
+        renderer.begin_resource_uploads();
+        renderer.reset_road_lod(CorridorRenderLod::Far);
+        renderer.update_road_pages(loaded_views);
+        renderer.render_frame();
+        require(capture(renderer,captures/"load_reused_ids.png")==narrow_pixels,
+            "city load retained stale roads with reused page IDs/revisions");
+        require(renderer.verify_resource_pool_accounting(),"city load road accounting failed");
         transition(CorridorRenderLod::Near,page_views,narrow_pixels);
         require(capture(renderer,captures/"near_restored.png")==road_pixels,
             "return from Far lost packed Near geometry");

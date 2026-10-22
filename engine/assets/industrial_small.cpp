@@ -1,5 +1,6 @@
 #include "engine/assets/industrial_small.h"
 #include "engine/assets/industrial_interiors.h"
+#include "engine/assets/commercial_reference_geometry.h"
 #include <algorithm>
 #include <stdexcept>
 
@@ -269,7 +270,162 @@ void photographic_workshop(AssetDocument& doc) {
     for(auto& object:doc.objects)if(object.name=="Workshop wall mounted task lamp")
         object.face_materials.fill(lamp);
 }
-void polished_workshop(AssetDocument& doc) {
+
+// Slot 15 only. The reference shows the front, left flank and roof; the rear
+// retains the existing inferred plan. No wall aperture or operational path moves.
+void japanese_workshop_finish(AssetDocument& doc,bool far) {
+    doc.provenance += "; Japanese repair workshop reference 0015 v1; front-left observed, rear inferred";
+    const auto material=[&](const char* name,std::array<float,4> color,const char* texture="") {
+        const auto index=static_cast<std::uint16_t>(doc.materials.size());
+        doc.materials.push_back({name,texture,.04F,.83F,0,color,1});return index;
+    };
+    // The blue-grey zinc photograph is multiplied into albedo in the shader.
+    // Painted ivory sheet metal uses its authored colour here; shallow folds
+    // provide the profile without doubling the photographed corrugation.
+    const auto siding=material("Workshop ivory folded siding",{.80F,.78F,.70F,1});
+    doc.materials[siding].texture_scale_m=2.4F;
+    doc.materials[siding].reflectivity=.025F;doc.materials[siding].roughness=.90F;
+    const auto rib=material("Workshop siding raised seam",{.735F,.72F,.65F,1});
+    doc.materials[rib].reflectivity=.025F;doc.materials[rib].roughness=.90F;
+    const auto metal=material("Workshop galvanized roof and flashing",{.62F,.66F,.67F,1},"roof_metal_folded_factory_01");
+    doc.materials[metal].texture_scale_m=2.2F;doc.materials[metal].roughness=.78F;
+    const auto bright=material("Workshop galvanized seam highlight",{.50F,.54F,.54F,1});
+    doc.materials[bright].reflectivity=.025F;doc.materials[bright].roughness=.84F;
+    const auto grime=material("Workshop restrained oxidized drip edge",{.40F,.35F,.28F,1});
+    const auto rubber=material("Workshop tyre rubber",{.075F,.082F,.078F,1});
+    const auto yellow=material("Workshop yellow personnel approach",{.93F,.83F,.38F,1});
+    const auto sign=material("Workshop Japanese trade sign",{1,1,1,1},"sign_industry_workshop");
+    const auto red=material("Workshop vermilion tool chest and extinguisher",{.52F,.13F,.09F,1});
+    const auto box=[&](const char* name,P p,P d,std::uint16_t m)->AssetObject& {
+        AssetObject o;o.id=static_cast<std::uint32_t>(doc.objects.size()+1);
+        o.name=name;o.position=p;o.dimensions=d;o.face_materials.fill(m);
+        doc.objects.push_back(o);return doc.objects.back();
+    };
+    const auto cylinder=[&](const char* name,P p,P d,std::uint16_t m)->AssetObject& {
+        auto& o=box(name,p,d,m);o.kind=AssetObjectKind::Cylinder;o.segments=far?6:12;return o;
+    };
+    const auto beam=[&](const char* name,P a,P b,float width,std::uint16_t m) {
+        const float dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2];
+        auto& o=box(name,{(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2},
+                    {width,std::sqrt(dx*dx+dy*dy+dz*dz),width},m);
+        o.rotation_degrees[0]=std::atan2(dz,std::hypot(dx,dy))*57.2957795F;
+        o.rotation_degrees[2]=std::atan2(-dx,dy)*57.2957795F;
+    };
+    // Recolour only this document. The siding ribs below follow each surviving
+    // wall interval, so neither the loading bay nor any window is overlaid.
+    const auto walls=doc.objects;
+    for(auto& o:doc.objects) {
+        if(o.name=="Wall aperture pier" || o.name=="Wall aperture band")o.face_materials.fill(siding);
+        if(o.name=="Office slab perimeter fascia")o.face_materials.fill(rib);
+        if(o.name=="Office flat metal roof" || o.name=="Supported entrance metal canopy")o.face_materials.fill(metal);
+        if(o.name=="Separate pedestrian painted approach")o.face_materials.fill(yellow);
+        if(o.name=="Workshop Japanese company nameplate") {
+            o.position={-.9F,4.015F,2.20F};o.dimensions={4.05F,.53F,.075F};o.face_materials.fill(2);o.face_materials[0]=sign;
+        }
+    }
+    box("Workshop rooftop trade sign framed back",{.65F,7.03F,1.75F},{6.10F,.82F,.13F},2).face_materials[0]=sign;
+    for(float x:{-2.30F,3.60F}) {
+        box("Workshop roof sign anchored upright",{x,6.79F,1.72F},{.07F,.45F,.07F},5);
+        beam("Workshop roof sign rear wind brace",{x,6.59F,.83F},{x,7.28F,1.69F},.055F,5);
+    }
+    box("Workshop reception sign above personnel canopy",{3.20F,3.15F,2.18F},{1.65F,.57F,.07F},2).face_materials[0]=sign;
+    // Roof is the original shallow flat silhouette; seams and perimeter metal
+    // provide the reference's scale without inventing a taller pitched roof.
+    if(!far) {
+        auto& seams=box("Workshop roof standing folded seams [face +Y]",{-4.56F,6.594F,-2.175F},{.018F,.028F,8.55F},bright);
+        seams.array_count[0]=39;seams.array_spacing[0]=.24F;
+        for(const auto& wall:walls)if(wall.name=="Wall aperture pier" || wall.name=="Wall aperture band") {
+            // Fine geometry is authored on the two observed elevations only;
+            // the unobserved rear/right use the same paint colour without ribs.
+            if(wall.rotation_degrees[1]!=0.F && wall.rotation_degrees[1]!=270.F)continue;
+            const float width=wall.dimensions[0],height=wall.dimensions[1];
+            const int count=static_cast<int>((width-.08F)/.34F);
+            if(count<1)continue;
+            const float angle=wall.rotation_degrees[1]*.01745329252F;
+                const float local=-width/2+.17F;
+                auto& seam=box("Workshop aperture-clipped siding fold [face +Z]",
+                    {wall.position[0]+local*std::cos(angle)+.095F*std::sin(angle),wall.position[1],
+                     wall.position[2]-local*std::sin(angle)+.095F*std::cos(angle)},
+                    {.010F,std::max(.015F,height-.025F),.012F},rib);
+                seam.rotation_degrees[1]=wall.rotation_degrees[1];
+                // Keep the exact outward face and its relief offset; the
+                // hidden sides of each narrow applied rib need no city mesh.
+                commercial_reference_geometry::shallow_panel(seam);
+                // Arrays step in world axes after object rotation. Retain one
+                // authored object per clipped wall interval, not per rib.
+                const unsigned axis=wall.rotation_degrees[1]==0.F?0U:2U;
+                seam.array_count[axis]=static_cast<unsigned>(count);
+                seam.array_spacing[axis]=.34F;
+        }
+    }
+    for(float x:{-4.65F,4.65F}) {
+        box("Workshop corner galvanized cover strip",{x,3.27F,2.04F},{.12F,6.33F,.12F},2);
+        box("Workshop front rainwater downpipe",{x,3.27F,2.18F},{.075F,6.31F,.075F},2);
+        box("Workshop downpipe drain shoe",{x,.16F,2.22F},{.14F,.12F,.22F},5);
+        if(!far)for(float y:{.75F,3.4F,6.1F})box("Workshop downpipe fixing clip",{x,y,2.18F},{.12F,.045F,.12F},5);
+    }
+    box("Workshop front continuous rain gutter",{0,6.48F,2.22F},{9.68F,.15F,.15F},2);
+    box("Workshop observed left eave continuous gutter",{-4.80F,6.48F,-2.175F},{.15F,.15F,8.82F},2);
+    box("Workshop observed left rear rainwater downpipe",{-4.76F,3.27F,-6.34F},{.075F,6.31F,.075F},2);
+    box("Workshop left rear downpipe drain shoe",{-4.79F,.16F,-6.34F},{.20F,.12F,.14F},5);
+    beam("Workshop left rear eave pipe elbow",{-4.80F,6.47F,-6.34F},{-4.76F,6.21F,-6.34F},.085F,2);
+    beam("Workshop left front gutter pipe elbow",{-4.80F,6.47F,2.18F},{-4.65F,6.21F,2.18F},.085F,2);
+    box("Workshop left floor joint cover",{-4.62F,3.63F,-2.175F},{.08F,.065F,8.38F},rib);
+    box("Workshop right floor joint cover",{4.62F,3.63F,-2.175F},{.08F,.065F,8.38F},rib);
+    for(float z:{2.105F,-6.455F})box("Workshop storey joint flashing",{0,3.63F,z},{9.25F,.065F,.065F},rib);
+    // Both canopies keep the original bracket locations and clear opening.
+    if(!far)for(float x:{-.9F,3.2F}) {
+        const bool bay=x<0;const float width=bay?3.90F:1.60F,y=bay?3.82F:2.65F,depth=bay?.80F:.75F;
+        box("Workshop canopy folded front drip",{x,y-.065F,2.1F+depth},{width,.13F,.055F},bright);
+        auto& ribs=box("Workshop canopy standing seams [face +Y]",{x-width/2+.10F,y+.079F,2.1F+depth/2},{.022F,.027F,depth-.03F},bright);
+        ribs.array_count[0]=bay?17:7;ribs.array_spacing[0]=(width-.20F)/float(ribs.array_count[0]-1);
+    }
+    if(far)return; // small utilities, ribs and wear vanish in distant/low detail.
+    for(float y:{.75F,3.4F,6.1F})box("Workshop left rear downpipe fixing clip",{-4.76F,y,-6.34F},{.12F,.045F,.12F},5);
+    // Keep the source condenser in place; the adopted close-up confirms the
+    // grille construction, rather than a new service unit or altered plan.
+    auto& grille=box("Workshop existing condenser horizontal grille slat [face +Z]",{-5.20F,.36F,1.528F},{.62F,.018F,.015F},2);
+    grille.array_count[1]=9;grille.array_spacing[1]=.06F;
+    auto& grille_stiles=box("Workshop existing condenser vertical grille wire [face +Z]",{-5.49F,.60F,1.538F},{.012F,.50F,.012F},2);
+    grille_stiles.array_count[0]=11;grille_stiles.array_spacing[0]=.058F;
+    // Left flank services are observed in the reference. All lie inside the
+    // original 12 x 16 m site and outside the interior/bay/personnel clearances.
+    box("Workshop side exhaust hood wall throat",{-4.69F,4.88F,-2.1F},{.18F,.48F,.62F},2);
+    auto& hood=box("Workshop side exhaust sloped weather hood",{-4.88F,4.94F,-2.1F},{.49F,.45F,.67F},5);hood.rotation_degrees[2]=-18;
+    box("Workshop side exhaust downward mouth",{-4.90F,4.69F,-2.1F},{.40F,.035F,.55F},rubber);
+    for(float z:{-4.75F,-4.12F}) {
+        cylinder("Workshop secured service gas cylinder",{-5.22F,.85F,z},{.43F,1.40F,.43F},6);
+        cylinder("Workshop gas bottle shoulder",{-5.22F,1.56F,z},{.29F,.12F,.29F},2);
+        box("Workshop gas bottle valve",{-5.22F,1.69F,z},{.08F,.17F,.08F},5);
+        box("Workshop gas bottle retaining strap",{-5.22F,1.03F,z+.22F},{.48F,.045F,.035F},5);
+        beam("Workshop gas bottle wall restraint",{-5.22F,1.03F,z},{-4.65F,1.03F,z},.035F,5);
+    }
+    box("Workshop side electrical meter box",{-4.76F,1.95F,-2.95F},{.25F,.43F,.31F},2);
+    box("Workshop side meter inspection window",{-4.892F,2.00F,-2.95F},{.015F,.16F,.20F},3);
+    box("Workshop side connected horizontal conduit",{-4.73F,2.65F,-3.15F},{.055F,.055F,2.65F},5);
+    box("Workshop side conduit riser",{-4.73F,2.18F,-1.825F},{.055F,.94F,.055F},5);
+    cylinder("Workshop side fire extinguisher",{-5.03F,.50F,-3.10F},{.22F,.72F,.22F},red);
+    box("Workshop extinguisher valve handle",{-5.03F,.90F,-3.10F},{.20F,.07F,.06F},5);
+    box("Workshop exterior red service tool chest",{1.52F,.34F,2.42F},{.72F,.45F,.43F},red);
+    box("Workshop tool chest lid and handle",{1.52F,.58F,2.42F},{.76F,.045F,.46F},5);
+    for(float x:{1.26F,1.78F})box("Workshop tool chest latch",{x,.43F,2.644F},{.055F,.11F,.025F},2);
+    // Twelve box segments give tyres a real open centre without an imported
+    // mesh or opaque cylinder cap. Two rings sit beside the left bay jamb.
+    for(float y:{.235F,.465F})for(int i=0;i<12;++i) {
+        const float angle=i*6.283185307F/12.F;
+        auto& tread=box("Workshop stacked open-centre tyre tread",{-3.50F+.29F*std::cos(angle),y,2.56F+.29F*std::sin(angle)},
+                       {.20F,.22F,.18F},rubber);
+        tread.rotation_degrees[1]=-angle*57.2957795F;
+    }
+    // Restrained thin streaks at existing solid piers, never across glazing.
+    for(float x:{-4.24F,-3.56F,1.75F,4.16F}) {
+        box("Workshop lower wall rain streak",{x,.67F,2.104F},{.028F,.88F,.008F},grime);
+        box("Workshop flashing localized oxidation",{x,3.57F,2.147F},{.31F,.025F,.008F},grime);
+    }
+    for(float z:{-.2F,-1.7F,-3.2F,-4.7F})box("Workshop side sill runoff stain",{-4.605F,3.27F,z},{.009F,.46F,.035F},grime);
+}
+
+void polished_workshop(AssetDocument& doc,bool far=false,bool reference_finish=true) {
     photographic_workshop(doc);
     doc.provenance += "; photographic workshop polish v2; six authored rooms and physical bay furniture";
     constexpr std::array<const char*,3> atlases{"industrial_workshop_rooms_a_v02",
@@ -332,6 +488,7 @@ void polished_workshop(AssetDocument& doc) {
     box("Loading threshold recessed channel drain",{-.9F,.098F,2.30F},{3.35F,.012F,.18F},5);
     for(unsigned i=0;i<13;++i)box("Threshold drain steel grating bar",
         {-2.45F+.258F*i,.108F,2.30F},{.035F,.010F,.17F},2);
+    if(reference_finish)japanese_workshop_finish(doc,far);
 }
 }
 namespace {
@@ -432,7 +589,7 @@ AssetDocument distant_document(const AssetDocument& source){
     const int slot=index(source);if(slot<0)return source;
     auto result=make(static_cast<std::size_t>(slot),true);
     if(slot==15 && source.provenance.find("photographic workshop polish v2")!=std::string::npos)
-        polished_workshop(result);
+        polished_workshop(result,true,source.provenance.find("Japanese repair workshop reference 0015 v1")!=std::string::npos);
     else if(slot==15 && source.provenance.find("photographic room proof v1")!=std::string::npos)
         photographic_workshop(result);
     else if(slot!=15 && industrial_interiors::active(source))

@@ -1,7 +1,13 @@
+#include "engine/assets/reference_batch/registry.h"
 #pragma once
+#include "engine/assets/first4_pass1/photo_house_0.h"
+#include "engine/assets/first4_pass1/grocery_market_finish.h"
+#include "engine/assets/first4_pass1/industrial_small.h"
 #include "engine/assets/photo_detached_houses.h"
 #include "engine/assets/older_neighborhood.h"
 #include "engine/assets/photo_house_0.h"
+#include "engine/assets/first4_baseline/photo_house_0.h"
+#include "engine/assets/first4_baseline/grocery_market_finish.h"
 #include "engine/assets/photo_house_2.h"
 #include "engine/assets/photo_house_36.h"
 #include "engine/assets/photo_house_3.h"
@@ -89,11 +95,12 @@ inline GrowableBuildingUse use(int slot) {
         slot==82?GrowableBuildingUse::Commercial:GrowableBuildingUse::Residential;
 }
 inline AssetDocument distant_document(const AssetDocument& doc) {
+    if(reference_batch::owns_candidate(doc))return reference_batch::distant_document(doc);
     if(high_commercial::owns_lot(doc))return high_commercial::distant_document(doc);
     if(medium_commercial::owns_lot(doc))return medium_commercial::distant_document(doc);
     if(daily_shops::owns_lot(doc))return daily_shops::distant_document(doc);
     if(cafe_refinement::owns_lot(doc))return cafe_refinement::distant_document(doc);
-    if(grocery_market_finish::owns_lot(doc))return grocery_market_finish::distant_document(doc);
+    if(grocery_market_finish::owns_lot(doc))return doc.provenance.find("first4 reference pass2")!=std::string::npos?grocery_market_finish::distant_document(doc):doc.provenance.find("Japanese reference finish 2026-10-16")!=std::string::npos?first4_pass1_grocery::distant_document(doc):first4_baseline_grocery::distant_document(doc);
     if(grocery_merchandising::owns_lot(doc))return grocery_merchandising::distant_document(doc);
     if(grocery_wear::owns_lot(doc))return grocery_wear::distant_document(doc);
     if(grocery_operations::owns_lot(doc))return grocery_operations::distant_document(doc);
@@ -101,9 +108,9 @@ inline AssetDocument distant_document(const AssetDocument& doc) {
     if(high_office_rebuilds::owns_lot(doc))return high_office_rebuilds::distant_document(doc);
     if(medium_office_rebuilds::owns_lot(doc))return medium_office_rebuilds::distant_document(doc);
     if(low_office_rebuilds::owns_lot(doc))return low_office_rebuilds::distant_document(doc);
-    if(industrial_rebuilds::owns_lot(doc))return industrial_rebuilds::distant_document(doc);
+    if(industrial_rebuilds::owns_lot(doc))return industrial_small::index(doc)==15 && doc.provenance.find("first4 reference pass2")==std::string::npos?first4_pass1_industrial::distant_document(doc):industrial_rebuilds::distant_document(doc);
     if(residential_rebuilds::owns_lot(doc))return residential_rebuilds::distant_document(doc);
-    if(photo_house_0::owns_lot(doc))return photo_house_0::distant_document(doc);
+    if(photo_house_0::owns_lot(doc))return doc.provenance.find("first4 reference pass2")!=std::string::npos?photo_house_0::distant_document(doc):doc.provenance.find("first4 reference house v1")!=std::string::npos?first4_pass1_house::distant_document(doc):first4_baseline_house::distant_document(doc);
     if(photo_house_2::owns_lot(doc))return photo_house_2::distant_document(doc);
     if(photo_house_36::owns_lot(doc))return photo_house_36::distant_document(doc);
     if(photo_house_3::owns_lot(doc))return photo_house_3::distant_document(doc);

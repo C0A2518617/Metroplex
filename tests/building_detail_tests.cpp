@@ -587,7 +587,7 @@ int main() {
         const graphics::BuildingDetailTile tile{static_cast<std::int32_t>(std::floor(parcel->footprint.center_x/128)),
             static_cast<std::int32_t>(std::floor(parcel->footprint.center_z/128))};
         graphics::AsyncBuildingDetails worker;
-        worker.prepare(system,catalog,root,terrain,720);
+        worker.prepare_shared(std::make_shared<const building::ParcelBuildingSystem>(system),catalog,root,terrain.render_world_snapshot(),720);
         require(worker.request(tile),"request failed");
         require(!worker.request(tile),"unbounded worker queue");
         const auto state=system.capture_persistent_state();

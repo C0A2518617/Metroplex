@@ -2,6 +2,7 @@
 
 #include "engine/core/atomic_file.h"
 #include "engine/graphics/visual_tuning.h"
+#include "engine/shipping/settings.h"
 
 #include <charconv>
 #include <cstdint>
@@ -12,6 +13,16 @@
 #include <string>
 
 namespace metroplex::app {
+
+// The explicit preset action changes only quality and purpose. Legacy/manual
+// controls and stored custom values keep their existing independent semantics.
+inline bool apply_visual_render_preset(unsigned purpose, shipping::SettingsState& settings,
+    graphics::VisualTuningValues& values) {
+    if (purpose < 1U || purpose > 3U) return false;
+    if (!values.set("renderPurpose", static_cast<float>(purpose))) return false;
+    settings.graphics = purpose == 1U ? shipping::GraphicsPreset::Low : shipping::GraphicsPreset::Cinematic;
+    return true;
+}
 
 inline bool load_visual_inspector(const std::filesystem::path& path,
     graphics::VisualTuningValues& values) {
@@ -64,7 +75,8 @@ inline bool save_visual_inspector(const std::filesystem::path& path,
 
 inline std::string visual_inspector_json(const graphics::VisualTuningValues& values,
     std::uint64_t revision, std::uint64_t request_id, std::string_view status,
-    const graphics::VisualTuningValues* effective = nullptr) {
+    const graphics::VisualTuningValues* effective = nullptr,
+    std::string_view graphics_preset = {}) {
     const auto escaped = [](std::string_view input) {
         std::string output;
         for (const auto ch : input) {
@@ -75,7 +87,8 @@ inline std::string visual_inspector_json(const graphics::VisualTuningValues& val
     };
     std::ostringstream out;
     out << "{\"revision\":" << revision << ",\"requestId\":" << request_id
-        << ",\"status\":\"" << escaped(status) << "\",\"controls\":[";
+        << ",\"status\":\"" << escaped(status) << "\",\"graphicsPreset\":\""
+        << escaped(graphics_preset) << "\",\"controls\":[";
     bool first = true;
     for (const auto& descriptor : graphics::visual_tuning_descriptors()) {
         if (!first) out << ',';

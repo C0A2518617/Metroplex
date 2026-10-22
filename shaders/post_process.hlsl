@@ -65,6 +65,9 @@ cbuffer PostProcessConstants : register(b0) {
     float4 visualTuning1; // water wave detail, effective post quality, contrast, saturation
     float4 visualTuning2; // color temperature, vignette, film grain, reserved
     float4 smartColorFilter; // RGB gain and saturation, continuous solar/calendar grade
+    float4 bloomShape; // threshold scale, knee scale, blur radius scale, low-budget filter opt-in
+    float4 detailResponse; // minimum AO visibility, exact-zero lamp guard, reserved, reserved
+    uint4 localLampTiles[32]; // two 8x8 screen cells per uint4, lamps in source order
 };
 
 bool cinemaEnabled() { return atmosphericWeatherPacked >= 4.0f; }
@@ -200,6 +203,38 @@ float4 cumulusClusters(float3 eye,float3 ray,float3 sun,float seconds,
     return float4(scattering/max(.001f,alpha),alpha);
 }
 
+// Coverage/shade-only specialization of cinemaCloudLayer. Keep the shared
+// water/material shader unchanged; it also exposes diagnostic Z/W channels.
+// The GPU reference path below checks this specialization against that helper.
+float2 postCloudLayer(float3 ray,float3 eye,float3 sun,float seconds,
+    float amount,float wet,uint quality) {
+    const float visibility=smoothstep(-.015f,.095f,ray.y)*
+        (1.0f-smoothstep(1100.0f,1500.0f,eye.y));
+    if(visibility<=.001f || amount<=.001f)return float2(0,0);
+    const float travel=max(0.0f,1365.0f-eye.y)/max(.035f,ray.y);
+    const float2 p=(eye.xz+ray.xz*travel+float2(1.3f,.4f)*seconds)/860.0f;
+    const float macro=cloudNoise(p*.22f+float2(21.3f,-8.7f));
+    const float cover=saturate(amount*.52f+wet*.35f);
+    const float gate=smoothstep(lerp(.58f,.24f,cover),lerp(.77f,.43f,cover),macro);
+    [branch] if(gate==0.0f)return float2(0,1);
+    const float body=cloudNoise(p);
+    float shape=body;
+    if(quality>0U) {
+        const float detail=cloudNoise(float2(p.x*.82f-p.y*.57f,p.x*.57f+p.y*.82f)*2.31f+13.4f);
+        shape=body*.76f+detail*.24f;
+    }
+    const float threshold=lerp(.62f,.35f,cover);
+    const float mass=smoothstep(threshold-.08f,threshold+.17f,shape);
+    const float coverage=saturate(gate*mass*amount*visibility*lerp(.88f,1.08f,wet));
+    float sunAccess=.60f+.30f*shape;
+    if(quality>=2U) {
+        const float towardSun=cloudNoise(p+sun.xz*.28f);
+        sunAccess=saturate(.66f+(body-towardSun)*2.8f);
+    }
+    const float shade=lerp(.98f,.54f+.39f*sunAccess,mass)*lerp(1.0f,.84f,wet);
+    return float2(coverage,shade);
+}
+
 float3 atmosphericSky(float3 ray,bool visibleSky) {
     float elevation = max(0.0f, ray.y);
     float twilight = smoothstep(.002f,.12f,daylight) *
@@ -208,8 +243,12 @@ float3 atmosphericSky(float3 ray,bool visibleSky) {
     float3 color = atmosphere_sky_base(ray,skySunDirection.xyz,daylight,
         twilight,morning);
     const uint postTier=postQualityTier();
-    const float4 cloud=cinemaCloudLayer(ray,atmosphereEye.xyz,skySunDirection.xyz,
-        cinematicCamera.z,visualTuning0.y,weatherWetness(),3U-postTier);
+    float2 cloud;
+    [branch] if(detailResponse.y>.5f)
+        cloud=postCloudLayer(ray,atmosphereEye.xyz,skySunDirection.xyz,
+            cinematicCamera.z,visualTuning0.y,weatherWetness(),3U-postTier);
+    else cloud=cinemaCloudLayer(ray,atmosphereEye.xyz,skySunDirection.xyz,
+        cinematicCamera.z,visualTuning0.y,weatherWetness(),3U-postTier).xy;
     float coverage=cloud.x;
     float3 cloudColor=cinemaCloudColor(daylight,twilight,morning);
     const float analyticCoverage=coverage;
@@ -379,6 +418,9 @@ float resolvedAmbientOcclusion(float2 uv,float depth) {
     // either side; rejected layers still cannot leak AO onto thin frames.
     [unroll] for(int y=-1;y<=1;++y) {
         [unroll] for(int x=-1;x<=1;++x) {
+            // Budgeted cross filter keeps the centre and both axes. The
+            // original 3x3 guide remains available in the highest tier.
+            if(postQualityTier()>=2U && x!=0 && y!=0)continue;
             int2 pixel=clamp(base+int2(x,y)*2,0,size-1);
             float4 tap=ambientOcclusion.Load(int3(pixel,0));
             float2 delta=float2(pixel)-grid;
@@ -408,13 +450,16 @@ float resolvedAmbientOcclusion(float2 uv,float depth) {
     const uint postTier=postQualityTier();
     const uint tapCount=postTier==0U?8U:postTier==1U?6U:4U;
     float contact=0;
-    [loop] for(uint i=0;i<tapCount;++i)
-        contact+=aoSample(uv+directions[i*8U/tapCount]*projected/float2(aspectRatio,1),p,n,radius);
+    [loop] for(uint i=0;i<tapCount;++i) {
+        // Reduced tiers retain opposing pairs, avoiding a directional bias.
+        const uint direction = tapCount==6U && i==5U ? 7U : i;
+        contact+=aoSample(uv+directions[direction]*projected/float2(aspectRatio,1),p,n,radius);
+    }
     return broad*(1-min(.50f,contact*aoStrength*(.22f*8.0f/float(tapCount))*microFade*surface.w));
 }
 
 float3 applyAmbientOcclusion(float2 uv,float depth,float3 color) {
-    const float ao=resolvedAmbientOcclusion(uv,depth);
+    const float ao=max(clamp(detailResponse.x,0,.75f),resolvedAmbientOcclusion(uv,depth));
     // Bounded radiance proxy until diffuse and emissive have separate buffers.
     // Pale concrete and painted equipment used to reject almost all AO solely
     // because their lit radiance was high. Retain a bounded contact component
@@ -525,8 +570,9 @@ float4 bloomExtractPS(FullscreenOutput input) : SV_TARGET {
     // Extract only excess HDR radiance: white pavement must not become fog.
     // Apply the day/night response once in composition, so dusk emission is
     // not attenuated twice and daytime lamps can still produce a small halo.
-    const float threshold = lerp(1.25f, 0.80f, saturate(nightFactor));
-    const float knee = 0.40f;
+    const float threshold = lerp(1.25f, 0.80f, saturate(nightFactor)) *
+        clamp(bloomShape.x, .5f, 2.0f);
+    const float knee = 0.40f * clamp(bloomShape.y, .1f, 2.0f);
     float soft = clamp(peak - threshold + knee, 0.0f, 2.0f * knee);
     soft = soft * soft / (4.0f * knee);
     const float contribution = max(peak - threshold, soft) / max(peak, 0.0001f);
@@ -534,7 +580,17 @@ float4 bloomExtractPS(FullscreenOutput input) : SV_TARGET {
 }
 
 float4 bloomDownsamplePS(FullscreenOutput input) : SV_TARGET {
-    const float2 texel = inverseBloomHalfResolution;
+    const float2 texel = inverseBloomHalfResolution * clamp(bloomShape.z, .25f, 2.0f);
+    // Low post budgets use a normalized five-tap cross; High keeps the
+    // existing nine-tap kernel. No extra render target or full-resolution pass.
+    if (postQualityTier() >= 2U && bloomShape.w > .5f) {
+        float3 low = bloomHalf.SampleLevel(linearClamp, input.uv, 0.0f).rgb;
+        low += bloomHalf.SampleLevel(linearClamp, input.uv + float2(-texel.x, 0), 0.0f).rgb;
+        low += bloomHalf.SampleLevel(linearClamp, input.uv + float2(texel.x, 0), 0.0f).rgb;
+        low += bloomHalf.SampleLevel(linearClamp, input.uv + float2(0, -texel.y), 0.0f).rgb;
+        low += bloomHalf.SampleLevel(linearClamp, input.uv + float2(0, texel.y), 0.0f).rgb;
+        return float4(low * .2f, 1.0f);
+    }
     float3 color = bloomHalf.SampleLevel(linearClamp, input.uv, 0.0f).rgb * 0.20f;
     color += bloomHalf.SampleLevel(linearClamp, input.uv + float2(-texel.x, 0.0f), 0.0f).rgb * 0.12f;
     color += bloomHalf.SampleLevel(linearClamp, input.uv + float2(texel.x, 0.0f), 0.0f).rgb * 0.12f;
@@ -778,17 +834,34 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
     if (dot(n,p)>0.0f) n=-n;
     float edge=max(length(ddx(p)),length(ddy(p)));
     if (edge>max(3.0f,p.z*.015f)) return color;
-    if(nightFactor>.001f) {
+    // At/after 220 m the unchanged final receiver fade is exactly zero.
+    // Avoid the whole light/occlusion loop, preserving nearer receivers,
+    // water, window spill and all original light samples. The reserved
+    // constant keeps an unoptimized GPU reference available to tests.
+    [branch] if(nightFactor>.001f && (detailResponse.y<.5f || p.z<220.0f)) {
         // Receiver colour is a radiance-derived approximation until a material
         // G-buffer is available. Unlike the former road-UV field, the emitter
         // has a real location and lights walls, vehicles, props and ground alike.
         // Preserve material response without turning every dark receiver into
         // white diffuse paint. This remains an approximation without albedo.
         float3 receiver=min(color/max(.16f,daylight*.35f+nightFactor*.20f),.65f);
-        [loop] for(uint lamp=0;lamp<64;++lamp) {
+        const uint2 tile=min(uint2(saturate(uv)*8.0f),uint2(7,7));
+        const uint cell=tile.y*8U+tile.x;
+        const uint4 packedMask=localLampTiles[cell/2U];
+        uint2 candidates=(cell&1U)!=0U ? packedMask.zw : packedMask.xy;
+        [loop] while(any(candidates!=0U)) {
+            // Visit original indices in ascending order; preserve FP summation.
+            const bool low=candidates.x!=0U;
+            const uint lamp=low ? firstbitlow(candidates.x) : 32U+firstbitlow(candidates.y);
+            if(low)candidates.x&=candidates.x-1U;
+            else candidates.y&=candidates.y-1U;
             const float4 source=localLamps[lamp];
             if(source.w<=0) break;
             float3 delta=source.xyz-p;
+            // Conservative cube around the unchanged spherical influence.
+            // Outside it the existing distance test would reject the lamp.
+            // Keep the sphere, falloff, sample count and accumulation order.
+            [branch] if(any(abs(delta)>=source.w)) continue;
             float distance=length(delta);
             if(distance>=source.w) continue;
             float weight=saturate(dot(n,delta/max(.01f,distance)))*
@@ -906,9 +979,14 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
             float2 rUv=float2(.5f+q.x/(2*q.z*tanHalfFov*aspectRatio),
                 .5f-q.y/(2*q.z*tanHalfFov));
             float blocker=sceneDepth.SampleLevel(linearClamp,rUv,0);
-            if(blocker<.999999f && linearViewDepth(blocker)<q.z-max(.06f,distance*.025f))
+            if(blocker<.999999f && linearViewDepth(blocker)<q.z-max(.06f,distance*.025f)) {
                 weight=0.0f;
+                // All remaining taps/source radiance are multiplied by zero.
+                // Preserve the complete reference ray behind the diagnostic.
+                if(detailResponse.y>.5f) break;
+            }
         }
+        if(detailResponse.y>.5f && weight==0.0f) continue;
         float4 sourceSample=hdrScene.SampleLevel(linearClamp,qUv,0);
         if (sourceSample.a>=2.0f) continue; // water/sun reflections are not room lights
         float3 source=sourceSample.rgb;
@@ -1092,7 +1170,7 @@ float4 photoPreparePS(FullscreenOutput input) : SV_TARGET {
         }
         return float4(color, photoFocusDepth < -1.5f ? 0.0f : coc);
     }
-    const int2 pixel = int2(input.position.xy);
+    const int2 pixel = int2(input.uv / inverseFullResolution);
     // Never interpolate non-linear depth across a silhouette.
     const float depth = linearViewDepth(sceneDepth.Load(int3(pixel, 0)));
     return float4(litScene(input,1.0f), signedPhotoCoC(depth));
@@ -1180,21 +1258,21 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
         return float4(linear_to_display(value.r),linear_to_display(value.g),linear_to_display(value.b),1);
     }
     if (photoFocusDepth == -6.0f) {
-        const float depth = sceneDepth.Load(int3(int2(input.position.xy),0));
+        const float depth = sceneDepth.Load(int3(int2(input.uv / inverseFullResolution),0));
         float4 clip=float4(input.uv.x*2-1,1-input.uv.y*2,depth,1);
         float4 world=float4(dot(currentInverseRow0,clip),dot(currentInverseRow1,clip),
             dot(currentInverseRow2,clip),dot(currentInverseRow3,clip));
         // Linear diagnostic channels: red = world elevation [-50,150] m,
         // green = view depth [0,5000] m, blue = material SSR response.
         return float4(saturate((world.y/world.w+50)/200),saturate(linearViewDepth(depth)/5000),
-            saturate(hdrScene.Load(int3(int2(input.position.xy),0)).a-1),1);
+            saturate(hdrScene.Load(int3(int2(input.uv / inverseFullResolution),0)).a-1),1);
     }
     if (photoFocusDepth == -7.0f)
         return float4(resolvedAmbientOcclusion(input.uv,loadSceneDepth(input.uv)).xxx,1);
     // Terrain diagnostics expose scene-linear shader output directly. Do not
     // silently switch the material quality model when diagnosing a seam.
     if (photoFocusDepth == -5.0f) {
-        const float3 diagnostic = hdrScene.Load(int3(int2(input.position.xy),0)).rgb;
+        const float3 diagnostic = hdrScene.Load(int3(int2(input.uv / inverseFullResolution),0)).rgb;
         return float4(linear_to_display(diagnostic.r),linear_to_display(diagnostic.g),
             linear_to_display(diagnostic.b),1);
     }
@@ -1215,7 +1293,7 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
     // Opt-in regression: encode the actual GPU-selected focus and scene depth
     // independently. Production uses positive focus distances only.
     if (photoFocusDepth == -3.0f) {
-        const float depth = linearViewDepth(sceneDepth.Load(int3(int2(input.position.xy),0)));
+        const float depth = linearViewDepth(sceneDepth.Load(int3(int2(input.uv / inverseFullResolution),0)));
         return float4(saturate(resolvedPhotoFocus()/2000.0f),saturate(depth/2000.0f),
             saturate(0.5f+signedPhotoCoC(depth)/32.0f),1.0f);
     }
@@ -1264,7 +1342,7 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
         graded*=1.0f-.18f*smoothstep(.12f,.5f,dot(frame,frame));
         color=lerp(color,saturate(graded),photoGradeStrength);
     }
-    if (horizonHaze>0.0f && sceneDepth.Load(int3(int2(input.position.xy),0))<.999999f)
+    if (horizonHaze>0.0f && sceneDepth.Load(int3(int2(input.uv / inverseFullResolution),0))<.999999f)
         color=calmMetropolisShadows(color,daylight);
     if (cinemaEnabled() && fmod(cinematicCamera.w,2.0f)>.5f) {
         float grain=frac(sin(dot(floor(input.position.xy),float2(12.9898f,78.233f))+

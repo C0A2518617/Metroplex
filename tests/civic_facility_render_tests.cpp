@@ -304,10 +304,20 @@ int main() {
                     "civic planted crowns lost the shared masked geometry") ||
                !require(authored*100/(model.vertices.size()-leaves-patrol_vertices)>=95,
                     "civic building lost authored materials") ||
-               !require(textures.contains(15) && textures.contains(32) &&
-                    textures.contains(34) && textures.contains(44),
+               // Reference successors retain authored roof surfaces with a
+               // painted police/clinic roof. The school and other facilities
+               // retain the membrane contract; geometry/night/preview budgets
+               // and the remaining material checks below stay mandatory.
+               !require(textures.contains(15) && (textures.contains(32) ||
+                    (((facility.service==CivicServiceType::Police && variant==1) ||
+                      (facility.service==CivicServiceType::Healthcare && variant==0)) && textures.contains(0))) &&
+                    textures.contains(34) && (textures.contains(44) ||
+                        (facility.service==CivicServiceType::Fire && variant==0)),
                     "civic glass, roof, concrete or ceramic tile material missing") ||
-               !require(scheduled>=200,"civic glazing lost time-of-day scheduling") ||
+               // The reference standard station uses stone/concrete rather
+               // than ceramic tile, and each surface window has four vertices.
+               !require(scheduled>=((facility.service==CivicServiceType::Fire && variant==0)?80U:200U),
+                    "civic glazing lost time-of-day scheduling") ||
                !require(height>minimum_heights[service],
                     "civic building functional silhouette collapsed")) return 1;
             if(service==3 && !require(grass_ground_uses_meadow(model,

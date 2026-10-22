@@ -1,4 +1,4 @@
-// Shared ABI with Dx12Renderer's 116-float, per-frame light CBV. All opaque
+// Shared ABI with Dx12Renderer's 128-float, per-frame light CBV. All opaque
 // receivers (including fallback buildings) use the same bias/filter/blend.
 Texture2DArray<float> directionalShadow : register(t1);
 cbuffer SceneLightConstants : register(b3) {
@@ -21,6 +21,9 @@ cbuffer SceneLightConstants : register(b3) {
     float4 disasterWaveEffects; // strength, phase, explosion centre x/z
     float4 disasterExplosion; // radius, strength, phase, reserved
     float4 vegetationTuning; // tree colour, far blend, environment quality 0..3, cloud coverage
+    float4 lightingResponse; // indirect sky, solar penumbra, glass reflection/transmission
+    float4 materialResponse; // opaque grain, specular AA, disk shadow filter, reserved
+    float4 gpuWorkTuning; // far shadow resolution, distant PCF, terrain detail, reserved
 };
 
 float disasterWaveCrest(float2 worldXZ) {
@@ -45,6 +48,8 @@ float disasterExplosionLight(float2 worldXZ, float height) {
     const float pulse = 0.87f + 0.13f * sin(disasterExplosion.z * 17.0f);
     return falloff * disasterExplosion.y * pulse;
 }
+
+float sceneIndirectScale() { return clamp(lightingResponse.x, .5f, 1.5f); }
 
 float nightUseDensity(uint use) {
     return use == 4U ? nightDensity1.x : nightDensity0[min(use, 3U)];
@@ -72,40 +77,74 @@ float3 sunShadowClip(float3 position, uint cascade) {
     return float3(dot(cascadeRows[first],p), dot(cascadeRows[first+1],p), dot(cascadeRows[first+2],p));
 }
 
+float sunCascadeScale(uint cascade) {
+    return cascade == 0U || gpuWorkTuning.x < .25f ? 1.0f : gpuWorkTuning.x;
+}
+float2 sunCascadeUv(float2 uv, uint cascade) {
+    float scale=sunCascadeScale(cascade);
+    return clamp(uv*scale,shadowTexelSize*.5,scale-shadowTexelSize*.5);
+}
 float sampleSunCascade(float3 clip, uint cascade, float3 normal) {
     float2 uv = float2(clip.x*.5+.5, .5-clip.y*.5);
     float span = cascadeSpans[cascade];
+    float cascadeTexel=shadowTexelSize/sunCascadeScale(cascade);
+    bool reducedFilter=cascade>0U && gpuWorkTuning.y>.5f;
     // Orthographic depth range is 9.5 * world span (RoadCamera contract).
     // Bias in metres avoids the former 0.0012 normalized bias moving contact
     // several metres away from tall buildings as the camera zoomed out.
-    float texelWorld = span * shadowTexelSize;
+    float texelWorld = span * cascadeTexel;
     float bias = (.012 + texelWorld * .65) * materialTuning.z *
         (1 + (1-saturate(dot(normal,sunDirection))) * .7) / (9.5 * span);
     float radius = .85;
-    if (shadowQuality > 1.5) {
+    [branch] if (shadowQuality > 1.5 && !reducedFilter && materialResponse.z > .5) {
+        // Bounded solar-disk filtering on High; lower tiers keep 4/9 taps.
+        // Fixed disk positions avoid animated noise and square PCF bands.
+        static const float2 disk[12] = {
+            float2(.204,.000), float2(-.261,.239), float2(.040,-.455),
+            float2(.329,.429), float2(-.603,-.107), float2(.571,-.364),
+            float2(-.191,.710), float2(-.364,-.701), float2(.791,.289),
+            float2(-.822,.339), float2(.396,-.847), float2(.293,.934)
+        };
+        const float softness=clamp(lightingResponse.y,.5,3);
+        float blockerSum=0, blockers=0;
+        [unroll] for(uint i=0;i<12;++i) {
+            int2 pixel=int2(clamp(uv*sunCascadeScale(cascade)/shadowTexelSize+disk[i]*6*softness,
+                0,sunCascadeScale(cascade)/shadowTexelSize-1));
+            float z=directionalShadow.Load(int4(pixel,cascade,0));
+            if(z<clip.z-bias){blockerSum+=z;blockers+=1;}
+        }
+        if(blockers>0) radius=clamp((clip.z-blockerSum/blockers)*9.5*span*
+            .00465*softness/max(texelWorld,.001),.85,6.0);
+        float filtered=0;
+        [unroll] for(uint i=0;i<12;++i)
+            filtered+=directionalShadow.SampleCmpLevelZero(shadowSampler,
+                float3(sunCascadeUv(uv+disk[i]*radius*cascadeTexel,cascade),cascade),clip.z-bias);
+        return filtered/12;
+    }
+    if (shadowQuality > 1.5 && !reducedFilter) {
         float blockerSum = 0, blockers = 0;
         [unroll] for (uint i=0; i<4; ++i) {
             float2 offset = float2((i&1)?2:-2, (i&2)?2:-2);
-            int2 pixel = int2(clamp(uv / shadowTexelSize + offset, 0, 1/shadowTexelSize-1));
+            int2 pixel = int2(clamp(uv*sunCascadeScale(cascade) / shadowTexelSize + offset, 0, sunCascadeScale(cascade)/shadowTexelSize-1));
             float z = directionalShadow.Load(int4(pixel,cascade,0));
             if (z < clip.z-bias) { blockerSum += z; blockers += 1; }
         }
         // Finite solar disk; contact stays tight, detached shadows soften.
         if (blockers > 0) radius = clamp((clip.z-blockerSum/blockers)*9.5*span*
-            .00465/max(texelWorld,.001), .85, 2.5);
+            .00465*clamp(lightingResponse.y,.5,3)/max(texelWorld,.001), .85, 2.5);
     }
     float visibility = 0;
-    if (shadowQuality < .5) {
+    if (shadowQuality < .5 || reducedFilter) {
         [unroll] for (uint i=0;i<4;++i)
             visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-                float3(uv+float2((i&1)?.5:-.5,(i&2)?.5:-.5)*shadowTexelSize,cascade),clip.z-bias);
+                float3(sunCascadeUv(uv+float2((i&1)?.5:-.5,(i&2)?.5:-.5)*cascadeTexel,cascade),cascade),clip.z-bias);
         return visibility*.25;
     }
     [unroll] for(int y=-1;y<=1;++y) {
         [unroll] for(int x=-1;x<=1;++x) {
             float weight=(x==0?2:1)*(y==0?2:1);
             visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-                float3(uv+float2(x,y)*shadowTexelSize*radius,cascade),clip.z-bias)*weight;
+                float3(sunCascadeUv(uv+float2(x,y)*cascadeTexel*radius,cascade),cascade),clip.z-bias)*weight;
         }
     }
     return visibility/16;
@@ -120,7 +159,7 @@ float directionalShadowFactor(float3 position, float3 normal) {
         // detaches curb contact by metres in the outer cascade.
         float grazing = sqrt(saturate(1-pow(saturate(dot(normal,sunDirection)),2)));
         float3 receiver = position + normal * (cascadeSpans[cascade] *
-            shadowTexelSize * grazing * 1.6);
+            shadowTexelSize / sunCascadeScale(cascade) * grazing * 1.6);
         float3 clip = sunShadowClip(receiver,cascade);
         float edge = 1-max(abs(clip.x),abs(clip.y));
         if (edge <= .005 || clip.z <= 0 || clip.z >= 1) continue;
@@ -128,7 +167,7 @@ float directionalShadowFactor(float3 position, float3 normal) {
         float blend = smoothstep(.015,.18,edge);
         if (blend < 1 && cascade+1 < uint(cascadeSpans.w)) {
             float3 nextReceiver = position + normal * (cascadeSpans[cascade+1] *
-                shadowTexelSize * grazing * 1.6);
+                shadowTexelSize / sunCascadeScale(cascade+1) * grazing * 1.6);
             float3 next = sunShadowClip(nextReceiver,cascade+1);
             visibility = lerp(sampleSunCascade(next,cascade+1,normal),visibility,blend);
         } else if (cascade+1 >= uint(cascadeSpans.w)) visibility=lerp(1,visibility,blend);

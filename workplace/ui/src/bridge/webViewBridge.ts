@@ -11,11 +11,25 @@ export const authoritativeSnapshotStore = createExternalStore<PlayerSnapshot | n
 let requestId = 0;
 let started = false;
 
+// Catalogs are sent on change; all other fields remain full snapshots.
+// Explicit empty catalogs replace old contents, while an omitted field keeps
+// the authoritative catalog and its object identity for memoized trays.
+export function retainSnapshotCatalogs(previous: PlayerSnapshot | null, next: PlayerSnapshot): PlayerSnapshot {
+  return {
+    ...next,
+    constructionCatalog: next.constructionCatalog ?? previous?.constructionCatalog,
+    directConstruction: next.directConstruction ?? previous?.directConstruction,
+  };
+}
+
 export function startWebViewBridge(): void {
   if (started) return;
   started = true;
   window.chrome?.webview?.addEventListener("message", (event) => {
-    if (isPlayerSnapshot(event.data)) authoritativeSnapshotStore.set(event.data);
+    if (isPlayerSnapshot(event.data)) {
+      const next = event.data;
+      authoritativeSnapshotStore.set(previous => retainSnapshotCatalogs(previous, next));
+    }
   });
 }
 

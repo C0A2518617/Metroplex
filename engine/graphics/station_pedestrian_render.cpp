@@ -50,7 +50,7 @@ bool finite(const rail::StationPedestrianAgent& a) {
         std::isfinite(a.previous_position.x)&&std::isfinite(a.previous_position.y)&&std::isfinite(a.previous_position.z)&&
         std::isfinite(a.heading_radians)&&std::isfinite(a.previous_heading_radians)&&
         std::isfinite(a.travelled_metres)&&std::isfinite(a.previous_travelled_metres)&&
-        std::isfinite(a.walking_speed)&&std::isfinite(a.stride_scale)&&std::isfinite(a.previous_stride_scale)&&
+        std::isfinite(a.walking_speed)&&std::isfinite(a.previous_walking_speed)&&std::isfinite(a.stride_scale)&&std::isfinite(a.previous_stride_scale)&&
         std::isfinite(a.gait_metres)&&std::isfinite(a.previous_gait_metres)&&
         std::isfinite(a.left_foot_raise)&&std::isfinite(a.previous_left_foot_raise)&&
         std::isfinite(a.right_foot_raise)&&std::isfinite(a.previous_right_foot_raise)&&a.phase<=rail::StationPedestrianPhase::Exiting;
@@ -110,7 +110,9 @@ StationPedestrianRenderStats append_station_pedestrian_visuals(RoadRenderMesh& m
         const unsigned phases=detail==0U?8U:4U;
         const unsigned appearance=product::citizen_appearance_for_id(a.appearance_seed ? a.appearance_seed : a.id);
         const auto& set=templates()[detail*product::citizen_appearance_count+appearance];
-        const bool walking=a.walking_speed>.025;
+        const double walk_weight=std::lerp(a.previous_walking_speed>.025?1.:0.,
+            a.walking_speed>.025?1.:0.,interpolation);
+        const bool walking=walk_weight>0.;
         double stride=std::fmod(std::lerp(a.previous_gait_metres,a.gait_metres,interpolation),product::pedestrian_stride);
         if(stride<0.)stride+=product::pedestrian_stride;
         const double phase=stride/product::pedestrian_stride*phases;
@@ -118,7 +120,7 @@ StationPedestrianRenderStats append_station_pedestrian_visuals(RoadRenderMesh& m
         const unsigned q=walking?(p+1U)%phases:phases;
         const double blend=walking&&detail==0U?phase-std::floor(phase):0.;
         const auto& from=set.poses[p];const auto& to=set.poses[q];const auto& idle=set.poses[phases];
-        const double stride_scale=walking?std::clamp(std::lerp(a.previous_stride_scale,a.stride_scale,interpolation),.25,1.):1.;
+        const double stride_scale=walking?std::clamp(std::lerp(a.previous_stride_scale,a.stride_scale,interpolation),.25,1.)*walk_weight:1.;
         if(from.vertices.size()!=to.vertices.size()||from.vertices.size()!=idle.vertices.size()||from.indices.size()!=to.indices.size()) {++stats.invalid_agents;continue;}
         const double x=std::lerp(a.previous_position.x,a.position.x,interpolation);
         const double y=std::lerp(a.previous_position.y,a.position.y,interpolation);

@@ -161,6 +161,9 @@ public:
     [[nodiscard]] std::span<const GoodsGateway> gateways() const noexcept { return gateways_; }
     [[nodiscard]] std::span<const FreightODFlow> freight_od() const noexcept { return last_freight_od_; }
     [[nodiscard]] const GoodsFlowMetrics& metrics() const noexcept { return metrics_; }
+    // Runtime-only, disjoint tick phases: preparation, internal allocation,
+    // gateway allocation, accounting, transport, publication, construction, hash.
+    [[nodiscard]] const std::array<double, 8>& tick_profile_ms() const noexcept { return tick_profile_ms_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
     [[nodiscard]] bool validate_invariants() const noexcept;
     // Ephemeral, shared gateway-1 capacity remaining AFTER ordinary goods allocation.
@@ -198,6 +201,8 @@ private:
     void invalidate_construction_supply() noexcept;
     // Derived only from a completed live goods update, never restored or hashed.
     bool construction_supply_valid_ = false;
+    bool construction_reachability_cached_ = false;
+    RoadNodeId construction_gateway_node_ = 0U;
     std::uint64_t construction_supply_tick_ = 0;
     std::uint64_t construction_network_revision_ = 0;
     std::uint64_t construction_cost_revision_ = 0;
@@ -209,6 +214,7 @@ private:
     std::vector<GoodsGateway> gateways_;
     std::vector<FreightODFlow> last_freight_od_;
     GoodsFlowMetrics metrics_{};
+    std::array<double, 8> tick_profile_ms_{};
     std::uint64_t last_update_tick_ = 0;
     bool has_update_tick_ = false;
     // Free-flow path costs are invariant while the compiled road topology and

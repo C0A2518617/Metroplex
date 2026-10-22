@@ -222,6 +222,33 @@ std::optional<RoadRayHit> find_road_surface_ray(const TerrainHeightfield& terrai
         const auto* cached_profile = profile_index == nullptr ? nullptr :
             profile_index->profile(segment.id);
         if (cached_profile == nullptr) {
+            // Reject in plan view before sampling terrain at metre intervals.
+            // The endpoint/geometry/Bezier control hull contains the complete
+            // ribbon, including curves that leave the endpoint bounds. Height
+            // stays unbounded so bridges, ramps and edited terrain cannot be
+            // lost by this allocation-free broad phase.
+            const auto* from = source.find_node(segment.from_node);
+            const auto* to = source.find_node(segment.to_node);
+            if (!from || !to) continue;
+            double min_x = std::min(from->position.x, to->position.x);
+            double min_z = std::min(from->position.y, to->position.y);
+            double max_x = std::max(from->position.x, to->position.x);
+            double max_z = std::max(from->position.y, to->position.y);
+            const auto include = [&](const auto& point) {
+                min_x = std::min(min_x, point.x); min_z = std::min(min_z, point.y);
+                max_x = std::max(max_x, point.x); max_z = std::max(max_z, point.y);
+            };
+            for (const auto& point : segment.geometry) include(point);
+            if (segment.curve) {
+                include(segment.curve->p0); include(segment.curve->p1);
+                include(segment.curve->p2); include(segment.curve->p3);
+            }
+            const auto width = transport::road_corridor_type(segment.profile).total_width * .5 +
+                magnetic_margin;
+            const auto infinity = std::numeric_limits<double>::infinity();
+            if (!ray_box(origin, direction, min_x - width, -infinity, min_z - width,
+                max_x + width, infinity, max_z + width,
+                best ? best->ray_distance : infinity)) continue;
             built_profile = build_road_elevation_profile(terrain, source, segment);
             cached_profile = &built_profile;
         }

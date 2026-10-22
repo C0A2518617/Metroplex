@@ -489,7 +489,7 @@ AsyncRoadsideZoningGridCache::RegionKey AsyncRoadsideZoningGridCache::region_key
         return std::round(value / region_size) * region_size;
     };
     return {config, quantize(center_x), quantize(center_z),
-        roads.topology_version(), roads.cost_capacity_version()};
+        roads.topology_version(), roads.cost_capacity_version(), roads.change_stamp()};
 }
 
 void AsyncRoadsideZoningGridCache::activate(Region region) {

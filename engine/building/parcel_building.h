@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/core/shared_lookup.h"
 
 #include "engine/assets/asset_builder.h"
 #include "engine/building/parcel_footprint.h"
@@ -433,6 +434,10 @@ public:
     bool mark_chunk_dirty(std::uint32_t chunk_index) noexcept;
     std::uint64_t rebuild_dirty(std::span<const ParcelFormationInput> inputs,
         std::uint32_t maximum_chunks = 256);
+    // Repair only missing occupied road references using validated current frontage.
+    // Building/parcel identity and footprint are retained; valid roads are untouched.
+    std::uint64_t reconcile_occupied_road_frontage(
+        std::span<const ParcelFormationInput> inputs, const transport::RoadNetworkSource& roads);
     BuildingReference create_building(ParcelReference parcel, BuildingEntity prototype);
     // Freeze this seed with the direct-placement ghost. Intervening growth
     // must not change the palette when that preview is committed.
@@ -566,9 +571,9 @@ private:
     std::vector<MunicipalLandHolding> municipal_land_holdings_;
     [[nodiscard]] static std::uint64_t next_derived_revision() noexcept;
     // Derived topology input, rebuilt from saved roads/networks after loading.
-    std::unordered_map<std::uint64_t, std::uint8_t> road_utility_access_;
+    core::SharedLookup<std::uint64_t, std::uint8_t> road_utility_access_;
     bool road_utility_access_enabled_ = false;
-    std::unordered_map<std::uint64_t,std::array<double,3>> road_utility_rates_;
+    core::SharedLookup<std::uint64_t,std::array<double,3>> road_utility_rates_;
     [[nodiscard]] std::vector<ParcelRecord> form_chunk(std::uint32_t chunk_index,
         const ParcelFormationInput& input) const;
     void rebuild_chunk_index();
@@ -596,7 +601,7 @@ private:
     std::vector<std::uint8_t> dirty_chunks_;
     std::vector<std::uint32_t> parcel_begin_by_chunk_;
     std::vector<std::uint32_t> parcel_count_by_chunk_;
-    std::unordered_map<ParcelId, std::size_t> parcel_index_by_id_;
+    core::SharedLookup<ParcelId, std::size_t> parcel_index_by_id_;
     // Dense IDs remain common even after chunk-order sorting. Bounded by the
     // live parcel count; sparse imported IDs retain the existing hash index.
     std::vector<std::uint32_t> dense_parcel_index_;

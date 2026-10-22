@@ -1,4 +1,11 @@
+#include "engine/assets/reference_batch/registry_impl.h"
 #include "engine/assets/growable_buildings.h"
+#include "engine/assets/first4_pass1/photo_house_0.h"
+#include "engine/assets/first4_pass1/industrial_small.h"
+#include "engine/assets/first4_pass1/grocery_market_finish.h"
+#include "engine/assets/first4_baseline/photo_house_0.h"
+#include "engine/assets/first4_baseline/industrial_small.h"
+#include "engine/assets/first4_baseline/grocery_market_finish.h"
 
 #include <algorithm>
 #include <array>
@@ -1468,7 +1475,7 @@ static void replace_photo_detached_buildings(std::vector<PublishedBuildingAsset>
         auto document=photo_detached_houses::document(index);
         assets[index]={{document.id,3U},std::move(document)};
     }
-    auto kawara=photo_house_0::document();
+    auto kawara=first4_baseline_house::document();
     assets[0]={{kawara.id,2U},std::move(kawara)};
     auto colonnade=photo_house_2::document();
     assets[2]={{colonnade.id,2U},std::move(colonnade)};
@@ -1496,7 +1503,7 @@ static void replace_residential_buildings(std::vector<PublishedBuildingAsset>& c
 
 static void rebuild_industrial_buildings(std::vector<PublishedBuildingAsset>& catalog) {
     for(const auto slot:industrial_rebuilds::indices) {
-        auto document=industrial_rebuilds::document(slot);
+        auto document=slot==15?industrial_rebuilds::with_appearances(first4_baseline_industrial::document(slot)):industrial_rebuilds::document(slot);
         PublishedBuildingAsset asset{{document.id,slot==15?4U:slot<84?3U:2U},std::move(document)};
         if(slot<84)catalog[slot]=std::move(asset);
         else catalog.push_back(std::move(asset));
@@ -1550,7 +1557,7 @@ static void rebuild_grocery_merchandising(std::vector<PublishedBuildingAsset>& c
 
 static void rebuild_grocery_market_finish(std::vector<PublishedBuildingAsset>& catalog) {
     auto document=catalog[8].document;
-    grocery_market_finish::rebuild(document);
+    first4_baseline_grocery::rebuild(document);
     catalog[8]={{document.id,6U},std::move(document)};
 }
 
@@ -1582,6 +1589,27 @@ static void rebuild_high_commercial(std::vector<PublishedBuildingAsset>& catalog
     }
 }
 
+static void apply_first4_pass1_buildings(std::vector<PublishedBuildingAsset>& catalog) {
+    auto house=first4_pass1_house::document();
+    house.provenance += "; first4 reference house v1";
+    catalog[0]={{house.id,3U},std::move(house)};
+    auto grocery=first4_pass1_grocery::document();
+    catalog[8]={{grocery.id,8U},std::move(grocery)};
+    auto workshop=industrial_rebuilds::with_appearances(first4_pass1_industrial::document(15));
+    catalog[15]={{workshop.id,5U},std::move(workshop)};
+}
+static void apply_first4_reference_buildings(std::vector<PublishedBuildingAsset>& catalog) {
+    auto house=photo_house_0::document();
+    house.provenance += "; first4 reference house v1; first4 reference pass2";
+    catalog[0]={{house.id,4U},std::move(house)};
+    auto grocery=grocery_market_finish::document();
+    grocery.provenance += "; first4 reference pass2";
+    catalog[8]={{grocery.id,9U},std::move(grocery)};
+    auto workshop=industrial_rebuilds::with_appearances(industrial_small::document(15));
+    workshop.provenance += "; first4 reference pass2";
+    catalog[15]={{workshop.id,6U},std::move(workshop)};
+}
+
 std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     auto result=make_legacy_builtin_buildings();
     replace_photo_detached_buildings(result);
@@ -1597,9 +1625,15 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     rebuild_grocery_merchandising(result);
     rebuild_grocery_market_finish(result);
     rebuild_cafe_refinement(result);
+    // Both public construction paths must feed the successor the same frozen
+    // cafe revision3 used by reset_to_builtins, including its reference finish.
+    low_commercial_refinement::rebuild(result[9].document,9U);
+    ++result[9].revision.revision;
     rebuild_daily_shops(result);
     rebuild_medium_commercial(result);
     rebuild_high_commercial(result);
+    apply_first4_reference_buildings(result);
+    reference_batch::apply_catalog(result);
     return result;
 }
 
@@ -1684,6 +1718,11 @@ void GrowableBuildingCatalog::reset_to_builtins() {
     auto gojo_revision3=high_commercial::previous_document(45);
     legacy_revisions_.push_back({{gojo_revision3.id,3U},std::move(gojo_revision3)});
     rebuild_high_commercial(assets_);
+    for(const std::size_t slot:{0U,8U,15U})legacy_revisions_.push_back(assets_[slot]);
+    apply_first4_pass1_buildings(assets_);
+    for(const std::size_t slot:{0U,8U,15U})legacy_revisions_.push_back(assets_[slot]);
+    apply_first4_reference_buildings(assets_);
+    reference_batch::apply_catalog(assets_,&legacy_revisions_);
     rebuild_revision_index();
 }
 
@@ -1703,6 +1742,7 @@ void GrowableBuildingCatalog::append(const PublishedAssetCatalog& catalog) {
         if (existing == assets_.end()) assets_.push_back({revision, *document});
         else existing->document = *document;
     }
+    reference_batch::apply_published(assets_,legacy_revisions_);
     rebuild_revision_index();
 }
 

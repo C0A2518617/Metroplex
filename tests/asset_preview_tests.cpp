@@ -3,6 +3,7 @@
 #include "engine/assets/high_office_rebuilds.h"
 #include "engine/assets/high_commercial.h"
 #include "engine/assets/medium_commercial.h"
+#include "engine/assets/daily_shops.h"
 #include "engine/assets/asset_builder.h"
 #include "engine/assets/asset_command.h"
 #include "engine/assets/growable_buildings.h"
@@ -14,11 +15,14 @@
 #include "engine/assets/japan_large_facilities.h"
 #include "engine/assets/published_asset_catalog.h"
 #include "engine/graphics/asset_preview.h"
+#include "engine/graphics/asset_sky_visibility.h"
+#include "engine/graphics/day_night.h"
 #include "engine/graphics/growable_building_mesh.h"
 #include "engine/graphics/japanese_signs.h"
 #include "engine/graphics/street_lighting.h"
 
 #include <iostream>
+#include <chrono>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -106,7 +110,96 @@ AssetDocument procedural_document(metroplex::assets::AssetObjectKind kind) {
 }
 }
 
-int main() {
+int main(int argc,char** argv) {
+    {
+        using V=std::array<float,3>;
+        metroplex::graphics::RoadRenderMesh room;
+        const auto quad=[](metroplex::graphics::RoadRenderMesh& mesh,std::array<V,4> p,float alpha,std::uint32_t material=0U){
+            const auto first=static_cast<std::uint32_t>(mesh.vertices.size());
+            for(const auto& a:p)mesh.vertices.push_back({{a[0],a[1],a[2]},{1,1,1,alpha},{},0,0,material});
+            mesh.indices.insert(mesh.indices.end(),{first,first+1,first+2,first,first+2,first+3});
+        };
+        quad(room,{{V{-1,0,0},V{1,0,0},V{1,0,-2},V{-1,0,-2}}},2);
+        auto open=room;auto result=metroplex::graphics::bake_asset_sky_visibility(open);
+        CHECK(result.vertices==4 && result.rays==128);
+        for(const auto&v:open.vertices)CHECK(v.color[3]==3.F);
+        quad(room,{{V{-1,1,0},V{1,1,0},V{1,1,-2},V{-1,1,-2}}},1);
+        quad(room,{{V{-1,0,-2},V{1,0,-2},V{1,1,-2},V{-1,1,-2}}},1);
+        quad(room,{{V{-1,0,0},V{-1,0,-2},V{-1,1,-2},V{-1,1,0}}},1);
+        quad(room,{{V{1,0,0},V{1,0,-2},V{1,1,-2},V{1,1,0}}},1);
+        auto geometry=room;auto shaded=room;metroplex::graphics::bake_asset_sky_visibility(shaded);
+        const float front=(shaded.vertices[0].color[3]+shaded.vertices[1].color[3])*.5F;
+        const float back=(shaded.vertices[2].color[3]+shaded.vertices[3].color[3])*.5F;
+        CHECK(front>back+.05F); // actual open aperture, independent of camera
+        auto glazed=room;quad(glazed,{{V{-1,0,0},V{1,0,0},V{1,1,0},V{-1,1,0}}},1,0x40000080U);
+        metroplex::graphics::bake_asset_sky_visibility(glazed);
+        for(unsigned i=0;i<4;++i)CHECK(glazed.vertices[i].color[3]==shaded.vertices[i].color[3]);
+        quad(room,{{V{-1,0,0},V{1,0,0},V{1,1,0},V{-1,1,0}}},1);
+        metroplex::graphics::bake_asset_sky_visibility(room);
+        for(unsigned i=0;i<4;++i)CHECK(room.vertices[i].color[3]<2.01F);
+        CHECK(shaded.indices==geometry.indices && shaded.vertices.size()==geometry.vertices.size());
+        for(std::size_t i=0;i<geometry.vertices.size();++i){
+            for(unsigned k=0;k<3;++k)CHECK(shaded.vertices[i].position[k]==geometry.vertices[i].position[k] && shaded.vertices[i].color[k]==geometry.vertices[i].color[k]);
+            if(i>=4)CHECK(shaded.vertices[i].color[3]==geometry.vertices[i].color[3]);
+        }
+    }
+    if(argc==2 && std::string(argv[1])=="--sky-visibility-only")return 0;
+    if(argc==4 && std::string(argv[1])=="--floor-shadow-query") {
+        metroplex::assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
+        RoadRenderMesh mesh;std::string error;
+        CHECK(metroplex::graphics::build_growable_building_gallery_page_mesh(catalog,argv[2],46U,1U,mesh,nullptr,&error));
+        metroplex::graphics::asset_sky_detail::SkyMesh scene(mesh);
+        const auto solar=metroplex::graphics::evaluate_solar_lighting(12.F);
+        std::cerr<<"geometry vertices="<<mesh.vertices.size()<<" indices="<<mesh.indices.size()<<" sun="<<solar.direction[0]<<','<<solar.direction[1]<<','<<solar.direction[2]<<'\n';
+        std::ifstream points(argv[3]);float x,y,z;char comma;
+        while(points>>x>>comma>>y>>comma>>z) {
+            const bool blocked=scene.blocked({x,y+.025F,z},solar.direction);
+            std::cout<<x<<','<<y<<','<<z<<','<<blocked<<'\n';
+        }
+        return 0;
+    }
+    if(argc==3 && std::string(argv[1])=="--sky-catalog-audit") {
+        const auto builtins=metroplex::assets::make_builtin_growable_buildings();
+        for(const auto slot:{46U,60U}) {
+            RoadRenderMesh mesh;std::string error;
+            const auto generation_start=std::chrono::steady_clock::now();
+            CHECK(metroplex::graphics::build_asset_preview_mesh(argv[2],builtins[slot].document,mesh,&error));
+            const double generation_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-generation_start).count();
+            std::vector<double> bake_ms;
+            for(unsigned repeat=0;repeat<21;++repeat){
+                const auto start=std::chrono::steady_clock::now();
+                const auto result=metroplex::graphics::bake_asset_sky_visibility(mesh);
+                CHECK(result.rays==result.vertices*32);
+                bake_ms.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count());
+            }
+            std::sort(bake_ms.begin(),bake_ms.end());
+            const auto triangles=mesh.indices.size()/3;
+            const auto temporary_upper=triangles*(sizeof(metroplex::graphics::asset_sky_detail::Triangle)+2*sizeof(metroplex::graphics::asset_sky_detail::Node))+mesh.vertices.size()*(sizeof(std::array<float,3>)+sizeof(unsigned));
+            std::cout<<"cost "<<slot<<" generation_ms="<<generation_ms<<" bake_median_ms="<<bake_ms[10]<<" bake_p95_ms="<<bake_ms[19]<<" temporary_upper_bytes="<<temporary_upper<<" existing_mesh_bytes="<<(mesh.vertices.capacity()*sizeof(mesh.vertices.front())+mesh.indices.capacity()*sizeof(mesh.indices.front()))<<'\n';
+            std::size_t count=0;float min=1,max=0;
+            for(const auto&v:mesh.vertices)if(v.color[3]>=1.99F){
+                ++count;min=std::min(min,v.color[3]-2);max=std::max(max,v.color[3]-2);
+            }
+            for(const bool detail:{false,true}) {
+                AssetPreviewLimits limits;limits.facade_detail_only=detail;limits.compact_facade_panels=!detail;
+                RoadRenderMesh lod;
+                const auto lod_start=std::chrono::steady_clock::now();
+                CHECK(metroplex::graphics::build_asset_preview_mesh(argv[2],builtins[slot].document,lod,&error,limits));
+                std::cout<<"lod_cost "<<slot<<" detail="<<detail<<" generation_ms="<<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-lod_start).count()<<'\n';
+                for(const auto&v:lod.vertices)if(v.color[3]>=1.99F) {
+                    const auto same=std::find_if(mesh.vertices.begin(),mesh.vertices.end(),[&](const auto&f){
+                        return f.color[3]>=1.99F && std::equal(std::begin(v.position),std::end(v.position),std::begin(f.position)) && std::abs(v.color[3]-f.color[3])<.000001F;
+                    });
+                    CHECK(same!=mesh.vertices.end());
+                }
+            }
+            std::cout<<"slot="<<slot<<" receiver_vertices="<<count<<" min_sky="<<min<<" max_sky="<<max<<'\n';
+            for(const auto&v:mesh.vertices)if(v.color[3]>=1.99F)
+                std::cout<<"sample "<<slot<<' '<<v.position[0]<<' '<<v.position[1]<<' '<<v.position[2]<<' '<<v.color[3]-2<<'\n';
+        }
+        return 0;
+    }
+
     // Public glazing and fixtures must survive mesh compilation distinctly
     // from randomly occupied rooms. A similarly configured ordinary pane or
     // alpha-masked asset must not acquire the architectural lighting contract.
@@ -418,6 +511,18 @@ int main() {
         const auto* archived=builtin_revisions.resolve(old);CHECK(archived);
         preview_assets[slot]={old,*archived};
     }
+    // Daily/medium shop fixtures below describe saved revision 1. Their
+    // reference successors have dedicated production and pedestrian reviews.
+    const auto retain_legacy_shop_fixtures=[&](std::span<const std::size_t> slots) -> bool {
+        for(const auto slot:slots)if(slot<preview_assets.size()) {
+            const metroplex::assets::AssetRevision old{builtins[slot].revision.id,1U};
+            const auto* archived=builtin_revisions.resolve(old);if(!archived)return false;
+            preview_assets[slot]={old,*archived};
+        }
+        return true;
+    };
+    CHECK(retain_legacy_shop_fixtures(metroplex::assets::daily_shops::indices));
+    CHECK(retain_legacy_shop_fixtures(metroplex::assets::medium_commercial::indices));
     // The crate/sphere/material-slot assertions below describe grocery rev1.
     // Revision 2 hybrid produce and interior meshes have their own review.
     {
@@ -1039,12 +1144,13 @@ int main() {
             CHECK(!piloti.indices.empty() && piloti.vertices.size()<20000);
             continue;
         }
-        if(((catalog_index==0 || catalog_index==2 || catalog_index==36) && builtin.revision.revision==2) ||
+        if((catalog_index==0 && builtin.revision.revision==4) ||
+            ((catalog_index==2 || catalog_index==36) && builtin.revision.revision==2) ||
             ((catalog_index==3 || catalog_index==4) && builtin.revision.revision==3)) {
             // Complete photographic sites keep the older narrow-house
             // grammar accessible through revision 1.
             const auto& doc=builtin.document;
-            CHECK(builtin.revision.revision==(catalog_index==3 || catalog_index==4?3U:2U));
+            CHECK(builtin.revision.revision==(catalog_index==0?4U:catalog_index==3 || catalog_index==4?3U:2U));
             CHECK(metroplex::assets::validate(doc,&error));
             RoadRenderMesh photo_mesh;
             CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,photo_mesh,&error));
@@ -2127,7 +2233,7 @@ int main() {
     // legacy window/clear-glazing bit meanings in Near and Far meshes.
     {
         const auto& current=gallery_catalog.assets()[15U];
-        CHECK(current.revision.revision==4U);
+    CHECK(current.revision.revision==6U);
         const auto* old=gallery_catalog.resolve({current.revision.id,2U});
         CHECK(old && old->provenance.find("photographic room proof")==std::string::npos);
         const auto* proof=gallery_catalog.resolve({current.revision.id,3U});
@@ -2287,11 +2393,12 @@ int main() {
     // live city both append lot dressing AFTER compiling that document; the
     // retired threshold-name heuristic used to create a second entrance here.
     unsigned recessed_gallery_checks=0;
+    constexpr std::array<std::size_t,7> recessed_gallery_slots{3U,8U,9U,10U,42U,45U,56U};
     for(std::size_t index=0;index<gallery_catalog.assets().size();++index) {
         const auto& doc=gallery_catalog.assets()[index].document;
-        if(doc.name!="Corner Grocery" && doc.name!="Ekimae Tenant Building" &&
-            doc.name!="Shopping Street Hall" && doc.name!="Modern Eaves Court Villa" &&
-            doc.name!="Split Atrium Offices" && doc.name!="Neighborhood Cafe" && doc.name!="Market Arcade") continue;
+        // Stable slots survive reference-driven display-name changes.
+        if(std::find(recessed_gallery_slots.begin(),recessed_gallery_slots.end(),index)==
+            recessed_gallery_slots.end())continue;
         RoadRenderMesh body,complete;
         CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,body,&error));
         CHECK(metroplex::graphics::build_growable_building_gallery_page_mesh(
@@ -2333,40 +2440,24 @@ int main() {
     CHECK(gallery_layout.maximum_height>=44.0);
     CHECK(!gallery_mesh.vertices.empty() && !gallery_mesh.indices.empty());
     std::array<bool, 11U> medium_commercial_selection_coverage{};
-    for (std::uint64_t seed = 0U; seed < 256U; ++seed) {
-        const auto selection = gallery_catalog.select(
+    // Stable catalog identities across renamed, meter-authored storefronts.
+    constexpr std::array<std::size_t,11> medium_slots{11,12,39,41,49,50,53,58,68,73,75};
+    constexpr std::array<std::array<float,2>,11> medium_sites{{
+        {12,15},{16,19},{10,13},{9,14},{12,14},{24,26},
+        {24,24},{28,24},{28,26},{18,22},{16,20}}};
+    for (const auto& site:medium_sites) for (std::uint64_t seed=0;seed<256;++seed) {
+        const auto selection=gallery_catalog.select(
             metroplex::assets::GrowableBuildingUse::Commercial,
-            metroplex::assets::GrowableBuildingDensity::Medium,
-            2U, 12.0F, 14.0F, seed);
+            metroplex::assets::GrowableBuildingDensity::Medium,2U,site[0],site[1],seed);
         CHECK(selection.has_value());
-        const auto* selected = gallery_catalog.resolve(selection->revision);
-        CHECK(selected != nullptr);
-        if (selected->name == "Central Shops")
-            medium_commercial_selection_coverage[0] = true;
-        else if (selected->name == "Station Mall")
-            medium_commercial_selection_coverage[1] = true;
-        else if (selected->name == "Corner Passage")
-            medium_commercial_selection_coverage[2] = true;
-        else if (selected->name == "Terrace Exchange")
-            medium_commercial_selection_coverage[3] = true;
-        else if (selected->name == "Shotengai Terrace")
-            medium_commercial_selection_coverage[4] = true;
-        else if (selected->name == "Corner Clinic Shops")
-            medium_commercial_selection_coverage[5] = true;
-        else if (selected->name == "Civic Terrace Block")
-            medium_commercial_selection_coverage[6] = true;
-        else if (selected->name == "Mitsuba Department Store")
-            medium_commercial_selection_coverage[7] = true;
-        else if (selected->name == "Corner Retail Court")
-            medium_commercial_selection_coverage[8] = true;
-        else if (selected->name == "Neon Lane Tenants")
-            medium_commercial_selection_coverage[9] = true;
-        else if (selected->name == "Luna Corner")
-            medium_commercial_selection_coverage[10] = true;
-        else {
-            std::cerr<<"Unexpected medium commercial selection: "<<selected->name<<'\n';
-            CHECK(false);
-        }
+        const auto* selected=gallery_catalog.resolve(selection->revision);
+        CHECK(selected!=nullptr);
+        const auto found=std::find_if(medium_slots.begin(),medium_slots.end(),
+            [&](const auto slot){return builtins[slot].revision.id==selection->revision.id;});
+        CHECK(found!=medium_slots.end());
+        medium_commercial_selection_coverage[static_cast<std::size_t>(found-medium_slots.begin())]=true;
+        CHECK(selection->scale==1.F);
+        CHECK(selected->growable.footprint_width<=site[0] && selected->growable.footprint_depth<=site[1]);
     }
     CHECK(std::all_of(medium_commercial_selection_coverage.begin(),
         medium_commercial_selection_coverage.end(),
@@ -2429,7 +2520,9 @@ int main() {
             CHECK(vertex.road_coordinates[1]>=0.0F&&vertex.road_coordinates[1]<=1.0F);
         }
     }
-    CHECK(resolved_storefront_vertices>0U&&storefront_interior_vertices>0U);
+    CHECK(resolved_storefront_vertices>0U);
+    const bool expects_legacy_interior=std::any_of(expected_storefront_families.begin(),expected_storefront_families.end(),[](const bool expected){return expected;});
+    CHECK(expects_legacy_interior ? storefront_interior_vertices>0U : storefront_interior_vertices==0U);
     CHECK(storefront_families_seen==expected_storefront_families);
     for (std::size_t triangle=0U;triangle+2U<japan_baseline_mesh.indices.size();triangle+=3U) {
         const auto first=metroplex::graphics::authored_texture_index(

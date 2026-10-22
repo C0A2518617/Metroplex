@@ -7,6 +7,8 @@
 
 #include <iostream>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -22,7 +24,55 @@ void check(bool condition, const char* expression, int line) {
 
 } // namespace
 
+int run_glass_v2_contract_tests() {
+    using metroplex::ui::validate_web_message;
+    unsigned checks=0,contractFailures=0;
+    const auto check=[&](const std::string& json,bool expected){++checks;const auto r=validate_web_message(json);
+        if(r.accepted!=expected){++contractFailures;std::cerr<<"unexpected contract result: "<<json<<" : "<<r.error<<'\n';}};
+    const std::string begin=R"({"type":"nativeGlassBegin","version":2,"serial":1,"epoch":1,"nonce":1,"count":1,"theme":"glass","viewportWidth":1536,"viewportHeight":864,"dpr":1.25,"opacity":0.35,"reducedMotion":false,"highContrast":false,"reduceTransparency":false})";
+    const std::string surface=R"({"type":"nativeGlassSurface","version":2,"serial":1,"epoch":1,"nonce":1,"index":0,"id":1,"parentId":0,"zOrder":0,"x":10,"y":20,"width":100,"height":40,"radius":20,"clipLeft":10,"clipTop":20,"clipRight":110,"clipBottom":60,"hovered":false,"pressed":false})";
+    const std::string commit=R"({"type":"nativeGlassCommit","version":2,"serial":1,"epoch":1,"nonce":1,"count":1})";
+    const auto change=[](std::string s,const std::string& from,const std::string& to){const auto at=s.find(from);if(at==std::string::npos)throw 1;s.replace(at,from.size(),to);return s;};
+    check(begin,true);check(surface,true);check(commit,true);
+    for(const auto& [from,to]:std::vector<std::pair<std::string,std::string>>{
+        {"\"version\":2","\"version\":1"},{"\"serial\":1","\"serial\":0"},
+        {"\"epoch\":1","\"epoch\":0"},{"\"nonce\":1","\"nonce\":1.5"},
+        {"\"count\":1","\"count\":33"},{"\"count\":1","\"count\":-1"},
+        {"\"dpr\":1.25","\"dpr\":0"},{"\"opacity\":0.35","\"opacity\":1.01"},
+        {"\"opacity\":0.35","\"opacity\":-0.01"},{"\"reducedMotion\":false","\"reducedMotion\":0"},
+        {"\"highContrast\":false","\"highContrast\":true"},{"\"reduceTransparency\":false","\"reduceTransparency\":true"},
+        {"\"theme\":\"glass\"","\"theme\":\"modern\""},{"\"theme\":\"glass\"","\"theme\":\"glass-low\""},
+        {"\"nonce\":1","\"nonce\":1,\"nonce\":2"},{"\"nonce\":1","\"nonce\":1,\"surfaces\":[]"}})
+        check(change(begin,from,to),false);
+    check(change(begin,"\"opacity\":0.35","\"opacity\":0"),true);
+    check(change(begin,"\"opacity\":0.35","\"opacity\":1"),true);
+    check(change(change(begin,"\"count\":1","\"count\":0"),"\"theme\":\"glass\"","\"theme\":\"glass-low\""),true);
+    for(const auto& [from,to]:std::vector<std::pair<std::string,std::string>>{
+        {"\"index\":0","\"index\":32"},{"\"id\":1","\"id\":0"},{"\"parentId\":0","\"parentId\":1"},
+        {"\"zOrder\":0","\"zOrder\":32"},{"\"x\":10","\"x\":-1"},{"\"width\":100","\"width\":0"},
+        {"\"radius\":20","\"radius\":21"},{"\"clipLeft\":10","\"clipLeft\":11"},
+        {"\"clipBottom\":60","\"clipBottom\":61"},{"\"pressed\":false","\"pressed\":\"false\""},
+        {"\"id\":1","\"id\":1,\"id\":2"},{"\"id\":1","\"id\":{\"id\":1}"}})
+        check(change(surface,from,to),false);
+    check(change(commit,"\"count\":1","\"count\":33"),false);
+    check(change(commit,"\"nonce\":1,",""),false);
+    check(commit+" trailing",false);
+    check(begin.substr(0,begin.size()-1)+",\"unknown\":0}",false);
+    check(begin.substr(0,begin.size()-1)+",\"requestId\":"+std::string(2200,'1')+"}",false);
+    // Existing command schemas retain their original boundary.
+    check(R"({"type":"uiLocale","language":"ja"})",true);
+    check(R"({"type":"uiLocale","language":"fr"})",false);
+    check(R"({"type":"uiLocale","language":"ja","surfaces":[]})",false);
+    std::cout<<"{\"checksPassed\":"<<checks-contractFailures<<",\"checksFailed\":"<<contractFailures<<"}\n";
+    return contractFailures?1:0;
+}
+
+
 int main() {
+    for (unsigned purpose=1;purpose<=3;++purpose)
+        CHECK(metroplex::ui::validate_web_message("{\"type\":\"visualRenderPreset\",\"purpose\":"+std::to_string(purpose)+",\"requestId\":1}").accepted);
+    for(const auto invalid : {R"({"type":"visualRenderPreset"})",R"({"type":"visualRenderPreset","purpose":0})",R"({"type":"visualRenderPreset","purpose":4})",R"({"type":"visualRenderPreset","purpose":1.5})",R"({"type":"visualRenderPreset","purpose":"1"})",R"({"type":"visualRenderPreset","purpose":1,"graphics":"High"})"})
+        CHECK(!metroplex::ui::validate_web_message(invalid).accepted);
     CHECK(metroplex::ui::validate_web_message(R"({"type":"audioTest"})").accepted);
     CHECK(metroplex::ui::validate_web_message(R"({"type":"uiLocale","language":"ja"})").accepted);
     CHECK(metroplex::ui::validate_web_message(R"({"type":"uiLocale","language":"en"})").accepted);
@@ -82,6 +132,105 @@ int main() {
     CHECK(target && std::abs(target->x-50)<.001 && std::abs(target->z-100)<.001);
     CHECK(!metroplex::ui::road_focus_target(roads,1234567));
     using metroplex::ui::validate_web_message;
+    // Native glass must pass the same outer trusted WebView contract as actual JS.
+    const std::string native_glass_legal = R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON";
+    const auto native_glass_validated = validate_web_message(native_glass_legal);
+    CHECK(native_glass_validated.accepted);
+    CHECK(native_glass_validated.type == "nativeGlassToolbar");
+    const auto native_glass_roundtrip = validate_web_message(native_glass_validated.canonical_json);
+    CHECK(native_glass_roundtrip.accepted);
+    CHECK(native_glass_roundtrip.canonical_json == native_glass_validated.canonical_json);
+    CHECK(validate_web_message(R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"modern","visible":false,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON").accepted);
+    CHECK(validate_web_message(R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass-low","visible":false,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON").accepted);
+    CHECK(validate_web_message(R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":false,"x":-100,"y":900,"width":0,"height":0,"radius":0,"clipLeft":0,"clipTop":0,"clipRight":0,"clipBottom":0,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON").accepted);
+    CHECK(validate_web_message(R"JSON({"type":"nativeGlassToolbar","version":1,"serial":4294967295,"epoch":9007199254740991,"nonce":4294967295,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":true,"pressed":true})JSON").accepted);
+    // Reject all required fields.
+    for (const auto* message : {
+        R"JSON({"version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false})JSON"
+    }) CHECK(!validate_web_message(message).accepted);
+    // Reject type, range, duplicate, extra, nonfinite and geometry boundaries.
+    for (const auto* message : {
+        R"JSON({"type":"nativeGlassToolbar","version":0,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":2,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1.5,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":"1","serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":0,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":-1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1.5,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":4294967296,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":"1","epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":0,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1.5,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":9007199254740992,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":0,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1.5,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":4294967296,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"Glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"unknown","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":1,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":"true","x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":0,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":"false","pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":0})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":0,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":0.49,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":4.01,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":"1","hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":0,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":16385,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":0,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":16385,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":-1,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":2000,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":"100","y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":-1,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":1081,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":0,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":7,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":1921,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":0,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":7,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":1081,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":-1,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":41,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":-1,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":801,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":100,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":1921,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":-1,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":981,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":900,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":1081,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false,"extra":true})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":100,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false,"serial":2})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":1e999,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":NaN,"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON",
+        R"JSON({"type":"nativeGlassToolbar","version":1,"serial":1,"epoch":1,"nonce":1,"theme":"glass","visible":true,"x":{"value":100},"y":900,"width":700,"height":80,"radius":40,"clipLeft":100,"clipTop":900,"clipRight":800,"clipBottom":980,"viewportWidth":1920,"viewportHeight":1080,"dpr":1,"hovered":false,"pressed":false})JSON"
+    }) CHECK(!validate_web_message(message).accepted);
+    CHECK(!validate_web_message(std::string(2048U,' ')+native_glass_legal).accepted);
+    CHECK(!validate_web_message(R"({"type":"nativeGlassToolbarUnknown"})").accepted);
+
+
     for (const auto* action : {"clear", "delete", "cabView"})
         CHECK(validate_web_message(std::string{"{\"type\":\"trainSelection\",\"action\":\""} + action +
             "\",\"selectionToken\":\"train-12\"}").accepted);
@@ -336,6 +485,7 @@ int main() {
     std::string oversized(65U * 1024U, 'x');
     CHECK(!validate_web_message(oversized).accepted);
 
+    CHECK(run_glass_v2_contract_tests()==0);
     if (failures != 0) return 1;
     std::cout << "web message contract passed\n";
     return 0;

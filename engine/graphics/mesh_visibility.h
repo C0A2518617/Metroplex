@@ -28,6 +28,9 @@ inline std::array<bool,CascadeCount> update_shadow_cascade_cache_keys(
 struct MeshVisibilityRange {
     std::uint32_t first = 0, count = 0;
     std::array<float, 3> minimum{}, maximum{};
+    // Zero keeps mixed/structural geometry. Nonzero means EVERY vertex uses
+    // the optional-prop fade contract and can be rejected before rasterization.
+    float optional_fade_end = 0;
 };
 
 struct SpatialMeshRanges {

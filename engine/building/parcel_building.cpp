@@ -1,6 +1,8 @@
 #include "engine/building/parcel_building.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/building/direct_construction.h"
+#include "engine/transport/road_corridor.h"
+#include "engine/transport/road_geometry.h"
 
 #include <algorithm>
 #include <atomic>
@@ -25,11 +27,19 @@ auto capacity_key(const BuildingEntity& building) noexcept {
     const bool completed = building.lifecycle != BuildingLifecycleState::UnderConstruction &&
         building.lifecycle != BuildingLifecycleState::Demolished && building.condition > 0.0;
     const bool employment = completed && building.lifecycle != BuildingLifecycleState::Abandoned;
+    // The public legacy job-capacity projection also counts condition-zero
+    // buildings. Its presentation cache must observe those changes too.
+    const bool reported_employment = building.lifecycle != BuildingLifecycleState::UnderConstruction &&
+        building.lifecycle != BuildingLifecycleState::Abandoned && building.lifecycle != BuildingLifecycleState::Demolished;
     return std::tuple{completed, employment,
         completed ? bits(building.residential_capacity) : 0U,
         employment ? bits(building.commercial_capacity) : 0U,
         employment ? bits(building.industrial_capacity) : 0U,
-        employment ? bits(building.office_capacity) : 0U};
+        employment ? bits(building.office_capacity) : 0U,
+        reported_employment,
+        reported_employment ? bits(building.commercial_capacity) : 0U,
+        reported_employment ? bits(building.industrial_capacity) : 0U,
+        reported_employment ? bits(building.office_capacity) : 0U};
 }
 auto spatial_key(const BuildingEntity& building) noexcept {
     return std::tuple{building.asset_id, building.land_use, building.development_level,
@@ -37,6 +47,9 @@ auto spatial_key(const BuildingEntity& building) noexcept {
 }
 bool valid_parcel_record(const ParcelRecord& parcel, std::size_t chunk_count, double minimum_area,
     const BuildingAssetBinding* binding = nullptr) noexcept {
+    // Preset exceptions can only lower the minimum. Ordinary lots need none
+    // of the asset UUID/footprint work, and still receive every check below.
+    if (parcel.area < minimum_area) {
     // Explicit compact preset only. Its vacant demolition remnant must remain
     // loadable/undoable; natural development still applies config.minimum_area.
     const bool compact = parcel.footprint.width == 8.2 && parcel.footprint.depth == 8.2 &&
@@ -66,6 +79,7 @@ bool valid_parcel_record(const ParcelRecord& parcel, std::size_t chunk_count, do
                 binding->revision.id==id && binding->revision.revision>=assets::photo_building_sites::minimum_revision(static_cast<int>(assets::photo_building_sites::indices[i])) && binding->scale==1.F &&
                 binding->offset_x==0.F && binding->offset_z==0.F));
         if(photo)minimum_area=std::min(minimum_area,size[0]*size[1]);
+    }
     }
     return parcel.id != 0U && parcel.generation != 0U && parcel.chunk_index < chunk_count && parcel.municipality != 0U &&
         finite_nonnegative(parcel.area) && parcel.area >= minimum_area &&
@@ -479,10 +493,12 @@ bool ParcelBuildingSystem::set_private_development_market(
         buildings_.size() > std::numeric_limits<std::uint64_t>::max() - greatest_receipt_id)
         return false;
     auto next_receipt_id = greatest_receipt_id + 1U;
-    auto accrued_ledger = private_development_ledger_;
-    if (accrued_ledger.state().initialized &&
-        !accrued_ledger.accrue(market.goods_update_tick / 2400U)) return false;
-    private_development_ledger_ = std::move(accrued_ledger);
+    const auto& ledger_state = private_development_ledger_.state();
+    if (ledger_state.initialized && ledger_state.interest_epoch != market.goods_update_tick / 2400U) {
+        auto accrued_ledger = private_development_ledger_;
+        if (!accrued_ledger.accrue(market.goods_update_tick / 2400U)) return false;
+        private_development_ledger_ = std::move(accrued_ledger);
+    }
     private_development_market_ = std::move(market);
     private_development_dispatch_initialized_ = true;
     private_development_last_dispatch_tick_ = private_development_market_.goods_update_tick;
@@ -492,8 +508,9 @@ bool ParcelBuildingSystem::set_private_development_market(
         // Building order is stable ID order. The one residual citywide budget
         // is depleted here, never copied into each parcel/chunk input.
         for (auto& building : buildings_) {
+            if (building.lifecycle != BuildingLifecycleState::UnderConstruction) continue;
             const auto* order = private_development_ledger_.find_order(building.id);
-            const auto* parcel = find(building.parcel);
+            const auto* parcel = std::as_const(*this).find(building.parcel);
             if (!order || order->cancelled || order->owner.building_generation != building.generation ||
                 building.lifecycle != BuildingLifecycleState::UnderConstruction || !parcel ||
                 !std::binary_search(private_development_market_.reachable_chunks.begin(),
@@ -778,6 +795,80 @@ std::uint64_t ParcelBuildingSystem::rebuild_dirty(std::span<const ParcelFormatio
         refresh_metrics();
     }
     return rebuilt;
+}
+
+std::uint64_t ParcelBuildingSystem::reconcile_occupied_road_frontage(
+    std::span<const ParcelFormationInput> inputs, const transport::RoadNetworkSource& roads) {
+    if (inputs.size() != dirty_chunks_.size()) return 0U;
+    std::uint64_t repaired = 0U;
+    for (std::uint32_t chunk = 0U; chunk < dirty_chunks_.size(); ++chunk) {
+        if (!inputs[chunk].use_explicit_candidates) continue;
+        std::optional<std::vector<ParcelRecord>> formed;
+        const auto begin = parcel_begin_by_chunk_[chunk];
+        const auto count = parcel_count_by_chunk_[chunk];
+        for (std::uint32_t index = 0U; index < count; ++index) {
+            auto& existing = parcels_[begin + index];
+            // A live road attachment is authoritative. Only a removed/split road
+            // on an occupied lot can be reconciled; never relocate the building.
+            if (existing.building.id == 0U || existing.road_id == 0U ||
+                roads.find_segment(existing.road_id) != nullptr ||
+                std::as_const(*this).find(existing.building) == nullptr) continue;
+            if (!formed) formed = form_chunk(chunk, inputs[chunk]);
+            const ParcelRecord* replacement = nullptr;
+            bool ambiguous = false;
+            for (const auto& candidate : *formed) {
+                if (candidate.land_use != existing.land_use ||
+                    candidate.municipality != existing.municipality ||
+                    std::hypot(candidate.footprint.center_x - existing.footprint.center_x,
+                        candidate.footprint.center_z - existing.footprint.center_z) > 1.0 ||
+                    rectangular_orientation_delta(candidate.footprint.rotation,
+                        existing.footprint.rotation) > 0.10 ||
+                    !parcel_footprints_overlap(candidate.footprint, existing.footprint)) continue;
+                const auto* road = roads.find_segment(candidate.road_id);
+                if (road == nullptr || road->grade != transport::RoadGrade::AtGrade ||
+                    road->profile == transport::RoadProfile::HighCapacity) continue;
+                const auto* from = roads.find_node(road->from_node);
+                const auto* to = roads.find_node(road->to_node);
+                if (from == nullptr || to == nullptr) continue;
+                const auto& corridor = transport::road_corridor_type(road->profile);
+                const auto points = transport::segment_centerline(*road, from->position, to->position);
+                bool frontage = false;
+                for (std::size_t piece = 1U; piece < points.size(); ++piece) {
+                    const auto& a = points[piece - 1U]; const auto& b = points[piece];
+                    const double dx = b.x - a.x, dz = b.y - a.y;
+                    const double length_squared = dx * dx + dz * dz;
+                    if (length_squared <= 1.0e-12) continue;
+                    const double t = ((existing.footprint.center_x - a.x) * dx +
+                        (existing.footprint.center_z - a.y) * dz) / length_squared;
+                    if (t < 0.0 || t > 1.0) continue;
+                    const double ox = existing.footprint.center_x - (a.x + dx * t);
+                    const double oz = existing.footprint.center_z - (a.y + dz * t);
+                    const bool left = ox * -dz + oz * dx >= 0.0;
+                    if ((left && !corridor.supports_zoning_left) ||
+                        (!left && !corridor.supports_zoning_right)) continue;
+                    const double expected_distance = corridor.total_width * 0.5 +
+                        existing.footprint.depth * 0.5;
+                    if (std::abs(std::hypot(ox, oz) - expected_distance) > 1.25) continue;
+                    const double tangent_rotation = std::atan2(dz, dx) +
+                        (left ? 3.14159265358979323846 : 0.0);
+                    if (rectangular_orientation_delta(tangent_rotation,
+                        existing.footprint.rotation) > 0.10) continue;
+                    frontage = true; break;
+                }
+                if (!frontage) continue;
+                if (replacement != nullptr && replacement->road_id != candidate.road_id) {
+                    ambiguous = true; break;
+                }
+                replacement = &candidate;
+            }
+            if (replacement == nullptr || ambiguous) continue;
+            existing.road_id = replacement->road_id;
+            existing.road_access = replacement->road_access;
+            ++repaired;
+        }
+    }
+    if (repaired != 0U) recompute_hash();
+    return repaired;
 }
 
 bool ParcelBuildingSystem::can_purchase_municipal_land(
@@ -1778,8 +1869,9 @@ void ParcelBuildingSystem::rebuild_chunk_index() {
         if (id < dense_size && dense_parcel_index_[static_cast<std::size_t>(id)] == missing)
             dense_parcel_index_[static_cast<std::size_t>(id)] = static_cast<std::uint32_t>(i);
     }
-    std::fill(parcel_begin_by_chunk_.begin(), parcel_begin_by_chunk_.end(), 0U); std::fill(parcel_count_by_chunk_.begin(), parcel_count_by_chunk_.end(), 0U); parcel_index_by_id_.clear(); parcel_index_by_id_.reserve(parcels_.size());
-    std::uint32_t cursor = 0U; for (std::uint32_t chunk = 0; chunk < dirty_chunks_.size(); ++chunk) { parcel_begin_by_chunk_[chunk] = cursor; while (cursor < parcels_.size() && parcels_[cursor].chunk_index == chunk) { parcel_index_by_id_.emplace(parcels_[cursor].id, cursor); ++parcel_count_by_chunk_[chunk]; ++cursor; } }
+    std::fill(parcel_begin_by_chunk_.begin(), parcel_begin_by_chunk_.end(), 0U); std::fill(parcel_count_by_chunk_.begin(), parcel_count_by_chunk_.end(), 0U); std::unordered_map<ParcelId,std::size_t> parcel_lookup; parcel_lookup.reserve(parcels_.size());
+    std::uint32_t cursor = 0U; for (std::uint32_t chunk = 0; chunk < dirty_chunks_.size(); ++chunk) { parcel_begin_by_chunk_[chunk] = cursor; while (cursor < parcels_.size() && parcels_[cursor].chunk_index == chunk) { parcel_lookup.emplace(parcels_[cursor].id, cursor); ++parcel_count_by_chunk_[chunk]; ++cursor; } }
+    parcel_index_by_id_=std::move(parcel_lookup);
 }
 
 void ParcelBuildingSystem::refresh_metrics(bool update_aggregates) {
@@ -1799,7 +1891,8 @@ void ParcelBuildingSystem::refresh_metrics(bool update_aggregates) {
     // record load. The standalone recompute_hash() remains for rename/restore.
     auto hash = Offset; hash = mix(hash, next_parcel_id_); hash = mix(hash, next_building_id_); hash = mix(hash, parcel_cursor_); hash = mix(hash, building_cursor_); hash = mix(hash, last_update_tick_); hash = mix(hash, has_update_tick_ ? 1U : 0U);
     for (const auto& parcel : parcels_) {
-        records_valid = valid_parcel_record(parcel, dirty_chunks_.size(), config_.minimum_area, asset_binding(parcel.building.id)) && records_valid;
+        records_valid = valid_parcel_record(parcel, dirty_chunks_.size(), config_.minimum_area,
+            parcel.area < config_.minimum_area ? asset_binding(parcel.building.id) : nullptr) && records_valid;
         if (parcel.building.id == 0U) ++metrics_.vacant_parcels; else ++metrics_.developed_parcels;
         hash = mix(hash, parcel.id); hash = mix(hash, parcel.generation); hash = mix(hash, parcel.chunk_index); hash = mix(hash, parcel.municipality); hash = mix(hash, bits(parcel.footprint.center_x)); hash = mix(hash, bits(parcel.footprint.center_z)); hash = mix(hash, bits(parcel.footprint.width)); hash = mix(hash, bits(parcel.footprint.depth)); hash = mix(hash, bits(parcel.area)); hash = mix(hash, bits(parcel.road_access)); hash = mix(hash, parcel.road_id); hash = mix(hash, static_cast<std::uint8_t>(parcel.land_use)); hash = mix(hash, static_cast<std::uint8_t>(parcel.development_state)); hash = mix(hash, parcel.building.id); hash = mix(hash, parcel.building.generation);
     }
@@ -1829,7 +1922,7 @@ void ParcelBuildingSystem::refresh_metrics(bool update_aggregates) {
                 building.commercial_capacity * usable, building.industrial_capacity * usable, 0.0,
                 building.office_capacity * usable};
             const std::array<double, BuildingUseCount> occupancy{building.residential_occupancy, building.commercial_occupancy, building.industrial_occupancy, 0.0, building.office_occupancy};
-            for (std::size_t use = 0; use < BuildingUseCount; ++use) { chunk.floor_area[use] += building.floor_area * building.use_shares[use]; chunk.capacity[use] += capacity[use]; chunk.occupancy[use] += occupancy[use]; chunk.vacancy[use] = chunk.capacity[use] > 0.0 ? 1.0 - chunk.occupancy[use] / chunk.capacity[use] : 0.0; }
+            for (std::size_t use = 0; use < BuildingUseCount; ++use) { chunk.floor_area[use] += building.floor_area * building.use_shares[use]; chunk.capacity[use] += capacity[use]; chunk.occupancy[use] += occupancy[use]; }
             const auto [found, inserted] = municipality_indices.try_emplace(
                 building.municipality, municipality_aggregates_.size());
             if (inserted) municipality_aggregates_.push_back({building.municipality});
@@ -1846,6 +1939,12 @@ void ParcelBuildingSystem::refresh_metrics(bool update_aggregates) {
         }
     }
     if (update_aggregates) {
+        // No consumer observes the partial sums. Divide once per chunk/use,
+        // using exactly the same final sums and floating-point expression.
+        for (auto& chunk : chunk_aggregates_)
+            for (std::size_t use = 0; use < BuildingUseCount; ++use)
+                chunk.vacancy[use] = chunk.capacity[use] > 0.0 ?
+                    1.0 - chunk.occupancy[use] / chunk.capacity[use] : 0.0;
         for (auto& value : municipality_aggregates_) if (value.building_count > 0U)
             value.vacancy /= static_cast<double>(value.building_count);
         std::sort(municipality_aggregates_.begin(), municipality_aggregates_.end(),

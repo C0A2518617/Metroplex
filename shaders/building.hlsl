@@ -72,7 +72,7 @@ bool cinemaEnabled() { return informationWeatherPacked >= 4.0f; }
 
 float3 sceneAmbientColor() {
     return lerp(float3(0.105f, 0.120f, 0.155f) * nightAmbientScale(),
-        float3(0.38f, 0.42f, 0.48f), daylight);
+        float3(0.38f, 0.42f, 0.48f), daylight) * sceneIndirectScale();
 }
 
 float3 metroFogColor() {
@@ -242,7 +242,7 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
             materialTuning.w <= 1.0f && materialTuning.y > 0.0f)
             n=cinemaBump(n,worldPosition,materialLuma,.018f*materialTuning.y);
         float sunShadow=shadowFactor(worldPosition,n);
-        float3 result=color*cinemaAmbient(n,daylight, nightFactor * nightAmbientScale(),wet)+
+        float3 result=color*cinemaAmbient(n,daylight, nightFactor * nightAmbientScale(),wet)*sceneIndirectScale()+
             cinemaDirect(color,n,v,lightDirection,roughness,.04f)*sunColor*3.5f*
                 (1-wet*.68f)*daylight*sunShadow;
         if (surface==SurfaceWindow) {

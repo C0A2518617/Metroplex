@@ -82,9 +82,10 @@ Triangles reference(const building::ParcelBuildingSystem& system,const assets::G
 Triangles geometry(const graphics::ParcelDressingScene& scene){
     Triangles result;
     for(const auto& tile:scene.tiles){
-        add(result,tile->mesh);
-        require(tile->surface_tags.size()==tile->mesh.vertices.size(),"surface metadata missing");
-        for(const auto& vertex:tile->mesh.vertices)for(unsigned axis=0;axis<3;++axis)
+        const auto geometry=tile->decoded_geometry();
+        add(result,geometry);
+        require(tile->surface_tags.size()==geometry.vertices.size(),"surface metadata missing");
+        for(const auto& vertex:geometry.vertices)for(unsigned axis=0;axis<3;++axis)
             require(vertex.position[axis]>=tile->bounds.minimum[axis]&&vertex.position[axis]<=tile->bounds.maximum[axis],
                 "property crossing tile boundary clipped by bounds");
     }
@@ -223,11 +224,31 @@ int main(){
         require(ground_count==3,"completed residential parcels lost durable ground surfaces");
         const auto expected=reference(system,catalog,terrain,plan,ids,{},options);
         require(geometry(*first)==expected,"worker differs from legacy parcel geometry/material/tag contract");
+        graphics::AsyncParcelDressing serial_worker(1);
+        serial_worker.request_shared(std::make_shared<const building::ParcelBuildingSystem>(system),catalog,terrain,ids,{},support,options,1,terrain.render_world_snapshot());const auto serial_first=drain(serial_worker);
+        require(serial_first && serial_first->content_hash==first->content_hash && geometry(*serial_first)==expected &&
+            serial_first->revision==first->revision,"serial/parallel parcel output or revision differs");
         Triangles synchronous;
         for(const auto& tile:first->tiles)add(synchronous,graphics::build_parcel_dressing_tile(
             system,catalog,terrain,plan,ids,{},options,tile->tile).mesh);
         require(synchronous==expected,"public synchronous tile builder differs from legacy contract");
         submit();auto unchanged=drain(worker);require(unchanged&&unchanged->rebuilt_tiles==0,"unchanged lots rebuilt");
+        const auto saved_support=support;
+        auto equivalent=std::make_shared<graphics::ParcelDressingGroundSupport>(*support);++equivalent->revision;support=equivalent;
+        submit();const auto hinted=drain(worker);
+        require(hinted && hinted->rebuilt_tiles==0 && geometry(*hinted)==expected,"metadata-only support hint rebuilt unchanged geometry");
+        support=saved_support;
+        graphics::AsyncParcelDressing distant_worker;
+        auto far_options=options;far_options.focus={true,100000,100000,1};far_options.surface_only_far=true;
+        far_options.detail_density=1.F;far_options.mid_cards=false;
+        distant_worker.request(system,catalog,terrain,ids,{},support,far_options,1);const auto distant=drain(distant_worker);
+        far_options.detail_density=.25F;far_options.mid_cards=true;
+        distant_worker.request(system,catalog,terrain,ids,{},support,far_options,1);const auto distant_reused=drain(distant_worker);
+        require(distant && distant_reused && distant_reused->rebuilt_tiles==0 && geometry(*distant)==geometry(*distant_reused),
+            "optional density/card change rebuilt surface-only lots");
+        graphics::AsyncParcelDressing distant_reference(1);
+        distant_reference.request(system,catalog,terrain,ids,{},support,far_options,1);const auto recomputed=drain(distant_reference);
+        require(recomputed && geometry(*recomputed)==geometry(*distant_reused),"reused distant ground differs from a full fresh build");
         for(std::size_t i=0;i<3;++i)require(first->tiles[i]==unchanged->tiles[i],"unchanged geometry copied");
         auto constructing=initial;constructing.buildings[0].lifecycle=building::BuildingLifecycleState::UnderConstruction;
         constructing.buildings[0].construction_duration=160;constructing.parcels[0].development_state=building::ParcelDevelopmentState::UnderConstruction;

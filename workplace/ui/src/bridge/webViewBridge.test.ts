@@ -1,5 +1,32 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { sendCommand, sendControl } from "./webViewBridge";
+import { retainSnapshotCatalogs, sendCommand, sendControl } from "./webViewBridge";
+import type { PlayerSnapshot } from "./protocol";
+
+describe("snapshot catalog retention", () => {
+  const previous = {
+    type: "snapshot", constructionCatalog: { revision: 7, items: [{ id: "road.local" }] },
+    directConstruction: { selectedId: "house", items: [{ id: "house" }] },
+  } as PlayerSnapshot;
+
+  it("retains omitted catalogs by identity without retaining other snapshot fields", () => {
+    const next = { type: "snapshot", population: 42 } as unknown as PlayerSnapshot;
+    const merged = retainSnapshotCatalogs(previous, next);
+    expect(merged.constructionCatalog).toBe(previous.constructionCatalog);
+    expect(merged.directConstruction).toBe(previous.directConstruction);
+    expect(merged).toMatchObject(next);
+    expect(retainSnapshotCatalogs(null, next).constructionCatalog).toBeUndefined();
+  });
+
+  it("accepts new prices, selections and explicit empty catalogs", () => {
+    const next = {
+      type: "snapshot", constructionCatalog: { revision: 8, items: [] },
+      directConstruction: { selectedId: "", items: [] },
+    } as unknown as PlayerSnapshot;
+    const merged = retainSnapshotCatalogs(previous, next);
+    expect(merged.constructionCatalog).toBe(next.constructionCatalog);
+    expect(merged.directConstruction).toBe(next.directConstruction);
+  });
+});
 
 describe("WebView command bridge", () => {
   const postMessage = vi.fn();

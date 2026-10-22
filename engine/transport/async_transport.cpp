@@ -7,6 +7,19 @@
 #include <stdexcept>
 
 namespace metroplex::transport {
+namespace {
+economy::AggregateEconomyPersistentState transport_economy_snapshot(
+    const economy::AggregateEconomy& source) {
+    // Mobility and accessibility read only chunk_at()/chunk_count(). This is
+    // a private read model, never a save or an economy tick. In particular,
+    // do not copy every building tenant into both queued and running jobs.
+    economy::AggregateEconomyPersistentState result;
+    result.config = source.config();
+    result.states.assign(source.chunks().begin(), source.chunks().end());
+    result.last_local_tick.resize(result.states.size(), 0U);
+    return result;
+}
+} // namespace
 
 struct AggregateTransportDemand::AsyncState {
     struct Input {
@@ -65,7 +78,7 @@ void AggregateTransportDemand::enqueue_async(std::uint64_t tick,
     // These are flow-rate/accessibility snapshots, not inventory transactions.
     // At most one solve and the latest waiting request are retained.
     state.queued = std::make_shared<AsyncState::Input>(AsyncState::Input{
-        state.generation, tick, world.aggregate_snapshot(), economy.capture_persistent_state(),
+        state.generation, tick, world.aggregate_snapshot(), transport_economy_snapshot(economy),
         network, mapping, {freight.begin(), freight.end()}, rail_shares_, capture_persistent_state()});
     async_metrics_.snapshot_ms += std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - started).count();

@@ -179,6 +179,7 @@ export interface UnlockState {
   collector?: boolean;
   arterial?: boolean;
   industrial?: boolean;
+  industrialReason?: string;
   civic?: boolean;
   rail?: boolean;
   highway?: boolean;

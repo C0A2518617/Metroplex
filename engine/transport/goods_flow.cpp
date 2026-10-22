@@ -35,11 +35,6 @@ std::uint32_t manhattan(const world::Chunk& left, const world::Chunk& right) noe
     return static_cast<std::uint32_t>(std::min<long long>(std::numeric_limits<std::uint32_t>::max(), dx + dy));
 }
 
-std::uint64_t coordinate_key(const world::ChunkCoord coord) noexcept {
-    return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(coord.x)) << 32U) |
-        static_cast<std::uint32_t>(coord.y);
-}
-
 struct FreightCostTree {
     std::vector<double> distance;
 };
@@ -103,8 +98,8 @@ AggregateGoodsFlow::AggregateGoodsFlow(std::size_t chunk_count, GoodsFlowConfig 
 void AggregateGoodsFlow::invalidate_construction_supply() noexcept {
     construction_supply_valid_ = false;
     construction_import_headroom_ = 0.0;
-    construction_access_nodes_.clear();
-    construction_reachable_chunks_.clear();
+    // Availability expires every tick. Connectivity does not: retain the
+    // existing vectors, guarded by topology/cost/mapping/gateway keys below.
 }
 
 double AggregateGoodsFlow::construction_import_headroom(
@@ -177,6 +172,7 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
     AggregateTransportDemand& transport,
     RoadNetwork& network,
     const ChunkAccessMapping& mapping) {
+    tick_profile_ms_ = {};
     invalidate_construction_supply();
     const auto previous_metrics = metrics_;
     metrics_ = {};
@@ -190,6 +186,12 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
         return metrics_;
     }
     const auto production_start = std::chrono::steady_clock::now();
+    auto phase_start = production_start;
+    const auto finish_phase = [&](std::size_t phase) {
+        const auto now = std::chrono::steady_clock::now();
+        tick_profile_ms_[phase] = std::chrono::duration<double, std::milli>(now - phase_start).count();
+        phase_start = now;
+    };
     std::vector<double> available(chunks_.size(), 0.0);
     std::vector<double> residual_demand(chunks_.size(), 0.0);
     std::vector<double> local_supply(chunks_.size(), 0.0);
@@ -203,12 +205,12 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
     if (freight_cache_network_revision_ != network.revision() ||
         freight_cache_cost_capacity_revision_ != network.cost_capacity_revision()) {
         freight_distance_cache_.clear();
+        construction_reachability_cached_ = false;
         freight_cache_network_revision_ = network.revision();
         freight_cache_cost_capacity_revision_ = network.cost_capacity_revision();
     }
-    std::unordered_map<std::uint64_t, std::size_t> chunk_by_coordinate;
-    chunk_by_coordinate.reserve(world.chunks().size());
-    for (std::size_t index = 0; index < world.chunks().size(); ++index) chunk_by_coordinate.emplace(coordinate_key(world.chunks()[index].coord()), index);
+    // ChunkWorld already owns the exact coordinate index. Rebuilding another
+    // node-based map on every goods tick duplicated both work and memory.
     std::uint64_t freight_route_searches = 0;
     const auto congestion_multiplier = 1.0 + std::clamp(
         transport.metrics().average_free_flow_cost > 0.0 ? transport.metrics().congestion_delay / transport.metrics().average_free_flow_cost : 0.0,
@@ -256,6 +258,7 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
         metrics_.total_demand += state.goods_demand;
     }
     metrics_.production_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - production_start).count();
+    finish_phase(0);
 
     const auto allocation_start = std::chrono::steady_clock::now();
     for (std::size_t index = 0; index < chunks_.size(); ++index) {
@@ -273,15 +276,21 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
     });
     std::vector<std::size_t> top_suppliers(chunks_.size());
     std::iota(top_suppliers.begin(), top_suppliers.end(), 0U);
-    std::sort(top_suppliers.begin(), top_suppliers.end(), [&](std::size_t left, std::size_t right) {
+    const auto supplier_count = std::min<std::size_t>(top_suppliers.size(), config_.top_k_suppliers);
+    std::partial_sort(top_suppliers.begin(), top_suppliers.begin() + supplier_count, top_suppliers.end(), [&](std::size_t left, std::size_t right) {
         if (available[left] != available[right]) return available[left] > available[right];
         return left < right;
     });
-    top_suppliers.resize(std::min<std::size_t>(top_suppliers.size(), config_.top_k_suppliers));
+    top_suppliers.resize(supplier_count);
     last_freight_od_.clear();
+    {
+    // One bounded scratch pair of arrays per tick, rather than allocations
+    // for every destination. No retained city-sized workspace or worker copy.
+    std::vector<std::size_t> candidates;
+    std::vector<std::pair<double, std::size_t>> ranked_candidates;
     for (const auto destination : destinations) {
         if (residual_demand[destination] <= config_.shipment_minimum) continue;
-        std::vector<std::size_t> candidates;
+        candidates.clear();
         const auto center = world.chunks()[destination].coord();
         const auto radius = static_cast<std::int64_t>(config_.candidate_radius);
         for (std::int64_t dx = -radius; dx <= radius; ++dx) for (std::int64_t dy = -radius; dy <= radius; ++dy) {
@@ -289,16 +298,18 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
             const auto y = static_cast<std::int64_t>(center.y) + dy;
             if (x < std::numeric_limits<std::int32_t>::min() || x > std::numeric_limits<std::int32_t>::max() ||
                 y < std::numeric_limits<std::int32_t>::min() || y > std::numeric_limits<std::int32_t>::max()) continue;
-            const auto found = chunk_by_coordinate.find(coordinate_key({static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)}));
-            if (found != chunk_by_coordinate.end() && found->second != destination && available[found->second] > config_.shipment_minimum) {
-                candidates.push_back(found->second);
+            const auto* found = world.find({static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)});
+            if (found != nullptr) {
+                const auto index = static_cast<std::size_t>(found - world.chunks().data());
+                if (index != destination && available[index] > config_.shipment_minimum)
+                    candidates.push_back(index);
             }
         }
         for (const auto supplier : top_suppliers) {
             if (available[supplier] <= config_.shipment_minimum || supplier == destination) continue;
             if (std::find(candidates.begin(), candidates.end(), supplier) == candidates.end()) candidates.push_back(supplier);
         }
-        std::vector<std::pair<double, std::size_t>> ranked_candidates;
+        ranked_candidates.clear();
         ranked_candidates.reserve(candidates.size());
         for (const auto supplier : candidates) {
             ++metrics_.freight_candidate_pairs_evaluated;
@@ -327,7 +338,9 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
             metrics_.internal_freight += amount;
         }
     }
+    }
     // The starter external contract becomes usable at the first active road.
+    finish_phase(1);
     // A lone routing node is not a road and cannot carry imports or migrants.
     std::vector<bool> road_nodes(network.nodes().size(), false);
     for (const auto& edge : network.edges()) if (edge.enabled &&
@@ -398,6 +411,7 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
         }
     }
     metrics_.allocation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - allocation_start).count();
+    finish_phase(2);
     for (std::size_t index = 0; index < chunks_.size(); ++index) {
         auto& state = chunks_[index];
         state.goods_supplied = local_supply[index] + internal_received[index] + state.imported_goods;
@@ -482,8 +496,10 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
         metrics_.max_gateway_vc = std::max({metrics_.max_gateway_vc, import_vc, export_vc});
     }
     const auto assignment_start = std::chrono::steady_clock::now();
+    finish_phase(3);
     const auto transport_metrics = transport.tick(tick_value, world, economy, network, mapping, last_freight_od_);
     metrics_.assignment_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - assignment_start).count();
+    finish_phase(4);
     refresh_transport_metrics(transport, network);
     std::vector<land_use::LandUseLogisticsInput> logistics_inputs(chunks_.size());
     for (std::size_t index = 0; index < chunks_.size(); ++index) {
@@ -497,6 +513,7 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
     metrics_.updated = true;
     last_update_tick_ = tick_value;
     has_update_tick_ = true;
+    finish_phase(5);
     // Construction may use only gateway 1's unused import allowance from THIS
     // allocation. Consumer shipments already paid for are not material supply.
     for (std::size_t i = 0; i < gateways_.size(); ++i) {
@@ -507,6 +524,12 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
             nonnegative(gateway.external_import_demand * external.import_capacity) : capacity;
         construction_import_headroom_ = std::max(0.0, std::min(capacity, demand_cap) - gateway_imported[i]);
         if (construction_import_headroom_ <= config_.shipment_minimum) break;
+        const auto gateway_node = mapping.access_nodes[gateway.chunk_index];
+        if (!construction_reachability_cached_ ||
+            construction_network_revision_ != network.revision() ||
+            construction_cost_revision_ != network.cost_capacity_revision() ||
+            construction_gateway_node_ != gateway_node ||
+            construction_access_nodes_ != mapping.access_nodes) {
         construction_access_nodes_ = mapping.access_nodes;
         construction_reachable_chunks_.assign(chunks_.size(), false);
         // Reverse traversal proves chunk -> gateway connectivity without one
@@ -518,7 +541,6 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
                 incoming[edge.to].push_back(edge.from);
             }
         }
-        const auto gateway_node = mapping.access_nodes[gateway.chunk_index];
         std::vector<bool> can_return(incoming.size(), false);
         std::vector<RoadNodeId> pending{gateway_node};
         can_return[gateway_node] = true;
@@ -535,12 +557,16 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
                     node < tree->second.size() && std::isfinite(tree->second[node]);
             }
         }
+        construction_gateway_node_ = gateway_node;
+        construction_reachability_cached_ = tree != freight_distance_cache_.end();
+        }
         construction_supply_tick_ = tick_value;
         construction_network_revision_ = network.revision();
         construction_cost_revision_ = network.cost_capacity_revision();
         construction_supply_valid_ = true;
         break;
     }
+    finish_phase(6);
     std::uint64_t hash = 1469598103934665603ULL;
     for (const auto& state : chunks_) for (const auto value : {state.goods_production_potential, state.goods_production, state.goods_demand,
         state.household_goods_demand, state.commercial_goods_demand, state.goods_supplied, state.goods_unmet_demand, state.goods_surplus,
@@ -558,6 +584,7 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
     for (const auto& flow : last_freight_od_) { hash = mix(hash, flow.origin); hash = mix(hash, flow.destination); hash = mix(hash, double_bits(flow.quantity)); hash = mix(hash, double_bits(flow.distance)); }
     for (const auto& gateway : gateways_) { hash = mix(hash, gateway.id); hash = mix(hash, gateway.chunk_index); hash = mix(hash, double_bits(gateway.import_capacity)); hash = mix(hash, double_bits(gateway.export_capacity)); hash = mix(hash, gateway.enabled ? 1U : 0U); }
     metrics_.state_hash = hash;
+    finish_phase(7);
     return metrics_;
 }
 
@@ -618,6 +645,7 @@ GoodsFlowPersistentState AggregateGoodsFlow::capture_persistent_state() const {
 
 bool AggregateGoodsFlow::restore_persistent_state(const GoodsFlowPersistentState& state, std::string* error) {
     invalidate_construction_supply();
+    construction_reachability_cached_ = false;
     const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
     config_ = state.config;
     chunks_ = state.chunks;

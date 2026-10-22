@@ -90,7 +90,12 @@ struct Plan {
         void add(Point minimum,Point maximum,std::size_t index) {
             for(int z=static_cast<int>(std::floor(minimum[1]/32));z<=static_cast<int>(std::floor(maximum[1]/32));++z)
                 for(int x=static_cast<int>(std::floor(minimum[0]/32));x<=static_cast<int>(std::floor(maximum[0]/32));++x)
-                    cells[key(x,z)].push_back(index);
+                    {
+                        auto& cell=cells[key(x,z)];
+                        // A corridor's adjacent subdivisions revisit the same
+                        // cells. Retain its membership once, in source order.
+                        if(cell.empty() || cell.back()!=index)cell.push_back(index);
+                    }
         }
         std::vector<std::size_t> query(Point centre,double radius) const {
             std::vector<std::size_t> result;

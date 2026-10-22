@@ -1,4 +1,5 @@
 #include "engine/graphics/road_activity.h"
+#include "engine/graphics/actor_mesh_welding.h"
 #include "engine/graphics/actor_geometry_diagnostics.h"
 #include "engine/graphics/local_traffic_geometry.h"
 #include "engine/graphics/product_geometry.h"
@@ -1661,6 +1662,8 @@ RoadRenderMesh build_representative_road_activity(
                     }
                     else
                         append_actor(*mutable_template, template_actor, height_sampler, lod);
+                    if (!actor.pedestrian && lod>=1U && mutable_template->vertices.size()>=256U)
+                        (void)weld_actor_mesh_vertices(*mutable_template);
                     generated_template = true;
                 };
                 RoadActorInstanceGroup group;

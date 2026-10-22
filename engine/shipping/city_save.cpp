@@ -1,6 +1,7 @@
 #include "engine/shipping/city_save.h"
 
 #include <array>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <fstream>
@@ -17,10 +18,16 @@ constexpr std::uint32_t version = 1U;
 template <typename T> bool write(std::ostream& out, const T& value) { out.write(reinterpret_cast<const char*>(&value), sizeof(value)); return static_cast<bool>(out); }
 template <typename T> bool read(std::istream& in, T& value) { in.read(reinterpret_cast<char*>(&value), sizeof(value)); return static_cast<bool>(in); }
 bool fail(std::string* error, const char* message) { if (error != nullptr) *error = message; return false; }
-bool read_bytes(const std::filesystem::path& path, std::vector<char>& bytes, std::string* error) {
-    std::ifstream in(path, std::ios::binary | std::ios::ate); if (!in) return fail(error, "cannot open city component");
-    const auto size = in.tellg(); if (size < 0 || static_cast<std::uint64_t>(size) > 2ULL * 1024ULL * 1024ULL * 1024ULL) return fail(error, "city component is too large");
-    bytes.resize(static_cast<std::size_t>(size)); in.seekg(0); in.read(bytes.data(), static_cast<std::streamsize>(bytes.size())); return static_cast<bool>(in) || bytes.empty();
+// Bounded copy for city envelopes. Full decoding and durable read-back
+// validation still run after staging; no checksum or recovery check is skipped.
+bool copy_component(std::istream& in,std::ostream& out,std::uint64_t bytes) {
+    std::array<char,64U*1024U> buffer{};
+    while (bytes!=0U) {
+        const auto count=static_cast<std::streamsize>(std::min<std::uint64_t>(bytes,buffer.size()));
+        if (!in.read(buffer.data(),count) || !out.write(buffer.data(),count)) return false;
+        bytes-=static_cast<std::uint64_t>(count);
+    }
+    return true;
 }
 // Atomically claim a private directory: concurrent readers must never share
 // staging files, and importing a save must not require a writable source folder.
@@ -52,9 +59,9 @@ public:
         }
     }
 };
-bool stage_component(const std::filesystem::path& path, const std::vector<char>& bytes) {
+bool stage_component(const std::filesystem::path& path,std::istream& in,std::uint64_t bytes) {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (!out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()))) return false;
+    if (!copy_component(in,out,bytes)) return false;
     out.flush();
     out.close();
     return static_cast<bool>(out);
@@ -147,24 +154,27 @@ bool save_city(const std::filesystem::path& path, const CitySaveState& state, co
         cleanup_components();
         return fail(error, "cannot write city world");
     }
-    std::vector<char> session_bytes; std::vector<char> world_bytes;
-    if (!read_bytes(session_path, session_bytes, error) ||
-        !read_bytes(world_path, world_bytes, error)) {
-        cleanup_components();
-        return false;
+    std::ifstream session_in(session_path,std::ios::binary|std::ios::ate);
+    std::ifstream world_in(world_path,std::ios::binary|std::ios::ate);
+    const auto session_size=session_in.tellg(),world_size=world_in.tellg();
+    if (!session_in || !world_in || session_size<0 || world_size<0 ||
+        static_cast<std::uint64_t>(session_size)>2ULL*1024U*1024U*1024U ||
+        static_cast<std::uint64_t>(world_size)>2ULL*1024U*1024U*1024U) {
+        session_in.close();world_in.close();cleanup_components();
+        return fail(error,"cannot read city components");
     }
-    std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-    if (!out || !out.write(magic.data(), magic.size()) || !write(out, version) ||
-        !write(out, static_cast<std::uint64_t>(session_bytes.size())) ||
-        !write(out, static_cast<std::uint64_t>(world_bytes.size())) ||
-        (!session_bytes.empty() && !out.write(session_bytes.data(),
-            static_cast<std::streamsize>(session_bytes.size()))) ||
-        (!world_bytes.empty() && !out.write(world_bytes.data(),
-            static_cast<std::streamsize>(world_bytes.size())))) {
-        cleanup_components();
-        std::filesystem::remove(temp, ec);
-        return fail(error, "cannot write city save");
+    session_in.seekg(0);world_in.seekg(0);
+    std::ofstream out(temp,std::ios::binary|std::ios::trunc);
+    if (!out || !out.write(magic.data(),magic.size()) || !write(out,version) ||
+        !write(out,static_cast<std::uint64_t>(session_size)) ||
+        !write(out,static_cast<std::uint64_t>(world_size)) ||
+        !copy_component(session_in,out,static_cast<std::uint64_t>(session_size)) ||
+        !copy_component(world_in,out,static_cast<std::uint64_t>(world_size))) {
+        out.close();session_in.close();world_in.close();cleanup_components();
+        std::filesystem::remove(temp,ec);
+        return fail(error,"cannot write city save");
     }
+    session_in.close();world_in.close();
     out.flush();
     const bool flushed = static_cast<bool>(out);
     out.close();
@@ -263,19 +273,12 @@ bool load_city(const std::filesystem::path& path, CitySaveState& state, std::str
     budget.records<game::EventHistoryEntry>(256);
     budget.records<game::ObjectiveState>(256);
     budget.bytes(4 * 4097, 4);
-    std::vector<char> session_bytes(static_cast<std::size_t>(session_size));
-    std::vector<char> world_bytes(static_cast<std::size_t>(world_size));
-    if (!in.read(session_bytes.data(), static_cast<std::streamsize>(session_bytes.size())) ||
-        !in.read(world_bytes.data(), static_cast<std::streamsize>(world_bytes.size())))
-        return fail(error, "truncated city save");
     LoadStaging staging;
     if (!staging.create()) return fail(error, "cannot create city load staging directory");
     const auto session_path = staging.directory / "session";
     const auto world_path = staging.directory / "world";
-    if (!stage_component(session_path, session_bytes)) return fail(error, "cannot stage city session");
-    if (!stage_component(world_path, world_bytes)) return fail(error, "cannot stage city world");
-    std::vector<char>().swap(session_bytes);
-    std::vector<char>().swap(world_bytes);
+    if (!stage_component(session_path,in,session_size)) return fail(error, "cannot stage city session");
+    if (!stage_component(world_path,in,world_size)) return fail(error, "cannot stage city world");
     auto decoded_storage = std::make_unique<CitySaveState>();
     auto& decoded = *decoded_storage;
     game::SaveMetadata decoded_metadata{};

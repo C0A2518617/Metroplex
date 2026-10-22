@@ -14,6 +14,9 @@ using ParcelMaterialWord = std::uint32_t;
 #define PM_FUNCTION
 #define PM_CONSTANT static const
 #endif
+// Authored untextured material only: bit24 without storefront bit23.
+// Bits16..22 belong to placed-building lighting; bits3..6 to retail rooms.
+PM_CONSTANT ParcelMaterialWord authored_bare_metal_marker = 0x01000000U;
 PM_CONSTANT ParcelMaterialWord optional_city_prop_material_marker = 0x80000040U;
 PM_FUNCTION bool is_optional_city_prop(ParcelMaterialWord traffic,
     ParcelMaterialWord profile, ParcelMaterialWord material) {
@@ -31,7 +34,7 @@ PM_FUNCTION bool is_authored_clear_glazing(ParcelMaterialWord traffic,
     // packed word, while pixel/shadow passes see zero after VS decoding.
     // Operational retail uses its distinct tag and lighting marker as well.
     return (profile == 0U || ((profile & 0xc0000000U) == 0x80000000U &&
-        (material & 0x02000000U) != 0U) || ((profile & 0xf0000000U) == 0x10000000U &&
+        (material & 0x02000000U) != 0U) || (((profile & 0xf0000000U) == 0x10000000U || ((profile & 0xf0000000U) == 0x50000000U && (material&0x02000004U)==0x02000004U)) &&
         (material & 0x80000000U) != 0U)) && (traffic == 254U || traffic == 29U) &&
         (material & 0x40000080U) == 0x40000080U;
 }

@@ -121,12 +121,15 @@ private:
         double center_z = 0.0;
         std::uint64_t topology_version = 0U;
         std::uint64_t profile_version = 0U;
+        // Versions may coincide after replacing/restoring a different source.
+        std::uint64_t source_stamp = 0U;
         friend bool operator==(const RegionKey& left, const RegionKey& right) noexcept {
             const auto& a = left.config;
             const auto& b = right.config;
             return left.center_x == right.center_x && left.center_z == right.center_z &&
                 left.topology_version == right.topology_version &&
                 left.profile_version == right.profile_version &&
+                left.source_stamp == right.source_stamp &&
                 a.cell_size == b.cell_size && a.frontage_depth == b.frontage_depth &&
                 a.query_radius == b.query_radius &&
                 a.query_half_width == b.query_half_width &&
