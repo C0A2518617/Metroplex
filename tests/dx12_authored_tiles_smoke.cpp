@@ -1,6 +1,7 @@
 #include "engine/graphics/dx12/dx12_renderer.h"
 #include "engine/graphics/authored_surface_tags.h"
 #include "engine/platform/windows/win32_window.h"
+#include "engine/terrain/terrain_material.h"
 
 #include <d3d12sdklayers.h>
 #include <wincodec.h>
@@ -265,6 +266,117 @@ void temporal_issue_regressions(metroplex::platform::windows::Win32Window& windo
     renderer.set_deterministic_capture(true);
     (void)capture(renderer,directory/"temporal-current-reference.png");
     require_no_transport_history(directory);
+    renderer.shutdown();
+    validate_gpu_messages(queue.Get());
+}
+
+void terrain_update_regressions(metroplex::platform::windows::Win32Window& window,
+    const std::filesystem::path& directory) {
+    using namespace metroplex;
+    Renderer renderer;
+    renderer.initialize(window.native_handle(),window.width(),window.height());
+    auto queue=validation_queue(renderer);
+    renderer.set_vsync(false);renderer.set_visual_quality(0);
+    renderer.set_time_of_day(12);renderer.set_animation_time(0);
+    renderer.set_exact_flat_terrain(true);
+    renderer.set_terrain_material(terrain::TerrainFixture::Flat,1U,-10.F);
+    RoadCamera camera;
+    camera.projection=CameraProjection::Orthographic;
+    camera.world_height=140;camera.distance=150;camera.pitch=1.4;
+    renderer.set_camera(camera,MetroZoomBand::Close);
+    const auto make_page=[](int id,float x) {
+        TerrainRenderPage page;
+        page.id={id,0};page.bounds={x-30,-40,x+30,40};
+        page.source_version=page.geometry_version=page.visual_version=1U;
+        page.mesh.vertices.resize(4U);
+        const std::array<std::array<float,2U>,4U> corners{{
+            {x-30,-40},{x-30,40},{x+30,40},{x+30,-40}}};
+        for(std::size_t i=0;i<corners.size();++i) {
+            page.mesh.vertices[i].position[0]=corners[i][0];
+            page.mesh.vertices[i].position[2]=corners[i][1];
+        }
+        page.mesh.indices={0,1,2,0,2,3};
+        page.visual_values.assign(4U,terrain::pack_terrain_visual_land_cover(terrain::TerrainLandCover::Grassland,.5F));
+        return page;
+    };
+    std::array<TerrainRenderPage,2U> pages{make_page(0,-30),make_page(1,30)};
+    const std::array<const TerrainRenderPage*,2U> views{&pages[0],&pages[1]};
+    require(renderer.update_terrain_pages(views),"initial terrain install failed");
+    const auto initial=capture(renderer,directory/"terrain-initial.png");
+    require(renderer.frame_metrics().visible_terrain_pages==2U,"terrain fixture is not visible");
+    const auto initial_used=renderer.frame_metrics().used_buffer_bytes;
+    auto changed=pages;
+    for(auto& page:changed) {
+        ++page.source_version;++page.visual_version;
+        page.visual_values.assign(4U,terrain::pack_terrain_visual_land_cover(terrain::TerrainLandCover::Forest,.5F));
+    }
+    const std::array<const TerrainRenderPage*,2U> changed_views{&changed[0],&changed[1]};
+    require(!renderer.update_terrain_pages(changed_views,1U),"terrain layout published before staging finished");
+    require(renderer.frame_metrics().terrain_upload_bytes==4U &&
+        renderer.frame_metrics().resource_creations_terrain<=1U,
+        "visual-only terrain update allocated or uploaded geometry");
+    require(renderer.frame_metrics().used_buffer_bytes==initial_used+4U,
+        "staged terrain accounting duplicated retained geometry");
+    require(capture(renderer,directory/"terrain-partial.png")==initial,
+        "partial visual staging changed the active terrain");
+    require(renderer.update_terrain_pages(changed_views,1U),"visual terrain update did not finish");
+    require(renderer.frame_metrics().terrain_upload_bytes==4U &&
+        renderer.frame_metrics().resource_creations_terrain<=1U,
+        "second visual terrain page uploaded geometry");
+    const auto updated=capture(renderer,directory/"terrain-updated.png");
+    require(updated!=initial,"new terrain visual values did not reach the framebuffer");
+
+    // Cancelling a staged visual replacement must leave the active geometry
+    // and visual buffers intact, even after staging has submitted to the GPU.
+    for(auto& page:pages) {page.source_version=3U;page.visual_version=3U;}
+    require(!renderer.update_terrain_pages(views,1U),"cancellation fixture did not stage incrementally");
+    require(capture(renderer,directory/"terrain-before-cancel.png")==updated,
+        "incomplete replacement stole active geometry");
+    require(renderer.update_terrain_pages(changed_views),"cancelled terrain staging did not recover");
+    require(renderer.staged_terrain_page_count()==0U && renderer.frame_metrics().terrain_upload_bytes==0U,
+        "return to active terrain retained staging or reuploaded geometry");
+    require(capture(renderer,directory/"terrain-cancelled.png")==updated,
+        "cancelling terrain staging damaged the active image");
+
+    // Real shape edits must still upload geometry, followed by visual-only
+    // updates that retain that new shape, rather than an older publication.
+    ++changed[0].source_version;++changed[0].geometry_version;
+    for(auto& vertex:changed[0].mesh.vertices) vertex.position[1]=12.F;
+    require(renderer.update_terrain_pages(changed_views),"terrain shape edit failed");
+    const auto geometry_bytes=changed[0].mesh.vertices.size()*sizeof(TerrainRenderVertex)+
+        changed[0].mesh.indices.size()*sizeof(std::uint32_t);
+    require(renderer.frame_metrics().terrain_upload_bytes==geometry_bytes+4U,
+        "changed terrain geometry was incorrectly retained");
+    const auto raised=capture(renderer,directory/"terrain-raised.png");
+    require(raised!=updated,"terrain shape edit did not reach the framebuffer");
+    ++changed[0].source_version;++changed[0].visual_version;
+    changed[0].visual_values=pages[0].visual_values;
+    require(renderer.update_terrain_pages(changed_views) && renderer.frame_metrics().terrain_upload_bytes==4U,
+        "visual update after a shape edit did not retain the new geometry");
+    (void)capture(renderer,directory/"terrain-raised-visual.png");
+
+    // A load-sized burst creates more completed upload buffers than the pool
+    // count limit. Reclaim must preserve live geometry and both pool budgets.
+    std::vector<TerrainRenderPage> bulk;
+    bulk.reserve(256U);
+    for(int i=0;i<256;++i) {
+        auto page=make_page(i,100000.F+static_cast<float>(i)*80.F);
+        page.source_version=page.geometry_version=page.visual_version=10U;
+        bulk.push_back(std::move(page));
+    }
+    // This one completed vertex upload also exceeds the byte budget by itself.
+    bulk.back().mesh.vertices.resize(600000U);
+    bulk.back().visual_values.resize(bulk.back().mesh.vertices.size());
+    std::vector<const TerrainRenderPage*> bulk_views;
+    for(const auto& page:bulk) bulk_views.push_back(&page);
+    require(renderer.update_terrain_pages(bulk_views),"bulk terrain upload failed");
+    for(unsigned i=0;i<4U;++i) frame(renderer);
+    require(renderer.frame_metrics().pooled_upload_resources<=512U &&
+        renderer.frame_metrics().pooled_upload_bytes<=16U*1024U*1024U,
+        "completed upload burst exceeded the pool budgets");
+    require(renderer.active_terrain_page_count()==bulk.size(),"upload pool trimming retired live terrain");
+    require(renderer.update_terrain_pages({}),"terrain cleanup failed");
+    frame(renderer);
     renderer.shutdown();
     validate_gpu_messages(queue.Get());
 }
@@ -684,6 +796,7 @@ int main() {
         renderer.shutdown();
         validate_gpu_messages(queue.Get());
         temporal_issue_regressions(window,directory);
+        terrain_update_regressions(window,directory);
         window.destroy();
         std::cout << "Authored base tile transaction, pixels, shadows, residency and retirement passed\n";
         return 0;

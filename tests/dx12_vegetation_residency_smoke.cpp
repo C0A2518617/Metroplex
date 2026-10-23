@@ -366,6 +366,42 @@ int main() {
         const auto ready_grove=capture(renderer,captures/"grove_ready.bmp");
         require(capture(renderer,captures/"grove_ready_repeat.bmp")==ready_grove,
             "ready grove waited for a delayed coverage reveal");
+
+        // One unit-scale tree covers about 23 texels in the 1024px middle
+        // cascade, but 46 texels at 2048px. The renderer must use the coarse
+        // 74-triangle crown at half resolution and the 228-triangle crown at
+        // full resolution, including settings changes with a stationary view.
+        TerrainVegetationTile shadow_tree;
+        shadow_tree.id={0,0};
+        TerrainVegetationInstance unit_tree{};
+        unit_tree.scale=1.F;unit_tree.land_cover=5U;unit_tree.stable_id=99999U;
+        shadow_tree.instances.push_back(unit_tree);
+        const std::array<TerrainVegetationTile,1U> shadow_scene{shadow_tree};
+        camera.center_x=0;camera.center_y=0;camera.target_height=0;
+        camera.world_height=200;camera.distance=200;camera.pitch=.85;camera.yaw=0;
+        renderer.set_camera(camera,MetroZoomBand::Close);
+        auto tuning=renderer.visual_tuning();
+        require(tuning.set(VisualTuningId::ShadowFarResolution,.5F),"cannot set half shadow resolution");
+        renderer.set_visual_tuning(tuning);
+        before=renderer.vegetation_visibility_metrics();
+        renderer.set_terrain_vegetation_scene(prepare_vegetation_render_scene(shadow_scene));
+        install(renderer,before.scene_installs);
+        require(renderer.vegetation_visibility_metrics().selected_shadow_triangles[1]==74U,
+            "half-resolution cascade retained full-resolution tree geometry");
+        require(tuning.set(VisualTuningId::ShadowFarResolution,1.F),"cannot set full shadow resolution");
+        renderer.set_visual_tuning(tuning);frame(renderer);
+        require(renderer.vegetation_visibility_metrics().selected_shadow_triangles[1]==228U,
+            "stationary tree did not recover detail at full shadow resolution");
+        require(tuning.set(VisualTuningId::ShadowFarResolution,.5F),"cannot restore half shadow resolution");
+        renderer.set_visual_tuning(tuning);renderer.set_visual_quality(2U);frame(renderer);
+        require(renderer.vegetation_visibility_metrics().selected_shadow_triangles[1]==74U,
+            "High quality ignored reduced far shadow resolution");
+        renderer.set_visual_quality(3U);frame(renderer);
+        require(renderer.vegetation_visibility_metrics().selected_shadow_triangles[1]==228U,
+            "Cinematic did not invalidate the stationary vegetation shadow selection");
+        renderer.set_visual_quality(2U);frame(renderer);
+        require(renderer.vegetation_visibility_metrics().selected_shadow_triangles[1]==74U,
+            "leaving Cinematic retained full-resolution shadow geometry");
         renderer.shutdown();
         window.destroy();
         std::cout<<"Resident vegetation GPU uploads, movement, staging, cancellation and pixels passed\n";

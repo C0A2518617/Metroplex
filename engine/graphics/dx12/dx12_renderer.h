@@ -494,7 +494,9 @@ public:
             visual_tuning_.get(VisualTuningId::GpuShadowCascadeLimit) !=
                 tuning.get(VisualTuningId::GpuShadowCascadeLimit) ||
             visual_tuning_.get(VisualTuningId::ShadowCascadeSpread) !=
-                tuning.get(VisualTuningId::ShadowCascadeSpread))
+                tuning.get(VisualTuningId::ShadowCascadeSpread) ||
+            visual_tuning_.get(VisualTuningId::ShadowFarResolution) !=
+                tuning.get(VisualTuningId::ShadowFarResolution))
             vegetation_visibility_dirty_ = true;
         for (const auto& descriptor : visual_tuning_descriptors()) {
             if (visual_tuning_.get(descriptor.id) != tuning.get(descriptor.id)) {
@@ -532,7 +534,10 @@ public:
     }
     void set_visual_quality(std::uint32_t quality) noexcept {
         const auto clamped = quality > 2U ? 2U : quality;
-        if (clamped != visual_quality_ || cinematic_ != (quality == 3U)) temporal_history_valid_ = false;
+        if (clamped != visual_quality_ || cinematic_ != (quality == 3U)) {
+            temporal_history_valid_ = false;
+            vegetation_visibility_dirty_ = true;
+        }
         cinematic_ = quality == 3U;
         visual_quality_ = clamped;
     }
@@ -799,6 +804,7 @@ public:
         std::uint64_t tile_reuses = 0U, tile_uploads = 0U;
         std::uint64_t resident_instances = 0U, resident_tiles = 0U;
         std::uint64_t pending_tiles = 0U, staging_frames = 0U;
+        std::array<std::uint64_t, 3U> selected_shadow_triangles{};
         std::uint64_t staging_max_bytes = 0U;
         double staging_ms = 0.0, staging_max_ms = 0.0;
     };
@@ -877,6 +883,7 @@ private:
     static void throw_if_failed(HRESULT result, const char* operation);
     void throw_if_device_failed(HRESULT result, const char* operation) const;
     void wait_for_gpu_fence(const char* operation) const;
+    [[nodiscard]] unsigned shadow_cascade_resolution(std::size_t cascade) const noexcept;
 
     struct PendingDefaultCopy {
         ID3D12Resource* destination = nullptr;
@@ -1060,6 +1067,9 @@ private:
         RoadRenderBounds bounds{};
         std::uint32_t index_count = 0;
         std::size_t used_bytes = 0;
+        // Staging borrows unchanged geometry until the complete layout commits.
+        // The active page remains its sole owner and stays drawable meanwhile.
+        std::size_t retained_geometry_bytes = 0;
         std::uint64_t source_version = 0;
         std::uint64_t geometry_version = 0;
         std::uint64_t visual_version = 0;

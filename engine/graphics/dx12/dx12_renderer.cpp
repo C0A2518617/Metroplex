@@ -3373,11 +3373,23 @@ bool Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
             const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(page->mesh.indices.data()),
                 page->mesh.indices.size() * sizeof(std::uint32_t));
             const auto visual_bytes = std::as_bytes(std::span<const std::uint8_t>(page->visual_values));
+            const auto active = terrain_pages_.find(page->id);
+            if (active != terrain_pages_.end() &&
+                active->second.geometry_version == page->geometry_version &&
+                active->second.vertices && active->second.indices &&
+                active->second.vertices->size_bytes() >= vertex_bytes.size_bytes() &&
+                active->second.indices->size_bytes() >= index_bytes.size_bytes()) {
+                gpu.retained_geometry_bytes = vertex_bytes.size_bytes() + index_bytes.size_bytes();
+                gpu.geometry_version = page->geometry_version;
+                gpu.index_count = active->second.index_count;
+            }
+            std::size_t uploaded_bytes = 0U;
             const auto vertex_capacity = align_up(std::max<std::size_t>(4096U, vertex_bytes.size_bytes() + vertex_bytes.size_bytes() / 4U), 4096U);
             const auto index_capacity = align_up(std::max<std::size_t>(4096U, index_bytes.size_bytes() + index_bytes.size_bytes() / 4U), 4096U);
             const auto visual_capacity = align_up(std::max<std::size_t>(4096U, visual_bytes.size_bytes() + visual_bytes.size_bytes() / 4U), 4096U);
-            if (!gpu.vertices || gpu.vertices->cpu_visible() || gpu.vertices->size_bytes() < vertex_bytes.size_bytes() ||
-                gpu.geometry_version != page->geometry_version) {
+            if (gpu.retained_geometry_bytes == 0U &&
+                (!gpu.vertices || gpu.vertices->cpu_visible() || gpu.vertices->size_bytes() < vertex_bytes.size_bytes() ||
+                    gpu.geometry_version != page->geometry_version)) {
                 if (!gpu.vertices || gpu.vertices->cpu_visible() || gpu.vertices->size_bytes() < vertex_bytes.size_bytes() ||
                 (gpu.vertices->size_bytes()>65536U && vertex_bytes.size_bytes()<gpu.vertices->size_bytes()/4U)) {
                     replace_default_buffer(gpu.vertices, vertex_capacity);
@@ -3388,6 +3400,7 @@ bool Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
                 }
                 queue_default_upload(*gpu.vertices, vertex_bytes);
                 queue_default_upload(*gpu.indices, index_bytes);
+                uploaded_bytes += vertex_bytes.size_bytes() + index_bytes.size_bytes();
                 gpu.index_count = static_cast<std::uint32_t>(page->mesh.indices.size());
                 gpu.geometry_version = page->geometry_version;
             }
@@ -3397,12 +3410,13 @@ bool Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
                     replace_default_buffer(gpu.visual_values, visual_capacity);
                 }
                 queue_default_upload(*gpu.visual_values, visual_bytes);
+                uploaded_bytes += visual_bytes.size_bytes();
                 gpu.visual_version = page->visual_version;
             }
             gpu.used_bytes = vertex_bytes.size_bytes() + index_bytes.size_bytes() + visual_bytes.size_bytes();
             gpu.source_version = page->source_version;
-            frame_metrics_.last_upload_bytes += gpu.used_bytes;
-            frame_metrics_.terrain_upload_bytes += gpu.used_bytes;
+            frame_metrics_.last_upload_bytes += uploaded_bytes;
+            frame_metrics_.terrain_upload_bytes += uploaded_bytes;
             ++frame_metrics_.terrain_upload_pages;
             ++frame_metrics_.rebuild_count;
             ++updated;
@@ -3414,6 +3428,12 @@ bool Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
         next.reserve(pages.size());
         for (const auto* page:pages) {
             if (auto ready=staged_terrain_pages_.find(page->id); ready!=staged_terrain_pages_.end()) {
+                if (ready->second.retained_geometry_bytes != 0U) {
+                    auto& active = terrain_pages_.at(page->id);
+                    ready->second.vertices = std::move(active.vertices);
+                    ready->second.indices = std::move(active.indices);
+                    ready->second.retained_geometry_bytes = 0U;
+                }
                 next.emplace(page->id,std::move(ready->second));
                 staged_terrain_pages_.erase(ready);
             } else if (auto active=terrain_pages_.find(page->id); active!=terrain_pages_.end()) {
@@ -3447,9 +3467,9 @@ bool Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
     }
     for (const auto& [id,page]:staged_terrain_pages_) {
         (void)id;
-        if (!page.vertices || !page.indices || !page.visual_values) continue;
-        frame_metrics_.allocated_buffer_bytes+=page.vertices->size_bytes()+page.indices->size_bytes()+page.visual_values->size_bytes();
-        frame_metrics_.used_buffer_bytes+=page.used_bytes;
+        for (const auto* buffer : {page.vertices.get(), page.indices.get(), page.visual_values.get()})
+            if (buffer) frame_metrics_.allocated_buffer_bytes += buffer->size_bytes();
+        frame_metrics_.used_buffer_bytes += page.used_bytes - page.retained_geometry_bytes;
     }
     resource_category_ = ResourceCategory::Other;
     frame_metrics_.terrain_install_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
@@ -4400,6 +4420,7 @@ void Dx12Renderer::clear_resident_vegetation() {
     vegetation_visibility_metrics_.resident_instances = 0U;
     vegetation_visibility_metrics_.resident_tiles = 0U;
     vegetation_visibility_metrics_.pending_tiles = 0U;
+    vegetation_visibility_metrics_.selected_shadow_triangles = {};
 }
 
 void Dx12Renderer::set_terrain_vegetation_scene(
@@ -4543,6 +4564,11 @@ static float vegetation_lod_scale_for_camera(const RoadCamera& camera,
         tuning.get(VisualTuningId::VegetationDetail), .5F, 2.0F);
 }
 
+unsigned Dx12Renderer::shadow_cascade_resolution(std::size_t cascade) const noexcept {
+    return cascade == 0U || cinematic_ ? shadow_map_size_ :
+        static_cast<unsigned>(shadow_map_size_ * visual_tuning_.get(VisualTuningId::ShadowFarResolution));
+}
+
 void Dx12Renderer::update_resident_vegetation_visibility() {
     stage_resident_vegetation();
     if (!active_vegetation_scene_ && !staging_vegetation_scene_) return;
@@ -4577,6 +4603,7 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
         visual_tuning_.get(VisualTuningId::ShadowDistance) &&
         metro_zoom_band(camera_.world_height,aspect)<=MetroZoomBand::Block;
     auto& metrics=vegetation_visibility_metrics_;
+    metrics.selected_shadow_triangles = {};
     const auto append=[&](auto& draws,const ResidentVegetationTile& tile,std::uint32_t variant,
         const VegetationVisibilityChunk& chunk,std::uint32_t geometry_lod) {
         if (!draws.empty()) {
@@ -4632,10 +4659,15 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
                 } else ++metrics.rejected_chunks;
                 if(shadow_active && prepared->lod<2U && chunk.has_shadow_owner)
                     for(std::size_t cascade=0U;cascade<cascade_count;++cascade)
-                        if(shadow_frusta[cascade].visible(chunk.bounds))
+                        if(shadow_frusta[cascade].visible(chunk.bounds)) {
+                            const auto lod = forest_shadow_geometry_lod(cascade_cameras[cascade].world_height,
+                                shadow_cascade_resolution(cascade),chunk.maximum_scale);
                             append(vegetation_shadow_draws_[cascade],tile,variant,chunk,
-                                forest_shadow_geometry_lod(cascade_cameras[cascade].world_height,
-                                    shadow_map_size_,chunk.maximum_scale));
+                                lod);
+                            const auto indices = lod == 0U ? foliage_prototype_index_counts_[variant] :
+                                forest_lod_index_counts_[lod-1U][variant];
+                            metrics.selected_shadow_triangles[cascade] += indices / 3U * chunk.count;
+                        }
             }
         }
     };
@@ -6723,13 +6755,16 @@ void Dx12Renderer::render_frame() {
     for (const auto& item : reusable_upload_buffers_) {
         pooled_upload_bytes += static_cast<std::size_t>(item->size_bytes());
     }
-    while (reusable_upload_buffers_.size() > maximum_upload_pool_buffers ||
+    if (reusable_upload_buffers_.size() > maximum_upload_pool_buffers ||
         pooled_upload_bytes > maximum_upload_pool_bytes) {
-        const auto largest = std::max_element(reusable_upload_buffers_.begin(), reusable_upload_buffers_.end(),
+        std::stable_sort(reusable_upload_buffers_.begin(), reusable_upload_buffers_.end(),
             [](const auto& left, const auto& right) { return left->size_bytes() < right->size_bytes(); });
-        if (largest == reusable_upload_buffers_.end()) break;
-        pooled_upload_bytes -= static_cast<std::size_t>((*largest)->size_bytes());
-        reusable_upload_buffers_.erase(largest);
+        while (!reusable_upload_buffers_.empty() &&
+            (reusable_upload_buffers_.size() > maximum_upload_pool_buffers ||
+                pooled_upload_bytes > maximum_upload_pool_bytes)) {
+            pooled_upload_bytes -= static_cast<std::size_t>(reusable_upload_buffers_.back()->size_bytes());
+            reusable_upload_buffers_.pop_back();
+        }
     }
     update_resource_pool_metrics();
     frame_metrics_.resource_pool_reclaim_ms = std::chrono::duration<double, std::milli>(
@@ -7382,10 +7417,6 @@ void Dx12Renderer::render_frame() {
         shadow_snap_resolution, visual_tuning_.get(VisualTuningId::ShadowCascadeSpread));
     const UINT active_cascades = std::min<UINT>(visual_quality_ == 0U ? 2U :
         shadow_cascade_count_, gpu_budget.shadow_cascades);
-    const auto cascade_resolution = [&](UINT cascade) {
-        return cascade == 0U || cinematic_ ? shadow_map_size_ :
-            static_cast<UINT>(shadow_map_size_*effective_tuning.get(VisualTuningId::ShadowFarResolution));
-    };
     std::array<std::array<float,20>, shadow_cascade_count_> cascade_constants{};
     for (std::size_t i=0; i<cascade_constants.size(); ++i)
         cascade_constants[i] = camera_root_constants(cascade_cameras[i], 1.0);
@@ -7622,7 +7653,7 @@ void Dx12Renderer::render_frame() {
         shadow_key.push_back(active_cascades);
         shadow_key.push_back(visual_quality_);
         shadow_key.push_back(cinematic_);
-        shadow_key.push_back(cascade_resolution(cascade));
+        shadow_key.push_back(shadow_cascade_resolution(cascade));
         shadow_key.push_back(std::bit_cast<std::uint32_t>(visual_tuning_.get(VisualTuningId::ShadowDetailPixels)));
         shadow_key.push_back(exact_flat_terrain_ ? 1U : 0U);
         // Prop shadow fades use this cascade's snapped origin, already in
@@ -7868,9 +7899,9 @@ void Dx12Renderer::render_frame() {
         command_list_->ClearDepthStencilView(shadow_dsv, D3D12_CLEAR_FLAG_DEPTH,
             1.0F, 0U, 0U, nullptr);
         const D3D12_VIEWPORT shadow_viewport{0.0F, 0.0F,
-            static_cast<float>(cascade_resolution(cascade)), static_cast<float>(cascade_resolution(cascade)), 0.0F, 1.0F};
+            static_cast<float>(shadow_cascade_resolution(cascade)), static_cast<float>(shadow_cascade_resolution(cascade)), 0.0F, 1.0F};
         const D3D12_RECT shadow_scissor{0, 0,
-            static_cast<LONG>(cascade_resolution(cascade)), static_cast<LONG>(cascade_resolution(cascade))};
+            static_cast<LONG>(shadow_cascade_resolution(cascade)), static_cast<LONG>(shadow_cascade_resolution(cascade))};
         command_list_->RSSetViewports(1U, &shadow_viewport);
         command_list_->RSSetScissorRects(1U, &shadow_scissor);
         command_list_->SetGraphicsRoot32BitConstants(0U, 20U,
@@ -8089,7 +8120,7 @@ void Dx12Renderer::render_frame() {
         if (draw_buildings) {
             command_list_->SetPipelineState(road_shadow_pipeline_state_.Get());
             bind_detail_textures();
-            draw_building_details(light_camera_constants,true,cascade_resolution(cascade));
+            draw_building_details(light_camera_constants,true,shadow_cascade_resolution(cascade));
             bind_road_textures();
             draw_placed_props();
             draw_building_debris();
@@ -8220,8 +8251,8 @@ void Dx12Renderer::render_frame() {
             static_cast<float>(camera_.center_y));
         for(UINT cascade=0;cascade<active_cascades;++cascade) {
             if(!refresh_live_shadow[cascade])continue;
-            const D3D12_VIEWPORT cascade_viewport{0,0,float(cascade_resolution(cascade)),float(cascade_resolution(cascade)),0,1};
-            const D3D12_RECT cascade_scissor{0,0,LONG(cascade_resolution(cascade)),LONG(cascade_resolution(cascade))};
+            const D3D12_VIEWPORT cascade_viewport{0,0,float(shadow_cascade_resolution(cascade)),float(shadow_cascade_resolution(cascade)),0,1};
+            const D3D12_RECT cascade_scissor{0,0,LONG(shadow_cascade_resolution(cascade)),LONG(shadow_cascade_resolution(cascade))};
             command_list_->RSSetViewports(1,&cascade_viewport);command_list_->RSSetScissorRects(1,&cascade_scissor);
             auto shadow_dsv=shadow_dsv_heap_->GetCPUDescriptorHandleForHeapStart();
             shadow_dsv.ptr+=cascade*device_->GetDescriptorHandleIncrementSize(
