@@ -461,6 +461,9 @@ public:
         std::uint64_t actor_identity_signature = 0U, double interpolation_seconds = 0.05);
     void set_road_actor_instances(RoadActorInstanceScene&& scene,
         double interpolation_seconds = 0.05);
+    [[nodiscard]] ActorGeometryMonitorStats actor_geometry_monitor_stats() const noexcept {
+        return actor_geometry_monitor_.stats();
+    }
     void advance_road_actor_interpolation(double visual_seconds) noexcept;
     void set_junction_signal_time_seconds(double visual_seconds) noexcept;
     [[nodiscard]] std::uint64_t road_actor_publications() const noexcept {
@@ -1369,6 +1372,9 @@ private:
         std::unique_ptr<Dx12Buffer> previous_vertices[frame_count];
         std::unique_ptr<Dx12Buffer> vertex_staging[frame_count], index_staging[frame_count], traffic_staging[frame_count];
     } road_actors_;
+    ActorGeometryMonitor actor_geometry_monitor_;
+    ActorGeometryContext actor_geometry_context_;
+    std::size_t actor_geometry_patrol_key_=0;
     struct GpuRoadActorInstance {
         float position[3]; std::uint32_t yaw_basis;
         float previous_position[3]; std::uint32_t previous_yaw_basis;
@@ -1378,6 +1384,7 @@ private:
     static_assert(sizeof(GpuRoadActorInstance) == 64U);
     struct RoadActorInstanceTemplate {
         std::shared_ptr<const RoadRenderMesh> geometry;
+        ActorGeometryContext geometry_context;
         std::vector<GpuRoadActorInstance> pending_instances;
         // Immutable batches share one allocation across all newly seen templates.
         // Local indices address the sliced vertex/traffic views, not the batch.

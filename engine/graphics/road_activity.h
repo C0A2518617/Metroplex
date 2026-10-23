@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/actor_geometry_monitor.h"
 #include "engine/transport/road_network_source.h"
 #include "shaders/road_actor_layout.h"
 
@@ -205,6 +206,7 @@ struct RoadActorInstanceGroup {
 struct RoadActorInstanceScene {
     std::vector<RoadActorInstanceGroup> groups;
     std::size_t actor_count = 0U;
+    ActorGeometryContext diagnostic_context;
 };
 
 [[nodiscard]] inline constexpr std::uint32_t road_actor_instance_lod(
@@ -255,7 +257,7 @@ private:
     friend RoadRenderMesh build_representative_road_activity(
         const transport::RoadNetworkSource&, std::span<const transport::RoadSegmentTrafficStats>,
         double, const terrain::TerrainHeightfield*, const RoadRenderBounds*,
-        RoadActivityConfig, RoadActivityMetrics*, RoadActivityCache*, RoadActorInstanceScene*);
+        RoadActivityConfig, RoadActivityMetrics*, RoadActivityCache*, RoadActorInstanceScene*, ActorGeometryContext*);
 };
 
 // The transport simulation remains aggregate. This creates a bounded,
@@ -274,7 +276,8 @@ private:
     RoadActivityConfig config = {},
     RoadActivityMetrics* output_metrics = nullptr,
     RoadActivityCache* cache = nullptr,
-    RoadActorInstanceScene* output_instances = nullptr);
+    RoadActorInstanceScene* output_instances = nullptr,
+    ActorGeometryContext* output_context = nullptr);
 
 [[nodiscard]] RoadRenderMesh build_road_vehicle_style_specimen(std::uint8_t style);
 

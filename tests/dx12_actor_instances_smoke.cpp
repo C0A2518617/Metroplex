@@ -11,6 +11,8 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <chrono>
+#include <fstream>
 
 namespace {
 void check_physical_pointer_sampling(metroplex::platform::windows::Win32Window& window) {
@@ -146,6 +148,64 @@ std::vector<std::uint64_t> capture_production_car_pair(const std::filesystem::pa
     return hashes;
 }
 } // namespace
+
+void check_automatic_actor_patrol() {
+    using namespace metroplex;
+    const auto directory=std::filesystem::temp_directory_path()/
+        ("metroplex_actor_patrol_"+std::to_string(GetCurrentProcessId())+"_"+
+            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    graphics::configure_actor_geometry_reporting(directory,"synthetic-dx12-test");
+    platform::windows::Win32Window window;
+    if(!window.create(L"Metroplex actor CPU patrol",320U,240U))throw std::runtime_error("monitor window failed");
+    graphics::dx12::Dx12Renderer renderer;
+    renderer.initialize(window.native_handle(),window.width(),window.height());renderer.set_vsync(false);
+    auto mesh=std::make_shared<graphics::RoadRenderMesh>();
+    graphics::RoadRenderVertex vertex{};vertex.color[3]=1.F;
+    vertex.road_profile=0x20000200U;vertex.road_flags=0x9501U;
+    mesh->vertices.resize(5000U,vertex);mesh->indices={0,1,2};mesh->structural_values.resize(5000U,50U);
+    graphics::RoadActorInstanceScene scene;scene.actor_count=1;
+    scene.diagnostic_context.stage="synthetic-dx12-test";scene.diagnostic_context.source_stamp=9123;
+    graphics::RoadActorInstanceGroup group;group.template_key=0;group.geometry=mesh;group.instances.resize(1);
+    scene.groups.push_back(std::move(group));renderer.set_road_actor_instances(std::move(scene));
+    renderer.render_frame();renderer.render_frame();
+    if(std::filesystem::exists(directory))throw std::runtime_error("healthy actor created diagnostic files");
+    const auto before=renderer.actor_geometry_monitor_stats();
+    // A later world publication may reuse the resident catalogue. Preserve its
+    // actual generation provenance rather than attributing it to the new world.
+    graphics::RoadActorInstanceScene later;later.actor_count=1;
+    later.diagnostic_context.source_stamp=9999;
+    graphics::RoadActorInstanceGroup later_group;later_group.template_key=0;
+    later_group.geometry=std::make_shared<const graphics::RoadRenderMesh>(*mesh);
+    later_group.instances.resize(1);later.groups.push_back(std::move(later_group));
+    renderer.set_road_actor_instances(std::move(later));
+    if(renderer.actor_geometry_monitor_stats().full_checks!=before.full_checks)
+        throw std::runtime_error("resident template was rescanned for an unused replacement");
+    // Simulate a bit flip after upload: immutable GPU geometry stays valid.
+    mesh->vertices.back().road_flags&=~0x8000U;
+    for(unsigned frame=0;frame<12;++frame) {
+        const auto start=renderer.actor_geometry_monitor_stats();renderer.render_frame();
+        const auto end=renderer.actor_geometry_monitor_stats();
+        if(end.checked_vertices-start.checked_vertices>1024U || end.full_checks!=start.full_checks)
+            throw std::runtime_error("renderer patrol exceeded frame budget or performed a full scan");
+    }
+    const auto after=renderer.actor_geometry_monitor_stats();
+    if(after.anomalies!=before.anomalies+1 || mesh->vertices.back().road_flags!=0x1501U)
+        throw std::runtime_error("retained actor corruption was missed or modified");
+    std::size_t reports=0;
+    for(const auto& entry:std::filesystem::directory_iterator(directory)) {
+        std::ifstream file(entry.path());const std::string text((std::istreambuf_iterator<char>(file)),{});
+        if(text.find("renderer-cpu-resident-patrol")==std::string::npos ||
+            text.find("\"source_stamp\":9123")==std::string::npos ||
+            text.find("\"source_stamp\":9999")!=std::string::npos ||
+            text.find("\"flags\":\"0x1501\"")==std::string::npos)
+            throw std::runtime_error("automatic renderer report lost context");
+        ++reports;file.close();std::filesystem::remove(entry.path());
+    }
+    if(reports!=1U)throw std::runtime_error("automatic renderer report repeated or missing");
+    std::filesystem::remove(directory);
+    renderer.shutdown();window.destroy();graphics::configure_actor_geometry_reporting({},{});
+    std::cout<<"Automatic retained-actor patrol and 1024-vertex frame budget passed\n";
+}
 
 int main(int argc,char** argv) {
     using namespace metroplex;
@@ -349,6 +409,7 @@ int main(int argc,char** argv) {
             if (candidate!=reference)
                 throw std::runtime_error("lossless actor storage changed production car pixels");
         }
+        check_automatic_actor_patrol();
         return 0;
     } catch(const std::exception& exception) {
         std::cerr<<exception.what()<<'\n';return 1;

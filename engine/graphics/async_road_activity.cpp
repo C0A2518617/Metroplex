@@ -176,7 +176,10 @@ void AsyncRoadActivity::launch() {
             result.mesh = build_representative_road_activity(input->scene->roads,
                 input->statistics, static_cast<double>(input->tick) * 0.05,
                 input->scene->terrain.get(), &input->bounds, input->config, &result.activity,
-                &state.cache, input->config.compact_instances ? &result.instances : nullptr);
+                &state.cache, input->config.compact_instances ? &result.instances : nullptr,
+                &result.instances.diagnostic_context);
+            result.instances.diagnostic_context.tick=input->tick;
+            result.instances.diagnostic_context.tick_known=true;
             result.topology_hash = road_activity_topology_hash(result.mesh);
             result.actor_identity_signature = result.activity.actor_identity_signature;
             return State::Output{std::move(result), input->epoch, input->bounds, input->requested,

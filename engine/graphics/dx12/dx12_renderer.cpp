@@ -5341,6 +5341,7 @@ void Dx12Renderer::set_actor_storage_policy(bool compact_indices, bool device_lo
 void Dx12Renderer::set_road_actor_instances(RoadActorInstanceScene&& scene,
     double interpolation_seconds) {
     if (!initialized_) return;
+    actor_geometry_context_=scene.diagnostic_context;
     // Compact actors publish instance packets rather than an expanded mesh.
     // Include that normal-play path in the publication counter as well.
     if (scene.actor_count != 0U) ++road_actor_publications_;
@@ -5366,9 +5367,15 @@ void Dx12Renderer::set_road_actor_instances(RoadActorInstanceScene&& scene,
     for (auto& group:scene.groups) {
         if (group.template_key>=road_actor_instance_templates_.size()) continue;
         auto& destination=road_actor_instance_templates_[group.template_key];
+        auto health_context=actor_geometry_context_;
+        health_context.stage="renderer-template-publication";
+        health_context.template_key=group.template_key;
+        health_context.geometry_revision=road_actor_instance_revision_;
+        health_context.actor_id=group.instances.empty()?0U:group.instances.front().stable_id;
         if (group.geometry && !group.geometry->vertices.empty() &&
             !group.geometry->indices.empty() && !destination.geometry) {
             destination.geometry=std::move(group.geometry);
+            destination.geometry_context=health_context;
             const auto& mesh=*destination.geometry;
             // Only omit a replay when every source vertex is known opaque.
             // Instance guard fades are checked separately for the visible draw.
@@ -5404,6 +5411,7 @@ void Dx12Renderer::set_road_actor_instances(RoadActorInstanceScene&& scene,
                         vertex.position[1]*vertex.position[1]+
                         vertex.position[2]*vertex.position[2]));
         }
+        actor_geometry_monitor_.check_shared(destination.geometry,destination.geometry_context);
         destination.pending_instances.reserve(group.instances.size());
         for (const auto& source:group.instances) {
             GpuRoadActorInstance instance{};
@@ -6660,14 +6668,38 @@ void Dx12Renderer::render_frame() {
         core::log_format(core::LogLevel::Info,"Shadow depth resolution: {}x{}",shadow_map_size_,shadow_map_size_);
     }
     const auto rendered_frame_serial = ++frame_serial_;
+    const auto cpu_start = std::chrono::steady_clock::now();
+    auto cpu_phase_start = cpu_start;
+    // Bounded CPU-only patrol, including paused play and retained templates.
+    // No GPU synchronization, readback, geometry copies or healthy-file I/O.
+    auto health_context=actor_geometry_context_;
+    health_context.stage="renderer-cpu-resident-patrol";
+    health_context.frame=rendered_frame_serial;
+    health_context.geometry_revision=road_actors_.revision;
+    constexpr std::size_t health_budget=1024U;
+    const auto baked_checked=actor_geometry_monitor_.sample_mesh(road_actors_.pending,
+        road_actors_.revision,health_context,health_budget/2U);
+    for(std::size_t attempt=0;attempt<road_actor_instance_templates_.size();++attempt) {
+        const auto key=actor_geometry_patrol_key_++%road_actor_instance_templates_.size();
+        const auto& resident=road_actor_instance_templates_[key];
+        if(!resident.geometry)continue;
+        health_context=resident.geometry_context;
+        health_context.stage="renderer-cpu-resident-patrol";
+        health_context.frame=rendered_frame_serial;
+        health_context.template_key=static_cast<std::uint32_t>(key);
+        health_context.geometry_revision=road_actor_instance_revision_;
+        if(!resident.pending_instances.empty())health_context.actor_id=
+            std::uint64_t(resident.pending_instances.front().stable_id[0])|
+            (std::uint64_t(resident.pending_instances.front().stable_id[1])<<32U);
+        actor_geometry_monitor_.sample_shared(resident.geometry,health_context,health_budget-baked_checked);
+        break;
+    }
     // Exact color-draw root0 snapshot, independent of detail culling matrices.
     // Shadow draws continue to use the current cascade root0 without rebinding.
     std::optional<std::array<float,20>> wind_hdr_v1_actual_color_camera;
     wind_hdr_v1_metrics_.color_issued=false;
     wind_hdr_v1_metrics_.shadow_draws=0;
     wind_hdr_v1_metrics_.frame_serial=rendered_frame_serial;
-    const auto cpu_start = std::chrono::steady_clock::now();
-    auto cpu_phase_start = cpu_start;
     const auto finish_cpu_phase = [&](std::size_t phase) {
         const auto now = std::chrono::steady_clock::now();
         cpu_phase_ms_[phase] = std::chrono::duration<double, std::milli>(now - cpu_phase_start).count();

@@ -870,6 +870,7 @@ bool append_flow_ribbon(RoadRenderMesh& mesh, const transport::RoadNetworkSource
 } // namespace
 
 struct RoadActivityCache::State {
+    ActorGeometryMonitor geometry_monitor;
     struct Key {
         transport::RoadSegmentId origin;
         std::uint64_t actor;
@@ -966,7 +967,7 @@ RoadRenderMesh build_representative_road_activity(
     double visual_time_seconds, const terrain::TerrainHeightfield* terrain,
     const RoadRenderBounds* render_bounds, RoadActivityConfig config,
     RoadActivityMetrics* output_metrics, RoadActivityCache* cache,
-    RoadActorInstanceScene* output_instances) {
+    RoadActorInstanceScene* output_instances, ActorGeometryContext* output_context) {
     RoadRenderMesh mesh;
     RoadActivityMetrics metrics{};
     const auto build_started = std::chrono::steady_clock::now();
@@ -2030,8 +2031,6 @@ RoadRenderMesh build_representative_road_activity(
         validate_geometry(mesh,0U,"flows-completed",metrics.flow_ribbon_count);
     }
 
-    metrics.geometry_ms = std::chrono::duration<double, std::milli>(
-        std::chrono::steady_clock::now() - separation_finished).count();
     metrics.represented_segments = represented.size();
     metrics.centerline_builds = activity_source.builds;
     metrics.centerline_cache_hits = activity_source.hits;
@@ -2039,8 +2038,38 @@ RoadRenderMesh build_representative_road_activity(
     const auto& geometry = route_cache != nullptr ? route_cache->geometry : activity_source.local_paths;
     metrics.resident_centerlines = geometry.paths.size();
     metrics.centerline_bytes = geometry.bytes;
-    if (output_metrics != nullptr) *output_metrics = metrics;
     validate_geometry(mesh,0U,"build-completed",0U);
+    // Always-on lightweight checks are separate from the opt-in staging
+    // probes. New immutable templates are scanned once, not per instance.
+    ActorGeometryContext health_context;
+    health_context.stage="actor-build-completed";
+    health_context.source_stamp=source.change_stamp();
+    health_context.generator_version=terrain?terrain->config().generator_version:0U;
+    health_context.terrain_seed=terrain?terrain->config().seed:0U;
+    health_context.visual_time=visual_time_seconds;
+    health_context.compact_instances=output_instances!=nullptr;
+    health_context.cache_centerlines=config.cache_centerlines;
+    health_context.maximum_vehicles=config.maximum_vehicles;
+    health_context.maximum_pedestrians=config.maximum_pedestrians;
+    health_context.baked_byte_budget=config.maximum_baked_geometry_bytes;
+    health_context.camera={config.camera_lod_x,config.camera_lod_eye_height,config.camera_lod_z};
+    if(render_bounds) health_context.bounds={render_bounds->minimum_x,render_bounds->minimum_y,
+        render_bounds->maximum_x,render_bounds->maximum_y};
+    if(output_context)*output_context=health_context;
+    thread_local ActorGeometryMonitor uncached_monitor;
+    auto& health=route_cache?route_cache->geometry_monitor:uncached_monitor;
+    health.check_generated(mesh,health_context);
+    if(output_instances) {
+        output_instances->diagnostic_context=health_context;
+        for(const auto& group:output_instances->groups) {
+            health_context.template_key=group.template_key;
+            health_context.actor_id=group.instances.empty()?0U:group.instances.front().stable_id;
+            health.check_shared(group.geometry,health_context);
+        }
+    }
+    metrics.geometry_ms=std::chrono::duration<double,std::milli>(
+        std::chrono::steady_clock::now()-separation_finished).count();
+    if(output_metrics)*output_metrics=metrics;
     return mesh;
 }
 

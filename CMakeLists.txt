@@ -128,6 +128,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/road_render.cpp
     engine/graphics/product_camera.cpp
     engine/graphics/road_activity.cpp
+    engine/graphics/actor_geometry_monitor.cpp
     engine/graphics/authored_pedestrian.cpp
     engine/graphics/async_road_activity.cpp
     engine/transport/async_road_network.cpp
@@ -678,6 +679,13 @@ add_executable(metroplex_actor_geometry_diagnostics_tests tests/actor_geometry_d
 target_include_directories(metroplex_actor_geometry_diagnostics_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME metroplex_actor_geometry_diagnostics_tests COMMAND metroplex_actor_geometry_diagnostics_tests)
 set_tests_properties(metroplex_actor_geometry_diagnostics_tests PROPERTIES TIMEOUT 30 LABELS "graphics;diagnostics;regression")
+add_executable(metroplex_actor_geometry_monitor_tests tests/actor_geometry_monitor_tests.cpp
+    engine/graphics/actor_geometry_monitor.cpp engine/core/log.cpp)
+target_include_directories(metroplex_actor_geometry_monitor_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME metroplex_actor_geometry_monitor_tests COMMAND python3
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/actor_geometry_monitor_tests.py"
+    $<TARGET_FILE:metroplex_actor_geometry_monitor_tests>)
+set_tests_properties(metroplex_actor_geometry_monitor_tests PROPERTIES TIMEOUT 30 LABELS "graphics;diagnostics;regression")
 add_executable(metroplex_async_terrain_vegetation_tests tests/async_terrain_vegetation_tests.cpp)
 target_link_libraries(metroplex_async_terrain_vegetation_tests PRIVATE metroplex_engine)
 add_executable(metroplex_async_zoning_overlay_tests tests/async_zoning_overlay_tests.cpp)

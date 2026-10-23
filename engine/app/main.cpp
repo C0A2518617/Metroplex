@@ -2446,6 +2446,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
     logging_policy.flush_every_message = command_line &&
         std::wstring_view(command_line).find(L"--perf-flush-every-log") != std::wstring_view::npos;
     core::initialize_logging(runtime_paths.log_root / "metroplex.log", logging_policy);
+    graphics::configure_actor_geometry_reporting(runtime_paths.log_root / "actor_geometry",
+        std::string(METROPLEX_BUILD_COMMIT)+" dirty="+METROPLEX_BUILD_DIRTY+
+        " edition="+METROPLEX_BUILD_EDITION+" steam="+METROPLEX_BUILD_STEAM+
+        " web_ui="+METROPLEX_BUILD_WEB_UI+" configuration="+METROPLEX_BUILD_CONFIGURATION);
+    core::log(core::LogLevel::Info,"Actor geometry monitor enabled: creation checks and <=1024 CPU vertices/frame; automatic reports in logs/actor_geometry");
     bool report_fatal_to_user = command_line == nullptr || *command_line == L'\0';
     try {
         std::string japan_dem_error;
