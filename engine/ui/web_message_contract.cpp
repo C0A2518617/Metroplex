@@ -220,6 +220,9 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "utilityReport") return "type enabled";
     if (type == "focusUtility") return "type target id network";
     if (type == "focusBuilding") return "type id generation";
+    if (type == "municipalityBrush") return "type active mode radius target";
+    if (type == "municipalityHistory") return "type action";
+    if (type == "selectMunicipality") return "type municipality";
     if (type == "financeTax") return "type category rate";
     if (type == "financeFunding") return "type service funding";
     if (type == "financeDebt") return "type action amount bondId termYears haircut";
@@ -358,6 +361,9 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "buildingSurface") return "id generation surface";
         if (type == "uiLocale") return "language";
         if (type == "focusBuilding") return "id generation";
+        if (type == "municipalityBrush") return "active";
+        if (type == "municipalityHistory") return "action";
+        if (type == "selectMunicipality") return "municipality";
         if (type == "financeTax") return "category rate";
         if (type == "financeFunding") return "service funding";
         if (type == "financeDebt" || type == "terrainHistory" ||
@@ -464,8 +470,15 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
                 number_is("incomeTaxRate",0,.25) && number_is("salesTaxRate",0,.25)) ||
             (string_is("action",{"agreement"}) && number_is("first",1,4294967295.0,true) &&
                 number_is("second",1,4294967295.0,true) && number_is("service",0,2,true) && number_is("costShareFirst",0,1)) ||
-            (string_is("action",{"removeAgreement"}) && number_is("id",1,9007199254740991.0,true));
+            (string_is("action",{"removeAgreement"}) && number_is("id",1,9007199254740991.0,true)) ||
+            (string_is("action",{"remove"}) && municipality);
     }
+    else if (type == "municipalityBrush") valid = bool_is("active") &&
+        (find_field(fields, "mode") == nullptr || string_is("mode", {"paint", "erase"})) &&
+        (find_field(fields, "radius") == nullptr || number_is("radius", 8.0, 256.0)) &&
+        (find_field(fields, "target") == nullptr || number_is("target", 0.0, 4294967295.0, true));
+    else if (type == "municipalityHistory") valid = string_is("action", {"undo"});
+    else if (type == "selectMunicipality") valid = number_is("municipality", 1.0, 4294967295.0, true);
     else if (type == "financeTax") valid = number_is("category", 0.0, 3.0, true) && number_is("rate", 0.0, 0.20);
     else if (type == "financeFunding") valid = number_is("service", 0.0, 3.0, true) && number_is("funding", 0.0, 2.0);
     else if (type == "financeDebt") {

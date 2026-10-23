@@ -68,6 +68,38 @@
                 visual_goods.gateways(),visual_transport.congestion_metrics().max_volume_capacity);
             (void)visual_development.plan_parcels(utility_tick,parcel_buildings,parcel_development_inputs);
             require_city(visual_development.validate_invariants(),"parcel planner state invalid");
+            // Cities-style painting through the real brush path: a stroke on
+            // unpainted land founds a town that owns the parcels under it, undo
+            // dissolves it, and a repainted town survives the save round trip.
+            send_city_command(R"({"type":"municipalityBrush","active":true,"mode":"paint","radius":64,"target":0})");
+            require_city(municipal_brush.active && city_systems->brush.active,"municipality brush did not activate");
+            const auto unpainted=std::find_if(parcel_buildings.parcels().begin(),parcel_buildings.parcels().end(),[&](const auto& parcel) {
+                return city_systems->territory.owner_at(parcel.footprint.center_x,parcel.footprint.center_z,0U)==0U;});
+            std::optional<std::size_t> painted_index;
+            regional::MunicipalityId kept_town=0U;
+            if(unpainted!=parcel_buildings.parcels().end()) {
+                painted_index=static_cast<std::size_t>(unpainted-parcel_buildings.parcels().begin());
+                const auto x=unpainted->footprint.center_x, z=unpainted->footprint.center_z;
+                const auto towns_before=city_systems->regional.municipalities().size();
+                const auto paint_stroke=[&] {
+                    begin_municipal_stroke(x,z,false);
+                    (void)continue_municipal_stroke(x+48.0,z);
+                    finish_municipal_stroke();
+                    return city_systems->regional.municipalities().back().id;
+                };
+                const auto founded=paint_stroke();
+                require_city(city_systems->regional.municipalities().size()==towns_before+1U,"painting unpainted land did not found a municipality");
+                require_city(parcel_buildings.parcels()[*painted_index].municipality==founded,"painted parcel did not change owner");
+                require_city(std::any_of(city_systems->label_anchors.begin(),city_systems->label_anchors.end(),
+                    [&](const auto& anchor){return anchor.municipality==founded;}),"painted municipality has no map label");
+                send_city_command(R"({"type":"municipalityHistory","action":"undo"})");
+                require_city(!city_systems->regional.find_municipality(founded) &&
+                    parcel_buildings.parcels()[*painted_index].municipality==default_municipality(),"undo did not dissolve the founded municipality");
+                kept_town=paint_stroke();
+                send_city_command("{\"type\":\"selectMunicipality\",\"municipality\":"+std::to_string(kept_town)+"}");
+            }
+            send_city_command(R"({"type":"municipalityBrush","active":false})");
+            require_city(!municipal_brush.active,"municipality brush did not close");
             const auto saved=capture_city_state();
             const auto path=runtime_paths.user_data_root/"city-systems-self-test.mplxsave";
             std::string save_error;
@@ -87,10 +119,16 @@
             const bool restored_ok=restore_city_state(loaded,&save_error);
             require_city(restored_ok,save_error.c_str());
             require_city(power_loop.facility_demands().size()==3U,"paused load lost telecom power demands");
+            require_city(loaded.world.has_municipal_territory &&
+                loaded.world.municipal_territory.cells==saved.world.municipal_territory.cells &&
+                city_systems->territory.cells()==saved.world.municipal_territory.cells,"painted territory lost on save");
+            if(painted_index) require_city(parcel_buildings.parcels()[*painted_index].municipality==kept_town,
+                "painted parcel owner lost on load");
             require_city(city_systems->telecom.total_capacity>0.0,"paused load did not restore telecom service");
             std::ofstream proof(runtime_paths.user_data_root/"city-systems-self-test.json");
             proof<<"{\"status\":\"PASS\",\"nativeCommands\":true,\"telecomPlacements\":3,\"electricalLoads\":3,\"cityContainerRoundTrip\":true"
                 <<",\"freightCommand\":"<<(freight_command_verified ? "true" : "false")
+                <<",\"territoryCells\":"<<city_systems->territory.size()<<",\"paintedParcel\":"<<(painted_index ? "true" : "false")
                 <<city_systems->snapshot_json(utility_world,visual_development.units())<<'}';
             core::log(core::LogLevel::Info,"City systems native integration self-test PASS");
             return 0;

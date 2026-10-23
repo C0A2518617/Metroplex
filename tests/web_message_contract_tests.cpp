@@ -81,13 +81,26 @@ int main() {
         R"({"type":"regionalNetwork","action":"create","name":"東市"})",
         R"({"type":"regionalNetwork","action":"assignChunk","municipality":2,"chunk":0})",
         R"({"type":"regionalNetwork","action":"tax","municipality":2,"propertyTaxRate":0.025,"incomeTaxRate":0.01,"salesTaxRate":0.008})",
-        R"({"type":"regionalNetwork","action":"agreement","first":1,"second":2,"service":1,"costShareFirst":0.5})"})
+        R"({"type":"regionalNetwork","action":"agreement","first":1,"second":2,"service":1,"costShareFirst":0.5})",
+        R"({"type":"regionalNetwork","action":"remove","municipality":2})",
+        R"({"type":"municipalityBrush","active":true,"mode":"paint","radius":48,"target":0})",
+        R"({"type":"municipalityBrush","active":true,"mode":"erase","radius":256})",
+        R"({"type":"municipalityBrush","active":false})",
+        R"({"type":"municipalityHistory","action":"undo"})",
+        R"({"type":"selectMunicipality","municipality":3})"})
         CHECK(metroplex::ui::validate_web_message(message).accepted);
     for(const auto& message : {
         R"({"type":"cityNetworks","action":"policy","freightRoadAllocation":2,"freightRailAllocation":0.6})",
         R"({"type":"regionalNetwork","action":"assignChunk","municipality":0,"chunk":0})",
         R"({"type":"regionalNetwork","action":"tax","municipality":2,"propertyTaxRate":0.3,"incomeTaxRate":0.01,"salesTaxRate":0.008})",
-        R"({"type":"regionalNetwork","action":"agreement","first":1,"second":2,"service":3,"costShareFirst":0.5})"})
+        R"({"type":"regionalNetwork","action":"agreement","first":1,"second":2,"service":3,"costShareFirst":0.5})",
+        R"({"type":"regionalNetwork","action":"remove","municipality":0})",
+        R"({"type":"municipalityBrush","mode":"paint"})",
+        R"({"type":"municipalityBrush","active":true,"mode":"fill"})",
+        R"({"type":"municipalityBrush","active":true,"radius":4})",
+        R"({"type":"municipalityBrush","active":true,"target":-1})",
+        R"({"type":"municipalityHistory","action":"redo"})",
+        R"({"type":"selectMunicipality","municipality":0})"})
         CHECK(!metroplex::ui::validate_web_message(message).accepted);
 
     for (unsigned purpose=1;purpose<=3;++purpose)

@@ -133,6 +133,31 @@ export interface ConstructionState {
   angleSnapped?: boolean;
 }
 
+export interface MunicipalityState {
+  id: number;
+  name: string;
+  population?: number;
+  isDefault?: boolean;
+  cells?: number;
+  areaKm2?: number;
+  color?: [number, number, number];
+  label?: { x: number; y: number; z: number };
+}
+
+export interface RegionalNetworkState {
+  status?: string;
+  municipalities?: MunicipalityState[];
+  paint?: {
+    active?: boolean;
+    erase?: boolean;
+    radius?: number;
+    target?: number;
+    canUndo?: boolean;
+    cellSize?: number;
+    revision?: number;
+  };
+}
+
 export interface TerrainState {
   active?: boolean;
   mode?: "Raise" | "Lower" | "Level" | "Smooth" | "Slope" | "None" | string;
@@ -285,6 +310,7 @@ export interface PlayerSnapshot {
   roadElevation?: number;
   roadHeightMode?: "KeepEndpoints" | "FollowTerrain";
   terrain?: TerrainState;
+  regionalNetwork?: RegionalNetworkState;
   zoning?: ZoningState;
   development?: DevelopmentState;
   roadBuilder?: { assets?: RoadBuilderAsset[] };

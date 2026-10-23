@@ -2,7 +2,9 @@
 
 #include "engine/building/building_development.h"
 #include "engine/building/parcel_building.h"
+#include "engine/graphics/territory_overlay.h"
 #include "engine/persistence/city_systems_save.h"
+#include "engine/regional/municipal_territory.h"
 #include "engine/utilities/telecommunications.h"
 
 #include <algorithm>
@@ -52,6 +54,15 @@ public:
     // Derived power, water, sewage plans retain separate physical ledgers.
     std::array<regional::RegionalServicePlan, 3> physical_utility_sharing;
     std::string status;
+    // Painted administrative territory; parcels and chunk owners derive from it.
+    regional::MunicipalTerritory territory;
+    // Filled by the app from parcel occupancy and terrain height so the snapshot
+    // reports painted (not chunk-rounded) population and ground-level labels.
+    struct MunicipalityLabelAnchor { regional::MunicipalityId municipality = 0; double x = 0, y = 0, z = 0; std::size_t cells = 0; };
+    std::vector<std::pair<regional::MunicipalityId, double>> municipality_population;
+    std::vector<MunicipalityLabelAnchor> label_anchors;
+    struct BrushStatus { bool active = false, erase = false, can_undo = false; double radius = 48.0; regional::MunicipalityId target = 0; };
+    BrushStatus brush;
 
     explicit CitySystemsRuntime(std::size_t chunk_count)
         : networks(chunk_count), utilities(chunk_count, utility_config()),
@@ -101,6 +112,10 @@ public:
         candidate.sharing = sharing;
         candidate.physical_utility_sharing = physical_utility_sharing;
         candidate.status = status;
+        candidate.territory = territory;
+        candidate.municipality_population = municipality_population;
+        candidate.label_anchors = label_anchors;
+        candidate.brush = brush;
         *this = std::move(candidate);
         return true;
     }
@@ -281,17 +296,36 @@ public:
             if (separator) out << ','; separator = true;
             const auto* diagnostics = regional.find_diagnostics(city.id);
             std::uint64_t population = 0U;
-            for (std::size_t i = 0; i < world.chunks().size() && i < regional.chunk_municipalities().size(); ++i)
+            const auto painted = std::find_if(municipality_population.begin(), municipality_population.end(),
+                [&](const auto& value) { return value.first == city.id; });
+            if (painted != municipality_population.end())
+                population = static_cast<std::uint64_t>(std::llround(std::max(0.0, finite(painted->second))));
+            else for (std::size_t i = 0; i < world.chunks().size() && i < regional.chunk_municipalities().size(); ++i)
                 if (regional.chunk_municipalities()[i] == city.id) population += world.chunks()[i].aggregate().population;
+            const auto color = graphics::municipality_color(city.id);
+            const auto anchor = std::find_if(label_anchors.begin(), label_anchors.end(),
+                [&](const auto& value) { return value.municipality == city.id; });
             double shared_transfer = 0.0;
             if (sharing.valid) for (const auto& allocation : sharing.allocations)
                 if (allocation.municipality == city.id) shared_transfer += allocation.net_monthly_transfer;
             out << "{\"id\":" << city.id << ",\"name\":" << json_string(city.name.data())
                 << ",\"propertyTaxRate\":" << city.property_tax_rate << ",\"incomeTaxRate\":" << city.income_tax_rate
                 << ",\"salesTaxRate\":" << city.sales_tax_rate << ",\"population\":" << population
-                << ",\"fiscalBalance\":" << finite((diagnostics ? diagnostics->fiscal_balance : 0.0) + shared_transfer) << '}';
+                << ",\"fiscalBalance\":" << finite((diagnostics ? diagnostics->fiscal_balance : 0.0) + shared_transfer)
+                << ",\"isDefault\":" << (city.id == regional.municipalities().front().id ? "true" : "false")
+                << ",\"cells\":" << (anchor != label_anchors.end() ? anchor->cells : 0U)
+                << ",\"areaKm2\":" << finite((anchor != label_anchors.end() ? static_cast<double>(anchor->cells) : 0.0) *
+                    territory.cell_size() * territory.cell_size() / 1'000'000.0)
+                << ",\"color\":[" << color[0] << ',' << color[1] << ',' << color[2] << ']';
+            if (anchor != label_anchors.end())
+                out << ",\"label\":{\"x\":" << finite(anchor->x) << ",\"y\":" << finite(anchor->y) << ",\"z\":" << finite(anchor->z) << '}';
+            out << '}';
         }
-        out << "],\"chunks\":["; separator = false;
+        out << "],\"paint\":{\"active\":" << (brush.active ? "true" : "false")
+            << ",\"erase\":" << (brush.erase ? "true" : "false") << ",\"radius\":" << finite(brush.radius)
+            << ",\"target\":" << brush.target << ",\"canUndo\":" << (brush.can_undo ? "true" : "false")
+            << ",\"cellSize\":" << territory.cell_size() << ",\"revision\":" << territory.revision() << '}';
+        out << ",\"chunks\":["; separator = false;
         for (std::size_t i = 0; i < world.chunks().size() && i < regional.chunk_municipalities().size(); ++i) {
             if (separator) out << ','; separator = true;
             const auto coord = world.chunks()[i].coord();

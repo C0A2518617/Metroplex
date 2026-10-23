@@ -675,6 +675,22 @@ bool ParcelBuildingSystem::assign_chunk_municipality(std::uint32_t chunk_index,
     return true;
 }
 
+std::size_t ParcelBuildingSystem::assign_parcel_municipalities(
+    std::span<const regional::MunicipalityId> owners) {
+    if (owners.size() != parcels_.size() ||
+        std::find(owners.begin(), owners.end(), regional::MunicipalityId{0}) != owners.end()) return 0U;
+    std::size_t changed = 0U;
+    for (std::size_t i = 0; i < parcels_.size(); ++i) {
+        auto& parcel = parcels_[i];
+        if (parcel.municipality == owners[i]) continue;
+        parcel.municipality = owners[i];
+        if (auto* building = find_mutable(parcel.building)) building->municipality = owners[i];
+        ++changed;
+    }
+    if (changed != 0U) refresh_metrics(true);
+    return changed;
+}
+
 std::vector<ParcelRecord> ParcelBuildingSystem::form_chunk(std::uint32_t chunk_index, const ParcelFormationInput& input) const {
     std::vector<ParcelRecord> result;
     if (input.use_explicit_candidates) {

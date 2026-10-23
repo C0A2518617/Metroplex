@@ -11913,6 +11913,8 @@ void persistence_tests() {
     const auto east_city=saved_regional.create_municipality("東市");
     CHECK(saved_regional.assign_chunk(0U,east_city));
     CHECK(saved_regional.set_tax_rates(east_city,.025,.012,.008));
+    state.has_municipal_territory = true;
+    state.municipal_territory = {32.0, {{0, -1, east_city}, {-1, 2, east_city}, {3, 2, east_city}}};
     CHECK(saved_regional.add_agreement({1U,1U,east_city,regional::SharedServiceKind::Utilities,.3,true}));
     state.city_systems={saved_networks.capture_persistent_state(),saved_radius_utilities.capture_persistent_state(),saved_regional.capture_persistent_state()};
 
@@ -12008,6 +12010,8 @@ void persistence_tests() {
     CHECK(load_report.format_version == persistence::SaveFormatVersion);
     CHECK(loaded.has_city_systems);
     CHECK(persistence::encode_city_systems(loaded.city_systems)==persistence::encode_city_systems(state.city_systems));
+    CHECK(loaded.has_municipal_territory && loaded.municipal_territory.cell_size == 32.0 &&
+        loaded.municipal_territory.cells == state.municipal_territory.cells);
 
     CHECK(loaded.placed_props.size()==5 && world::valid_props(loaded.placed_props));
     CHECK(loaded.placed_assets.size() == 1U);

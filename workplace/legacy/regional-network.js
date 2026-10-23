@@ -3,7 +3,7 @@
   const anchor = document.querySelector('#heatmapPanel .panel-scroll');
   const frame = document.getElementById('frame');
   if (!anchor || !frame) return;
-  let latest = null, listKey = '', agreementKey = '', nativeRateKey = '', open = false;
+  let latest = null, listKey = '', agreementKey = '', nativeRateKey = '', open = false, pendingSelection = 0;
   const en = () => window.MetroplexI18n?.locale === 'en-US';
   const text = (ja, english) => en() ? english : ja;
   const make = (tag, content, parent) => {
@@ -106,24 +106,28 @@
     const item = selectedRateState(); nativeRateKey = rateKey(item);
     for (const {key,input} of rates) input.value = item ? String(Number(((Number(item[key]) || 0) * 100).toFixed(3))) : '';
   };
-  municipality.addEventListener('change', loadRates);
+  municipality.addEventListener('change', () => { loadRates(); render(); });
   const taxButton = button(manage,'税率を変更','Apply tax rates',() => {
     if (!municipality.value || rates.some(({input}) => !input.reportValidity())) return;
     const payload = {action:'tax', municipality:Number(municipality.value)};
     for (const {key,input} of rates) payload[key] = Number(input.value) / 100;
     send(payload);
   });
-  const assignment = section('行政区域を変更', 'Assign territory');
-  const chunk = label(assignment,'チャンク（座標）','Chunk (coordinates)',make('select'));
-  const chunkOwner = make('p','',assignment);
-  const showChunkOwner = () => {
-    const item = latest?.chunks?.find(item => item.id === Number(chunk.value));
-    const owner = latest?.municipalities?.find(owner => owner.id === item?.municipality);
-    chunkOwner.textContent = `${text('現在の自治体', 'Current municipality')}: ${owner?.name || '—'}`;
-  };
-  chunk.addEventListener('change',showChunkOwner);
-  const assignButton = button(assignment,'上で選んだ自治体に割り当てる','Assign to selected municipality',() => {
-    if (chunk.value && municipality.value) send({action:'assignChunk',chunk:Number(chunk.value),municipality:Number(municipality.value)});
+  // Territory is painted on the map with the construction tool (Cities-style
+  // districts); this panel only reports it and can dissolve a municipality.
+  const territory = section('区域', 'Territory');
+  const territoryHelp = make('p','',territory);
+  const territoryArea = make('p','',territory);
+  const paintButton = button(territory,'地図で区域を塗る','Paint territory on the map',() => {
+    setOpen(false);
+    document.querySelector('.tool[data-tool="municipality"]')?.click();
+  });
+  const removeButton = button(territory,'この自治体を廃止','Dissolve this municipality',() => {
+    const item = selectedRateState();
+    if (!item || item.isDefault) return;
+    const prompt = text(`「${item.name}」を廃止します。区域は元の市に戻り、協定も解約されます。`,
+      `Dissolve “${item.name}”? Its land returns to the city and its agreements end.`);
+    if (window.confirm(prompt)) send({action:'remove', municipality:item.id});
   });
   const agreement = section('共同サービス協定', 'Shared service agreements');
   const first = label(agreement,'第1自治体','First municipality',make('select'));
@@ -151,25 +155,32 @@
       if (launch !== hudButton) { launch.textContent = text('自治体・広域連携','Municipalities'); continue; }
       launch.setAttribute('aria-label', text('自治体・広域連携','Municipalities & region'));
       const tip = launch.querySelector('.tip');
-      if (tip) tip.textContent = text('自治体','Municipalities');
+      if (tip) tip.textContent = text('自治体一覧','Municipalities');
     }
     for (const item of labels) { const caption = text(item.ja,item.english); item.element.textContent = caption; item.control?.setAttribute('aria-label',caption); }
-    intro.textContent = text('同じ都市の行政区域を分け、税率と共同サービスを管理できます。作成した自治体にはチャンクを割り当ててください。','Divide your city into municipalities and manage local taxes and shared services. Assign real city chunks to each new municipality.');
+    intro.textContent = text('建設バーの「自治体の区域」で地図を塗ると自治体ができます。ここでは名前・税率・共同サービスを管理します。','Paint the map with the “Municipal territory” construction tool to found municipalities. Manage names, local taxes and shared services here.');
+    territoryHelp.textContent = text('塗られていない土地は元の市に属します。区域を広げるには、その自治体の中から塗り始めてください。','Unpainted land belongs to the original city. To extend a municipality, start painting inside it.');
     taxHelp.textContent = text('この自治体では、標準値（資産税1%、所得税0.6%、売上税0.4%）からの変更分が全市税率に加減されます。用途別の資産税の差と、全市の税率設定を引き継ぎます。','For this municipality, changes from the standard rates (property 1%, income 0.6%, sales 0.4%) are added to citywide tax rates. Property-tax differences between land uses and citywide tax policy continue to apply.');
     agreementHelp.textContent = text('余剰能力を不足する自治体へ融通します。受給側は協定の分担率に応じて供給元の維持費を負担します。市全体の維持費に重複加算されません。','Share spare capacity with a municipality facing shortages. The recipient reimburses its agreed share of provider upkeep. Citywide upkeep is charged once.');
-    const cities = latest?.municipalities || [], chunks = latest?.chunks || [];
+    const cities = latest?.municipalities || [];
     const kind = index => (en() ? ['Civic','Utilities','Transit'] : ['公共サービス','ユーティリティ','公共交通'])[index] || '—';
-    const key = `${en()}:${JSON.stringify([cities.map(item => [item.id,item.name]),chunks])}`;
+    const key = `${en()}:${JSON.stringify(cities.map(item => [item.id,item.name]))}`;
     if (key !== listKey) {
       listKey = key;
       for (const select of [municipality,first,second]) options(select,cities,item=>item.id,item=>`${item.name} (#${item.id})`);
       if (first.value === second.value && cities.length > 1) second.value = String(cities[1].id);
-      options(chunk,chunks,item=>item.id,item=>`#${item.id} (${item.x}, ${item.z})`);
-      options(service,[0,1,2],item=>item,kind); showChunkOwner();
+      if (pendingSelection && cities.some(item => item.id === pendingSelection)) municipality.value = String(pendingSelection);
+      pendingSelection = 0;
+      options(service,[0,1,2],item=>item,kind);
     }
+    const selected = selectedRateState();
+    territoryArea.textContent = !selected ? '' : selected.isDefault ?
+      text('元の市（塗られていない土地すべて）','The original city (all unpainted land)') :
+      `${text('区域の面積','Painted area')}: ${Number(selected.areaKm2 || 0).toFixed(2)} km²`;
     if (rateKey(selectedRateState()) !== nativeRateKey) loadRates();
     createButton.disabled = !latest; renameButton.disabled = taxButton.disabled = !cities.length;
-    assignButton.disabled = !cities.length || !chunks.length; agreementButton.disabled = cities.length < 2;
+    removeButton.disabled = !selected || selected.isDefault === true; paintButton.disabled = !latest;
+    agreementButton.disabled = cities.length < 2;
     summary.replaceChildren();
     for (const city of cities) make('p',`${city.name} · ${text('人口','Population')} ${Number(city.population || 0).toLocaleString()} · ${text('参考収支','Estimated balance')} $${Number(city.fiscalBalance || 0).toFixed(0)}`,summary);
     const nextAgreementKey = `${en()}:${JSON.stringify([cities.map(item => [item.id,item.name]),latest?.agreements || []])}`;
@@ -189,6 +200,13 @@
   }
   window.MetroplexRegionalNetwork = {update(state) {
     if (!state) return; latest = state; if (open) render();
+  }};
+  // Opens the settings for one municipality, e.g. from its map label's Inspector.
+  window.MetroplexRegional = {open(id) {
+    pendingSelection = Number(id) || 0; listKey = '';
+    lastLauncher = launchers.find(launch => launch === hudButton) || launchers[0];
+    if (!open) setOpen(true); else render();
+    if (pendingSelection === 0) loadRates();
   }};
   window.chrome?.webview?.addEventListener('message',event=>{
     if (event.data?.type === 'snapshot') window.MetroplexRegionalNetwork.update(event.data.regionalNetwork);

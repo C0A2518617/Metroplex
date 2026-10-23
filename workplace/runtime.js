@@ -341,6 +341,7 @@ window.enrichCityArticle = (source, locale) => {
   // rendering local to the panel so duplicate general-UI terms such as
   // "状態" (Status/Condition) cannot leave a half-translated details view.
   const inspectionJapanese = new Map([
+    ['Municipality', '自治体'], ['Municipality · unpainted land', '自治体・未区画の土地'],
     ['Active', '稼働中'], ['Vacant', '空き'], ['Planned', '計画済み'],
     ['Under Construction', '建設中'], ['Declining', '衰退中'],
     ['Abandoned', '放棄'], ['Redevelopment Candidate', '再開発候補'],
@@ -431,6 +432,9 @@ window.enrichCityArticle = (source, locale) => {
     'Sewage treatment':['下水処理','Sewage treatment'], 'Power service':['電力供給','Power service'],
     Buildings:['建物数','Buildings'], Vacancy:['空室率','Vacancy'],
     'Development activity':['開発活動','Development activity'],
+    Population:['人口','Population'], 'Painted area':['区域の面積','Painted area'],
+    'Property tax':['資産税率','Property tax'], 'Income tax':['所得税率','Income tax'],
+    'Sales tax':['売上税率','Sales tax'], 'Estimated balance':['参考収支（月）','Estimated balance / month'],
     Demand:['用途需要','Demand'], 'Area vacancy':['周辺空室率','Area vacancy'],
     'Committed vacancy':['供給予定込み空室率','Vacancy incl. committed supply'],
     'Development pressure':['開発圧力','Development pressure'],
@@ -717,6 +721,11 @@ window.enrichCityArticle = (source, locale) => {
     }
     const infoView = document.getElementById('inspectionInfoView');
     if (infoView) infoView.hidden = !latestInspectionInfoView;
+    const municipalitySettings = document.getElementById('inspectionMunicipalitySettings');
+    if (municipalitySettings) {
+      municipalitySettings.hidden = kind !== 'municipality';
+      municipalitySettings.dataset.municipality = kind === 'municipality' ? String(inspection.id || '') : '';
+    }
   };
   // Station extension stays inside the existing selection inspector. All
   // geometry, affordability, affected services and cost come from the engine.
@@ -1309,6 +1318,10 @@ window.enrichCityArticle = (source, locale) => {
       nameField.blur();
       if (latestInspection) updateInspection(latestInspection);
     }
+  });
+  document.getElementById('inspectionMunicipalitySettings')?.addEventListener('click', event => {
+    const id = Number(event.currentTarget.dataset.municipality);
+    if (id > 0) window.MetroplexRegional?.open(id);
   });
   document.getElementById('inspectionInfoView')?.addEventListener('click', () => {
     if (latestInspectionInfoView)
@@ -2261,6 +2274,10 @@ window.enrichCityArticle = (source, locale) => {
       return;
     }
     const tool = event.target.closest('[data-tool]');
+    if (tool?.dataset.tool === 'municipality') {
+      send({ type:'municipalityBrush', active:true, mode:'paint' });
+      return;
+    }
     if (tool?.dataset.tool === 'terrain') {
       send({ type:'terrainTool', mode:'Raise' });
       return;

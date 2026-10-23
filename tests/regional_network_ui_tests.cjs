@@ -18,8 +18,8 @@ const path = require('node:path');
     const panel = page.locator('#regionalNetworkPanel');
     assert.equal(await panel.isVisible(),false,'closed panel leaked into HUD');
     const state = {
-      municipalities:[{id:1,name:'中央市',population:1000,propertyTaxRate:.01,incomeTaxRate:.006,salesTaxRate:.004},
-        {id:2,name:'川沿市',population:300,propertyTaxRate:.02,incomeTaxRate:.01,salesTaxRate:.005}],
+      municipalities:[{id:1,name:'中央市',population:1000,propertyTaxRate:.01,incomeTaxRate:.006,salesTaxRate:.004,isDefault:true},
+        {id:2,name:'川沿市',population:300,propertyTaxRate:.02,incomeTaxRate:.01,salesTaxRate:.005,isDefault:false,areaKm2:1.5}],
       chunks:[{id:0,x:0,z:0,municipality:1},{id:7,x:1,z:3,municipality:2}],
       agreements:[{id:5,first:1,second:2,service:1,costShareFirst:.5,active:true}],
       transfers:[{agreementId:5,provider:1,recipient:2,service:1,capacity:40,monthlyPayment:100}],status:'',
@@ -35,9 +35,16 @@ const path = require('node:path');
     assert.deepEqual(await page.evaluate(()=>window.__sent.pop()),{type:'regionalNetwork',action:'create',name:'港市'});
     await page.getByLabel('自治体',{exact:true}).selectOption('2');
     assert.equal(await page.getByLabel('資産税 %',{exact:true}).inputValue(),'2');
-    await page.getByLabel('チャンク（座標）',{exact:true}).selectOption('0');
-    await panel.getByRole('button',{name:'上で選んだ自治体に割り当てる',exact:true}).click();
-    assert.deepEqual(await page.evaluate(()=>window.__sent.pop()),{type:'regionalNetwork',action:'assignChunk',chunk:0,municipality:2});
+    // Territory is painted on the map; the panel no longer assigns chunks.
+    assert.equal(await page.getByLabel('チャンク（座標）',{exact:true}).count(),0,'chunk dropdown returned');
+    assert.match(await panel.textContent(),/区域の面積: 1\.50 km²/);
+    page.once('dialog',dialog=>dialog.accept());
+    await panel.getByRole('button',{name:'この自治体を廃止',exact:true}).click();
+    assert.deepEqual(await page.evaluate(()=>window.__sent.pop()),{type:'regionalNetwork',action:'remove',municipality:2});
+    await page.getByLabel('自治体',{exact:true}).selectOption('1');
+    assert.equal(await panel.getByRole('button',{name:'この自治体を廃止',exact:true}).isDisabled(),true,'the original city can be dissolved');
+    await page.evaluate(()=>window.MetroplexRegional.open(2));
+    assert.equal(await page.getByLabel('自治体',{exact:true}).inputValue(),'2','Inspector shortcut did not select its municipality');
     await page.getByLabel('新しい名称',{exact:true}).fill('川瀬市');
     await panel.getByRole('button',{name:'名前を変更',exact:true}).click();
     assert.deepEqual(await page.evaluate(()=>window.__sent.pop()),{type:'regionalNetwork',action:'rename',municipality:2,name:'川瀬市'});

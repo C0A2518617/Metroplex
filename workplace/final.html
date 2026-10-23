@@ -198,6 +198,7 @@
       <button type="button" class="inspection-info-view" id="inspectionInfoView" hidden>
         周辺を情報ビューで確認
       </button>
+      <button type="button" class="inspection-info-view" id="inspectionMunicipalitySettings" hidden>名前・税率・広域連携を設定</button>
     </div>
   </aside>
 
@@ -373,6 +374,7 @@
         <button class="icon-btn tool tool-education" data-tool="build" data-build-category="education" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Education" data-ui-icon-size="21"></span><span class="tip">教育</span></button>
         <button class="icon-btn tool tool-parks" data-tool="build" data-build-category="parks"><span class="icon" data-ui-icon="TreesNature" data-ui-icon-size="21"></span><span class="tip">公園</span></button>
         <button class="icon-btn tool tool-terrain" data-tool="terrain"><span class="icon" data-ui-icon="Terrain" data-ui-icon-size="21"></span><span class="tip">地形</span></button>
+        <button class="icon-btn tool tool-municipality" data-tool="municipality" aria-label="自治体の区域を塗る"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">自治体の区域</span></button>
         <button class="icon-btn tool tool-demolish" data-tool="demolish"><span class="icon" data-ui-icon="Bulldozer" data-ui-icon-size="21"></span><span class="tip">撤去</span></button>
         <span class="direct-construction-gap" aria-hidden="true"></span>
         <button class="icon-btn tool tool-direct-construction" data-tool="direct" aria-label="直接建築"><span class="icon" data-ui-icon="Buildings" data-ui-icon-size="21"></span><span class="direct-construction-label">直接建築</span><span class="tip">直接建築</span></button>
@@ -383,7 +385,7 @@
         <button class="icon-btn tool" data-tool="budget"><span class="icon" data-ui-icon="Budget" data-ui-icon-size="21"></span><span class="tip">財政</span></button>
         <button class="icon-btn tool" data-tool="routes" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="TransitRouteMap" data-ui-icon-size="21"></span><span class="tip">運行</span></button>
         <button class="icon-btn tool" data-tool="stats"><span class="icon" data-ui-icon="Statistics" data-ui-icon-size="21"></span><span class="tip">グラフ</span></button>
-        <button type="button" class="icon-btn hud-action" id="municipalitiesBtn" aria-label="自治体・広域連携" aria-controls="regionalNetworkPanel" aria-expanded="false"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">自治体</span></button>
+        <button type="button" class="icon-btn hud-action" id="municipalitiesBtn" aria-label="自治体・広域連携" aria-controls="regionalNetworkPanel" aria-expanded="false"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">自治体一覧</span></button>
         <button type="button" class="icon-btn hud-action" id="cityNetworksButton" aria-label="都市ネットワーク" aria-controls="cityNetworksPanel" aria-expanded="false"><span class="icon" data-ui-icon="Route" data-ui-icon-size="21"></span><span class="tip">都市ネットワーク</span></button>
       </nav>
     </div>
@@ -1439,6 +1441,7 @@
 <script src="legacy/industry-report.js"></script>
 <script src="legacy/city-networks.js"></script>
 <script src="legacy/regional-network.js"></script>
+<script src="legacy/municipality-labels.js"></script>
 <script src="legacy/dock-layout.js"></script>
 <script type="module" src="app/metroplex-ui.js"></script>
 </body>

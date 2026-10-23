@@ -2434,6 +2434,14 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
         w.boolean(state.has_city_systems);
         if (state.has_city_systems) w.bytes_raw(encode_city_systems(state.city_systems));
     });
+    add(SaveSectionId::MunicipalTerritory, [&state](Writer& w) {
+        w.boolean(state.has_municipal_territory);
+        if (!state.has_municipal_territory) return;
+        const auto& territory = state.municipal_territory;
+        w.f64(territory.cell_size);
+        w.u64(territory.cells.size());
+        for (const auto& cell : territory.cells) { w.i32(cell.x); w.i32(cell.z); w.u32(cell.municipality); }
+    });
     // Rail remains the final payload for the focused v2/v3 migration fixtures,
     // which truncate only the tail introduced by newer Rail section versions.
     add(SaveSectionId::Rail, [&state](Writer& w) { write_rail(w, state); });
@@ -2490,6 +2498,22 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
                 std::span<const std::uint8_t> encoded;
                 ok = reader.raw(encoded, reader.remaining()) &&
                     decode_city_systems(encoded, state.city_systems, &budget);
+            }
+            break;
+        }
+        case SaveSectionId::MunicipalTerritory: {
+            ok = entry.version == 1U && reader.boolean(state.has_municipal_territory);
+            if (ok && state.has_municipal_territory) {
+                auto& territory = state.municipal_territory;
+                std::uint64_t count = 0;
+                ok = reader.f64(territory.cell_size) && reader.u64(count) &&
+                    count <= regional::MunicipalTerritory::MaximumCells && count * 12U <= reader.remaining();
+                if (ok) budget.records<regional::TerritoryCell>(count);
+                territory.cells.resize(ok ? static_cast<std::size_t>(count) : 0U);
+                for (auto& cell : territory.cells)
+                    if (!(ok = reader.i32(cell.x) && reader.i32(cell.z) && reader.u32(cell.municipality))) break;
+                regional::MunicipalTerritory validated;
+                ok = ok && validated.restore_persistent_state(territory);
             }
             break;
         }

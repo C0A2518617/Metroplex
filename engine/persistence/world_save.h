@@ -1,6 +1,7 @@
 #pragma once
 #include "engine/persistence/load_memory_budget.h"
 #include "engine/persistence/city_systems_save.h"
+#include "engine/regional/municipal_territory.h"
 
 #include "engine/economy/aggregate_economy.h"
 #include "engine/civic/civic_services.h"
@@ -72,6 +73,8 @@ enum class SaveSectionId : std::uint32_t {
     Disasters = 26,
     Demography = 27,
     CitySystems = 28,
+    // Optional: saves written before municipal painting have no territory.
+    MunicipalTerritory = 29,
 };
 
 enum class SaveErrorCode : std::uint8_t {
@@ -199,6 +202,8 @@ struct WorldSaveState {
     building::BuildingDevelopmentPersistentState building_development;
     bool has_city_systems = false;
     CitySystemsPersistentState city_systems;
+    bool has_municipal_territory = false;
+    regional::TerritoryPersistentState municipal_territory;
     bool has_parcel_buildings = false;
     building::ParcelBuildingPersistentState parcel_buildings;
     finance::MunicipalFinancePersistentState municipal_finance;

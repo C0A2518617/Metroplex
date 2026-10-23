@@ -438,6 +438,9 @@ public:
     // RegionalSystem validates the municipality identity. This changes only
     // administrative ownership; it never reforms lots or invalidates geometry.
     bool assign_chunk_municipality(std::uint32_t chunk_index, regional::MunicipalityId municipality);
+    // Per-parcel ownership from painted territory, in parcels() order. Owners
+    // must be non-zero and the span must cover every parcel. Returns parcels changed.
+    std::size_t assign_parcel_municipalities(std::span<const regional::MunicipalityId> owners);
     std::uint64_t rebuild_dirty(std::span<const ParcelFormationInput> inputs,
         std::uint32_t maximum_chunks = 256);
     // Repair only missing occupied road references using validated current frontage.

@@ -1,12 +1,15 @@
 #include "engine/regional/regional_system.h"
+#include "engine/regional/municipal_territory.h"
 #include "engine/building/parcel_building.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 namespace {
 void require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
@@ -114,6 +117,59 @@ int main() {
                 "ownership change reformed land or altered IDs");
             require(parcels.validate_invariants(), "administrative change broke parcel invariants");
             require(!parcels.assign_chunk_municipality(2,first) && !parcels.assign_chunk_municipality(0,0), "invalid parcel ownership accepted");
+        }
+        {
+            // Removing a municipality returns its chunks to the default town and
+            // ends its agreements; the default town itself cannot be removed.
+            RegionalSystem towns(3);
+            const auto city = towns.ensure_default_municipality("City");
+            const auto east = towns.create_municipality("East");
+            const auto west = towns.create_municipality("West");
+            require(towns.assign_chunk(1, east) && towns.assign_chunk(2, west), "removal setup failed");
+            require(towns.add_agreement({1, east, west, SharedServiceKind::Utilities, .5, true}), "removal agreement failed");
+            require(!towns.remove_municipality(city) && !towns.remove_municipality(999), "default or unknown removal accepted");
+            require(towns.remove_municipality(east), "municipality removal failed");
+            require(towns.find_municipality(east) == nullptr && towns.chunk_municipalities()[1] == city, "removed territory not returned");
+            require(towns.agreements().empty() && towns.municipalities().size() == 2U, "removed agreements remain");
+            require(towns.validate_invariants(), "removal broke invariants");
+            RegionalSystem towns_restored(3);
+            require(towns_restored.restore_persistent_state(towns.capture_persistent_state()), "removal state did not restore");
+        }
+        {
+            // Painted territory: a brush disc, a drag segment, erase, undo,
+            // labels inside the shape and validated persistence.
+            MunicipalTerritory territory(32.0);
+            require(territory.owner_at(10, 10, 1) == 1, "unpainted ground must use the fallback");
+            std::vector<TerritoryCell> undo;
+            const auto painted = territory.paint_segment(0, 0, 0, 0, 60, 2, &undo);
+            // Centres within 60 m of the origin: the inner 4 cells and 8 edge neighbours.
+            require(painted == 12U && painted == undo.size(), "brush disc did not paint");
+            require(territory.owner_at(1, 1, 1) == 2 && territory.owner_at(-1, -1, 1) == 2, "cells around the brush not owned");
+            require(territory.owner_at(200, 200, 1) == 1, "brush painted outside its radius");
+            const auto before_drag = territory.size();
+            require(territory.paint_segment(0, 0, 320, 0, 16, 2) > 0U && territory.size() > before_drag, "drag did not extend");
+            require(territory.owner_at(300, 10, 1) == 2, "drag left a gap");
+            require(territory.paint_segment(-1000, -1000, -1000, -1000, 0, 3) == 1U, "minimum brush must paint its own cell");
+            std::vector<TerritoryCell> erase_undo;
+            const auto erased = territory.paint_segment(0, 0, 0, 0, 40, 0, &erase_undo);
+            require(erased > 0U && territory.owner_at(1, 1, 1) == 1, "erase did not return cells to the default");
+            require(territory.restore_cells(erase_undo) == erased && territory.owner_at(1, 1, 1) == 2, "erase undo failed");
+            require(territory.cell_count(3) == 1U && territory.reassign(3, 0) == 1U && territory.cell_count(3) == 0U, "reassign erase failed");
+            const auto labels = territory.labels();
+            require(labels.size() == 1U && labels.front().municipality == 2 &&
+                territory.owner_at(labels.front().x, labels.front().z, 1) == 2, "label is not inside its territory");
+            const auto territory_state = territory.capture_persistent_state();
+            require(std::is_sorted(territory_state.cells.begin(), territory_state.cells.end(), [](const auto& a, const auto& b) {
+                return a.z != b.z ? a.z < b.z : a.x < b.x; }), "persistent cells are not ordered");
+            MunicipalTerritory territory_restored;
+            require(territory_restored.restore_persistent_state(territory_state) && territory_restored.cells() == territory.cells(), "territory round trip failed");
+            auto duplicate_cells = territory_state; duplicate_cells.cells.push_back(duplicate_cells.cells.front());
+            auto unowned_cells = territory_state; unowned_cells.cells.front().municipality = 0;
+            auto bad_size = territory_state; bad_size.cell_size = std::numeric_limits<double>::quiet_NaN();
+            require(!territory_restored.restore_persistent_state(duplicate_cells) && !territory_restored.restore_persistent_state(unowned_cells) &&
+                !territory_restored.restore_persistent_state(bad_size), "invalid territory accepted");
+            require(territory_restored.cells() == territory.cells(), "rejected restore changed the territory");
+            require(territory.paint_segment(std::numeric_limits<double>::infinity(), 0, 0, 0, 10, 2) == 0U, "non-finite brush accepted");
         }
         std::cout << "Regional gameplay tests passed\n";
         return 0;

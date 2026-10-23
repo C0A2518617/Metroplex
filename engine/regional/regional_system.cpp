@@ -70,6 +70,19 @@ bool RegionalSystem::assign_chunk(std::uint32_t chunk_index, MunicipalityId muni
     chunk_municipality_[chunk_index] = municipality; invalidate_diagnostics(); recompute_hash(); return true;
 }
 
+bool RegionalSystem::remove_municipality(MunicipalityId municipality) {
+    const auto index = municipality_index(municipality);
+    if (index == 0U || index >= municipalities_.size()) return false;
+    const auto fallback = municipalities_.front().id;
+    for (auto& owner : chunk_municipality_) if (owner == municipality) owner = fallback;
+    std::erase_if(agreements_, [municipality](const auto& value) {
+        return value.first == municipality || value.second == municipality;
+    });
+    municipalities_.erase(municipalities_.begin() + static_cast<std::ptrdiff_t>(index));
+    diagnostics_.erase(diagnostics_.begin() + static_cast<std::ptrdiff_t>(index));
+    invalidate_diagnostics(); recompute_hash(); return true;
+}
+
 MunicipalityId RegionalSystem::ensure_default_municipality(std::string_view name) {
     MunicipalityId id = municipalities_.empty() ? create_municipality(name) : municipalities_.front().id;
     for (auto& value : chunk_municipality_) if (value == 0U) value = id;

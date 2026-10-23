@@ -6120,6 +6120,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool zoning_view = false;
         land_use::ZoningPlacementTool zoning_tool;
         bool zoning_pointer_active = false;
+        // Municipal territory brush (Cities-style district painting).
+        struct MunicipalBrushState {
+            bool active = false, erase = false, pointer = false, stroke_erase = false, created = false;
+            double radius = 48.0, last_x = 0.0, last_z = 0.0;
+            regional::MunicipalityId target = 0, stroke = 0;
+            std::vector<regional::TerritoryCell> stroke_cells;
+            std::optional<std::pair<double, double>> hover;
+            std::chrono::steady_clock::time_point last_preview{};
+        } municipal_brush;
+        struct MunicipalStroke {
+            std::vector<regional::TerritoryCell> cells; // previous owners
+            regional::MunicipalityId municipality = 0;
+            bool created = false;
+        };
+        std::vector<MunicipalStroke> municipal_undo;
+        std::uint64_t municipal_ownership_revision = 0;
         placement::PlacementResult civic_placement_preview{};
         double civic_preview_cost = civic_facility_cost;
         double civic_placement_rotation = 0.0;
@@ -9944,10 +9960,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     .rail = &rail_network},
                 &zoned_parcel_metrics, &zoned_parcel_road_cache);
             const auto& municipality_owners = city_systems->regional.chunk_municipalities();
+            const auto unpainted_owner = city_systems->regional.municipalities().empty() ? 0U :
+                city_systems->regional.municipalities().front().id;
             for (std::size_t chunk = 0; chunk < next_formation.size() && chunk < municipality_owners.size(); ++chunk) {
                 next_formation[chunk].municipality = municipality_owners[chunk];
+                // New lots belong to the painted municipality under their centre.
                 for (auto& candidate : next_formation[chunk].candidates)
-                    candidate.municipality = municipality_owners[chunk];
+                    candidate.municipality = city_systems->territory.owner_at(candidate.footprint.center_x,
+                        candidate.footprint.center_z, unpainted_owner == 0U ? municipality_owners[chunk] : unpainted_owner);
             }
             const auto formed = std::chrono::steady_clock::now();
             std::uint64_t rebuilt = 0U;
@@ -11000,6 +11020,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             city.world.building_development = visual_development.capture_persistent_state();
             city.world.has_city_systems = true;
             city.world.city_systems = city_systems->capture();
+            city.world.has_municipal_territory = true;
+            city.world.municipal_territory = city_systems->territory.capture_persistent_state();
             city.world.has_parcel_buildings = true;
             city.world.disasters = disasters.capture_persistent_state();
             city.world.parcel_buildings = parcel_buildings.capture_persistent_state();
@@ -11281,6 +11303,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             auto restored_systems = std::make_unique<app::CitySystemsRuntime>(utility_world.chunks().size());
             if (city.world.has_city_systems && !restored_systems->restore(city.world.city_systems,error)) return false;
             city_systems = std::move(restored_systems); city_services_last_update = UINT64_MAX;
+            municipal_undo.clear();
+            if (city.world.has_municipal_territory) {
+                // Cells may only name towns that exist in the loaded regional state.
+                if (!city_systems->territory.restore_persistent_state(city.world.municipal_territory, error)) return false;
+                for (const auto& cell : city.world.municipal_territory.cells)
+                    if (!city_systems->regional.find_municipality(cell.municipality)) {
+                        if (error) *error = "municipal territory names an unknown municipality";
+                        return false;
+                    }
+            }
             if (!disasters.restore_persistent_state(city.world.disasters, error)) return false;
             disaster_presentation.reset();
             renderer.set_building_debris_mesh({});
@@ -11682,6 +11714,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             preview_upload_required = true; page_upload_required = true; building_upload_required = true;
             player_ui.overview_active = false;
             overview_return_world_height = camera.world_height;
+            // Painted territory is authoritative; older saves only had chunk owners.
+            if (!city.world.has_municipal_territory) migrate_chunk_territory();
+            apply_municipal_territory();
             refresh_regional_tax_inputs();
             city_services_last_update = UINT64_MAX;
             update_city_services(false);
@@ -14032,6 +14067,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             terrain_stroke_delta = {};
             zoning_mode = false; zoning_erase = false; zoning_view = false;
             zoning_tool.cancel(); zoning_pointer_active = false;
+            finish_municipal_stroke();
+            municipal_brush.active = false; municipal_brush.hover.reset();
+            city_systems->brush.active = false;
             utility_mode = UtilityMode::Road; pending_utility_node = 0U;
             pending_utility_segment = 0U;
             pending_utility_start.reset();
@@ -14376,6 +14414,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     core::log_format(core::LogLevel::Error, "New Game reset failed: {}", error);
             };
             city_systems = std::make_unique<app::CitySystemsRuntime>(utility_world.chunks().size());
+            municipal_undo.clear();
             city_services_last_update = UINT64_MAX;
             economy::AggregateEconomy empty_economy(utility_world, visual_economy.config());
             restore_empty(visual_economy, empty_economy);
@@ -25185,6 +25224,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (prop_mode && prop_row_start) {
                         prop_row_start.reset();
                         preview_upload_required = true;
+                    } else if (municipal_brush.active) {
+                        // Right-click erases one brush dab, like the zoning eraser.
+                        begin_municipal_stroke(cursor.x, cursor.y, true);
+                        finish_municipal_stroke();
+                        preview_upload_required = true;
                     } else if (zoning_mode) {
                         // Right-click is the zoning eraser.  It uses the same
                         // brush/fill selection as the active tool and leaves the
@@ -26219,7 +26263,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     }
                     if (!nearest_selection && utility_chunk_at(cursor.x, cursor.y) != nullptr) {
-                        nearest_selection = {ui::SelectionKind::Municipality, 1U, 0U};
+                        nearest_selection = {ui::SelectionKind::Municipality,
+                            city_systems->territory.owner_at(cursor.x, cursor.y, default_municipality()), 0U};
                     }
                     if (nearest_selection) {
                         world_selection.select(nearest_selection); player_ui.select(nearest_selection.id, nearest_selection.generation);
@@ -26478,7 +26523,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     preview_upload_required = true;
                 } else if (world_click) {
-                    if (player_ui.tool == ui::PlayerTool::Rail) {
+                    if (municipal_brush.active) {
+                        begin_municipal_stroke(cursor.x, cursor.y, municipal_brush.erase);
+                        preview_upload_required = true;
+                    } else if (player_ui.tool == ui::PlayerTool::Rail) {
                         const auto option = player_ui.active_option;
                         const bool track_option = option == ui::UiControlId::RailTrack ||
                             option == ui::UiControlId::RailTrackSingle || option == ui::UiControlId::RailTrackDouble ||
@@ -27063,6 +27111,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     std::chrono::steady_clock::now() - pending_terrain_refresh.last_edit >=
                         terrain_dependency_idle_delay) {
                     flush_terrain_edit_dependencies();
+                }
+                if (municipal_brush.active) {
+                    municipal_brush.hover = std::pair{cursor.x, cursor.y};
+                    const auto now = std::chrono::steady_clock::now();
+                    const bool painted = municipal_brush.pointer && continue_municipal_stroke(cursor.x, cursor.y);
+                    if (municipal_brush.pointer && !window.left_button_down()) {
+                        finish_municipal_stroke();
+                        preview_upload_required = true;
+                    } else if ((painted || !municipal_brush.pointer) &&
+                        now - municipal_brush.last_preview >= std::chrono::milliseconds(40)) {
+                        // Live stroke and brush-ring preview, bounded to ~25 Hz.
+                        municipal_brush.last_preview = now;
+                        preview_upload_required = true;
+                    }
                 }
                 if (zoning_pointer_active && zoning_mode) {
                     zoning_tool.move(cursor.x, cursor.y);
@@ -30825,9 +30887,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             web_inspection_info_view="DataTransportation";
                         } else if (selection.kind == ui::SelectionKind::Municipality) {
                             web_inspection.selection = selection;
-                            web_inspection.title = "Municipality " +
-                                std::to_string(selection.id);
-                            web_inspection.subtitle = "Municipality";
+                            const auto* town = selection.id <= std::numeric_limits<regional::MunicipalityId>::max() ?
+                                city_systems->regional.find_municipality(static_cast<regional::MunicipalityId>(selection.id)) : nullptr;
+                            web_inspection.title = town ? std::string(town->name.data()) :
+                                "Municipality " + std::to_string(selection.id);
+                            web_inspection.subtitle = town && town->id == default_municipality() ?
+                                "Municipality · unpainted land" : "Municipality";
+                            if (town) {
+                                const auto people = std::find_if(city_systems->municipality_population.begin(),
+                                    city_systems->municipality_population.end(),
+                                    [&](const auto& value) { return value.first == town->id; });
+                                web_inspection.rows.push_back({"Population", ui::format_compact_number(
+                                    people != city_systems->municipality_population.end() ? people->second : 0.0)});
+                                const auto cell_area = city_systems->territory.cell_size() * city_systems->territory.cell_size();
+                                if (town->id != default_municipality())
+                                    web_inspection.rows.push_back({"Painted area", ui::format_precise_number(
+                                        static_cast<double>(city_systems->territory.cell_count(town->id)) * cell_area / 1'000'000.0, 2U) + " km²"});
+                                web_inspection.rows.push_back({"Property tax", ui::format_precise_number(town->property_tax_rate * 100.0, 2U) + "%"});
+                                web_inspection.rows.push_back({"Income tax", ui::format_precise_number(town->income_tax_rate * 100.0, 2U) + "%"});
+                                web_inspection.rows.push_back({"Sales tax", ui::format_precise_number(town->sales_tax_rate * 100.0, 2U) + "%"});
+                                if (const auto* diagnostics = city_systems->regional.find_diagnostics(town->id))
+                                    web_inspection.rows.push_back({"Estimated balance", ui::format_money(diagnostics->fiscal_balance)});
+                            }
                             const auto aggregates = parcel_buildings.municipality_aggregates();
                             const auto aggregate = std::find_if(aggregates.begin(),
                                 aggregates.end(), [&](const auto& value) {
@@ -32987,6 +33068,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     ((player_ui.category == ui::BuildCategory::Data ||
                         player_ui.category == ui::BuildCategory::Utilities) &&
                         player_ui.data_panel_open) ||
+                    municipal_brush.active ||
                     land_value_view || civic_view || outcome_view || housing_view ||
                     property_view || development_view || migration_view || transport_view || goods_view ||
                     (utility_facility_mode && utility_facility_gameplay_spec(*utility_facility_mode).utility_network);
@@ -33536,6 +33618,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             renderer.set_preview_mesh(graphics::build_placed_prop_mesh(target,
                                 static_cast<float>(terrain_heightfield.sample_render_height(target.x,target.z))+.13F, true, false));
                         } else renderer.set_preview_mesh({});
+                    } else if (municipal_brush.active) {
+                        std::optional<graphics::TerritoryBrushRing> ring;
+                        if (municipal_brush.hover)
+                            ring = graphics::TerritoryBrushRing{municipal_brush.hover->first, municipal_brush.hover->second,
+                                municipal_brush.radius, municipal_brush.erase || (municipal_brush.pointer && municipal_brush.stroke_erase)};
+                        const auto cells = city_systems->territory.cells();
+                        renderer.set_preview_mesh(graphics::territory_overlay_mesh(cells,
+                            city_systems->territory.cell_size(), &terrain_heightfield, ring));
                     } else if (terrain_tool_mode != TerrainToolMode::None) {
                         renderer.set_preview_mesh(terrain_brush_mesh(terrain_heightfield,
                             current_terrain_brush, terrain_tool_mode, terrain_slope_start.has_value()));

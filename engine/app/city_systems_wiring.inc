@@ -25,13 +25,41 @@
             }
             (void)power_loop.set_facility_demands(demands);
         };
+        // A painted boundary can split a chunk, so local tax deltas are blended
+        // by parcel area; chunks without parcels use their chunk owner. This
+        // runs every finance tick, so the parcel pass is cached until rates,
+        // ownership or the parcel layout change.
+        std::array<std::uint64_t,4> regional_tax_key{};
+        std::vector<std::array<double,3>> regional_tax_deltas;
         const auto refresh_regional_tax_inputs = [&] {
+            const std::array<std::uint64_t,4> key{city_systems->regional.state_hash(),municipal_ownership_revision,
+                parcel_buildings.parcels().size(),construction_parcel_layout_revision};
+            if (key==regional_tax_key && regional_tax_deltas.size()==utility_world.chunks().size()) {
+                (void)visual_finance.set_regional_tax_deltas(regional_tax_deltas);
+                return;
+            }
             std::vector<std::array<double,3>> deltas(utility_world.chunks().size());
+            std::vector<double> weights(deltas.size(),0.0);
+            const auto delta_of=[&](regional::MunicipalityId id) -> std::optional<std::array<double,3>> {
+                const auto* municipality=city_systems->regional.find_municipality(id);
+                if (!municipality) return {};
+                return std::array<double,3>{municipality->property_tax_rate-.010,municipality->income_tax_rate-.006,municipality->sales_tax_rate-.004};
+            };
+            for (const auto& parcel:parcel_buildings.parcels()) {
+                const auto area=parcel.footprint.width*parcel.footprint.depth;
+                const auto delta=delta_of(parcel.municipality);
+                if (parcel.chunk_index>=deltas.size() || !delta || !std::isfinite(area) || area<=0.0) continue;
+                for (std::size_t k=0;k<3U;++k) deltas[parcel.chunk_index][k]+=(*delta)[k]*area;
+                weights[parcel.chunk_index]+=area;
+            }
             const auto owners=city_systems->regional.chunk_municipalities();
-            for (std::size_t i=0;i<deltas.size() && i<owners.size();++i)
-                if (const auto* municipality=city_systems->regional.find_municipality(owners[i]))
-                    deltas[i]={municipality->property_tax_rate-.010,municipality->income_tax_rate-.006,municipality->sales_tax_rate-.004};
+            for (std::size_t i=0;i<deltas.size();++i) {
+                if (weights[i]>0.0) { for (auto& value:deltas[i]) value/=weights[i]; continue; }
+                if (i<owners.size()) if (const auto delta=delta_of(owners[i])) deltas[i]=*delta;
+            }
             (void)visual_finance.set_regional_tax_deltas(deltas);
+            regional_tax_key=key;
+            regional_tax_deltas=std::move(deltas);
         };
         const auto update_city_services = [&](bool advance_layers = true) {
             (void)city_systems->resize_chunks(utility_world.chunks().size());
@@ -42,6 +70,8 @@
             std::vector<utilities::UtilityFacility> legacy_facilities;
             std::vector<utilities::TelecomDemandPoint> telecom_demand;
             std::vector<double> homes(chunks),points(chunks);
+            // Residents follow their home parcel's painted owner, not the chunk's.
+            std::map<regional::MunicipalityId,double> municipality_people;
             for (const auto& b:parcel_buildings.buildings()) {
                 const auto* parcel=std::as_const(parcel_buildings).find(b.parcel);
                 if (!parcel || parcel->chunk_index>=chunks || b.lifecycle==building::BuildingLifecycleState::Demolished ||
@@ -54,11 +84,18 @@
                     b.lifecycle==building::BuildingLifecycleState::UnderConstruction) continue;
                 const auto i=parcel->chunk_index;
                 const double people=homes[i]>0.0 ? static_cast<double>(utility_world.chunks()[i].aggregate().population)*b.residential_occupancy/homes[i] : 0.0;
+                municipality_people[parcel->municipality]+=people;
                 if (people+b.commercial_occupancy+b.industrial_occupancy+b.office_occupancy>0.0) {
                     telecom_demand.push_back({i,parcel->footprint.center_x,parcel->footprint.center_z,people,
                         b.commercial_occupancy,b.industrial_occupancy,b.office_occupancy});
                     points[i]+=1.0;
                 }
+            }
+            {
+                const auto chunk_owners=city_systems->regional.chunk_municipalities();
+                for (std::uint32_t i=0;i<chunks;++i) if (homes[i]<=0.0 && i<chunk_owners.size())
+                    municipality_people[chunk_owners[i]]+=static_cast<double>(utility_world.chunks()[i].aggregate().population);
+                city_systems->municipality_population.assign(municipality_people.begin(),municipality_people.end());
             }
             for (std::uint32_t i=0;i<chunks;++i) if (points[i]==0.0) {
                 const auto coord=utility_world.chunks()[i].coord();
@@ -168,6 +205,66 @@
                 core::log(core::LogLevel::Warning,"Regional utility sharing rejected invalid physical supply inputs");
             if(advance_layers) city_services_last_update=utility_tick;
         };
+        // Painted territory is authoritative for parcel and building owners.
+        // Chunk-level regional systems use each chunk's dominant owner by
+        // parcel area. Unpainted ground belongs to the default municipality.
+        const auto default_municipality = [&]() -> regional::MunicipalityId {
+            const auto towns=city_systems->regional.municipalities();
+            return towns.empty() ? 0U : towns.front().id;
+        };
+        const auto refresh_municipality_labels = [&] {
+            auto& anchors=city_systems->label_anchors;
+            anchors.clear();
+            for (const auto& label:city_systems->territory.labels())
+                anchors.push_back({label.municipality,label.x,
+                    static_cast<double>(terrain_heightfield.sample_render_height(label.x,label.z)),label.z,label.cells});
+        };
+        const auto apply_municipal_territory = [&] {
+            const auto fallback=default_municipality();
+            if (fallback==0U) return;
+            const auto parcels=parcel_buildings.parcels();
+            std::vector<regional::MunicipalityId> owners(parcels.size(),fallback);
+            for (std::size_t i=0;i<parcels.size();++i) {
+                const auto owner=city_systems->territory.owner_at(parcels[i].footprint.center_x,parcels[i].footprint.center_z,fallback);
+                if (city_systems->regional.find_municipality(owner)) owners[i]=owner;
+            }
+            (void)parcel_buildings.assign_parcel_municipalities(owners);
+            ++municipal_ownership_revision;
+            const auto chunk_count=city_systems->regional.chunk_municipalities().size();
+            std::vector<std::vector<std::pair<regional::MunicipalityId,double>>> areas(chunk_count);
+            for (std::size_t i=0;i<parcels.size();++i) {
+                const auto chunk=parcels[i].chunk_index;
+                const auto area=parcels[i].footprint.width*parcels[i].footprint.depth;
+                if (chunk>=chunk_count || !std::isfinite(area) || area<=0.0) continue;
+                auto& entries=areas[chunk];
+                const auto found=std::find_if(entries.begin(),entries.end(),[&](const auto& e){return e.first==owners[i];});
+                if (found==entries.end()) entries.push_back({owners[i],area}); else found->second+=area;
+            }
+            for (std::uint32_t chunk=0;chunk<chunk_count;++chunk) {
+                const auto& entries=areas[chunk];
+                if (entries.empty()) continue;
+                const auto dominant=std::max_element(entries.begin(),entries.end(),[](const auto& a,const auto& b){
+                    return a.second!=b.second ? a.second<b.second : a.first>b.first;});
+                if (city_systems->regional.chunk_municipalities()[chunk]!=dominant->first)
+                    (void)city_systems->regional.assign_chunk(chunk,dominant->first);
+            }
+            refresh_municipality_labels();
+            refresh_regional_tax_inputs();
+            city_services_last_update=UINT64_MAX;
+            update_city_services();
+        };
+        // Saves from before painting stored territory per chunk only. Paint each
+        // non-default parcel's lot so those towns keep their land.
+        const auto migrate_chunk_territory = [&] {
+            const auto fallback=default_municipality();
+            if (fallback==0U || !city_systems->territory.empty()) return;
+            for (const auto& parcel:parcel_buildings.parcels()) {
+                if (parcel.municipality==fallback || !city_systems->regional.find_municipality(parcel.municipality)) continue;
+                const auto& p=parcel.footprint;
+                (void)city_systems->territory.paint_segment(p.center_x,p.center_z,p.center_x,p.center_z,
+                    std::max(p.width,p.depth)*.5,parcel.municipality);
+            }
+        };
         const auto apply_regional_parcel_inputs = [&] {
             for(std::size_t i=0;i<parcel_development_inputs.size();++i) {
                 auto& input=parcel_development_inputs[i];
@@ -191,4 +288,86 @@
                 for(auto& value:modifiers[i].human_capital_modifier) value*=city_systems->chunk_telecom_productivity(i);
             }
             visual_economy.set_outcome_modifiers(modifiers,utility_tick,0U);
+        };
+        // Municipal brush strokes. A stroke starting on unpainted ground founds
+        // a new municipality; one starting inside a municipality extends it;
+        // erase returns land to the default town. Cells are painted live and
+        // owners, taxes and services are re-derived once when the stroke ends.
+        const auto begin_municipal_stroke = [&](double x, double z, bool erase) {
+            if (!std::isfinite(x) || !std::isfinite(z) || default_municipality()==0U) return;
+            auto& regional_towns=city_systems->regional;
+            regional::MunicipalityId paint=0U;
+            bool created=false;
+            if (!erase) {
+                const auto under=city_systems->territory.owner_at(x,z,0U);
+                if (municipal_brush.target!=0U && regional_towns.find_municipality(municipal_brush.target)) paint=municipal_brush.target;
+                else if (under!=0U && regional_towns.find_municipality(under)) paint=under;
+                else {
+                    if (regional_towns.municipalities().size()>=256U) {
+                        city_systems->status="自治体は256まで作成できます";
+                        return;
+                    }
+                    const auto name="新しい自治体 "+std::to_string(regional_towns.municipalities().size());
+                    paint=regional_towns.create_municipality(name);
+                    created=paint!=0U;
+                    if (!created) return;
+                }
+            }
+            municipal_brush.pointer=true;
+            municipal_brush.stroke_erase=erase;
+            municipal_brush.stroke=paint;
+            municipal_brush.created=created;
+            municipal_brush.last_x=x; municipal_brush.last_z=z;
+            municipal_brush.stroke_cells.clear();
+            (void)city_systems->territory.paint_segment(x,z,x,z,municipal_brush.radius,paint,&municipal_brush.stroke_cells);
+        };
+        const auto continue_municipal_stroke = [&](double x, double z) {
+            if (!municipal_brush.pointer || !std::isfinite(x) || !std::isfinite(z)) return false;
+            const auto spacing=city_systems->territory.cell_size()*.25;
+            if (std::hypot(x-municipal_brush.last_x,z-municipal_brush.last_z)<spacing) return false;
+            const auto changed=city_systems->territory.paint_segment(municipal_brush.last_x,municipal_brush.last_z,x,z,
+                municipal_brush.radius,municipal_brush.stroke,&municipal_brush.stroke_cells);
+            municipal_brush.last_x=x; municipal_brush.last_z=z;
+            return changed!=0U;
+        };
+        // Removes listed non-default towns that no longer own any cells.
+        const auto remove_empty_municipalities = [&](const std::vector<regional::MunicipalityId>& candidates) {
+            for (const auto id:candidates)
+                if (id!=default_municipality() && city_systems->territory.cell_count(id)==0U)
+                    (void)city_systems->regional.remove_municipality(id);
+        };
+        const auto finish_municipal_stroke = [&] {
+            if (!municipal_brush.pointer) return;
+            municipal_brush.pointer=false;
+            MunicipalStroke stroke{std::move(municipal_brush.stroke_cells),municipal_brush.stroke,municipal_brush.created};
+            municipal_brush.stroke_cells={};
+            std::vector<regional::MunicipalityId> touched;
+            if (stroke.created) touched.push_back(stroke.municipality);
+            if (municipal_brush.stroke_erase)
+                for (const auto& cell:stroke.cells) if (cell.municipality!=0U &&
+                    std::find(touched.begin(),touched.end(),cell.municipality)==touched.end()) touched.push_back(cell.municipality);
+            remove_empty_municipalities(touched);
+            if (!stroke.cells.empty()) {
+                if (const auto* town=city_systems->regional.find_municipality(stroke.municipality); town && stroke.created)
+                    city_systems->status="「"+std::string(town->name.data())+"」を作成しました。地図上の名前をクリックすると名前や税率を変更できます";
+                else city_systems->status=municipal_brush.stroke_erase ? "自治体の区域を解除しました" : "自治体の区域を広げました";
+                municipal_undo.push_back(std::move(stroke));
+                if (municipal_undo.size()>32U) municipal_undo.erase(municipal_undo.begin());
+            }
+            city_systems->brush.can_undo=!municipal_undo.empty();
+            apply_municipal_territory();
+        };
+        const auto undo_municipal_stroke = [&] {
+            if (municipal_brush.pointer || municipal_undo.empty()) return false;
+            auto stroke=std::move(municipal_undo.back());
+            municipal_undo.pop_back();
+            // Towns removed after an erase no longer exist; that land stays unpainted.
+            std::erase_if(stroke.cells,[&](const auto& cell){
+                return cell.municipality!=0U && !city_systems->regional.find_municipality(cell.municipality);});
+            (void)city_systems->territory.restore_cells(stroke.cells);
+            if (stroke.created) remove_empty_municipalities({stroke.municipality});
+            city_systems->status="自治体の区域を元に戻しました";
+            city_systems->brush.can_undo=!municipal_undo.empty();
+            apply_municipal_territory();
+            return true;
         };

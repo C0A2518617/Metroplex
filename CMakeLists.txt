@@ -134,6 +134,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/transport/async_road_network.cpp
     engine/graphics/async_terrain_vegetation.cpp
     engine/graphics/async_zoning_overlay.cpp
+    engine/graphics/territory_overlay.cpp
     engine/graphics/async_rail_mesh.cpp
     engine/graphics/async_building_details.cpp
     engine/graphics/async_building_base.cpp
@@ -242,6 +243,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/persistence/city_systems_save.cpp
     engine/freight/logistics_system.cpp
     engine/regional/regional_system.cpp
+    engine/regional/municipal_territory.cpp
     engine/ui/ui_icon.cpp
     engine/ui/player_ui.cpp
     engine/ui/font.cpp

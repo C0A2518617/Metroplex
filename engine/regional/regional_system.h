@@ -143,6 +143,9 @@ public:
     bool rename_municipality(MunicipalityId municipality, std::string_view name);
     bool set_tax_rates(MunicipalityId municipality, double property, double income, double sales);
     bool assign_chunk(std::uint32_t chunk_index, MunicipalityId municipality);
+    // Removes a non-default municipality: its chunks return to the default
+    // municipality and agreements naming it end. The default cannot be removed.
+    bool remove_municipality(MunicipalityId municipality);
     MunicipalityId ensure_default_municipality(std::string_view name = "Metroplex");
     bool add_agreement(IntermunicipalAgreement agreement);
     bool remove_agreement(std::uint64_t id);
