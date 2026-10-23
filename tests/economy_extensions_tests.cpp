@@ -232,6 +232,61 @@ void edit_replay_moves_only_the_edit_cash() {
     CHECK(system.validate_invariants());
 }
 
+void edit_replay_preserves_tax_only_changes() {
+    using namespace metroplex;
+    for (const auto category : {finance::RevenueCategory::Income,
+            finance::RevenueCategory::Sales}) {
+        finance::MunicipalFinanceConfig config;
+        config.initial_cash = 10'000.0;
+        config.income_tax_rate = 0.10;
+        config.sales_tax_rate = 0.05;
+        finance::MunicipalFinanceSystem original(1U, config);
+        const auto before = original.capture_persistent_state();
+        CHECK(original.record_capital_expenditure(1'000.0, "new road"));
+        const auto after = original.capture_persistent_state();
+        const auto changed_rate = category == finance::RevenueCategory::Income ? 0.15 : 0.08;
+        const auto check_policy = [&](const finance::MunicipalFinanceSystem& city) {
+            CHECK(near(city.config().income_tax_rate,
+                category == finance::RevenueCategory::Income ? changed_rate : config.income_tax_rate));
+            CHECK(near(city.config().sales_tax_rate,
+                category == finance::RevenueCategory::Sales ? changed_rate : config.sales_tax_rate));
+        };
+
+        // Paused play: no posting or unrelated spending may hide a policy-only
+        // change from the exact-snapshot shortcut used by construction history.
+        auto undo = original;
+        CHECK(undo.set_tax_rate(category, changed_rate));
+        CHECK(undo.state_hash() != after.metrics.state_hash);
+        auto loaded = original;
+        CHECK(loaded.restore_persistent_state(undo.capture_persistent_state()));
+        CHECK(loaded.state_hash() == undo.state_hash());
+        CHECK(undo.replay_edit_cash(after, before, "undo"));
+        check_policy(undo);
+        CHECK(near(undo.cash_balance(), 10'000.0));
+        CHECK(near(undo.pending_capital_expenditure(), 0.0));
+        CHECK(near(undo.current_cash_flow().capital_expenditure, 0.0));
+        CHECK(undo.replay_edit_cash(before, after, "redo"));
+        check_policy(undo);
+        CHECK(near(undo.cash_balance(), 9'000.0));
+        CHECK(near(undo.pending_capital_expenditure(), 1'000.0));
+        CHECK(near(undo.current_cash_flow().capital_expenditure, 1'000.0));
+        CHECK(undo.validate_invariants());
+
+        // Exercise the inverse shortcut independently: undo while untouched,
+        // then change only the tax policy before redoing the construction.
+        auto redo = original;
+        CHECK(redo.replay_edit_cash(after, before, "undo"));
+        CHECK(redo.state_hash() == before.metrics.state_hash);
+        CHECK(redo.set_tax_rate(category, changed_rate));
+        CHECK(redo.replay_edit_cash(before, after, "redo"));
+        check_policy(redo);
+        CHECK(near(redo.cash_balance(), 9'000.0));
+        CHECK(near(redo.pending_capital_expenditure(), 1'000.0));
+        CHECK(near(redo.current_cash_flow().capital_expenditure, 1'000.0));
+        CHECK(redo.validate_invariants());
+    }
+}
+
 void residual_conservation_and_private_costs() {
     using namespace metroplex;
     world::ChunkWorld world({1'000U, 1U, 0x5E7C1CEU});
@@ -1101,6 +1156,7 @@ int main() {
     citizen_policy_preview_uses_current_people_and_real_costs();
     frozen_construction_preserves_paid_repair_path();
     edit_replay_moves_only_the_edit_cash();
+    edit_replay_preserves_tax_only_changes();
     residual_conservation_and_private_costs();
     bottled_water_cannot_replace_nonpotable_supply();
     private_services_follow_income_class_budgets();

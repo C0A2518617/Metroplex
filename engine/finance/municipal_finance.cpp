@@ -866,6 +866,10 @@ void MunicipalFinanceSystem::update_credit() noexcept {
 
 void MunicipalFinanceSystem::recompute_hash() noexcept {
     std::uint64_t hash = config_.seed;
+    // These policies live outside tax_rates_ but must invalidate the exact
+    // snapshot shortcut used by construction undo/redo just like property tax.
+    hash = mix(hash, bits(config_.income_tax_rate));
+    hash = mix(hash, bits(config_.sales_tax_rate));
     for (const auto& base : tax_bases_) for (const auto value : {base.residential, base.commercial, base.industrial, base.office, base.income, base.sales, base.total, base.residential_burden, base.commercial_burden, base.industrial_burden, base.office_burden}) hash = mix(hash, bits(value));
     for (const auto value : revenue_.categories) hash = mix(hash, bits(value));
     for (const auto value : expenditure_.operating) hash = mix(hash, bits(value));
