@@ -333,7 +333,7 @@ def main():
     argv=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:]
     p=argparse.ArgumentParser()
     p.add_argument('--output',type=Path,default=ROOT/'out/visual-reviews/grocery-operations')
-    p.add_argument('--archive',type=Path,default=ROOT/'docs/visual-reviews/grocery-operations-2026-10-11')
+    p.add_argument('--archive',type=Path,default=ROOT/'out/visual_review/legacy/grocery-operations-2026-10-11')
     p.add_argument('--samples',type=int,default=32);p.add_argument('--threads',type=int,default=2)
     p.add_argument('--blender',action='store_true');p.add_argument('--before',dest='legacy',action='store_true')
     p.add_argument('--archive-only',action='store_true')

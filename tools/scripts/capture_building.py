@@ -24,11 +24,11 @@ BUILDINGS = {
     },
     "gojo": {
         "slot": 45,
-        "camera": "docs/visual-reviews/gojo-polish-2026-10-14/cameras.json",
+        "camera": "references/visual/review_inputs/gojo-polish-2026-10-14/cameras.json",
     },
     "minamo": {
         "slot": 46,
-        "camera": "docs/visual-reviews/minamo-polish-2026-10-14/cameras.json",
+        "camera": "references/visual/review_inputs/minamo-polish-2026-10-14/cameras.json",
     },
 }
 BUILDING_ALIASES = {"0": "shirakabe", "45": "gojo", "46": "minamo", **{name: name for name in BUILDINGS}}

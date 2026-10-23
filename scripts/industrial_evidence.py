@@ -7,7 +7,7 @@ import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'out/visual-reviews/industrial-rebuilds'
-ARCHIVE = ROOT / 'docs/visual-reviews/industrial-rebuilds-2026-10-09'
+ARCHIVE = ROOT / 'out/visual_review/legacy/industrial-rebuilds-2026-10-09'
 SLOTS = [15,16,17,18,19,20,21,84,85,86,87,88,89,90]
 VIEWS = ['front','three-quarter','rear','left','right','roof','street','night']
 

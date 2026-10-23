@@ -11,7 +11,7 @@ from pathlib import Path
 
 repo_root = Path(__file__).resolve().parents[1]
 output_dir = repo_root / 'out/new-photo-houses-review'
-visual_reviews_dir = repo_root / 'docs/visual-reviews/new-photo-houses-2026-10-09'
+visual_reviews_dir = repo_root / 'out/visual_review/legacy/new-photo-houses-2026-10-09'
 artifacts_dir = Path(r"C:\Users\toru3700X\.gemini\antigravity\brain\b49a361f-f7ce-4ca0-825a-9bd241975f37")
 
 def run_blender_render():

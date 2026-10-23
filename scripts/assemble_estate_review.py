@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'out/visual-reviews/estate-refinement'
-DEST = ROOT / 'docs/visual-reviews/estate-refinement-2026-10-09'
+DEST = ROOT / 'out/visual_review/legacy/estate-refinement-2026-10-09'
 CPU_VIEWS = ['front', 'three-quarter', 'rear', 'left', 'right', 'roof', 'street', 'night', 'compact', 'far']
 NATIVE_VIEWS = ['front', 'three-quarter', 'rear', 'left', 'right', 'roof', 'street', 'night']
 

@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / 'out/visual-reviews/workshop-interior-proof'
-DEST = ROOT / 'docs/visual-reviews/workshop-interior-proof-2026-10-09'
+DEST = ROOT / 'out/visual_review/legacy/workshop-interior-proof-2026-10-09'
 
 
 def digest(path: Path) -> str:

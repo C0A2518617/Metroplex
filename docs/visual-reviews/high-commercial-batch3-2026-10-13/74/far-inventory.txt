@@ -1,9 +1,0 @@
-Far is sealed architectural massing. Unused material definitions do not emit geometry.
-Site continuous pavement | kind=0
-Koyo grounded lobby podium | kind=0
-Koyo tenant tower sealed mass | kind=0
-Koyo vertical directory mass | kind=0
-Koyo upper entertainment crown | kind=0
-Koyo waterproof roof | kind=0
-Koyo lift headhouse | kind=0
-external_mesh=

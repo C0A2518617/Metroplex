@@ -1,7 +1,0 @@
-Source checkpoint: 5f802591978ca7f32dc1d661fb5cedcc0d74ddce
-CPU executable targets: 161
-Build result: success (all 161 selected CPU executable targets)
-Compiler: GNU C++ 14.2.0 on Linux
-Native metroplex and metroplex_render_benchmark excluded: Windows.h entry point unavailable on Linux.
-Full CPU aggregate: 165 passed,13 failed,1 unrun; baseline failure names/statuses unchanged.
-Native Windows web-ui-release / DX12 acceptance: unrun.

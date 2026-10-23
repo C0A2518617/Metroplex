@@ -1,9 +1,0 @@
-Far is sealed architectural massing. Unused material definitions do not emit geometry.
-Site continuous pavement | kind=0
-Hotel banquet podium | kind=0
-Hotel guest slab | kind=0
-Hotel vertical end accents | kind=0
-Hotel supported arrival canopy | kind=0
-Hotel slab roof | kind=0
-Hotel headhouse | kind=0
-external_mesh=

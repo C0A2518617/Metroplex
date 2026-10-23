@@ -36,7 +36,7 @@ def options():
     p.add_argument('--threads', type=int, default=8)
     p.add_argument('--slots', type=int, nargs='+', default=[8])
     p.add_argument('--blender', action='store_true')
-    p.add_argument('--archive', type=Path, default=ROOT / 'docs/visual-reviews/grocery-2026-10-11', help='Destination for compact JPEG review evidence')
+    p.add_argument('--archive', type=Path, default=ROOT / 'out/visual_review/legacy/grocery-2026-10-11', help='Destination for compact JPEG review evidence')
     p.add_argument('--archive-only', action='store_true', help='Package finished render evidence without rendering')
     p.add_argument('--palettes', action='store_true', help='Also render each authored palette at the shared oblique camera (body only)')
     p.add_argument('--reuse-exports', action='store_true')

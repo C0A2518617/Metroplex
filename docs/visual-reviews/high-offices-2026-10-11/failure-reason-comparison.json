@@ -1,9 +1,0 @@
-{
-  "normalization": [
-    "absolute /workspace/Metroplex-baseline and /workspace/Metroplex checkout prefixes",
-    "bracketed YYYY-MM-DD HH:MM:SS.fraction timestamp prefixes"
-  ],
-  "compared_common_failure_records": 17,
-  "changed_reasons": [],
-  "all_common_failure_reasons_unchanged": true
-}

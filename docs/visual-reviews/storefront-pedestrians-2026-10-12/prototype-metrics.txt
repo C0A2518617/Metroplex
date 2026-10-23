@@ -1,7 +1,0 @@
-grocery actor 574 vertices 992 triangles
-cafe actor 574 vertices 992 triangles
-actual boot/floor samples slot=8 count=37170
-actual boot/floor samples slot=9 count=42840
-CPU bounded scene candidates=15 stores=12 peak_actors=12 warm_tick_us=0.768371 cached_sync_us=0.0731082 rebuild_sync_us=1344.42 render_actors=12 mesh_build_us=403.806 vertices=7126 triangles=12400 GPU=unmeasured
-CPU tick one store warm us=0.0750425 (GPU not measured)
-storefront pedestrian tests passed

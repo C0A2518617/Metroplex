@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / 'out/visual-reviews/workshop-polish'
-DEST = ROOT / 'docs/visual-reviews/workshop-polish-2026-10-09'
+DEST = ROOT / 'out/visual_review/legacy/workshop-polish-2026-10-09'
 
 
 def digest(path: Path) -> str:
@@ -74,7 +74,7 @@ def main() -> None:
         'scripts/capture_workshop_interior_proof.ps1','scripts/review_workshop_polish.py',
         'assets_source/projects/buildings/archive/repair-workshop-revision3.massetproj',
         'engine/graphics/growable_building_mesh.cpp',
-        'docs/workshop_polish.md',
+        'references/docs_archive/workshop_polish_20261009.md',
         'out/dev-check/build-20261009T135340Z-2a6771ca.log',
         'out/dev-check/build-20261009T135340Z-2a6771ca.log.summary.json',
         'out/dev-check/workshop-polish-related-final.log',

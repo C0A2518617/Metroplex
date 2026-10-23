@@ -1,8 +1,0 @@
-{
-  "commit": "cebc60ec970ffe1934c9ab2d3a01540714c6fe58",
-  "all167_catalog_records_equal_last_wear_final": true,
-  "source_changes_since_last_wear_final": [],
-  "source_scope": "Engine, tests, tools, scripts, shaders, CMake config; exact previously recorded SHA256 values",
-  "binary_used": "out/grocery-wear-final/catalog_hash",
-  "baseline_reuse_supported": true
-}

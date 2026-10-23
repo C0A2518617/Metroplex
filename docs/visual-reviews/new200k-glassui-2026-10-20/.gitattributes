@@ -1,6 +1,0 @@
-# User-approved ordinary-Git exceptions for these two verified screenshots only.
-New200K-Kawase-200000-GlassUI.png -filter -diff -merge -text
-New200K-Kawase-200000-background.png -filter -diff -merge -text
-New200K-Kawase-200000-Glass-verified.png -filter -diff -merge -text
-New200K-Kawase-200000-Glass-city-center.png -filter -diff -merge -text
-New200K-Kawase-200000-Glass-city-center-light.png -filter -diff -merge -text

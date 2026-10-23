@@ -1,9 +1,0 @@
-Far is sealed architectural massing. Unused material definitions do not emit geometry.
-Site continuous pavement | kind=0
-Ekimae narrow sealed tower | kind=0
-Ekimae external stair silhouette | kind=0
-Ekimae blade directory silhouette | kind=0
-Ekimae narrow roof | kind=0
-Ekimae headhouse | kind=0
-Ekimae entrance canopy | kind=0
-external_mesh=

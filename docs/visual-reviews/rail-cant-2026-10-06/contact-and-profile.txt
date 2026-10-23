@@ -1,3 +1,0 @@
-largest actual wheel/rail triangle gap m=0.00306113
-100k samples ms=0.742976 checksum=-8000
-cant geometry, reversal, S bend, station, grade, save and LOD checks passed

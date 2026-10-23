@@ -30,7 +30,7 @@ def main():
     parser.add_argument('--native-only', action='store_true')
     args = parser.parse_args()
     source = ROOT / 'out/visual-reviews/residential-rebuilds'
-    destination = ROOT / 'docs/visual-reviews/residential-rebuilds-2026-10-09'
+    destination = ROOT / 'out/visual_review/legacy/residential-rebuilds-2026-10-09'
     names = {}
     for slot in args.slots:
         fields = dict(line.split('=', 1) for line in (source / f'house-{slot}-metrics.txt').read_text().splitlines())

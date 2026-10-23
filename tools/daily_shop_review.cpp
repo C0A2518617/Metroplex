@@ -36,7 +36,7 @@ int main(int argc,char**argv)try{
  if(slot==82){const auto* old=c.resolve({a.revision.id,1});check(old!=nullptr,"teal rev1 archive");auto preserved=previous;preserved.objects.resize(old->objects.size());preserved.materials.resize(old->materials.size());preserved.provenance=old->provenance;for(auto& o:preserved.objects)if(const auto tag=o.name.find(" [retail:closed]");tag!=std::string::npos)o.name.resize(tag);check(assets::deterministic_hash(preserved)==assets::deterministic_hash(*old),"teal pre-loop exterior objects and materials unchanged except closed-state tags");}
 
  check(std::abs(spec.width-a.document.growable.footprint_width)<1.e-5 && std::abs(spec.depth-a.document.growable.footprint_depth)<1.e-5 && spec.photo_palette_variation,"exact direct site and palette");
- std::ifstream baseline(root.parent_path()/"docs/visual-reviews/daily-shops-2026-10-12/baseline-document-hashes.txt");unsigned oldslot,rev;std::uint64_t hash;
+ std::ifstream baseline(root.parent_path()/"references/visual/review_inputs/daily-shops-2026-10-12/baseline-document-hashes.txt");unsigned oldslot,rev;std::uint64_t hash;
  check(bool(baseline),"baseline available");
  while(baseline>>oldslot>>rev>>hash){const auto* old=c.resolve({assets::make_test_asset_uuid(0x47524F5741424C45ULL+oldslot),rev});check(old != nullptr,"archived document exists slot="+std::to_string(oldslot)+" revision="+std::to_string(rev));
 #if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 14

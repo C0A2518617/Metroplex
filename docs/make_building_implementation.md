@@ -1,4 +1,6 @@
-# Metroplex 建物制作：現行実装リファレンス
+# Metroplex 建物制作：実装リファレンス
+
+> 再利用するAPI・制作例を引き継いだ資料。寸法・件数・APIの記述は下記の参照日時点のものを含む。変更前に現行コードと照合する。開発全体の入口は [docs一覧](README.md)。
 
 参照日 **2026-10-08**、ソース基準 [`4590b27`](https://github.com/C0A2518617/Metroplex/commit/4590b272c2292128e14c5503200f0004d8c01610)。
 これは旧 `make_building.md` の検証済み住宅・小物API、寸法、サンプル、検証履歴を引き継ぐ資料。
@@ -20,10 +22,10 @@
 |写真建物の完成敷地|[`photo_building_sites.h`](../engine/assets/photo_building_sites.h) の `indices` / `footprints` / `owns_lot()` と [`photo_detached_lot.h`](../engine/graphics/photo_detached_lot.h)。1/37/38/43と82/83を同じ敷地契約で扱う|
 |配色解決済みLOD|[`growable_building_mesh.cpp`](../engine/graphics/growable_building_mesh.cpp) の `build_growable_building_mesh()` / `appearance_far`。`UnderConstruction` を完成Farより先に判別する|
 |固定した直接配置seed|[`direct_construction.h`](../engine/building/direct_construction.h) の `direct_building_variation_seed()`、[`main.cpp`](../engine/app/main.cpp) のプレビュー接続、[`direct_construction_tests.cpp`](../tests/direct_construction_tests.cpp)|
-|駅の設備・案内・歩行|[`rail_station_information_anchor.h`](../engine/graphics/rail_station_information_anchor.h) の `rail_station_information_anchor()`、[駅設備](STATION_EQUIPMENT_PROTOTYPE.md)、[駅歩行](STATION_PEDESTRIAN_PROTOTYPE.md)。住宅用growableへ一律に登録するものではない|
+|駅の設備・案内・歩行|[`rail_station_information_anchor.h`](../engine/graphics/rail_station_information_anchor.h) の `rail_station_information_anchor()`、[駅設備](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/STATION_EQUIPMENT_PROTOTYPE.md)、[駅歩行](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/STATION_PEDESTRIAN_PROTOTYPE.md)。住宅用growableへ一律に登録するものではない|
 
-現行カタログはこの基準SHAで84件。以下にある82件は4棟更新当時の件数であり、
-追加2棟後の現在件数ではない。件数の正本は [`growable_buildings.cpp`](../engine/assets/growable_buildings.cpp)。
+基準SHAのカタログは84件。本文の82件・84件は制作時点の記録であり、現在件数ではない。
+件数と登録内容の正本は [`growable_buildings.cpp`](../engine/assets/growable_buildings.cpp)。
 
 
 対象は C++20 の現行 Metroplex。ビルドの正本は [00_PROJECT.md](00_PROJECT.md)、資産形式は [03_CONTENT_VISUAL.md](03_CONTENT_VISUAL.md)。このガイドは住宅を一棟ずつ制作・検証するための手順で、全住宅への一括適用は行わない。
@@ -146,18 +148,18 @@ house44の通路、窓、給湯器、室外機、物置の戸前、駐車・搬�
 
 一般の直接建設は最小10×12 mの敷地を取り、本体をscale1で配置する。house44は8.2×8.2 m、offset=(-1.15,.4)、保存seed45の完成敷地を持つ。この特例とWindows／日本語化修正は維持する。別住宅の固定小物を出すには上記の建物別描画接続が必要で、共通API追加だけで直接建設の全建物を変えない。
 
-追加の実装例は [Charcoal Piloti House](piloti_house.md)（新規81）。6.2×10.4 mの固有敷地と専用plannerで
+追加の実装例は [Charcoal Piloti House](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/piloti_house.md)（新規81）。6.2×10.4 mの固有敷地と専用plannerで
 共通小物4種類を使用し、自然選択・直接建設・通常／非同期描画へ接続する。house44の完成敷地フラグやIDは流用しない。
 この棟も原寸固定の完成敷地として直接建設の最小面積規則に個別対応する。
 
-ユーザー指定の既存4棟更新は [photo_detached_houses.md](photo_detached_houses.md) を参照。
+ユーザー指定の既存4棟更新は [photo_detached_houses.md](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/photo_detached_houses.md) を参照。
 slot 37 / 1 / 38 / 43 の形状更新は同じUUIDのrevision 2、個別配色付きの現行版はrevision 3。4棟更新時は選択件数82を維持した（その後の82/83追加で現在84）。
 保存済みrevision 1は旧形状・寸法、revision 2は写真基準の単色を別の互換解決テーブルで保持し、占有済み敷地や保存済みの配色を変更しない。
 編集用AssetDocumentのrevisionは従来どおり0で、公開revisionとは区別する。
 
 ### 棟ごとに適した配色と出現比率
 
-[4棟の配色実装](photo_detached_palettes.md) は既存の `AssetAppearanceVariant` と
+[4棟の配色実装](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/photo_detached_palettes.md) は既存の `AssetAppearanceVariant` と
 `select_asset_appearance()` を使う。全棟へ同じ5色を等確率で配らず、棟ごとの形・素材に
 合う3〜4組と異なる重みを作者が指定する。写真のチャコールを各棟52〜72%で残し、
 別の壁色、屋根、窓枠、木部を一組として選ぶ。これは4棟の外観だけで、地区・年代・
@@ -181,46 +183,18 @@ slot 37 / 1 / 38 / 43 の形状更新は同じUUIDのrevision 2、個別配色�
 
 ## 検証コマンドと範囲
 
-Windowsの受け入れ構成は **web-ui-release**。Developer PowerShellからリポジトリ直下で実行する。
+Windowsの受け入れ構成は **web-ui-release**。リポジトリ直下で全ターゲットをビルドした上で、変更内容に応じた試験を選ぶ。登録名は `CMakeLists.txt` を確認する。
 
 ```powershell
-./build.bat test
+./build.bat build
 ctest --test-dir build/web-ui-release -C Release --output-on-failure -R 'metroplex_(residential_props_tests|townhouse_lot_review|townhouse_theme_review|parcel_life_dressing_tests|direct_construction_tests)$'
-New-Item -ItemType Directory -Force out/residential-props
-./build/web-ui-release/bin/metroplex_residential_props_tests.exe assets_source out/residential-props/courtyard.obj
 ```
 
-LinuxでCPU側を確認する場合（CMake/Ninja/GCC等をPATHへ設定済み）:
+小物の単体形状と属性、建物回転、支持面、原寸、境界、LOD、配置後の保存往復を対象にする。非同期の敷地生成を変更した場合は `metroplex_parcel_dressing_worker_tests` 等も確認する。全体検証の入口は `./build.bat test`。詳しくは [開発手順](DEVELOPER_PLAYBOOK.md)。
 
-```sh
-cmake --preset web-ui-release
-cmake --build build/web-ui-release --target metroplex_residential_props_tests metroplex_townhouse_lot_review metroplex_townhouse_theme_review metroplex_parcel_life_dressing_tests metroplex_direct_construction_tests -j 4
-ctest --test-dir build/web-ui-release --output-on-failure -R 'metroplex_(residential_props_tests|townhouse_lot_review|townhouse_theme_review|parcel_life_dressing_tests|direct_construction_tests)$'
-mkdir -p out/residential-props
-build/web-ui-release/bin/metroplex_residential_props_tests assets_source out/residential-props/courtyard.obj
-```
+旧実装との頂点比較には [`scripts/verify_residential_props_equivalence.py`](../scripts/verify_residential_props_equivalence.py) と [`tests/residential_props_equivalence.cpp`](../tests/residential_props_equivalence.cpp) がある。ローカルGit履歴に指定の旧コミットとGCC/Clang系のC++20コンパイラが必要。使用時のコマンドは `python3 scripts/verify_residential_props_equivalence.py --cxx g++`。これは限定したCPU同値性検査で、Windows/MSVC・DX12・WebView2の受け入れを代替しない。
 
-上の正規表現は切り出し時に成功した重点5件と同じ。追加の非同期敷地回帰は `cmake --build build/web-ui-release --target metroplex_parcel_dressing_worker_tests` と `ctest --test-dir build/web-ui-release --output-on-failure -R '^metroplex_parcel_dressing_worker_tests$'` で確認できるが、切り出し時のLinux環境では変更前ヘッダーでも地表数のアサーションに失敗したため、成功5件には含めていない。
-
-新テストは10種類を単独で検査し、近／中景、洗濯物有無、4方向の建物回転×3方向の小物回転、頂点属性の再現性、原寸、境界箱、非退化三角形、追加時のindex補正、Waterの分離支持、別住宅の本体／入口／敷地とLOD省略を確認する。既存 `townhouse_lot_review` は128seed、回転、地形、境界、支持、道路、駐車経路等を検証する。
-
-切り出し時は変更前 `4c4c3d046c8b042663f4326b56f3e659204ad396` のヘッダーと変更後をGCC 14.2で同時にコンパイルし、4回転×4密度×128seed×5地形条件の10,240ケースを比較した。物置は奇数seedであり、偶数seedでなしとする（独立した組合せ軸ではない）。5,946,968頂点のposition/color/road_coordinatesは `memcmp`、整数属性は厳密な等値比較で検証し、**頂点属性はビット単位で一致**した。配置のorigin/lo/hi/anchor/supportは通常の数値比較であり、配置についてのビット一致検査ではない。部品数、indices、structural_valuesも一致した。浮動小数点演算の異なるコンパイラ間のバイト一致を保証するものではない。
-
-この比較は [`scripts/verify_residential_props_equivalence.py`](../scripts/verify_residential_props_equivalence.py) と [`tests/residential_props_equivalence.cpp`](../tests/residential_props_equivalence.cpp) で再実行できる。ローカルGit履歴に上記コミットが必要。スクリプトは `git show` で旧ヘッダーを一時ディレクトリへ取り出し、名前空間だけ変えて現行ヘッダーと比較する。旧実装はリポジトリへ複製せず、作業ツリーのヘッダーも差し替えない。C++20対応のGCC/Clang系コンパイラを使うLinux向けの比較コマンドで、Windows受け入れや通常CTestの代替ではない。
-
-```sh
-python3 scripts/verify_residential_props_equivalence.py --cxx g++
-```
-
-切り出しコミット `62c1918` のLinux全176件では161件成功、14件失敗、1件未実行。14件は元の `townhouse_household.h` を同じ作業ツリーへ一時的に差し戻し、対象実行ファイルを再ビルドして失敗14件だけを再実行するとすべて再現した。**別のclean checkoutで全基準スイートを実行した結果ではない**。未実行は `metroplex_demo_transfer_executable_validate` で、Linuxビルドツリーにゲーム実行ファイル `bin/metroplex` がなかったため。全176件の実行後には文書だけを追記し、現行ヘッダー復元後にCPUターゲット153件を再ビルド、重点5件を再実行して成功した。復元後・文書追記後の全176件の再実行は行っていない。
-
-資産読込テストにはGit LFSの実画像が必要で、pointerテキストのままでは画像署名検証等に失敗する。テスト失敗は対象名とログを残し、変更前で再現するか切り分ける。
-
-LinuxのCPU検証やOBJはWindows/MSVC受け入れ、WebView2起動、DXC、DX12実画面・影・GPU性能の確認を代替しない。ここで新たなDX12確認済みとは扱わない。`evaluate*.bat`、`check.bat`、ローカルGemini APIはこの手順では実行しない。Pythonを使う補助作業は `python3` で呼ぶ。生成物は `out/` に保存し、削除済みレビュー資料は復元しない。
-
-追加2棟の旧来街並み資産（82 / 83、商業 / 住宅の単一ゲーム用途）は
-[older_neighborhood_buildings.md](older_neighborhood_buildings.md) を参照。
-既存82棟とその保存revision・配色を保持して末尾追加し、計84棟とする。
+資産を読む試験にはGit LFSの実ファイルが必要。旧作業の件数・成功率を今回の結果へ転記しない。画像・メッシュ・ログは `out/` に保存する。
 
 <a id="commercial-hybrid-implementation"></a>
 ## 商店の実装追補：局所商品画像・立体・通路を接続する

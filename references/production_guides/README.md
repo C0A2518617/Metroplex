@@ -9,5 +9,6 @@ Start with the [building production textbook](../../docs/make_building.md) for t
 - `JAPANESE_LARGE_FACILITIES.md`: two-model design case study.
 - `PV_CITY_MAPS.md`: PV-only city map data and attribution rules.
 - `ROOFTOP_EQUIPMENT_LOD.md`: rooftop equipment appearance and LOD reference.
+- `industrial-interior-generations.json`: retained source-image provenance for `scripts/review_industrial_interiors.py`; newly generated review output belongs under `out/`.
 
 Check the code and `docs/00_PROJECT.md`–`docs/04_RELEASE.md` for current behavior. These guides are reference material and may contain dated examples.

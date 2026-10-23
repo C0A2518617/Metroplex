@@ -21,11 +21,12 @@ The header has no engine-library, allocation, threading, clock or GPU dependency
 Run the independent CPU regression with:
 
 ```sh
-cmake --build <build> --target metroplex_weather_transition_tests --config Release
-ctest --test-dir <build> -C Release -R '^metroplex_weather_transition_tests$' --output-on-failure
+cmake --build build/web-ui-release --target metroplex_weather_transition_tests --config Release
+ctest --test-dir build/web-ui-release -C Release -R '^metroplex_weather_transition_tests$' --output-on-failure
 ```
 
-Configure with `BUILD_TESTING=ON`. Tests cover analytic response values,
+Use the mandatory `web-ui-release` configuration with `BUILD_TESTING=ON`; see
+[development instructions](DEVELOPER_PLAYBOOK.md). Tests cover analytic response values,
 constant-target timestep subdivision, pause/continuity, residual wetness after
 rain, eventual drying, invalid-input atomicity and extreme intervals.
 

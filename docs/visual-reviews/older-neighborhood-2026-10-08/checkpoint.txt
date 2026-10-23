@@ -1,5 +1,0 @@
-Code base: 5180ecf294dabbca1816a13c0d097b6524852ad0
-Reference palette: 82 seed 2 (teal-reference); 83 seed 83 (ochre-reference).
-Blender Cycles CPU, 40 samples; actual production geometry / UV / material flags.
-Windows / DX12 unrun. Original pixels unavailable in executor; parent verified descriptions.
-Focused preview checkpoint passed using current C++ authoring/review sources linked to the web-ui-release CPU engine library. Canonical target and aggregate results follow in final evidence.

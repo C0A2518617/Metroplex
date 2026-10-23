@@ -1,1 +1,0 @@
-All recorded Near/Compact/Far mesh SHA256 values for slots10,56,66,67,91,92 still match their published render manifests. Existing170 archive Near parity also passes. GCC14 Linux; no crosscompiler or DX12 assertion.

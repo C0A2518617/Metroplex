@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 repo = Path(__file__).resolve().parents[1]
 source = repo / 'out/kawara-house'
-destination = repo / 'docs/visual-reviews/kawara-house-2026-10-09'
+destination = repo / 'out/visual_review/legacy/kawara-house-2026-10-09'
 destination.mkdir(parents=True, exist_ok=True)
 images = []
 for view in ('front', 'three-quarter', 'rear', 'compact', 'far'):

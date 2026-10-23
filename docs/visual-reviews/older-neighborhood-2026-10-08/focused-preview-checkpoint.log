@@ -1,9 +1,0 @@
-review house 82 Teal Tile Shutter House
-house-82 near body=19524 total=19976 triangles=10472
-house-82 compact body=1796 total=2148 triangles=1472
-house-82 far body=800 total=800 triangles=408
-review house 83 Ochre Workshop House
-house-83 near body=13636 total=13972 triangles=7324
-house-83 compact body=1500 total=1730 triangles=1100
-house-83 far body=740 total=740 triangles=372
-PASS: 82 unchanged document hashes, two append-only identities, editable roundtrips, natural fitting, paid placement/save, rotations, open routes, support/clipping, cache/worker parity, production LOD and construction stages

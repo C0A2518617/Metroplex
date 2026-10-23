@@ -34,7 +34,7 @@
 「壁色が変わった」「テストが通った」だけでは屋根の範囲を満たさない。
 この試作の六系統等重みは、その棟の当時の仕様であり、全市向けの配色規則ではない。
 
-根拠: [テーマ資料](townhouse_semantic_themes.md)、
+根拠: [テーマ資料](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/townhouse_semantic_themes.md)、
 [`two_tone_house_refinement.h`](../engine/assets/two_tone_house_refinement.h)、
 [`townhouse_theme_review.cpp`](../tools/townhouse_theme_review.cpp)、
 修正 [`b4cbb06`](https://github.com/C0A2518617/Metroplex/commit/b4cbb06)。
@@ -54,7 +54,7 @@
 **再利用:** 「完成品に何が含まれるか」をブリーフで列挙し、本体とlotを同じ仕様で組む。
 別の棟へhouse44のID・offset・seedを流用せず、適切な完成敷地の契約を作る。
 
-根拠: [完成敷地の仕様](direct-construction.md#finished-two-tone-townhouse-property)、
+根拠: [完成敷地の仕様](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/direct-construction.md#finished-two-tone-townhouse-property)、
 [`direct_construction.h`](../engine/building/direct_construction.h)、
 [`direct_construction_tests.cpp`](../tests/direct_construction_tests.cpp)、
 [`b5fd4d4`](https://github.com/C0A2518617/Metroplex/commit/b5fd4d40ddf2d9d7ca78c8800e90c4d5084f408d)。
@@ -73,7 +73,7 @@
 house44の固定剛体配置は平坦さ1 mmなどの保守的な判定を持ち、蛇口とリールの支持差100 mm超では組全体を省略する。
 これらはこのplannerの制限であり、全地形の連続衝突保証でも全建物の施工基準でもない。
 
-根拠: [支持高修正記録](visual-reviews/townhouse-lots-2026-10-07/HOUSEHOLDS.md#terrain-anchor-correction)、
+根拠: [支持高修正記録](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/visual-reviews/townhouse-lots-2026-10-07/HOUSEHOLDS.md#terrain-anchor-correction)、
 [`townhouse_household.h`](../engine/graphics/townhouse_household.h) の `plan()`、
 [`townhouse_lot_review.cpp`](../tools/townhouse_lot_review.cpp)、
 [`4a58f22`](https://github.com/C0A2518617/Metroplex/commit/4a58f22fc6c0fbbef3e26731e2f07c6b6263e934)。
@@ -100,7 +100,7 @@ house44の固定剛体配置は平坦さ1 mmなどの保守的な判定を持ち
 支持ブラケットと配管を付けた。これは機器や既存メーターの見え方・干渉を考えた個別設計。
 日本一般の塀の高さ制限、メーカーの排気・保守寸法を認証する値ではない。
 
-根拠: [81の設計と検証](piloti_house.md)、[寸法検証記録](visual-reviews/piloti-house-2026-10-08/validation-summary.json)、
+根拠: [81の設計と検証](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/piloti_house.md)、[寸法検証記録](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/visual-reviews/piloti-house-2026-10-08/validation-summary.json)、
 [`piloti_house.h`](../engine/assets/piloti_house.h)、[`piloti_house_review.cpp`](../tools/piloti_house_review.cpp) の `inspect_stair_headroom()`、
 [`growable_building_mesh.cpp`](../engine/graphics/growable_building_mesh.cpp) のFar分岐、
 [`9fa79ef`](https://github.com/C0A2518617/Metroplex/commit/9fa79ef091982a8a79e4023bc3bd4b3e4b8a2cf6)、
@@ -129,7 +129,7 @@ UUIDとslotを維持し、過去の4棟×2版を別の解決テーブルへ残�
 **再利用:** 新規利用者の改善と既存都市の保存は別々に検証する。
 保存済み建物を最新へ自動更新しない方針では、旧景観が残ることも仕様として説明する。
 
-根拠: [4棟の設計資料](photo_detached_houses.md)、[実画像と検証](visual-reviews/photo-detached-2026-10-08/README.md)、
+根拠: [4棟の設計資料](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/photo_detached_houses.md)、[実画像と検証](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/visual-reviews/photo-detached-2026-10-08/README.md)、
 [`growable_buildings.cpp`](../engine/assets/growable_buildings.cpp) の `GrowableBuildingCatalog::resolve()`、
 [`photo_detached_review.cpp`](../tools/photo_detached_review.cpp)、
 [`4ecc94b`](https://github.com/C0A2518617/Metroplex/commit/4ecc94b)、
@@ -151,7 +151,7 @@ Nearでは解決済みの屋根色、Farでは古い色となった。
 `distant_document()` が元のcurbの `face_materials` を引き継ぐように直し、全配色のNear/Far素材slot・頂点色・フラグを検査した。
 主要屋根材の一致をFarにも要求し、見た目だけを近づけた別slotで代用しない。
 
-根拠: [配色資料](photo_detached_palettes.md)、[`photo_detached_palettes.h`](../engine/assets/photo_detached_palettes.h)、
+根拠: [配色資料](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/photo_detached_palettes.md)、[`photo_detached_palettes.h`](../engine/assets/photo_detached_palettes.h)、
 [`photo_house_43.h`](../engine/assets/photo_house_43.h)、[`photo_palette_review.cpp`](../tools/photo_palette_review.cpp)、
 [`5f80259`](https://github.com/C0A2518617/Metroplex/commit/5f80259)、
 [`6b07324`](https://github.com/C0A2518617/Metroplex/commit/6b07324a2301afc9d8e2c90f3526b3180f45e4e5)。
@@ -179,14 +179,14 @@ Near/Compact/Farを同時に直し、軒と主要窓の印象が同じ建物へ�
 途中の上限超過ログはここでは根拠として収録していないため、超過件数や失敗時の全文は断定しない。
 配列にも展開後のinstance上限とgeometry費用がある。
 
-根拠: [2棟の設計資料](older_neighborhood_buildings.md)、[画像・mesh照合記録](visual-reviews/older-neighborhood-2026-10-08/README.md)、
+根拠: [2棟の設計資料](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/older_neighborhood_buildings.md)、[画像・mesh照合記録](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/visual-reviews/older-neighborhood-2026-10-08/README.md)、
 [`older_neighborhood.cpp`](../engine/assets/older_neighborhood.cpp)、[`asset_preview.cpp`](../engine/graphics/asset_preview.cpp)、
 [`older_neighborhood_review.cpp`](../tools/older_neighborhood_review.cpp)、
 [`0f92908`](https://github.com/C0A2518617/Metroplex/commit/0f92908062b3029a91da2ddda830175a7be7a7ad)、
 [`4590b27`](https://github.com/C0A2518617/Metroplex/commit/4590b272c2292128e14c5503200f0004d8c01610)。
 
 当時の最終Linux集計は180件中166成功・13失敗・1未実行。clean基準 `6b07324` と失敗名・未実行名が一致したことは
-[比較JSON](visual-reviews/older-neighborhood-2026-10-08/test-comparison.json) にある。
+[比較JSON](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/visual-reviews/older-neighborhood-2026-10-08/test-comparison.json) にある。
 全体成功でもWindows受け入れでもなく、以後の変更に対する失敗免除でもない。
 
 <a id="station"></a>
@@ -205,7 +205,7 @@ Near/Compact/Farを同時に直し、軒と主要窓の印象が同じ建物へ�
 
 住宅へ転用できるのは「実経路と表示を共通座標で検査する」原則であり、駅の寸法や有料領域をそのまま使うことではない。
 
-根拠: [駅モジュール](STATION_MODULE_PROTOTYPE.md)、[駅設備](STATION_EQUIPMENT_PROTOTYPE.md)、[歩行](STATION_PEDESTRIAN_PROTOTYPE.md)、
+根拠: [駅モジュール](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/STATION_MODULE_PROTOTYPE.md)、[駅設備](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/STATION_EQUIPMENT_PROTOTYPE.md)、[歩行](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/STATION_PEDESTRIAN_PROTOTYPE.md)、
 [`rail_station_information_anchor.h`](../engine/graphics/rail_station_information_anchor.h)、
 [`station_information_tests.cpp`](../tests/station_information_tests.cpp)、
 [`station_equipment_tests.cpp`](../tests/station_equipment_tests.cpp)、
@@ -268,11 +268,11 @@ Near/Compact/Farを同時に直し、軒と主要窓の印象が同じ建物へ�
 (4) 装飾庇と防水屋根は適切に切り分けられているか、
 を必ず全方向のオルソ画像で照合しなければならない。
 
-根拠: [Slot 2 & 36 制作記録](photo_houses_colonnade_and_louver.md)、
+根拠: [Slot 2 & 36 制作記録](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/photo_houses_colonnade_and_louver.md)、
 [`engine/assets/photo_house_2.cpp`](../engine/assets/photo_house_2.cpp)、
 [`engine/assets/photo_house_2.h`](../engine/assets/photo_house_2.h)、
-[`out/visual-reviews/villa-cycles/colonnade-wave-villa-review.jpg`](../out/visual-reviews/villa-cycles/colonnade-wave-villa-review.jpg)、
-[`out/visual-reviews/villa-dx12/`](../out/visual-reviews/villa-dx12/)。
+`out/visual-reviews/villa-cycles/colonnade-wave-villa-review.jpg`（過去のローカル出力）、
+`out/visual-reviews/villa-dx12/`（過去のローカル出力）。
 
 <a id="estate-refinement"></a>
 ## 事例：ID3 / ID4 の屋根・建具・敷地を住宅としてつなぎ直す
@@ -289,7 +289,7 @@ Modern の大きな不透明ガラスと発光板は、透過ガラス・細い�
 高台の支持を足しても、車庫と階段の空間は埋めない。
 
 **証拠と限界:** 実メッシュの全方向 CPU 画像と DX12 キャプチャ、窓の抜け・階段の支持・頭上余裕の検査、
-旧 revision 2 の hash 照合を [修正記録](estate_refinement.md)に収録。元写真の再確認や大量配置の GPU 性能測定は今回の範囲に含めない。
+旧 revision 2 の hash 照合を [修正記録](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/estate_refinement.md)に収録。元写真の再確認や大量配置の GPU 性能測定は今回の範囲に含めない。
 
 **教訓:** 「日本らしさ」を装飾の数に置き換えず、屋根・建具・外構・生活動線の関係を実寸で成立させる。
 部材名と画像の印象だけで完了扱いにせず、使用した素材実体も検証する。
@@ -313,4 +313,4 @@ Modern の大きな不透明ガラスと発光板は、透過ガラス・細い�
 
 revision 2の夜景では奥の写真棚だけが明るく、店先の商品・入口の照明と営業状態が連動していなかった。revision 3では営業時間を作者設定として定義し、閉店作業、商品と移動台の撤去、シャッター、看板と照明を同じ時刻判定へ接続する。既存revision 1/2はその形状と常時陳列を保持する。
 
-制作・実測・画像の結果は [営業状態の記録](grocery_operations.md)へ集約する。この機能は外観描画であり、商業経済の営業時間制限や来客シミュレーションを追加するものではない。
+制作・実測・画像の結果は [営業状態の記録](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/grocery_operations.md)へ集約する。この機能は外観描画であり、商業経済の営業時間制限や来客シミュレーションを追加するものではない。

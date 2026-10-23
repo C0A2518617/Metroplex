@@ -1,2 +1,0 @@
-fatal: could not read Username for 'https://github.com': No such device or address
-batch response: Git credentials for https://github.com/C0A2518617/Metroplex.git not found.

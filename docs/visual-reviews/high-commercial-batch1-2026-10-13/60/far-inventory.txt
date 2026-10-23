@@ -1,8 +1,0 @@
-Far is sealed architectural massing. Unused material definitions do not emit geometry.
-Site continuous pavement | kind=0
-Hikari sealed retail mass | kind=0
-Hikari red advertising fascia | kind=0
-Hikari stair tower | kind=0
-Hikari roof | kind=0
-Hikari headhouse | kind=0
-external_mesh=

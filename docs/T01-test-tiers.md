@@ -1,5 +1,7 @@
 # T01: テスト反復の三層化候補
 
+> 三層化plannerの使用条件と制約を引き継いだ資料。件数・基準SHA・「未実行」は下記の調査時点の記録。日常の実行手順は [開発手順](DEVELOPER_PLAYBOOK.md)、現在の登録は `CMakeLists.txt` を確認する。
+
 基準 branch: `codex/systems-visibility-review`
 
 基準 HEAD: `f3b5691ffa7230b5669a00145e42c0cc8773cdae` (2026-10-20 読み取り時)。共有 checkout は多くの未コミット変更を含むため、この SHA 単独を実行入力の一致証拠には使わない。

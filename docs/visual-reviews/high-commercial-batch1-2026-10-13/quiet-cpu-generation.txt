@@ -1,4 +1,0 @@
-Linux container, Release GCC14.2; sequential single run after all render/compiler processes exited. CPU wall-clock generation, not GPU frame time.
-block12_layer=0 vertices=202960 triangles=97344 generation_cpu_ms=289.181 GPU=unmeasured
-block12_layer=1 vertices=66504 triangles=31896 generation_cpu_ms=86.0145 GPU=unmeasured
-block12_layer=4 vertices=2208 triangles=1200 generation_cpu_ms=36.8963 GPU=unmeasured
