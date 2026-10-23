@@ -57,4 +57,28 @@ describe("rail player UX contracts", () => {
     expect(legacy).toContain("window.confirm");
     expect(legacy).toContain("駅と線路は残ります");
   });
+
+  it("offers a localized freight variant and sends its actual native command", () => {
+    const definitionStart = legacy.indexOf("  const addButtons =", legacy.indexOf("function renderTypeEditor()"));
+    const definitionEnd = legacy.indexOf("  const head =", definitionStart);
+    expect(definitionStart).toBeGreaterThan(0);
+    const makeButtons = new Function("uiString", `${legacy.slice(definitionStart, definitionEnd)}return addButtons;`);
+    const japanese = makeButtons((ja: string) => ja) as string;
+    const english = makeButtons((_ja: string, en: string) => en) as string;
+    expect(japanese).toContain('data-add-type="Freight"');
+    expect(japanese).toContain("貨物種別を追加");
+    expect(english).toContain("Add freight service type");
+    const bindingStart = legacy.indexOf("  document.querySelectorAll('[data-add-type]')", definitionEnd);
+    const bindingEnd = legacy.indexOf("  document.querySelectorAll('[data-rename-type]')", bindingStart);
+    expect(bindingStart).toBeGreaterThan(0);
+    const freightButton: { dataset: { addType: string }; onclick?: () => void } = { dataset: { addType: "Freight" } };
+    const messages: unknown[][] = [];
+    new Function("document", "window", "line", legacy.slice(bindingStart, bindingEnd))(
+      { querySelectorAll: () => [freightButton] },
+      { sendRailService: (...args: unknown[]) => messages.push(args) },
+      { rawId: 37 },
+    );
+    freightButton.onclick?.();
+    expect(messages).toEqual([["addType", 37, { serviceType: "Freight" }]]);
+  });
 });

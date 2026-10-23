@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/persistence/load_memory_budget.h"
+#include "engine/persistence/city_systems_save.h"
 
 #include "engine/economy/aggregate_economy.h"
 #include "engine/civic/civic_services.h"
@@ -37,7 +38,7 @@
 
 namespace metroplex::persistence {
 
-inline constexpr std::uint32_t SaveFormatVersion = 27;
+inline constexpr std::uint32_t SaveFormatVersion = 28;
 inline constexpr std::uint32_t MinimumCompatibleSaveFormatVersion = 14;
 inline constexpr std::uint32_t SaveEndianMarker = 0x01020304U;
 inline constexpr std::uint64_t SaveMagic = 0x4D504C5853415645ULL; // MPLXSAVE
@@ -70,6 +71,7 @@ enum class SaveSectionId : std::uint32_t {
     RoadDistribution = 25,
     Disasters = 26,
     Demography = 27,
+    CitySystems = 28,
 };
 
 enum class SaveErrorCode : std::uint8_t {
@@ -139,6 +141,9 @@ enum class UtilityFacilitySaveKind : std::uint8_t {
     WindTurbine,
     LargeWindTurbine,
     NuclearPowerPlant,
+    RadioMast,
+    TelecomTower,
+    ServerFarm,
 };
 
 struct UtilityFacilityPlacementSaveState {
@@ -192,6 +197,8 @@ struct WorldSaveState {
     transport::TransportDemandPersistentState transport_demand;
     transport::GoodsFlowPersistentState goods_flow;
     building::BuildingDevelopmentPersistentState building_development;
+    bool has_city_systems = false;
+    CitySystemsPersistentState city_systems;
     bool has_parcel_buildings = false;
     building::ParcelBuildingPersistentState parcel_buildings;
     finance::MunicipalFinancePersistentState municipal_finance;

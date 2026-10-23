@@ -1638,6 +1638,9 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
 }
 
 void GrowableBuildingCatalog::reset_to_builtins() {
+    auto next=std::make_shared<Data>();
+    auto& assets_=next->assets;
+    auto& legacy_revisions_=next->legacy_revisions;
     assets_ = make_legacy_builtin_buildings();
     legacy_revisions_.clear();
     for(const auto slot:high_commercial::indices)legacy_revisions_.push_back(assets_[slot]);
@@ -1723,10 +1726,14 @@ void GrowableBuildingCatalog::reset_to_builtins() {
     for(const std::size_t slot:{0U,8U,15U})legacy_revisions_.push_back(assets_[slot]);
     apply_first4_reference_buildings(assets_);
     reference_batch::apply_catalog(assets_,&legacy_revisions_);
-    rebuild_revision_index();
+    rebuild_revision_index(*next);
+    data_=std::move(next);
 }
 
 void GrowableBuildingCatalog::append(const PublishedAssetCatalog& catalog) {
+    auto next=std::make_shared<Data>(data());
+    auto& assets_=next->assets;
+    auto& legacy_revisions_=next->legacy_revisions;
     for (const auto revision : catalog.revisions()) {
         const auto* document = catalog.resolve(revision);
         if (document == nullptr || !document->growable.enabled) continue;
@@ -1743,7 +1750,8 @@ void GrowableBuildingCatalog::append(const PublishedAssetCatalog& catalog) {
         else existing->document = *document;
     }
     reference_batch::apply_published(assets_,legacy_revisions_);
-    rebuild_revision_index();
+    rebuild_revision_index(*next);
+    data_=std::move(next);
 }
 
 static bool revision_less(const AssetRevision& left, const AssetRevision& right) noexcept {
@@ -1751,7 +1759,9 @@ static bool revision_less(const AssetRevision& left, const AssetRevision& right)
     return left.revision < right.revision;
 }
 
-void GrowableBuildingCatalog::rebuild_revision_index() {
+void GrowableBuildingCatalog::rebuild_revision_index(Data& data) {
+    const auto& assets_=data.assets;
+    auto& revision_index_=data.revision_index;
     revision_index_.resize(assets_.size());
     for (std::size_t i = 0; i < assets_.size(); ++i) revision_index_[i] = i;
     std::stable_sort(revision_index_.begin(), revision_index_.end(), [&](auto left, auto right) {
@@ -1763,6 +1773,7 @@ std::optional<GrowableBuildingSelection> GrowableBuildingCatalog::select(
     GrowableBuildingUse use, GrowableBuildingDensity density, std::uint8_t level,
     float site_width, float site_depth, std::uint64_t variation_seed,
     float site_x, float site_z) const {
+    const auto& assets_=data().assets;
     struct Candidate { const PublishedBuildingAsset* asset; float scale; };
     const bool located = std::isfinite(site_x) && std::isfinite(site_z);
     std::vector<Candidate> candidates;
@@ -1903,6 +1914,10 @@ std::optional<GrowableBuildingSelection> GrowableBuildingCatalog::select(
 }
 
 const AssetDocument* GrowableBuildingCatalog::resolve(const AssetRevision& revision) const noexcept {
+    const auto& values=data();
+    const auto& assets_=values.assets;
+    const auto& legacy_revisions_=values.legacy_revisions;
+    const auto& revision_index_=values.revision_index;
     const auto found = std::lower_bound(revision_index_.begin(), revision_index_.end(), revision,
         [&](std::size_t index, const AssetRevision& key) {
         return revision_less(assets_[index].revision, key);

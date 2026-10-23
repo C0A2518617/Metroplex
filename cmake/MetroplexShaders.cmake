@@ -72,7 +72,7 @@ function(metroplex_add_shader_targets)
                 COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E ${PHOTO_ENTRY}
                     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
                     -Fo "${SHADER_OUTPUT_DIR}/photo_${PHOTO_PASS}_ps.cso"
-                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
+                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vehicle_headlights.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
                     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli"
                     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/display_transfer.h"
                     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/atmosphere.h"
@@ -165,7 +165,7 @@ function(metroplex_add_shader_targets)
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E bloomDownsamplePS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl" -Fo "${SHADER_OUTPUT_DIR}/bloom_downsample_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E toneMapPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl" -Fo "${SHADER_OUTPUT_DIR}/tone_map_ps.cso"
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl"
-                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/station_material.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/station_lighting.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reference_house_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reference_cafe_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reference_workshop_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/industrial_interior_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/building.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ui.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/display_transfer.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vehicle_material.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/station_material.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/station_lighting.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reference_house_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reference_cafe_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reference_workshop_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/industrial_interior_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vehicle_headlights.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/building.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ui.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/display_transfer.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vehicle_material.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/combustion_effects.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/road_actor_layout.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/junction_signal_phase.h"

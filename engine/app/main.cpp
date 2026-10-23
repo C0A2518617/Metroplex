@@ -65,6 +65,8 @@
 #include "engine/app/render_benchmark_rail_fixture.h"
 #include "engine/app/cities2_comparison_scene.h"
 #include "engine/app/population_city_fixture.h"
+#include "engine/app/city_systems_runtime.h"
+#include "engine/ui/web_message_contract.h"
 #include "engine/app/level_crossing_detection.h"
 #include "engine/graphics/road_visuals.h"
 #include "engine/graphics/residential_buildings.h"
@@ -142,6 +144,7 @@
 #include "engine/terrain/terrain_material.h"
 #include "engine/assets/published_asset_catalog.h"
 #include "engine/graphics/asset_preview.h"
+#include "engine/graphics/baked_lod_runtime.h"
 #include "engine/graphics/wind_hdr_v1.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/graphics/growable_building_mesh.h"
@@ -153,6 +156,8 @@
 #include "engine/graphics/parcel_ground_plan.h"
 #include "engine/graphics/riparian_dressing.h"
 #include "engine/graphics/riparian_props.h"
+#include "engine/graphics/near_grass.h"
+#include "engine/graphics/near_grass_surface_mask.h"
 #include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
 #include "engine/utilities/shared_utility_node.h"
@@ -341,6 +346,9 @@ constexpr UtilityFacilityGameplaySpec utility_facility_gameplay_spec(
     case WasteIncinerator: return {9'500.0, 180.0, 10'000.0, false};
     case PocketPark: return {600.0, 20.0, 0.18, false};
     case StationPlaza: return {900.0, 12.0, 0.12, false};
+    case RadioMast: return {1'800.0, 18.0, 2'000.0, false};
+    case TelecomTower: return {9'000.0, 75.0, 12'000.0, false};
+    case ServerFarm: return {18'000.0, 180.0, 10'000.0, false};
     }
     return {};
 }
@@ -2431,6 +2439,7 @@ std::string_view web_tutorial_highlight(metroplex::ui::TutorialHighlightTarget t
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
     using namespace metroplex;
     const auto runtime_paths = shipping::RuntimePaths::from_process();
+    graphics::initialize_baked_residential_lods(runtime_paths.asset_root);
     if (!tenk_gate::profile_is_isolated(command_line ? std::wstring_view(command_line) : std::wstring_view{},
             runtime_paths.user_data_root)) return 64;
     core::LogRetentionPolicy logging_policy;
@@ -2652,6 +2661,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             arguments.find(L"--smoke-test") != std::wstring::npos || arguments.find(L"--visual-scene") != std::wstring::npos))
             throw std::runtime_error("roads/zones gate requires an independent normal NewGame run");
         const bool save_self_test = arguments.find(L"--save-self-test") != std::wstring::npos;
+        [[maybe_unused]] const bool city_systems_self_test = arguments.find(L"--city-systems-self-test") != std::wstring::npos;
         [[maybe_unused]] const bool asset_builder_mode =
             arguments.find(L"--asset-builder") != std::wstring::npos;
         std::filesystem::path building_visual_capture_dir;
@@ -3574,6 +3584,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             renderer.simulate_device_failure_for_test();
         renderer.set_vsync(shipping_settings.vsync);
         renderer.set_shadow_cache(arguments.find(L"--perf-no-shadow-cache") == std::wstring::npos);
+        renderer.set_actor_storage_policy(
+            arguments.find(L"--perf-actor-wide-indices") == std::wstring::npos,
+            arguments.find(L"--perf-actor-upload-geometry") == std::wstring::npos);
         renderer.set_stable_authored_indices(arguments.find(L"--perf-packed-authored-indices") == std::wstring::npos);
         renderer.set_full_spatial_rebuilds(arguments.find(L"--perf-full-spatial-rebuilds") != std::wstring::npos);
         renderer.set_authored_culling(arguments.find(L"--perf-no-authored-culling") == std::wstring::npos);
@@ -4472,6 +4485,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (megacity_simulation_profile) visual_goods_config.update_period = 128U;
         transport::AggregateGoodsFlow visual_goods(
             utility_world.chunks().size(), visual_goods_config);
+        auto city_systems = std::make_unique<app::CitySystemsRuntime>(utility_world.chunks().size());
+        std::uint64_t city_services_last_update = UINT64_MAX;
         const double fixture_gateway_capacity = playable_city_fixture ?
             std::max(100'000.0, static_cast<double>(benchmark_city_population) * 2.0) : 5'000.0;
         if(regional_city_fixture) {
@@ -4544,7 +4559,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         }
         civic::CivicOutcomeSystem visual_outcomes(utility_world, visual_civic, visual_economy);
         building::BuildingDevelopmentConfig visual_development_config{};
-        visual_development_config.update_period = 1;
+        visual_development_config.update_period = 120;
+        visual_development_config.max_capacity_per_chunk = 1.0e12;
         visual_development_config.max_evaluations_per_update = 128;
         building::BuildingDevelopmentSystem visual_development(utility_world, visual_development_config);
         building::ParcelBuildingConfig parcel_building_config{};
@@ -4931,6 +4947,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t riparian_terrain_revision = 0U, riparian_road_revision = 0U,
             riparian_building_revision = 0U;
         bool riparian_mesh_active = false;
+        std::int64_t near_grass_tile_x = std::numeric_limits<std::int64_t>::min();
+        std::int64_t near_grass_tile_z = std::numeric_limits<std::int64_t>::min();
+        std::array<std::uint64_t,12U> near_grass_content_key{};
+        graphics::NearGrassSurfaceMask near_grass_landscape_surfaces;
+        std::uint64_t near_grass_landscape_generation = std::numeric_limits<std::uint64_t>::max();
+        graphics::NearGrassMetrics near_grass_metrics{};
+        std::size_t near_grass_vertex_count = 0U;
+        bool near_grass_mesh_active = false;
+        std::chrono::steady_clock::time_point near_grass_log_after{};
         const auto append_playable_city_dressing = [&](graphics::RoadRenderMesh& mesh,
             const graphics::GrowableBuildingMeshMetrics& building_metrics, bool landscape_only = false) {
             const auto landscape_started = std::chrono::steady_clock::now();
@@ -5954,6 +5979,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             case ui::UtilityFacilityKind::WindTurbine: return Saved::WindTurbine;
             case ui::UtilityFacilityKind::LargeWindTurbine: return Saved::LargeWindTurbine;
             case ui::UtilityFacilityKind::NuclearPowerPlant: return Saved::NuclearPowerPlant;
+            case ui::UtilityFacilityKind::RadioMast: return Saved::RadioMast;
+            case ui::UtilityFacilityKind::TelecomTower: return Saved::TelecomTower;
+            case ui::UtilityFacilityKind::ServerFarm: return Saved::ServerFarm;
             }
             return std::nullopt;
         };
@@ -5972,6 +6000,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             case Saved::WindTurbine: return ui::UtilityFacilityKind::WindTurbine;
             case Saved::LargeWindTurbine: return ui::UtilityFacilityKind::LargeWindTurbine;
             case Saved::NuclearPowerPlant: return ui::UtilityFacilityKind::NuclearPowerPlant;
+            case Saved::RadioMast: return ui::UtilityFacilityKind::RadioMast;
+            case Saved::TelecomTower: return ui::UtilityFacilityKind::TelecomTower;
+            case Saved::ServerFarm: return ui::UtilityFacilityKind::ServerFarm;
             }
             return std::nullopt;
         };
@@ -7841,6 +7872,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 case ui::UtilityFacilityKind::WindTurbine: height = 44.0; break;
                 case ui::UtilityFacilityKind::LargeWindTurbine: height = 124.0; break;
                 case ui::UtilityFacilityKind::NuclearPowerPlant: height = 34.0; break;
+                case ui::UtilityFacilityKind::RadioMast: height = 28.0; break;
+                case ui::UtilityFacilityKind::TelecomTower: height = 64.0; break;
+                case ui::UtilityFacilityKind::ServerFarm: height = 10.0; break;
                 }
                 structures.push_back({facility.x, facility.z, facility.width, facility.depth,
                     facility.rotation, height,
@@ -9010,7 +9044,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // provisional frame has already been rendered. Later edits keep
             // the ordinary interactive upload budget.
             update->loading = bootstrap;
+            const auto model_started = std::chrono::steady_clock::now();
             update->model = std::make_shared<const building::ParcelBuildingSystem>(parcel_buildings);
+            const auto model_finished = std::chrono::steady_clock::now();
             update->detail_density = active_detail_density;
             update->base_layer = active_base_layer;
             update->body_proof=body_proof;
@@ -9077,6 +9113,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 construction_support_revision = support_revision;
             }
             update->support = construction_ground_support;
+            const auto layout_started = std::chrono::steady_clock::now();
             update->layout_identity=graphics::construction_layout_identity(*update->model,*update->support,
                 update->terrain->render_content_hash());
             if(update->layout_identity) {
@@ -9090,6 +9127,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             update->paired_publication=!bootstrap && !replace_landscape &&
                 update->layout_identity!=0 && update->layout_identity==committed_construction_layout &&
                 committed_construction_wind_empty && update->wind_hdr && update->wind_hdr->mesh.legacy_geometry.vertices.empty();
+            const auto layout_finished = std::chrono::steady_clock::now();
             core::log_format(core::LogLevel::Info,
                 "Construction publication policy: paired={} layout={} previous_layout={}",
                 update->paired_publication,update->layout_identity,committed_construction_layout);
@@ -9140,8 +9178,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 runtime_paths.asset_root,*update->terrain,update->tick,construction_epoch,update->base_layer,
                 update->model->buildings().size()>=128U ? graphics::GrowableDetailFocus{true,growable_detail_focus.x,growable_detail_focus.z,active_body_focus_radius} : graphics::GrowableDetailFocus{},update->terrain);
             construction_update = std::move(update);
+            const auto snapshot_finished = std::chrono::steady_clock::now();
+            const auto elapsed_ms=[](auto a,auto b) {
+                return std::chrono::duration<double,std::milli>(b-a).count();
+            };
             core::log_format(core::LogLevel::Info,"Construction snapshot: revision={} ms={:.3f}",revision,
-                std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count());
+                elapsed_ms(started,snapshot_finished));
+            core::log_format(core::LogLevel::Info,
+                "Construction snapshot phases: landscape={:.3f} model={:.3f} support={:.3f} layout={:.3f} dispatch={:.3f} parcels={} buildings={}",
+                elapsed_ms(started,model_started),elapsed_ms(model_started,model_finished),
+                elapsed_ms(model_finished,layout_started),elapsed_ms(layout_started,layout_finished),
+                elapsed_ms(layout_finished,snapshot_finished),parcel_buildings.parcels().size(),parcel_buildings.buildings().size());
         };
         const auto pump_construction_update = [&] {
             if (!construction_update) return;
@@ -9469,7 +9516,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const auto rebuild_authored_buildings = [&] {
             sync_wind_hdr();
             if (catalog_visual_capture || japan_night_showcase || pv_city_showcase) return true;
-            if (construction_update) { renderer.suspend_authored_body_handoff();return true; }
+            // The committed tiles remain a complete scene while a replacement
+            // is prepared. A changed body request already invalidates ownership
+            // by source/request identity; optional-lot updates must not hide
+            // unchanged buildings for the duration of the worker/upload.
+            if (construction_update) return true;
             // Derive the profile from the loaded world too, not just its
             // launch preset. Loading a saved metropolis must not lose bodies.
             // Small towns also need bounded foreground mesh work. Near-detail
@@ -9887,6 +9938,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     .water = &water_geography,
                     .rail = &rail_network},
                 &zoned_parcel_metrics, &zoned_parcel_road_cache);
+            const auto& municipality_owners = city_systems->regional.chunk_municipalities();
+            for (std::size_t chunk = 0; chunk < next_formation.size() && chunk < municipality_owners.size(); ++chunk) {
+                next_formation[chunk].municipality = municipality_owners[chunk];
+                for (auto& candidate : next_formation[chunk].candidates)
+                    candidate.municipality = municipality_owners[chunk];
+            }
             const auto formed = std::chrono::steady_clock::now();
             std::uint64_t rebuilt = 0U;
             if (rebuild_authoritative_parcels) {
@@ -10119,6 +10176,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     f.kind==ui::UtilityFacilityKind::MegaSolar?"Mega Solar":f.kind==ui::UtilityFacilityKind::WindTurbine?"Wind Turbine":
                     f.kind==ui::UtilityFacilityKind::LargeWindTurbine?"Large Wind Turbine":f.kind==ui::UtilityFacilityKind::PocketPark?"Pocket Park":
                     f.kind==ui::UtilityFacilityKind::StationPlaza?"Station Plaza":
+                    f.kind==ui::UtilityFacilityKind::RadioMast?"Radio Mast":
+                    f.kind==ui::UtilityFacilityKind::TelecomTower?"Telecom Tower":f.kind==ui::UtilityFacilityKind::ServerFarm?"Server Farm":
                     f.kind==ui::UtilityFacilityKind::NuclearPowerPlant?"Nuclear Power Plant":"Oil Power Plant";
                 out<<"{\"id\":"<<f.id<<",\"name\":\""<<label<<"\",\"kind\":"<<k<<",\"capacity\":"
                     <<(k<3?by_node[f.id][k]:k==3?spec.capacity:0.0)<<",\"generation\":"<<by_node[f.id][3]
@@ -10266,7 +10325,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (!nearby(i, p, p, std::max(facility.width, facility.depth) * .5 + 12.0)) continue;
                         const auto kind = facility.kind == ui::UtilityFacilityKind::WaterPlant ? 1U :
                             facility.kind == ui::UtilityFacilityKind::SewagePlant ? 2U : 0U;
-                        if (utility_facility_gameplay_spec(facility.kind).utility_network) link(kind, facility.id, node);
+                        if (utility_facility_gameplay_spec(facility.kind).utility_network ||
+                            facility.kind==ui::UtilityFacilityKind::RadioMast || facility.kind==ui::UtilityFacilityKind::TelecomTower ||
+                            facility.kind==ui::UtilityFacilityKind::ServerFarm) link(kind, facility.id, node);
                     }
                     for (const auto& authored : utility_network_segments) {
                         const auto kind = authored.network == ui::UtilityNetworkKind::Power ? 0U :
@@ -10460,7 +10521,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 facility.kind == ui::UtilityFacilityKind::NuclearPowerPlant ||
                                 facility.kind == ui::UtilityFacilityKind::MegaSolar ||
                                 facility.kind == ui::UtilityFacilityKind::WindTurbine ||
-                                facility.kind == ui::UtilityFacilityKind::LargeWindTurbine)) ||
+                                facility.kind == ui::UtilityFacilityKind::LargeWindTurbine ||
+                                facility.kind == ui::UtilityFacilityKind::RadioMast ||
+                                facility.kind == ui::UtilityFacilityKind::TelecomTower ||
+                                facility.kind == ui::UtilityFacilityKind::ServerFarm)) ||
                         (segment.network == ui::UtilityNetworkKind::Water &&
                             facility.kind == ui::UtilityFacilityKind::WaterPlant) ||
                         (segment.network == ui::UtilityNetworkKind::Sewage &&
@@ -10694,6 +10758,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     std::max(0.0, b.commercial_occupancy), i});
             }
             rail_network.update_passenger_demand(demand, count);
+            auto shares=rail_network.demand().chunk_share;
+            const auto mode_shares=city_systems->networks.rail_shares();
+            if(city_systems->networks.multimodal().metrics().tick>0U)
+                for(std::size_t i=0;i<shares.size() && i<mode_shares.size();++i) shares[i]=std::min(shares[i],mode_shares[i]);
+            for(std::size_t i=0;i<shares.size();++i)
+                shares[i]*=city_systems->shared_service_ratio(i,regional::SharedServiceKind::Transit);
+            (void)rail_network.apply_modal_demand_limits(shares);
             visual_transport.set_rail_shares(rail_network.demand().chunk_share);
         };
         transport::ChunkAccessMapping regional_access_mapping;
@@ -10887,9 +10958,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     runtime_paths.asset_root, terrain_heightfield, utility_tick);
             }
         };
+#include "engine/app/city_systems_wiring.inc"
         const auto capture_city_state = [&] {
             // A snapshot may materialize an initial or genuinely stale solve, but
             // repeated snapshots at the same tick must be side-effect free.
+            (void)city_systems->resize_chunks(utility_world.chunks().size());
+            prepare_telecom_power_loads();
             (void)utility_loop.update(utility_tick, false);
             (void)power_loop.update(utility_tick, false);
             // A save can be requested before the first simulation frame (for example by
@@ -10919,6 +10993,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             city.world.power = power_network.capture_persistent_state(); city.world.power_loop = power_loop.capture_persistent_state(); city.world.land_value = visual_land_value.capture_persistent_state();
             city.world.civic = visual_civic.capture_persistent_state(); city.world.outcomes = visual_outcomes.capture_persistent_state(); city.world.transport_demand = visual_transport.capture_persistent_state(); city.world.goods_flow = visual_goods.capture_persistent_state();
             city.world.building_development = visual_development.capture_persistent_state();
+            city.world.has_city_systems = true;
+            city.world.city_systems = city_systems->capture();
             city.world.has_parcel_buildings = true;
             city.world.disasters = disasters.capture_persistent_state();
             city.world.parcel_buildings = parcel_buildings.capture_persistent_state();
@@ -11197,6 +11273,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 !power_network.restore_persistent_state(loaded_power, error) || !power_loop.restore_persistent_state(city.world.power_loop, error) || !visual_land_value.restore_persistent_state(city.world.land_value, error) ||
                 !visual_civic.restore_persistent_state(city.world.civic, error) || !visual_outcomes.restore_persistent_state(city.world.outcomes, error, false) || !visual_transport.restore_persistent_state(city.world.transport_demand, error) || !visual_goods.restore_persistent_state(city.world.goods_flow, error) ||
                 !visual_development.restore_persistent_state(city.world.building_development, error) || !visual_finance.restore_persistent_state(city.world.municipal_finance, error) || !rail_network.restore_persistent_state(city.world.rail, error)) return false;
+            auto restored_systems = std::make_unique<app::CitySystemsRuntime>(utility_world.chunks().size());
+            if (city.world.has_city_systems && !restored_systems->restore(city.world.city_systems,error)) return false;
+            city_systems = std::move(restored_systems); city_services_last_update = UINT64_MAX;
             if (!disasters.restore_persistent_state(city.world.disasters, error)) return false;
             disaster_presentation.reset();
             renderer.set_building_debris_mesh({});
@@ -11372,6 +11451,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // when a legacy state is uninitialized or network/population
             // generations differ; a forced solve here would age reliability and
             // mutate an otherwise exact load while the game is paused.
+            prepare_telecom_power_loads();
             (void)utility_loop.update(utility_tick, false);
             (void)power_loop.update(utility_tick, false);
             // Current saves already contain authoritative parcel identity,
@@ -11597,6 +11677,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             preview_upload_required = true; page_upload_required = true; building_upload_required = true;
             player_ui.overview_active = false;
             overview_return_world_height = camera.world_height;
+            refresh_regional_tax_inputs();
+            city_services_last_update = UINT64_MAX;
+            update_city_services(false);
             // Rail demand, vehicle progress and stop dwell state are serialized.
             // Advancing the network during restore made Load itself consume a
             // simulation tick and changed a save before the player resumed it.
@@ -11678,14 +11761,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         building::parcel_footprints_overlap(occupied, query);
                 });
         };
-        const auto placement_obstacles = [&](rail::RailStationId excluded_station = 0U) {
+        const auto placement_obstacles = [&](rail::RailStationId excluded_station = 0U,
+            bool physical_buildings_only = false) {
             std::vector<placement::PlacementObstacle> obstacles;
             obstacles.reserve(parcel_buildings.buildings().size() +
                 visual_civic.facilities().size() + utility_facility_placements.size() +
                 rail_network.stations().size() + rail_network.depots().size());
             for (const auto& entity : parcel_buildings.buildings()) {
                 if (entity.lifecycle == building::BuildingLifecycleState::Demolished) continue;
-                const auto footprint = occupied_building_footprint(entity);
+                if (physical_buildings_only &&
+                    (entity.lifecycle == building::BuildingLifecycleState::Vacant ||
+                     entity.lifecycle == building::BuildingLifecycleState::Planned)) continue;
+                const auto* occupied_parcel = physical_buildings_only ?
+                    std::as_const(parcel_buildings).find(entity.parcel) : nullptr;
+                // Grass also avoids the lot's authored paving and driveways.
+                const auto footprint = occupied_parcel ? occupied_parcel->footprint :
+                    occupied_building_footprint(entity);
                 if (footprint.width > 0.0 && footprint.depth > 0.0)
                     obstacles.push_back({footprint.center_x, footprint.center_z,
                         footprint.width, footprint.depth, footprint.rotation});
@@ -12369,8 +12460,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 building_upload_required = true;
             }
             configure_road_utility_demand();
+            prepare_telecom_power_loads();
             (void)utility_loop.update(utility_tick, true);
             (void)power_loop.update(utility_tick, true);
+            city_services_last_update = UINT64_MAX;
+            update_city_services();
             refresh_road_utility_rates();
             (void)rebuild_authored_buildings();
             cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
@@ -13883,6 +13977,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     else notification_feed.push(ui::command_result_text(result.code), ui::NotificationSeverity::Warning, utility_tick);
                     audio_bridge.command_failed(audio_action, utility_tick);
                 } else if (result.state_changed) {
+                    if (std::holds_alternative<ui::PlaceUtilityFacilityCommand>(command.payload) ||
+                        std::holds_alternative<ui::PlaceUtilityLineCommand>(command.payload)) {
+                        prepare_telecom_power_loads();
+                        (void)power_loop.update(utility_tick, false);
+                        city_services_last_update = UINT64_MAX;
+                        update_city_services(false);
+                    }
                     if (tutorial_action) (void)game_session.record_action(*tutorial_action, utility_tick);
                     const auto success_message = std::visit([&](const auto& payload) -> std::string_view {
                         using T = std::decay_t<decltype(payload)>;
@@ -14269,6 +14370,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (!target.restore_persistent_state(source.capture_persistent_state(), &error))
                     core::log_format(core::LogLevel::Error, "New Game reset failed: {}", error);
             };
+            city_systems = std::make_unique<app::CitySystemsRuntime>(utility_world.chunks().size());
+            city_services_last_update = UINT64_MAX;
             economy::AggregateEconomy empty_economy(utility_world, visual_economy.config());
             restore_empty(visual_economy, empty_economy);
             land_use::ResidentialHousingSystem empty_housing(utility_world, visual_housing.config());
@@ -19358,6 +19461,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     arm_ui_screenshot();
                     continue;
                 }
+#include "engine/app/city_systems_commands.inc"
                 if (*type == "financeTax") {
                     const auto category_index = static_cast<std::size_t>(std::clamp(
                         web_json_number(message, "category").value_or(0.0), 0.0, 3.0));
@@ -19461,6 +19565,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         kind == "WindTurbine" ? ui::UtilityFacilityKind::WindTurbine :
                         kind == "LargeWindTurbine" ? ui::UtilityFacilityKind::LargeWindTurbine :
                         kind == "NuclearPowerPlant" ? ui::UtilityFacilityKind::NuclearPowerPlant :
+                        kind == "RadioMast" ? ui::UtilityFacilityKind::RadioMast :
+                        kind == "TelecomTower" ? ui::UtilityFacilityKind::TelecomTower :
+                        kind == "ServerFarm" ? ui::UtilityFacilityKind::ServerFarm :
                         ui::UtilityFacilityKind::OilPowerPlant;
                     utility_mode = kind == "Water" ? UtilityMode::Water :
                         kind == "Sewage" ? UtilityMode::Sewage : UtilityMode::Power;
@@ -20707,6 +20814,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const auto requested_type = requested == "Local" ? rail::RailServiceType::Local :
                             requested == "Express" ? rail::RailServiceType::Express :
                             requested == "Rapid" ? rail::RailServiceType::Rapid :
+                            requested == "Freight" ? rail::RailServiceType::Freight :
                             rail::RailServiceType::Custom;
                         edit = ui::apply_rail_service_edit(rail_network,
                             ui::AddRailServiceVariantEdit{service_id, requested_type});
@@ -21276,6 +21384,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         unsigned perf_previous_speed = 0;
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
         if (city_startup_self_test) std::this_thread::sleep_for(std::chrono::seconds{16});
+#include "engine/app/city_systems_self_test.inc"
         startup_stage(.72F, L"インターフェースを準備しています", L"Preparing interface");
         start_web_ui();
         // Finish the handshake with an actively pumped STA before the first
@@ -26201,6 +26310,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 break;
                             }
                             const bool owns_node = !is_aggregate_utility_node(node);
+                            if(telecom_kind(facility.kind)) power_network.clear_demands();
                             if (facility.kind == ui::UtilityFacilityKind::WaterPlant) {
                                 std::vector<std::uint64_t> pipes;
                                 std::vector<std::uint64_t> sources;
@@ -26343,8 +26453,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             geometry_dirty = true;
                             cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
                             cached_rail_render_lod.reset();
+                            prepare_telecom_power_loads();
                             (void)utility_loop.update(utility_tick, true);
                             (void)power_loop.update(utility_tick, true);
+                            city_services_last_update = UINT64_MAX;
+                            update_city_services();
                             audio_bridge.command_succeeded(audio::PlayerAudioAction::Demolition,
                                 utility_tick, audio::AudioWorldPosition{static_cast<float>(cursor.x),
                                     0.0F, static_cast<float>(cursor.y)});
@@ -27251,9 +27364,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 industry_resources[i].solid_waste_handling_capacity =
                                     std::max(0.0, waste_capacity - city_population) * population / city_population;
                                 infrastructure[i].chunk = utility_world.chunks()[i].coord();
-                                infrastructure[i].power_service_ratio = power.service_ratio;
-                                infrastructure[i].water_service_ratio = water.water_service_reliability;
-                                infrastructure[i].sewage_service_ratio = water.sewage_service_reliability;
+                                const auto shared_utilities=city_systems->shared_service_ratio(i,regional::SharedServiceKind::Utilities);
+                                infrastructure[i].power_service_ratio = power.service_ratio*shared_utilities;
+                                infrastructure[i].water_service_ratio = water.water_service_reliability*shared_utilities;
+                                infrastructure[i].sewage_service_ratio = water.sewage_service_reliability*shared_utilities;
                                 auto& service = residual[i];
                                 // The water utility accounts for every use in one volume.
                                 // Reserve nine tenths for washing and industry; bottled
@@ -27275,6 +27389,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     civic.delivered[static_cast<std::size_t>(civic::CivicServiceType::Police)] +
                                         civic.delivered[static_cast<std::size_t>(civic::CivicServiceType::Fire)],
                                     civic.delivered[static_cast<std::size_t>(civic::CivicServiceType::Education)]};
+                                const auto shared_civic=city_systems->shared_service_ratio(i,regional::SharedServiceKind::Civic);
+                                for(std::size_t k=0;k<3U;++k) service.public_capacity[k]*=shared_utilities;
+                                for(std::size_t k=4U;k<service.public_capacity.size();++k) service.public_capacity[k]*=shared_civic;
                                 service.water_source = water.water_delivered;
                                 service.business_power_demand = power.services_demand + power.manufacturing_demand;
                                 service.fire_shortage = std::max(0.0,
@@ -27463,7 +27580,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         // this call left the power network frozen at the last
                         // explicit construction command, so displayed reserve,
                         // service colour and development gating disagreed.
+                        prepare_telecom_power_loads();
                         const bool power_solved=power_loop.update(utility_tick);
+                        update_city_services();
                         if (road_distribution.enabled && (power_solved || utility_solved)) refresh_road_utility_rates();
                         if (measure_simulation) {
                             ++frame_simulation_diagnostics.utility_update_calls;
@@ -27513,7 +27632,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             visual_housing_inputs[i] = land_use::HousingMarketInput{
                                 visual_land_value.value(i, land_use::LandValueUse::Residential),
                                 external.passenger_accessibility,
-                                civic_outcome,
+                                std::clamp(civic_outcome + .06 * city_systems->chunk_telecom_service(i),0.0,1.0),
                                 i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0,
                                 utility.water_service_reliability, utility.sewage_service_reliability};
                         }
@@ -27537,6 +27656,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 visual_transport.invalidate_async();
                             measure_simulation_phase(frame_phases.goods_inner_ms[0], [&] {
                                 const auto& transport_mapping = city_transport_mapping();
+                                const auto& network_metrics=city_systems->networks.logistics().metrics();
+                                if (routing.revision() == road_source.topology_version() &&
+                                    (network_metrics.tick==0U || (utility_tick>network_metrics.tick && utility_tick-network_metrics.tick>=120U))) {
+                                    refresh_rail_demand();
+                                    // Evaluate against the latest physical baseline, not
+                                    // last period's capped journeys (which could lock
+                                    // the mode share permanently at a previous low).
+                                    const std::vector<double> physical_caps(utility_world.chunks().size(),1.0);
+                                    (void)rail_network.apply_modal_demand_limits(physical_caps);
+                                    city_systems->networks.tick(utility_tick,utility_world,visual_economy,rail_network,routing,
+                                        transport_mapping,visual_goods.gateways(),visual_transport.congestion_metrics().max_volume_capacity);
+                                    auto mode_caps=std::vector<double>(city_systems->networks.rail_shares().begin(),city_systems->networks.rail_shares().end());
+                                    for(std::size_t i=0;i<mode_caps.size();++i)
+                                        mode_caps[i]*=city_systems->shared_service_ratio(i,regional::SharedServiceKind::Transit);
+                                    (void)rail_network.apply_modal_demand_limits(mode_caps);
+                                    visual_transport.set_rail_shares(rail_network.demand().chunk_share);
+                                }
                                 (void)visual_goods.tick(utility_tick, utility_world, visual_economy, visual_land_use, visual_transport, routing, transport_mapping);
                                 if (measure_simulation)
                                     for (std::size_t i = 0; i < 8; ++i)
@@ -27604,6 +27740,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             visual_land_value_inputs[i].water_service_reliability = utility.water_service_reliability;
                             visual_land_value_inputs[i].sewage_service_reliability = utility.sewage_service_reliability;
                         }
+                        city_systems->networks.merge_logistics_inputs(visual_logistics_inputs);
                         visual_land_use.set_logistics_inputs(visual_logistics_inputs);
                     });
                     measure_simulation_phase(frame_simulation_diagnostics.migration_ms, [&] {
@@ -27876,6 +28013,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             input.tax_burden = residential_tax;
                             input.office_tax_burden = office_tax;
                         }
+                        apply_regional_parcel_inputs();
+                        (void)visual_development.plan_parcels(utility_tick,parcel_buildings,parcel_development_inputs);
                         if (utility_tick % game::realtime_ticks_per_city_month == 0U) {
                             std::vector<land_use::AutoZoningInput> auto_inputs;
                             for (const auto& designation : zoning.designations()) {
@@ -28000,9 +28139,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         visual_finance.set_rail_cash_flow(
                             economy::monthly_from_hourly(rail_network.demand().fare_per_hour),
                             economy::monthly_from_hourly(rail_network.demand().operating_per_hour));
+                        refresh_regional_tax_inputs();
                         (void)visual_finance.tick(utility_tick, utility_world, visual_economy,
                             visual_housing, visual_land_use, visual_civic, road_source);
                         visual_land_value.apply_economy_feedback(visual_economy);
+                        publish_city_network_economy();
                     });
                     measure_simulation_phase(frame_simulation_diagnostics.session_ms, [&] {
                         const auto economy_totals = visual_economy.totals();
@@ -28400,14 +28541,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     static_cast<unsigned>(window.height()), camera.distance, camera.vertical_fov,
                     camera.world_height, camera.projection == graphics::CameraProjection::Perspective,
                     visual_building_band, effective_visual_tuning);
+                // Keep the resident population of props stable while zooming.
+                // Geometry/visibility LOD must not replace household contents.
                 const float wanted_detail_density = effective_visual_tuning.get(
-                    visual_building_band == graphics::VisualDetailBand::UltraNear ?
-                        graphics::VisualTuningId::UltraNearDetailDensity :
-                    visual_building_band == graphics::VisualDetailBand::Mid ?
-                        graphics::VisualTuningId::MidDetailDensity : graphics::VisualTuningId::NearDetailDensity);
+                    graphics::VisualTuningId::NearDetailDensity);
                 const bool far_buildings = visual_building_band >= graphics::VisualDetailBand::Far;
-                const auto wanted_base_layer = far_buildings ? graphics::GrowableMeshLayer::FarBase :
-                    graphics::GrowableMeshLayer::CompactBase;
+                const auto wanted_base_layer = graphics::GrowableMeshLayer::CompactBase;
                 const auto wanted_detail_layer = visual_building_band == graphics::VisualDetailBand::Mid ?
                     graphics::GrowableMeshLayer::MidDetails : graphics::GrowableMeshLayer::NearDetails;
                 const float selected_detail_density = far_buildings ? 0.F : wanted_detail_density;
@@ -28741,6 +28880,132 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 } else if (!riparian_visible && riparian_mesh_active) {
                     renderer.set_riparian_dressing_mesh({});
                     riparian_mesh_active = false;
+                }
+                // Short grass is derived scenery local to the camera eye.
+                // Expensive city/rail footprint collection happens only when
+                // this small resident disk or physical world content changes.
+                const bool near_grass_visible = camera.world_height < 200.0 &&
+                    rail_zoom_band <= graphics::MetroZoomBand::Block;
+                if (near_grass_visible) {
+                    constexpr double near_grass_snap = 16.0;
+                    const auto eye = camera.eye_position();
+                    const auto tile_x = static_cast<std::int64_t>(std::floor(eye[0] / near_grass_snap));
+                    const auto tile_z = static_cast<std::int64_t>(std::floor(eye[2] / near_grass_snap));
+                    const auto spatial_revision = parcel_buildings.spatial_revision();
+                    const std::array<std::uint64_t,12U> content_key{
+                        terrain_heightfield.render_content_hash(), road_source_content_hash(),
+                        spatial_revision.value_or(0U),
+                        !spatial_revision && authored_building_revision_valid ? authored_building_revision : 0U,
+                        station_pedestrian_obstacle_revision, rail_network.state_hash(),
+                        rail_vertical_slice.static_visual_revision(), metro_edit_generation,
+                        news_session_revision, station_pedestrian_corridor_revision,
+                        landscape_cache_misses, parcel_ground_generation};
+                    if (!near_grass_mesh_active || tile_x != near_grass_tile_x ||
+                        tile_z != near_grass_tile_z || content_key != near_grass_content_key) {
+                        const auto grass_started = std::chrono::steady_clock::now();
+                        graphics::NearGrassRequest request;
+                        request.focus = {(static_cast<double>(tile_x) + .5) * near_grass_snap,
+                            (static_cast<double>(tile_z) + .5) * near_grass_snap};
+                        request.radius = 80.0;
+                        request.full_density_radius = 55.0;
+                        request.cell_size = 1.0;
+                        request.density = .80;
+                        request.maximum_tufts = 16'000U;
+                        std::vector<building::ParcelFootprint> occupied_ground;
+                        const auto append_occupied = [&](const building::ParcelFootprint& footprint) {
+                            const double reach = request.radius +
+                                std::hypot(footprint.width,footprint.depth) * .5 + 1.0;
+                            if (std::hypot(footprint.center_x-request.focus.x,
+                                    footprint.center_z-request.focus.y) <= reach)
+                                occupied_ground.push_back(footprint);
+                        };
+                        // Empty zoned parcels remain available to vegetation;
+                        // actual buildings and public facility slabs exclude it.
+                        for (const auto& obstacle : placement_obstacles(0U,true))
+                            append_occupied({obstacle.x,obstacle.z,obstacle.width,
+                                obstacle.depth,obstacle.rotation});
+                        std::unordered_map<rail::RailNodeId,const rail::RailNode*> grass_rail_nodes;
+                        grass_rail_nodes.reserve(rail_network.nodes().size());
+                        for (const auto& node : rail_network.nodes()) grass_rail_nodes.emplace(node.id,&node);
+                        for (const auto& edge : rail_network.edges()) {
+                            if (!edge.enabled || edge.elevation_mode != rail::RailElevationMode::Surface) continue;
+                            const auto from = grass_rail_nodes.find(edge.from);
+                            const auto to = grass_rail_nodes.find(edge.to);
+                            if (from == grass_rail_nodes.end() || to == grass_rail_nodes.end()) continue;
+                            const double dx = to->second->x-from->second->x;
+                            const double dz = to->second->z-from->second->z;
+                            const double length = std::hypot(dx,dz);
+                            if (length <= 1.0e-6) continue;
+                            // Network edges are the tessellated physical rail
+                            // path. Include a modest ballast shoulder on each side.
+                            append_occupied({(from->second->x+to->second->x)*.5,
+                                (from->second->z+to->second->z)*.5,length,4.2,std::atan2(dz,dx)});
+                        }
+                        std::unordered_map<transport::RoadSegmentId,double> custom_grass_widths;
+                        custom_grass_widths.reserve(corridor_runtime.bindings().size());
+                        for (const auto& binding : corridor_runtime.bindings())
+                            if (binding.runtime) custom_grass_widths.emplace(binding.segment_id,
+                                binding.runtime->total_width*.5);
+                        request.road_half_width = [&](transport::RoadSegmentId id) {
+                            const auto found = custom_grass_widths.find(id);
+                            return found == custom_grass_widths.end() ? 0.0 : found->second;
+                        };
+                        // Managed public underlays and decorative open spaces
+                        // can be paved without a simulation building/parcel.
+                        // Index their actual ground triangles once per landscape
+                        // revision; each grass update queries only nearby bins.
+                        if (near_grass_landscape_generation != landscape_cache_misses) {
+                            near_grass_landscape_surfaces.rebuild(cached_landscape_mesh,
+                                [&](double x,double z) {return terrain_heightfield.sample_render_height(x,z);});
+                            near_grass_landscape_generation = landscape_cache_misses;
+                        }
+                        auto local_surfaces = near_grass_landscape_surfaces.local(
+                            request.focus.x,request.focus.y,request.radius+1.0);
+                        // The actual private paving is a clipped property
+                        // polygon and can extend beyond its recorded lot.
+                        for (const auto& entity : std::as_const(parcel_buildings).buildings()) {
+                            if (entity.lifecycle == building::BuildingLifecycleState::Demolished ||
+                                entity.lifecycle == building::BuildingLifecycleState::Vacant ||
+                                entity.lifecycle == building::BuildingLifecycleState::Planned) continue;
+                            const auto* parcel = std::as_const(parcel_buildings).find(entity.parcel);
+                            if (!parcel || std::hypot(parcel->footprint.center_x-request.focus.x,
+                                    parcel->footprint.center_z-request.focus.y) >
+                                request.radius+std::max(72.0,std::hypot(parcel->footprint.width,
+                                    parcel->footprint.depth)*.5)+1.0) continue;
+                            if (const auto boundary=parcel_ground_boundaries.find(parcel->id);
+                                boundary!=parcel_ground_boundaries.end()) local_surfaces.reserve_polygon(boundary->second);
+                        }
+                        request.additional_exclusion = [&](double x,double z) {
+                            return local_surfaces.contains(x,z);
+                        };
+                        const auto grass = graphics::build_near_grass(terrain_heightfield,road_source,
+                            occupied_ground,terrain_heightfield.config().seed,request,&near_grass_metrics);
+                        renderer.set_near_grass_mesh(grass.mesh);
+                        near_grass_vertex_count = grass.mesh.vertices.size();
+                        near_grass_tile_x = tile_x;
+                        near_grass_tile_z = tile_z;
+                        near_grass_content_key = content_key;
+                        near_grass_mesh_active = true;
+                        // Bounded logging also makes native capture/soak runs
+                        // prove that ordinary gameplay published real tufts.
+                        const auto grass_finished = std::chrono::steady_clock::now();
+                        if (grass_finished >= near_grass_log_after) {
+                            core::log_format(core::LogLevel::Info,
+                                "Near grass: tufts {} vertices {} candidates {} road reject {} occupied reject {} paving reject {} terrain reject {} water reject {} budget {} generation {:.3f} ms",
+                                near_grass_metrics.tufts,near_grass_vertex_count,
+                                near_grass_metrics.candidates,near_grass_metrics.road_rejected,
+                                near_grass_metrics.parcel_rejected,near_grass_metrics.additional_rejected,
+                                near_grass_metrics.terrain_rejected,
+                                near_grass_metrics.water_rejected,near_grass_metrics.budget_limited,
+                                std::chrono::duration<double,std::milli>(grass_finished-grass_started).count());
+                            near_grass_log_after = grass_finished + std::chrono::seconds(5);
+                        }
+                    }
+                } else if (near_grass_mesh_active) {
+                    renderer.set_near_grass_mesh({});
+                    near_grass_mesh_active = false;
+                    near_grass_metrics = {};
+                    near_grass_vertex_count = 0U;
                 }
                 const auto rail_render_lod = visual_road_lod_for_camera(
                     camera.world_height);
@@ -30413,6 +30678,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     return "Wind Turbine";
                                 case ui::UtilityFacilityKind::LargeWindTurbine:
                                     return "Large Wind Turbine";
+                                case ui::UtilityFacilityKind::RadioMast: return "Radio Mast";
+                                case ui::UtilityFacilityKind::TelecomTower: return "Telecom Tower";
+                                case ui::UtilityFacilityKind::ServerFarm: return "Server Farm";
                                 }
                                 return "Utility Facility";
                             };
@@ -30491,6 +30759,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     web_inspection.rows.push_back({"Energy recovery", "100 power"});
                                     web_inspection.rows.push_back({"Local effect",
                                         "Civic quality -8% within 140 m"});
+                                    break;
+                                case ui::UtilityFacilityKind::RadioMast:
+                                case ui::UtilityFacilityKind::TelecomTower:
+                                case ui::UtilityFacilityKind::ServerFarm:
+                                    web_inspection.rows.push_back({"Network bandwidth",ui::format_compact_number(spec.capacity)});
+                                    web_inspection.rows.push_back({"City network service",ui::format_precise_number(city_systems->telecom.average_service*100.0,1U)+"%"});
                                     break;
                                 case ui::UtilityFacilityKind::PocketPark:
                                     web_inspection.rows.push_back({"Local effect",
@@ -31476,6 +31750,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         };
                         append_catalog_item("build.power", "build", "utilities", true,
                             catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::OilPowerPlant).construction_cost)), direct_utility_upkeep(2.0), "2,500", "40 x 34 m", "Road within 3 m");
+                        append_catalog_item("build.radioMast", "build", "telecom", true,
+                            catalog_money(scaled_construction_cost(1800.0)),direct_utility_upkeep(18.0),"2,000 bandwidth", "18 x 18 m", "1,200 m range; road and 5 power required");
+                        append_catalog_item("build.telecomTower", "build", "telecom", true,
+                            catalog_money(scaled_construction_cost(9000.0)),direct_utility_upkeep(75.0),"12,000 bandwidth", "32 x 28 m", "2,800 m range; road and 25 power required");
+                        append_catalog_item("build.serverFarm", "build", "telecom", true,
+                            catalog_money(scaled_construction_cost(18000.0)),direct_utility_upkeep(180.0),"10,000 backbone", "48 x 40 m", "Increases existing radio bandwidth; road and 120 power required");
                         append_catalog_item("build.nuclear", "build", "utilities", true,
                             catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::NuclearPowerPlant).construction_cost)), direct_utility_upkeep(14.0), "20,000 power", "72 x 60 m", "Road within 3 m; reactor meltdown causes 6 months of fallout");
                         append_catalog_item("build.solar", "build", "utilities", true,
@@ -31806,6 +32086,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"worldHeight\":" << camera.world_height
                         << ",\"zoomBand\":\"" << graphics::metro_zoom_band_name(stable_metro_band) << "\""
                         << ",\"terrainPages\":" << terrain_cache.pages().size()
+                        << ",\"nearGrassTufts\":" << near_grass_metrics.tufts
+                        << ",\"nearGrassVertices\":" << near_grass_vertex_count
                         << ",\"overviewReady\":" << (metro_overview_hash != 0U &&
                             graphics::metro_overview_covers_footprint(metro_overview.bounds,
                                 graphics::metro_camera_ground_footprint(camera, window.width(),
@@ -32371,6 +32653,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"checklistFlags\":" << tutorial_snapshot.checklist_flags
                         << ",\"highlight\":\"" << web_tutorial_highlight(tutorial_snapshot.highlight)
                         << "\"}";
+                    snapshot << city_systems->snapshot_json(utility_world,visual_development.units());
                     append_road_builder_snapshot(snapshot);
                     append_asset_builder_snapshot(snapshot);
                     snapshot << '}';
@@ -33904,6 +34187,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (perf_ui_soak && !perf_scene_capture_requested &&
                     construction_scene_ready &&
                     (!perf_require_ready_scene || perf_ready_scene_frame.has_value()) &&
+                    (!perf_require_ready_scene || (!construction_update && !construction_recheck &&
+                        !pending_native_body_proof && !building_upload_required && !authored_building_upload_required)) &&
                     rendered_frames >= (perf_require_ready_scene ?
                         perf_ready_scene_frame.value_or(0U) + 30U : perf_warmup_frames + 30U) &&
                     arguments.find(L"--perf-scene-capture") != std::wstring::npos) {
@@ -35975,6 +36260,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\ncompact_actor_visible_last_frame=" << renderer.frame_metrics().compact_actor_visible
                         << "\ncompact_actor_culled_last_frame=" << renderer.frame_metrics().compact_actor_culled
                         << "\ncompact_actor_draws_last_frame=" << renderer.frame_metrics().compact_actor_draws
+                        << "\ncompact_actor_geometry_bytes=" << renderer.frame_metrics().compact_actor_geometry_bytes
+                        << "\ncompact_actor_geometry_device_bytes=" << renderer.frame_metrics().compact_actor_geometry_device_bytes
+                        << "\ncompact_actor_index_source_bytes=" << renderer.frame_metrics().compact_actor_index_source_bytes
+                        << "\ncompact_actor_index_stored_bytes=" << renderer.frame_metrics().compact_actor_index_stored_bytes
                         << "\ncompact_actor_shadow_near_last_frame=" << renderer.frame_metrics().compact_actor_shadow_visible[0]
                         << "\ncompact_actor_shadow_mid_last_frame=" << renderer.frame_metrics().compact_actor_shadow_visible[1]
                         << "\ncompact_actor_shadow_far_last_frame=" << renderer.frame_metrics().compact_actor_shadow_visible[2]

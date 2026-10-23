@@ -411,12 +411,51 @@ PopulationPowerLoop::PopulationPowerLoop(world::ChunkWorld& world, PowerNetwork&
     if (economy_ != nullptr && economy_->chunk_count() != world_.chunks().size()) throw std::invalid_argument("power economy/world chunk mismatch");
 }
 
+bool PopulationPowerLoop::set_facility_demands(std::span<const PowerDemand> demands) {
+    const auto equal = [](const PowerDemand& a, const PowerDemand& b) {
+        return a.id == b.id && a.node == b.node && a.population == b.population &&
+            a.residential == b.residential && a.services == b.services &&
+            a.manufacturing == b.manufacturing && a.demand == b.demand;
+    };
+    if (demands.size() == facility_demands_.size() &&
+        std::equal(demands.begin(),demands.end(),facility_demands_.begin(),equal)) return true;
+    std::vector<PowerDemand> rebuilt(demands.begin(),demands.end());
+    std::sort(rebuilt.begin(),rebuilt.end(),[](const auto& a,const auto& b) { return a.id < b.id; });
+    for (std::size_t index = 0; index < rebuilt.size(); ++index) {
+        const auto& demand = rebuilt[index];
+        if ((demand.id & (1ULL << 63U)) == 0 || demand.node == 0 || demand.population != 0 ||
+            demand.residential != 0.0 || demand.manufacturing != 0.0 ||
+            !finite_nonnegative(demand.services) || demand.services <= 0.0 ||
+            demand.demand != demand.services || (index > 0 && rebuilt[index-1].id == demand.id)) return false;
+    }
+    if (rebuilt.size() == facility_demands_.size() &&
+        std::equal(rebuilt.begin(),rebuilt.end(),facility_demands_.begin(),equal)) return true;
+    // Chunk IDs are hashes, so a high-bit namespace alone cannot prove that a
+    // facility ID is distinct from every legacy per-chunk population demand.
+    for (const auto& chunk : world_.chunks()) {
+        const auto id = chunk_power_node_id(chunk.coord());
+        const auto found = std::lower_bound(rebuilt.begin(),rebuilt.end(),id,
+            [](const PowerDemand& demand,std::uint64_t value) { return demand.id < value; });
+        if (found != rebuilt.end() && found->id == id) return false;
+    }
+    facility_demands_ = std::move(rebuilt);
+    facility_demands_dirty_ = true;
+    return true;
+}
+
 std::uint64_t PopulationPowerLoop::demand_hash() const noexcept {
     std::uint64_t hash = 0x504F5745525F444DULL;
     for (std::size_t index = 0; index < world_.chunks().size(); ++index) {
         const auto& chunk = world_.chunks()[index];
         hash = mix(hash, chunk_power_node_id(chunk.coord())); hash = mix(hash, chunk.aggregate().population); hash = mix(hash, chunk.aggregate().households);
         if (economy_ != nullptr) { for (const auto& sector : economy_->chunk_at(index).sectors) hash = mix(hash, double_bits(sector.employment)); hash = mix(hash, double_bits(economy_->chunk_at(index).office_jobs_filled)); }
+    }
+    if (!facility_demands_.empty()) {
+        hash = mix(hash,0x464143494c495459ULL);
+        for (const auto& demand : facility_demands_) {
+            hash = mix(hash,demand.id); hash = mix(hash,demand.node);
+            hash = mix(hash,double_bits(demand.demand));
+        }
     }
     return hash;
 }
@@ -457,6 +496,9 @@ void PopulationPowerLoop::solve(std::uint64_t tick, std::uint64_t population_has
         }
         services_.push_back({chunk.coord(), chunk.aggregate().population, residential, services, manufacturing, demand, 0.0, demand, 1.0, 0, PowerServiceCategory::Powered});
     }
+    // Facility demand remains a separate sink: its delivery is visible in the
+    // network diagnostics and never added to a resident chunk's service totals.
+    for (const auto& demand : facility_demands_) power_.add_demand(demand);
     metrics_.demand_derivation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - demand_start).count();
     const auto result = power_.solve(); metrics_.power_solve_ms = result.solve_ms;
     for (const auto& demand : result.demand_services) {
@@ -472,6 +514,7 @@ void PopulationPowerLoop::solve(std::uint64_t tick, std::uint64_t population_has
             service.service_ratio>1e-9 ? PowerServiceCategory::PartiallyServed : PowerServiceCategory::Unpowered;
     }
     distribution_dirty_=false;
+    facility_demands_dirty_=false;
     metrics_.full_solve_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(); ++metrics_.solve_count; metrics_.last_solve_tick = tick; metrics_.service_state_age = 0; metrics_.demand_generation = population_hash; metrics_.power_solve_generation = power_.network_generation();
     metrics_.state_hash = 0x504F575F53544154ULL;
     for (const auto& service : services_) { metrics_.state_hash = mix(metrics_.state_hash, chunk_power_node_id(service.chunk)); metrics_.state_hash = mix(metrics_.state_hash, double_bits(service.delivered)); metrics_.state_hash = mix(metrics_.state_hash, double_bits(service.unserved)); metrics_.state_hash = mix(metrics_.state_hash, service.island_id); }
@@ -480,7 +523,7 @@ void PopulationPowerLoop::solve(std::uint64_t tick, std::uint64_t population_has
 
 bool PopulationPowerLoop::update(std::uint64_t tick, bool force) {
     const auto current_hash = demand_hash(); const bool demand_changed = current_hash != last_demand_hash_; const bool network_changed = power_.network_generation() != last_power_network_generation_; const bool due = metrics_.solve_count == 0 || tick >= metrics_.last_solve_tick + config_.solve_period_ticks;
-    if (!force && !distribution_dirty_ && !demand_changed && !network_changed && !due) { metrics_.service_state_age = tick >= metrics_.last_solve_tick ? tick - metrics_.last_solve_tick : 0; metrics_.max_service_state_age = std::max(metrics_.max_service_state_age, metrics_.service_state_age); return false; }
+    if (!force && !distribution_dirty_ && !facility_demands_dirty_ && !demand_changed && !network_changed && !due) { metrics_.service_state_age = tick >= metrics_.last_solve_tick ? tick - metrics_.last_solve_tick : 0; metrics_.max_service_state_age = std::max(metrics_.max_service_state_age, metrics_.service_state_age); return false; }
     solve(tick, current_hash); return true;
 }
 
@@ -515,6 +558,7 @@ bool PopulationPowerLoop::restore_persistent_state(const PopulationPowerPersiste
     if (state.services.size() != world_.chunks().size()) return fail("power loop state size mismatch");
     config_ = state.config; services_ = state.services; metrics_ = state.metrics;
     last_demand_hash_ = state.last_demand_hash; last_power_network_generation_ = state.last_power_network_generation;
+    facility_demands_.clear(); facility_demands_dirty_ = false;
     return true;
 }
 

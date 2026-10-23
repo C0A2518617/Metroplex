@@ -100,13 +100,55 @@ struct RegionalPersistentState {
     bool has_update_tick = false;
 };
 
+// Supply is measured in the same units within a service. Upkeep is an existing
+// monthly expense: settlements below redistribute it, they never add city cost.
+struct RegionalServiceSupply {
+    MunicipalityId municipality = 0;
+    SharedServiceKind service = SharedServiceKind::Utilities;
+    double demand = 0.0;
+    double capacity = 0.0;
+    double monthly_operating_cost = 0.0;
+};
+
+struct RegionalServiceAllocation {
+    MunicipalityId municipality = 0;
+    SharedServiceKind service = SharedServiceKind::Utilities;
+    double demand = 0.0;
+    double local_capacity = 0.0;
+    double imported_capacity = 0.0;
+    double exported_capacity = 0.0;
+    double service_ratio = 1.0;
+    double net_monthly_transfer = 0.0; // positive = receives payment
+};
+
+struct RegionalServiceTransfer {
+    std::uint64_t agreement_id = 0;
+    SharedServiceKind service = SharedServiceKind::Utilities;
+    MunicipalityId provider = 0;
+    MunicipalityId recipient = 0;
+    double capacity = 0.0;
+    double monthly_payment = 0.0;
+};
+
+struct RegionalServicePlan {
+    bool valid = true;
+    std::vector<RegionalServiceAllocation> allocations;
+    std::vector<RegionalServiceTransfer> transfers;
+};
+
 class RegionalSystem {
 public:
     explicit RegionalSystem(std::size_t chunk_count, RegionalConfig config = {});
     MunicipalityId create_municipality(std::string_view name);
+    bool rename_municipality(MunicipalityId municipality, std::string_view name);
+    bool set_tax_rates(MunicipalityId municipality, double property, double income, double sales);
     bool assign_chunk(std::uint32_t chunk_index, MunicipalityId municipality);
     MunicipalityId ensure_default_municipality(std::string_view name = "Metroplex");
     bool add_agreement(IntermunicipalAgreement agreement);
+    bool remove_agreement(std::uint64_t id);
+    [[nodiscard]] std::uint64_t next_agreement_id() const noexcept;
+    [[nodiscard]] const MunicipalityDefinition* find_municipality(MunicipalityId id) const noexcept;
+    [[nodiscard]] RegionalServicePlan plan_shared_services(std::span<const RegionalServiceSupply> supplies) const;
 
     RegionalMetrics tick(std::uint64_t tick, const world::ChunkWorld& world,
         const economy::AggregateEconomy& economy, const transport::MultimodalTransportSystem& transport,
@@ -126,6 +168,7 @@ public:
 
 private:
     [[nodiscard]] std::size_t municipality_index(MunicipalityId id) const noexcept;
+    void invalidate_diagnostics() noexcept;
     void recompute_hash() noexcept;
     RegionalConfig config_{};
     std::vector<MunicipalityDefinition> municipalities_;

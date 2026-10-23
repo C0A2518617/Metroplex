@@ -445,6 +445,23 @@ int main() {
         renderer.publish_authored_body_scene(proof,true);
         require(renderer.preview_building_detail_draw_intent(camera,window.width(),window.height()).native_body_owner,
             "packed shared tile was ignored by district body handoff");
+        const auto compact_proof=renderer.request_authored_body_source(9300,1);
+        renderer.publish_authored_body_scene(compact_proof,false);
+        require(!renderer.preview_building_detail_draw_intent(camera,window.width(),window.height()).native_body_owner,
+            "incomplete compact scene took ownership");
+        renderer.publish_authored_body_scene(compact_proof,true);
+        for(const auto projection:{CameraProjection::Orthographic,CameraProjection::Perspective})
+        for(const double height:{3000.,6000.,16000.}) {
+            camera.projection=projection;
+            camera.world_height=height;camera.distance=height*2;
+            renderer.set_camera(camera,MetroZoomBand::District);frame(renderer);
+            const auto distant_view=renderer.preview_building_detail_draw_intent(camera,window.width(),window.height());
+            require(distant_view.native_body_owner && distant_view.draw_buildings,
+                "ready compact buildings disappeared at a distant district/city camera");
+            if(height==16000.)require(distant_view.metro_band==MetroZoomBand::City,
+                "city ownership regression did not reach the City band");
+        }
+        camera.projection=CameraProjection::Orthographic;
         renderer.set_time_of_day(12.F);
         camera.world_height=180;camera.distance=360;
         renderer.set_camera(camera,MetroZoomBand::Close);

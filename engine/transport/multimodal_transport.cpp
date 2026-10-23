@@ -13,6 +13,18 @@ std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept { return (ha
 std::uint64_t bits(double value) noexcept { return std::bit_cast<std::uint64_t>(value); }
 bool finite_nonnegative(double value) noexcept { return std::isfinite(value) && value >= 0.0; }
 double choice_weight(double generalized_minutes, double sensitivity) noexcept { return std::exp(-std::clamp(generalized_minutes * sensitivity, 0.0, 60.0)); }
+bool valid_config(const MultimodalConfig& config) noexcept {
+    if (config.update_period == 0U || config.feedback_iterations == 0U || config.feedback_iterations > 64U ||
+        !finite_nonnegative(config.road_capacity) || !finite_nonnegative(config.road_free_flow_minutes) ||
+        !finite_nonnegative(config.vehicle_occupancy) || config.vehicle_occupancy <= 0.0 ||
+        !finite_nonnegative(config.feedback_smoothing) || config.feedback_smoothing <= 0.0 || config.feedback_smoothing > 1.0 ||
+        !finite_nonnegative(config.rail_access_floor) || config.rail_access_floor > 1.0) return false;
+    for (const auto value : {config.commute_trips_per_worker, config.service_trips_per_person,
+        config.service_trips_per_commercial_activity, config.road_generalized_cost, config.rail_fare,
+        config.transfer_penalty_minutes, config.station_stop_minutes, config.mode_choice_sensitivity,
+        config.accessibility_decay_minutes}) if (!finite_nonnegative(value)) return false;
+    return true;
+}
 }
 
 MultimodalTransportSystem::MultimodalTransportSystem(std::size_t chunk_count, MultimodalConfig config)
@@ -24,12 +36,19 @@ MultimodalTransportSystem::MultimodalTransportSystem(std::size_t chunk_count, Mu
     recompute_hash();
 }
 
+bool MultimodalTransportSystem::set_config(const MultimodalConfig& config) noexcept {
+    if (!valid_config(config)) return false;
+    config_ = config; recompute_hash(); return true;
+}
+
 MultimodalMetrics MultimodalTransportSystem::tick(std::uint64_t tick_value, const world::ChunkWorld& world,
-    const economy::AggregateEconomy& economy, const rail::RailNetwork& rail_network, const freight::LogisticsSystem* logistics) {
+    const economy::AggregateEconomy& economy, const rail::RailNetwork& rail_network, const freight::LogisticsSystem* logistics,
+    std::span<const double> maximum_rail_shares) {
     metrics_.updated = false;
     if (world.chunks().size() != zones_.size() || economy.chunks().size() != zones_.size() ||
-        (logistics != nullptr && logistics->chunks().size() != zones_.size())) { metrics_.stable = false; return metrics_; }
-    if (has_update_tick_ && tick_value - last_update_tick_ < config_.update_period) return metrics_;
+        (logistics != nullptr && logistics->chunks().size() != zones_.size()) ||
+        (!maximum_rail_shares.empty() && maximum_rail_shares.size() != zones_.size())) { metrics_.stable = false; return metrics_; }
+    if (has_update_tick_ && (tick_value <= last_update_tick_ || tick_value - last_update_tick_ < config_.update_period)) return metrics_;
     metrics_ = {}; metrics_.updated = true; metrics_.stable = true; metrics_.tick = tick_value;
     services_.clear(); stations_.clear();
     double passenger_demand = 0.0, freight_demand = 0.0;
@@ -47,7 +66,7 @@ MultimodalMetrics MultimodalTransportSystem::tick(std::uint64_t tick_value, cons
         weighted_rail_fare = 0.0, frequency = 0.0,
         rail_access = config_.rail_access_floor;
     for (const auto& service : rail_network.services()) {
-        if (service.state != rail::RailOperatingState::Active || service.capacity_per_hour <= 0.0) continue;
+        if (service.state != rail::RailOperatingState::Active || service.type == rail::RailServiceType::Freight || service.capacity_per_hour <= 0.0) continue;
         const double effective_time = std::max(1.0, service.journey_minutes +
             service.waiting_time_minutes + (service.type == rail::RailServiceType::Rapid ? 0.0 : config_.transfer_penalty_minutes * 0.25));
         services_.push_back({service.id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, service.operating_cost_per_hour,
@@ -79,7 +98,14 @@ MultimodalMetrics MultimodalTransportSystem::tick(std::uint64_t tick_value, cons
         share = std::clamp(share, 0.0, 0.95);
     }
     const double previous_share = smoothed_rail_share_; smoothed_rail_share_ = share;
-    double desired_rail = passenger_demand * share;
+    std::vector<double> zone_desired_rail(zones_.size());
+    double desired_rail = 0.0;
+    for (std::size_t i = 0; i < zones_.size(); ++i) {
+        const auto maximum = maximum_rail_shares.empty() ? 1.0 :
+            (std::isfinite(maximum_rail_shares[i]) ? std::clamp(maximum_rail_shares[i], 0.0, 1.0) : 0.0);
+        zone_desired_rail[i] = (zones_[i].demand[0] + zones_[i].demand[1]) * std::min(share, maximum);
+        desired_rail += zone_desired_rail[i];
+    }
     const double served_rail = std::min(desired_rail, rail_capacity);
     const double rail_unmet = std::max(0.0, desired_rail - served_rail);
     const double road_passenger = passenger_demand - served_rail;
@@ -107,10 +133,10 @@ MultimodalMetrics MultimodalTransportSystem::tick(std::uint64_t tick_value, cons
     double accessibility_sum = 0.0, time_weight = 0.0;
     for (std::size_t i = 0; i < zones_.size(); ++i) {
         auto& zone = zones_[i]; const double zone_passengers = zone.demand[0] + zone.demand[1];
-        zone.rail_passenger_trips = passenger_demand > 0.0 ? served_rail * zone_passengers / passenger_demand : 0.0;
+        zone.rail_passenger_trips = desired_rail > 0.0 ? served_rail * zone_desired_rail[i] / desired_rail : 0.0;
         zone.road_passenger_trips = zone_passengers - zone.rail_passenger_trips;
         zone.road_freight = logistics != nullptr ? logistics->chunks()[i].production[0] + logistics->chunks()[i].production[2] : 0.0;
-        zone.rail_freight = 0.0; zone.unmet_demand = passenger_demand > 0.0 ? rail_unmet * zone_passengers / passenger_demand : 0.0;
+        zone.rail_freight = 0.0; zone.unmet_demand = desired_rail > 0.0 ? rail_unmet * zone_desired_rail[i] / desired_rail : 0.0;
         zone.average_travel_time = zone_passengers > 0.0 ? (zone.road_passenger_trips * road_time + zone.rail_passenger_trips * rail_time) / zone_passengers : 0.0;
         const double access = std::exp(-zone.average_travel_time / std::max(1.0, config_.accessibility_decay_minutes)) * (1.0 - zone.unmet_demand / std::max(1.0, zone_passengers));
         zone.jobs_accessibility = std::clamp(access, 0.0, 1.0); zone.resident_accessibility = std::clamp(access * 0.98 + 0.02, 0.0, 1.0);
@@ -133,19 +159,25 @@ void MultimodalTransportSystem::apply_land_value_feedback(land_use::LandValueSys
 }
 
 bool MultimodalTransportSystem::validate_invariants() const noexcept {
-    if (config_.update_period == 0U || config_.feedback_iterations == 0U || !finite_nonnegative(config_.road_capacity) || !finite_nonnegative(config_.road_free_flow_minutes) ||
-        !finite_nonnegative(config_.vehicle_occupancy) || config_.vehicle_occupancy <= 0.0 || !finite_nonnegative(smoothed_rail_share_) || smoothed_rail_share_ > 1.0) return false;
+    if (!valid_config(config_) || !finite_nonnegative(smoothed_rail_share_) || smoothed_rail_share_ > 1.0) return false;
     for (const auto& zone : zones_) { for (const auto value : zone.demand) if (!finite_nonnegative(value)) return false; for (const auto value : {zone.road_passenger_trips, zone.rail_passenger_trips, zone.road_freight, zone.rail_freight, zone.unmet_demand, zone.average_travel_time, zone.jobs_accessibility, zone.resident_accessibility, zone.commercial_accessibility}) if (!finite_nonnegative(value)) return false; if (zone.jobs_accessibility > 1.0 || zone.resident_accessibility > 1.0 || zone.commercial_accessibility > 1.0) return false; }
     std::unordered_set<std::uint64_t> service_ids, station_ids;
     for (const auto& service : services_) if (service.service_id == 0U || !service_ids.insert(service.service_id).second || !finite_nonnegative(service.boardings) || !finite_nonnegative(service.alightings) || !finite_nonnegative(service.passengers) || !finite_nonnegative(service.capacity_utilization) || !finite_nonnegative(service.unmet_demand) || !finite_nonnegative(service.fare_revenue) || !finite_nonnegative(service.operating_cost) || !finite_nonnegative(service.maintenance_cost) || !finite_nonnegative(service.effective_travel_time)) return false;
     for (const auto& station : stations_) if (station.station_id == 0U || !station_ids.insert(station.station_id).second || !finite_nonnegative(station.boardings) || !finite_nonnegative(station.alightings) || !finite_nonnegative(station.passengers) || !finite_nonnegative(station.capacity_utilization) || !finite_nonnegative(station.unmet_demand)) return false;
-    return finite_nonnegative(metrics_.average_travel_time) && finite_nonnegative(metrics_.road_congestion) && finite_nonnegative(metrics_.average_accessibility) && metrics_.average_accessibility <= 1.0;
+    for (const auto& values : {metrics_.trips_by_purpose}) for (const auto value : values) if (!finite_nonnegative(value)) return false;
+    for (const auto value : metrics_.trips_by_mode) if (!finite_nonnegative(value)) return false;
+    for (const auto value : {metrics_.average_travel_time, metrics_.road_congestion, metrics_.rail_ridership,
+        metrics_.unmet_demand, metrics_.average_accessibility, metrics_.fare_revenue, metrics_.operating_cost,
+        metrics_.maintenance_cost, metrics_.mode_choice_change}) if (!finite_nonnegative(value)) return false;
+    return metrics_.average_accessibility <= 1.0;
 }
 
 MultimodalPersistentState MultimodalTransportSystem::capture_persistent_state() const { return {config_, zones_, services_, stations_, metrics_, smoothed_rail_share_, last_update_tick_, has_update_tick_}; }
 bool MultimodalTransportSystem::restore_persistent_state(const MultimodalPersistentState& state, std::string* error) {
     const auto fail = [&](const char* message) { if (error != nullptr) *error = message; return false; };
-    MultimodalTransportSystem candidate(state.zones.size(), state.config); candidate.zones_ = state.zones; candidate.services_ = state.services; candidate.stations_ = state.stations; candidate.metrics_ = state.metrics; candidate.smoothed_rail_share_ = state.smoothed_rail_share; candidate.last_update_tick_ = state.last_update_tick; candidate.has_update_tick_ = state.has_update_tick;
+    if (!valid_config(state.config)) return fail("invalid multimodal configuration");
+    MultimodalTransportSystem candidate(state.zones.size(), state.config); candidate.config_ = state.config;
+    candidate.zones_ = state.zones; candidate.services_ = state.services; candidate.stations_ = state.stations; candidate.metrics_ = state.metrics; candidate.smoothed_rail_share_ = state.smoothed_rail_share; candidate.last_update_tick_ = state.last_update_tick; candidate.has_update_tick_ = state.has_update_tick;
     if (!candidate.validate_invariants()) return fail("invalid multimodal transport persistent state"); candidate.recompute_hash(); if (state.metrics.state_hash != 0U && candidate.state_hash() != state.metrics.state_hash) return fail("multimodal transport state hash mismatch"); *this = std::move(candidate); return true;
 }
 

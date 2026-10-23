@@ -44,6 +44,10 @@ cmake --build build\web-ui-release --config Release --parallel %CMAKE_BUILD_PARA
 set "BUILD_EXIT=!errorlevel!"
 if not "!BUILD_EXIT!"=="0" exit /b !BUILD_EXIT!
 
+echo [Metroplex] Generating and validating cached LOD assets...
+python3 scripts\compile_lod_assets.py --build-dir build\web-ui-release
+if errorlevel 1 echo [WARNING] LOD generation unavailable; detailed source geometry remains active.
+
 echo [Metroplex] Verifying the staged Web UI...
 python3 scripts\verify_web_ui.py --build-dir build\web-ui-release
 if errorlevel 1 exit /b !errorlevel!

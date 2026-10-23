@@ -2184,7 +2184,7 @@ bool read_utility_facilities(Reader& reader, WorldSaveState& state,
             std::uint8_t kind = 0U;
             if (!reader.u64(placement.utility_node_id) || !reader.u8(kind) ||
                 kind > static_cast<std::uint8_t>(
-                    UtilityFacilitySaveKind::NuclearPowerPlant) ||
+                    UtilityFacilitySaveKind::ServerFarm) ||
                 !reader.f64(placement.x) || !reader.f64(placement.z) ||
                 !reader.f64(placement.width) || !reader.f64(placement.depth) ||
                 !reader.f64(placement.rotation)) return false;
@@ -2298,7 +2298,7 @@ bool validate_utility_facilities(const WorldSaveState& state,
         const auto kind = static_cast<std::uint8_t>(placement.kind);
         if (placement.utility_node_id == 0U ||
             kind > static_cast<std::uint8_t>(
-                UtilityFacilitySaveKind::NuclearPowerPlant) ||
+                UtilityFacilitySaveKind::ServerFarm) ||
             !placed_nodes.insert(placement.utility_node_id).second ||
             !std::isfinite(placement.x) || !std::isfinite(placement.z) ||
             !std::isfinite(placement.width) || placement.width <= 0.0 ||
@@ -2345,6 +2345,9 @@ bool validate_utility_facilities(const WorldSaveState& state,
                 });
             break;
         case UtilityFacilitySaveKind::Landfill:
+        case UtilityFacilitySaveKind::RadioMast:
+        case UtilityFacilitySaveKind::TelecomTower:
+        case UtilityFacilitySaveKind::ServerFarm:
         case UtilityFacilitySaveKind::PocketPark:
         case UtilityFacilitySaveKind::StationPlaza:
             // These are authoritative local services/amenities computed from
@@ -2377,7 +2380,7 @@ std::uint32_t section_version(SaveSectionId id) noexcept {
     if (id == SaveSectionId::Migration) return 2U;
     if (id == SaveSectionId::ParcelBuildings) return BuildingSaveVersion;
     if (id == SaveSectionId::MunicipalFinance) return 10U;
-    if (id == SaveSectionId::UtilityFacilities) return 3U;
+    if (id == SaveSectionId::UtilityFacilities) return 4U;
     if (id == SaveSectionId::LandValue) return 5U;
     if (id == SaveSectionId::Economy) return 19U;
     if (id == SaveSectionId::Civic) return 2U;
@@ -2427,6 +2430,10 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
         for (const auto& edges : d.generated_edges) { write_count(w, edges); for (auto id : edges) w.u64(id); }
     });
     add(SaveSectionId::Demography, [&state](Writer& w) { write_population_demography(w, state.demography); });
+    add(SaveSectionId::CitySystems, [&state](Writer& w) {
+        w.boolean(state.has_city_systems);
+        if (state.has_city_systems) w.bytes_raw(encode_city_systems(state.city_systems));
+    });
     // Rail remains the final payload for the focused v2/v3 migration fixtures,
     // which truncate only the tail introduced by newer Rail section versions.
     add(SaveSectionId::Rail, [&state](Writer& w) { write_rail(w, state); });
@@ -2467,6 +2474,7 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
     bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, corridors_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false, goods_seen = false, finance_seen = false, building_seen = false, parcel_buildings_seen = false, rail_seen = false, chronology_seen = false, utility_facilities_seen = false;
     bool disasters_seen = false;
     bool demography_seen = false;
+    bool city_systems_seen = false;
     bool props_seen = false;
     bool placed_assets_seen = false;
     bool road_distribution_seen = false;
@@ -2475,6 +2483,16 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
         if (hash_bytes(payload) != entry.checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "section checksum mismatch"); return false; }
         Reader reader(payload, &budget); bool ok = true;
         switch (entry.id) {
+        case SaveSectionId::CitySystems: {
+            city_systems_seen = true;
+            ok = entry.version == 1U && reader.boolean(state.has_city_systems);
+            if (ok && state.has_city_systems) {
+                std::span<const std::uint8_t> encoded;
+                ok = reader.raw(encoded, reader.remaining()) &&
+                    decode_city_systems(encoded, state.city_systems, &budget);
+            }
+            break;
+        }
         case SaveSectionId::World: world_seen = true; ok = read_world(reader, state); break;
         case SaveSectionId::Economy: economy_seen = true; ok = read_economy(reader, state.economy, entry.version); break;
         case SaveSectionId::Terrain: terrain_seen = true; ok = read_terrain(reader, state.terrain, entry.version); break;
@@ -2544,7 +2562,8 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
         (version >= 18U && !chronology_seen) ||
         (version >= 20U && !utility_facilities_seen) || (version >= 21U && !props_seen) ||
         (version >= 22U && !placed_assets_seen) || (version >= 23U && !road_distribution_seen) ||
-        (version >= 25U && !disasters_seen) || (version >= 26U && !demography_seen)) {
+        (version >= 25U && !disasters_seen) || (version >= 26U && !demography_seen) ||
+        (version >= 28U && !city_systems_seen)) {
         error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false;
     }
     state.has_chronology = chronology_seen;
@@ -2581,6 +2600,9 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
     if (!rail_validator.restore_persistent_state(state.rail, &rail_error)) { error(error_out, SaveErrorCode::InvalidReference, "invalid rail save state"); return false; }
     if (!validate_rail_vehicle_payloads(state, rail_validator, error_out)) return false;
     if (!validate_utility_facilities(state, error_out)) return false;
+    if (state.has_city_systems && !validate_city_systems(state.city_systems, state.world.chunks.size())) {
+        error(error_out, SaveErrorCode::InvalidRecord, "invalid city network systems"); return false;
+    }
     const auto& housing = state.housing;
     const auto chunk_count = state.world.chunks.size();
     if ((!state.water_loop.services.empty() && state.water_loop.services.size() != chunk_count) || state.water_loop.demand_inputs.size() != chunk_count ||
@@ -3105,6 +3127,9 @@ bool save_world(const std::filesystem::path& path, const WorldSaveState& state, 
     const auto total_start = std::chrono::steady_clock::now();
     if (report != nullptr) *report = {};
     if (!validate_utility_facilities(state, error_out)) return false;
+    if (state.has_city_systems && !validate_city_systems(state.city_systems, state.world.chunks.size())) {
+        error(error_out, SaveErrorCode::InvalidRecord, "invalid city network systems"); return false;
+    }
     if (state.has_parcel_buildings) {
         std::vector<std::uint8_t> validation_bytes;
         BuildingSaveError building_error;

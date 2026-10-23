@@ -69,6 +69,27 @@ int run_glass_v2_contract_tests() {
 
 
 int main() {
+    CHECK(metroplex::ui::validate_web_message(R"({"type":"railService","action":"addType","serviceId":1,"serviceType":"Freight"})").accepted);
+    CHECK(!metroplex::ui::validate_web_message(R"({"type":"railService","action":"addType","serviceId":1,"serviceType":"freight"})").accepted);
+    CHECK(!metroplex::ui::validate_web_message(R"({"type":"railService","action":"addType","serviceId":0,"serviceType":"Freight"})").accepted);
+    CHECK(!metroplex::ui::validate_web_message(R"({"type":"railService","action":"addType","serviceId":1,"serviceType":"Cargo"})").accepted);
+    for(const auto& message : {
+        R"({"type":"utilityFacility","kind":"RadioMast"})",
+        R"({"type":"utilityFacility","kind":"TelecomTower"})",
+        R"({"type":"utilityFacility","kind":"ServerFarm"})",
+        R"({"type":"cityNetworks","action":"policy","freightRoadAllocation":0.2,"freightRailAllocation":0.6})",
+        R"({"type":"regionalNetwork","action":"create","name":"東市"})",
+        R"({"type":"regionalNetwork","action":"assignChunk","municipality":2,"chunk":0})",
+        R"({"type":"regionalNetwork","action":"tax","municipality":2,"propertyTaxRate":0.025,"incomeTaxRate":0.01,"salesTaxRate":0.008})",
+        R"({"type":"regionalNetwork","action":"agreement","first":1,"second":2,"service":1,"costShareFirst":0.5})"})
+        CHECK(metroplex::ui::validate_web_message(message).accepted);
+    for(const auto& message : {
+        R"({"type":"cityNetworks","action":"policy","freightRoadAllocation":2,"freightRailAllocation":0.6})",
+        R"({"type":"regionalNetwork","action":"assignChunk","municipality":0,"chunk":0})",
+        R"({"type":"regionalNetwork","action":"tax","municipality":2,"propertyTaxRate":0.3,"incomeTaxRate":0.01,"salesTaxRate":0.008})",
+        R"({"type":"regionalNetwork","action":"agreement","first":1,"second":2,"service":3,"costShareFirst":0.5})"})
+        CHECK(!metroplex::ui::validate_web_message(message).accepted);
+
     for (unsigned purpose=1;purpose<=3;++purpose)
         CHECK(metroplex::ui::validate_web_message("{\"type\":\"visualRenderPreset\",\"purpose\":"+std::to_string(purpose)+",\"requestId\":1}").accepted);
     for(const auto invalid : {R"({"type":"visualRenderPreset"})",R"({"type":"visualRenderPreset","purpose":0})",R"({"type":"visualRenderPreset","purpose":4})",R"({"type":"visualRenderPreset","purpose":1.5})",R"({"type":"visualRenderPreset","purpose":"1"})",R"({"type":"visualRenderPreset","purpose":1,"graphics":"High"})"})

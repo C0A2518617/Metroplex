@@ -1,4 +1,5 @@
 #include "engine/building/building_development.h"
+#include "engine/building/parcel_building.h"
 
 #include <algorithm>
 #include <bit>
@@ -470,6 +471,107 @@ BuildingDevelopmentMetrics BuildingDevelopmentSystem::tick(
 
 BuildingDevelopmentPersistentState BuildingDevelopmentSystem::capture_persistent_state() const {
     return {config_, units_, buildings_, metrics_, dirty_chunks_, background_cursor_, last_update_tick_, has_update_tick_};
+}
+
+BuildingDevelopmentMetrics BuildingDevelopmentSystem::plan_parcels(std::uint64_t tick_value,
+    const ParcelBuildingSystem& parcels, std::span<ParcelDevelopmentInput> inputs) {
+    metrics_.updated = false;
+    if (!config_.enabled || inputs.size() != units_.size()) return metrics_;
+    if (!has_update_tick_ || (tick_value > last_update_tick_ &&
+        tick_value - last_update_tick_ >= std::max(120U,config_.update_period))) {
+        std::vector<double> conditions(units_.size()), counts(units_.size());
+        for (auto& summary : buildings_) {
+            summary.capacity = {}; summary.occupancy = {};
+            summary.planned_capacity = summary.under_construction_capacity = 0.0;
+            summary.state = DevelopmentState::Vacant;
+            summary.condition = 1.0; summary.construction_progress = 0.0;
+            summary.density = DevelopmentDensity::Low; summary.completion_tick = 0;
+        }
+        for (const auto& source : parcels.buildings()) {
+            const auto* parcel = parcels.find(source.parcel);
+            if (!parcel || parcel->chunk_index >= units_.size() ||
+                source.lifecycle == BuildingLifecycleState::Demolished) continue;
+            const auto chunk = parcel->chunk_index;
+            conditions[chunk] += source.condition; counts[chunk] += 1.0;
+            const std::array capacity{source.residential_capacity, source.commercial_capacity,
+                source.industrial_capacity, 0.0, source.office_capacity};
+            const std::array occupancy{source.residential_occupancy, source.commercial_occupancy,
+                source.industrial_occupancy, 0.0, source.office_occupancy};
+            for (std::size_t use = 0; use < BuildingUseCount; ++use) {
+                if (capacity[use] <= 0.0) continue;
+                auto& summary = record(chunk, static_cast<BuildingUse>(use));
+                summary.capacity[use] += capacity[use];
+                summary.occupancy[use] += occupancy[use];
+                summary.condition = std::min(summary.condition, source.condition);
+                summary.density = std::max(summary.density, source.development_level);
+                const auto state = source.lifecycle == BuildingLifecycleState::UnderConstruction ? DevelopmentState::Developing :
+                    source.lifecycle == BuildingLifecycleState::Abandoned ? DevelopmentState::Abandoned :
+                    source.lifecycle == BuildingLifecycleState::Declining ? DevelopmentState::Declining :
+                    source.lifecycle == BuildingLifecycleState::RedevelopmentCandidate ? DevelopmentState::Redeveloping : DevelopmentState::Occupied;
+                if (summary.state == DevelopmentState::Vacant || state > summary.state) summary.state = state;
+                if (source.lifecycle == BuildingLifecycleState::UnderConstruction) {
+                    summary.under_construction_capacity += capacity[use];
+                    summary.completion_tick = source.construction_started_tick + source.construction_duration;
+                }
+            }
+        }
+        metrics_.blocked_reason_counts = {};
+        std::uint64_t hash = config_.seed;
+        for (std::size_t chunk = 0; chunk < units_.size(); ++chunk) {
+            auto& unit = units_[chunk]; const auto& input = inputs[chunk];
+            unit.average_condition = counts[chunk] > 0.0 ? conditions[chunk] / counts[chunk] : 1.0;
+            unit.average_land_value = clamp01(input.land_value);
+            unit.last_evaluated_tick = tick_value; ++unit.evaluation_count;
+            double capacity_sum = 0.0;
+            for (std::size_t use = 0; use < BuildingUseCount; ++use) {
+                const auto kind = static_cast<BuildingUse>(use);
+                const double access = kind == BuildingUse::Industrial ? input.freight_accessibility : input.accessibility;
+                const double viability = clamp01(0.45 * (1.0 - input.vacancy[use]) +
+                    0.20 * input.utility_capacity + 0.15 * access +
+                    0.10 * input.civic_quality + 0.10 * input.land_value_for(kind) -
+                    0.15 * input.tax_burden_for(kind));
+                // Keep observed demand necessary: infrastructure cannot invent
+                // tenants or financing for an empty, unconnected district.
+                const double pressure = clamp01(input.demand[use]) *
+                    clamp01(0.50 + 0.25 * access + 0.25 * viability);
+                unit.pressure[use] += (pressure - unit.pressure[use]) * config_.pressure_smoothing;
+                unit.viability[use] += (viability - unit.viability[use]) * config_.viability_smoothing;
+                unit.redevelopment_pressure[use] = clamp01(0.40 * input.land_value_for(kind) +
+                    0.30 * access + 0.20 * input.rail_accessibility + 0.10 * (1.0 - unit.average_condition));
+                unit.capacity[use] = record(chunk,kind).capacity[use];
+                config_.max_capacity_per_chunk = std::max(config_.max_capacity_per_chunk,unit.capacity[use]);
+                unit.occupancy[use] = std::min(unit.capacity[use],record(chunk,kind).occupancy[use]);
+                unit.vacancy[use] = clamp01(input.vacancy[use]);
+                capacity_sum += unit.capacity[use];
+                unit.blocked_reason[use] = input.utility_capacity < config_.utility_hard_constraint ? DevelopmentBlockedReason::Utility :
+                    access < 0.10 ? DevelopmentBlockedReason::Accessibility :
+                    input.demand[use] < config_.pressure_threshold ? DevelopmentBlockedReason::NoDemand :
+                    unit.vacancy[use] > config_.vacancy_threshold && unit.capacity[use] > 0.0 ? DevelopmentBlockedReason::ExcessVacancy :
+                    DevelopmentBlockedReason::None;
+                ++metrics_.blocked_reason_counts[static_cast<std::size_t>(unit.blocked_reason[use])];
+                auto& summary = record(chunk, kind);
+                summary.development_pressure = unit.pressure[use]; summary.viability = unit.viability[use];
+                summary.redevelopment_pressure = unit.redevelopment_pressure[use];
+                summary.blocked_reason = unit.blocked_reason[use];
+                hash = mix(hash, bits(unit.pressure[use])); hash = mix(hash, bits(unit.viability[use]));
+                hash = mix(hash, bits(unit.capacity[use])); hash = mix(hash, bits(unit.occupancy[use]));
+            }
+            for (std::size_t use = 0; use < BuildingUseCount; ++use)
+                unit.use_shares[use] = capacity_sum > 0.0 ? unit.capacity[use] / capacity_sum : 0.0;
+            dirty_chunks_[chunk] = 0U;
+        }
+        has_update_tick_ = true; last_update_tick_ = tick_value;
+        metrics_.tick = tick_value; refresh_metrics(tick_value);
+        metrics_.updated = true; metrics_.state_hash = hash;
+        metrics_.stable = validate_invariants();
+    }
+    for (std::size_t chunk = 0; chunk < inputs.size(); ++chunk) {
+        auto& input = inputs[chunk];
+        if (input.starter_bootstrap) continue;
+        for (std::size_t use = 0; use < BuildingUseCount; ++use)
+            input.demand[use] = clamp01(input.demand[use] * (0.85 + 0.30 * units_[chunk].pressure[use]));
+    }
+    return metrics_;
 }
 
 bool BuildingDevelopmentSystem::restore_persistent_state(const BuildingDevelopmentPersistentState& state, std::string* error) {

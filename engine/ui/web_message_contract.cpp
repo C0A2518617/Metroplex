@@ -206,6 +206,8 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "constructionFreeze") return "type frozen";
     if (type == "infrastructurePlan") return "type action kind radius id";
     if (type == "municipalLand") return "type action id generation";
+    if (type == "cityNetworks") return "type action freightRoadAllocation freightRailAllocation";
+    if (type == "regionalNetwork") return "type action name municipality chunk first second service costShareFirst id propertyTaxRate incomeTaxRate salesTaxRate";
     if (type == "disaster") return "type action kind radius severity generatorId";
     if (type == "visualRenderPreset") return "type purpose";
     if (type == "visualTuning") return "type key value";
@@ -348,6 +350,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "constructionFreeze") return "frozen";
         if (type == "infrastructurePlan") return "action";
         if (type == "municipalLand") return "action id generation";
+        if (type == "cityNetworks" || type == "regionalNetwork") return "action";
         if (type == "disaster") return "action";
         if (type == "visualRenderPreset") return "purpose";
         if (type == "visualTuning") return "key value";
@@ -450,6 +453,19 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         number_is("generation", 0.0, 4294967295.0, true) && number_is("x", -100.0, 100.0) && number_is("z", -100.0, 100.0);
     else if (type == "buildingSurface") valid = number_is("id", 1.0, 9007199254740991.0, true) &&
         number_is("generation", 0.0, 4294967295.0, true) && number_is("surface", 0.0, 4.0, true);
+    else if (type == "cityNetworks") valid = string_is("action", {"policy"}) &&
+        number_is("freightRoadAllocation",0,1) && number_is("freightRailAllocation",0,1);
+    else if (type == "regionalNetwork") {
+        const auto municipality = number_is("municipality",1,4294967295.0,true);
+        valid = (string_is("action",{"create"}) && string_field("name")) ||
+            (string_is("action",{"rename"}) && municipality && string_field("name")) ||
+            (string_is("action",{"assignChunk"}) && municipality && number_is("chunk",0,999999,true)) ||
+            (string_is("action",{"tax"}) && municipality && number_is("propertyTaxRate",0,.25) &&
+                number_is("incomeTaxRate",0,.25) && number_is("salesTaxRate",0,.25)) ||
+            (string_is("action",{"agreement"}) && number_is("first",1,4294967295.0,true) &&
+                number_is("second",1,4294967295.0,true) && number_is("service",0,2,true) && number_is("costShareFirst",0,1)) ||
+            (string_is("action",{"removeAgreement"}) && number_is("id",1,9007199254740991.0,true));
+    }
     else if (type == "financeTax") valid = number_is("category", 0.0, 3.0, true) && number_is("rate", 0.0, 0.20);
     else if (type == "financeFunding") valid = number_is("service", 0.0, 3.0, true) && number_is("funding", 0.0, 2.0);
     else if (type == "financeDebt") {
@@ -479,7 +495,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "municipalLand") valid = string_is("action", {"purchase", "sell"}) &&
         number_is("id", 1, 9007199254740991.0, true) && number_is("generation", 0, 4294967295.0, true);
     else if (type == "zoneStyle") valid = number_is("density", 0.0, 4.0, true);
-    else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "Landfill", "WasteIncinerator", "PocketPark", "StationPlaza", "MegaSolar", "WindTurbine", "LargeWindTurbine", "NuclearPowerPlant"});
+    else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "Landfill", "WasteIncinerator", "PocketPark", "StationPlaza", "MegaSolar", "WindTurbine", "LargeWindTurbine", "NuclearPowerPlant", "RadioMast", "TelecomTower", "ServerFarm"});
     else if (type == "directConstruction") valid = string_field("id") && number_is("price", .01, 1e15);
     else if (type == "propTool") valid = string_is("kind", {"VendingMachine", "Tree", "Bench", "RecyclingBins", "FlowerBed", "Remove"});
     else if (type == "propSettings") valid = string_is("mode", {"Single", "Row"}) &&
@@ -563,7 +579,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         else if (string_is("action", {"setFare"})) valid = valid && number_is("fare", 0.0, 1.0e6);
         else if (string_is("action", {"setTrainsets"})) valid = valid && number_is("trainsets", 0.0, 0.0, true);
         else if (string_is("action", {"toggleStop"})) valid = valid && number_is("stopIndex", 0.0, 1.0e6, true);
-        else if (string_is("action", {"addType"})) valid = valid && string_is("serviceType", {"Local", "Rapid", "Express", "Custom"});
+        else if (string_is("action", {"addType"})) valid = valid && string_is("serviceType", {"Local", "Rapid", "Express", "Freight", "Custom"});
     }
     else if (type == "railLine") valid = string_is("action", {"back", "cancel", "finish"});
     else if (type == "networkUpgrade") valid = string_is("kind", {"Road", "Rail"}) && bool_is("enabled");

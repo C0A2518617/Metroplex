@@ -2047,8 +2047,7 @@ RailServiceId RailNetwork::create_service(std::string name, RailServiceType type
 RailServiceId RailNetwork::create_service_variant(RailServiceId source_id,
     RailServiceType type) {
     const auto* source = find_service(source_id);
-    if (source == nullptr || source->type == RailServiceType::Freight ||
-        type == RailServiceType::Freight) return 0U;
+    if (source == nullptr || source->type == RailServiceType::Freight) return 0U;
     const auto line_id = source->line_id == 0U ? source->id : source->line_id;
     if (type != RailServiceType::Custom &&
         std::any_of(services_.begin(), services_.end(), [line_id, type](const RailService& service) {
@@ -2723,6 +2722,8 @@ bool RailNetwork::restore_persistent_state(const RailPersistentState& state, std
     recompute_connectivity();
     (void)repair_disconnected_services();
     recompute_hash();
+    demand_ = {}; modal_raw_demand_ = {}; modal_journeys_.clear(); modal_origin_points_.clear();
+    modal_station_origins_.clear(); modal_station_served_.clear(); has_modal_baseline_ = false;
     return true;
 }
 
@@ -2877,6 +2878,8 @@ void RailNetwork::recompute_hash() noexcept {
 void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> locations,
     std::size_t chunk_count, bool reuse_static_work) {
     demand_work_metrics_ = {};
+    has_modal_baseline_ = false;
+    modal_journeys_.clear(); modal_origin_points_.clear();
     demand_ = {};
     demand_.chunk_share.resize(chunk_count);
     const auto count = stations_.size();
@@ -3001,8 +3004,8 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
         cache.paths.resize(bytes_per_origin == 0U ? 0U :
             std::min(count, route_cache_bytes / bytes_per_origin));
     }
-    struct Journey { std::size_t from, to; double wanted; double fare = 0.0; std::vector<Link> legs; };
-    std::vector<Journey> journeys;
+    using Journey = ModalDemandJourney;
+    auto& journeys = modal_journeys_;
     std::vector<double> wanted(services_.size()), station_wanted(count);
     for (std::size_t origin = 0; origin < count; ++origin) {
         if (origins[origin] <= 0.0) continue;
@@ -3078,7 +3081,7 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
         }
     }
     std::vector<double> served_origin(count);
-    for (const auto& journey : journeys) {
+    for (auto& journey : journeys) {
         double fraction = 1.0;
         auto station = journey.from;
         for (const auto& leg : journey.legs) {
@@ -3089,6 +3092,7 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
         }
         const double served = journey.wanted * std::clamp(fraction, 0.0, 1.0);
         const double denied = journey.wanted - served;
+        journey.served = served; journey.denied = denied;
         demand_.served += served; demand_.denied += denied; served_origin[journey.from] += served;
         demand_.fare_per_hour += served * journey.fare;
         station = journey.from;
@@ -3128,6 +3132,8 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
     for (std::size_t i = 0; i < locations.size(); ++i) if (nearest[i] < count) {
         if (!graph[nearest[i]].empty()) demand_.accessible_trips += trips[i];
         if (origins[nearest[i]] > 0.0) {
+            modal_origin_points_.push_back({nearest[i],locations[i].chunk,trips[i],economy::hourly_from_daily(
+                std::max(0.0,locations[i].workers)*rail_economy_calibration.commute_trips_per_worker_per_day)});
             const auto served_fraction = std::clamp(served_origin[nearest[i]] / origins[nearest[i]], 0.0, 1.0);
             demand_.diverted_commute_trips += economy::hourly_from_daily(
                 std::max(0.0, locations[i].workers) * rail_economy_calibration.commute_trips_per_worker_per_day) * served_fraction;
@@ -3140,6 +3146,79 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
     for (std::size_t i = 0; i < chunk_count; ++i)
         demand_.chunk_share[i] = chunk_trips[i] > 0.0 ? std::clamp(demand_.chunk_share[i]/chunk_trips[i], 0.0, 1.0) : 0.0;
     recompute_hash();
+    modal_raw_demand_ = demand_; modal_station_origins_ = std::move(origins);
+    modal_station_served_ = std::move(served_origin); modal_baseline_hash_ = state_hash(); has_modal_baseline_ = true;
+}
+
+bool RailNetwork::apply_modal_demand_limits(std::span<const double> max_chunk_shares) {
+    if (!has_modal_baseline_ || max_chunk_shares.size() != modal_raw_demand_.chunk_share.size() ||
+        state_hash() != modal_baseline_hash_ || modal_raw_demand_.stations.size() != stations_.size()) return false;
+    for (const auto value : max_chunk_shares) if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;
+    std::vector<double> chunk_factor(max_chunk_shares.size(),1.0);
+    auto next = modal_raw_demand_;
+    for (std::size_t i = 0; i < chunk_factor.size(); ++i) {
+        const auto raw = modal_raw_demand_.chunk_share[i];
+        next.chunk_share[i] = std::min(raw,max_chunk_shares[i]);
+        chunk_factor[i] = raw > 0.0 ? next.chunk_share[i] / raw : 1.0;
+    }
+    std::vector<double> origin_factor(stations_.size(),0.0);
+    for (const auto& point : modal_origin_points_) {
+        const double factor = point.chunk < chunk_factor.size() ? chunk_factor[point.chunk] : 1.0;
+        origin_factor[point.station] += point.trips * factor;
+    }
+    for (std::size_t i = 0; i < origin_factor.size(); ++i)
+        origin_factor[i] = modal_station_origins_[i] > 0.0 ?
+            std::clamp(origin_factor[i] / modal_station_origins_[i],0.0,1.0) : 1.0;
+    next.served = next.denied = next.fare_per_hour = next.diverted_commute_trips = 0.0;
+    for (auto& station : next.stations) station = RailStationDemand{station.id};
+    std::vector<double> ridership(services_.size()), wanted(services_.size()), station_wanted(stations_.size());
+    for (const auto& journey : modal_journeys_) {
+        const double factor = origin_factor[journey.from];
+        const double served = journey.served * factor, desired = journey.wanted * factor;
+        next.served += served; next.denied += journey.denied * factor; next.fare_per_hour += served * journey.fare;
+        station_wanted[journey.from] += desired;
+        auto station = journey.from;
+        for (const auto& leg : journey.legs) {
+            wanted[leg.service] += desired; ridership[leg.service] += served;
+            next.stations[station].boardings += served;
+            next.stations[station].waiting += served * services_[leg.service].waiting_time_minutes / 60.0;
+            next.stations[leg.to].alightings += served;
+            station_wanted[leg.to] += desired * (leg.to == journey.to ? 1.0 : 2.0);
+            station = leg.to;
+        }
+        next.stations[journey.from].denied_per_hour += journey.denied * factor;
+    }
+    for (const auto& point : modal_origin_points_) {
+        const double served_fraction = modal_station_origins_[point.station] > 0.0 ?
+            std::clamp(modal_station_served_[point.station] / modal_station_origins_[point.station],0.0,1.0) : 0.0;
+        const double factor = point.chunk < chunk_factor.size() ? chunk_factor[point.chunk] : 1.0;
+        next.diverted_commute_trips += point.commute * served_fraction * factor;
+    }
+    // All validation precedes mutation. The journey ledger preserves original
+    // routes and transfer fares; only actual riders and their income change.
+    demand_ = std::move(next);
+    metrics_.passenger_trips = static_cast<std::uint64_t>(demand_.served);
+    metrics_.unserved_passengers = static_cast<std::uint64_t>(demand_.denied);
+    metrics_.rail_mode_share = demand_.trips > 0.0 ? demand_.served / demand_.trips : 0.0;
+    metrics_.road_relief = demand_.commute_trips > 0.0 ? demand_.diverted_commute_trips / demand_.commute_trips : 0.0;
+    metrics_.overloaded_services = metrics_.overloaded_stations = 0;
+    double total_boardings = 0.0, total_capacity = 0.0, total_wait = 0.0, total_travel = 0.0;
+    for (std::size_t i = 0; i < services_.size(); ++i) {
+        auto& service = services_[i]; service.ridership_per_hour = ridership[i];
+        service.load_factor = service.capacity_per_hour > 0.0 ? ridership[i] / service.capacity_per_hour : 0.0;
+        total_boardings += ridership[i]; total_capacity += service.capacity_per_hour;
+        total_wait += service.waiting_time_minutes * ridership[i]; total_travel += service.journey_minutes * ridership[i];
+        if (wanted[i] > service.capacity_per_hour) ++metrics_.overloaded_services;
+    }
+    metrics_.mean_load_factor = total_capacity > 0.0 ? total_boardings / total_capacity : 0.0;
+    metrics_.mean_waiting_time_minutes = total_boardings > 0.0 ? total_wait / total_boardings : 0.0;
+    metrics_.mean_travel_time_minutes = total_boardings > 0.0 ? total_travel / total_boardings : 0.0;
+    for (std::size_t i = 0; i < stations_.size(); ++i) {
+        stations_[i].usage = demand_.stations[i].boardings + demand_.stations[i].alightings;
+        stations_[i].waiting_passengers = demand_.stations[i].waiting;
+        if (station_wanted[i] > stations_[i].passenger_capacity) ++metrics_.overloaded_stations;
+    }
+    recompute_hash(); return true;
 }
 
 } // namespace metroplex::rail

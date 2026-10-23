@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <map>
 #include <numeric>
 
@@ -11,7 +12,7 @@ namespace metroplex::graphics {
 // Retain the largest authored face of each connected optional prop. Shared
 // positions join split face vertices, while permanent ground/trees never enter
 // the reduction. Source UVs and texture/colour survive on the flat replacement.
-inline void flatten_optional_props(RoadRenderMesh& mesh) {
+inline void legacy_flatten_optional_props(RoadRenderMesh& mesh) {
     std::vector<std::size_t> roots(mesh.vertices.size());std::iota(roots.begin(),roots.end(),0U);
     const auto root=[&](std::size_t i){while(roots[i]!=i){roots[i]=roots[roots[i]];i=roots[i];}return i;};
     std::map<std::array<long long,3>,std::size_t> positions;
@@ -96,6 +97,32 @@ inline void flatten_optional_props(RoadRenderMesh& mesh) {
             }
             result.indices.push_back(next);
         }
+    }
+    mesh=std::move(result);
+}
+
+// Quality fallback: without a certificate, only exact duplicate vertices may
+// be merged. Position, UV, colour and all material words remain bit-identical;
+// unlike generic cards this keeps side/top silhouettes and lighting intact.
+inline void flatten_optional_props(RoadRenderMesh& mesh) {
+    static_assert(sizeof(RoadRenderVertex)==48);
+    std::map<std::array<unsigned char,49>,std::uint32_t> vertices;
+    RoadRenderMesh result;
+    result.vertices.reserve(mesh.vertices.size());result.indices.reserve(mesh.indices.size());
+    result.structural_values.reserve(mesh.vertices.size());
+    std::vector<std::uint32_t> remap(mesh.vertices.size(),UINT32_MAX);
+    for(const auto old:mesh.indices) {
+        if(old>=mesh.vertices.size())return;
+        auto& next=remap[old];
+        if(next==UINT32_MAX) {
+            std::array<unsigned char,49> key{};
+            std::memcpy(key.data(),&mesh.vertices[old],sizeof(RoadRenderVertex));
+            key[48]=old<mesh.structural_values.size()?mesh.structural_values[old]:254;
+            const auto [found,added]=vertices.emplace(key,static_cast<std::uint32_t>(result.vertices.size()));
+            next=found->second;
+            if(added){result.vertices.push_back(mesh.vertices[old]);result.structural_values.push_back(key[48]);}
+        }
+        result.indices.push_back(next);
     }
     mesh=std::move(result);
 }

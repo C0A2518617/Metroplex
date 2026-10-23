@@ -23,6 +23,10 @@ std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept { return (ha
 std::uint64_t bits(double value) noexcept { return std::bit_cast<std::uint64_t>(value); }
 std::uint64_t splitmix64(std::uint64_t value) noexcept { value += 0x9E3779B97F4A7C15ULL; value = (value ^ (value >> 30U)) * 0xBF58476D1CE4E5B9ULL; value = (value ^ (value >> 27U)) * 0x94D049BB133111EBULL; return value ^ (value >> 31U); }
 bool finite_nonnegative(double value) noexcept { return std::isfinite(value) && value >= 0.0; }
+double administrative_utility_ratio(const ParcelDevelopmentInput& input) noexcept {
+    return std::isfinite(input.administrative_utility_ratio) ?
+        std::clamp(input.administrative_utility_ratio, 0.0, 1.0) : 0.0;
+}
 auto capacity_key(const BuildingEntity& building) noexcept {
     const bool completed = building.lifecycle != BuildingLifecycleState::UnderConstruction &&
         building.lifecycle != BuildingLifecycleState::Demolished && building.condition > 0.0;
@@ -655,6 +659,22 @@ bool ParcelBuildingSystem::mark_chunk_dirty(std::uint32_t chunk_index) noexcept 
     if (chunk_index >= dirty_chunks_.size()) return false; dirty_chunks_[chunk_index] = 1U; return true;
 }
 
+bool ParcelBuildingSystem::assign_chunk_municipality(std::uint32_t chunk_index,
+    regional::MunicipalityId municipality) {
+    if (chunk_index >= dirty_chunks_.size() || municipality == 0U) return false;
+    bool changed = false;
+    const auto begin = parcel_begin_by_chunk_[chunk_index], count = parcel_count_by_chunk_[chunk_index];
+    for (std::size_t i = begin; i < static_cast<std::size_t>(begin) + count; ++i) {
+        auto& parcel = parcels_[i];
+        if (parcel.municipality == municipality) continue;
+        parcel.municipality = municipality;
+        if (auto* building = find_mutable(parcel.building)) building->municipality = municipality;
+        changed = true;
+    }
+    if (changed) refresh_metrics(true);
+    return true;
+}
+
 std::vector<ParcelRecord> ParcelBuildingSystem::form_chunk(std::uint32_t chunk_index, const ParcelFormationInput& input) const {
     std::vector<ParcelRecord> result;
     if (input.use_explicit_candidates) {
@@ -1034,10 +1054,11 @@ std::array<double, BuildingUseCount> ParcelBuildingSystem::pressure_for(const Pa
     const ParcelDevelopmentInput& input) const noexcept {
     std::array<double, BuildingUseCount> result{};
     const auto utilities=road_utility_service(parcel.road_id,input.utility_service);
-    const double utility_core = std::min({utilities[0],utilities[1],utilities[2],road_utility_access_enabled_ ? 1.0 : input.utility_capacity});
+    const auto administrative_service = administrative_utility_ratio(input);
+    const double utility_core = std::min({utilities[0],utilities[1],utilities[2],road_utility_access_enabled_ ? 1.0 : input.utility_capacity, administrative_service});
     for (std::size_t use = 0; use < result.size(); ++use) {
         const double access = std::clamp(input.accessibility * 0.65 + input.rail_accessibility * 0.35, 0.0, 1.0);
-        const double utility = std::clamp(utility_core + (use == static_cast<std::size_t>(BuildingUse::Commercial) ? input.utility_service[4] * 0.10 : 0.0), 0.0, 1.0);
+        const double utility = std::min(administrative_service, std::clamp(utility_core + (use == static_cast<std::size_t>(BuildingUse::Commercial) ? input.utility_service[4] * 0.10 : 0.0), 0.0, 1.0));
         const double freight = use == static_cast<std::size_t>(BuildingUse::Industrial) || use == static_cast<std::size_t>(BuildingUse::Commercial) || use == static_cast<std::size_t>(BuildingUse::Mixed)
             ? input.freight_accessibility : 0.5;
         const double vacancy_penalty = std::max(
@@ -1084,7 +1105,7 @@ DevelopmentRejectionReason ParcelBuildingSystem::rejection_for(const ParcelRecor
     if (parcel.area < config_.minimum_area) return DevelopmentRejectionReason::ParcelTooSmall;
     if (parcel.land_use != use && parcel.land_use != BuildingUse::Mixed) return DevelopmentRejectionReason::ZoningMismatch;
     const auto utilities=road_utility_service(parcel.road_id,input.utility_service);
-    const double utility_core = std::min({utilities[0],utilities[1],utilities[2],road_utility_access_enabled_ ? 1.0 : input.utility_capacity});
+    const double utility_core = std::min({utilities[0],utilities[1],utilities[2],road_utility_access_enabled_ ? 1.0 : input.utility_capacity, administrative_utility_ratio(input)});
     if (utility_core < config_.minimum_utility_service) return DevelopmentRejectionReason::UtilityShortage;
     if (!starter_home && input.land_value_for(use) < config_.minimum_land_value)
         return DevelopmentRejectionReason::LandValueTooLow;
@@ -1103,6 +1124,7 @@ DevelopmentRejectionReason ParcelBuildingSystem::rejection_for(const ParcelRecor
 BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, BuildingUse use,
     const ParcelDevelopmentInput& input, std::uint64_t tick_value,
     double residential_credit_floor) {
+    if (administrative_utility_ratio(input) < config_.minimum_utility_service) return {};
     if (can_sell_municipal_land({parcel.id, parcel.generation})) return {};
     BuildingEntity building{}; building.asset_id = 1U + static_cast<std::uint64_t>(use) * 10U;
     const double intensity = std::clamp(input.land_value_for(use) * 0.40 + input.accessibility * 0.35 + input.rail_accessibility * 0.25, 0.0, 1.0);
@@ -1210,6 +1232,7 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
 
 bool ParcelBuildingSystem::start_redevelopment(BuildingEntity& building,
     const ParcelDevelopmentInput& input, std::uint64_t tick_value) {
+    if (administrative_utility_ratio(input) < config_.minimum_utility_service) return false;
     if (const auto* binding = asset_binding(building.id); binding && binding->player_placed) return false;
     if (building.development_level == DevelopmentDensity::High ||
         !input.development_enabled || input.construction_material_availability < 0.25 ||
@@ -1383,7 +1406,7 @@ void ParcelBuildingSystem::update_building(BuildingEntity& building, const Parce
     }
     const auto* service_parcel = std::as_const(*this).find(building.parcel);
     const auto utilities = service_parcel ? road_utility_service(service_parcel->road_id,input.utility_service) : std::array<double,3>{};
-    const double service = std::min({utilities[0],utilities[1],utilities[2]});
+    const double service = std::min({utilities[0],utilities[1],utilities[2],administrative_utility_ratio(input)});
     building.operating_viability = std::clamp(occupancy_ratio * 0.55 + service * 0.20 + input.accessibility * 0.15 + input.land_value_for(building.land_use) * 0.10 - input.tax_burden_for(building.land_use) * 0.10 -
         (1.0 - market_viability) * 0.35, 0.0, 1.0);
     if (occupancy_ratio < config_.decline_occupancy || building.operating_viability < 0.28) {

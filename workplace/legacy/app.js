@@ -1696,7 +1696,8 @@ function renderTypeEditor() {
   const found = findLine(inspectId);
   if (!found) { closeRoutePanel(); return; }
   const { line } = found;
-  const addButtons = '<button type="button" class="rte-add" data-add-type="Custom" aria-label="空の種別を追加">＋ 種別を追加</button>';
+  const addButtons = '<button type="button" class="rte-add" data-add-type="Custom" aria-label="空の種別を追加">＋ 種別を追加</button>' +
+    `<button type="button" class="rte-add" data-add-type="Freight" aria-label="${uiString('貨物種別を追加', 'Add freight service type')}">＋ ${uiString('貨物種別を追加', 'Add freight service type')}</button>`;
   const head = ['<th>項目</th>'].concat(line.types.map(t =>
     `<th style="background:${t.color}44"><button type="button" class="rte-type-name" data-rename-type="${t.rawId}" title="種別名を変更">${escapeHtml(t.name)}</button>` +
       (line.types.length > 1 ? `<button type="button" class="rte-type-delete" data-delete-type="${t.rawId}" title="この種別だけ削除">×</button>` : '') +

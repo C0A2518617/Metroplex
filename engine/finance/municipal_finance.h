@@ -296,6 +296,10 @@ public:
     [[nodiscard]] bool validate_invariants() const noexcept;
 
     bool set_tax_rate(RevenueCategory category, double rate) noexcept;
+    // Derived from persisted municipality policy/territory. Columns are
+    // property, income and sales rate offsets; empty restores citywide rates.
+    // Not independently persisted or hashed: callers rebuild after loading.
+    bool set_regional_tax_deltas(std::span<const std::array<double,3>> deltas);
     bool set_civic_funding(civic::CivicServiceType service, double funding) noexcept;
     bool set_healthcare_user_fee(IncomeTier tier, double rate) noexcept;
     bool set_household_support(IncomeTier tier, double amount_per_resident) noexcept;
@@ -340,6 +344,7 @@ private:
     void update_credit() noexcept;
     MunicipalFinanceConfig config_{};
     std::vector<FiscalTaxBaseState> tax_bases_;
+    std::vector<std::array<double,3>> regional_tax_deltas_;
     FiscalRevenueState revenue_{};
     FiscalExpenditureState expenditure_{};
     FiscalMetrics metrics_{};

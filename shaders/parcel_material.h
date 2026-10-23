@@ -20,7 +20,7 @@ PM_CONSTANT ParcelMaterialWord authored_bare_metal_marker = 0x01000000U;
 PM_CONSTANT ParcelMaterialWord optional_city_prop_material_marker = 0x80000040U;
 PM_FUNCTION bool is_optional_city_prop(ParcelMaterialWord traffic,
     ParcelMaterialWord profile, ParcelMaterialWord material) {
-    return profile==0U && traffic==254U &&
+    return (profile==0U || profile==0xe5000000U) && traffic==254U &&
         (material&optional_city_prop_material_marker)==optional_city_prop_material_marker;
 }
 PM_FUNCTION bool is_parcel_ground_surface(ParcelMaterialWord traffic,

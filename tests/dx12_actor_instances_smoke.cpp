@@ -40,7 +40,8 @@ void check_physical_pointer_sampling(metroplex::platform::windows::Win32Window& 
         throw std::runtime_error("disabled input accepted a physical pointer");
     window.set_input_enabled(true);
 }
-void capture_production_car_pair(const std::filesystem::path& directory) {
+std::vector<std::uint64_t> capture_production_car_pair(const std::filesystem::path& directory,
+    bool compact=true, bool device_local=true) {
     using namespace metroplex;
     std::filesystem::create_directories(directory);
     transport::RoadNetworkSource source;
@@ -70,6 +71,7 @@ void capture_production_car_pair(const std::filesystem::path& directory) {
     if (!window.create(L"Metroplex production car LOD pair",960U,640U))
         throw std::runtime_error("production car capture window failed");
     graphics::dx12::Dx12Renderer renderer;
+    renderer.set_actor_storage_policy(compact,device_local);
     renderer.initialize(window.native_handle(),window.width(),window.height());
     renderer.set_vsync(false);
     renderer.set_time_of_day(13.5F);
@@ -99,6 +101,7 @@ void capture_production_car_pair(const std::filesystem::path& directory) {
     camera.distance=10.0;
     camera.world_height=10.0;
     camera.allow_horizon=true;
+    std::vector<std::uint64_t> hashes;
     for (const auto [pitch,name] : {
         std::pair{1.40,"shallow"},std::pair{0.65,"steep"}}) {
         camera.pitch=pitch;
@@ -126,9 +129,21 @@ void capture_production_car_pair(const std::filesystem::path& directory) {
         const auto result=renderer.take_frame_capture_result();
         if (!result || !result->success || renderer.frame_metrics().compact_actor_visible != 1U)
             throw std::runtime_error("production car capture did not render the near car");
+        hashes.push_back(result->non_ui_pixel_hash);
+        const auto& metrics=renderer.frame_metrics();
+        if (!metrics.compact_actor_index_source_bytes ||
+            metrics.compact_actor_index_stored_bytes != metrics.compact_actor_index_source_bytes/(compact?2U:1U) ||
+            metrics.compact_actor_geometry_device_bytes != (device_local?metrics.compact_actor_geometry_bytes:0U))
+            throw std::runtime_error("actor storage policy/byte accounting did not apply");
+        std::cout << "actor storage proof: compact=" << compact << " device=" << device_local
+            << " view=" << name << " pixel_hash=" << result->non_ui_pixel_hash
+            << " index_source=" << metrics.compact_actor_index_source_bytes
+            << " index_stored=" << metrics.compact_actor_index_stored_bytes
+            << " geometry=" << metrics.compact_actor_geometry_bytes << '\n';
     }
     renderer.shutdown();
     window.destroy();
+    return hashes;
 }
 } // namespace
 
@@ -187,8 +202,8 @@ int main(int argc,char** argv) {
         renderer.set_road_actor_instances(std::move(scene),.05);
         renderer.advance_road_actor_interpolation(.025);
         renderer.begin_resource_uploads();renderer.render_frame();
-        if(renderer.frame_metrics().resource_creations>2U) {
-            std::cerr<<"first actor batch allocated more than geometry plus slot arena\n";return 5;
+        if(renderer.frame_metrics().resource_creations>3U) {
+            std::cerr<<"first actor batch allocated more than geometry, staging and slot arena\n";return 5;
         }
         renderer.begin_resource_uploads();renderer.render_frame();
         const auto metrics=renderer.frame_metrics();
@@ -306,7 +321,9 @@ int main(int argc,char** argv) {
         };
         // All remaining templates appear in the same frame. No staged presentation.
         publish(1U);
-        if(!verify(graphics::road_actor_template_count,2U)||!verify(graphics::road_actor_template_count,1U)||!verify(graphics::road_actor_template_count,0U)) return 6;
+        // First publication creates one geometry allocation, one staging
+        // allocation and one instance arena. Later frames reuse residency.
+        if(!verify(graphics::road_actor_template_count,3U)||!verify(graphics::road_actor_template_count,1U)||!verify(graphics::road_actor_template_count,0U)) return 6;
         // Each slot grows once, even though every template and cascade grows.
         publish(8U);
         if(!verify((8U*graphics::road_actor_template_count),1U)||!verify((8U*graphics::road_actor_template_count),1U)||!verify((8U*graphics::road_actor_template_count),0U)) return 7;
@@ -322,6 +339,16 @@ int main(int argc,char** argv) {
             renderer.frame_metrics().compact_actor_instance_capacity_bytes!=0U) return 10;
         if(argc==3 && std::string_view(argv[1])=="--capture-dir")
             capture_production_car_pair(argv[2]);
+        const auto storage_directory=std::filesystem::temp_directory_path()/
+            ("metroplex_actor_storage_"+std::to_string(GetCurrentProcessId()));
+        const auto reference=capture_production_car_pair(storage_directory/"reference",false,false);
+        for (const auto [compact,device_local]:{
+            std::pair{true,false},std::pair{false,true},std::pair{true,true}}) {
+            const auto candidate=capture_production_car_pair(storage_directory/
+                (std::string(compact?"compact":"wide")+(device_local?"-device":"-upload")),compact,device_local);
+            if (candidate!=reference)
+                throw std::runtime_error("lossless actor storage changed production car pixels");
+        }
         return 0;
     } catch(const std::exception& exception) {
         std::cerr<<exception.what()<<'\n';return 1;

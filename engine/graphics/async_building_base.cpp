@@ -241,12 +241,9 @@ struct AsyncBuildingBase::State {
                 for (const auto& item : revisions) {
                     if (sequence.load() != input->sequence) return output;
                     const BuildingDetailTile coordinate{item.x,item.z};
-                    auto tile_layer=input->layer;
-                    if (input->body_focus.enabled && tile_layer==GrowableMeshLayer::CompactBase) {
-                        const double dx=(coordinate.x+.5)*128.-input->body_focus.x;
-                        const double dz=(coordinate.z+.5)*128.-input->body_focus.z;
-                        if (std::hypot(dx,dz)>input->body_focus.radius+91.)tile_layer=GrowableMeshLayer::FarBase;
-                    }
+                    // Both bands use the certified compact shell. Camera motion
+                    // must not invalidate identical body geometry.
+                    const auto tile_layer=GrowableMeshLayer::CompactBase;
                     const auto revision=combine(combine(item.revision,identity),static_cast<unsigned>(tile_layer));
                     const auto found=cache.find(coordinate.key());
                     if(found!=cache.end() && found->second->revision==revision) {
@@ -346,7 +343,8 @@ void AsyncBuildingBase::request_shared(std::shared_ptr<const building::ParcelBui
     auto snapshot = std::make_shared<State::Snapshot>();
     snapshot->buildings = std::move(buildings); snapshot->catalog = catalog; snapshot->root = root;
     snapshot->terrain = state.terrain_snapshot; snapshot->tick = tick; snapshot->epoch = scene_epoch;
-    snapshot->layer = layer==GrowableMeshLayer::FarBase?layer:GrowableMeshLayer::CompactBase;
+    (void)layer;
+    snapshot->layer = GrowableMeshLayer::CompactBase;
     snapshot->body_focus=body_focus;
     snapshot->reset_generation = state.reset_generation;
     snapshot->sequence = ++state.sequence;

@@ -970,6 +970,72 @@ bool append_detailed_utility(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
 #include "engine/graphics/reference_batch/utility_incinerator_pass07.h"
 #include "engine/graphics/reference_batch/utility_nuclear.h"
 
+// Compact, asset-independent telecom silhouettes: a lattice radio mast, a
+// broadcast tower with equipment decks, and a cooled data-centre campus.
+void telecom_facility_mesh(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
+    double x, double z, double rotation, double ground, const FacilityMaterials& m) {
+    if (kind == ui::UtilityFacilityKind::ServerFarm) {
+        append_box(mesh,x,z,rotation,0,0,47,39,ground+.05,.15,m.asphalt);
+        append_box(mesh,x,z,rotation,-3,-2,34,26,ground+.2,9,m.wall_metal);
+        append_box(mesh,x,z,rotation,-3,-2,35,27,ground+9.2,.4,m.roof);
+        append_box(mesh,x,z,rotation,-3,11.1,34,.16,ground+4.2,1.4,m.window);
+        append_box(mesh,x,z,rotation,16,6,5,10,ground+.2,4,m.body);
+        for (const double cx : {-14.0,-7.0,0.0,7.0}) {
+            for (const double cz : {-9.0,2.0}) {
+                append_box(mesh,x,z,rotation,cx,cz,4.8,6,ground+9.6,1.6,m.concrete);
+                append_cylinder(mesh,x,z,rotation,cx,cz,1.6,ground+11.2,.2,16,m.roof);
+                append_box(mesh,x,z,rotation,cx,cz,.16,3,ground+11.4,.08,m.steel);
+            }
+        }
+        for (const double cx : {-18.0,-10.0,-2.0,6.0}) {
+            append_box(mesh,x,z,rotation,cx,16,5.5,3,ground+.2,2.4,m.body);
+            append_box(mesh,x,z,rotation,cx,17.55,4.4,.15,ground+.6,1.3,m.roof);
+        }
+        append_perimeter(mesh,x,z,rotation,47,39,ground,m.steel,15,6);
+        return;
+    }
+    const bool tower = kind == ui::UtilityFacilityKind::TelecomTower;
+    const double top = tower ? 64.0 : 28.0;
+    const double width = tower ? 31.0 : 17.0;
+    const double depth = tower ? 27.0 : 17.0;
+    append_box(mesh,x,z,rotation,0,0,width,depth,ground+.05,.15,m.yard);
+    append_box(mesh,x,z,rotation,tower ? -8.0 : -4.8,4.0,tower ? 8.0 : 5.0,5,
+        ground+.2,3.2,m.body);
+    append_box(mesh,x,z,rotation,tower ? -8.0 : -4.8,4.0,tower ? 8.4 : 5.4,5.4,
+        ground+3.4,.22,m.roof);
+    if (tower) {
+        append_cylinder_frustum(mesh,x,z,rotation,2,-2,3.4,1.7,ground+.2,48,12,m.concrete);
+        append_cylinder(mesh,x,z,rotation,2,-2,6.2,ground+43,1.0,24,m.steel);
+        append_cylinder(mesh,x,z,rotation,2,-2,5.8,ground+44,3,24,m.window);
+        append_cylinder(mesh,x,z,rotation,2,-2,6.2,ground+47,.5,24,m.white);
+        append_cylinder(mesh,x,z,rotation,2,-2,.55,ground+47.5,16.5,12,m.steel);
+    } else {
+        // Three legs with tapered horizontal decks make the open frame legible.
+        for (const double lx : {-1.5,1.5})
+            for (const double lz : {-1.5,1.5})
+                append_cylinder(mesh,x,z,rotation,lx,lz,.16,ground+.2,24,8,m.steel);
+        for (int deck = 0; deck < 8; ++deck) {
+            const double y = ground + 1.0 + static_cast<double>(deck) * 3.0;
+            for (const double side : {-1.5,1.5}) {
+                append_pipe(mesh,x,z,rotation,-1.5,side,1.5,side,y,.12,m.steel);
+                append_pipe(mesh,x,z,rotation,side,-1.5,side,1.5,y,.12,m.steel);
+            }
+        }
+        append_cylinder(mesh,x,z,rotation,0,0,.18,ground+24,4,8,m.steel);
+    }
+    const double center_x = tower ? 2.0 : 0.0;
+    const double center_z = tower ? -2.0 : 0.0;
+    for (int sector = 0; sector < 3; ++sector) {
+        const double angle = static_cast<double>(sector) * 2.09439510239319549;
+        const double ax = center_x + std::cos(angle) * (tower ? 2.5 : 1.9);
+        const double az = center_z + std::sin(angle) * (tower ? 2.5 : 1.9);
+        append_box(mesh,x,z,rotation,ax,az,.55,.75,ground+top-6,3.4,m.white,angle);
+        append_box(mesh,x,z,rotation,ax,az,.62,.82,ground+top-6.2,.15,m.steel,angle);
+    }
+    append_cylinder(mesh,x,z,rotation,center_x,center_z,.23,ground+top,.25,8,m.safety_red);
+    append_perimeter(mesh,x,z,rotation,width,depth,ground,m.steel,0,4);
+}
+
 } // namespace
 
 std::pair<double, double> utility_facility_render_dimensions(
@@ -986,6 +1052,9 @@ std::pair<double, double> utility_facility_render_dimensions(
     case ui::UtilityFacilityKind::WindTurbine: return {24.0, 70.0};
     case ui::UtilityFacilityKind::LargeWindTurbine: return {72.0, 70.0};
     case ui::UtilityFacilityKind::NuclearPowerPlant: return {72.0, 60.0};
+    case ui::UtilityFacilityKind::RadioMast: return {18.0, 18.0};
+    case ui::UtilityFacilityKind::TelecomTower: return {32.0, 28.0};
+    case ui::UtilityFacilityKind::ServerFarm: return {48.0, 40.0};
     }
     return {40.0, 34.0};
 }
@@ -1075,6 +1144,10 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
         return mesh;
     }
     switch (kind) {
+    case ui::UtilityFacilityKind::RadioMast:
+    case ui::UtilityFacilityKind::TelecomTower:
+    case ui::UtilityFacilityKind::ServerFarm:
+        telecom_facility_mesh(mesh,kind,x,z,rotation,ground,m); break;
     case ui::UtilityFacilityKind::WaterPlant:
         water_tower_mesh(mesh, x, z, rotation, ground, m); break;
     case ui::UtilityFacilityKind::SewagePlant:

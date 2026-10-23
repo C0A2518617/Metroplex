@@ -115,6 +115,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/growable_buildings.cpp
     engine/assets/published_asset_catalog.cpp
     engine/graphics/asset_preview.cpp
+    engine/graphics/baked_lod_runtime.cpp
     engine/graphics/wind_hdr_v1.cpp
     engine/graphics/fallback_building_mesh.cpp
     engine/graphics/growable_building_mesh.cpp
@@ -226,6 +227,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/building_debris.cpp
     engine/simulation/disasters.cpp
     engine/graphics/terrain_vegetation.cpp
+    engine/graphics/near_grass.cpp
     engine/graphics/riparian_dressing.cpp
     engine/power/power_utility.cpp
     engine/water/water_utility.cpp
@@ -233,6 +235,9 @@ set(METROPLEX_ENGINE_SOURCES
     engine/utilities/road_distribution.cpp
     engine/utilities/starter_utilities.cpp
     engine/utilities/utility_system.cpp
+    engine/utilities/telecommunications.cpp
+    engine/simulation/city_network_systems.cpp
+    engine/persistence/city_systems_save.cpp
     engine/freight/logistics_system.cpp
     engine/regional/regional_system.cpp
     engine/ui/ui_icon.cpp
@@ -263,6 +268,14 @@ set(METROPLEX_ENGINE_SOURCES
 )
 
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
+foreach(city_system_test IN ITEMS city_network_systems city_systems_save city_systems_runtime telecommunications telecom_facility telecom_power regional_gameplay regional_tax rail_modal_demand parcel_planning parcel_administrative_utility)
+    add_executable(metroplex_${city_system_test}_tests tests/${city_system_test}_tests.cpp)
+    target_link_libraries(metroplex_${city_system_test}_tests PRIVATE metroplex_engine)
+    if(BUILD_TESTING)
+        add_test(NAME metroplex_${city_system_test}_tests COMMAND metroplex_${city_system_test}_tests)
+        set_tests_properties(metroplex_${city_system_test}_tests PROPERTIES TIMEOUT 60 LABELS "city-systems;regression")
+    endif()
+endforeach()
 # Keep the shared estate construction dependency explicit even when localized
 # MSVC /showIncludes output is not decoded by an existing Ninja build tree.
 set_source_files_properties(engine/assets/photo_house_3.cpp engine/assets/photo_house_4.cpp
@@ -325,6 +338,11 @@ if(WIN32)
         add_executable(metroplex_dx12_actor_instances_smoke
             tests/dx12_actor_instances_smoke.cpp)
         target_link_libraries(metroplex_dx12_actor_instances_smoke PRIVATE metroplex_dx12)
+        add_executable(metroplex_night_street_details_smoke tests/night_street_details_smoke.cpp)
+        target_link_libraries(metroplex_night_street_details_smoke PRIVATE metroplex_dx12)
+        add_test(NAME metroplex_night_street_details_smoke COMMAND metroplex_night_street_details_smoke)
+        set_tests_properties(metroplex_night_street_details_smoke PROPERTIES
+            TIMEOUT 120 RUN_SERIAL TRUE LABELS "graphics;dx12;regression")
         add_executable(metroplex_dx12_vegetation_residency_smoke
             tests/dx12_vegetation_residency_smoke.cpp)
         target_link_libraries(metroplex_dx12_vegetation_residency_smoke PRIVATE metroplex_dx12)
@@ -838,6 +856,13 @@ target_link_libraries(metroplex_pv_city_map_tests PRIVATE metroplex_engine)
 add_executable(metroplex_riparian_props_tests tests/riparian_props_tests.cpp)
 target_link_libraries(metroplex_riparian_props_tests PRIVATE metroplex_engine)
 
+foreach(detail_test street_lighting_colour vehicle_headlights near_grass near_grass_surface_mask)
+    add_executable(metroplex_${detail_test}_tests tests/${detail_test}_tests.cpp)
+    target_link_libraries(metroplex_${detail_test}_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_${detail_test}_tests COMMAND metroplex_${detail_test}_tests)
+    set_tests_properties(metroplex_${detail_test}_tests PROPERTIES TIMEOUT 30 LABELS "graphics;regression")
+endforeach()
+
 add_executable(metroplex_riparian_dressing_tests tests/riparian_dressing_tests.cpp)
 target_link_libraries(metroplex_riparian_dressing_tests PRIVATE metroplex_engine)
 
@@ -890,6 +915,24 @@ endif()
 
 add_executable(metroplex_asset_cli tools/asset_cli/main.cpp)
 target_link_libraries(metroplex_asset_cli PRIVATE metroplex_engine)
+
+# Opt-in research probe; it writes only an explicitly supplied experiment directory.
+if(TARGET metroplex_dx12)
+    add_executable(metroplex_lod_bake_probe tools/lod_bake_probe/main.cpp)
+    target_link_libraries(metroplex_lod_bake_probe PRIVATE metroplex_dx12 windowscodecs ole32 psapi)
+endif()
+add_executable(metroplex_lod_quality_tests tests/lod_quality_tests.cpp)
+target_include_directories(metroplex_lod_quality_tests PRIVATE "${CMAKE_SOURCE_DIR}")
+add_executable(metroplex_index_storage_tests tests/index_storage_tests.cpp)
+target_include_directories(metroplex_index_storage_tests PRIVATE "${CMAKE_SOURCE_DIR}")
+add_executable(metroplex_baked_lod_runtime_tests tests/baked_lod_runtime_tests.cpp)
+target_link_libraries(metroplex_baked_lod_runtime_tests PRIVATE metroplex_engine)
+if(BUILD_TESTING)
+    add_test(NAME metroplex_baked_lod_runtime_tests COMMAND metroplex_baked_lod_runtime_tests)
+    add_test(NAME metroplex_lod_quality_tests COMMAND metroplex_lod_quality_tests)
+    add_test(NAME metroplex_index_storage_tests COMMAND metroplex_index_storage_tests)
+    add_test(NAME metroplex_lod_quality_image_tests COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/lod_quality_image_tests.py")
+endif()
 
 add_executable(metroplex_shipping_probe tools/shipping_probe.cpp)
 target_link_libraries(metroplex_shipping_probe PRIVATE metroplex_engine)
@@ -1199,6 +1242,8 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_tests COMMAND metroplex_tests)
     find_program(METROPLEX_NODE_EXECUTABLE NAMES node)
     if(METROPLEX_NODE_EXECUTABLE)
+        add_test(NAME metroplex_city_networks_ui_tests
+            COMMAND "${METROPLEX_NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/city_networks_ui_tests.cjs")
         add_test(NAME metroplex_news_feed_ui
             COMMAND "${METROPLEX_NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/verify_news_feed_ui.js")
         set_tests_properties(metroplex_news_feed_ui PROPERTIES LABELS "web-ui;news;regression")
@@ -1562,6 +1607,7 @@ if(TARGET metroplex_dx12_vegetation_residency_smoke)
     endif()
 endif()
 if(TARGET metroplex_dx12_actor_instances_smoke AND TARGET metroplex_runtime_shaders)
+    add_dependencies(metroplex_night_street_details_smoke metroplex_runtime_shaders)
     add_dependencies(metroplex_dx12_actor_instances_smoke metroplex_runtime_shaders)
 endif()
 

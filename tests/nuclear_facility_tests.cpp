@@ -22,7 +22,7 @@ int main() {
         require(ui::validate_command({1, ui::PlaceUtilityFacilityCommand{kind, 0, 0, 0, 20'000}}).success(),
             "real nuclear construction command rejected");
         require(!ui::validate_command({2, ui::PlaceUtilityFacilityCommand{
-            static_cast<ui::UtilityFacilityKind>(11), 0, 0, 0, 20'000}}).success(), "unknown facility accepted");
+            static_cast<ui::UtilityFacilityKind>(14), 0, 0, 0, 20'000}}).success(), "unknown facility accepted");
         constexpr double x = 125.0, z = -80.0, rotation = 0.37;
         const auto mesh = graphics::build_utility_facility_mesh(kind, x, z, rotation);
         const auto again = graphics::build_utility_facility_mesh(kind, x, z, rotation);

@@ -2092,33 +2092,9 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                 } else mesh = found->second;
             }
         }
-        if(layer==GrowableMeshLayer::FarBase) {
-            if((assets::reference_batch::owns_candidate(*document) || assets::piloti_house::owns_lot(*document) || assets::photo_building_sites::owns_lot(*document)) &&
-                building.lifecycle!=building::BuildingLifecycleState::UnderConstruction) {
-                const auto found=templates.appearance_far.find(appearance_key);
-                if(found!=templates.appearance_far.end())mesh=found->second;
-                else {
-                    const auto resolved=assets::resolve_asset_appearance(*document,visual_seed);
-                    const auto distant=assets::reference_batch::owns_candidate(*document) ?
-                        assets::reference_batch::distant_document(resolved.document) : assets::photo_building_sites::owns_lot(*document) ?
-                        assets::photo_building_sites::distant_document(resolved.document) :
-                        assets::piloti_house::distant_document(resolved.document);
-                    if(!build_asset_preview_mesh(asset_root,distant,mesh,error))return false;
-                    if (mesh.vertices.size()>512U) mesh=far_building_proxy(mesh);
-                    templates.retain_appearance(templates.appearance_far,appearance_key,mesh);
-                }
-            } else {
-                const auto found=templates.appearance_far.find(appearance_key);
-                // Construction changes shape at each step; do not retain it
-                // under the completed-building key.
-                const bool completed=building.lifecycle!=building::BuildingLifecycleState::UnderConstruction;
-                if (completed && found!=templates.appearance_far.end()) mesh=found->second;
-                else {
-                    mesh=far_building_proxy(mesh);
-                    if (completed) templates.retain_appearance(templates.appearance_far,appearance_key,mesh);
-                }
-            }
-        }
+        // FarBase retains the same compact shell until a view-tested bake is
+        // certified. A 4x4 height field changes the roof silhouette and copies
+        // roof colours onto walls, which cannot be hidden by distance alone.
         // Built-in authored geometry can improve between executable versions
         // while an older save still carries the scale selected for the previous
         // footprint. Never let that stale scale push a widened building across

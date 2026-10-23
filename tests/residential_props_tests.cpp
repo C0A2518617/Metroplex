@@ -40,16 +40,18 @@ static void catalog_test() {
     for(int k=0;k<10;++k)for(bool clothes:{false,true}) {
         const auto kind=static_cast<props::Kind>(k);const auto bounds=props::bounds(kind);
         std::size_t near_vertices=0,near_indices=0;
+        graphics::RoadRenderMesh near_mesh;
         for(bool near:{true,false}) {
             graphics::RoadRenderMesh canonical;
             props::Builder b{canonical,local,0,{},0,near};
             const auto count=props::append(b,kind,0,clothes);
             check(count>0&&count==b.parts,"append reports added primitives");validate_mesh(canonical);
-            if(near){near_vertices=canonical.vertices.size();near_indices=canonical.indices.size();}
+            if(near){near_vertices=canonical.vertices.size();near_indices=canonical.indices.size();near_mesh=canonical;}
             else check(canonical.vertices.size()<=near_vertices&&canonical.indices.size()<=near_indices,"mid never grows");
+            if(!near && kind==props::Kind::Bicycle)check(same(canonical,near_mesh),"bicycle silhouette and colour must not change at the Near/Mid boundary");
             for(const auto& v:canonical.vertices) {
                 for(unsigned j=0;j<3;++j)check(v.position[j]>=bounds.lo[j]-1e-6&&v.position[j]<=bounds.hi[j]+1e-6,"canonical bounds contain each kind");
-                check(v.road_flags==0x8000df05U&&v.asset_material==0&&v.road_profile==0&&
+                check(v.road_flags==0x8000df05U&&v.asset_material==0&&v.road_profile==(kind==props::Kind::Bicycle?0xe5000000U:0U)&&
                     v.road_coordinates[0]==0&&v.road_coordinates[1]==0,"authored material contract");
             }
             for(double rotation:{0.,.37,1.5707963267948966,3.141592653589793})for(double heading:{0.,-.62,1.5707963267948966}) {
@@ -63,6 +65,11 @@ static void catalog_test() {
                 check(actual.indices==canonical.indices,"rigid transform preserves topology");
                 for(std::size_t i=0;i<actual.vertices.size();++i) {
                     const auto& v=canonical.vertices[i];const auto& out=actual.vertices[i];
+                    if(kind==props::Kind::Bicycle){
+                        check(out.road_profile==0xe5000000U,"bicycle fade identity survives placement");
+                        check(out.road_coordinates[0]==static_cast<float>(frame.center_x+origin[0]*std::cos(rotation)-origin[2]*std::sin(rotation)) &&
+                              out.road_coordinates[1]==static_cast<float>(frame.center_z+origin[0]*std::sin(rotation)+origin[2]*std::cos(rotation)),"all bicycle faces share the exact same fade anchor");
+                    }
                     const double x=v.position[0]*std::cos(heading)-v.position[2]*std::sin(heading)+origin[0];
                     const double z=v.position[0]*std::sin(heading)+v.position[2]*std::cos(heading)+origin[2];
                     check(std::abs(out.position[0]-(frame.center_x+x*std::cos(rotation)-z*std::sin(rotation)))<3e-6&&

@@ -23,7 +23,7 @@ cbuffer SceneLightConstants : register(b3) {
     float4 vegetationTuning; // tree colour, far blend, environment quality 0..3, cloud coverage
     float4 lightingResponse; // indirect sky, solar penumbra, glass reflection/transmission
     float4 materialResponse; // opaque grain, specular AA, disk shadow filter, reserved
-    float4 gpuWorkTuning; // far shadow resolution, distant PCF, terrain detail, reserved
+    float4 gpuWorkTuning; // far shadow resolution, distant PCF, terrain detail, output height
 };
 
 float disasterWaveCrest(float2 worldXZ) {

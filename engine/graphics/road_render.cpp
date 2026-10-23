@@ -1,6 +1,7 @@
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/road_wire_animation.h"
 #include "engine/graphics/road_art_contract.h"
+#include "engine/graphics/street_lighting.h"
 #include "engine/terrain/road_elevation.h"
 #include "engine/terrain/road_construction.h"
 #include "engine/transport/road_corridor.h"
@@ -3169,6 +3170,13 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
     if (terrain_heightfield != nullptr && infrastructure_alignment.complete) {
         append_road_earthwork_surfaces(mesh, points, elevations, distances,
             *terrain_heightfield, structural_profile, runtime, lod, profile_code);
+    }
+    // The visible luminaire and its renderer light share exactly this tint.
+    // Apply it to both full street lamps and local utility-pole luminaires.
+    const auto lamp_colour = street_lamp_colour(presentation.road_class);
+    for (auto& vertex : mesh.vertices) {
+        if ((vertex.road_flags & RoadRenderLampHead) == 0U) continue;
+        std::copy(lamp_colour.begin(), lamp_colour.end(), vertex.color);
     }
     if (road_lighting_metadata != 0U)
         for (auto& vertex : mesh.vertices)

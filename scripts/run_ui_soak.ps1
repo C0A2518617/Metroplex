@@ -14,6 +14,8 @@ param(
     [switch]$StaticScene,
     [switch]$StillCamera,
     [switch]$NoShadowCache,
+    [switch]$ActorWideIndices,
+    [switch]$ActorUploadGeometry,
     [switch]$ConstructionCycle,
     [switch]$ExperienceAcceptance,
     [switch]$ExperienceCourse,
@@ -78,6 +80,8 @@ foreach ($axis in @('X', 'Z', 'Yaw')) {
 if ($StillCamera) { $arguments += '--perf-still-camera' }
 if ($StaticScene) { $arguments += '--perf-static-scene' }
 if ($NoShadowCache) { $arguments += '--perf-no-shadow-cache' }
+if ($ActorWideIndices) { $arguments += '--perf-actor-wide-indices' }
+if ($ActorUploadGeometry) { $arguments += '--perf-actor-upload-geometry' }
 if ($ConstructionCycle) { $arguments += '--perf-construction-cycle' }
 if ($ExperienceCourse -and !$ExperienceAcceptance) {
     throw 'ExperienceCourse requires ExperienceAcceptance'

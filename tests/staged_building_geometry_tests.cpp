@@ -14,6 +14,12 @@ int main() {
     box(0,2,optional_city_prop_material_marker);box(10,1,0x40000000U);
     const auto original=source;
     flatten_optional_props(source);
+    if(source.indices.size()!=original.indices.size())return 10;
+    for(std::size_t i=0;i<source.indices.size();++i)
+        if(std::memcmp(&source.vertices[source.indices[i]],&original.vertices[original.indices[i]],sizeof(RoadRenderVertex)))return 11;
+    // Retain the old research comparator, but never call it in production.
+    source=original;
+    legacy_flatten_optional_props(source);
     if(source.vertices.size()>=original.vertices.size()||source.indices.size()>=original.indices.size())return 1;
     unsigned ground=0,cards=0;
     for(const auto& v:source.vertices) {

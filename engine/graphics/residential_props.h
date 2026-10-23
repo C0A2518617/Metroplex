@@ -1,6 +1,7 @@
 #pragma once
 #include "engine/building/parcel_building.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/baked_lod_runtime.h"
 
 #include <algorithm>
 #include <array>
@@ -211,6 +212,9 @@ inline void cleaning(Builder& b) {
 // support_height is absolute world Y for the Water reel; other kinds ignore it.
 inline std::size_t append(Builder& b,Kind kind,double support_height,bool clothes=false) {
     const auto before=b.parts;
+    const auto vertex_begin=b.mesh.vertices.size(),index_begin=b.mesh.indices.size();
+    const bool saved_near=b.near;
+    if(kind==Kind::Bicycle)b.near=true; // source topology never changes at a band boundary
     switch(kind) {
         case Kind::Bicycle:bicycle(b);break;
         case Kind::Delivery:delivery(b);break;
@@ -227,6 +231,21 @@ inline std::size_t append(Builder& b,Kind kind,double support_height,bool clothe
         case Kind::Key:
             b.box({0,.025,.0035},{.025,.042,.007},silver);
             b.box({0,.026,.0075},{.004,.012,.001},dark);break;
+    }
+    b.near=saved_near;
+    if(kind==Kind::Bicycle){
+        const auto c=std::cos(b.f.rotation),s=std::sin(b.f.rotation);
+        append_certified_bicycle_lod(b.mesh,vertex_begin,index_begin,
+            {b.f.center_x+b.origin[0]*c-b.origin[2]*s,b.ground+b.origin[1],b.f.center_z+b.origin[0]*s+b.origin[2]*c},b.f.rotation+b.heading);
+        // Every surface of one bicycle must use the same distance fade. A
+        // per-face world-cell cutout can otherwise expose its hidden interior.
+        for(std::size_t i=vertex_begin;i<b.mesh.vertices.size();++i){auto& v=b.mesh.vertices[i];
+            if(v.road_profile==0 && v.road_flags==0x8000df05U){
+                v.road_profile=0xe5000000U;
+                v.road_coordinates[0]=static_cast<float>(b.f.center_x+b.origin[0]*c-b.origin[2]*s);
+                v.road_coordinates[1]=static_cast<float>(b.f.center_z+b.origin[0]*s+b.origin[2]*c);
+            }
+        }
     }
     return b.parts-before;
 }

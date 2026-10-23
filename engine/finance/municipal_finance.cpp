@@ -150,6 +150,18 @@ void MunicipalFinanceSystem::advance_policy(std::uint64_t tick) noexcept {
     policy_period_ = next_period;
 }
 
+bool MunicipalFinanceSystem::set_regional_tax_deltas(std::span<const std::array<double,3>> deltas) {
+    if (!deltas.empty() && deltas.size() != tax_bases_.size()) return false;
+    bool any = false;
+    for (const auto& chunk : deltas) for (const double value : chunk) {
+        if (!std::isfinite(value) || value < -.25 || value > .25) return false;
+        any = any || value != 0.0;
+    }
+    if (any) regional_tax_deltas_.assign(deltas.begin(),deltas.end());
+    else regional_tax_deltas_.clear();
+    return true;
+}
+
 bool MunicipalFinanceSystem::set_tax_rate(RevenueCategory category, double rate) noexcept {
     const auto index = static_cast<std::size_t>(category);
     if (index > static_cast<std::size_t>(RevenueCategory::OfficeProperty) || !std::isfinite(rate) || rate < 0.0 || rate > 0.20) return false;
@@ -625,6 +637,13 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
         const auto& h = housing.chunks()[i];
         const auto& p = land_use.chunks()[i];
         const auto& e = economy.chunk_at(i);
+        const auto delta = regional_tax_deltas_.empty() ? std::array<double,3>{} : regional_tax_deltas_[i];
+        auto rates = effective_tax_rates_;
+        for (auto& rate : rates) rate = std::clamp(rate + delta[0],0.0,.25);
+        const double income_rate = std::clamp(config_.income_tax_rate + delta[1],0.0,.25);
+        const double sales_rate = std::clamp(config_.sales_tax_rate + delta[2],0.0,.25);
+        const double income_difference = income_rate - config_.income_tax_rate;
+        const double sales_difference = sales_rate - config_.sales_tax_rate;
         base.residential = static_cast<double>(h.occupied_units) * (80.0 * h.housing_price_index + 40.0 * h.rent_index);
         base.commercial = nonnegative(p.commercial.occupied_space) * (90.0 * p.commercial.rent_index) + nonnegative(p.commercial.realized_employment) * 35.0;
         base.industrial = nonnegative(p.industrial.occupied_space) * (75.0 * p.industrial.rent_index) + nonnegative(p.industrial.realized_employment) * 28.0;
@@ -637,17 +656,17 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
         // configured tax tolerance (Easy/Hard adjust this scale). Apply once,
         // before smoothing, so every downstream market sees the same burden.
         const double burden_factor = 12.0 * config_.tax_burden_scale / 0.08;
-        base.residential_burden += (std::clamp(effective_tax_rates_[0] * base.residential / capacity * burden_factor, 0.0, 1.0) - base.residential_burden) * config_.burden_smoothing;
-        base.commercial_burden += (std::clamp(effective_tax_rates_[1] * base.commercial / std::max(1.0, base.commercial + base.income) * burden_factor, 0.0, 1.0) - base.commercial_burden) * config_.burden_smoothing;
-        base.industrial_burden += (std::clamp(effective_tax_rates_[2] * base.industrial / std::max(1.0, base.industrial + base.income) * burden_factor, 0.0, 1.0) - base.industrial_burden) * config_.burden_smoothing;
-        base.office_burden += (std::clamp(effective_tax_rates_[3] * base.office / std::max(1.0, base.office + base.income) * burden_factor, 0.0, 1.0) - base.office_burden) * config_.burden_smoothing;
+        base.residential_burden += (std::clamp((rates[0] * base.residential + income_difference * base.income + sales_difference * nonnegative(e.household_demand)) / capacity * burden_factor, 0.0, 1.0) - base.residential_burden) * config_.burden_smoothing;
+        base.commercial_burden += (std::clamp((rates[1] * base.commercial + sales_difference * nonnegative(e.sectors[static_cast<std::size_t>(economy::Sector::Services)].sales)) / std::max(1.0, base.commercial + base.income) * burden_factor, 0.0, 1.0) - base.commercial_burden) * config_.burden_smoothing;
+        base.industrial_burden += (std::clamp(rates[2] * base.industrial / std::max(1.0, base.industrial + base.income) * burden_factor, 0.0, 1.0) - base.industrial_burden) * config_.burden_smoothing;
+        base.office_burden += (std::clamp(rates[3] * base.office / std::max(1.0, base.office + base.income) * burden_factor, 0.0, 1.0) - base.office_burden) * config_.burden_smoothing;
         const auto rate_factor = [&](double rate) { return config_.collection_efficiency * std::max(0.10, 1.0 - config_.high_rate_base_decay * std::pow(rate / 0.20, 1.4)); };
-        revenue_.categories[0] += effective_tax_rates_[0] * base.residential * rate_factor(effective_tax_rates_[0]);
-        revenue_.categories[1] += effective_tax_rates_[1] * base.commercial * rate_factor(effective_tax_rates_[1]);
-        revenue_.categories[2] += effective_tax_rates_[2] * base.industrial * rate_factor(effective_tax_rates_[2]);
-        revenue_.categories[6] += effective_tax_rates_[3] * base.office * rate_factor(effective_tax_rates_[3]);
-        revenue_.categories[3] += config_.income_tax_rate * base.income * rate_factor(config_.income_tax_rate);
-        revenue_.categories[4] += config_.sales_tax_rate * base.sales * rate_factor(config_.sales_tax_rate);
+        revenue_.categories[0] += rates[0] * base.residential * rate_factor(rates[0]);
+        revenue_.categories[1] += rates[1] * base.commercial * rate_factor(rates[1]);
+        revenue_.categories[2] += rates[2] * base.industrial * rate_factor(rates[2]);
+        revenue_.categories[6] += rates[3] * base.office * rate_factor(rates[3]);
+        revenue_.categories[3] += income_rate * base.income * rate_factor(income_rate);
+        revenue_.categories[4] += sales_rate * base.sales * rate_factor(sales_rate);
     }
     if (!tax_bases_.empty()) {
         std::array<double, 4> period_burden{};
@@ -990,6 +1009,7 @@ MunicipalFinancePersistentState MunicipalFinanceSystem::capture_persistent_state
 
 bool MunicipalFinanceSystem::restore_persistent_state(const MunicipalFinancePersistentState& state, std::string* error) {
     const auto fail = [error](const char* message) { if (error) *error = message; return false; };
+    regional_tax_deltas_.clear();
     config_ = state.config; tax_bases_ = state.tax_bases; revenue_ = state.revenue; expenditure_ = state.expenditure; metrics_ = state.metrics;
     cash_balance_ = state.cash_balance; reserve_balance_ = state.reserve_balance; outstanding_debt_ = state.outstanding_debt; interest_rate_ = state.interest_rate; fiscal_surplus_deficit_ = state.fiscal_surplus_deficit; fiscal_stress_index_ = state.fiscal_stress_index; pending_capital_expenditure_ = state.pending_capital_expenditure; tax_rates_ = state.tax_rates; civic_funding_ = state.civic_funding; effective_tax_rates_ = state.effective_tax_rates; effective_civic_funding_ = state.effective_civic_funding; smoothed_tax_burden_ = state.smoothed_tax_burden; fiscal_period_ = state.fiscal_period; fiscal_year_ = state.fiscal_year; last_update_tick_ = state.last_update_tick; has_update_tick_ = state.has_update_tick; utility_operating_cost_ = state.utility_operating_cost; policy_period_ = state.policy_period; has_policy_period_ = state.has_policy_period; bonds_ = state.bonds; next_bond_id_ = state.next_bond_id; healthcare_user_fee_rates_ = state.healthcare_user_fee_rates; household_support_per_resident_ = state.household_support_per_resident; effective_healthcare_user_fee_rates_ = state.effective_healthcare_user_fee_rates; effective_household_support_per_resident_ = state.effective_household_support_per_resident; citizen_policy_ = state.citizen_policy; current_cash_flow_ = state.current_cash_flow; previous_cash_flow_ = state.previous_cash_flow; next_cash_transaction_id_ = state.next_cash_transaction_id;
     if (config_.accounting_period_ticks == 0U || config_.accounting_period_ticks >

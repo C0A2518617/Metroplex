@@ -15,6 +15,8 @@ scripts\release_candidate.ps1
 
 CMake POST_BUILD と `package_release.ps1` は `docs/SUPPORT.md` と `docs/KNOWN_ISSUES.md` をコピーする。
 
+都市ネットワーク・自治体・通信・地区開発の操作ガイドは `docs/city_networks.md`。パッケージには `CITY_NETWORKS.md` として同梱する。通常の建設「通信」、画面の「都市ネットワーク」「自治体・広域連携」、路線管理の「貨物種別を追加」から利用できる。ワールド保存形式は28で、旧形式の都市は1自治体として移行する。
+
 外部ゲート（CTest では代替しない）: 最低 PC での 50K/200K 長時間、150% 表示倍率、初見プレイ。旧 `RELEASE_CHECKLIST.md` の日付付き合格印は今日の証明ではない。
 
 ## Steam

@@ -21,6 +21,9 @@
 
 namespace metroplex::building {
 
+class ParcelBuildingSystem;
+struct ParcelDevelopmentInput;
+
 using BuildingId = std::uint64_t;
 
 enum class BuildingUse : std::uint8_t { Residential, Commercial, Industrial, Mixed, Office };
@@ -197,6 +200,11 @@ public:
     [[nodiscard]] bool validate_invariants() const noexcept;
     [[nodiscard]] BuildingDevelopmentPersistentState capture_persistent_state() const;
     bool restore_persistent_state(const BuildingDevelopmentPersistentState& state, std::string* error = nullptr);
+
+    // Product mode: district planning follows real parcel buildings and feeds
+    // their next permit evaluation. Never creates a second capacity ledger.
+    BuildingDevelopmentMetrics plan_parcels(std::uint64_t tick,
+        const ParcelBuildingSystem& parcels, std::span<ParcelDevelopmentInput> inputs);
 
     BuildingDevelopmentMetrics tick(
         std::uint64_t tick,

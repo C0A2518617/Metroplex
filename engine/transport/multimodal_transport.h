@@ -108,9 +108,11 @@ struct MultimodalPersistentState {
 class MultimodalTransportSystem {
 public:
     explicit MultimodalTransportSystem(std::size_t chunk_count, MultimodalConfig config = {});
+    bool set_config(const MultimodalConfig& config) noexcept;
     MultimodalMetrics tick(std::uint64_t tick, const world::ChunkWorld& world,
         const economy::AggregateEconomy& economy, const rail::RailNetwork& rail,
-        const freight::LogisticsSystem* logistics = nullptr);
+        const freight::LogisticsSystem* logistics = nullptr,
+        std::span<const double> maximum_rail_shares = {});
     void apply_land_value_feedback(land_use::LandValueSystem& land_value) const;
 
     [[nodiscard]] const MultimodalConfig& config() const noexcept { return config_; }

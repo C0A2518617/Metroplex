@@ -94,6 +94,7 @@ Copy-Item -LiteralPath (Join-Path $repo 'assets_source\voicevox\onnxruntime\TERM
 Copy-Item -LiteralPath (Join-Path $repo 'assets_source\voicevox\dict\open_jtalk_dic_utf_8-1.11\COPYING') -Destination (Join-Path $packageRoot 'licenses\Open-JTalk-Dictionary-COPYING.txt') -Force
 Copy-Item -LiteralPath (Join-Path $repo 'docs\SUPPORT.md') -Destination (Join-Path $packageRoot 'SUPPORT.md') -Force
 Copy-Item -LiteralPath (Join-Path $repo 'docs\KNOWN_ISSUES.md') -Destination (Join-Path $packageRoot 'KNOWN_ISSUES.md') -Force
+Copy-Item -LiteralPath (Join-Path $repo 'docs\city_networks.md') -Destination (Join-Path $packageRoot 'CITY_NETWORKS.md') -Force
 
 $buildVersion = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
 if ($buildVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid root VERSION' }

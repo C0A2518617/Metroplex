@@ -31,7 +31,7 @@ describe("unified two-row bottom bar", () => {
     expect(bottom).toContain('class="icon-btn tool tool-demolish" data-tool="demolish"');
     expect(bottom).not.toContain('data-ui-icon="Bulldozer" data-build-category="other"');
     expect(categoryIds).toEqual([
-      "power", "water", "fire", "police", "healthcare", "education", "parks", "other",
+      "power", "water", "telecom", "fire", "police", "healthcare", "education", "parks", "other",
     ]);
   });
 

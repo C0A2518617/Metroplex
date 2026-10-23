@@ -1,3 +1,4 @@
+#include "tools/lod_review_checks.h"
 #include "engine/assets/high_commercial.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/building/direct_construction.h"
@@ -86,10 +87,13 @@ int main(int argc,char** argv)try{
   building::ParcelBuildingSystem restored(1);restored.set_growable_asset_catalog(&catalog);require(restored.restore_persistent_state(decoded) && restored.asset_binding(ref.id)->revision==asset.revision,"save restores exact old/current revision");
   if(revision<4)continue;
   require(graphics::storefront_route(asset.revision,*doc).has_value(),"current entrance route retained");
-  for(auto layer:{graphics::GrowableMeshLayer::Combined,graphics::GrowableMeshLayer::CompactBase,graphics::GrowableMeshLayer::FarBase}){
+  graphics::RoadRenderMesh quality_compact;
+ for(auto layer:{graphics::GrowableMeshLayer::Combined,graphics::GrowableMeshLayer::CompactBase,graphics::GrowableMeshLayer::FarBase}){
    graphics::RoadRenderMesh mesh;require(graphics::build_growable_building_mesh(world,catalog,root,nullptr,1,mesh,nullptr,&error,{},layer),error.c_str());
-   const unsigned budget=layer==graphics::GrowableMeshLayer::Combined?24000:layer==graphics::GrowableMeshLayer::CompactBase?6000:200;
+   const unsigned budget=layer==graphics::GrowableMeshLayer::Combined?24000:6000;
    require(mesh.vertices.size()<=budget && mesh.indices.size()/3<=budget/2,"unchanged Gojo LOD budgets");
+   if(layer==graphics::GrowableMeshLayer::CompactBase)quality_compact=mesh;
+   if(layer==graphics::GrowableMeshLayer::FarBase)require(graphics::exact_lod_surface(mesh,quality_compact),"uncertified Far changes visible surfaces");
    for(const auto& v:mesh.vertices)require(std::abs(v.position[0])<=7.002F && std::abs(v.position[2])<=10.002F,"complete site bounds retained");
    std::cout<<"LOD "<<int(layer)<<": "<<mesh.vertices.size()<<" vertices, "<<mesh.indices.size()/3<<" triangles\n";
   }

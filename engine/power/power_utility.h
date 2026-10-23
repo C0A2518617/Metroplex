@@ -213,6 +213,12 @@ public:
     PopulationPowerLoop(world::ChunkWorld& world, PowerNetwork& power,
         const economy::AggregateEconomy* economy = nullptr, PowerDemandConfig config = {});
 
+    // Derived from placed facilities after loading; deliberately outside the save
+    // schema. IDs use the high bit and must not equal a chunk's demand ID. Loads
+    // have population/residential/manufacturing zero and services == demand > 0.
+    // Unknown nodes receive no service. Equal inputs preserve the cached solve.
+    bool set_facility_demands(std::span<const PowerDemand> demands);
+    [[nodiscard]] std::span<const PowerDemand> facility_demands() const noexcept { return facility_demands_; }
     [[nodiscard]] bool update(std::uint64_t tick, bool force = false);
     void set_solve_period_ticks(std::uint32_t ticks) noexcept {
         config_.solve_period_ticks = std::max(1U, ticks);
@@ -238,6 +244,8 @@ private:
     std::uint64_t last_power_network_generation_ = 0;
     utilities::DemandDistribution distribution_;
     bool distribution_dirty_ = false;
+    std::vector<PowerDemand> facility_demands_;
+    bool facility_demands_dirty_ = false;
 };
 
 } // namespace metroplex::power

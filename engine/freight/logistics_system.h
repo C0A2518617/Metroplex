@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <string>
 #include <vector>
@@ -102,13 +103,17 @@ struct LogisticsPersistentState {
 
 class LogisticsSystem {
 public:
+    using RouteCost = std::function<double(std::uint32_t, std::uint32_t, FreightMode)>;
     explicit LogisticsSystem(std::size_t chunk_count, LogisticsConfig config = {});
+    bool set_config(const LogisticsConfig& config) noexcept;
+    bool replace_connections(std::span<const ExternalConnection> connections);
     bool add_connection(ExternalConnection connection);
     bool set_connection_enabled(std::uint64_t id, bool enabled) noexcept;
     bool set_connection_capacity(std::uint64_t id, double import_capacity, double export_capacity) noexcept;
 
     LogisticsMetrics tick(std::uint64_t tick, const world::ChunkWorld& world,
-        const economy::AggregateEconomy& economy, double road_congestion = 0.0);
+        const economy::AggregateEconomy& economy, double road_congestion = 0.0,
+        const RouteCost& route_cost = {});
     void apply_economy_feedback(economy::AggregateEconomy& economy) const noexcept;
 
     [[nodiscard]] std::span<const ExternalConnection> connections() const noexcept { return connections_; }
@@ -117,6 +122,8 @@ public:
     [[nodiscard]] std::span<const ConnectionThroughput> connection_throughput() const noexcept { return throughput_; }
     [[nodiscard]] const LogisticsMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] const LogisticsConfig& config() const noexcept { return config_; }
+    [[nodiscard]] bool has_update_tick() const noexcept { return has_update_tick_; }
+    [[nodiscard]] std::uint64_t last_update_tick() const noexcept { return last_update_tick_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
     [[nodiscard]] bool validate_invariants() const noexcept;
     [[nodiscard]] LogisticsPersistentState capture_persistent_state() const;

@@ -10,6 +10,7 @@
 #include "engine/graphics/fallback_building_mesh.h"
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/road_activity.h"
+#include "engine/graphics/street_lighting.h"
 #include "engine/graphics/metro_view.h"
 #include "engine/graphics/building_detail_draw_intent.h"
 #include "engine/graphics/residential_buildings.h"
@@ -364,6 +365,7 @@ public:
     void set_terrain_vegetation_scene(std::shared_ptr<const PreparedVegetationScene> scene);
     void update_terrain_vegetation_visibility();
     void set_riparian_dressing_mesh(const RoadRenderMesh& mesh);
+    void set_near_grass_mesh(const RoadRenderMesh& mesh);
     void clear_building_details();
     // A changed/deleted base must not retain the previous facade while its
     // new optional details are prepared. Unaffected resident tiles survive.
@@ -434,6 +436,11 @@ public:
     void set_opaque_buildings_first(bool enabled) noexcept { opaque_buildings_first_ = enabled; }
     // Unfiltered reference for exact local-light framebuffer comparisons.
     void set_local_lamp_tiling(bool enabled) noexcept { local_lamp_tiling_ = enabled; }
+    // Reference switches used by native A/B capture checks; normal play enables both.
+    void set_vehicle_headlights(bool enabled) noexcept { vehicle_headlights_enabled_ = enabled; }
+    void set_street_light_colours(bool enabled) noexcept { street_light_colours_enabled_ = enabled; }
+    [[nodiscard]] std::size_t vehicle_headlight_count() const noexcept { return vehicle_headlight_count_; }
+    [[nodiscard]] std::uint32_t near_grass_index_count() const noexcept { return near_grass_index_count_; }
     [[nodiscard]] std::size_t static_shadow_depth_bytes() const noexcept {
         return static_cast<std::size_t>(shadow_map_size_)*shadow_map_size_*shadow_cascade_count_*sizeof(float);
     }
@@ -441,6 +448,8 @@ public:
     void set_full_spatial_rebuilds(bool enabled) noexcept { full_spatial_rebuilds_ = enabled; }
     void set_authored_culling(bool enabled) noexcept { authored_culling_ = enabled; }
     void set_actor_vertex_fast_path(bool enabled) noexcept { actor_vertex_fast_path_ = enabled; }
+    // Diagnostic A/B policy. Set before publishing the first actor templates.
+    void set_actor_storage_policy(bool compact_indices, bool device_local);
     void set_full_authored_uploads(bool enabled) noexcept { full_authored_uploads_ = enabled; }
     struct AuthoredUploadMetrics { std::uint64_t requested = 0, transferred = 0, updates = 0, spatial_reused = 0, spatial_rebuilt = 0; double spatial_ms = 0; std::uint64_t shadow_reused = 0, shadow_rendered = 0; };
     [[nodiscard]] const AuthoredUploadMetrics& authored_upload_metrics() const { return authored_upload_metrics_; }
@@ -654,9 +663,12 @@ public:
         std::size_t compact_actor_visible = 0;
         std::size_t compact_actor_culled = 0;
         std::array<std::size_t,3U> compact_actor_shadow_visible{};
-        // Resident UPLOAD memory, counted per shared allocation (not template).
+        // Resident geometry, counted per shared allocation (not template).
         std::size_t compact_actor_geometry_resources = 0U;
         std::size_t compact_actor_geometry_bytes = 0U;
+        std::size_t compact_actor_geometry_device_bytes = 0U;
+        std::size_t compact_actor_index_source_bytes = 0U;
+        std::size_t compact_actor_index_stored_bytes = 0U;
         std::size_t compact_actor_instance_resources = 0U;
         std::size_t compact_actor_instance_capacity_bytes = 0U;
         std::array<std::size_t, 3> building_lod_counts{};
@@ -883,6 +895,8 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_actor_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> stock_actor_pipeline_state_,stock_actor_transparent_pipeline_state_;
     bool actor_vertex_fast_path_ = true;
+    bool compact_actor_indices_ = true;
+    bool device_local_actor_geometry_ = true;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_actor_transparent_pipeline_state_;
     std::unordered_map<ID3D12PipelineState*,Microsoft::WRL::ComPtr<ID3D12PipelineState>> tile_dictionary_pipelines_;
     std::unordered_map<ID3D12PipelineState*,Microsoft::WRL::ComPtr<ID3D12PipelineState>> tile_shared_shape_pipelines_;
@@ -985,7 +999,7 @@ private:
     double pending_input_frame_wait_ms_ = 0.0;
     std::chrono::steady_clock::time_point input_sample_time_{};
     struct GpuRoadPage {
-        std::vector<std::array<float, 3>> lamp_positions;
+        std::vector<StreetLampEmitter> lamp_positions;
         std::unique_ptr<Dx12Buffer> vertices;
         std::unique_ptr<Dx12Buffer> indices;
         std::unique_ptr<Dx12Buffer> traffic;
@@ -1182,6 +1196,8 @@ private:
     std::unique_ptr<Dx12Buffer> riparian_index_buffer_;
     std::unique_ptr<Dx12Buffer> riparian_traffic_buffer_;
     std::uint32_t riparian_index_count_ = 0U;
+    std::unique_ptr<Dx12Buffer> near_grass_vertex_buffer_, near_grass_index_buffer_, near_grass_traffic_buffer_;
+    std::uint32_t near_grass_index_count_ = 0U;
     struct AuthoredBuildingTileGpu {
         std::array<std::unique_ptr<Dx12Buffer>, 4> buffers, next_buffers;
         std::array<std::size_t, 4> progress{}, sizes{};
@@ -1241,6 +1257,8 @@ private:
     bool shadow_cache_enabled_ = true;
     bool opaque_buildings_first_ = true;
     bool local_lamp_tiling_ = true;
+    bool vehicle_headlights_enabled_ = true, street_light_colours_enabled_ = true;
+    std::size_t vehicle_headlight_count_ = 0U;
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_cache_keys_;
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_key_scratch_;
     std::uint64_t authored_visibility_revision_ = 0;
@@ -1356,6 +1374,7 @@ private:
         std::size_t instance_offsets[frame_count][1U+shadow_cascade_count_]{};
         std::uint32_t visible_counts[frame_count][1U+shadow_cascade_count_]{};
         std::uint32_t index_count = 0U;
+        std::uint32_t index_stride = sizeof(std::uint32_t);
         float bounds_radius = 0.25F;
         bool has_transparent_geometry = true;
         bool stock_vertex_compatible = false;
@@ -1461,7 +1480,7 @@ private:
     bool exact_flat_terrain_ = false;
     std::array<float,2> horizon_city_size_{};
     std::unique_ptr<Dx12Buffer> post_constant_buffers_[frame_count];
-    std::vector<std::array<float, 3>> legacy_lamp_positions_;
+    std::vector<StreetLampEmitter> legacy_lamp_positions_;
     bool shadow_sun_active_ = true;
     std::uint32_t index_count_ = 0;
     RoadCamera camera_{};

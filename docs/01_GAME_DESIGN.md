@@ -19,7 +19,7 @@
 - チュートリアル: `TutorialCourse::FirstCity`（12 ステップ）。鉄道は各駅停車 1 系統まで
 - イベント（実際にスポーンする）: 高失業→Regional Recession、好況→Industrial Boom、被覆不足→Utility Incident、混雑→Major Road Disruption、鉄道 ridership 高＋低混雑→Trade Opportunity。列挙にあっても **Rail Disruption / Migration Surge 等はスポーンしない**。Sandbox ではオフ
 
-`RegionalSystem` は `main.cpp` で tick されない。Municipalities 画面は区画の自治体集計（通常 1 タイル）。
+`RegionalSystem` は通常プレイで更新する。「自治体・協定」から自治体を作り、実在するチャンクの所属、資産・所得・消費税率、公共・ユーティリティ・交通の共同利用協定を編集する。初期値は1自治体で、既存都市の税率を変えない。個別税率は都市全体の政策税率に初期値との差分を加える。協定は提供側の余力と受入側の不足に限定し、維持費分担は自治体間のゼロサム移転。市全体へ二重の支出・収入は作らない。電力・上水・下水は種別ごとに融通し、物理ネットワークの到達・容量を引き続き必要とする。
 
 ## 操作ツール
 
@@ -35,7 +35,7 @@
 
 建設: `RoadToolMode` Straight / Curve / Freeform / Grid。`engine/transport/road_tool.h`、プレビュー `road_preview`。標高は地形の派生（水平トポロジが権威）。Highway / 立体交差は **沿道ゾーニング格子を作らない**。
 
-交通需要: 製品ループは `AggregateTransportDemand` + `congestion_assignment`。個体車は作らない。表示上限: 車両 320、歩行者 192（`RoadActivityConfig`）。`TravelMode` に Bus/Tram があっても `ActiveTravelModeCount = 2`（道路私有・鉄道）。`MultimodalTransportSystem` は製品 tick に入らない。
+交通需要: 製品ループは `AggregateTransportDemand` + `congestion_assignment`。個体車は作らない。表示上限: 車両 320、歩行者 192（`RoadActivityConfig`）。`TravelMode` に Bus/Tram があっても `ActiveTravelModeCount = 2`（道路私有・鉄道）。`MultimodalTransportSystem` は `CityNetworkSystems` を通じて120 tickごとに更新する。運賃・所要時間・混雑と実際の道路・駅への到達性に基づくモード選択を既存の道路需要へ戻す。
 
 バス系統の建設・運行 UI は無い。
 
@@ -47,7 +47,7 @@
 
 成長の権威は `ParcelBuildingSystem`（プレイヤーは棟を直接置かない）。許可は最大 2 件/tick。建設 400/800/1500 tick。`starter_bootstrap` は空都市の最初の住居/混合だけ地価・需要閾値を緩和（接道とユーティリティは必須）。
 
-`BuildingDevelopmentSystem` はセーブされるが **`main.cpp` で tick されない**。製品は `property_development_rate = 0` のため `GeneralizedLandUse` は C/I/O を建てない。チャンク開発レイヤを現行プレイと混同しない。
+`BuildingDevelopmentSystem::plan_parcels` が実在する敷地建物から地区ごとの開発圧力・採算・再開発圧力を更新し、次の敷地許可需要へ反映する。「都市ネットワーク」で地区の状態を確認できる。容量・入居・建設・衰退・再開発の権威は `ParcelBuildingSystem` に一本化し、チャンク側が別の見えない建物を建てない。`property_development_rate = 0` は二重建設を防ぐため維持する。
 
 建物用途: `BuildingUse` R/C/I/Mixed/Office。密度は天井。カタログ 81 件（基本 58 + 追加 23）（`growable_buildings.cpp`）。不足時フォールバック。ランドマーク/ワンダーカタログは無い。
 
@@ -59,9 +59,9 @@ Workshop / プレイヤー公開カタログは未実装。
 
 製品ループの権威は **線網**: `PowerNetwork` / `WaterNetwork` / `SewageNetwork`（`engine/power/`、`engine/water/`）。プレイヤーは電線・上下水管と施設を置く。島が繋がらないと余力は届かない。沿道分配 `road_distribution.h`。開発ハードゲートは概ね service ≳ 0.35。
 
-`utilities::UtilitySystem`（半径施設・Telecom 含む）はコア試験用。**`main.cpp` は構築しない。** 通信のプレイヤーツールは無い。廃棄物容量は住民相当。公園/広場はコマンド上ユーティリティだが kWh ではない。
+`utilities::UtilitySystem` は実在施設を入力として更新し、地域診断へ接続する。物理的な電力・上下水を二重配給しない。建設の「通信」には基地局・通信タワー・サーバーファームがある。距離と地形による電波減衰、帯域容量と同時需要による混雑を計算し、住宅の生活環境と企業の生産性へ反映する。サーバーファームは既存の無線網の帯域を増やし、それ自体は電波を出さない。消費電力は基地局5・通信タワー25・サーバーファーム120（ゲーム内単位）で、道路沿いの実電力網から供給を受ける。電力不足では通信を提供しない。廃棄物容量は住民相当。公園/広場はコマンド上ユーティリティだが kWh ではない。
 
-プレイヤー施設 `UtilityFacilityKind`: WaterPlant, SewagePlant, OilPowerPlant, Landfill, WasteIncinerator, PocketPark, StationPlaza, MegaSolar, WindTurbine, LargeWindTurbine, NuclearPowerPlant。石炭はこの列挙に無い。原子力は容量 20,000（ゲーム内単位）、建設費 60,000、基礎維持費 14/月、72×60 m。
+プレイヤー施設 `UtilityFacilityKind`: WaterPlant, SewagePlant, OilPowerPlant, Landfill, WasteIncinerator, PocketPark, StationPlaza, MegaSolar, WindTurbine, LargeWindTurbine, NuclearPowerPlant, RadioMast, TelecomTower, ServerFarm。石炭はこの列挙に無い。原子力は容量 20,000（ゲーム内単位）、建設費 60,000、基礎維持費 14/月、72×60 m。
 
 ## 公共サービス
 
@@ -74,7 +74,7 @@ Workshop / プレイヤー公開カタログは未実装。
 - 一般土地利用: `PropertyMarketState` は更新されるが建物は出さない（上記 rate=0）。圧力は区画需要へ
 - 地価: `land_value.h`（品質スコアと別の市場局面）
 - 移住: `migration_feedback.h`。外部は貨物ゲートウェイ接続が必要。住宅容量が上限
-- 貨物: 製品は `AggregateGoodsFlow`。`LogisticsSystem`（Port/Airport 列挙）はコア試験用で **製品 tick に無い**
+- 貨物: `AggregateGoodsFlow` が実際の在庫・出荷・調達の権威。`LogisticsSystem` は実際の外部接続と道路・営業鉄道に接続した品目別の在庫予測・不足・費用を更新し、土地利用への物流制約へ統合する。「都市ネットワーク」の貨物割当は既存道路・鉄道容量の使用割合で、施設・容量・収入を新たに生まない。Port/Airportは引き続き建設機能ではない。
 - 財政: `engine/finance/municipal_finance.h`。用途別税率 4 + 所得税・消費税。消防/警察/医療/教育予算。市債・手数料。政策は即時ターゲット、実効は月次
 
 `new200k` の初期住宅は実住戸数を持つ。幅10.5m以下・奥行13.1m以下の3階建て以下の戸建ては1住戸、幅の広い低層長屋は間口5.5mごとに1住戸、4階以上の集合住宅は各階の床面積から共有部28%を除き、65m²ごとに1住戸とする。人口容量への換算は1住戸3人。川瀬中心街の実寸・駅・4踏切を保ち、東側の住宅地区を追加して5.12km×2.56kmへ拡張した。既定seedでは住宅91,810住戸、うち戸建て6,925住戸で、20万人を住戸容量の範囲内へ配分する。個別家族の台帳は持たず、各建物の住戸容量と居住人数を保持する。新規 `--play-city=new200k` に適用し、既存セーブの建物・人口を再生成しない。 今後の新築・再開発・混合用途の住居テナント更新も同じ実住戸数の計算を使う。地区の完成住戸数は推定世帯数で水増しせず、住戸に収まらない世帯需要を住宅需要として残す。

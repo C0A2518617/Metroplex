@@ -942,6 +942,10 @@ public:
     // regression/performance comparisons. It never changes the demand model.
     void update_passenger_demand(std::span<const RailDemandLocation> locations,
         std::size_t chunk_count, bool reuse_static_work = true);
+    // Reconcile modal choice against the latest physically solved demand.
+    // Caps origin-chunk rail shares and actual fares/ridership without changing
+    // train supply or upkeep. Repeated calls use the same raw baseline.
+    bool apply_modal_demand_limits(std::span<const double> max_chunk_shares);
     struct DemandWorkMetrics {
         std::size_t station_distance_tests = 0, location_cache_hits = 0;
         std::size_t route_searches = 0, route_cache_hits = 0;
@@ -991,6 +995,18 @@ private:
     } demand_cache_;
     DemandWorkMetrics demand_work_metrics_{};
     RailDemandSummary demand_{};
+    struct ModalDemandJourney {
+        std::size_t from = 0, to = 0;
+        double wanted = 0.0, fare = 0.0;
+        std::vector<DemandLink> legs;
+        double served = 0.0, denied = 0.0;
+    };
+    struct ModalDemandOrigin {
+        std::size_t station = 0, chunk = 0;
+        double trips = 0.0, commute = 0.0;
+    };
+    // Derived, value-owned ledgers. RailPersistentState remains unchanged;
+    // loading or topology edits require a fresh physical demand solve.
     [[nodiscard]] RailNode* find_node(RailNodeId id) noexcept;
     [[nodiscard]] RailEdge* find_edge(RailEdgeId id) noexcept;
     [[nodiscard]] RailStation* find_station(RailStationId id) noexcept;
@@ -1022,6 +1038,12 @@ private:
     RailStationId next_station_id_ = 1;
     RailDepotId next_depot_id_ = 1;
     RailServiceId next_service_id_ = 1;
+    RailDemandSummary modal_raw_demand_{};
+    std::vector<ModalDemandJourney> modal_journeys_;
+    std::vector<ModalDemandOrigin> modal_origin_points_;
+    std::vector<double> modal_station_origins_, modal_station_served_;
+    std::uint64_t modal_baseline_hash_ = 0;
+    bool has_modal_baseline_ = false;
 };
 
 } // namespace metroplex::rail

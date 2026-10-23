@@ -1,3 +1,4 @@
+#include "tools/lod_review_checks.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/building/direct_construction.h"
 #include "engine/graphics/growable_building_mesh.h"
@@ -91,13 +92,15 @@ int main(int argc,char**argv)try{
  if(!assets::save_document(out/"shop-document.massetproj",a.document,&err)){std::cerr<<err;return 4;}
  std::ofstream report(out/"metrics.txt");report<<"name="<<a.document.name<<"\nuuid="<<assets::to_string(a.revision.id)<<"\nrevision="<<a.revision.revision<<"\nobjects="<<a.document.objects.size()<<"\nmaterials="<<a.document.materials.size()<<"\nappearances="<<a.document.appearances.size()<<"\nwidth="<<spec.width<<"\ndepth="<<spec.depth<<"\npreview_seed="<<w.find(ref)->variation_seed<<"\n";
  report<<"selected_appearance="<<assets::select_asset_appearance(a.document,w.find(ref)->variation_seed)->id<<"\nbinding_scale="<<w.asset_binding(ref.id)->scale<<"\n";
+ graphics::RoadRenderMesh quality_compact;
  for(auto layer:{graphics::GrowableMeshLayer::Combined,graphics::GrowableMeshLayer::CompactBase,graphics::GrowableMeshLayer::FarBase}){
   graphics::RoadRenderMesh m;graphics::GrowableBuildingMeshMetrics metrics;
   if(!graphics::build_growable_building_mesh(w,c,root,nullptr,1,m,&metrics,&err,{},layer)){std::cerr<<err;return 5;}
   check(m.vertices.size()<=(slot==82?20000:slot==59?5000:slot==67?6500:slot==66?6000:5000) && m.indices.size()/3<=(slot==82?10000:slot==59?2500:slot==67?3300:slot==66?3000:2500),"Near budget: vertices="+std::to_string(m.vertices.size())+" triangles="+std::to_string(m.indices.size()/3));
   for(const auto& v:m.vertices)check(std::abs(v.position[0])<=spec.width*.5+.002 && std::abs(v.position[2])<=spec.depth*.5+.002,"mesh within complete site");
   if(layer==graphics::GrowableMeshLayer::CompactBase)check(m.vertices.size()<=(slot==82?10000:slot==59?3000:slot==67?4500:slot==66?3200:3000),"Compact budget: vertices="+std::to_string(m.vertices.size()));
-  if(layer==graphics::GrowableMeshLayer::FarBase){check(m.vertices.size()<=320 && m.indices.size()/3<=170,"Far budget");for(const auto& v:m.vertices)check((v.asset_material&(1U<<30U))==0,"Far no transparency");}
+  if(layer==graphics::GrowableMeshLayer::CompactBase)quality_compact=m;
+  if(layer==graphics::GrowableMeshLayer::FarBase)check(graphics::exact_lod_surface(m,quality_compact),"uncertified Far must preserve compact geometry, colours and UVs");
   const std::string name=layer==graphics::GrowableMeshLayer::Combined?"near":layer==graphics::GrowableMeshLayer::CompactBase?"compact":"far";
   std::ofstream f(out/("shop-"+name+".mesh"));f<<std::setprecision(9)<<m.vertices.size()<<' '<<m.indices.size()<<'\n';
   for(const auto&v:m.vertices){for(float p:v.position)f<<p<<' ';for(float p:v.color)f<<p<<' ';f<<v.road_profile<<' '<<v.road_flags<<' '<<v.road_coordinates[0]<<' '<<v.road_coordinates[1]<<' '<<v.asset_material<<'\n';}for(auto i:m.indices)f<<i<<' ';

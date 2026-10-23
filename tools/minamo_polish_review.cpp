@@ -1,3 +1,4 @@
+#include "tools/lod_review_checks.h"
 #include "engine/assets/high_commercial.h"
 #include "shaders/parcel_material.h"
 #include "shaders/retail_operations.h"
@@ -171,15 +172,18 @@ int main(int argc,char** argv)try{
   graphics::RoadRenderMesh restored_mesh;
   if(!graphics::build_growable_building_mesh(restored,catalog,root,nullptr,1,restored_mesh,nullptr,&error))throw std::runtime_error(error);
   require(std::any_of(restored_mesh.vertices.begin(),restored_mesh.vertices.end(),[](const auto& v){return (v.road_profile&0xf0000000U)==0x50000000U;}),"save restore retains tall retail circuits");
-  for(auto layer:{graphics::GrowableMeshLayer::Combined,graphics::GrowableMeshLayer::CompactBase,graphics::GrowableMeshLayer::FarBase}){
+  graphics::RoadRenderMesh quality_compact;
+ for(auto layer:{graphics::GrowableMeshLayer::Combined,graphics::GrowableMeshLayer::CompactBase,graphics::GrowableMeshLayer::FarBase}){
    graphics::RoadRenderMesh mesh;if(!(graphics::build_growable_building_mesh(world,catalog,root,nullptr,1,mesh,nullptr,&error,{},layer)))throw std::runtime_error(error);
    if(layer==graphics::GrowableMeshLayer::Combined){
     unsigned metals=0;for(const auto& v:mesh.vertices)metals+=(v.asset_material&0x01800000U)==graphics::authored_bare_metal_marker;
     require(metals>0 && metals<mesh.vertices.size()/4,"placed-building lighting must not mark walls/signs as bare metal");
     require(std::any_of(mesh.vertices.begin(),mesh.vertices.end(),[](const auto& v){return graphics::authored_texture_index(v)==174U;}),"placed Minamo keeps its dedicated department photographs, not generic storefront texture");
    }
-   const unsigned budget=layer==graphics::GrowableMeshLayer::Combined?12000:layer==graphics::GrowableMeshLayer::CompactBase?4500:256;
+   const unsigned budget=layer==graphics::GrowableMeshLayer::Combined?12000:4500;
    if(mesh.vertices.size()>budget || mesh.indices.size()/3>budget/2)throw std::runtime_error("Minamo LOD budget layer="+std::to_string(int(layer))+" vertices="+std::to_string(mesh.vertices.size())+" triangles="+std::to_string(mesh.indices.size()/3));
+   if(layer==graphics::GrowableMeshLayer::CompactBase)quality_compact=mesh;
+   if(layer==graphics::GrowableMeshLayer::FarBase)require(graphics::exact_lod_surface(mesh,quality_compact),"uncertified Far changes visible surfaces");
    for(const auto& v:mesh.vertices)require(std::abs(v.position[0])<=20.002F && std::abs(v.position[2])<=16.002F,"complete site bounds retained");
    std::cout<<"LOD "<<int(layer)<<": "<<mesh.vertices.size()<<" vertices, "<<mesh.indices.size()/3<<" triangles\n";
   }

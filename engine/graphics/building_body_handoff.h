@@ -15,18 +15,26 @@ struct BuildingProxyRange {
             first<=total && count<=total-first;
     }
 };
-// Existing Metro/Visual enum ordinals: District=2; Far=3; CompactBase=1; FarBase=4.
+// Existing enum ordinals: District=2, City=3; Far=3, Metro=4; CompactBase=1, FarBase=4.
 // This helper never changes a request, resource budget, old resident buffer or selector.
-[[nodiscard]] inline bool district_native_body_owner(bool orthographic,int metro,int visual,
+[[nodiscard]] inline bool resident_building_body_owner(int metro,int visual,
     bool overview_covers,bool view_known,bool complete_scene,bool tiled_visible,
     bool published_buffers_nonempty,BuildingProxyRange proxy,std::uint32_t total,
     BuildingProxyRange rock,BuildingBodyProof wanted,BuildingBodyProof published) noexcept {
-    if(!orthographic || metro!=2 || visual<0 || visual>3 || !overview_covers || !view_known ||
+    // Both player perspective and orthographic cameras use the validated
+    // current ground footprint. Projection alone is not a reason to discard
+    // complete resident buildings when entering District or City. Region and
+    // national views still use the overview's bounded structure aggregation.
+    if((metro!=2 && metro!=3) || visual<0 || visual>4 || !overview_covers || !view_known ||
         !complete_scene || !tiled_visible || !published_buffers_nonempty || !proxy.valid(total) ||
         !wanted.valid || !published.valid || !wanted.request || wanted.request!=published.request ||
         wanted.source!=published.source || wanted.layer!=published.layer) return false;
-    const int required=visual>=3?4:1;
-    if(published.layer!=required)return false;
+    // CompactBase now preserves the certified shell at Far as well. The
+    // visual band must not reject that more detailed resident representation:
+    // otherwise crossing into District hides it and exposes the coarse proxy.
+    // Tiny facade features do not mean the whole building is invisible.
+    // Legacy FarBase remains eligible only for Far/Metro visual detail.
+    if(published.layer!=1 && !(visual>=3 && published.layer==4))return false;
     if(rock.count>0U) {
         if(rock.first%3U || rock.count%3U || rock.first>total || rock.count>total-rock.first)return false;
         const auto rock_end=rock.first+rock.count,proxy_end=proxy.first+proxy.count;

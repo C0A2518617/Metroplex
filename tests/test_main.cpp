@@ -11826,7 +11826,10 @@ void persistence_tests() {
         persistence::UtilityFacilitySaveKind::StationPlaza,
         persistence::UtilityFacilitySaveKind::MegaSolar,
         persistence::UtilityFacilitySaveKind::WindTurbine,
-        persistence::UtilityFacilitySaveKind::LargeWindTurbine};
+        persistence::UtilityFacilitySaveKind::LargeWindTurbine,
+        persistence::UtilityFacilitySaveKind::RadioMast,
+        persistence::UtilityFacilitySaveKind::TelecomTower,
+        persistence::UtilityFacilitySaveKind::ServerFarm};
     for (std::size_t index = 0U; index < utility_kinds.size(); ++index) {
         const auto node_id = 9'001U + index;
         const auto x = 12.0 + static_cast<double>(index) * 20.0;
@@ -11895,6 +11898,19 @@ void persistence_tests() {
         {2,world::PropKind::Tree,14,20,0}, {3,world::PropKind::Bench,18,20,-1.5},
         {4,world::PropKind::RecyclingBins,22,20,1.0}, {5,world::PropKind::FlowerBed,26,20,0}};
     state.placed_assets.push_back({{{{1U, 2U, 3U, 4U}}, 2U}, 15.5, -32.25});
+    state.has_city_systems = true;
+    const auto city_chunks=state.world.chunks.size();
+    simulation::CityNetworkSystems saved_networks(city_chunks);
+    CHECK(saved_networks.set_policy({.25,.65}));
+    utilities::UtilitySystem saved_radius_utilities(city_chunks);
+    regional::RegionalSystem saved_regional(city_chunks);
+    saved_regional.ensure_default_municipality();
+    const auto east_city=saved_regional.create_municipality("東市");
+    CHECK(saved_regional.assign_chunk(0U,east_city));
+    CHECK(saved_regional.set_tax_rates(east_city,.025,.012,.008));
+    CHECK(saved_regional.add_agreement({1U,1U,east_city,regional::SharedServiceKind::Utilities,.3,true}));
+    state.city_systems={saved_networks.capture_persistent_state(),saved_radius_utilities.capture_persistent_state(),saved_regional.capture_persistent_state()};
+
     CHECK(persistence::save_world(path, state, &save_report, &error));
     CHECK(save_report.format_version == persistence::SaveFormatVersion);
     const auto terrain_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
@@ -11918,7 +11934,7 @@ void persistence_tests() {
             return section.id == persistence::SaveSectionId::UtilityFacilities;
         });
     CHECK(utility_facility_section != save_report.sections.end() &&
-        utility_facility_section->version == 3U);
+        utility_facility_section->version == 4U);
     const auto chronology_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Chronology;
     });
@@ -11985,6 +12001,9 @@ void persistence_tests() {
         loaded.rail.services.front().display_name == "通勤特快" &&
         loaded.rail.services.front().color_b == 0.8);
     CHECK(load_report.format_version == persistence::SaveFormatVersion);
+    CHECK(loaded.has_city_systems);
+    CHECK(persistence::encode_city_systems(loaded.city_systems)==persistence::encode_city_systems(state.city_systems));
+
     CHECK(loaded.placed_props.size()==5 && world::valid_props(loaded.placed_props));
     CHECK(loaded.placed_assets.size() == 1U);
     CHECK(loaded.placed_assets[0].revision.revision == 2U && loaded.placed_assets[0].x == 15.5 && loaded.placed_assets[0].z == -32.25);

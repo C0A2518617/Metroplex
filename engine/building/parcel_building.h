@@ -260,6 +260,9 @@ struct ParcelDevelopmentInput {
     // Derived permit inputs; neither a reservation nor additional financing.
     bool private_investment_wait_for_residents = false;
     bool residential_credit_priority = false;
+    // Derived municipal permission, applied after physical per-road service.
+    // A runtime input only; it is never persisted as utility stock.
+    double administrative_utility_ratio = 1.0;
 };
 
 [[nodiscard]] std::array<double, BuildingUseCount> mixed_tenant_shares(
@@ -432,6 +435,9 @@ public:
     explicit ParcelBuildingSystem(std::size_t chunk_count, ParcelBuildingConfig config = {});
 
     bool mark_chunk_dirty(std::uint32_t chunk_index) noexcept;
+    // RegionalSystem validates the municipality identity. This changes only
+    // administrative ownership; it never reforms lots or invalidates geometry.
+    bool assign_chunk_municipality(std::uint32_t chunk_index, regional::MunicipalityId municipality);
     std::uint64_t rebuild_dirty(std::span<const ParcelFormationInput> inputs,
         std::uint32_t maximum_chunks = 256);
     // Repair only missing occupied road references using validated current frontage.

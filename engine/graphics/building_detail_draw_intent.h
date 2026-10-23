@@ -50,7 +50,7 @@ struct BuildingDetailDrawIntent {
         std::isfinite(camera.distance) && std::isfinite(camera.pitch) && std::isfinite(camera.yaw) &&
         std::isfinite(camera.center_x) && std::isfinite(camera.center_y) &&
         std::isfinite(camera.target_height) && std::isfinite(camera.vertical_fov);
-    result.native_body_owner=district_native_body_owner(camera.projection==CameraProjection::Orthographic,
+    result.native_body_owner=resident_building_body_owner(
         static_cast<int>(result.metro_band),static_cast<int>(result.visual_band),result.overview_covers_view,
         result.valid,complete_scene,tiled_visible,native_nonempty,proxy,overlay_count,rock,wanted,published);
     if(result.native_body_owner) {

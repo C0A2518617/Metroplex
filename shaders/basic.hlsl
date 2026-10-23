@@ -322,6 +322,11 @@ float fireNoise(float2 p) {
 
 PixelInput main(VertexInput input) {
     PixelInput output;
+    const bool stableBicycle=input.traffic==254U && input.roadProfile==0xe5000000U;
+    if(stableBicycle)input.roadProfile=0U;
+    const uint bakedProfile = input.traffic==254U &&
+        (input.roadProfile&0xfe000000U)==0xe6000000U ? input.roadProfile : 0U;
+    if(bakedProfile!=0U)input.roadProfile=0U;
 #if METROPLEX_WIND_HDR_V1
     output.emissionHdrV1 = input.emissionHdrV1;
 #endif
@@ -464,6 +469,16 @@ PixelInput main(VertexInput input) {
         smokeOpacity=combustion_smoke_life(age)*(.28f-age*.08f)*
             combustion_distance_fade(sourceDistance,950.0f);
     }
+    if (input.traffic==254U && input.roadProfile==0U &&
+        (input.assetMaterial&0xffff0000U)==0x08040000U) {
+        const float3 relativeGrass=float3(input.position.x-cameraOriginXZ.x,
+            input.position.y,input.position.z-cameraOriginXZ.y);
+        const float depth=dot(cameraRow3,float4(relativeGrass,1));
+        const float fade=(1.0f-smoothstep(45.0f,70.0f,depth))*
+            (1.0f-smoothstep(100.0f,200.0f,cameraWorldHeight));
+        const float root=asfloat(input.roadFlags);
+        input.position.y=root+(input.position.y-root)*fade-.04f*(1.0f-fade);
+    }
     if (input.traffic == 254U && input.roadProfile == 0U &&
         (input.assetMaterial & (1U << 27U)) != 0U &&
         (input.assetMaterial & 0x30000000U) == 0U) {
@@ -506,6 +521,8 @@ PixelInput main(VertexInput input) {
         (input.roadFlags & (1U << 15U)) != 0U;
     output.roadProfile = smoothActor ? 0U : input.roadProfile;
     output.roadFlags = input.roadFlags;
+    if(input.traffic==254U && input.roadProfile==0U &&
+        (input.assetMaterial&0xffff0000U)==0x08040000U) output.roadFlags=0U;
     output.materialTint = input.vertexColor;
     // 2+sky visibility is a runtime floor payload, not transparency or HDR alpha.
     if(referenceRetail && input.vertexColor.a>=1.99f) output.color.a=1.0f;
@@ -531,6 +548,12 @@ PixelInput main(VertexInput input) {
     // sub-pixel differences on distant lots, turning flat walls into speckles.
     output.cameraRelativePosition = relative;
     output.vegetationData = uint2(referenceHouse?0x484f5553U:referenceCafe?0x43414645U:referenceWorkshop?0x53484f50U:referenceIndustrial?0x494e4455U:referenceRetail?0x5245544cU:0U, referenceIndustrial?industrialIndex:referenceRetail?retailMetadata:0U);
+    if(bakedProfile!=0U)output.vegetationData=uint2(0x42414b45U,bakedProfile);
+    if(stableBicycle){
+        output.vegetationData=asuint(input.roadCoordinates); // nointerpolation anchor
+        output.foliageNormal=float3(0,-32768.0f,0);
+        output.roadCoordinates=0;
+    }
     if (fire) {
         if (input.assetMaterial == 0x46495210U) output.materialTint.b=smokeAge;
         output.color.a = fireOpacity;
@@ -751,6 +774,8 @@ PixelInput foliageInstancedVS(VertexInput input, FoliageInstanceInput instance) 
 }
 
 float3 surfaceNormal(PixelInput input) {
+    if(input.vegetationData.x==0x42414b45U && (input.vegetationData.y&0x00800000U)!=0U)
+        return input.foliageNormal;
     if ((input.traffic == 30U || input.traffic == 31U || input.traffic == 50U) &&
         (input.roadFlags & (1U << 15U)) != 0U)
         return normalize(input.foliageNormal);
@@ -1180,11 +1205,21 @@ float streetLampPool(PixelInput input, uint profile) {
     return validLamp ? longitudinalFalloff * lateralFalloff * aggregate : 0.0f;
 }
 
-float3 streetLampDiffuse(float3 albedo, float3 normal, float pool) {
+// Match street_lamp_colour() in graphics/street_lighting.h. Exact near-field
+// sources use the lamp vertex tint; the distant road/actor field uses the
+// parent road's stable hierarchy palette.
+float3 streetLampColour(uint profile) {
+    if (profile >= 4U) return float3(.90f, .95f, 1.0f);
+    if (profile >= 3U) return float3(1.0f, .95f, .86f);
+    if (profile >= 2U) return float3(1.0f, .86f, .68f);
+    return float3(1.0f, .74f, .46f);
+}
+
+float3 streetLampDiffuse(float3 albedo, float3 normal, float pool, uint profile) {
     // Bounded overhead diffuse fill, not emissive paint. Local-light
     // occlusion is not represented by this analytical lamp field.
     const float incidence = .22f + .78f * saturate(normal.y);
-    return saturate(albedo) * float3(1.0f, .82f, .62f) *
+    return saturate(albedo) * streetLampColour(profile) *
         (pool * nightFactor * incidence * .45f);
 }
 
@@ -1355,6 +1390,8 @@ float leafSprayMask(float2 p) {
     return shape;
 }
 void clipFoliageLodTransition(PixelInput input, float2 viewOriginXZ) {
+    if(input.foliageNormal.y < -16000.0f)return;
+    if(input.vegetationData.x==0x42414b45U)return;
     // Authored factories reuse this word for their room schedule ordinal.
     // The shared shadow pass must not interpret ordinal 3 as Far foliage.
     if (input.vegetationData.y == 0U ||
@@ -1391,6 +1428,8 @@ void clipFoliageLodTransition(PixelInput input, float2 viewOriginXZ) {
 }
 
 void clipSmallOptionalProp(PixelInput input, float2 viewOriginXZ) {
+    if(input.foliageNormal.y < -16000.0f && input.foliageNormal.y > -32000.0f)return;
+    const bool stableBicycle=input.foliageNormal.y < -32000.0f;
     // Effect flags contain random seeds, not roadside material bits. Without
     // this dispatch guard some entire plumes acquire the 380-640 m prop fade.
     if (buildingFireParticle(input.assetMaterial) || input.assetMaterial==0x534d4b45U) return;
@@ -1404,12 +1443,12 @@ void clipSmallOptionalProp(PixelInput input, float2 viewOriginXZ) {
         (input.roadFlags & ((1U << 28U) | (1U << 29U) | (1U << 30U))) == 0U;
     if (!cityProp && !roadsideProp) return;
     const float scale = max(.5f, waterTuning.y);
-    const float distanceXZ = length(input.worldPosition.xz - viewOriginXZ);
+    const float distanceXZ = length((stableBicycle?asfloat(input.vegetationData):input.worldPosition.xz) - viewOriginXZ);
     const float fadeStart = cityProp ? 160.0f : 380.0f;
     const float fadeEnd = cityProp ? 320.0f : 640.0f;
     const float visibility = 1.0f - smoothstep(fadeStart * scale,
         fadeEnd * scale, distanceXZ);
-    const int2 cell = int2(floor(input.worldPosition.xz * 2.0f));
+    const int2 cell = stableBicycle?int2(floor(input.position.xy)):int2(floor(input.worldPosition.xz * 2.0f));
     const uint random = hash_u32(asuint(cell.x) ^ hash_u32(asuint(cell.y)));
     const float threshold = (float(random & 65535U) + .5f) / 65536.0f;
     clip(visibility - threshold);
@@ -1463,7 +1502,67 @@ void clipRetailOperation(PixelInput input) {
         clip(retail_role_visible(input.vegetationData.y&7U,authoredRetailState(input))?1.0f:-1.0f);
 }
 
+// A bake is a material transfer, not a different lighting model. Keep the
+// original untextured bicycle's roughness and use the same aerial shader.
+// E6 is the offline evaluator's forced candidate, E7 a certified runtime pair.
+bool bakedLodLow(PixelInput input) {
+    return input.foliageNormal.y > -16000.0f && input.vegetationData.x==0x42414b45U && (input.vegetationData.y&0x00800000U)!=0U;
+}
+void prepareBakedLod(inout PixelInput input, bool aerial) {
+    if(input.foliageNormal.y < -32000.0f){
+        clipSmallOptionalProp(input,cameraOriginXZ);
+        input.vegetationData=0;
+        input.foliageNormal.y=-16384.0f; // already clipped; keep other material dispatch clean
+        return;
+    }
+    if(input.vegetationData.x!=0x42414b45U)return;
+    const uint profile=input.vegetationData.y;
+    const bool low=(profile&0x00800000U)!=0U;
+    const bool forced=(profile&0xff000000U)==0xe6000000U;
+    if(forced)clip(low?1.0f:-1.0f); // evaluator source is a shadow-only companion
+    if(!forced && (((profile>>16U)&127U)==0U || !aerial)) {
+        clip(low?-1.0f:1.0f);
+        return;
+    }
+    if(!forced) {
+        float amount=0;
+        if(aerial && !cinemaEnabled() && weatherWetness()<.001f && gpuWorkTuning.w>0) {
+            const bool perspective=dot(cameraRow3.xyz,cameraRow3.xyz)>.5f;
+            const float depth=dot(cameraRow3,float4(input.cameraRelativePosition,1));
+            const float focal=gpuWorkTuning.w*.5f*length(cameraRow1.xyz);
+            const float safeDepth=max(.001f,depth-4.0f);
+            const float lateral=length(input.cameraRelativePosition-cameraEyeRelative);
+            const float ppm=perspective?focal/safeDepth*sqrt(1+pow((lateral+4)/safeDepth,2)):focal;
+            const float cap=float((profile>>16U)&127U)/16.0f;
+            // The first adapter is tested on [2, cap] display pixels/metre.
+            // Never extrapolate approval to untested subpixel raster phases.
+            if(cap>=4 && ppm>=2)amount=smoothstep(2.0f,2.25f,ppm)*(1-smoothstep(cap*.5f,cap*.8f,ppm));
+        }
+        const uint2 pixel=uint2(input.position.xy);
+        const float threshold=(float(hash_u32(pixel.x^hash_u32(pixel.y))&65535U)+.5f)/65536.0f;
+        clip((low?threshold<amount:threshold>=amount)?1.0f:-1.0f);
+    }
+    if(low) {
+        const float3 uv=float3(input.roadCoordinates,179.0f);
+        // Each small chart owns its geometry coverage. Sampling level zero
+        // avoids another chart leaking through a coarse shared atlas mip.
+        const float3 base=roadTextures.SampleLevel(roadTextureSampler,uv,0).rgb;
+        float3 normal=roadTextures.SampleLevel(roadTextureSampler,uv+float3(0,0,1),0).rgb*2-1;
+        const float angle=float(profile&65535U)*(6.28318530718f/65535.0f);
+        const float2 n=normal.xz;
+        normal.xz=float2(n.x*cos(angle)-n.y*sin(angle),n.x*sin(angle)+n.y*cos(angle));
+        float3 geometric=cross(ddx(input.cameraRelativePosition),ddy(input.cameraRelativePosition));
+        normal*=dot(normal,geometric)<0?-1:1;
+        if(normal.y<-.01f)normal=-normal;
+        input.foliageNormal=normal*rsqrt(max(dot(normal,normal),1.e-20f));
+        input.color=float4(base,1);
+        input.roadFlags=0x8000df05U;
+        input.assetMaterial&=0x80000040U; // preserve only the city prop identity
+        input.roadCoordinates=0;
+    }
+}
 void foliageDepthPS(PixelInput input) {
+    if(bakedLodLow(input))discard; // source shadows do not change with camera LOD
     clipRetailOperation(input);
     // Clear glazing contributes only a little reflected colour; its room and
     // furniture must remain visible and must not receive a solid pane shadow.
@@ -3347,7 +3446,7 @@ float4 shadeSurface(PixelInput input) {
             const uint activityProfile = input.roadFlags & 7U;
             const float activityLamp = streetLampPool(input, activityProfile);
             const float lampDiffuse=is_vehicle_clear_glazing(input.traffic,input.roadFlags) ? .08f : 1.f;
-            lit += streetLampDiffuse(input.color.rgb, normal, activityLamp)*lampDiffuse;
+            lit += streetLampDiffuse(input.color.rgb, normal, activityLamp, activityProfile)*lampDiffuse;
         }
     }
     if (input.traffic == 51U || input.traffic == 52U) {
@@ -3473,7 +3572,7 @@ float4 shadeSurface(PixelInput input) {
             (elementType == 6U || elementType == 7U || elementType == 10U));
         const bool streetLamp = (input.roadFlags & (1U << 29U)) != 0U;
         if (signalLamp) lit = max(lit, roadMaterial(input) * (0.72f + nightFactor * 0.55f));
-        if (streetLamp) lit += float3(1.0f, 0.72f, 0.32f) * nightFactor * 2.40f;
+        if (streetLamp) lit += saturate(input.materialTint.rgb) * nightFactor * 2.40f;
 
         const bool lampLitRoadSurface = (input.roadFlags & roadFurnitureMask) == 0U &&
             (input.roadFlags & 1U) == 0U &&
@@ -3481,16 +3580,15 @@ float4 shadeSurface(PixelInput input) {
             (input.assetMaterial & 0x80000000U) != 0U;
         if (lampLitRoadSurface && nightFactor > 0.01f) {
             const float lightPool = streetLampPool(input, input.roadProfile);
-            // Modern Japanese streets are predominantly neutral LED rather
-            // than continuous orange sodium bands. Keep pools readable but
-            // subordinate to occupied windows and vehicle lamps.
-            lit += streetLampDiffuse(roadAlbedo, normal, lightPool);
+            // Main roads use neutral LED; local streets retain a warmer
+            // neighbourhood character. Match visible heads and local pools.
+            lit += streetLampDiffuse(roadAlbedo, normal, lightPool, input.roadProfile);
             // From aerial distance the diffuse pool covers less than a pixel.
-            // Preserve its integrated radiance as a restrained warm point so
+            // Preserve its integrated radiance as a restrained coloured point so
             // the street network does not vanish between local and overview LODs.
             const float aerialLamp = smoothstep(360.0f, 1200.0f,
                 cameraWorldHeight);
-            lit += float3(1.0f, 0.72f, 0.42f) * lightPool *
+            lit += streetLampColour(input.roadProfile) * lightPool *
                 aerialLamp * nightFactor * 0.20f;
         }
         if (overviewStructure && nightFactor > 0.01f) {
@@ -3713,6 +3811,7 @@ float4 shadeSurface(PixelInput input) {
 // The generic mesh/rail path is opaque too: quality specimens and public
 // parked cars use it instead of the compact road-actor pipeline.
 float4 mainPS(PixelInput input) : SV_TARGET {
+    prepareBakedLod(input,false);
     clip(is_vehicle_clear_glazing(input.traffic,input.roadFlags) ? -1.0f : 1.0f);
     return shadeSurface(input);
 }

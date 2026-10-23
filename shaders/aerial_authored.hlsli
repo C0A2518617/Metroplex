@@ -123,6 +123,7 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
 }
 
 float4 aerialAuthoredOpaquePS(PixelInput input) : SV_TARGET {
+    prepareBakedLod(input,true);
     clip(is_authored_clear_glazing(input.traffic,input.roadProfile,input.assetMaterial)?-1.0f:1.0f);
     clip(is_vehicle_clear_glazing(input.traffic,input.roadFlags)?-1.0f:1.0f);
     return shadeAerialAuthored(input,false);

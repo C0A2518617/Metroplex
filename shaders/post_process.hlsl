@@ -68,6 +68,11 @@ cbuffer PostProcessConstants : register(b0) {
     float4 bloomShape; // threshold scale, knee scale, blur radius scale, low-budget filter opt-in
     float4 detailResponse; // minimum AO visibility, exact-zero lamp guard, reserved, reserved
     uint4 localLampTiles[32]; // two 8x8 screen cells per uint4, lamps in source order
+    float4 localLampColors[64];
+    float4 vehicleHeadlightPositionRange[32];
+    float4 vehicleHeadlightDirectionOuter[32];
+    float4 vehicleHeadlightColorInner[32];
+    float4 vehicleHeadlightControl;
 };
 
 bool cinemaEnabled() { return atmosphericWeatherPacked >= 4.0f; }
@@ -822,6 +827,8 @@ float3 waterScreenReflection(float2 uv,float3 p,float3 baseColor) {
     return baseColor;
 }
 
+#include "vehicle_headlights.hlsli"
+
 float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclusionEnabled) {
     if (depth>=.999999f || cinematicCamera.w>=2.0f) return color;
     const uint postTier=postQualityTier();
@@ -834,6 +841,7 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
     if (dot(n,p)>0.0f) n=-n;
     float edge=max(length(ddx(p)),length(ddy(p)));
     if (edge>max(3.0f,p.z*.015f)) return color;
+    color=vehicleHeadlightLighting(uv,p,n,color,localOcclusionEnabled);
     // At/after 220 m the unchanged final receiver fade is exactly zero.
     // Avoid the whole light/occlusion loop, preserving nearer receivers,
     // water, window spill and all original light samples. The reserved
@@ -942,7 +950,7 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
                 }
                 weight*=areaVisibility/float(emitterCount);
             }
-            color+=receiver*float3(1,.79f,.52f)*weight*nightFactor*
+            color+=receiver*localLampColors[lamp].rgb*weight*nightFactor*
                 (1-smoothstep(160.0f,220.0f,p.z));
         }
     }

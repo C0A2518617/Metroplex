@@ -12,7 +12,7 @@ Windows 11 / C++20 / DirectX 12 の都市建設シミュレーション。プレ
 | --- | --- |
 | [docs/00_PROJECT.md](docs/00_PROJECT.md) | 製品定義、レイアウト、ビルド・試験、規約 |
 | [docs/01_GAME_DESIGN.md](docs/01_GAME_DESIGN.md) | プレイヤー規則（ゾーン、交通、経済、UI） |
-| [docs/02_TECHNICAL.md](docs/02_TECHNICAL.md) | 層、sim/render、セーブ（ワールド **v26**）、モジュール |
+| [docs/02_TECHNICAL.md](docs/02_TECHNICAL.md) | 層、sim/render、セーブ（ワールド **v28**）、モジュール |
 | [docs/03_CONTENT_VISUAL.md](docs/03_CONTENT_VISUAL.md) | 資産パイプライン、フォーマット、シェーダ |
 | [docs/04_RELEASE.md](docs/04_RELEASE.md) | パッケージ、Steam、残リリース作業 |
 
@@ -68,7 +68,7 @@ Gemini Visual Reviewはadvisory。CTestの合否には使用しない。ツー�
 
 ## セーブ
 
-都市コンテナ `MPLXCITY` v1。セッション `MPGAMES1` v7。ワールド `MPLXSAVE` format **26**、互換下限 **14**。節バージョンは `docs/02_TECHNICAL.md`。
+都市コンテナ `MPLXCITY` v1。セッション `MPGAMES1` v7。ワールド `MPLXSAVE` format **28**、互換下限 **14**。節バージョンは `docs/02_TECHNICAL.md`。
 
 ## 触らないこと
 

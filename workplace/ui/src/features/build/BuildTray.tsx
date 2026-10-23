@@ -10,6 +10,7 @@ import { previewCategory, trayText } from "../shared/trayText";
 export type BuildKind = "CivicPolice" | "CivicFire" | "CivicHealthcare" | "CivicEducation" |
   "Power" | "NuclearPowerPlant" | "Water" | "Sewage" | "Landfill" | "WasteIncinerator" | "PocketPark" |
   "StationPlaza" | "MegaSolar" | "WindTurbine" | "LargeWindTurbine" |
+  "RadioMast" | "TelecomTower" | "ServerFarm" |
   "UtilityPower" | "UtilityWater" | "UtilitySewage";
 export interface BuildItem extends CompactItem {
   kind?: BuildKind;
@@ -21,7 +22,7 @@ export interface BuildItem extends CompactItem {
 // supported in buildItems because native-catalog and focused unit tests use
 // them as useful implementation groups; they are no longer a navigation tier.
 export const categoryIds = [
-  "power", "water", "fire", "police", "healthcare", "education", "parks", "other",
+  "power", "water", "telecom", "fire", "police", "healthcare", "education", "parks", "other",
 ] as const;
 
 export function buildItems(category: string, english: boolean, constructionMultiplier: number,
@@ -72,6 +73,26 @@ export function buildItems(category: string, english: boolean, constructionMulti
   ];
   if (category === "safety") return [civic("build.police", "警察署", "Police Station", "CivicPolice", "425", "16 × 14m"), civic("build.fire", "消防署", "Fire Station", "CivicFire", "350", "18 × 14m"), civic("build.hospital", "総合病院", "General Hospital", "CivicHealthcare", "275", "22 × 20m")];
   if (category === "education") return [civic("build.school", "小学校", "Elementary School", "CivicEducation", "300", "24 × 18m")];
+  if (category === "telecom") return [
+    { id:"build.radioMast", ja:"無線基地局", en:"Radio Mast", kind:"RadioMast" as BuildKind,
+      price:1800, upkeep:18, capacity:english ? "2,000 bandwidth · 1.2km signal" : "通信容量2,000・電波半径1.2km",
+      footprint:"18 × 18m", summary:english ? "Affordable local signal; weakens with distance and terrain, and slows under heavy demand" :
+        "安価な地域基地局。距離や地形で電波が弱まり、利用集中時は通信速度が低下" },
+    { id:"build.telecomTower", ja:"通信タワー", en:"Telecom Tower", kind:"TelecomTower" as BuildKind,
+      price:9000, upkeep:75, capacity:english ? "12,000 bandwidth · 2.8km signal" : "通信容量12,000・電波半径2.8km",
+      footprint:"32 × 28m", summary:english ? "Tall transmitter covers a wider area; good reception supports household well-being and business productivity" :
+        "高いアンテナで広域をカバー。良好な通信は住民の生活満足度と企業の生産性を改善" },
+    { id:"build.serverFarm", ja:"データセンター", en:"Server Farm", kind:"ServerFarm" as BuildKind,
+      price:18000, upkeep:180, capacity:english ? "+10,000 backbone bandwidth" : "基幹通信容量 +10,000",
+      footprint:"48 × 40m", summary:english ? "Relieves network congestion and improves business productivity; use with radio masts and telecom towers" :
+        "通信網の混雑を緩和し企業の生産性を改善。無線基地局・通信タワーと併用" },
+  ].map(item => { const native = nativeCatalog?.find(value => value.id === item.id); return {
+    id:item.id, label:english ? item.en : item.ja, kind:item.kind, utility:true,
+    price:native?.price ?? money(item.price * constructionMultiplier), summary:item.summary,
+    upkeep:native?.upkeep?.replace("/ month", english ? "/ month" : "/ 月") ?? `${money(item.upkeep * maintenanceMultiplier)} / ${english ? "month" : "月"}`,
+    capacity:native?.capacity ?? item.capacity, footprint:native?.footprint ?? item.footprint,
+    condition:native?.condition ?? (english ? "Road access and electricity required" : "道路接続と電力供給が必要"),
+  }; });
   if (category === "networks") return [
     ["utility.line.power", "送電線", "Power Line", "UtilityPower"],
     ["utility.line.water", "上水管", "Water Pipe", "UtilityWater"],
@@ -163,11 +184,11 @@ export function BuildTray({ close }: FeatureProps) {
   const maintenanceMultiplier = Number(snapshot?.maintenanceCostMultiplier) || 1;
   const nativeCatalog = snapshot?.constructionCatalog?.items;
   const availableCategoryIds = categoryIds.filter(id =>
-    ["power", "water", "parks", "other"].includes(id) || civicUnlocked);
+    ["power", "water", "telecom", "parks", "other"].includes(id) || civicUnlocked);
   const categories = availableCategoryIds.map((id) => ({ id, label:english ? {
-    power:"Power", water:"Water", fire:"Fire", police:"Police", healthcare:"Healthcare",
+    power:"Power", water:"Water", telecom:"Telecom", fire:"Fire", police:"Police", healthcare:"Healthcare",
     education:"Education", parks:"Parks", other:"Other",
-  }[id] : { power:"電力", water:"水道", fire:"消防", police:"警察", healthcare:"医療",
+  }[id] : { power:"電力", water:"水道", telecom:"通信", fire:"消防", police:"警察", healthcare:"医療",
     education:"教育", parks:"公園", other:"その他" }[id] }));
   useEffect(() => {
     if (!availableCategoryIds.includes(category as typeof categoryIds[number])) {

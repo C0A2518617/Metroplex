@@ -22,9 +22,83 @@
 #include <stdexcept>
 #include <thread>
 #include <cstring>
+#include <future>
 using namespace metroplex;
 namespace {
 void require(bool okay, const char* message) { if (!okay) throw std::runtime_error(message); }
+void benchmark_catalog_copy() {
+    assets::GrowableBuildingCatalog catalog;
+    catalog.reset_to_builtins();
+    std::vector<double> times;
+    std::size_t observed=0;
+    for (unsigned i=0;i<32;++i) {
+        const auto start=std::chrono::steady_clock::now();
+        {
+            auto snapshot=catalog;
+            observed+=snapshot.size();
+        }
+        times.push_back(std::chrono::duration<double,std::milli>(
+            std::chrono::steady_clock::now()-start).count());
+    }
+    std::sort(times.begin(),times.end());
+    std::cout<<"catalog copy+release median_ms="<<times[times.size()/2]
+        <<" p95_ms="<<times[30]<<" assets="<<catalog.size()<<" observed="<<observed<<'\n';
+}
+void verify_catalog_snapshots(const assets::GrowableBuildingCatalog& builtin) {
+    assets::GrowableBuildingCatalog empty;
+    require(empty.assets().empty() && empty.resolve({})==nullptr,
+        "empty catalog is not queryable");
+    auto owner=builtin;
+    const auto snapshot=owner;
+    const auto first=builtin.assets().front().revision;
+    const assets::AssetRevision historical{first.id,1U};
+    require(snapshot.assets().data()==owner.assets().data() &&
+        snapshot.resolve(first)==owner.resolve(first) &&
+        snapshot.resolve(historical)!=nullptr &&
+        snapshot.resolve(historical)==owner.resolve(historical),
+        "catalog snapshot copied current or historical asset storage");
+    const auto current_hash=assets::deterministic_hash(*snapshot.resolve(first));
+    const auto history_hash=assets::deterministic_hash(*snapshot.resolve(historical));
+    const auto root=std::filesystem::temp_directory_path()/
+        ("metroplex_catalog_snapshot_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    assets::PublishedAssetCatalog published;
+    auto changed=*snapshot.resolve(historical);
+    changed.name="Historical snapshot isolation";
+    assets::AssetRevision replacement;
+    std::string error;
+    require(published.publish(changed,root,replacement,&error),"cannot publish history fixture");
+    require(replacement==historical,"history fixture revision mismatch");
+    auto reader=std::async(std::launch::async,[snapshot,first,current_hash] {
+        for(unsigned i=0;i<50;++i)
+            require(assets::deterministic_hash(*snapshot.resolve(first))==current_hash,
+                "catalog reader observed a partial publication");
+    });
+    owner.append(published);
+    require(owner.resolve(historical)->name==changed.name &&
+        assets::deterministic_hash(*snapshot.resolve(historical))==history_hash &&
+        assets::deterministic_hash(*snapshot.resolve(first))==current_hash,
+        "append mutated a published catalog snapshot");
+    changed.id=assets::make_test_asset_uuid(0xCA7A106U);
+    changed.name="New snapshot fixture";
+    assets::AssetRevision added;
+    require(published.publish(changed,root,added,&error),"cannot publish new catalog fixture");
+    owner.append(published);
+    require(owner.resolve(added)!=nullptr && snapshot.resolve(added)==nullptr &&
+        owner.size()==snapshot.size()+1,"append lost new entry or changed an older snapshot");
+    const auto extended=owner;
+    owner.reset_to_builtins();
+    require(owner.resolve(added)==nullptr && extended.resolve(added)!=nullptr &&
+        assets::deterministic_hash(*snapshot.resolve(historical))==history_hash,
+        "reset modified a catalog still used by a worker");
+    auto moved=std::move(owner);
+    require(moved.resolve(first)!=nullptr && owner.assets().empty() && owner.resolve(first)==nullptr,
+        "moved-from catalog is not safely queryable");
+    reader.get();
+    for(const auto revision:published.revisions())
+        std::filesystem::remove(root/"published"/(assets::to_string(revision.id)+"-"+
+            std::to_string(revision.revision)+".mplxasset"));
+    std::filesystem::remove(root/"published");std::filesystem::remove(root);
+}
 void verify_shared_lookup_snapshots() {
     core::SharedLookup<unsigned,unsigned> lookup;
     lookup=std::unordered_map<unsigned,unsigned>{{3,7}};
@@ -339,6 +413,11 @@ void geometry_equal(const graphics::BuildingBaseScene& scene, const building::Pa
         &error,{true,0,0,260},graphics::GrowableMeshLayer::CompactBase),error.c_str());
     Triangles expected,actual;
     append_triangles(expected,base);
+    graphics::RoadRenderMesh far;
+    require(graphics::build_growable_building_mesh(system,catalog,root,&terrain,tick,far,nullptr,
+        &error,{true,0,0,260},graphics::GrowableMeshLayer::FarBase),error.c_str());
+    Triangles far_triangles;append_triangles(far_triangles,far);
+    require(far_triangles==expected,"uncertified FarBase changed geometry or surface colour");
     std::set<building::BuildingId> ids;
     for (const auto& tile:scene.tiles) {
         const auto geometry=tile->decoded_geometry();
@@ -357,7 +436,10 @@ void geometry_equal(const graphics::BuildingBaseScene& scene, const building::Pa
     require(ids.size()==metrics.rendered_building_ids.size(),"tile scene dropped building identity");
 }
 }
-int main() {
+int main(int argc,char** argv) {
+    if(argc==2 && std::string_view(argv[1])=="--benchmark-catalog") {
+        benchmark_catalog_copy();return 0;
+    }
     verify_construction_groups();
     verify_dictionary_growth();
     verify_local_lamp_tiles();
@@ -469,6 +551,7 @@ int main() {
         graphics::BuildingBaseTile empty;
         require(!empty.compress_geometry()&&empty.index_count()==0,"empty tile/tombstone changed");
         assets::GrowableBuildingCatalog catalog; catalog.reset_to_builtins();
+        verify_catalog_snapshots(catalog);
         const auto root=std::filesystem::current_path()/"bin/assets";
         building::ParcelBuildingConfig config;
         config.chunk_world_size=16; config.minimum_area=20; config.minimum_frontage=4;
@@ -630,8 +713,8 @@ int main() {
             "demolition retained old geometry or omitted tombstones");
         require(first->metrics.authored_buildings==3&&!first->tiles[0]->decoded_geometry().indices.empty(),
             "later changes mutated previously published immutable scene");
-        // Camera-distance LOD retains every identity and the complete near
-        // geometry; moving the focus replaces only tiles changing class.
+        // Uncertified far substitution is disabled. Moving the focus must
+        // reuse the exact same shell, not regenerate an identical tile.
         restore(initial);
         graphics::AsyncBuildingBase distance_worker;
         distance_worker.request(system,catalog,root,terrain,900,77);
@@ -641,7 +724,7 @@ int main() {
         auto focused=drain(distance_worker);
         require(full&&focused&&focused->metrics.rendered_building_ids==full->metrics.rendered_building_ids,
             "distance LOD dropped authoritative building IDs");
-        require(focused->metrics.body_vertices<full->metrics.body_vertices,"far bodies were not reduced");
+        require(focused->metrics.body_vertices==full->metrics.body_vertices,"uncertified far bodies changed");
         for (const auto& tile:focused->tiles) if(tile->tile.x==0) {
             const auto found=std::find_if(full->tiles.begin(),full->tiles.end(),[](auto& t){return t->tile.x==0;});
             require(found!=full->tiles.end()&&*found==tile,"near base geometry changed");
@@ -651,8 +734,8 @@ int main() {
         auto panned=drain(distance_worker);
         require(panned&&panned->metrics.rendered_building_ids==full->metrics.rendered_building_ids,
             "panning dropped building IDs");
-        require(panned->rebuilt_tiles==2&&panned->reused_tiles==1,
-            "panning rebuilt unrelated distant tiles or retained a stale near/far class");
+        require(panned->rebuilt_tiles==0&&panned->reused_tiles==3,
+            "panning rebuilt identical certified body shells");
         // Bounds must contain the shader-transformed geometry, including the
         // foundation's independent vertical scale and rotated roof/attachments.
         graphics::FallbackBuildingMeshAtlas atlas;
