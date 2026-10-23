@@ -85,6 +85,9 @@ struct RoadActivityConfig {
     // Bounded geometry/route reuse; false retains the reference path for A/B tests.
     bool cache_centerlines = true;
     bool compact_instances = false;
+    // Disable history only for deterministic reference/capture comparisons.
+    // Live actors normally ease their front axle toward the route curvature.
+    bool smooth_vehicle_steering = true;
     // Retain individual trips across camera and demand refreshes. The far
     // transport assignment remains aggregate; local trips obey lane queues,
     // intersection signals and marked pedestrian crossings.

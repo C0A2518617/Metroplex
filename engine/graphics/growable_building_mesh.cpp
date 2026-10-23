@@ -399,6 +399,15 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
             {column_width, 0.13F, frame_depth}, 2U);
         add_box("Safety beam right", {half_x, built_height + 0.3F, 0.0F},
             {column_width, 0.13F, frame_depth}, 2U);
+        if(phase==1U) {
+            // Opaque temporary sheeting encloses structural work. Large worlds
+            // can open with many real construction sites; their floors should
+            // not resemble missing finished-building meshes or wire cages.
+            add_box("Structural work enclosure",{0.0F,built_height*.5F+.3F,0.0F},
+                {frame_width-.08F,built_height,frame_depth-.08F},4U);
+            add_box("Temporary weather roof",{0.0F,built_height+.32F,0.0F},
+                {frame_width,.10F,frame_depth},0U);
+        }
     } else {
         const auto enclosure_height = built_height * (phase == 2U ? 0.58F : 0.92F);
         add_box("Envelope front", {0.0F, enclosure_height * 0.5F + 0.3F, half_z},
@@ -409,6 +418,8 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
             {0.12F, enclosure_height, frame_depth}, 4U);
         add_box("Envelope right", {half_x, enclosure_height * 0.5F + 0.3F, 0.0F},
             {0.12F, enclosure_height, frame_depth}, 4U);
+        add_box("Temporary weather roof",{0.0F,built_height+.32F,0.0F},
+            {frame_width,.10F,frame_depth},0U);
         // Four corner scaffold masts are enough to read as temporary works at
         // street distance without becoming a dense moire cage at Block LOD.
         for (const auto x : {-site_half_x, site_half_x}) {

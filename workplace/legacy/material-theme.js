@@ -293,7 +293,11 @@
       }
       const signature = JSON.stringify({...packet,serial:0});
       if (signature !== nativeGlassSignature) {
-        nativeGlassRestore(); nativeGlassSignature = signature;
+        const geometry = value => JSON.stringify({...value,serial:0,hovered:false,pressed:false});
+        // Hover paint does not change the acknowledged plane. Preserve its
+        // original deadline while waiting for the new paint acknowledgement.
+        if (!nativeGlassPacket || geometry(packet) !== geometry(nativeGlassPacket)) nativeGlassRestore();
+        nativeGlassSignature = signature;
         nativeGlassSerial += 1;
       }
       if (nativeGlassSerial < 1 || nativeGlassSerial > 4294967295) { nativeGlassEnabled = false; nativeGlassRestore(); return; }
@@ -347,7 +351,12 @@
         !nativeGlassTarget?.isConnected || typeof nativeGlassTarget.animate !== 'function') {
       nativeGlassRestore(); return;
     }
-    nativeGlassLastAck = performance.now(); nativeGlassRestore();
+    nativeGlassLastAck = performance.now();
+    if (nativeGlassAnimation && nativeGlassAnimation.playState !== 'finished' && nativeGlassAnimation.effect?.updateTiming) {
+      nativeGlassAnimation.effect.updateTiming({duration:leaseMs});
+      nativeGlassAnimation.currentTime=0; nativeGlassAnimation.play();
+      return;
+    }
     const transparent = {backgroundColor:'transparent',backgroundImage:'none'};
     nativeGlassAnimation = nativeGlassTarget.animate([transparent,transparent],{duration:leaseMs,fill:'none'});
     nativeGlassTarget.dataset.nativeGlassToolbar = 'active';
@@ -623,8 +632,20 @@
     }
     if(!Array.isArray(d.ids) || d.ids.length!==surfacesTargets.length ||
         !surfacesTargets.every((t,i)=>d.ids[i]===t.geometry.id && t.node.isConnected)) return;
-    surfacesLastAck=now; surfaceRestore();
+    surfacesLastAck=now;
+    // Renew unchanged transparency leases in place. Cancel/recreate exposed the
+    // opaque fallback for a compositor frame on every native acknowledgement.
+    const currentNodes = new Set(surfacesTargets.map(target=>target.node));
+    for (const [node,animation] of surfaceAnimations) {
+      if (currentNodes.has(node)) continue;
+      animation.cancel(); surfaceAnimations.delete(node); delete node.dataset.nativeGlassSurface;
+    }
     for(const {node} of surfacesTargets) {
+      const existing = surfaceAnimations.get(node);
+      if (existing && existing.playState !== 'finished' && existing.effect?.updateTiming) {
+        existing.effect.updateTiming({duration:lease}); existing.currentTime=0; existing.play();
+        continue;
+      }
       if(typeof node.animate!=='function') { surfaceRestore(); return; }
       const transparent={backgroundColor:'transparent',backgroundImage:'none'};
       const animation=node.animate([transparent,transparent],{duration:lease,fill:'none'});

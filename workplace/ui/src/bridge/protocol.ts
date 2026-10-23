@@ -175,6 +175,8 @@ export interface TerrainState {
 }
 
 export interface ZoningState {
+  autoPreset?: "RCIO" | "RCO" | "RC" | string;
+  roadside?: boolean;
   active?: boolean;
   category?: "residential" | "commercial" | "industrial" | "office" | "mixed" | string;
   density?: number;

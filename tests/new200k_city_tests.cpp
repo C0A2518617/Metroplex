@@ -12,8 +12,54 @@
 #include <queue>
 #include <unordered_set>
 
+namespace {
+bool live_crossing_topology() {
+    using namespace metroplex;
+    transport::RoadNetworkSource roads;
+    if(!roads.add_node({1,{0,-20},{}}) || !roads.add_node({2,{0,20},{}}) ||
+       !roads.add_node({3,{4,-20},{}}) || !roads.add_node({4,{4,0},{}}) ||
+       !roads.add_node({5,{4,20},{}}) ||
+       !roads.add_segment({1,1,2,transport::RoadProfile::Collector}) ||
+       !roads.add_segment({2,3,4,transport::RoadProfile::Local}) ||
+       !roads.add_segment({3,4,5,transport::RoadProfile::Local}))return false;
+    rail::RailPersistentState track;track.nodes={{1,-40,0,0},{2,40,0,0}};
+    rail::RailEdge edge;edge.id=1;edge.from=1;edge.to=2;edge.length=80;
+    track.edges.push_back(edge);track.next_node_id=3;track.next_edge_id=2;
+    rail::RailNetwork rails;if(!rails.restore_persistent_state(track))return false;
+    const auto first_signature=app::level_crossing_rail_geometry_signature(rails);
+    const auto sites=app::discover_level_crossings(roads,rails);
+    if(sites.size()!=1 || std::abs(sites.front().x)>.001 || std::abs(sites.front().z)>.001)return false;
+    std::vector<app::PopulationCityLevelCrossingGateState> gates;std::vector<double> timers;
+    const std::array train{app::LevelCrossingTrainObservation{-10,0,0,100,0,false,true}};
+    if(!app::reconcile_level_crossing_gates(sites,train,gates,timers) || !gates.front().warning ||
+       gates.front().closure!=1.)return false;
+    const auto mapped=app::map_level_crossing_controls(roads,gates);
+    if(mapped.size()!=3 || std::any_of(mapped.begin(),mapped.end(),[](const auto& item){
+        return !item.control.blocked || item.gate_index!=0;
+    }))return false;
+    gates.front().closure=.4;gates.front().warning=false;timers.front()=.3;
+    if(app::reconcile_level_crossing_gates(sites,{},gates,timers) || gates.front().closure!=.4 || timers.front()!=.3)return false;
+    for(auto& node:track.nodes)node.z=8.;
+    if(!rails.restore_persistent_state(track) || first_signature==app::level_crossing_rail_geometry_signature(rails))return false;
+    const auto moved=app::discover_level_crossings(roads,rails);
+    if(moved.size()!=1 || std::abs(moved.front().z-8.)>.001 ||
+       !app::reconcile_level_crossing_gates(moved,{},gates,timers) || gates.front().closure!=0.)return false;
+    const auto moved_controls=app::map_level_crossing_controls(roads,gates);
+    const auto road_control=std::find_if(moved_controls.begin(),moved_controls.end(),[](const auto& item){return item.control.segment==1;});
+    if(road_control==moved_controls.end() || std::abs(road_control->control.station_metres-28.)>.001)return false;
+    track.edges.front().elevation_mode=rail::RailElevationMode::Bridge;
+    if(!rails.restore_persistent_state(track) || !app::discover_level_crossings(roads,rails).empty())return false;
+    track.edges.front().elevation_mode=rail::RailElevationMode::Surface;
+    if(!rails.restore_persistent_state(track) || !roads.remove_segment(1) ||
+       !roads.remove_segment(2) || !roads.remove_segment(3))return false;
+    const auto removed=app::discover_level_crossings(roads,rails);
+    return removed.empty() && app::reconcile_level_crossing_gates(removed,{},gates,timers) && gates.empty() && timers.empty();
+}
+}
+
 int main() {
     using namespace metroplex;
+    if(!live_crossing_topology()) {std::cerr<<"Live crossing topology lifecycle failed\n";return 43;}
     // A frozen or signal-held formation must not open a crossing under its
     // tail. A stopped train away from it must not start an approach warning.
     if (!app::level_crossing_requires_warning(0, 0, 50, 0, 0, 100, 0, false, false) ||

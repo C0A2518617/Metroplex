@@ -898,6 +898,8 @@ struct RoadActivityCache::State {
         double speed_metres_per_second = 0.0;
         double distance_offset = 0.0;
         bool reverse = false;
+        double steering = 0.0;
+        double steering_time_seconds = -std::numeric_limits<double>::infinity();
     };
     // Motion is presentation state, not transport state.  Keeping it beside
     // the route cache means a traffic-statistics refresh can change an actor's
@@ -1297,13 +1299,27 @@ RoadRenderMesh build_representative_road_activity(
                 candidate.previous_travelled_metres=previous_metres;
                 candidate.phase_metres=phase;
                 apply_actor_road_layout(candidate,activity_source);
-                if (output_instances == nullptr) {
+                if(!config.persistent_local_traffic || !route_cache) {
                     RoutePose ahead{}, behind{};
                     if(sample_route(activity_source,route,candidate.travelled_metres+.75,ahead) &&
                        sample_route(activity_source,route,candidate.travelled_metres-.75,behind)) {
                         const auto& a=ahead.sample.tangent; const auto& b=behind.sample.tangent;
                         const auto curvature=std::atan2(b.x*a.y-b.y*a.x,b.x*a.x+b.y*a.y)/1.5;
                         candidate.steering=std::clamp(std::atan(curvature*vehicle_dimensions(candidate).wheelbase),-.48,.48);
+                    }
+                    if(route_cache && config.smooth_vehicle_steering) {
+                        auto& accepted=route_cache->actor_motion.at(stable_id);
+                        if(visual_time_seconds>=accepted.steering_time_seconds) {
+                            if(std::isfinite(accepted.steering_time_seconds))
+                                accepted.steering+=std::clamp(candidate.steering-accepted.steering,
+                                    -.8*(visual_time_seconds-accepted.steering_time_seconds),
+                                    .8*(visual_time_seconds-accepted.steering_time_seconds));
+                            else accepted.steering=candidate.steering;
+                            accepted.steering_time_seconds=visual_time_seconds;
+                            candidate.steering=accepted.steering;
+                        }
+                        // A historical request is a deterministic sample,
+                        // never the front-axle pose accepted in its future.
                     }
                 }
                 if (route.count > 1U) ++metrics.multi_segment_trip_count;
@@ -1337,6 +1353,7 @@ RoadRenderMesh build_representative_road_activity(
                     true, false, 0U, product::citizen_palettes[appearance].clothes});
                 pedestrian_candidates.back().travelled_metres=motion.travelled_metres;
                 pedestrian_candidates.back().previous_travelled_metres=previous_metres;
+                pedestrian_candidates.back().phase_metres=phase;
                 pedestrian_candidates.back().destination_segment=route.count>0U ? route.legs[route.count-1U].segment : segment_id;
                 pedestrian_candidates.back().speed_metres_per_second=walking_speed;
                 apply_actor_road_layout(pedestrian_candidates.back(),activity_source);
@@ -1351,6 +1368,7 @@ RoadRenderMesh build_representative_road_activity(
 
     if(config.crossing_controls && !config.crossing_controls->empty() &&
        !config.persistent_local_traffic) {
+        for(auto* candidates:{&vehicle_candidates,&pedestrian_candidates}) {
         struct CrossingArrival {
             std::size_t actor=0U,control=0U;
             bool reverse=false;
@@ -1358,8 +1376,8 @@ RoadRenderMesh build_representative_road_activity(
             AnalyticalRoute route{};
         };
         std::vector<CrossingArrival> arrivals;
-        for(std::size_t index=0;index<vehicle_candidates.size();++index) {
-            const auto& actor=vehicle_candidates[index];
+        for(std::size_t index=0;index<candidates->size();++index) {
+            const auto& actor=(*candidates)[index];
             const auto* origin=source.find_segment(actor.origin_segment);
             if(!origin)continue;
             const auto route=route_for(*origin,actor.origin_reverse,actor.stable_id,config.maximum_route_legs);
@@ -1374,7 +1392,8 @@ RoadRenderMesh build_representative_road_activity(
                        !std::isfinite(gate.station_metres) || !std::isfinite(gate.protected_half_length) ||
                        gate.protected_half_length<0.0 || gate.station_metres<0.0 ||
                        gate.station_metres>route.legs[leg].length)continue;
-                    const auto margin=gate.protected_half_length+vehicle_dimensions(actor).length*.5+.6;
+                    const auto margin=gate.protected_half_length+
+                        (actor.pedestrian?.4:vehicle_dimensions(actor).length*.5)+.6;
                     const auto local=route.legs[leg].reverse?
                         route.legs[leg].length-gate.station_metres-margin:gate.station_metres-margin;
                     // At a split/node the stop line may lie on the preceding
@@ -1397,13 +1416,13 @@ RoadRenderMesh build_representative_road_activity(
             if(a.control!=b.control)return a.control<b.control;
             if(a.reverse!=b.reverse)return a.reverse<b.reverse;
             if(a.remaining!=b.remaining)return a.remaining<b.remaining;
-            return vehicle_candidates[a.actor].stable_id<vehicle_candidates[b.actor].stable_id;
+            return (*candidates)[a.actor].stable_id<(*candidates)[b.actor].stable_id;
         });
         std::size_t previous_control=std::numeric_limits<std::size_t>::max();
         bool previous_reverse=false;
         double queue_back=0.0;
         for(const auto& arrival:arrivals) {
-            auto& actor=vehicle_candidates[arrival.actor];
+            auto& actor=(*candidates)[arrival.actor];
             if(arrival.control!=previous_control || arrival.reverse!=previous_reverse)queue_back=0.0;
             previous_control=arrival.control;previous_reverse=arrival.reverse;
             const auto target=arrival.stop_distance-queue_back;
@@ -1427,7 +1446,8 @@ RoadRenderMesh build_representative_road_activity(
                     }
                 }
             }
-            queue_back+=vehicle_dimensions(actor).length+2.5;
+            queue_back+=actor.pedestrian?.8:vehicle_dimensions(actor).length+2.5;
+        }
         }
     }
     metrics.candidate_vehicle_count = vehicle_candidates.size();
@@ -1587,10 +1607,13 @@ RoadRenderMesh build_representative_road_activity(
             const auto phase = actor.pedestrian ? product::citizen_gait_phase(actor.travelled_metres,lod) :
                 static_cast<std::uint32_t>(std::floor(actor.travelled_metres * 1.25)) & 3U;
             const auto appearance = actor.pedestrian ? product::citizen_appearance_for_id(actor.stable_id) : 0U;
+            const auto steering_phase = static_cast<std::uint32_t>(std::clamp(
+                std::lround(actor.steering / .12) + 4L, 0L, 8L));
             const auto semantic_key = actor.pedestrian ?
                 road_actor_vehicle_templates_per_lod +
                     (config.authored_pedestrians ? 0U : appearance * product::citizen_gait_phase_count + phase) :
-                static_cast<std::uint32_t>(actor.vehicle_style) * 4U + phase;
+                static_cast<std::uint32_t>(actor.vehicle_style) * road_actor_vehicle_templates_per_style +
+                    steering_phase * 4U + phase;
             if (config.authored_pedestrians && actor.pedestrian) {
                 if (lod == 0U && authored_near_count >=
                     config.maximum_authored_near_pedestrians) lod = 1U;
@@ -1619,25 +1642,11 @@ RoadRenderMesh build_representative_road_activity(
                     // at distance keep the realized citizen cache to 140 meshes.
                     if (actor.pedestrian) template_actor.travelled_metres =
                         product::citizen_gait_metres(phase,lod);
-                    // Compact transforms have no steering field. Only the
-                    // first actor creating a shared wheel/gait template uses
-                    // this curvature, so do not sample two extra route poses
-                    // for every car on every tick when its mesh already exists.
+                    // Both wheel rotation and steering are canonical for this
+                    // cache key. No first car can imprint its turn on others.
                     if (!actor.pedestrian) {
-                        const auto* origin = source.find_segment(actor.origin_segment);
-                        if (origin != nullptr) {
-                            const auto route = route_for(*origin, actor.origin_reverse,
-                                actor.stable_id, config.maximum_route_legs);
-                            RoutePose ahead{}, behind{};
-                            if (sample_route(activity_source, route, actor.travelled_metres + .75, ahead) &&
-                                sample_route(activity_source, route, actor.travelled_metres - .75, behind)) {
-                                const auto& a = ahead.sample.tangent;
-                                const auto& b = behind.sample.tangent;
-                                const auto curvature = std::atan2(b.x*a.y-b.y*a.x,b.x*a.x+b.y*a.y)/1.5;
-                                template_actor.steering = std::clamp(std::atan(curvature *
-                                    vehicle_dimensions(template_actor).wheelbase),-.48,.48);
-                            }
-                        }
+                        template_actor.travelled_metres = (static_cast<double>(phase) + .5) / 1.25;
+                        template_actor.steering = (static_cast<double>(steering_phase) - 4.) * .12;
                     }
                     mutable_template = std::make_shared<RoadRenderMesh>();
                     if (authored_template)

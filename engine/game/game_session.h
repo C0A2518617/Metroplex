@@ -20,6 +20,12 @@ inline constexpr std::uint32_t realtime_ticks_per_city_month =
 inline constexpr std::uint64_t demo_play_limit_microseconds = 60ULL * 60ULL * 1'000'000ULL;
 
 enum class GameMode : std::uint8_t { Standard, Sandbox, Demo };
+// The pace scales fixed simulation work, so calendar, accounts, construction
+// and population always agree on elapsed time. Existing saves keep 1x pacing.
+enum class TimeSimulationMode : std::uint8_t { Observation, City };
+[[nodiscard]] constexpr unsigned time_simulation_multiplier(TimeSimulationMode mode) noexcept {
+    return mode == TimeSimulationMode::City ? 4U : 1U;
+}
 enum class DemoState : std::uint8_t { NotApplicable, Active, Ending, Ended };
 enum class Difficulty : std::uint8_t { Easy, Normal, Hard };
 enum class TutorialCourse : std::uint8_t { FirstSteps, CityFoundation, FirstCity };
@@ -95,6 +101,7 @@ struct GameRules {
     bool tutorial_enabled = true;
     TutorialCourse tutorial_course = TutorialCourse::FirstCity;
     bool events_enabled = true;
+    TimeSimulationMode time_simulation = TimeSimulationMode::Observation;
 };
 
 [[nodiscard]] constexpr std::size_t tutorial_step_count(TutorialCourse course) noexcept {
@@ -289,6 +296,7 @@ public:
     bool record_action(TutorialAction action, std::uint64_t simulation_tick, bool successful = true);
     void skip_tutorial() noexcept;
     void restart_tutorial(TutorialCourse course) noexcept;
+    bool set_time_simulation(TimeSimulationMode mode) noexcept;
     void acknowledge_critical_pause() noexcept { paused_for_critical_ = false; }
     bool set_city_name(std::string name, std::string* error = nullptr);
 

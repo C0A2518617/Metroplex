@@ -485,7 +485,8 @@ void reference_liftback_geometry_and_shared_identity() {
         unsigned compared=0U;
         for(const auto& group:scene.groups) {
             if(!graphics::road_actor_instance_template_is_vehicle(group.template_key) ||
-                group.template_key%graphics::road_actor_templates_per_lod/4U!=sedan_style) continue;
+                group.template_key%graphics::road_actor_templates_per_lod/
+                    graphics::road_actor_vehicle_templates_per_style!=sedan_style) continue;
             require(group.template_key/graphics::road_actor_templates_per_lod==lod,
                 "reference traffic fixture did not select the intended LOD");
             require(group.geometry && group.geometry->indices.size()==parked[lod].indices.size(),
@@ -874,6 +875,77 @@ void driveway_pedestrian_grounding() {
     equal(expected,result->mesh);
 }
 
+void vehicle_steering_template_identity() {
+    transport::RoadNetworkSource roads;
+    std::vector<transport::RoadSegmentTrafficStats> stats;
+    for(unsigned row=0;row<2U;++row) {
+        const auto z=static_cast<double>(row)*150.;
+        require(roads.add_node({1U+row*2U,{-30,z},{}}) &&
+            roads.add_node({2U+row*2U,{30,z},{}}),"steering curve nodes");
+        transport::RoadSourceSegment segment{1U+row,1U+row*2U,2U+row*2U,
+            transport::RoadProfile::Collector,transport::RoadDirectionality::OneWay,224,1,{}};
+        const auto bend=row==0U?60.:-60.;
+        segment.curve=transport::RoadCubicBezier{{-30,z},{-15,z+bend},{15,z+bend},{30,z}};
+        require(roads.add_segment(segment),"steering curve");
+        stats.push_back({segment.id,1,120,0,120,.5,0,.5});
+    }
+    graphics::RoadActivityConfig config;config.compact_instances=true;
+    config.maximum_pedestrians=0;config.minimum_vehicles_per_origin=24;
+    config.maximum_route_legs=1;config.boundary_fade_distance=0;
+    const auto frame=[&](double time,graphics::RoadActivityCache* cache=nullptr) {
+        graphics::RoadActorInstanceScene scene;
+        static_cast<void>(graphics::build_representative_road_activity(roads,stats,time,nullptr,nullptr,
+            config,nullptr,cache,&scene));
+        return scene;
+    };
+    const auto first=frame(1.);const auto second=frame(1.2);
+    unsigned compared=0,left=0,right=0;
+    for(const auto& group:first.groups) {
+        const auto steering=(group.template_key%graphics::road_actor_templates_per_lod%
+            graphics::road_actor_vehicle_templates_per_style)/4U;
+        left+=steering<4U;right+=steering>4U;
+        const auto match=std::find_if(second.groups.begin(),second.groups.end(),
+            [&](const auto& other){return other.template_key==group.template_key;});
+        if(match==second.groups.end())continue;
+        require(group.geometry->vertices.size()==match->geometry->vertices.size(),
+            "same steering key produced different wheel topology");
+        for(std::size_t vertex=0;vertex<group.geometry->vertices.size();++vertex)
+            for(unsigned axis=0;axis<3U;++axis)
+                require(std::abs(group.geometry->vertices[vertex].position[axis]-
+                    match->geometry->vertices[vertex].position[axis])<.002F,
+                    "first car curvature contaminated a shared steering template");
+        ++compared;
+    }
+    require(compared>0 && left>0 && right>0,"steering regression lacks matching left/right turn templates");
+    graphics::RoadActivityCache cache;
+    std::map<std::uint64_t,int> previous;
+    for(unsigned step=0;step<30U;++step) {
+        const auto scene=frame(1.+step*.05,&cache);
+        for(const auto& group:scene.groups) {
+            const auto steering=static_cast<int>((group.template_key%graphics::road_actor_templates_per_lod%
+                graphics::road_actor_vehicle_templates_per_style)/4U);
+            for(const auto& actor:group.instances) {
+                const auto found=previous.find(actor.stable_id);
+                if(found!=previous.end())require(std::abs(steering-found->second)<=1,
+                    "analytical car steering jumped across multiple signed poses in one frame");
+                previous[actor.stable_id]=steering;
+            }
+        }
+    }
+    std::map<std::uint64_t,std::uint32_t> historical_keys;
+    for(const auto& group:second.groups)for(const auto& actor:group.instances)
+        historical_keys.emplace(actor.stable_id,group.template_key);
+    const auto historical=frame(1.2,&cache);
+    unsigned historical_compared=0;
+    for(const auto& group:historical.groups)for(const auto& actor:group.instances) {
+        const auto reference=historical_keys.find(actor.stable_id);
+        require(reference!=historical_keys.end() && reference->second==group.template_key,
+            "historical analytical sample inherited steering accepted in its future");
+        ++historical_compared;
+    }
+    require(historical_compared>0,"historical steering regression has no actors");
+}
+
 void crossing_controls_and_narrow_road_layouts() {
     transport::RoadNetworkSource roads;
     require(roads.add_node({1,{0,0},{}}) && roads.add_node({2,{160,0},{}}) &&
@@ -898,13 +970,14 @@ void crossing_controls_and_narrow_road_layouts() {
     const auto stopped=frame(40.05);
     std::map<std::uint64_t,graphics::RoadActorInstance> waiting;
     std::array<unsigned,2> directions{};
-    for(const auto& group:stopped.groups)for(const auto& actor:group.instances) {
+    for(const auto& group:stopped.groups)if(graphics::road_actor_instance_template_is_vehicle(group.template_key))
+    for(const auto& actor:group.instances) {
         if(actor.speed_kmh>0.001F)continue;
         waiting.emplace(actor.stable_id,actor);
         const bool reverse=std::cos(actor.yaw)<0;
         ++directions[reverse?1U:0U];
         const auto style=static_cast<std::uint8_t>((group.template_key%
-            graphics::road_actor_templates_per_lod)/4U);
+            graphics::road_actor_templates_per_lod)/graphics::road_actor_vehicle_templates_per_style);
         const auto half_length=graphics::road_vehicle_visual_footprint(style)[1]*.5;
         require(reverse?actor.position[0]-half_length>=86.2:actor.position[0]+half_length<=73.8,
             "waiting vehicle body intrudes into the protected crossing");
@@ -930,6 +1003,68 @@ void crossing_controls_and_narrow_road_layouts() {
     }
     require(resumed>=2,"queued identities disappeared on reopening");
 
+    // Signed steering is keyed independently of wheel rotation. Every phase
+    // of a straight-road car must retain the canonical straight axle pose.
+    for(const auto& group:opened.groups)if(graphics::road_actor_instance_template_is_vehicle(group.template_key))
+        require((group.template_key%graphics::road_actor_templates_per_lod%
+            graphics::road_actor_vehicle_templates_per_style)/4U==4U,
+            "straight car inherited steering from another template phase");
+
+    for(const bool persistent:{false,true}) {
+    auto walking_config=config;walking_config.minimum_vehicles_per_origin=0;
+    walking_config.persistent_local_traffic=persistent;
+    walking_config.maximum_vehicles=0;walking_config.minimum_pedestrians_per_origin=8;
+    walking_config.crossing_controls=std::make_shared<const std::vector<graphics::RoadActivityCrossingControl>>(
+        std::vector<graphics::RoadActivityCrossingControl>{{9,80,6.2,true}});
+    graphics::RoadActivityCache walking_cache;
+    const auto walk_frame=[&](double time) {
+        graphics::RoadActorInstanceScene scene;
+        static_cast<void>(graphics::build_representative_road_activity(roads,stats,time,nullptr,&bounds,
+            walking_config,nullptr,&walking_cache,&scene));
+        return scene;
+    };
+    // The three deterministic walkers begin at phases 88/218/289 of the
+    // 320 m out-and-back route. Allow a full approach from each direction.
+    for(unsigned step=0;step<=480;++step)static_cast<void>(walk_frame(step*.25));
+    const auto walking_stopped=walk_frame(120.05);
+    std::map<std::uint64_t,graphics::RoadActorInstance> waiting_walkers;
+    std::array<unsigned,2> walking_directions{};
+    for(const auto& group:walking_stopped.groups)for(const auto& actor:group.instances)
+        if(actor.speed_kmh<.001F && std::abs(actor.position[0]-80.F)<10.F) {
+            const bool reverse=std::cos(actor.yaw)<0;
+            require(reverse?actor.position[0]-.4F>=86.2F:actor.position[0]+.4F<=73.8F,
+                "waiting pedestrian body intrudes into the protected crossing");
+            ++walking_directions[reverse?1U:0U];
+            waiting_walkers.emplace(actor.stable_id,actor);
+        }
+    if(walking_directions[0]==0 || walking_directions[1]==0) {
+        std::cerr<<"pedestrian gate mode persistent="<<persistent<<" queued="<<waiting_walkers.size()<<'\n';
+        for(const auto& group:walking_stopped.groups)for(const auto& actor:group.instances)
+            std::cerr<<"walker "<<actor.stable_id<<" x="<<actor.position[0]<<" yaw="<<actor.yaw
+                <<" speed_kmh="<<actor.speed_kmh<<'\n';
+    }
+    require(walking_directions[0]>0 && walking_directions[1]>0,
+        "closed crossing did not queue sidewalk pedestrians on both approaches");
+    for(const auto& group:walk_frame(120.15).groups)for(const auto& actor:group.instances) {
+        const auto previous=waiting_walkers.find(actor.stable_id);
+        if(previous!=waiting_walkers.end())require(previous->second.position==actor.position,
+            "pedestrian walked past a closed rail gate");
+    }
+    walking_config.crossing_controls=std::make_shared<const std::vector<graphics::RoadActivityCrossingControl>>(
+        std::vector<graphics::RoadActivityCrossingControl>{{9,80,6.2,false}});
+    unsigned walkers_resumed=0;
+    for(const auto& group:walk_frame(120.35).groups)for(const auto& actor:group.instances) {
+        const auto previous=waiting_walkers.find(actor.stable_id);
+        if(previous!=waiting_walkers.end()) {
+            const auto advance=(actor.position[0]-previous->second.position[0])*std::cos(previous->second.yaw);
+            require(advance>0 && advance<.5 && actor.speed_kmh>0,
+                "opening a gate must resume each pedestrian in its own travel direction without teleporting");
+            ++walkers_resumed;
+        }
+    }
+    require(walkers_resumed==waiting_walkers.size(),"pedestrians disappeared after the rail gate opened");
+    }
+
     transport::RoadNetworkSource split;
     require(split.add_node({1,{0,0},{}}) && split.add_node({2,{80,0},{}}) &&
         split.add_node({3,{160,0},{}}) &&
@@ -947,7 +1082,8 @@ void crossing_controls_and_narrow_road_layouts() {
     for(unsigned step=0;step<=160;++step)static_cast<void>(graphics::build_representative_road_activity(
         split,split_stats,step*.25,nullptr,&bounds,split_config,nullptr,&split_cache,&split_scene));
     unsigned upstream_waiters=0;
-    for(const auto& group:split_scene.groups)for(const auto& actor:group.instances) {
+    for(const auto& group:split_scene.groups)if(graphics::road_actor_instance_template_is_vehicle(group.template_key))
+    for(const auto& actor:group.instances) {
         if(actor.origin_segment!=91 || actor.speed_kmh>0.001F)continue;
         require(actor.current_segment==91 && actor.position[0]<73.8,
             "node crossing stop line must resolve onto the preceding route leg");
@@ -1334,6 +1470,7 @@ int main(int argc, char** argv) {
             std::string_view(argv[1])=="--publication-only";
         if(!gait_only && !publication_only) {
         japanese_left_hand_vehicle_lanes();
+        vehicle_steering_template_identity();
         crossing_controls_and_narrow_road_layouts();
         japanese_vehicle_silhouettes();
         reference_liftback_geometry_and_shared_identity();

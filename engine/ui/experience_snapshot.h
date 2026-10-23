@@ -36,6 +36,11 @@ inline std::string experience_snapshot_members(const game::GameSession& session)
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::boolalpha;
+    const auto pace = game::time_simulation_multiplier(session.rules().time_simulation);
+    out << ",\"timeSimulation\":{\"mode\":\""
+        << (session.rules().time_simulation == game::TimeSimulationMode::City ? "city" : "observation")
+        << "\",\"baseMultiplier\":" << pace << ",\"secondsPerMonth\":"
+        << month / game::realtime_simulation_ticks_per_second / pace << '}';
     out << ",\"progression\":{\"track\":\""
         << (progression.track == game::ProgressionTrack::Milestone ? "milestone" :
             progression.track == game::ProgressionTrack::Objective ? "objective" : "freeBuild")

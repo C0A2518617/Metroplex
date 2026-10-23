@@ -669,9 +669,52 @@ PixelInput compactActorVertex(VertexInput input, CompactActorInstanceInput insta
         const float stride=lerp(gait.x,gait.y,interpolation);
         const float leg=input.roadCoordinates.x;
         const float arm=input.roadCoordinates.y;
-        input.position.x += 0.27f*stride*leg-0.12f*stride*arm;
-        input.position.y += 0.10f*max(0.0f,stride*sign(leg))*abs(leg);
-        input.position.y += input.position.y>1.0f ? 0.018f*stride*stride : 0.0f;
+        // Skin around two connected leg bones, rather than translating each
+        // vertex by a height ramp (which stretched knees and tilted the soles).
+        // Both colour and shadow passes use the same articulated silhouette.
+        float2 direction=float2(0.0f,1.0f);
+        if(abs(leg)>0.001f) {
+            const float side=sign(leg),swing=stride*side;
+            const float2 hip=float2(0.0f,0.99f);
+            const float2 ankle=float2(0.27f*swing,0.075f+0.085f*max(0.0f,swing));
+            const float2 delta=ankle-hip;
+            const float boneDistance=max(0.001f,length(delta));
+            const float2 along=delta/boneDistance;
+            const float bend=sqrt(max(0.0f,0.48f*0.48f-boneDistance*boneDistance*0.25f));
+            const float2 knee=(hip+ankle)*0.5f+float2(-along.y,along.x)*bend;
+            const float y=input.position.y;
+            const float lower=saturate((0.56f-y)/0.10f);
+            const float2 upperDirection=normalize(hip-knee);
+            const float2 lowerDirection=normalize(knee-ankle);
+            const float2 upper=knee+upperDirection*(y-0.5325f);
+            const float2 lowerPoint=ankle+lowerDirection*(y-0.075f);
+            float2 posed=lerp(upper,lowerPoint,lower);
+            direction=normalize(lerp(upperDirection,lowerDirection,lower));
+            // Foot leather keeps a horizontal sole at contact. Only the trouser
+            // leg bends; the complete shoe follows its ankle without shearing.
+            const float shoe=1.0f-smoothstep(0.12f,0.20f,y);
+            posed=lerp(posed,ankle+float2(0.0f,y-0.075f),shoe);
+            direction=normalize(lerp(direction,float2(0.0f,1.0f),shoe));
+            posed+=float2(direction.y,-direction.x)*input.position.x;
+            const float attachment=saturate((0.99f-y)/0.12f);
+            input.position.xy=lerp(input.position.xy,posed,attachment);
+            direction=normalize(lerp(float2(0.0f,1.0f),direction,attachment));
+        } else if(abs(arm)>0.001f) {
+            const float sine=-0.22f*stride*sign(arm);
+            const float cosine=sqrt(max(0.0f,1.0f-sine*sine));
+            const float attachment=saturate(abs(arm)*4.0f);
+            const float2 local=input.position.xy-float2(0.0f,1.48f);
+            const float2 rotated=float2(cosine*local.x+sine*local.y,
+                -sine*local.x+cosine*local.y)+float2(0.0f,1.48f);
+            input.position.xy=lerp(input.position.xy,rotated,attachment);
+            direction=normalize(lerp(float2(0.0f,1.0f),float2(sine,cosine),attachment));
+        }
+        float3 normal=float3(input.roadProfile&1023U,(input.roadProfile>>10U)&1023U,
+            (input.roadProfile>>20U)&1023U)*(2.0f/1023.0f)-1.0f;
+        normal.xy=float2(direction.y*normal.x+direction.x*normal.y,
+            -direction.x*normal.x+direction.y*normal.y);
+        const uint3 packedNormal=(uint3)round(saturate(normal*0.5f+0.5f)*1023.0f);
+        input.roadProfile=packedNormal.x|(packedNormal.y<<10U)|(packedNormal.z<<20U);
     }
     const float3 translation=lerp(instance.previousPosition,instance.position,interpolation);
     const float2 previousBasis=unpack_unit_pair(instance.previousYawBasis);

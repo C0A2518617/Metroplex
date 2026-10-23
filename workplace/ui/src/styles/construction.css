@@ -201,3 +201,39 @@ body[data-ui-density="accessible"] .mp-construction-tray .mp-tool-card { min-hei
 .mp-rail-tray .mp-assist-bar { flex-wrap:wrap; overflow:visible; }
 .mp-rail-tray .mp-assist-bar > button,
 .mp-rail-tray .mp-rail-height-control { flex-shrink:0; }
+
+/* Appearance-led strip: one horizontal asset row, details on hover/focus. */
+.mp-construction-tray .mp-tool-grid { gap:6px; padding:7px; }
+.mp-construction-tray .mp-tool-card,
+.mp-construction-tray .mp-tool-grid.mp-columns-1 .mp-tool-card,
+.mp-construction-tray .mp-tool-grid.mp-columns-2 .mp-tool-card { flex:0 0 116px; min-height:72px; padding:4px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; }
+.mp-asset-thumbnail { width:106px; height:66px; object-fit:contain; border-radius:3px; background:#14212b; pointer-events:none; }
+.mp-tool-name { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
+.mp-tool-price { font-size:10px; }
+.mp-asset-hover { display:none; position:absolute; left:50%; bottom:calc(100% + 8px); transform:translateX(-50%); width:300px; padding:12px; gap:6px; text-align:left; white-space:normal; background:#172733; color:#dae8ef; border:1px solid #668497; border-radius:7px; box-shadow:0 7px 25px #0008; z-index:190; pointer-events:none; }
+.mp-asset-hover:not([hidden]) { display:flex; flex-direction:column; }
+.mp-construction-tray .mp-selection-summary:not(.expanded) > span { display:none; }
+.mp-construction-tray .mp-compact-status { min-height:22px; font-size:10px; }
+.mp-construction-tray .mp-assist-bar { white-space:nowrap; flex-wrap:nowrap; }
+.mp-empty-category { justify-content:center; text-align:center; min-height:90px; }
+.mp-feature-tray { animation:mp-panel-enter 140ms ease-out both; }
+@keyframes mp-panel-enter { from { opacity:0; translate:0 6px; } to { opacity:1; translate:0 0; } }
+@media(prefers-reduced-motion:reduce) { .mp-feature-tray,.side-panel.open,.hud-control-tooltip { animation:none!important; transition:none!important; } }
+
+.side-panel.open { animation:mp-panel-enter 140ms ease-out both; }
+body[data-material-motion="reduce"] .mp-feature-tray,body[data-material-motion="reduce"] .side-panel.open { animation:none; }
+.hud-control-tooltip { pointer-events:none; }
+
+/* Keep hit targets and their hover cards steady while crossing the strip. */
+#frame .mp-construction-tray .mp-tool-card { scale:none!important; translate:none!important; transform:none!important; }
+
+.time-simulation-mode { flex:0 1 auto; min-width:80px; max-width:120px; height:23px; padding:2px 5px; border:1px solid var(--mp-ui-light,#607887); border-radius:4px; background:#263844; color:#e2eef3; font:inherit; font-size:10px; }
+.time-simulation-mode:focus-visible { outline:2px solid #8edaff; outline-offset:2px; }
+
+/* Image tiles keep names in their accessible label and hover explanation. */
+.mp-appearance-card .mp-tool-name { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+#frame .side-panel { transform:none!important; translate:0 6px; opacity:0; visibility:hidden; pointer-events:none; transition:opacity 140ms ease,translate 140ms ease,visibility 0s linear 140ms; animation:none; }
+#frame .side-panel.open { translate:0 0; opacity:1; visibility:visible; pointer-events:auto; transition-delay:0s; }
+.mp-tray-exit { animation:none!important; pointer-events:none!important; }
+@media(prefers-reduced-motion:reduce) { #frame .side-panel { transition:none; translate:none; } }
+body[data-material-motion="reduce"] #frame .side-panel { transition:none; translate:none; }

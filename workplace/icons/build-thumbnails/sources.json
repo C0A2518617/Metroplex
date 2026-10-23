@@ -1,0 +1,50 @@
+{
+  "description": "Actual Metroplex model capture previews, resized with Lanczos to a maximum 384×256 PNG.",
+  "sources": {
+    "Power": "作業場/3dmodel_kansa/facilities/runtime_utility/02_oil_power_plant.png",
+    "Water": "作業場/3dmodel_kansa/facilities/runtime_utility/00_water_plant.png",
+    "Sewage": "作業場/3dmodel_kansa/facilities/runtime_utility/01_sewage_plant.png",
+    "Landfill": "作業場/3dmodel_kansa/facilities/runtime_utility/03_landfill.png",
+    "WasteIncinerator": "作業場/3dmodel_kansa/facilities/runtime_utility/04_waste_incinerator.png",
+    "PocketPark": "作業場/3dmodel_kansa/facilities/runtime_utility/05_pocket_park.png",
+    "StationPlaza": "作業場/3dmodel_kansa/facilities/runtime_utility/06_station_plaza.png",
+    "MegaSolar": "作業場/3dmodel_kansa/facilities/projects/02_mega_solar.png",
+    "WindTurbine": "作業場/3dmodel_kansa/facilities/projects/03_wind_turbine.png",
+    "LargeWindTurbine": "作業場/3dmodel_kansa/facilities/projects/11_large_wind_turbine.png",
+    "NuclearPowerPlant": "作業場/3dmodel_kansa/facilities/projects/01_nuclear_power_plant.png",
+    "CivicFire": "作業場/3dmodel_kansa/facilities/civic/00_fire_standard.png",
+    "CivicPolice": "作業場/3dmodel_kansa/facilities/civic/01_police_standard.png",
+    "CivicHealthcare": "作業場/3dmodel_kansa/facilities/civic/02_healthcare_standard.png",
+    "CivicEducation": "作業場/3dmodel_kansa/facilities/civic/03_education_standard.png",
+    "RadioMast": {
+      "capture": "native utility model quality-index 11",
+      "source": "out/construction-ui-qa/native-RadioMast/asset_utilities_6_noon.png",
+      "crop": [
+        620,
+        120,
+        1300,
+        760
+      ]
+    },
+    "TelecomTower": {
+      "capture": "native utility model quality-index 12",
+      "source": "out/construction-ui-qa/native-TelecomTower/asset_utilities_6_noon.png",
+      "crop": [
+        650,
+        80,
+        1270,
+        740
+      ]
+    },
+    "ServerFarm": {
+      "capture": "native utility model quality-index 13",
+      "source": "out/construction-ui-qa/native-ServerFarm/asset_utilities_6_noon.png",
+      "crop": [
+        450,
+        150,
+        1450,
+        970
+      ]
+    }
+  }
+}

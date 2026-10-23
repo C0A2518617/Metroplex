@@ -42,6 +42,9 @@ struct NearGrassRequest {
     double water_clearance = 0.15;
     double road_clearance = 0.45;
     double parcel_clearance = 0.35;
+    // Sparse weeds may occupy the unpaved outer corridor seam. Full-sized
+    // field grass still observes road_clearance; neither enters the corridor.
+    bool edge_weeds = true;
     std::size_t maximum_tufts = near_grass_hard_tuft_budget;
     std::size_t maximum_vertices = near_grass_hard_vertex_budget;
     std::size_t maximum_candidates = near_grass_hard_candidate_budget;
@@ -62,6 +65,7 @@ struct NearGrassMetrics {
     std::size_t road_rejected = 0U;
     std::size_t parcel_rejected = 0U;
     std::size_t additional_rejected = 0U;
+    std::size_t edge_tufts = 0U;
     bool budget_limited = false;
 };
 

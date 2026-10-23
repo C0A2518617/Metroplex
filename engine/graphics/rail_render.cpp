@@ -4977,9 +4977,9 @@ RailVehicleRenderRig rail_vehicle_render_rig(const rail::RailNetwork& network,
     const rail::RailVehicleRuntime& runtime,std::size_t vehicle,double formation_offset,
     double car_length,RailTrainElevationResolver& elevations,double interpolation,const RailCantProfile* profile) {
     RailVehicleRenderRig rig;
-    if(vehicle>=runtime.poses().size() || runtime.poses()[vehicle].dwelling)return rig;
+    if(vehicle>=runtime.poses().size())return rig;
     const auto& reference=runtime.poses()[vehicle];
-    const double rewind=reference.signal_held?0.:reference.speed_metres_per_second*
+    const double rewind=reference.dwelling || reference.signal_held?0.:reference.speed_metres_per_second*
         runtime.config().fixed_tick_seconds*(1.-std::clamp(interpolation,0.,1.));
     const auto& cant=profile?*profile:rail_cant_profile(network);
     const auto sample=[&](double offset) -> std::optional<RailVehicleRenderFrame> {
@@ -5042,15 +5042,6 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
             (found->layout==rail::RailStationLayout::CentralTenCar && !found->document_revision.bound() && found->elevation_mode==rail::RailElevationMode::Surface));
     };
     const double interpolation = std::clamp(fixed_tick_interpolation, 0.0, 1.0);
-    const auto smooth_fixed_tick_pose = [interpolation, &runtime](rail::RailVehiclePose& rendered,
-        const rail::RailVehiclePose& reference) {
-        if (reference.dwelling || reference.signal_held ||
-            !(reference.speed_metres_per_second > 0.0)) return;
-        const double rewind = reference.speed_metres_per_second *
-            runtime.config().fixed_tick_seconds * (1.0 - interpolation);
-        rendered.x -= std::cos(rendered.heading_radians) * rewind;
-        rendered.z -= std::sin(rendered.heading_radians) * rewind;
-    };
     const auto states = runtime.states();
     const auto poses = runtime.poses();
     if (states.size() != poses.size()) return mesh;
@@ -5143,17 +5134,12 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
         for (std::size_t car_index = 0U; car_index < visual_car_count; ++car_index) {
             const double formation_offset = car_length * 0.5 +
                 static_cast<double>(car_index) * car_pitch - formation_length * 0.5;
-            std::optional<rail::RailVehiclePose> car_pose;
-            if (pose.dwelling) {
-                car_pose = pose;
-                car_pose->x += std::cos(pose.heading_radians) * formation_offset;
-                car_pose->z += std::sin(pose.heading_radians) * formation_offset;
-            } else {
-                car_pose = runtime.pose_at_formation_offset(
-                    network, vehicle, formation_offset);
-            }
+            // The runtime reference is the formation centre in every state.
+            // Keeping the same sampler at arrival preserves curved placement.
+            const double rewind=pose.dwelling || pose.signal_held?0.:
+                pose.speed_metres_per_second*runtime.config().fixed_tick_seconds*(1.-interpolation);
+            auto car_pose = runtime.pose_at_formation_offset(network, vehicle, formation_offset-rewind);
             if (!car_pose) continue;
-            smooth_fixed_tick_pose(*car_pose, pose);
             const auto edge = std::find_if(network.edges().begin(), network.edges().end(),
                 [&car_pose](const rail::RailEdge& candidate) {
                     return candidate.id == car_pose->edge_id;

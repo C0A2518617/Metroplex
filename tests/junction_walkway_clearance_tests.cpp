@@ -6,6 +6,8 @@
 #include <array>
 #include <cmath>
 #include <iostream>
+#include <map>
+#include <numeric>
 #include <numbers>
 #include <queue>
 #include <stdexcept>
@@ -478,16 +480,45 @@ void acute_walkway_at(double angle) {
 void acute_walkway() {
     for(const double angle:{15.,20.,25.,30.,45.})acute_walkway_at(angle);
 }
+void no_detached_corner_islands() {
+    for(const auto& angles:std::array<std::vector<double>,3>{
+        std::vector<double>{0,.5,90,180,270},std::vector<double>{0,15,180},
+        std::vector<double>{0,70,180,250}})
+    for(const double length:{12.,45.}) {
+        const auto roads=spokes(angles,length);
+        const auto junction=graphics::build_road_junction_geometry(roads,*roads.find_node(1));
+        const auto triangles=walking_triangles(junction.mesh);
+        std::vector<std::size_t> parent(triangles.size());
+        std::iota(parent.begin(),parent.end(),0U);
+        const auto root=[&](std::size_t i) {while(parent[i]!=i)i=parent[i];return i;};
+        std::map<std::pair<long long,long long>,std::size_t> vertices;
+        std::vector<bool> attached(triangles.size(),false);
+        for(std::size_t i=0;i<triangles.size();++i)for(const auto p:{triangles[i].a,triangles[i].b,triangles[i].c}) {
+            const auto [found,inserted]=vertices.try_emplace(
+                std::pair{std::llround(p.x*100.),std::llround(p.y*100.)},i);
+            if(!inserted)parent[root(i)]=root(found->second);
+            for(const auto& approach:junction.approaches) {
+                const auto delta=Point{p.x-approach.cutback.center.x,p.y-approach.cutback.center.y};
+                if(std::abs(delta.x*approach.outward_direction.x+delta.y*approach.outward_direction.y)<.05)
+                    attached[i]=true;
+            }
+        }
+        for(std::size_t i=0;i<triangles.size();++i)if(attached[i])attached[root(i)]=true;
+        for(std::size_t i=0;i<triangles.size();++i)
+            require(attached[root(i)],"clipped junction left a detached raised corner island");
+    }
+}
 }
 int main() {
     unsigned failed=0;
-    for(const auto& [name,test]:std::array<std::pair<const char*,void(*)()>,11>{
+    for(const auto& [name,test]:std::array<std::pair<const char*,void(*)()>,12>{
         std::pair{"signals",&signals}, {"utility footprints",utility_footprints}, {"acute walk",acute_walkway}, {"supported signals",supported_signals},
         {"reservation invalidation",reservation_invalidation}, {"curved utility supports",curved_utility_supports},
         {"infeasible site reporting",infeasible_site_reporting},
         {"terminal cutback invalidation",terminal_cutback_invalidation},
         {"distant endpoint invalidation",distant_endpoint_invalidation}, {"sloped cabinet footings",sloped_cabinet_footings},
-        {"clipped cabinet relocation",clipped_cabinet_relocation}}) {
+        {"clipped cabinet relocation",clipped_cabinet_relocation},
+        {"no detached corner islands",no_detached_corner_islands}}) {
         try {test();std::cout<<name<<": passed\n";}catch(const std::exception& e){++failed;std::cerr<<name<<": "<<e.what()<<'\n';}
     }
     return failed?1:0;

@@ -103,6 +103,7 @@ int main() {
         require(roads.add_segment(road),"road fixture segment failed");
         const std::array<building::ParcelFootprint,1U> buildings{{{8.0,12.0,16.0,9.0,.61}}};
         auto exclusion_request=request;
+        exclusion_request.edge_weeds=false;
         exclusion_request.road_half_width=[](auto) { return 4.0; };
         exclusion_request.additional_exclusion=[](double x,double z) { return x< -12.0 && z>10.0; };
         NearGrassMetrics exclusions;
@@ -117,6 +118,17 @@ int main() {
                     std::abs(-dx*std::sin(.61)+dz*std::cos(.61))>4.5+request.parcel_clearance+.19,
                 "rotated occupied building footprint must exclude grass");
             require(!(t.x< -12.0 && t.z>10.0),"additional paving callback must exclude grass");
+        }
+
+        auto seam_request=exclusion_request;
+        seam_request.edge_weeds=true;
+        NearGrassMetrics seam_metrics;
+        const auto seam=build_near_grass(flat,roads,buildings,91U,seam_request,&seam_metrics);
+        require(seam_metrics.edge_tufts>0U,"roadside seam must support sparse weeds");
+        for(const auto& t:seam.tufts) {
+            require(std::abs(t.z)>4.20,"seam weeds must keep every root outside the corridor");
+            if(std::abs(t.z)<4.48) require(t.height<.20 && t.y==0.0,
+                "seam weeds must remain short and grounded");
         }
 
         auto wet_config=config;

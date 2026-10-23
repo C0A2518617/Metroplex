@@ -5812,7 +5812,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (!graphics::build_growable_building_gallery_page_mesh(growable_building_catalog,
                         runtime_paths.asset_root,indices[quality_index],1U,specimen,nullptr,&error))
                     throw std::runtime_error(error);
-            } else if (quality_kind==L"utility" && quality_index<11) {
+            } else if (quality_kind==L"utility" && quality_index<14) {
                 specimen=graphics::build_utility_facility_mesh(
                     static_cast<ui::UtilityFacilityKind>(quality_index),0,0,0,nullptr);
             } else if (quality_kind==L"civic" && quality_index<8) {
@@ -6355,24 +6355,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::vector<double> level_crossing_warning_seconds;
         double level_crossing_animation_accumulator = 0.0;
         double level_crossing_visual_time_seconds = 0.0;
-        if (playable_city_blueprint) {
-            const auto crossings = app::population_city_rail_crossings(
-                *playable_city_blueprint, &terrain_heightfield);
-            level_crossing_emitters.reserve(crossings.size());
-            level_crossing_gates.reserve(crossings.size());
-            for (std::size_t index = 0U; index < crossings.size(); ++index) {
-                const auto& crossing = crossings[index];
-                level_crossing_emitters.push_back({index + 1U,
-                    {static_cast<float>(crossing.x), static_cast<float>(crossing.elevation),
-                        static_cast<float>(crossing.z)}, false});
-                level_crossing_gates.push_back({crossing, 0.0, false});
-            }
-            level_crossing_warning_seconds.resize(crossings.size(), 0.0);
-        }
+        std::uint64_t level_crossing_topology_signature=0U;
+        bool level_crossing_topology_changed=false;
         std::shared_ptr<const std::vector<graphics::RoadActivityRoadLayout>> road_activity_layouts;
         std::shared_ptr<const std::vector<graphics::RoadActivityCrossingControl>> road_activity_crossings;
         std::uint64_t road_activity_layout_stamp = 0U, road_activity_layout_hash = 0U;
         std::uint64_t road_activity_crossing_stamp = 0U;
+        std::uint64_t road_activity_crossing_geometry_hash = 0U;
         std::size_t road_activity_crossing_gate_count = 0U;
         std::vector<std::size_t> road_activity_crossing_gate_indices;
         const auto refresh_road_activity_controls = [&] {
@@ -6428,63 +6417,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 road_activity_layout_stamp = road_source.change_stamp();
                 road_activity_layout_hash = binding_hash;
             }
+            std::uint64_t crossing_geometry_hash=1469598103934665603ULL;
+            for(const auto& gate:level_crossing_gates)
+                for(const auto value:{gate.crossing.x,gate.crossing.z,gate.crossing.elevation,
+                        gate.crossing.heading_radians})
+                    crossing_geometry_hash=(crossing_geometry_hash^std::bit_cast<std::uint64_t>(value))*1099511628211ULL;
             const bool remap = road_activity_crossing_stamp != road_source.change_stamp() ||
+                road_activity_crossing_geometry_hash != crossing_geometry_hash ||
                 !road_activity_crossings || road_activity_crossing_gate_count != level_crossing_gates.size();
             auto controls = remap ? std::vector<graphics::RoadActivityCrossingControl>{} :
                 *road_activity_crossings;
             bool controls_changed = remap;
             if (remap) {
                 road_activity_crossing_gate_indices.clear();
-                for (std::size_t i = 0U; i < level_crossing_gates.size(); ++i) {
-                    const auto& gate = level_crossing_gates[i];
-                    double closest_squared = 100.0;
-                    std::vector<std::pair<double, graphics::RoadActivityCrossingControl>> projected;
-                    const auto candidates = road_source.segments_in_bounds(
-                        {gate.crossing.x - 10.0, gate.crossing.z - 10.0},
-                        {gate.crossing.x + 10.0, gate.crossing.z + 10.0});
-                    for (const auto id : candidates) {
-                        const auto* segment = road_source.find_segment(id);
-                        if (!segment || segment->grade != transport::RoadGrade::AtGrade) continue;
-                        const auto* from = road_source.find_node(segment->from_node);
-                        const auto* to = road_source.find_node(segment->to_node);
-                        if (!from || !to) continue;
-                        graphics::RoadActivityCrossingControl control;
-                        double segment_squared = 100.0;
-                        const auto points = transport::segment_centerline(*segment, from->position, to->position);
-                        double station = 0.0;
-                        for (std::size_t j = 1U; j < points.size(); ++j) {
-                            const auto dx = points[j].x - points[j-1U].x;
-                            const auto dz = points[j].y - points[j-1U].y;
-                            const auto length = std::hypot(dx, dz);
-                            if (length < 1e-8) continue;
-                            const auto t = std::clamp(((gate.crossing.x - points[j-1U].x) * dx +
-                                (gate.crossing.z - points[j-1U].y) * dz) / (length * length), 0.0, 1.0);
-                            const auto squared = std::pow(gate.crossing.x - points[j-1U].x - t * dx, 2.0) +
-                                std::pow(gate.crossing.z - points[j-1U].y - t * dz, 2.0);
-                            const auto crossing_sine = std::abs((dx * std::sin(gate.crossing.heading_radians) -
-                                dz * std::cos(gate.crossing.heading_radians)) / length);
-                            if (crossing_sine > .25 && squared < segment_squared) {
-                                segment_squared = squared;
-                                control.segment = id;
-                                control.station_metres = station + t * length;
-                                control.protected_half_length = 6.2 / std::max(.35, crossing_sine);
-                            }
-                            station += length;
-                        }
-                        if (control.segment != 0U) {
-                            closest_squared = std::min(closest_squared, segment_squared);
-                            projected.emplace_back(segment_squared, control);
-                        }
-                    }
-                    // A crossing at a split road node controls both approaching
-                    // segments. Parallel roads beside the railway are excluded.
-                    for (const auto& [squared, control] : projected) {
-                        if (squared > closest_squared + .04 || squared > 4.0) continue;
-                        controls.push_back(control);
-                        road_activity_crossing_gate_indices.push_back(i);
-                    }
+                for(const auto& mapped:app::map_level_crossing_controls(road_source,level_crossing_gates)) {
+                    controls.push_back(mapped.control);
+                    road_activity_crossing_gate_indices.push_back(mapped.gate_index);
                 }
                 road_activity_crossing_gate_count = level_crossing_gates.size();
+                road_activity_crossing_geometry_hash=crossing_geometry_hash;
             }
             for (std::size_t i = 0U; i < controls.size(); ++i) {
                 const auto& gate = level_crossing_gates[road_activity_crossing_gate_indices[i]];
@@ -11716,7 +11667,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             overview_return_world_height = camera.world_height;
             // Painted territory is authoritative; older saves only had chunk owners.
             if (!city.world.has_municipal_territory) migrate_chunk_territory();
-            apply_municipal_territory();
+            apply_municipal_territory(false);
             refresh_regional_tax_inputs();
             city_services_last_update = UINT64_MAX;
             update_city_services(false);
@@ -20119,12 +20070,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "tutorialResume") {
-                    if (player_ui.screen != ui::UiScreen::City) continue;
+                    if (!game_active) continue;
+                    clear_player_views();
+                    player_ui.screen = ui::UiScreen::City;
                     game_session.restart_tutorial(game::TutorialCourse::CityFoundation);
                     tutorial_completion_dismissed = false;
                     observed_tutorial_step = game_session.tutorial().current;
                     tutorial_step_started_at = std::chrono::steady_clock::now();
                     player_ui.tutorial_active = true;
+                    continue;
+                }
+                if (*type == "timeSimulation") {
+                    if (!game_active) continue;
+                    const auto mode = web_json_string(message, "mode").value_or("observation");
+                    (void)game_session.set_time_simulation(mode == "city" ?
+                        game::TimeSimulationMode::City : game::TimeSimulationMode::Observation);
+                    simulation_accumulator = 0.0;
+                    simulation_speed_meter.reset();
                     continue;
                 }
                 if (*type == "tutorialFinance") {
@@ -27163,6 +27125,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 constexpr std::uint8_t maximum_simulation_steps_per_frame = 64U;
                 auto speed = (!startup_loading_active && game_active && ui::screen_allows_simulation(player_ui.screen))
                     ? ui::simulation_speed_multiplier(player_ui.speed) : 0U;
+                speed *= game::time_simulation_multiplier(game_session.rules().time_simulation);
                 // Count active play, not accelerated city ticks. Pauses,
                 // menus, loading, and ending screens leave the clock still.
                 const bool demo_clock_running = speed != 0U && !web_pause_menu_open &&
@@ -29147,6 +29110,40 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     road_activity_config.maximum_authored_mid_pedestrians = 256U;
                 }
                 road_activity_config.driveway_accesses=city_driveway_access_snapshot;
+                const auto crossing_signature=(app::level_crossing_rail_geometry_signature(rail_network)^
+                    road_source.change_stamp())*1099511628211ULL^terrain_heightfield.render_content_hash();
+                if(crossing_signature!=level_crossing_topology_signature) {
+                    std::vector<app::LevelCrossingTrainObservation> crossing_trains;
+                    const auto observe=[&](std::span<const rail::RailVehiclePose> poses) {
+                        for(const auto& pose:poses) {
+                            if(!pose.valid)continue;
+                            const auto edge=std::find_if(rail_network.edges().begin(),rail_network.edges().end(),
+                                [&](const auto& candidate){return candidate.id==pose.edge_id;});
+                            if(edge==rail_network.edges().end() || edge->elevation_mode!=rail::RailElevationMode::Surface)continue;
+                            const auto service=std::find_if(rail_network.services().begin(),rail_network.services().end(),
+                                [&](const auto& candidate){return candidate.id==pose.service_id;});
+                            if(service==rail_network.services().end() || service->state!=rail::RailOperatingState::Active)continue;
+                            crossing_trains.push_back({static_cast<float>(pose.x),static_cast<float>(pose.z),
+                                static_cast<float>(pose.heading_radians),static_cast<float>(service->motion.train_length_metres),
+                                static_cast<float>(pose.speed_metres_per_second),pose.dwelling,pose.signal_held});
+                        }
+                    };
+                    observe(generic_rail_vehicle_runtime.poses());
+                    if(rail_vertical_slice.train_visible())observe(rail_vertical_slice.train_poses());
+                    const auto sites=app::discover_level_crossings(road_source,rail_network,&terrain_heightfield);
+                    const bool changed=app::reconcile_level_crossing_gates(sites,crossing_trains,
+                        level_crossing_gates,level_crossing_warning_seconds);
+                    level_crossing_topology_changed=level_crossing_topology_changed||changed;
+                    if(changed) {
+                        level_crossing_emitters.clear();
+                        for(std::size_t i=0;i<level_crossing_gates.size();++i) {
+                            const auto& gate=level_crossing_gates[i];
+                            level_crossing_emitters.push_back({i+1U,{static_cast<float>(gate.crossing.x),
+                                static_cast<float>(gate.crossing.elevation),static_cast<float>(gate.crossing.z)},gate.warning});
+                        }
+                    }
+                    level_crossing_topology_signature=crossing_signature;
+                }
                 refresh_road_activity_controls();
                 road_activity_config.road_layouts = road_activity_layouts;
                 road_activity_config.crossing_controls = road_activity_crossings;
@@ -29286,7 +29283,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 // immediately, followed by a deliberate 0.75 s delay and a
                 // 4.5 s lowering travel. Opening takes 3.5 s after the train
                 // has completely cleared the crossing detector.
-                bool level_crossing_visual_changed = false;
+                bool level_crossing_visual_changed = std::exchange(level_crossing_topology_changed,false);
                 bool level_crossing_cycle_active = false;
                 bool level_crossing_state_transition = false;
                 // Captures freeze simulation time; crossing motion must follow
@@ -32375,6 +32372,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             zoning_type == land_use::ZoningDesignationType::Auto ? "auto" :
                             zoning_type == land_use::ZoningDesignationType::Mixed ? "mixed" : "residential") << "\""
                         << ",\"density\":" << zoning_density << ",\"depth\":" << zoning_frontage_depth
+                        << ",\"autoPreset\":\"" << (auto_zoning_mask == 0x03U ? "RC" : auto_zoning_mask == 0x1bU ? "RCO" : "RCIO") << "\""
+                        << ",\"roadside\":" << (auto_zone_new_roads ? "true" : "false")
                         << ",\"paintMode\":\"" << (zoning_tool.mode() == land_use::ZoningToolMode::Brush ? "Brush" :
                             zoning_tool.mode() == land_use::ZoningToolMode::Marquee ? "Marquee" : "Fill") << "\""
                         << ",\"erasing\":" << (zoning_erase ? "true" : "false") << "}"
@@ -34237,6 +34236,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 for (auto& crossing : level_crossing_emitters) {
                     crossing.active = false;
                     for (const auto& train : train_motor_emitters) {
+                        // A bridge or underground formation at the same XZ
+                        // cannot occupy this surface crossing.
+                        if(std::abs(train.position.y-(crossing.position.y-1.35F))>4.0F)continue;
                         if (app::level_crossing_requires_warning(
                             crossing.position.x, crossing.position.z,
                             train.position.x, train.position.z,

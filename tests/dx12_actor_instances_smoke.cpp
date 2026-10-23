@@ -14,6 +14,11 @@
 #include <chrono>
 #include <fstream>
 
+// These regressions deliberately create a second renderer while main's
+// renderer still exists. Leave headroom on the default 1 MiB Windows stack.
+static_assert(sizeof(metroplex::graphics::dx12::Dx12Renderer)<256U*1024U,
+    "Renderer catalogues must not grow the per-instance thread stack frame");
+
 namespace {
 void check_physical_pointer_sampling(metroplex::platform::windows::Win32Window& window) {
     std::int32_t dx = 0, dy = 0;

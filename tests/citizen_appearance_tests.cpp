@@ -60,11 +60,11 @@ void appearance_geometry() {
     // Exact vertex/triangle counts make per-actor and complete cache budgets
     // reviewable. Every canonical pose retains these counts and connectivity.
     constexpr std::array<std::array<unsigned,6>,10> counts{{
-        {600,1036,208,280,106,116},{670,1168,228,320,116,144},
-        {592,1056,176,252,82,104},{576,1024,184,268,82,104},
-        {592,1056,176,252,82,104},{574,992,190,260,82,104},
-        {652,1104,232,308,94,120},{668,1104,248,316,88,112},
-        {582,1008,196,272,98,120},{550,976,178,260,88,112}}};
+        {618,1060,208,280,106,116},{688,1192,228,320,116,144},
+        {610,1080,176,252,82,104},{594,1048,184,268,82,104},
+        {610,1080,176,252,82,104},{592,1016,190,260,82,104},
+        {670,1128,232,308,94,120},{686,1128,248,316,88,112},
+        {600,1032,196,272,98,120},{568,1000,178,260,88,112}}};
     std::array<std::set<std::vector<std::array<float,3>>>,3> shapes;
     for(unsigned appearance=0;appearance<p::citizen_appearance_count;++appearance) {
         for(unsigned lod=0;lod<3;++lod) {
@@ -79,6 +79,24 @@ void appearance_geometry() {
                 validate(mesh,lod,.61F);
                 require(mesh.vertices.size()==counts[appearance][lod*2] &&
                     mesh.indices.size()/3==counts[appearance][lod*2+1],"citizen exact geometry budget changed");
+                if(appearance==0U && lod<2U) {
+                    float body_front=-100,shirt_min=100,shirt_max=-100,tie_min=100;
+                    for(const auto& vertex:mesh.vertices) {
+                        const auto matches=[&](p::Color color) {
+                            return std::equal(color.begin(),color.begin()+3,vertex.color);
+                        };
+                        if(matches(p::citizen_palettes[0].clothes) && std::abs(vertex.position[2])<.10F &&
+                            vertex.position[1]>.90F)body_front=std::max(body_front,vertex.position[0]);
+                        if(matches({.84F,.82F,.74F,1})) {
+                            shirt_min=std::min(shirt_min,vertex.position[0]);
+                            shirt_max=std::max(shirt_max,vertex.position[0]);
+                        }
+                        if(matches(p::citizen_palettes[0].accent))tie_min=std::min(tie_min,vertex.position[0]);
+                    }
+                    require(shirt_min>body_front+.002F && tie_min>shirt_max+.0005F &&
+                        shirt_max-shirt_min<.0031F,
+                        "shirt/tie must remain thin and clear of every torso triangle");
+                }
                 if(phase==0)topology=mesh.indices;
                 else require(mesh.indices==topology,"gait changed citizen triangle correspondence");
                 if(phase==0) {
@@ -119,8 +137,8 @@ void appearance_geometry() {
 void shared_template_layout() {
     unsigned vehicles=0,citizens=0,authored=0;
     for(unsigned key=0;key<graphics::road_actor_template_count;++key) {
-        const bool expected_authored=key>=324U;
-        const bool expected_vehicle=!expected_authored && key%108U<28U;
+        const bool expected_authored=key>=996U;
+        const bool expected_vehicle=!expected_authored && key%332U<252U;
         const bool expected_citizen=!expected_authored && !expected_vehicle;
         require(graphics::road_actor_instance_template_is_vehicle(key)==expected_vehicle &&
             graphics::road_actor_instance_template_is_citizen(key)==expected_citizen &&
@@ -128,8 +146,8 @@ void shared_template_layout() {
             "CPU/HLSL template layout misclassifies a vehicle, citizen or authored LOD");
         vehicles+=expected_vehicle;citizens+=expected_citizen;authored+=expected_authored;
     }
-    require(vehicles==84 && citizens==240 && authored==3,"shared template page cardinality");
-    for(unsigned key:{327U,328U,std::numeric_limits<unsigned>::max()})
+    require(vehicles==756 && citizens==240 && authored==3,"shared template page cardinality");
+    for(unsigned key:{999U,1000U,std::numeric_limits<unsigned>::max()})
         require(!graphics::road_actor_instance_template_is_vehicle(key) &&
             !graphics::road_actor_instance_template_is_citizen(key) &&
             !graphics::road_actor_instance_template_is_authored_pedestrian(key),
@@ -220,14 +238,16 @@ void production_integration() {
         }
     }
     require(complete_keys.size()<=140,"citizen cache gained a multiplicative palette dimension");
-    require(graphics::road_actor_template_count==327U,"renderer template reservation changed unexpectedly");
+    require(graphics::road_actor_template_count==999U,"renderer template reservation changed unexpectedly");
     // The baked path calls the same production helper. One pedestrian permits
     // an exact per-actor count check without relying on random template order.
     config.compact_instances=false;config.maximum_pedestrians=1;config.camera_lod_z=0;
     graphics::RoadActivityMetrics baked_metrics;
     const auto baked=graphics::build_representative_road_activity(roads,statistics,0,
         nullptr,nullptr,config,&baked_metrics);
-    require(baked_metrics.pedestrian_count==1 && baked.vertices.size()>=550 && baked.vertices.size()<=670,
+    constexpr std::array<std::size_t,10> near_counts{618,688,610,594,610,592,670,686,600,568};
+    require(baked_metrics.pedestrian_count==1 &&
+        std::find(near_counts.begin(),near_counts.end(),baked.vertices.size())!=near_counts.end(),
         "normal baked road renderer still emits the old generic pedestrian");
 
     // First populate keys from a different actor subset, then expand the same

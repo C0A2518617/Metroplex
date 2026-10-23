@@ -315,6 +315,9 @@ void representative_road_activity_tests() {
     }
     CHECK(observed_rounded_turn);
     graphics::RoadActivityCache route_cache;
+    // Exact cache parity uses history-free axle poses; live steering response
+    // has dedicated signed-curvature and temporal-rate regressions.
+    turn_config.smooth_vehicle_steering=false;
     {
         auto identity_source = turn_source;
         CHECK(identity_source.change_stamp() != turn_source.change_stamp());
@@ -391,6 +394,7 @@ void representative_road_activity_tests() {
     for (const auto& segment : cache_grid.segments())
         cache_statistics.push_back({segment.id, 2U, 50.0, 50.0, 100.0, .5, .5, .5});
     graphics::RoadActivityConfig bounded_config;
+    bounded_config.smooth_vehicle_steering=false;
     bounded_config.maximum_vehicles = 1U;
     bounded_config.maximum_pedestrians = 0U;
     bounded_config.maximum_origin_segments = 8192U;
@@ -16379,7 +16383,7 @@ void shipping_demo_save_tests() {
     game::GameSessionPersistentState loaded{}; shipping::SaveLoadReport report{}; CHECK(manager.load(shipping::SaveSlot::ManualSave, loaded, &report));
     CHECK(loaded.rules.mode == game::GameMode::Demo && loaded.demo_state == game::DemoState::Ending);
     CHECK(loaded.demo_play_microseconds == game::demo_play_limit_microseconds);
-    CHECK(report.metadata.save_version == 10U && report.metadata.product_edition == game::ProductEdition::Demo);
+    CHECK(report.metadata.save_version == 11U && report.metadata.product_edition == game::ProductEdition::Demo);
     shipping::CitySaveState transfer{};
     transfer.session = loaded;
     transfer.world.simulation_tick = 4U;
@@ -16730,6 +16734,11 @@ int main(int argc,char** argv) {
         corridor_phase_three_junction_mesh_tests();
         road_construction_quality_tests();
         std::cout << "junction render regressions: " << failures << " failure(s)\n";
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc > 1 && std::string_view(argv[1]) == "--road-activity-only") {
+        representative_road_activity_tests();
+        std::cout << "road activity regressions: " << failures << " failure(s)\n";
         return failures == 0 ? 0 : 1;
     }
     if (argc > 1 && std::string_view(argv[1]) == "--streetscape-only") {

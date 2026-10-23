@@ -550,8 +550,9 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
             double retreat_distance=0.;
             if(const auto* layout=source.layout(actor.pose.segment->id);layout && layout->maximum_speed_kmh>0.)
                 desired=std::min(desired,layout->maximum_speed_kmh/3.6);
-            if(!actor.pedestrian) {
-                if(config.crossing_controls) {
+            // Rail gates protect sidewalks as well as the carriageway. An
+            // actor already inside the protected area continues to clear it.
+            if(config.crossing_controls) {
                     double leg_start=resident.route_offset;
                     const auto cycle=std::floor(std::max(0.,actor.travelled_metres-resident.route_offset)/
                         resident.route.length)*resident.route.length;
@@ -559,7 +560,8 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
                         const auto& route_leg=resident.route.legs[leg];
                         for(const auto& gate:*config.crossing_controls) {
                             if(!gate.blocked || gate.segment!=route_leg.segment)continue;
-                            const auto margin=gate.protected_half_length+vehicle_dimensions(actor).length*.5+.6;
+                            const auto margin=gate.protected_half_length+
+                                (actor.pedestrian?.4:vehicle_dimensions(actor).length*.5)+.6;
                             auto stop=leg_start+cycle+(route_leg.reverse?
                                 route_leg.length-gate.station_metres-margin:gate.station_metres-margin);
                             if(stop<actor.travelled_metres-1.e-6) {
@@ -571,6 +573,7 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
                         leg_start+=route_leg.length;
                     }
                 }
+            if(!actor.pedestrian) {
                 if(const auto gap=gaps.find(actor.stable_id);gap!=gaps.end()) {
                     allowed=std::min(allowed,gap->second);desired=std::min(desired,std::sqrt(2.*3.0*allowed));
                 }
@@ -795,6 +798,20 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
                     resident.route_offset+resident.route.length-vehicle_dimensions(actor).length*.5-.1);
             actor.speed_metres_per_second=std::abs(advance)/dt;
             local_sample_actor(state,source,resident);
+            if(!actor.pedestrian) {
+                RoutePose ahead{},behind{};
+                const auto station=actor.travelled_metres-resident.route_offset;
+                double target=0.;
+                if(sample_route(source,resident.route,station+1.5,ahead) &&
+                   sample_route(source,resident.route,station-1.5,behind)) {
+                    const auto& a=ahead.sample.tangent;const auto& b=behind.sample.tangent;
+                    const auto curvature=std::atan2(b.x*a.y-b.y*a.x,b.x*a.x+b.y*a.y)/3.;
+                    target=std::clamp(std::atan(curvature*vehicle_dimensions(actor).wheelbase),-.48,.48);
+                }
+                if(config.smooth_vehicle_steering)
+                    actor.steering+=std::clamp(target-actor.steering,-.8*dt,.8*dt);
+                else actor.steering=target;
+            }
         }
         // Spatial safety pass keeps an accepted trip in place rather than
         // dropping it from the render list when a merge loses its gap.

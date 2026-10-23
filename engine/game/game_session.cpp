@@ -722,7 +722,6 @@ void GameSession::skip_tutorial() noexcept {
 }
 
 void GameSession::restart_tutorial(TutorialCourse course) noexcept {
-    if (rules_.mode != GameMode::Standard && rules_.mode != GameMode::Demo) return;
     if (tutorial_.active) return;
     rules_.tutorial_enabled = true;
     rules_.tutorial_course = course;
@@ -730,6 +729,12 @@ void GameSession::restart_tutorial(TutorialCourse course) noexcept {
     tutorial_.enabled = true;
     tutorial_.active = true;
     tutorial_.started_tick = last_tick_;
+}
+
+bool GameSession::set_time_simulation(TimeSimulationMode mode) noexcept {
+    if (mode != TimeSimulationMode::Observation && mode != TimeSimulationMode::City) return false;
+    rules_.time_simulation = mode;
+    return true;
 }
 
 EventModifier GameSession::effective_modifiers() const noexcept {
@@ -747,6 +752,7 @@ EventModifier GameSession::effective_modifiers() const noexcept {
 std::uint64_t GameSession::state_hash() const noexcept {
     std::uint64_t hash = 0xC0DE6A9EULL;
     hash=mix(hash,achievements_eligible_); hash=mix(hash,achievements_earned_);
+    hash = mix(hash, static_cast<std::uint8_t>(rules_.time_simulation));
     hash = mix(hash, static_cast<std::uint8_t>(rules_.mode)); hash = mix(hash, static_cast<std::uint8_t>(rules_.difficulty)); hash = mix(hash, calendar_.elapsed_ticks); hash = mix(hash, calendar_.year); hash = mix(hash, calendar_.month); hash = mix(hash, static_cast<std::uint8_t>(failure_state_)); hash = mix(hash, static_cast<std::uint8_t>(failure_cause_)); hash = mix(hash, failure_ticks_); hash = mix(hash, peak_population_); hash = mix(hash, crisis_recovering_); hash = mix(hash, event_sequence_); hash = mix(hash, static_cast<std::uint8_t>(demo_state_)); hash = mix(hash, demo_play_microseconds_);
     for (const auto& milestone : milestones_) { hash = mix(hash, static_cast<std::uint8_t>(milestone.id)); hash = mix(hash, milestone.completed); hash = mix(hash, milestone.completion_tick); }
     for (const auto unlock : unlocked_) hash = mix(hash, static_cast<std::uint8_t>(unlock));
@@ -761,6 +767,8 @@ GameSessionPersistentState GameSession::capture_persistent_state() const {
 
 bool GameSession::valid_state(std::string* error) const {
     const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
+    if (rules_.time_simulation != TimeSimulationMode::Observation &&
+        rules_.time_simulation != TimeSimulationMode::City) return fail("invalid time simulation mode");
     if((achievements_earned_ & ~achievement_mask)!=0 || (!achievements_eligible_ && achievements_earned_!=0)) return fail("invalid achievement state");
     if (static_cast<std::uint8_t>(rules_.mode) > static_cast<std::uint8_t>(GameMode::Demo) || static_cast<std::uint8_t>(rules_.difficulty) > static_cast<std::uint8_t>(Difficulty::Hard) || static_cast<std::uint8_t>(rules_.tutorial_course) > static_cast<std::uint8_t>(TutorialCourse::FirstCity)) return fail("invalid game mode, difficulty, or tutorial course");
     if (rules_.city_name.empty() || rules_.city_name.size() > 96U ||

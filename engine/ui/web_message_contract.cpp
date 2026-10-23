@@ -195,11 +195,13 @@ bool one_of(std::string_view value, std::initializer_list<std::string_view> valu
 
 std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "ready" || type == "clearSelection" || type == "screenshot" ||
-        type == "toggleUi" || type == "tutorialDismissed" ||
+        type == "toggleUi" || type == "tutorialDismissed" || type == "tutorialResume" ||
         type == "deleteAllSaves") return "type";
     if (type == "constructionExerciseDiagnostic") return "type index found disabled activeFeature";
     if (type == "renameBuilding") return "type id name";
     if (type == "newGameDifficulty" || type == "newGamePreset") return "type value";
+    if (type == "newGameGuide") return "type enabled";
+    if (type == "timeSimulation") return "type mode";
     if (type == "audioSettings") return "type channel value";
     if (type == "musicPlayer") return "type action track";
     if (type == "zoneAuto") return "type preset roadside activate";
@@ -344,6 +346,8 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "renameBuilding") return "id name";
         if (type == "newGameDifficulty" || type == "newGamePreset" || type == "speed") return "value";
         if (type == "zoneStyle") return "density";
+        if (type == "newGameGuide") return "enabled";
+        if (type == "timeSimulation") return "mode";
         if (type == "zoningDepth") return "depth";
         if (type == "roadElevation") return "height";
         if (type == "roadGridSpacing") return "spacing";
@@ -448,6 +452,8 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "renameBuilding") valid = number_is("id", 1.0, 9'007'199'254'740'991.0, true) && string_field("name");
     else if (type == "newGameDifficulty") valid = string_is("value", {"Easy", "Normal", "Hard"});
     else if (type == "newGamePreset") valid = string_is("value", {"Empty", "RailReady"});
+    else if (type == "newGameGuide") valid = bool_is("enabled");
+    else if (type == "timeSimulation") valid = string_is("mode", {"observation", "city"});
     else if (type == "audioSettings") valid = string_is("channel", {"master", "effects", "ambient", "music"}) && number_is("value", 0.0, 1.0);
     else if (type == "musicPlayer") valid = string_is("action", {"select", "next", "previous", "pause", "resume", "automatic"}) &&
         (find_field(fields, "action")->string_value != "select" || number_is("track", 0.0, 5.0, true));

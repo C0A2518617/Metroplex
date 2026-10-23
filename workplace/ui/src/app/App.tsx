@@ -14,6 +14,23 @@ function setConstructionMode(open: boolean): void {
   document.body.classList.toggle("modular-construction-open", open);
 }
 
+function animateConstructionExit(): void {
+  const tray = document.querySelector?.("#metroplexFeatureRoot .mp-feature-tray:not(.mp-tray-exit)");
+  const reduced = document.body.dataset?.materialMotion === "reduce" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (!tray || reduced || typeof tray.animate !== "function") return;
+  // Release the live tool immediately, retaining only an inert visual for the
+  // brief exit. Detached React controls cannot send stale construction input.
+  const ghost = tray.cloneNode(true) as HTMLElement;
+  ghost.classList.add("mp-tray-exit");
+  ghost.setAttribute("aria-hidden", "true"); ghost.inert = true;
+  ghost.style.pointerEvents = "none";
+  ghost.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+  ghost.querySelectorAll(".mp-asset-hover").forEach(node => node.remove());
+  tray.parentElement?.append(ghost);
+  const animation = ghost.animate([{ opacity:1, translate:"0 0" }, { opacity:0, translate:"0 6px" }], { duration:120, easing:"ease-in", fill:"forwards" });
+  animation.onfinish = animation.oncancel = () => ghost.remove();
+}
+
 export function installFeatureController(): void {
   window.MetroplexUI = {
     openFeature(id) {
@@ -27,6 +44,7 @@ export function installFeatureController(): void {
       return true;
     },
     closeFeature() {
+      animateConstructionExit();
       patchUiSession({ activeFeature: null });
       setConstructionMode(false);
     },

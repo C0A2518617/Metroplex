@@ -807,6 +807,12 @@ const toggleCityFeed = () => {
 };
 feedBtn.onclick = toggleCityFeed;
 if (cityFeedTicker) cityFeedTicker.onclick = toggleCityFeed;
+const inspectorEntry = document.getElementById('inspectorEntry');
+if (inspectorEntry) inspectorEntry.onclick = () => document.dispatchEvent(new CustomEvent('metroplex:inspectentry'));
+window.updateInspectorSummary = (name, detail) => {
+  const label = document.getElementById('inspectorSelectionSummary');
+  if (label) label.textContent = [name, detail].filter(Boolean).join(' · ') || uiString('対象を選択して調べる', 'Select an object to inspect');
+};
 
 // The lower ticker deliberately excludes crucial items. Those retain the
 // established toast/notification path; the ticker is calm ambient context.
@@ -5060,6 +5066,7 @@ menuLayer.addEventListener('click', e => {
     if (text) button.setAttribute('aria-label', text);
   });
   const show = button => {
+    clearTimeout(hideTimer);
     const text = label(button);
     if (!text) return;
     tooltip.textContent = text;
@@ -5070,7 +5077,8 @@ menuLayer.addEventListener('click', e => {
     tooltip.style.top = `${rect.top > window.innerHeight / 2 ? rect.top - tooltip.getBoundingClientRect().height - 10 : rect.bottom + 10}px`;
     button.setAttribute('aria-describedby', tooltip.id);
   };
-  const hide = button => { tooltip.hidden = true; button.removeAttribute('aria-describedby'); };
+  let hideTimer;
+  const hide = button => { clearTimeout(hideTimer); hideTimer = setTimeout(() => { tooltip.hidden = true; button.removeAttribute('aria-describedby'); }, 90); };
   controls.forEach(button => {
     button.addEventListener('pointerenter', () => show(button));
     button.addEventListener('pointerleave', () => hide(button));

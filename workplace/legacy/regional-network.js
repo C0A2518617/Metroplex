@@ -46,8 +46,13 @@
   const hudButton = document.getElementById('municipalitiesBtn');
   if (hudButton) launchers.push(hudButton);
   let lastLauncher = launchers[0];
+  let closeTimer;
   const setOpen = value => {
-    open = value; panel.hidden = !value; panel.classList.toggle('open', value); panel.setAttribute('aria-hidden', String(!value));
+    clearTimeout(closeTimer);
+    open = value;
+    if (value) panel.hidden = false;
+    else if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || document.body.dataset.materialMotion === 'reduce') panel.hidden = true;
+    else closeTimer = setTimeout(() => { if (!open) panel.hidden = true; }, 150); panel.classList.toggle('open', value); panel.setAttribute('aria-hidden', String(!value));
     for (const launch of launchers) launch.setAttribute('aria-expanded', String(value));
     if (value) { document.getElementById('heatmapPanel')?.classList.remove('open'); render(); close.focus(); } else lastLauncher.focus();
   };
@@ -182,7 +187,17 @@
     removeButton.disabled = !selected || selected.isDefault === true; paintButton.disabled = !latest;
     agreementButton.disabled = cities.length < 2;
     summary.replaceChildren();
-    for (const city of cities) make('p',`${city.name} · ${text('人口','Population')} ${Number(city.population || 0).toLocaleString()} · ${text('参考収支','Estimated balance')} $${Number(city.fiscalBalance || 0).toFixed(0)}`,summary);
+    summary.setAttribute('aria-label', text('自治体一覧','Municipality list'));
+    for (const city of cities) {
+      const row = make('button',`${city.name} · ${text('人口','Population')} ${Number(city.population || 0).toLocaleString()} · ${Number(city.areaKm2 || 0).toFixed(2)} km²`,summary);
+      row.type = 'button'; row.style.cssText = 'display:block;width:100%;text-align:left;margin:4px 0';
+      row.setAttribute('aria-pressed',String(Number(municipality.value) === city.id));
+      row.addEventListener('click',() => { municipality.value = String(city.id); loadRates(); render(); });
+    }
+    if (!cities.length) {
+      const empty = make('p',text('自治体はまだありません。地図で区域を塗って作成してください。','No municipalities yet. Paint territory on the map to create one.'),summary);
+      empty.style.cssText = 'display:grid;place-content:center;min-height:130px;text-align:center;color:var(--muted,#aabcc7)';
+    }
     const nextAgreementKey = `${en()}:${JSON.stringify([cities.map(item => [item.id,item.name]),latest?.agreements || []])}`;
     if (nextAgreementKey !== agreementKey) {
       agreementKey = nextAgreementKey; agreements.replaceChildren();

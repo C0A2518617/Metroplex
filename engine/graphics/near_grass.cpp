@@ -24,8 +24,9 @@ double smooth(double value) noexcept {
     return value * value * (3.0 - 2.0 * value);
 }
 struct RoadPiece {
-    double ax, az, dx, dz, length2, clearance;
+    double ax, az, dx, dz, length2, clearance, half_width;
     double min_x, max_x, min_z, max_z;
+    bool first, last;
 };
 struct Parcel {
     double x, z, half_width, half_depth, cosine, sine;
@@ -154,9 +155,10 @@ NearGrassResult build_near_grass(const terrain::TerrainHeightfield& terrain,
         for (std::size_t i = 1U; i < line.size(); ++i) {
             const auto& a = line[i-1U]; const auto& b = line[i];
             road_pieces.push_back({a.x,a.y,b.x-a.x,b.y-a.y,
-                (b.x-a.x)*(b.x-a.x)+(b.y-a.y)*(b.y-a.y),clearance,
+                (b.x-a.x)*(b.x-a.x)+(b.y-a.y)*(b.y-a.y),clearance,half_width,
                 std::min(a.x,b.x)-clearance,std::max(a.x,b.x)+clearance,
-                std::min(a.y,b.y)-clearance,std::max(a.y,b.y)+clearance});
+                std::min(a.y,b.y)-clearance,std::max(a.y,b.y)+clearance,
+                i==1U,i+1U==line.size()});
         }
     }
     std::vector<Parcel> parcels;
@@ -230,11 +232,23 @@ NearGrassResult build_near_grass(const terrain::TerrainHeightfield& terrain,
                 std::abs(-dx*p.sine+dz*p.cosine) <= p.half_depth) { blocked = true; break; }
         }
         if (blocked) { ++local.parcel_rejected; continue; }
+        bool edge = false;
         for (const auto& r : road_pieces) {
             if (x<r.min_x || x>r.max_x || z<r.min_z || z>r.max_z) continue;
             const double t = r.length2 > 1.0e-12 ? std::clamp(
                 ((x-r.ax)*r.dx+(z-r.az)*r.dz)/r.length2,0.0,1.0) : 0.0;
-            if (std::hypot(x-r.ax-r.dx*t,z-r.az-r.dz*t) <= r.clearance) { blocked = true; break; }
+            const double distance_to_road=std::hypot(x-r.ax-r.dx*t,z-r.az-r.dz*t);
+            if (distance_to_road <= r.clearance) {
+                // Keep every blade outside the full corridor and leave junction
+                // mouths clear. Independent road checks also reject crossings.
+                const double piece_length=std::sqrt(r.length2);
+                const bool junction=(r.first && t*piece_length<=r.half_width+2.0) ||
+                    (r.last && (1.0-t)*piece_length<=r.half_width+2.0);
+                if(request.edge_weeds && distance_to_road>r.half_width+.21 &&
+                    distance_to_road<r.half_width+.48 && !junction &&
+                    unit(stable+71U)<.32) edge=true;
+                else { blocked = true; break; }
+            }
         }
         if (blocked) { ++local.road_rejected; continue; }
         const double y = sampler.sample(x,z);
@@ -262,6 +276,7 @@ NearGrassResult build_near_grass(const terrain::TerrainHeightfield& terrain,
         if (blocked) { ++local.water_rejected; continue; }
         NearGrassTuft tuft{x,y,z,.16+unit(stable+3U)*.18,.065+unit(stable+4U)*.045,
             unit(stable+5U)*6.28318530717958647692,fade,stable};
+        if(edge) {tuft.height*=.58;tuft.width*=.65;++local.edge_tufts;}
         result.tufts.push_back(tuft);
         for (unsigned b = 0U; b < 4U; ++b) blade(result.mesh,sampler,tuft,b,dx,dz);
     }

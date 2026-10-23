@@ -10,6 +10,7 @@
 #include "engine/graphics/local_lamp_tiles.h"
 #include "engine/graphics/static_instance_visibility.h"
 #include "engine/graphics/fallback_building_mesh.h"
+#include "engine/graphics/parcel_buildings.h"
 #include "engine/graphics/parcel_life_dressing.h"
 #include "engine/graphics/construction_update_policy.h"
 #include "engine/graphics/prewarm_budget.h"
@@ -583,6 +584,22 @@ int main(int argc,char** argv) {
         restore(initial);
         terrain::TerrainConfig terrain_config;terrain_config.fixture=terrain::TerrainFixture::Flat;
         terrain::TerrainHeightfield terrain(terrain_config);
+        // A binding alone is not published GPU geometry. While the initial
+        // async body batch is pending every completed building needs an opaque
+        // fallback; only confirmed IDs may remove those temporary envelopes.
+        const auto fallback_catalog=graphics::BuildingAssetCatalog::make_procedural_generalized();
+        const std::vector<building::BuildingId> unpublished;
+        graphics::ParcelBuildingProjectionMetrics provisional_metrics;
+        const auto provisional=graphics::project_parcel_buildings(system,fallback_catalog,720,
+            &provisional_metrics,&terrain,&unpublished);
+        require(provisional_metrics.visual_buildings==3U && provisional_metrics.authored_buildings==0U,
+            "pending authored bindings hid completed loading envelopes");
+        std::vector<building::BuildingId> published;
+        for(const auto& entity:system.buildings())published.push_back(entity.id);
+        graphics::ParcelBuildingProjectionMetrics published_metrics;
+        (void)graphics::project_parcel_buildings(system,fallback_catalog,720,&published_metrics,&terrain,&published);
+        require(published_metrics.visual_buildings==0U && published_metrics.authored_buildings==3U,
+            "confirmed body publication did not retire loading envelopes");
         graphics::AsyncBuildingBase worker;
         worker.request(system,catalog,root,terrain,720,1);
         auto first=drain(worker);

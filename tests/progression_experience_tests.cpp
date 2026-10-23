@@ -1,6 +1,7 @@
 #include "engine/game/game_session.h"
 #include "engine/game/game_session_save.h"
 #include "engine/ui/experience_snapshot.h"
+#include "engine/game/simulation_clock.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -184,6 +185,49 @@ void crisis_recovery_and_save_tests() {
     CHECK(synthetic.failure_state() == FailureState::Healthy);
 }
 
+void time_mode_and_guide_tests() {
+    GameRules rules{};
+    rules.mode = GameMode::Sandbox;
+    rules.tutorial_enabled = false;
+    GameSession session{rules}; session.start_new_game();
+    CHECK(!session.tutorial().active);
+    session.restart_tutorial(TutorialCourse::CityFoundation);
+    CHECK(session.tutorial().active && session.tutorial().enabled);
+    session.record_action(TutorialAction::CameraPan, 1U);
+    const auto previous = session.tutorial().observed_actions;
+    session.restart_tutorial(TutorialCourse::CityFoundation);
+    CHECK(session.tutorial().observed_actions == previous);
+    session.skip_tutorial();
+    session.restart_tutorial(TutorialCourse::CityFoundation);
+    CHECK(session.tutorial().active && !session.tutorial().skipped);
+
+    session.tick(600U, thriving_city());
+    const auto calendar = session.calendar();
+    CHECK(session.set_time_simulation(TimeSimulationMode::City));
+    CHECK(session.calendar().elapsed_ticks == calendar.elapsed_ticks);
+    CHECK(session.calendar().month == calendar.month);
+    CHECK(!session.set_time_simulation(static_cast<TimeSimulationMode>(255)));
+    CHECK(time_simulation_multiplier(session.rules().time_simulation) == 4U);
+    CHECK(simulation_time_budget(0, .5, time_simulation_multiplier(TimeSimulationMode::City), .05, 64) == 2.0);
+    CHECK(simulation_time_budget(0, .5, 0, .05, 64) == 0);
+    CHECK(metroplex::ui::experience_snapshot_members(session).find("\"secondsPerMonth\":30") != std::string::npos);
+    const auto path = std::filesystem::temp_directory_path() / "metroplex_time_mode_v11.bin";
+    std::string error;
+    CHECK(save_game_session(path, session.capture_persistent_state(), &error));
+    GameSessionPersistentState disk{};
+    CHECK(load_game_session(path, disk, &error));
+    GameSession restored;
+    CHECK(restored.restore_persistent_state(disk, &error));
+    CHECK(restored.rules().time_simulation == TimeSimulationMode::City);
+    CHECK(restored.calendar().elapsed_ticks == calendar.elapsed_ticks);
+    CHECK(restored.tutorial().active);
+    disk.rules.time_simulation = static_cast<TimeSimulationMode>(255);
+    CHECK(!restored.restore_persistent_state(disk, &error));
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+    std::filesystem::remove(path.string() + ".bak", ignored);
+}
+
 } // namespace
 
 int main() {
@@ -191,6 +235,7 @@ int main() {
         truthful_unlock_and_continuation_tests();
         fair_event_tests();
         crisis_recovery_and_save_tests();
+        time_mode_and_guide_tests();
         std::cout << "progression experience tests passed\n";
         return 0;
     } catch (const std::exception& error) {

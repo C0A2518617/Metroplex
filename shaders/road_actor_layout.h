@@ -16,7 +16,9 @@ using RoadActorWord = std::uint32_t;
 #define RA_FUNCTION
 #endif
 
-RA_CONSTANT RoadActorWord road_actor_vehicle_templates_per_lod = 7U * 4U;
+RA_CONSTANT RoadActorWord road_actor_vehicle_steering_count = 9U;
+RA_CONSTANT RoadActorWord road_actor_vehicle_templates_per_style = 4U * road_actor_vehicle_steering_count;
+RA_CONSTANT RoadActorWord road_actor_vehicle_templates_per_lod = 7U * road_actor_vehicle_templates_per_style;
 RA_CONSTANT RoadActorWord road_actor_citizen_appearance_count = 10U;
 RA_CONSTANT RoadActorWord road_actor_citizen_gait_phase_count = 8U;
 // Reserved pages use eight slots. Middle/far realize only four/two poses, so

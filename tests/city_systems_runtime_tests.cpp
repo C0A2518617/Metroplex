@@ -252,5 +252,19 @@ int main() {
     CHECK(empty.update_services(0U, empty_world, empty_economy, {}, {}, {}, {}));
     CHECK(persistence::validate_city_systems(empty.capture(), 1U));
     CHECK(empty.snapshot_json(empty_world).find("\"development\":[]") != std::string::npos);
+    // A paused Load may rebuild ownership/derived plans repeatedly at tick zero.
+    // Neither the layer cadence nor the last successful solve's updated flags
+    // may change merely because the same save was opened again.
+    const auto empty_saved = persistence::encode_city_systems(empty.capture());
+    for (int reload = 0; reload < 2; ++reload) {
+        app::CitySystemsRuntime paused_load(0U);
+        CHECK(paused_load.restore(empty.capture()));
+        CHECK(paused_load.update_services(0U, empty_world, empty_economy, {}, {}, {}, {}, {}, false));
+        CHECK(paused_load.utilities.metrics().updated);
+        CHECK(paused_load.regional.metrics().updated);
+        CHECK(persistence::encode_city_systems(paused_load.capture()) == empty_saved);
+        empty = std::move(paused_load);
+    }
+
     return 0;
 }

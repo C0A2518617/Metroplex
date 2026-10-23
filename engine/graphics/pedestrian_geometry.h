@@ -149,7 +149,7 @@ inline void append_pedestrian(Builder& b, double metres, std::uint64_t identity,
         person_volume(b,{foot.x+.04,.012+foot.lift,z},{.15,.012,.067},shoes,{0,1,0},8,3);
         const double swing=walking ? -foot.x*.55 : .015;
         const Point shoulder{0,1.32+bob,side*.19*width};
-        Point elbow{swing,1.08+bob,side*.225*width};
+        Point elbow{swing*.55+.020,1.08+bob,side*.225*width};
         Point wrist{swing+.07,.88+bob,side*.235*width};
         // Keep carrying/phone poses on the moving skeleton. An accessory
         // floating beside an unchanged walking hand reads as a mannequin.

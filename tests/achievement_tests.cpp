@@ -159,7 +159,7 @@ void session_tests(const std::filesystem::path& dir) {
     CHECK(saved.active_events.empty() && saved.event_history.empty());
     CHECK(save_game_session(path,saved,&error));
     GameSessionPersistentState loaded; SaveMetadata metadata;
-    CHECK(load_game_session(path,loaded,&error,&metadata) && metadata.save_version==10);
+    CHECK(load_game_session(path,loaded,&error,&metadata) && metadata.save_version==11);
     GameSession restored; CHECK(restored.restore_persistent_state(loaded,&error));
     CHECK(restored.achievements_eligible() && restored.achievements_earned()==programmes.achievements_earned());
     CHECK(loaded.tutorial.observed_actions==saved.tutorial.observed_actions);
@@ -174,7 +174,13 @@ void session_tests(const std::filesystem::path& dir) {
     // pre-tail payload is identical across v6-v9; rebuild each real tail
     // instead of pretending every schema change was a final append.
     std::ifstream in(path,std::ios::binary);
-    const std::string version_ten((std::istreambuf_iterator<char>(in)),{});
+    const std::string version_eleven((std::istreambuf_iterator<char>(in)),{});
+    auto version_ten = version_eleven.substr(0U, version_eleven.size() - 1U);
+    patch_save_version(version_ten, 10U);
+    const auto legacy_ten = dir / "legacy-v10.session";
+    write_bytes(legacy_ten, version_ten);
+    CHECK(load_game_session(legacy_ten, loaded, &error, &metadata));
+    CHECK(metadata.save_version == 10 && loaded.rules.time_simulation == TimeSimulationMode::Observation);
     in.close();
     CHECK(version_ten.size() >= sizeof(std::uint64_t));
     auto version_nine = version_ten.substr(0U, version_ten.size() - sizeof(std::uint64_t));
@@ -220,7 +226,9 @@ void session_tests(const std::filesystem::path& dir) {
     const auto demo_path = dir / "demo-v10.session";
     CHECK(save_game_session(demo_path, demo.capture_persistent_state(), &error));
     std::ifstream demo_stream(demo_path, std::ios::binary);
-    const std::string demo_v10((std::istreambuf_iterator<char>(demo_stream)), {});
+    const std::string demo_v11((std::istreambuf_iterator<char>(demo_stream)), {});
+    auto demo_v10 = demo_v11.substr(0U, demo_v11.size() - 1U);
+    patch_save_version(demo_v10, 10U);
     CHECK(demo_v10.size() >= sizeof(std::uint64_t));
     const auto truncated_demo_path = dir / "demo-v10-truncated.session";
     write_bytes(truncated_demo_path, demo_v10.substr(0U, demo_v10.size() - 1U));

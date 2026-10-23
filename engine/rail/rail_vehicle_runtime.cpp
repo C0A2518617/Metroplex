@@ -1785,7 +1785,10 @@ std::optional<RailVehiclePose> RailVehicleRuntime::pose_at_formation_offset(
     double terminal_excess = 0.0;
     while (remaining > position_epsilon) {
         const auto& segment = plan.segments[sampled_state.route_index];
-        const double available = route_forward ?
+        // Migration-only links run sideways between the old station centre
+        // and a platform. They occupy graph distance, but no physical length
+        // along the visible train: consuming them compresses the consist.
+        const double available = segment.legacy_station_access ? 0.0 : route_forward ?
             segment.length - sampled_state.metres_along_route_edge :
             sampled_state.metres_along_route_edge;
         if (remaining <= available + position_epsilon) {
@@ -1817,6 +1820,24 @@ std::optional<RailVehiclePose> RailVehicleRuntime::pose_at_formation_offset(
         }
     }
     sampled_state.travelling_forward = reference_direction;
+
+    // At a terminal an offset can finish on an invisible access link. Use
+    // the nearest physical tangent for both zero-offset and extrapolated cars.
+    if(plan.segments[sampled_state.route_index].legacy_station_access) {
+        const auto original=sampled_state.route_index;
+        bool found=false;
+        for(std::size_t distance=1U;distance<plan.segments.size() && !found;++distance) {
+            for(const bool forward:{route_forward,!route_forward}) {
+                if((forward && distance>=plan.segments.size()-original) ||
+                   (!forward && distance>original))continue;
+                const auto index=forward?original+distance:original-distance;
+                if(plan.segments[index].legacy_station_access)continue;
+                sampled_state.route_index=index;
+                sampled_state.metres_along_route_edge=forward?0.:plan.segments[index].length;
+                found=true;break;
+            }
+        }
+    }
 
     // The reference may currently be dwelling, but offset car centres must
     // remain spread over the route instead of all inheriting the same stop

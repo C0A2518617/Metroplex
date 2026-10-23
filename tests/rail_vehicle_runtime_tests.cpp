@@ -396,6 +396,13 @@ int main() {
             }
             if (pose.trainset_index == 0U && pose.dwelling &&
                 pose.station_id == linear.middle_station) {
+                const auto centre=runtime.pose_at_formation_offset(linear.network,0U,0.);
+                const auto front=runtime.pose_at_formation_offset(linear.network,0U,40.);
+                const auto rear=runtime.pose_at_formation_offset(linear.network,0U,-40.);
+                CHECK(centre && front && rear);
+                CHECK(std::hypot(centre->x-pose.x,centre->z-pose.z)<.001);
+                CHECK(nearly_equal(front->x-rear->x,80.));
+                CHECK(nearly_equal(front->z,rear->z));
                 const auto stops = linear.network.station_stops(linear.middle_station);
                 for (const auto& stop : stops) middle_stop_error = std::min(middle_stop_error,
                     std::hypot(pose.x - stop.x, pose.z - stop.z));

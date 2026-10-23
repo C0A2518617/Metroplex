@@ -219,7 +219,7 @@
                 anchors.push_back({label.municipality,label.x,
                     static_cast<double>(terrain_heightfield.sample_render_height(label.x,label.z)),label.z,label.cells});
         };
-        const auto apply_municipal_territory = [&] {
+        const auto apply_municipal_territory = [&](bool advance_layers = true) {
             const auto fallback=default_municipality();
             if (fallback==0U) return;
             const auto parcels=parcel_buildings.parcels();
@@ -251,7 +251,9 @@
             refresh_municipality_labels();
             refresh_regional_tax_inputs();
             city_services_last_update=UINT64_MAX;
-            update_city_services();
+            // Load reconstructs ownership and presentation without replaying
+            // persisted utility/regional cadence (including metrics.updated).
+            update_city_services(advance_layers);
         };
         // Saves from before painting stored territory per chunk only. Paint each
         // non-default parcel's lot so those towns keep their land.

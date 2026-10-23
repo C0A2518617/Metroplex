@@ -8,6 +8,21 @@ window.updateMonthProgress = (bar, value, locale) => {
 };
 // END MONTH PROGRESS
 
+// BEGIN TIME SIMULATION CONTROL (also executed by the headless regression)
+window.updateTimeSimulationControl = (select, state, locale) => {
+  if (!select || !state) return;
+  const english = String(locale).startsWith('en');
+  select.value = state.mode === 'city' ? 'city' : 'observation';
+  select.setAttribute('aria-label', english ? 'Time simulation mode' : '時間シミュレーション方式');
+  if (select.options?.[0]) select.options[0].textContent = english ? 'Observe' : '生活観察';
+  if (select.options?.[1]) select.options[1].textContent = english ? 'City growth' : '都市運営';
+  const seconds = Number(state.secondsPerMonth);
+  select.title = english ?
+    `At 1×: one city month in ${seconds} seconds. Calendar, growth and finances advance together; daylight is independent.` :
+    `1倍速で1か月 ${seconds}秒。年月・成長・会計が一緒に進みます。昼夜は独立して進みます。`;
+};
+// END TIME SIMULATION CONTROL
+
 // BEGIN CITY FEED MODEL (also executed by the headless regression)
 // Reuse formatters: a 256-article archive must not create thousands of Intl
 // instances on every live snapshot.
@@ -278,6 +293,19 @@ window.enrichCityArticle = (source, locale) => {
   setTimeout(() => { help.style.opacity = '0'; }, 6500);
 
   const send = message => window.chrome.webview.postMessage(message);
+  const timeSimulationSelect = document.createElement('select');
+  timeSimulationSelect.id = 'timeSimulationMode';
+  timeSimulationSelect.className = 'time-simulation-mode';
+  for (const mode of ['observation', 'city']) {
+    const option = document.createElement('option'); option.value = mode;
+    timeSimulationSelect.appendChild(option);
+  }
+  document.querySelector('.city-clock')?.insertAdjacentElement('afterend', timeSimulationSelect);
+  let latestTimeSimulation = { mode:'observation', secondsPerMonth:120 };
+  window.updateTimeSimulationControl(timeSimulationSelect, latestTimeSimulation, currentLocale());
+  timeSimulationSelect.addEventListener('change', () => send({type:'timeSimulation', mode:timeSimulationSelect.value}));
+  document.addEventListener('metroplex:localechange', () =>
+    window.updateTimeSimulationControl(timeSimulationSelect, latestTimeSimulation, currentLocale()));
   const priorityScreen=document.createElement('section');
   priorityScreen.id='simulationPriorityScreen';
   priorityScreen.innerHTML='<div><h1></h1><p></p><button type="button"></button></div>';
@@ -330,6 +358,20 @@ window.enrichCityArticle = (source, locale) => {
   syncDiagnosticsDisplay();
   let latestInspectionInfoView = '';
   let latestInspection = null;
+  document.addEventListener('metroplex:inspectentry', () => {
+    window.MetroplexUI?.closeFeature();
+    document.getElementById('contextDock')?.classList.remove('open');
+    window.closeModal?.();
+    if (latestInspection?.visible) {
+      const panel = document.getElementById('inspectorPanel');
+      panel?.classList.add('open');
+      panel?.setAttribute('aria-hidden', 'false');
+    } else {
+      send({type:'control', name:'CloseContext'});
+      window.updateInspectorSummary?.('', currentLocale().startsWith('en') ?
+        'Click a building, road or facility to inspect' : '建物・道路・施設をクリックして調査');
+    }
+  });
   let inspectionMode = 'normal';
   try {
     const requestedMode = new URLSearchParams(location.search).get('inspectionMode');
@@ -611,6 +653,8 @@ window.enrichCityArticle = (source, locale) => {
     if (!panel) return;
     const visible = Boolean(inspection?.visible);
     latestInspection = inspection || null;
+    window.updateInspectorSummary?.(visible ? inspectionText(inspection.displayName || inspection.title || '') : '',
+      visible ? inspectionText(inspection.reasons?.[0]?.problem || inspection.subtitle || '') : '');
     // Native snapshots arrive at 10 Hz even while paused. Preserve existing
     // DOM/focus when selection diagnostics have not changed; locale/mode and
     // ending name editing deliberately invalidate this render identity.
@@ -2301,6 +2345,9 @@ window.enrichCityArticle = (source, locale) => {
     }
     else if (event.target.closest('#heatBtn')) send({ type: 'control', name: 'ToggleDataPanel' });
     if (event.target.closest('#cityGuideBtn')) {
+      window.MetroplexUI?.closeFeature();
+      window.closeModal?.();
+      document.getElementById('contextDock')?.classList.remove('open');
       send({ type:'tutorialResume' });
       return;
     }
@@ -2751,6 +2798,10 @@ window.enrichCityArticle = (source, locale) => {
       return;
     }
     if (!state || state.type !== 'snapshot') return;
+    if (state.timeSimulation) {
+      latestTimeSimulation = state.timeSimulation;
+      window.updateTimeSimulationControl(timeSimulationSelect, latestTimeSimulation, currentLocale());
+    }
     document.body.classList.toggle('store-capture', state.capturePresentation === true);
     const nativeLanguage = state.settings?.language;
     const nativeLocale = nativeLanguage === 'en' ? 'en-US' :

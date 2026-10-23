@@ -11,7 +11,7 @@
 
 namespace metroplex::game {
 namespace {
-constexpr std::uint32_t kVersion = 10U;
+constexpr std::uint32_t kVersion = 11U;
 constexpr std::array<char, 8> kMagic{'M', 'P', 'G', 'A', 'M', 'E', 'S', '1'};
 
 template <typename T> bool write(std::ostream& out, const T& value) { out.write(reinterpret_cast<const char*>(&value), sizeof(value)); return static_cast<bool>(out); }
@@ -96,7 +96,7 @@ bool write_game_session(const std::filesystem::path& path, const GameSessionPers
     if (!write_enum(out, s.tutorial.current) || !write(out, s.tutorial.enabled) || !write(out, s.tutorial.skipped) || !write(out, s.tutorial.completed) || !write(out, s.tutorial.started_tick) || !write(out, s.tutorial.completed_tick)) return fail(error, "cannot write tutorial");
     for (const auto value : s.tutorial.completed_steps) if (!write(out, value)) return fail(error, "cannot write tutorial steps");
     if (!write(out, s.tutorial.substep) || !write(out, s.tutorial.active) || !write(out, s.tutorial.progress_flags) || !write(out, s.tutorial.rail_stations_built) || !write(out, s.tutorial.observed_actions)) return fail(error, "cannot write tutorial progress");
-    return write_enum(out, s.failure_state) && write(out, s.failure_ticks) && write(out, s.paused_for_critical) && write_enum(out, s.demo_state) && write(out, s.started) && write(out,s.achievements_eligible) && write(out,s.achievements_earned) && write_enum(out, s.failure_cause) && write(out, s.peak_population) && write(out, s.crisis_recovering) && write(out, s.demo_play_microseconds);
+    return write_enum(out, s.failure_state) && write(out, s.failure_ticks) && write(out, s.paused_for_critical) && write_enum(out, s.demo_state) && write(out, s.started) && write(out,s.achievements_eligible) && write(out,s.achievements_earned) && write_enum(out, s.failure_cause) && write(out, s.peak_population) && write(out, s.crisis_recovering) && write(out, s.demo_play_microseconds) && write_enum(out, s.rules.time_simulation);
 }
 
 bool save_game_session(const std::filesystem::path& path, const GameSessionPersistentState& state, std::string* error, const SaveMetadata& metadata) {
@@ -216,6 +216,10 @@ bool load_game_session(const std::filesystem::path& path, GameSessionPersistentS
     } else {
         s.demo_play_microseconds = 0U;
     }
+    s.rules.time_simulation = TimeSimulationMode::Observation;
+    if (version >= 11U && (!read_enum(in, s.rules.time_simulation) ||
+        static_cast<std::uint8_t>(s.rules.time_simulation) > static_cast<std::uint8_t>(TimeSimulationMode::City)))
+        return fail(error, "invalid time simulation mode");
     if (metadata_out != nullptr) { metadata.game_mode = s.rules.mode; metadata.product_edition = s.rules.mode == GameMode::Demo ? ProductEdition::Demo : ProductEdition::Full; *metadata_out = metadata; }
     return true;
 }

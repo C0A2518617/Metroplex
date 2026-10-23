@@ -2155,6 +2155,58 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         }
     }
     clip_road_pedestrian_surfaces(result.mesh, carriageway_exclusions);
+    // Overlapping acute mouths can clip a corner into a detached concrete
+    // island. Keep raised walking components only when they still meet an
+    // actual sidewalk mouth; the junction asphalt already covers the rest.
+    if (!traffic_control_only && !approaches.empty()) {
+        auto& mesh=result.mesh;
+        const auto count=mesh.indices.size()/3U;
+        std::vector<std::size_t> parent(count);
+        std::iota(parent.begin(),parent.end(),0U);
+        const auto root=[&](std::size_t i) {
+            while(parent[i]!=i) {parent[i]=parent[parent[i]];i=parent[i];}
+            return i;
+        };
+        std::vector<bool> walking(count,false),supported(count,false);
+        std::unordered_map<std::uint64_t,std::size_t> at_point;
+        for(std::size_t triangle=0;triangle<count;++triangle) {
+            const auto flags=mesh.vertices[mesh.indices[triangle*3U]].road_flags;
+            const auto element=(flags>>road_render_element_shift)&255U;
+            if(element!=static_cast<std::uint32_t>(corridor::CorridorElementType::Sidewalk) ||
+               (flags&(RoadRenderRoadsideProp|RoadRenderTrafficSignal|RoadRenderStreetLight|
+                    RoadRenderPedestrianFence)))continue;
+            walking[triangle]=true;
+            for(std::size_t corner=0;corner<3U;++corner) {
+                const auto& vertex=mesh.vertices[mesh.indices[triangle*3U+corner]];
+                const transport::RoadGeometryPoint point{vertex.position[0],vertex.position[2]};
+                const auto x=static_cast<std::int32_t>(std::llround(point.x*100.));
+                const auto z=static_cast<std::int32_t>(std::llround(point.y*100.));
+                const auto key=(static_cast<std::uint64_t>(static_cast<std::uint32_t>(x))<<32U)|
+                    static_cast<std::uint32_t>(z);
+                const auto [found,inserted]=at_point.try_emplace(key,triangle);
+                if(!inserted)parent[root(triangle)]=root(found->second);
+                for(const auto& approach:approaches) {
+                    const auto delta=subtract(point,approach.output.cutback.center);
+                    if(std::abs(delta.x*approach.direction.x+delta.y*approach.direction.y)>.035)continue;
+                    const auto lateral=delta.x*approach.normal.x+delta.y*approach.normal.y;
+                    if((approach.clockwise_sidewalk_width>junction_epsilon &&
+                        lateral>=-approach.output.clockwise_extent-.035 &&
+                        lateral<=-approach.output.clockwise_extent+approach.clockwise_sidewalk_width+.035) ||
+                       (approach.counter_clockwise_sidewalk_width>junction_epsilon &&
+                        lateral<=approach.output.counter_clockwise_extent+.035 &&
+                        lateral>=approach.output.counter_clockwise_extent-approach.counter_clockwise_sidewalk_width-.035))
+                        supported[triangle]=true;
+                }
+            }
+        }
+        for(std::size_t i=0;i<count;++i)if(supported[i])supported[root(i)]=true;
+        std::size_t write=0;
+        for(std::size_t i=0;i<count;++i) {
+            if(walking[i] && !supported[root(i)])continue;
+            for(std::size_t corner=0;corner<3U;++corner)mesh.indices[write++]=mesh.indices[i*3U+corner];
+        }
+        mesh.indices.resize(write);
+    }
     return result;
 }
 

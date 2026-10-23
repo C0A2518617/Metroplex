@@ -186,7 +186,7 @@ inline void append_citizen(Builder& b, double metres, unsigned appearance,
         volume({foot.x+.045,.050+foot.lift,z},{.142,.050,.065},sports?light:shoes);
         const Point shoulder{0,1.30+bob,sign*.19*w};
         const double swing=walking?-foot.x*.55:0.;
-        Point elbow{swing,1.08+bob,sign*.225*w},wrist{swing+.045,.88+bob,sign*.238*w};
+        Point elbow{swing*.55+.020,1.08+bob,sign*.225*w},wrist{swing+.045,.88+bob,sign*.238*w};
         if(right && (appearance==0U||appearance==1U)) {
             elbow={.015,1.08+bob,.235*w};wrist={.025,.87+bob,.285*w};
         }
@@ -204,7 +204,7 @@ inline void append_citizen(Builder& b, double metres, unsigned appearance,
     if(lod<2U) volume({0,.83+bob,0},{.125,.13,.159*w},lower);
     const std::array<BodyRing,5> torso{{{hem,depth*.92,(long_coat?.245:.164)*w},
         {.96+bob,depth*.91,.158*w},{1.22+bob,depth,.196*w},
-        {1.32+bob,depth*.91,.210*w},{1.395+bob,.061,.068*w}}};
+        {1.32+bob,depth*.91,.210*w},{1.425+bob,.070,.080*w}}};
     if(lod<2U) citizen_detail::cloth(b,torso,clothes,sides);
     else {
         const std::array<BodyRing,3> coarse{torso[0],torso[3],torso[4]};
@@ -215,7 +215,7 @@ inline void append_citizen(Builder& b, double metres, unsigned appearance,
             {.70,.162,.195*w},{.93,.129,.155*w}}};
         citizen_detail::cloth(b,skirt_rings,lower,sides);
     }
-    if(lod<2U) volume({.005,1.425+bob,0},{.060,.080,.061},skin);
+    if(lod<2U) volume({.005,1.454+bob,0},{.062,.055,.064},skin);
     volume({.012,(lod==2U?1.565:1.592)+bob,0},{.108,lod==2U?.180:.154,.100},skin);
     // Fitted short cap forms the hairline, with independent masses for longer
     // cuts. Head coverings and large hair masses survive every LOD.
@@ -230,12 +230,44 @@ inline void append_citizen(Builder& b, double metres, unsigned appearance,
     if(lod==0U) {
         volume({.117,1.59+bob,0},{.025,.032,.022},skin);
         for(double sign:{-1.,1.})volume({.009,1.589+bob,sign*.099},{.021,.034,.014},skin);
+        // Small matte facial planes follow the head surface. At street zoom
+        // brows/eyes and the mouth provide expression without bright eye dots.
+        const auto face_patch=[&](double y,double z,double half_y,double half_z,Color tint) {
+            const double forward=.012+.108*std::sqrt(std::max(0.,1-
+                std::pow((y-1.592)/.154,2)-std::pow(z/.100,2)))+.0015;
+            person_volume(b,{forward,y+bob,z},{.003,half_y,half_z},tint,{0,1,0},4,2);
+        };
+        Color detail=skin;for(unsigned channel=0;channel<3;++channel)detail[channel]*=.38F;
+        face_patch(1.620,-.037,.006,.013,detail);
+        face_patch(1.620,.037,.006,.013,detail);
+        for(unsigned channel=0;channel<3;++channel)detail[channel]=skin[channel]*.59F;
+        face_patch(1.548,0,.0035,.023,detail);
     }
     if(appearance==0U) {
         // Shirt front, narrow tie, and briefcase joined to the carrying wrist.
         if(lod<2U) {
-            volume({.124,1.27+bob,0},{.018,.13,.060},light);
-            volume({.143,1.25+bob,0},{.012,.11,.018},accent);
+            const auto front_panel=[&](Point center,Point radii,Color tint,double lift) {
+                RoadRenderMesh panel;
+                Builder local{panel,0,0,0,0,b.code};
+                person_volume(local,center,radii,tint,{0,1,0},volume_sides,rings);
+                const auto first=static_cast<std::uint32_t>(b.mesh.vertices.size());
+                double front=0;
+                for(const auto& ring:torso)front=std::max(front,ring.depth);
+                for(auto& vertex:panel.vertices) {
+                    // Bound the entire panel against every torso triangle,
+                    // not only sampled vertices on a differently triangulated
+                    // surface. Keep its depth thin enough to read as fabric.
+                    vertex.position[0]=static_cast<float>(front+lift+
+                        (vertex.position[0]-center[0])/radii[0]*.0015);
+                    Point normal{};
+                    for(unsigned k=0;k<3;++k)normal[k]=double((vertex.road_profile>>(10U*k))&1023U)*2./1023.-1.;
+                    normal[0]*=radii[0]/.0015;
+                    b.vertex({vertex.position[0],vertex.position[1],vertex.position[2]},unit(normal),tint);
+                }
+                for(const auto index:panel.indices)b.mesh.indices.push_back(first+index);
+            };
+            front_panel({.124,1.27+bob,0},{.018,.13,.060},light,.004);
+            front_panel({.143,1.25+bob,0},{.012,.11,.018},accent,.008);
         }
         const auto& hand=wrists[1];
         citizen_detail::box(b,{hand[0],hand[1]-.25,hand[2]},{.158,.145,.044},lower);

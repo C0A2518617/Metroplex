@@ -15,6 +15,7 @@ export interface CompactItem {
   footprint?: string;
   condition?: string;
   accent?: string;
+  thumbnail?: string;
 }
 
 interface CompactConstructionTrayProps {
@@ -35,6 +36,16 @@ interface CompactConstructionTrayProps {
   detailLabels: [string, string, string, string];
   detailsExpanded: boolean;
   onToggleDetails: () => void;
+}
+
+function showAssetPreview(id: string, visible: boolean) {
+  const node = document.getElementById(`mp-preview-${id}`);
+  if (!node) return;
+  node.hidden = !visible;
+  if (!visible) return;
+  node.style.bottom = "";
+  const rect = node.getBoundingClientRect();
+  if (rect.top < 8) node.style.bottom = `calc(100% + 8px - ${8 - rect.top}px)`;
 }
 
 export function CompactConstructionTray({
@@ -65,19 +76,27 @@ export function CompactConstructionTray({
       {items.map((item) => <button
         key={item.id}
         data-mp-item-id={item.id}
-        className={`mp-tool-card${item.id === selected?.id ? " active" : ""}`}
+        className={`mp-tool-card${item.thumbnail ? " mp-appearance-card" : ""}${item.id === selected?.id ? " active" : ""}`}
+        aria-label={item.label}
         aria-pressed={item.id === selected?.id}
+        aria-describedby={`mp-preview-${item.id}`}
+        onPointerEnter={() => showAssetPreview(item.id, true)}
+        onPointerLeave={() => showAssetPreview(item.id, false)}
+        onFocus={() => showAssetPreview(item.id, true)}
+        onBlur={() => showAssetPreview(item.id, false)}
         onClick={() => onSelect(item)}
       >
+        {item.thumbnail && <img className="mp-asset-thumbnail" src={item.thumbnail} alt="" loading="lazy" />}
         <span className="mp-tool-name">
           {item.accent && <i className="mp-card-swatch" style={{ background:item.accent }} />}
           {item.label}
         </span>
-        <strong>{item.price}</strong>
-        <small>{item.summary}</small>
+        <strong className="mp-tool-price">{item.price}</strong>
+
       </button>)}
     </div> : <div className="mp-empty-category"><span>{emptyText}</span></div>}
 
+    {items.map(item => <div key={`preview-${item.id}`} id={`mp-preview-${item.id}`} className="mp-asset-hover" role="tooltip" hidden><b>{item.label}</b><span>{item.summary}</span><span>{[item.price, item.upkeep].filter(Boolean).join(" · ")}</span>{(item.capacity || item.footprint) && <span>{[item.capacity, item.footprint].filter(Boolean).join(" · ")}</span>}{item.condition && <span>{item.condition}</span>}</div>)}
     {selected && <div className={`mp-selection-summary${detailsExpanded ? " expanded" : ""}`}>
       <strong>{selected.label}</strong>
       <span>{selected.capacity}</span>

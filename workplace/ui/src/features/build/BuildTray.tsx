@@ -196,7 +196,8 @@ export function BuildTray({ close }: FeatureProps) {
       setSelectedId("utility.line.power");
     }
   }, [category, civicUnlocked]);
-  const items = buildItems(category, english, constructionMultiplier, maintenanceMultiplier, nativeCatalog);
+  const thumbnailKinds = ["Power", "Water", "Sewage", "Landfill", "WasteIncinerator", "PocketPark", "StationPlaza", "MegaSolar", "WindTurbine", "LargeWindTurbine", "NuclearPowerPlant", "CivicFire", "CivicPolice", "CivicHealthcare", "CivicEducation", "RadioMast", "TelecomTower", "ServerFarm"];
+  const items = buildItems(category, english, constructionMultiplier, maintenanceMultiplier, nativeCatalog).map(item => ({ ...item, thumbnail:item.kind && thumbnailKinds.includes(item.kind) ? `icons/build-thumbnails/${item.kind}.png` : undefined }));
   const select = (item: CompactItem) => {
     const build = item as BuildItem; setSelectedId(item.id); setDetailsExpanded(false);
     if (build.feature) { window.MetroplexUI?.openFeature(build.feature); return; }

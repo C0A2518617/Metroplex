@@ -250,6 +250,8 @@
     '人口グラフを開く':'Open population chart',
     '資金グラフを開く':'Open cash chart',
     '収支グラフを開く':'Open balance chart',
+    'インスペクターを開く':'Open Inspector',
+    '対象を選択して調べる':'Select an object to inspect',
     '都市フィードを開く':'Open City Feed',
     '都市の変化を待っています':'Waiting for city changes',
     '都市の進捗':'City progress',

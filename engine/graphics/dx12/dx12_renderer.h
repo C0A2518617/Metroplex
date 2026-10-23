@@ -1401,8 +1401,11 @@ private:
         bool stock_vertex_compatible = false;
         float maximum_source_alpha = 0.0F;
     };
-    // Keep GPU residency in step with the shared actor catalogue and LOD keys.
-    std::array<RoadActorInstanceTemplate,road_actor_template_count> road_actor_instance_templates_{};
+    // Catalogue size grows with steering/LOD variants. Keep the fixed-size
+    // storage on the heap: nested renderer lifetimes otherwise exhaust the
+    // default Windows thread stack before the second renderer initializes.
+    std::vector<RoadActorInstanceTemplate> road_actor_instance_templates_ =
+        std::vector<RoadActorInstanceTemplate>(road_actor_template_count);
     // Only the fence-complete slot is rewritten or grown. Power-of-two capacity
     // is bounded by twice its peak population; no per-template/pass allocations.
     std::unique_ptr<Dx12Buffer> road_actor_instance_arenas_[frame_count];
@@ -1423,7 +1426,8 @@ private:
         bool valid=false;
         std::array<double,3> minimum{},maximum{};
     };
-    std::array<VehicleOrderV1LocalBounds,road_actor_template_count> vehicle_order_v1_local_bounds_{};
+    std::vector<VehicleOrderV1LocalBounds> vehicle_order_v1_local_bounds_ =
+        std::vector<VehicleOrderV1LocalBounds>(road_actor_template_count);
     void prepare_vehicle_order_v1(const std::array<float,20>& camera, VehicleOrderV1Reason externalReason, std::uint32_t template_key);
     std::uint64_t road_actor_instance_revision_ = 1U;
     float road_actor_instance_interpolation_ = 1.0F;

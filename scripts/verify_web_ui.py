@@ -231,7 +231,9 @@ def main() -> int:
                       'id="demandBlock"', 'class="speed compact-speed"',
                       'id="cityName" role="textbox"', 'data-chart="pop"',
                       'data-chart="money"', 'data-chart="net"',
-                      'id="cityFeedTicker"')) and
+                      'id="inspectorEntry"', 'id="inspectorSelectionSummary"')) and
+                  'id="feedBtn"' in html and
+                  "new CustomEvent('metroplex:inspectentry')" in legacy_app and
                   all(token in html for token in (
                       'data-ui-density="compact"', 'data-ui-density="standard"',
                       'data-ui-density="accessible"')) and
