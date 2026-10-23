@@ -10,6 +10,7 @@
 #include <bit>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 
 
@@ -19,11 +20,27 @@ using Point = rail::StationPedestrianPoint;
 double distance(Point a, Point b) { return std::hypot(std::hypot(a.x-b.x,a.z-b.z),a.y-b.y); }
 Point point(const rail::StationPedestrianPosition& p) { return {p.x,p.y,p.z}; }
 bool supported(const assets::AssetRevision& current, const assets::AssetDocument& document) {
-    // The batch successor preserves the authored entry route and operating schedule.
-    // Check only its exact predecessor against the existing supported ranges.
+    // Reference updates form a chain of immutable revisions, not a single
+    // successor. Resolve its published range instead of subtracting one from
+    // an arbitrarily long chain (pass05/07/08 already have multiple revisions).
     auto revision=current;
-    if(assets::reference_batch::owns_candidate(document) && revision.revision>0U)
-        --revision.revision;
+    if(assets::reference_batch::owns_candidate(document)) {
+        // Retain only revision metadata, not two full copies of every model.
+        static const auto ranges=[] {
+            const auto published=assets::make_builtin_growable_buildings();
+            const auto base=assets::make_builtin_growable_buildings(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
+            std::vector<std::pair<assets::AssetRevision,std::uint64_t>> result;
+            result.reserve(base.size());
+            for(const auto& previous:base) {
+                const auto latest=std::find_if(published.begin(),published.end(),[&](const auto& a){return a.revision.id==previous.revision.id;});
+                if(latest!=published.end())result.emplace_back(previous.revision,latest->revision.revision);
+            }
+            return result;
+        }();
+        const auto found=std::find_if(ranges.begin(),ranges.end(),[&](const auto& range){return range.first.id==current.id;});
+        if(found==ranges.end() || current.revision<found->first.revision || current.revision>found->second)return false;
+        revision=found->first;
+    }
     for(const auto slot:assets::high_commercial::indices)if(revision.id==assets::high_commercial::id(slot) && revision.revision>=2U && revision.revision<=assets::high_commercial::revision(slot))return true;
     for(const auto slot:assets::medium_commercial::indices)if(revision.id==assets::medium_commercial::id(slot) && revision.revision>=2U && revision.revision<=assets::medium_commercial::revision(slot))return true;
     for(const auto slot:assets::daily_shops::indices)if(revision.id==assets::daily_shops::id(slot) && revision.revision>=assets::daily_shops::previous_revision(slot) && revision.revision<=assets::daily_shops::revision(slot))return true;

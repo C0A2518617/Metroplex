@@ -5,6 +5,7 @@
 #include "shaders/vehicle_material.h"
 #include <chrono>
 #include <cstring>
+#include <cstdlib>
 #include <fstream>
 #include <future>
 #include <iostream>
@@ -587,6 +588,16 @@ void equal(const graphics::RoadRenderMesh& a, const graphics::RoadRenderMesh& b)
     }
 }
 void terrain_sampling_parity(std::uint32_t generator_version, bool stress = false) {
+    // The original failure followed the earlier tests in this same process.
+    // Preserve that order with a no-argument invocation as well as the
+    // isolated stress entry point; only remove the ordinary fixture's cap.
+#ifdef _MSC_VER
+    std::size_t stress_value_length=0U;
+    (void)getenv_s(&stress_value_length,nullptr,0U,"METROPLEX_ACTOR_PARITY_STRESS");
+    stress=stress || stress_value_length>1U;
+#else
+    stress=stress || std::getenv("METROPLEX_ACTOR_PARITY_STRESS")!=nullptr;
+#endif
     terrain::TerrainConfig terrain_config;
     terrain_config.fixture = terrain::TerrainFixture::RiverValley;
     terrain_config.generator_version = generator_version;
@@ -1502,7 +1513,13 @@ int main(int argc, char** argv) {
         // speed, but it must not recompute distance as time*new_speed.  That
         // used to jump every representative backwards or forwards at once.
         graphics::AsyncRoadActivity motion_worker;
-        require(motion_worker.prepare(source, terrain, bounds, config),
+        // Exercise speed continuity within the 250ms freshness contract even
+        // under instrumentation. Geometry throughput belongs to the unbounded
+        // terrain parity above, before this independent ownership fixture.
+        auto motion_config=config;
+        motion_config.maximum_vehicles=2U;
+        motion_config.maximum_pedestrians=2U;
+        require(motion_worker.prepare(source, terrain, bounds, motion_config),
             "motion worker initial scene");
         motion_worker.request(statistics, 100);
         auto before_speed_change = drain(motion_worker);

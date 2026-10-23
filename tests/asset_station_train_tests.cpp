@@ -1951,14 +1951,19 @@ int main() {
     CHECK(verticalSlice.append_visuals(combinedRailMesh, network, 5.0,
         0.0, 0.0, 0.0, &verticalMetrics));
     CHECK(verticalSlice.revision() == revisionBeforeRailVisualAppend);
-    // This 10-car reference now includes real line/destination lettering on
-    // both sides and both cabs, plus named station signs. Keep the existing
-    // 80k / 240k budget while adding cab/roof detail and LED text, with modest
-    // allowance for system-font glyph differences.
+    // Bound the physical ten-car geometry independently of system-font
+    // lettering, so glyph tessellation cannot hide body growth or fail on a
+    // different installed Japanese font.
     std::cout << "Reference formation: " << verticalMetrics.vertices << " vertices, "
         << verticalMetrics.indices << " indices\n";
-    CHECK(verticalMetrics.vertices > 2'000U && verticalMetrics.vertices < 80'000U);
-    CHECK(verticalMetrics.indices > 6'000U && verticalMetrics.indices < 240'000U);
+    const auto text_vertices=static_cast<std::size_t>(std::count_if(
+        combinedRailMesh.vertices.begin()+static_cast<std::ptrdiff_t>(baseRailVertices),
+        combinedRailMesh.vertices.end(),[](const auto& v){return (v.asset_material&graphics::rail_name_text_marker)!=0U;}));
+    const auto text_indices=text_vertices/4U*6U;
+    std::cout<<"Formation font vertices="<<text_vertices<<" physical vertices="<<verticalMetrics.vertices-text_vertices<<"\n";
+    CHECK(text_vertices<=64'000U && text_vertices%4U==0U);
+    CHECK(verticalMetrics.vertices > text_vertices+2'000U && verticalMetrics.vertices-text_vertices < 80'000U);
+    CHECK(verticalMetrics.indices > text_indices+6'000U && verticalMetrics.indices-text_indices < 240'000U);
     CHECK(verticalMetrics.additional_draws == 0U && verticalMetrics.additional_uploads == 0U);
     CHECK(combinedRailMesh.vertices.size() == baseRailVertices + verticalMetrics.vertices);
     CHECK(combinedRailMesh.structural_values.size() == combinedRailMesh.vertices.size());

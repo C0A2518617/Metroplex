@@ -18,6 +18,7 @@ option(METROPLEX_ENABLE_DX12_DEBUG_LAYER "Enable the DirectX 12 debug layer in D
 option(METROPLEX_ENABLE_GPU_VALIDATION "Enable DirectX 12 GPU-based validation" OFF)
 option(METROPLEX_DEMO_BUILD "Build with Demo branding and Demo rules enabled" OFF)
 option(METROPLEX_ENABLE_WEB_UI "Build the WebView2 player UI and its probe" OFF)
+option(METROPLEX_ACTOR_ADDRESS_SANITIZER "Instrument the large road-actor CPU stress path with AddressSanitizer" OFF)
 option(METROPLEX_ENABLE_SYSTEM_FONTS "Use FreeType and Fontconfig for Linux system-font rasterization when available" ON)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -1526,7 +1527,7 @@ if(BUILD_TESTING)
                 --executable $<TARGET_FILE:metroplex>
                 --profile "${CMAKE_CURRENT_BINARY_DIR}/fatal_diagnostic_profile")
         set_tests_properties(metroplex_fatal_diagnostic PROPERTIES
-            TIMEOUT 30 LABELS "dx12;failure;shipping;save")
+            TIMEOUT 45 RUN_SERIAL TRUE LABELS "dx12;failure;shipping;save")
         add_test(NAME metroplex_dx12_smoke COMMAND $<TARGET_FILE:metroplex> --smoke-test --flat-terrain)
         set_tests_properties(metroplex_dx12_smoke PROPERTIES TIMEOUT 30 LABELS "dx12;smoke")
         add_test(NAME metroplex_dx12_vegetation_residency_smoke
@@ -1893,8 +1894,16 @@ if(BUILD_TESTING)
     set_tests_properties(metroplex_economy_bootstrap_tests PROPERTIES TIMEOUT 30 LABELS "economy;cpu;regression")
 endif()
 
-# Explicit completed-building floor capacity must preserve real zero stock.
+# Keep current built-ins covered independently of archived review fixtures.
 if(BUILD_TESTING)
+    add_executable(metroplex_current_building_catalog_tests tests/current_building_catalog_tests.cpp)
+    target_link_libraries(metroplex_current_building_catalog_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_current_building_catalog_tests COMMAND metroplex_current_building_catalog_tests "${CMAKE_SOURCE_DIR}/assets_source")
+    set_tests_properties(metroplex_current_building_catalog_tests PROPERTIES TIMEOUT 120 LABELS "asset-builder;graphics;regression")
+endif()
+
+if(BUILD_TESTING)
+    # Explicit completed-building floor capacity must preserve real zero stock.
     add_executable(metroplex_land_use_completed_capacity_tests tests/land_use_completed_capacity_tests.cpp)
     target_link_libraries(metroplex_land_use_completed_capacity_tests PRIVATE metroplex_engine)
     add_test(NAME metroplex_land_use_completed_capacity_tests COMMAND metroplex_land_use_completed_capacity_tests)
@@ -1934,4 +1943,14 @@ if(BUILD_TESTING)
     target_compile_features(metroplex_new_world_creation_tests PRIVATE cxx_std_20)
     add_test(NAME metroplex_new_world_creation_tests COMMAND metroplex_new_world_creation_tests)
     set_tests_properties(metroplex_new_world_creation_tests PROPERTIES TIMEOUT 10 LABELS "ui;startup;regression")
+endif()
+
+if(METROPLEX_ACTOR_ADDRESS_SANITIZER)
+    if(NOT MSVC OR NOT TARGET metroplex_async_road_activity_tests)
+        message(FATAL_ERROR "Actor AddressSanitizer requires the MSVC CPU test target")
+    endif()
+    set_source_files_properties(engine/graphics/road_activity.cpp tests/async_road_activity_tests.cpp
+        PROPERTIES COMPILE_OPTIONS "/fsanitize=address;/Zi"
+        COMPILE_DEFINITIONS "_DISABLE_VECTOR_ANNOTATION;_DISABLE_STRING_ANNOTATION")
+    target_link_options(metroplex_engine INTERFACE /INCREMENTAL:NO /DEBUG)
 endif()

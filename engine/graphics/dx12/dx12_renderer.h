@@ -852,6 +852,12 @@ private:
     void queue_default_upload(Dx12Buffer& dest, std::span<const std::byte> data,
         std::size_t destination_offset = 0U, bool preserve_pending = false);
     void flush_default_uploads();
+    void update_geometry_buffer(std::unique_ptr<Dx12Buffer>& buffer, std::span<const std::byte> bytes);
+    D3D12_GPU_DESCRIPTOR_HANDLE descriptor_table_start(ID3D12DescriptorHeap* source);
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> frame_descriptor_heaps_[frame_count];
+    std::unordered_map<ID3D12DescriptorHeap*, UINT> frame_descriptor_offsets_;
+    UINT frame_descriptor_cursor_ = 0;
+
     void update_resource_pool_metrics() noexcept;
     void upload_default_streaming(Dx12Buffer& dest,
         std::span<const std::span<const std::byte>> streams);
@@ -1112,6 +1118,11 @@ private:
         std::uint64_t content_hash = 0;
     };
     std::unordered_map<StaticInstanceBatchKey, GpuInstanceBatch, StaticInstanceBatchKeyHash> instance_batches_;
+    struct BuildingPageStamp {
+        std::array<std::uint64_t, 4> hashes{};
+        std::vector<StaticInstanceBatchKey> keys;
+    };
+    std::unordered_map<std::uint32_t, BuildingPageStamp> building_page_stamps_;
     bool initial_building_pages_timing_logged_ = false;
     std::unique_ptr<Dx12Buffer> building_vertex_buffer_;
     std::unique_ptr<Dx12Buffer> building_index_buffer_;
@@ -1129,6 +1140,7 @@ private:
     std::unique_ptr<Dx12Buffer> authored_building_traffic_buffer_;
     std::uint32_t authored_building_index_count_ = 0U;
     std::uint32_t authored_glass_index_count_ = 0U;
+    std::vector<MeshVisibilityRange> authored_glass_ranges_;
     std::size_t authored_building_used_bytes_ = 0U;
     std::array<std::unique_ptr<Dx12Buffer>, 4U> foliage_prototype_vertex_buffers_{};
     std::array<std::unique_ptr<Dx12Buffer>, 4U> foliage_prototype_index_buffers_{};
@@ -1209,7 +1221,7 @@ private:
         MeshVisibilityRange bounds{}, next_bounds{};
         std::vector<MeshVisibilityRange> colour_ranges, next_colour_ranges;
         std::vector<MeshVisibilityRange> smoke_ranges, next_smoke_ranges;
-        std::vector<std::pair<std::uint32_t, std::uint32_t>> glass_ranges, next_glass_ranges;
+        std::vector<MeshVisibilityRange> glass_ranges, next_glass_ranges;
         std::uint64_t revision = 0, next_revision = 0;
         std::size_t bytes = 0, next_bytes = 0;
         std::uint32_t count = 0, next_count = 0;
@@ -1257,6 +1269,8 @@ private:
     bool shadow_cache_enabled_ = true;
     bool opaque_buildings_first_ = true;
     bool local_lamp_tiling_ = true;
+    std::unordered_map<std::pair<int,int>, std::vector<StreetLampEmitter>, SpatialTileKeyHash> street_lamp_grid_;
+    bool street_lamp_grid_dirty_ = true;
     bool vehicle_headlights_enabled_ = true, street_light_colours_enabled_ = true;
     std::size_t vehicle_headlight_count_ = 0U;
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_cache_keys_;

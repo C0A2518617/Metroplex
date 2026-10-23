@@ -12,10 +12,10 @@ using namespace metroplex;
 static void check(bool ok,const char* message) { if(!ok)throw std::runtime_error(message); }
 int main(int argc,char** argv) try {
     check(argc==2 || argc==3,"usage: townhouse_theme_review asset_root [output_directory]");
-    const auto builtins=assets::make_builtin_growable_buildings();
+    const auto builtins=assets::make_builtin_growable_buildings(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
     const auto& source=builtins.at(44).document;
     check(source.name=="Two Tone Townhouse" && source.appearances.size()==12,"six themes with two paint batches");
-    assets::GrowableBuildingCatalog catalog; catalog.reset_to_builtins();
+    assets::GrowableBuildingCatalog catalog; catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
     std::string error;
     check(assets::validate(source,&error),error.c_str());
     std::vector<std::byte> bytes;

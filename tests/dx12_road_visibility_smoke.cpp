@@ -220,6 +220,25 @@ int main() {
         require(capture(renderer, captures / "cleared.png") == empty_pixels,
             "cleared road pages left stale framebuffer geometry");
         require(renderer.verify_resource_pool_accounting(), "road page retirement broke resource accounting");
+        // Cross the 64 MiB streaming threshold and put the visible quad in the
+        // final chunk. Unused duplicate vertices keep GPU draw work constant.
+        auto large=pages[0];
+        const auto original=large.mesh.vertices;
+        large.mesh.vertices.resize(1'500'004U,original.front());
+        const auto tail=static_cast<std::uint32_t>(large.mesh.vertices.size()-original.size());
+        std::copy(original.begin(),original.end(),large.mesh.vertices.begin()+tail);
+        for(auto& index:large.mesh.indices) index+=tail;
+        large.traffic_values.resize(large.mesh.vertices.size(),0U);
+        large.structural_values.resize(large.mesh.vertices.size(),0U);
+        large.mesh.structural_values.resize(large.mesh.vertices.size(),0U);
+        std::array<const RoadRenderPage*,1> streamed{&large};
+        renderer.begin_resource_uploads();
+        renderer.update_road_pages(streamed);
+        require(renderer.frame_metrics().wait_idle_calls==0,"streamed road upload drained the queue per chunk");
+        require(capture(renderer,captures/"streamed-last-chunk.png")==road_pixels,
+            "bounded upload ring lost or reordered bytes across chunks");
+        renderer.update_road_pages({});frame(renderer);
+        require(renderer.verify_resource_pool_accounting(),"streamed road retirement accounting failed");
         renderer.shutdown();
         window.destroy();
         std::cout << "Distant road page coverage, frustum rejection and framebuffer pixels passed\n";

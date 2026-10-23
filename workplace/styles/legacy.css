@@ -4166,6 +4166,9 @@ body[data-ui-density="accessible"] { --bottom-hud-height:108px; }
 }
 .bottom-primary {
   position:relative;
+  display:grid;
+  --bottom-side-width:176px;
+  grid-template-columns:var(--bottom-side-width) minmax(0,1fr) var(--bottom-side-width);
   grid-column:1;
   grid-row:1;
   padding:5px 8px;
@@ -4193,19 +4196,20 @@ body[data-ui-density="accessible"] { --bottom-hud-height:108px; }
   box-shadow:none;
 }
 .bottom-overview-tools {
-  position:absolute;
-  left:8px;
+  position:static;
+  justify-self:start;
   flex:0 0 auto;
 }
 .bottom .construction-tools {
-  position:absolute;
-  left:50%;
+  position:static;
   width:max-content;
-  max-width:calc(100% - 284px);
+  max-width:100%;
+  min-width:0;
+  justify-self:center;
   /* Include the 2px button shadows (and fractional-DPI rounding) in the
      intrinsic fit so a fully fitting toolbar does not become 2--5px wide. */
   padding-inline:6px;
-  transform:translateX(-50%);
+  transform:none;
   justify-content:center;
   overflow-x:auto;
   overflow-y:hidden;
@@ -4218,8 +4222,8 @@ body[data-ui-density="accessible"] { --bottom-hud-height:108px; }
 }
 .bottom .construction-tools::-webkit-scrollbar { width:0; height:0; }
 .bottom .management-tools {
-  position:absolute;
-  right:8px;
+  position:static;
+  justify-self:end;
   flex:0 0 auto;
 }
 .bottom .icon-btn,
@@ -4472,7 +4476,7 @@ body[data-ui-density="accessible"] .bottom .tools .icon-btn {
 @media (max-width:1280px) {
   .bottom-primary { gap:5px; padding-inline:5px; }
   .bottom-overview-tools { left:5px; }
-  .bottom .construction-tools { max-width:calc(100% - 270px); justify-content:flex-start; }
+  .bottom .construction-tools { max-width:100%; justify-content:flex-start; }
   .bottom .management-tools { right:5px; }
   .bottom .management-tools { gap:2px; }
   .bottom-secondary { gap:5px; padding-inline:5px; }
@@ -4489,7 +4493,7 @@ body[data-ui-density="accessible"] .bottom .tools .icon-btn {
   body[data-ui-density="standard"],
   body[data-ui-density="accessible"] { --bottom-hud-height:92px; }
   .demand-bars { flex-basis:72px; gap:2px; padding-inline:4px; }
-  .bottom .construction-tools { max-width:calc(100% - 246px); gap:2px; }
+  .bottom .construction-tools { max-width:100%; gap:2px; }
   body[data-ui-density] .bottom .construction-tools .icon-btn {
     flex-basis:34px;
     width:34px;

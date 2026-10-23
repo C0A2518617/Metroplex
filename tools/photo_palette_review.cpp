@@ -9,6 +9,7 @@
 #include <iomanip>
 #include <iostream>
 #include <map>
+#include <limits>
 #include <numbers>
 #include <set>
 #include <stdexcept>
@@ -33,7 +34,7 @@ bool material_equal(const assets::AssetMaterialSlot& a,const assets::AssetMateri
         a.roughness==b.roughness && a.emission==b.emission && a.texture_scale_m==b.texture_scale_m &&
         a.alpha_mode==b.alpha_mode && a.alpha_cutoff==b.alpha_cutoff && a.double_sided==b.double_sided;
 }
-void same_mesh(const Mesh& a,const Mesh& b,const std::string& label,bool color=true,double epsilon=0) {
+void same_mesh(const Mesh& a,const Mesh& b,const std::string& label,bool color=true,double epsilon=0,std::size_t uv_vertices=std::numeric_limits<std::size_t>::max()) {
     check(a.vertices.size()==b.vertices.size() && a.indices==b.indices &&
         a.structural_values==b.structural_values,label+": topology/structural stream");
     for(std::size_t i=0;i<a.vertices.size();++i) {
@@ -44,7 +45,10 @@ void same_mesh(const Mesh& a,const Mesh& b,const std::string& label,bool color=t
             check(delta<=epsilon,label+": position vertex="+std::to_string(i)+" axis="+std::to_string(axis)+
                 " delta="+std::to_string(delta));
         }
-        for(unsigned axis=0;axis<2;++axis)check(x.road_coordinates[axis]==y.road_coordinates[axis],label+": UV");
+        // Property paving carries world-aligned texture coordinates; rotating
+        // its positions back does not rotate that world-space texture basis.
+        if(i<uv_vertices)
+        for(unsigned axis=0;axis<2;++axis)check(std::abs(double(x.road_coordinates[axis])-y.road_coordinates[axis])<=epsilon,label+": UV vertex="+std::to_string(i)+" axis="+std::to_string(axis)+" delta="+std::to_string(std::abs(double(x.road_coordinates[axis])-y.road_coordinates[axis])));
         check(x.road_profile==y.road_profile,label+": profile");
         if(color) {
             check(std::equal(std::begin(x.color),std::end(x.color),std::begin(y.color)),label+": color");
@@ -247,7 +251,8 @@ Result review(const House& h,const assets::GrowableBuildingCatalog& catalog,cons
             for(std::size_t l=0;l<layers.size();++l) {
                 auto mesh=production(rotated,catalog,root,layers[l]);
                 graphics::transform_asset_preview_mesh(mesh,0,0,0,-rotation);
-                same_mesh(meshes[l],mesh,"rotation/LOD preserves palette",true,3e-5);
+                const auto body=production(rotated,catalog,root,layers[l],false);
+                same_mesh(meshes[l],mesh,"rotation/LOD preserves palette",true,3e-5,body.vertices.size());
             }
         }
         saved_meshes.push_back(std::move(meshes));
@@ -325,7 +330,7 @@ int main(int argc,char** argv)try {
     check(argc==2 || argc==3,"usage: photo_palette_review assets [output]");
     const std::filesystem::path root=argv[1],output=argc==3?std::filesystem::path(argv[2]):std::filesystem::path{};
     if(!output.empty())std::filesystem::create_directories(output);
-    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==94,"catalog includes seven new industrial sites");
+    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);check(catalog.size()==94,"catalog includes seven new industrial sites");
     std::vector<Result> results;
     for(const auto& house:houses)results.push_back(review(house,catalog,root,output));
     const auto street_items=street(catalog,results,root,output);

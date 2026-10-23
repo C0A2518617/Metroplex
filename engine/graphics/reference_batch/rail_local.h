@@ -51,7 +51,9 @@ inline void apply(RoadRenderMesh& mesh,std::size_t first,std::size_t end,const r
     const station_photo::Color board_joint{.23F,.18F,.13F,1};
     // Board joints stay on the exterior low panel, below every source window.
     for(unsigned i=0;i<17U;++i){
-        const double u=-4.5+double(i)*.56,w=side*10.812;
+        // Stay inside the frontage's 10.81 m body-clearance edge. These
+        // paint-thin joints used to protrude into the attached shop route.
+        const double u=-4.5+double(i)*.56,w=side*10.807;
         std::array<P,4> q{{{u-.01,low+.025,w},{u+.01,low+.025,w},{u+.01,high-.025,w},{u-.01,high-.025,w}}};
         if(side<0)std::reverse(q.begin(),q.end());
         b.face(q,board_joint,rail_station_painted_metal_surface);

@@ -12,6 +12,7 @@ Texture2D<float4> bloomHalf : register(t5);
 Texture2D<float4> bloomQuarter : register(t6);
 Texture2D<float4> photoPrepared : register(t7); // lit HDR + signed CoC in 1080p pixels
 Texture2D<float4> photoFar : register(t8);
+Texture2D<uint2> temporalReactiveStencil : register(t10);
 Texture2D<float4> photoNear : register(t9); // premultiplied foreground coverage
 SamplerState linearClamp : register(s0);
 
@@ -66,7 +67,7 @@ cbuffer PostProcessConstants : register(b0) {
     float4 visualTuning2; // color temperature, vignette, film grain, reserved
     float4 smartColorFilter; // RGB gain and saturation, continuous solar/calendar grade
     float4 bloomShape; // threshold scale, knee scale, blur radius scale, low-budget filter opt-in
-    float4 detailResponse; // minimum AO visibility, exact-zero lamp guard, reserved, reserved
+    float4 detailResponse; // AO minimum, lamp tiling, previous orthographic scale and offset
     uint4 localLampTiles[32]; // two 8x8 screen cells per uint4, lamps in source order
     float4 localLampColors[64];
     float4 vehicleHeadlightPositionRange[32];
@@ -486,14 +487,24 @@ float3 acesFilm(float3 color) {
 
 float4 temporalResolvePS(FullscreenOutput input) : SV_TARGET {
     const float depth = loadSceneDepth(input.uv);
+    const int2 reactivePixel=int2(input.uv / inverseFullResolution);
+    bool movingSurface=false;
+    [branch] if (temporalBlend>0.0f) {
+        // Include the filter footprint around silhouettes. Otherwise a static
+        // receiver just beside a moving body can retain its old edge colour.
+        [unroll] for(int y=-1;y<=1;++y) [unroll] for(int x=-1;x<=1;++x)
+            movingSurface=movingSurface ||
+                (temporalReactiveStencil.Load(int3(reactivePixel+int2(x,y),0)).y & 16U)!=0U;
+    }
+    const float encodedDepth = (movingSurface ? -1.0f : 1.0f)*log2(1.0f + max(0.0f, linearViewDepth(depth)));
     const float3 raw = max(0.0f, hdrScene.SampleLevel(linearClamp, input.uv, 0.0f).rgb);
     const float3 current = applyAmbientOcclusion(input.uv,depth,raw);
     // AO belongs before AA, not painted back over already-antialiased edges.
     // Use the current pixel's occlusion for the local clamp; disocclusion and
     // variance clamping still reject old geometry, without 9 full AO resolves.
     const float3 localVisibility=current/max(raw,1.e-6f);
-    if (temporalBlend <= 0.0f || historyValid < 0.5f)
-        return float4(current, 1.0f);
+    if (movingSurface || temporalBlend <= 0.0f || historyValid < 0.5f)
+        return float4(current, encodedDepth);
 
     const float2 ndc = float2(input.uv.x * 2.0f - 1.0f,
         1.0f - input.uv.y * 2.0f);
@@ -511,7 +522,7 @@ float4 temporalResolvePS(FullscreenOutput input) : SV_TARGET {
         0.5f - previousNdc.y * 0.5f);
     const bool validUv = previousClip.w > 0.0f && all(previousUv >= 0.001f) &&
         all(previousUv <= 0.999f);
-    if (!validUv) return float4(current, 1.0f);
+    if (!validUv) return float4(current, encodedDepth);
 
     float3 neighborhoodMin = current;
     float3 neighborhoodMax = current;
@@ -548,19 +559,33 @@ float4 temporalResolvePS(FullscreenOutput input) : SV_TARGET {
         neighborhoodMean - neighborhoodSigma * 1.25f);
     const float3 historyMaximum = min(neighborhoodMax,
         neighborhoodMean + neighborhoodSigma * 1.25f);
-    float3 history = max(0.0f,
-        temporalHistory.SampleLevel(linearClamp, previousUv, 0.0f).rgb);
+    uint historyWidth, historyHeight;
+    temporalHistory.GetDimensions(historyWidth, historyHeight);
+    const int2 historyPixel = clamp(int2(previousUv * float2(historyWidth,historyHeight)),
+        int2(0,0), int2(historyWidth-1,historyHeight-1));
+    const float4 oldSample = temporalHistory.Load(int3(historyPixel,0));
+    const float4 oldDepths=temporalHistory.GatherAlpha(linearClamp,previousUv);
+    if (any(oldDepths<0.0f)) return float4(current,encodedDepth);
+    const float previousDepth = exp2(oldSample.a)-1.0f;
+    // Clip W is linear view depth in perspective. Orthographic reprojection
+    // has W=1; its clip Z uses the saved previous affine depth mapping.
+    const float expectedDepth = cinematicCamera.w>=2.0f ?
+        (previousClip.z / max(abs(previousClip.w),1.e-5f))*detailResponse.z+detailResponse.w : previousClip.w;
+    const float tolerance = max(.04f, abs(expectedDepth)*.004f);
+    if (abs(previousDepth-expectedDepth)>tolerance) return float4(current,encodedDepth);
+    const float3 rawHistory = max(0.0f, temporalHistory.SampleLevel(linearClamp, previousUv, 0.0f).rgb);
+    float3 history = rawHistory;
     history = clamp(history, historyMinimum, historyMaximum);
 
     const float3 lumaWeights = float3(0.2126f, 0.7152f, 0.0722f);
     const float currentLuma = dot(current, lumaWeights);
-    const float historyLuma = dot(history, lumaWeights);
+    const float historyLuma = dot(rawHistory, lumaWeights);
     const float reactive = saturate(abs(currentLuma - historyLuma) /
         max(0.06f, max(currentLuma, historyLuma) * 0.32f));
     const float depthEdge = saturate((depthMaximum - depthMinimum) * 1800.0f);
     const float historyWeight = temporalBlend * (1.0f - reactive * 0.82f) *
         (1.0f - depthEdge * 0.38f);
-    return float4(lerp(current, history, historyWeight), 1.0f);
+    return float4(lerp(current, history, historyWeight), encodedDepth);
 }
 
 float4 bloomExtractPS(FullscreenOutput input) : SV_TARGET {

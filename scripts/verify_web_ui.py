@@ -243,13 +243,13 @@ def main() -> int:
                       '.bottom .construction-tools', '.bottom .management-tools',
                       '.demand-bar.office i { background:#9b63e6; }',
                       '@media (max-width:1280px)',
-                      'position:absolute;\n  left:50%;',
+                      'grid-template-columns:var(--bottom-side-width) minmax(0,1fr) var(--bottom-side-width);',
                       'padding-inline:6px;',
-                      'transform:translateX(-50%);',
+                      'justify-self:center;',
                       'overflow-x:auto;\n  overflow-y:hidden;',
                       'scrollbar-width:none;',
                       '.bottom .construction-tools::-webkit-scrollbar { width:0; height:0; }',
-                      'max-width:calc(100% - 270px); justify-content:flex-start;',
+                      'max-width:100%; justify-content:flex-start;',
                       '@media (max-width:900px)',
                       'body[data-ui-density] .bottom .construction-tools .icon-btn')) and
                   re.search(

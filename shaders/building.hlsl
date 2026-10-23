@@ -70,26 +70,7 @@ bool cinemaEnabled() { return informationWeatherPacked >= 4.0f; }
 #define cameraEyeRelative float3(clipMinX,clipMinZ,clipMaxX)
 #include "cinematic.hlsli"
 
-float3 sceneAmbientColor() {
-    return lerp(float3(0.105f, 0.120f, 0.155f) * nightAmbientScale(),
-        float3(0.38f, 0.42f, 0.48f), daylight) * sceneIndirectScale();
-}
-
-float3 metroFogColor() {
-    return lerp(float3(0.025f, 0.040f, 0.085f),
-        float3(0.16f, 0.22f, 0.28f), daylight);
-}
-
-float metroDistanceFog(float3 world_position) {
-    // City-scale views need a restrained aerial veil well before terrain-scale
-    // fog starts.  It lowers the contrast of sub-pixel window/railing rhythms
-    // without washing out the street camera or requiring another post pass.
-    const float aerial_view = smoothstep(180.0f, 1800.0f, cameraWorldHeight);
-    const float distance_xz = length(world_position.xz - cameraOriginXZ);
-    const float fog_start = max(900.0f, cameraWorldHeight * 0.90f);
-    const float fog_end = max(4500.0f, cameraWorldHeight * 4.40f);
-    return aerial_view * 0.42f * smoothstep(fog_start, fog_end, distance_xz);
-}
+#include "scene_lighting.hlsli"
 
 uint buildingHash(uint value) {
     value ^= value >> 16U;

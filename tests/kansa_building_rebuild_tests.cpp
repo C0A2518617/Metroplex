@@ -1,4 +1,8 @@
+#include "engine/assets/daily_shops.h"
+#include "engine/assets/medium_commercial.h"
+#include "engine/assets/high_commercial.h"
 #include "engine/assets/high_office_rebuilds.h"
+#include "builtin_catalog_fixture.h"
 #include "engine/assets/low_office_rebuilds.h"
 #include "engine/assets/medium_office_rebuilds.h"
 #include "engine/assets/growable_buildings.h"
@@ -58,12 +62,13 @@ void footprint(const metroplex::assets::AssetDocument& d) {
 int main() {
     try {
         using namespace metroplex;
-        auto catalog=assets::make_builtin_growable_buildings();
+        auto catalog=assets::make_builtin_growable_buildings(metroplex::assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
         require(catalog.size()==94,"catalog remains append-only");
-        assets::GrowableBuildingCatalog revisions;revisions.reset_to_builtins();
+        assets::GrowableBuildingCatalog revisions;revisions.reset_to_builtins(metroplex::assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
         std::size_t wall_condensers=0,street_sleeves=0,header_tanks=0;
         for (const auto& asset:catalog) {
-            const auto& d=asset.document;
+            // The exact generic fittings are an immutable revision1 contract.
+            const auto& d=*revisions.resolve({asset.revision.id,1U});
             unsigned condensers=0,sleeves=0,tanks=0,divisions=0;
             for (const auto& part:d.objects) {
                 const bool street_service = part.name.starts_with("Japanese wall condenser") ||
@@ -163,7 +168,19 @@ int main() {
             const bool revised_residence=assets::residential_rebuilds::owns_lot(d) || industrial ||
                 assets::low_office_rebuilds::owns_lot(d) || assets::medium_office_rebuilds::owns_lot(d) ||
                 assets::high_office_rebuilds::owns_lot(d);
-            require(catalog[i].revision.revision==(i==8U?6U:i==9U?2U:i==15U?4U:industrial?3U:photo_v2_house || revised_residence?2U:replaced_house || revised_estate?3U:1U),"expected immutable published revision");
+            const auto expected_revision=assets::daily_shops::contains(i)?assets::daily_shops::revision(i):
+                assets::medium_commercial::contains(i)?assets::medium_commercial::revision(i):
+                assets::high_commercial::contains(i)?assets::high_commercial::revision(i):
+                i==0U?4U:i==8U?9U:i==9U?3U:i==15U?6U:industrial?3U:
+                photo_v2_house || revised_residence?2U:replaced_house || revised_estate?3U:1U;
+            require(catalog[i].revision.revision==expected_revision,"expected immutable published revision");
+            if(catalog[i].revision.revision>1U) {
+                // Exact Kansa parts/footprints below describe the saved rev1,
+                // while current complete sites have dedicated model reviews.
+                const auto* original=revisions.resolve({d.id,1U});
+                require(original!=nullptr,"immutable Kansa revision1 resolves");
+                catalog[i]={{original->id,1U},*original};continue;
+            }
             if(revised_residence) {
                 const auto* previous=revisions.resolve({d.id,1});
                 require(previous!=nullptr,"residential replacement retains original archive");
@@ -346,8 +363,7 @@ int main() {
         sign_clear_of_rafters(catalog[59].document,"Restaurant rafter ends");
         require(has(catalog[60].document,"Electronics sun screen ribs"),"electronics facade depth");
         // Exercise production selection, not just isolated preview documents.
-        assets::GrowableBuildingCatalog selector;
-        selector.reset_to_builtins();
+        const auto selector=test::revision_one_catalog(revisions);
         std::size_t rebuilt_selected=0;
         for(const auto use:{assets::GrowableBuildingUse::Residential,assets::GrowableBuildingUse::Commercial,
             assets::GrowableBuildingUse::Office,assets::GrowableBuildingUse::Industrial})

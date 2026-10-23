@@ -131,7 +131,7 @@ static void export_mesh(const graphics::RoadRenderMesh& mesh,const std::filesyst
 }
 int main(int argc,char** argv)try {
     check(argc==2 || argc==3,"usage: piloti_house_review assets [output]");
-    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
+    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
     check(catalog.size()==94,"append-only catalogue count");
     const auto& house=catalog.assets()[81];
     check(house.revision.id==assets::piloti_house::id() && assets::piloti_house::owns_lot(house.document),"new independent ID");
@@ -317,7 +317,7 @@ int main(int argc,char** argv)try {
             graphics::transform_asset_preview_mesh(placed,0,0,0,-rotation);
             inspect(placed);
             if(layer==graphics::GrowableMeshLayer::FarBase)
-                check(placed.vertices.size()<1000,"piloti far silhouette budget");
+                check(placed.vertices.size()<=compact.vertices.size()+8,"Far retains certified compact silhouette plus foundation");
             const bool near=layer==graphics::GrowableMeshLayer::Combined;
             if(near) {
                 placed.structural_values.resize(placed.vertices.size(),0);

@@ -19,16 +19,17 @@ struct StaticInstanceBatchKey {
     std::uint32_t prototype_id = 0;
     std::uint16_t material_id = 0;
     std::uint8_t lod = 0;
+    std::uint32_t page_id = 0; // Renderer partitions updates by source page.
 
     [[nodiscard]] bool operator==(const StaticInstanceBatchKey& other) const noexcept {
-        return prototype_id == other.prototype_id && material_id == other.material_id && lod == other.lod;
+        return prototype_id == other.prototype_id && material_id == other.material_id && lod == other.lod && page_id == other.page_id;
     }
 };
 
 struct StaticInstanceBatchKeyHash {
     [[nodiscard]] std::size_t operator()(const StaticInstanceBatchKey& key) const noexcept {
         return (static_cast<std::size_t>(key.prototype_id) << 20) ^
-            (static_cast<std::size_t>(key.material_id) << 8) ^ static_cast<std::size_t>(key.lod);
+            (static_cast<std::size_t>(key.material_id) << 8) ^ static_cast<std::size_t>(key.lod) ^ (static_cast<std::size_t>(key.page_id) * 0x9e3779b9U);
     }
 };
 

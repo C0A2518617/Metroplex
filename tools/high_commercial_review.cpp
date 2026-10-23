@@ -27,7 +27,7 @@ int main(int argc,char**argv)try{
  if(argc!=4)return 2;
  const auto slot=static_cast<unsigned>(std::stoul(argv[3]));
  std::filesystem::path root=argv[1],out=argv[2];std::filesystem::create_directories(out);
- assets::GrowableBuildingCatalog c;c.reset_to_builtins();const auto&a=c.assets()[slot];std::string err;
+ assets::GrowableBuildingCatalog c;c.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);const auto&a=c.assets()[slot];std::string err;
  auto spec=*building::direct_building_spec(a);building::ParcelBuildingSystem w(1);w.set_growable_asset_catalog(&c);
  auto ref=w.create_direct_building(0,1,{0,0,spec.width,spec.depth,0},1,a.revision,spec.base_cost,1);
  if(!ref.id)return 3;
@@ -186,7 +186,7 @@ int main(int argc,char**argv)try{
   }
   check(units==5,"Minamo keeps two lower and three upper roof condensers");
   for(const auto& o:a.document.objects){
-   if(o.name=="Minamo individual apparel window display")check(o.position[2]>6.3F && o.position[2]<7.F,"Minamo display backgrounds remain behind real furnishings");
+   if(o.name=="Minamo individual apparel window display")check(std::abs(o.position[2]-4.95F)<.001F,"Minamo display backgrounds remain behind real furnishings");
    if(o.name=="Detail reference Minamo coloured window tenant sign")check(o.position[2]<8.15F,"Minamo window labels stay behind glass");
   }
  }

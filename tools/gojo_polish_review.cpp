@@ -29,7 +29,7 @@ std::multiset<std::array<std::uint64_t,3>> triangles(const graphics::RoadRenderM
 }
 int main(int argc,char** argv)try{
  require(argc==2,"assets_source argument required");std::filesystem::path root=argv[1];
- assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();const auto& current=catalog.assets()[45];
+ assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);const auto& current=catalog.assets()[45];
  require(current.revision.revision==4,"current Gojo revision4");
  const auto* previous=catalog.resolve({current.revision.id,3});require(previous!=nullptr,"revision3 preserved");
  require(assets::deterministic_hash(*previous)==assets::deterministic_hash(assets::high_commercial::previous_document(45)),"revision3 generator frozen");

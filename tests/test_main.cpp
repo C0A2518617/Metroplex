@@ -5402,17 +5402,22 @@ void corridor_phase_three_junction_mesh_tests() {
                 face_center.y += vertex.position[2];
                 ++face_vertices;
             }
-            CHECK(face_vertices == 16U);
-            if (face_vertices == 16U) {
+            // Standing and walking symbols now use an octagonal head and
+            // seven/nine four-corner strokes: 37 + 45 front vertices.
+            CHECK(face_vertices == 82U);
+            if (face_vertices == 82U) {
                 face_center.x /= static_cast<double>(face_vertices);
                 face_center.y /= static_cast<double>(face_vertices);
                 const RoadGeometryPoint face_offset{
                     face_center.x - body_center.x, face_center.y - body_center.y};
                 // The mast is on the counter-clockwise sidewalk, so the
                 // visible lenses project inward toward the opposite landing.
-                CHECK(face_offset.x * -normal.x + face_offset.y * -normal.y > 0.12);
+                CHECK(face_offset.x * -normal.x + face_offset.y * -normal.y >
+                    across_span*.5+.001);
+                // The walking glyph has an asymmetric weighted centroid.
+                // Its small in-plane bias must not become a rotated face.
                 CHECK(std::abs(face_offset.x * direction.x +
-                    face_offset.y * direction.y) < 1.0e-4);
+                    face_offset.y * direction.y) < .02);
             }
         }
     }
@@ -13466,13 +13471,15 @@ void rail_tests() {
             ++central_station_equipment_vertices;
         else ++central_station_vertices;
     }
-    // Preserve the original structure budget; explicitly marked housings,
-    // fittings and sign frames have a separate bounded detail allowance.
+    // The current roofs keep their nine-metre support pitch when extended;
+    // bound repeated structural modules separately from fixed hall geometry.
     // UTF-8 sign glyph complexity varies with the installed system font.
     std::cout << "Civic station structural vertices=" << central_station_vertices
         << " equipment/sign vertices=" << central_station_equipment_vertices
         << " lettering vertices=" << central_station_name_vertices << " guide glyphs=" << central_guide_text_vertices << "\n";
-    CHECK(central_station_vertices > 1024U && central_station_vertices <= 6144U);
+    const auto civic_structural_budget=6144U+384U*static_cast<std::size_t>(std::ceil(
+        rail::rail_station_spec(civic_fixture.stations.front()).platform_length/9.));
+    CHECK(central_station_vertices > 1024U && central_station_vertices <= civic_structural_budget);
     CHECK(central_station_equipment_vertices > 0U && central_station_equipment_vertices <= 4096U);
     CHECK(central_station_name_vertices <= 12'000U);
     CHECK(central_guide_text_vertices <= 12'000U);
@@ -13605,8 +13612,10 @@ void rail_tests() {
     std::cout << "Long station structural vertices=" << long_station_vertices
         << " equipment/sign vertices=" << long_station_equipment_vertices
         << " lettering vertices=" << long_station_name_vertices << " guide glyphs=" << long_guide_text_vertices << "\n";
-    CHECK(long_station_vertices < 8192U);
-    CHECK(long_station_equipment_vertices > 0U && long_station_equipment_vertices <= 4096U);
+    const auto long_spec=rail::rail_station_spec(rotated_central_network.stations().front());
+    CHECK(long_station_vertices <= 4096U+384U*static_cast<std::size_t>(std::ceil(long_spec.platform_length/9.)));
+    CHECK(long_station_equipment_vertices > 0U && long_station_equipment_vertices <=
+        4096U+long_spec.platforms*384U*static_cast<std::size_t>(std::ceil(long_spec.platform_length/6.)));
     CHECK(long_station_name_vertices <= 12'000U);
     CHECK(long_guide_text_vertices <= 12'000U);
 #if defined(_WIN32)

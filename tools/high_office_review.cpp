@@ -482,9 +482,10 @@ void asynchronous(const building::ParcelBuildingSystem& world,const assets::Grow
         dressing_worker.request(world,catalog,terrain,ids,{},support,options,1);
         const auto scene=drain();check(scene->tiles.size()==1,"one authored office dressing tile");
         const auto& tile=*scene->tiles.front();
+        const auto tile_mesh=tile.decoded_geometry();
         const auto synchronous=graphics::build_parcel_dressing_tile(world,catalog,terrain,plan,ids,{},options,tile.tile);
-        same_mesh(synchronous.mesh,tile.mesh,"shared-prop asynchronous versus synchronous production tile");
-        check(tile.surface_tags.size()==tile.mesh.vertices.size(),"shared-prop asynchronous surface metadata");
+        same_mesh(synchronous.mesh,tile_mesh,"shared-prop asynchronous versus synchronous production tile");
+        check(tile.surface_tags.size()==tile.vertex_count(),"shared-prop asynchronous surface metadata");
         graphics::ParcelLifeDressingContext context;context.photo_detached_index=slot;
         context.detail_density=density;context.ground_boundary=plan.property(parcel,world.parcels());
         context.building_occupancy=building::fitted_building_occupancy_footprint(parcel.footprint,
@@ -500,17 +501,17 @@ void asynchronous(const building::ParcelBuildingSystem& world,const assets::Grow
         graphics::RoadRenderMesh reference;
         const auto reference_metrics=graphics::append_parcel_life_dressing(reference,parcel,entity,entity.variation_seed,{},ground,context);
         check(reference_metrics.props>=graphics::photo_detached_lot::layout(slot).size() && !reference.vertices.empty(),"authored shared props actually generated");
-        same_mesh(reference,tile.mesh,"shared-prop worker preserves independent direct context geometry");
+        same_mesh(reference,tile_mesh,"shared-prop worker preserves independent direct context geometry");
         check(scene->metrics.props==reference_metrics.props && synchronous.metrics.props==reference_metrics.props,
             "shared-prop worker and synchronous counts match authored props");
         // Removing authored-body membership must evict existing props, and
         // restoring membership must restore exactly the same saved-seed mesh.
         dressing_worker.request(world,catalog,terrain,{}, {},support,options,1);
         const auto absent=drain();check(absent->metrics.props==0,"absent authored body suppresses shared props");
-        for(const auto& empty:absent->tiles)check(empty->mesh.vertices.empty(),"absent body cannot leave cached floating props");
+        for(const auto& empty:absent->tiles)check(empty->vertex_count()==0,"absent body cannot leave cached floating props");
         dressing_worker.request(world,catalog,terrain,ids,{},support,options,1);
         const auto restored=drain();check(restored->tiles.size()==1,"restored authored dressing tile");
-        same_mesh(reference,restored->tiles.front()->mesh,"shared-prop restored membership and seed parity");
+        same_mesh(reference,restored->tiles.front()->decoded_geometry(),"shared-prop restored membership and seed parity");
     }
 
 }
@@ -561,7 +562,7 @@ void catalog_archive_lifecycle(const assets::GrowableBuildingCatalog& catalog) {
     copied=moved;retained(copied,"copy assignment");
     assets::GrowableBuildingCatalog assigned;assigned=std::move(copied);retained(assigned,"move assignment");
     assets::PublishedAssetCatalog empty;assigned.append(empty);retained(assigned,"append empty published catalog");
-    assigned.reset_to_builtins();retained(assigned,"second builtin reset");
+    assigned.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);retained(assigned,"second builtin reset");
 }
 void palette_world_restore(building::ParcelBuildingSystem& world,const assets::GrowableBuildingCatalog& catalog,
     const assets::PublishedBuildingAsset& asset,const building::ParcelBuildingPersistentState& original,
@@ -580,8 +581,8 @@ void palette_world_restore(building::ParcelBuildingSystem& world,const assets::G
         check(world.restore_persistent_state(decoded) && world.buildings().front().variation_seed==seed,"same-world palette seed restored");
         const auto resolved=assets::resolve_asset_appearance(document,seed);
         for(auto layer:{graphics::GrowableMeshLayer::Combined,graphics::GrowableMeshLayer::CompactBase,graphics::GrowableMeshLayer::FarBase}){
-            auto expected_document=layer==graphics::GrowableMeshLayer::FarBase?assets::photo_building_sites::distant_document(resolved.document):resolved.document;
-            graphics::AssetPreviewLimits limits;limits.compact_facade_panels=layer==graphics::GrowableMeshLayer::CompactBase;
+            auto expected_document=resolved.document; // Runtime Far retains the compact shell.
+            graphics::AssetPreviewLimits limits;limits.compact_facade_panels=layer!=graphics::GrowableMeshLayer::Combined;
             graphics::RoadRenderMesh expected,actual;graphics::GrowableBuildingMeshMetrics metrics;std::string error;
             check(graphics::build_asset_preview_mesh(root,expected_document,expected,&error,limits),error);
             check(graphics::build_growable_building_mesh(world,catalog,root,nullptr,1,actual,&metrics,&error,{},layer),error);
@@ -620,10 +621,12 @@ void inspect_office(const std::filesystem::path& root,const std::filesystem::pat
     check(!assets::photo_building_sites::owns_lot(*old),"old binding retains old site policy");
     check(!building::find_direct_building(catalog,building::direct_building_key({a.revision.id,1})),"archive excluded from new construction");
     const auto filename=slug(d.name);
-    check(assets::save_document(root/"projects/buildings"/(filename+".massetproj"),d,&error),error);
-    check(assets::save_document(root/"projects/buildings/archive"/(filename+"-revision1.massetproj"),*old,&error),error);
+    const auto roundtrip=output/"editor-roundtrip";
+    std::filesystem::create_directories(roundtrip/"archive");
+    check(assets::save_document(roundtrip/(filename+".massetproj"),d,&error),error);
+    check(assets::save_document(roundtrip/"archive"/(filename+"-revision1.massetproj"),*old,&error),error);
     assets::AssetDocument decoded;
-    check(assets::load_document(root/"projects/buildings"/(filename+".massetproj"),decoded,&error) &&
+    check(assets::load_document(roundtrip/(filename+".massetproj"),decoded,&error) &&
         assets::deterministic_hash(decoded)==assets::deterministic_hash(d),"editable project roundtrip");
     std::vector<std::byte> runtime;assets::AssetRevision revision;
     check(assets::encode_runtime(d,a.revision,runtime,&error),error);
@@ -891,7 +894,7 @@ int main(int argc,char** argv) try {
     check(argc==2 || argc==3,"usage: high_office_review assets_source [output]");
     const std::filesystem::path root=argv[1],output=argc==3?argv[2]:"out/high-office-review";
     std::filesystem::create_directories(output);
-    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==94,"catalog includes industrial expansion");
+    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);check(catalog.size()==94,"catalog includes industrial expansion");
     catalog_archive_lifecycle(catalog);
     unsigned failures=0;
     for(std::size_t i=0;i<assets::high_office_rebuilds::indices.size();++i) {

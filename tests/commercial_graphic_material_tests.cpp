@@ -27,8 +27,11 @@ int main(int argc,char** argv){
  // truncated slice would sample a roof/window image instead of Japanese text.
  a::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
  for(const unsigned slot:{8U,9U,10U,56U,59U,66U,67U,82U,91U,92U,93U}){
-  CHECK(g::build_asset_preview_mesh(root,catalog.assets()[slot].document,mesh,&error));
+  const auto& document=catalog.assets()[slot].document;
+  if(document.mesh_path.empty())continue; // Native glyph geometry has separate grocery lettering coverage.
+  CHECK(g::build_asset_preview_mesh(root,document,mesh,&error));
   bool found=false;for(const auto& v:mesh.vertices)if(g::authored_texture_index(v)>=151U && g::authored_texture_index(v)<=161U){found=true;CHECK((v.asset_material&1U)!=0U);CHECK(v.road_coordinates[0]>=0.F && v.road_coordinates[0]<=1.F && v.road_coordinates[1]>=0.F && v.road_coordinates[1]<=1.F);}
+  if(!found){std::cerr<<"missing atlas slot="<<slot<<" slices:";for(const auto& v:mesh.vertices)if(g::authored_texture_index(v)>=151U)std::cerr<<g::authored_texture_index(v)<<',';std::cerr<<'\n';}
   CHECK(found);
  }
  std::cout<<"Commercial photo cells, repeating materials and imported Japanese alpha atlases passed\n";

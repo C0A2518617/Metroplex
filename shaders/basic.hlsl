@@ -150,23 +150,7 @@ float3 roughVehiclePaintEnvironment(float3 reflected, float3 sun, float3 tint,
         cinemaGlazingEnvironment(normalize(reflected-bitangent*spread),sun,tint,day,wet))*.20f;
 }
 
-float3 sceneAmbientColor() {
-    return lerp(float3(0.105f, 0.120f, 0.150f) * nightAmbientScale(),
-        float3(0.30f, 0.36f, 0.44f), daylight) * sceneIndirectScale();
-}
-
-float3 metroFogColor() {
-    return lerp(float3(0.025f, 0.040f, 0.085f),
-        float3(0.16f, 0.22f, 0.28f), daylight);
-}
-
-float metroDistanceFog(float3 world_position) {
-    const float far_view = smoothstep(2200.0f, 8500.0f, cameraWorldHeight);
-    const float distance_xz = length(world_position.xz - cameraOriginXZ);
-    const float fog_start = max(1.0f, cameraWorldHeight * 0.72f);
-    const float fog_end = max(fog_start + 1.0f, cameraWorldHeight * 2.35f);
-    return far_view * smoothstep(fog_start, fog_end, distance_xz);
-}
+#include "scene_lighting.hlsli"
 
 uint hash_u32(uint value) {
     value ^= value >> 16;

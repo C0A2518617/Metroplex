@@ -140,6 +140,19 @@ int main() {
         require(mixed.hash!=uniform.hash,"road lamp palette did not reach actual road illumination");
         require(capture(renderer,directory/"lamps_repeat.bmp").hash==mixed.hash,"lamp palette is temporally unstable");
 
+        auto distant_lamps=road;
+        for(unsigned i=0;i<1024;++i) {
+            const float x=4096.F+float(i%32)*32.F;
+            const float z=-4096.F-float(i/32)*32.F;
+            append_box(distant_lamps,{x,6.F,z},{.3F,.06F,.2F},{1.F,.4F,.1F},true);
+        }
+        renderer.set_road_mesh(distant_lamps);
+        require(capture(renderer,directory/"lamps-distant-index.png").hash==mixed.hash,
+            "spatial lamp selection changed the selected near lamps");
+        renderer.set_road_mesh(ground());
+        require(capture(renderer,directory/"lamps-index-cleared.png").hash!=mixed.hash,
+            "removed lamps retained stale spatial index entries");
+
         renderer.set_road_mesh(ground());renderer.set_road_actor_instances(car_scene(0.F),.05);
         renderer.advance_road_actor_interpolation(.05);renderer.set_vehicle_headlights(false);
         const auto unlit=capture(renderer,directory/"headlights_off.bmp");

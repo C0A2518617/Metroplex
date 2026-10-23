@@ -479,8 +479,8 @@ void lighting_cases(){
 
 void excluded_cases(const terrain::TerrainHeightfield&t){
     struct Case{rail::RailStationLayout layout;bool civic,bound;rail::RailElevationMode mode;};
-    for(auto c:{Case{rail::RailStationLayout::CentralTenCar,false,false,rail::RailElevationMode::Surface},
-        Case{rail::RailStationLayout::LocalThreeCar,true,false,rail::RailElevationMode::Surface},
+    // Central now has its own explicitly enabled photo-material route.
+    for(auto c:{Case{rail::RailStationLayout::LocalThreeCar,true,false,rail::RailElevationMode::Surface},
         Case{rail::RailStationLayout::CorridorThreeCar,false,false,rail::RailElevationMode::Surface},
         Case{rail::RailStationLayout::LegacyCompact,false,false,rail::RailElevationMode::Surface},
         Case{rail::RailStationLayout::LocalThreeCar,false,true,rail::RailElevationMode::Surface},

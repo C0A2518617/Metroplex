@@ -1,5 +1,6 @@
 #include "engine/graphics/rail_render.h"
 #include "engine/graphics/rail_station_local_access.h"
+#include "station_geometry_probe.h"
 
 #include <algorithm>
 #include <array>
@@ -189,15 +190,18 @@ void check_geometry(const graphics::RoadRenderMesh& mesh,const rail::RailStation
             require(close(top[2],rail::rail_station_track_offset(station.layout,side)),"dropper misses contact ribbon laterally");
         }
     }
-    // Check the actual emitted access components as well as the conservative
-    // well. The +6.02 portal is permitted only because its full volume stays
-    // outside these slab/guard/stair members, not because its centre does.
-    for(const auto* member:tall_members)for(const auto& [id,access]:probe.components) {
-        (void)id;if(access.code!=graphics::rail_station_visual_code ||
-            !(access.marker&graphics::rail_station_access_marker))continue;
-        bool overlap=true;for(unsigned axis=0;axis<3U;++axis)
-            overlap=overlap && member->bounds.overlaps(axis,access.bounds.low[axis],access.bounds.high[axis]);
-        require(!overlap,"tall catenary member intersects actual paid-access geometry");
+    // A pitched roof's enclosing box fills the air beside its slope. Test its
+    // actual faces against each complete portal-member box; checking only the
+    // component boxes falsely turns that empty air into a collision.
+    for(std::size_t t=0;t<mesh.indices.size();t+=3U) {
+        const auto first=mesh.indices[t];
+        if(mesh.structural_values[first]!=graphics::rail_station_visual_code ||
+            !(mesh.vertices[first].asset_material&graphics::rail_station_access_marker))continue;
+        station_geometry_test::Triangle triangle{};
+        for(unsigned c=0;c<3U;++c){triangle.p[c]=probe.points[mesh.indices[t+c]];triangle.bounds.add(triangle.p[c]);}
+        for(const auto* member:tall_members)
+            require(!triangle.intersects({member->bounds.low,member->bounds.high}),
+                "tall catenary member intersects actual paid-access geometry");
     }
     std::cout<<context<<" catenary_vertices="<<count<<" portals="<<gantries<<" droppers="<<droppers<<'\n';
 }

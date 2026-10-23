@@ -2,6 +2,8 @@
 #include "engine/graphics/authored_surface_tags.h"
 #include "engine/platform/windows/win32_window.h"
 
+#include <d3d12sdklayers.h>
+#include <wincodec.h>
 #include <array>
 #include <filesystem>
 #include <iostream>
@@ -12,6 +14,26 @@ using namespace metroplex::graphics;
 using Renderer = dx12::Dx12Renderer;
 using Revision = std::pair<std::uint64_t, std::uint64_t>;
 void require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
+Microsoft::WRL::ComPtr<ID3D12InfoQueue> validation_queue(Renderer& renderer) {
+    auto probe=renderer.create_buffer({256,true});
+    auto* buffer=static_cast<dx12::Dx12Buffer*>(probe.get());
+    Microsoft::WRL::ComPtr<ID3D12Device> device;
+    require(SUCCEEDED(buffer->native_resource()->GetDevice(IID_PPV_ARGS(&device))),"validation device missing");
+    Microsoft::WRL::ComPtr<ID3D12InfoQueue> queue;
+    (void)device.As(&queue);
+    return queue;
+}
+void validate_gpu_messages(ID3D12InfoQueue* queue) {
+    if (!queue) return;
+    for(UINT64 i=0;i<queue->GetNumStoredMessagesAllowedByRetrievalFilter();++i) {
+        SIZE_T size=0;queue->GetMessage(i,nullptr,&size);
+        std::vector<std::byte> bytes(size);
+        auto* message=reinterpret_cast<D3D12_MESSAGE*>(bytes.data());
+        require(SUCCEEDED(queue->GetMessage(i,message,&size)),"cannot read GPU validation message");
+        if(message->Severity==D3D12_MESSAGE_SEVERITY_ERROR || message->Severity==D3D12_MESSAGE_SEVERITY_CORRUPTION)
+            throw std::runtime_error(message->pDescription);
+    }
+}
 RoadRenderMesh box(float x, float half_width, float height, std::array<float, 3> color) {
     RoadRenderMesh mesh;
     for (const auto& corner : std::array<std::array<float, 3>, 8>{{
@@ -73,14 +95,191 @@ void stage_detail(Renderer& renderer, std::uint64_t key, const RoadRenderMesh& m
     }
     throw std::runtime_error("detail tile staging made no bounded progress");
 }
+void render_issue_regressions(Renderer& renderer,const std::filesystem::path& directory) {
+    renderer.clear_authored_building_tiles();
+    renderer.set_deterministic_capture(true);
+    renderer.set_visual_quality(0);
+    renderer.set_authored_building_mesh(box(0,180,.1F,{.35F,.4F,.3F}));
+    renderer.update_building_pages({},BuildingAssetCatalog::make_procedural_generalized());
+    RoadCamera camera;
+    camera.world_height=85;camera.distance=150;camera.pitch=.35;camera.target_height=8;
+    renderer.set_camera(camera,MetroZoomBand::Close);
+    const auto pane=[](float z,std::array<float,3> color) {
+        RoadRenderMesh mesh;
+        for(const auto& point:std::array<std::array<float,3>,4>{{{-18,1,0},{18,1,0},{18,30,0},{-18,30,0}}}) {
+            RoadRenderVertex vertex{};
+            for(unsigned i=0;i<3;++i) { vertex.position[i]=point[i];vertex.color[i]=color[i]; }
+            vertex.position[2]=z;vertex.color[3]=.45F;
+            vertex.asset_material=0x40000080U;
+            mesh.vertices.push_back(vertex);
+        }
+        mesh.indices={0,1,2,0,2,3};mesh.structural_values.assign(4,254U);
+        return mesh;
+    };
+    const auto red=pane(-2,{.9F,.08F,.04F}),blue=pane(2,{.04F,.12F,.9F});
+    const auto empty=capture(renderer,directory/"glass-empty.png");
+    stage(renderer,301,1,red);stage(renderer,302,1,blue);
+    require(commit(renderer,{{301,1},{302,1}}),"glass order initial commit failed");
+    renderer.set_authored_building_tiles_visible(true);
+    const auto forward=capture(renderer,directory/"glass-forward.png");
+    require(forward!=empty,"glass fixture is not visible");
+    // Change hash/key order without changing the scene or camera.
+    stage(renderer,301,2,blue);stage(renderer,302,2,red);
+    require(commit(renderer,{{301,2},{302,2}}),"glass order reverse commit failed");
+    require(capture(renderer,directory/"glass-reverse.png")==forward,
+        "glass compositing depends on tile key/enumeration order");
+    renderer.clear_authored_building_tiles();
+    // Both panes in one buffer must sort too; tile-centre sorting is insufficient.
+    auto both=red;
+    both.vertices.insert(both.vertices.end(),blue.vertices.begin(),blue.vertices.end());
+    for(auto index:blue.indices)both.indices.push_back(index+4);
+    both.structural_values.assign(both.vertices.size(),254U);
+    renderer.set_authored_building_mesh(both);
+    const auto legacy=capture(renderer,directory/"glass-single-buffer.png");
+    std::rotate(both.indices.begin(),both.indices.begin()+6,both.indices.end());
+    renderer.set_authored_building_mesh(both);
+    require(capture(renderer,directory/"glass-single-reverse.png")==legacy,
+        "glass compositing inside one buffer depends on input order");
+    // Reversing the eye must re-sort instead of retaining a stale camera order.
+    camera.yaw+=3.141592653589793;
+    renderer.set_camera(camera,MetroZoomBand::Close);
+    const auto back=capture(renderer,directory/"glass-back.png");
+    std::rotate(both.indices.begin(),both.indices.begin()+6,both.indices.end());
+    renderer.set_authored_building_mesh(both);
+    require(capture(renderer,directory/"glass-back-reverse.png")==back,"glass order did not follow camera");
+
+    const auto catalog=BuildingAssetCatalog::make_procedural_generalized();
+    std::array<BuildingVisualPage,2> pages;
+    for(unsigned i=0;i<pages.size();++i) {
+        auto& page=pages[i];page.chunk_index=i;page.resident=true;
+        page.input_hash=page.placement_hash=page.projection_hash=1;
+        BuildingInstance instance;instance.stable_id=i+1;instance.asset_id=catalog.archetypes().front().id;
+        instance.position_x=float(i)*30;page.instances.push_back(instance);
+    }
+    renderer.update_building_pages(pages,catalog);frame(renderer);
+    renderer.begin_resource_uploads();
+    pages[0].instances[0].position_x+=1;
+    ++pages[0].input_hash;++pages[0].projection_hash;
+    renderer.update_building_pages(pages,catalog);
+    require(renderer.frame_metrics().wait_idle_calls==0,"fallback building update drained the GPU");
+    require(renderer.frame_metrics().last_upload_bytes==sizeof(BuildingGpuInstance),
+        "one changed building page uploaded the unchanged page too");
+    frame(renderer);
+    renderer.begin_resource_uploads();
+    renderer.update_building_pages(pages,catalog);
+    require(renderer.frame_metrics().last_upload_bytes==0,"unchanged building pages uploaded again");
+    // A caller may change a GPU field without updating the optional page hash.
+    pages[0].instances[0].rotation+=.5F;
+    renderer.update_building_pages(pages,catalog);
+    require(renderer.frame_metrics().last_upload_bytes==sizeof(BuildingGpuInstance),
+        "building cache trusted a stale projection hash over actual instance data");
+    frame(renderer);
+    pages[0].resident=false;
+    renderer.update_building_pages(pages,catalog);frame(renderer);
+    require(renderer.verify_resource_pool_accounting(),"building page retirement accounting failed");
+    const auto before_water=renderer.frame_metrics().live_default_resources;
+    renderer.set_water_mesh(box(0,20,1,{.1F,.3F,.5F}));frame(renderer);
+    require(renderer.frame_metrics().live_default_resources>before_water,"water never reached device-local memory");
+    renderer.set_road_mesh({});frame(renderer);
+    require(renderer.frame_metrics().live_default_resources<=before_water,
+        "world reset retained retired water resources in device residency accounting");
+    frame(renderer);frame(renderer); // Reclaim staging from both earlier frame slots.
+    // Authored geometry flushes before the props/debris upload pass. Keep all
+    // nine staging buffers alive through the same submission, including when
+    // the late pass grows its destinations on a later frame.
+    for (unsigned revision=0;revision<3;++revision) {
+        renderer.set_authored_building_mesh({});
+        renderer.set_authored_building_mesh(box(0,20+float(revision),12,{.4F,.3F,.2F}));
+        renderer.set_placed_props_mesh(box(25,3+float(revision),4,{.1F,.5F,.3F}));
+        renderer.set_building_debris_mesh(box(-25,2+float(revision),2,{.5F,.2F,.1F}));
+        frame(renderer);
+        require(renderer.frame_metrics().in_flight_upload_resources>=9,
+            "late geometry flush discarded an earlier staging allocation");
+        (void)capture(renderer,directory/("props-staging-"+std::to_string(revision)+".png"));
+    }
+    renderer.set_placed_props_mesh({});renderer.set_building_debris_mesh({});
+}
+
+std::vector<std::uint8_t> png_pixels(const std::filesystem::path& path) {
+    struct Apartment {
+        bool owned=SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED));
+        ~Apartment() { if(owned)CoUninitialize(); }
+    } apartment;
+    Microsoft::WRL::ComPtr<IWICImagingFactory> factory;
+    require(SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,
+        IID_PPV_ARGS(&factory))),"PNG test decoder factory failed");
+    Microsoft::WRL::ComPtr<IWICBitmapDecoder> decoder;
+    require(SUCCEEDED(factory->CreateDecoderFromFilename(path.c_str(),nullptr,GENERIC_READ,
+        WICDecodeMetadataCacheOnLoad,&decoder)),"PNG test decoder failed");
+    Microsoft::WRL::ComPtr<IWICBitmapFrameDecode> frame;
+    require(SUCCEEDED(decoder->GetFrame(0,&frame)),"PNG test frame missing");
+    Microsoft::WRL::ComPtr<IWICFormatConverter> converter;
+    require(SUCCEEDED(factory->CreateFormatConverter(&converter)) &&
+        SUCCEEDED(converter->Initialize(frame.Get(),GUID_WICPixelFormat32bppRGBA,
+            WICBitmapDitherTypeNone,nullptr,0,WICBitmapPaletteTypeCustom)),"PNG RGBA conversion failed");
+    UINT width=0,height=0;require(SUCCEEDED(converter->GetSize(&width,&height)),"PNG dimensions failed");
+    std::vector<std::uint8_t> pixels(std::size_t(width)*height*4);
+    require(SUCCEEDED(converter->CopyPixels(nullptr,width*4,static_cast<UINT>(pixels.size()),pixels.data())),
+        "PNG test pixels failed");
+    return pixels;
+}
+void require_no_transport_history(const std::filesystem::path& directory) {
+    const auto before=png_pixels(directory/"temporal-before.png");
+    const auto moving=png_pixels(directory/"temporal-moving.png");
+    const auto reference=png_pixels(directory/"temporal-current-reference.png");
+    require(before.size()==moving.size() && moving.size()==reference.size(),"TAA capture extents differ");
+    unsigned checked=0;
+    const auto red=[](const auto& pixels,std::size_t i) {
+        return pixels[i]>pixels[i+1]*1.5 && pixels[i]>pixels[i+2]*1.5;
+    };
+    // Check both the previous body footprint (disocclusion) and its current
+    // visible surface. Moving shadow penumbras may still receive temporal AA;
+    // they are not the object's stale colour or old geometry.
+    for(std::size_t i=0;i<moving.size();i+=4) if(red(before,i)||red(reference,i)) {
+        ++checked;
+        for(unsigned channel=0;channel<3;++channel)
+            require(std::abs(int(moving[i+channel])-int(reference[i+channel]))<=1,
+                "TAA retained old transport colour or disoccluded geometry");
+    }
+    require(checked>1000,"TAA regression did not sample visible moving geometry");
+}
+void temporal_issue_regressions(metroplex::platform::windows::Win32Window& window,
+    const std::filesystem::path& directory) {
+    Renderer renderer;
+    renderer.initialize(window.native_handle(),window.width(),window.height());
+    auto queue=validation_queue(renderer);
+    renderer.set_vsync(false);renderer.set_visual_quality(2);
+    renderer.set_time_of_day(12);renderer.set_animation_time(0);
+    RoadCamera camera;camera.projection=CameraProjection::Perspective;
+    camera.world_height=120;camera.distance=180;camera.pitch=.65;camera.target_height=8;
+    renderer.set_camera(camera,MetroZoomBand::Close);
+    renderer.set_authored_building_mesh(box(0,180,.1F,{.35F,.4F,.3F}));
+    auto train=box(0,8,18,{.9F,.08F,.04F});
+    train.structural_values.assign(train.vertices.size(),31U);
+    renderer.set_rail_train_mesh(train);
+    for(unsigned i=0;i<4;++i) frame(renderer);
+    (void)capture(renderer,directory/"temporal-before.png");
+    for(auto& vertex:train.vertices) vertex.position[0]+=45;
+    renderer.set_rail_train_mesh(train);
+    (void)capture(renderer,directory/"temporal-moving.png");
+    renderer.set_deterministic_capture(true);
+    (void)capture(renderer,directory/"temporal-current-reference.png");
+    require_no_transport_history(directory);
+    renderer.shutdown();
+    validate_gpu_messages(queue.Get());
+}
+
 }
 
 int main() {
+    Microsoft::WRL::ComPtr<ID3D12Debug> debug;
+    if(SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&debug)))) debug->EnableDebugLayer();
     metroplex::platform::windows::Win32Window window;
     if (!window.create(L"Metroplex transactional authored base tiles", 640U, 480U)) return 2;
     try {
         Renderer renderer;
         renderer.initialize(window.native_handle(), window.width(), window.height());
+        auto queue=validation_queue(renderer);
         renderer.set_vsync(false);
         renderer.set_visual_quality(0);
         renderer.set_time_of_day(10);
@@ -481,7 +680,10 @@ int main() {
         const auto reuses=renderer.live_shadow_reuses();
         for(unsigned i=0;i<4;++i)frame(renderer);
         require(renderer.live_shadow_reuses()>reuses,"unchanged live shadow slices were recopied");
+        render_issue_regressions(renderer,directory);
         renderer.shutdown();
+        validate_gpu_messages(queue.Get());
+        temporal_issue_regressions(window,directory);
         window.destroy();
         std::cout << "Authored base tile transaction, pixels, shadows, residency and retirement passed\n";
         return 0;

@@ -16,6 +16,28 @@ struct RailStationInformationLocalAnchor {
     double roof_base_height = local_station_access::hall_floor - .08;
 };
 
+// Grounded civic nameboards need the same clear inter-column bays as the
+// suspended information panels. A percentage of canopy length can hit a post.
+[[nodiscard]] inline double rail_station_civic_nameboard_along(const rail::RailStation& station) {
+    const double length=rail::rail_station_spec(station).platform_length;
+    const double canopy=std::min(length-4.,length*.72);
+    const unsigned bays=std::max(2U,static_cast<unsigned>(std::ceil(canopy/9.)));
+    std::vector<double> breaks{-canopy*.5,canopy*.5,-8.9,2.6};
+    for(unsigned bay=0;bay<bays;++bay) {
+        const double u=canopy*((bay+.5)/bays-.5);
+        if(u<=-8.9 || u>=2.6)breaks.push_back(u);
+    }
+    std::sort(breaks.begin(),breaks.end());
+    double result=std::max(4.35,canopy*.18),score=1.e9;
+    for(std::size_t i=1;i<breaks.size();++i) {
+        const double a=breaks[i-1],b=breaks[i],middle=(a+b)*.5;
+        if(middle<2.6 || b-a<4.0)continue;
+        const double candidate=std::abs(middle-canopy*.18);
+        if(candidate<score){result=middle;score=candidate;}
+    }
+    return result;
+}
+
 [[nodiscard]] inline RailStationInformationLocalAnchor rail_station_central_information_anchor(
     const rail::RailStation& station,unsigned track) {
     RailStationInformationLocalAnchor result{};

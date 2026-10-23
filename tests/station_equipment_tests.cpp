@@ -1,6 +1,7 @@
 #include "engine/graphics/rail_render.h"
 #include "engine/graphics/rail_station_static_equipment.h"
 #include "engine/graphics/rail_station_approach_indicator.h"
+#include "engine/graphics/rail_station_information_anchor.h"
 
 #include <algorithm>
 #include <array>
@@ -209,13 +210,14 @@ DetailCounts check_geometry(const graphics::RoadRenderMesh& mesh,
     }
     if(counts.signs>0) {
         const bool modern=station.layout!=rail::RailStationLayout::LegacyCompact;
-        const double board_along=civic?std::max(4.35,canopy*.18):
+        const double board_along=civic?graphics::rail_station_civic_nameboard_along(station):
             (station.layout==rail::RailStationLayout::LocalThreeCar?std::max(9.35,canopy*.18):canopy*.18);
         const double base=graphics::rail_station_boarding_surface_height(station.layout)-.08;
         for(unsigned platform=0;platform<spec.platforms;++platform) {
             const double offset=rail::rail_station_platform_offset(station.layout,platform);
             const double board_offset=rail::rail_station_platform_half_width(station.layout)<=1.5?.75:1.;
-            const double board_lateral=offset+(modern&&!civic?(offset<0?-board_offset:board_offset):(offset<0?board_offset:-board_offset));
+            const bool island=station.layout==rail::RailStationLayout::CentralTenCar;
+            const double board_lateral=island?offset:offset+(modern&&!civic?(offset<0?-board_offset:board_offset):(offset<0?board_offset:-board_offset));
             unsigned left=0,right=0,center=0;
             for(std::size_t i=0;i<mesh.vertices.size();++i) {
                 if(mesh.structural_values[i]!=graphics::rail_station_visual_code)continue;
@@ -227,7 +229,8 @@ DetailCounts check_geometry(const graphics::RoadRenderMesh& mesh,
                 const double y=v.position[1]-station.elevation;
                 if(std::abs(along)<1.66 && std::abs(lateral)<.13 && y>base+.019 && y<base+2.45) {
                     const double from_center=lateral+board_lateral-offset;
-                    require(std::abs(from_center)>=.60-.001,
+                    require(island?rail::rail_station_platform_half_width(station.layout)-.13>=1.20:
+                        std::abs(from_center)>=.60-.001,
                         "nameboard intrudes into central 1.20 m pedestrian clearway");
                     if(y<base+1.44) {
                         const double tactile=std::max(.45,rail::rail_station_platform_half_width(station.layout)-.45);
@@ -257,13 +260,18 @@ DetailCounts check_geometry(const graphics::RoadRenderMesh& mesh,
         // The existing roof fittings also repeat once the original65m is extended.
         equipment_budget+=static_cast<std::size_t>(std::max(0.0,std::ceil((length-65.0)/9.0)))*128U;
     }
+    if(station.layout==rail::RailStationLayout::CentralTenCar) {
+        // Central photo fittings repeat along both island platforms. Bound
+        // the actual six-metre modules separately from fixed hall equipment.
+        equipment_budget+=spec.platforms*static_cast<std::size_t>(std::ceil(spec.platform_length/6.))*384U;
+    }
     const auto new_layout=graphics::station_static_equipment::layout(station);
     const auto nameplates=static_cast<std::size_t>(std::count_if(new_layout.begin(),new_layout.end(),[](const auto& item) {
         return item.kind==graphics::station_static_equipment::Kind::VerticalNameplate;
     }));
     // 1,906 reused vending vertices plus ticket/poster/EXIT shells; each pillar
     // adds at most112 non-text band/plate vertices. Font runs remain independent.
-    require(new_equipment<=(paid_local?2200U+112U*nameplates:0U),
+    require(new_equipment<=(paid_local || station.layout==rail::RailStationLayout::CentralTenCar?2200U:0U)+112U*nameplates,
         "new static equipment exceeded its independent per-module budget");
     require(new_approach==approach_reference.vertices.size(),
         "approach reference does not match all actual rendered housing vertices");

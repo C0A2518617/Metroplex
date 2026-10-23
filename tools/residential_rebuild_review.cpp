@@ -157,10 +157,12 @@ void inspect_residence(const std::filesystem::path& root,const std::filesystem::
     check(!assets::photo_building_sites::owns_lot(*old),"old binding retains old site policy");
     check(!building::find_direct_building(catalog,building::direct_building_key({a.revision.id,1})),"archive excluded from new construction");
     const auto filename=slug(d.name);
-    check(assets::save_document(root/"projects/buildings"/(filename+".massetproj"),d,&error),error);
-    check(assets::save_document(root/"projects/buildings/archive"/(filename+"-revision1.massetproj"),*old,&error),error);
+    const auto roundtrip=output/"editor-roundtrip";
+    std::filesystem::create_directories(roundtrip/"archive");
+    check(assets::save_document(roundtrip/(filename+".massetproj"),d,&error),error);
+    check(assets::save_document(roundtrip/"archive"/(filename+"-revision1.massetproj"),*old,&error),error);
     assets::AssetDocument decoded;
-    check(assets::load_document(root/"projects/buildings"/(filename+".massetproj"),decoded,&error) &&
+    check(assets::load_document(roundtrip/(filename+".massetproj"),decoded,&error) &&
         assets::deterministic_hash(decoded)==assets::deterministic_hash(d),"editable project roundtrip");
     std::vector<std::byte> runtime;assets::AssetRevision revision;
     check(assets::encode_runtime(d,a.revision,runtime,&error),error);
@@ -229,7 +231,7 @@ void inspect_residence(const std::filesystem::path& root,const std::filesystem::
             check(graphics::build_growable_building_mesh(world,catalog,root,nullptr,1,mesh,&metrics,&error,{},layer),error);
             check(metrics.authored_buildings==1 && !metrics.skipped_limits,"placed mesh generated");
             graphics::transform_asset_preview_mesh(mesh,0,0,0,-rotation);inspect(mesh,width,depth);
-            check(mesh.vertices.size()<(layer==graphics::GrowableMeshLayer::FarBase?9000U:50000U),"placed geometry budget");
+            check(mesh.vertices.size()<50000U,"runtime certified Near/compact shell budget");
             if(rotation==0)export_mesh(mesh,output/("house-"+std::to_string(slot)+"-"+
                 (layer==graphics::GrowableMeshLayer::Combined?"near":layer==graphics::GrowableMeshLayer::CompactBase?"compact":"far")+".mesh"));
         }
@@ -246,7 +248,7 @@ int main(int argc,char** argv) try {
     check(argc==2 || argc==3,"usage: residential_rebuild_review assets_source [output]");
     const std::filesystem::path root=argv[1],output=argc==3?argv[2]:"out/residential-rebuild-review";
     std::filesystem::create_directories(output);
-    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==94,"catalog includes industrial expansion");
+    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);check(catalog.size()==94,"catalog includes industrial expansion");
     side_face_contract(root);
     for(std::size_t i=0;i<assets::residential_rebuilds::indices.size();++i)inspect_residence(root,output,catalog,i);
     std::cout<<"PASS: 13 residential revisions, immutable archives, editor/runtime/save, growth, rotated construction and LOD\n";

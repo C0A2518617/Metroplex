@@ -22,9 +22,13 @@ struct GrowableBuildingSelection {
     float scale = 1.0F;
 };
 
+// Exact historical catalogue for reviewing the immutable models predating the
+// reference batch. Ordinary worlds always use Current (the default).
+enum class BuiltinBuildingRevisions { Current, BeforeReferenceBatch };
+
 class GrowableBuildingCatalog {
 public:
-    void reset_to_builtins();
+    void reset_to_builtins(BuiltinBuildingRevisions revisions = BuiltinBuildingRevisions::Current);
     void append(const PublishedAssetCatalog& catalog);
     [[nodiscard]] std::optional<GrowableBuildingSelection> select(
         GrowableBuildingUse use, GrowableBuildingDensity density,
@@ -54,6 +58,7 @@ private:
     std::shared_ptr<const Data> data_;
 };
 
-[[nodiscard]] std::vector<PublishedBuildingAsset> make_builtin_growable_buildings();
+[[nodiscard]] std::vector<PublishedBuildingAsset> make_builtin_growable_buildings(
+    BuiltinBuildingRevisions revisions = BuiltinBuildingRevisions::Current);
 
 } // namespace metroplex::assets

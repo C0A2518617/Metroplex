@@ -1,4 +1,5 @@
 #include "engine/graphics/async_building_details.h"
+#include "builtin_catalog_fixture.h"
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/building_material_palette.h"
 #include "engine/graphics/japanese_signs.h"
@@ -87,10 +88,12 @@ int main() {
             "midrise wall lightness contrast collapsed");
         const auto root=std::filesystem::path(METROPLEX_BUILDING_DETAIL_FIXTURE);
         assets::GrowableBuildingCatalog catalog;
-        catalog.reset_to_builtins();
+        catalog.reset_to_builtins(metroplex::assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
+        const auto current_snapshot=catalog;
         require(catalog.assets()[0].document.appearances.empty(),
             "legacy detached-home appearance was changed");
-        const auto& appearance_asset=catalog.assets()[61U].document;
+        // Fixed material-slot taxonomy belongs to the archived generic residence.
+        const auto& appearance_asset=*current_snapshot.resolve({catalog.assets()[61U].revision.id,1U});
         require(appearance_asset.appearances.size()>=3U,
             "urban catalog has no coherent appearance sets");
         for (const auto& variant:appearance_asset.appearances) {
@@ -108,7 +111,7 @@ int main() {
                 color_for(1U)!=color_for(0U),
                 "appearance lost primary/secondary wall and roof contrast");
         }
-        const auto& anchor_appearances=catalog.assets()[58U].document.appearances;
+        const auto& anchor_appearances=catalog.resolve({catalog.assets()[58U].revision.id,1U})->appearances;
         require(!anchor_appearances.empty(),"commercial anchor lacks appearances");
         const auto& anchor_overrides=anchor_appearances.front().overrides;
         const auto anchor_color=[&anchor_overrides](std::uint16_t slot) {
@@ -168,18 +171,21 @@ int main() {
         graphics::RoadRenderMesh appearance_capture;
         require(graphics::build_growable_building_gallery_page_mesh(catalog,root,
             61U,1U,appearance_capture,nullptr,&error,false,
-            materialized_appearance.id) && !appearance_capture.vertices.empty(),
+            catalog.assets()[61U].document.appearances.front().id) && !appearance_capture.vertices.empty(),
             "quality appearance capture did not compile selected preset");
         require(!graphics::build_growable_building_gallery_page_mesh(catalog,root,
             61U,1U,appearance_capture,nullptr,&error,false,"missing-preset") &&
             error=="unknown growable appearance ID",
             "quality appearance capture accepted an unknown preset");
+        // The remaining template/slot contracts describe saved revision1.
+        // Current complete-site models have their own exhaustive catalogue test.
+        catalog=test::revision_one_catalog(catalog);
         // The complete gallery goes through the production lot-dressing path,
         // not just the authored document. Only the eight finished house IDs
         // suppress the legacy solid-green planter boxes.
         for(const std::size_t house_index:std::array<std::size_t,10>{0,1,2,36,37,38,43,44,3,4}) {
             const bool finished_site=house_index!=3 && house_index!=4;
-            const auto& house_doc=catalog.assets()[house_index].document;
+            const auto& house_doc=*catalog.resolve({catalog.assets()[house_index].revision.id,1U});
             graphics::RoadRenderMesh site_mesh;
             require(graphics::build_growable_building_gallery_page_mesh(catalog,root,house_index,1,site_mesh,nullptr,&error),error);
             std::size_t planter_vertices=0;
@@ -210,7 +216,9 @@ int main() {
                     std::abs(boundary.position[2])+boundary.dimensions[2]*.5F<=house_doc.growable.footprint_depth*.5F+.001F,
                     "boundary replacement remains inside the original lot");
             }
-            require(boundary_pieces==4,"boundary variation replaces four existing pieces without adding props");
+            // Only the generic narrow-house template owns these four named pieces.
+            // Complete photo sites use their own architectural boundary assemblies.
+            require(boundary_pieces==0 || boundary_pieces==4,"generic boundary replacement remains a complete four-piece assembly");
         }
         bool horizontal_sign_housing=false,vertical_sign_housing=false;
         bool mixed_sign_housing=false,ordinary_height_growth=false;

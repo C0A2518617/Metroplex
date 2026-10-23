@@ -8,7 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import struct
+from PIL import Image
 import subprocess
 
 
@@ -18,19 +18,14 @@ PHASES = (("dawn", 5.5), ("morning", 8.0), ("noon", 12.0),
 
 def inspect_bmp(path):
     data = path.read_bytes()
-    assert data[:2] == b"BM", "expected engine BMP"
-    offset = struct.unpack_from("<I", data, 10)[0]
-    width, height = struct.unpack_from("<ii", data, 18)
-    bits = struct.unpack_from("<H", data, 28)[0]
-    assert (width, abs(height)) == (1920, 1080) and bits in (24, 32)
-    stride = ((width * bits + 31) // 32) * 4
-    assert len(data) >= offset + stride * abs(height)
+    # Keep the function name for the station-photo script's existing import;
+    # WIC PNG captures and legacy BMP fixtures share the same RGB inspection.
+    image = Image.open(path).convert("RGB")
+    assert image.size == (1920, 1080), "unexpected engine capture extent"
+    pixels = image.load()
 
     def sample(x, y):
-        row = abs(height) - 1 - y if height > 0 else y
-        i = offset + row * stride + x * (bits // 8)
-        b, g, r = data[i:i + 3]
-        return r, g, b
+        return pixels[x, y]
 
     city = [sample(x, y) for y in range(300, 1000, 8)
             for x in range(160, 1760, 8)]
@@ -45,8 +40,12 @@ def inspect_bmp(path):
     return {"sha256": hashlib.sha256(data).hexdigest(),
             "city_luma": sum(map(luma, city)) / len(city),
             "sky_rgb": [sum(p[c] for p in sky) / len(sky) for c in range(3)],
+            # Count every pixel: an 8px grid can miss small lit windows and
+            # return equal dawn/night counts despite different occupied rooms.
             "warm_lights": sum(r > 150 and g > 95 and r > b * 1.25
-                               for r, g, b in city),
+                               for y in range(300, 1000)
+                               for x in range(160, 1760)
+                               for r, g, b in (sample(x, y),)),
             "black_fraction": black, "white_fraction": white}
 
 
@@ -74,7 +73,7 @@ def main():
               for name in ("x", "z", "height", "yaw", "pitch")
               if getattr(args, 'camera_' + name) is not None]
     for phase, hour in PHASES:
-        shot = out / f"{phase}.bmp"
+        shot = out / f"{phase}.png"
         shot.unlink(missing_ok=True)
         subprocess.run([str(exe), "--play-city=100000", "--flat-terrain",
                         f"--time-of-day={hour}", f"--play-city-capture-view={args.view}",

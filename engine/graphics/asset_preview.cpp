@@ -274,7 +274,8 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     if(material)if(const auto cell=assets::grocery_hybrid::produce_cell(*material))
         for(auto& coordinate:uv)coordinate=assets::grocery_hybrid::produce_uv(*cell,coordinate[0],coordinate[1]);
     unsigned surface_wear=0U;
-    if(material && document.mesh_path=="models/high_commercial/45_letters_v3.obj" &&
+    if(material && (document.mesh_path=="models/high_commercial/45_letters_v3.obj" ||
+        document.mesh_path=="models/high_commercial/45_letters_polish_v4.obj") &&
        (material->name.starts_with("Protected Ekimae fired ceramic") ||
         material->name=="Protected Ekimae weathered tank coating" ||
         material->name=="Architectural accent" || material->name=="Protected grounded concrete" ||

@@ -15,6 +15,8 @@
 #include "engine/assets/japan_large_facilities.h"
 #include "engine/assets/published_asset_catalog.h"
 #include "engine/graphics/asset_preview.h"
+#include "builtin_catalog_fixture.h"
+#include "engine/assets/photo_building_sites.h"
 #include "engine/graphics/asset_sky_visibility.h"
 #include "engine/graphics/day_night.h"
 #include "engine/graphics/growable_building_mesh.h"
@@ -145,7 +147,7 @@ int main(int argc,char** argv) {
     }
     if(argc==2 && std::string(argv[1])=="--sky-visibility-only")return 0;
     if(argc==4 && std::string(argv[1])=="--floor-shadow-query") {
-        metroplex::assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
+        metroplex::assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins(metroplex::assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
         RoadRenderMesh mesh;std::string error;
         CHECK(metroplex::graphics::build_growable_building_gallery_page_mesh(catalog,argv[2],46U,1U,mesh,nullptr,&error));
         metroplex::graphics::asset_sky_detail::SkyMesh scene(mesh);
@@ -159,7 +161,7 @@ int main(int argc,char** argv) {
         return 0;
     }
     if(argc==3 && std::string(argv[1])=="--sky-catalog-audit") {
-        const auto builtins=metroplex::assets::make_builtin_growable_buildings();
+        const auto builtins=metroplex::assets::make_builtin_growable_buildings(metroplex::assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
         for(const auto slot:{46U,60U}) {
             RoadRenderMesh mesh;std::string error;
             const auto generation_start=std::chrono::steady_clock::now();
@@ -466,9 +468,9 @@ int main(int argc,char** argv) {
     auto too_many=box; too_many.objects[0].array_count={64U,64U,2U}; CHECK(!metroplex::assets::validate(too_many,&error));
     auto caps = AssetPreviewLimits{}; caps.max_input_bytes = 1U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 4U; CHECK(!loads(root, document("models/quad.obj"), mesh, nullptr, caps)); caps = {}; caps.max_indices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 0U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps));
     const auto packaged_assets = std::filesystem::current_path()/"bin"/"assets";
-    const auto builtins = metroplex::assets::make_builtin_growable_buildings();
+    const auto builtins = metroplex::assets::make_builtin_growable_buildings(metroplex::assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
     metroplex::assets::GrowableBuildingCatalog builtin_revisions;
-    builtin_revisions.reset_to_builtins();
+    builtin_revisions.reset_to_builtins(metroplex::assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
     auto preview_assets=builtins;
     // New industrial documents are checked in industrial_rebuild_review. Keep
     // legacy material/part fixtures on the exact saved revision 1 documents.
@@ -774,7 +776,7 @@ int main(int argc,char** argv) {
         saw_emissive_window);
 
     metroplex::assets::GrowableBuildingCatalog shipped_growables;
-    shipped_growables.reset_to_builtins();
+    shipped_growables.reset_to_builtins(metroplex::assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
     shipped_growables.append(shipped_catalog);
     CHECK(shipped_growables.size() == builtins.size() + 1U);
     bool selected_kawara_house = false;
@@ -784,7 +786,8 @@ int main(int argc,char** argv) {
             metroplex::assets::GrowableBuildingDensity::Low,
             1U, 10.0F, 11.0F, seed);
         selected_kawara_house = selected_house.has_value() &&
-            selected_house->revision == shipped_revisions.front() &&
+            selected_house->revision.id == shipped_revisions.front().id &&
+            selected_house->revision.revision >= shipped_revisions.front().revision &&
             std::abs(selected_house->scale - 1.0F) < 1.0e-5F;
     }
     CHECK(selected_kawara_house);
@@ -2147,7 +2150,7 @@ int main(int argc,char** argv) {
     CHECK(high_stepped_mass_assets==2U);
     CHECK(high_paired_mass_assets==1U);
     metroplex::assets::GrowableBuildingCatalog gallery_catalog;
-    gallery_catalog.reset_to_builtins();
+    gallery_catalog.reset_to_builtins(metroplex::assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
     // Square and deep urban addresses must compare occupied plan area too;
     // aspect-mismatched assets previously left half these parcels unused.
     for(const auto site:std::array<std::array<float,2>,2>{{{18.F,18.F},{14.F,22.F}}}) {
@@ -2543,17 +2546,21 @@ int main(int argc,char** argv) {
     // Built-ins now own their business identity before preview/world rendering.
     // Placeholder randomization must not rename a signed building per street copy.
     for(const auto& asset:gallery_catalog.assets()) {
-        if(asset.document.growable.use==metroplex::assets::GrowableBuildingUse::Residential)continue;
-        for(const auto placeholder:{"sign_shop","sign_office","sign_factory"})
+        if(asset.document.growable.use==metroplex::assets::GrowableBuildingUse::Residential ||
+            metroplex::assets::photo_building_sites::owns_lot(asset.document))continue;
+        for(const auto placeholder:{"sign_shop","sign_office","sign_factory"}) {
+            if(metroplex::assets::uses_business_texture(asset.document,placeholder))std::cerr<<"placeholder asset="<<asset.document.name<<" texture="<<placeholder<<'\n';
             CHECK(!metroplex::assets::uses_business_texture(asset.document,placeholder));
+        }
     }
     // Signed shops/offices keep the identity contract below. Factory polish
     // also reuses authored company plates without renaming them per copy.
     constexpr std::array<std::size_t,15> signed_identity_indices{
         8U,45U,49U,53U,66U,68U,69U,22U,23U,24U,25U,47U,70U,71U,72U};
     unsigned identity_checks=0;
+    const auto sign_catalog=metroplex::test::revision_one_catalog(gallery_catalog);
     for(const auto index:signed_identity_indices) {
-        const auto& doc=gallery_catalog.assets()[index].document;
+        const auto& doc=sign_catalog.assets()[index].document;
         const auto* primary=metroplex::assets::primary_business_identity(doc);
         CHECK(primary!=nullptr && !metroplex::assets::signed_building_name(doc).empty());
         const auto printed_name=metroplex::assets::signed_building_name(doc);
@@ -2562,7 +2569,7 @@ int main(int argc,char** argv) {
         CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,source,&error));
         const std::array<std::size_t,1> indices{index};
         CHECK(metroplex::graphics::build_growable_building_mixed_street_mesh(
-            gallery_catalog,packaged_assets,indices,world,&error));
+            sign_catalog,packaged_assets,indices,world,&error));
         unsigned active_identities=0;
         for(const auto& identity:metroplex::assets::business_sign_identities) {
             const auto has_texture=[&](const auto& mesh) {
@@ -2930,9 +2937,9 @@ int main(int argc,char** argv) {
         buildingShader.find("buildingTextures.SampleBias(buildingSampler")!=std::string::npos &&
         buildingShader.find("input.surface == SurfaceWall ? lerp(0.44f, wallFloor")!=
             std::string::npos &&
-        buildingShader.find("smoothstep(180.0f, 1800.0f, cameraWorldHeight)")!=
-            std::string::npos &&
-        buildingShader.find("aerial_view * 0.42f")!=std::string::npos &&
+        buildingShader.find("#include \"scene_lighting.hlsli\"")!=std::string::npos &&
+        shader.find("#include \"scene_lighting.hlsli\"")!=std::string::npos &&
+        postShader.find("atmosphere_optical_depth(")!=std::string::npos &&
         buildingShader.find("weatherBroad=cinemaNoise")!=std::string::npos);
     // Source routing contract only; GPU captures remain responsible for
     // legibility. Sign faces must keep authored 0..1 UVs (no facade-width
@@ -3100,7 +3107,7 @@ int main(int argc,char** argv) {
     const auto opaqueAuthoredDraw=rendererSource.find("if (authored_building_vertex_buffer_ && authored_building_index_buffer_",
         opaqueAuthoredStart);
     const auto opaqueResidentDraw=rendererSource.find(
-        "draw_authored_tiles(detail_camera_constants, false)",opaqueAuthoredDraw);
+        "draw_authored_tiles(detail_camera_constants, false,",opaqueAuthoredDraw);
     const auto alphaDetails=rendererSource.find("// Detail/prop streams can mix",opaqueAuthoredDraw);
     const auto opaqueDetailsPso=rendererSource.find(
         "SetPipelineState(opaque_overlay_pipeline_state_.Get())",alphaDetails);
@@ -3110,7 +3117,7 @@ int main(int argc,char** argv) {
         opaqueResidentDraw!=std::string::npos && alphaDetails!=std::string::npos &&
         opaqueDetailsPso!=std::string::npos && transparentDetailsPso!=std::string::npos &&
         opaqueAuthoredDraw<opaqueResidentDraw && opaqueResidentDraw<alphaDetails &&
-        rendererSource.find("SetPipelineState(authored_opaque_pipeline_state_.Get())",
+        rendererSource.find("authored_opaque_pipeline_state_.Get()",
             opaqueAuthoredStart)<opaqueAuthoredDraw &&
         alphaDetails<opaqueDetailsPso && opaqueDetailsPso<transparentDetailsPso &&
         rendererSource.find("CreateGraphicsPipelineState(authored opaque)")!=std::string::npos &&
@@ -3136,13 +3143,13 @@ int main(int argc,char** argv) {
         shaderBuild.find("-E opaqueOverlayPS")!=std::string::npos &&
         shaderBuild.find("-E opaqueOverlayDepthPS")!=std::string::npos &&
         shaderBuild.find("-E transparentOverlayPS")!=std::string::npos &&
-        standaloneShaderBuild.find("opaqueOverlayDepthPS")!=std::string::npos &&
-        standaloneShaderBuild.find("opaque_overlay_depth_ps.cso")!=std::string::npos &&
+        standaloneShaderBuild.find("metroplex_runtime_shaders")!=std::string::npos &&
+        standaloneShaderBuild.find("web-ui-release")!=std::string::npos &&
         packageValidation.find("shaders\\opaque_overlay_depth_ps.cso")!=
             std::string::npos);
     const auto materialConstantsBind=rendererSource.find("bind_terrain_constants(0U);");
     const auto buildingColorPass=rendererSource.find(
-        "command_list_->SetPipelineState(building_pipeline_state_.Get())");
+        "building_pipeline_state_.Get()");
     CHECK(materialConstantsBind!=std::string::npos &&
         buildingColorPass!=std::string::npos && materialConstantsBind<buildingColorPass &&
         rendererSource.find("SetGraphicsRoot32BitConstants(3, 10, &constants, 0)")!=
@@ -3320,7 +3327,7 @@ int main(int argc,char** argv) {
     const auto dynamicShadowPassBegin=rendererSource.find(
         "// Preserve cached timeless depth exactly",shadowPassEnd);
     const auto dynamicShadowPassEnd=rendererSource.find(
-        "command_list_->EndQuery(timestamp_query_heap_",dynamicShadowPassBegin);
+        "timestamp_start + 5U",dynamicShadowPassBegin);
     CHECK(shadowPassBegin != std::string::npos && shadowPassEnd != std::string::npos &&
         dynamicShadowPassBegin!=std::string::npos && dynamicShadowPassEnd!=std::string::npos &&
         rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
@@ -3330,12 +3337,12 @@ int main(int argc,char** argv) {
         rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
             "building_texture_slices_") != std::string::npos &&
         rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
-            "shadow_key.push_back(draw_local_roads ? rail_revision_ : 0U)") !=
+            "shadow_key.push_back(draw_local_roads && !pending_rail_.indices.empty() ? rail_revision_ : 0U)") !=
             std::string::npos &&
         rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
-            "rail_vertex_buffers_[frame_index_]") != std::string::npos &&
+            "rail_vertex_buffers_[0]") != std::string::npos &&
         rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
-            "rail_traffic_buffers_[frame_index_]") != std::string::npos &&
+            "rail_traffic_buffers_[0]") != std::string::npos &&
         rendererSource.substr(dynamicShadowPassBegin,
             dynamicShadowPassEnd-dynamicShadowPassBegin).find(
             "rail_train_vertex_buffers_[frame_index_]") != std::string::npos &&

@@ -227,10 +227,12 @@ void inspect_office(const std::filesystem::path& root,const std::filesystem::pat
     check(!assets::photo_building_sites::owns_lot(*old),"old binding retains old site policy");
     check(!building::find_direct_building(catalog,building::direct_building_key({a.revision.id,1})),"archive excluded from new construction");
     const auto filename=slug(d.name);
-    check(assets::save_document(root/"projects/buildings"/(filename+".massetproj"),d,&error),error);
-    check(assets::save_document(root/"projects/buildings/archive"/(filename+"-revision1.massetproj"),*old,&error),error);
+    const auto roundtrip=output/"editor-roundtrip";
+    std::filesystem::create_directories(roundtrip/"archive");
+    check(assets::save_document(roundtrip/(filename+".massetproj"),d,&error),error);
+    check(assets::save_document(roundtrip/"archive"/(filename+"-revision1.massetproj"),*old,&error),error);
     assets::AssetDocument decoded;
-    check(assets::load_document(root/"projects/buildings"/(filename+".massetproj"),decoded,&error) &&
+    check(assets::load_document(roundtrip/(filename+".massetproj"),decoded,&error) &&
         assets::deterministic_hash(decoded)==assets::deterministic_hash(d),"editable project roundtrip");
     std::vector<std::byte> runtime;assets::AssetRevision revision;
     check(assets::encode_runtime(d,a.revision,runtime,&error),error);
@@ -339,7 +341,7 @@ void inspect_office(const std::filesystem::path& root,const std::filesystem::pat
             graphics::RoadRenderMesh mesh;graphics::GrowableBuildingMeshMetrics metrics;
             check(graphics::build_growable_building_mesh(world,catalog,root,nullptr,1,mesh,&metrics,&error,{},layer),error);
             check(metrics.authored_buildings==1 && !metrics.skipped_limits,"placed mesh generated");
-            const auto& authored=layer==graphics::GrowableMeshLayer::Combined?near:layer==graphics::GrowableMeshLayer::CompactBase?compact:far;
+            const auto& authored=layer==graphics::GrowableMeshLayer::Combined?near:compact;
             float authored_height=0,placed_height=0;
             for(const auto& v:authored.vertices)authored_height=std::max(authored_height,v.position[1]);
             for(const auto& v:mesh.vertices)placed_height=std::max(placed_height,v.position[1]);
@@ -378,7 +380,7 @@ int main(int argc,char** argv) try {
     check(argc==2 || argc==3,"usage: low_office_review assets_source [output]");
     const std::filesystem::path root=argv[1],output=argc==3?argv[2]:"out/low-office-review";
     std::filesystem::create_directories(output);
-    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==94,"catalog includes industrial expansion");
+    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);check(catalog.size()==94,"catalog includes industrial expansion");
     for(std::size_t i=0;i<assets::low_office_rebuilds::indices.size();++i)inspect_office(root,output,catalog,i);
     std::cout<<"PASS: 4 low-office revisions, immutable archives, editor/runtime/save, growth, rotated construction and LOD\n";
     return 0;

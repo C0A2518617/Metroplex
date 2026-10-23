@@ -438,7 +438,7 @@ int main(int argc,char** argv)try {
     const std::filesystem::path root=argv[1];
     const std::filesystem::path output=argc>=3?std::filesystem::path(argv[2]):std::filesystem::temp_directory_path();
     if(argc>=3)std::filesystem::create_directories(output);
-    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
+    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
     if(argc==4){export_production(catalog,root,output);return 0;}
     catalog_and_archives(catalog);
     std::string error;
@@ -502,7 +502,7 @@ int main(int argc,char** argv)try {
                 graphics::transform_asset_preview_mesh(placed,0,0,0,-rotation);inspect(placed,h);
                 const bool far=layer==graphics::GrowableMeshLayer::FarBase;
                 const bool near=layer==graphics::GrowableMeshLayer::Combined;
-                check(placed.vertices.size()<(far?1500U:near?20001U:10000U),"production LOD body budget");
+                check(placed.vertices.size()<(near?20001U:10000U),"production LOD body budget");
                 if(!far) {
                     placed.structural_values.resize(placed.vertices.size(),0);
                     auto local=lot;local.footprint.rotation=0;

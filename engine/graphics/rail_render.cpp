@@ -2787,6 +2787,8 @@ double RailTrainElevationResolver::formation_elevation(const rail::RailVehiclePo
     if (edges_.empty() && !network_.edges().empty()) {
         edges_.reserve(network_.edges().size());
         for (const auto& candidate : network_.edges()) edges_.emplace(candidate.id, &candidate);
+        stations_.reserve(network_.stations().size());
+        for (const auto& station : network_.stations()) stations_.emplace(station.id, &station);
         nodes_.reserve(network_.nodes().size());
         for (const auto& node : network_.nodes()) nodes_.emplace(node.id, &node);
     }
@@ -2808,11 +2810,10 @@ double RailTrainElevationResolver::formation_elevation(const rail::RailVehiclePo
     const rail::RailStationId station_id = pose.dwelling && pose.station_id != 0U ?
         pose.station_id : edge->station_internal ? edge->station_id : 0U;
     if (station_id != 0U) {
-        const auto station = std::find_if(network_.stations().begin(), network_.stations().end(),
-            [station_id](const rail::RailStation& candidate) { return candidate.id == station_id; });
-        if (station != network_.stations().end()) {
+        const auto station = stations_.find(station_id);
+        if (station != stations_.end()) {
             const auto [cached, inserted] = station_elevations_.try_emplace(station_id);
-            if (inserted) cached->second = station_surface_formation_elevation(network_, *station, terrain_);
+            if (inserted) cached->second = station_surface_formation_elevation(network_, *station->second, terrain_);
             return cached->second;
         }
     }
@@ -3745,7 +3746,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                         } else oriented_prism(mesh, canopy_x + tx * along + nx * lateral,
                             canopy_z + tz * along + nz * lateral, platform_elevation + y,
                             heading, last - first, width, height, color, rail_station_visual_code,
-                            y==3.35 ? rail_station_corrugated_steel_surface << road_render_surface_shift : 0U);
+                            y==3.35 && (station_photo::enabled(station) || station_photo::central_enabled(station)) ?
+                                rail_station_corrugated_steel_surface << road_render_surface_shift : 0U);
                     };
                     if (central_station) {
                         // Open well above stairs and lift; no roof cutting
@@ -3891,7 +3893,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 // The ordinary Local stair landing occupies [4.75,7.55].
                 // Keep the complete 3.30 m board, not only its feet, beyond
                 // that opening so a rear fence cannot funnel entry into it.
-                const double board_along=central_station?std::max(4.35,canopy_length*.18):
+                const double board_along=central_station?rail_station_civic_nameboard_along(station):
                     (station.layout==rail::RailStationLayout::LocalThreeCar?
                         std::max(9.35,canopy_length*.18):canopy_length*.18);
                 const double board_x = station.x + nx * board_lateral + tx * board_along;
@@ -5363,10 +5365,14 @@ RoadRenderMesh build_rail_service_preview_mesh(const rail::RailNetwork& network,
     const float route_casing[] = {0.03F, 0.08F, 0.11F, 0.88F};
     const float route_core[] = {color[0], color[1], color[2], color[3]};
     const float route_center[] = {0.94F, 0.98F, 1.0F, 0.96F};
+    std::unordered_map<rail::RailEdgeId, const rail::RailEdge*> edge_index;
+    edge_index.reserve(network.edges().size());
+    for (const auto& edge : network.edges()) edge_index.emplace(edge.id, &edge);
     for (const auto edge_id : route_edges) {
-        const auto edge = std::find_if(network.edges().begin(), network.edges().end(),
-            [edge_id](const auto& candidate) { return candidate.id == edge_id; });
-        if (edge == network.edges().end() || !edge->enabled ||
+        const auto found = edge_index.find(edge_id);
+        if (found == edge_index.end()) continue;
+        const auto* edge = found->second;
+        if (!edge->enabled ||
             edge->elevation_mode == rail::RailElevationMode::Underground) continue;
         const auto* from = node_index.find(edge->from);
         const auto* to = node_index.find(edge->to);

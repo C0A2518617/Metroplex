@@ -83,9 +83,11 @@ void inspect_industrial(const std::filesystem::path& root,const std::filesystem:
     for(const unsigned previous_revision:previous_revisions) {
         const auto* previous=catalog.resolve({a.revision.id,previous_revision});
         assets::AssetDocument archived;
+        if(previous)check(assets::save_document(output/(filename+"-runtime-revision"+
+            std::to_string(previous_revision)+".massetproj"),*previous,&error),error);
         check(previous && assets::load_document(root/"projects/buildings/archive"/
             (filename+"-revision"+std::to_string(previous_revision)+".massetproj"),archived,&error) &&
-            assets::deterministic_hash(archived)==assets::deterministic_hash(*previous),"immutable previous industrial revision");
+            assets::deterministic_hash(archived)==assets::deterministic_hash(*previous),"immutable previous industrial revision "+std::to_string(previous_revision)+" "+error);
         check(!building::find_direct_building(catalog,building::direct_building_key({a.revision.id,previous_revision})),
             "previous industrial revision excluded from construction");
         ++immutable_archives;
@@ -121,10 +123,12 @@ void inspect_industrial(const std::filesystem::path& root,const std::filesystem:
             assets::deterministic_hash(frozen_original)==assets::deterministic_hash(*old),"frozen original industrial archive");
         ++immutable_archives;
     }
-    check(assets::save_document(root/"projects/buildings"/(filename+".massetproj"),d,&error),error);
-    if(slot<84)check(assets::save_document(root/"projects/buildings/archive"/(filename+"-revision1.massetproj"),*old,&error),error);
+    const auto roundtrip=output/"editor-roundtrip";
+    std::filesystem::create_directories(roundtrip/"archive");
+    check(assets::save_document(roundtrip/(filename+".massetproj"),d,&error),error);
+    if(slot<84)check(assets::save_document(roundtrip/"archive"/(filename+"-revision1.massetproj"),*old,&error),error);
     assets::AssetDocument decoded;
-    check(assets::load_document(root/"projects/buildings"/(filename+".massetproj"),decoded,&error) &&
+    check(assets::load_document(roundtrip/(filename+".massetproj"),decoded,&error) &&
         assets::deterministic_hash(decoded)==assets::deterministic_hash(d),"editable project roundtrip");
     std::vector<std::byte> runtime;assets::AssetRevision revision;
     check(assets::encode_runtime(d,a.revision,runtime,&error),error);
@@ -240,7 +244,7 @@ int main(int argc,char** argv) try {
     check(argc==2 || argc==3,"usage: industrial_rebuild_review assets_source [output]");
     const std::filesystem::path root=argv[1],output=argc==3?argv[2]:"out/industrial-rebuild-review";
     std::filesystem::create_directories(output);
-    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==94,"94 selectable assets");
+    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);check(catalog.size()==94,"94 selectable assets");
     std::size_t industrial_count=0;
     for(const auto& a:catalog.assets())if(a.document.growable.use==assets::GrowableBuildingUse::Industrial)++industrial_count;
     check(industrial_count==14,"14 industrial models");

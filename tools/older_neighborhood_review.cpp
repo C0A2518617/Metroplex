@@ -217,7 +217,7 @@ void catalog_and_archives(const assets::GrowableBuildingCatalog& catalog) {
     for(const auto& h:houses) {
         const auto& a=catalog.assets()[h.slot];
         check(a.revision.id==assets::older_neighborhood::id(h.slot) && a.document.id==a.revision.id &&
-              a.revision.revision==(h.slot==82?2U:1U) && a.document.revision==0,"new stable identity and revision");
+              a.revision.revision==(h.slot==82?assets::daily_shops::revision(82):1U) && a.document.revision==0,"new stable identity and revision");
         check(a.document.growable.use==use(h),"explicit single-use game classification");
     }
 }
@@ -527,7 +527,7 @@ int main(int argc,char** argv)try {
     const std::filesystem::path root=argv[1];
     const std::filesystem::path output=argc>=3?std::filesystem::path(argv[2]):std::filesystem::temp_directory_path();
     if(argc>=3)std::filesystem::create_directories(output);
-    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
+    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
     if(argc==4){export_production(catalog,root,output);return 0;}
     catalog_and_archives(catalog);palette_and_undo(catalog);
     std::string error;
@@ -554,10 +554,13 @@ int main(int argc,char** argv)try {
         check(graphics::build_asset_preview_mesh(root,a.document,detail,&error,limits),error);
         inspect(full,h);inspect(compact,h);if(!detail.vertices.empty())inspect(detail,h);
         if(h.slot==82) {
-            const auto& tile=a.document.materials[1].base_color;
-            const auto fascia=std::find_if(a.document.materials.begin(),a.document.materials.end(),
+            const auto& original_finish=*catalog.resolve({a.revision.id,2U});
+            const auto tile_material=std::find_if(original_finish.materials.begin(),original_finish.materials.end(),[](const auto& m){return m.name=="Glazed teal square tile";});
+            check(tile_material!=original_finish.materials.end(),"protected teal tile material exists");
+            const auto& tile=tile_material->base_color;
+            const auto fascia=std::find_if(original_finish.materials.begin(),original_finish.materials.end(),
                 [](const auto& m){return m.name=="Faded cyan enamel fascia";});
-            check(tile[1]<.30F && tile[2]>tile[1] && fascia!=a.document.materials.end() &&
+            check(tile[1]<.30F && tile[2]>tile[1] && fascia!=original_finish.materials.end() &&
                 fascia->base_color[1]>tile[1]*2.F,"reference dark blue-green tile is distinct from faded cyan fascia");
             for(float side:{-1.F,1.F})check(std::any_of(a.document.objects.begin(),a.document.objects.end(),
                 [side](const auto& o){return o.name=="Domestic teal horizontal tile grout" &&
@@ -629,7 +632,7 @@ int main(int argc,char** argv)try {
                 graphics::transform_asset_preview_mesh(placed,0,0,0,-rotation);inspect(placed,h);
                 const bool far=layer==graphics::GrowableMeshLayer::FarBase;
                 const bool near=layer==graphics::GrowableMeshLayer::Combined;
-                check(placed.vertices.size()<(far?1500U:near?20001U:10000U),"production LOD body budget");
+                check(placed.vertices.size()<(near?20001U:10000U),"production LOD body budget");
                 if(!far) {
                     placed.structural_values.resize(placed.vertices.size(),0);
                     auto local=lot;local.footprint.rotation=0;

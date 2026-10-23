@@ -109,9 +109,9 @@ void test_colonnade_wave_villa(const std::filesystem::path& root,const std::file
 
     std::string error;
     check(assets::validate(a.document,&error),error);
-    check(assets::save_document(root/"projects"/"buildings"/"colonnade-wave-villa.massetproj",a.document,&error),error);
+    check(assets::save_document(output/"colonnade-wave-villa-roundtrip.massetproj",a.document,&error),error);
     assets::AssetDocument decoded;
-    check(assets::load_document(root/"projects"/"buildings"/"colonnade-wave-villa.massetproj",decoded,&error),error);
+    check(assets::load_document(output/"colonnade-wave-villa-roundtrip.massetproj",decoded,&error),error);
     check(assets::deterministic_hash(decoded)==assets::deterministic_hash(a.document),"editable roundtrip");
 
     std::vector<std::byte> runtime;assets::AssetRevision revision;
@@ -203,9 +203,9 @@ void test_ochre_louver_house(const std::filesystem::path& root,const std::filesy
 
     std::string error;
     check(assets::validate(a.document,&error),error);
-    check(assets::save_document(root/"projects"/"buildings"/"ochre-louver-house.massetproj",a.document,&error),error);
+    check(assets::save_document(output/"ochre-louver-house-roundtrip.massetproj",a.document,&error),error);
     assets::AssetDocument decoded;
-    check(assets::load_document(root/"projects"/"buildings"/"ochre-louver-house.massetproj",decoded,&error),error);
+    check(assets::load_document(output/"ochre-louver-house-roundtrip.massetproj",decoded,&error),error);
     check(assets::deterministic_hash(decoded)==assets::deterministic_hash(a.document),"editable roundtrip");
 
     std::vector<std::byte> runtime;assets::AssetRevision revision;
@@ -297,9 +297,9 @@ void test_modern_eaves_villa(const std::filesystem::path& root,const std::filesy
 
     std::string error;
     check(assets::validate(a.document,&error),error);
-    check(assets::save_document(root/"projects"/"buildings"/"modern-eaves-court-villa.massetproj",a.document,&error),error);
+    check(assets::save_document(output/"modern-eaves-court-villa-roundtrip.massetproj",a.document,&error),error);
     assets::AssetDocument decoded;
-    check(assets::load_document(root/"projects"/"buildings"/"modern-eaves-court-villa.massetproj",decoded,&error),error);
+    check(assets::load_document(output/"modern-eaves-court-villa-roundtrip.massetproj",decoded,&error),error);
     check(assets::deterministic_hash(decoded)==assets::deterministic_hash(a.document),"editable roundtrip");
 
     std::vector<std::byte> runtime;assets::AssetRevision revision;
@@ -390,9 +390,9 @@ void test_yamate_tile_estate(const std::filesystem::path& root,const std::filesy
 
     std::string error;
     check(assets::validate(a.document,&error),error);
-    check(assets::save_document(root/"projects"/"buildings"/"yamate-tile-gate-estate.massetproj",a.document,&error),error);
+    check(assets::save_document(output/"yamate-tile-gate-estate-roundtrip.massetproj",a.document,&error),error);
     assets::AssetDocument decoded;
-    check(assets::load_document(root/"projects"/"buildings"/"yamate-tile-gate-estate.massetproj",decoded,&error),error);
+    check(assets::load_document(output/"yamate-tile-gate-estate-roundtrip.massetproj",decoded,&error),error);
     check(assets::deterministic_hash(decoded)==assets::deterministic_hash(a.document),"editable roundtrip");
 
     std::vector<std::byte> runtime;assets::AssetRevision revision;
@@ -487,7 +487,7 @@ int main(int argc,char** argv) try {
     check(argc==2 || argc==3,"usage: metroplex_new_photo_houses_review assets_source [output]");
     const std::filesystem::path root=argv[1],output=argc==3?argv[2]:"out/new-photo-houses-review";
     std::filesystem::create_directories(output);
-    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
+    assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
     check(catalog.size()==94,"catalog size 93");
 
     test_colonnade_wave_villa(root,output,catalog);

@@ -1,3 +1,4 @@
+#include "engine/assets/photo_building_sites.h"
 #include "engine/assets/high_office_rebuilds.h"
 #include "engine/assets/metropolitan_buildings.h"
 #include "engine/graphics/asset_preview.h"
@@ -82,7 +83,7 @@ int main() {
         const auto city=app::make_population_city_blueprint(city_config);
         std::string city_error;
         check(app::validate_population_city_blueprint(city,&city_error),city_error);
-        assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
+        assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins(metroplex::assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
         std::size_t large_sites=0,metropolitan_choices=0;
         for(const auto& parcel:city.parcels) {
             const auto& footprint=parcel.formation.footprint;
@@ -95,7 +96,8 @@ int main() {
                 const auto selected=catalog.select(use,assets::GrowableBuildingDensity::High,3,
                     static_cast<float>(footprint.width),static_cast<float>(footprint.depth),seed,
                     static_cast<float>(footprint.center_x),static_cast<float>(footprint.center_z));
-                if(selected && catalog.resolve(selected->revision)->provenance.starts_with("Metroplex metropolitan architecture"))
+                if(selected && (catalog.resolve(selected->revision)->provenance.starts_with("Metroplex metropolitan architecture") ||
+                    assets::photo_building_sites::owns_lot(*catalog.resolve(selected->revision))))
                     ++metropolitan_choices;
             }
         }
@@ -108,8 +110,7 @@ int main() {
         std::filesystem::remove_all(legacy_root);
         assets::PublishedAssetCatalog legacy_documents;
         for(const auto& current:catalog.assets()) {
-            const auto* source=assets::high_office_rebuilds::owns_lot(current.document) ?
-                catalog.resolve({current.revision.id,1U}) : &current.document;
+            const auto* source=catalog.resolve({current.revision.id,1U});
             check(source!=nullptr,"saved metropolitan document resolves");
             assets::AssetRevision published;std::string error;
             check(legacy_documents.publish(*source,legacy_root,published,&error),error);

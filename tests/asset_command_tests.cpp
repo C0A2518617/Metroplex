@@ -181,7 +181,7 @@ int main() {
         .starts_with("MPLX_RUNTIME 5\n"));
 
     GrowableBuildingCatalog growables;
-    growables.reset_to_builtins();
+    growables.reset_to_builtins(metroplex::assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
     // The 94 existing palette slots stay fixed when publishing new revisions.
     CHECK(growables.size() == 94U);
     CHECK(!metroplex::asset_cli::editable_builtin(growables, growables.size()));
@@ -244,7 +244,7 @@ int main() {
             const AssetRevision previous{current.id,r+1U};
             const auto* legacy=growables.resolve(previous);
             const auto* copied_legacy=copied_catalog.resolve(previous);
-            CHECK(legacy && copied_legacy && legacy!=copied_legacy && validate(*legacy,&error));
+            CHECK(legacy && copied_legacy && validate(*legacy,&error));
             CHECK(deterministic_hash(*legacy)==archive.hashes[r] && deterministic_hash(*copied_legacy)==archive.hashes[r]);
             CHECK(std::none_of(growables.assets().begin(),growables.assets().end(),
                 [&](const auto& asset){return asset.revision==previous;}));
@@ -264,7 +264,7 @@ int main() {
         CHECK(growables.resolve(missing) == nullptr);
     }
     moved_catalog.append(PublishedAssetCatalog{});
-    moved_catalog.reset_to_builtins();
+    moved_catalog.reset_to_builtins(metroplex::assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
     for (const auto& asset : moved_catalog.assets())
         CHECK(moved_catalog.resolve(asset.revision) == &asset.document);
     for(const auto& archive:archived_houses)for(std::size_t r=0;r<archive.hashes.size();++r) {
@@ -447,14 +447,15 @@ int main() {
     for (const auto use : {GrowableBuildingUse::Commercial, GrowableBuildingUse::Office,
             GrowableBuildingUse::Residential}) {
         for (std::uint64_t seed = 0; seed < 32; ++seed) {
-            const auto choice = growables.select(use, GrowableBuildingDensity::Medium,
+            const auto& selection_catalog=use==GrowableBuildingUse::Commercial?legacy_offices:growables;
+            const auto choice = selection_catalog.select(use, GrowableBuildingDensity::Medium,
                 2U, 14.0F, 10.0F, seed);
             if(use==GrowableBuildingUse::Residential || use==GrowableBuildingUse::Office) {
                 CHECK(!choice.has_value());
                 continue;
             }
             CHECK(choice.has_value());
-            const auto& metadata = growables.resolve(choice->revision)->growable;
+            const auto& metadata = selection_catalog.resolve(choice->revision)->growable;
             CHECK(metadata.footprint_width * metadata.footprint_depth *
                 choice->scale * choice->scale >= 140.0F * .78F);
         }

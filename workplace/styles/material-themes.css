@@ -321,7 +321,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame 
 }
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .bottom .construction-tools {
   height:54px;
-  max-width:calc(100% - 350px);
+  max-width:100%;
   padding:0 2px;
   overflow-y:hidden;
   border-radius:999px;
@@ -333,6 +333,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .bottom
   box-shadow:none;
 }
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .bottom-primary {
+  --bottom-side-width:200px;
   height:60px;
   align-items:center;
   border-bottom:0;
@@ -374,7 +375,7 @@ body[data-material-motion="reduce"] #frame button { scale:1 !important; }
   }
   body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .system-window-head { padding:14px 18px; }
   body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .system-window-body { padding-inline:12px; }
-  body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .bottom .construction-tools { max-width:calc(100% - 400px); }
+  body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .bottom .construction-tools { max-width:100%; }
 }
 @media (prefers-reduced-transparency:reduce) {
   body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) {

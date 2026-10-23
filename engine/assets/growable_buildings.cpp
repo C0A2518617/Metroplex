@@ -1610,7 +1610,7 @@ static void apply_first4_reference_buildings(std::vector<PublishedBuildingAsset>
     catalog[15]={{workshop.id,6U},std::move(workshop)};
 }
 
-std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
+std::vector<PublishedBuildingAsset> make_builtin_growable_buildings(BuiltinBuildingRevisions revisions) {
     auto result=make_legacy_builtin_buildings();
     replace_photo_detached_buildings(result);
     replace_residential_buildings(result);
@@ -1633,11 +1633,11 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     rebuild_medium_commercial(result);
     rebuild_high_commercial(result);
     apply_first4_reference_buildings(result);
-    reference_batch::apply_catalog(result);
+    if (revisions == BuiltinBuildingRevisions::Current) reference_batch::apply_catalog(result);
     return result;
 }
 
-void GrowableBuildingCatalog::reset_to_builtins() {
+void GrowableBuildingCatalog::reset_to_builtins(BuiltinBuildingRevisions revisions) {
     auto next=std::make_shared<Data>();
     auto& assets_=next->assets;
     auto& legacy_revisions_=next->legacy_revisions;
@@ -1725,7 +1725,8 @@ void GrowableBuildingCatalog::reset_to_builtins() {
     apply_first4_pass1_buildings(assets_);
     for(const std::size_t slot:{0U,8U,15U})legacy_revisions_.push_back(assets_[slot]);
     apply_first4_reference_buildings(assets_);
-    reference_batch::apply_catalog(assets_,&legacy_revisions_);
+    if (revisions == BuiltinBuildingRevisions::Current)
+        reference_batch::apply_catalog(assets_,&legacy_revisions_);
     rebuild_revision_index(*next);
     data_=std::move(next);
 }

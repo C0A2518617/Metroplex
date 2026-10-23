@@ -159,7 +159,7 @@ std::multiset<std::array<std::uint64_t,3>> triangles(const graphics::RoadRenderM
 }
 int main(int argc,char**argv){try{
  check(argc>=2,"asset root argument");const std::filesystem::path root=argv[1];
- assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();const auto& a=catalog.assets()[9];const auto& d=a.document;
+ assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);const auto& a=catalog.assets()[9];const auto& d=a.document;
  check(a.revision.revision>=2 && assets::cafe_refinement::owns_lot(d),"current complete-site cafe revision");
  const auto* previous=catalog.resolve({d.id,2});check(previous!=nullptr,"pre-loop cafe revision2 retained");
  auto expected_previous=d;assets::cafe_refinement::rebuild(expected_previous);
@@ -195,23 +195,14 @@ int main(int argc,char**argv){try{
   check(metrics.authored_buildings==1 && metrics.dressed_props==1,"one authored site plus bounded terrain foundation");
   float height=0;std::set<unsigned> roles;
   for(const auto& v:m.vertices){height=std::max(height,v.position[1]);if(!graphics::retail_profile(v.road_profile,v.asset_material)){check(v.position[1]<=.021F,"only underground foundation lacks operation metadata");continue;}check(graphics::retail_schedule_index(v.road_profile)==2,"dedicated cafe schedule in each LOD");roles.insert(graphics::retail_role(v.road_profile));}
-  const bool far=layer==graphics::GrowableMeshLayer::FarBase;
-  if(far){
-   check(m.vertices.size()<=320 && m.indices.size()/3<=180,"Far hard city-scale budget including foundation");
-   check(height>3.20F && height<3.25F,"Far preserves main roof height, omits rooftop equipment");
-   check(roles==std::set<unsigned>{0},"Far has no operating-state geometry");
-   for(const auto& v:m.vertices){
-    check((v.asset_material&(1U<<30U))==0,"Far has no transparent glazing");
-    check(!(std::abs(v.position[0])<2.30F && std::abs(v.position[2])<2.90F && v.position[1]>.20F && v.position[1]<2.90F),"Far has no internal geometry");
-   }
-  }else{
-   check(std::abs(height-3.78F)<.005F,"original height without 86 percent compression");
-   check(roles.contains(2)&&roles.contains(3)&&roles.contains(5)&&roles.contains(7),"near and compact operating roles");
-   if(layer==graphics::GrowableMeshLayer::CompactBase)check(m.vertices.size()<=3688,"Compact does not exceed legacy vertex budget");
-  }
-  circulation(9,m,far);
+  // Runtime FarBase keeps the certified compact shell; the explicit Far
+  // export's independent geometry and budgets are checked below.
+  check(std::abs(height-3.78F)<.005F,"runtime shell retains authored roof/equipment height");
+  check(roles.contains(2)&&roles.contains(3)&&roles.contains(5)&&roles.contains(7),"runtime operating roles");
+  if(layer!=graphics::GrowableMeshLayer::Combined)check(m.vertices.size()<=3688,"compact runtime shell budget");
+  circulation(9,m,false);
   const auto open=visible_mesh(m,12),closed=visible_mesh(m,1),closing=visible_mesh(m,22.75F);
-  check(far ? open.indices==closed.indices : (open.indices!=closed.indices && closing.indices==open.indices),"Far static; near and compact operating geometry switches");
+  check(open.indices!=closed.indices && closing.indices==open.indices,"runtime compact shell retains authored operating geometry");
   const auto label=layer==graphics::GrowableMeshLayer::Combined?"near":layer==graphics::GrowableMeshLayer::CompactBase?"compact":"far";
   check(m.indices.size()/3<4000,"bounded cafe triangle budget");
   if(layer==graphics::GrowableMeshLayer::Combined){original=m;near_triangles=m.indices.size()/3;}

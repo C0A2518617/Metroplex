@@ -404,8 +404,8 @@ int main() {
             ++materials[id];
         }
         for(unsigned id=1;id<=5;++id) require(materials[id]>0,"all five materials reach live actor mesh");
-        const auto assets=assets::make_builtin_growable_buildings();
-        assets::GrowableBuildingCatalog building_revisions;building_revisions.reset_to_builtins();
+        const auto assets=assets::make_builtin_growable_buildings(metroplex::assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
+        assets::GrowableBuildingCatalog building_revisions;building_revisions.reset_to_builtins(metroplex::assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
         require(assets.size()==94 && building_revisions.size()==94,"append-only catalogue has94 selectable entries");
         auto geometry_assets=assets;
         // New daily shops have dedicated geometry/route coverage. Keep the
@@ -496,7 +496,7 @@ int main() {
             geometry_assets.push_back({previous,*legacy});
         }
         {
-            assets::GrowableBuildingCatalog anchor_catalog;anchor_catalog.reset_to_builtins();
+            assets::GrowableBuildingCatalog anchor_catalog;anchor_catalog.reset_to_builtins(metroplex::assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
             const auto anchor_root=std::filesystem::path(__FILE__).parent_path().parent_path()/"assets_source";
             for(std::size_t anchor_index=58;anchor_index<=60;++anchor_index) {
                 const auto& current_anchor=anchor_catalog.assets()[anchor_index];

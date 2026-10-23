@@ -23,7 +23,7 @@ int main(int argc,char**argv)try{
  if(argc!=4)return 2;
  const auto slot=static_cast<unsigned>(std::stoul(argv[3]));
  std::filesystem::path root=argv[1],out=argv[2];std::filesystem::create_directories(out);
- assets::GrowableBuildingCatalog c;c.reset_to_builtins();const auto&a=c.assets()[slot];std::string err;
+ assets::GrowableBuildingCatalog c;c.reset_to_builtins(assets::BuiltinBuildingRevisions::BeforeReferenceBatch);const auto&a=c.assets()[slot];std::string err;
  auto spec=*building::direct_building_spec(a);building::ParcelBuildingSystem w(1);w.set_growable_asset_catalog(&c);
  auto ref=w.create_direct_building(0,1,{0,0,spec.width,spec.depth,0},1,a.revision,spec.base_cost,1);
  if(!ref.id)return 3;
