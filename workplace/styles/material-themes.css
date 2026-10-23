@@ -134,7 +134,11 @@ body[data-material-motion="reduce"] button { translate:none !important; }
   }
 }
 
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame button:disabled .ui-icon-sprite { opacity:1; }
+/* Locked tools must not look pressable: the colored Glass artwork is drained
+   and dimmed on top of the button's own reduced opacity. */
+body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame button:disabled :is(.ui-icon-sprite,.glass-polish-icon) {
+  opacity:.6; filter:grayscale(1) !important;
+}
 
 /* Shape and hierarchy refinement, informed by Apple's public HIG and WWDC
    design-system guidance. CSS simulation; no Apple assets or native material. */
@@ -333,7 +337,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .bottom
   box-shadow:none;
 }
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .bottom-primary {
-  --bottom-side-width:200px;
+  --bottom-side-width:272px;
   height:60px;
   align-items:center;
   border-bottom:0;

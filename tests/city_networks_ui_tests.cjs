@@ -23,6 +23,10 @@ function setup() {
   }
   const body=new Element('body'), head=new Element('head'), corner=new Element('div'), info=new Element('div'), frame=new Element('div');
   frame.id='frame'; body.append(frame,corner,info);
+  // The HUD supplies the management-toolbar icon button before the module runs.
+  const hudButton=new Element('button'), hudTip=new Element('span');
+  hudButton.id='cityNetworksButton'; hudButton.append(hudTip); hudButton.querySelector=selector=>selector==='.tip'?hudTip:null;
+  body.append(hudButton);
   document={body,head,activeElement:null,readyState:'complete',createElement:tag=>new Element(tag),getElementById:id=>nodes.get(id),
     querySelector:selector=>selector==='.corner-right'?corner:selector==='#heatmapPanel .panel-scroll'?info:null,
     addEventListener:(type,callback)=>listeners.set(type,callback)};
@@ -39,7 +43,11 @@ function setup() {
 test('Ordinary HUD opens a hidden accessible management dialog',()=>{
   const s=setup(); assert.equal(s.nodes.get('cityNetworksPanel').hidden,true);
   assert.equal(s.nodes.get('cityNetworksDialog').attributes.role,'dialog');
-  assert.equal(s.corner.children.length,1); assert.equal(s.info.children.length,1);
+  assert.equal(s.corner.children.length,0,'no text pill is appended to the top-right corner');
+  assert.equal(s.info.children.length,1);
+  const hud=s.nodes.get('cityNetworksButton');
+  assert.equal(hud.attributes['aria-label'],'都市ネットワーク'); assert.equal(hud.children[0].textContent,'都市ネットワーク');
+  assert.equal(hud.textContent,'','icon button content is not replaced by text');
   s.nodes.get('cityNetworksButton').dispatch('click');
   assert.equal(s.nodes.get('cityNetworksPanel').hidden,false);
   assert.equal(s.document.activeElement,s.nodes.get('cityNetworksClose'));
@@ -79,6 +87,7 @@ test('English locale, Escape and focus restoration work',()=>{
   const s=setup();const launch=s.nodes.get('cityNetworksButton');launch.focus();launch.dispatch('click');
   s.window.MetroplexI18n.locale='en-US';s.locale();
   assert.equal(s.nodes.get('cityNetworksTitle').textContent,'City networks');
+  assert.equal(launch.attributes['aria-label'],'City networks');
   s.nodes.get('cityNetworksPanel').dispatch('keydown',{key:'Escape',stopPropagation(){}});
   assert.equal(s.nodes.get('cityNetworksPanel').hidden,true);assert.equal(s.document.activeElement,launch);
 });

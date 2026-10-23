@@ -1064,6 +1064,9 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/web_icons.js"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/web_icons.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/icons/glass-ui-icons.js"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/icons/glass-ui-icons.js"
         COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/styles"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/styles"
@@ -1092,6 +1095,7 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/localization.js"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/web_icons.js"
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/icons/glass-ui-icons.js"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/styles/legacy.css"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/styles/asset-builder.css"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/legacy/app.js"

@@ -55,7 +55,7 @@
   </div>
 
   <div class="corner-right">
-    <button type="button" class="visual-inspector-launch" id="visualInspectorBtn" aria-controls="inspectorPanel" aria-expanded="false">Inspector</button>
+    <button type="button" class="icon-btn" id="visualInspectorBtn" aria-label="表示・画質調整" aria-controls="inspectorPanel" aria-expanded="false"><span class="icon" data-ui-icon="Weather" data-ui-icon-size="21"></span><span class="tip">表示・画質調整</span></button>
     <button class="icon-btn" id="cityGuideBtn" title="都市ガイドを表示" aria-label="都市ガイドを表示"><span class="icon" data-ui-icon="Advisor" data-ui-icon-size="21"></span><span class="tip">ガイド</span></button>
     <button class="icon-btn" id="saveBtn"><span class="icon" data-ui-icon="Save" data-ui-icon-size="21"></span><span class="tip">保存</span></button>
     <button class="icon-btn" id="settingsBtn"><span class="icon" data-ui-icon="Settings" data-ui-icon-size="21"></span><span class="tip">設定</span></button>
@@ -366,7 +366,7 @@
         <button class="icon-btn tool tool-healthcare" data-tool="build" data-build-category="healthcare" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Healthcare" data-ui-icon-size="21"></span><span class="tip">医療</span></button>
         <button class="icon-btn tool tool-education" data-tool="build" data-build-category="education" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Education" data-ui-icon-size="21"></span><span class="tip">教育</span></button>
         <button class="icon-btn tool tool-parks" data-tool="build" data-build-category="parks"><span class="icon" data-ui-icon="TreesNature" data-ui-icon-size="21"></span><span class="tip">公園</span></button>
-        <button class="icon-btn tool tool-terrain" data-tool="terrain"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">地形</span></button>
+        <button class="icon-btn tool tool-terrain" data-tool="terrain"><span class="icon" data-ui-icon="Terrain" data-ui-icon-size="21"></span><span class="tip">地形</span></button>
         <button class="icon-btn tool tool-demolish" data-tool="demolish"><span class="icon" data-ui-icon="Bulldozer" data-ui-icon-size="21"></span><span class="tip">撤去</span></button>
         <span class="direct-construction-gap" aria-hidden="true"></span>
         <button class="icon-btn tool tool-direct-construction" data-tool="direct" aria-label="直接建築"><span class="icon" data-ui-icon="Buildings" data-ui-icon-size="21"></span><span class="direct-construction-label">直接建築</span><span class="tip">直接建築</span></button>
@@ -377,6 +377,8 @@
         <button class="icon-btn tool" data-tool="budget"><span class="icon" data-ui-icon="Budget" data-ui-icon-size="21"></span><span class="tip">財政</span></button>
         <button class="icon-btn tool" data-tool="routes" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="TransitRouteMap" data-ui-icon-size="21"></span><span class="tip">運行</span></button>
         <button class="icon-btn tool" data-tool="stats"><span class="icon" data-ui-icon="Statistics" data-ui-icon-size="21"></span><span class="tip">グラフ</span></button>
+        <button type="button" class="icon-btn hud-action" id="municipalitiesBtn" aria-label="自治体・広域連携" aria-controls="regionalNetworkPanel" aria-expanded="false"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">自治体</span></button>
+        <button type="button" class="icon-btn hud-action" id="cityNetworksButton" aria-label="都市ネットワーク" aria-controls="cityNetworksPanel" aria-expanded="false"><span class="icon" data-ui-icon="Route" data-ui-icon-size="21"></span><span class="tip">都市ネットワーク</span></button>
       </nav>
     </div>
 
@@ -1274,7 +1276,7 @@
         <div class="system-kicker">表示・操作・保存 / SYSTEM SETTINGS</div>
         <div class="system-row"><span class="system-label">表示言語</span><div class="system-controls"><select class="system-select" id="systemLanguage"><option value="ja-JP">日本語</option><option value="en-US">English</option></select></div></div>
         <div class="system-row"><span class="system-label">表示モード</span><div class="system-controls"><button class="system-btn" id="settingsFullscreen" data-system-control="SettingsFullscreen">フルスクリーン —</button><strong class="system-value" id="settingsResolution">—</strong></div></div>
-        <div class="system-row"><span class="system-label" id="materialThemeLabel">UI Theme / テーマ</span><div class="system-controls material-theme-options" role="group" aria-labelledby="materialThemeLabel"><button type="button" class="system-btn" data-material-choice="modern" aria-pressed="true">Modern</button><button type="button" class="system-btn" data-material-choice="glass" aria-pressed="false">Glass</button><button type="button" class="system-btn" data-material-choice="glass-low" aria-pressed="false">Glass(Low)</button></div></div>
+        <div class="system-row"><span class="system-label" id="materialThemeLabel">UI Theme / テーマ</span><div class="system-controls material-theme-options" role="group" aria-labelledby="materialThemeLabel"><button type="button" class="system-btn" data-material-choice="glass" aria-pressed="true">Glass</button><button type="button" class="system-btn" data-material-choice="glass-low" aria-pressed="false">Glass(Low)</button><button type="button" class="system-btn" data-material-choice="modern" aria-pressed="false">Modern</button></div></div>
         <div class="system-row material-opacity-row"><label class="system-label" for="materialGlassOpacity">ガラスの着色濃度</label><div class="system-controls"><input id="materialGlassOpacity" type="range" min="0" max="100" step="1" value="35" aria-describedby="materialGlassOpacityHint"><output class="system-value" id="materialGlassOpacityValue" for="materialGlassOpacity">35%</output></div></div>
         <p class="material-appearance-hint" id="materialGlassOpacityHint">左で透明、右で不透明。本文と一覧は読みやすい下地を保ちます。</p>
         <div class="system-row"><label class="material-motion-option"><input id="materialReduceMotion" type="checkbox"><span>動きを抑える</span></label></div>

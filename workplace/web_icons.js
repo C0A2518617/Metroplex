@@ -44,19 +44,39 @@
     return { definition, sourceSize, entry };
   }
 
+  // Themes may resize the icon box in CSS (Glass toolbars use 36px). The mask
+  // must be scaled to the box actually drawn, or neighbouring atlas cells
+  // bleed into it, so the laid-out size wins over the declared one.
+  const sizeObserver = typeof ResizeObserver === 'function' ?
+    new ResizeObserver(entries => entries.forEach(entry => renderElement(entry.target))) : null;
+  const observed = new WeakSet();
+
+  function displayedSize(element, declared) {
+    // Layout size, not the transformed one: hover scale must not re-slice.
+    const measured = Math.min(element.offsetWidth || 0, element.offsetHeight || 0);
+    return measured >= 1 ? Math.round(measured * 4) / 4 : declared;
+  }
+
   function renderElement(element) {
     const requestedName = element.dataset.uiIcon || 'Missing';
-    const cssPixels = Number(element.dataset.uiIconSize) || 20;
+    const declaredPixels = Number(element.dataset.uiIconSize) || 20;
+    if (sizeObserver && !observed.has(element)) {
+      observed.add(element);
+      sizeObserver.observe(element);
+    }
+    // Keep the declared size as the box default before measuring it.
+    element.classList.add('ui-icon-sprite');
+    if (element.style.getPropertyValue('--ui-icon-size') !== `${declaredPixels}px`)
+      element.style.setProperty('--ui-icon-size', `${declaredPixels}px`);
+    const cssPixels = displayedSize(element, declaredPixels);
     const cacheKey = `${requestedName}:${cssPixels}:${window.devicePixelRatio || 1}`;
     if (element.dataset.uiIconRendered === cacheKey) return;
 
     const { definition, sourceSize, entry } = resolve(requestedName, cssPixels);
     const [x, y] = entry;
     const scale = cssPixels / sourceSize;
-    element.classList.add('ui-icon-sprite');
     element.setAttribute('aria-hidden', 'true');
     element.dataset.iconTooltip = definition.tooltip;
-    element.style.setProperty('--ui-icon-size', `${cssPixels}px`);
     element.style.setProperty('--ui-icon-image', `url("${imageUrl}")`);
     element.style.setProperty('--ui-icon-atlas-size', `${atlas.width * scale}px ${atlas.height * scale}px`);
     element.style.setProperty('--ui-icon-position', `${-x * scale}px ${-y * scale}px`);
@@ -73,11 +93,18 @@
   imageProbe.addEventListener('error', () =>
     console.error(`Metroplex Web UI icon atlas failed to load: ${imageUrl}`));
   imageProbe.src = imageUrl;
-  new MutationObserver(records => records.forEach(record =>
+  new MutationObserver(records => records.forEach(record => {
+    if (record.type === 'attributes') {
+      if (record.target instanceof Element && record.target.matches('[data-ui-icon]')) renderElement(record.target);
+      return;
+    }
     record.addedNodes.forEach(node => {
       if (node instanceof Element) render(node);
-    })))
-    .observe(document.body, { childList: true, subtree: true });
+    });
+  }))
+    .observe(document.body, { childList: true, subtree: true,
+                              attributes: true, attributeFilter: ['data-ui-icon', 'data-ui-icon-size'] });
+  document.addEventListener('metroplex:themechange', () => render());
   window.addEventListener('resize', () => render());
 
   window.MetroplexIcons = Object.freeze({ render, resolve });

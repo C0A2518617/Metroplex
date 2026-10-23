@@ -15,6 +15,8 @@
     };
     const labels = [];
     const label = (node, ja, english) => { labels.push({node, ja, english}); return node; };
+    const iconLabels = [];
+    const iconLabel = (node, ja, english) => { iconLabels.push({node, ja, english}); return node; };
     const style = make('style', document.head);
     style.textContent = `
       #cityNetworksPanel[hidden] { display:none !important; }
@@ -101,8 +103,10 @@
     const rows = make('tbody',table,'cityNetworkDevelopmentRows');
     const empty = label(make('p',development,'cityNetworkDevelopmentEmpty'),'地区の情報を待っています。','Waiting for district information.');
     const launchers = [];
-    const corner = document.querySelector('.corner-right');
-    if (corner) { const node = make('button',corner,'cityNetworksButton'); node.className = 'visual-inspector-launch'; launchers.push(node); }
+    // The HUD owns its icon button inside the management toolbar; only its
+    // accessible name and tip are localized here so the icon survives.
+    const hudButton = document.getElementById('cityNetworksButton');
+    if (hudButton) launchers.push(hudButton);
     const info = document.querySelector('#heatmapPanel .panel-scroll');
     if (info) { const node = make('button',info); node.className = 'row'; launchers.push(node); }
     const setOpen = value => {
@@ -112,7 +116,9 @@
       else if (opener?.focus) opener.focus();
     };
     for (const launcher of launchers) {
-      launcher.type = 'button'; label(launcher,'都市ネットワーク','City networks');
+      launcher.type = 'button';
+      if (launcher === hudButton) iconLabel(launcher,'都市ネットワーク','City networks');
+      else label(launcher,'都市ネットワーク','City networks');
       launcher.setAttribute('aria-controls',panel.id); launcher.setAttribute('aria-expanded','false');
       launcher.addEventListener('click',() => setOpen(panel.hidden));
     }
@@ -143,6 +149,12 @@
     };
     function render() {
       for (const item of labels) item.node.textContent = text(item.ja,item.english);
+      for (const item of iconLabels) {
+        const caption = text(item.ja,item.english);
+        item.node.setAttribute('aria-label',caption);
+        const tip = item.node.querySelector?.('.tip');
+        if (tip) tip.textContent = caption;
+      }
       apply.disabled = !latest;
       if (!latest) { status.textContent = text('都市と同期中…','Synchronizing city…'); return; }
       for (const [i,key] of ['roadFreight','railFreight','imports','exports','shortages'].entries()) freight[i].textContent = format(latest[key]);

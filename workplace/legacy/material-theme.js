@@ -6,8 +6,15 @@
   const legacyKey = 'metroplex.ui.theme';
   const themes = new Set(['modern', 'glass', 'glass-low']);
   const aliases = new Map([['civic95','modern'],['Modern','modern'],['Glass','glass'],['Glass(Low)','glass-low']]);
-  const normalize = value => themes.has(value) ? value : aliases.get(value) || 'modern';
-  let theme = 'modern', reduceMotion = false, storageFailed = false;
+  const normalize = value => themes.has(value) ? value : aliases.get(value) || 'glass';
+  // Version 1 could not tell a chosen Modern from the old default, so stored
+  // Modern moves to the Glass default once; version 2 keeps every choice.
+  const storageVersion = 2;
+  const migrate = (value, version) => {
+    const normalized = normalize(value);
+    return version < 2 && normalized === 'modern' ? 'glass' : normalized;
+  };
+  let theme = 'glass', reduceMotion = false, storageFailed = false;
   let glassOpacity = .35, highContrast = false, reduceTransparency = false;
   const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
   const contrastPreference = matchMedia('(prefers-contrast: more)');
@@ -19,18 +26,20 @@
     const raw = localStorage.getItem(storageKey);
     if (raw !== null) {
       const stored = JSON.parse(raw);
-      if (stored && stored.version === 1) {
-        theme = normalize(stored.theme);
+      if (stored && (stored.version === 1 || stored.version === storageVersion)) {
+        theme = migrate(stored.theme, stored.version);
         reduceMotion = stored.reduceMotion === true;
         if (Number.isFinite(stored.glassOpacity)) glassOpacity=Math.max(0,Math.min(1,stored.glassOpacity));
         highContrast=stored.highContrast===true;
         reduceTransparency=stored.reduceTransparency===true;
+        if (stored.version !== storageVersion)
+          localStorage.setItem(storageKey, JSON.stringify({version:storageVersion, theme, reduceMotion, glassOpacity, highContrast, reduceTransparency}));
       }
     } else {
       const legacy = localStorage.getItem(legacyKey);
       if (legacy !== null) {
-        theme = normalize(legacy);
-        localStorage.setItem(storageKey, JSON.stringify({version:1, theme, reduceMotion, glassOpacity, highContrast, reduceTransparency}));
+        theme = migrate(legacy, 1);
+        localStorage.setItem(storageKey, JSON.stringify({version:storageVersion, theme, reduceMotion, glassOpacity, highContrast, reduceTransparency}));
       }
     }
   } catch (_) {
@@ -161,7 +170,7 @@
   }
   function persist() {
     try {
-      localStorage.setItem(storageKey, JSON.stringify({version:1, theme, reduceMotion, glassOpacity, highContrast, reduceTransparency}));
+      localStorage.setItem(storageKey, JSON.stringify({version:storageVersion, theme, reduceMotion, glassOpacity, highContrast, reduceTransparency}));
       storageFailed = false;
     } catch (_) { storageFailed = true; }
     updateControls();

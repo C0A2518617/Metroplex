@@ -47,7 +47,9 @@ const fs = require('node:fs');
           els.forEach((a,i)=>els.slice(i+1).forEach(b=>{if(a.x<b.right&&a.right>b.x&&a.y<b.bottom&&a.bottom>b.y)issues.push('HUD clusters overlap');}));
           const top=document.querySelector('.bottom-primary').getBoundingClientRect();
           const bottom=document.querySelector('.bottom-secondary').getBoundingClientRect();
-          if(top.bottom>bottom.top+1 || Math.abs(top.left-bottom.left)>1) issues.push('HUD is not two vertically stacked rows');
+          // Glass floats the status row as an inset pill; it must still sit
+          // below the control row and inside its horizontal extent.
+          if(top.bottom>bottom.top+1 || bottom.left<top.left-1 || bottom.right>top.right+1) issues.push('HUD is not two vertically stacked rows');
           if(top.height<49 || bottom.height<37) issues.push(`HUD grid rows collapsed ${top.height}/${bottom.height}`);
           for(const selector of ['#mapBtn','#cameraBtn','#cityFeedTicker','#cityName']) {
             const el=document.querySelector(selector), r=el.getBoundingClientRect();

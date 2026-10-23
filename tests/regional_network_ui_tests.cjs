@@ -8,7 +8,7 @@ const path = require('node:path');
   try {
     const page = await browser.newPage({viewport:{width:1200,height:900}});
     const errors = []; page.on('pageerror',error=>errors.push(error.message));
-    await page.setContent('<html><head><style>.side-panel{position:absolute;top:50px;max-height:750px;background:white;border:1px solid}#frame{height:900px}.corner-right{position:absolute;right:12px}#heatmapPanel{left:0}</style></head><body><div id="frame"><div class="corner-right"></div><div id="heatmapPanel"><div class="panel-scroll"></div></div></div></body></html>');
+    await page.setContent('<html><head><style>.side-panel{position:absolute;top:50px;max-height:750px;background:white;border:1px solid}#frame{height:900px}.corner-right{position:absolute;right:12px}#heatmapPanel{left:0}</style></head><body><div id="frame"><div class="corner-right"></div><nav class="management-tools"><button type="button" id="municipalitiesBtn" class="icon-btn"><span class="icon" data-ui-icon="District"></span><span class="tip">自治体</span></button></nav><div id="heatmapPanel"><div class="panel-scroll"></div></div></div></body></html>');
     await page.evaluate(() => {
       window.__sent=[]; window.__listeners=[];
       window.MetroplexI18n={locale:'ja-JP'};
@@ -25,8 +25,11 @@ const path = require('node:path');
       transfers:[{agreementId:5,provider:1,recipient:2,service:1,capacity:40,monthlyPayment:100}],status:'',
     };
     await page.evaluate(state=>window.__listeners.forEach(listener=>listener({data:{type:'snapshot',regionalNetwork:state}})),state);
-    await page.locator('.corner-right button').click();
+    await page.locator('#municipalitiesBtn').click();
     assert.equal(await panel.isVisible(),true);
+    assert.equal(await page.locator('.corner-right button').count(),0,'regional launcher leaked into the top-right corner');
+    assert.equal(await page.locator('#municipalitiesBtn [data-ui-icon]').count(),1,'HUD icon was replaced by text');
+    assert.equal(await page.locator('#municipalitiesBtn').getAttribute('aria-label'),'自治体・広域連携');
     await page.getByLabel('名称',{exact:true}).fill('港市');
     await panel.getByRole('button',{name:'自治体を作成',exact:true}).click();
     assert.deepEqual(await page.evaluate(()=>window.__sent.pop()),{type:'regionalNetwork',action:'create',name:'港市'});
@@ -77,7 +80,7 @@ const path = require('node:path');
     // This panel must use the viewport rather than collapsing inside that frame.
     await page.setViewportSize({width:390,height:844});
     await page.evaluate(()=>{const frame=document.getElementById('frame');frame.style.height='220px';frame.style.marginTop='300px';});
-    await page.locator('.corner-right button').click();
+    await page.locator('#municipalitiesBtn').click();
     const narrow=await panel.boundingBox();
     assert.ok(narrow.height>600&&narrow.x>=0&&narrow.y>=0&&narrow.x+narrow.width<=390&&narrow.y+narrow.height<=844,
       'regional panel collapsed or escaped narrow viewport');

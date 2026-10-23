@@ -120,6 +120,14 @@ def main() -> int:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
 
+    # A missing staged script fails silently in WebView2 (the Glass icon
+    # artwork once shipped as a 404), so every local reference must resolve.
+    local_references = re.findall(r'<(?:script|link)\b[^>]*\b(?:src|href)="([^"#?:]+)"', html)
+    missing_staged = sorted(reference for reference in local_references
+                            if not (web_root / reference).is_file())
+    check.require(not missing_staged,
+                  f"host document references files that were not staged: {missing_staged}")
+
     actual_icons = set(METADATA_ICON.findall(metadata))
     referenced_icons = set(HTML_ICON.findall(html))
     missing_metadata = sorted(expected_icons - actual_icons)

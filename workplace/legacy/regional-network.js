@@ -42,8 +42,9 @@
   const summary = make('div', '', body);
   const status = make('output', '', body); status.setAttribute('aria-live', 'polite');
   const launchers = [make('button', '', anchor)]; launchers[0].className = 'row';
-  const corner = document.querySelector('.corner-right');
-  if (corner) { const launch = make('button', '', corner); launch.className = 'visual-inspector-launch'; launchers.push(launch); }
+  // The HUD owns this icon button in the management toolbar; keep its icon.
+  const hudButton = document.getElementById('municipalitiesBtn');
+  if (hudButton) launchers.push(hudButton);
   let lastLauncher = launchers[0];
   const setOpen = value => {
     open = value; panel.hidden = !value; panel.classList.toggle('open', value); panel.setAttribute('aria-hidden', String(!value));
@@ -146,7 +147,12 @@
   function render() {
     title.textContent = text('自治体・広域連携','Municipalities & region');
     close.setAttribute('aria-label',text('広域連携を閉じる','Close regional panel'));
-    for (const launch of launchers) launch.textContent = text('自治体・広域連携','Municipalities');
+    for (const launch of launchers) {
+      if (launch !== hudButton) { launch.textContent = text('自治体・広域連携','Municipalities'); continue; }
+      launch.setAttribute('aria-label', text('自治体・広域連携','Municipalities & region'));
+      const tip = launch.querySelector('.tip');
+      if (tip) tip.textContent = text('自治体','Municipalities');
+    }
     for (const item of labels) { const caption = text(item.ja,item.english); item.element.textContent = caption; item.control?.setAttribute('aria-label',caption); }
     intro.textContent = text('同じ都市の行政区域を分け、税率と共同サービスを管理できます。作成した自治体にはチャンクを割り当ててください。','Divide your city into municipalities and manage local taxes and shared services. Assign real city chunks to each new municipality.');
     taxHelp.textContent = text('この自治体では、標準値（資産税1%、所得税0.6%、売上税0.4%）からの変更分が全市税率に加減されます。用途別の資産税の差と、全市の税率設定を引き継ぎます。','For this municipality, changes from the standard rates (property 1%, income 0.6%, sales 0.4%) are added to citywide tax rates. Property-tax differences between land uses and citywide tax policy continue to apply.');

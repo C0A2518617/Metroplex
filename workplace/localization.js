@@ -706,6 +706,7 @@
     '都市基盤、調査、情報ビュー、財政、公共サービス、鉄道開業まで':'City foundations, inspection, info views, finances, public services, and opening a railway',
     '選んだコース用の新しい都市を作成します。現在の都市を学び直すときは右上のガイドを使えます。':'Creates a new city for this course. Use the upper-right guide to learn again in the current city.',
     '都市ガイドを表示':'Show city guide', 'ガイド':'Guide',
+    '表示・画質調整':'Display & graphics tuning', '都市ネットワーク':'City networks', '自治体・広域連携':'Municipalities & region',
     '最初の都市ガイド':'First City Guide', 'あり':'On', 'なし':'Off',
     '道路、住宅、外部供給、着工、入居までこの都市で案内します。':'Guides roads, homes, external utilities, construction, and first residents in this city.',
     '保存データ':'Saved Cities', '通常保存':'Normal Save',
