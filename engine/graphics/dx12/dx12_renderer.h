@@ -1516,6 +1516,9 @@ private:
     ResourceCategory resource_category_ = ResourceCategory::Other;
     std::vector<PendingDefaultCopy> pending_default_copies_;
     std::vector<std::unique_ptr<Dx12Buffer>> pending_default_staging_;
+    // Pending copy count per destination, so every ordinary upload does not
+    // scan the whole queue for work it would supersede.
+    std::unordered_map<ID3D12Resource*, std::size_t> pending_default_destinations_;
     std::array<std::vector<std::unique_ptr<Dx12Buffer>>, frame_count> in_flight_default_staging_{};
     struct RetiredDefaultBuffer {
         std::uint64_t fence_value = 0;

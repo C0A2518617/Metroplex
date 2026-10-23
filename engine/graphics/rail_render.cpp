@@ -2758,6 +2758,24 @@ void append_tunnel_approaches(RoadRenderMesh& mesh, const rail::RailNetwork& net
         }
     }
 }
+
+// Every edge resolves both endpoints during a mesh rebuild. Scanning the node
+// list per lookup made a dense user-built network quadratic, so index it once.
+// The first node of a duplicated id wins, matching the former linear scan.
+class RailNodeIndex {
+public:
+    explicit RailNodeIndex(const rail::RailNetwork& network) {
+        nodes_.reserve(network.nodes().size());
+        for (const auto& node : network.nodes()) nodes_.emplace(node.id, &node);
+    }
+    [[nodiscard]] const rail::RailNode* find(rail::RailNodeId id) const noexcept {
+        const auto entry = nodes_.find(id);
+        return entry == nodes_.end() ? nullptr : entry->second;
+    }
+
+private:
+    std::unordered_map<rail::RailNodeId, const rail::RailNode*> nodes_;
+};
 } // namespace
 
 RailTrainElevationResolver::RailTrainElevationResolver(const rail::RailNetwork& network,
@@ -2766,10 +2784,16 @@ RailTrainElevationResolver::RailTrainElevationResolver(const rail::RailNetwork& 
 
 double RailTrainElevationResolver::formation_elevation(const rail::RailVehiclePose& pose) {
     if (terrain_ == nullptr) return pose.elevation;
-    const auto edge = std::find_if(network_.edges().begin(), network_.edges().end(),
-        [&pose](const rail::RailEdge& candidate) { return candidate.id == pose.edge_id; });
-    if (edge == network_.edges().end() ||
-        edge->elevation_mode == rail::RailElevationMode::Underground) return pose.elevation;
+    if (edges_.empty() && !network_.edges().empty()) {
+        edges_.reserve(network_.edges().size());
+        for (const auto& candidate : network_.edges()) edges_.emplace(candidate.id, &candidate);
+        nodes_.reserve(network_.nodes().size());
+        for (const auto& node : network_.nodes()) nodes_.emplace(node.id, &node);
+    }
+    const auto edge_entry = edges_.find(pose.edge_id);
+    if (edge_entry == edges_.end()) return pose.elevation;
+    const rail::RailEdge* edge = edge_entry->second;
+    if (edge->elevation_mode == rail::RailElevationMode::Underground) return pose.elevation;
     if (joint_modes_.empty()) joint_modes_ = rail_joint_modes(network_);
     if (edge->elevation_mode != rail::RailElevationMode::Surface) {
         const auto mixed = [&](rail::RailNodeId id) {
@@ -2793,11 +2817,11 @@ double RailTrainElevationResolver::formation_elevation(const rail::RailVehiclePo
         }
     }
 
-    const auto from = std::find_if(network_.nodes().begin(), network_.nodes().end(),
-        [edge](const rail::RailNode& node) { return node.id == edge->from; });
-    const auto to = std::find_if(network_.nodes().begin(), network_.nodes().end(),
-        [edge](const rail::RailNode& node) { return node.id == edge->to; });
-    if (from == network_.nodes().end() || to == network_.nodes().end()) return pose.elevation;
+    const auto from_entry = nodes_.find(edge->from);
+    const auto to_entry = nodes_.find(edge->to);
+    if (from_entry == nodes_.end() || to_entry == nodes_.end()) return pose.elevation;
+    const rail::RailNode* from = from_entry->second;
+    const rail::RailNode* to = to_entry->second;
     const double dx = to->x - from->x, dz = to->z - from->z;
     const double squared_length = dx * dx + dz * dz;
     if (!(squared_length > 1.0e-6)) return pose.elevation;
@@ -2870,6 +2894,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
     // result remains safe to cache across train poses.
     (void)visual_time_seconds;
     RoadRenderMesh mesh;
+    const RailNodeIndex node_index(network);
     const auto legacy_double_edges = legacy_double_track_centerlines(network);
     const auto joint_modes = rail_joint_modes(network);
     const auto& cant = rail_cant_profile(network);
@@ -2896,9 +2921,9 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
     const float platform_edge_color[] = {0.96F, 0.72F, 0.10F, 1.0F};
     append_tunnel_approaches(mesh, network, terrain, render_bounds);
     for (const auto& edge : network.edges()) {
-        const auto from = std::find_if(network.nodes().begin(), network.nodes().end(), [&edge](const auto& node) { return node.id == edge.from; });
-        const auto to = std::find_if(network.nodes().begin(), network.nodes().end(), [&edge](const auto& node) { return node.id == edge.to; });
-        if (from == network.nodes().end() || to == network.nodes().end() || !edge.enabled ||
+        const auto* from = node_index.find(edge.from);
+        const auto* to = node_index.find(edge.to);
+        if (!from || !to || !edge.enabled ||
             edge.station_internal || edge.elevation_mode == rail::RailElevationMode::Underground) continue;
         const bool legacy_double = legacy_double_edges.contains(edge.id);
         const auto earthwork_companion = legacy_double ?
@@ -3124,9 +3149,9 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
     const float fence_base_color[]{.48F,.49F,.45F,1};
     for (const auto& edge:network.edges()) {
         if (!edge.enabled || edge.station_internal || edge.elevation_mode!=rail::RailElevationMode::Surface) continue;
-        const auto from=std::find_if(network.nodes().begin(),network.nodes().end(),[&](const auto& n){return n.id==edge.from;});
-        const auto to=std::find_if(network.nodes().begin(),network.nodes().end(),[&](const auto& n){return n.id==edge.to;});
-        if (from==network.nodes().end() || to==network.nodes().end()) continue;
+        const auto* from = node_index.find(edge.from);
+        const auto* to = node_index.find(edge.to);
+        if (!from || !to) continue;
         const bool legacy=legacy_double_edges.contains(edge.id);
         const auto companion=legacy?std::optional<rail::RailSnapTarget>{}:parallel_track_at_midpoint(network,edge,*from,*to);
         const auto path=edge_path(edge,*from,*to,terrain,render_bounds,legacy?rail::rail_standard_station_track_offset:0,lod,&joint_modes);
@@ -3221,9 +3246,9 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
     std::vector<std::array<double,2>> crossing_centers;
     if(roads)for(const auto& edge:network.edges()) {
         if(!edge.enabled || edge.station_internal || edge.elevation_mode!=rail::RailElevationMode::Surface)continue;
-        const auto from=std::find_if(network.nodes().begin(),network.nodes().end(),[&](const auto& n){return n.id==edge.from;});
-        const auto to=std::find_if(network.nodes().begin(),network.nodes().end(),[&](const auto& n){return n.id==edge.to;});
-        if(from==network.nodes().end()||to==network.nodes().end())continue;
+        const auto* from = node_index.find(edge.from);
+        const auto* to = node_index.find(edge.to);
+        if(!from||!to)continue;
         const bool legacy=legacy_double_edges.contains(edge.id);
         const auto companion=legacy?std::optional<rail::RailSnapTarget>{}:parallel_track_at_midpoint(network,edge,*from,*to);
         if(companion && companion->edge_id && edge.id>companion->edge_id)continue;
@@ -3331,11 +3356,9 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
         if (!edge.enabled || edge.station_internal ||
             (edge.elevation_mode != rail::RailElevationMode::Elevated &&
              edge.elevation_mode != rail::RailElevationMode::Bridge)) continue;
-        const auto from = std::find_if(network.nodes().begin(), network.nodes().end(),
-            [&edge](const auto& node) { return node.id == edge.from; });
-        const auto to = std::find_if(network.nodes().begin(), network.nodes().end(),
-            [&edge](const auto& node) { return node.id == edge.to; });
-        if (from == network.nodes().end() || to == network.nodes().end()) continue;
+        const auto* from = node_index.find(edge.from);
+        const auto* to = node_index.find(edge.to);
+        if (!from || !to) continue;
         const bool legacy_double = legacy_double_edges.contains(edge.id);
         const double deck_half_width = 2.125 +
             (legacy_double ? rail::rail_standard_station_track_offset : 0.0);
@@ -3404,11 +3427,9 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
         junction_directions;
     for (const auto& edge : network.edges()) {
         if (!edge.enabled || edge.station_internal) continue;
-        const auto from = std::find_if(network.nodes().begin(), network.nodes().end(),
-            [&edge](const auto& candidate) { return candidate.id == edge.from; });
-        const auto to = std::find_if(network.nodes().begin(), network.nodes().end(),
-            [&edge](const auto& candidate) { return candidate.id == edge.to; });
-        if (from == network.nodes().end() || to == network.nodes().end()) continue;
+        const auto* from = node_index.find(edge.from);
+        const auto* to = node_index.find(edge.to);
+        if (!from || !to) continue;
         const double dx = to->x - from->x;
         const double dz = to->z - from->z;
         const double length = std::hypot(dx, dz);
@@ -5337,6 +5358,7 @@ RoadRenderMesh build_rail_service_preview_mesh(const rail::RailNetwork& network,
     std::span<const rail::RailEdgeId> route_edges, std::span<const rail::RailServiceStop> stops,
     const std::array<float, 4>& color, const terrain::TerrainHeightfield* terrain) {
     RoadRenderMesh mesh;
+    const RailNodeIndex node_index(network);
     const auto joint_modes = rail_joint_modes(network);
     const float route_casing[] = {0.03F, 0.08F, 0.11F, 0.88F};
     const float route_core[] = {color[0], color[1], color[2], color[3]};
@@ -5346,11 +5368,9 @@ RoadRenderMesh build_rail_service_preview_mesh(const rail::RailNetwork& network,
             [edge_id](const auto& candidate) { return candidate.id == edge_id; });
         if (edge == network.edges().end() || !edge->enabled ||
             edge->elevation_mode == rail::RailElevationMode::Underground) continue;
-        const auto from = std::find_if(network.nodes().begin(), network.nodes().end(),
-            [edge](const auto& node) { return node.id == edge->from; });
-        const auto to = std::find_if(network.nodes().begin(), network.nodes().end(),
-            [edge](const auto& node) { return node.id == edge->to; });
-        if (from == network.nodes().end() || to == network.nodes().end()) continue;
+        const auto* from = node_index.find(edge->from);
+        const auto* to = node_index.find(edge->to);
+        if (!from || !to) continue;
         const auto path = edge_path(*edge, *from, *to, terrain, nullptr,
             legacy_double_track_centerline(network, *edge) ?
                 rail::rail_standard_station_track_offset : 0.0, CorridorRenderLod::Near, &joint_modes);

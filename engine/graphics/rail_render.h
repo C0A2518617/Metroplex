@@ -177,6 +177,9 @@ private:
     const terrain::TerrainHeightfield* terrain_;
     const RoadRenderBounds* render_bounds_;
     std::unordered_map<rail::RailNodeId, unsigned> joint_modes_;
+    // Built on first use: every rendered car resolves its edge and endpoints.
+    std::unordered_map<rail::RailEdgeId, const rail::RailEdge*> edges_;
+    std::unordered_map<rail::RailNodeId, const rail::RailNode*> nodes_;
     std::unordered_map<rail::RailEdgeId, std::vector<ProfileSample>> edge_profiles_;
     std::unordered_map<rail::RailStationId, double> station_elevations_;
 };

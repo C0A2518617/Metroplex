@@ -5937,17 +5937,21 @@ void Dx12Renderer::retire_default_buffer(std::unique_ptr<Dx12Buffer>& buffer) {
 
 void Dx12Renderer::collect_retired_default_buffers() {
     const auto completed = fence_ ? fence_->GetCompletedValue() : UINT64_MAX;
-    for (auto iterator = retired_default_buffers_.begin(); iterator != retired_default_buffers_.end();) {
-        if (iterator->fence_value == 0U || iterator->fence_value <= completed) {
-            if (iterator->buffer->cpu_visible()) {
+    // One stable compaction pass: erasing per completed entry was quadratic
+    // when a large tile rebuild retired thousands of buffers at once.
+    std::size_t kept = 0U;
+    for (auto& item : retired_default_buffers_) {
+        if (item.fence_value == 0U || item.fence_value <= completed) {
+            if (item.buffer->cpu_visible()) {
                 throw std::logic_error("UPLOAD heap buffer found in the DEFAULT buffer retirement queue");
             }
-            reusable_default_buffers_.push_back(std::move(iterator->buffer));
-            iterator = retired_default_buffers_.erase(iterator);
+            reusable_default_buffers_.push_back(std::move(item.buffer));
         } else {
-            ++iterator;
+            if (&retired_default_buffers_[kept] != &item) retired_default_buffers_[kept] = std::move(item);
+            ++kept;
         }
     }
+    retired_default_buffers_.resize(kept);
     // Retain only a bounded residency high-water mark. Terrain page buffers are
     // deliberately similar in size, so this absorbs normal page churn without
     // keeping VRAM proportional to every location the player has visited.
@@ -5957,12 +5961,15 @@ void Dx12Renderer::collect_retired_default_buffers() {
     constexpr std::size_t maximum_pool_bytes = 16U * 1024U * 1024U;
     std::size_t pooled_bytes = 0U;
     for (const auto& item : reusable_default_buffers_) pooled_bytes += static_cast<std::size_t>(item->size_bytes());
-    while (reusable_default_buffers_.size() > maximum_pool_buffers || pooled_bytes > maximum_pool_bytes) {
-        const auto largest = std::max_element(reusable_default_buffers_.begin(), reusable_default_buffers_.end(),
-            [](const auto& left, const auto& right) { return left->size_bytes() < right->size_bytes(); });
-        if (largest == reusable_default_buffers_.end()) break;
-        pooled_bytes -= static_cast<std::size_t>((*largest)->size_bytes());
-        reusable_default_buffers_.erase(largest);
+    if (reusable_default_buffers_.size() <= maximum_pool_buffers && pooled_bytes <= maximum_pool_bytes) return;
+    // Evict largest first, as before, but sort once instead of repeating a
+    // max_element scan and a middle erase for every evicted buffer.
+    std::stable_sort(reusable_default_buffers_.begin(), reusable_default_buffers_.end(),
+        [](const auto& left, const auto& right) { return left->size_bytes() < right->size_bytes(); });
+    while (!reusable_default_buffers_.empty() &&
+        (reusable_default_buffers_.size() > maximum_pool_buffers || pooled_bytes > maximum_pool_bytes)) {
+        pooled_bytes -= static_cast<std::size_t>(reusable_default_buffers_.back()->size_bytes());
+        reusable_default_buffers_.pop_back();
     }
 }
 
@@ -6001,15 +6008,25 @@ void Dx12Renderer::cancel_pending_default_uploads(ID3D12Resource* destination) {
     if (pending_default_copies_.size() != pending_default_staging_.size()) {
         throw std::logic_error("DEFAULT upload copy/staging queues are out of sync");
     }
-    for (std::size_t index = 0U; index < pending_default_copies_.size();) {
-        if (pending_default_copies_[index].destination != destination) {
-            ++index;
+    const auto pending = pending_default_destinations_.find(destination);
+    if (pending == pending_default_destinations_.end()) return;
+    pending_default_destinations_.erase(pending);
+    // Stable compaction keeps the surviving copies in queue order; flush relies
+    // on adjacent copies of one destination to share a single barrier pair.
+    std::size_t kept = 0U;
+    for (std::size_t index = 0U; index < pending_default_copies_.size(); ++index) {
+        if (pending_default_copies_[index].destination == destination) {
+            reusable_upload_buffers_.push_back(std::move(pending_default_staging_[index]));
             continue;
         }
-        reusable_upload_buffers_.push_back(std::move(pending_default_staging_[index]));
-        pending_default_copies_.erase(pending_default_copies_.begin() + static_cast<std::ptrdiff_t>(index));
-        pending_default_staging_.erase(pending_default_staging_.begin() + static_cast<std::ptrdiff_t>(index));
+        if (kept != index) {
+            pending_default_copies_[kept] = pending_default_copies_[index];
+            pending_default_staging_[kept] = std::move(pending_default_staging_[index]);
+        }
+        ++kept;
     }
+    pending_default_copies_.resize(kept);
+    pending_default_staging_.resize(kept);
 }
 
 void Dx12Renderer::queue_default_upload(Dx12Buffer& dest, std::span<const std::byte> data,
@@ -6045,6 +6062,7 @@ void Dx12Renderer::queue_default_upload(Dx12Buffer& dest, std::span<const std::b
         static_cast<UINT64>(data.size_bytes()), static_cast<UINT64>(destination_offset),
         dest.size_bytes()});
     pending_default_staging_.push_back(std::move(staging));
+    ++pending_default_destinations_[dest.native_resource()];
 }
 
 void Dx12Renderer::upload_default_streaming(Dx12Buffer& dest,
@@ -6202,6 +6220,7 @@ void Dx12Renderer::flush_default_uploads() {
         record_default_copy(copy, first, last);
     }
     pending_default_copies_.clear();
+    pending_default_destinations_.clear();
     in_flight_default_staging_[frame_index_] = std::move(pending_default_staging_);
 }
 
@@ -9652,6 +9671,10 @@ void Dx12Renderer::render_frame() {
     ++frame_metrics_.triangles;
 
     command_list_->EndQuery(timestamp_query_heap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,timestamp_start+23U);
+    // At zero strength the extract shader writes black and composition never
+    // samples either bloom texture, so skip both passes. The bloom targets
+    // then stay in PIXEL_SHADER_RESOURCE, the state they rest in between frames.
+    const bool bloom_enabled = post_constants[344] > 0.0F;
     D3D12_RESOURCE_BARRIER bloom_extract_barriers[2]{};
     bloom_extract_barriers[0].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
     bloom_extract_barriers[0].Transition.pResource = temporal_targets_[current_temporal_index].Get();
@@ -9663,63 +9686,64 @@ void Dx12Renderer::render_frame() {
     bloom_extract_barriers[1].Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     bloom_extract_barriers[1].Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
     bloom_extract_barriers[1].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-    command_list_->ResourceBarrier(static_cast<UINT>(std::size(bloom_extract_barriers)),
-        bloom_extract_barriers);
-    auto bloom_half_rtv = post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
-    bloom_half_rtv.ptr += static_cast<SIZE_T>(4U) * post_process_rtv_descriptor_size_;
+    // The temporal transition is always needed: tone mapping reads that target.
+    command_list_->ResourceBarrier(bloom_enabled ? 2U : 1U, bloom_extract_barriers);
     const D3D12_VIEWPORT bloom_half_viewport{0.0F, 0.0F,
         static_cast<float>(bloom_half_width), static_cast<float>(bloom_half_height), 0.0F, 1.0F};
     const D3D12_RECT bloom_half_scissor{0, 0, static_cast<LONG>(bloom_half_width),
         static_cast<LONG>(bloom_half_height)};
-    command_list_->OMSetRenderTargets(1U, &bloom_half_rtv, FALSE, nullptr);
-    command_list_->RSSetViewports(1U, &bloom_half_viewport);
-    command_list_->RSSetScissorRects(1U, &bloom_half_scissor);
-    command_list_->SetPipelineState(bloom_extract_pipeline_state_.Get());
-    command_list_->DrawInstanced(3U, 1U, 0U, 0U);
-    ++frame_metrics_.draw_calls;
-    ++frame_metrics_.triangles;
+    if (bloom_enabled) {
+        auto bloom_half_rtv = post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
+        bloom_half_rtv.ptr += static_cast<SIZE_T>(4U) * post_process_rtv_descriptor_size_;
+        command_list_->OMSetRenderTargets(1U, &bloom_half_rtv, FALSE, nullptr);
+        command_list_->RSSetViewports(1U, &bloom_half_viewport);
+        command_list_->RSSetScissorRects(1U, &bloom_half_scissor);
+        command_list_->SetPipelineState(bloom_extract_pipeline_state_.Get());
+        command_list_->DrawInstanced(3U, 1U, 0U, 0U);
+        ++frame_metrics_.draw_calls;
+        ++frame_metrics_.triangles;
 
-    D3D12_RESOURCE_BARRIER bloom_downsample_barriers[2]{};
-    bloom_downsample_barriers[0].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-    bloom_downsample_barriers[0].Transition.pResource = bloom_half_target_.Get();
-    bloom_downsample_barriers[0].Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
-    bloom_downsample_barriers[0].Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-    bloom_downsample_barriers[0].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-    bloom_downsample_barriers[1].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-    bloom_downsample_barriers[1].Transition.pResource = bloom_quarter_target_.Get();
-    bloom_downsample_barriers[1].Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-    bloom_downsample_barriers[1].Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
-    bloom_downsample_barriers[1].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-    command_list_->ResourceBarrier(static_cast<UINT>(std::size(bloom_downsample_barriers)),
-        bloom_downsample_barriers);
-    auto bloom_quarter_rtv = post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
-    bloom_quarter_rtv.ptr += static_cast<SIZE_T>(5U) * post_process_rtv_descriptor_size_;
-    const D3D12_VIEWPORT bloom_quarter_viewport{0.0F, 0.0F,
-        static_cast<float>(bloom_quarter_width), static_cast<float>(bloom_quarter_height), 0.0F, 1.0F};
-    const D3D12_RECT bloom_quarter_scissor{0, 0, static_cast<LONG>(bloom_quarter_width),
-        static_cast<LONG>(bloom_quarter_height)};
-    command_list_->OMSetRenderTargets(1U, &bloom_quarter_rtv, FALSE, nullptr);
-    command_list_->RSSetViewports(1U, &bloom_quarter_viewport);
-    command_list_->RSSetScissorRects(1U, &bloom_quarter_scissor);
-    command_list_->SetPipelineState(bloom_downsample_pipeline_state_.Get());
-    command_list_->DrawInstanced(3U, 1U, 0U, 0U);
-    ++frame_metrics_.draw_calls;
-    ++frame_metrics_.triangles;
+        D3D12_RESOURCE_BARRIER bloom_downsample_barriers[2]{};
+        bloom_downsample_barriers[0].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        bloom_downsample_barriers[0].Transition.pResource = bloom_half_target_.Get();
+        bloom_downsample_barriers[0].Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+        bloom_downsample_barriers[0].Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        bloom_downsample_barriers[0].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        bloom_downsample_barriers[1].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        bloom_downsample_barriers[1].Transition.pResource = bloom_quarter_target_.Get();
+        bloom_downsample_barriers[1].Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        bloom_downsample_barriers[1].Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+        bloom_downsample_barriers[1].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        command_list_->ResourceBarrier(static_cast<UINT>(std::size(bloom_downsample_barriers)),
+            bloom_downsample_barriers);
+        auto bloom_quarter_rtv = post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
+        bloom_quarter_rtv.ptr += static_cast<SIZE_T>(5U) * post_process_rtv_descriptor_size_;
+        const D3D12_VIEWPORT bloom_quarter_viewport{0.0F, 0.0F,
+            static_cast<float>(bloom_quarter_width), static_cast<float>(bloom_quarter_height), 0.0F, 1.0F};
+        const D3D12_RECT bloom_quarter_scissor{0, 0, static_cast<LONG>(bloom_quarter_width),
+            static_cast<LONG>(bloom_quarter_height)};
+        command_list_->OMSetRenderTargets(1U, &bloom_quarter_rtv, FALSE, nullptr);
+        command_list_->RSSetViewports(1U, &bloom_quarter_viewport);
+        command_list_->RSSetScissorRects(1U, &bloom_quarter_scissor);
+        command_list_->SetPipelineState(bloom_downsample_pipeline_state_.Get());
+        command_list_->DrawInstanced(3U, 1U, 0U, 0U);
+        ++frame_metrics_.draw_calls;
+        ++frame_metrics_.triangles;
+    }
 
     command_list_->EndQuery(timestamp_query_heap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,timestamp_start+24U);
     D3D12_RESOURCE_BARRIER composite_barriers[2]{};
     composite_barriers[0].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-    composite_barriers[0].Transition.pResource = bloom_quarter_target_.Get();
-    composite_barriers[0].Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
-    composite_barriers[0].Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    composite_barriers[0].Transition.pResource = render_targets_[frame_index_].Get();
+    composite_barriers[0].Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
+    composite_barriers[0].Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
     composite_barriers[0].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
     composite_barriers[1].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-    composite_barriers[1].Transition.pResource = render_targets_[frame_index_].Get();
-    composite_barriers[1].Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
-    composite_barriers[1].Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    composite_barriers[1].Transition.pResource = bloom_quarter_target_.Get();
+    composite_barriers[1].Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    composite_barriers[1].Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     composite_barriers[1].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-    command_list_->ResourceBarrier(static_cast<UINT>(std::size(composite_barriers)),
-        composite_barriers);
+    command_list_->ResourceBarrier(bloom_enabled ? 2U : 1U, composite_barriers);
     if (photo_effects_[1] > 0.0F) {
         const auto transition_photo = [&](ID3D12Resource* resource, bool to_render) {
             D3D12_RESOURCE_BARRIER barrier{};
@@ -10197,6 +10221,7 @@ void Dx12Renderer::shutdown() noexcept {
     next_fence_value_ = 1U;
     pending_default_copies_.clear();
     pending_default_staging_.clear();
+    pending_default_destinations_.clear();
     for (auto& staging : in_flight_default_staging_) staging.clear();
     retired_default_buffers_.clear();
     reusable_default_buffers_.clear();
