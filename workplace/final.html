@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="app/metroplex-ui.css">
 <link rel="stylesheet" href="styles/material-themes.css">
 <link rel="stylesheet" href="styles/glass-polish.css">
+<link rel="stylesheet" href="styles/docks.css">
+<link rel="stylesheet" href="styles/hud-clarity.css">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Metroplex</title>
 
@@ -93,7 +95,7 @@
     <div class="tutorial-progress" aria-hidden="true"><span id="tutorialProgress"></span></div>
   </aside>
 
-  <div id="heatmapPanel" class="side-panel">
+  <div id="heatmapPanel" class="side-panel dock-right">
     <div class="panel-head"><span>情報ビュー</span><button class="close-x" data-close-data onclick="togglePanel('heatmapPanel', false)">×</button></div>
     <div class="panel-scroll">
       <button type="button" class="row" data-view-control="DataDevelopment"><span class="dot"></span>開発圧力</button>
@@ -117,79 +119,15 @@
     </div>
   </div>
 
-  <aside id="inspectorPanel" class="side-panel" aria-live="polite" aria-label="選択対象の詳細">
+  <aside id="inspectorPanel" class="side-panel dock-left" aria-live="polite" aria-label="選択対象の詳細">
     <div class="panel-head">
       <span>選択対象の詳細</span>
       <div class="inspection-panel-actions">
-        <button type="button" class="inspection-mode-toggle" id="inspectionVisualToggle">描画調整</button>
         <button type="button" class="inspection-mode-toggle" id="inspectionModeToggle"
           aria-pressed="false" aria-label="分析表示に切り替える">分析</button>
         <button class="close-x" id="inspectorClose" aria-label="詳細を閉じる">×</button>
       </div>
     </div>
-    <section id="visualInspectorBody" hidden>
-      <p>設定はその場で反映されます。保存すると次回起動時にも適用されます。都市のシミュレーションには影響しません。</p>
-      <div class="visual-render-presets" role="group" aria-label="描画プリセット">
-        <button type="button" id="visualPresetLow" aria-pressed="false">低性能PC用</button>
-        <button type="button" id="visualPresetHigh" aria-pressed="false">高性能PC用</button>
-        <button type="button" id="visualPresetPhoto" aria-pressed="false">撮影用（画質優先）</button>
-      </div>
-      <output id="visualPresetStatus" aria-live="polite"></output>
-      <details id="visualInspectorAdvanced"><summary>詳細設定（カスタム）</summary>
-        <div id="visualInspectorControls"></div>
-      </details>
-      <div class="visual-inspector-actions">
-        <button type="button" id="visualInspectorSave">設定を保存</button>
-        <button type="button" id="visualInspectorReset">すべて初期値へ</button>
-        <button type="button" data-system-control="SettingsPerformanceOverlay">FPS・XYZ・LOD情報を切り替え</button>
-      </div>
-      <output id="visualInspectorStatus" aria-live="polite"></output>
-      <output id="visualGpuBudgetStatus"></output>
-      <details id="buildingPlacementControls" hidden><summary>選択建物の敷地内配置</summary>
-        <p>建物を選択して位置を調整できます。道路側が前方です。敷地内に収まり、都市の保存に含まれます。</p>
-        <label>左右 m <input id="buildingPlacementX" type="number" min="-100" max="100" step=".1" value="0"></label>
-        <label>前後 m <input id="buildingPlacementZ" type="number" min="-100" max="100" step=".1" value="0"></label>
-        <button type="button" id="buildingPlacementApply">配置を反映</button>
-        <label>敷地の表面 <select id="buildingSurface"><option value="0">用途に合わせる</option><option value="1">コンクリート</option><option value="2">アスファルト</option><option value="3">砂利</option><option value="4">草地</option></select></label>
-      </details>
-      <details id="buildingTenantControls" hidden><summary>選択建物のテナント</summary><div id="buildingTenantList"></div></details>
-      <details id="municipalLandControls"><summary>市有地の取得・売却</summary>
-        <p>空地をクリックして選択すると時価で取得できます。市有地は自動開発を留保し、空地のまま売却して財源にできます。</p>
-        <div id="municipalLandSelected"></div><div id="municipalLandHoldings"></div>
-        <output id="municipalLandStatus" aria-live="polite"></output>
-      </details>
-      <details id="infrastructurePlanning"><summary>インフラ計画（地価・再開発期待）</summary>
-        <p>画面中央を予定地として公表します。道路・線路の完成で計画が実現し、中止すると期待が後退します。</p>
-        <label>種類 <select id="infrastructurePlanKind"><option value="0">道路</option><option value="1">鉄道</option></select></label>
-        <label>対象半径 m <input id="infrastructurePlanRadius" type="number" min="50" max="5000" value="500" step="50"></label>
-        <button type="button" id="infrastructurePlanAnnounce">画面中央の計画を発表</button>
-        <div id="infrastructurePlanList"></div>
-        <output id="infrastructurePlanStatus" aria-live="polite"></output>
-      </details>
-      <details id="disasterControls"><summary>災害・復旧（都市に被害を与えます）</summary>
-        <p>画面中央を発生地点にします。見た目の設定とは異なり、建物・交通・財政に影響します。</p>
-        <label>災害の種類 <select id="disasterKind"><option value="0">地震</option><option value="1">ミサイル</option><option value="2">放火</option><option value="3">感染症</option><option value="4">津波</option></select></label>
-        <label>半径 m <input id="disasterRadius" type="number" min="1" max="50000" step="25" value="250"></label>
-        <label>強さ <input id="disasterSeverity" type="number" min=".01" max="1" step=".05" value=".5"></label>
-        <button type="button" id="disasterTrigger">画面中央で災害を発生</button>
-        <p id="disasterCounts"></p>
-        <p id="generatorCondition"></p>
-        <p id="epidemicCondition"></p>
-        <fieldset class="meltdown-controls">
-          <legend>原子炉メルトダウン試験</legend>
-          <p>実在する原子炉を選択します。発電が停止し、周辺の建物・交通に被害を与え、汚染が6都市月続きます。汚染中は修繕しても再稼働できません。</p>
-          <label>対象の原子炉 <select id="meltdownReactor" disabled><option value="">原子炉がありません</option></select></label>
-          <p id="meltdownReactorCondition" aria-live="polite"></p>
-          <button type="button" id="meltdownTrigger" disabled>選択した原子炉でメルトダウンを発生</button>
-          <p id="meltdownCondition" aria-live="polite"></p>
-        </fieldset>
-        <button type="button" data-disaster-repair="repairRoads">道路を復旧</button>
-        <button type="button" data-disaster-repair="resumeRail">鉄道の運行を再開</button>
-        <button type="button" data-disaster-repair="repairPower">発電設備を修繕</button>
-        <button type="button" data-disaster-repair="clearRubble">瓦礫を撤去</button>
-        <output id="disasterStatus" aria-live="polite"></output>
-      </details>
-    </section>
     <div class="inspection-body">
       <div class="inspection-heading">
         <div class="inspection-identity">
@@ -245,6 +183,14 @@
         <p id="stationConcourseHint">容量拡張は未実装です。売店・エレベーターの追加やホーム延長では容量は増えません。</p>
       </section>
       <div class="inspection-sections" id="inspectionSections"></div>
+      <details class="inspection-building-tools" id="buildingPlacementControls" hidden><summary>選択建物の敷地内配置</summary>
+        <p>建物を選択して位置を調整できます。道路側が前方です。敷地内に収まり、都市の保存に含まれます。</p>
+        <label>左右 m <input id="buildingPlacementX" type="number" min="-100" max="100" step=".1" value="0"></label>
+        <label>前後 m <input id="buildingPlacementZ" type="number" min="-100" max="100" step=".1" value="0"></label>
+        <button type="button" id="buildingPlacementApply">配置を反映</button>
+        <label>敷地の表面 <select id="buildingSurface"><option value="0">用途に合わせる</option><option value="1">コンクリート</option><option value="2">アスファルト</option><option value="3">砂利</option><option value="4">草地</option></select></label>
+      </details>
+      <details class="inspection-building-tools" id="buildingTenantControls" hidden><summary>選択建物のテナント</summary><div id="buildingTenantList"></div></details>
       <details class="inspection-technical" id="inspectionTechnical" hidden>
         <summary>識別情報</summary>
         <dl class="inspection-rows" id="inspectionRows"></dl>
@@ -255,7 +201,67 @@
     </div>
   </aside>
 
-  <div id="feedPanel" class="side-panel">
+  <aside id="visualTuningPanel" class="side-panel dock-right" hidden aria-hidden="true" aria-labelledby="visualTuningTitle">
+    <div class="panel-head"><span id="visualTuningTitle">表示・画質調整</span><button type="button" class="close-x" id="visualTuningClose" aria-label="表示・画質調整を閉じる">×</button></div>
+    <section id="visualInspectorBody">
+      <p>設定はその場で反映されます。保存すると次回起動時にも適用されます。都市のシミュレーションには影響しません。</p>
+      <div class="visual-render-presets" role="group" aria-label="描画プリセット">
+        <button type="button" id="visualPresetLow" aria-pressed="false">低性能PC用</button>
+        <button type="button" id="visualPresetHigh" aria-pressed="false">高性能PC用</button>
+        <button type="button" id="visualPresetPhoto" aria-pressed="false">撮影用（画質優先）</button>
+      </div>
+      <output id="visualPresetStatus" aria-live="polite"></output>
+      <details id="visualInspectorAdvanced"><summary>詳細設定（カスタム）</summary>
+        <div id="visualInspectorControls"></div>
+      </details>
+      <div class="visual-inspector-actions">
+        <button type="button" id="visualInspectorSave">設定を保存</button>
+        <button type="button" id="visualInspectorReset">すべて初期値へ</button>
+        <button type="button" data-system-control="SettingsPerformanceOverlay">FPS・XYZ・LOD情報を切り替え</button>
+      </div>
+      <output id="visualInspectorStatus" aria-live="polite"></output>
+      <output id="visualGpuBudgetStatus"></output>
+      <h3 class="visual-tools-title">都市ツール</h3>
+      <details id="municipalLandControls"><summary>市有地の取得・売却</summary>
+        <p>空地をクリックして選択すると時価で取得できます。市有地は自動開発を留保し、空地のまま売却して財源にできます。</p>
+        <div id="municipalLandSelected"></div><div id="municipalLandHoldings"></div>
+        <output id="municipalLandStatus" aria-live="polite"></output>
+      </details>
+      <details id="infrastructurePlanning"><summary>インフラ計画（地価・再開発期待）</summary>
+        <p>画面中央を予定地として公表します。道路・線路の完成で計画が実現し、中止すると期待が後退します。</p>
+        <label>種類 <select id="infrastructurePlanKind"><option value="0">道路</option><option value="1">鉄道</option></select></label>
+        <label>対象半径 m <input id="infrastructurePlanRadius" type="number" min="50" max="5000" value="500" step="50"></label>
+        <button type="button" id="infrastructurePlanAnnounce">画面中央の計画を発表</button>
+        <div id="infrastructurePlanList"></div>
+        <output id="infrastructurePlanStatus" aria-live="polite"></output>
+      </details>
+      <details id="disasterControls"><summary>災害・復旧（都市に被害を与えます）</summary>
+        <p>画面中央を発生地点にします。見た目の設定とは異なり、建物・交通・財政に影響します。</p>
+        <label>災害の種類 <select id="disasterKind"><option value="0">地震</option><option value="1">ミサイル</option><option value="2">放火</option><option value="3">感染症</option><option value="4">津波</option></select></label>
+        <label>半径 m <input id="disasterRadius" type="number" min="1" max="50000" step="25" value="250"></label>
+        <label>強さ <input id="disasterSeverity" type="number" min=".01" max="1" step=".05" value=".5"></label>
+        <button type="button" id="disasterTrigger">画面中央で災害を発生</button>
+        <p id="disasterCounts"></p>
+        <p id="generatorCondition"></p>
+        <p id="epidemicCondition"></p>
+        <fieldset class="meltdown-controls">
+          <legend>原子炉メルトダウン試験</legend>
+          <p>実在する原子炉を選択します。発電が停止し、周辺の建物・交通に被害を与え、汚染が6都市月続きます。汚染中は修繕しても再稼働できません。</p>
+          <label>対象の原子炉 <select id="meltdownReactor" disabled><option value="">原子炉がありません</option></select></label>
+          <p id="meltdownReactorCondition" aria-live="polite"></p>
+          <button type="button" id="meltdownTrigger" disabled>選択した原子炉でメルトダウンを発生</button>
+          <p id="meltdownCondition" aria-live="polite"></p>
+        </fieldset>
+        <button type="button" data-disaster-repair="repairRoads">道路を復旧</button>
+        <button type="button" data-disaster-repair="resumeRail">鉄道の運行を再開</button>
+        <button type="button" data-disaster-repair="repairPower">発電設備を修繕</button>
+        <button type="button" data-disaster-repair="clearRubble">瓦礫を撤去</button>
+        <output id="disasterStatus" aria-live="polite"></output>
+      </details>
+    </section>
+  </aside>
+
+  <div id="feedPanel" class="side-panel dock-right">
     <div class="panel-head"><span>都市フィード · 最新情報</span><button class="close-x" onclick="togglePanel('feedPanel', false)">×</button></div>
     <div class="feed-filters">
       <button class="feed-filter active" data-tier="all">すべて</button>
@@ -269,7 +275,7 @@
     <button class="feed-item" id="feedArchiveToggle" type="button" aria-pressed="false">記事一覧 · このプレイの記録</button>
   </div>
 
-  <div id="routePanel" class="side-panel">
+  <div id="routePanel" class="side-panel dock-right">
     <div id="routePanelBody"></div>
   </div>
 
@@ -1433,6 +1439,7 @@
 <script src="legacy/industry-report.js"></script>
 <script src="legacy/city-networks.js"></script>
 <script src="legacy/regional-network.js"></script>
+<script src="legacy/dock-layout.js"></script>
 <script type="module" src="app/metroplex-ui.js"></script>
 </body>
 </html>

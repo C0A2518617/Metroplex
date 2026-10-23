@@ -1,0 +1,48 @@
+/* HUD clarity: every status chip names what it measures, and redundant
+   readouts stay out of the way. The full explanation remains on hover/focus. */
+#topStatus .sname { display:none; }
+@media (min-width:901px) {
+  #frame #topStatus .status,
+  #frame #topStatus .status:hover {
+    display:grid;
+    grid-template-columns:auto auto;
+    grid-template-areas:"icon value" "name name";
+    align-content:center;
+    justify-content:center;
+    align-items:center;
+    column-gap:3px;
+    row-gap:4px;
+    height:auto;
+    min-height:48px;
+    padding:5px 2px;
+  }
+  #frame #topStatus .sicon { grid-area:icon; width:14px; height:14px; }
+  #frame #topStatus .sname {
+    display:block;
+    grid-area:name;
+    justify-self:center;
+    max-width:100%;
+    overflow:hidden;
+    color:var(--muted);
+    font-size:10px;
+    line-height:1;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  #frame #topStatus .svalue { grid-area:value; font-size:12px; line-height:1; }
+  #frame #topStatus .status:is(.warn,.danger) .sname { color:inherit; }
+}
+/* Outranks the Glass readout rule (body:is(...) #frame .bottom #speedReadout). */
+:root body #frame .bottom #speedReadout.speed-readout-redundant { display:none; }
+
+/* The City Feed ticker shows the latest headline statically. */
+#cityFeedTickerText {
+  display:block;
+  padding-left:0;
+  font-size:12px;
+  line-height:1.3;
+  text-align:left;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  animation:none;
+}

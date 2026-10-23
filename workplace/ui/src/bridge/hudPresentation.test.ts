@@ -40,7 +40,7 @@ describe("HUD language and ambient headlines", () => {
     expect(translate("Higher density is permitted, not guaranteed", "ja-JP")).toBe("高密度化は許可されていますが、必ず起きるわけではありません");
   });
 
-  it("summarizes duplicate headlines without mutating articles or restarting an unchanged ticker", () => {
+  it("shows one deduplicated headline without mutating articles or rewriting an unchanged ticker", () => {
     let content = "";
     let writes = 0;
     const text = { get textContent() { return content; }, set textContent(next: string) { content = next; ++writes; } };
@@ -56,7 +56,7 @@ describe("HUD language and ambient headlines", () => {
       Object.freeze({ id:5, title:"New rail service", tier:"daily" }),
     ]);
     window.updateCityFeedTicker(articles);
-    expect(content).toBe("City Milestone Achieved   •   New rail service");
+    expect(content).toBe("City Milestone Achieved");
     expect(articles).toHaveLength(5);
     window.updateCityFeedTicker(articles);
     expect(writes).toBe(1);

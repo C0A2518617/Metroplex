@@ -1,0 +1,53 @@
+/* Screen-edge docks on desktop widths. legacy/dock-layout.js measures the
+   live HUD and publishes --dock-top / --dock-bottom; narrow layouts keep the
+   original stacked side-panel placement. */
+:root { --dock-left-width:360px; --dock-gap:12px; }
+@media (min-width:901px) {
+  #frame .side-panel:is(.dock-left,.dock-right) {
+    top:var(--dock-top,74px);
+    max-height:calc(100% - var(--dock-top,74px) - var(--dock-bottom,126px));
+  }
+
+  /* Inspector: the full-height left dock for the selected object. */
+  #frame #inspectorPanel {
+    left:var(--dock-gap);
+    right:auto;
+    bottom:var(--dock-bottom,126px);
+    width:var(--dock-left-width);
+    max-height:none;
+    display:flex;
+    flex-direction:column;
+    transform:translateX(calc(-100% - 2 * var(--dock-gap)));
+  }
+  #frame #inspectorPanel.advanced { width:420px; transform:translateX(calc(-100% - 2 * var(--dock-gap))); }
+  #frame #inspectorPanel.open { transform:translateX(0); }
+  #frame #inspectorPanel > .panel-head { flex:none; }
+  #frame #inspectorPanel > .inspection-body { flex:1 1 auto; min-height:0; max-height:none; }
+
+  /* Right dock: one of information views, feed, routes, municipalities or
+     display tuning at a time. */
+  #frame #heatmapPanel {
+    left:auto;
+    right:var(--dock-gap);
+    width:240px;
+    transform:translateX(calc(100% + 2 * var(--dock-gap)));
+  }
+  #frame #heatmapPanel.open { transform:translateX(0); }
+  #frame :is(#feedPanel,#regionalNetworkPanel) { right:var(--dock-gap); }
+  #frame #feedPanel { width:300px; }
+  #frame #visualTuningPanel {
+    right:var(--dock-gap);
+    bottom:var(--dock-bottom,126px);
+    max-height:none;
+  }
+  #frame #routePanel {
+    height:min(620px,calc(100% - var(--dock-top,74px) - var(--dock-bottom,126px)));
+  }
+
+  /* Keep the live connection hint beside an open Inspector. */
+  body:has(#inspectorPanel.open) > .city-connection-hint:not([hidden]) {
+    left:calc(var(--dock-left-width) + 2 * var(--dock-gap));
+    max-width:calc(100vw - var(--dock-left-width) - 4 * var(--dock-gap));
+  }
+}
+#visualTuningPanel[hidden] { display:none !important; }

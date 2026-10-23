@@ -19,7 +19,8 @@ function fixture() {
     if (!nodes.has(id)) nodes.set(id,new NodeStub());
     return nodes.get(id)!;
   };
-  node('inspectorPanel').append(new NodeStub());
+  node('inspectorPanel');
+  node('visualTuningPanel');
   const document = { getElementById:node, createElement:()=>new NodeStub(), activeElement:null as NodeStub|null };
   const messages: Record<string,unknown>[] = [];
   const window: any = {chrome:{webview:{postMessage:(value:Record<string,unknown>)=>messages.push(value)}}};
@@ -59,15 +60,18 @@ describe('visual Inspector native synchronization',()=>{
     expect(slider.value).toBe('1.25');
     expect(ui.node('visualInspectorControls').children[0].children[1]).toBe(ui.row);
   });
-  it('opens without selecting an entity and preserves a selected entity when closed',()=>{
+  it('opens its own right-dock panel and never takes over the selection Inspector',()=>{
     const ui=fixture();
     ui.node('visualInspectorBtn').listeners.get('click')!();
     expect(ui.window.MetroplexVisualInspector.isOpen()).toBe(true);
-    expect(ui.node('inspectorPanel').attributes['aria-hidden']).toBe('false');
+    expect(ui.node('visualTuningPanel').hidden).toBe(false);
+    expect(ui.node('visualTuningPanel').attributes['aria-hidden']).toBe('false');
+    expect(ui.node('visualInspectorBtn').attributes['aria-expanded']).toBe('true');
     ui.window.MetroplexVisualInspector.update(ui.snapshot,{visible:true});
-    ui.window.MetroplexVisualInspector.close();
-    expect(ui.node('inspectorPanel').attributes['aria-hidden']).toBe('false');
-    expect(ui.node('visualInspectorBody').hidden).toBe(true);
+    ui.node('visualTuningClose').listeners.get('click')!();
+    expect(ui.window.MetroplexVisualInspector.isOpen()).toBe(false);
+    expect(ui.node('visualTuningPanel').hidden).toBe(true);
+    expect(ui.node('inspectorPanel').attributes).toEqual({});
   });
   it('sends explicit reset and save commands and rejects non-finite edits',()=>{
     const ui=fixture();

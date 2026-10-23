@@ -1,9 +1,10 @@
 (() => {
   'use strict';
-  const panel = document.getElementById('inspectorPanel');
+  // Display tuning is its own right-docked panel. The Inspector (left dock)
+  // belongs to the selected city object and is never borrowed for tuning.
+  const panel = document.getElementById('visualTuningPanel');
   const body = document.getElementById('visualInspectorBody');
   if (!panel || !body) return;
-  const selectionBody = panel.querySelector('.inspection-body');
   const controls = document.getElementById('visualInspectorControls');
   const status = document.getElementById('visualInspectorStatus');
   const presetButtons = [
@@ -15,7 +16,6 @@
   const groups = new Map();
   let open = false;
   let sequence = 0;
-  let selectionVisible = false;
   let lastRevision = -1;
   let lastRequestId = 0;
   let latestSnapshot;
@@ -28,12 +28,9 @@
   };
   const setOpen = value => {
     open = value;
-    body.hidden = !open;
-    if (selectionBody) selectionBody.hidden = open;
-    document.getElementById('inspectionModeToggle').hidden = open;
-    panel.classList.toggle('visual-tuning', open);
-    panel.classList.toggle('open', open || selectionVisible);
-    panel.setAttribute('aria-hidden', String(!open && !selectionVisible));
+    panel.hidden = !open;
+    panel.classList.toggle('open', open);
+    panel.setAttribute('aria-hidden', String(!open));
     document.getElementById('visualInspectorBtn')?.setAttribute('aria-expanded', String(open));
   };
   const groupNames = {
@@ -52,7 +49,6 @@
       `GPU ${Number(budget.milliseconds).toFixed(2)} ms・品質調整 ${budget.tier} 段階・細部 ${Math.round(budget.detailScale*100)}%・材質 ${Math.round(budget.materialScale*100)}%・後処理 ${Math.round((budget.postScale ?? 1)*100)}%・影 ${budget.shadowCascades} 段`;
     latestSnapshot = snapshot;
     latestInspection = inspection;
-    selectionVisible = Boolean(inspection?.visible);
     if (!snapshot || !Array.isArray(snapshot.controls)) return;
     const purpose = snapshot.controls.find(control => control.key === 'renderPurpose')?.value;
     let selectedPreset;
@@ -149,7 +145,7 @@
     });
   }
   document.getElementById('visualInspectorBtn')?.addEventListener('click', () => setOpen(!open));
-  document.getElementById('inspectionVisualToggle')?.addEventListener('click', () => setOpen(!open));
+  document.getElementById('visualTuningClose')?.addEventListener('click', () => setOpen(false));
   document.getElementById('visualInspectorSave')?.addEventListener('click', () => send({type:'visualTuningSave'}));
   document.getElementById('visualInspectorReset')?.addEventListener('click', () => {
     const id = send({type:'visualTuningReset'});

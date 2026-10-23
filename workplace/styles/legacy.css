@@ -4788,7 +4788,7 @@ body.cab-mode #cityStatusHud { display:none; }
   .pro-camera-panel { left:auto; right:12px; top:68px; width:min(330px,calc(100vw - 24px)); max-height:calc(100vh - var(--bottom-hud-height) - 84px); }
 }
 .store-capture #visualInspectorBtn,
-.store-capture #inspectionVisualToggle,
+.store-capture #visualTuningPanel,
 .store-capture .native-help {
   display: none !important;
 }

@@ -824,10 +824,14 @@ window.updateCityFeedTicker = items => {
     seenHeadlines.add(title);
     return true;
   }).slice(0, 6);
-  const headline = ambient.length ? ambient.map(item => item.title ||
-    (english ? 'City update' : '都市の変化')).join('   •   ') :
+  // One calm, static headline; the recent list is in the tooltip and the
+  // full Feed opens on click. A scrolling marquee was never readable whole.
+  const titles = ambient.map(item => item.title || (english ? 'City update' : '都市の変化'));
+  const headline = titles.length ? titles[0] :
     (english ? 'Waiting for city updates' : '都市の変化を待っています');
   if (text.textContent !== headline) text.textContent = headline;
+  const ticker = document.getElementById('cityFeedTicker');
+  if (ticker && ticker !== text) ticker.title = titles.length ? titles.join('\n') : headline;
 };
 const legacyFeedBadge = document.getElementById('feedBadge');
 const tickerFeedBadge = document.getElementById('cityFeedTickerBadge');

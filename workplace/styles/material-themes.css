@@ -591,15 +591,6 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame 
 body[data-material-theme="glass"] #frame #systemSettingsLayer > .system-window {
   background:var(--material-solid);
 }
-/* At wide widths the information panel is fixed at left12/width210px.
-   Keep the live connection hint beside that panel; runtime owns its top.
-   Narrow layouts and the Modern/Low themes retain their original placement. */
-@media (min-width:900px) {
-  body[data-material-theme="glass"]:has(#heatmapPanel.open) > .city-connection-hint:not([hidden]) {
-    left:234px;
-    max-width:calc(100vw - 246px);
-  }
-}
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame [data-glass-shell="true"] :is(.rinfo,.rte) {
   background:transparent;
   border:0;

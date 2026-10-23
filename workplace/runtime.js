@@ -607,11 +607,6 @@ window.enrichCityArticle = (source, locale) => {
     if (!panel) return;
     const visible = Boolean(inspection?.visible);
     latestInspection = inspection || null;
-    if (window.MetroplexVisualInspector?.isOpen()) {
-      panel.classList.add('open');
-      panel.setAttribute('aria-hidden', 'false');
-      return;
-    }
     // Native snapshots arrive at 10 Hz even while paused. Preserve existing
     // DOM/focus when selection diagnostics have not changed; locale/mode and
     // ending name editing deliberately invalidate this render identity.
@@ -736,8 +731,7 @@ window.enrichCityArticle = (source, locale) => {
   const pendingStationServices = new Map();
   const stationExtensionVisible = () => Boolean(
     latestInspection?.visible && latestInspection.kind === 'station' &&
-    latestStationExtension?.available && latestStationExtension.id === latestInspection.id &&
-    !window.MetroplexVisualInspector?.isOpen());
+    latestStationExtension?.available && latestStationExtension.id === latestInspection.id);
   const stationExtensionPreset = cars => latestStationExtension?.presets?.find(
     preset => preset.cars === cars && Number.isFinite(preset.length));
   const canPreviewStationExtension = cars => {
@@ -1045,7 +1039,7 @@ window.enrichCityArticle = (source, locale) => {
     kind === 1 ? inspectionCopy('エレベーター一式', 'Elevator set') : inspectionCopy('不明な設備', 'Unknown equipment');
   const stationModuleVisible = () => Boolean(latestInspection?.visible && latestInspection.kind === 'station' &&
     latestStationModules?.available && stationModuleIdKnown(latestStationModules.id) &&
-    latestStationModules.id === latestInspection.id && !window.MetroplexVisualInspector?.isOpen());
+    latestStationModules.id === latestInspection.id);
   const stationModuleOwnsMap = () => Boolean(pendingStationModule || sentStationModuleApply ||
     stationModuleCancelled !== null || latestStationModules?.active);
   const stationExtensionOwnsMap = () => Boolean(pendingStationExtension || sentStationExtensionApply ||
@@ -1271,7 +1265,7 @@ window.enrichCityArticle = (source, locale) => {
   window.addEventListener('pagehide', cancelStationModule);
   // Cancel before another UI owns the map, including construction and history.
   document.addEventListener('click', event => {
-    if (event.target.closest('[data-tool], [data-mp-item-id], [data-mp-rail-route-start], [data-title-control], [data-load-open], [data-system-control], #infrastructureUndo, #infrastructureRedo, [data-mp-demolition-undo], #settingsBtn, #photoModeBtn, #visualInspectorBtn, #inspectionVisualToggle')) {
+    if (event.target.closest('[data-tool], [data-mp-item-id], [data-mp-rail-route-start], [data-title-control], [data-load-open], [data-system-control], #infrastructureUndo, #infrastructureRedo, [data-mp-demolition-undo], #settingsBtn, #photoModeBtn, #visualInspectorBtn, #visualTuningClose')) {
       cancelStationExtension();
       cancelStationModule();
     }
@@ -1280,11 +1274,7 @@ window.enrichCityArticle = (source, locale) => {
   document.getElementById('inspectorClose')?.addEventListener('click', () => {
     cancelStationExtension();
     cancelStationModule();
-    if (window.MetroplexVisualInspector?.isOpen()) {
-      window.MetroplexVisualInspector.close();
-      lastInspectionRenderKey = '';
-      updateInspection(latestInspection);
-    } else send({ type:'clearSelection' });
+    send({ type:'clearSelection' });
   });
   const updateInspectionModeButton = () => {
     const button = document.getElementById('inspectionModeToggle');
@@ -1739,6 +1729,12 @@ window.enrichCityArticle = (source, locale) => {
       health:'Healthcare', education:'Education', road:'Roads', housing:'Housing',
       employment:'Employment', finance:'Finance', rail:'Rail'
     };
+    // Always-visible chip captions; the full explanation stays on hover/focus.
+    const englishShortLabels = {
+      power:'Power', water:'Water', sewage:'Sewage', fire:'Fire', police:'Police',
+      health:'Health', education:'School', road:'Roads', housing:'Housing',
+      employment:'Jobs', finance:'Budget', rail:'Rail'
+    };
     const compactRatio = ratio => {
       if (!Number.isFinite(ratio) || ratio < 0) return '—';
       if (ratio >= 99.5) return '>99×';
@@ -1809,7 +1805,12 @@ window.enrichCityArticle = (source, locale) => {
       const value = item.children[1] || document.createElement('span');
       value.className = 'svalue';
       value.textContent = idle && !metricDetail ? '—' : displayPercent;
-      if (!item.children.length) item.append(icon, value, label);
+      const name = item.children[3] || document.createElement('span');
+      name.className = 'sname';
+      name.setAttribute('aria-hidden', 'true');
+      name.textContent = english ? (englishShortLabels[status.key] || labelText) : labelText;
+      if (!item.children.length) item.append(icon, value, label, name);
+      else if (!name.isConnected) item.append(name);
       if (!previous[index]) tray.appendChild(item);
     });
     previous.slice(Math.min(statuses.length, 12)).forEach(item => item.remove());
@@ -2771,12 +2772,17 @@ window.enrichCityArticle = (source, locale) => {
     const construction = document.getElementById('constructionReadout');
     const hudNumber = value => Math.abs(value) < 1000000 ? Math.round(value).toLocaleString(currentLocale()) :
       new Intl.NumberFormat(currentLocale(), { notation:'compact', maximumFractionDigits:1 }).format(value);
+    // Dollars always use dollar notation: full digits below $10M, then M/B.
+    // Locale compact units (万/億) next to "$" read as two currencies at once.
+    const hudMoney = value => Math.abs(value) < 10000000 ? Math.round(value).toLocaleString('en-US') :
+      new Intl.NumberFormat('en-US', { notation:'compact', maximumFractionDigits:2 }).format(value);
     if (population) {
       population.textContent = hudNumber(Number(state.population) || 0);
       population.title = Number(state.population).toLocaleString(currentLocale());
     }
     if (cash) {
-      cash.textContent = '$' + hudNumber(Number(state.cash) || 0);
+      const amount = Number(state.cash) || 0;
+      cash.textContent = `${amount < 0 ? '−' : ''}$${hudMoney(Math.abs(amount))}`;
       cash.title = '$' + Math.round(state.cash).toLocaleString(currentLocale());
     }
     const clock = document.getElementById('clockText');
@@ -2801,7 +2807,12 @@ window.enrichCityArticle = (source, locale) => {
     const speedMultiplier = Math.max(0, Math.round(Number(state.speed) || 0));
     window.updateMonthProgress(document.getElementById('monthProgress'), state.monthProgress, currentLocale());
     const speedReadout = document.getElementById('speedReadout');
-    if (speedReadout) speedReadout.textContent = speedMultiplier === 0 ? 'STOP' : `x${speedMultiplier}`;
+    if (speedReadout) {
+      speedReadout.textContent = speedMultiplier === 0 ? 'STOP' : `×${speedMultiplier}`;
+      // Stop, 1x and 2x are already shown by the pressed button; only the
+      // shared fast-forward button (10x-100x) needs the exact multiplier.
+      speedReadout.classList.toggle('speed-readout-redundant', speedMultiplier <= 2);
+    }
     document.querySelectorAll('.speed-btns button[data-speed]').forEach(button => {
       const buttonSpeed = Number(button.dataset.speed);
       const selected = buttonSpeed === speedMultiplier ||
@@ -3004,7 +3015,7 @@ window.enrichCityArticle = (source, locale) => {
     }
     if (net) {
       const balance = state.revenue - state.expenses;
-      net.textContent = `${balance >= 0 ? '+' : '−'}$${hudNumber(Math.abs(balance))}/${currentLocale().startsWith('en') ? 'mo' : '月'}`;
+      net.textContent = `${balance >= 0 ? '+' : '−'}$${hudMoney(Math.abs(balance))}/${currentLocale().startsWith('en') ? 'mo' : '月'}`;
       net.title = `${balance >= 0 ? '+' : '−'}$${Math.abs(Math.round(balance)).toLocaleString(currentLocale())} / ${currentLocale().startsWith('en') ? 'month' : '月'}`;
       net.style.color = balance >= 0 ? '#74d79a' : '#ff7a84';
     }
