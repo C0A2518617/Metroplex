@@ -4,6 +4,7 @@ import { useExternalStore } from "../state/externalStore";
 import { PlacementHint } from "../components/PlacementHint";
 import { SelectedTrain } from "../components/SelectedTrain";
 import { sendControl } from "../bridge/webViewBridge";
+import { hudLayoutStore } from "../hud/hudLayout";
 
 const featureModules = import.meta.glob<FeatureModule>("../features/*/index.tsx", {
   eager: true,
@@ -64,6 +65,8 @@ export function cancelAndCloseConstructionFeature(): void {
 
 export function App() {
   const session = useExternalStore(uiSessionStore);
+  // Trays choose their classic or v3 presentation while rendering.
+  useExternalStore(hudLayoutStore);
   if (!session.activeFeature) return <><PlacementHint /><SelectedTrain /></>;
   const feature = features.get(session.activeFeature);
   if (!feature) return <><PlacementHint /><SelectedTrain /></>;

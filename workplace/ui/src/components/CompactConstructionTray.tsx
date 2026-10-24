@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { hudLayoutStore } from "../hud/hudLayout";
+import { V3ConstructionTray } from "../hud/V3ConstructionTray";
 
 export interface CompactCategory {
   id: string;
@@ -48,7 +50,14 @@ function showAssetPreview(id: string, visible: boolean) {
   if (rect.top < 8) node.style.bottom = `calc(100% + 8px - ${8 - rect.top}px)`;
 }
 
-export function CompactConstructionTray({
+export function CompactConstructionTray(props: CompactConstructionTrayProps) {
+  // The v3 HUD presents the same tray as a left-side flyout plus an option bar.
+  // Kept hook-free (App re-renders on layout changes) so the classic tree can
+  // still be produced by calling this function directly.
+  return hudLayoutStore.getSnapshot() === "v3" ? <V3ConstructionTray {...props} /> : ClassicConstructionTray(props);
+}
+
+function ClassicConstructionTray({
   ariaLabel, title, categories, category, onCategory, items, selectedId,
   onSelect, close, assist, status, emptyText, detailsLabel, lessLabel,
   detailLabels, detailsExpanded, onToggleDetails,
