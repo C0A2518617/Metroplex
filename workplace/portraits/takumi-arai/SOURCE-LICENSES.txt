@@ -1,0 +1,48 @@
+Metroplex / 設備 adviser — 新井 匠 (Takumi Arai)
+Production date: 2026-10-24
+
+This is an editable 3D character assembled and customized with MPFB and Blender.
+It is not a text-to-3D generation or a flat portrait projected onto a surface.
+
+Original production work for Metroplex:
+- Character design, facial proportions and age settings
+- Original 設備 uniform material treatment
+- Original safety helmet, ribs, safety insignia and reflective workwear
+- Pocket tools and utility badge
+- Studio lighting, cameras and portrait composition
+- Four facial state mixes, breathing, head movement and blink animation
+- Reproducible build scripts and interactive inspection page
+
+Third-party source assets:
+
+1. MPFB 2.0.18 (production software, not required to open the delivered .blend)
+   https://github.com/makehumancommunity/mpfb2/tree/v2.0.18
+   Blender addon code: GPL-3.0. Do not confuse the software license with the
+   separate CC0 character assets. Source is cached under out/adviser-production.
+
+2. MakeHuman basemesh, modelling targets and system assets — CC0
+   https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
+   https://github.com/makehumancommunity/mpfb2/tree/v2.0.18/src/mpfb/data
+   Used: humanoid basemesh and default rig; middleage_asian_male skin;
+   high-poly eyes with brown texture; short04 hair; eyebrow004; eyelashes01;
+   teeth_base; shoes01.
+   System asset headers credit Data Collection AB, Joel Palmius and Jonas
+   Hauquier and explicitly record the September 2020 CC0 release.
+
+3. toigo_male_suit_tie_and_jacket — Margaret Toigo / MRT — CC0
+   https://static.makehumancommunity.org/assets/assetpacks/suits01.html
+   Jacket/shirt/tie/trouser mesh with customized materials.
+
+4. Faceunits 01 — Mika Suominen — CC0
+   https://static.makehumancommunity.org/assets/assetpacks/faceunits01.html
+   ARKit-style facial target offsets. License and author are recorded in the
+   downloaded packs/faceunits01.json. Expression mixes are authored for this
+   character; eyelash, eyebrow and tooth deformations use mesh correspondence.
+
+CC0 1.0 Universal:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Exact download URLs and SHA-256 hashes are pinned in ../civic_planner/fetch_dependencies.py.
+All textures used by the delivered character are packed into takumi-arai.blend.
+
+Original profession accessories and identity: 設備 adviser. No real organization logos.

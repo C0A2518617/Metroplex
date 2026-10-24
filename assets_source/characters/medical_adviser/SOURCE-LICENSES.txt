@@ -1,0 +1,41 @@
+Metroplex / Medical adviser 02 — 橘 葵 医師 (Dr. Aoi Tachibana)
+Production date: 2026-10-24
+
+Editable MPFB-based human character with custom clinical clothing and equipment.
+
+Original production work:
+- Character design, facial proportions and phenotype settings
+- Smooth fitted teal V-neck scrub front and smooth V neckline
+- White coat adaptation: longer hem, removed tie/blouse, cotton materials
+- Modelled stethoscope: neck-draped tubing, hanging steel binaurals/eartips,
+  and a chestpiece on the opposite chest (idle, not in-use configuration)
+- Modelled medical ID badge, teal medical symbol and pocket pens
+- Four clinical expression mixes, blink, breathing and reassuring nod
+- Portrait cameras, lighting, transparent animation and UI preview
+
+Third-party source assets:
+
+MPFB 2.0.18 — GPL-3.0 software (not required to open the model)
+https://github.com/makehumancommunity/mpfb2/tree/v2.0.18
+Software and generated character assets have separate licenses.
+
+MakeHuman basemesh, modelling targets, standard rig and system assets — CC0
+https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
+Used: middleage_asian_female skin, high-poly eyes/brown texture,
+ponytail01 hair, eyebrow010, eyelashes01, teeth_base, shoes03.
+System asset headers credit Data Collection AB, Joel Palmius and Jonas Hauquier.
+
+toigo_female_suit_2 — Margaret Toigo / MRT — CC0
+https://static.makehumancommunity.org/assets/assetpacks/suits01.html
+Adapted into the clinical coat and trousers. The suit blouse/tie are masked out;
+the visible V-neck scrub panel is newly modelled and fitted to the human mesh.
+
+Faceunits 01 — Mika Suominen — CC0
+https://static.makehumancommunity.org/assets/assetpacks/faceunits01.html
+ARKit-style facial target offsets, used for this character's expression mixes.
+
+CC0 1.0 Universal:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The pinned download URLs and SHA-256 hashes are in
+../civic_planner/fetch_dependencies.py. All textures are packed into the .blend.

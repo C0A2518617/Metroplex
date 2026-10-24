@@ -227,8 +227,6 @@ body[data-material-motion="reduce"] .mp-feature-tray,body[data-material-motion="
 /* Keep hit targets and their hover cards steady while crossing the strip. */
 #frame .mp-construction-tray .mp-tool-card { scale:none!important; translate:none!important; transform:none!important; }
 
-.time-simulation-mode { flex:0 1 auto; min-width:80px; max-width:120px; height:23px; padding:2px 5px; border:1px solid var(--mp-ui-light,#607887); border-radius:4px; background:#263844; color:#e2eef3; font:inherit; font-size:10px; }
-.time-simulation-mode:focus-visible { outline:2px solid #8edaff; outline-offset:2px; }
 
 /* Image tiles keep names in their accessible label and hover explanation. */
 .mp-appearance-card .mp-tool-name { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }

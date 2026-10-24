@@ -1,10 +1,10 @@
 #include "engine/game/game_session.h"
 #include "engine/game/game_session_save.h"
 #include "engine/ui/experience_snapshot.h"
-#include "engine/game/simulation_clock.h"
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -185,7 +185,7 @@ void crisis_recovery_and_save_tests() {
     CHECK(synthetic.failure_state() == FailureState::Healthy);
 }
 
-void time_mode_and_guide_tests() {
+void legacy_pacing_save_and_guide_tests() {
     GameRules rules{};
     rules.mode = GameMode::Sandbox;
     rules.tutorial_enabled = false;
@@ -203,14 +203,7 @@ void time_mode_and_guide_tests() {
 
     session.tick(600U, thriving_city());
     const auto calendar = session.calendar();
-    CHECK(session.set_time_simulation(TimeSimulationMode::City));
-    CHECK(session.calendar().elapsed_ticks == calendar.elapsed_ticks);
-    CHECK(session.calendar().month == calendar.month);
-    CHECK(!session.set_time_simulation(static_cast<TimeSimulationMode>(255)));
-    CHECK(time_simulation_multiplier(session.rules().time_simulation) == 4U);
-    CHECK(simulation_time_budget(0, .5, time_simulation_multiplier(TimeSimulationMode::City), .05, 64) == 2.0);
-    CHECK(simulation_time_budget(0, .5, 0, .05, 64) == 0);
-    CHECK(metroplex::ui::experience_snapshot_members(session).find("\"secondsPerMonth\":30") != std::string::npos);
+    CHECK(metroplex::ui::experience_snapshot_members(session).find("\"timeSimulation\"") == std::string::npos);
     const auto path = std::filesystem::temp_directory_path() / "metroplex_time_mode_v11.bin";
     std::string error;
     CHECK(save_game_session(path, session.capture_persistent_state(), &error));
@@ -218,11 +211,32 @@ void time_mode_and_guide_tests() {
     CHECK(load_game_session(path, disk, &error));
     GameSession restored;
     CHECK(restored.restore_persistent_state(disk, &error));
-    CHECK(restored.rules().time_simulation == TimeSimulationMode::City);
     CHECK(restored.calendar().elapsed_ticks == calendar.elapsed_ticks);
     CHECK(restored.tutorial().active);
-    disk.rules.time_simulation = static_cast<TimeSimulationMode>(255);
-    CHECK(!restored.restore_persistent_state(disk, &error));
+    CHECK(restored.state_hash() == session.state_hash());
+
+    // A v11 save made with the removed city mode must load with the same
+    // calendar and game state as one made at the original pace.
+    const auto patch_legacy_mode = [&](std::uint8_t mode) {
+        std::fstream file(path, std::ios::in | std::ios::out | std::ios::binary);
+        file.seekp(-1, std::ios::end);
+        file.put(static_cast<char>(mode));
+        CHECK(file.good());
+    };
+    patch_legacy_mode(1U);
+    CHECK(load_game_session(path, disk, &error));
+    CHECK(restored.restore_persistent_state(disk, &error));
+    CHECK(restored.state_hash() == session.state_hash());
+    CHECK(restored.calendar().elapsed_ticks == calendar.elapsed_ticks);
+    CHECK(restored.calendar().month == calendar.month);
+    CHECK(save_game_session(path, restored.capture_persistent_state(), &error));
+    {
+        std::ifstream file(path, std::ios::binary);
+        file.seekg(-1, std::ios::end);
+        CHECK(file.get() == 0);
+    }
+    patch_legacy_mode(255U);
+    CHECK(!load_game_session(path, disk, &error));
     std::error_code ignored;
     std::filesystem::remove(path, ignored);
     std::filesystem::remove(path.string() + ".bak", ignored);
@@ -235,7 +249,7 @@ int main() {
         truthful_unlock_and_continuation_tests();
         fair_event_tests();
         crisis_recovery_and_save_tests();
-        time_mode_and_guide_tests();
+        legacy_pacing_save_and_guide_tests();
         std::cout << "progression experience tests passed\n";
         return 0;
     } catch (const std::exception& error) {

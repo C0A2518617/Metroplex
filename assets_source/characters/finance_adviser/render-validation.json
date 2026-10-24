@@ -1,0 +1,34 @@
+{
+  "calm.png": {
+    "bytes": 173776,
+    "sha256": "ee7ee2fca23a7e3a4f9d991723a9f0480df9c19b13b4b9e5b8a0661d86c3a0c7"
+  },
+  "calm.webp": {
+    "bytes": 1167870,
+    "sha256": "a8019a033e461e2c555df2b1d92e13290ecfbdcdd873af7b846a64ce74fb6740"
+  },
+  "concern.png": {
+    "bytes": 173951,
+    "sha256": "26221a03f5d79a1eea9decb5293c7ee35bba330e28beb2506a960cf452477704"
+  },
+  "concern.webp": {
+    "bytes": 1165866,
+    "sha256": "b6ea110767d4986012169ad45340b656d17371bf93f66c26e7bb98753aaae8b0"
+  },
+  "urgent.png": {
+    "bytes": 173569,
+    "sha256": "c99c2c54abafcd68d6e6096529d6f90384f083eb206f7b7a040b919d7466ea63"
+  },
+  "urgent.webp": {
+    "bytes": 1167164,
+    "sha256": "264e7aa91f8c771812afc08c9472f36c8e9c34635241383719ea7fedb77b3601"
+  },
+  "pleased.png": {
+    "bytes": 173878,
+    "sha256": "2b53556326b5f6385e7f4a2953ac226ceae4f5e950b8aca5e40a923f63bc8b5e"
+  },
+  "pleased.webp": {
+    "bytes": 1166692,
+    "sha256": "d93ccd936c394ed3edb1ad4f113b2b51ddf53e228356273853b4d190f33101c3"
+  }
+}

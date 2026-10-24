@@ -1,0 +1,42 @@
+{
+  "calm": {
+    "frames": 96,
+    "duration_ms": 4000,
+    "size": [
+      384,
+      384
+    ],
+    "bytes": 1240952,
+    "sha256": "1f701bf7939e32d8df40d3d8bc78b8f7d6a5d08184abf0c00df15802848a7561"
+  },
+  "concern": {
+    "frames": 96,
+    "duration_ms": 4000,
+    "size": [
+      384,
+      384
+    ],
+    "bytes": 1251212,
+    "sha256": "dc015327d5ea17ca0e4e73d4432cdad25b23a8bf01eb4165d08568dcd200b349"
+  },
+  "urgent": {
+    "frames": 96,
+    "duration_ms": 4000,
+    "size": [
+      384,
+      384
+    ],
+    "bytes": 1238158,
+    "sha256": "aaff5293b53082a374bf04e4ad60d1a731de5ae0d792bb6cb04b27f697800d38"
+  },
+  "pleased": {
+    "frames": 96,
+    "duration_ms": 4000,
+    "size": [
+      384,
+      384
+    ],
+    "bytes": 1241124,
+    "sha256": "24dde78de5b3fd965819473a4165a699f94655ce0932014c1996d9c3f9f165c9"
+  }
+}

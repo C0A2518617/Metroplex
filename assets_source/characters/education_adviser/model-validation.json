@@ -1,0 +1,42 @@
+{
+  "bones": 163,
+  "facialKeys": 52,
+  "frames": [
+    1,
+    384
+  ],
+  "fps": 24,
+  "markers": {
+    "calm": 1,
+    "concern": 97,
+    "urgent": 193,
+    "pleased": 289
+  },
+  "packedTextures": [
+    "brown_eye.png",
+    "eyebrow010.png",
+    "eyelashes01.png",
+    "Fsuit2-norm.png",
+    "Fsuit2-spec.png",
+    "Fsuit2.png",
+    "middleage_lightskinned_female_diffuse2.png",
+    "shoes03_diffuse.png",
+    "short03_diffuse.png",
+    "teeth.png"
+  ],
+  "missingTextures": [],
+  "missingDriverTargets": [],
+  "departmentProps": [
+    "Department pin · open book",
+    "Department pin · open book.001",
+    "Spectacles.Bridge",
+    "Spectacles.NosePad",
+    "Spectacles.NosePad.001",
+    "Spectacles.PadStem",
+    "Spectacles.PadStem.001",
+    "Spectacles.Rim",
+    "Spectacles.Rim.001",
+    "Spectacles.Temple",
+    "Spectacles.Temple.001"
+  ]
+}

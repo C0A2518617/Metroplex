@@ -1,0 +1,42 @@
+{
+  "calm": {
+    "frames": 96,
+    "durationMs": 4000,
+    "size": [
+      384,
+      384
+    ],
+    "mode": "RGBA",
+    "sha256": "749cf00f5dfb87e9b1523f83f28db300654d32decbe75e31d4503dbb11fbf017"
+  },
+  "concern": {
+    "frames": 96,
+    "durationMs": 4000,
+    "size": [
+      384,
+      384
+    ],
+    "mode": "RGBA",
+    "sha256": "39d353cda61657c6467633a16cd67ccde62b17b5b3b3716ab2dc35461c53712c"
+  },
+  "urgent": {
+    "frames": 96,
+    "durationMs": 4000,
+    "size": [
+      384,
+      384
+    ],
+    "mode": "RGBA",
+    "sha256": "41f97846fc2925c6337ee1f9ad12f93d650ddd219af11f8016646537edf8d1e4"
+  },
+  "pleased": {
+    "frames": 96,
+    "durationMs": 4000,
+    "size": [
+      384,
+      384
+    ],
+    "mode": "RGBA",
+    "sha256": "a5d856425f098231e0ec914209f9fda6d2eae486f2d63184438680b37bc7ee5f"
+  }
+}

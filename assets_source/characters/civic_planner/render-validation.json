@@ -1,0 +1,46 @@
+{
+  "calm": {
+    "size": [
+      1024,
+      1024
+    ],
+    "alpha_range": [
+      0,
+      255
+    ],
+    "bytes": 1025915
+  },
+  "concern": {
+    "size": [
+      1024,
+      1024
+    ],
+    "alpha_range": [
+      0,
+      255
+    ],
+    "bytes": 1024105
+  },
+  "urgent": {
+    "size": [
+      1024,
+      1024
+    ],
+    "alpha_range": [
+      0,
+      255
+    ],
+    "bytes": 1025271
+  },
+  "pleased": {
+    "size": [
+      1024,
+      1024
+    ],
+    "alpha_range": [
+      0,
+      255
+    ],
+    "bytes": 1026473
+  }
+}

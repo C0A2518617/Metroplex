@@ -49,6 +49,7 @@
         ${visual('colorGrain','フィルム粒子','Film grain',0,1,.05,0)}
       </section>
       <section role="tabpanel" id="pro-page-other" aria-labelledby="pro-tab-other" hidden>
+        <section class="pro-photo-quality"><strong>${caption('撮影品質','Photo quality')}</strong><p>${caption('窓の反射・接地影・遠景の細部を強化します。GPU負荷が増えます。撮影を終了すると元の品質へ戻ります。','Adds window reflections, contact shadows and distant detail at a higher GPU cost. Exiting ProCamera restores gameplay quality.')}</p><button type="button" id="visualPresetPhoto" aria-pressed="false">${caption('撮影品質を使う','Use photo quality')}</button></section>
         <label class="pro-row">${caption('構図ガイド','Composition guide')}<select id="proGrid"><option value="none" data-pro-ja="なし" data-pro-en="None">${text('なし','None')}</option><option value="thirds" data-pro-ja="三分割" data-pro-en="Rule of thirds">${text('三分割','Rule of thirds')}</option><option value="center" data-pro-ja="中心線" data-pro-en="Center lines">${text('中心線','Center lines')}</option></select></label>
         <label class="pro-check"><input id="proHighResolution" type="checkbox">${caption('遠方の細部を延長（GPU負荷増）','Extended distant detail (higher GPU cost)')}</label>
         ${visual('drawDistance','描画距離','Draw distance',.5,2,.05,1)}
@@ -74,6 +75,7 @@
     const publishMode = value => {
       enabled = value; modePending = value; modeEditingUntil = performance.now() + 1000;
       send({type:'photoMode',enabled:value});
+      if (!value) window.dispatchEvent(new CustomEvent('metroplex:photomodeexit'));
     };
     const markEdit = element => edits.set(element.id,performance.now()+500);
     const canSync = element => document.activeElement !== element && performance.now() > (edits.get(element.id)||0);
@@ -142,9 +144,11 @@
     };
     function update(state) {
       const mode = !!state.photoMode;
+      const previouslyEnabled = enabled;
       if(modePending===null || mode===modePending || performance.now()>=modeEditingUntil) {
         enabled=mode;modePending=null;
       }
+      if (previouslyEnabled && !enabled) window.dispatchEvent(new CustomEvent('metroplex:photomodeexit'));
       if(!enabled)setOpen(false);
       const language=currentLocale();
       if(language!==lastLanguage){lastLanguage=language;panel.querySelectorAll('[data-pro-ja]').forEach(element=>element.textContent=text(element.dataset.proJa,element.dataset.proEn));}

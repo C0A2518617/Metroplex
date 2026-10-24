@@ -1,0 +1,48 @@
+{
+  "bones": 163,
+  "facialKeys": 52,
+  "frames": [
+    1,
+    384
+  ],
+  "fps": 24,
+  "markers": {
+    "calm": 1,
+    "concern": 97,
+    "urgent": 193,
+    "pleased": 289
+  },
+  "packedTextures": [
+    "brown_eye.png",
+    "eyebrow004.png",
+    "eyelashes01.png",
+    "middleage_lightskinned_male_diffuse2.png",
+    "shoes01_diffuse.png",
+    "shoes01_normal.png",
+    "short04_diffuse.png",
+    "Suit-tie-Jacket-bump.png",
+    "Suit-tie-Jacket-diff.png",
+    "teeth.png"
+  ],
+  "missingTextures": [],
+  "missingDriverTargets": [],
+  "professionProps": [
+    "Transport.BadgeRoute",
+    "Transport.BadgeRoute.001",
+    "Transport.BureauBadge",
+    "Transport.CapBadge",
+    "Transport.CapBand",
+    "Transport.CapCrown",
+    "Transport.CapPeak",
+    "Transport.CapPiping",
+    "Transport.Epaulette",
+    "Transport.Epaulette.001",
+    "Transport.EpauletteButton",
+    "Transport.EpauletteButton.001",
+    "Transport.RouteSleeper",
+    "Transport.RouteSleeper.001",
+    "Transport.RouteSleeper.002",
+    "Transport.RouteTrack",
+    "Transport.RouteTrack.001"
+  ]
+}

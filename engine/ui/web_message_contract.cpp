@@ -201,7 +201,6 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "renameBuilding") return "type id name";
     if (type == "newGameDifficulty" || type == "newGamePreset") return "type value";
     if (type == "newGameGuide") return "type enabled";
-    if (type == "timeSimulation") return "type mode";
     if (type == "audioSettings") return "type channel value";
     if (type == "musicPlayer") return "type action track";
     if (type == "zoneAuto") return "type preset roadside activate";
@@ -347,7 +346,6 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "newGameDifficulty" || type == "newGamePreset" || type == "speed") return "value";
         if (type == "zoneStyle") return "density";
         if (type == "newGameGuide") return "enabled";
-        if (type == "timeSimulation") return "mode";
         if (type == "zoningDepth") return "depth";
         if (type == "roadElevation") return "height";
         if (type == "roadGridSpacing") return "spacing";
@@ -453,7 +451,6 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "newGameDifficulty") valid = string_is("value", {"Easy", "Normal", "Hard"});
     else if (type == "newGamePreset") valid = string_is("value", {"Empty", "RailReady"});
     else if (type == "newGameGuide") valid = bool_is("enabled");
-    else if (type == "timeSimulation") valid = string_is("mode", {"observation", "city"});
     else if (type == "audioSettings") valid = string_is("channel", {"master", "effects", "ambient", "music"}) && number_is("value", 0.0, 1.0);
     else if (type == "musicPlayer") valid = string_is("action", {"select", "next", "previous", "pause", "resume", "automatic"}) &&
         (find_field(fields, "action")->string_value != "select" || number_is("track", 0.0, 5.0, true));

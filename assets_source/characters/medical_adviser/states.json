@@ -1,0 +1,67 @@
+{
+  "character": "橘 葵 医師",
+  "romanized": "Dr. Aoi Tachibana",
+  "department": "医療",
+  "fps": 24,
+  "framesPerState": 96,
+  "states": {
+    "calm": {
+      "label": "平常",
+      "start": 1,
+      "end": 96,
+      "poster": "calm.png",
+      "animation": "calm.webp",
+      "expression": {
+        "mouthClose": 0.08,
+        "mouthSmileLeft": 0.28,
+        "mouthSmileRight": 0.28
+      }
+    },
+    "concern": {
+      "label": "心配",
+      "start": 97,
+      "end": 192,
+      "poster": "concern.png",
+      "animation": "concern.webp",
+      "expression": {
+        "mouthClose": 0.1,
+        "browInnerUp": 0.65,
+        "mouthFrownLeft": 0.25,
+        "mouthFrownRight": 0.25
+      }
+    },
+    "urgent": {
+      "label": "緊急",
+      "start": 193,
+      "end": 288,
+      "poster": "urgent.png",
+      "animation": "urgent.webp",
+      "expression": {
+        "mouthClose": 0.1,
+        "browInnerUp": 0.25,
+        "browDownLeft": 0.4,
+        "browDownRight": 0.4,
+        "eyeWideLeft": 0.12,
+        "eyeWideRight": 0.12,
+        "mouthPressLeft": 0.15,
+        "mouthPressRight": 0.15
+      }
+    },
+    "pleased": {
+      "label": "改善",
+      "start": 289,
+      "end": 384,
+      "poster": "pleased.png",
+      "animation": "pleased.webp",
+      "expression": {
+        "mouthClose": 0.06,
+        "mouthSmileLeft": 0.7,
+        "mouthSmileRight": 0.7,
+        "cheekSquintLeft": 0.24,
+        "cheekSquintRight": 0.24,
+        "eyeSquintLeft": 0.08,
+        "eyeSquintRight": 0.08
+      }
+    }
+  }
+}

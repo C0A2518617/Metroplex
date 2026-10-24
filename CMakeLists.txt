@@ -1075,6 +1075,9 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
         COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/legacy"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/legacy"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/portraits"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/portraits"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${METROPLEX_WEB_UI_BUNDLE_JS}"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/app/metroplex-ui.js"

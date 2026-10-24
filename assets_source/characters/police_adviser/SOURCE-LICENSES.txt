@@ -1,0 +1,17 @@
+Metroplex — 警察 / 佐伯 玲奈 (reina-saeki)
+Original character proportions, custom police headgear and uniform equipment,
+materials, facial reactions, animation, cameras and delivery are original production work.
+No real municipal or police emblem is reproduced; badges are abstract geometry.
+
+MPFB 2.0.18 — GPL-3.0 software (not needed to open the model)
+https://github.com/makehumancommunity/mpfb2/tree/v2.0.18
+MakeHuman basemesh, targets, rig and system assets — CC0
+https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
+Used: young_asian_female, bob02, eyebrow010, shoes03, high-poly eyes, eyelashes01, teeth_base.
+System asset headers credit Data Collection AB, Joel Palmius and Jonas Hauquier.
+toigo_female_suit_2 — Margaret Toigo / MRT — CC0
+https://static.makehumancommunity.org/assets/assetpacks/suits01.html
+Faceunits01 — Mika Suominen — CC0
+https://static.makehumancommunity.org/assets/assetpacks/faceunits01.html
+https://creativecommons.org/publicdomain/zero/1.0/
+Pinned assets/hashes: ../civic_planner/fetch_dependencies.py. Textures packed in .blend.

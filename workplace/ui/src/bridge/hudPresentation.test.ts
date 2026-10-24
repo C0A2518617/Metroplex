@@ -61,4 +61,27 @@ describe("HUD language and ambient headlines", () => {
     window.updateCityFeedTicker(articles);
     expect(writes).toBe(1);
   });
+
+  it("prioritizes new published stories over persistent warnings and pauses whole-headline rotation on hover", () => {
+    const handlers: Record<string, () => void> = {};
+    const ticker = { title:"", addEventListener:(name:string, fn:()=>void) => { handlers[name]=fn; } };
+    const label = { textContent:"" };
+    let advance: (()=>void) | undefined;
+    const window: Record<string, any> = {MetroplexI18n:{locale:'en-US'}, addEventListener() {},
+      setInterval:(fn:()=>void) => { advance=fn; return 1; }};
+    const start=app.indexOf('window.updateCityFeedTicker = items =>');
+    const end=app.indexOf('const legacyFeedBadge',start);
+    runInNewContext(app.slice(start,end), {window,document:{hidden:false,getElementById:(id:string)=>id==='cityFeedTicker'?ticker:label}});
+    const articles=[{id:'advisor-1',tier:'important',title:'Persistent warning'},
+      {id:'news-1',tier:'daily',title:'Earlier story',publishedTick:10},
+      {id:'news-2',tier:'daily',title:'Latest story',publishedTick:20}];
+    window.updateCityFeedTicker(articles);
+    expect(label.textContent).toBe('Latest story');
+    handlers.mouseenter(); advance!();
+    expect(label.textContent).toBe('Latest story');
+    handlers.mouseleave(); advance!();
+    expect(label.textContent).toBe('Earlier story');
+    window.updateCityFeedTicker(articles);
+    expect(label.textContent).toBe('Earlier story');
+  });
 });

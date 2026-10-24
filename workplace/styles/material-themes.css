@@ -157,8 +157,8 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) {
   --material-easing:cubic-bezier(.2,.75,.25,1);
   --material-hover-scale:1.025;
   --material-press-scale:.97;
-  --bottom-hud-height:110px;
-  --mp-bottom-height:110px;
+  --bottom-hud-height:var(--hud-height,110px);
+  --mp-bottom-height:var(--hud-height,110px);
   font-family:"Segoe UI","Yu Gothic UI",sans-serif;
 }
 body[data-material-theme="glass-low"] {
@@ -351,8 +351,8 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .bottom
   margin:4px 8px 6px;
 }
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom {
-  --bottom-hud-height:110px;
-  height:110px;
+  --bottom-hud-height:var(--hud-height,110px);
+  height:var(--hud-height,110px);
 }
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom .icon-btn {
   width:40px;

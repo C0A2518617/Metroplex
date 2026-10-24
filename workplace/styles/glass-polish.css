@@ -5,9 +5,9 @@
 
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) {
   --glass-polish-toolbar-lift:6px;
-  --glass-polish-toolbar-height:52px;
+  --glass-polish-toolbar-height:calc(var(--hud-control,40px) + 12px);
   --glass-polish-toolbar-radius:26px;
-  --glass-polish-icon-size:40px;
+  --glass-polish-icon-size:var(--hud-control,40px);
   --glass-polish-icon-radius:20px;
   --glass-polish-tray-gap:11px;
   --glass-polish-hud-gap:8px;
@@ -20,7 +20,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame 
   top:calc(0px - var(--glass-polish-toolbar-lift));
 }
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom {
-  grid-template-rows:60px minmax(38px,1fr);
+  grid-template-rows:var(--hud-toolbar-row,60px) minmax(38px,1fr);
 }
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .mp-feature-tray {
   bottom:calc(var(--mp-bottom-offset) + var(--mp-bottom-height) + var(--glass-polish-tray-gap));

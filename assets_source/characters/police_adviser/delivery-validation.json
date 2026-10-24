@@ -1,0 +1,71 @@
+{
+  "states": {
+    "calm": {
+      "frames": 96,
+      "duration_ms": 4000,
+      "transparent": true,
+      "avatarBounds": [
+        51,
+        17,
+        339,
+        384
+      ],
+      "topMarginPixels": 17
+    },
+    "concern": {
+      "frames": 96,
+      "duration_ms": 4000,
+      "transparent": true,
+      "avatarBounds": [
+        51,
+        17,
+        339,
+        384
+      ],
+      "topMarginPixels": 17
+    },
+    "urgent": {
+      "frames": 96,
+      "duration_ms": 4000,
+      "transparent": true,
+      "avatarBounds": [
+        51,
+        17,
+        339,
+        384
+      ],
+      "topMarginPixels": 17
+    },
+    "pleased": {
+      "frames": 96,
+      "duration_ms": 4000,
+      "transparent": true,
+      "avatarBounds": [
+        51,
+        17,
+        339,
+        384
+      ],
+      "topMarginPixels": 17
+    }
+  },
+  "views": {
+    "front": [
+      1024,
+      1024
+    ],
+    "profile": [
+      1024,
+      1024
+    ],
+    "back": [
+      1024,
+      1024
+    ],
+    "full-body": [
+      768,
+      1024
+    ]
+  },
+  "runtimeIdentical": true
+}

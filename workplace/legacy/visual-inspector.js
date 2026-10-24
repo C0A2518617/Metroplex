@@ -8,9 +8,9 @@
   const controls = document.getElementById('visualInspectorControls');
   const status = document.getElementById('visualInspectorStatus');
   const presetButtons = [
-    {id:'visualPresetLow',purpose:1,quality:'Low',labels:['低性能PC用','Low PC']},
-    {id:'visualPresetHigh',purpose:2,quality:'Cinematic',labels:['高性能PC用','High PC']},
-    {id:'visualPresetPhoto',purpose:3,quality:'Cinematic',labels:['撮影用（画質優先）','Photo (quality first)']}
+    {id:'visualPresetLow',purpose:1,quality:'Low',labels:['軽量','Low']},
+    {id:'visualPresetHigh',purpose:2,quality:'Cinematic',labels:['高品質','High']},
+    {id:'visualPresetPhoto',purpose:3,quality:'Cinematic',labels:['撮影品質を使う','Use photo quality']}
   ];
   const entries = new Map();
   const groups = new Map();
@@ -20,6 +20,7 @@
   let lastRequestId = 0;
   let latestSnapshot;
   let latestInspection;
+  let photoRestore = null;
   const language = () => window.MetroplexI18n?.locale?.startsWith('en') ? 'en' : 'ja';
   const send = message => {
     const requestId = ++sequence;
@@ -27,11 +28,14 @@
     return requestId;
   };
   const setOpen = value => {
+    const settings = document.getElementById('systemSettingsLayer');
+    if (value && settings && settings.hidden === false) { settings.hidden = true; send({type:'control',name:'SettingsBack'}); }
     open = value;
     panel.hidden = !open;
     panel.classList.toggle('open', open);
     panel.setAttribute('aria-hidden', String(!open));
     document.getElementById('visualInspectorBtn')?.setAttribute('aria-expanded', String(open));
+    if (open) panel.querySelector?.('.close-x')?.focus?.({preventScroll:true});
   };
   const groupNames = {
     lod:['距離・LOD','Distance / LOD'], shadow:['影・接地','Shadows'],
@@ -56,15 +60,25 @@
       const selected = purpose === preset.purpose && snapshot.graphicsPreset === preset.quality;
       const button = document.getElementById(preset.id);
       if (button) {
-        button.textContent = preset.labels[language() === 'en' ? 1 : 0];
+        const label = preset.purpose === 3 && photoRestore ?
+          (language() === 'en' ? 'Restore gameplay quality' : '通常の品質に戻す') : preset.labels[language() === 'en' ? 1 : 0];
+        const heading = button.querySelector?.('strong');
+        if (heading) heading.textContent = label;
+        else button.textContent = label;
         button.setAttribute('aria-pressed', String(selected));
       }
       if (selected) selectedPreset = preset;
     }
+    const standard = purpose === 0 && snapshot.graphicsPreset === 'Medium';
+    document.getElementById('visualPresetStandard')?.setAttribute('aria-pressed', String(standard));
     const presetStatus = document.getElementById('visualPresetStatus');
     if (presetStatus) presetStatus.textContent = selectedPreset ?
       selectedPreset.labels[language() === 'en' ? 1 : 0] :
-      (language() === 'en' ? 'Custom / detailed settings' : 'カスタム・詳細設定');
+      standard ? (language() === 'en' ? 'Standard' : '標準') : (language() === 'en' ? 'Custom / detailed settings' : 'カスタム・詳細設定');
+    const description = document.getElementById('visualPresetDescription');
+    if (description) description.textContent = language() === 'en' ?
+      (purpose === 1 ? 'Lighter shadows and detail reduce GPU load.' : purpose === 3 ? 'Photo reflections, contact shadows and distant detail are active. Restore gameplay quality in ProCamera.' : 'Balanced city detail and lighting. Additional photo quality is available in ProCamera.') :
+      (purpose === 1 ? '影と細部を軽くしてGPU負荷を抑えます。' : purpose === 3 ? '撮影用の反射・接地影・遠景品質が有効です。カメラで通常の品質へ戻せます。' : '街の細部と光を整えます。撮影時の追加品質はカメラから変更できます。');
     sequence = Math.max(sequence, Number(snapshot.requestId) || 0);
     if (lastRevision === snapshot.revision && lastRequestId === snapshot.requestId && !budget?.measured) {
       if (status) status.textContent = snapshot.status || '';
@@ -137,8 +151,28 @@
     }
     if (status) status.textContent = snapshot.status || '';
   }
+  const restorePhotoQuality = () => {
+    if (!photoRestore) return;
+    const previous = photoRestore; photoRestore = null;
+    if (previous.purpose === 1 || previous.purpose === 2) send({type:'visualRenderPreset',purpose:previous.purpose});
+    else {
+      send({type:'visualTuning',key:'renderPurpose',value:previous.purpose});
+      send({type:'control',name:`SettingsGraphics${previous.quality}`});
+    }
+  };
+  window.addEventListener?.('metroplex:photomodeexit', restorePhotoQuality);
+  document.getElementById('visualPresetStandard')?.addEventListener('click', () => {
+    photoRestore = null;
+    send({type:'visualTuning',key:'renderPurpose',value:0});
+    send({type:'control',name:'SettingsGraphicsMedium'});
+  });
   for (const preset of presetButtons) {
     document.getElementById(preset.id)?.addEventListener('click', () => {
+      if (preset.purpose === 3) {
+        if (photoRestore) { restorePhotoQuality(); return; }
+        photoRestore = {purpose:latestSnapshot?.controls?.find(control => control.key === 'renderPurpose')?.value || 0,
+          quality:latestSnapshot?.graphicsPreset || 'Medium'};
+      } else photoRestore = null;
       const id = send({type:'visualRenderPreset', purpose:preset.purpose});
       const entry = entries.get('renderPurpose');
       if (entry) entry.pending = id;

@@ -1,0 +1,38 @@
+{
+  "calm": {
+    "frames": 96,
+    "duration_ms": 4000,
+    "size": [
+      384,
+      384
+    ],
+    "bytes": 1314862
+  },
+  "concern": {
+    "frames": 96,
+    "duration_ms": 4000,
+    "size": [
+      384,
+      384
+    ],
+    "bytes": 1288218
+  },
+  "pleased": {
+    "frames": 96,
+    "duration_ms": 4000,
+    "size": [
+      384,
+      384
+    ],
+    "bytes": 1321342
+  },
+  "urgent": {
+    "frames": 96,
+    "duration_ms": 4000,
+    "size": [
+      384,
+      384
+    ],
+    "bytes": 1311666
+  }
+}

@@ -75,6 +75,15 @@ def main() -> int:
     title_background_path = web_root / "title-background.png"
     icon_runtime_path = web_root / "web_icons.js"
     legacy_app_path = web_root / "legacy" / "app.js"
+    player_hud_path = web_root / "legacy" / "player-hud.js"
+    adviser_portraits_path = web_root / "legacy" / "adviser-portraits.js"
+    adviser_characters = ("ren-mori", "aoi-tachibana", "daichi-kuroda", "reina-saeki",
+                          "takumi-arai", "naoto-hayakawa", "yui-fujimoto", "masato-kiryu")
+    adviser_animation_paths = [web_root / "portraits" / character / (state + ext)
+                              for character in adviser_characters
+                              for state in ("calm", "concern", "urgent", "pleased")
+                              for ext in (".png", ".webp")]
+    adviser_atlas_path = web_root / "portraits" / "department-advisers.png"
     legacy_asset_builder_path = web_root / "legacy" / "asset-builder.js"
     legacy_css_path = web_root / "styles" / "legacy.css"
     asset_builder_css_path = web_root / "styles" / "asset-builder.css"
@@ -87,9 +96,19 @@ def main() -> int:
     required = (manifest, metadata_path, png_path, html_path, localization_path, title_background_path,
                 icon_runtime_path, legacy_app_path, legacy_asset_builder_path,
                 legacy_css_path, asset_builder_css_path, modular_app_path,
-                modular_css_path, react_license_path, native_atlas_path)
+                modular_css_path, react_license_path, native_atlas_path,
+                player_hud_path, adviser_portraits_path, *adviser_animation_paths, adviser_atlas_path)
     for path in required:
         check.require(path.is_file(), f"required file is missing: {path}")
+    for path in adviser_animation_paths:
+        if not path.is_file():
+            continue
+        data = path.read_bytes()
+        if path.suffix == ".webp":
+            valid = len(data) > 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP" and int.from_bytes(data[4:8], "little") == len(data) - 8
+        else:
+            valid = data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) > 32
+        check.require(valid, f"adviser portrait is empty or invalid: {path}")
     if check.errors:
         for error in check.errors:
             print(f"ERROR: {error}", file=sys.stderr)
@@ -173,10 +192,11 @@ def main() -> int:
     check.require(all(token in ui_source for token in (
                       'id="systemSettingsLayer"', 'id="systemLanguage"',
                       'id="settingsFullscreen"', 'data-system-control="SettingsFullscreen"',
-                      'data-setting-graphics="Cinematic"', 'data-system-control="SettingsGraphicsCinematic"',
+                      'id="visualInspectorBtn"', 'id="visualPresetHigh"',
+                      'id="uiScale"', 'id="weatherPanel"',
                       'id="settingsCinematicLens"', 'data-system-control="SettingsCinematicLens"',
                       '<script src="localization.js"></script>')),
-                  "Web settings are missing the Japanese/English language selector")
+                  "Web settings are missing language, graphics, UI scale, weather or display controls")
     check.require(all(token in ui_source for token in (
                       'data-ui-theme="civic95"',
                       'Complete Civic Desktop 95 surface migration',
@@ -231,9 +251,10 @@ def main() -> int:
                       'id="demandBlock"', 'class="speed compact-speed"',
                       'id="cityName" role="textbox"', 'data-chart="pop"',
                       'data-chart="money"', 'data-chart="net"',
-                      'id="inspectorEntry"', 'id="inspectorSelectionSummary"')) and
+                      'id="cityFeedTicker"', 'id="cityFeedTickerText"',
+                      'id="cityFeedTickerBadge"')) and
                   'id="feedBtn"' in html and
-                  "new CustomEvent('metroplex:inspectentry')" in legacy_app and
+                  "cityFeedTicker.onclick = toggleCityFeed" in legacy_app and
                   all(token in html for token in (
                       'data-ui-density="compact"', 'data-ui-density="standard"',
                       'data-ui-density="accessible"')) and
@@ -413,7 +434,8 @@ def main() -> int:
                   "city interaction does not expose a stable select/inspect mode")
     check.require("value.className = 'svalue'" in runtime and
                   '.status .svalue' in legacy_css and
-                  'value.textContent = idle && !metricDetail ?' in runtime,
+                  'const numberText = idle && !metricDetail ?' in runtime and
+                  'if (value.textContent !== numberText) value.textContent = numberText' in runtime,
                   "top status values are still hidden until pointer hover")
     check.require(all(token in runtime for token in (
                       "#mapBtn, #overview", 'Boolean(state.overviewActive)')) and

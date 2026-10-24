@@ -264,12 +264,17 @@
           rect.right <= vw && rect.bottom <= vh && style.display !== 'none' && style.visibility === 'visible';
         const centerHit = document.elementFromPoint(rect.left+rect.width*.5,rect.top+rect.height*.5);
         if (!centerHit || !target.contains(centerHit)) visible = false;
-        let left = 0, top = 0, right = vw, bottom = vh;
+        let left = 0, top = 0, right = vw, bottom = vh, uiScale = 1;
         for (let node = target; node; node = node.parentElement) {
           const css = getComputedStyle(node);
           if (css.display === 'none' || css.visibility !== 'visible' || Number(css.opacity) !== 1) visible = false;
           if ((css.rotate && css.rotate !== 'none') || (css.scale && css.scale !== 'none' && css.scale !== '1') ||
-              (css.translate && css.translate !== 'none') || (css.zoom && Number(css.zoom) !== 1)) visible = false;
+              (css.translate && css.translate !== 'none')) visible = false;
+          const zoom = Number(css.zoom || 1);
+          if (zoom !== 1) {
+            if (node.id === 'frame' && Number.isFinite(zoom) && zoom >= .75 && zoom <= 1.25) uiScale *= zoom;
+            else visible = false;
+          }
           if (css.transform !== 'none') {
             try { const m = new DOMMatrixReadOnly(css.transform); if (!m.is2D || Math.abs(m.a-1) > 1e-6 || Math.abs(m.d-1) > 1e-6 || Math.abs(m.b) > 1e-6 || Math.abs(m.c) > 1e-6) visible = false; }
             catch (_) { visible = false; }
@@ -284,8 +289,8 @@
         if (left > rect.left + .01 || top > rect.top + .01 || right < rect.right - .01 || bottom < rect.bottom - .01) visible = false;
         const radii = [style.borderTopLeftRadius,style.borderTopRightRadius,style.borderBottomLeftRadius,style.borderBottomRightRadius];
         if (!radii.every(value => /^\d+(?:\.\d+)?px$/.test(value))) visible = false;
-        const radius = Math.min(parseFloat(radii[0]) || 0,rect.width*.5,rect.height*.5);
-        if (!radii.every(value => Math.abs(Math.min(parseFloat(value),rect.width*.5,rect.height*.5)-radius)<.25)) visible = false;
+        const radius = Math.min((parseFloat(radii[0]) || 0)*uiScale,rect.width*.5,rect.height*.5);
+        if (!radii.every(value => Math.abs(Math.min(parseFloat(value)*uiScale,rect.width*.5,rect.height*.5)-radius)<.25)) visible = false;
         Object.assign(packet,{visible,x:rect.left,y:rect.top,width:rect.width,height:rect.height,
           radius,clipLeft:Math.max(left,rect.left),clipTop:Math.max(top,rect.top),
           clipRight:Math.min(right,rect.right),clipBottom:Math.min(bottom,rect.bottom),
@@ -418,13 +423,19 @@
     const vw = innerWidth, vh = innerHeight;
     if (![r.x,r.y,r.width,r.height,vw,vh].every(Number.isFinite) || r.width < 8 || r.height < 8 ||
         r.left < 0 || r.top < 0 || r.right > vw || r.bottom > vh) return null;
-    let left = 0, top = 0, right = vw, bottom = vh;
+    let left = 0, top = 0, right = vw, bottom = vh, uiScale = 1;
     for (let a = node; a; a = a.parentElement) {
       const s = getComputedStyle(a);
       if (s.display === 'none' || s.visibility !== 'visible' || Number(s.opacity) !== 1 ||
           (s.clipPath && s.clipPath !== 'none') || (s.maskImage && s.maskImage !== 'none') ||
           (s.rotate && s.rotate !== 'none') || (s.scale && s.scale !== 'none' && s.scale !== '1') ||
-          (s.translate && s.translate !== 'none') || (s.zoom && Number(s.zoom) !== 1)) return null;
+          (s.translate && s.translate !== 'none')) return null;
+      // Support the player's frame zoom only; nested scaling still falls back.
+      const zoom = Number(s.zoom || 1);
+      if (zoom !== 1) {
+        if (a.id === 'frame' && Number.isFinite(zoom) && zoom >= .75 && zoom <= 1.25) uiScale *= zoom;
+        else return null;
+      }
       if (s.transform !== 'none') {
         try { const m = new DOMMatrixReadOnly(s.transform);
           if (!m.is2D || Math.abs(m.a-1)>1e-6 || Math.abs(m.d-1)>1e-6 || Math.abs(m.b)>1e-6 || Math.abs(m.c)>1e-6) return null;
@@ -440,8 +451,8 @@
     if (left>r.left+.01 || top>r.top+.01 || right<r.right-.01 || bottom<r.bottom-.01) return null;
     const radii=[css.borderTopLeftRadius,css.borderTopRightRadius,css.borderBottomLeftRadius,css.borderBottomRightRadius];
     if (!radii.every(x=>/^\d+(?:\.\d+)?px$/.test(x))) return null;
-    const radius=Math.min(parseFloat(radii[0]),r.width*.5,r.height*.5);
-    if (!radii.every(x=>Math.abs(Math.min(parseFloat(x),r.width*.5,r.height*.5)-radius)<.25)) return null;
+    const radius=Math.min(parseFloat(radii[0])*uiScale,r.width*.5,r.height*.5);
+    if (!radii.every(x=>Math.abs(Math.min(parseFloat(x)*uiScale,r.width*.5,r.height*.5)-radius)<.25)) return null;
     // Sample the full plane, not just its centre. A foreign overlay at any
     // sampled point keeps this plane in CSS. Native draw never crosses text.
     for (const fx of [.15,.5,.85]) for (const fy of [.15,.5,.85]) {

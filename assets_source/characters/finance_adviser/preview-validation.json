@@ -1,0 +1,16 @@
+{
+  "states": 4,
+  "views": 6,
+  "motionToggle": true,
+  "reducedMotion": true,
+  "desktop": [
+    1280,
+    1000
+  ],
+  "mobile": [
+    390,
+    844
+  ],
+  "horizontalOverflow": false,
+  "errors": []
+}

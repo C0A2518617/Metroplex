@@ -1,0 +1,46 @@
+{
+  "calm": {
+    "frames": 96,
+    "durationMs": 4000,
+    "size": [
+      384,
+      384
+    ],
+    "alpha": true,
+    "minimumTopMarginPx": 33,
+    "sha256": "827dc7a69f09ba829d9823566425c3395eca65e2c669207cc2f5fd6b1afa8e86"
+  },
+  "concern": {
+    "frames": 96,
+    "durationMs": 4000,
+    "size": [
+      384,
+      384
+    ],
+    "alpha": true,
+    "minimumTopMarginPx": 33,
+    "sha256": "e0c96792833959256c5068afdb1957a41f562e0e6f7cb4f0e1b9bfb649023e0b"
+  },
+  "urgent": {
+    "frames": 96,
+    "durationMs": 4000,
+    "size": [
+      384,
+      384
+    ],
+    "alpha": true,
+    "minimumTopMarginPx": 33,
+    "sha256": "197b70f3cecfb130a73e88c30c6f47e14b475dce359f3b354533467895b8f802"
+  },
+  "pleased": {
+    "frames": 96,
+    "durationMs": 4000,
+    "size": [
+      384,
+      384
+    ],
+    "alpha": true,
+    "minimumTopMarginPx": 33,
+    "sha256": "a5aa6afa87409d1356ee7c7ab31d01c26bd1b57ef65e9c24d8d60330a9a70cc8"
+  }
+}

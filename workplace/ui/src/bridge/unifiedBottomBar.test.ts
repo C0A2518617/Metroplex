@@ -67,15 +67,15 @@ describe("unified two-row bottom bar", () => {
     expect(app).toContain("document.getElementById('demandBlock').onclick = () => openStatsChart('demand')");
   });
 
-  it("provides direct city metrics and selected-object inspector access", () => {
+  it("provides direct city metrics and opens city news from the bottom bar", () => {
     expect(bottom).toContain('data-chart="pop"');
     expect(bottom).toContain('id="populationDelta"');
     expect(bottom).toContain('data-chart="money"');
     expect(bottom).toContain('data-chart="net"');
-    expect(bottom).toContain('id="inspectorEntry"');
-    expect(bottom).toContain('id="inspectorSelectionSummary"');
-    expect(bottom).not.toContain('id="cityFeedTicker"');
-    expect(app).toContain("new CustomEvent('metroplex:inspectentry')");
+    expect(bottom).toContain('id="cityFeedTicker"');
+    expect(bottom).toContain('id="cityFeedTickerText"');
+    expect(bottom).toContain('id="cityFeedTickerBadge"');
+    expect(bottom).not.toContain('id="inspectorEntry"');
     expect(app).toContain("item.tier === 'crucial'");
     expect(app).toContain("cityFeedTicker.onclick = toggleCityFeed");
     expect(app).toContain("window.updateCityFeedTicker = items =>");

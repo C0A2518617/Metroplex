@@ -1,0 +1,68 @@
+{
+  "blender": "4.3.2",
+  "mesh_objects": 17,
+  "bones": 163,
+  "facial_keys": 52,
+  "frames": [
+    1,
+    384
+  ],
+  "fps": 24,
+  "packed_textures": [
+    "brown_eye.png",
+    "eyebrow004.png",
+    "eyelashes01.png",
+    "middleage_lightskinned_male_diffuse2.png",
+    "shoes01_diffuse.png",
+    "shoes01_normal.png",
+    "short04_diffuse.png",
+    "Suit-tie-Jacket-bump.png",
+    "Suit-tie-Jacket-diff.png",
+    "teeth.png"
+  ],
+  "unpacked_file_textures": [],
+  "missing_driver_targets": [],
+  "state_markers": {
+    "calm": 1,
+    "concern": 97,
+    "urgent": 193,
+    "pleased": 289
+  },
+  "clips": {
+    "calm": {
+      "mouthClose": 0.07,
+      "mouthSmileLeft": 0.28,
+      "mouthSmileRight": 0.28
+    },
+    "concern": {
+      "browDownLeft": 0.1,
+      "browDownRight": 0.1,
+      "browInnerUp": 0.85,
+      "mouthClose": 0.1,
+      "mouthFrownLeft": 0.3,
+      "mouthFrownRight": 0.3
+    },
+    "urgent": {
+      "browDownLeft": 0.62,
+      "browDownRight": 0.62,
+      "eyeWideLeft": 0.24,
+      "eyeWideRight": 0.24,
+      "mouthClose": 0.1,
+      "mouthFrownLeft": 0.15,
+      "mouthFrownRight": 0.15,
+      "mouthPressLeft": 0.2,
+      "mouthPressRight": 0.2
+    },
+    "pleased": {
+      "browOuterUpLeft": 0.12,
+      "browOuterUpRight": 0.12,
+      "cheekSquintLeft": 0.25,
+      "cheekSquintRight": 0.25,
+      "eyeSquintLeft": 0.1,
+      "eyeSquintRight": 0.1,
+      "mouthClose": 0.06,
+      "mouthSmileLeft": 0.72,
+      "mouthSmileRight": 0.72
+    }
+  }
+}

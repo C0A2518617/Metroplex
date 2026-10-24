@@ -7,8 +7,11 @@ const initialUiDensity = localStorage.getItem(uiDensityStorageKey) ||
 const applyUiDensity = (value, persist = false) => {
   const density = validUiDensities.has(value) ? value : 'compact';
   document.body.dataset.uiDensity = density;
-  document.querySelectorAll('[data-ui-density]').forEach(button =>
-    button.classList.toggle('selected', button.dataset.uiDensity === density));
+  document.querySelectorAll('[data-ui-density]').forEach(button => {
+    const selected = button.dataset.uiDensity === density;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
   if (persist) localStorage.setItem(uiDensityStorageKey, density);
 };
 applyUiDensity(initialUiDensity);
@@ -807,12 +810,6 @@ const toggleCityFeed = () => {
 };
 feedBtn.onclick = toggleCityFeed;
 if (cityFeedTicker) cityFeedTicker.onclick = toggleCityFeed;
-const inspectorEntry = document.getElementById('inspectorEntry');
-if (inspectorEntry) inspectorEntry.onclick = () => document.dispatchEvent(new CustomEvent('metroplex:inspectentry'));
-window.updateInspectorSummary = (name, detail) => {
-  const label = document.getElementById('inspectorSelectionSummary');
-  if (label) label.textContent = [name, detail].filter(Boolean).join(' · ') || uiString('対象を選択して調べる', 'Select an object to inspect');
-};
 
 // The lower ticker deliberately excludes crucial items. Those retain the
 // established toast/notification path; the ticker is calm ambient context.
@@ -829,15 +826,34 @@ window.updateCityFeedTicker = items => {
     if (!title || seenHeadlines.has(title)) return false;
     seenHeadlines.add(title);
     return true;
-  }).slice(0, 6);
-  // One calm, static headline; the recent list is in the tooltip and the
-  // full Feed opens on click. A scrolling marquee was never readable whole.
+  }).sort((a,b) => Number(String(b.id).startsWith('news-')) - Number(String(a.id).startsWith('news-')) ||
+    Number(b.publishedTick || 0) - Number(a.publishedTick || 0)).slice(0, 6);
+  // Prefer published news over persistent warnings. Cycle whole headlines;
+  // never scroll a sentence away while the player is trying to read it.
   const titles = ambient.map(item => item.title || (english ? 'City update' : '都市の変化'));
-  const headline = titles.length ? titles[0] :
-    (english ? 'Waiting for city updates' : '都市の変化を待っています');
-  if (text.textContent !== headline) text.textContent = headline;
   const ticker = document.getElementById('cityFeedTicker');
-  if (ticker && ticker !== text) ticker.title = titles.length ? titles.join('\n') : headline;
+  const signature = JSON.stringify(titles);
+  const state = window.cityFeedTickerState ||= { signature:'', index:0, titles:[], paused:false, timer:0 };
+  if (state.signature !== signature) { state.signature = signature; state.index = 0; state.titles = titles; }
+  const render = () => {
+    const headline = state.titles[state.index] || (english ? 'Waiting for city updates' : '都市の変化を待っています');
+    if (text.textContent !== headline) text.textContent = headline;
+    if (ticker && ticker !== text) ticker.title = state.titles.length ? state.titles.join('\n') : headline;
+  };
+  state.render = render;
+  if (!state.timer && window.setInterval) {
+    state.timer = window.setInterval(() => {
+      if (state.paused || document.hidden || state.titles.length < 2) return;
+      state.index = (state.index + 1) % state.titles.length;
+      state.render();
+    }, 7000);
+    ticker?.addEventListener('mouseenter', () => { state.paused = true; });
+    ticker?.addEventListener('mouseleave', () => { state.paused = false; });
+    ticker?.addEventListener('focusin', () => { state.paused = true; });
+    ticker?.addEventListener('focusout', () => { state.paused = false; });
+    window.addEventListener('pagehide', () => window.clearInterval(state.timer), {once:true});
+  }
+  render();
 };
 const legacyFeedBadge = document.getElementById('feedBadge');
 const tickerFeedBadge = document.getElementById('cityFeedTickerBadge');

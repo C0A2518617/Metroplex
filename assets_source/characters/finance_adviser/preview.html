@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>桐生 正人 — Metroplex 経済・財政アドバイザー</title>
+<style>
+:root{color-scheme:dark;--accent:#88baa8;--wash:#23473b;--line:#ffffff17}
+*{box-sizing:border-box}body{margin:0;background:#101714;color:#e9eee9;font-family:"Segoe UI","Yu Gothic UI",sans-serif}
+main{max-width:1180px;margin:auto;padding:36px 44px 50px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:30px}
+.brand{letter-spacing:.22em;font-size:13px;font-weight:650}.eyebrow{font-size:11px;letter-spacing:.2em;color:var(--accent)}.pill{padding:7px 12px;border:1px solid var(--line);border-radius:30px;color:#aebbb2;font-size:11px}
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:44px;align-items:center}.portrait{position:relative;overflow:hidden;aspect-ratio:1;background:radial-gradient(ellipse at 45% 28%,var(--wash),#15231c 75%);border:1px solid #ffffff18;border-radius:22px;transition:background .2s}
+.portrait:before{content:"";position:absolute;inset:26px;border:1px solid #ffffff09;border-radius:50%;pointer-events:none}.portrait img{position:relative;width:100%;height:100%;object-fit:contain;display:block}.portrait .caption{position:absolute;bottom:16px;left:18px;background:#101813cf;padding:7px 11px;border:1px solid #ffffff18;border-radius:9px;font-size:11px;color:#d3ded5}
+h1{font-size:44px;font-weight:550;letter-spacing:.12em;margin:10px 0 2px}.roman{font-size:12px;letter-spacing:.22em;color:#a8b6ac;margin-bottom:24px}.description{font-size:14px;line-height:1.9;color:#b6c2b8;max-width:400px}.quote{font-size:18px;line-height:1.7;margin:25px 0;padding-left:16px;border-left:2px solid var(--accent);min-height:62px}
+.state{color:var(--accent);font-size:12px;display:flex;gap:8px;align-items:center}.dot{width:7px;height:7px;background:var(--accent);border-radius:50%;display:inline-block}.buttons{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:23px}
+button,a{font:inherit}button{cursor:pointer;border:1px solid var(--line);color:#b4c0b7;background:#ffffff04;border-radius:12px;padding:8px;transition:background .15s,border .15s}button:hover{background:#ffffff0d}button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}button[aria-pressed=true]{border-color:var(--accent);color:#ecf4ef;background:#ffffff08}
+.state-button img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:7px;background:#1b2d23}.state-button span{display:block;font-size:12px;padding-top:8px}.controls{display:flex;gap:12px;align-items:center;margin-top:18px;font-size:12px}.controls button{padding:8px 12px}.muted{color:#85978b;font-size:12px}
+.footer-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:44px;margin-top:32px;padding-top:27px;border-top:1px solid var(--line)}h2{font-size:12px;font-weight:500;letter-spacing:.1em;color:#b5c3b8;margin:0 0 18px}.sizes{display:flex;gap:28px;align-items:end}.size-item{text-align:center}.avatar{border-radius:15px;overflow:hidden;background:radial-gradient(at 50% 20%,var(--wash),#15221b);border:1px solid #ffffff22;display:block}.size-item small{display:block;color:#819487;font-size:10px;margin-top:8px}.sample{display:flex;gap:14px;align-items:center;background:#ffffff04;padding:12px 16px;border:1px solid var(--line);border-radius:14px;max-width:320px;margin-top:18px}.sample img{flex-shrink:0}.sample p{font-size:12px;line-height:1.6;margin:0;color:#d0dbd2}.sample small{font-size:10px;color:var(--accent)}
+.views{display:flex;gap:8px;flex-wrap:wrap}.views button{font-size:12px;padding:8px 14px}.downloads{display:flex;gap:18px;margin-top:20px}.downloads a{color:#d9c38d;font-size:12px;text-underline-offset:4px}.note{font-size:11px;line-height:1.8;color:#7d9183;margin-top:18px}.wide{display:none}.portrait[data-view=full-body] img{object-fit:contain}
+@media(max-width:760px){main{padding:22px}.hero,.footer-grid{grid-template-columns:1fr;gap:25px}.portrait{max-width:520px;width:100%;margin:auto}.description{max-width:none}h1{font-size:36px}.hero{gap:26px}.footer-grid{margin-top:26px}.pill{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body><main>
+<header><div class="brand">METROPLEX <span style="color:#6e8a76;font-weight:400">/ CIVIC ADVISERS</span></div><span class="pill">CHARACTER STUDY · 3D</span></header>
+<section class="hero">
+<div class="portrait" id="portrait"><img id="hero" src="renders/calm.webp" alt="経済・財政担当、桐生 正人の3Dポートレート"><span class="caption" id="caption">平常 · まばたきと呼吸</span></div>
+<div><div class="eyebrow">FINANCE / 経済・財政</div><h1>桐生 正人</h1><div class="roman">MASATO KIRYU</div><p class="description">都市の財政を支える部門担当。<br>濃灰スーツ、角形眼鏡、白髪交じりの短髪、金のネクタイ。</p>
+<div class="state"><span class="dot"></span><span id="state-label">平常 — 都市の経済・財政を見守る</span></div>
+<p class="quote" id="quote">「健全な収支が、街の未来を支えます。」</p>
+<div class="buttons" aria-label="担当者の状態">
+<button class="state-button" data-state="calm" aria-pressed="true"><img src="renders/calm-avatar.png" alt=""><span>平常</span></button>
+<button class="state-button" data-state="concern" aria-pressed="false"><img src="renders/concern-avatar.png" alt=""><span>心配</span></button>
+<button class="state-button" data-state="urgent" aria-pressed="false"><img src="renders/urgent-avatar.png" alt=""><span>緊急</span></button>
+<button class="state-button" data-state="pleased" aria-pressed="false"><img src="renders/pleased-avatar.png" alt=""><span>改善</span></button>
+</div>
+<div class="controls"><button id="motion" aria-pressed="true">動きを止める</button><span class="muted">4秒のループ · 24 fps</span></div>
+</div></section>
+<section class="footer-grid">
+<div><h2>UIサイズで確認</h2><div class="sizes"><div class="size-item"><img class="avatar live-avatar" src="renders/calm.webp" width="64" height="64" alt="64px表示"><small>64 px</small></div><div class="size-item"><img class="avatar live-avatar" src="renders/calm.webp" width="96" height="96" alt="96px表示"><small>96 px</small></div><div class="size-item"><img class="avatar live-avatar" src="renders/calm.webp" width="128" height="128" alt="128px表示"><small>128 px</small></div></div>
+<div class="sample"><img class="avatar live-avatar" src="renders/calm.webp" width="48" height="48" alt=""><div><small>経済・財政 · 桐生 正人</small><p id="sample-text">経済・財政の届き方を確認しましょう。</p></div></div></div>
+<div><h2>モデルの造形を確認</h2><div class="views"><button data-view="live" aria-pressed="true">動く顔</button><button data-view="portrait" aria-pressed="false">高精細</button><button data-view="front" aria-pressed="false">正面</button><button data-view="profile" aria-pressed="false">側面</button><button data-view="back" aria-pressed="false">背面</button><button data-view="full-body" aria-pressed="false">全身</button></div>
+<div class="downloads"><a href="masato-kiryu.blend" download>Blenderモデル ↓</a><a id="png-download" href="renders/calm.png" download>透過PNG ↓</a><a id="webp-download" href="renders/calm.webp" download>動くWebP ↓</a></div><p class="note">骨格・表情・テクスチャを含む編集可能な3Dモデル。<br>この画面の発言と状態は、表示確認用のサンプルです。<br>人体・衣装などの出典は <a href="SOURCE-LICENSES.txt" style="color:inherit">制作素材一覧</a> に記録しています。</p></div>
+</section></main>
+<script>
+const states={"calm": {"label": "平常 — 財政担当", "caption": "平常 · まばたきと呼吸", "accent": "#88baa8", "wash": "#23473b", "quote": "「健全な収支が、街の未来を支えます。」", "sample": "健全な収支が、街の未来を支えます。"}, "concern": {"label": "心配 — 財政担当", "caption": "心配 · まばたきと呼吸", "accent": "#dfba6d", "wash": "#51422b", "quote": "「収入と支出のバランスを確認しましょう。」", "sample": "収入と支出のバランスを確認しましょう。"}, "urgent": {"label": "緊急 — 財政担当", "caption": "緊急 · まばたきと呼吸", "accent": "#e68b7a", "wash": "#542d2a", "quote": "「予算の見直しが必要です。」", "sample": "予算の見直しが必要です。"}, "pleased": {"label": "改善 — 財政担当", "caption": "改善 · まばたきと呼吸", "accent": "#b5d396", "wash": "#394d2e", "quote": "「市の財政が改善しました。」", "sample": "市の財政が改善しました。"}};
+let selected='calm',view='live',moving=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+function update(){const s=states[selected];document.documentElement.style.setProperty('--accent',s.accent);document.documentElement.style.setProperty('--wash',s.wash);document.getElementById('quote').innerHTML=s.quote;document.getElementById('state-label').textContent=s.label;document.getElementById('sample-text').textContent=s.sample;document.getElementById('caption').textContent=view==='live'?s.caption:({portrait:'高精細ポートレート',front:'正面',profile:'側面',back:'背面','full-body':'全身'})[view];const live=`renders/${selected}${moving?'.webp':'-avatar.png'}`;document.getElementById('hero').src=view==='live'?live:`renders/${view==='portrait'?selected:view}.png`;document.getElementById('portrait').dataset.view=view;document.querySelectorAll('.live-avatar').forEach(x=>x.src=live);document.querySelectorAll('[data-state]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.state===selected)));document.querySelectorAll('button[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));const m=document.getElementById('motion');m.setAttribute('aria-pressed',String(moving));m.textContent=moving?'動きを止める':'動かす';document.getElementById('png-download').href=`renders/${selected}.png`;document.getElementById('webp-download').href=`renders/${selected}.webp`;}
+document.querySelectorAll('[data-state]').forEach(b=>b.addEventListener('click',()=>{selected=b.dataset.state;view='live';update()}));document.querySelectorAll('button[data-view]').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.view;update()}));document.getElementById('motion').addEventListener('click',()=>{moving=!moving;update()});update();
+</script></body></html>

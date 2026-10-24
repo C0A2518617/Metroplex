@@ -57,7 +57,7 @@
   </div>
 
   <div class="corner-right">
-    <button type="button" class="icon-btn" id="visualInspectorBtn" aria-label="表示・画質調整" aria-controls="inspectorPanel" aria-expanded="false"><span class="icon" data-ui-icon="Weather" data-ui-icon-size="21"></span><span class="tip">表示・画質調整</span></button>
+    <button type="button" class="icon-btn" id="weatherBtn" aria-label="天候・光" aria-controls="weatherPanel" aria-expanded="false"><span class="icon" data-ui-icon="Weather" data-ui-icon-size="21"></span><span class="tip">天候・光</span></button>
     <button class="icon-btn" id="cityGuideBtn" title="都市ガイドを表示" aria-label="都市ガイドを表示"><span class="icon" data-ui-icon="Advisor" data-ui-icon-size="21"></span><span class="tip">ガイド</span></button>
     <button class="icon-btn" id="saveBtn"><span class="icon" data-ui-icon="Save" data-ui-icon-size="21"></span><span class="tip">保存</span></button>
     <button class="icon-btn" id="settingsBtn"><span class="icon" data-ui-icon="Settings" data-ui-icon-size="21"></span><span class="tip">設定</span></button>
@@ -67,7 +67,7 @@
   <div class="top-status" id="topStatus" data-glass-surface="city-status" aria-label="都市サービス状態">
     <button type="button" class="status idle" title="シミュレーションと同期中"><span class="sicon" data-ui-icon="StatusInfoViews" data-ui-icon-size="18"></span><span class="svalue">—</span><span class="slabel">同期中</span></button>
   </div>
-  <button type="button" class="city-diagnostics" id="cityDiagnostics" data-expanded="false" hidden aria-label="都市デバッグ情報・詳細を表示" aria-expanded="false" aria-controls="diagnosticsDetails">
+  <button type="button" class="city-diagnostics" id="cityDiagnostics" data-glass-surface="diagnostics" data-expanded="false" hidden aria-label="都市デバッグ情報・詳細を表示" aria-expanded="false" aria-controls="diagnosticsDetails">
     <span class="diagnostics-line diagnostics-summary"><strong id="performanceFps">— FPS</strong><span id="performanceSimulationSpeed" aria-label="実効シミュレーション速度">x—(—%)</span><span id="performanceCameraPosition">X — / Y — / Z —</span><span id="performanceCompactRotation">Yaw — · Pitch —</span></span>
     <span id="diagnosticsDetails" hidden>
       <span class="diagnostics-line"><span id="performanceDetail">CPU — · GPU —</span><span id="performanceCameraRotation">Yaw — · Pitch —</span></span>
@@ -96,7 +96,7 @@
   </aside>
 
   <div id="heatmapPanel" class="side-panel dock-right">
-    <div class="panel-head"><span>情報ビュー</span><button class="close-x" data-close-data onclick="togglePanel('heatmapPanel', false)">×</button></div>
+    <div class="panel-head"><span>情報ビュー</span><button class="close-x" data-close-data onclick="togglePanel('heatmapPanel', false)" aria-label="閉じる">×</button></div>
     <div class="panel-scroll">
       <button type="button" class="row" data-view-control="DataDevelopment"><span class="dot"></span>開発圧力</button>
       <button type="button" class="row" data-view-control="DataLandValue"><span class="dot"></span>土地価格</button>
@@ -202,28 +202,22 @@
     </div>
   </aside>
 
-  <aside id="visualTuningPanel" class="side-panel dock-right" hidden aria-hidden="true" aria-labelledby="visualTuningTitle">
-    <div class="panel-head"><span id="visualTuningTitle">表示・画質調整</span><button type="button" class="close-x" id="visualTuningClose" aria-label="表示・画質調整を閉じる">×</button></div>
-    <section id="visualInspectorBody">
-      <p>設定はその場で反映されます。保存すると次回起動時にも適用されます。都市のシミュレーションには影響しません。</p>
-      <div class="visual-render-presets" role="group" aria-label="描画プリセット">
-        <button type="button" id="visualPresetLow" aria-pressed="false">低性能PC用</button>
-        <button type="button" id="visualPresetHigh" aria-pressed="false">高性能PC用</button>
-        <button type="button" id="visualPresetPhoto" aria-pressed="false">撮影用（画質優先）</button>
-      </div>
-      <output id="visualPresetStatus" aria-live="polite"></output>
-      <details id="visualInspectorAdvanced"><summary>詳細設定（カスタム）</summary>
-        <div id="visualInspectorControls"></div>
-      </details>
-      <div class="visual-inspector-actions">
-        <button type="button" id="visualInspectorSave">設定を保存</button>
-        <button type="button" id="visualInspectorReset">すべて初期値へ</button>
-        <button type="button" data-system-control="SettingsPerformanceOverlay">FPS・XYZ・LOD情報を切り替え</button>
-      </div>
-      <output id="visualInspectorStatus" aria-live="polite"></output>
-      <output id="visualGpuBudgetStatus"></output>
-      <h3 class="visual-tools-title">都市ツール</h3>
-      <details id="municipalLandControls"><summary>市有地の取得・売却</summary>
+  <aside id="weatherPanel" class="side-panel dock-right hud-settings-panel" data-glass-surface="weather" hidden aria-hidden="true" aria-labelledby="weatherTitle">
+    <div class="panel-head"><span id="weatherTitle">天候・光</span><button type="button" class="close-x" aria-label="天候・光を閉じる">×</button></div>
+    <div class="panel-scroll weather-controls">
+      <p class="panel-intro">街を眺める時間と天候を調整します。都市の年月・会計は変わりません。</p>
+      <label>時刻 <span><input id="weatherHour" aria-label="時" type="number" min="0" max="23" value="12"> : <input id="weatherMinute" aria-label="分" type="number" min="0" max="59" value="0"></span></label>
+      <div class="weather-times"><button type="button" data-weather-time="360">朝</button><button type="button" data-weather-time="720">昼</button><button type="button" data-weather-time="1080">夕方</button><button type="button" data-weather-time="1320">夜</button></div>
+      <label class="weather-running"><input id="weatherTimeRunning" type="checkbox" checked> 時刻を進める</label>
+      <label>天候 <select id="weatherKind"><option value="Clear">晴れ</option><option value="Rain">雨</option></select></label>
+      <label>雲の量 <input data-weather-visual="cloudCoverage" type="range" min="0" max="2" step=".05" value="1"></label>
+      <label>遠景の霞 <input data-weather-visual="atmosphereStrength" type="range" min="0" max="2" step=".05" value="1"></label>
+      <p class="panel-intro">描画の品質は設定の「グラフィック」、撮影効果はカメラから変更できます。</p>
+    </div>
+  </aside>
+  <aside id="cityToolsPanel" class="side-panel dock-right hud-settings-panel" data-glass-surface="city-tools" hidden aria-hidden="true" aria-labelledby="cityToolsTitle">
+    <div class="panel-head"><span id="cityToolsTitle">市有地・インフラ計画</span><button type="button" class="close-x" aria-label="都市管理を閉じる">×</button></div>
+    <div class="panel-scroll city-tools-body">      <details id="municipalLandControls" open><summary>市有地の取得・売却</summary>
         <p>空地をクリックして選択すると時価で取得できます。市有地は自動開発を留保し、空地のまま売却して財源にできます。</p>
         <div id="municipalLandSelected"></div><div id="municipalLandHoldings"></div>
         <output id="municipalLandStatus" aria-live="polite"></output>
@@ -236,7 +230,11 @@
         <div id="infrastructurePlanList"></div>
         <output id="infrastructurePlanStatus" aria-live="polite"></output>
       </details>
-      <details id="disasterControls"><summary>災害・復旧（都市に被害を与えます）</summary>
+    </div>
+  </aside>
+  <aside id="disasterToolsPanel" class="side-panel dock-right hud-settings-panel" data-glass-surface="disaster-tools" hidden aria-hidden="true" aria-labelledby="disasterToolsTitle">
+    <div class="panel-head"><span id="disasterToolsTitle">災害・復旧</span><button type="button" class="close-x" aria-label="災害・復旧を閉じる">×</button></div>
+    <div class="panel-scroll city-tools-body">      <details id="disasterControls" open><summary>災害・復旧（都市に被害を与えます）</summary>
         <p>画面中央を発生地点にします。見た目の設定とは異なり、建物・交通・財政に影響します。</p>
         <label>災害の種類 <select id="disasterKind"><option value="0">地震</option><option value="1">ミサイル</option><option value="2">放火</option><option value="3">感染症</option><option value="4">津波</option></select></label>
         <label>半径 m <input id="disasterRadius" type="number" min="1" max="50000" step="25" value="250"></label>
@@ -259,11 +257,36 @@
         <button type="button" data-disaster-repair="clearRubble">瓦礫を撤去</button>
         <output id="disasterStatus" aria-live="polite"></output>
       </details>
+    </div>
+  </aside>
+
+  <aside id="visualTuningPanel" class="side-panel dock-right" hidden aria-hidden="true" aria-labelledby="visualTuningTitle">
+    <div class="panel-head"><span id="visualTuningTitle">グラフィック</span><button type="button" class="close-x" id="visualTuningClose" aria-label="グラフィックを閉じる">×</button></div>
+    <section id="visualInspectorBody">
+      <p>設定はその場で反映されます。保存すると次回起動時にも適用されます。都市のシミュレーションには影響しません。</p>
+      <div class="visual-render-presets" role="group" aria-label="描画プリセット">
+        <button type="button" id="visualPresetLow" aria-pressed="false"><strong>軽量</strong><small>低いGPU負荷</small></button>
+        <button type="button" id="visualPresetStandard" aria-pressed="false"><strong>標準</strong><small>品質と軽さの両立</small></button>
+        <button type="button" id="visualPresetHigh" aria-pressed="false"><strong>高品質</strong><small>細部と陰影を優先</small></button>
+
+      </div>
+      <output id="visualPresetStatus" aria-live="polite"></output>
+      <p class="preset-description" id="visualPresetDescription">撮影時の追加品質はカメラの「撮影品質」で切り替えます。</p>
+      <details id="visualInspectorAdvanced"><summary>詳細な画質調整</summary>
+        <div id="visualInspectorControls"></div>
+      </details>
+      <div class="visual-inspector-actions">
+        <button type="button" id="visualInspectorSave">設定を保存</button>
+        <button type="button" id="visualInspectorReset">すべて初期値へ</button>
+        <button type="button" data-system-control="SettingsPerformanceOverlay">FPS・XYZ・LOD情報を切り替え</button>
+      </div>
+      <output id="visualInspectorStatus" aria-live="polite"></output>
+      <output id="visualGpuBudgetStatus"></output>
     </section>
   </aside>
 
   <div id="feedPanel" class="side-panel dock-right">
-    <div class="panel-head"><span>都市フィード · 最新情報</span><button class="close-x" onclick="togglePanel('feedPanel', false)">×</button></div>
+    <div class="panel-head"><span>都市フィード · 最新情報</span><button class="close-x" onclick="togglePanel('feedPanel', false)" aria-label="閉じる">×</button></div>
     <div class="feed-filters">
       <button class="feed-filter active" data-tier="all">すべて</button>
       <button class="feed-filter" data-tier="crucial">緊急</button>
@@ -420,8 +443,8 @@
         <button class="metric" id="serviceBudgetShortcut" type="button" data-chart="money" aria-label="公共サービス予算を開く"><span class="glass-metric-icon" data-ui-icon="Budget" data-ui-icon-size="16" aria-hidden="true"></span><span class="label">資金</span><strong class="value">$0</strong></button>
         <button class="metric metric-delta" type="button" data-chart="net" aria-label="収支グラフを開く"><span class="value">$0/月</span></button>
       </div>
-      <button class="city-feed-ticker inspector-entry" id="inspectorEntry" type="button" aria-label="インスペクターを開く">
-        <span class="ticker-kicker">INSPECTOR</span><span class="ticker-window"><span id="inspectorSelectionSummary">対象を選択して調べる</span></span>
+      <button class="city-feed-ticker" id="cityFeedTicker" type="button" aria-label="都市フィードを開く">
+        <span class="ticker-kicker">CITY FEED</span><span class="ticker-window"><span id="cityFeedTickerText">都市の変化を待っています</span></span><span class="badge" id="cityFeedTickerBadge" hidden>0</span>
       </button>
       <button id="trainCabButton" hidden aria-hidden="true" tabindex="-1" aria-label="列車の前面展望へ切り替え"><span data-ui-icon="Train" data-ui-icon-size="17"></span></button>
     </div>
@@ -434,7 +457,7 @@
           <div class="article-kicker" id="articleKicker"></div>
           <h2 class="article-title" id="articleTitle"></h2>
         </div>
-        <button class="close-x" id="articleClose">×</button>
+        <button class="close-x" id="articleClose" aria-label="閉じる">×</button>
       </div>
       <div class="article-body" id="articleBody"></div>
       <div class="article-cause">
@@ -512,7 +535,7 @@
           <div class="win-kicker">CITY FINANCE</div>
           <h2 class="win-title">財政</h2>
         </div>
-        <button class="close-x" data-close-modal>×</button>
+        <button class="close-x" data-close-modal aria-label="閉じる">×</button>
       </div>
       <div class="win-split">
         <div class="win-left" data-nav="budget">
@@ -745,7 +768,7 @@
           </select>
           <label class="stats-scope stats-current-month" title="当月は途中の値です。確定月のみの表示では高速進行中も比較が安定します。"><input type="checkbox" id="statsIncludeCurrent"> 当月を含む</label>
           <span class="stats-scope" id="statsRegion">全市</span>
-          <button class="close-x" data-close-modal>×</button>
+          <button class="close-x" data-close-modal aria-label="閉じる">×</button>
         </div>
       </div>
       <div class="win-split">
@@ -1010,7 +1033,7 @@
           <div class="win-kicker">ゾーン開発</div>
           <h2 class="win-title">開発圧力</h2>
         </div>
-        <button class="close-x" data-close-modal>×</button>
+        <button class="close-x" data-close-modal aria-label="閉じる">×</button>
       </div>
       <div class="win-split">
         <div class="win-left" data-nav="demand">
@@ -1036,7 +1059,7 @@
           <div class="win-kicker">都市アドバイザー</div>
           <h2 class="win-title">アドバイザー</h2>
         </div>
-        <button class="close-x" data-close-modal>×</button>
+        <button class="close-x" data-close-modal aria-label="閉じる">×</button>
       </div>
       <div class="win-split">
         <div class="win-left">
@@ -1077,7 +1100,7 @@
         </div>
         <div class="win-head-tools">
           <button type="button" class="route-pin" id="routePin" title="ウィンドウを固定">📌</button>
-          <button class="close-x" data-close-modal>×</button>
+          <button class="close-x" data-close-modal aria-label="閉じる">×</button>
         </div>
       </div>
       <div class="win-split">
@@ -1094,7 +1117,7 @@
           <div class="win-kicker">データ読み込み</div>
           <h2 class="win-title">CSVを読み込む</h2>
         </div>
-        <button class="close-x" id="csvAddClose">×</button>
+        <button class="close-x" id="csvAddClose" aria-label="閉じる">×</button>
       </div>
       <label class="data-field">ファイル
         <input id="csvAddFile" type="text" placeholder="例: population.csv">
@@ -1113,7 +1136,7 @@
           <div class="win-kicker">カスタムデータ</div>
           <h2 class="win-title">新しいデータを追加</h2>
         </div>
-        <button class="close-x" id="dataAddClose">×</button>
+        <button class="close-x" id="dataAddClose" aria-label="閉じる">×</button>
       </div>
       <label class="data-field">名前
         <input id="dataAddName" type="text" placeholder="例: 年少人口比率">
@@ -1132,7 +1155,7 @@
           <div class="win-kicker">鉄道車両</div>
           <h2 class="win-title" id="stockTitle">編成</h2>
         </div>
-        <button class="close-x" id="stockClose">×</button>
+        <button class="close-x" id="stockClose" aria-label="閉じる">×</button>
       </div>
       <table class="rte-table" id="stockTable"></table>
     </div>
@@ -1291,8 +1314,11 @@
         <div class="system-row"><label class="material-motion-option"><input id="materialReduceTransparency" type="checkbox"><span>透明度を下げる</span></label></div>
         <div class="system-row"><label class="material-motion-option"><input id="materialHighContrast" type="checkbox"><span>コントラストを上げる</span></label></div>
         <p id="materialThemeStatus" role="status" aria-live="polite"></p>
+        <div class="system-row"><label class="system-label" for="uiScale">UIサイズ</label><div class="system-controls ui-scale-controls"><input id="uiScale" type="range" min="75" max="125" step="5" value="85" aria-describedby="uiScaleHint"><output id="uiScaleValue" for="uiScale">85%</output><button type="button" id="uiScaleReset" class="system-btn">100%に戻す</button></div></div>
+        <p id="uiScaleHint" class="material-appearance-hint">すべてのパネル・文字・ボタンの大きさを変更し、自動保存します。</p>
         <div class="system-row"><span class="system-label">UI密度</span><div class="system-controls"><button class="system-btn" data-ui-density="compact">Compact</button><button class="system-btn" data-ui-density="standard">Standard</button><button class="system-btn" data-ui-density="accessible">Accessible</button></div></div>
-        <div class="system-row"><span class="system-label">グラフィック品質</span><div class="system-controls"><button class="system-btn" data-setting-graphics="Low" data-system-control="SettingsGraphicsLow">Low</button><button class="system-btn" data-setting-graphics="Medium" data-system-control="SettingsGraphicsMedium">Medium</button><button class="system-btn" data-setting-graphics="High" data-system-control="SettingsGraphicsHigh">High</button><button class="system-btn" data-setting-graphics="Cinematic" data-system-control="SettingsGraphicsCinematic" title="美観優先：材質・反射・間接光・大気。RT/PT/FG不使用。GPU負荷増。">Cinematic</button></div></div>
+        <div class="system-row"><span class="system-label">グラフィック</span><div class="system-controls"><button type="button" class="system-btn" id="visualInspectorBtn" aria-controls="visualTuningPanel" aria-expanded="false">画質を設定</button></div></div>
+        <div class="system-row"><span class="system-label">都市管理</span><div class="system-controls"><button type="button" class="system-btn" id="cityToolsBtn" aria-controls="cityToolsPanel" aria-expanded="false">市有地・インフラ計画</button><button type="button" class="system-btn danger-outline" id="disasterToolsBtn" aria-controls="disasterToolsPanel" aria-expanded="false">災害・復旧</button></div></div>
         <div class="system-row"><span class="system-label">垂直同期 / FPS</span><div class="system-controls"><button class="system-btn" id="settingsVsync" data-system-control="SettingsVsync">VSync —</button><button class="system-btn" data-system-control="SettingsFrameRateDown">−</button><strong class="system-value" id="settingsFrameRate">—</strong><button class="system-btn" data-system-control="SettingsFrameRateUp">＋</button></div></div>
         <div class="system-row"><span class="system-label">デバッグ情報</span><div class="system-controls"><button class="system-btn" id="settingsPerformanceOverlay" data-system-control="SettingsPerformanceOverlay" aria-pressed="false">デバッグ情報 OFF</button><span class="system-hint">都市ステータスバーの下にFPS・座標・CPU/GPU時間を表示</span></div></div>
         <div class="system-row"><span class="system-label">フィルム効果</span><div class="system-controls"><button class="system-btn" id="settingsCinematicLens" data-system-control="SettingsCinematicLens" aria-pressed="false" title="Cinematic専用：カメラブラー・微粒子・色収差。被写界深度はPhotoで調整。">Film lens</button></div></div>
@@ -1387,6 +1413,8 @@
   </section>
 </div>
 
+<script src="legacy/player-hud.js"></script>
+<script src="legacy/adviser-portraits.js"></script>
 <script src="legacy/app.js"></script>
 <button id="assetBuilderOpen" hidden aria-hidden="true">アセット</button>
 <section id="assetBuilderModal" hidden style="position:fixed;top:0;right:0;bottom:0;width:min(680px,56vw);z-index:80;background:#22323c;color:#f0f2e9;border-left:2px solid #78909d;padding:20px;box-shadow:-8px 0 0 #0009;font:13px Tahoma,sans-serif;overflow:auto">

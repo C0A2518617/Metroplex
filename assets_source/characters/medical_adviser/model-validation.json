@@ -1,0 +1,40 @@
+{
+  "bones": 163,
+  "facialKeys": 52,
+  "frames": [
+    1,
+    384
+  ],
+  "fps": 24,
+  "markers": {
+    "calm": 1,
+    "concern": 97,
+    "urgent": 193,
+    "pleased": 289
+  },
+  "packedTextures": [
+    "brown_eye.png",
+    "eyebrow010.png",
+    "eyelashes01.png",
+    "middleage_lightskinned_female_diffuse2.png",
+    "ponytail01_diffuse.png",
+    "shoes03_diffuse.png",
+    "teeth.png"
+  ],
+  "missingTextures": [],
+  "missingDriverTargets": [],
+  "clinicalProps": [
+    "Clinical ID badge",
+    "Clinical ID · medical plus horizontal",
+    "Clinical ID · medical plus vertical",
+    "Clinical ID · teal header",
+    "Clinical scrubs · V-neck",
+    "Stethoscope.Chestpiece",
+    "Stethoscope.Chestpiece.001",
+    "Stethoscope.Eartip.0",
+    "Stethoscope.Eartip.1",
+    "Stethoscope.Hanging binaural.0",
+    "Stethoscope.Hanging binaural.1",
+    "Stethoscope.Neck-draped tubing"
+  ]
+}

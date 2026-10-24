@@ -20080,15 +20080,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     player_ui.tutorial_active = true;
                     continue;
                 }
-                if (*type == "timeSimulation") {
-                    if (!game_active) continue;
-                    const auto mode = web_json_string(message, "mode").value_or("observation");
-                    (void)game_session.set_time_simulation(mode == "city" ?
-                        game::TimeSimulationMode::City : game::TimeSimulationMode::Observation);
-                    simulation_accumulator = 0.0;
-                    simulation_speed_meter.reset();
-                    continue;
-                }
                 if (*type == "tutorialFinance") {
                     const auto action = web_json_string(message, "action").value_or("");
                     const auto tutorial_action = action == "tax" ?
@@ -27130,7 +27121,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 constexpr std::uint8_t maximum_simulation_steps_per_frame = 64U;
                 auto speed = (!startup_loading_active && game_active && ui::screen_allows_simulation(player_ui.screen))
                     ? ui::simulation_speed_multiplier(player_ui.speed) : 0U;
-                speed *= game::time_simulation_multiplier(game_session.rules().time_simulation);
                 // Count active play, not accelerated city ticks. Pauses,
                 // menus, loading, and ending screens leave the clock still.
                 const bool demo_clock_running = speed != 0U && !web_pause_menu_open &&

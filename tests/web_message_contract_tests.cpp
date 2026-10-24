@@ -71,8 +71,8 @@ int run_glass_v2_contract_tests() {
 int main() {
     CHECK(metroplex::ui::validate_web_message(R"({"type":"tutorialResume"})").accepted);
     CHECK(metroplex::ui::validate_web_message(R"({"type":"newGameGuide","enabled":true})").accepted);
-    CHECK(metroplex::ui::validate_web_message(R"({"type":"timeSimulation","mode":"city"})").accepted);
-    CHECK(metroplex::ui::validate_web_message(R"({"type":"timeSimulation","mode":"observation"})").accepted);
+    CHECK(!metroplex::ui::validate_web_message(R"({"type":"timeSimulation","mode":"city"})").accepted);
+    CHECK(!metroplex::ui::validate_web_message(R"({"type":"timeSimulation","mode":"observation"})").accepted);
     CHECK(!metroplex::ui::validate_web_message(R"({"type":"timeSimulation","mode":"invalid"})").accepted);
     CHECK(!metroplex::ui::validate_web_message(R"({"type":"timeSimulation"})").accepted);
     CHECK(!metroplex::ui::validate_web_message(R"({"type":"tutorialResume","mode":"city"})").accepted);

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Metroplex — 都市の担当者たち</title>
+<style>
+:root{color-scheme:dark;font-family:"Segoe UI","Yu Gothic UI",sans-serif;background:#101714;color:#e6ede8}
+*{box-sizing:border-box}body{margin:0}main{max-width:1520px;margin:auto;padding:38px 42px 50px}
+header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff1c;padding-bottom:22px;gap:24px}
+.brand{font-size:12px;letter-spacing:.24em;color:#98b7a7}h1{font-size:30px;font-weight:550;margin:12px 0 8px;letter-spacing:.08em}.intro{font-size:13px;line-height:1.8;color:#a6b5ac;margin:0}
+.count{font-size:12px;color:#9eb5a7;border:1px solid #ffffff20;border-radius:24px;padding:9px 16px;white-space:nowrap}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:24px 0}.states{display:flex;gap:8px;flex-wrap:wrap}button,a{font:inherit}
+button{border:1px solid #ffffff24;border-radius:10px;background:#ffffff04;color:#b6c5ba;padding:9px 17px;cursor:pointer;font-size:13px}button:hover{background:#ffffff0d}button[aria-pressed=true]{border-color:#abcab8;color:#eef6f1;background:#52736133}button:disabled{cursor:default;opacity:.5}a{color:#cedfd3;text-underline-offset:3px}button:focus-visible,a:focus-visible{outline:2px solid #d7ce9c;outline-offset:4px}
+.motion{display:flex;gap:12px;align-items:center}.motion small{font-size:11px;color:#879c8e}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+.card{border:1px solid #ffffff18;border-radius:17px;overflow:hidden;background:#18211c;transition:border-color .15s}.card:hover,.card:focus-within{border-color:var(--accent)}
+.photo{position:relative;background:radial-gradient(ellipse at 50% 25%,var(--wash),#17231c 85%);aspect-ratio:1/1;overflow:hidden}.photo img{display:block;width:100%;height:100%;object-fit:contain}.department{position:absolute;left:14px;top:13px;font-size:11px;background:#101813d9;border:1px solid #ffffff18;padding:5px 9px;border-radius:7px;color:var(--accent)}
+.content{padding:17px 18px 18px}.name{font-size:20px;letter-spacing:.06em;margin:0 0 4px;font-weight:550}.en{font-size:10px;letter-spacing:.15em;color:#849c8c}.features{font-size:12px;color:#b3c1b7;line-height:1.7;margin:13px 0 15px;min-height:40px}.links{display:flex;gap:16px;font-size:12px}.badge{font-size:10px;color:#91ac9c;border-top:1px solid #ffffff12;margin-top:15px;padding-top:12px;display:flex;justify-content:space-between}.status{color:#b9cdbf}
+footer{margin-top:28px;color:#81988a;font-size:11px;line-height:1.8;border-top:1px solid #ffffff16;padding-top:19px}
+@media(max-width:1100px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}main{padding:28px}.motion small{display:none}}
+@media(max-width:580px){main{padding:22px 18px}header{align-items:start}.count{display:none}.toolbar{align-items:start;flex-direction:column;gap:14px}.grid{grid-template-columns:1fr}h1{font-size:24px}.photo{aspect-ratio:1/1}.features{min-height:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body><main>
+<header><div><div class="brand">METROPLEX / CIVIC ADVISERS</div><h1>都市の担当者たち</h1><p class="intro">8部門、それぞれの顔と役割。表情を切り替えて、同じ状態で見比べられます。</p></div><span class="count">8 DEPARTMENTS</span></header>
+<div class="toolbar"><div class="states" aria-label="全員の表情"><button data-state="calm" aria-pressed="true">平常</button><button data-state="concern" aria-pressed="false">心配</button><button data-state="urgent" aria-pressed="false">緊急</button><button data-state="pleased" aria-pressed="false">改善</button></div><div class="motion"><button id="motion" aria-pressed="true">動き：オン</button><small>カードにカーソルを合わせると動きます</small></div></div>
+<section class="grid" id="roster" aria-label="部門担当者一覧"></section>
+<footer>各モデルは骨格・表情・テクスチャを含む編集可能な3Dモデルです。画面では透過画像と4秒のアニメーションを使用しています。<br>「個別に見る」では正面・側面・背面・全身を確認できます。素材の出典は各モデルの制作素材一覧に記録しています。</footer>
+</main><script>
+const roster=[
+ {id:'ren-mori',folder:'civic_planner',ja:'森 蓮',en:'Ren Mori',department:'まちづくり',accent:'#a8cda3',wash:'#344c36',features:'森色のジャケットと眼鏡。<br>住宅と都市の成長を見守る担当。'},
+ {id:'aoi-tachibana',folder:'medical_adviser',ja:'橘 葵 医師',en:'Dr. Aoi Tachibana',department:'医療',accent:'#b1d5d0',wash:'#315654',features:'白衣、青緑のスクラブ、首に掛けた聴診器。<br>住民の健康と医療を支える担当。'},
+ {id:'daichi-kuroda',folder:'fire_adviser',ja:'黒田 大地',en:'Daichi Kuroda',department:'消防',accent:'#eb9a75',wash:'#634437',features:'消防ヘルメットと橙の反射帯。<br>災害と火災から街を守る担当。'},
+ {id:'reina-saeki',folder:'police_adviser',ja:'佐伯 玲奈',en:'Reina Saeki',department:'警察',accent:'#98b6e2',wash:'#344963',features:'警察制帽、青紺の制服、部門章。<br>街の治安と安全を見守る担当。'},
+ {id:'takumi-arai',folder:'utilities_adviser',ja:'新井 匠',en:'Takumi Arai',department:'設備',accent:'#78c6d2',wash:'#3b555c',features:'黄色の安全帽と青緑の作業着。<br>電力・上水・下水を支える担当。'},
+ {id:'naoto-hayakawa',folder:'transport_adviser',ja:'早川 直人',en:'Naoto Hayakawa',department:'交通',accent:'#a0bdcf',wash:'#354e60',features:'交通局の制帽、眼鏡、青緑のアクセント。<br>道路と鉄道の流れを整える担当。'},
+ {id:'yui-fujimoto',folder:'education_adviser',ja:'藤本 結衣',en:'Yui Fujimoto',department:'教育',accent:'#baa9e3',wash:'#4a405e',features:'丸眼鏡と紫の上着、本のピン。<br>学校と学びの環境を育てる担当。'},
+ {id:'masato-kiryu',folder:'finance_adviser',ja:'桐生 正人',en:'Masato Kiryu',department:'経済・財政',accent:'#e3c686',wash:'#5c513a',features:'角眼鏡、濃灰のスーツ、金系のネクタイ。<br>都市の収支と経済を見通す担当。'}
+];
+const labels={calm:'平常',concern:'心配',urgent:'緊急',pleased:'改善'};
+const media=matchMedia('(prefers-reduced-motion: reduce)');
+let state='calm',motion=!media.matches,active=null;
+const grid=document.querySelector('#roster'),motionButton=document.querySelector('#motion');
+for(const person of roster){
+ const card=document.createElement('article');card.className='card';card.dataset.character=person.id;card.style.setProperty('--accent',person.accent);card.style.setProperty('--wash',person.wash);
+ card.innerHTML=`<div class="photo"><img width="384" height="384" src="${person.folder}/renders/calm-avatar.png" alt="${person.department}担当・${person.ja}"><span class="department">${person.department}</span></div><div class="content"><h2 class="name">${person.ja}</h2><div class="en">${person.en.toUpperCase()}</div><p class="features">${person.features}</p><div class="links"><a href="${person.folder}/preview.html" aria-label="${person.ja}を個別に見る">個別に見る ↗</a><a href="${person.folder}/${person.id}.blend" download aria-label="${person.ja}のBlenderモデルをダウンロード">Blender ↓</a></div><div class="badge"><span>4 STATES · 24 FPS</span><span class="status">平常</span></div></div>`;
+ card.addEventListener('pointerenter',()=>{active=card;refresh()});card.addEventListener('pointerleave',()=>{if(active===card)active=null;refresh()});card.addEventListener('focusin',()=>{active=card;refresh()});card.addEventListener('focusout',event=>{if(!card.contains(event.relatedTarget)){active=null;refresh()}});grid.append(card);
+}
+function refresh(){
+ for(const [index,card] of [...grid.children].entries()){
+  const run=motion&&!media.matches&&!document.hidden&&active===card,person=roster[index];
+  const image=card.querySelector('img'),src=`${person.folder}/renders/${state}${run?'.webp':'-avatar.png'}`;
+  if(image.getAttribute('src')!==src)image.setAttribute('src',src);
+  image.dataset.animated=String(run);card.querySelector('.status').textContent=labels[state];
+ }
+ for(const button of document.querySelectorAll('[data-state]'))button.setAttribute('aria-pressed',String(button.dataset.state===state));
+ motionButton.disabled=media.matches;motionButton.title=media.matches?'端末の「動きを減らす」設定に従っています':'';motionButton.setAttribute('aria-pressed',String(motion&&!media.matches));motionButton.textContent=motion&&!media.matches?'動き：オン':'動き：オフ';
+}
+for(const button of document.querySelectorAll('[data-state]'))button.addEventListener('click',()=>{state=button.dataset.state;refresh()});
+motionButton.addEventListener('click',()=>{motion=!motion;refresh()});media.addEventListener('change',refresh);document.addEventListener('visibilitychange',refresh);refresh();
+</script></body></html>

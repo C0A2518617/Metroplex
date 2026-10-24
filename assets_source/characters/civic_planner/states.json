@@ -1,0 +1,72 @@
+{
+  "character": "森 蓮",
+  "romanized": "Ren Mori",
+  "department": "都市計画",
+  "fps": 24,
+  "framesPerState": 96,
+  "states": {
+    "calm": {
+      "label": "平常",
+      "start": 1,
+      "end": 96,
+      "poster": "calm.png",
+      "animation": "calm.webp",
+      "expression": {
+        "mouthClose": 0.07,
+        "mouthSmileLeft": 0.28,
+        "mouthSmileRight": 0.28
+      }
+    },
+    "concern": {
+      "label": "心配",
+      "start": 97,
+      "end": 192,
+      "poster": "concern.png",
+      "animation": "concern.webp",
+      "expression": {
+        "mouthClose": 0.1,
+        "browInnerUp": 0.85,
+        "browDownLeft": 0.1,
+        "browDownRight": 0.1,
+        "mouthFrownLeft": 0.3,
+        "mouthFrownRight": 0.3
+      }
+    },
+    "urgent": {
+      "label": "危機",
+      "start": 193,
+      "end": 288,
+      "poster": "urgent.png",
+      "animation": "urgent.webp",
+      "expression": {
+        "mouthClose": 0.1,
+        "browDownLeft": 0.62,
+        "browDownRight": 0.62,
+        "eyeWideLeft": 0.24,
+        "eyeWideRight": 0.24,
+        "mouthPressLeft": 0.2,
+        "mouthPressRight": 0.2,
+        "mouthFrownLeft": 0.15,
+        "mouthFrownRight": 0.15
+      }
+    },
+    "pleased": {
+      "label": "喜び",
+      "start": 289,
+      "end": 384,
+      "poster": "pleased.png",
+      "animation": "pleased.webp",
+      "expression": {
+        "mouthClose": 0.06,
+        "mouthSmileLeft": 0.72,
+        "mouthSmileRight": 0.72,
+        "cheekSquintLeft": 0.25,
+        "cheekSquintRight": 0.25,
+        "eyeSquintLeft": 0.1,
+        "eyeSquintRight": 0.1,
+        "browOuterUpLeft": 0.12,
+        "browOuterUpRight": 0.12
+      }
+    }
+  }
+}

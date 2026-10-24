@@ -18,18 +18,19 @@
     const frame = document.getElementById('frame');
     if (!frame) return;
     const bounds = frame.getBoundingClientRect();
+    const scale = window.MetroplexHud?.scale || 1;
     if (!bounds.height) return;
     let top = 12;
     for (const selector of ['#cityStatusHud', '#topStatus', '#cityDiagnostics', '.corner-right']) {
       const element = document.querySelector(selector);
-      if (shown(element)) top = Math.max(top, element.getBoundingClientRect().bottom - bounds.top + gap);
+      if (shown(element)) top = Math.max(top, (element.getBoundingClientRect().bottom - bounds.top) / scale + gap);
     }
     let hudTop = bounds.bottom;
     for (const selector of ['.bottom-primary', '.bottom-secondary', '.bottom']) {
       const element = document.querySelector(selector);
       if (shown(element)) hudTop = Math.min(hudTop, element.getBoundingClientRect().top);
     }
-    const bottom = Math.max(12, bounds.bottom - hudTop + gap);
+    const bottom = Math.max(12, (bounds.bottom - hudTop) / scale + gap);
     root.style.setProperty('--dock-top', `${Math.round(top)}px`);
     root.style.setProperty('--dock-bottom', `${Math.round(bottom)}px`);
   };
@@ -81,6 +82,8 @@
     new MutationObserver(watch).observe(document.getElementById('frame') || document.body, {childList:true});
     window.addEventListener('resize', schedule, {passive:true});
     document.addEventListener('metroplex:themechange', schedule);
+    document.addEventListener('metroplex:uiscalechange', schedule);
+    document.addEventListener('metroplex:hudlayoutchange', schedule);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, {once:true});
   else start();

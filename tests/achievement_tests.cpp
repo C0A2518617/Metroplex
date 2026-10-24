@@ -180,7 +180,7 @@ void session_tests(const std::filesystem::path& dir) {
     const auto legacy_ten = dir / "legacy-v10.session";
     write_bytes(legacy_ten, version_ten);
     CHECK(load_game_session(legacy_ten, loaded, &error, &metadata));
-    CHECK(metadata.save_version == 10 && loaded.rules.time_simulation == TimeSimulationMode::Observation);
+    CHECK(metadata.save_version == 10);
     in.close();
     CHECK(version_ten.size() >= sizeof(std::uint64_t));
     auto version_nine = version_ten.substr(0U, version_ten.size() - sizeof(std::uint64_t));

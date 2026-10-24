@@ -1,0 +1,47 @@
+{
+  "bones": 163,
+  "facialKeys": 52,
+  "frames": [
+    1,
+    384
+  ],
+  "fps": 24,
+  "markers": {
+    "calm": 1,
+    "concern": 97,
+    "urgent": 193,
+    "pleased": 289
+  },
+  "packedTextures": [
+    "brown_eye.png",
+    "eyebrow004.png",
+    "eyelashes01.png",
+    "middleage_lightskinned_male_diffuse2.png",
+    "shoes01_diffuse.png",
+    "shoes01_normal.png",
+    "short04_diffuse.png",
+    "Suit-tie-Jacket-bump.png",
+    "Suit-tie-Jacket-diff.png",
+    "teeth.png"
+  ],
+  "missingTextures": [],
+  "missingDriverTargets": [],
+  "professionProps": [
+    "Helmet.Brim",
+    "Helmet.ReinforcingRib",
+    "Helmet.ReinforcingRib.001",
+    "Helmet.Shell",
+    "Helmet.SuspensionBand",
+    "Helmet.UtilityBolt",
+    "Helmet.UtilitySeal",
+    "Workwear.Pocket",
+    "Workwear.Pocket.001",
+    "Workwear.ReflectiveChest",
+    "Workwear.ReflectiveChest.001",
+    "Workwear.ToolPen",
+    "Workwear.ToolPen.001",
+    "Workwear.ToolPen.002",
+    "Workwear.UtilityBadge",
+    "Workwear.UtilityGlyph"
+  ]
+}

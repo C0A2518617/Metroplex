@@ -8,21 +8,6 @@ window.updateMonthProgress = (bar, value, locale) => {
 };
 // END MONTH PROGRESS
 
-// BEGIN TIME SIMULATION CONTROL (also executed by the headless regression)
-window.updateTimeSimulationControl = (select, state, locale) => {
-  if (!select || !state) return;
-  const english = String(locale).startsWith('en');
-  select.value = state.mode === 'city' ? 'city' : 'observation';
-  select.setAttribute('aria-label', english ? 'Time simulation mode' : '時間シミュレーション方式');
-  if (select.options?.[0]) select.options[0].textContent = english ? 'Observe' : '生活観察';
-  if (select.options?.[1]) select.options[1].textContent = english ? 'City growth' : '都市運営';
-  const seconds = Number(state.secondsPerMonth);
-  select.title = english ?
-    `At 1×: one city month in ${seconds} seconds. Calendar, growth and finances advance together; daylight is independent.` :
-    `1倍速で1か月 ${seconds}秒。年月・成長・会計が一緒に進みます。昼夜は独立して進みます。`;
-};
-// END TIME SIMULATION CONTROL
-
 // BEGIN CITY FEED MODEL (also executed by the headless regression)
 // Reuse formatters: a 256-article archive must not create thousands of Intl
 // instances on every live snapshot.
@@ -293,19 +278,6 @@ window.enrichCityArticle = (source, locale) => {
   setTimeout(() => { help.style.opacity = '0'; }, 6500);
 
   const send = message => window.chrome.webview.postMessage(message);
-  const timeSimulationSelect = document.createElement('select');
-  timeSimulationSelect.id = 'timeSimulationMode';
-  timeSimulationSelect.className = 'time-simulation-mode';
-  for (const mode of ['observation', 'city']) {
-    const option = document.createElement('option'); option.value = mode;
-    timeSimulationSelect.appendChild(option);
-  }
-  document.querySelector('.city-clock')?.insertAdjacentElement('afterend', timeSimulationSelect);
-  let latestTimeSimulation = { mode:'observation', secondsPerMonth:120 };
-  window.updateTimeSimulationControl(timeSimulationSelect, latestTimeSimulation, currentLocale());
-  timeSimulationSelect.addEventListener('change', () => send({type:'timeSimulation', mode:timeSimulationSelect.value}));
-  document.addEventListener('metroplex:localechange', () =>
-    window.updateTimeSimulationControl(timeSimulationSelect, latestTimeSimulation, currentLocale()));
   const priorityScreen=document.createElement('section');
   priorityScreen.id='simulationPriorityScreen';
   priorityScreen.innerHTML='<div><h1></h1><p></p><button type="button"></button></div>';
@@ -358,20 +330,6 @@ window.enrichCityArticle = (source, locale) => {
   syncDiagnosticsDisplay();
   let latestInspectionInfoView = '';
   let latestInspection = null;
-  document.addEventListener('metroplex:inspectentry', () => {
-    window.MetroplexUI?.closeFeature();
-    document.getElementById('contextDock')?.classList.remove('open');
-    window.closeModal?.();
-    if (latestInspection?.visible) {
-      const panel = document.getElementById('inspectorPanel');
-      panel?.classList.add('open');
-      panel?.setAttribute('aria-hidden', 'false');
-    } else {
-      send({type:'control', name:'CloseContext'});
-      window.updateInspectorSummary?.('', currentLocale().startsWith('en') ?
-        'Click a building, road or facility to inspect' : '建物・道路・施設をクリックして調査');
-    }
-  });
   let inspectionMode = 'normal';
   try {
     const requestedMode = new URLSearchParams(location.search).get('inspectionMode');
@@ -653,8 +611,6 @@ window.enrichCityArticle = (source, locale) => {
     if (!panel) return;
     const visible = Boolean(inspection?.visible);
     latestInspection = inspection || null;
-    window.updateInspectorSummary?.(visible ? inspectionText(inspection.displayName || inspection.title || '') : '',
-      visible ? inspectionText(inspection.reasons?.[0]?.problem || inspection.subtitle || '') : '');
     // Native snapshots arrive at 10 Hz even while paused. Preserve existing
     // DOM/focus when selection diagnostics have not changed; locale/mode and
     // ending name editing deliberately invalidate this render identity.
@@ -1846,7 +1802,8 @@ window.enrichCityArticle = (source, locale) => {
       // Keep the same button across snapshots so keyboard focus and hover survive.
       const item = previous[index] || document.createElement('button');
       item.type = 'button';
-      item.className = `status ${state}`;
+      const statusClass = `status ${state}`;
+      if (item.className !== statusClass) item.className = statusClass;
       item.dataset.statusKey = status.key || '';
       item.dataset.viewControl = statusViews[status.key] || 'DataDevelopment';
       item.title = `${labelText} · ${metricDetail || measurement} · ${english ?
@@ -1855,17 +1812,19 @@ window.enrichCityArticle = (source, locale) => {
       const icon = item.children[0] || document.createElement('span');
       if (!icon.className) icon.className = 'sicon';
       icon.dataset.uiIcon = status.icon || 'StatusInfoViews';
-      icon.dataset.uiIconSize = '18';
+      icon.dataset.uiIconSize = '24';
       const label = item.children[2] || document.createElement('span');
       label.className = 'slabel';
-      label.textContent = item.title;
+      if (label.textContent !== item.title) label.textContent = item.title;
       const value = item.children[1] || document.createElement('span');
       value.className = 'svalue';
-      value.textContent = idle && !metricDetail ? '—' : displayPercent;
+      const numberText = idle && !metricDetail ? '—' : displayPercent;
+      if (value.textContent !== numberText) value.textContent = numberText;
       const name = item.children[3] || document.createElement('span');
       name.className = 'sname';
       name.setAttribute('aria-hidden', 'true');
-      name.textContent = english ? (englishShortLabels[status.key] || labelText) : labelText;
+      const shortLabel = english ? (englishShortLabels[status.key] || labelText) : labelText;
+      if (name.textContent !== shortLabel) name.textContent = shortLabel;
       if (!item.children.length) item.append(icon, value, label, name);
       else if (!name.isConnected) item.append(name);
       if (!previous[index]) tray.appendChild(item);
@@ -1946,6 +1905,7 @@ window.enrichCityArticle = (source, locale) => {
       factors.appendChild(routes);
     }
     layer.classList.add('open');
+    window.MetroplexAdvisers?.decorateArticle(item);
   };
   window.openLiveCityFeedArticle = openLiveCityFeedArticle;
 
@@ -1999,8 +1959,10 @@ window.enrichCityArticle = (source, locale) => {
     const badge = document.getElementById('feedBadge');
     if (!list || !badge) return;
     const activeTier = document.querySelector('.feed-filter.active')?.dataset.tier || 'all';
-    const selection = window.selectCityFeed(items, cityFeedArchive, activeTier, cityFeedLimit);
-    const visibleItems = selection.items.map(localizeFeedItem);
+    const selection = window.selectCityFeed(items, cityFeedArchive, activeTier, Number.MAX_SAFE_INTEGER);
+    const localized = selection.items.map(localizeFeedItem);
+    const grouped = !cityFeedArchive && window.MetroplexHud ? window.MetroplexHud.groupFeedItems(localized) : localized;
+    const visibleItems = grouped.slice(0, cityFeedLimit);
     // The ambient ticker must not disappear when the Feed is filtered to alerts.
     window.updateCityFeedTicker?.(items.filter(item => !item.archived).map(localizeFeedItem));
     const feedIsOpen = document.getElementById('feedPanel')?.classList.contains('open') === true;
@@ -2041,11 +2003,12 @@ window.enrichCityArticle = (source, locale) => {
       button.dataset.feedId = id;
       const isNewWarning = cityFeedInitialized && !knownCityFeedIds.has(id) && tier !== 'daily';
       if (isNewWarning && !feedIsOpen) unreadCityFeedIds.add(id);
-      button.classList.toggle('unread', unreadCityFeedIds.has(id));
+      button.classList.toggle('unread', (item.relatedItems || [item]).some(member => unreadCityFeedIds.has(String(member.id))));
       button.addEventListener('click', () => {
-        unreadCityFeedIds.delete(id);
+        for (const member of button.liveFeedItem.relatedItems || [button.liveFeedItem]) unreadCityFeedIds.delete(String(member.id));
         updateCityFeedBadge();
         openLiveCityFeedArticle(button.liveFeedItem);
+        window.MetroplexHud?.appendRelatedArticles(button.liveFeedItem, openLiveCityFeedArticle);
       });
       return button;
     },(button,item)=>{
@@ -2059,7 +2022,8 @@ window.enrichCityArticle = (source, locale) => {
         set(meta.children[2],item.time);
       } else if(meta.children[2])meta.children[2].remove();
       button.dataset.tier=tier;
-      button.classList.toggle('unread',unreadCityFeedIds.has(id));
+      button.classList.toggle('unread',(item.relatedItems || [item]).some(member => unreadCityFeedIds.has(String(member.id))));
+      window.MetroplexHud?.decorateFeedCard(button, item);
       const isNewWarning=cityFeedInitialized&&!knownCityFeedIds.has(id)&&tier!=='daily';
       if (!emittedToast && isNewWarning && !feedIsOpen && tier === 'crucial') {
         pushToast({ title: item.title || (currentLocale() === 'en-US' ? 'City update' : '都市の変化'), tag: tierLabel(tier), tier,
@@ -2068,6 +2032,7 @@ window.enrichCityArticle = (source, locale) => {
       }
     });
     for (const item of items) knownCityFeedIds.add(String(item.id));
+    window.MetroplexAdvisers?.refresh();
     if (!visibleItems.length) {
       const empty = list.querySelector('[data-feed-aux="empty"]')||document.createElement('div');
       empty.dataset.feedAux='empty';
@@ -2077,7 +2042,7 @@ window.enrichCityArticle = (source, locale) => {
         (cityFeedArchive ? 'この条件の記事はありません。記事一覧には、このプレイ中の最新256記事を残します。' : '最近の通知はありません。過去の記事は「記事一覧」から読めます。');
       if(!empty.parentElement)list.appendChild(empty);
     } else list.querySelector('[data-feed-aux="empty"]')?.remove();
-    if (selection.total > visibleItems.length) {
+    if (grouped.length > visibleItems.length) {
       const more = list.querySelector('[data-feed-aux="more"]')||document.createElement('button');
       more.dataset.feedAux='more';
       more.className = 'feed-item';
@@ -2688,7 +2653,7 @@ window.enrichCityArticle = (source, locale) => {
   const problemLayer = document.createElement('div');
   problemLayer.id = 'buildingProblemLayer';
   Object.assign(problemLayer.style, {position:'fixed', inset:'0', pointerEvents:'none', zIndex:'15'});
-  document.body.appendChild(problemLayer);
+  document.getElementById('frame').appendChild(problemLayer);
   const problemButtons = new Map();
   const connectionHint = document.createElement('button');
   connectionHint.type = 'button';
@@ -2696,7 +2661,7 @@ window.enrichCityArticle = (source, locale) => {
   connectionHint.title = '人口は外部から移住します。空き住宅・雇用・サービスを整えてください。沿岸や港は必須ではありません。クリックで交通網を確認します。';
   connectionHint.onclick = () => window.chrome.webview.postMessage({type:'control', name:'DataTransportation'});
   connectionHint.hidden = true;
-  document.body.appendChild(connectionHint);
+  document.getElementById('frame').appendChild(connectionHint);
   document.getElementById('audioTestButton')?.addEventListener('click', () => window.chrome.webview.postMessage({type:'audioTest'}));
   const utilityContract = document.createElement('section');
   utilityContract.id = 'utilityContract';
@@ -2709,7 +2674,7 @@ window.enrichCityArticle = (source, locale) => {
   utilityContract.appendChild(utilityContractStatus);
   utilityContract.appendChild(utilityContractHelp);
   utilityContract.appendChild(utilityContractToggle);
-  document.body.appendChild(utilityContract);
+  document.getElementById('frame').appendChild(utilityContract);
   let latestMarkerCamera = null;
   // BEGIN ISSUE MARKER PROJECTION
   function projectIssueMarker(marker, camera) {
@@ -2768,7 +2733,7 @@ window.enrichCityArticle = (source, locale) => {
     if (latestMarkerCamera) updateMarkerCamera(latestMarkerCamera);
     connectionHint.hidden = !state.cityActive || hudHidden;
     const cityStatusBounds = document.getElementById('cityStatusHud')?.getBoundingClientRect();
-    if (cityStatusBounds) connectionHint.style.top = `${cityStatusBounds.bottom + 10}px`;
+    if (cityStatusBounds) connectionHint.style.top = `${cityStatusBounds.bottom / (window.MetroplexHud?.scale || 1) + 10}px`;
     const english = currentLocale() === 'en-US';
     connectionHint.textContent = state.externalConnected ?
       (english ? 'City connected · Vacant homes welcome new residents' : '外部接続あり · 移住には空き住宅が必要') :
@@ -2798,10 +2763,7 @@ window.enrichCityArticle = (source, locale) => {
       return;
     }
     if (!state || state.type !== 'snapshot') return;
-    if (state.timeSimulation) {
-      latestTimeSimulation = state.timeSimulation;
-      window.updateTimeSimulationControl(timeSimulationSelect, latestTimeSimulation, currentLocale());
-    }
+    window.MetroplexHud?.updateSnapshot(state);
     document.body.classList.toggle('store-capture', state.capturePresentation === true);
     const nativeLanguage = state.settings?.language;
     const nativeLocale = nativeLanguage === 'en' ? 'en-US' :
@@ -2845,19 +2807,22 @@ window.enrichCityArticle = (source, locale) => {
     const hudMoney = value => Math.abs(value) < 10000000 ? Math.round(value).toLocaleString('en-US') :
       new Intl.NumberFormat('en-US', { notation:'compact', maximumFractionDigits:2 }).format(value);
     if (population) {
-      population.textContent = hudNumber(Number(state.population) || 0);
+      const label = hudNumber(Number(state.population) || 0);
+      if (population.textContent !== label) population.textContent = label;
       population.title = Number(state.population).toLocaleString(currentLocale());
     }
     if (cash) {
       const amount = Number(state.cash) || 0;
-      cash.textContent = `${amount < 0 ? '−' : ''}$${hudMoney(Math.abs(amount))}`;
+      if (window.MetroplexHud) window.MetroplexHud.updateMoney(cash, amount);
+      else cash.textContent = `${amount < 0 ? '−' : ''}$${hudMoney(Math.abs(amount))}`;
       cash.title = '$' + Math.round(state.cash).toLocaleString(currentLocale());
     }
     const clock = document.getElementById('clockText');
     if (clock) {
       const two = value => String(Math.max(0, Number(value) || 0)).padStart(2, '0');
-      clock.textContent = `${state.year || 1950}/${two(state.month || 1)} · ` +
+      const clockLabel = `${state.year || 1950}/${two(state.month || 1)} · ` +
         `${two(state.hour)}:${two(state.minute)} · ${window.MetroplexI18n?.text?.(state.dayPhase || '朝', currentLocale()) || state.dayPhase || '朝'}`;
+      if (clock.textContent !== clockLabel) clock.textContent = clockLabel;
     }
     const demoCountdown = document.getElementById('demoCountdown');
     if (demoCountdown) {
@@ -3083,13 +3048,16 @@ window.enrichCityArticle = (source, locale) => {
     }
     if (net) {
       const balance = state.revenue - state.expenses;
-      net.textContent = `${balance >= 0 ? '+' : '−'}$${hudMoney(Math.abs(balance))}/${currentLocale().startsWith('en') ? 'mo' : '月'}`;
+      const balanceLabel = `${balance >= 0 ? '+' : '−'}$${hudMoney(Math.abs(balance))}/${currentLocale().startsWith('en') ? 'mo' : '月'}`;
+      if (net.textContent !== balanceLabel) net.textContent = balanceLabel;
       net.title = `${balance >= 0 ? '+' : '−'}$${Math.abs(Math.round(balance)).toLocaleString(currentLocale())} / ${currentLocale().startsWith('en') ? 'month' : '月'}`;
       net.style.color = balance >= 0 ? '#74d79a' : '#ff7a84';
     }
     const cityName = document.getElementById('cityName');
     if (cityName && cityName.contentEditable !== 'true' && state.cityName) {
-      cityName.textContent = state.cityName;
+      if (cityName.textContent !== state.cityName) cityName.textContent = state.cityName;
+      cityName.title = `${state.cityName} · ${currentLocale().startsWith('en') ? 'Click to rename' : 'クリックして改名'}`;
+      cityName.setAttribute('aria-label', `${currentLocale().startsWith('en') ? 'City name' : '都市名'}: ${state.cityName}`);
       const menuCity = document.getElementById('menuCity');
       if (menuCity) menuCity.textContent = state.cityName;
     }
