@@ -7,13 +7,20 @@ import "./styles/tokens.css";
 import "./styles/transport.css";
 import "./styles/construction.css";
 import "./styles/train-selection.css";
+import "./styles/hud-v3.css";
+import { BottomHud } from "./hud/BottomHud";
+import { installHudLayout } from "./hud/hudLayout";
 
 const host = document.getElementById("metroplexFeatureRoot");
 if (!host) throw new Error("Metroplex feature host is missing");
 
 startWebViewBridge();
 installFeatureController();
+installHudLayout();
 createRoot(host).render(<App />);
+// The v3 bottom HUD renders only while that layout is selected in settings.
+const hudHost = document.getElementById("metroplexHudRoot");
+if (hudHost) createRoot(hudHost).render(<BottomHud />);
 
 // The isolated probe and screenshot tooling can open one feature without a
 // native command. Production navigation has no `feature` query parameter.
