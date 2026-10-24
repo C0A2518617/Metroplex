@@ -46,6 +46,8 @@ public:
     // Fixed Web UI regression actions, not a general script execution API.
     bool exercise_hud_key_for_test(bool repeat = false) noexcept;
     bool exercise_escape_key_for_test() noexcept;
+    bool exercise_renderer_failure_for_test() noexcept;
+    [[nodiscard]] bool failed_and_hidden_for_test() const noexcept;
     bool check_hud_for_test(bool hidden, std::function<void(bool)> completed) noexcept;
     bool check_news_feed_for_test(std::function<void(bool)> completed) noexcept;
     bool release_news_feed_for_test(std::function<void(bool)> completed) noexcept;
@@ -77,7 +79,7 @@ public:
 
 private:
     struct Impl;
-    std::unique_ptr<Impl> impl_;
+    std::shared_ptr<Impl> impl_;
 };
 
 } // namespace metroplex::platform::windows

@@ -32,6 +32,54 @@ private:
     HRESULT result_;
 };
 
+int failure_regression(metroplex::platform::windows::Win32Window& window,
+    const std::filesystem::path& document, const std::filesystem::path& profile) {
+    using metroplex::platform::windows::WebView2Host;
+    const auto pump_until = [&](const auto& done, std::chrono::seconds timeout) {
+        const auto deadline = std::chrono::steady_clock::now() + timeout;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (!window.pump_messages()) return false;
+            if (done()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds{10});
+        }
+        return false;
+    };
+    unsigned late_messages = 0U;
+    WebView2Host timed_out;
+    if (!timed_out.initialize(window.native_handle(), document, profile / L"timeout", true,
+        [&](std::string_view) { ++late_messages; })) return 20;
+    // Expire the watchdog before pumping the pending creation completion.
+    timed_out.update(std::chrono::steady_clock::now() + std::chrono::seconds{16});
+    const auto timeout_error = std::string(timed_out.error());
+    {
+        // Pending callbacks must also tolerate destruction before completion.
+        WebView2Host closed;
+        if (!closed.initialize(window.native_handle(), document, profile / L"closed", true)) return 21;
+    }
+    WebView2Host crashed;
+    if (!crashed.initialize(window.native_handle(), document, profile / L"crash", true)) return 22;
+    if (!pump_until([&] { return crashed.ready(); }, std::chrono::seconds{12})) return 23;
+    if (late_messages != 0U || !timed_out.failed_and_hidden_for_test()) return 24;
+    timed_out.set_visible(true);
+    timed_out.mark_document_ready();
+    if (!timed_out.failed_and_hidden_for_test() || timed_out.error() != timeout_error ||
+        timed_out.post_json(R"({"type":"snapshot"})")) return 25;
+
+    if (!crashed.exercise_renderer_failure_for_test()) return 26;
+    if (!pump_until([&] { return crashed.status() == WebView2Host::Status::Failed; },
+        std::chrono::seconds{8})) return 27;
+    crashed.set_visible(true);
+    crashed.mark_document_ready();
+    if (!crashed.failed_and_hidden_for_test() || crashed.ready() ||
+        crashed.error().find("process failed") == std::string_view::npos ||
+        crashed.post_json(R"({"type":"snapshot"})")) return 28;
+    crashed.close();
+    timed_out.close();
+    metroplex::core::log(metroplex::core::LogLevel::Info,
+        "Web UI failure regression passed: late initialization discarded, renderer crash hidden, failed hosts stay terminal");
+    return 0;
+}
+
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int command) {
@@ -61,6 +109,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int command) {
         std::wstring_view(command_line).find(L"--self-test") != std::wstring_view::npos);
     const auto user_data = std::filesystem::temp_directory_path() /
         (L"MetroplexWebUiProbe-" + std::to_wstring(GetCurrentProcessId()));
+    if (command_line != nullptr &&
+        std::wstring_view(command_line).find(L"--failure-self-test") != std::wstring_view::npos) {
+        const int result = failure_regression(window, document, user_data);
+        core::log_format(core::LogLevel::Info, "Web UI failure regression exit code: {}", result);
+        core::shutdown_logging();
+        return result;
+    }
     if (self_test) {
         platform::windows::WebView2Host invalid_document;
         if (invalid_document.initialize(window.native_handle(),

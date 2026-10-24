@@ -272,11 +272,15 @@ public:
         units.reserve(planner_units.size());
         for (const auto& unit : planner_units) if (unit.chunk_index < world.chunks().size()) units.push_back(&unit);
         const auto redevelopment = [](const auto* unit) { return *std::max_element(unit->redevelopment_pressure.begin(), unit->redevelopment_pressure.end()); };
-        std::stable_sort(units.begin(), units.end(), [&](const auto* a, const auto* b) {
+        const auto count = std::min<std::size_t>(60U, units.size());
+        std::partial_sort(units.begin(), units.begin() + count, units.end(), [&](const auto* a, const auto* b) {
             const auto first = redevelopment(a), second = redevelopment(b);
-            return first != second ? first > second : a->chunk_index < b->chunk_index;
+            if (first != second) return first > second;
+            if (a->chunk_index != b->chunk_index) return a->chunk_index < b->chunk_index;
+            // Preserve the previous stable ordering for identical district keys.
+            return a < b;
         });
-        if (units.size() > 60U) units.resize(60U);
+        units.resize(count);
         bool separator = false;
         for (const auto* unit : units) {
             if (separator) out << ','; separator = true;
@@ -325,14 +329,7 @@ public:
             << ",\"erase\":" << (brush.erase ? "true" : "false") << ",\"radius\":" << finite(brush.radius)
             << ",\"target\":" << brush.target << ",\"canUndo\":" << (brush.can_undo ? "true" : "false")
             << ",\"cellSize\":" << territory.cell_size() << ",\"revision\":" << territory.revision() << '}';
-        out << ",\"chunks\":["; separator = false;
-        for (std::size_t i = 0; i < world.chunks().size() && i < regional.chunk_municipalities().size(); ++i) {
-            if (separator) out << ','; separator = true;
-            const auto coord = world.chunks()[i].coord();
-            out << "{\"id\":" << i << ",\"x\":" << coord.x << ",\"z\":" << coord.y
-                << ",\"municipality\":" << regional.chunk_municipalities()[i] << '}';
-        }
-        out << "],\"agreements\":["; separator = false;
+        out << ",\"agreements\":["; separator = false;
         for (const auto& agreement : regional.agreements()) {
             if (separator) out << ','; separator = true;
             out << "{\"id\":" << agreement.id << ",\"first\":" << agreement.first << ",\"second\":" << agreement.second

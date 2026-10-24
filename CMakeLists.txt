@@ -1470,6 +1470,10 @@ if(BUILD_TESTING)
                 COMMAND $<TARGET_FILE:metroplex_web_ui_probe> --self-test)
             set_tests_properties(metroplex_web_ui_ready_handshake PROPERTIES
                 TIMEOUT 30 LABELS "web-ui;startup;shipping")
+            add_test(NAME metroplex_web_ui_failure_regression
+                COMMAND $<TARGET_FILE:metroplex_web_ui_probe> --failure-self-test)
+            set_tests_properties(metroplex_web_ui_failure_regression PROPERTIES
+                TIMEOUT 35 LABELS "web-ui;startup;regression" RUN_SERIAL TRUE)
         endif()
         add_test(NAME metroplex_title_ui_capture
             COMMAND $<TARGET_FILE:metroplex>

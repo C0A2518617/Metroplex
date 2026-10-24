@@ -124,6 +124,28 @@ int main() {
     CHECK(json.find("East\\\\Side") != std::string::npos);
     CHECK(json.find("Applied\\u000a\\\"OK\\\"") != std::string::npos);
     CHECK(json.find("\"chunk\":1") < json.find("\"chunk\":0"));
+    CHECK(json.find("\"chunks\":") == std::string::npos);
+    // More than one unit can report the same district and redevelopment
+    // pressure. Top-60 selection must preserve the old stable tie order and
+    // exclude units outside the current world, even if their pressure is high.
+    std::vector<building::DevelopmentUnitState> many_units(93U);
+    for (std::size_t index = 0; index < many_units.size(); ++index) {
+        auto& unit = many_units[index];
+        unit.chunk_index = static_cast<std::uint32_t>(index % Count);
+        unit.redevelopment_pressure[0] = static_cast<double>((index * 17U) % 11U) / 10.0;
+        unit.average_condition = static_cast<double>(index) / 100.0;
+    }
+    many_units.back().chunk_index = Count;
+    many_units.back().redevelopment_pressure[0] = 10.0;
+    auto expected_units = many_units;
+    expected_units.pop_back();
+    std::stable_sort(expected_units.begin(), expected_units.end(), [](const auto& a, const auto& b) {
+        const auto first = *std::max_element(a.redevelopment_pressure.begin(), a.redevelopment_pressure.end());
+        const auto second = *std::max_element(b.redevelopment_pressure.begin(), b.redevelopment_pressure.end());
+        return first != second ? first > second : a.chunk_index < b.chunk_index;
+    });
+    expected_units.resize(60U);
+    CHECK(runtime.snapshot_json(world, many_units) == runtime.snapshot_json(world, expected_units));
     const auto before = runtime.capture();
     const auto bytes = persistence::encode_city_systems(before);
     persistence::CitySystemsPersistentState decoded;

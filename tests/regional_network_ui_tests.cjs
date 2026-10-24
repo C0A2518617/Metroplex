@@ -82,6 +82,7 @@ const path = require('node:path');
     await page.evaluate(()=>{window.MetroplexI18n.locale='en-US';document.dispatchEvent(new CustomEvent('metroplex:localechange'));});
     assert.equal(await panel.getByRole('button',{name:'Create municipality',exact:true}).count(),1);
     await panel.press('Escape');
+    await panel.waitFor({state:'hidden',timeout:2000});
     assert.equal(await panel.isVisible(),false,'Escape did not close panel');
     // On a narrow screen the real HUD's 16:9 frame has very little height.
     // This panel must use the viewport rather than collapsing inside that frame.
@@ -99,7 +100,9 @@ const path = require('node:path');
     await panel.locator('.panel-scroll').evaluate(element=>{element.scrollTop=element.scrollHeight;});
     const scroll=await panel.locator('.panel-scroll').evaluate(element=>({position:element.scrollTop,max:element.scrollHeight-element.clientHeight}));
     assert.ok(scroll.max>0&&scroll.position===scroll.max,'remaining regional controls cannot be reached');
-    await panel.press('Escape');assert.equal(await panel.isVisible(),false);
+    await panel.press('Escape');
+    await panel.waitFor({state:'hidden',timeout:2000});
+    assert.equal(await panel.isVisible(),false);
     assert.deepEqual(errors,[]);
     console.log('Regional UI interactions passed');
   } finally { await browser.close(); }

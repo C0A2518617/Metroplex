@@ -75,10 +75,13 @@ struct WebView2Host::Impl {
     }
 
     void fail(std::string message) {
-        if (status == WebView2Host::Status::Closed) return;
+        if (closing || status == WebView2Host::Status::Closed ||
+            status == WebView2Host::Status::Failed) return;
         error = std::move(message);
         status = WebView2Host::Status::Failed;
+        visible = false;
         if (controller) controller->put_IsVisible(FALSE);
+        if (parent) SetFocus(parent);
         core::log_format(core::LogLevel::Error, "Web UI: {}", error);
     }
 
@@ -90,7 +93,10 @@ struct WebView2Host::Impl {
     }
 
     HRESULT controller_created(HRESULT result, ICoreWebView2Controller* created) {
-        if (closing) return S_OK;
+        if (closing || status != WebView2Host::Status::Starting) {
+            if (created) created->Close();
+            return S_OK;
+        }
         if (FAILED(result) || created == nullptr) {
             fail("Controller creation failed: " + result_text(result));
             return S_OK;
@@ -167,6 +173,27 @@ struct WebView2Host::Impl {
         webview->add_NavigationCompleted(navigation_completed.Get(),
             &navigation_completed_token);
 
+        EventRegistrationToken process_failed_token{};
+        const auto process_failed = Callback<ICoreWebView2ProcessFailedEventHandler>(
+            [this](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs* args) -> HRESULT {
+                if (closing || args == nullptr) return S_OK;
+                COREWEBVIEW2_PROCESS_FAILED_KIND kind{};
+                if (FAILED(args->get_ProcessFailedKind(&kind))) return S_OK;
+                // GPU and utility subprocesses recover inside WebView2. Losing
+                // the browser or document renderer requires the native fallback.
+                if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED ||
+                    kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED ||
+                    kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE) {
+                    fail("WebView2 process failed (kind " +
+                        std::to_string(static_cast<unsigned>(kind)) + ")");
+                }
+                return S_OK;
+            });
+        if (FAILED(webview->add_ProcessFailed(process_failed.Get(), &process_failed_token))) {
+            fail("Could not monitor WebView2 process failures");
+            return S_OK;
+        }
+
         EventRegistrationToken new_window_token{};
         const auto new_window = Callback<ICoreWebView2NewWindowRequestedEventHandler>(
             [](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
@@ -180,7 +207,7 @@ struct WebView2Host::Impl {
         EventRegistrationToken token{};
         const auto message_handler = Callback<ICoreWebView2WebMessageReceivedEventHandler>(
             [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
-                if (closing || args == nullptr) return S_OK;
+                if (closing || status == WebView2Host::Status::Failed || args == nullptr) return S_OK;
                 wchar_t* source = nullptr;
                 if (FAILED(args->get_Source(&source)) || source == nullptr) return S_OK;
                 const std::wstring_view source_view(source);
@@ -227,7 +254,7 @@ struct WebView2Host::Impl {
     }
 };
 
-WebView2Host::WebView2Host() : impl_(std::make_unique<Impl>()) {}
+WebView2Host::WebView2Host() : impl_(std::make_shared<Impl>()) {}
 WebView2Host::~WebView2Host() { close(); }
 
 bool WebView2Host::initialize(HWND parent, const std::filesystem::path& document,
@@ -291,21 +318,27 @@ bool WebView2Host::initialize(HWND parent, const std::filesystem::path& document
     core::log_format(core::LogLevel::Info, "WebView2 Runtime available");
     CoTaskMemFree(runtime_version);
 
+    // Creation callbacks can arrive after timeout, close, or host destruction.
+    const std::weak_ptr<Impl> pending = impl_;
     const auto environment_handler = Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
-        [this](HRESULT result, ICoreWebView2Environment* environment) -> HRESULT {
-            if (impl_->closing) return S_OK;
+        [pending](HRESULT result, ICoreWebView2Environment* environment) -> HRESULT {
+            const auto state = pending.lock();
+            if (!state || state->closing || state->status != Status::Starting) return S_OK;
             if (FAILED(result) || environment == nullptr) {
-                impl_->fail("Environment creation failed: " + result_text(result));
+                state->fail("Environment creation failed: " + result_text(result));
                 return S_OK;
             }
-            impl_->environment = environment;
+            state->environment = environment;
             const auto controller_handler = Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-                [this](HRESULT controller_result, ICoreWebView2Controller* controller) -> HRESULT {
-                    return impl_->controller_created(controller_result, controller);
+                [pending](HRESULT controller_result, ICoreWebView2Controller* controller) -> HRESULT {
+                    if (const auto current = pending.lock())
+                        return current->controller_created(controller_result, controller);
+                    if (controller) controller->Close();
+                    return S_OK;
                 });
-            const HRESULT creation = impl_->environment->CreateCoreWebView2Controller(
-                impl_->parent, controller_handler.Get());
-            if (FAILED(creation)) impl_->fail("Could not request controller creation: " + result_text(creation));
+            const HRESULT creation = state->environment->CreateCoreWebView2Controller(
+                state->parent, controller_handler.Get());
+            if (FAILED(creation)) state->fail("Could not request controller creation: " + result_text(creation));
             return S_OK;
         });
     const HRESULT creation = CreateCoreWebView2EnvironmentWithOptions(
@@ -324,7 +357,7 @@ void WebView2Host::resize(std::uint32_t width, std::uint32_t height) noexcept {
 }
 
 bool WebView2Host::post_json(std::string_view json) noexcept {
-    if (!impl_->webview) return false;
+    if (!impl_->webview || impl_->closing || impl_->status == Status::Failed) return false;
     const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, json.data(),
         static_cast<int>(json.size()), nullptr, 0);
     if (count <= 0) return false;
@@ -335,6 +368,7 @@ bool WebView2Host::post_json(std::string_view json) noexcept {
 }
 
 void WebView2Host::set_visible(bool visible) noexcept {
+    if (impl_->closing || impl_->status == Status::Failed) return;
     impl_->visible = visible;
     if (!impl_->controller) return;
     impl_->controller->put_IsVisible(visible ? TRUE : FALSE);
@@ -348,7 +382,7 @@ void WebView2Host::set_visible(bool visible) noexcept {
 bool WebView2Host::request_preview_capture(
     const std::filesystem::path& path) noexcept {
     impl_->finish_preview_write();
-    if (!impl_->webview || impl_->closing || impl_->preview_capture_pending ||
+    if (!impl_->webview || impl_->closing || impl_->status == Status::Failed || impl_->preview_capture_pending ||
         path.empty()) return false;
     impl_->preview_capture_result.reset();
     impl_->preview_capture_path = path;
@@ -490,6 +524,18 @@ bool WebView2Host::exercise_test_control(std::uint32_t index) noexcept {
     const std::wstring script = std::wstring(L"(()=>{const b=document.querySelector('") + selectors[index] +
         L"');if(!b||b.disabled)return false;b.click();return true;})()";
     return SUCCEEDED(impl_->webview->ExecuteScript(script.c_str(), nullptr));
+}
+
+bool WebView2Host::exercise_renderer_failure_for_test() noexcept {
+    return ready() && impl_->webview && SUCCEEDED(impl_->webview->CallDevToolsProtocolMethod(
+        L"Page.crash", L"{}", nullptr));
+}
+
+bool WebView2Host::failed_and_hidden_for_test() const noexcept {
+    if (impl_->status != Status::Failed || impl_->visible) return false;
+    if (!impl_->controller) return true;
+    BOOL visible = TRUE;
+    return SUCCEEDED(impl_->controller->get_IsVisible(&visible)) && !visible;
 }
 
 bool WebView2Host::set_hud_hidden(bool hidden) noexcept {

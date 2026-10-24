@@ -21909,13 +21909,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (web_ui.status() == platform::windows::WebView2Host::Status::Failed) {
                     web_ui_enabled = false;
+                    web_modal_input_capture = false;
+                    web_text_input_capture = false;
+                    web_pointer_input_capture = false;
+                    web_ui_messages.clear();
+                    cancel_native_world_input();
                     const auto failure = std::string(web_ui.error());
                     core::log_format(core::LogLevel::Warning,
-                        "Web UI startup failed; native fallback restored: {}", failure);
+                        "Web UI failed; native fallback restored: {}", failure);
                     if (!web_ui_failure_reported && interactive_window_mode) {
                         const auto message = std::wstring(localized_wide(
-                                L"Metroplex のWebインターフェースを最後まで読み込めませんでした。\n\n",
-                                L"Metroplex could not finish loading its Web interface.\n\n")) +
+                                L"Metroplex のWebインターフェースを利用できなくなりました。\n\n",
+                                L"Metroplex's Web interface is unavailable.\n\n")) +
                             std::wstring(failure.begin(), failure.end()) +
                             localized_wide(
                                 L"\n\nネイティブ代替画面へ切り替えました。Metroplexを再起動して起動ログを"
