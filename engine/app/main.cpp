@@ -25179,6 +25179,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const double camera_response = std::min(1.0, frame_delta * 16.0);
                 camera_velocity_x += (target_velocity_x - camera_velocity_x) * camera_response;
                 camera_velocity_z += (target_velocity_z - camera_velocity_z) * camera_response;
+                // The exponential coast never reaches zero on its own. Its
+                // sub-pixel tail kept advancing the TAA jitter for ~2 s after
+                // a pan, so foliage shimmered until double rounding froze it.
+                if (input_length == 0.0 && std::hypot(camera_velocity_x, camera_velocity_z) <
+                        std::max(0.05, camera.world_height * 0.01)) {
+                    camera_velocity_x = 0.0;
+                    camera_velocity_z = 0.0;
+                }
                 camera.center_x += camera_velocity_x * frame_delta;
                 camera.center_y += camera_velocity_z * frame_delta;
                 const auto pan_camera_from_drag = [&](std::int32_t drag_x,
