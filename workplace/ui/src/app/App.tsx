@@ -4,7 +4,8 @@ import { useExternalStore } from "../state/externalStore";
 import { PlacementHint } from "../components/PlacementHint";
 import { SelectedTrain } from "../components/SelectedTrain";
 import { sendControl } from "../bridge/webViewBridge";
-import { hudLayoutStore } from "../hud/hudLayout";
+import { trayUiStore } from "../hud/trayUi";
+import { TrayOverlays } from "../hud/TrayOverlays";
 
 const featureModules = import.meta.glob<FeatureModule>("../features/*/index.tsx", {
   eager: true,
@@ -65,8 +66,8 @@ export function cancelAndCloseConstructionFeature(): void {
 
 export function App() {
   const session = useExternalStore(uiSessionStore);
-  // Trays choose their classic or v3 presentation while rendering.
-  useExternalStore(hudLayoutStore);
+  // Trays read the fold/pin state while rendering.
+  useExternalStore(trayUiStore);
   if (!session.activeFeature) return <><PlacementHint /><SelectedTrain /></>;
   const feature = features.get(session.activeFeature);
   if (!feature) return <><PlacementHint /><SelectedTrain /></>;
@@ -76,5 +77,5 @@ export function App() {
       detail: { id: feature.id },
     }));
   };
-  return <><PlacementHint /><feature.Component close={close} /></>;
+  return <><PlacementHint /><feature.Component close={close} /><TrayOverlays feature={feature.id} /></>;
 }

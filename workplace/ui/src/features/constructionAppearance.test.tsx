@@ -23,14 +23,14 @@ describe("appearance-led construction", () => {
     vi.stubGlobal("window", { location:{ search:"" }, addEventListener() {}, dispatchEvent() {} });
     authoritativeSnapshotStore.set({ type:"snapshot", zoning:{ active:true, category:"auto", autoPreset:"RCO", roadside:true } });
     const html = renderToStaticMarkup(<ZonesTray close={() => {}} />);
-    expect(html).toContain('data-mp-item-id="auto.RCO" class="mp-tool-card active"');
+    expect(html).toContain('data-mp-item-id="auto.RCO" class="mp-build-tile is-selected" aria-pressed="true"');
     expect(html).toContain('checked=""');
   });
   it("renders actual model images and keeps explanatory details available on hover and focus", () => {
     const html = renderToStaticMarkup(<CompactConstructionTray ariaLabel="Build" title="Build" items={[
       { id:"build.power", label:"Oil power plant", price:"$100", summary:"Needs a road", thumbnail:"icons/build-thumbnails/Power.png" }
     ]} onSelect={() => {}} close={() => {}} detailsLabel="Details" lessLabel="Less" detailLabels={["Cost","Upkeep","Capacity","Footprint"]} detailsExpanded={false} onToggleDetails={() => {}} />);
-    expect(html).toContain('class="mp-asset-thumbnail"');
+    expect(html).toContain('class="mp-build-thumb"');
     expect(html).toContain('role="tooltip"');
     expect(html).toContain("Needs a road");
     expect(existsSync(new URL("icons/build-thumbnails/Power.png", root))).toBe(true);

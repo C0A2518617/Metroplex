@@ -1,6 +1,19 @@
-import type { ReactNode } from "react";
-import { hudLayoutStore } from "../hud/hudLayout";
-import { V3ConstructionTray } from "../hud/V3ConstructionTray";
+import type { FocusEvent, PointerEvent, ReactNode } from "react";
+import { uiSessionStore } from "../state/uiSessionStore";
+import { CategoryGlyph, ItemGlyph } from "../hud/constructionIcons";
+import { hideTip, setFolded, showTip, togglePinned, trayUiStore, type TrayTip } from "../hud/trayUi";
+
+// Shared construction tray used by roads, zones, buildings, demolition,
+// terrain, municipalities and props. The feature owns the data and native
+// commands; this view lays them out as:
+//  - categories → an icon column beside the build toolbar (tier 2)
+//  - items      → picture tiles (tier 3); names, prices and descriptions are
+//                 in a tooltip that follows the cursor and in hidden text for
+//                 screen readers
+//  - assist     → the construction option bar above the news bar
+// After the player starts building the flyout folds to one tile (see
+// TrayOverlays); pinning keeps it open. Hook-free so a tray's output can be
+// inspected by calling it directly.
 
 export interface CompactCategory {
   id: string;
@@ -33,96 +46,89 @@ interface CompactConstructionTrayProps {
   assist?: ReactNode;
   status?: ReactNode;
   emptyText?: string;
-  detailsLabel: string;
-  lessLabel: string;
-  detailLabels: [string, string, string, string];
-  detailsExpanded: boolean;
-  onToggleDetails: () => void;
+  // Labels from the earlier card layout; trays still pass them.
+  detailsLabel?: string;
+  lessLabel?: string;
+  detailLabels?: [string, string, string, string];
+  detailsExpanded?: boolean;
+  onToggleDetails?: () => void;
 }
 
-function showAssetPreview(id: string, visible: boolean) {
-  const node = document.getElementById(`mp-preview-${id}`);
-  if (!node) return;
-  node.hidden = !visible;
-  if (!visible) return;
-  node.style.bottom = "";
-  const rect = node.getBoundingClientRect();
-  if (rect.top < 8) node.style.bottom = `calc(100% + 8px - ${8 - rect.top}px)`;
+const english = () => typeof window !== "undefined" &&
+  (window.MetroplexI18n?.locale?.toLowerCase().startsWith("en") ?? false);
+const descriptionId = (id: string) => `mp-tile-desc-${id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+
+function tipHandlers(tip: Omit<TrayTip, "x" | "y">) {
+  const at = (event: PointerEvent) => showTip({ ...tip, x: event.clientX, y: event.clientY });
+  return {
+    onPointerEnter: at,
+    onPointerMove: at,
+    onPointerLeave: hideTip,
+    onFocus: (event: FocusEvent<HTMLElement>) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      showTip({ ...tip, x: rect.right, y: rect.top });
+    },
+    onBlur: hideTip,
+  };
 }
 
-export function CompactConstructionTray(props: CompactConstructionTrayProps) {
-  // The v3 HUD presents the same tray as a left-side flyout plus an option bar.
-  // Kept hook-free (App re-renders on layout changes) so the classic tree can
-  // still be produced by calling this function directly.
-  return hudLayoutStore.getSnapshot() === "v3" ? <V3ConstructionTray {...props} /> : ClassicConstructionTray(props);
-}
-
-function ClassicConstructionTray({
-  ariaLabel, title, categories, category, onCategory, items, selectedId,
-  onSelect, close, assist, status, emptyText, detailsLabel, lessLabel,
-  detailLabels, detailsExpanded, onToggleDetails,
+export function CompactConstructionTray({
+  ariaLabel, title, categories, category, onCategory, items, selectedId, onSelect, close, assist, status, emptyText,
 }: CompactConstructionTrayProps) {
-  const selected = items.find((item) => item.id === selectedId) ?? items[0];
-  return <section className="mp-feature-tray mp-construction-tray" aria-label={ariaLabel}>
-    <header className="mp-feature-head">
-      <strong className="mp-feature-title">{title}</strong>
-      {categories?.length ? <div className="mp-category-tabs" role="tablist">
-        {categories.map((entry) => <button
-          key={entry.id}
-          data-mp-category-id={entry.id}
-          className={entry.id === category ? "active" : ""}
-          role="tab"
-          aria-selected={entry.id === category}
-          onClick={() => onCategory?.(entry.id)}
-        >{entry.label}</button>)}
-      </div> : <span className="mp-head-spacer" />}
-      <button className="mp-close" onClick={close} aria-label="Close">×</button>
-    </header>
+  const t = (ja: string, en: string) => english() ? en : ja;
+  const { folded, pinned } = trayUiStore.getSnapshot();
+  const feature = uiSessionStore.getSnapshot().activeFeature ?? "";
+  const selected = items.find(item => item.id === selectedId) ?? items[0];
 
-    {assist}
+  return <>
+    <section className={`mp-build-flyout${folded ? " is-folded" : ""}`} aria-label={ariaLabel}>
+      {folded ? <button type="button" className="mp-build-tile is-selected mp-build-folded" data-glass-surface="hud-build-folded"
+        aria-expanded="false" onClick={() => setFolded(false)} {...tipHandlers({ item: selected })}>
+        {selected && <ItemGlyph feature={feature} item={selected} />}
+        <span className="mp-sr">{t("建設メニューを再表示", "Show build menu")}</span>
+      </button> : <>
+        {categories && categories.length > 1 && <div className="mp-build-tier2" role="tablist" aria-label={title} data-glass-surface="hud-build-types">
+          {categories.map(entry => <button type="button" key={entry.id} role="tab" data-mp-category-id={entry.id}
+            aria-selected={entry.id === category} className={entry.id === category ? "is-open" : ""}
+            onClick={() => onCategory?.(entry.id)} {...tipHandlers({ text: entry.label })}>
+            <CategoryGlyph feature={feature} id={entry.id} label={entry.label} />
+            <span className="mp-sr">{entry.label}</span>
+          </button>)}
+        </div>}
+        <div className="mp-build-tier3" data-glass-surface="hud-build-items">
+          {items.length ? <div className="mp-build-tiles">
+            {items.map(item => <button type="button" key={item.id} data-mp-item-id={item.id}
+              className={`mp-build-tile${item.id === selected?.id ? " is-selected" : ""}`}
+              aria-pressed={item.id === selected?.id} aria-describedby={descriptionId(item.id)}
+              onClick={() => onSelect(item)} {...tipHandlers({ item })}>
+              <ItemGlyph feature={feature} item={item} />
+              <span className="mp-sr">{item.label}</span>
+            </button>)}
+          </div> : <p className="mp-build-empty">{emptyText}</p>}
+          {items.map(item => <span key={item.id} id={descriptionId(item.id)} className="mp-sr" role="tooltip">
+            {[item.price, item.upkeep, item.summary, item.capacity, item.footprint, item.condition].filter(Boolean).join(" · ")}
+          </span>)}
+          <button type="button" className={`mp-build-pin${pinned ? " is-on" : ""}`} aria-pressed={pinned} onClick={togglePinned}
+            {...tipHandlers({ text: pinned ? t("ピン留め中：建設してもメニューを閉じません", "Pinned: stays open while building")
+              : t("開いたままにする（オフのときは建設を始めると縮小）", "Keep open (otherwise folds when you start building)") })}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l-1 6 4 4H6l4-4z" /><path d="M12 13v8" /></svg>
+            <span className="mp-sr">{t("メニューを開いたままにする", "Keep menu open")}</span>
+          </button>
+        </div>
+      </>}
+    </section>
 
-    {items.length ? <div className={`mp-tool-grid mp-columns-${Math.min(5, items.length)}`}>
-      {items.map((item) => <button
-        key={item.id}
-        data-mp-item-id={item.id}
-        className={`mp-tool-card${item.thumbnail ? " mp-appearance-card" : ""}${item.id === selected?.id ? " active" : ""}`}
-        aria-label={item.label}
-        aria-pressed={item.id === selected?.id}
-        aria-describedby={`mp-preview-${item.id}`}
-        onPointerEnter={() => showAssetPreview(item.id, true)}
-        onPointerLeave={() => showAssetPreview(item.id, false)}
-        onFocus={() => showAssetPreview(item.id, true)}
-        onBlur={() => showAssetPreview(item.id, false)}
-        onClick={() => onSelect(item)}
-      >
-        {item.thumbnail && <img className="mp-asset-thumbnail" src={item.thumbnail} alt="" loading="lazy" />}
-        <span className="mp-tool-name">
-          {item.accent && <i className="mp-card-swatch" style={{ background:item.accent }} />}
-          {item.label}
-        </span>
-        <strong className="mp-tool-price">{item.price}</strong>
-
-      </button>)}
-    </div> : <div className="mp-empty-category"><span>{emptyText}</span></div>}
-
-    {items.map(item => <div key={`preview-${item.id}`} id={`mp-preview-${item.id}`} className="mp-asset-hover" role="tooltip" hidden><b>{item.label}</b><span>{item.summary}</span><span>{[item.price, item.upkeep].filter(Boolean).join(" · ")}</span>{(item.capacity || item.footprint) && <span>{[item.capacity, item.footprint].filter(Boolean).join(" · ")}</span>}{item.condition && <span>{item.condition}</span>}</div>)}
-    {selected && <div className={`mp-selection-summary${detailsExpanded ? " expanded" : ""}`}>
-      <strong>{selected.label}</strong>
-      <span>{selected.capacity}</span>
-      <span>{selected.footprint}</span>
-      <span>{selected.condition}</span>
-      <div className="mp-summary-actions">
-        <button onClick={onToggleDetails} aria-expanded={detailsExpanded}>
-          {detailsExpanded ? lessLabel : detailsLabel}
-        </button>
+    <section className="mp-build-optbar" aria-label={t(`${title}のオプション`, `${title} options`)} data-glass-surface="hud-options">
+      <div className="mp-build-chip" {...(selected ? tipHandlers({ item: selected }) : {})}>
+        {selected && <span className="mp-build-chip-thumb"><ItemGlyph feature={feature} item={selected} /></span>}
+        <span className="mp-build-chip-text"><small>{title}</small><b>{selected?.label ?? title}</b></span>
+        {selected?.price && <strong className="mp-build-chip-price">{selected.price}</strong>}
       </div>
-      {detailsExpanded && <div className="mp-detail-grid">
-        <div><small>{detailLabels[0]}</small><b>{selected.price}</b></div>
-        <div><small>{detailLabels[1]}</small><b>{selected.upkeep ?? "Not applicable"}</b></div>
-        <div><small>{detailLabels[2]}</small><b>{selected.capacity ?? "Not applicable"}</b></div>
-        <div><small>{detailLabels[3]}</small><b>{selected.footprint ?? "Not applicable"}</b></div>
-      </div>}
-    </div>}
-    {status && <div className="mp-compact-status">{status}</div>}
-  </section>;
+      <div className="mp-build-assist">
+        {assist}
+        {status && <div className="mp-build-status">{status}</div>}
+      </div>
+      <button type="button" className="mp-build-close" aria-label={t("建設を終了", "Close construction")} title="Esc" onClick={close}>×</button>
+    </section>
+  </>;
 }

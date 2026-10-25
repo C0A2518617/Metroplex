@@ -7,18 +7,16 @@ import "./styles/tokens.css";
 import "./styles/transport.css";
 import "./styles/construction.css";
 import "./styles/train-selection.css";
-import "./styles/hud-v3.css";
+import "./styles/hud.css";
 import { BottomHud } from "./hud/BottomHud";
-import { installHudLayout } from "./hud/hudLayout";
 
 const host = document.getElementById("metroplexFeatureRoot");
 if (!host) throw new Error("Metroplex feature host is missing");
 
 startWebViewBridge();
 installFeatureController();
-installHudLayout();
 createRoot(host).render(<App />);
-// The v3 bottom HUD renders only while that layout is selected in settings.
+// Bottom HUD: time controls, department advisers, news and city figures.
 const hudHost = document.getElementById("metroplexHudRoot");
 if (hudHost) createRoot(hudHost).render(<BottomHud />);
 

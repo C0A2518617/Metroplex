@@ -1,6 +1,6 @@
 import type { CompactItem } from "../components/CompactConstructionTray";
 
-// Pictures for the icon-only v3 build menu. Category and item ids come from
+// Pictures for the icon-only build menu. Category and item ids come from
 // the construction trays; anything not listed falls back to the feature's
 // icon so a new item still renders as a recognizable tile.
 
@@ -9,7 +9,7 @@ const atlas = (name: string, size = 24) =>
     style={{ width: size, height: size }} />;
 
 const svg = (body: string) =>
-  <svg className="mp-v3-glyph" viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: body }} />;
+  <svg className="mp-build-glyph" viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: body }} />;
 
 /** Top-down lane drawing used for road categories and items. */
 function laneThumb(lanes: number, median = false, oneWay = false) {
@@ -27,7 +27,7 @@ function laneThumb(lanes: number, median = false, oneWay = false) {
     }
   }
   if (oneWay) s += `<path d="M24 ${H / 2}h14m-4-3 4 3-4 3" stroke="#e8edf2" stroke-width="1.4" fill="none"/>`;
-  return <svg className="mp-v3-thumb" viewBox={`0 0 ${W} ${H}`} aria-hidden="true" dangerouslySetInnerHTML={{ __html: s }} />;
+  return <svg className="mp-build-thumb" viewBox={`0 0 ${W} ${H}`} aria-hidden="true" dangerouslySetInnerHTML={{ __html: s }} />;
 }
 
 const ROAD_ICON: Record<string, string> = {
@@ -62,19 +62,19 @@ export function CategoryGlyph({ feature, id, label }: { feature: string; id: str
   if (feature === "zones" && id === "smart") return svg('<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/><path d="M17 2.5l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z"/><path d="M7 13l.9 2.2 2.2.9-2.2.9L7 19.2l-.9-2.2-2.2-.9 2.2-.9z"/>');
   if (feature === "zones" && ZONE_COLOR[id]) {
     const [color, letter] = ZONE_COLOR[id];
-    return <span className="mp-v3-zone" style={{ background: color }} aria-hidden="true">{letter}</span>;
+    return <span className="mp-build-zone" style={{ background: color }} aria-hidden="true">{letter}</span>;
   }
   if (feature === "build" && BUILD_ICON[id]) return atlas(BUILD_ICON[id]);
   if (FEATURE_ICON[feature]) return atlas(FEATURE_ICON[feature]);
-  return <span className="mp-v3-initial" aria-hidden="true">{label.slice(0, 1)}</span>;
+  return <span className="mp-build-initial" aria-hidden="true">{label.slice(0, 1)}</span>;
 }
 
 const pips = (count: number) => count > 0
-  ? <span className="mp-v3-pips" aria-hidden="true">{Array.from({ length: Math.min(4, count) }, (_, i) => <i key={i} />)}</span> : null;
+  ? <span className="mp-build-pips" aria-hidden="true">{Array.from({ length: Math.min(4, count) }, (_, i) => <i key={i} />)}</span> : null;
 
 /** Tier 3: thumbnail when the tray has one, otherwise a drawing chosen from the item id. */
 export function ItemGlyph({ feature, item }: { feature: string; item: CompactItem }) {
-  if (item.thumbnail) return <img className="mp-v3-thumb" src={item.thumbnail} alt="" loading="lazy" />;
+  if (item.thumbnail) return <img className="mp-build-thumb" src={item.thumbnail} alt="" loading="lazy" />;
   const id = item.id;
   const road: Record<string, [number, boolean, boolean]> = {
     "road.local": [2, false, false], "road.narrow": [1, false, true], "road.collector": [4, false, false],
@@ -82,25 +82,25 @@ export function ItemGlyph({ feature, item }: { feature: string; item: CompactIte
   };
   if (road[id]) return laneThumb(...road[id]);
   if (id === "road.builder") return svg(ROAD_ICON.custom);
-  if (id.startsWith("asset:")) return <>{laneThumb(2)}<span className="mp-v3-star" aria-hidden="true">★</span></>;
+  if (id.startsWith("asset:")) return <>{laneThumb(2)}<span className="mp-build-star" aria-hidden="true">★</span></>;
   // Smart zoning presets: one colour band per use the preset allows.
   const preset = /^auto\.([RCIO]+)$/.exec(id);
   if (preset) {
     const use = { R: "residential", C: "commercial", I: "industrial", O: "office" } as const;
-    return <span className="mp-v3-bands" aria-hidden="true">{[...preset[1]].map(letter =>
+    return <span className="mp-build-bands" aria-hidden="true">{[...preset[1]].map(letter =>
       <i key={letter} style={{ background: ZONE_COLOR[use[letter as keyof typeof use]][0] }}>{letter}</i>)}</span>;
   }
   const zone = /^zone\.(\w+)\.(\d+)$/.exec(id);
   if (zone) {
     const index = Number(zone[2]);
-    if (index === 0) return <span className="mp-v3-clear" aria-hidden="true">{atlas("Bulldozer", 22)}</span>;
-    return <span className="mp-v3-swatch" style={{ background: item.accent ?? ZONE_COLOR[zone[1]]?.[0] }} aria-hidden="true">
+    if (index === 0) return <span className="mp-build-clear" aria-hidden="true">{atlas("Bulldozer", 22)}</span>;
+    return <span className="mp-build-swatch" style={{ background: item.accent ?? ZONE_COLOR[zone[1]]?.[0] }} aria-hidden="true">
       {ZONE_COLOR[zone[1]]?.[1]}{pips(index)}</span>;
   }
   const terrain = /^terrain\.(\w+)$/.exec(id);
   if (terrain && TERRAIN_ICON[terrain[1]]) return svg(TERRAIN_ICON[terrain[1]]);
   if (id === "municipality.paint") return svg('<path d="M14 4l6 6-8 8-6-6z"/><path d="M6 12c-2 2-3 5-3 8 3 0 6-1 8-3"/>');
   if (id === "municipality.erase") return svg('<path d="M4 15 13 6l6 6-9 9H6z"/><path d="M9 21h12"/>');
-  if (item.accent) return <span className="mp-v3-swatch" style={{ background: item.accent }} aria-hidden="true" />;
-  return <>{atlas(FEATURE_ICON[feature] ?? "Buildings", 22)}<span className="mp-v3-initial is-corner" aria-hidden="true">{item.label.slice(0, 1)}</span></>;
+  if (item.accent) return <span className="mp-build-swatch" style={{ background: item.accent }} aria-hidden="true" />;
+  return <>{atlas(FEATURE_ICON[feature] ?? "Buildings", 22)}<span className="mp-build-initial is-corner" aria-hidden="true">{item.label.slice(0, 1)}</span></>;
 }

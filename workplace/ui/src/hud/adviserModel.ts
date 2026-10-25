@@ -1,4 +1,4 @@
-// Department advisers for the v3 HUD. The rules mirror the live feed so the
+// Department advisers for the HUD. The rules mirror the live feed so the
 // dock and the feed cards never disagree:
 //  - department(): workplace/legacy/player-hud.js
 //  - adviserState(): workplace/legacy/adviser-portraits.js (ADVISER STATE MODEL)

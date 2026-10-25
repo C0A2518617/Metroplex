@@ -2,13 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { authoritativeSnapshotStore, sendCommand } from "../bridge/webViewBridge";
 import { useExternalStore } from "../state/externalStore";
 import { useEnglishUi } from "../features/shared/useLocale";
-import { hudLayoutStore } from "./hudLayout";
 import {
   buildRoster, headline, isNewsItem, itemState, mostUrgent, summary,
   type AdviserState, type DepartmentId, type FeedItem, type RosterEntry,
 } from "./adviserModel";
 
-// The v3 bottom HUD: time controls and the eight department advisers on the
+// The bottom HUD: time controls and the eight department advisers on the
 // left, the news ticker and city figures along the bottom. Every number comes
 // from the native snapshot; the panels it opens (feed, graphs, budget, demand,
 // info views) are the existing ones, reached through their own controls so
@@ -74,9 +73,8 @@ function openInfoView(view: string) {
 }
 
 export function BottomHud() {
-  const layout = useExternalStore(hudLayoutStore);
   const snapshot = useExternalStore(authoritativeSnapshotStore) as HudSnapshot | null;
-  if (layout !== "v3" || !snapshot) return null;
+  if (!snapshot) return null;
   return <HudBody snapshot={snapshot} />;
 }
 
@@ -105,7 +103,7 @@ function HudBody({ snapshot }: { snapshot: HudSnapshot }) {
   };
 
   return <>
-    <section className="mp-hud-cluster" data-glass-surface="hud-v3-cluster" aria-label={t("時間操作と担当者", "Time and advisers")}>
+    <section className="mp-hud-cluster" data-glass-surface="hud-cluster" aria-label={t("時間操作と担当者", "Time and advisers")}>
       <TimeControls snapshot={snapshot} t={t} />
       <div className="mp-hud-dock">
         <button type="button" className={`mp-hud-line is-${STATE_SEVERITY[current.state]}`} aria-expanded={reportOpen}
@@ -127,6 +125,34 @@ function HudBody({ snapshot }: { snapshot: HudSnapshot }) {
 }
 
 /* ---------- time ---------- */
+/** Same rules as the earlier status strip: trimmed, single spaces, at most 24 characters. */
+export function normalizeCityName(value: string): string {
+  const normalized = value.trim().replace(/\s+/g, " ") || "Metroplex";
+  return Array.from(normalized).slice(0, 24).join("");
+}
+
+function CityName({ name, t }: { name: string; t(ja: string, en: string): string }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    const next = normalizeCityName(draft);
+    setDraft(null);
+    if (next === name) return;
+    const menuCity = document.getElementById("menuCity");
+    if (menuCity) menuCity.textContent = next;
+    // runtime.js turns this into the native cityName command.
+    window.dispatchEvent(new CustomEvent("city-name-change", { detail: { name: next } }));
+  };
+  if (draft === null) return <button type="button" className="mp-hud-city" title={t("クリックして街の名前を変更", "Click to rename the city")}
+    onClick={() => setDraft(name)}>{name}</button>;
+  return <input className="mp-hud-city-input" value={draft} autoFocus maxLength={48} aria-label={t("街の名前", "City name")}
+    onChange={event => setDraft(event.target.value)} onBlur={commit} onFocus={event => event.target.select()}
+    onKeyDown={event => {
+      if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); commit(); }
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setDraft(null); }
+    }} />;
+}
+
 function TimeControls({ snapshot, t }: { snapshot: HudSnapshot; t(ja: string, en: string): string }) {
   const speed = Math.max(0, Math.round(Number(snapshot.speed) || 0));
   const speeds: [number, string, string, string][] = [
@@ -147,7 +173,8 @@ function TimeControls({ snapshot, t }: { snapshot: HudSnapshot; t(ja: string, en
     {speed > 2 && <strong className="mp-hud-rate">×{speed}</strong>}
     <div className="mp-hud-date">
       <b className="num">{snapshot.year ?? 1950}/{two(snapshot.month)} · {two(snapshot.hour)}:{two(snapshot.minute)}</b>
-      <span>{speed === 0 ? t("停止中", "Paused") : snapshot.dayPhase ?? ""}{snapshot.cityName ? ` · ${snapshot.cityName}` : ""}</span>
+      <span className="mp-hud-subline">{speed === 0 ? t("停止中", "Paused") : snapshot.dayPhase ?? ""}
+        <CityName name={snapshot.cityName ?? ""} t={t} /></span>
       <i className="mp-hud-month" role="progressbar" aria-label={t("今月の進行", "Month progress")} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
         <i style={{ width: `${progress}%` }} />
       </i>
@@ -191,7 +218,7 @@ function AdviserReport({ entry, english, onClose }: { entry: RosterEntry; englis
   const t = (ja: string, en: string) => english ? en : ja;
   const d = entry.department, lead = entry.lead;
   const others = entry.items.filter(item => item !== lead).slice(0, 3);
-  return <section id="mpHudReport" className={`mp-hud-report is-${entry.state}`} data-glass-surface="hud-v3-report"
+  return <section id="mpHudReport" className={`mp-hud-report is-${entry.state}`} data-glass-surface="hud-report"
     aria-label={t(`${d.ja}担当の報告`, `${d.en} adviser report`)}>
     <div className="mp-report-portrait"><img src={portrait(d.character, entry.state, true)} alt="" /></div>
     <div className="mp-report-body">
@@ -244,7 +271,7 @@ function NewsBar({ snapshot, feed, english, t, onAdviser }: {
   const roster = useMemo(() => buildRoster(item ? [item] : []), [item]);
   const department = roster.find(entry => entry.items.length)?.department;
 
-  return <footer className="mp-hud-bar" data-glass-surface="hud-v3-bar"
+  return <footer className="mp-hud-bar" data-glass-surface="hud-bar"
     onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
     <div className="mp-hud-news">
       {item ? <>

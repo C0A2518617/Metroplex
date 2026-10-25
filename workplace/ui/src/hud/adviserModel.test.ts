@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { adviserState, buildRoster, departmentOf, isNewsItem, itemState, mostUrgent, type FeedItem } from "./adviserModel";
 
-describe("v3 HUD adviser model", () => {
+describe("HUD adviser model", () => {
   beforeEach(() => vi.stubGlobal("window", {}));
   afterEach(() => vi.unstubAllGlobals());
 
