@@ -54,7 +54,7 @@ for f, grid, kind in jobs:
         if len(cols) < len(names):
             # Touching tiles: split oversized runs at the column with the least ink near each expected boundary.
             counts = [sum(1 for y in range(y0, y1, 2) if px[x, y]) for x in range(w)]
-            unit = min(b - a for a, b in cols)
+            unit = sum(b - a for a, b in cols) / len(names)
             split = []
             for a, b in cols:
                 k = max(1, round((b - a) / unit))

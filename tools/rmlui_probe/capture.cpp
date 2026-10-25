@@ -103,6 +103,8 @@ int wmain(int argc,wchar_t** argv) {
         click("group-2");click("category-2");require(element("item-panel").visible,"Telecom catalog did not open tier 3");capture("09-telecom");ui.cancel();
         click("group-4");click("category-2");require(element("item-panel").visible,"Decoration catalog did not open tier 3");capture("10-decoration");ui.cancel();
         click("group-0");require(element("category-7").visible,"Road and rail categories are incomplete");capture("11-roads");
+        click("category-5");require(element("item-3").visible,"Rail track catalog is incomplete");capture("12-rail-tracks");ui.cancel();
+        click("group-2");click("category-0");require(element("item-0").label=="送電線","Power line is not first in the power catalog");capture("13-power");
         report<<"commands="<<commands.size()<<" captures="<<captures<<" elapsed_ms="<<std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-started).count()<<'\n';
         std::cout<<"PASS: "<<captures<<" actual RmlUi captures, "<<commands.size()<<" validated commands. "<<output.string()<<'\n';return 0;
     } catch(const std::exception& error){std::cerr<<"UI capture failed: "<<error.what()<<'\n';return 1;}

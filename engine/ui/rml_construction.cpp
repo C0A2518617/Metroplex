@@ -11,6 +11,7 @@
 #include <format>
 #include <sstream>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace metroplex::ui {
 namespace {
@@ -45,8 +46,6 @@ std::string category_icon(int group,std::size_t category) {
 }
 std::string item_image(const Item& item) {
     if(!item.thumbnail.empty())return "thumbnails/"+item.thumbnail;
-    if(item.id.starts_with("rail.service."))return "art/Route.png";
-    if(item.id.starts_with("road.") || item.id.starts_with("terrain.") || item.id=="rail.track.single" || item.id=="rail.track.double" || item.id.starts_with("rail.station."))return "art/"+item.id+".png";
     for(const auto prefix:{"road.","rail.","zone.","terrain."})if(item.id.starts_with(prefix))return "tile-"+item.id;
     if(item.id=="web.roads")return "icon-ConstructionRoads";
     if(item.id=="web.zones")return "icon-ConstructionZones";
@@ -60,7 +59,19 @@ std::string picture(const Item& item) {
     if(item.id=="zone.clear")return "<img class='thumbnail' src='art/ItemZoneClear.png'/>";
     if(item.id.starts_with("prop."))
         return "<img class='thumbnail' src='art/Item"+(item.id=="prop.Remove"?std::string("PropRemove"):item.id.substr(5))+".png'/>";
-    if(item.id.starts_with("rail.service."))return "<img class='symbol' src='art/Route.png'/><span class='tile-mark'>"+std::string(item.id.ends_with("rapid")?"快":"普")+"</span>";
+    // Tools without a 3D model use diorama art named after the item id.
+    static const std::unordered_set<std::string_view> diorama{
+        "road.local","road.narrow","road.collector","road.arterial","road.highway",
+        "rail.track.double","rail.track.single","rail.track.elevated","rail.track.subway","rail.depot",
+        "rail.station.local","rail.station.central","rail.service.local","rail.service.rapid",
+        "terrain.raise","terrain.lower","terrain.level","terrain.smooth","terrain.slope",
+        "utility.line.power","utility.line.water","utility.line.sewage","municipality.paint",
+        "web.roads","web.transit","web.direct","web.zones","web.terrain"};
+    if(diorama.contains(item.id)) {
+        std::string out="<img class='thumbnail' src='art/Item."+item.id+".png'/>";
+        if(item.id.starts_with("rail.service."))out+="<span class='tile-mark'>"+std::string(item.id.ends_with("rapid")?"快":"普")+"</span>";
+        return out;
+    }
     if(item.id.starts_with("auto.")) {
         std::string out="<span class='zone-bands'>";
         for(const auto c:item.id.substr(5)){const std::size_t i=c=='R'?0:c=='C'?1:c=='I'?2:3;out+="<span style='background-color:"+std::string(colors[i])+";'>"+c+"</span>";}
