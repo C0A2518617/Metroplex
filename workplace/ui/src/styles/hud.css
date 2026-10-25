@@ -63,16 +63,20 @@ body[data-ui-density] { --hud-height: 142px; }
 
 /* ---------- cluster: time + advisers ---------- */
 #frame .mp-hud-cluster { left: var(--mp-hud-gap); bottom: var(--mp-hud-gap); width: var(--mp-hud-cluster); }
-#frame .mp-hud-time { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 10px 0 8px; border-bottom: 1px solid var(--material-rim, rgba(255, 255, 255, .1)); }
+#frame .mp-hud-time { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 5px 6px; padding: 7px 8px; border-bottom: 1px solid var(--material-rim, rgba(255, 255, 255, .1)); }
+#frame .mp-control-slot { display: contents; }
+#frame .mp-hud-camera { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+#frame .mp-hud-camera button { flex: none; height: 28px; padding: 0 6px; border-radius: 7px; font-size: 11px; white-space: nowrap; }
+#frame .mp-hud-camera button:hover, #frame .mp-hud-camera button.active, #frame .mp-hud-camera button[aria-pressed="true"] { background: rgba(255, 255, 255, .12); }
 #frame .mp-hud-speed { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: rgba(0, 0, 0, .24); }
 #frame .mp-hud-speed button { width: 32px; height: 28px; border-radius: 7px; display: grid; place-items: center; font-size: 11.5px; font-weight: 700; color: var(--mp-ui-muted, #a6b5c3); }
 #frame .mp-hud-speed button:hover { color: var(--text, #fff); background: rgba(255, 255, 255, .08); }
 #frame .mp-hud-speed button[aria-pressed="true"] { background: var(--mp-ui-accent, #9bcddd); color: #0d1a22; }
 #frame .mp-hud-rate { font-size: 12px; color: var(--mp-ui-accent, #9bcddd); }
-#frame .mp-hud-date { margin-left: auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+#frame .mp-hud-date { grid-column: 1 / -1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3px 8px; line-height: 1.2; }
 #frame .mp-hud-date b { font-size: 13px; white-space: nowrap; }
 #frame .mp-hud-date span { font-size: 11px; color: var(--mp-ui-muted, #a6b5c3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
-#frame .mp-hud-month { display: block; width: 120px; height: 3px; margin-top: 3px; border-radius: 2px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+#frame .mp-hud-month { display: block; width: 100%; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .1); overflow: hidden; }
 #frame .mp-hud-month > i { display: block; height: 100%; background: var(--mp-ui-accent, #9bcddd); }
 
 #frame .mp-hud-dock { padding: 5px 8px 8px; }
@@ -102,6 +106,13 @@ body[data-ui-density] { --hud-height: 142px; }
 #frame .mp-face:hover { transform: translateY(-2px); }
 #frame .mp-face.is-current::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: -5px; height: 2px; border-radius: 2px; background: var(--mp-ui-accent, #9bcddd); }
 #frame .mp-face-mark { position: absolute; top: -4px; right: -4px; width: 11px; height: 11px; border-radius: 50%; background: var(--mc); box-shadow: 0 0 0 2px #10171f; }
+#frame .mp-face-role {
+  position: absolute; right: -3px; bottom: -3px; z-index: 1;
+  display: grid; place-items: center; width: 20px; height: 20px; box-sizing: border-box;
+  border: 0; background: transparent; color: var(--mp-role-color);
+  pointer-events: none;
+}
+#frame .mp-face-role > span { display: block; width: 20px; height: 20px; }
 #frame .mp-face.is-emote { animation: mp-face-hop .5s ease 2; }
 #frame .mp-face.is-urgent.is-emote { animation: mp-face-shake .42s ease-in-out 2; }
 @keyframes mp-face-hop { 35% { transform: translateY(-6px) scale(1.04); } 65% { transform: translateY(0) scale(.97); } }
@@ -181,7 +192,7 @@ body { --mp-hud-cluster-h: 132px; --mp-hud-tools-w: 52px; }
 :root body #frame .bottom .construction-tools {
   position: absolute;
   left: calc(-1 * (var(--mp-hud-cluster) + 8px));
-  bottom: calc(var(--mp-hud-cluster-h) + 10px - var(--mp-hud-bar) - 6px);
+  bottom: calc(var(--mp-hud-cluster-h) + var(--mp-hud-hint-h, 42px) + 18px - var(--mp-hud-bar) - 6px);
   width: auto;
   height: auto;
   max-width: none;
@@ -196,7 +207,7 @@ body { --mp-hud-cluster-h: 132px; --mp-hud-tools-w: 52px; }
   align-content: flex-start;
   height: auto;
   min-height: 0;
-  max-height: calc(var(--ui-viewport-height, 100vh) - var(--mp-hud-cluster-h) - 110px);
+  max-height: calc(var(--ui-viewport-height, 100vh) - var(--mp-hud-cluster-h) - var(--mp-hud-hint-h, 42px) - var(--dock-top, 120px) - 40px);
 }
 :root body #frame .bottom .construction-tools .direct-construction-gap { display: none; }
 :root body #frame .bottom .construction-tools .tip {
@@ -432,3 +443,45 @@ body[data-material-motion="reduce"] #frame .mp-build-flyout { animation: none; }
 #frame .mp-build-panel .mp-service-overview > header span { font-size: 11px; line-height: 1.5; }
 #frame .mp-build-panel .mp-transport-impact { flex-direction: column; }
 #frame .mp-hud-demo { display: block; font-size: 11px; color: var(--mp-hud-sev-warn, #f2b23c); }
+
+/* Compact HUD navigation: a single information-view launcher at the top right. */
+:root body #frame #hudControlStaging[hidden] { display: none; }
+#frame .info-view-launch {
+  position: absolute; top: var(--mp-hud-gap); right: var(--mp-hud-gap); z-index: 42;
+  display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 12px;
+  color: var(--text, #e9eef4); font: 600 12px sans-serif; cursor: pointer;
+  border: 1px solid var(--material-rim, rgba(255,255,255,.2)); border-radius: 12px;
+  background: var(--material-panel, rgba(18,26,36,.88)); box-shadow: var(--material-shadow);
+}
+#frame .info-view-launch:hover, #frame .info-view-launch.active { background: var(--ui-face-raised, #354b58); }
+#frame .info-view-launch:focus-visible, #frame .city-status-modes button:focus-visible,
+#frame .mp-hud-camera button:focus-visible { outline: 2px solid var(--mp-ui-accent, #9bcddd); outline-offset: 2px; }
+#frame .mp-info { top: 58px; max-height: calc(100% - 58px - var(--hud-height, 142px) - 16px); }
+
+/* Mode controls stay outside the filtered service chips. */
+#frame .city-status-modes {
+  display: flex; gap: 3px; width: fit-content; margin-bottom: 4px; padding: 3px;
+  border: 1px solid var(--material-rim, rgba(255,255,255,.14)); border-radius: 10px;
+  background: var(--material-panel, rgba(18,26,36,.88));
+}
+#frame .city-status-modes button {
+  border: 0; border-radius: 7px; padding: 5px 10px; cursor: pointer;
+  font: 600 11px sans-serif; color: var(--mp-ui-muted, #a6b5c3); background: transparent;
+}
+#frame .city-status-modes button:hover { background: rgba(255,255,255,.1); }
+#frame .city-status-modes button[aria-pressed="true"] { color: #0d1a22; background: var(--mp-ui-accent, #9bcddd); }
+:root body #frame #cityStatusHud[data-status-mode="hidden"] #topStatus,
+:root body #frame #cityStatusHud[data-status-mode="critical"] #topStatus .status:not(.danger),
+:root body #frame #cityStatusHud[data-status-mode="critical"] #topStatus:not(:has(.danger)) { display: none; }
+:root body #frame #cityStatusHud[data-status-mode="critical"] #topStatus:has(.danger) { display: flex; width: fit-content; }
+:root body #frame #cityStatusHud[data-status-mode="critical"] #topStatus .status { width: 48px; flex: none; }
+:root body #frame #cityStatusHud #topStatus .slabel { top: 100%; }
+
+/* The outside connection hint follows the measured adviser panel height. */
+:root body #frame .city-connection-hint {
+  position: absolute; top: auto; left: var(--mp-hud-gap);
+  bottom: calc(var(--mp-hud-gap) + var(--mp-hud-cluster-h, 150px) + 8px);
+  width: var(--mp-hud-cluster); max-width: calc(100% - 24px); box-sizing: border-box;
+  z-index: 29; line-height: 1.5; border-radius: 10px;
+}
+#frame .mp-build-tiles { grid-template-columns: 64px; }

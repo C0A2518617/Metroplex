@@ -1,0 +1,21 @@
+// Exercise the actual controller in runtime.js without a game or browser.
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'../workplace/runtime.js'),'utf8');
+const controller=source.slice(source.indexOf("  const cityStatusModes ="),source.indexOf('  const updateCityStatus ='));
+assert(controller.includes('const syncCityStatusMode'),'City status controller was not found');
+const node=()=>({dataset:{},attributes:{},hidden:false,setAttribute(key,value){this.attributes[key]=value;},querySelector(){return {dataset:{}};}});
+const hud=node(),button=node(),alert=node(),tray=node(),events={};let english=false;
+tray.querySelectorAll=selector=>Array(selector.includes('danger')?2:1).fill({});
+button.addEventListener=(name,callback)=>events[name]=callback;
+const document={getElementById:id=>({cityStatusHud:hud,cityStatusMode:button,cityStatusAlert:alert,topStatus:tray})[id],addEventListener:(name,cb)=>events[name]=cb,dispatchEvent(){}};
+const context={document,currentLocale:()=>english?'en-US':'ja-JP',Event:class{}};
+vm.createContext(context);vm.runInContext(controller+'globalThis.closeStatus=closeCityStatus;',context);
+const verify=(mode,open)=>{assert.equal(hud.dataset.statusMode,mode);assert.equal(hud.dataset.statusOpen,String(open));assert.equal(button.attributes['aria-expanded'],String(open));assert.equal(button.dataset.statusMode,mode);};
+verify('hidden',false);assert.match(button.title,/非表示 → 重大表示/);
+events.click();verify('critical',true);assert.match(button.title,/重大表示 → 全表示/);
+events.click();verify('all',true);assert.match(button.title,/全表示 → 非表示/);
+events.click();verify('hidden',false);events.click();assert.equal(context.closeStatus(),true);verify('hidden',false);assert.equal(context.closeStatus(),false);
+english=true;events['metroplex:localechange']();assert.match(button.title,/Hidden → Critical only/);
+const css=fs.readFileSync(path.join(__dirname,'../workplace/styles/hud-workspace.css'),'utf8');
+assert(css.includes('[data-status-mode="critical"] #topStatus .status:not(.danger) { display:none; }'));
+console.log('PASS: actual city status controller cycles hidden → critical → all, Esc collapses, labels localize.');

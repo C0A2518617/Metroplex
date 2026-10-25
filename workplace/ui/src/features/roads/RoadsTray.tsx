@@ -1,3 +1,4 @@
+import { ConstructionOption } from "../../hud/ConstructionOption";
 import { useEffect, useMemo, useState } from "react";
 import type { FeatureProps } from "../../app/featureRegistry";
 import { CompactConstructionTray, type CompactItem } from "../../components/CompactConstructionTray";
@@ -117,18 +118,24 @@ export function RoadsTray({ close }: FeatureProps) {
   const assist = <>
     <div className="mp-assist-bar">
       <span className="mp-assist-label">{english ? "AIDS" : "建設補助"}</span>
-      <button className={upgrading ? "active" : ""} aria-pressed={upgrading}
+      <ConstructionOption icon="Upgrade" label={english ? "Upgrade" : "アップグレード"} className={upgrading ? "active" : ""} aria-pressed={upgrading}
         title={english ? "Select a road type, then click an existing road to replace it. Alignment and height are preserved." : "変更先を選び、既存道路をクリック。位置と高さは維持します。"}
-        onClick={() => sendCommand("networkUpgrade", { kind:"Road", enabled:!upgrading })}>
-        ⇄ {english ? "Upgrade" : "アップグレード"}</button>
-      {!upgrading && [["Straight", "╱", english ? "Straight" : "直線"], ["Curve", "◠", english ? "Curve" : "カーブ"], ["Freeform", "✎", "Free"], ["Grid", "▦", english ? "Grid" : "グリッド"]].map(([name, icon, label]) =>
-        <button key={name} className={mode === name ? "active" : ""} onClick={() => sendCommand("assist", { name:name === "Freeform" ? "FreeMode" : name === "Grid" ? "RoadGrid" : name })}>{icon} {label}</button>)}
-      <button className={roadSnapEnabled ? "active" : ""} aria-pressed={roadSnapEnabled}
-        onClick={() => sendCommand("assist", { name:"SnapMaster" })}>⌖ {english ? "Snap" : "スナップ"}</button>
-      {!upgrading && <button onClick={() => setMoreAids(!moreAids)} aria-expanded={moreAids}>
-        {english ? "Advanced" : "詳細設定"} {moreAids ? "▴" : "▾"}</button>}
+        onClick={() => sendCommand("networkUpgrade", { kind:"Road", enabled:!upgrading })} />
+      {!upgrading && [["Straight", "╱", english ? "Straight" : "直線"], ["Curve", "◠", english ? "Curve" : "カーブ"], ["Freeform", "✎", "Free"], ["Grid", "▦", english ? "Grid" : "グリッド"]].map(([name, , label]) =>
+        <ConstructionOption icon={name} label={label} key={name} className={mode === name ? "active" : ""} onClick={() => sendCommand("assist", { name:name === "Freeform" ? "FreeMode" : name === "Grid" ? "RoadGrid" : name })} />)}
+      <ConstructionOption icon="Snap" label={english ? "Snap" : "スナップ"} className={roadSnapEnabled ? "active" : ""} aria-pressed={roadSnapEnabled}
+        onClick={() => sendCommand("assist", { name:"SnapMaster" })} />
+      {!upgrading && <>
+        <span className="mp-assist-separator" />
+        <ConstructionOption icon="Terrain" label={english ? "Follow terrain" : "地形に沿わせる"} aria-pressed={heightMode === "FollowTerrain"}
+          onClick={() => sendCommand("roadHeightMode", { mode:heightMode === "FollowTerrain" ? "KeepEndpoints" : "FollowTerrain" })} />
+        <button aria-label={english ? "Lower road" : "道路を1m下げる"} disabled={elevation <= -12} onClick={() => setElevation(elevation - 1)}>−</button>
+        <strong title={english ? "Road height" : "道路の高さ"}>{elevation}m</strong>
+        <button aria-label={english ? "Raise road" : "道路を1m上げる"} disabled={elevation >= 30} onClick={() => setElevation(elevation + 1)}>＋</button>
+      </>}
+      {!upgrading && <ConstructionOption icon="Settings" label={english ? "Advanced" : "詳細設定"} onClick={() => setMoreAids(!moreAids)} aria-expanded={moreAids} />}
     </div>
-    {!upgrading && moreAids && <div className="mp-assist-bar mp-assist-more">
+    {!upgrading && moreAids && <div className="mp-options-popover"><div className="mp-assist-bar mp-assist-more">
       <button className={construction.anarchy ? "danger active" : "danger"} onClick={() => sendCommand("assist", { name:"Anarchy" })}>⚠ {english ? "Anarchy" : "制約無視"}</button>
       <span className="mp-assist-separator" />
       <span>{english ? "Road profile" : "道路の縦断"}</span>
@@ -145,13 +152,13 @@ export function RoadsTray({ close }: FeatureProps) {
       <span className="mp-assist-separator" />
       <span>{english ? "Height" : "高さ"}</span><button onClick={() => setElevation(elevation - 1)}>−</button><strong>{elevation}m</strong><button onClick={() => setElevation(elevation + 1)}>＋</button>
       <button onClick={() => setElevation(0)}>{english ? "Ground" : "地表"}</button><button onClick={() => setElevation(6)}>{english ? "+6m" : "高架6m"}</button>
-    </div>}
-    {!upgrading && moreAids && <div className="mp-assist-bar mp-assist-more">
+    </div>
+    <div className="mp-assist-bar mp-assist-more">
       <span>{english ? "Snap to" : "吸着"}</span>
       {[["SnapNode", english ? "Nodes" : "ノード"], ["SnapSegment", english ? "Centerline" : "中心線"], ["SnapOrthogonal", english ? "90°" : "直角"], ["SnapGuideline", english ? "Guides" : "角度ガイド"], ["SnapLength", english ? "Length" : "長さ"], ["SnapGrid", english ? "Coordinates" : "座標"], ["Parallel", english ? "Parallel" : "並行"]].map(([name,label]) =>
         <button key={name} className={snapAidActive[name] ? "active" : ""} aria-pressed={snapAidActive[name]}
           onClick={() => sendCommand("assist", { name })}>{label}</button>)}
-    </div>}
+    </div></div>}
     {!upgrading && mode === "Grid" && <div className="mp-assist-bar mp-assist-more">
       <span>{english ? "Block spacing" : "街区間隔"}</span>
       {[24, 32, 48, 64, 96].map((value) =>

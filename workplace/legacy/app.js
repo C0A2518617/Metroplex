@@ -804,7 +804,7 @@ const toggleCityFeed = () => {
   closeRoutePanel();
   const opening = !document.getElementById('feedPanel').classList.contains('open');
   togglePanel('feedPanel');
-  if (opening) window.markCityFeedRead?.();
+  if (opening) { document.body.dataset.newsCompactView = 'list'; window.markCityFeedRead?.(); }
 };
 feedBtn.onclick = toggleCityFeed;
 
@@ -2499,10 +2499,12 @@ function openArticle(id) {
     articleFactors.appendChild(f);
   });
   articleLayer.classList.add('open');
+  window.dispatchEvent(new CustomEvent('metroplex:articleopen', {detail:a}));
   closeModal();
 }
 function closeArticle() {
-  articleLayer.classList.remove('open');
+  articleLayer.classList.remove('open', 'is-expanded');
+  document.body.dataset.newsCompactView = 'list';
 }
 document.querySelectorAll('.feed-item').forEach(btn => {
   btn.onclick = () => openArticle(btn.dataset.feed);
@@ -3508,10 +3510,7 @@ window.closeTopUiLayer = () => {
     togglePanel('feedPanel', false);
     return 'local';
   }
-  if (heatBtn.classList.contains('active')) {
-    heatBtn.click();
-    return 'data';
-  }
+  if (heatBtn.classList.contains('active')) return 'data';
   return '';
 };
 
@@ -4603,7 +4602,9 @@ const resetExitChoices = () => {
 };
 function openMenu() {
   resetExitChoices();
-  document.getElementById('menuCity').textContent = cityName.textContent.trim() || '蘇我';
+  // The authoritative snapshot already updates menuCity; the old cityName HUD no longer exists.
+  const label = document.getElementById('menuCity');
+  if (!label.textContent.trim()) label.textContent = 'Metroplex';
   document.getElementById('menuNote').textContent = '';
   menuLayer.classList.add('open');
 }
@@ -4840,10 +4841,6 @@ window.handlePauseMenuEscape = () => {
   }
   closeMenu();
   return 'resume';
-};
-document.getElementById('settingsBtn').onclick = openMenu;
-document.getElementById('saveBtn').onclick = () => {
-  closeMenu();
 };
 document.querySelectorAll('#menuLayer .menu-item').forEach(btn => {
   btn.onclick = () => {

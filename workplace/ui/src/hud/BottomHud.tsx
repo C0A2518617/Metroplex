@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { authoritativeSnapshotStore, sendCommand, sendControl } from "../bridge/webViewBridge";
 import { useExternalStore } from "../state/externalStore";
 import { useEnglishUi } from "../features/shared/useLocale";
+import { openNewsReport, showNewsList } from "./newsWorkspace";
+import { AdviserRoleBadge } from "./AdviserRoleBadge";
 import {
-  buildRoster, headline, isNewsItem, itemState, mostUrgent, summary,
+  buildRoster, headline, isNewsItem, isPositiveNews, itemState, mostUrgent, summary,
   type AdviserState, type DepartmentId, type FeedItem, type RosterEntry,
 } from "./adviserModel";
 
@@ -29,6 +31,15 @@ interface HudSnapshot {
   cityFeed?: FeedItem[];
   demand?: { values?: number[] };
   demoClock?: { active?: boolean; remainingSeconds?: number };
+  history?: {
+    dates?: string[];
+    population?: number[];
+    populationBirths?: number[];
+    populationDeaths?: number[];
+    populationInflow?: number[];
+    populationOutflow?: number[];
+    populationNetChange?: number[];
+  };
 }
 
 type Severity = "crit" | "warn" | "good" | "info";
@@ -37,7 +48,7 @@ const STATE_LABEL: Record<AdviserState, [string, string]> = {
   calm: ["平常", "Calm"], concern: ["注意", "Concern"], urgent: ["緊急", "Urgent"], pleased: ["良い知らせ", "Good news"],
 };
 const newsSeverity = (item: FeedItem): Severity =>
-  item.tier === "crucial" ? "crit" : item.tone === 0 ? "good" : item.tier === "important" ? "warn" : "info";
+  item.tier === "crucial" ? "crit" : isPositiveNews(item) ? "good" : item.tier === "important" ? "warn" : "info";
 const SEVERITY_LABEL: Record<Severity, [string, string]> = {
   crit: ["重大", "Critical"], warn: ["注意", "Notice"], good: ["朗報", "Good"], info: ["情報", "Info"],
 };
@@ -75,12 +86,34 @@ export function BottomHud() {
 }
 
 function HudBody({ snapshot }: { snapshot: HudSnapshot }) {
+  const cluster = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const element = cluster.current;
+    if (!element) return;
+    const measure = () => {
+      document.body.style.setProperty("--mp-hud-cluster-h", `${element.offsetHeight}px`);
+      document.dispatchEvent(new Event("metroplex:hudlayoutchange"));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    measure();
+    return () => observer.disconnect();
+  }, []);
   const english = useEnglishUi();
   const t = (ja: string, en: string) => english ? en : ja;
-  const feed = snapshot.cityFeed ?? [];
+  const feed = useMemo(() => {
+    const localize = (window as unknown as { localizeCityFeedItem?(item: FeedItem): FeedItem }).localizeCityFeedItem;
+    return (snapshot.cityFeed ?? []).map(item => localize?.(item) ?? item);
+  }, [snapshot.cityFeed, english]);
   const roster = useMemo(() => buildRoster(feed), [feed]);
   const [selected, setSelected] = useState<DepartmentId>(() => mostUrgent(roster));
   const [reportOpen, setReportOpen] = useState(false);
+  useEffect(() => { document.dispatchEvent(new Event("metroplex:hudlayoutchange")); }, [reportOpen]);
+  useEffect(() => {
+    const close = () => setReportOpen(false);
+    window.addEventListener("metroplex:news-close-report", close);
+    return () => window.removeEventListener("metroplex:news-close-report", close);
+  }, []);
   const emotes = useEmotes(roster);
   const current = roster.find(entry => entry.department.id === selected) ?? roster[0];
 
@@ -94,16 +127,16 @@ function HudBody({ snapshot }: { snapshot: HudSnapshot }) {
   }, [urgentKey]);
 
   const pick = (id: DepartmentId) => {
-    if (id === selected) setReportOpen(open => !open);
-    else setSelected(id);
+    if (id === selected && reportOpen) setReportOpen(false);
+    else { setSelected(id); openNewsReport(); setReportOpen(true); }
   };
 
   return <>
-    <section className="mp-hud-cluster" data-glass-surface="hud-cluster" aria-label={t("時間操作と担当者", "Time and advisers")}>
+    <section ref={cluster} className="mp-hud-cluster" data-glass-surface="hud-cluster" aria-label={t("時間操作と担当者", "Time and advisers")}>
       <TimeControls snapshot={snapshot} t={t} />
       <div className="mp-hud-dock">
         <button type="button" className={`mp-hud-line is-${STATE_SEVERITY[current.state]}`} aria-expanded={reportOpen}
-          aria-controls="mpHudReport" onClick={() => setReportOpen(open => !open)}>
+          aria-controls="mpHudReport" onClick={() => pick(selected)}>
           <span className="mp-sev">{STATE_LABEL[current.state][english ? 1 : 0]}</span>
           <b>{english ? current.department.en : current.department.ja}</b>
           <span className="mp-hud-line-text">{current.lead ? headline(current.lead, english) : t("特に報告はありません", "Nothing to report")}</span>
@@ -116,11 +149,32 @@ function HudBody({ snapshot }: { snapshot: HudSnapshot }) {
     </section>
     {reportOpen && <AdviserReport entry={current} english={english} onClose={() => setReportOpen(false)} />}
     <NewsBar snapshot={snapshot} feed={feed} english={english} t={t}
-      onAdviser={id => { setSelected(id); setReportOpen(true); }} />
+      onAdviser={id => { setSelected(id); openNewsReport(); setReportOpen(true); }} />
   </>;
 }
 
 /* ---------- time ---------- */
+// Move the bound native/legacy controls intact so panel focus and command
+// ownership continue to use the same elements after the HUD is mounted.
+function HudControl({ id, label }: { id: string; label?: string }) {
+  const slot = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const control = document.getElementById(id);
+    const parent = control?.parentElement;
+    if (!control || !parent || !slot.current) return;
+    slot.current.appendChild(control);
+    return () => { parent.appendChild(control); };
+  }, [id]);
+  useLayoutEffect(() => {
+    const control = document.getElementById(id);
+    if (!control || !label) return;
+    if (id !== "municipalitiesBtn") control.textContent = label;
+    control.setAttribute("aria-label", label);
+    control.title = label;
+  }, [id, label]);
+  return <span className="mp-control-slot" ref={slot} />;
+}
+
 /** Same rules as the earlier status strip: trimmed, single spaces, at most 24 characters. */
 export function normalizeCityName(value: string): string {
   const normalized = value.trim().replace(/\s+/g, " ") || "Metroplex";
@@ -153,7 +207,7 @@ function TimeControls({ snapshot, t }: { snapshot: HudSnapshot; t(ja: string, en
   const speed = Math.max(0, Math.round(Number(snapshot.speed) || 0));
   const speeds: [number, string, string, string][] = [
     [0, "Pause", t("停止", "Pause"), "0"], [1, "Play", t("1倍速", "1×"), "1"], [2, "", t("2倍速", "2×"), "2"],
-    [10, "FastForward", t("10倍速以上", "10× and faster"), "3〜9"],
+    [10, "", t("10倍速以上", "10× and faster"), "3〜9"],
   ];
   const progress = Math.round(Math.max(0, Math.min(1, Number(snapshot.monthProgress) || 0)) * 100);
   return <div className="mp-hud-time">
@@ -162,11 +216,15 @@ function TimeControls({ snapshot, t }: { snapshot: HudSnapshot; t(ja: string, en
         const active = value === speed || (value === 10 && speed > 10);
         return <button type="button" key={value} aria-pressed={active} aria-label={`${label}（${key}）`} title={`${label} · ${key}`}
           onClick={() => sendCommand("speed", { value })}>
-          {iconName ? <span className="mp-ic" data-ui-icon={iconName} data-ui-icon-size="15" aria-hidden="true" /> : "2×"}
+          {iconName ? <span className="mp-ic" data-ui-icon={iconName} data-ui-icon-size="15" aria-hidden="true" /> : `${value === 10 && speed > 10 ? speed : value}×`}
         </button>;
       })}
     </div>
-    {speed > 2 && <strong className="mp-hud-rate">×{speed}</strong>}
+    <div className="mp-hud-camera" role="group" aria-label={t("俯瞰・カメラ", "Overview and camera")}>
+      <HudControl id="mapBtn" label={t("俯瞰", "Overview")} />
+      <HudControl id="cameraBtn" label={t("中心へ", "Center")} />
+      <HudControl id="photoModeBtn" label="ProCamera" />
+    </div>
     <div className="mp-hud-date">
       <b className="num">{snapshot.year ?? 1950}/{two(snapshot.month)} · {two(snapshot.hour)}:{two(snapshot.minute)}</b>
       <span className="mp-hud-subline">{speed === 0 ? t("停止中", "Paused") : snapshot.dayPhase ?? ""}
@@ -216,6 +274,7 @@ function AdviserFace({ entry, english, current, emote, onPick }: {
     aria-pressed={current} aria-label={label}
     title={entry.lead ? `${label}\n${headline(entry.lead, english)}` : label} onClick={() => onPick(d.id)}>
     <span className="mp-face-img"><img src={portrait(d.character, entry.state)} alt="" draggable={false} /></span>
+    <AdviserRoleBadge department={d.id} />
     {entry.state !== "calm" && <span className="mp-face-mark" aria-hidden="true" />}
   </button>;
 }
@@ -226,20 +285,23 @@ function AdviserReport({ entry, english, onClose }: { entry: RosterEntry; englis
   const others = entry.items.filter(item => item !== lead).slice(0, 3);
   return <section id="mpHudReport" className={`mp-hud-report is-${entry.state}`} data-glass-surface="hud-report"
     aria-label={t(`${d.ja}担当の報告`, `${d.en} adviser report`)}>
-    <div className="mp-report-portrait"><img src={portrait(d.character, entry.state, true)} alt="" /></div>
+    <header className="mp-report-header">
+      <img src={portrait(d.character, entry.state)} alt="" />
+      <div><span>{english ? d.en : d.ja}</span><b>{english ? d.nameEn : d.nameJa}</b></div>
+      <span className={`mp-sev is-${STATE_SEVERITY[entry.state]}`}>{STATE_LABEL[entry.state][english ? 1 : 0]}</span>
+      <button type="button" className="mp-btn mp-news-list-back" onClick={showNewsList}>{t("一覧へ", "List")}</button>
+      <button type="button" className="mp-icon-btn" aria-label={t("閉じる", "Close")} onClick={onClose}>×</button>
+    </header>
     <div className="mp-report-body">
-      <div className="mp-report-role">
-        <span className={`mp-sev is-${STATE_SEVERITY[entry.state]}`}>{STATE_LABEL[entry.state][english ? 1 : 0]}</span>
-        <span>{english ? d.en : d.ja}</span>
-      </div>
-      <h3>{english ? d.nameEn : d.nameJa}</h3>
       {lead ? <>
-        <p className="mp-report-head">{headline(lead, english)}</p>
+        <h3 className="mp-report-head">{headline(lead, english)}</h3>
         {summary(lead, english) && <p className="mp-report-text">{summary(lead, english)}</p>}
-        {(lead.cause || lead.action) && <dl className="mp-report-cause">
-          {lead.cause && <><dt>{t("原因", "Cause")}</dt><dd>{lead.cause}</dd></>}
-          {lead.action && <><dt>{t("推奨", "Advice")}</dt><dd>{lead.action}</dd></>}
-        </dl>}
+        {!!lead.metrics?.length && <dl className="mp-report-metrics">{lead.metrics.slice(0, 4).map(metric =>
+          <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>}
+        {lead.action && <p className="mp-report-next"><b>{t("次にできること", "Next step")}</b>{lead.action}</p>}
+        {lead.cause && lead.cause !== summary(lead, english) && <details className="mp-report-evidence">
+          <summary>{t("背景・データの見方", "Background and data")}</summary><p>{lead.cause}</p>
+        </details>}
       </> : <p className="mp-report-text">{t("いまのところ、この部門に報告はありません。", "Nothing to report for this department right now.")}</p>}
       {others.length > 0 && <ul className="mp-report-more">
         {others.map(item => <li key={item.id}><button type="button" onClick={() => openArticle(item, english)}>
@@ -250,7 +312,6 @@ function AdviserReport({ entry, english, onClose }: { entry: RosterEntry; englis
         <button type="button" className="mp-btn" onClick={() => openInfoView(d.view)}>{t("情報ビューで確認", "Show info view")}</button>
       </div>
     </div>
-    <button type="button" className="mp-icon-btn mp-report-close" aria-label={t("閉じる", "Close")} onClick={onClose}>×</button>
   </section>;
 }
 
@@ -259,7 +320,11 @@ function NewsBar({ snapshot, feed, english, t, onAdviser }: {
   snapshot: HudSnapshot; feed: readonly FeedItem[]; english: boolean;
   t(ja: string, en: string): string; onAdviser(id: DepartmentId): void;
 }) {
-  const news = useMemo(() => feed.filter(isNewsItem), [feed]);
+  const news = useMemo(() => {
+    const recent = feed.filter(isNewsItem);
+    return recent.length ? recent : feed.filter(item => String(item.id).startsWith("news-"))
+      .sort((a, b) => (b.publishedTick ?? 0) - (a.publishedTick ?? 0) || Number(b.id.slice(5)) - Number(a.id.slice(5))).slice(0, 4);
+  }, [feed]);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [hover, setHover] = useState(false);
   // Keep the item being read in place when new items arrive.
@@ -273,6 +338,16 @@ function NewsBar({ snapshot, feed, english, t, onAdviser }: {
   });
   const demand = snapshot.demand?.values ?? [];
   const balance = (snapshot.revenue ?? 0) - (snapshot.expenses ?? 0);
+  const history = snapshot.history;
+  const count = history?.population?.length ?? 0;
+  const last = count - 1;
+  const currentMonth = `${snapshot.year}/${two(snapshot.month)}`;
+  const flowCounts = [history?.populationBirths, history?.populationDeaths, history?.populationInflow, history?.populationOutflow];
+  const recorded = count > 0 && history?.dates?.length === count && history.dates[last] === currentMonth &&
+    flowCounts.every(values => values?.length === count && Number.isFinite(values[last]) && values[last] >= 0);
+  const netChange = history?.populationNetChange;
+  const populationChange = recorded && netChange?.length === count && Number.isFinite(netChange[last])
+    ? Math.round(netChange[last]) : null;
   const severity = item ? newsSeverity(item) : "info";
   const roster = useMemo(() => buildRoster(item ? [item] : []), [item]);
   const department = roster.find(entry => entry.items.length)?.department;
@@ -281,7 +356,7 @@ function NewsBar({ snapshot, feed, english, t, onAdviser }: {
     onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
     <div className="mp-hud-news">
       {item ? <>
-        <span className={`mp-sev is-${severity}`}>{SEVERITY_LABEL[severity][english ? 1 : 0]}</span>
+        <span className={`mp-sev is-${item.archived ? "info" : severity}`}>{item.archived ? t("記事", "Archive") : SEVERITY_LABEL[severity][english ? 1 : 0]}</span>
         {department && <button type="button" className="mp-mini" title={t(`${department.ja}担当の見解`, `${department.en} adviser`)}
           onClick={() => onAdviser(department.id)}><img src={portrait(department.character, itemState(item))} alt="" /></button>}
         <button type="button" className="mp-hud-ticker" key={item.id} onClick={() => openArticle(item, english)}
@@ -290,10 +365,15 @@ function NewsBar({ snapshot, feed, english, t, onAdviser }: {
         <button type="button" className="mp-icon-btn" aria-label={t("前のニュース", "Previous")} onClick={() => step(-1)}>‹</button>
         <button type="button" className="mp-icon-btn" aria-label={t("次のニュース", "Next")} onClick={() => step(1)}>›</button>
       </> : <span className="mp-hud-ticker is-empty">{t("都市の変化を待っています", "Waiting for city news")}</span>}
-      <button type="button" className="mp-icon-btn" aria-label={t("都市フィード", "City feed")} title={t("都市フィード", "City feed")}
-        onClick={() => window.MetroplexPanels?.toggleCityFeed()}><span className="mp-ic" data-ui-icon="Advisor" data-ui-icon-size="16" aria-hidden="true" /></button>
+      <button type="button" className="mp-icon-btn mp-news-feed-button" data-news-feed-button aria-label={t("都市ニュース一覧", "City news")} title={t("都市ニュース一覧", "City news")}
+        aria-controls="feedPanel" aria-expanded="false" onClick={() => window.MetroplexPanels?.toggleCityFeed()}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M5 4h14v15a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8h2M5 4v15M8 8h8M8 12h3v4H8zM14 12h2M14 16h2" />
+        </svg>
+      </button>
       <button type="button" className="mp-icon-btn" aria-label={t("グラフ", "Graphs")} title={t("グラフ", "Graphs")}
         onClick={() => window.MetroplexPanels?.openStatsChart("pop")}><span className="mp-ic" data-ui-icon="Statistics" data-ui-icon-size="16" aria-hidden="true" /></button>
+      <HudControl id="municipalitiesBtn" label={t("自治体一覧", "Municipalities")} />
     </div>
     <span className="mp-hud-sep" />
     <button type="button" className="mp-hud-demand" aria-label={t("需要グラフを開く", "Open demand")} onClick={() => window.MetroplexPanels?.openStatsChart("demand")}
@@ -303,7 +383,11 @@ function NewsBar({ snapshot, feed, english, t, onAdviser }: {
     </button>
     <button type="button" className="mp-hud-stat" onClick={() => window.MetroplexPanels?.openStatsChart("pop")} title={t("人口グラフを開く", "Open population graph")}>
       <span className="mp-ic" data-ui-icon="Population" data-ui-icon-size="16" aria-hidden="true" />
-      <b className="num">{Math.round(snapshot.population ?? 0).toLocaleString(english ? "en-US" : "ja-JP")}</b>
+      <span className="mp-stat-stack"><b className="num">{Math.round(snapshot.population ?? 0).toLocaleString(english ? "en-US" : "ja-JP")}</b>
+        <small className={`num ${populationChange !== null && populationChange < 0 ? "is-neg" : "is-pos"}`}
+          title={t("当月の人口純増減（途中の累計）", "Population change this month (month to date)")}>
+          {populationChange === null ? "—" : `${populationChange >= 0 ? "+" : "−"}${Math.abs(populationChange).toLocaleString(english ? "en-US" : "ja-JP")}`}{t("人/月", " people/mo")}
+        </small></span>
     </button>
     <button type="button" className="mp-hud-stat" onClick={() => window.MetroplexPanels?.openServiceBudget()} title={t("公共サービス予算を開く", "Open budget")}>
       <span className="mp-ic" data-ui-icon="Budget" data-ui-icon-size="16" aria-hidden="true" />

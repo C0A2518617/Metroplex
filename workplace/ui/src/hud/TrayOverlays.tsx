@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { authoritativeSnapshotStore } from "../bridge/webViewBridge";
 import { useExternalStore } from "../state/externalStore";
 import { hideTip, setFolded, tipStore, trayUiStore } from "./trayUi";
@@ -12,6 +12,16 @@ export function TrayOverlays({ feature }: { feature: string }) {
   const snapshot = useExternalStore(authoritativeSnapshotStore);
   const { pinned } = useExternalStore(trayUiStore);
   const tip = useExternalStore(tipStore);
+  const tooltip = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = tooltip.current;
+    const frame = document.getElementById("frame");
+    if (!tip || !node || !frame) return;
+    const bounds = frame.getBoundingClientRect();
+    const scale = bounds.width / frame.clientWidth || 1;
+    node.style.left = `${Math.max(8, Math.min((tip.x - bounds.left) / scale + 18, frame.clientWidth - node.offsetWidth - 8))}px`;
+    node.style.top = `${Math.max(8, Math.min((tip.y - bounds.top) / scale + 20, frame.clientHeight - node.offsetHeight - 8))}px`;
+  }, [tip]);
 
   // Building has started when a road or line drag is under way (native phase
   // "End") or money was spent while this tool is active.
@@ -31,7 +41,7 @@ export function TrayOverlays({ feature }: { feature: string }) {
   const item = tip.item;
   // The tooltip sits inside #frame, which the UI scale zooms; pointer
   // coordinates are viewport pixels, so convert them to frame pixels.
-  return <div className="mp-build-tip" role="tooltip" style={{ left: tip.x / uiScale() + 18, top: tip.y / uiScale() + 20 }}>
+  return <div ref={tooltip} className="mp-build-tip" role="tooltip" style={{ left: tip.x / uiScale() + 18, top: tip.y / uiScale() + 20 }}>
     {item ? <>
       <b>{item.label}</b>
       <span className="mp-build-tip-price">{[item.price, item.upkeep].filter(Boolean).join(" · ")}</span>

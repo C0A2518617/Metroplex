@@ -21,7 +21,7 @@
     const scale = window.MetroplexHud?.scale || 1;
     if (!bounds.height) return;
     let top = 12;
-    for (const selector of ['#cityStatusHud', '#topStatus', '#cityDiagnostics', '.corner-right']) {
+    for (const selector of ['#cityStatusHud', '#topStatus', '#cityDiagnostics', '#heatBtn']) {
       const element = document.querySelector(selector);
       if (shown(element)) top = Math.max(top, (element.getBoundingClientRect().bottom - bounds.top) / scale + gap);
     }
@@ -80,7 +80,7 @@
     watch();
     measure();
     const resize = new ResizeObserver(schedule);
-    for (const selector of ['#frame', '#cityStatusHud', '.corner-right', '.bottom'])
+    for (const selector of ['#frame', '#cityStatusHud', '#heatBtn', '.bottom'])
       document.querySelectorAll(selector).forEach(element => resize.observe(element));
     const diagnostics = document.getElementById('cityDiagnostics');
     if (diagnostics) new MutationObserver(schedule).observe(diagnostics, {attributes:true, attributeFilter:['hidden']});

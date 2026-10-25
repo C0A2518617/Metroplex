@@ -1,7 +1,9 @@
 import { createExternalStore } from "./externalStore";
+import type { ConstructionGroup } from "../hud/constructionGroups";
 
 export interface UiSessionState {
   activeFeature: string | null;
+  constructionGroup?: ConstructionGroup;
   transportCategory: "track" | "station" | "service";
   transportSelection: string;
   detailsExpanded: boolean;

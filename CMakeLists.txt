@@ -1085,6 +1085,9 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/icons/glass-ui-icons.js"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/icons/glass-ui-icons.js"
         COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/icons/build-thumbnails"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/icons/build-thumbnails"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/styles"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/styles"
         COMMAND ${CMAKE_COMMAND} -E copy_directory

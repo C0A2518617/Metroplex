@@ -1,3 +1,4 @@
+import { ConstructionOption } from "../../hud/ConstructionOption";
 import { useEffect, useMemo } from "react";
 import type { FeatureProps } from "../../app/featureRegistry";
 import { sendCommand, sendControl, authoritativeSnapshotStore } from "../../bridge/webViewBridge";
@@ -179,17 +180,17 @@ export function TransportTray({ close }: FeatureProps) {
     // Track and station aids sit in the option bar above the news bar.
     assist={session.transportCategory !== "service" ? <div className="mp-assist-bar" aria-label={english ? "Construction aids" : "建設補助"}>
       <span className="mp-assist-label">{english ? "AIDS" : "建設補助"}</span>
-      {session.transportCategory === "track" && <button className={upgrading ? "active" : ""} aria-pressed={upgrading}
+      {session.transportCategory === "track" && <ConstructionOption icon="Upgrade" label={english ? "Upgrade" : "アップグレード"} className={upgrading ? "active" : ""} aria-pressed={upgrading}
         title={english ? "Select single or double track, then click existing track. Height is preserved." : "単線・複線を選び、既存線路をクリック。高さは維持します。"}
-        onClick={() => sendCommand("networkUpgrade", { kind:"Track", enabled:!upgrading })}>⇄ {english ? "Upgrade" : "アップグレード"}</button>}
-      <button className={construction.anarchy ? "danger active" : "danger"} onClick={() => sendCommand("assist", { name:"Anarchy" })}>⚠ {english ? "Anarchy" : "制約無視"}</button>
-      <button className={rail.snapEnabled === false ? "" : "active"} onClick={() => sendCommand("assist", { name:"RailSnap" })}>⌖ {english ? "Snap" : "スナップ"}</button>
-      {session.transportCategory === "station" && <button
+        onClick={() => sendCommand("networkUpgrade", { kind:"Track", enabled:!upgrading })} />}
+      <ConstructionOption icon="Anarchy" label={english ? "Anarchy" : "制約無視"} className={construction.anarchy ? "danger active" : "danger"} onClick={() => sendCommand("assist", { name:"Anarchy" })} />
+      <ConstructionOption icon="Snap" label={english ? "Snap" : "スナップ"} className={rail.snapEnabled === false ? "" : "active"} onClick={() => sendCommand("assist", { name:"RailSnap" })} />
+      {session.transportCategory === "station" && <ConstructionOption icon="Rotate" label={english ? "Rotate" : "回転"}
         title={english ? "Rotate 90°; hold the right mouse button and drag for free rotation" : "90°回転・右ボタンを押したままドラッグで自由回転"}
-        onClick={() => sendCommand("assist", { name:"Rotate" })}>⟳ {english ? "Rotate" : "回転"}</button>}
+        onClick={() => sendCommand("assist", { name:"Rotate" })} />}
       {!upgrading && session.transportCategory === "track" && <>
-        <button className={!rail.manualCurve ? "active" : ""} onClick={() => sendCommand("assist", { name:"Straight" })}>╱ {english ? "Auto" : "自動接続"}</button>
-        <button className={rail.manualCurve ? "active" : ""} onClick={() => sendCommand("assist", { name:"Curve" })}>◠ {english ? "Curve" : "手動カーブ"}</button>
+        <ConstructionOption icon="Straight" label={english ? "Auto" : "自動接続"} className={!rail.manualCurve ? "active" : ""} onClick={() => sendCommand("assist", { name:"Straight" })} />
+        <ConstructionOption icon="Curve" label={english ? "Curve" : "手動カーブ"} className={rail.manualCurve ? "active" : ""} onClick={() => sendCommand("assist", { name:"Curve" })} />
       </>}
       {!upgrading && session.transportCategory === "track" && <>
         <span className="mp-assist-separator" />
@@ -208,28 +209,28 @@ export function TransportTray({ close }: FeatureProps) {
         <button disabled={Number(rail.heightOffset) >= 30}
           onClick={() => sendCommand("railTrackConfig", { height: Math.min(30,(Number(rail.heightOffset)||0)+1) })}>＋1 m</button>
         <span className="mp-assist-separator" />
-        <button aria-pressed={Number(rail.heightOffset) === -6}
-          onClick={() => sendCommand("railTrackConfig", { height:-6 })}>{english ? "Tunnel −6 m" : "地下 −6 m"}</button>
-        <button aria-pressed={!Number(rail.heightOffset)}
-          onClick={() => sendCommand("railTrackConfig", { height:0 })}>{english ? "Ground 0 m" : "地上 0 m"}</button>
-        <button aria-pressed={Number(rail.heightOffset) === 6}
-          onClick={() => sendCommand("railTrackConfig", { height:6 })}>{english ? "Viaduct +6 m" : "高架 +6 m"}</button>
-        <button aria-pressed={snapshot?.terrain?.underground === true}
-          onClick={() => sendCommand("undergroundView", { enabled:snapshot?.terrain?.underground !== true })}>
-          {english ? "Underground view" : "地下表示"}</button>
+        <ConstructionOption icon="Underground" label={english ? "Tunnel −6 m" : "地下 −6 m"} aria-pressed={Number(rail.heightOffset) === -6}
+          onClick={() => sendCommand("railTrackConfig", { height:-6 })} />
+        <ConstructionOption icon="Surface" label={english ? "Ground 0 m" : "地上 0 m"} aria-pressed={!Number(rail.heightOffset)}
+          onClick={() => sendCommand("railTrackConfig", { height:0 })} />
+        <ConstructionOption icon="Elevated" label={english ? "Viaduct +6 m" : "高架 +6 m"} aria-pressed={Number(rail.heightOffset) === 6}
+          onClick={() => sendCommand("railTrackConfig", { height:6 })} />
+        <ConstructionOption icon="Underground" label={english ? "Underground view" : "地下表示"} aria-pressed={snapshot?.terrain?.underground === true}
+          onClick={() => sendCommand("undergroundView", { enabled:snapshot?.terrain?.underground !== true })} />
       </>}
       {!upgrading && session.transportCategory === "station" && selected?.id.startsWith("rail.station.") && <>
         <span className="mp-assist-separator" />
         <span>{english ? "Structure" : "構造"}</span>
-        <button className={elevationMode === "Surface" ? "active" : ""}
-          onClick={() => setTrackStructure("Surface")}>{english ? "Surface" : "地上"}</button>
-        <button className={elevationMode === "Elevated" ? "active" : ""}
-          onClick={() => setTrackStructure("Elevated")}>{english ? "Elevated" : "高架"}</button>
-        <button className={elevationMode === "Underground" ? "active" : ""}
-          onClick={() => setTrackStructure("Underground")}>{english ? "Underground" : "地下"}</button>
+        <ConstructionOption icon="Surface" label={english ? "Surface" : "地上"} className={elevationMode === "Surface" ? "active" : ""}
+          onClick={() => setTrackStructure("Surface")} />
+        <ConstructionOption icon="Elevated" label={english ? "Elevated" : "高架"} className={elevationMode === "Elevated" ? "active" : ""}
+          onClick={() => setTrackStructure("Elevated")} />
+        <ConstructionOption icon="Underground" label={english ? "Underground" : "地下"} className={elevationMode === "Underground" ? "active" : ""}
+          onClick={() => setTrackStructure("Underground")} />
       </>}
     </div> : undefined}
     // While a new line is being drawn its stops and actions replace the hint.
+    statusVisible={Boolean(line?.active)}
     status={line?.active ? <div className="mp-line-builder" data-mp-rail-line-builder>
       <strong>{line.type === "Rapid" ? (english ? "New line (Rapid)" : "新しい路線（快速）") : (english ? "New rail line" : "新しい路線")}</strong>
       <span>{Math.max(0, Number(line.stopCount) || 0)} {english ? "stops" : "停車駅"}</span>

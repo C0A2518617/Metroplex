@@ -39,10 +39,10 @@
   ];
   function department(item) {
     const value = `${item.sourceKey || ''} ${item.category || ''} ${item.title || ''}`.toLowerCase();
-    const index = /fire|消防|火災/.test(value) ? 1 : /police|crime|警察|治安/.test(value) ? 2 :
+    const index = /fire|消防|火災/.test(value) ? 1 : /police|crime|public[._ ]safety|警察|治安/.test(value) ? 2 :
       /health|medical|epidemic|医療|健康|感染/.test(value) ? 3 : /education|human.capital|school|教育|学校|人的資本/.test(value) ? 4 :
-      /utility|power|water|sewage|electric|電力|水道|上水|浄水|下水|電気|停電|断水/.test(value) ? 0 :
-      /transport|road|rail|commut|traffic|道路|鉄道|交通|通勤/.test(value) ? 6 :
+      /utility|power|water|sewage|electric|waste|telecom|電力|水道|上水|浄水|下水|電気|停電|断水|ごみ|通信/.test(value) ? 0 :
+      /transport|road|rail|commut|traffic|freight|logistics|道路|鉄道|交通|通勤|貨物|物流/.test(value) ? 6 :
       /econom|financ|tax|labor|employment|財政|税|雇用|失業|産業/.test(value) ? 5 : 7;
     const [id, ja, en, color] = departments[index];
     return {id, index, label:text(ja, en), color};
@@ -68,20 +68,29 @@
     let byline = card.querySelector('.feed-department');
     if (!byline) { byline = document.createElement('span'); byline.className = 'feed-department'; card.insertBefore(byline, card.querySelector('.feed-title')); }
     const count = item.relatedItems?.length || 1;
-    const label = profile.label + (character ? ` · ${window.MetroplexAdvisers.name(character)}` : '') +
-      (state ? ` · ${state}` : '') + (count > 1 ? text(` · ${count}件`, ` · ${count} issues`) : '');
+    const isNews = String(item.id).startsWith('news-');
+    const label = (isNews ? item.category || text('街の変化', 'City news') : profile.label) +
+      (item.archived ? text(' · 記録', ' · Archive') : '') +
+      (count > 1 ? text(` · 更新${count}件`, ` · ${count} updates`) : '');
     if (byline.textContent !== label) byline.textContent = label;
     let summary = card.querySelector('.feed-summary');
     if (!summary) { summary = document.createElement('span'); summary.className = 'feed-summary'; card.appendChild(summary); }
-    const detail = item.action || item.summary || '';
+    const detail = item.summary || '';
     if (summary.textContent !== detail) summary.textContent = detail;
     summary.hidden = !detail;
+    let facts = card.querySelector('.feed-facts');
+    if (!facts) { facts = document.createElement('span'); facts.className = 'feed-facts'; card.appendChild(facts); }
+    const factsText = (item.metrics || []).slice(0, 2).map(metric => `${metric.label} ${metric.value}`).join(' · ');
+    if (facts.textContent !== factsText) facts.textContent = factsText;
+    facts.hidden = !factsText;
+
   }
   function groupFeedItems(items) {
     const output = [], groups = new Map();
     for (const item of items) {
-      if (!String(item.id).startsWith('advisor-')) { output.push(item); continue; }
-      const key = department(item).id;
+      if (!item.sourceKey || String(item.id).startsWith('command-')) { output.push(item); continue; }
+      // Keep one card per story/issue; the latest record leads its earlier updates.
+      const key = `${String(item.id).startsWith('news-') ? 'news' : 'adviser'}:${item.sourceKey}`;
       let group = groups.get(key);
       if (!group) { group = {...item, relatedItems:[]}; groups.set(key, group); output.push(group); }
       group.relatedItems.push(item);
@@ -93,7 +102,7 @@
     const section = document.createElement('section');
     section.className = 'article-department-issues';
     const heading = document.createElement('h3');
-    heading.textContent = text('この部門の課題', 'Issues in this department');
+    heading.textContent = text('関連する更新', 'Related updates');
     section.appendChild(heading);
     for (const related of item.relatedItems) {
       const button = document.createElement('button');
