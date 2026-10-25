@@ -1170,7 +1170,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float luminance = dot(debug, float3(0.299f, 0.587f, 0.114f));
             const float3 backdrop = informationViewStrength > 0.85f ?
                 float3(0.48f,0.47f,0.45f) + luminance * 0.24f : luminance * float3(0.52f, 0.60f, 0.64f);
-            debug = lerp(debug, backdrop, informationViewStrength);
+            debug = lerp(debug, backdrop, informationBackdropAmount(informationViewStrength));
         }
     }
     // Resident terrain owns colour and depth. Stencil masks the coarse mesh

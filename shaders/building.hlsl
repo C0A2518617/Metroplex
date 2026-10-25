@@ -478,7 +478,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     if (informationViewStrength > 0.001f) {
         const float luminance = dot(color.rgb, float3(0.299f, 0.587f, 0.114f));
         const float3 backdrop = luminance * float3(0.52f, 0.60f, 0.64f);
-        color.rgb = lerp(color.rgb, backdrop, informationViewStrength);
+        color.rgb = lerp(color.rgb, backdrop, informationBackdropAmount(informationViewStrength));
     }
     if(informationRegionsEnabled!=0U && informationDrawMode==1U)
         color.rgb=applyInformationColor(color.rgb,input.worldPosition,normal,sunDirection,false,false);

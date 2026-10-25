@@ -1,4 +1,5 @@
-import { authoritativeSnapshotStore, sendControl } from "../bridge/webViewBridge";
+import { useState } from "react";
+import { authoritativeSnapshotStore, sendCommand, sendControl } from "../bridge/webViewBridge";
 import { useExternalStore } from "../state/externalStore";
 import { useEnglishUi } from "../features/shared/useLocale";
 
@@ -10,6 +11,7 @@ interface InfoSnapshot {
   dataPanelOpen?: boolean;
   activeDataView?: string;
   roadDistribution?: boolean;
+  infoOverlayOpacity?: number;
 }
 
 interface ViewDefinition {
@@ -65,7 +67,14 @@ const UTILITY_VIEWS = ["UtilityData", "PowerData", "WaterData", "SewageData"];
 export function InfoViewPanel() {
   const snapshot = useExternalStore(authoritativeSnapshotStore) as InfoSnapshot | null;
   const english = useEnglishUi();
+  // While dragging, the slider leads; the engine echoes the value back.
+  const [dragOpacity, setDragOpacity] = useState<number | null>(null);
   if (!snapshot?.dataPanelOpen) return null;
+  const opacity = dragOpacity ?? snapshot.infoOverlayOpacity ?? 1;
+  const setOpacity = (value: number, commit: boolean) => {
+    setDragOpacity(commit ? null : value);
+    sendCommand("infoOverlayOpacity", { value, commit });
+  };
   const t = (ja: string, en: string) => english ? en : ja;
   const active = snapshot.activeDataView === "UtilityData" ? "PowerData" : snapshot.activeDataView ?? "";
   const legend = VIEW_LEGENDS[snapshot.activeDataView ?? ""];
@@ -98,6 +107,15 @@ export function InfoViewPanel() {
         {buildingStatus ? <><span>{t("不足・未接続", "Shortage / off")}</span><span /><span>{t("供給中", "Supplied")}</span></>
           : <><span>{legend.min}</span><span>{legend.mid}</span><span>{legend.max}</span></>}
       </div>
+      <label className="mp-info-strength">
+        <span>{t("表示の濃さ", "Overlay strength")}</span>
+        <input type="range" min={0.25} max={1.5} step={0.05} value={opacity}
+          aria-valuetext={`${Math.round(opacity * 100)}%`}
+          onChange={event => setOpacity(Number(event.currentTarget.value), false)}
+          onPointerUp={event => setOpacity(Number(event.currentTarget.value), true)}
+          onKeyUp={event => setOpacity(Number(event.currentTarget.value), true)} />
+        <output>{Math.round(opacity * 100)}%</output>
+      </label>
       <p className="mp-info-hint">{t("地図にカーソルを合わせると、その地点の値を表示します。", "Point at the map to read the value there.")}</p>
     </div>}
   </section>;

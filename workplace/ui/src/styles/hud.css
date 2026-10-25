@@ -418,3 +418,6 @@ body[data-material-motion="reduce"] #frame .mp-build-flyout { animation: none; }
 #frame #inspectorPanel:not(.large) :is(.inspection-technical, .inspection-building-tools, .station-extension, .station-concourse) { display: none !important; }
 /* Large: the facts flow into two columns beside the summary. */
 #frame #inspectorPanel.large .inspection-sections { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-items: start; }
+#frame .mp-info-strength { display: grid; grid-template-columns: auto 1fr 3.2em; align-items: center; gap: 8px; margin-top: 10px; font-size: 11.5px; color: var(--mp-ui-muted, #c0ccd8); }
+#frame .mp-info-strength input { width: 100%; margin: 0; accent-color: var(--mp-ui-accent, #9bcddd); }
+#frame .mp-info-strength output { text-align: right; font-variant-numeric: tabular-nums; color: var(--text, #e9eef4); }

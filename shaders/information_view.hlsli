@@ -4,7 +4,10 @@ ByteAddressBuffer informationRegions : register(t4);
 cbuffer InformationViewConstants : register(b4) {
     uint informationRegionsEnabled;
     uint informationDrawMode; // 0 ordinary, 1 building, 2 terrain, 3 overview
+    float informationOpacity; // player multiplier, .25-1.5 (1 = designed strength)
 };
+// How far the rest of the city fades behind an info view.
+float informationBackdropAmount(float strength) { return saturate(strength*informationOpacity); }
 uint informationCellHash(uint2 key) {
     uint h=key.x*0x9e3779b9U^key.y*0x85ebca6bU;
     h^=h>>16U;h*=0x7feb352dU;h^=h>>15U;
@@ -63,7 +66,7 @@ float4 informationColor(float2 worldXZ,bool ground,bool aggregate) {
 float3 applyInformationColor(float3 original,float3 worldPosition,float3 normal,
     float3 sunlight,bool ground,bool aggregate) {
     const float4 value=informationColor(worldPosition.xz,ground,aggregate);
-    const float alpha=saturate(value.a*(ground ? .58f : 1.0f));
+    const float alpha=saturate(value.a*(ground ? .58f : 1.0f)*informationOpacity);
     const float shading=.42f+saturate(normal.y*.5f+.5f)*.25f+
         saturate(dot(normal,normalize(sunlight)))*.40f;
     return lerp(original,value.rgb*shading,alpha);

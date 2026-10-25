@@ -40,6 +40,7 @@ bool SettingsState::valid() const noexcept {
         static_cast<std::uint8_t>(graphics) <= static_cast<std::uint8_t>(GraphicsPreset::Cinematic) &&
         finite(pan_speed) && finite(zoom_speed) && pan_speed >= 0.35F && pan_speed <= 2.5F &&
         zoom_speed >= 0.35F && zoom_speed <= 2.5F &&
+        finite(info_overlay_opacity) && info_overlay_opacity >= 0.25F && info_overlay_opacity <= 1.5F &&
         finite(master_volume) && finite(ui_volume) && finite(effects_volume) && finite(ambient_volume) && finite(music_volume) &&
         master_volume >= 0.0F && master_volume <= 1.0F && ui_volume >= 0.0F && ui_volume <= 1.0F && effects_volume >= 0.0F && effects_volume <= 1.0F && ambient_volume >= 0.0F && ambient_volume <= 1.0F && music_volume >= 0.0F && music_volume <= 1.0F &&
         (autosave_interval_seconds == 0U ||
@@ -58,6 +59,7 @@ bool save_settings(const std::filesystem::path& path, const SettingsState& setti
     if (!out) return fail(error, "cannot open settings temp file");
     out << "version=" << current_settings_version << "\nwidth=" << settings.width << "\nheight=" << settings.height << "\nfullscreen=" << settings.fullscreen << "\nvsync=" << settings.vsync << "\nframe_rate_limit=" << settings.frame_rate_limit << "\ngraphics=" << static_cast<int>(settings.graphics) << "\npan_speed=" << settings.pan_speed << "\nzoom_speed=" << settings.zoom_speed << "\nedge_scroll=" << settings.edge_scroll << "\nperformance_overlay=" << settings.performance_overlay << "\nmaster_volume=" << settings.master_volume << "\nui_volume=" << settings.ui_volume << "\neffects_volume=" << settings.effects_volume << "\nambient_volume=" << settings.ambient_volume << "\nmusic_volume=" << settings.music_volume << "\nmuted=" << settings.muted << "\ntutorial_hints=" << settings.tutorial_hints << "\nautosave_interval_seconds=" << settings.autosave_interval_seconds << "\nlanguage=" << settings.language << "\n";
     out << "cinematic_lens=" << settings.cinematic_lens << '\n';
+    out << "info_overlay_opacity=" << settings.info_overlay_opacity << '\n';
     out << "music_automatic=" << settings.music_automatic << "\nmusic_paused=" << settings.music_paused
         << "\nmusic_track=" << settings.music_track << '\n';
     out.flush(); if (!out) { std::filesystem::remove(temp); return fail(error, "cannot write settings"); }
@@ -95,6 +97,7 @@ bool load_settings(const std::filesystem::path& path, SettingsState& settings, s
             else if (key == "pan_speed") { if (!parse_float(value, loaded.pan_speed)) return invalid("invalid settings value"); }
             else if (key == "zoom_speed") { if (!parse_float(value, loaded.zoom_speed)) return invalid("invalid settings value"); }
             else if (key == "edge_scroll") { if (!parse_bool(value, loaded.edge_scroll)) return invalid("invalid settings boolean"); }
+            else if (key == "info_overlay_opacity") { if (!parse_float(value, loaded.info_overlay_opacity)) return invalid("invalid settings value"); }
             else if (key == "cinematic_lens") { if (!parse_bool(value, loaded.cinematic_lens)) return invalid("invalid settings boolean"); }
             else if (key == "performance_overlay") { if (!parse_bool(value, loaded.performance_overlay)) return invalid("invalid settings boolean"); }
             else if (key == "master_volume") { if (!parse_float(value, loaded.master_volume)) return invalid("invalid settings value"); }

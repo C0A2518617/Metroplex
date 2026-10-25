@@ -30,6 +30,9 @@ struct SettingsState {
     float zoom_speed = 1.0F;
     bool edge_scroll = false;
     bool performance_overlay = false;
+    // Player multiplier for info-view overlays: the colour and how far the
+    // city fades behind it. 1 keeps each view's own designed strength.
+    float info_overlay_opacity = 1.0F;
     float master_volume = 1.0F;
     float ui_volume = 1.0F;
     float effects_volume = 1.0F;

@@ -41,4 +41,10 @@ describe("info view panel", () => {
     expect(html).toContain("建物の状態");
     expect(html).toContain("不足・未接続");
   });
+  it("shows the player's overlay strength from the engine",()=>{
+    authoritativeSnapshotStore.set({ type: "snapshot", dataPanelOpen: true, activeDataView: "LandValue", infoOverlayOpacity: 0.75 } as PlayerSnapshot);
+    const html = renderToStaticMarkup(<InfoViewPanel />);
+    expect(html).toMatch(/type="range"[^>]*value="0.75"/);
+    expect(html).toContain("<output>75%</output>");
+  });
 });

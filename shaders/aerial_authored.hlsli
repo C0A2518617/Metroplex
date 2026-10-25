@@ -110,7 +110,7 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         const float luminance=dot(lit,float3(.299f,.587f,.114f));
         const float3 backdrop=informationStrength>.85f?float3(.20f,.21f,.22f)+luminance*.56f:
             luminance*float3(.52f,.60f,.64f);
-        lit=lerp(lit,backdrop,informationStrength);
+        lit=lerp(lit,backdrop,informationBackdropAmount(informationStrength));
     }
     if(informationRegionsEnabled!=0U&&informationDrawMode==1U)
         lit=applyInformationColor(lit,input.worldPosition,normal,sunDirection,ground,false);
@@ -166,7 +166,7 @@ float4 shadeAerialActor(PixelInput input) {
     if(strength>.001f) {
         const float luma=dot(lit,float3(.299f,.587f,.114f));
         lit=lerp(lit,strength>.85f?float3(.20f,.21f,.22f)+luma*.56f:
-            luma*float3(.52f,.60f,.64f),strength);
+            luma*float3(.52f,.60f,.64f),informationBackdropAmount(strength));
     }
     return float4(lit,input.color.a);
 }

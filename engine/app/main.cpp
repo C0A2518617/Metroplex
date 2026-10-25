@@ -20090,6 +20090,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     (void)game_session.record_action(tutorial_action, utility_tick);
                     continue;
                 }
+                if (*type == "infoOverlayOpacity") {
+                    // Slider drags preview live; the release commits to settings.
+                    const auto value = web_json_number(message, "value");
+                    if (value && std::isfinite(*value))
+                        shipping_settings.info_overlay_opacity = std::clamp(static_cast<float>(*value), 0.25F, 1.5F);
+                    if (web_json_bool(message, "commit").value_or(false)) {
+                        std::string settings_error;
+                        if (!shipping::save_settings(runtime_paths.settings_path, shipping_settings, &settings_error))
+                            notification_feed.push("Overlay strength was not saved: " + settings_error,
+                                ui::NotificationSeverity::Warning, utility_tick);
+                    }
+                    continue;
+                }
                 if (*type == "cityName") {
                     std::string rename_error;
                     const auto name = web_json_string(message, "value").value_or("");
@@ -32197,6 +32210,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             train_cab_current_pose->station_stop_error_metres : 0.0)
                         << ",\"pauseMenuOpen\":" << (web_pause_menu_open ? "true" : "false")
                         << ",\"dataPanelOpen\":" << (player_ui.data_panel_open ? "true" : "false")
+                        << ",\"infoOverlayOpacity\":" << shipping_settings.info_overlay_opacity
                         << ",\"overviewActive\":" << (player_ui.overview_active ? "true" : "false")
                         << ",\"highResolution\":" << (camera.high_resolution ? "true" : "false")
                         << ",\"photoMode\":" << (photo_mode ? "true" : "false")
@@ -33074,6 +33088,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         player_ui.data_panel_open ? 0.48F : 0.68F;
                 renderer.set_information_view_strength(information_view_active ?
                     active_information_view_strength : 0.0F);
+                renderer.set_information_view_opacity(shipping_settings.info_overlay_opacity);
                 // Record the actual submitted UI state on this frame. Capture
                 // before the next loop can change the cycle's requested view.
                 frame_phases.info_view=PerfInfoView::Other;

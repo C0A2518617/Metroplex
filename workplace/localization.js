@@ -440,6 +440,7 @@
     'チュートリアルを閉じる':'Close Tutorial',
     '関連する情報ビューを開く':'Open Related Info View', '周辺を情報ビューで確認':'View Area in Info View',
     '分析':'Analysis', '標準':'Normal',
+    '詳細':'More', '縮小':'Less', '詳細を表示':'Show details', '小さく表示':'Show less',
     '分析表示に切り替える':'Switch to Analysis View', '標準表示に切り替える':'Switch to Normal View',
     '良好':'Good', '問題はありません':'No Issues Detected',
     '現在の利用状況と接続状態は良好です。':'Current use and connections are healthy.',

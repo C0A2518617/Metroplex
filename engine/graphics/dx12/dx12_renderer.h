@@ -560,6 +560,10 @@ public:
     void set_presentation_exposure(float exposure) noexcept {
         presentation_exposure_ = std::clamp(exposure, 0.75F, 1.25F);
     }
+    // Player multiplier on overlay colour and backdrop fade (settings).
+    void set_information_view_opacity(float opacity) noexcept {
+        information_view_opacity_ = std::clamp(opacity, 0.25F, 1.5F);
+    }
     void set_information_view_strength(float strength) noexcept {
         information_view_strength_ = std::clamp(strength, 0.0F, 1.0F);
     }
@@ -1321,6 +1325,7 @@ private:
     void draw_wind_hdr_v1(bool shadow);
     std::uint64_t preview_revision_ = 1;
     float information_view_strength_ = 0.0F;
+    float information_view_opacity_ = 1.0F;
     std::unique_ptr<Dx12Buffer> information_region_buffer_;
     InformationRegionMetrics information_region_metrics_;
     std::uint64_t information_region_revision_ = 0;

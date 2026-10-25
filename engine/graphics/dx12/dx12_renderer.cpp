@@ -1109,7 +1109,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     parameters[5].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     parameters[6].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     parameters[6].Constants.ShaderRegister = 4U;
-    parameters[6].Constants.Num32BitValues = 2U;
+    parameters[6].Constants.Num32BitValues = 3U;
     parameters[6].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     parameters[7].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
     parameters[7].Descriptor.ShaderRegister = 5U;
@@ -7168,9 +7168,10 @@ void Dx12Renderer::render_frame() {
     const auto bind_information=[&](std::uint32_t mode) {
         // Closing a view must suppress its retained palette immediately, even
         // if a deferred preview refresh has not retired the colour buffer yet.
-        const std::array<std::uint32_t,2> values{
-            information_region_valid_ && information_view_strength_ > 0.001F ? 1U : 0U,mode};
-        command_list_->SetGraphicsRoot32BitConstants(6U,2U,values.data(),0U);
+        const std::array<std::uint32_t,3> values{
+            information_region_valid_ && information_view_strength_ > 0.001F ? 1U : 0U,mode,
+            std::bit_cast<std::uint32_t>(information_view_opacity_)};
+        command_list_->SetGraphicsRoot32BitConstants(6U,3U,values.data(),0U);
     };
     bind_information(0U); // Shadow passes never read display-only colour data.
     const float aspect = static_cast<float>(scene_extent_.width) / static_cast<float>(scene_extent_.height);

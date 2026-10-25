@@ -3806,7 +3806,7 @@ float4 shadeSurface(PixelInput input) {
         const float luminance = dot(lit, float3(0.299f, 0.587f, 0.114f));
         const float3 backdrop = informationViewStrength > 0.85f ?
             float3(0.20f,0.21f,0.22f) + luminance * 0.56f : luminance * float3(0.52f, 0.60f, 0.64f);
-        lit = lerp(lit, backdrop, informationViewStrength);
+        lit = lerp(lit, backdrop, informationBackdropAmount(informationViewStrength));
     }
     if (informationRegionsEnabled != 0U &&
         ((informationDrawMode == 1U && (authoredAssetMaterial || parcelGroundSurface)) ||
