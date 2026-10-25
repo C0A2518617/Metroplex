@@ -1567,6 +1567,12 @@ CameraTerrainConstraintResult constrain_camera_to_terrain(
             const double safe_rate = std::clamp(std::isfinite(smoothing_rate) ? smoothing_rate : 10.0, 0.1, 1000.0);
             const double response = safe_delta <= 0.0 ? 1.0 : 1.0 - std::exp(-safe_rate * safe_delta);
             camera.target_height += (render_target_height - camera.target_height) * response;
+            // Finish the ease once the remainder is sub-pixel. Otherwise the
+            // exponential tail changed the pose for seconds after a pan and
+            // kept re-jittering TAA, which made foliage shimmer.
+            if (std::abs(render_target_height - camera.target_height) <
+                    std::max(1.0e-3, camera.world_height * 1.0e-4))
+                camera.target_height = render_target_height;
         }
     }
     result.target_height = camera.target_height;

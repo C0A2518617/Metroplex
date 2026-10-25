@@ -1394,6 +1394,12 @@ void terrain_tests() {
         smoothing_camera, flat, 1.0 / 60.0, 10.0, 0.25);
     CHECK(smoothed.target_sampled);
     CHECK(smoothing_camera.target_height > -10.0 && smoothing_camera.target_height < 0.0);
+    // The ease must finish: a residual tail keeps changing the pose and
+    // re-jittering TAA for seconds after a pan.
+    const double settled_ground = static_cast<double>(flat.sample_render_height(1.5, 1.5));
+    for (int frame = 0; frame < 60 && smoothing_camera.target_height != settled_ground; ++frame)
+        (void)graphics::constrain_camera_to_terrain(smoothing_camera, flat, 1.0 / 60.0, 10.0, 0.25);
+    CHECK(smoothing_camera.target_height == settled_ground);
     CHECK(flat.state_hash() == terrain_hash_before_camera_constraint);
 
     TerrainConfig ridge_constraint_config{};
