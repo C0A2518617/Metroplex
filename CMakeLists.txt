@@ -256,7 +256,6 @@ set(METROPLEX_ENGINE_SOURCES
     engine/ui/player_ui.cpp
     engine/ui/font.cpp
     engine/ui/text_input.cpp
-    engine/ui/player_ui_render.cpp
     engine/ui/production_ui.cpp
     engine/ui/data_visualization.cpp
     engine/ui/inspection.cpp

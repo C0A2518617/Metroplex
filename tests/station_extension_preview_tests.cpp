@@ -469,31 +469,6 @@ int main() {
         CHECK(operating.validate_invariants());
     }
 
-    // Native controls expose the same choices and block click-through of a
-    // disabled/current-length button into the underlying world inspector.
-    ui::PlayerUiState ui_state{};
-    ui_state.station_extension_available = true;
-    ui_state.station_platform_length = 165.0;
-    for (const auto dimensions : {std::pair{1280U, 720U}, std::pair{1920U, 1080U}}) {
-        auto layout = ui::build_player_ui_layout(dimensions.first, dimensions.second, ui_state);
-        CHECK(layout.valid(dimensions.first, dimensions.second));
-        const auto button = [&](ui::UiControlId id) -> const ui::UiControl* {
-            const auto it = std::find_if(layout.controls.begin(), layout.controls.end(),
-                [id](const auto& control) { return control.id == id; });
-            return it == layout.controls.end() ? nullptr : &*it;
-        };
-        CHECK(button(ui::UiControlId::StationExtend8) && !button(ui::UiControlId::StationExtend8)->enabled);
-        CHECK(button(ui::UiControlId::StationExtend10) && button(ui::UiControlId::StationExtend10)->enabled);
-        CHECK(button(ui::UiControlId::StationExtendApply) && !button(ui::UiControlId::StationExtendApply)->enabled);
-        const auto* disabled = button(ui::UiControlId::StationExtend8);
-        CHECK(ui::hit_test_player_ui(layout, disabled->bounds.x + 2.0F, disabled->bounds.y + 2.0F) == ui::UiControlId::CaptureOnly);
-    }
-    ui_state.station_extension_active = ui_state.station_extension_valid = true;
-    ui_state.station_extension_cars = 10U;
-    const auto layout = ui::build_player_ui_layout(1920U, 1080U, ui_state);
-    CHECK(std::any_of(layout.controls.begin(), layout.controls.end(), [](const auto& control) {
-        return control.id == ui::UiControlId::StationExtendApply && control.enabled;
-    }));
     std::cout << "Station extension preview tests passed\n";
     return 0;
 }

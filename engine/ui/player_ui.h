@@ -127,42 +127,6 @@ enum class UiControlId : std::uint8_t {
     return id==UiControlId::DataAirPollution || id==UiControlId::DataNoise || id==UiControlId::DataWaterPollution;
 }
 
-struct UiControl {
-    UiControlId id = UiControlId::Pause;
-    UiIcon icon = UiIcon::None;
-    UiRect bounds{};
-    std::string_view short_label;
-    std::string_view label;
-    bool selected = false;
-    bool enabled = true;
-    bool hovered = false;
-};
-
-struct PlayerUiLayout {
-    float scale = 1.0F;
-    UiRect top_nav{};
-    UiRect left_rail{};
-    UiRect bottom_hud{};
-    UiRect context_panel{};
-    UiRect notification_panel{};
-    UiRect notification_capture{};
-    UiRect inspector_capture{};
-    UiRect corner_left{};
-    UiRect corner_right{};
-    UiRect data_panel{};
-    UiRect news_dock{};
-    UiRect overview_backdrop{};
-    UiRect modal_backdrop{};
-    std::array<UiRect, 5> bottom_blocks{};
-    std::vector<UiControl> controls;
-
-    [[nodiscard]] bool valid(std::uint32_t width, std::uint32_t height) const noexcept;
-};
-
-[[nodiscard]] PlayerUiLayout build_player_ui_layout(
-    std::uint32_t width, std::uint32_t height, const struct PlayerUiState& state);
-[[nodiscard]] std::optional<UiControlId> hit_test_player_ui(
-    const PlayerUiLayout& layout, float x, float y) noexcept;
 [[nodiscard]] std::string_view ui_control_name(UiControlId control) noexcept;
 [[nodiscard]] std::string_view ui_control_tooltip(UiControlId control) noexcept;
 [[nodiscard]] UiIcon ui_control_icon(UiControlId control) noexcept;
@@ -367,6 +331,13 @@ struct PlayerUiState {
     void cancel() noexcept;
     void select(std::uint64_t entity, std::uint64_t generation) noexcept;
     [[nodiscard]] bool selection_valid(std::uint64_t generation) const noexcept;
+};
+
+struct HudStatus {
+    std::string_view short_label;
+    std::string_view label;
+    double quality = 1.0;
+    UiIcon icon = UiIcon::None;
 };
 
 struct PlayerHudSnapshot {

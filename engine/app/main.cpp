@@ -163,7 +163,8 @@
 #include "engine/utilities/shared_utility_node.h"
 #include "engine/utilities/starter_utilities.h"
 #include "engine/ui/player_ui.h"
-#include "engine/ui/player_ui_render.h"
+#include "engine/ui/tutorial.h"
+#include "engine/ui/ui_mesh.h"
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
 #include "engine/ui/rml_construction.h"
 #endif
@@ -3635,7 +3636,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         L"inspectionMode=advanced" : L"");
             if (!web_ui_enabled) {
                 web_ui_startup_error = std::string(web_ui.error());
-                core::log_format(core::LogLevel::Warning, "Web UI unavailable; using native UI: {}", web_ui.error());
+                core::log_format(core::LogLevel::Warning, "Web UI unavailable; Metroplex will close: {}", web_ui.error());
             }
         }
         if (!web_ui_startup_error.empty()) {
@@ -3644,15 +3645,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     L"Metroplex could not start its Web interface.\n\n")) +
                 std::wstring(web_ui_startup_error.begin(), web_ui_startup_error.end()) +
                 localized_wide(
-                    L"\n\nネイティブ代替画面で続行します。Microsoft Edge WebView2 Runtimeを"
+                    L"\n\nMetroplexを終了します。Microsoft Edge WebView2 Runtimeを"
                     L"インストールまたは修復してから、Metroplexを再起動してください。",
-                    L"\n\nThe game will continue with the native fallback interface. "
+                    L"\n\nMetroplex will now close. "
                     L"Install or repair Microsoft Edge WebView2 Runtime, then restart Metroplex.");
             if (interactive_window_mode) {
                 if (startup_loading_active) deferred_web_ui_warning = message;
                 else MessageBoxW(window.native_handle(), message.c_str(),
                     localized_wide(L"Metroplex - インターフェース復旧",
                         L"Metroplex - Interface recovery"), MB_OK | MB_ICONWARNING);
+                if (!startup_loading_active) PostMessageW(window.native_handle(), WM_CLOSE, 0, 0);
                 web_ui_failure_reported = !startup_loading_active;
             }
         }
@@ -6764,7 +6766,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::vector<transport::RoadPlacementRequest> road_grid_preview_requests;
         double road_preview_cost = 0.0;
         bool road_preview_funds_ok = true;
-        std::string road_feedback_storage;
         struct InfrastructureHistoryState {
             std::shared_ptr<const transport::RoadNetworkSourcePersistentState> roads;
             corridor::CorridorSaveState corridors;
@@ -21952,7 +21953,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // Start accounting before simulation-driven overview/page updates so
             // their allocations cannot be reset out of the benchmark sample.
             renderer.begin_resource_uploads();
-            bool native_player_ui_visible = true;
             bool housing_price_shortcut_pressed = false;
             bool commercial_price_shortcut_pressed = false;
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
@@ -21981,30 +21981,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     cancel_native_world_input();
                     const auto failure = std::string(web_ui.error());
                     core::log_format(core::LogLevel::Warning,
-                        "Web UI failed; native fallback restored: {}", failure);
+                        "Web UI failed; Metroplex will close: {}", failure);
                     if (!web_ui_failure_reported && interactive_window_mode) {
                         const auto message = std::wstring(localized_wide(
                                 L"Metroplex のWebインターフェースを利用できなくなりました。\n\n",
                                 L"Metroplex's Web interface is unavailable.\n\n")) +
                             std::wstring(failure.begin(), failure.end()) +
                             localized_wide(
-                                L"\n\nネイティブ代替画面へ切り替えました。Metroplexを再起動して起動ログを"
+                                L"\n\nMetroplexを終了します。再起動して起動ログを"
                                 L"確認してください。繰り返す場合はWebView2 Runtimeとユーザープロファイルの"
                                 L"権限を確認してください。",
-                                L"\n\nThe native fallback interface is now active. "
-                                L"Restart Metroplex and check its startup log. If this repeats, "
+                                L"\n\nMetroplex will now close. "
+                                L"Restart it and check its startup log. If this repeats, "
                                 L"check WebView2 Runtime and user profile permissions.");
                         if (startup_loading_active) deferred_web_ui_warning = message;
                         else MessageBoxW(window.native_handle(), message.c_str(),
                             localized_wide(L"Metroplex - インターフェース復旧",
                                 L"Metroplex - Interface recovery"), MB_OK | MB_ICONWARNING);
+                        if (!startup_loading_active) PostMessageW(window.native_handle(), WM_CLOSE, 0, 0);
                         web_ui_failure_reported = !startup_loading_active;
                     }
                 }
-                // The WebView owns every product screen, including New World,
-                // Settings, and Demo Ending. Never reveal the legacy native
-                // UI while switching screens or waiting for WebView readiness.
-                native_player_ui_visible = !web_ui_enabled;
             }
             if (city_startup_self_test) {
                 if (!web_ui_enabled || web_ui.status() == platform::windows::WebView2Host::Status::Failed)
@@ -22168,7 +22165,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // System screens must remain reachable even after hiding the HUD.
             if (player_ui.screen != ui::UiScreen::City || web_pause_menu_open)
                 player_ui.hud_hidden = false;
-            native_player_ui_visible = native_player_ui_visible && !player_ui.hud_hidden;
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
             // Keep the WebView's HWND/compositor and keyboard focus alive.
             // Hiding its controller promotes/demotes the underlying swapchain
@@ -23891,22 +23887,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     station_module_checked_at = std::chrono::steady_clock::now();
                 }
-                std::optional<ui::UiControlId> next_hover;
-                if (native_player_ui_visible) {
-                    const auto hover_layout = ui::build_player_ui_layout(
-                        window.width(), window.height(), player_ui);
-                    for (auto it = hover_layout.controls.rbegin();
-                        it != hover_layout.controls.rend(); ++it) {
-                        if (it->enabled && it->bounds.contains(
-                                static_cast<float>(window.mouse_x()),
-                                static_cast<float>(window.mouse_y()))) {
-                            next_hover = it->id;
-                            break;
-                        }
-                    }
-                }
-                ui_hover_changed = next_hover != player_ui.hovered_control;
-                player_ui.hovered_control = next_hover;
+                // Only UI icon captures pin a hovered control; the WebView owns
+                // every interactive hover state.
+                ui_hover_changed = player_ui.hovered_control.has_value();
+                player_ui.hovered_control.reset();
                 if (!ui_icon_capture_path.empty()) {
                     const auto showcase_hover = ui_icon_capture_mode == L"zoning" ?
                         ui::UiControlId::ZoneCommercial :
@@ -26022,24 +26006,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 bool world_click = window.consume_left_click();
                 if (!world_input_allowed) world_click = false;
                 if(simulation_priority_mode)world_click=false;
-                bool native_player_ui_input = !player_ui.hud_hidden;
-#if defined(METROPLEX_WEB_UI_AVAILABLE)
-                // WebView owns every visible City HUD hit area. Letting the
-                // legacy native layout capture the same coordinates makes a
-                // world click beneath a web panel disappear (and was the
-                // source of rail's unreliable second click).
-                native_player_ui_input = !web_ui_enabled && !player_ui.hud_hidden;
-#endif
-                if (world_click && native_player_ui_input) {
-                    const auto layout = ui::build_player_ui_layout(window.width(), window.height(), player_ui);
-                    if (const auto control = ui::hit_test_player_ui(layout, static_cast<float>(window.mouse_x()), static_cast<float>(window.mouse_y()))) {
-                        player_ui.ui_capture = true;
-                        apply_ui_control(*control);
-                        world_click = false;
-                    } else player_ui.ui_capture = false;
-                } else if (world_click) {
-                    player_ui.ui_capture = false;
-                }
+                if (world_click) player_ui.ui_capture = false;
                 if (world_click && !train_cab_view && !photo_mode && !player_ui.overview_active &&
                     graphics::metro_bounds_valid(cached_rail_render_bounds) && player_ui.screen == ui::UiScreen::City &&
                     (player_ui.tool == ui::PlayerTool::Select || player_ui.tool == ui::PlayerTool::Inspect) &&
@@ -30415,9 +30382,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         utility_cursor_position.y - pending_utility_start->y) : 0.0;
                 const double utility_preview_rate = utility_mode == UtilityMode::Power ?
                     4.0 : 2.5;
-                const double utility_preview_cost = scaled_construction_cost(
+                [[maybe_unused]] const double utility_preview_cost = scaled_construction_cost(
                     utility_preview_distance * utility_preview_rate);
-                const bool utility_preview_valid = !pending_utility_start ||
+                [[maybe_unused]] const bool utility_preview_valid = !pending_utility_start ||
                     utility_preview_distance > 0.25;
                 frame_phases.hud_model_ms = std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - hud_model_started).count();
@@ -32846,310 +32813,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
 #endif
                 prepare_draw_started = std::chrono::steady_clock::now();
-                const double preview_cost = road_tool.placing() ? road_preview_cost :
-                    utility_facility_mode ? scaled_construction_cost(utility_facility_gameplay_spec(*utility_facility_mode).construction_cost) : civic_placement_mode ?
-                        scaled_construction_cost(civic_preview_cost) : utility_line_active ?
-                            utility_preview_cost : 0.0;
-                if (road_tool.placing()) {
-                    const auto snap_label = road_preview_state.edit.snap_node != 0U ? "NODE" :
-                        road_preview_state.edit.snap_segment != 0U ? "SEGMENT" : "FREE";
-                    road_feedback_storage = std::format("{} D {:.1f}m A {:.0f} G {:.1f}% SNAP {} {} COST {:.0f}",
-                        road_preview_state.valid ? "VALID" : "INVALID", road_preview_state.distance,
-                        road_preview_state.angle_degrees, road_preview_state.maximum_grade * 100.0,
-                        snap_label, road_preview_state.reason, road_preview_cost);
-                } else {
-                    road_feedback_storage.clear();
-                }
-                if (civic_placement_mode && !direct_building_selection.empty()) {
-                    road_feedback_storage = std::format("{} FOOTPRINT {:.1f}x{:.1f} COST {:.2f}",
-                        civic_placement_preview.valid ? "VALID" : "INVALID",
-                        civic_placement_preview.footprint.width, civic_placement_preview.footprint.depth,
-                        direct_building_quote);
-                } else if (civic_placement_mode) {
-                    road_feedback_storage = std::format("{} FOOTPRINT {:.1f}x{:.1f} ROT {:.0f} ROAD {:.1f}m COST {:.0f} UPKEEP 25 CAP 500 COVER {:.0f}%",
-                        civic_placement_preview.valid ? "VALID" : "INVALID",
-                        civic_placement_preview.footprint.width, civic_placement_preview.footprint.depth,
-                        civic_placement_preview.aligned_rotation * 180.0 / 3.14159265358979323846,
-                        civic_placement_preview.road_distance,
-                        scaled_construction_cost(civic_preview_cost),
-                        civic_placement_preview.coverage * 100.0);
-                } else if (utility_facility_mode) {
-                    road_feedback_storage = std::format("{} UTILITY {:.1f}x{:.1f} ROAD {:.1f}m COST {:.0f}",
-                        utility_facility_preview.valid ? "VALID" : "INVALID",
-                        utility_facility_preview.footprint.width, utility_facility_preview.footprint.depth,
-                        utility_facility_preview.road_distance,
-                        scaled_construction_cost(utility_facility_gameplay_spec(*utility_facility_mode).construction_cost));
-                } else if (utility_line_active) {
-                    road_feedback_storage = pending_utility_start ?
-                        std::format("{} UTILITY {:.1f}m COVER {:.0f}m COST {:.0f}",
-                            utility_preview_valid ? "VALID" : "INVALID",
-                            utility_preview_distance,
-                            utility_coverage_radius(utility_mode == UtilityMode::Power ?
-                                ui::UtilityNetworkKind::Power : utility_mode == UtilityMode::Water ?
-                                    ui::UtilityNetworkKind::Water : ui::UtilityNetworkKind::Sewage),
-                            utility_preview_cost) : "UTILITY SELECT START";
-                    if (road_distribution.enabled) road_feedback_storage = pending_utility_start ?
-                        std::format("{} TRUNK {:.1f}m / ENDPOINTS WITHIN 12m OF ROAD / COST {:.0f}",
-                            utility_preview_valid ? "VALID" : "INVALID",utility_preview_distance,utility_preview_cost) :
-                        "TRUNK: SELECT START BESIDE A ROAD OR EXISTING NETWORK";
-                }
-                const std::string_view feedback = road_tool.placing() ? road_feedback_storage :
-                    player_ui.tool == ui::PlayerTool::Rail ? "CLICK TRACK / STATION / DEPOT / ESC" :
-                    player_ui.tool == ui::PlayerTool::Demolition ? "CLICK A ROAD TO REMOVE" :
-                    player_ui.category == ui::BuildCategory::Zoning ? "DRAG TO ZONE / DELETE TO CLEAR" :
-                    player_ui.category == ui::BuildCategory::Utilities ? "CLICK-CLICK LINE / ESC TO CANCEL" :
-                    player_ui.category == ui::BuildCategory::Civic ? road_feedback_storage :
-                    player_ui.category == ui::BuildCategory::Data ? "SELECT A METRIC / LEGEND BELOW" :
-                    "WASD PAN / WHEEL ZOOM / CLICK TO BUILD";
-                std::vector<ui::InspectionRow> management_storage;
-                management_storage.reserve(20U);
-                auto management_row = [&management_storage](std::string label, std::string value) {
-                    management_storage.push_back({std::move(label), std::move(value)});
-                };
-                std::string management_title;
-                std::vector<double> management_graph;
-                if (player_ui.screen == ui::UiScreen::Statistics) {
-                    management_title = "CITY STATISTICS";
-                    const auto totals = visual_economy.totals();
-                    management_row("Population", ui::format_compact_number(static_cast<double>(utility_world.total_population())));
-                    management_row("Employment", ui::format_compact_number(totals.employment));
-                    management_row("Unemployment", ui::format_precise_number(totals.unemployment_rate * 100.0, 1U) + "%");
-                    management_row("Buildings", ui::format_compact_number(static_cast<double>(parcel_buildings.metrics().building_count)));
-                    management_row("Floor area", ui::format_compact_number(parcel_buildings.metrics().total_floor_area));
-                    management_row("Office demand / jobs", ui::format_precise_number(totals.office_demand * 100.0, 1U) + "% / " + ui::format_compact_number(totals.office_jobs_filled));
-                    management_row("Congestion", ui::format_precise_number(cached_max_road_vc * 100.0, 1U) + "%");
-                    management_row("Rail ridership", ui::format_compact_number(static_cast<double>(rail_network.metrics().passenger_trips)));
-                    management_row("History samples", std::to_string(city_history.samples().size()));
-                    management_graph = city_history.series(ui::HistoryMetric::Population);
-                } else if (player_ui.screen == ui::UiScreen::Finance) {
-                    management_title = "MUNICIPAL FINANCE";
-                    const auto model = ui::build_finance_model(visual_finance);
-                    management_row("Residential tax", ui::format_precise_number(model.tax_rates[0] * 100.0, 1U) + "%");
-                    management_row("Commercial tax", ui::format_precise_number(model.tax_rates[1] * 100.0, 1U) + "%");
-                    management_row("Industrial tax", ui::format_precise_number(model.tax_rates[2] * 100.0, 1U) + "%");
-                    management_row("Office tax", ui::format_precise_number(model.tax_rates[3] * 100.0, 1U) + "%");
-                    management_row("Cash / balance", ui::format_money(model.cash) + " / " + ui::format_money(model.total_balance));
-                    management_row("Fire funding", ui::format_precise_number(model.civic_funding[0] * 100.0, 0U) + "%");
-                    management_row("Police funding", ui::format_precise_number(model.civic_funding[1] * 100.0, 0U) + "%");
-                    management_row("Healthcare funding", ui::format_precise_number(model.civic_funding[2] * 100.0, 0U) + "%");
-                    management_row("Education funding", ui::format_precise_number(model.civic_funding[3] * 100.0, 0U) + "%");
-                    management_row("Revenue", ui::format_money(model.revenue)); management_row("Operating expenses", ui::format_money(model.operating_expenses));
-                    management_row("Capital / interest", ui::format_money(model.capital_expenses) + " / " + ui::format_money(model.interest));
-                    management_row("Debt / reserve", ui::format_money(model.debt) + " / " + ui::format_money(model.reserve));
-                    management_row("Fiscal stress", ui::format_precise_number(model.stress * 100.0, 1U) + "%");
-                } else if (player_ui.screen == ui::UiScreen::Municipalities) {
-                    management_title = "MUNICIPALITIES";
-                    const auto aggregates = parcel_buildings.municipality_aggregates();
-                    if (!aggregates.empty()) {
-                        managed_municipality %= aggregates.size(); const auto& aggregate = aggregates[managed_municipality];
-                        management_row("Municipality " + std::to_string(aggregate.municipality),
-                            ui::format_compact_number(static_cast<double>(aggregate.building_count)) + " buildings / " +
-                            ui::format_precise_number(aggregate.vacancy * 100.0, 1U) + "% vacancy");
-                    }
-                    if (management_storage.empty()) management_row("Region", "No municipality data");
-                } else if (player_ui.screen == ui::UiScreen::RailServices) {
-                    management_title = "RAIL SERVICES";
-                    const auto services = ui::build_rail_service_models(rail_network);
-                    if (!services.empty()) {
-                        auto service = std::find_if(services.begin(), services.end(), [&](const auto& value) { return value.id == managed_rail_service; });
-                        if (service == services.end()) { managed_rail_service = services.front().id; service = services.begin(); }
-                        management_row("Service", service->name); management_row("Pattern",
-                            !service->display_name.empty() ? service->display_name :
-                            service->type == rail::RailServiceType::Rapid ? "Rapid" :
-                            service->type == rail::RailServiceType::Express ? "Express" :
-                            service->type == rail::RailServiceType::Freight ? "Freight" :
-                            service->type == rail::RailServiceType::Custom ? "Custom" : "Local");
-                        management_row("Stops / trainsets", std::to_string(service->stops.size()) + " / " + std::to_string(service->trainsets));
-                        management_row("Headway", ui::format_precise_number(service->headway_minutes, 1U) + " min");
-                        management_row("Frequency", ui::format_precise_number(service->frequency_per_hour, 1U) + " / hr");
-                        management_row("Capacity / riders", ui::format_compact_number(service->capacity_per_hour) + " / " + ui::format_compact_number(service->ridership_per_hour));
-                        management_row("Load / unmet", ui::format_precise_number(service->load_factor * 100.0, 0U) + "% / " + ui::format_compact_number(service->unmet_demand));
-                    }
-                    if (management_storage.empty()) management_row("Services", "Build track, stations, and a depot first");
-                } else if (player_ui.screen == ui::UiScreen::Notifications) {
-                    management_title = "ADVISOR / CITY NEWS";
-                    for (const auto& item : advisor_system.snapshot().messages)
-                        management_row(item.headline, item.cause + " / " + item.recommended_action);
-                    std::size_t news_count = 0U;
-                    for (const auto& item : city_news.snapshot().items) {
-                        if (news_count++ >= 4U) break;
-                        management_row(item.headline, item.summary);
-                    }
-                } else if (player_ui.screen == ui::UiScreen::Credits) {
-                    management_title = "CREDITS / BUILD " +
-                        std::string(shipping::build_version);
-                    management_row("Game and engine", "Metroplex project contributors");
-                    management_row("UI icons", "Tabler Icons / MIT License");
-                    management_row("Web interface", "Microsoft Edge WebView2 and React");
-                    management_row("Audio", "Metroplex procedural SFX and credited source material");
-                    management_row("Rail melodies", "GPT-created / 01-09 and approach chime");
-                    management_row("Rail door sounds", "Household door recordings / user provided");
-                    management_row("Rail notice sound", "Sound Effect Lab / notice_train.wav");
-                    management_row("Rail joint sound", "User's own train recording / clickety-clack01.wav");
-                    management_row("Rail announcements", "VOICEVOX:冥鳴ひまり");
-                    management_row("Licenses", "See THIRD_PARTY_NOTICES.txt and licenses/ in the release package");
-                } else if (player_ui.screen == ui::UiScreen::Settings) {
-                    management_title = "SETTINGS / BUILD " +
-                        std::string(shipping::build_version);
-                    management_row("Graphics", shipping::graphics_preset_name(shipping_settings.graphics));
-                    management_row("VSync", shipping_settings.vsync ? "On" : "Off");
-                    management_row("Display mode", window.fullscreen() ? "Fullscreen (F11)" : "Windowed (F11)");
-                    management_row("Frame rate limit", std::to_string(shipping_settings.frame_rate_limit) + " FPS");
-                    management_row("Pan / zoom", ui::format_precise_number(shipping_settings.pan_speed, 2U) + " / " + ui::format_precise_number(shipping_settings.zoom_speed, 2U));
-                    management_row("Edge scroll", shipping_settings.edge_scroll ? "On" : "Off");
-                    management_row("Resolution", std::to_string(shipping_settings.width) + "x" + std::to_string(shipping_settings.height));
-                    management_row("Audio", shipping_settings.muted ? "Muted" : "Enabled");
-                    management_row("Autosave", std::to_string(shipping_settings.autosave_interval_seconds) + " seconds");
-                } else if (player_ui.screen == ui::UiScreen::NewGameSetup) {
-                    management_title = "NEW GAME / TERRAIN GENERATION";
-                    management_row("Terrain preset", std::string{terrain_fixture_name(
-                        pending_terrain_config.fixture, pending_terrain_config.generator_version,
-                        pending_terrain_config.blueprint_preset)});
-                    management_row("Seed", std::to_string(pending_terrain_config.seed));
-                    if (terrain::terrain_generator_is_blueprint(pending_terrain_config.generator_version))
-                        management_row("Water level", "Automatic river profile");
-                    else if (pending_terrain_config.fixture == terrain::TerrainFixture::Flat) management_row("Water level", "Disabled for flat terrain");
-                    else management_row("Water level", ui::format_precise_number(pending_terrain_config.water_level, 1U));
-                    management_row("Preset", "< / > to change");
-                    management_row("Actions", "Use the buttons below");
-                } else if (player_ui.tool == ui::PlayerTool::Inspect && world_selection.validate(parcel_buildings, road_source, rail_network)) {
-                    const auto selection = world_selection.current();
-                    if (selection.kind == ui::SelectionKind::Road) {
-                        if (const auto* segment = road_source.find_segment(selection.id)) {
-                            double length = 0.0;
-                            const auto* from = road_source.find_node(segment->from_node); const auto* to = road_source.find_node(segment->to_node);
-                            if (from != nullptr && to != nullptr) length = transport::polyline_length(transport::segment_centerline(*segment, from->position, to->position));
-                            const auto stats = routing.segment_statistics(selection.id);
-                            const auto model = ui::inspect_road(*segment, length, stats.combined_flow, 0.0, stats.combined_vc);
-                            management_title = model.title; management_storage = model.rows;
-                            for (const auto& reason : model.reasons) management_row("WHY", reason.cause + " / " + reason.action);
-                        }
-                    } else if (selection.kind == ui::SelectionKind::Building) {
-                        if (const auto* entity = std::as_const(parcel_buildings).find(building::BuildingReference{selection.id, selection.generation})) {
-                            const auto* parcel = std::as_const(parcel_buildings).find(entity->parcel);
-                            const auto* environment = parcel != nullptr && parcel->chunk_index < parcel_development_inputs.size() ? &parcel_development_inputs[parcel->chunk_index] : nullptr;
-                            const auto model = ui::inspect_building(*entity, parcel, environment,
-                                parcel ? parcel_buildings.road_utility_access(parcel->road_id) : 7,inspection_utility_rates(parcel,environment)); management_title = model.title; management_storage = model.rows;
-                            for (const auto& reason : model.reasons) management_row("WHY", reason.cause + " / " + reason.action);
-                        }
-                    } else if (selection.kind == ui::SelectionKind::Parcel) {
-                        if (const auto* parcel = std::as_const(parcel_buildings).find(building::ParcelReference{selection.id, selection.generation})) {
-                            const auto model = ui::inspect_parcel(*parcel); management_title = model.title; management_storage = model.rows;
-                            for (const auto& reason : model.reasons) management_row("WHY", reason.cause + " / " + reason.action);
-                        }
-                    } else if (selection.kind == ui::SelectionKind::Station) {
-                        const auto station = std::find_if(rail_network.stations().begin(), rail_network.stations().end(), [&](const auto& value) { return value.id == selection.id; });
-                        if (station != rail_network.stations().end()) {
-                            auto model = ui::inspect_station(*station, rail_network.services());
-                            append_station_pedestrian_inspection(model, *station, rail_render_lod);
-                            management_title = model.title;
-                            management_storage = std::move(model.rows);
-                            for (const auto& reason : model.reasons)
-                                management_row("WHY", reason.cause + " / " + reason.action);
-                        }
-                    } else if (selection.kind == ui::SelectionKind::Depot) {
-                        const auto depot = std::find_if(rail_network.depots().begin(), rail_network.depots().end(), [&](const auto& value) { return value.id == selection.id; });
-                        if (depot != rail_network.depots().end()) { const auto model = ui::inspect_depot(*depot, rail_network.services()); management_title = model.title; management_storage = model.rows; }
-                    } else if (selection.kind == ui::SelectionKind::Civic) {
-                        const auto* facility = visual_civic.find_facility(selection.id);
-                        if (facility != nullptr) {
-                            management_title = "CIVIC FACILITY " + std::to_string(facility->id);
-                            management_row("Service", facility->service == civic::CivicServiceType::Fire ? "Fire" : facility->service == civic::CivicServiceType::Police ? "Police" : facility->service == civic::CivicServiceType::Healthcare ? "Healthcare" : "Education");
-                            management_row("Capacity", ui::format_compact_number(facility->capacity)); management_row("Enabled", facility->enabled ? "Yes" : "No");
-                            const auto& summary = visual_civic.services()[static_cast<std::size_t>(facility->service)];
-                            management_row("Delivered / unmet", ui::format_compact_number(summary.total_delivered) + " / " + ui::format_compact_number(summary.total_unmet));
-                            management_row("Coverage", ui::format_precise_number(summary.mean_coverage_ratio * 100.0, 1U) + "%");
-                        }
-                    } else if (selection.kind == ui::SelectionKind::Utility) {
-                        const auto facility = std::find_if(utility_facility_placements.begin(),
-                            utility_facility_placements.end(), [&](const auto& candidate) {
-                                return candidate.id == selection.id && selection.generation ==
-                                    static_cast<std::uint32_t>(candidate.kind) + 1U;
-                            });
-                        management_title = facility == utility_facility_placements.end() ?
-                            "UTILITY NODE " + std::to_string(selection.id) :
-                            "FACILITY " + std::to_string(selection.id);
-                        if (facility == utility_facility_placements.end()) {
-                            management_row("Water service", ui::format_compact_number(water_network.metrics().delivered) + " / " + ui::format_compact_number(water_network.metrics().total_demand));
-                            management_row("Sewage treatment", ui::format_compact_number(sewage_network.metrics().treated) + " / " + ui::format_compact_number(sewage_network.metrics().generated));
-                            management_row("Power service", ui::format_compact_number(power_network.metrics().delivered) + " / " + ui::format_compact_number(power_network.metrics().total_demand));
-                        } else {
-                            const auto spec = utility_facility_gameplay_spec(facility->kind);
-                            management_row("Monthly upkeep", "$" +
-                                ui::format_compact_number(spec.upkeep *
-                                    game_session.difficulty_config().maintenance_cost_multiplier));
-                            if (facility->kind == ui::UtilityFacilityKind::Landfill ||
-                                facility->kind == ui::UtilityFacilityKind::WasteIncinerator)
-                                management_row("Waste capacity",
-                                    ui::format_compact_number(spec.capacity) + " residents");
-                            else if (facility->kind == ui::UtilityFacilityKind::PocketPark)
-                                management_row("Local effect", "Civic +18% / 150 m");
-                            else if (facility->kind == ui::UtilityFacilityKind::StationPlaza)
-                                management_row("Local effect", "Passenger +12% / 120 m");
-                            else
-                                management_row("Capacity",
-                                    ui::format_compact_number(spec.capacity));
-                            if (facility->kind == ui::UtilityFacilityKind::WasteIncinerator)
-                                management_row("Energy recovery", "100 power");
-                        }
-                    } else if (selection.kind == ui::SelectionKind::Municipality) {
-                        management_title = "MUNICIPALITY " + std::to_string(selection.id);
-                        const auto aggregates = parcel_buildings.municipality_aggregates();
-                        const auto aggregate = std::find_if(aggregates.begin(), aggregates.end(), [&](const auto& value) { return value.municipality == selection.id; });
-                        if (aggregate != aggregates.end()) {
-                            management_row("Buildings", ui::format_compact_number(static_cast<double>(aggregate->building_count)));
-                            management_row("Vacancy", ui::format_precise_number(aggregate->vacancy * 100.0, 1U) + "%");
-                            management_row("Development activity", ui::format_precise_number(aggregate->development_activity * 100.0, 1U) + "%");
-                        }
-                    }
-                }
-                std::vector<ui::UiTextRow> management_rows;
-                management_rows.reserve(management_storage.size());
-                for (const auto& row : management_storage) management_rows.push_back({row.label, row.value});
-                ui::DataMetric active_metric = ui::DataMetric::DevelopmentPressure;
-                if (player_ui.active_option == ui::UiControlId::DataLandValue) active_metric = ui::DataMetric::LandValue;
-                else if (player_ui.active_option == ui::UiControlId::DataTransportation) active_metric = ui::DataMetric::Congestion;
-                else if (player_ui.active_option == ui::UiControlId::DataRail) active_metric = ui::DataMetric::RailRidership;
-                else if (player_ui.active_option == ui::UiControlId::DataFreight) active_metric = ui::DataMetric::FreightFlow;
-                else if (player_ui.active_option == ui::UiControlId::DataPower ||
-                    player_ui.active_option == ui::UiControlId::DataUtilities) active_metric = ui::DataMetric::PowerCoverage;
-                else if (player_ui.active_option == ui::UiControlId::DataWater ||
-                    player_ui.active_option == ui::UiControlId::UtilityWater) active_metric = ui::DataMetric::WaterCoverage;
-                else if (player_ui.active_option == ui::UiControlId::DataSewage ||
-                    player_ui.active_option == ui::UiControlId::UtilitySewage) active_metric = ui::DataMetric::SewageCoverage;
-                else if (player_ui.active_option == ui::UiControlId::UtilityPower) active_metric = ui::DataMetric::PowerCoverage;
-                else if (player_ui.active_option == ui::UiControlId::DataCivic) active_metric = ui::DataMetric::FireCoverage;
-                else if (player_ui.active_option == ui::UiControlId::DataEconomy) active_metric = ui::DataMetric::CommercialActivity;
-                else if (player_ui.active_option == ui::UiControlId::DataAirPollution) active_metric=ui::DataMetric::AirPollution;
-                else if (player_ui.active_option == ui::UiControlId::DataNoise) active_metric=ui::DataMetric::NoisePollution;
-                else if (player_ui.active_option == ui::UiControlId::DataWaterPollution) active_metric=ui::DataMetric::WaterPollution;
-                const auto& data_definition = ui::data_view_definition(active_metric);
-                const auto data_legend = ui::build_data_legend(data_definition);
-                player_ui.feed_visible = !notification_feed.visible().empty() ||
-                    !advisor_system.snapshot().messages.empty() || !city_news.snapshot().items.empty();
-                std::vector<ui::UiFeedItem> city_feed_items;
-                city_feed_items.reserve(notification_feed.visible().size() + advisor_system.snapshot().messages.size() +
-                    city_news.snapshot().items.size());
-                for (const auto& item : notification_feed.visible())
-                    city_feed_items.push_back({item.message_key, "PLAYER ACTION", item.severity});
-                for (const auto& item : advisor_system.snapshot().messages)
-                    city_feed_items.push_back({item.headline, item.recommended_action, item.severity});
-                for (const auto& item : city_news.snapshot().items)
-                    city_feed_items.push_back({item.headline, item.summary, item.importance});
-                std::stable_sort(city_feed_items.begin(), city_feed_items.end(), [](const auto& left, const auto& right) {
-                    return static_cast<std::uint8_t>(left.severity) > static_cast<std::uint8_t>(right.severity);
-                });
-
-                ui::PlayerUiPresentation presentation{};
-                presentation.hud = hud; presentation.notifications = notification_feed.visible(); presentation.feedback = feedback;
-                presentation.city_name = game_session.rules().city_name;
-                presentation.calendar_year = game_session.calendar().year;
-                presentation.calendar_month = game_session.calendar().month;
                 const auto clock = forced_time_of_day ? graphics::simulation_time_at_hour(*forced_time_of_day) :
                     graphics::simulation_time_at_hour(static_cast<float>(solar_clock.hour));
-                presentation.clock_hour = clock.display_hour;
-                presentation.clock_minute = clock.minute;
-                presentation.day_phase = graphics::day_phase_name_ja(clock.phase);
                 renderer.set_time_of_day(clock.hour);
                 renderer.set_environment_year_phase((static_cast<float>(game_session.calendar().month - 1U) +
                     static_cast<float>(game_session.month_progress())) / 12.0F);
@@ -33192,69 +32857,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     (perf_info_target!=PerfInfoView::None ||
                         (player_ui.category==ui::BuildCategory::Roads && player_ui.active_option==ui::UiControlId::InspectTool &&
                             player_ui.tool==ui::PlayerTool::Inspect));
-                presentation.demand_values = city_demand;
-                presentation.city_feed = city_feed_items;
-                presentation.city_status = city_status;
-                presentation.city_status_count = static_cast<std::uint8_t>(presentation.city_status.size());
-                presentation.perf.visible = shipping_settings.performance_overlay && ui_screenshot_path.empty();
-                presentation.perf.fps = raw_frame_delta > 0.0 ? 1.0 / raw_frame_delta : 0.0;
-                presentation.perf.cpu_ms = renderer.frame_metrics().cpu_submission_ms;
-                presentation.perf.gpu_ms = renderer.frame_metrics().gpu_frame_ms;
-                presentation.perf.simulation_ms = last_simulation_ms;
-                presentation.perf.effective_speed = simulation_speed_meter.effective();
-                presentation.perf.speed_percent = simulation_speed_meter.percent();
-                presentation.perf.speed_ready = simulation_speed_meter.ready();
-                presentation.perf.draw_calls = renderer.frame_metrics().scene_draw_calls;
-                presentation.perf.triangles = renderer.frame_metrics().scene_triangles;
-                presentation.perf.instances = renderer.frame_metrics().instances;
-                presentation.perf.resident_instances = renderer.frame_metrics().resident_instances;
-                presentation.perf.instance_draws = renderer.frame_metrics().instance_draws;
-                presentation.perf.culled_instances = renderer.frame_metrics().culled_buildings;
-                presentation.perf.upload_bytes = renderer.frame_metrics().last_upload_bytes;
-                presentation.perf.visible_terrain_pages = renderer.frame_metrics().visible_terrain_pages;
-                presentation.perf.visible_road_pages = renderer.frame_metrics().visible_pages;
-                presentation.perf.visible_building_pages = renderer.frame_metrics().visible_building_pages;
                 const double hud_aspect = window.height() == 0U ? 1.0 :
                     static_cast<double>(window.width()) / static_cast<double>(window.height());
-                const auto hud_band = graphics::metro_zoom_band(camera.world_height, hud_aspect);
-                presentation.perf.zoom_band = hud_band == graphics::MetroZoomBand::Metropolitan ?
-                    "METROPOLITAN" : graphics::metro_zoom_band_name(hud_band);
-                presentation.perf.visible_width_km = graphics::visible_world_width(camera.world_height, hud_aspect) / 1000.0;
-                presentation.perf.world_height = camera.world_height;
-                presentation.perf.camera_distance = camera.distance;
-                presentation.perf.target_height = camera.target_height;
-                presentation.perf.zoom_factor = 16.0 / std::max(1.0e-6, camera.world_height);
-                const auto camera_eye = camera.eye_position();
-                presentation.perf.camera_x = camera_eye[0];
-                presentation.perf.camera_y = camera_eye[1];
-                presentation.perf.camera_z = camera_eye[2];
-                presentation.perf.target_x = camera.center_x;
-                presentation.perf.target_z = camera.center_y;
-                presentation.estimated_cost = preview_cost;
-                presentation.preview_active = road_tool.placing() || civic_placement_mode ||
-                    utility_facility_mode || utility_line_active;
-                presentation.preview_valid = road_tool.placing() ? road_preview_state.valid :
-                    utility_facility_mode ? utility_facility_preview.valid :
-                    civic_placement_mode ? civic_placement_preview.valid :
-                    !utility_line_active || utility_preview_valid;
-                presentation.management_title = management_title; presentation.management_rows = management_rows;
-                presentation.station_extension_feedback = station_extension_active ?
-                    std::string_view{station_extension_preview.message} :
-                    std::string_view{"Choose a longer formation to preview its complete site"};
-                presentation.station_extension_cost = station_extension_preview.cost;
-                presentation.build_version = shipping::build_version;
-                presentation.product_label = shipping::edition_label(
-#ifdef METROPLEX_DEMO_BUILD
-                    shipping::ProductEdition::Demo
-#else
-                    shipping::ProductEdition::Full
-#endif
-                );
-                presentation.tutorial = tutorial_snapshot;
-                presentation.context_panel_visible = !render_benchmark;
-                presentation.legend_title = data_definition.title_key; presentation.legend_value_count = data_legend.tick_count;
-                presentation.graph_values = management_graph;
-                for (std::size_t index = 0U; index < data_legend.tick_count; ++index) presentation.legend_values[index] = data_legend.ticks[index].value;
                 if (render_benchmark && benchmark_game_started &&
                     benchmark_frame_scenario_time >= benchmark_camera_warmup_seconds &&
                     benchmark_frame_scenario_time < benchmark_camera_end_seconds) {
@@ -33282,15 +32886,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     std::chrono::duration<double>(frame_time - last_ui_build_time).count() >= 1.0 / 20.0;
                 if (ui_refresh_due) {
                     const auto ui_build_started = std::chrono::steady_clock::now();
-                    if (catalog_visual_capture || japan_night_showcase || pv_city_showcase || playable_city_capture) {
-                        renderer.set_player_ui_mesh({});
-                    } else {
-                        if (!native_player_ui_visible)
-                            renderer.set_player_ui_mesh({});
-                        else
-                            renderer.set_player_ui_mesh(ui::build_player_ui_mesh(
-                                window.width(), window.height(), player_ui, presentation));
-                    }
+                    // The retained RmlUi construction mesh, when present, is
+                    // republished later in this frame.
+                    renderer.set_player_ui_mesh({});
                     benchmark_ui_build_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ui_build_started).count();
                     frame_phases.native_ui_ms += benchmark_ui_build_ms;
                     last_ui_build_time = frame_time;
@@ -34987,6 +34585,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             MessageBoxW(window.native_handle(), deferred_web_ui_warning.c_str(),
                                 localized_wide(L"Metroplex - インターフェース復旧",
                                     L"Metroplex - Interface recovery"), MB_OK | MB_ICONWARNING);
+                            PostMessageW(window.native_handle(), WM_CLOSE, 0, 0);
                             web_ui_failure_reported = true;
                             deferred_web_ui_warning.clear();
                         }

@@ -29,7 +29,7 @@
 #include "engine/graphics/japan_night_showcase.h"
 #include "engine/terrain/terrain_material.h"
 #include "engine/ui/player_ui.h"
-#include "engine/ui/player_ui_render.h"
+#include "engine/ui/ui_mesh.h"
 #include "engine/ui/ui_icon.h"
 #include "engine/ui/text_input.h"
 #include "engine/ui/production_ui.h"
@@ -8244,290 +8244,30 @@ void player_ui_command_tests() {
     CHECK(tool_name(PlayerTool::Road) == "Road");
     CHECK(overlay_name(OverlayKind::Transportation) == "Transportation");
 
-    const auto find_player_control = [](const PlayerUiLayout& layout, UiControlId id) {
-        const auto found = std::find_if(layout.controls.begin(), layout.controls.end(), [id](const auto& control) {
-            return control.id == id;
-        });
-        return found == layout.controls.end() ? nullptr : &*found;
-    };
-    const auto check_player_control_hit = [&find_player_control](const PlayerUiLayout& layout, UiControlId id) {
-        const auto* control = find_player_control(layout, id);
-        CHECK(control != nullptr);
-        if (control == nullptr) return;
-        const auto hit = hit_test_player_ui(layout, control->bounds.x + control->bounds.width * 0.5F,
-            control->bounds.y + control->bounds.height * 0.5F);
-        CHECK(hit.has_value());
-        if (hit.has_value()) CHECK(*hit == id);
-    };
-    PlayerUiState empty_save_menu{};
-    empty_save_menu.screen = UiScreen::MainMenu;
-    const auto empty_save_layout = build_player_ui_layout(1920U, 1080U, empty_save_menu);
-    const auto* disabled_continue = find_player_control(empty_save_layout, UiControlId::MainContinue);
-    const auto* disabled_load = find_player_control(empty_save_layout, UiControlId::MainLoadGame);
-    CHECK(disabled_continue != nullptr && !disabled_continue->enabled);
-    CHECK(disabled_load != nullptr && !disabled_load->enabled);
-    if (disabled_continue != nullptr) {
-        CHECK(hit_test_player_ui(empty_save_layout,
-            disabled_continue->bounds.x + disabled_continue->bounds.width * 0.5F,
-            disabled_continue->bounds.y + disabled_continue->bounds.height * 0.5F) == UiControlId::CaptureOnly);
-    }
-    PlayerUiState populated_save_menu = empty_save_menu;
-    populated_save_menu.saved_game_available = true;
-    const auto populated_save_layout = build_player_ui_layout(1920U, 1080U, populated_save_menu);
-    const auto* enabled_continue = find_player_control(populated_save_layout, UiControlId::MainContinue);
-    const auto* enabled_load = find_player_control(populated_save_layout, UiControlId::MainLoadGame);
-    CHECK(enabled_continue != nullptr && enabled_continue->enabled);
-    CHECK(enabled_load != nullptr && enabled_load->enabled);
-    if (enabled_continue != nullptr) {
-        CHECK(hit_test_player_ui(populated_save_layout,
-            enabled_continue->bounds.x + enabled_continue->bounds.width * 0.5F,
-            enabled_continue->bounds.y + enabled_continue->bounds.height * 0.5F) == UiControlId::MainContinue);
-    }
-    PlayerUiPresentation menu_presentation{};
-    const auto disabled_menu_mesh = build_player_ui_mesh(1920U, 1080U, empty_save_menu, menu_presentation);
-    const auto enabled_menu_mesh = build_player_ui_mesh(1920U, 1080U, populated_save_menu, menu_presentation);
-    CHECK(disabled_menu_mesh.vertices.size() < enabled_menu_mesh.vertices.size());
-    PlayerUiState support_state{};
-    support_state.screen = UiScreen::Credits;
-    const auto support_layout = build_player_ui_layout(1920U, 1080U, support_state);
     for (const auto support_control : {UiControlId::SupportOpenLogs,
             UiControlId::SupportCopySummary, UiControlId::SupportOpenGuide,
             UiControlId::SettingsBack}) {
-        check_player_control_hit(support_layout, support_control);
         CHECK(ui_control_name(support_control) != "Unknown");
     }
-    constexpr std::array corner_controls{UiControlId::ToggleDataPanel, UiControlId::Overview, UiControlId::CityCenter,
-        UiControlId::QuickSave, UiControlId::OpenMenu};
-    constexpr std::array dock_tools{UiControlId::Roads, UiControlId::Zoning, UiControlId::Civic,
-        UiControlId::Rail, UiControlId::Utilities, UiControlId::Demolition, UiControlId::FinanceScreen,
-        UiControlId::StatisticsScreen, UiControlId::RailServicesScreen, UiControlId::MunicipalitiesScreen};
-    constexpr std::array speed_controls{UiControlId::Pause, UiControlId::SpeedOne,
-        UiControlId::SpeedTwo, UiControlId::SpeedFour};
-    constexpr std::array data_controls{UiControlId::DataDevelopment, UiControlId::DataLandValue,
-        UiControlId::DataTransportation, UiControlId::DataRail, UiControlId::DataFreight,
-        UiControlId::DataPower, UiControlId::DataWater, UiControlId::DataSewage,
-        UiControlId::DataCivic, UiControlId::DataEconomy};
-
-    for (const auto [width, height] : std::array<std::pair<std::uint32_t, std::uint32_t>, 4>{{
-        {1280U, 720U}, {1920U, 1080U}, {2560U, 1440U}, {3840U, 2160U}}}) {
-        const auto layout = build_player_ui_layout(width, height, state);
-        CHECK(layout.valid(width, height));
-        CHECK(layout.controls.size() >= 14U);
-        CHECK(ui_control_icon(UiControlId::ToggleDataPanel) == UiIcon::StatusInfoViews);
-        CHECK(ui_control_icon(UiControlId::Overview) == UiIcon::Overview);
-        CHECK(ui_control_icon(UiControlId::CityCenter) == UiIcon::CityCenter);
-        CHECK(ui_control_name(UiControlId::CityCenter) == "CityCenter");
-        CHECK(ui_control_tooltip(UiControlId::CityCenter) == "Return to City Center");
-        CHECK(ui_control_icon(UiControlId::InspectTool) == UiIcon::Buildings);
-        CHECK(ui_control_icon(UiControlId::Roads) == UiIcon::Roads);
-        CHECK(ui_control_icon(UiControlId::Zoning) == UiIcon::Zoning);
-        CHECK(ui_control_icon(UiControlId::Civic) == UiIcon::CivicServices);
-        CHECK(ui_control_icon(UiControlId::Demolition) == UiIcon::Bulldozer);
-        CHECK(ui_control_icon(UiControlId::FinanceScreen) == UiIcon::Budget);
-        CHECK(ui_control_icon(UiControlId::StatisticsScreen) == UiIcon::Statistics);
-        CHECK(ui_control_icon(UiControlId::RailServicesScreen) == UiIcon::TransitRouteMap);
-        CHECK(ui_control_icon(UiControlId::MunicipalitiesScreen) == UiIcon::Tiles);
-        CHECK(ui_control_icon(UiControlId::NotificationsScreen) == UiIcon::Advisor);
-        CHECK(ui_control_tooltip(UiControlId::FinanceScreen) == "Budget");
-        CHECK(ui_control_tooltip(UiControlId::MunicipalitiesScreen) == "City Tiles");
-        CHECK(ui_control_tooltip(UiControlId::ZoneCommercial) == "Commercial Zoning");
-        CHECK(ui_control_tooltip(UiControlId::CivicHealthcare) == "Healthcare");
-        PlayerUiState hovered_state = state;
-        hovered_state.hovered_control = UiControlId::Roads;
-        const auto hovered_layout = build_player_ui_layout(width, height, hovered_state);
-        const auto* hovered_roads = find_player_control(hovered_layout, UiControlId::Roads);
-        CHECK(hovered_roads != nullptr);
-        if (hovered_roads != nullptr) CHECK(hovered_roads->hovered);
-        const auto* unhovered_zoning = find_player_control(hovered_layout, UiControlId::Zoning);
-        CHECK(unhovered_zoning != nullptr);
-        if (unhovered_zoning != nullptr) CHECK(!unhovered_zoning->hovered);
-        for (const auto& control : layout.controls) {
-            const auto hit = hit_test_player_ui(layout, control.bounds.x + control.bounds.width * 0.5F,
-                control.bounds.y + control.bounds.height * 0.5F);
-            CHECK(hit.has_value());
-            CHECK(*hit == control.id);
-        }
-        for (const auto id : corner_controls) check_player_control_hit(layout, id);
-        for (const auto id : dock_tools) {
-            check_player_control_hit(layout, id);
-            const auto* control = find_player_control(layout, id);
-            if (control != nullptr) CHECK(layout.bottom_hud.contains(
-                control->bounds.x + control->bounds.width * 0.5F,
-                control->bounds.y + control->bounds.height * 0.5F));
-        }
-        for (const auto id : speed_controls) check_player_control_hit(layout, id);
-        check_player_control_hit(layout, UiControlId::InspectTool);
-        check_player_control_hit(layout, UiControlId::NotificationsScreen);
-
-        PlayerUiState open_panels = state;
-        open_panels.data_panel_open = true;
-        open_panels.context_panel_open = true;
-        const auto open_layout = build_player_ui_layout(width, height, open_panels);
-        CHECK(open_layout.valid(width, height));
-        for (const auto id : data_controls) check_player_control_hit(open_layout, id);
-        check_player_control_hit(open_layout, UiControlId::CloseContext);
-        const auto data_background = hit_test_player_ui(open_layout,
-            open_layout.data_panel.x + open_layout.data_panel.width * 0.5F,
-            open_layout.data_panel.y + 15.0F * open_layout.scale);
-        CHECK(data_background == UiControlId::CaptureOnly);
-        const auto context_background = hit_test_player_ui(open_layout,
-            open_layout.context_panel.x + 5.0F * open_layout.scale,
-            open_layout.context_panel.y + 5.0F * open_layout.scale);
-        CHECK(context_background == UiControlId::CaptureOnly);
-
-        PlayerUiState closed_panels = open_panels;
-        closed_panels.data_panel_open = false;
-        closed_panels.context_panel_open = false;
-        const auto closed_layout = build_player_ui_layout(width, height, closed_panels);
-        CHECK(closed_layout.data_panel.width == 0.0F && closed_layout.data_panel.height == 0.0F);
-        CHECK(closed_layout.context_panel.width == 0.0F && closed_layout.context_panel.height == 0.0F);
-        CHECK(!hit_test_player_ui(closed_layout,
-            open_layout.data_panel.x + open_layout.data_panel.width * 0.5F,
-            open_layout.data_panel.y + 15.0F * open_layout.scale).has_value());
-        CHECK(!hit_test_player_ui(closed_layout,
-            open_layout.context_panel.x + 5.0F * open_layout.scale,
-            open_layout.context_panel.y + 5.0F * open_layout.scale).has_value());
-        CHECK(!hit_test_player_ui(closed_layout,
-            closed_layout.notification_panel.x + 5.0F * closed_layout.scale,
-            closed_layout.notification_panel.y + 5.0F * closed_layout.scale).has_value());
-
-        PlayerUiState feed_state = closed_panels;
-        feed_state.feed_visible = true;
-        const auto feed_layout = build_player_ui_layout(width, height, feed_state);
-        CHECK(hit_test_player_ui(feed_layout,
-            feed_layout.notification_panel.x + 5.0F * feed_layout.scale,
-            feed_layout.notification_panel.y + 5.0F * feed_layout.scale) == UiControlId::CaptureOnly);
-
-        PlayerUiState overview_state = closed_panels;
-        overview_state.overview_active = true;
-        const auto overview_layout = build_player_ui_layout(width, height, overview_state);
-        CHECK(overview_layout.overview_backdrop.width == static_cast<float>(width));
-        CHECK(hit_test_player_ui(overview_layout, static_cast<float>(width) * 0.5F,
-            static_cast<float>(height) * 0.5F) == UiControlId::Overview);
-        check_player_control_hit(overview_layout, UiControlId::QuickSave);
-
-        PlayerUiPresentation presentation{};
-        presentation.hud = hud_a;
-        presentation.feedback = "SELECT A TOOL";
-        const auto mesh_a = build_player_ui_mesh(width, height, state, presentation);
-        const auto mesh_b = build_player_ui_mesh(width, height, state, presentation);
-        CHECK(!mesh_a.vertices.empty());
-        CHECK(mesh_a.vertices.size() == mesh_b.vertices.size());
-        CHECK(mesh_a.indices == mesh_b.indices);
-        CHECK(mesh_a.indices.size() % 6U == 0U);
-        for (const auto index : mesh_a.indices) CHECK(index < mesh_a.vertices.size());
-        const auto context_mesh = build_player_ui_mesh(width, height, open_panels, presentation);
-        presentation.context_panel_visible = false;
-        const auto unobstructed_capture_mesh = build_player_ui_mesh(width, height, open_panels, presentation);
-        CHECK(!unobstructed_capture_mesh.vertices.empty());
-        CHECK(unobstructed_capture_mesh.vertices.size() < context_mesh.vertices.size());
-        for (const auto index : unobstructed_capture_mesh.indices) {
-            CHECK(index < unobstructed_capture_mesh.vertices.size());
-        }
-    }
-    CHECK(build_player_ui_layout(0U, 0U, state).controls.empty());
-    const auto layout = build_player_ui_layout(1280U, 720U, state);
-    const auto captured = hit_test_player_ui(layout, layout.bottom_hud.x + layout.bottom_hud.width * 0.5F,
-        layout.bottom_hud.y + layout.bottom_hud.height * 0.5F);
-    CHECK(captured.has_value());
-    CHECK(*captured == UiControlId::CaptureOnly);
-
-    const auto same_player_mesh = [](const PlayerUiMesh& lhs, const PlayerUiMesh& rhs) {
-        if (lhs.indices != rhs.indices || lhs.vertices.size() != rhs.vertices.size()) return false;
-        for (std::size_t index = 0U; index < lhs.vertices.size(); ++index) {
-            for (std::size_t component = 0U; component < 2U; ++component) {
-                if (lhs.vertices[index].position[component] != rhs.vertices[index].position[component]) return false;
-            }
-            for (std::size_t component = 0U; component < 4U; ++component) {
-                if (lhs.vertices[index].color[component] != rhs.vertices[index].color[component]) return false;
-            }
-            for (std::size_t component = 0U; component < 2U; ++component) {
-                if (lhs.vertices[index].texcoord[component] != rhs.vertices[index].texcoord[component]) return false;
-            }
-            if (lhs.vertices[index].texture_mode != rhs.vertices[index].texture_mode ||
-                lhs.vertices[index].texture_layer != rhs.vertices[index].texture_layer) return false;
-        }
-        return true;
-    };
-    const std::array<UiFeedItem, 2> city_feed{{
-        {"NEW TRANSIT SERVICE", "RIDERSHIP IS RISING", NotificationSeverity::Notice},
-        {"POWER RESERVE LOW", "ADD GENERATION CAPACITY", NotificationSeverity::Warning}}};
-    PlayerUiPresentation city_presentation{};
-    city_presentation.hud = hud_a;
-    city_presentation.city_name = "HARBOR RIDGE";
-    city_presentation.calendar_year = 2037U;
-    city_presentation.calendar_month = 9U;
-    city_presentation.demand_values = {0.2, 0.55, 0.9};
-    city_presentation.city_status[0] = {"PWR", "POWER", 0.92, UiIcon::Electricity};
-    city_presentation.city_status[1] = {"WTR", "WATER", 0.68, UiIcon::Water};
-    city_presentation.city_status[2] = {"FIRE", "FIRE COVERAGE", 0.41, UiIcon::Fire};
-    city_presentation.city_status_count = 3U;
-    city_presentation.city_feed = city_feed;
-    PlayerUiBuildMetrics city_metrics_a{};
-    PlayerUiBuildMetrics city_metrics_b{};
-    const auto city_mesh_a = build_player_ui_mesh(1920U, 1080U, state, city_presentation, &city_metrics_a);
-    const auto city_mesh_b = build_player_ui_mesh(1920U, 1080U, state, city_presentation, &city_metrics_b);
-    CHECK(same_player_mesh(city_mesh_a, city_mesh_b));
-    CHECK(city_metrics_a.vertices == city_metrics_b.vertices);
-    CHECK(city_metrics_a.indices == city_metrics_b.indices);
-    CHECK(city_metrics_a.glyphs == city_metrics_b.glyphs);
-    CHECK(city_metrics_a.icons == city_metrics_b.icons);
-    CHECK(city_metrics_a.icons > 16U);
-    CHECK(city_metrics_a.icon_atlas_pages == 1U);
-    CHECK(city_metrics_a.icon_atlas_bytes > 0U);
-    CHECK(city_mesh_a.icon_atlas != nullptr);
-    CHECK(std::count_if(city_mesh_a.vertices.begin(), city_mesh_a.vertices.end(), [](const UiRenderVertex& vertex) {
-        return vertex.texture_mode > 1.5F;
-    }) == static_cast<std::ptrdiff_t>(city_metrics_a.icons * 4U));
-    auto hovered_city_state = state;
-    hovered_city_state.hovered_control = UiControlId::Roads;
-    CHECK(!same_player_mesh(city_mesh_a,
-        build_player_ui_mesh(1920U, 1080U, hovered_city_state, city_presentation)));
-    auto changed_presentation = city_presentation;
-    changed_presentation.city_name = "RIDGE";
-    CHECK(!same_player_mesh(city_mesh_a, build_player_ui_mesh(1920U, 1080U, state, changed_presentation)));
-    changed_presentation = city_presentation;
-    changed_presentation.calendar_year = 2048U;
-    changed_presentation.calendar_month = 2U;
-    CHECK(!same_player_mesh(city_mesh_a, build_player_ui_mesh(1920U, 1080U, state, changed_presentation)));
-    changed_presentation = city_presentation;
-    changed_presentation.demand_values = {0.9, 0.1, 0.4};
-    CHECK(!same_player_mesh(city_mesh_a, build_player_ui_mesh(1920U, 1080U, state, changed_presentation)));
-    changed_presentation = city_presentation;
-    changed_presentation.city_status_count = 0U;
-    CHECK(!same_player_mesh(city_mesh_a, build_player_ui_mesh(1920U, 1080U, state, changed_presentation)));
-    changed_presentation = city_presentation;
-    changed_presentation.city_status[0].quality = 0.18;
-    CHECK(!same_player_mesh(city_mesh_a, build_player_ui_mesh(1920U, 1080U, state, changed_presentation)));
-    changed_presentation = city_presentation;
-    changed_presentation.city_feed = {};
-    CHECK(!same_player_mesh(city_mesh_a, build_player_ui_mesh(1920U, 1080U, state, changed_presentation)));
-
-    state.screen = UiScreen::Finance;
-    const auto finance_layout = build_player_ui_layout(1920U, 1080U, state);
-    CHECK(finance_layout.valid(1920U, 1080U));
-    CHECK(std::any_of(finance_layout.controls.begin(), finance_layout.controls.end(), [](const auto& control) { return control.id == UiControlId::TaxResidentialUp; }));
-    const std::array<UiTextRow, 2> rows{{{"Cash", "$10K"}, {"Revenue", "$2K"}}};
-    PlayerUiPresentation finance_presentation{}; finance_presentation.hud = hud_a;
-    finance_presentation.management_title = "FINANCE"; finance_presentation.management_rows = rows;
-    CHECK(!build_player_ui_mesh(1920U, 1080U, state, finance_presentation).vertices.empty());
-    state.screen = UiScreen::Settings;
-    const auto settings_layout = build_player_ui_layout(1920U, 1080U, state);
-    CHECK(settings_layout.valid(1920U, 1080U));
-    CHECK(std::any_of(settings_layout.controls.begin(), settings_layout.controls.end(),
-        [](const auto& control) { return control.id == UiControlId::SettingsPanUp; }));
-    CHECK(std::any_of(settings_layout.controls.begin(), settings_layout.controls.end(),
-        [](const auto& control) { return control.id == UiControlId::SettingsVsync; }));
-    CHECK(std::any_of(settings_layout.controls.begin(), settings_layout.controls.end(),
-        [](const auto& control) { return control.id == UiControlId::SettingsFullscreen; }));
-    CHECK(std::any_of(settings_layout.controls.begin(), settings_layout.controls.end(),
-        [](const auto& control) { return control.id == UiControlId::SettingsPerformanceOverlay; }));
-    PlayerUiPresentation settings_presentation{}; settings_presentation.hud = hud_a;
-    settings_presentation.perf.visible = true; settings_presentation.perf.fps = 60.0;
-    settings_presentation.perf.cpu_ms = 4.0; settings_presentation.perf.gpu_ms = 3.0;
-    settings_presentation.perf.simulation_ms = 2.0; settings_presentation.perf.draw_calls = 12U;
-    settings_presentation.perf.triangles = 1000U;
-    CHECK(!build_player_ui_mesh(1920U, 1080U, state, settings_presentation).vertices.empty());
+    CHECK(ui_control_icon(UiControlId::ToggleDataPanel) == UiIcon::StatusInfoViews);
+    CHECK(ui_control_icon(UiControlId::Overview) == UiIcon::Overview);
+    CHECK(ui_control_icon(UiControlId::CityCenter) == UiIcon::CityCenter);
+    CHECK(ui_control_name(UiControlId::CityCenter) == "CityCenter");
+    CHECK(ui_control_tooltip(UiControlId::CityCenter) == "Return to City Center");
+    CHECK(ui_control_icon(UiControlId::InspectTool) == UiIcon::Buildings);
+    CHECK(ui_control_icon(UiControlId::Roads) == UiIcon::Roads);
+    CHECK(ui_control_icon(UiControlId::Zoning) == UiIcon::Zoning);
+    CHECK(ui_control_icon(UiControlId::Civic) == UiIcon::CivicServices);
+    CHECK(ui_control_icon(UiControlId::Demolition) == UiIcon::Bulldozer);
+    CHECK(ui_control_icon(UiControlId::FinanceScreen) == UiIcon::Budget);
+    CHECK(ui_control_icon(UiControlId::StatisticsScreen) == UiIcon::Statistics);
+    CHECK(ui_control_icon(UiControlId::RailServicesScreen) == UiIcon::TransitRouteMap);
+    CHECK(ui_control_icon(UiControlId::MunicipalitiesScreen) == UiIcon::Tiles);
+    CHECK(ui_control_icon(UiControlId::NotificationsScreen) == UiIcon::Advisor);
+    CHECK(ui_control_tooltip(UiControlId::FinanceScreen) == "Budget");
+    CHECK(ui_control_tooltip(UiControlId::MunicipalitiesScreen) == "City Tiles");
+    CHECK(ui_control_tooltip(UiControlId::ZoneCommercial) == "Commercial Zoning");
+    CHECK(ui_control_tooltip(UiControlId::CivicHealthcare) == "Healthcare");
 }
 
 void production_ui_foundation_tests() {
@@ -8609,28 +8349,6 @@ void typography_foundation_tests() {
 #if defined(_WIN32)
     CHECK(diagnostics.missing_glyphs == 0U);
 #endif
-    PlayerUiState state{};
-    PlayerUiPresentation presentation{};
-    presentation.city_name = "蘇我";
-    presentation.feedback = mixed;
-    PlayerUiBuildMetrics build_metrics{};
-    const auto mesh = build_player_ui_mesh(1920U, 1080U, state, presentation, &build_metrics);
-    CHECK(!mesh.vertices.empty());
-    CHECK(mesh.font_atlas != nullptr);
-    CHECK(build_metrics.atlas_pages >= 1U);
-    CHECK(build_metrics.glyphs > 0U);
-    for (const auto [width, height] : std::array<std::pair<std::uint32_t, std::uint32_t>, 4>{
-        {{1920U, 1080U}, {2560U, 1440U}, {3840U, 2160U}, {2560U, 1600U}}}) {
-        PlayerUiBuildMetrics dpi_metrics{};
-        const auto dpi_mesh = build_player_ui_mesh(width, height, state, presentation, &dpi_metrics);
-        CHECK(!dpi_mesh.vertices.empty());
-        // Optional Linux system fonts may legitimately lack a CJK face.
-        // Require complete ink whenever one is installed; do not call a
-        // metric-only or Latin-only test a Japanese rendering success.
-        if (diagnostics.japanese_family != "unavailable")
-            CHECK(dpi_metrics.missing_glyphs == 0U);
-        CHECK(dpi_metrics.glyphs > 0U);
-    }
 
     TextInputBuffer input("蘇我");
     input.move_home(); input.move_right(); input.insert("市");
@@ -16662,17 +16380,6 @@ void shipping_demo_save_tests() {
     const auto main_items = ui::menu_items(ui::MenuMode::Main, true); CHECK(main_items.size() == 6U && main_items.front().label == "Continue");
     const auto pause_items = ui::menu_items(ui::MenuMode::Pause, true); CHECK(pause_items.size() == 6U && pause_items[1].label == "Save");
     const auto demo_items = ui::menu_items(ui::MenuMode::DemoEnding); CHECK(demo_items.size() == 2U && ui::menu_action_allowed(ui::MenuMode::DemoEnding, ui::MenuAction::ContinueToFull));
-    ui::PlayerUiState menu_state{}; menu_state.screen = ui::UiScreen::MainMenu;
-    const auto menu_layout = ui::build_player_ui_layout(1920U, 1080U, menu_state); CHECK(menu_layout.valid(1920U, 1080U));
-    ui::PlayerUiPresentation menu_presentation{}; menu_presentation.build_version = "1.0.0"; menu_presentation.product_label = "METROPLEX";
-    CHECK(!ui::build_player_ui_mesh(1920U, 1080U, menu_state, menu_presentation).vertices.empty());
-    menu_state.screen = ui::UiScreen::NewGameSetup;
-    const auto setup_layout = ui::build_player_ui_layout(1920U, 1080U, menu_state);
-    CHECK(setup_layout.valid(1920U, 1080U));
-    CHECK(std::count_if(setup_layout.controls.begin(), setup_layout.controls.end(), [](const auto& control) {
-        return static_cast<std::uint8_t>(control.id) >= static_cast<std::uint8_t>(ui::UiControlId::NewGameTerrainPrev);
-    }) == 7U);
-    CHECK(!ui::build_player_ui_mesh(1920U, 1080U, menu_state, menu_presentation).vertices.empty());
 
     // The settings reset path removes the complete city library and every
     // legacy recovery companion, but never the user's settings file.

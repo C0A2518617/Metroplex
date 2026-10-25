@@ -341,8 +341,8 @@ def main() -> int:
                       'web_ui_screen_name(player_ui.screen)',
                       r'\"newWorld\"', r'\"settings\"', r'\"demoEnding\"',
                       'MountainBasin', 'LakesideBasin',
-                      'native_player_ui_visible = !web_ui_enabled',
                       'renderer.set_player_ui_mesh({})')) and
+                  'build_player_ui_mesh' not in native_app and
                   'set_visible(false)' not in native_app,
                   "New World, settings, or demo-ending still depend on the legacy native UI")
     check.require("event.key === 'F11' || event.key === 'F2'" in runtime and
@@ -351,11 +351,11 @@ def main() -> int:
                   all(token in native_app for token in (
                       'player_ui.toggle_hud_visibility()',
                       'web_ui.set_hud_hidden(player_ui.hud_hidden)',
-                      'native_player_ui_input = !web_ui_enabled && !player_ui.hud_hidden',
                       'commercial_price_shortcut_pressed',
                       "world_input_allowed && window.key_down('W')",
                       'if (!world_input_allowed) cancel_native_world_input();',
-                      'graphics::orbit_camera(camera, keyboard_rotation, keyboard_angle)')),
+                      'graphics::orbit_camera(camera, keyboard_rotation, keyboard_angle)')) and
+                  'hit_test_player_ui' not in native_app,
                   "F2 HUD visibility or full-range interactive camera routing is missing")
     check.require('web_ui.set_visible(' not in native_app and
                   all(token in runtime for token in (
