@@ -95,30 +95,6 @@
     <div class="tutorial-progress" aria-hidden="true"><span id="tutorialProgress"></span></div>
   </aside>
 
-  <div id="heatmapPanel" class="side-panel dock-right">
-    <div class="panel-head"><span>情報ビュー</span><button class="close-x" data-close-data onclick="togglePanel('heatmapPanel', false)" aria-label="閉じる">×</button></div>
-    <div class="panel-scroll">
-      <button type="button" class="row" data-view-control="DataDevelopment"><span class="dot"></span>開発圧力</button>
-      <button type="button" class="row" data-view-control="DataLandValue"><span class="dot"></span>土地価格</button>
-      <button type="button" class="row" data-view-control="DataTransportation"><span class="dot"></span>交通量・混雑</button>
-      <button type="button" class="row" data-view-control="DataRail"><span class="dot"></span>鉄道利用</button>
-      <button type="button" class="row" data-view-control="DataFreight"><span class="dot"></span>貨物流動</button>
-      <button type="button" class="row" data-view-control="DataPower"><span class="dot"></span>電力</button>
-      <button type="button" class="row" data-view-control="DataWater"><span class="dot"></span>上水</button>
-      <button type="button" class="row" data-view-control="DataSewage"><span class="dot"></span>下水</button>
-      <button type="button" class="row" data-view-control="DataCivic"><span class="dot"></span>公共サービス</button>
-      <button type="button" class="row" data-view-control="DataEconomy"><span class="dot"></span>経済活動</button>
-      <button type="button" class="row" data-view-control="DataAirPollution"><span class="dot"></span>大気汚染</button>
-      <button type="button" class="row" data-view-control="DataNoise"><span class="dot"></span>騒音</button>
-      <button type="button" class="row" data-view-control="DataWaterPollution"><span class="dot"></span>水質汚染</button>
-    </div>
-    <div class="info-view-legend" id="infoViewLegend" hidden>
-      <div class="info-view-current"><strong id="infoViewTitle"></strong><span id="infoViewUnit"></span></div>
-      <div class="info-view-ramp" id="infoViewRamp"></div>
-      <div class="info-view-scale"><span id="infoViewMin"></span><span id="infoViewMid"></span><span id="infoViewMax"></span></div>
-    </div>
-  </div>
-
   <aside id="inspectorPanel" class="side-panel dock-inspector" aria-live="polite" aria-label="選択対象の詳細">
     <div class="panel-head">
       <span>選択対象の詳細</span>
@@ -416,41 +392,7 @@
       </nav>
     </div>
 
-    <div class="bottom-secondary">
-      <button class="demand-bars" id="demandBlock" type="button" aria-label="需要グラフを開く" title="グラフの需要を直接開く">
-        <span class="demand-row" data-demand-row="0" aria-label="住宅需要 0%"><span class="demand-letter" aria-hidden="true">R</span><span class="demand-bar residential"><i data-demand-fill="0" style="width:0%"></i></span></span>
-        <span class="demand-row" data-demand-row="1" aria-label="商業需要 0%"><span class="demand-letter" aria-hidden="true">C</span><span class="demand-bar commercial"><i data-demand-fill="1" style="width:0%"></i></span></span>
-        <span class="demand-row" data-demand-row="2" aria-label="工業需要 0%"><span class="demand-letter" aria-hidden="true">I</span><span class="demand-bar industrial"><i data-demand-fill="2" style="width:0%"></i></span></span>
-        <span class="demand-row" data-demand-row="3" aria-label="オフィス需要 0%"><span class="demand-letter" aria-hidden="true">O</span><span class="demand-bar office"><i data-demand-fill="3" style="width:0%"></i></span></span>
-        <span data-demand-value="0" hidden>0</span><span data-demand-value="1" hidden>0</span>
-        <span data-demand-value="2" hidden>0</span><span data-demand-value="3" hidden>0</span>
-      </button>
 
-      <div class="speed compact-speed" aria-label="シミュレーション速度">
-        <div class="speed-btns">
-          <button class="active" data-speed="0" aria-pressed="true" aria-label="停止（0キー）" title="停止 · 0キー"><span data-ui-icon="Pause" data-ui-icon-size="15"></span></button>
-          <button data-speed="1" aria-pressed="false" aria-label="1倍速（1キー）" title="1倍速 · 1キー"><span data-ui-icon="Play" data-ui-icon-size="15"></span></button>
-          <button data-speed="2" aria-pressed="false" aria-label="2倍速（2キー）" title="2倍速 · 2キー">2×</button>
-          <button data-speed="10" aria-pressed="false" aria-label="10倍速以上（3〜9キー）" title="10倍速（3キー）／20〜100倍速（4〜9キー）"><span data-ui-icon="FastForward" data-ui-icon-size="15"></span></button>
-        </div>
-        <strong class="speed-readout" id="speedReadout">STOP</strong>
-      </div>
-
-      <div class="clock city-clock"><span id="clockText">1950/01 · 08:00 · 朝</span>
-        <span id="demoCountdown" hidden></span>
-        <div class="month-progress" id="monthProgress" role="progressbar" aria-label="今月の進行" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="month-progress-fill"></div></div>
-      </div>
-      <div class="city-name" id="cityName" role="textbox" tabindex="0" aria-label="街名" aria-multiline="false" spellcheck="false" title="クリックして改名">蘇我</div>
-      <button class="metric" type="button" data-chart="pop" aria-label="人口グラフを開く"><span class="glass-metric-icon" data-ui-icon="Population" data-ui-icon-size="16" aria-hidden="true"></span><span class="label">人口</span><strong class="value">0</strong><small id="populationDelta">±0</small></button>
-      <div class="cash-metrics">
-        <button class="metric" id="serviceBudgetShortcut" type="button" data-chart="money" aria-label="公共サービス予算を開く"><span class="glass-metric-icon" data-ui-icon="Budget" data-ui-icon-size="16" aria-hidden="true"></span><span class="label">資金</span><strong class="value">$0</strong></button>
-        <button class="metric metric-delta" type="button" data-chart="net" aria-label="収支グラフを開く"><span class="value">$0/月</span></button>
-      </div>
-      <button class="city-feed-ticker" id="cityFeedTicker" type="button" aria-label="都市フィードを開く">
-        <span class="ticker-kicker">CITY FEED</span><span class="ticker-window"><span id="cityFeedTickerText">都市の変化を待っています</span></span><span class="badge" id="cityFeedTickerBadge" hidden>0</span>
-      </button>
-      <button id="trainCabButton" hidden aria-hidden="true" tabindex="-1" aria-label="列車の前面展望へ切り替え"><span data-ui-icon="Train" data-ui-icon-size="17"></span></button>
-    </div>
   </div>
 
   <div class="article-layer" id="articleLayer">

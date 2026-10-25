@@ -559,7 +559,7 @@ bool WebView2Host::exercise_escape_key_for_test() noexcept {
     // keyCode is reported as zero by WebView, leaving the native placement
     // active and making subsequent selections impossible.
     constexpr auto script =
-        LR"((()=>{const b=document.querySelector('.mp-construction-tray .mp-close');if(!b||b.disabled||b.getClientRects().length===0)return false;b.click();return true;})())";
+        LR"((()=>{const b=document.querySelector('.mp-build-optbar .mp-build-close');if(!b||b.disabled||b.getClientRects().length===0)return false;b.click();return true;})())";
     return SUCCEEDED(impl_->webview->ExecuteScript(script, nullptr));
 }
 
@@ -588,13 +588,15 @@ bool WebView2Host::check_hud_for_test(bool hidden,
         const frame=document.getElementById('frame');
         const bar=document.querySelector('.bottom');
         const primary=bar?.querySelector('.bottom-primary');
-        const secondary=bar?.querySelector('.bottom-secondary');
+        // Time, advisers and news are the React HUD; the toolbars stay legacy.
+        const cluster=document.querySelector('#metroplexHudRoot .mp-hud-cluster');
+        const news=document.querySelector('#metroplexHudRoot .mp-hud-bar');
         const overview=primary?.querySelector('.bottom-overview-tools');
         const construction=primary?.querySelector('.construction-tools');
         const management=primary?.querySelector('.management-tools');
-        if(!frame||!bar||!primary||!secondary||!overview||!construction||!management)
+        if(!frame||!bar||!primary||!cluster||!news||!overview||!construction||!management)
             return fail('missing-dom',{frame:!!frame,bar:!!bar,primary:!!primary,
-                secondary:!!secondary,overview:!!overview,construction:!!construction,
+                cluster:!!cluster,news:!!news,overview:!!overview,construction:!!construction,
                 management:!!management});
         const controls=[...frame.children,...document.body.children].filter(e=>e!==frame);
         if(hidden && (!controls.every(e=>getComputedStyle(e).display==='none') ||
@@ -616,34 +618,32 @@ bool WebView2Host::check_hud_for_test(bool hidden,
                 const hit=document.elementFromPoint((left+right)/2,(top+bottom)/2);
                 return !!hit&&button.contains(hit);
             };
-            if(!visible(bar)||!visible(primary)||!visible(secondary)||
+            if(!visible(bar)||!visible(primary)||!visible(cluster)||!visible(news)||
                 !visible(overview)||!visible(construction)||!visible(management))
                 return fail('visibility',{bar:visible(bar),primary:visible(primary),
-                    secondary:visible(secondary),overview:visible(overview),
+                    cluster:visible(cluster),news:visible(news),overview:visible(overview),
                     construction:visible(construction),management:visible(management)});
             const barRect=bar.getBoundingClientRect();
             const primaryRect=primary.getBoundingClientRect();
-            const secondaryRect=secondary.getBoundingClientRect();
+            const clusterRect=cluster.getBoundingClientRect();
+            const newsRect=news.getBoundingClientRect();
             const overviewRect=overview.getBoundingClientRect();
             const constructionRect=construction.getBoundingClientRect();
             const managementRect=management.getBoundingClientRect();
             if(barRect.left<0||barRect.right>innerWidth+1||barRect.top<0||barRect.bottom>innerHeight+1||
-                primaryRect.height<30||secondaryRect.height<28||
-                primaryRect.top>=secondaryRect.top||primaryRect.bottom>secondaryRect.top+2)
+                primaryRect.height<30||newsRect.height<28||newsRect.bottom>innerHeight+1||
+                clusterRect.bottom>innerHeight+1||primaryRect.bottom>newsRect.top+2||
+                overlaps(clusterRect,newsRect))
                 return fail('rows',{viewport:[innerWidth,innerHeight],bar:box(bar),
-                    primary:box(primary),secondary:box(secondary)});
+                    primary:box(primary),cluster:box(cluster),news:box(news)});
             if(overlaps(overviewRect,constructionRect)||overlaps(constructionRect,managementRect)||
-                constructionRect.left<0||constructionRect.right>innerWidth+1||
-                Math.abs((constructionRect.left+constructionRect.right)/2-innerWidth/2)>2)
+                constructionRect.left<0||constructionRect.right>innerWidth+1||constructionRect.top<0)
                 return fail('clusters',{viewport:[innerWidth,innerHeight],overview:box(overview),
                     construction:box(construction),management:box(management)});
-            const constructionStyle=getComputedStyle(construction);
-            if(construction.scrollHeight>construction.clientHeight||constructionStyle.overflowY!=='hidden'||
-                (construction.scrollWidth>construction.clientWidth+1&&
-                    !['auto','scroll'].includes(constructionStyle.overflowX)))
+            // The build menu is one column beside the time cluster; every category must fit.
+            if(construction.scrollHeight>construction.clientHeight+1||construction.scrollWidth>construction.clientWidth+1)
                 return fail('overflow',{client:[construction.clientWidth,construction.clientHeight],
-                    scroll:[construction.scrollWidth,construction.scrollHeight],
-                    overflow:[constructionStyle.overflowX,constructionStyle.overflowY]});
+                    scroll:[construction.scrollWidth,construction.scrollHeight]});
             const constructionButtons=[...construction.querySelectorAll('button')];
             const visibleConstruction=constructionButtons.filter(b=>hitWithin(b,constructionRect));
             const map=document.getElementById('mapBtn');
@@ -858,7 +858,7 @@ bool WebView2Host::exercise_test_construction_control(std::uint32_t index) noexc
         L"[data-mp-item-id=\"build.solar\"]",
         L"[data-mp-item-id=\"build.water\"]",
         L"[data-mp-item-id=\"build.sewage\"]",
-        L".mp-construction-tray .mp-close",
+        L".mp-build-optbar .mp-build-close",
         L"[data-tool=props]",
         L"[data-mp-item-id=\"prop.VendingMachine\"]",
         L"[data-mp-item-id=\"prop.Tree\"]",
@@ -909,12 +909,12 @@ bool WebView2Host::exercise_test_construction_control(std::uint32_t index) noexc
         L"document.querySelector('[data-mp-item-id=\"utility.line.power\"]')",     // 54 Power line
         L"document.querySelector('[data-mp-item-id=\"utility.line.water\"]')",     // 55 Water pipe
         L"document.querySelector('[data-mp-item-id=\"utility.line.sewage\"]')",    // 56 Sewage pipe
-        L"document.querySelector('.mp-construction-tray .mp-close')",                // 57 Close to inspection
+        L"document.querySelector('.mp-build-optbar .mp-build-close')",                // 57 Close to inspection
         L"document.getElementById('inspectionModeToggle')",                         // 58 Inspection analysis
         L"document.getElementById('inspectorClose')",                               // 59 Close inspection
         L"document.getElementById('heatBtn')",                                      // 60 Data views
-        L"document.querySelector('[data-view-control=\"DataDevelopment\"]')",      // 61 Development view
-        L"document.querySelector('#heatmapPanel [data-close-data]')",                // 62 Close data views
+        L"document.querySelector('#metroplexHudRoot [data-info-view=\"DataDevelopment\"]')", // 61 Development view
+        L"document.querySelector('#metroplexHudRoot .mp-info-close')",               // 62 Close data views
         L"document.querySelector('[data-tool=\"budget\"]')",                      // 63 Finance
         L"document.querySelector('[data-nav=\"budget\"] [data-pane=\"bud-month\"]')",   // 64 Cash flow
         L"document.querySelector('[data-nav=\"budget\"] [data-pane=\"bud-tax\"]')",     // 65 Tax

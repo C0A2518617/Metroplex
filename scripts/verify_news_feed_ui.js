@@ -4,34 +4,6 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../workplace/runtime.js'), 'utf8');
-const monthContext = {window:{}};
-const hudHtml = fs.readFileSync(path.join(__dirname, '../workplace/final.html'), 'utf8');
-const secondaryHtml = hudHtml.slice(hudHtml.indexOf('<div class="bottom-secondary">'),
-  hudHtml.indexOf('<div class="article-layer"'));
-const speedStart = secondaryHtml.indexOf('class="speed compact-speed"');
-const clockStart = secondaryHtml.indexOf('class="clock city-clock"');
-const monthStart = secondaryHtml.indexOf('id="monthProgress"');
-const cityNameStart = secondaryHtml.indexOf('id="cityName"');
-const cityElementStart = secondaryHtml.lastIndexOf('<div ', cityNameStart);
-assert(speedStart >= 0 && speedStart < clockStart && clockStart < monthStart &&
-  monthStart < cityElementStart && cityElementStart < cityNameStart);
-assert(!secondaryHtml.slice(speedStart, clockStart).includes('id="monthProgress"'));
-assert.match(secondaryHtml.slice(clockStart, cityElementStart),
-  /class="clock city-clock"[^>]*>.*id="monthProgress"[^>]*><div class="month-progress-fill"><\/div><\/div>\s*<\/div>\s*$/s);
-assert.equal(hudHtml.split('id="monthProgress"').length, 2);
-vm.runInNewContext(source.slice(source.indexOf('// BEGIN MONTH PROGRESS'), source.indexOf('// END MONTH PROGRESS')), monthContext);
-const monthBar = {firstElementChild:{style:{}}, attributes:{}, setAttribute(name,value){this.attributes[name]=value;}};
-for (const [value, expected] of [[0,0],[.25,.25],[.99,.99],[0,0],[1,1],[-1,0],[2,1],[undefined,0],[NaN,0],[Infinity,0]]) {
-  monthContext.window.updateMonthProgress(monthBar,value,'ja-JP');
-  assert.equal(monthBar.firstElementChild.style.transform,`scaleX(${expected})`);
-  assert.equal(monthBar.attributes['aria-valuenow'],String(expected*100));
-  assert(!Object.hasOwn(monthBar,'textContent')); // No visible numeric label.
-}
-monthContext.window.updateMonthProgress(monthBar,.5,'en-US');
-assert.equal(monthBar.attributes['aria-label'],'Current month progress');
-monthContext.window.updateMonthProgress(null,.5,'en-US');
-assert(source.includes("window.updateMonthProgress(document.getElementById('monthProgress'), state.monthProgress, currentLocale())"));
-console.log('Independent city clock progress, rollover, invalid values and accessibility checks passed');
 const start = source.indexOf('// BEGIN CITY FEED MODEL');
 const end = source.indexOf('// END CITY FEED MODEL');
 assert(start >= 0 && end > start);

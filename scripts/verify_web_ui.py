@@ -246,33 +246,28 @@ def main() -> int:
                   all(token in bottom_hud for token in (
                       'class="bottom-primary"', 'class="bottom-overview-tools"',
                       'class="tools construction-tools"',
-                      'class="tools management-tools"', 'class="bottom-secondary"',
-                      'id="cameraBtn"', 'id="photoModeBtn" aria-label="ProCamera"',
-                      'id="demandBlock"', 'class="speed compact-speed"',
-                      'id="cityName" role="textbox"', 'data-chart="pop"',
-                      'data-chart="money"', 'data-chart="net"',
-                      'id="cityFeedTicker"', 'id="cityFeedTickerText"',
-                      'id="cityFeedTickerBadge"')) and
+                      'class="tools management-tools"',
+                      'id="cameraBtn"', 'id="photoModeBtn" aria-label="ProCamera"')) and
+                  # Time, city figures, demand and news live in the React HUD,
+                  # which opens the legacy feed, graphs and budget panels.
+                  'id="metroplexHudRoot"' in html and 'class="bottom-secondary"' not in html and
                   'id="feedBtn"' in html and
-                  "cityFeedTicker.onclick = toggleCityFeed" in legacy_app and
+                  "window.MetroplexPanels = { toggleCityFeed, openStatsChart, openServiceBudget };" in legacy_app and
+                  all(token in modular_app for token in ("toggleCityFeed", "openStatsChart", "openServiceBudget")) and
                   all(token in html for token in (
                       'data-ui-density="compact"', 'data-ui-density="standard"',
                       'data-ui-density="accessible"')) and
-                  bottom_hud.find('class="bottom-primary"') <
-                  bottom_hud.find('class="bottom-secondary"') and
                   all(position >= 0 for position in hud_category_positions) and
                   hud_category_positions == sorted(hud_category_positions) and
                   'data-ui-icon="Bulldozer"' in bottom_hud and
                   'class="tool legacy-demolish-tool"' not in bottom_hud and
                   all(token in legacy_app for token in (
-                      'metroplex.ui.density', 'applyUiDensity',
-                      'beginCityNameEdit', 'e.isComposing')) and
+                      'metroplex.ui.density', 'applyUiDensity')) and
+                  all(token in modular_app for token in ('city-name-change', 'isComposing')) and
                   all(token in legacy_css for token in (
                       '.bottom {', 'grid-template-rows:50px minmax(38px,1fr);',
                       'align-items:stretch;',
-                      '.bottom-primary,\n.bottom-secondary',
                       '.bottom .construction-tools', '.bottom .management-tools',
-                      '.demand-bar.office i { background:#9b63e6; }',
                       '@media (max-width:1280px)',
                       'grid-template-columns:var(--bottom-side-width) minmax(0,1fr) var(--bottom-side-width);',
                       'padding-inline:6px;',
@@ -393,7 +388,7 @@ def main() -> int:
                   all(token in runtime for token in (
                       "hasCapacity ? capacityRatio : quality", "Actually supplied", "No demand")),
                   "city status must show uncapped capacity ratios, actual service quality, and undefined zero-demand ratios")
-    check.require(all(f'data-view-control="{name}"' in ui_source for name in (
+    check.require('data-info-view' in modular_app and all(f'"{name}"' in modular_app for name in (
                       'DataDevelopment', 'DataLandValue', 'DataTransportation', 'DataRail',
                       'DataFreight', 'DataPower', 'DataWater', 'DataSewage',
                       'DataCivic', 'DataEconomy', 'DataAirPollution', 'DataNoise', 'DataWaterPollution')) and
@@ -403,11 +398,11 @@ def main() -> int:
                       'DataCivic', 'DataEconomy', 'DataAirPollution', 'DataNoise', 'DataWaterPollution')) and
                   "document.createElement('button')" in runtime and 'statusViews' in runtime,
                   "info views or city-status shortcuts are not connected to authoritative controls")
-    check.require(all(token in html for token in (
-                      'id="infoViewLegend"', 'id="infoViewRamp"', 'id="infoViewMin"',
-                      'id="infoViewMid"', 'id="infoViewMax"')) and
+    check.require(all(token in modular_app for token in (
+                      'mp-info-legend', 'mp-info-ramp', 'activeDataView', 'infoOverlayOpacity')) and
+                  'id="heatmapPanel"' not in html and
                   all(token in runtime for token in (
-                      'viewDefinitions', 'state.activeDataView', "button.setAttribute('aria-pressed'")) and
+                      'state.activeDataView', "button.setAttribute('aria-pressed'")) and
                   all(token in native_app for token in (
                       'rail_ridership_overlay_mesh(', 'ui::DataMetric::RailRidership',
                       'player_ui.active_option == ui::UiControlId::DataRail',
@@ -467,10 +462,8 @@ def main() -> int:
                       "uiString('\u4f4f\u5b85\u7a0e', 'Residential Tax')",
                       "uiString('\u5229\u606f', 'Interest')")),
                   "live finance labels can still mix Japanese into the English UI")
-    check.require("Number(button.dataset.speed)" in runtime and
-                  'data-speed="0"' in ui_source and 'data-speed="1"' in ui_source and
-                  'data-speed="2"' in ui_source and 'data-speed="10"' in ui_source and
-                  '2倍速（2キー）' in ui_source,
+    check.require('"speed"' in modular_app and '10倍速以上' in modular_app and
+                  '2倍速' in modular_app,
                   "simulation speed controls do not expose the expected staged values")
     check.require('finance_config_for_difficulty(' in native_app and
                   'config.accounting_period_ticks = metroplex::game::realtime_ticks_per_city_month' in native_app and

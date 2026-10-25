@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { authoritativeSnapshotStore, sendCommand } from "../bridge/webViewBridge";
+import { authoritativeSnapshotStore, sendCommand, sendControl } from "../bridge/webViewBridge";
 import { useExternalStore } from "../state/externalStore";
 import { useEnglishUi } from "../features/shared/useLocale";
 import {
@@ -28,6 +28,7 @@ interface HudSnapshot {
   cityName?: string;
   cityFeed?: FeedItem[];
   demand?: { values?: number[] };
+  demoClock?: { active?: boolean; remainingSeconds?: number };
 }
 
 type Severity = "crit" | "warn" | "good" | "info";
@@ -47,8 +48,6 @@ const reducedMotion = () => document.body.dataset.materialMotion === "reduce" ||
 const portrait = (character: string, state: AdviserState, animated = false) =>
   `portraits/${character}/${state}.${animated && !reducedMotion() ? "webp" : "png"}`;
 
-/** Opens an existing HUD panel through its own control. */
-const openLegacy = (selector: string) => document.querySelector<HTMLElement>(selector)?.click();
 
 // Same notation as the classic HUD (runtime.js hudMoney): full digits below $10M.
 const money = (value: number) => {
@@ -67,10 +66,7 @@ function openArticle(item: FeedItem, english: boolean) {
   const locale = english ? "en-US" : "ja-JP";
   live.openLiveCityFeedArticle?.(live.enrichCityArticle?.(item, locale) ?? item);
 }
-function openInfoView(view: string) {
-  if (!document.querySelector(`[data-view-control="${view}"]`)) return openLegacy("#heatBtn");
-  openLegacy(`[data-view-control="${view}"]`);
-}
+const openInfoView = (view: string) => sendControl(view);
 
 export function BottomHud() {
   const snapshot = useExternalStore(authoritativeSnapshotStore) as HudSnapshot | null;
@@ -175,11 +171,21 @@ function TimeControls({ snapshot, t }: { snapshot: HudSnapshot; t(ja: string, en
       <b className="num">{snapshot.year ?? 1950}/{two(snapshot.month)} · {two(snapshot.hour)}:{two(snapshot.minute)}</b>
       <span className="mp-hud-subline">{speed === 0 ? t("停止中", "Paused") : snapshot.dayPhase ?? ""}
         <CityName name={snapshot.cityName ?? ""} t={t} /></span>
+      <DemoCountdown clock={snapshot.demoClock} t={t} />
       <i className="mp-hud-month" role="progressbar" aria-label={t("今月の進行", "Month progress")} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
         <i style={{ width: `${progress}%` }} />
       </i>
     </div>
   </div>;
+}
+
+// Demo builds stop after a fixed amount of running simulation time.
+function DemoCountdown({ clock, t }: { clock: HudSnapshot["demoClock"]; t(ja: string, en: string): string }) {
+  if (!clock?.active) return null;
+  const seconds = Math.max(0, Math.ceil(Number(clock.remainingSeconds) || 0));
+  const remaining = `${two(Math.floor(seconds / 60))}:${two(seconds % 60)}`;
+  return <span className="mp-hud-demo num" title={t("シミュレーション稼働中のみ減ります。停止・メニュー・読み込み中は減りません。",
+    "Counts only while the simulation is running. Pauses, menus, and loading do not count.")}>{t(`Demo残り ${remaining}`, `Demo left ${remaining}`)}</span>;
 }
 
 /* ---------- advisers ---------- */
@@ -285,21 +291,21 @@ function NewsBar({ snapshot, feed, english, t, onAdviser }: {
         <button type="button" className="mp-icon-btn" aria-label={t("次のニュース", "Next")} onClick={() => step(1)}>›</button>
       </> : <span className="mp-hud-ticker is-empty">{t("都市の変化を待っています", "Waiting for city news")}</span>}
       <button type="button" className="mp-icon-btn" aria-label={t("都市フィード", "City feed")} title={t("都市フィード", "City feed")}
-        onClick={() => openLegacy("#cityFeedTicker")}><span className="mp-ic" data-ui-icon="Advisor" data-ui-icon-size="16" aria-hidden="true" /></button>
+        onClick={() => window.MetroplexPanels?.toggleCityFeed()}><span className="mp-ic" data-ui-icon="Advisor" data-ui-icon-size="16" aria-hidden="true" /></button>
       <button type="button" className="mp-icon-btn" aria-label={t("グラフ", "Graphs")} title={t("グラフ", "Graphs")}
-        onClick={() => openLegacy('[data-tool="stats"]')}><span className="mp-ic" data-ui-icon="Statistics" data-ui-icon-size="16" aria-hidden="true" /></button>
+        onClick={() => window.MetroplexPanels?.openStatsChart("pop")}><span className="mp-ic" data-ui-icon="Statistics" data-ui-icon-size="16" aria-hidden="true" /></button>
     </div>
     <span className="mp-hud-sep" />
-    <button type="button" className="mp-hud-demand" aria-label={t("需要グラフを開く", "Open demand")} onClick={() => openLegacy("#demandBlock")}
+    <button type="button" className="mp-hud-demand" aria-label={t("需要グラフを開く", "Open demand")} onClick={() => window.MetroplexPanels?.openStatsChart("demand")}
       title={["住宅", "商業", "工業", "オフィス"].map((name, i) => `${english ? ["Residential", "Commercial", "Industrial", "Office"][i] : name} ${Math.round((demand[i] ?? 0) * 100)}%`).join("\n")}>
       {["R", "C", "I", "O"].map((letter, i) => <span key={letter} className={`mp-demand is-${letter}`}>
         <i style={{ height: `${Math.round(Math.max(0, Math.min(1, demand[i] ?? 0)) * 100)}%` }} /><b>{letter}</b></span>)}
     </button>
-    <button type="button" className="mp-hud-stat" onClick={() => openLegacy('.metric[data-chart="pop"]')} title={t("人口グラフを開く", "Open population graph")}>
+    <button type="button" className="mp-hud-stat" onClick={() => window.MetroplexPanels?.openStatsChart("pop")} title={t("人口グラフを開く", "Open population graph")}>
       <span className="mp-ic" data-ui-icon="Population" data-ui-icon-size="16" aria-hidden="true" />
       <b className="num">{Math.round(snapshot.population ?? 0).toLocaleString(english ? "en-US" : "ja-JP")}</b>
     </button>
-    <button type="button" className="mp-hud-stat" onClick={() => openLegacy("#serviceBudgetShortcut")} title={t("公共サービス予算を開く", "Open budget")}>
+    <button type="button" className="mp-hud-stat" onClick={() => window.MetroplexPanels?.openServiceBudget()} title={t("公共サービス予算を開く", "Open budget")}>
       <span className="mp-ic" data-ui-icon="Budget" data-ui-icon-size="16" aria-hidden="true" />
       <span className="mp-stat-stack"><b className="num">{money(snapshot.cash ?? 0)}</b>
         <small className={`num ${balance < 0 ? "is-neg" : "is-pos"}`}>{balance >= 0 ? "+" : ""}{money(balance)}/{t("月", "mo")}</small></span>

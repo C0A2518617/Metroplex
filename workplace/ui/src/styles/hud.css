@@ -36,7 +36,6 @@ body[data-ui-density] { --hud-height: 142px; }
   pointer-events: none;
 }
 :root body #frame .bottom-primary > * { pointer-events: auto; }
-:root body #frame .bottom-secondary { display: none; }
 
 #frame .mp-hud-cluster,
 #frame .mp-hud-bar,
@@ -341,7 +340,6 @@ body[data-material-motion="reduce"] #frame .mp-build-flyout { animation: none; }
 #frame .mp-hud-city-input { width: 160px; height: 20px; padding: 0 6px; border-radius: 5px; border: 1px solid var(--mp-ui-accent, #9bcddd); background: rgba(0, 0, 0, .35); color: var(--text, #fff); font: inherit; font-size: 11.5px; }
 
 /* ---------- info views (top right) ---------- */
-:root body #frame #heatmapPanel { display: none !important; }
 #frame .mp-info {
   position: absolute; top: 72px; right: var(--mp-hud-gap, 12px); z-index: 29; width: 300px;
   max-height: calc(100% - 72px - var(--hud-height, 142px) - 16px); overflow: auto; scrollbar-width: thin;
@@ -433,3 +431,4 @@ body[data-material-motion="reduce"] #frame .mp-build-flyout { animation: none; }
 #frame .mp-build-panel .mp-service-overview > header { flex-direction: column; align-items: stretch; gap: 4px; }
 #frame .mp-build-panel .mp-service-overview > header span { font-size: 11px; line-height: 1.5; }
 #frame .mp-build-panel .mp-transport-impact { flex-direction: column; }
+#frame .mp-hud-demo { display: block; font-size: 11px; color: var(--mp-hud-sev-warn, #f2b23c); }

@@ -163,7 +163,7 @@ describe("Standard New Game tutorial localization contract", () => {
     expect(runtime).toContain(".side-panel:not(.open)");
     expect(runtime).toContain('[data-mp-item-id="road.local"]');
     expect(runtime).toContain('[data-mp-item-id="zone.residential.2"]');
-    expect(runtime).toContain('[data-view-control="DataDevelopment"]');
+    expect(runtime).toContain('#metroplexHudRoot [data-info-view="DataDevelopment"]');
     expect(runtime).toContain('[data-build-category="fire"]');
     expect(runtime).toContain('[data-mp-item-id="build.fire"]');
   });

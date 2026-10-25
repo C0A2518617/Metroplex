@@ -69,7 +69,7 @@ assert.equal(vm.runInContext('connectionHint.hidden',context),true);
 update({...state,cityActive:false}); assert.equal(vm.runInContext('problemButtons.size',context),0);
 testButton.click(); assert.equal(messages.at(-1).type,'audioTest');
 console.log('Stage 1 marker UI: reveal delay, click identity, removal, DOM limit, HUD hiding, audio test passed');
-const contractUpdateSource=source.slice(source.indexOf('    const utilityView ='),source.indexOf("    const legend = document.getElementById('infoViewLegend')"));
+const contractUpdateSource=source.slice(source.indexOf('    const utilityView ='),source.indexOf("    const cabHud = document.getElementById('cabViewHud');"));
 const updateContract=state=> { context.state=state; vm.runInContext(`(()=>{${contractUpdateSource}})()`,context); };
 hudHidden=false;
 const contractState={cityActive:true,roadDistribution:true,activeDataView:'PowerData',utilityImportEnabled:true,

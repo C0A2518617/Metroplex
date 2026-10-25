@@ -1,7 +1,5 @@
 /* Glass polish: additive and scoped; readability masks and normal-flow aid
-   rows remain owned by material-themes.css. No native shader or lease change.
-   These two new HTML decorations are hidden in Modern by default. */
-.glass-metric-icon.glass-metric-icon,.glass-metric-extra-label.glass-metric-extra-label { display:none; }
+   rows remain owned by material-themes.css. No native shader or lease change. */
 
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) {
   --glass-polish-toolbar-lift:6px;
@@ -131,87 +129,11 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .glass-
   height:var(--ui-icon-size,21px);
   vertical-align:middle;
 }
-/* Population and treasury use one shared baseline for label/value/change.
-   Keep the real separate chart buttons and dynamic red/green value classes. */
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary {
-  gap:var(--glass-polish-hud-gap);
-  min-height:40px;
-  padding-block:3px;
-  padding-inline:10px;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary :is(
-  .metric[data-chart="pop"],#serviceBudgetShortcut,.metric-delta) {
-  display:flex;
-  align-items:baseline;
-  justify-content:flex-start;
-  gap:6px;
-  height:32px;
-  min-height:32px;
-  min-width:0;
-  padding:7px 8px;
-  line-height:16px;
-  border-radius:12px;
-  white-space:nowrap;
-  font-variant-numeric:tabular-nums;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary .metric[data-chart="pop"] {
-  flex:0 0 auto;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary :is(
-  .metric[data-chart="pop"],#serviceBudgetShortcut) > .label {
-  font-size:10px;
-  line-height:16px;
-  letter-spacing:0;
-  color:var(--muted);
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary :is(
-  .metric[data-chart="pop"],#serviceBudgetShortcut) > .value {
-  font-size:13px;
-  line-height:16px;
-  font-weight:600;
-  font-variant-numeric:tabular-nums;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary #populationDelta {
-  margin:0;
-  font-size:10px;
-  line-height:16px;
-  font-variant-numeric:tabular-nums;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary .glass-metric-icon {
-  display:inline-flex;
-  align-self:center;
-  align-items:center;
-  justify-content:center;
-  width:16px;
-  height:16px;
-  flex:0 0 16px;
-  line-height:1;
-  --ui-icon-size:16px;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary .cash-metrics {
-  display:flex;
-  align-items:center;
-  gap:2px;
-  flex:0 0 auto;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary .metric-delta {
-  padding-inline:6px;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary .metric-delta > .value {
-  font-size:10px;
-  line-height:16px;
-  font-variant-numeric:tabular-nums;
-}
 /* CSS-pixel viewport breakpoints also respond to OS/browser zoom. Preserve
    the6px lift, keep scrollable controls and reduce optional spacing first. */
 @media (max-width:1280px) {
   body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) {
     --glass-polish-hud-gap:5px;
-  }
-  body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary :is(
-    .metric[data-chart="pop"],#serviceBudgetShortcut,.metric-delta) {
-    gap:4px;
-    padding-inline:6px;
   }
 }
 @media (max-width:900px),(max-height:600px) {
@@ -220,11 +142,6 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame 
   }
   body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .mp-feature-tray {
     max-height:calc(100vh - var(--mp-bottom-height) - 36px);
-  }
-  body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary {
-    overflow-x:auto;
-    overscroll-behavior-x:contain;
-    scrollbar-width:thin;
   }
 }
 
@@ -268,144 +185,9 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame 
 
 /* Append after glass-polish.css. One finance surface, two existing actions.
    DOM, IDs, aria labels, native values and chart bindings remain unchanged. */
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary .cash-metrics {
-  display:flex;
-  align-items:stretch;
-  gap:0;
-  flex:0 0 auto;
-  min-width:max-content;
-  padding:0;
-  border:1px solid var(--material-rim);
-  border-radius:12px;
-  background:var(--material-face);
-  box-shadow:none;
-  isolation:isolate;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary .cash-metrics > .metric {
-  flex:0 0 auto;
-  min-width:max-content;
-  height:32px;
-  min-height:32px;
-  padding:7px 8px;
-  margin:0;
-  border:0;
-  border-radius:0;
-  background:transparent;
-  box-shadow:none;
-  white-space:nowrap;
-  overflow:visible;
-  font-variant-numeric:tabular-nums;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary .cash-metrics > .metric:first-child {
-  border-radius:11px 0 0 11px;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary .cash-metrics > .metric-delta {
-  border-left:1px solid var(--material-rim);
-  border-radius:0 11px 11px 0;
-  padding-inline:8px;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary .cash-metrics > .metric-delta > .value {
-  font-size:11px;
-  line-height:16px;
-  font-weight:600;
-  /* Preserve the native revenue/expense sign, unit and inline red/green. */
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary .cash-metrics > .metric:hover {
-  background:var(--material-raised);
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary .cash-metrics > .metric:active {
-  background:var(--material-selected);
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary .cash-metrics > .metric:focus-visible {
-  outline:2px solid var(--accent,#80d4ff);
-  outline-offset:-2px;
-}
-@media (max-width:1280px) {
-  body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary .cash-metrics > .metric {
-    padding-inline:6px;
-  }
-}
 
 /* Append after glass-polish.css rules. Existing 28x27 button / 15px symbol
    dimensions, DOM button identity, native commands and all key bindings stay. */
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom .speed-btns {
-  gap:2px;
-  padding-left:0;
-  border-left:0;
-  box-shadow:none;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom .speed-btns button {
-  position:relative;
-  display:inline-flex;
-  justify-content:center;
-  align-items:center;
-  border-radius:5px;
-  border:1px solid transparent;
-  color:#e8f0f4;
-  background:transparent;
-  box-shadow:none;
-  font-size:11px;
-  font-weight:650;
-  line-height:1;
-  scale:1;
-  font-variant-numeric:tabular-nums;
-}
+
 /* Keep the original material/SVG icons for Modern; only Glass hides them. */
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .speed-btns button:is([data-speed="0"],[data-speed="1"],[data-speed="10"]) > [data-ui-icon] {
-  display:none;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .speed-btns button:is([data-speed="0"],[data-speed="1"],[data-speed="10"])::before {
-  content:"";
-  width:15px;
-  height:15px;
-  display:block;
-  background:currentColor;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .speed-btns button[data-speed="0"]::before {
-  clip-path:polygon(20% 13%,40% 13%,40% 87%,20% 87%,20% 13%,60% 13%,80% 13%,80% 87%,60% 87%,60% 13%);
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .speed-btns button[data-speed="1"]::before {
-  clip-path:polygon(24% 8%,88% 50%,24% 92%);
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .speed-btns button[data-speed="10"]::before {
-  clip-path:polygon(4% 15%,48% 50%,4% 85%,4% 15%,52% 15%,96% 50%,52% 85%,52% 15%);
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom .speed-btns button:not(:disabled):not([aria-disabled="true"]):hover {
-  background:rgba(231,244,255,.13);
-  border-color:rgba(215,237,250,.4);
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom .speed-btns button:is(.active,[aria-pressed="true"]) {
-  color:#fff;
-  background:rgba(137,203,232,.19);
-  border-color:#94d3ec;
-  box-shadow:inset 0 -2px 0 #a7e5ff;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom .speed-btns button:not(:disabled):not([aria-disabled="true"]):active {
-  background:rgba(26,57,72,.8);
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom .speed-btns button:focus-visible {
-  outline:2px solid #def5ff;
-  outline-offset:2px;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom .speed-btns button:is(:disabled,[aria-disabled="true"]) {
-  opacity:.5;
-}
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom #speedReadout {
-  display:block;
-  min-width:34px;
-  font-size:11px;
-  font-weight:650;
-  font-variant-numeric:tabular-nums;
-  color:#e5f3fa;
-  text-shadow:none;
-}
-@media (forced-colors:active) {
-  body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .speed-btns button::before {
-    forced-color-adjust:none;
-    background:ButtonText;
-  }
-  body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .speed-btns button:is(.active,[aria-pressed="true"],:focus-visible) {
-    border-color:Highlight;
-    outline-color:Highlight;
-  }
-}
+

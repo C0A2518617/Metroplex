@@ -1,8 +1,7 @@
 (() => {
   'use strict';
-  const anchor = document.querySelector('#heatmapPanel .panel-scroll');
   const frame = document.getElementById('frame');
-  if (!anchor || !frame) return;
+  if (!frame) return;
   let latest = null, listKey = '', agreementKey = '', nativeRateKey = '', open = false, pendingSelection = 0;
   const en = () => window.MetroplexI18n?.locale === 'en-US';
   const text = (ja, english) => en() ? english : ja;
@@ -41,11 +40,10 @@
   const intro = make('p', '', body);
   const summary = make('div', '', body);
   const status = make('output', '', body); status.setAttribute('aria-live', 'polite');
-  const launchers = [make('button', '', anchor)]; launchers[0].className = 'row';
   // The HUD owns this icon button in the management toolbar; keep its icon.
   const hudButton = document.getElementById('municipalitiesBtn');
-  if (hudButton) launchers.push(hudButton);
-  let lastLauncher = launchers[0];
+  const launchers = hudButton ? [hudButton] : [];
+  let lastLauncher = hudButton;
   let closeTimer;
   const setOpen = value => {
     clearTimeout(closeTimer);
@@ -54,7 +52,7 @@
     else if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || document.body.dataset.materialMotion === 'reduce') panel.hidden = true;
     else closeTimer = setTimeout(() => { if (!open) panel.hidden = true; }, 150); panel.classList.toggle('open', value); panel.setAttribute('aria-hidden', String(!value));
     for (const launch of launchers) launch.setAttribute('aria-expanded', String(value));
-    if (value) { document.getElementById('heatmapPanel')?.classList.remove('open'); render(); close.focus(); } else lastLauncher.focus();
+    if (value) { render(); close.focus(); } else lastLauncher?.focus();
   };
   for (const launch of launchers) {
     launch.type = 'button'; launch.setAttribute('aria-controls', panel.id); launch.setAttribute('aria-expanded', 'false');

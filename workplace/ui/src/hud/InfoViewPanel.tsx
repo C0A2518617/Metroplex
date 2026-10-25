@@ -19,7 +19,7 @@ interface ViewDefinition {
   min: string; mid: string; max: string; ramp: string;
 }
 
-/** Native view name → legend, copied from runtime.js viewDefinitions (the engine's colour ramps). */
+/** Native view name → legend: the engine's colour ramps and scales. */
 export const VIEW_LEGENDS: Record<string, ViewDefinition> = {
   AirPollution: { ja: "大気汚染（風向：西→東）", en: "Air Pollution (wind: west → east)", unitJa: "ゲーム指数・実測濃度ではありません", unitEn: "Game index, not a measured concentration", min: "0", mid: "50", max: "100", ramp: "linear-gradient(90deg,#26cc73,#8c7550,#f21f26)" },
   NoisePollution: { ja: "騒音", en: "Noise", unitJa: "ゲーム指数・dBではありません", unitEn: "Game index, not dB", min: "0", mid: "50", max: "100", ramp: "linear-gradient(90deg,#26cc73,#8c7550,#f21f26)" },
@@ -89,7 +89,7 @@ export function InfoViewPanel() {
     {GROUPS.map(([ja, en, views]) => <div key={ja} className="mp-info-group">
       <div className="mp-info-group-label">{t(ja, en)}</div>
       <div className="mp-info-grid">
-        {views.map(([control, view, icon, viewJa, viewEn]) => <button type="button" key={control}
+        {views.map(([control, view, icon, viewJa, viewEn]) => <button type="button" key={control} data-info-view={control}
           className={`mp-info-tile${active === view ? " is-active" : ""}`} aria-pressed={active === view}
           title={VIEW_LEGENDS[view] ? t(VIEW_LEGENDS[view].ja, VIEW_LEGENDS[view].en) : undefined}
           onClick={() => sendControl(control)}>

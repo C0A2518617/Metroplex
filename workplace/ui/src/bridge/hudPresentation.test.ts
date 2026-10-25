@@ -39,49 +39,4 @@ describe("HUD language and ambient headlines", () => {
     expect(translate("Zoning density limit", "ja-JP")).toBe("用途地域の密度上限");
     expect(translate("Higher density is permitted, not guaranteed", "ja-JP")).toBe("高密度化は許可されていますが、必ず起きるわけではありません");
   });
-
-  it("shows one deduplicated headline without mutating articles or rewriting an unchanged ticker", () => {
-    let content = "";
-    let writes = 0;
-    const text = { get textContent() { return content; }, set textContent(next: string) { content = next; ++writes; } };
-    const window: Record<string, any> = { MetroplexI18n: { locale:"en-US" } };
-    const start = app.indexOf("window.updateCityFeedTicker = items =>");
-    const end = app.indexOf("const legacyFeedBadge", start);
-    runInNewContext(app.slice(start, end), { window, document: { getElementById: () => text } });
-    const articles = Object.freeze([
-      Object.freeze({ id:1, title:"City Milestone Achieved", tier:"daily" }),
-      Object.freeze({ id:2, title:"City Milestone Achieved", tier:"daily" }),
-      Object.freeze({ id:3, title:"City Milestone Achieved", tier:"daily", archived:true }),
-      Object.freeze({ id:4, title:"Power crisis", tier:"crucial" }),
-      Object.freeze({ id:5, title:"New rail service", tier:"daily" }),
-    ]);
-    window.updateCityFeedTicker(articles);
-    expect(content).toBe("City Milestone Achieved");
-    expect(articles).toHaveLength(5);
-    window.updateCityFeedTicker(articles);
-    expect(writes).toBe(1);
-  });
-
-  it("prioritizes new published stories over persistent warnings and pauses whole-headline rotation on hover", () => {
-    const handlers: Record<string, () => void> = {};
-    const ticker = { title:"", addEventListener:(name:string, fn:()=>void) => { handlers[name]=fn; } };
-    const label = { textContent:"" };
-    let advance: (()=>void) | undefined;
-    const window: Record<string, any> = {MetroplexI18n:{locale:'en-US'}, addEventListener() {},
-      setInterval:(fn:()=>void) => { advance=fn; return 1; }};
-    const start=app.indexOf('window.updateCityFeedTicker = items =>');
-    const end=app.indexOf('const legacyFeedBadge',start);
-    runInNewContext(app.slice(start,end), {window,document:{hidden:false,getElementById:(id:string)=>id==='cityFeedTicker'?ticker:label}});
-    const articles=[{id:'advisor-1',tier:'important',title:'Persistent warning'},
-      {id:'news-1',tier:'daily',title:'Earlier story',publishedTick:10},
-      {id:'news-2',tier:'daily',title:'Latest story',publishedTick:20}];
-    window.updateCityFeedTicker(articles);
-    expect(label.textContent).toBe('Latest story');
-    handlers.mouseenter(); advance!();
-    expect(label.textContent).toBe('Latest story');
-    handlers.mouseleave(); advance!();
-    expect(label.textContent).toBe('Earlier story');
-    window.updateCityFeedTicker(articles);
-    expect(label.textContent).toBe('Earlier story');
-  });
 });

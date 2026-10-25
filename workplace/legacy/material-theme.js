@@ -381,7 +381,7 @@
   const surfacesSent = new Map();
   const fixedSurfaceIds=[['.construction-tools>.material-toolbar-surface',1],['.bottom-overview-tools>.material-toolbar-surface',2],
     ['.management-tools>.material-toolbar-surface',3],['.corner-right>.material-toolbar-surface',4],['#topStatus',5],
-    ['#metroplexFeatureRoot .mp-feature-tray',8],['#contextPanel',9],['#heatmapPanel',11],['#inspectorPanel',12],
+    ['#metroplexFeatureRoot .mp-feature-tray',8],['#contextPanel',9],['#inspectorPanel',12],
     ['#feedPanel',13],['#routePanel',14],['#visualTuningPanel',16],['.mp-selected-action-bar',15],['#photoSettingsPanel',17],
     ['#systemSettingsLayer>.system-window',18],['#menuLayer>.menu-window',19],['#loadLayer>.menu-window',20],
     ['#titleLayer .title-window',21],['#tutorialLibraryLayer .system-window',22],['#newWorldLayer .system-window',23],
@@ -389,7 +389,7 @@
     ['.modal-window[data-win="advisor"]',2604],['.modal-window[data-win="routes"]',2605],['#roadBuilderLayer>.road-builder-window',29]];
   const surfaceSelectors='[data-glass-surface],.material-choice-surface,'+fixedSurfaceIds.map(([s])=>s).join(',');
   const occlusionSelectors='.system-layer,.modal-layer,.data-layer,.article-layer,.menu-layer,.title-layer,'+
-    '#roadBuilderLayer,#assetBuilderModal,#contextPanel,#assistPanel,#heatmapPanel,#inspectorPanel,#visualTuningPanel,#feedPanel,#routePanel,'+
+    '#roadBuilderLayer,#assetBuilderModal,#contextPanel,#assistPanel,#inspectorPanel,#visualTuningPanel,#feedPanel,#routePanel,'+
     '#photoSettingsPanel,#tutorialCard,#dataHoverTooltip,#hudControlTooltip,#chartTip,.tip,.toast,.mp-feature-tray,.mp-train-information';
   // Cache selector membership only; every collection rechecks live geometry,
   // visibility and hit tests. Element/selector mutations discard both lists.

@@ -8,15 +8,7 @@
     max-height:calc(100% - var(--dock-top,74px) - var(--dock-bottom,126px));
   }
 
-  /* Right dock: one of information views, feed, routes, municipalities or
-     display tuning at a time. */
-  #frame #heatmapPanel {
-    left:auto;
-    right:var(--dock-gap);
-    width:240px;
-    transform:translateX(calc(100% + 2 * var(--dock-gap)));
-  }
-  #frame #heatmapPanel.open { transform:translateX(0); }
+  /* Right dock: one of feed, routes, municipalities or display tuning at a time. */
   #frame :is(#feedPanel,#regionalNetworkPanel) { right:var(--dock-gap); }
   #frame #feedPanel { width:300px; }
   #frame #visualTuningPanel {

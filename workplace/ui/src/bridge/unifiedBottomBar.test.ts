@@ -5,7 +5,6 @@ import { buildItems, categoryIds } from "../features/build/BuildTray";
 
 const workplaceRoot = resolve(import.meta.dirname, "../../..");
 const html = readFileSync(resolve(workplaceRoot, "final.html"), "utf8");
-const app = readFileSync(resolve(workplaceRoot, "legacy/app.js"), "utf8");
 const css = readFileSync(resolve(workplaceRoot, "styles/legacy.css"), "utf8");
 const tokens = readFileSync(resolve(workplaceRoot, "ui/src/styles/tokens.css"), "utf8");
 const bottom = html.slice(html.indexOf('<div class="bottom"'), html.indexOf('<div class="article-layer"'));
@@ -50,7 +49,7 @@ describe("unified two-row bottom bar", () => {
 
   it("renders one edge-to-edge two-row bar with 40px primary controls and restrained icon styling", () => {
     expect(bottom).toContain('class="bottom-primary"');
-    expect(bottom).toContain('class="bottom-secondary"');
+    expect(bottom).not.toContain('class="bottom-secondary"');
     expect(css).toContain("grid-template-rows:50px minmax(38px,1fr)");
     expect(css).toContain("inset:auto 0 0");
     expect(css).toContain("width:40px");
@@ -59,46 +58,11 @@ describe("unified two-row bottom bar", () => {
     expect(css).toContain("@media (max-width:1280px)");
   });
 
-  it("shows labeled demand bars, makes Office purple, and opens the demand graph directly", () => {
-    expect(bottom).toContain('class="demand-bars"');
-    expect(bottom).not.toContain("<span>住宅</span>");
-    expect(bottom).not.toContain("<span>Commercial</span>");
-    expect(css).toContain(".demand-bar.office i { background:#9b63e6; }");
-    expect(app).toContain("document.getElementById('demandBlock').onclick = () => openStatsChart('demand')");
-  });
-
-  it("provides direct city metrics and opens city news from the bottom bar", () => {
-    expect(bottom).toContain('data-chart="pop"');
-    expect(bottom).toContain('id="populationDelta"');
-    expect(bottom).toContain('data-chart="money"');
-    expect(bottom).toContain('data-chart="net"');
-    expect(bottom).toContain('id="cityFeedTicker"');
-    expect(bottom).toContain('id="cityFeedTickerText"');
-    expect(bottom).toContain('id="cityFeedTickerBadge"');
-    expect(bottom).not.toContain('id="inspectorEntry"');
-    expect(app).toContain("item.tier === 'crucial'");
-    expect(app).toContain("cityFeedTicker.onclick = toggleCityFeed");
-    expect(app).toContain("window.updateCityFeedTicker = items =>");
-  });
-
-  it("explains monthly values and the independent city clock in Japanese and English", () => {
-    expect(app).toContain("前回の月次履歴点からの増減");
-    expect(app).toContain("change from the previous monthly history point");
-    expect(app).toContain("月次需要履歴");
-    expect(app).toContain("monthly demand history");
-    expect(app).toContain("現在の月次歳入から月次支出を引いた収支");
-    expect(app).toContain("Current monthly revenue minus expenses");
-    expect(app).toContain("PCの時計とは独立しています");
-    expect(app).toContain("independent of the computer clock");
-  });
-
   it("provides overview, direct city center and ProCamera without a camera submenu", () => {
     expect(bottom).not.toContain('id="cameraMenu"');
     expect(bottom).toContain('id="cameraBtn" aria-label="中心へ"');
     expect(bottom).toContain('id="photoModeBtn"');
     expect(bottom).toContain('aria-label="ProCamera"');
     expect(bottom).not.toContain('id="hiResBtn"');
-    expect(bottom).toContain('id="trainCabButton" hidden');
-    expect(css).toContain("#trainCabButton { display:none !important; }");
   });
 });

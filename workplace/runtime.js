@@ -1,13 +1,3 @@
-// BEGIN MONTH PROGRESS (also executed by the headless regression)
-window.updateMonthProgress = (bar, value, locale) => {
-  if (!bar) return;
-  const progress = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
-  bar.firstElementChild.style.transform = `scaleX(${progress})`;
-  bar.setAttribute('aria-valuenow', String(progress * 100));
-  bar.setAttribute('aria-label', locale === 'en-US' ? 'Current month progress' : '今月の進行');
-};
-// END MONTH PROGRESS
-
 // BEGIN CITY FEED MODEL (also executed by the headless regression)
 // Reuse formatters: a 256-article archive must not create thousands of Intl
 // instances on every live snapshot.
@@ -1435,7 +1425,7 @@ window.enrichCityArticle = (source, locale) => {
     if (step === 2) return firstVisibleTutorialTarget(
       '[data-mp-item-id="zone.residential.2"]', '[data-mp-category-id="residential"]', '[data-tool="zones"]');
     if (step === 8) return firstVisibleTutorialTarget(
-      '[data-view-control="DataDevelopment"]', '#heatBtn');
+      '#metroplexHudRoot [data-info-view="DataDevelopment"]', '#heatBtn');
     if (step === 9 && substep > 0) {
       const selector = substep === 1 ? '[data-nav="budget"] [data-pane="bud-tax"]' :
         substep === 2 ? '[data-nav="budget"] [data-pane="bud-maint"]' :
@@ -2006,7 +1996,6 @@ window.enrichCityArticle = (source, locale) => {
     const grouped = !cityFeedArchive && window.MetroplexHud ? window.MetroplexHud.groupFeedItems(localized) : localized;
     const visibleItems = grouped.slice(0, cityFeedLimit);
     // The ambient ticker must not disappear when the Feed is filtered to alerts.
-    window.updateCityFeedTicker?.(items.filter(item => !item.archived).map(localizeFeedItem));
     const feedIsOpen = document.getElementById('feedPanel')?.classList.contains('open') === true;
     let emittedToast = false;
     updateAdvisorPanel(items.filter(item => !item.archived).map(localizeFeedItem));
@@ -2377,15 +2366,6 @@ window.enrichCityArticle = (source, locale) => {
     };
     if (menuMap[menu]) send({ type: 'control', name: menuMap[menu] });
   }, true);
-
-  document.getElementById('trainCabButton')?.addEventListener('click', () =>
-    send({ type:'control', name:'TrainCabView' }), true);
-
-  document.querySelectorAll('.speed-btns button[data-speed]').forEach(button => {
-    button.addEventListener('click', () => {
-      send({ type: 'speed', value: Number(button.dataset.speed) });
-    }, true);
-  });
 
   window.addEventListener('city-name-change', event =>
     send({ type:'cityName', value:String(event.detail?.name || '') }));
@@ -2838,63 +2818,7 @@ window.enrichCityArticle = (source, locale) => {
     window.updateConstructionAvailability?.(state.unlocks);
     window.updateGameTuning?.(state);
     window.applyAssetBuilderSnapshot?.(state.assetBuilder);
-    const population = document.querySelector('.metric[data-chart="pop"] .value');
-    const cash = document.querySelector('.metric[data-chart="money"] .value');
-    const net = document.querySelector('.metric[data-chart="net"] .value');
     const construction = document.getElementById('constructionReadout');
-    const hudNumber = value => Math.abs(value) < 1000000 ? Math.round(value).toLocaleString(currentLocale()) :
-      new Intl.NumberFormat(currentLocale(), { notation:'compact', maximumFractionDigits:1 }).format(value);
-    // Dollars always use dollar notation: full digits below $10M, then M/B.
-    // Locale compact units (万/億) next to "$" read as two currencies at once.
-    const hudMoney = value => Math.abs(value) < 10000000 ? Math.round(value).toLocaleString('en-US') :
-      new Intl.NumberFormat('en-US', { notation:'compact', maximumFractionDigits:2 }).format(value);
-    if (population) {
-      const label = hudNumber(Number(state.population) || 0);
-      if (population.textContent !== label) population.textContent = label;
-      population.title = Number(state.population).toLocaleString(currentLocale());
-    }
-    if (cash) {
-      const amount = Number(state.cash) || 0;
-      if (window.MetroplexHud) window.MetroplexHud.updateMoney(cash, amount);
-      else cash.textContent = `${amount < 0 ? '−' : ''}$${hudMoney(Math.abs(amount))}`;
-      cash.title = '$' + Math.round(state.cash).toLocaleString(currentLocale());
-    }
-    const clock = document.getElementById('clockText');
-    if (clock) {
-      const two = value => String(Math.max(0, Number(value) || 0)).padStart(2, '0');
-      const clockLabel = `${state.year || 1950}/${two(state.month || 1)} · ` +
-        `${two(state.hour)}:${two(state.minute)} · ${window.MetroplexI18n?.text?.(state.dayPhase || '朝', currentLocale()) || state.dayPhase || '朝'}`;
-      if (clock.textContent !== clockLabel) clock.textContent = clockLabel;
-    }
-    const demoCountdown = document.getElementById('demoCountdown');
-    if (demoCountdown) {
-      const active = !!state.demoClock?.active;
-      demoCountdown.hidden = !active;
-      if (active) {
-        const seconds = Math.max(0, Math.ceil(Number(state.demoClock.remainingSeconds) || 0));
-        const remaining = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-        demoCountdown.textContent = currentLocale().startsWith('en') ? `Demo left ${remaining}` : `Demo残り ${remaining}`;
-        demoCountdown.title = currentLocale().startsWith('en') ?
-          'Counts only while the simulation is running. Pauses, menus, and loading do not count.' :
-          'シミュレーション稼働中のみ減ります。停止・メニュー・読み込み中は減りません。';
-      }
-    }
-    const speedMultiplier = Math.max(0, Math.round(Number(state.speed) || 0));
-    window.updateMonthProgress(document.getElementById('monthProgress'), state.monthProgress, currentLocale());
-    const speedReadout = document.getElementById('speedReadout');
-    if (speedReadout) {
-      speedReadout.textContent = speedMultiplier === 0 ? 'STOP' : `×${speedMultiplier}`;
-      // Stop, 1x and 2x are already shown by the pressed button; only the
-      // shared fast-forward button (10x-100x) needs the exact multiplier.
-      speedReadout.classList.toggle('speed-readout-redundant', speedMultiplier <= 2);
-    }
-    document.querySelectorAll('.speed-btns button[data-speed]').forEach(button => {
-      const buttonSpeed = Number(button.dataset.speed);
-      const selected = buttonSpeed === speedMultiplier ||
-        (buttonSpeed === 10 && speedMultiplier > 10);
-      button.classList.toggle('active', selected);
-      button.setAttribute('aria-pressed', selected ? 'true' : 'false');
-    });
     const performance = state.performance || {};
     const performanceHud = document.getElementById('cityDiagnostics');
     const performanceFps = document.getElementById('performanceFps');
@@ -2945,8 +2869,6 @@ window.enrichCityArticle = (source, locale) => {
       if (drawCalls) drawCalls.textContent = `Draw ${coord(performance.drawCalls)}`;
       performanceHud.classList.toggle('slow', fps > 0 && fps < 45);
     }
-    const heatmapPanel = document.getElementById('heatmapPanel');
-    heatmapPanel?.classList.toggle('open', Boolean(state.dataPanelOpen));
     document.getElementById('heatBtn')?.classList.toggle('active', Boolean(state.dataPanelOpen));
     const overview = document.getElementById('overview');
     overview?.classList.toggle('active', Boolean(state.overviewActive));
@@ -2994,23 +2916,6 @@ window.enrichCityArticle = (source, locale) => {
       dataHoverTooltip.textContent = hover.visible ? `${hoverLabel}: ${hover.value}` : '';
       if (!hover.visible) dataHoverTooltip.classList.remove('visible');
     }
-    const viewDefinitions = {
-      AirPollution:{ ja:'大気汚染（風向：西→東）', en:'Air Pollution (wind: west → east)', unitJa:'ゲーム指数・実測濃度ではありません', unitEn:'Game index, not a measured concentration', min:'0', mid:'50', max:'100', ramp:'linear-gradient(90deg,#26cc73,#8c7550,#f21f26)' },
-      NoisePollution:{ ja:'騒音', en:'Noise', unitJa:'ゲーム指数・dBではありません', unitEn:'Game index, not dB', min:'0', mid:'50', max:'100', ramp:'linear-gradient(90deg,#26cc73,#8c7550,#f21f26)' },
-      WaterPollution:{ ja:'水質汚染・地表流出', en:'Water Pollution / Runoff', unitJa:'高いほど汚染・取水位置に注意', unitEn:'Higher is worse; check intake location', min:'0', mid:'50', max:'100', ramp:'linear-gradient(90deg,#26cc73,#8c7550,#f21f26)' },
-      Development:{ ja:'開発圧力', en:'Development Pressure', unitJa:'指数', unitEn:'Index', min:'−1', mid:'0', max:'+1', ramp:'linear-gradient(90deg,#2961e6,#ccdcdc,#e61f29)' },
-      LandValue:{ ja:'地区別地価指数', en:'District Land Price Index', unitJa:'基準100・地区単位（対数）', unitEn:'Base 100, district resolution (log)', min:'≤10', mid:'100', max:'≥1200', ramp:'linear-gradient(90deg,#0d1a29 0%,#14597a 25%,#1aaeae 50%,#b3d140 75%,#ff731f 100%)' },
-      Transportation:{ ja:'交通量・混雑', en:'Traffic / Congestion', unitJa:'最大方向の交通需要／容量（5段階）', unitEn:'Highest directional demand / capacity (5 bands)', min:'≤50%', mid:'80–100%', max:'>150%', ramp:'linear-gradient(90deg,#33b861 0% 20%,#b8d138 20% 40%,#faa81f 40% 60%,#f54d1f 60% 80%,#b81429 80% 100%)' },
-      RailData:{ ja:'鉄道利用', en:'Rail Ridership', unitJa:'乗客/時', unitEn:'Passengers/h', min:'0', mid:'100', max:'10k', ramp:'linear-gradient(90deg,#0d1a29,#19aeae,#ff731f)' },
-      Freight:{ ja:'道路上の貨物交通量', en:'Freight on Roads', unitJa:'貨物車換算・道路区間（対数）', unitEn:'Truck equivalents, road segments (log)', min:'0', mid:'100', max:'10k', ramp:'linear-gradient(90deg,#0d1a29,#19aeae,#ff731f)' },
-      UtilityData:{ ja:'電力', en:'Electricity', unitJa:'供給率', unitEn:'Service Ratio', min:'0%', mid:'50%', max:'100%', ramp:'linear-gradient(90deg,#d11f29,#edbf2e,#1ad6c2)' },
-      PowerData:{ ja:'電力', en:'Electricity', unitJa:'供給率', unitEn:'Service Ratio', min:'0%', mid:'50%', max:'100%', ramp:'linear-gradient(90deg,#d11f29,#edbf2e,#1ad6c2)' },
-      WaterData:{ ja:'上水', en:'Water', unitJa:'供給率', unitEn:'Service Ratio', min:'0%', mid:'50%', max:'100%', ramp:'linear-gradient(90deg,#d11f29,#edbf2e,#1ad6c2)' },
-      SewageData:{ ja:'下水', en:'Sewage', unitJa:'処理率', unitEn:'Treatment Ratio', min:'0%', mid:'50%', max:'100%', ramp:'linear-gradient(90deg,#d11f29,#edbf2e,#1ad6c2)' },
-      CivicData:{ ja:'公共サービス', en:'Public Services', unitJa:'供給率', unitEn:'Service Ratio', min:'0%', mid:'50%', max:'100%', ramp:'linear-gradient(90deg,#d11f29,#edbf2e,#1ad6c2)' },
-      Economy:{ ja:'経済活動', en:'Economic Activity', unitJa:'相対活動量', unitEn:'Relative Activity', min:'0', mid:'50%', max:'100%', ramp:'linear-gradient(90deg,#0d1a29,#19aeae,#ff731f)' }
-    };
-    const viewDefinition = viewDefinitions[state.activeDataView];
     const utilityView = ['UtilityData','PowerData','WaterData','SewageData'].includes(state.activeDataView);
     utilityContract.hidden = !state.cityActive || !state.roadDistribution || !utilityView || document.documentElement.classList.contains('hud-hidden');
     if (!utilityContract.hidden) {
@@ -3025,25 +2930,6 @@ window.enrichCityArticle = (source, locale) => {
       utilityContractToggle.textContent = en ? (enabled ? 'Suspend contract (may interrupt supply)' : 'Resume external contract') : (enabled ? '外部契約を停止（供給停止に注意）' : '外部契約を再開');
       utilityContractToggle.onclick = () => window.chrome.webview.postMessage({type:'utilityImport', enabled:!enabled});
     }
-    const legend = document.getElementById('infoViewLegend');
-    if (legend) legend.hidden = !viewDefinition;
-    if (viewDefinition) {
-      const english = currentLocale().toLowerCase().startsWith('en');
-      document.getElementById('infoViewTitle').textContent = english ? viewDefinition.en : viewDefinition.ja;
-      document.getElementById('infoViewUnit').textContent = english ? viewDefinition.unitEn : viewDefinition.unitJa;
-      document.getElementById('infoViewMin').textContent = viewDefinition.min;
-      document.getElementById('infoViewMid').textContent = viewDefinition.mid;
-      document.getElementById('infoViewMax').textContent = viewDefinition.max;
-      document.getElementById('infoViewRamp').style.background = viewDefinition.ramp;
-      if (state.roadDistribution && utilityView) {
-        document.getElementById('infoViewUnit').textContent = english ? 'Building status' : '建物の状態';
-        document.getElementById('infoViewMin').textContent = english ? 'Shortage / off' : '不足・未接続';
-        document.getElementById('infoViewMid').textContent = '';
-        document.getElementById('infoViewMax').textContent = english ? 'Supplied' : '供給中';
-        document.getElementById('infoViewRamp').style.background = 'linear-gradient(90deg,#df1f29 0 49%,#fff 49% 51%,#00b9ed 51% 100%)';
-      }
-    }
-    const cabButton = document.getElementById('trainCabButton');
     const cabHud = document.getElementById('cabViewHud');
     const cabCockpit = document.getElementById('cabCockpit');
     const cabSpeed = document.getElementById('cabViewSpeed');
@@ -3055,10 +2941,6 @@ window.enrichCityArticle = (source, locale) => {
     const cabNext = document.getElementById('cabNextStation');
     const cabNextDistance = document.getElementById('cabNextDistance');
     const cabStopError = document.getElementById('cabStopError');
-    if (cabButton) {
-      cabButton.disabled = !state.cabAvailable && !state.cabView;
-      cabButton.classList.toggle('active', Boolean(state.cabView));
-    }
     cabHud?.classList.toggle('active', Boolean(state.cabView));
     cabCockpit?.classList.toggle('active', Boolean(state.cabView));
     document.body.classList.toggle('cab-mode', Boolean(state.cabView));
@@ -3088,18 +2970,7 @@ window.enrichCityArticle = (source, locale) => {
       cabStopError.hidden = !state.cabDwelling;
       cabStopError.textContent = `STOP ERR ${Math.abs(Number(state.cabStopErrorMetres) || 0).toFixed(2)} m`;
     }
-    if (net) {
-      const balance = state.revenue - state.expenses;
-      const balanceLabel = `${balance >= 0 ? '+' : '−'}$${hudMoney(Math.abs(balance))}/${currentLocale().startsWith('en') ? 'mo' : '月'}`;
-      if (net.textContent !== balanceLabel) net.textContent = balanceLabel;
-      net.title = `${balance >= 0 ? '+' : '−'}$${Math.abs(Math.round(balance)).toLocaleString(currentLocale())} / ${currentLocale().startsWith('en') ? 'month' : '月'}`;
-      net.style.color = balance >= 0 ? '#74d79a' : '#ff7a84';
-    }
-    const cityName = document.getElementById('cityName');
-    if (cityName && cityName.contentEditable !== 'true' && state.cityName) {
-      if (cityName.textContent !== state.cityName) cityName.textContent = state.cityName;
-      cityName.title = `${state.cityName} · ${currentLocale().startsWith('en') ? 'Click to rename' : 'クリックして改名'}`;
-      cityName.setAttribute('aria-label', `${currentLocale().startsWith('en') ? 'City name' : '都市名'}: ${state.cityName}`);
+    if (state.cityName) {
       const menuCity = document.getElementById('menuCity');
       if (menuCity) menuCity.textContent = state.cityName;
     }

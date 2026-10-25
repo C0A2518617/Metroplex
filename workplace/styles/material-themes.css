@@ -342,14 +342,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .bottom
   align-items:center;
   border-bottom:0;
 }
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .bottom-secondary {
-  background:var(--material-panel);
-  border:1px solid var(--material-rim);
-  border-radius:20px;
-  box-shadow:var(--material-shadow);
-  padding:6px 10px;
-  margin:4px 8px 6px;
-}
+
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom {
   --bottom-hud-height:var(--hud-height,110px);
   height:var(--hud-height,110px);
@@ -520,11 +513,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame 
   border:0;
   box-shadow:none;
 }
-body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame .bottom-secondary {
-  background:var(--material-content);
-  border-radius:var(--material-inner-radius);
-  box-shadow:none;
-}
+
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame #cityDiagnostics {
   background:var(--material-content);
   border-radius:var(--material-inner-radius);
@@ -565,7 +554,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame 
   .mp-direct-construction > p,.mp-placement-hint,
   .context-grid,.tool-details,.zone-legend,.zone-development-status,
   #visualInspectorBody,#visualInspectorControls,.visual-inspector-actions,
-  .inspection-body,.inspection-sections,.feed-filters,.panel-scroll,.info-view-legend,
+  .inspection-body,.inspection-sections,.feed-filters,.panel-scroll,
   .rinfo-body,.rte-table-wrap,.pro-body,.pro-scroll,.pro-row,.pro-note,
   .system-window-body,.load-catalog,.win-split,.win-body,.fin-body,.stats-body,
   .rte-table,.challenge-panel,.road-builder-body,.road-builder-foot) {
@@ -722,7 +711,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"])[data-ma
 @media (forced-colors:active) {
   body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame :is(
     [data-glass-surface],.material-toolbar-surface,.corner-right,.camera-menu,
-    .assist,.bottom-secondary,#topStatus,.system-window,.side-panel,.modal-window) {
+    .assist,#topStatus,.system-window,.side-panel,.modal-window) {
     background:Canvas; color:CanvasText; border-color:CanvasText; box-shadow:none;
   }
   body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame :focus-visible { outline-color:Highlight; }
@@ -861,8 +850,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) :is(
   .tutorial-locator,.performance-hud,.inspection-meter,.inspection-row-meter,
   .rail-line-builder,.rail-line-step i,.rail-line-stop,.stats-scope,
   .challenge-card,.route-createbar,.route-service-controls,.policy-help,
-  .load-city-group,.save-delete-card,.terrain-seed-preview,.demand-bars,
-  .demand-bar,.month-progress,.city-feed-ticker,.mp-planned-list span,
+  .load-city-group,.save-delete-card,.terrain-seed-preview,.mp-planned-list span,
   .mp-empty-category,.mp-placement-hint,.pro-tabs,.chart-stage,.chart-box,
   .win-left,.win-sidebar,.side-sub,.load-status,.inspection-technical) {
   background-color:var(--material-content);
@@ -884,8 +872,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #topSta
   background:var(--material-solid); color:var(--text); border-color:var(--material-rim);
 }
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) :is(
-  .mp-muted-note,.mp-detail-grid small,.tool-detail small,.chart-scale,
-  .bottom-secondary .metric .label) { color:var(--muted); }
+  .mp-muted-note,.mp-detail-grid small,.tool-detail small,.chart-scale) { color:var(--muted); }
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #assetBuilderModal :is(
   #assetBuilderClose,#assetBuilderStatus) {
   background:var(--material-content-raised); color:var(--text); border-color:var(--material-rim);

@@ -1,26 +1,12 @@
-import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlayerSnapshot } from "../bridge/protocol";
 import { authoritativeSnapshotStore } from "../bridge/webViewBridge";
 import { InfoViewPanel, VIEW_LEGENDS } from "./InfoViewPanel";
 
-const root = new URL("../../../", import.meta.url);
-
 describe("info view panel", () => {
   beforeEach(() => vi.stubGlobal("window", {}));
   afterEach(() => { authoritativeSnapshotStore.set(null); vi.unstubAllGlobals(); });
-
-  it("uses exactly the engine legends defined in runtime.js", () => {
-    const source = readFileSync(new URL("runtime.js", root), "utf8");
-    const body = source.slice(source.indexOf("const viewDefinitions = {"), source.indexOf("\n    };", source.indexOf("const viewDefinitions = {")));
-    const keys = [...body.matchAll(/^\s{6}(\w+):\{/gm)].map(match => match[1]);
-    expect(Object.keys(VIEW_LEGENDS).sort()).toEqual(keys.sort());
-    for (const [key, legend] of Object.entries(VIEW_LEGENDS)) {
-      expect(body).toContain(`${key}:{ ja:'${legend.ja}'`);
-      expect(body).toContain(`ramp:'${legend.ramp}'`);
-    }
-  });
 
   it("stays closed until the native data panel opens", () => {
     authoritativeSnapshotStore.set({ type: "snapshot", dataPanelOpen: false } as PlayerSnapshot);

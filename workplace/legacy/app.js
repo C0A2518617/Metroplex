@@ -778,7 +778,6 @@ window.addEventListener('blur', () => {
 
 const heatBtn = document.getElementById('heatBtn');
 const feedBtn = document.getElementById('feedBtn');
-const cityFeedTicker = document.getElementById('cityFeedTicker');
 const mapBtn = document.getElementById('mapBtn');
 const overview = document.getElementById('overview');
 const contextDock = document.getElementById('contextDock');
@@ -793,14 +792,13 @@ function togglePanel(id, force) {
   const shouldOpen = force === undefined ? !el.classList.contains('open') : force;
   el.classList.toggle('open', shouldOpen);
 }
+// runtime.js sends ToggleDataPanel; opening info views first clears the
+// construction tray, context dock and any modal.
 heatBtn.onclick = () => {
-  const opening = !document.getElementById('heatmapPanel').classList.contains('open');
-  if (opening) {
-    window.MetroplexUI?.closeFeature();
-    contextDock.classList.remove('open');
-    closeModal();
-  }
-  togglePanel('heatmapPanel');
+  if (heatBtn.classList.contains('active')) return;
+  window.MetroplexUI?.closeFeature();
+  contextDock.classList.remove('open');
+  closeModal();
 };
 const toggleCityFeed = () => {
   closeRoutePanel();
@@ -809,64 +807,7 @@ const toggleCityFeed = () => {
   if (opening) window.markCityFeedRead?.();
 };
 feedBtn.onclick = toggleCityFeed;
-if (cityFeedTicker) cityFeedTicker.onclick = toggleCityFeed;
 
-// The lower ticker deliberately excludes crucial items. Those retain the
-// established toast/notification path; the ticker is calm ambient context.
-window.updateCityFeedTicker = items => {
-  const text = document.getElementById('cityFeedTickerText');
-  if (!text || !Array.isArray(items)) return;
-  const english = (window.MetroplexI18n?.locale || 'ja').toLowerCase().startsWith('en');
-  // Headlines may be shared by distinct archived articles. Deduplicate only
-  // this ambient summary; the feed and unread/history model keep every article.
-  const seenHeadlines = new Set();
-  const ambient = items.filter(item => {
-    if (!item || item.archived || item.tier === 'crucial') return false;
-    const title = String(item.title || '').trim().replace(/\s+/g, ' ');
-    if (!title || seenHeadlines.has(title)) return false;
-    seenHeadlines.add(title);
-    return true;
-  }).sort((a,b) => Number(String(b.id).startsWith('news-')) - Number(String(a.id).startsWith('news-')) ||
-    Number(b.publishedTick || 0) - Number(a.publishedTick || 0)).slice(0, 6);
-  // Prefer published news over persistent warnings. Cycle whole headlines;
-  // never scroll a sentence away while the player is trying to read it.
-  const titles = ambient.map(item => item.title || (english ? 'City update' : '都市の変化'));
-  const ticker = document.getElementById('cityFeedTicker');
-  const signature = JSON.stringify(titles);
-  const state = window.cityFeedTickerState ||= { signature:'', index:0, titles:[], paused:false, timer:0 };
-  if (state.signature !== signature) { state.signature = signature; state.index = 0; state.titles = titles; }
-  const render = () => {
-    const headline = state.titles[state.index] || (english ? 'Waiting for city updates' : '都市の変化を待っています');
-    if (text.textContent !== headline) text.textContent = headline;
-    if (ticker && ticker !== text) ticker.title = state.titles.length ? state.titles.join('\n') : headline;
-  };
-  state.render = render;
-  if (!state.timer && window.setInterval) {
-    state.timer = window.setInterval(() => {
-      if (state.paused || document.hidden || state.titles.length < 2) return;
-      state.index = (state.index + 1) % state.titles.length;
-      state.render();
-    }, 7000);
-    ticker?.addEventListener('mouseenter', () => { state.paused = true; });
-    ticker?.addEventListener('mouseleave', () => { state.paused = false; });
-    ticker?.addEventListener('focusin', () => { state.paused = true; });
-    ticker?.addEventListener('focusout', () => { state.paused = false; });
-    window.addEventListener('pagehide', () => window.clearInterval(state.timer), {once:true});
-  }
-  render();
-};
-const legacyFeedBadge = document.getElementById('feedBadge');
-const tickerFeedBadge = document.getElementById('cityFeedTickerBadge');
-if (legacyFeedBadge && tickerFeedBadge) {
-  const syncTickerBadge = () => {
-    tickerFeedBadge.textContent = legacyFeedBadge.textContent;
-    tickerFeedBadge.hidden = legacyFeedBadge.hidden;
-  };
-  new MutationObserver(syncTickerBadge).observe(legacyFeedBadge, {
-    attributes:true, childList:true, characterData:true, subtree:true
-  });
-  syncTickerBadge();
-}
 
 function pushToast({ title, tag, tier, feed, liveItem, linger }) {
   const stack = document.getElementById('toastStack');
@@ -890,7 +831,6 @@ function pushToast({ title, tag, tier, feed, liveItem, linger }) {
 mapBtn.onclick = () => {
   window.MetroplexUI?.closeFeature();
   contextDock.classList.remove('open');
-  togglePanel('heatmapPanel', false);
   closeModal();
 };
 overview.onclick = () => {};
@@ -2920,22 +2860,6 @@ window.applyHistorySnapshot = (history, calendar = {}) => {
   popSeries.population.values = normalized(history.population);
   const flows = populationFlowHistory(history);
   Object.keys(populationFlowSeries).forEach(key => populationFlowSeries[key].values = flows[key]);
-  const populationDelta = document.getElementById('populationDelta');
-  if (populationDelta) {
-    const values = popSeries.population.values;
-    const recorded = Array.isArray(history.population) ? history.population : [];
-    const knownPopulation = value => (typeof value === 'number' ||
-      (typeof value === 'string' && value.trim() !== '')) &&
-      Number.isFinite(Number(value)) && Number(value) >= 0 &&
-      Number(value) <= Number.MAX_SAFE_INTEGER;
-    const hasDelta = values.length > 1 && recorded.length > 1 &&
-      knownPopulation(recorded[recorded.length - 1]) &&
-      knownPopulation(recorded[recorded.length - 2]);
-    const delta = hasDelta ? Math.round(values[values.length - 1] - values[values.length - 2]) : null;
-    populationDelta.textContent = delta === null ? '—' :
-      `${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${Math.abs(delta).toLocaleString()}`;
-    populationDelta.classList.toggle('negative', delta !== null && delta < 0);
-  }
   popSeries.childPopulation.values = nonnegativeHistory(history.childPopulation);
   popSeries.workingAgePopulation.values = nonnegativeHistory(history.workingAgePopulation);
   popSeries.seniorPopulation.values = nonnegativeHistory(history.seniorPopulation);
@@ -3584,9 +3508,8 @@ window.closeTopUiLayer = () => {
     togglePanel('feedPanel', false);
     return 'local';
   }
-  const heat = document.getElementById('heatmapPanel');
-  if (heat.classList.contains('open')) {
-    togglePanel('heatmapPanel', false);
+  if (heatBtn.classList.contains('active')) {
+    heatBtn.click();
     return 'data';
   }
   return '';
@@ -4564,53 +4487,6 @@ csvAddLayer.addEventListener('keydown', e => {
   }
 });
 
-const cityName = document.getElementById('cityName');
-let cityNameBeforeEdit = cityName.textContent.trim();
-let cityRenameCancelled = false;
-const beginCityNameEdit = () => {
-  if (cityName.isContentEditable) return;
-  cityNameBeforeEdit = cityName.textContent.trim();
-  cityRenameCancelled = false;
-  cityName.contentEditable = 'true';
-  cityName.classList.add('editing');
-  cityName.focus();
-  const range = document.createRange();
-  range.selectNodeContents(cityName);
-  const sel = window.getSelection();
-  sel.removeAllRanges();
-  sel.addRange(range);
-};
-cityName.onclick = beginCityNameEdit;
-cityName.addEventListener('keydown', e => {
-  if (!cityName.isContentEditable && (e.key === 'Enter' || e.key === 'F2')) {
-    e.preventDefault();
-    beginCityNameEdit();
-    return;
-  }
-  if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
-    e.preventDefault();
-    cityName.blur();
-  }
-  if (e.key === 'Escape') {
-    e.preventDefault();
-    cityRenameCancelled = true;
-    cityName.textContent = cityNameBeforeEdit;
-    cityName.blur();
-  }
-});
-cityName.addEventListener('blur', () => {
-  cityName.contentEditable = 'false';
-  cityName.classList.remove('editing');
-  if (cityRenameCancelled) {
-    cityRenameCancelled = false;
-    return;
-  }
-  const normalized = cityName.textContent.trim().replace(/\s+/g, ' ') || 'Metroplex';
-  const name = Array.from(normalized).slice(0, 24).join('');
-  cityName.textContent = name;
-  document.getElementById('menuCity').textContent = name;
-  window.dispatchEvent(new CustomEvent('city-name-change', { detail:{ name } }));
-});
 
 function openStatsChart(key) {
   document.querySelectorAll('.tool').forEach(b => b.classList.remove('selected'));
@@ -4634,64 +4510,6 @@ function openServiceBudget() {
   const content = document.querySelector('[data-win="budget"] .win-right');
   if (content) content.scrollTop = 0;
 }
-function updateDemandHudLabels() {
-  const names = [uiString('住宅', 'Residential'), uiString('商業', 'Commercial'),
-    uiString('工業', 'Industrial'), uiString('オフィス', 'Office')];
-  const labels = names.map((name, index) => {
-    const value = document.querySelector(`[data-demand-value="${index}"]`)?.textContent || '0';
-    const label = `${name} ${value}%`;
-    const row = document.querySelector(`[data-demand-row="${index}"]`);
-    row?.setAttribute('aria-label', label);
-    row?.setAttribute('title', label);
-    return label;
-  });
-  const button = document.getElementById('demandBlock');
-  button?.setAttribute('aria-label', `${labels.join(', ')}. ${uiString('月次需要グラフを開く', 'Open monthly demand graphs')}`);
-}
-function updateUnifiedHudTooltips() {
-  const english = (window.MetroplexI18n?.locale || 'ja').toLowerCase().startsWith('en');
-  const demand = document.getElementById('demandBlock');
-  if (demand) {
-    demand.title = english ?
-      'Current development pressure by use. Click to open monthly demand history in Graphs.' :
-      '用途別の現在の開発圧力です。クリックするとグラフの月次需要履歴を直接開きます。';
-    updateDemandHudLabels();
-  }
-  const population = document.querySelector('.metric[data-chart="pop"]');
-  if (population) {
-    population.title = english ?
-      'Current population; the smaller figure is the change from the previous monthly history point. Click for population graphs.' :
-      '現在人口と、前回の月次履歴点からの増減です。クリックすると人口グラフを開きます。';
-    population.setAttribute('aria-label', english ? 'Open monthly population graphs' : '月次人口グラフを開く');
-  }
-  const cash = document.querySelector('.metric[data-chart="money"]');
-  if (cash) {
-    cash.title = english ?
-      'Current cash balance. Click to open Service Budgets in Finances.' :
-      '現在の手元資金残高です。クリックすると財政の公共サービス予算を開きます。';
-    cash.setAttribute('aria-label', english ? 'Open Service Budgets' : '公共サービス予算を開く');
-  }
-  const balance = document.querySelector('.metric[data-chart="net"]');
-  if (balance) {
-    balance.title = english ?
-      'Current monthly revenue minus expenses. Click to open the monthly balance graph.' :
-      '現在の月次歳入から月次支出を引いた収支です。クリックすると月次収支グラフを開きます。';
-    balance.setAttribute('aria-label', english ? 'Open monthly balance graph' : '月次収支グラフを開く');
-  }
-  const clock = document.querySelector('.city-clock');
-  if (clock) clock.title = english ?
-    'Simulation calendar, city time, and day/night phase. This clock advances with the city simulation and is independent of the computer clock.' :
-    'シミュレーションの年月・都市時刻・昼夜区分です。都市の進行に連動し、PCの時計とは独立しています。';
-  const feed = document.getElementById('cityFeedTicker');
-  if (feed) feed.title = english ?
-    'Ambient non-critical city news. Critical news still uses notifications. Click to open City Feed.' :
-    '緊急以外の都市ニュースを自動表示します。重大ニュースは従来どおり通知されます。クリックでCity Feedを開きます。';
-}
-updateUnifiedHudTooltips();
-document.addEventListener('metroplex:localechange', updateUnifiedHudTooltips);
-document.querySelectorAll('.metric[data-chart]').forEach(el => {
-  el.onclick = el.id === 'serviceBudgetShortcut' ? openServiceBudget : () => openStatsChart(el.dataset.chart);
-});
 
 const demandData = Object.fromEntries([
   ['住宅', '#50d47b'], ['商業', '#6fd18c'],
@@ -4748,11 +4566,7 @@ window.applyDemandSnapshot = snapshot => {
       hint:delta > 0 ? '開発圧力は上昇傾向' : delta < 0 ? '開発圧力は低下傾向' : '開発圧力は横ばい',
       values, causes
     });
-    document.querySelector(`[data-demand-fill="${index}"]`)?.style.setProperty('width', `${current}%`);
-    const value = document.querySelector(`[data-demand-value="${index}"]`);
-    if (value) value.textContent = String(current);
   });
-  updateDemandHudLabels();
   const active = document.querySelector('[data-nav="demand"] .side-tab.active')?.dataset.demand;
   if (active) renderDemand(active);
 };
@@ -4777,7 +4591,8 @@ function renderDemand(key) {
     <polyline points="${pts}" fill="none" stroke="${d.color}" stroke-width="2.2" stroke-linejoin="round"></polyline>
   </svg>`;
 }
-document.getElementById('demandBlock').onclick = () => openStatsChart('demand');
+// The React HUD opens these panels (news history, graphs, budget).
+window.MetroplexPanels = { toggleCityFeed, openStatsChart, openServiceBudget };
 
 const menuLayer = document.getElementById('menuLayer');
 const loadLayer = document.getElementById('loadLayer');

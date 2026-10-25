@@ -44,7 +44,7 @@ test('Ordinary HUD opens a hidden accessible management dialog',()=>{
   const s=setup(); assert.equal(s.nodes.get('cityNetworksPanel').hidden,true);
   assert.equal(s.nodes.get('cityNetworksDialog').attributes.role,'dialog');
   assert.equal(s.corner.children.length,0,'no text pill is appended to the top-right corner');
-  assert.equal(s.info.children.length,1);
+  assert.equal(s.info.children.length,0,'the toolbar button is the only launcher');
   const hud=s.nodes.get('cityNetworksButton');
   assert.equal(hud.attributes['aria-label'],'都市ネットワーク'); assert.equal(hud.children[0].textContent,'都市ネットワーク');
   assert.equal(hud.textContent,'','icon button content is not replaced by text');

@@ -104,55 +104,6 @@
     document.getElementById('articleBody')?.appendChild(section);
   }
 
-  const amounts = new WeakMap();
-  const reducedMotion = () => document.body.dataset.materialMotion === 'reduce' ||
-    matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function updateMoney(element, amount) {
-    if (!element || !Number.isFinite(amount)) return;
-    // A stable dollar format avoids a width jump at the old $10M boundary.
-    const label = `${amount < 0 ? '−' : ''}$${Math.round(Math.abs(amount)).toLocaleString('en-US')}`;
-    const accessible = `${text('資金', 'Cash')}: ${label}. ${text('公共サービス予算を開く', 'Open Service Budgets')}`;
-    if (element.parentElement.getAttribute('aria-label') !== accessible) element.parentElement.setAttribute('aria-label', accessible);
-    const previous = amounts.get(element);
-    if (previous?.label === label) return;
-    const direction = previous && amount < previous.amount ? 1 : -1;
-    for (const animation of element.getAnimations({subtree:true})) animation.cancel();
-    const fragment = document.createDocumentFragment();
-    for (let i = 0; i < label.length; ++i) {
-      const character = label[i];
-      const digit = document.createElement('span');
-      digit.className = /\d/.test(character) ? 'money-digit' : 'money-punctuation';
-      digit.setAttribute('aria-hidden', 'true');
-      digit.textContent = character;
-      const old = previous?.label[previous.label.length - label.length + i];
-      if (previous && old !== character && /\d/.test(character) && !reducedMotion()) {
-        digit.textContent = '';
-        const outgoing = document.createElement('span'), incoming = document.createElement('span');
-        outgoing.className = 'money-outgoing'; outgoing.textContent = /\d/.test(old || '') ? old : character;
-        incoming.className = 'money-incoming'; incoming.textContent = character;
-        digit.append(outgoing, incoming);
-        outgoing.animate([{transform:'translateY(0)'},{transform:`translateY(${direction * 110}%)`}], {duration:180, easing:'ease-out', fill:'forwards'});
-        const animation = incoming.animate([{transform:`translateY(${-direction * 110}%)`},{transform:'translateY(0)'}], {duration:180, easing:'ease-out'});
-        animation.onfinish = () => { if (incoming.isConnected) digit.replaceChildren(document.createTextNode(character)); };
-      }
-      fragment.appendChild(digit);
-    }
-    element.replaceChildren(fragment);
-    element.setAttribute('aria-label', label);
-    element.title = label;
-    if (previous && Math.abs(amount - previous.amount) >= 100) {
-      let delta = element.parentElement.querySelector('.money-change');
-      if (!delta) { delta = document.createElement('span'); delta.className = 'money-change'; delta.setAttribute('aria-hidden','true'); element.parentElement.appendChild(delta); }
-      const change = Math.round(amount - previous.amount);
-      delta.textContent = `${change < 0 ? '−' : '+'}$${Math.abs(change).toLocaleString('en-US')}`;
-      delta.dataset.direction = change < 0 ? 'down' : 'up';
-      for (const animation of delta.getAnimations()) animation.cancel();
-      if (!reducedMotion()) delta.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:`translateY(${direction * 10}px)`}],{duration:950,fill:'forwards'});
-      else delta.textContent = '';
-    }
-    amounts.set(element, {amount, label});
-  }
-
   const launchers = new Map([['weatherBtn','weatherPanel'],['cityToolsBtn','cityToolsPanel'],['disasterToolsBtn','disasterToolsPanel']]);
   function openPanel(id, open) {
     const panel = document.getElementById(id);
@@ -211,5 +162,5 @@
       if (control && document.activeElement !== input) input.value = String(control.value);
     }
   };
-  window.MetroplexHud = {applyScale, get scale() { return scale; }, department, decorateFeedCard, groupFeedItems, appendRelatedArticles, updateMoney, updateSnapshot};
+  window.MetroplexHud = {applyScale, get scale() { return scale; }, department, decorateFeedCard, groupFeedItems, appendRelatedArticles, updateSnapshot};
 })();

@@ -8,7 +8,7 @@ const path = require('node:path');
   try {
     const page = await browser.newPage({viewport:{width:1200,height:900}});
     const errors = []; page.on('pageerror',error=>errors.push(error.message));
-    await page.setContent('<html><head><style>.side-panel{position:absolute;top:50px;max-height:750px;background:white;border:1px solid}#frame{height:900px}.corner-right{position:absolute;right:12px}#heatmapPanel{left:0}</style></head><body><div id="frame"><div class="corner-right"></div><nav class="management-tools"><button type="button" id="municipalitiesBtn" class="icon-btn"><span class="icon" data-ui-icon="District"></span><span class="tip">自治体</span></button></nav><div id="heatmapPanel"><div class="panel-scroll"></div></div></div></body></html>');
+    await page.setContent('<html><head><style>.side-panel{position:absolute;top:50px;max-height:750px;background:white;border:1px solid}#frame{height:900px}.corner-right{position:absolute;right:12px}</style></head><body><div id="frame"><div class="corner-right"></div><nav class="management-tools"><button type="button" id="municipalitiesBtn" class="icon-btn"><span class="icon" data-ui-icon="District"></span><span class="tip">自治体</span></button></nav></div></body></html>');
     await page.evaluate(() => {
       window.__sent=[]; window.__listeners=[];
       window.MetroplexI18n={locale:'ja-JP'};

@@ -18,6 +18,11 @@ declare global {
       activeFeature(): string | null;
     };
     MetroplexBuildCategory?: string;
-    updateCityFeedTicker?(items: readonly unknown[]): void;
+    /** Legacy panels opened from the HUD (legacy/app.js). */
+    MetroplexPanels?: {
+      toggleCityFeed(): void;
+      openStatsChart(key: string): void;
+      openServiceBudget(): void;
+    };
   }
 }

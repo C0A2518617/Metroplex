@@ -107,8 +107,6 @@
     // accessible name and tip are localized here so the icon survives.
     const hudButton = document.getElementById('cityNetworksButton');
     if (hudButton) launchers.push(hudButton);
-    const info = document.querySelector('#heatmapPanel .panel-scroll');
-    if (info) { const node = make('button',info); node.className = 'row'; launchers.push(node); }
     const setOpen = value => {
       panel.hidden = !value;
       for (const launcher of launchers) launcher.setAttribute('aria-expanded',String(value));

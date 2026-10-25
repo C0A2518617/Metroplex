@@ -26,7 +26,7 @@
       if (shown(element)) top = Math.max(top, (element.getBoundingClientRect().bottom - bounds.top) / scale + gap);
     }
     let hudTop = bounds.bottom;
-    for (const selector of ['.bottom-primary', '.bottom-secondary', '.bottom']) {
+    for (const selector of ['.bottom-primary', '.bottom', '#metroplexHudRoot .mp-hud-bar']) {
       const element = document.querySelector(selector);
       if (shown(element)) hudTop = Math.min(hudTop, element.getBoundingClientRect().top);
     }
