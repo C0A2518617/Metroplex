@@ -9,6 +9,7 @@ import "./styles/construction.css";
 import "./styles/train-selection.css";
 import "./styles/hud.css";
 import { BottomHud } from "./hud/BottomHud";
+import { InfoViewPanel } from "./hud/InfoViewPanel";
 
 const host = document.getElementById("metroplexFeatureRoot");
 if (!host) throw new Error("Metroplex feature host is missing");
@@ -16,9 +17,9 @@ if (!host) throw new Error("Metroplex feature host is missing");
 startWebViewBridge();
 installFeatureController();
 createRoot(host).render(<App />);
-// Bottom HUD: time controls, department advisers, news and city figures.
+// HUD: time controls, department advisers, news, city figures and info views.
 const hudHost = document.getElementById("metroplexHudRoot");
-if (hudHost) createRoot(hudHost).render(<BottomHud />);
+if (hudHost) createRoot(hudHost).render(<><BottomHud /><InfoViewPanel /></>);
 
 // The isolated probe and screenshot tooling can open one feature without a
 // native command. Production navigation has no `feature` query parameter.

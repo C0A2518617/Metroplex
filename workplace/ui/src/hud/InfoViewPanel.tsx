@@ -1,0 +1,104 @@
+import { authoritativeSnapshotStore, sendControl } from "../bridge/webViewBridge";
+import { useExternalStore } from "../state/externalStore";
+import { useEnglishUi } from "../features/shared/useLocale";
+
+// Info views (the native map overlays). The engine draws the overlay and the
+// value under the cursor; this panel picks the view and explains its colours.
+// Opened and closed by the native data panel state (info-view button).
+
+interface InfoSnapshot {
+  dataPanelOpen?: boolean;
+  activeDataView?: string;
+  roadDistribution?: boolean;
+}
+
+interface ViewDefinition {
+  ja: string; en: string; unitJa: string; unitEn: string;
+  min: string; mid: string; max: string; ramp: string;
+}
+
+/** Native view name → legend, copied from runtime.js viewDefinitions (the engine's colour ramps). */
+export const VIEW_LEGENDS: Record<string, ViewDefinition> = {
+  AirPollution: { ja: "大気汚染（風向：西→東）", en: "Air Pollution (wind: west → east)", unitJa: "ゲーム指数・実測濃度ではありません", unitEn: "Game index, not a measured concentration", min: "0", mid: "50", max: "100", ramp: "linear-gradient(90deg,#26cc73,#8c7550,#f21f26)" },
+  NoisePollution: { ja: "騒音", en: "Noise", unitJa: "ゲーム指数・dBではありません", unitEn: "Game index, not dB", min: "0", mid: "50", max: "100", ramp: "linear-gradient(90deg,#26cc73,#8c7550,#f21f26)" },
+  WaterPollution: { ja: "水質汚染・地表流出", en: "Water Pollution / Runoff", unitJa: "高いほど汚染・取水位置に注意", unitEn: "Higher is worse; check intake location", min: "0", mid: "50", max: "100", ramp: "linear-gradient(90deg,#26cc73,#8c7550,#f21f26)" },
+  Development: { ja: "開発圧力", en: "Development Pressure", unitJa: "指数", unitEn: "Index", min: "−1", mid: "0", max: "+1", ramp: "linear-gradient(90deg,#2961e6,#ccdcdc,#e61f29)" },
+  LandValue: { ja: "地区別地価指数", en: "District Land Price Index", unitJa: "基準100・地区単位（対数）", unitEn: "Base 100, district resolution (log)", min: "≤10", mid: "100", max: "≥1200", ramp: "linear-gradient(90deg,#0d1a29 0%,#14597a 25%,#1aaeae 50%,#b3d140 75%,#ff731f 100%)" },
+  Transportation: { ja: "交通量・混雑", en: "Traffic / Congestion", unitJa: "最大方向の交通需要／容量（5段階）", unitEn: "Highest directional demand / capacity (5 bands)", min: "≤50%", mid: "80–100%", max: ">150%", ramp: "linear-gradient(90deg,#33b861 0% 20%,#b8d138 20% 40%,#faa81f 40% 60%,#f54d1f 60% 80%,#b81429 80% 100%)" },
+  RailData: { ja: "鉄道利用", en: "Rail Ridership", unitJa: "乗客/時", unitEn: "Passengers/h", min: "0", mid: "100", max: "10k", ramp: "linear-gradient(90deg,#0d1a29,#19aeae,#ff731f)" },
+  Freight: { ja: "道路上の貨物交通量", en: "Freight on Roads", unitJa: "貨物車換算・道路区間（対数）", unitEn: "Truck equivalents, road segments (log)", min: "0", mid: "100", max: "10k", ramp: "linear-gradient(90deg,#0d1a29,#19aeae,#ff731f)" },
+  UtilityData: { ja: "電力", en: "Electricity", unitJa: "供給率", unitEn: "Service Ratio", min: "0%", mid: "50%", max: "100%", ramp: "linear-gradient(90deg,#d11f29,#edbf2e,#1ad6c2)" },
+  PowerData: { ja: "電力", en: "Electricity", unitJa: "供給率", unitEn: "Service Ratio", min: "0%", mid: "50%", max: "100%", ramp: "linear-gradient(90deg,#d11f29,#edbf2e,#1ad6c2)" },
+  WaterData: { ja: "上水", en: "Water", unitJa: "供給率", unitEn: "Service Ratio", min: "0%", mid: "50%", max: "100%", ramp: "linear-gradient(90deg,#d11f29,#edbf2e,#1ad6c2)" },
+  SewageData: { ja: "下水", en: "Sewage", unitJa: "処理率", unitEn: "Treatment Ratio", min: "0%", mid: "50%", max: "100%", ramp: "linear-gradient(90deg,#d11f29,#edbf2e,#1ad6c2)" },
+  CivicData: { ja: "公共サービス", en: "Public Services", unitJa: "供給率", unitEn: "Service Ratio", min: "0%", mid: "50%", max: "100%", ramp: "linear-gradient(90deg,#d11f29,#edbf2e,#1ad6c2)" },
+  Economy: { ja: "経済活動", en: "Economic Activity", unitJa: "相対活動量", unitEn: "Relative Activity", min: "0", mid: "50%", max: "100%", ramp: "linear-gradient(90deg,#0d1a29,#19aeae,#ff731f)" },
+};
+
+/** Groups shown in the panel: [control sent to the engine, view it activates, icon, ja, en]. */
+const GROUPS: [string, string, [string, string, string, string, string][]][] = [
+  ["インフラ", "Infrastructure", [
+    ["DataPower", "PowerData", "Electricity", "電力", "Power"],
+    ["DataWater", "WaterData", "Water", "上水", "Water"],
+    ["DataSewage", "SewageData", "WaterSewage", "下水", "Sewage"],
+    ["DataCivic", "CivicData", "CivicServices", "公共サービス", "Services"],
+  ]],
+  ["交通", "Transport", [
+    ["DataTransportation", "Transportation", "InfoViewTraffic", "交通・混雑", "Traffic"],
+    ["DataRail", "RailData", "Rail", "鉄道利用", "Rail"],
+    ["DataFreight", "Freight", "Load", "貨物", "Freight"],
+  ]],
+  ["都市と経済", "City & economy", [
+    ["DataDevelopment", "Development", "Demand", "開発圧力", "Development"],
+    ["DataLandValue", "LandValue", "Money", "地価", "Land value"],
+    ["DataEconomy", "Economy", "Statistics", "経済活動", "Economy"],
+  ]],
+  ["環境", "Environment", [
+    ["DataAirPollution", "AirPollution", "Pollution", "大気汚染", "Air"],
+    ["DataNoise", "NoisePollution", "Noise", "騒音", "Noise"],
+    ["DataWaterPollution", "WaterPollution", "WaterSewage", "水質汚染", "Water pollution"],
+  ]],
+];
+
+const UTILITY_VIEWS = ["UtilityData", "PowerData", "WaterData", "SewageData"];
+
+export function InfoViewPanel() {
+  const snapshot = useExternalStore(authoritativeSnapshotStore) as InfoSnapshot | null;
+  const english = useEnglishUi();
+  if (!snapshot?.dataPanelOpen) return null;
+  const t = (ja: string, en: string) => english ? en : ja;
+  const active = snapshot.activeDataView === "UtilityData" ? "PowerData" : snapshot.activeDataView ?? "";
+  const legend = VIEW_LEGENDS[snapshot.activeDataView ?? ""];
+  const buildingStatus = Boolean(snapshot.roadDistribution) && UTILITY_VIEWS.includes(snapshot.activeDataView ?? "");
+
+  return <section className="mp-info" aria-label={t("情報ビュー", "Info views")} data-glass-surface="hud-info-views">
+    <header className="mp-info-head">
+      <span className="mp-ic" data-ui-icon="StatusInfoViews" data-ui-icon-size="18" aria-hidden="true" />
+      <b>{t("情報ビュー", "Info views")}</b>
+      <button type="button" className="mp-info-close" aria-label={t("閉じる", "Close")} onClick={() => sendControl("ToggleDataPanel")}>×</button>
+    </header>
+    {GROUPS.map(([ja, en, views]) => <div key={ja} className="mp-info-group">
+      <div className="mp-info-group-label">{t(ja, en)}</div>
+      <div className="mp-info-grid">
+        {views.map(([control, view, icon, viewJa, viewEn]) => <button type="button" key={control}
+          className={`mp-info-tile${active === view ? " is-active" : ""}`} aria-pressed={active === view}
+          title={VIEW_LEGENDS[view] ? t(VIEW_LEGENDS[view].ja, VIEW_LEGENDS[view].en) : undefined}
+          onClick={() => sendControl(control)}>
+          <span className="mp-ic" data-ui-icon={icon} data-ui-icon-size="22" aria-hidden="true" />
+          <span>{t(viewJa, viewEn)}</span>
+        </button>)}
+      </div>
+    </div>)}
+    {legend && <div className="mp-info-legend" aria-live="polite">
+      <div className="mp-info-legend-title"><b>{t(legend.ja, legend.en)}</b>
+        <span>{buildingStatus ? t("建物の状態", "Building status") : t(legend.unitJa, legend.unitEn)}</span></div>
+      <div className="mp-info-ramp" style={{ background: buildingStatus
+        ? "linear-gradient(90deg,#df1f29 0 49%,#fff 49% 51%,#00b9ed 51% 100%)" : legend.ramp }} />
+      <div className="mp-info-scale">
+        {buildingStatus ? <><span>{t("不足・未接続", "Shortage / off")}</span><span /><span>{t("供給中", "Supplied")}</span></>
+          : <><span>{legend.min}</span><span>{legend.mid}</span><span>{legend.max}</span></>}
+      </div>
+      <p className="mp-info-hint">{t("地図にカーソルを合わせると、その地点の値を表示します。", "Point at the map to read the value there.")}</p>
+    </div>}
+  </section>;
+}
