@@ -1,0 +1,20 @@
+<rml><head><title>建設</title><link type="text/rcss" href="construction.rcss"/></head>
+<body>
+    <div id="toolbar" class="glass"/>
+    <div id="flyout">
+        <div id="categories" class="glass"/>
+        <div id="item-panel" class="glass">
+            <div class="heading"><button id="pin" aria-label="メニューを固定" data-tip="建設中もメニューを開いたままにする"><img src="icon-ConstructionPin"/></button><button id="tray-close" aria-label="建設メニューを閉じる" data-tip="メニューを閉じる"><img src="icon-Close"/></button></div>
+            <div id="filters"/>
+            <div id="items"/>
+            <div id="panel"/>
+        </div>
+    </div>
+    <div id="options" class="glass">
+        <div class="options-row"><div id="selection"/><div id="assist"/><button id="close" class="close" data-tip="建設を終了・Esc">×</button></div>
+        <div id="context"/>
+    </div>
+    <div id="advanced" class="glass"/>
+    <button id="folded" class="glass" data-tip="選択中の建設メニューを再展開"/>
+    <div id="tooltip" class="glass"/>
+</body></rml>

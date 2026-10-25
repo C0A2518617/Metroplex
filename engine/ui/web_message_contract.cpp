@@ -274,6 +274,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "loadSave" || type == "deleteSave") return "type id";
     if (type == "focusRoad") return "type segmentId";
     if (type == "control") return "type name";
+    if (type == "retainedConstruction") return "type action scale bottom opacity glass reducedMotion highContrast reduceTransparency featureOpen viewportWidth viewportHeight";
     if (type == "networkUpgrade") return "type kind enabled";
     if (type == "assist") return "type name";
     if (type == "speed") return "type value";
@@ -398,6 +399,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "cityName") return "value";
         if (type == "loadSave" || type == "deleteSave") return "id";
         if (type == "control") return "name";
+        if (type == "retainedConstruction") return "action";
         if (type == "networkUpgrade") return "kind enabled";
         if (type == "assist") return "name";
         if (type == "nativeGlassBegin") return "version serial epoch nonce count theme viewportWidth viewportHeight dpr opacity reducedMotion highContrast reduceTransparency";
@@ -598,7 +600,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         else if (string_is("action", {"addType"})) valid = valid && string_is("serviceType", {"Local", "Rapid", "Express", "Freight", "Custom"});
     }
     else if (type == "railLine") valid = string_is("action", {"back", "cancel", "finish"});
-    else if (type == "networkUpgrade") valid = string_is("kind", {"Road", "Rail"}) && bool_is("enabled");
+    else if (type == "networkUpgrade") valid = string_is("kind", {"Road", "Track"}) && bool_is("enabled");
     else if (type == "cityName") valid = string_field("value");
     else if (type == "loadSave" || type == "deleteSave") valid = string_field("id");
     else if (type == "deleteAllSaves") valid = true;
@@ -670,6 +672,10 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
                 number("clipTop") < number("y")+number("height") && number("clipBottom") > number("y");
         }
     }
+    else if (type == "retainedConstruction") valid = string_is("action", {"escape"}) ||
+        (string_is("action", {"style"}) && number_is("scale", .25, 4) && number_is("bottom", 0, 100000) &&
+            number_is("opacity", 0, 1) && bool_is("glass") && bool_is("reducedMotion") && bool_is("highContrast") &&
+            bool_is("reduceTransparency") && bool_is("featureOpen") && number_is("viewportWidth", 1, 100000) && number_is("viewportHeight", 1, 100000));
     else if (type == "uiInputCapture") valid = bool_is("modal") &&
         bool_is("text") && bool_is("pointer");
     else if (type == "pointer") valid = string_is("phase", {"down", "move", "up", "cancel"}) && number_is("button", 0.0, 2.0, true) && number_is("x", -100000.0, 100000.0) && number_is("y", -100000.0, 100000.0) && number_is("viewportWidth", 1.0, 100000.0) && number_is("viewportHeight", 1.0, 100000.0);

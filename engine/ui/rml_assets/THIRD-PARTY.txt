@@ -1,0 +1,13 @@
+Metroplex retained construction UI
+
+RmlUi 6.3 is distributed under the MIT license. See RmlUi-LICENSE.txt.
+
+Portions of this software are copyright (C) 2024 The FreeType Project
+(www.freetype.org). All rights reserved. See FreeType-LICENSE.txt.
+
+Japanese fonts are loaded from the local Windows Fonts directory.
+Windows font files are not redistributed with this component.
+
+art/*.png is exported from Metroplex's existing Web HUD artwork by
+scripts/generate_rml_construction_icons.cjs. The pinned resvg development
+dependency is only used for asset generation, not by the game at runtime.

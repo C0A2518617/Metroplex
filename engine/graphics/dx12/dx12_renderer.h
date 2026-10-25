@@ -403,6 +403,9 @@ public:
     };
     [[nodiscard]] const InformationRegionMetrics& information_region_metrics() const noexcept { return information_region_metrics_; }
     void set_player_ui_mesh(const ui::PlayerUiMesh& mesh);
+    // Native retained UI supplies geometry and glass bounds in the same frame;
+    // these surfaces never participate in WebView acknowledgement leases.
+    void set_retained_ui_glass(const NativeGlassSnapshot& surfaces) noexcept { retained_ui_glass_ = surfaces; }
     void update_metro_ground_fallback(const MetroOverviewMesh& overview);
     void update_metro_overview(const MetroOverviewMesh& overview);
     [[nodiscard]] bool stage_metro_overview(const MetroOverviewMesh& overview,
@@ -1473,6 +1476,10 @@ private:
     Microsoft::WRL::ComPtr<ID3D12Resource> ui_font_texture_;
     Microsoft::WRL::ComPtr<ID3D12Resource> ui_icon_texture_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> ui_texture_heap_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> ui_rgba_texture_;
+    std::uint64_t ui_rgba_generation_ = 0;
+    NativeGlassSnapshot retained_ui_glass_{};
+    void upload_ui_rgba_atlas(const ui::UiRgbaAtlas& atlas);
     std::uint32_t ui_srv_descriptor_size_ = 0U;
     std::uint64_t ui_font_generation_ = 0U;
     std::uint64_t ui_icon_content_hash_ = 0U;

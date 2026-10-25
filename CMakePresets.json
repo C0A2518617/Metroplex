@@ -42,6 +42,7 @@
       "binaryDir": "${sourceDir}/build/web-ui-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
+        "METROPLEX_ENABLE_RMLUI_CONSTRUCTION": "ON",
         "METROPLEX_ENABLE_DX12_DEBUG_LAYER": "OFF"
       }
     }

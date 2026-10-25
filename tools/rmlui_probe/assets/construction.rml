@@ -1,0 +1,43 @@
+<rml>
+<head>
+    <title>Metroplex — 建築UI試作</title>
+    <link type="text/rcss" href="construction.rcss"/>
+</head>
+<body>
+    <img id="city" src="city.jpg"/>
+    <div id="shade"/>
+    <div id="traffic"><div class="light cyan"/><div class="light gold"/><div class="light coral"/></div>
+    <div class="heading glass"><strong>METROPLEX</strong><span>建築UI / RmlUi試作</span></div>
+    <div class="top-actions glass">
+        <button id="glass-toggle">ぼかし ON</button>
+        <button id="motion-toggle">アニメ ON</button>
+        <button id="graph-toggle">グラフ</button>
+    </div>
+    <div id="diagnostics" class="glass">計測中</div>
+    <div class="instructions">建築メニューを選択 → カテゴリ → 建築物<br/>Esc：閉じる / メニュー　F3：計測表示</div>
+    <div id="toolbar" class="glass"/>
+    <div id="flyout" class="glass closed">
+        <div class="panel-heading"><strong id="breadcrumb">道路</strong><button id="tray-close" class="close">×</button></div>
+        <div id="categories"/>
+        <div id="items"/>
+        <div class="panel-footer">日本語の施設名を入力 <input id="facility-name" type="text" value="新しい施設"/></div>
+    </div>
+    <div id="options" class="glass closed">
+        <strong id="selection">建築物を選択</strong><span class="divider"/>
+        <button id="snap" class="selected">位置スナップ</button>
+        <button id="angle" class="selected">角度スナップ</button>
+        <button id="rotate">回転 0°</button>
+        <span class="flex-fill"/><button id="selection-close" class="close">×</button>
+    </div>
+    <div id="graph" class="glass closed">
+        <div class="panel-heading"><strong>人口の推移</strong><button id="graph-close" class="close">×</button></div>
+        <div class="graph-value">244,684 <span>+647人/月</span></div>
+        <div id="bars"/>
+        <div class="graph-note">試作用の固定データ / 本体の都市とは未接続</div>
+    </div>
+    <div class="time-panel glass"><strong>1953/02 ・ 21:44</strong><span>停止中</span><div>建築メニューの配置・操作を比較する試作です</div></div>
+    <div class="bottom-bar glass"><span id="feedback">道路・ゾーニング・供給・緊急・地価・地形・エリア・ブルドーザー</span><strong>244,684人　$13.22M</strong></div>
+    <div id="tooltip" class="glass"/>
+    <div id="menu" class="menu-backdrop closed"><div class="menu-window glass"><strong>メニュー</strong><button id="resume">試作に戻る</button><button id="quit">試作を終了</button></div></div>
+</body>
+</rml>

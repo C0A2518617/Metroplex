@@ -1,0 +1,751 @@
+#include "engine/ui/rml_construction.h"
+#include "engine/ui/rml_mesh_renderer.h"
+#include "engine/ui/rml_construction_state.h"
+#include "engine/core/log.h"
+#include <windows.h>
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <fstream>
+#include <format>
+#include <sstream>
+#include <unordered_map>
+
+namespace metroplex::ui {
+namespace {
+std::string escape_markup(std::string_view text) {
+    std::string out;
+    for(const char c:text) { if(c=='&')out+="&amp;";else if(c=='<')out+="&lt;";else if(c=='>')out+="&gt;";else if(c=='\"')out+="&quot;";else if(c=='\'')out+="&#39;";else out+=c; }
+    return out;
+}
+std::string control(std::string_view name) { return "{\"type\":\"control\",\"name\":\""+std::string(name)+"\"}"; }
+std::string assist(std::string_view name) { return "{\"type\":\"assist\",\"name\":\""+std::string(name)+"\"}"; }
+std::string json_string(std::string_view text) {
+    std::string out="\"";for(char c:text){if(c=='\\' || c=='\"')out+='\\';if(c=='\n')out+="\\n";else if(c=='\r')out+="\\r";else out+=c;}return out+'\"';
+}
+std::string number_command(std::string_view type,std::string_view key,double value) {
+    return "{\"type\":"+json_string(type)+","+json_string(key)+":"+std::format("{:.6f}",value)+"}";
+}
+std::string action_button(std::string_view id,std::string_view icon,std::string_view label,std::string_view command,bool active=false,bool enabled=true) {
+    return "<button id='"+std::string(id)+"' class='option"+(active?" selected":"")+"' aria-label='"+escape_markup(label)+"' data-tip='"+escape_markup(label)+"' data-command='"+escape_markup(command)+"'"+(enabled?"":" disabled")+">"+
+        (icon.empty()?escape_markup(label):"<img src='art/Option"+std::string(icon)+".png'/>")+"</button>";
+}
+struct Item { std::string id,label,icon,command,thumbnail; bool quoted=true; };
+struct Category { std::string label; std::vector<Item> items; };
+struct Group { std::string label,icon; std::vector<Category> categories; };
+constexpr std::array<const char*,8> group_icons{"GroupRoads","GroupZoning","GroupElectricity","GroupFire","GroupTreesNature","GroupTerrain","GroupDistrict","GroupBulldozer"};
+std::string category_icon(int group,std::size_t category) {
+    static const std::array<std::vector<const char*>,8> icons{{
+        {"TierRoadLocal","TierRoadCollector","TierRoadArterial","TierRoadHighway","TierRoadCustom","TierRailTrack","TierRailStation","TierRailService"},
+        {"TierZoneSmart","TierZoneResidential","TierZoneCommercial","TierZoneIndustrial","TierZoneOffice","TierDirectBuild","CategoryZoneClear"},
+        {"TierPower","TierWater","CategoryTelecom","TierGarbage"},{"TierFire","TierPolice","TierHealthcare"},
+        {"TierParks","TierEducation","TierDecoration"},{"Terrain"},{"District"},{"Bulldozer"}}};
+    const auto& entries=icons[static_cast<std::size_t>(group)];return entries[std::min(category,entries.size()-1)];
+}
+std::string item_image(const Item& item) {
+    if(!item.thumbnail.empty())return "thumbnails/"+item.thumbnail;
+    if(item.id.starts_with("rail.service."))return "art/Route.png";
+    if(item.id.starts_with("road.") || item.id.starts_with("terrain.") || item.id=="rail.track.single" || item.id=="rail.track.double" || item.id.starts_with("rail.station."))return "art/"+item.id+".png";
+    for(const auto prefix:{"road.","rail.","zone.","terrain."})if(item.id.starts_with(prefix))return "tile-"+item.id;
+    if(item.id=="web.roads")return "icon-ConstructionRoads";
+    if(item.id=="web.zones")return "icon-ConstructionZones";
+    if(item.id=="web.terrain")return "icon-ConstructionTerrain";
+    if(item.id=="web.municipality")return "icon-ConstructionArea";
+    return "art/"+item.icon+".png";
+}
+std::string picture(const Item& item) {
+    constexpr std::array<const char*,4> colors{"#4fd18b","#4ea8ff","#f2b23c","#b48cff"};
+    constexpr std::array<const char*,4> letters{"R","C","I","O"};
+    if(item.id=="zone.clear")return "<img class='thumbnail' src='art/ItemZoneClear.png'/>";
+    if(item.id.starts_with("prop."))
+        return "<img class='thumbnail' src='art/Item"+(item.id=="prop.Remove"?std::string("PropRemove"):item.id.substr(5))+".png'/>";
+    if(item.id.starts_with("rail.service."))return "<img class='symbol' src='art/Route.png'/><span class='tile-mark'>"+std::string(item.id.ends_with("rapid")?"快":"普")+"</span>";
+    if(item.id.starts_with("auto.")) {
+        std::string out="<span class='zone-bands'>";
+        for(const auto c:item.id.substr(5)){const std::size_t i=c=='R'?0:c=='C'?1:c=='I'?2:3;out+="<span style='background-color:"+std::string(colors[i])+";'>"+c+"</span>";}
+        return out+"</span>";
+    }
+    if(item.id.starts_with("zone.")) {
+        const auto dot=item.id.rfind('.');const int density=std::stoi(item.id.substr(dot+1));
+        if(density==0)return "<img class='thumbnail' src='art/ItemZoneClear.png'/>";
+        const std::size_t use=item.id.starts_with("zone.residential")?0:item.id.starts_with("zone.commercial")?1:item.id.starts_with("zone.industrial")?2:3;
+        constexpr std::array<std::array<const char*,4>,4> shades{{{"#70df9c","#39c67a","#169b58","#70df9c"},{"#82b2ff","#4b8ff5","#2564c7","#173e83"},{"#f9dc6b","#f2c94c","#c39a1d","#c39a1d"},{"#c09aff","#7b47ce","#7b47ce","#7b47ce"}}};
+        const bool mixed=use==0 && density==4;
+        std::string out="<span class='zone-swatch' style='background-color:"+std::string(shades[use][static_cast<std::size_t>(density-1)])+";'><b>"+(mixed?std::string("R+C"):letters[use])+"</b><span class='density'>";
+        const int count=mixed?1:use==3 && density==2?3:density;
+        for(int i=0;i<count;++i)out+="<i/>";
+        return out+"</span></span>";
+    }
+    const auto src=item_image(item);
+    return "<img class='"+std::string(item.thumbnail.empty()?((src.starts_with("tile-") || item.id.starts_with("road.") || item.id.starts_with("rail."))?"schematic":"symbol"):"thumbnail")+"' src='"+escape_markup(src)+"'/>";
+}
+std::string item_help(const Item& item) {
+    if(item.command.starts_with("web:"))return "詳細編集画面を開きます。";
+    if(item.id.starts_with("road."))return "始点 → 終点で敷設。長さと地形に応じて費用が変わります。";
+    if(item.id.starts_with("rail.track."))return "始点 → 終点で線路を敷設します。";
+    if(item.id.starts_with("rail."))return "線路への接続と配置条件を確認して建設します。";
+    if(item.id.starts_with("zone."))return "範囲を指定して土地の用途を設定します。";
+    if(item.id.starts_with("terrain."))return "地面をドラッグして編集。下のバーで半径・強さ・減衰を調整できます。";
+    if(item.id.starts_with("auto."))return "道路沿いに需要に応じて用途を自動配分します。";
+    if(item.id.starts_with("direct:"))return "市の資金で建設。道路から3m以内の平坦な空き地に配置します。";
+    if(item.id.starts_with("prop."))return "右ドラッグで回転・Rで90°回転。一列モードでは始点と終点を指定。";
+    if(item.id.starts_with("municipality."))return "空き地から塗ると新しい自治体ができ、自治体の中から塗ると区域が広がります。";
+    if(item.id.starts_with("utility.line."))return "始点と終点を指定して供給網をつなぎます。";
+    if(item.id.starts_with("build."))return "道路接続・空き地・資金などの配置条件を確認して建設します。";
+    if(item.id=="demolish")return "対象をクリックして撤去します。";
+    return {};
+}
+std::string quote_text(std::string_view value) {
+    static const std::unordered_map<std::string_view,std::string_view> translations{
+        {"Grade and collision checked","勾配・障害物の条件を確認"},
+        {"One-way; building access on both sides","一方通行・沿道の両側に接続可能"},
+        {"Settlement milestone required","集落への発展で解放"},{"Town milestone required","町への発展で解放"},
+        {"Road within 3 m","道路から3m以内に配置"},
+        {"1,200 m range; road and 5 power required","範囲1,200m・道路と電力5が必要"},
+        {"2,800 m range; road and 25 power required","範囲2,800m・道路と電力25が必要"},
+        {"Increases existing radio bandwidth; road and 120 power required","既存の通信網を増強・道路と電力120が必要"},
+        {"Road within 3 m; reactor meltdown causes 6 months of fallout","道路から3m以内・炉心溶融時は6か月の放射性降下物"},
+        {"Flat clear ground; road within 3 m","平坦な空き地・道路から3m以内に配置"},
+        {"Cheap; lowers nearby civic quality","低費用・周辺の公共サービス品質が低下"},
+        {"High upkeep; smaller local penalty","維持費は高め・周辺への悪影響は小さめ"},
+        {"Road within 3 m; 150 m effect","道路から3m以内・効果範囲150m"},
+        {"Road within 3 m; 120 m effect","道路から3m以内・効果範囲120m"},
+        {"Connect separate districts with trunk endpoints beside surface roads","地上道路のそばを幹線で結び、地区間を接続"},
+        {"Connect a power source to the first building cluster","電源と最初の建物群を接続"},
+        {"Click to place each endpoint beside its district road","各地区の道路のそばに端点を配置"},
+        {"Length, grade and collision checked","長さ・勾配・障害物の条件を確認"},
+        {"Clear station site required","駅の敷地に空き地が必要"},
+        {"Place first; connect its throat afterward","車両基地を配置してから入出庫線を接続"},
+        {"Included in rail operations","維持費は鉄道運行費に含む"}
+        ,{"Local access","生活道路"},{"Collector capacity","集散道路"},{"Arterial capacity","幹線道路"},{"High capacity","大容量"},
+        {"By road width","道路幅による"},{"By cross-section","断面による"},{"2 tracks","複線"},{"1 track","単線"},
+        {"3 cars / 2 platforms / 2 tracks","3両・2ホーム・2線"},{"10 cars / 2 platforms / 4 tracks","10両・2ホーム・4線"},{"8 trainsets","8編成"},
+        {"Train operating cost","列車運行費"},{"Two stations and a depot required","2駅と接続された車庫が必要"},{"Initial 1 trainset","初期1編成"},{"Existing track","既存の線路"}
+    };
+    if(const auto found=translations.find(value);found!=translations.end())return std::string(found->second);
+    std::string text(value);
+    if(const auto position=text.find("month");position!=std::string::npos)text.replace(position,5,"月");
+    return text;
+}
+Item civic(const char* id,const char* name,const char* kind) {
+    return {id,name,kind,control("Civic")+"\n"+control(kind),std::string(kind)+".png"};
+}
+Item utility(const char* id,const char* name,const char* kind) {
+    return {id,name,kind,"{\"type\":\"utilityFacility\",\"kind\":\""+std::string(kind)+"\"}",std::string(kind)+".png"};
+}
+Item option(const char* id,const char* name,const char* icon,std::string command,bool quoted=false) {
+    if(std::string_view(id).starts_with("road.") && !command.starts_with("web:")) command=control("Roads")+"\n"+command;
+    return {id,name,icon,std::move(command),"",quoted};
+}
+std::vector<Group> make_base_groups() {
+    return {
+        {"道路","Roads",{{"道路",{
+            option("road.local","2車線","Roads",control("RoadLocal"),true),
+            option("road.narrow","一方通行・生活路","Roads","{\"type\":\"roadBuilder\",\"action\":\"selectNarrowLane\"}",true),
+            option("road.collector","4車線","Roads",control("RoadCollector"),true),
+            option("road.arterial","6車線","Roads",control("RoadArterial"),true),
+            option("road.highway","高速道路","Roads",control("RoadHighway"),true)}},
+            {"鉄道",{option("rail.track.double","複線","Rail",control("Rail")+"\n"+control("RailTrackDouble"),true),
+                option("rail.track.single","単線","Rail",control("Rail")+"\n"+control("RailTrackSingle"),true),
+                option("rail.track.elevated","高架線","Rail",control("Rail")+"\n"+control("RailTrackElevated"),true),
+                option("rail.track.subway","地下線","Rail",control("Rail")+"\n"+control("RailTrackUnderground"),true),
+                option("rail.station.local","近郊駅","Station",control("Rail")+"\n"+control("RailStationLocal"),true),
+                option("rail.station.central","中央駅","Station",control("Rail")+"\n"+control("RailStationCentral"),true),
+                option("rail.depot","車両基地","Depot",control("Rail")+"\n"+control("RailDepot"),true)}},
+            {"詳細編集",{option("web.roads","道路の詳細・マイ道路","Roads","web:roads"),option("web.transit","駅・路線・運行","Rail","web:transit")}}}},
+        {"ゾーニング","Zoning",{{"ゾーニング",{
+            option("zone.rcio","スマート RCIO","Zoning","{\"type\":\"zoneAuto\",\"preset\":\"RCIO\",\"roadside\":false}"),
+            option("zone.r","住宅","Zoning",control("Zoning")+"\n"+control("ZoneResidential")),
+            option("zone.c","商業","Zoning",control("Zoning")+"\n"+control("ZoneCommercial")),
+            option("zone.i","工業","Zoning",control("Zoning")+"\n"+control("ZoneIndustrial")),
+            option("zone.o","オフィス","Zoning",control("Zoning")+"\n"+control("ZoneOffice"))}},
+            {"直接建築",{option("web.direct","直接建築","Buildings","web:direct")}},
+            {"詳細設定",{option("web.zones","密度・塗り方・自動指定","Zoning","web:zones")}}}},
+        {"供給","Electricity",{{"電気",{
+            option("utility.line.power","送電線","Electricity",control("Utilities")+"\n"+control("UtilityPower"),true),
+            utility("build.power","火力発電所","Power"),utility("build.solar","太陽光発電","MegaSolar"),
+            utility("build.wind","風力発電","WindTurbine"),utility("build.windLarge","大型風力発電","LargeWindTurbine"),utility("build.nuclear","原子力発電所","NuclearPowerPlant")}},
+            {"上下水道",{option("utility.line.water","上水管","Water",control("Utilities")+"\n"+control("UtilityWater"),true),
+                option("utility.line.sewage","下水管","Water",control("Utilities")+"\n"+control("UtilitySewage"),true),utility("build.water","給水施設","Water"),utility("build.sewage","下水処理場","Sewage")}},
+            {"通信",{utility("build.radioMast","無線基地局","RadioMast"),utility("build.telecomTower","通信タワー","TelecomTower"),utility("build.serverFarm","データセンター","ServerFarm")}},
+            {"ごみ",{utility("build.landfill","埋立地","Landfill"),utility("build.incinerator","ごみ発電施設","WasteIncinerator")}}}},
+        {"緊急","Fire",{{"消防",{civic("build.fire","消防署","CivicFire")}},
+            {"警察",{civic("build.police","警察署","CivicPolice")}},
+            {"医療",{civic("build.hospital","総合病院","CivicHealthcare")}}}},
+        {"地価","Park",{{"公園",{utility("build.park","ポケットパーク","PocketPark"),utility("build.plaza","駅前広場","StationPlaza")}},
+            {"教育",{civic("build.school","小学校","CivicEducation")}},
+            {"装飾",{option("web.props","街の装飾・小物","Park","web:props")}}}},
+        {"地形","Terrain",{{"地形編集",{
+            option("terrain.raise","盛り上げる","Terrain","{\"type\":\"terrainTool\",\"mode\":\"Raise\"}"),
+            option("terrain.lower","掘り下げる","Terrain","{\"type\":\"terrainTool\",\"mode\":\"Lower\"}"),
+            option("terrain.level","平らにする","Terrain","{\"type\":\"terrainTool\",\"mode\":\"Level\"}"),
+            option("terrain.smooth","なだらかにする","Terrain","{\"type\":\"terrainTool\",\"mode\":\"Smooth\"}")}},
+            {"詳細編集",{option("web.terrain","ブラシ・強さ・履歴","Terrain","web:terrain")}}}},
+        {"エリア","Map",{{"自治体",{option("web.municipality","自治体の作成・境界編集","Map","web:municipality")}}}},
+        {"ブルドーザー","Bulldozer",{{"撤去",{option("demolish","撤去する","Bulldozer",control("Demolition"))}}}}
+    };
+}
+std::vector<Group> make_groups() {
+    auto groups=make_base_groups();
+    const auto roads=groups[0].categories[0].items,rail=groups[0].categories[1].items;
+    groups[0].categories={{"生活道路",{roads[0],roads[1]}},{"集散道路",{roads[2]}},{"幹線道路",{roads[3]}},{"高速道路",{roads[4]}},
+        {"マイ道路",{option("web.roads","道路断面エディター","Roads","web:roads")}},
+        {"線路",{rail[0],rail[1],rail[2],rail[3]}},{"駅・車庫",{rail[4],rail[5],rail[6]}},
+        {"路線",{option("rail.service.local","普通路線を作成","Route",control("Rail")+"\n"+control("RailService"),true),
+        option("rail.service.rapid","快速路線を作成","Route",control("Rail")+"\n"+control("RailServiceRapid"),true)}}};
+    groups[1].categories.clear();
+    Category smart{"スマートゾーン",{}};
+    for(const auto* preset:{"RCIO","RCO","RC"})smart.items.push_back(option(("auto."+std::string(preset)).c_str(),("スマート "+std::string(preset)).c_str(),"Zoning","auto:"+std::string(preset)));
+    groups[1].categories.push_back(std::move(smart));
+    const std::array<const char*,4> uses{"residential","commercial","industrial","office"};
+    const std::array<const char*,4> names{"住宅","商業","工業","オフィス"};
+    const std::array<const char*,4> controls{"ZoneResidential","ZoneCommercial","ZoneIndustrial","ZoneOffice"};
+    for(std::size_t use=0;use<uses.size();++use) {
+        Category c{names[use],{}};
+        const int count=use<2?5:use==2?4:3;
+        for(int i=1;i<count;++i) {
+            const std::string name=i==0?"指定解除":i==1?"低密度":use==3?"高密度":i==2?"中密度":i==3?"高密度":use==0?"低密度複合":"超高密度";
+            const auto id="zone."+std::string(uses[use])+"."+std::to_string(i);
+            const int density=use==3 && i==2?3:use==0 && i==4?1:i;
+            c.items.push_back(option(id.c_str(),name.c_str(),"Zoning",(i==0?control(controls[use])+"\n":"")+control(i==0?"ZoneClear":use==0&&i==4?"ZoneMixed":controls[use])+
+                (i==0?"":"\n{\"type\":\"zoneStyle\",\"density\":"+std::to_string(density)+"}")));
+        }
+        groups[1].categories.push_back(std::move(c));
+    }
+    groups[1].categories.push_back({"直接建築",{}});
+    groups[1].categories.push_back({"ゾーン指定を解除",{option("zone.clear","ゾーン指定を解除","Bulldozer",control("ZoneClear"))}});
+    groups[4].categories[2]={"街の装飾",{}};
+    for(const auto* kind:{"VendingMachine","Tree","Bench","RecyclingBins","FlowerBed","Remove"}) {
+        const std::map<std::string,std::string> labels{{"VendingMachine","自販機"},{"Tree","街路樹"},{"Bench","木製ベンチ"},{"RecyclingBins","分別ごみ箱"},{"FlowerBed","花壇"},{"Remove","装飾を撤去"}};
+        groups[4].categories[2].items.push_back(option(("prop."+std::string(kind)).c_str(),labels.at(kind).c_str(),kind==std::string_view("Tree")?"TreesNature":kind==std::string_view("Remove")?"Bulldozer":"Buildings","{\"type\":\"propTool\",\"kind\":\""+std::string(kind)+"\"}"));
+    }
+    groups[5].categories.resize(1);
+    groups[5].categories[0].items.push_back(option("terrain.slope","勾配を作る","Terrain","{\"type\":\"terrainTool\",\"mode\":\"Slope\"}"));
+    groups[6].categories[0].items={option("municipality.paint","自治体を塗る","District","municipality:paint")};
+    return groups;
+}
+class NativeSystem final : public Rml::SystemInterface {
+    std::chrono::steady_clock::time_point start_=std::chrono::steady_clock::now();
+public:
+    double GetElapsedTime() override {return std::chrono::duration<double>(std::chrono::steady_clock::now()-start_).count();}
+    bool LogMessage(Rml::Log::Type type,const Rml::String& message) override {
+        if(type<=Rml::Log::LT_WARNING) core::log_format(core::LogLevel::Warning,"RmlUi: {}",message);
+        return true;
+    }
+};
+} // namespace
+
+struct RmlConstruction::Impl final : Rml::EventListener {
+    NativeSystem system;
+    std::unique_ptr<RmlMeshRenderer> renderer;
+    Rml::Context* context=nullptr; Rml::ElementDocument* document=nullptr;
+    Command command; WebAction web_action;
+    std::vector<Group> groups=make_groups();
+    std::unordered_map<std::string,RetainedConstructionQuote> quotes;
+    RetainedConstructionStyle style;
+    RetainedConstructionFrame state;
+    graphics::dx12::NativeGlassSnapshot glass;
+    int group=0,category=0; std::string selected;
+    std::array<int,8> remembered_category{};
+    int selection_group=0,selection_category=0,direct_use=-1;
+    bool advanced=false;
+    double municipality_radius=48;
+    std::uint64_t municipality_target=0;
+    ConstructionValue live;
+    std::string options_markup,advanced_markup,selection_markup,context_markup,panel_markup,filters_markup,direct_signature;
+    bool visible=false,open=false,options=false,pinned=false,initialized=false,drag=false;
+    bool world_drag=false, pointer_over=false, was_placing=false; unsigned drag_button=0;
+    double last_cash=0;
+    int pointer_x=0,pointer_y=0;
+    bool pointer_known=false;
+    std::string hover_id,tip_markup;
+    double hover_since=0;
+    Rml::Element* el(const char* id) const {return document->GetElementById(id);}
+    void emit(std::string_view messages) {
+        std::istringstream lines{std::string(messages)}; std::string line;
+        while(std::getline(lines,line)) if(!line.empty()) command(std::move(line));
+    }
+    void status() {web_action((open||options)?"open":"closed");}
+    void set_open(bool value) {
+        open=value; el("flyout")->SetProperty("visibility",value?"visible":"hidden");
+        el("flyout")->SetClass("opening",value && !style.reduced_motion);
+        el("tooltip")->SetProperty("visibility","hidden");
+        for(std::size_t i=0;i<groups.size();++i) el(("group-"+std::to_string(i)).c_str())->SetClass("selected",(value && static_cast<int>(i)==group) || (options && static_cast<int>(i)==selection_group));
+        status();
+    }
+    void set_options(bool value) {options=value;el("options")->SetProperty("visibility",value?"visible":"hidden");if(!value){advanced=false;el("advanced")->SetProperty("visibility","hidden");el("folded")->SetProperty("visibility","hidden");}for(std::size_t i=0;i<groups.size();++i)el(("group-"+std::to_string(i)).c_str())->SetClass("selected",(open && static_cast<int>(i)==group) || (options && static_cast<int>(i)==selection_group));status();}
+    bool available(const Item& item) const {
+        if(item.id.starts_with("zone.industrial") && !live["unlocks"].b("industrial"))return false;
+        const auto quote=quotes.find(item.id);
+        return !item.quoted || (quote!=quotes.end() && quote->second.available);
+    }
+    void html(const char* id,const std::string& text,std::string& previous) {
+        if(text!=previous){previous=text;el(id)->SetInnerRML(text);}
+    }
+    const Item* selected_item() const {
+        for(const auto& g:groups) for(const auto& c:g.categories) for(const auto& item:c.items) if(item.id==selected)return &item;
+        return nullptr;
+    }
+    void municipality_command() {
+        emit("{\"type\":\"municipalityBrush\",\"active\":true,\"mode\":"+json_string(selected=="municipality.erase"?"erase":"paint")+
+            ",\"radius\":"+std::to_string(municipality_radius)+",\"target\":"+std::to_string(municipality_target)+"}");
+    }
+    void refresh_options() {
+        const auto* item=selected_item();
+        const auto& c=live["construction"];const auto& z=live["zoning"];const auto& t=live["terrain"];
+        const auto& rail=live["rail"];const auto& rc=rail["construction"];const auto& line=rail["line"];
+        const bool road=selected.starts_with("road.") || selected.starts_with("asset:");
+        const bool zone=selected.starts_with("zone.") || selected.starts_with("auto.");
+        const bool terrain=selected.starts_with("terrain.");const bool track=selected.starts_with("rail.track");
+        const bool station=selected.starts_with("rail.station") || selected=="rail.depot";
+        const bool prop=selected.starts_with("prop.");const bool area=selected.starts_with("municipality.");
+        std::string bar,extra,context;
+        const auto add=[&](const std::string& id,const std::string& icon,const std::string& label,const std::string& command,bool active=false,bool enabled=true){bar+=action_button(id,icon,label,command,active,enabled);};
+        if(road) {
+            const bool upgrading=live["upgrade"].b("active") && live["upgrade"].s("kind")=="Road";
+            add("road-upgrade","Upgrade","既存道路をアップグレード","{\"type\":\"networkUpgrade\",\"kind\":\"Road\",\"enabled\":"+std::string(upgrading?"false":"true")+"}",upgrading);
+            for(const auto* mode:{"Straight","Curve","Freeform","Grid"})add(std::string("road-mode-")+mode,mode==std::string_view("Freeform")?"Freeform":mode,
+                mode==std::string_view("Straight")?"直線":mode==std::string_view("Curve")?"カーブ":mode==std::string_view("Grid")?"グリッド":"自由線",assist(mode==std::string_view("Grid")?"RoadGrid":mode==std::string_view("Freeform")?"FreeMode":mode),c.s("roadMode","Straight")==mode,!upgrading);
+            add("road-snap","Snap","スナップ",assist("SnapMaster"),c.b("roadSnapEnabled",true));
+            add("road-follow","Terrain","地形に沿わせる","{\"type\":\"roadHeightMode\",\"mode\":\""+std::string(live.s("roadHeightMode")=="FollowTerrain"?"KeepEndpoints":"FollowTerrain")+"\"}",live.s("roadHeightMode")=="FollowTerrain");
+            const double height=live.n("roadElevation");
+            add("road-down","","−",number_command("roadElevation","height",std::max(-12.0,height-1)),false,height>-12);
+            bar+="<span class='readout'>"+std::format("{:+.0f}m",height)+"</span>";
+            add("road-up","","＋",number_command("roadElevation","height",std::min(30.0,height+1)),false,height<30);
+            if(c.s("roadMode")=="Grid") {
+                bar+="<span class='option-label'>街区</span>";
+                add("grid-less","","−",number_command("roadGridSpacing","spacing",std::max(8.0,c.n("gridSpacing",48)-4)));
+                bar+="<span class='readout'>"+std::format("{:.0f}m",c.n("gridSpacing",48))+"</span>";
+                add("grid-more","","＋",number_command("roadGridSpacing","spacing",std::min(192.0,c.n("gridSpacing",48)+4)));
+            }
+            const std::array<const char*,7> names{"SnapNode","SnapSegment","SnapOrthogonal","SnapGuideline","SnapLength","SnapGrid","Parallel"};
+            const std::array<const char*,7> fields{"roadSnapNode","roadSnapSegment","roadSnapOrthogonal","roadSnapGuideline","roadSnapLength","roadSnapGrid","roadParallel"};
+            const std::array<const char*,7> labels{"ノード","中心線","直角","角度ガイド","長さ","座標","並行"};
+            extra="<span class='option-label'>吸着</span>";
+            for(std::size_t i=0;i<names.size();++i)extra+=action_button("snap-"+std::to_string(i),"",labels[i],assist(names[i]),c.b(fields[i]));
+            extra+=action_button("road-anarchy","Anarchy","制約無視",assist("Anarchy"),c.b("anarchy"));
+            for(int h:{-6,0,6})extra+=action_button("road-height-"+std::to_string(h),"",std::format("{:+}m",h),number_command("roadElevation","height",h),height==h);
+            if(c.s("roadMode")=="Grid")for(int spacing:{24,32,48,64,96})extra+=action_button("grid-preset-"+std::to_string(spacing),"",std::to_string(spacing)+"m",number_command("roadGridSpacing","spacing",spacing),c.n("gridSpacing",48)==spacing);
+        } else if(zone) {
+            if(selected.starts_with("auto."))add("zone-roadside","Roadside","新しい道路沿いも自動指定","{\"type\":\"zoneAuto\",\"preset\":"+json_string(z.s("autoPreset",selected.substr(5)))+",\"roadside\":"+std::string(z.b("roadside")?"false":"true")+",\"activate\":false}",z.b("roadside"));
+            for(const auto* mode:{"Brush","Marquee","Fill"})add(std::string("zone-mode-")+mode,mode,mode==std::string_view("Brush")?"ブラシ":mode==std::string_view("Marquee")?"範囲":"塗りつぶし",assist(mode),z.s("paintMode","Fill")==mode);
+            bar+="<span class='option-label'>奥行</span>";
+            const double depth=z.n("depth",10);
+            add("zone-depth-less","","−",number_command("zoningDepth","depth",std::max(1.0,depth-1)),false,depth>1);
+            bar+="<span class='readout'>"+std::format("{:.0f}m",depth)+"</span>";
+            add("zone-depth-more","","＋",number_command("zoningDepth","depth",std::min(12.0,depth+1)),false,depth<12);
+            add("zone-depth-max","","最大",number_command("zoningDepth","depth",12));
+            const auto& dev=live["development"];
+            context=std::format("建設中 {:.0f}棟 · 供給 電力 {:.0f}% / 上水 {:.0f}% / 下水 {:.0f}%",dev.n("underConstruction"),dev.n("powerService")*100,dev.n("waterService")*100,dev.n("sewageService")*100);
+        } else if(terrain) {
+            const double radius=t.n("radius",8),strength=t.n("strength",.8);
+            const auto settings=[&](double r,double s,std::string_view falloff){return "{\"type\":\"terrainSettings\",\"radius\":"+std::to_string(r)+",\"strength\":"+std::to_string(s)+",\"falloff\":"+json_string(falloff)+"}";};
+            bar+="<span class='option-label'>半径</span>";
+            add("terrain-radius-less","","−",settings(std::max(1.0,radius-1),strength,t.s("falloff","Smooth")));
+            bar+="<span class='readout'>"+std::format("{:.0f}m",radius)+"</span>";
+            add("terrain-radius-more","","＋",settings(std::min(64.0,radius+1),strength,t.s("falloff","Smooth")));
+            bar+="<span class='option-label'>強さ</span>";
+            add("terrain-strength-less","","−",settings(radius,std::max(.05,strength-.05),t.s("falloff","Smooth")));
+            bar+="<span class='readout'>"+std::format("{:.0f}%",strength*100)+"</span>";
+            add("terrain-strength-more","","＋",settings(radius,std::min(1.0,strength+.05),t.s("falloff","Smooth")));
+            const auto falloff=t.s("falloff","Smooth");
+            add("terrain-falloff","",falloff=="Smooth"?"滑らか":falloff=="Linear"?"線形":"一定",settings(radius,strength,falloff=="Smooth"?"Linear":falloff=="Linear"?"Constant":"Smooth"));
+            add("terrain-undo","Undo","地形を元に戻す","{\"type\":\"terrainHistory\",\"action\":\"undo\"}",false,t.b("canUndo"));
+            add("terrain-redo","Redo","地形をやり直す","{\"type\":\"terrainHistory\",\"action\":\"redo\"}",false,t.b("canRedo"));
+            add("terrain-underground","Underground","地下表示","{\"type\":\"undergroundView\",\"enabled\":"+std::string(t.b("underground")?"false":"true")+"}",t.b("underground"));
+            context=std::format("切土 {:.1f}m³ · 盛土 {:.1f}m³ · {:.0f}点",t.n("cut"),t.n("fill"),t.n("affected"));
+        } else if(track || station) {
+            if(track)add("rail-upgrade","Upgrade","既存線路をアップグレード","{\"type\":\"networkUpgrade\",\"kind\":\"Track\",\"enabled\":"+std::string(live["upgrade"].b("active")?"false":"true")+"}",live["upgrade"].b("active"));
+            add("rail-anarchy","Anarchy","制約無視",assist("Anarchy"),c.b("anarchy"));
+            add("rail-snap","Snap","線路にスナップ",assist("RailSnap"),rc.b("snapEnabled",true));
+            if(track) {
+                add("rail-straight","Straight","自動接続",assist("Straight"),!rc.b("manualCurve"));
+                add("rail-curve","Curve","手動カーブ",assist("Curve"),rc.b("manualCurve"));
+                const double height=rail.n("heightOffset");
+                add("rail-down","","−",number_command("railTrackConfig","height",std::max(-12.0,height-1)));
+                bar+="<span class='readout'>"+std::format("{:+.0f}m",height)+"</span>";
+                add("rail-up","","＋",number_command("railTrackConfig","height",std::min(30.0,height+1)));
+            } else add("rail-rotate","Rotate","90°回転",assist("Rotate"));
+            if(selected!="rail.depot")for(const auto* mode:{"Underground","Surface","Elevated"})add(std::string("rail-structure-")+mode,mode,mode==std::string_view("Underground")?"地下 −6m":mode==std::string_view("Surface")?"地上 0m":"高架 ＋6m","{\"type\":\"railTrackConfig\",\"elevation\":"+json_string(mode)+"}",rail.s("elevationMode","Surface")==mode);
+            context=std::format("延長 {:.0f}m · 勾配 {:.1f}% · ${:.0f}",rc.n("distance"),rc.n("gradePercent"),rc.n("cost"));
+        } else if(selected.starts_with("rail.service")) {
+            add("line-back","Undo","1駅戻す","{\"type\":\"railLine\",\"action\":\"back\"}",false,line.n("stopCount")>0);
+            add("line-finish","","開業して運行開始","{\"type\":\"railLine\",\"action\":\"finish\"}",false,line.b("canFinish"));
+            const auto count=line.n("stopCount");
+            context=std::format("停車駅 {:.0f} · ",count)+(count==0?"最初の駅の水色の停車ポイントをクリック":count==1?"線路で接続した次の駅を選択":"駅を追加するか、開業して運行開始");
+            if(line.b("invalid"))context+=" · "+line.s("message");
+        } else if(prop) {
+            const bool row=live.b("propRowMode"),align=live.b("propAlignRow",true);const double spacing=live.n("propSpacing",3);
+            const auto settings=[&](bool r,double s,bool a){return "{\"type\":\"propSettings\",\"mode\":\""+std::string(r?"Row":"Single")+"\",\"spacing\":"+std::to_string(s)+",\"align\":"+std::string(a?"true":"false")+"}";};
+            add("prop-single","Single","単品",settings(false,spacing,align),!row);
+            add("prop-row","Row","一列",settings(true,spacing,align),row);
+            add("prop-less","","−",settings(row,std::max(.5,spacing-.5),align),false,row);
+            bar+="<span class='readout'>"+std::format("{:.1f}m",spacing)+"</span>";
+            add("prop-more","","＋",settings(row,std::min(30.0,spacing+.5),align),false,row);
+            add("prop-align","Align","列方向に整列",settings(row,spacing,!align),align,row);
+            add("prop-rotate","Rotate","90°回転",assist("Rotate"),false,selected!="prop.Remove");
+            context=std::format("装飾 {:.0f} / 2000 · ",live.n("propCount"))+(row?(live.b("propRowStarted")?"終点をクリック":"始点をクリック"):"地面をクリックして設置");
+        } else if(area) {
+            bar+="<span class='option-label'>半径</span>";
+            add("area-less","","−","");bar+="<span class='readout'>"+std::format("{:.0f}m",municipality_radius)+"</span>";add("area-more","","＋","");
+            std::string target="自動";
+            for(const auto& town:live["regionalNetwork"]["municipalities"].list)if(town.n("id")==static_cast<double>(municipality_target))target=town.s("name","自治体");
+            add("area-target","",target,"");
+            add("area-undo","Undo","区域を元に戻す","{\"type\":\"municipalityHistory\",\"action\":\"undo\"}",false,live["regionalNetwork"]["paint"].b("canUndo"));
+            context="左クリックで塗る・右クリックで消す。空き地から塗ると新しい自治体ができます。";
+        } else if(selected=="demolish") {
+            add("construction-undo","Undo","建設を元に戻す","{\"type\":\"infrastructureHistory\",\"action\":\"undo\"}",false,t.b("canInfrastructureUndo"));
+            add("construction-redo","Redo","建設をやり直す","{\"type\":\"infrastructureHistory\",\"action\":\"redo\"}",false,t.b("canInfrastructureRedo"));
+            context="撤去する対象をクリック。Escで終了。";
+        } else if(item) {
+            add("facility-anarchy","Anarchy","制約無視",assist("Anarchy"),c.b("anarchy"));
+            if(!selected.starts_with("utility.line") && !selected.starts_with("direct:") && !item->command.starts_with(control("Civic"))) {
+                add("facility-snap","Snap","位置スナップ",assist("FacilityPositionSnap"),c.b("positionSnapEnabled"));
+                add("facility-angle","Angle","角度スナップ",assist("FacilityAngleSnap"),c.b("angleSnapEnabled"));
+            }
+            if(!selected.starts_with("utility.line"))add("facility-rotate","Rotate","90°回転・右ドラッグで自由回転",assist("Rotate"));
+            context=selected.starts_with("utility.line")?"始点 → プレビュー → 終点。右クリックで一段戻す。":"道路から3m以内の平坦な空き地に配置";
+        }
+        if(!extra.empty())bar+=action_button("advanced-toggle","Settings","吸着・高さなどの詳細設定","",advanced);
+        html("assist",bar,options_markup);html("advanced",extra,advanced_markup);
+        el("advanced")->SetProperty("visibility",options && advanced && !extra.empty()?"visible":"hidden");
+        if(item) {
+            const auto& g=groups[static_cast<std::size_t>(selection_group)];const auto& cat=g.categories[static_cast<std::size_t>(selection_category)];
+            const auto quote=quotes.find(item->id);const auto price=quote!=quotes.end()?quote->second.price:(zone || prop || area || terrain?"$0":"");
+            const std::string chip="<span class='chip-picture'>"+picture(*item)+"</span><span class='chip-label'><small>"+escape_markup(g.label+" / "+cat.label)+"</small><strong>"+escape_markup(item->label)+"</strong></span><span class='chip-price'>"+escape_markup(price)+"</span>";
+            if(chip!=selection_markup){html("selection",chip,selection_markup);el("folded")->SetInnerRML(picture(*item));}
+        }
+        html("context",escape_markup(context),context_markup);
+        std::string panel;
+        if(group==0 && category==7) {
+            panel="<div class='panel-help'>線路でつながる駅を順番に選び、車庫を接続して開業します。</div>";
+            panel+="<div class='panel-help'>"+std::string(line.b("trackReady")?"✓ 線路":"○ 線路")+" · "+(line.n("stationCount")>=2?"✓ 2駅":"○ 2駅")+" · "+(line.b("depotReady")?"✓ 車庫":"○ 車庫")+"</div>";
+            if(line.b("active"))for(const auto& stop:line["stops"].list)panel+="<div class='panel-help'>"+escape_markup(stop.s("stationName",stop.s("name",stop.text)))+"</div>";
+            for(const auto& service:rail["services"].list) {
+                const bool running=service.s("state")=="Active";
+                const auto service_id=std::format("{:.0f}",service.n("id"));
+                const auto service_command=[&](std::string_view action){return "{\"type\":\"railService\",\"action\":"+json_string(action)+",\"serviceId\":"+service_id+"}";};
+                panel+="<div class='service'><strong>"+escape_markup(service.s("name"))+"</strong><span>"+(running?"運行中":"運休・接続待ち")+std::format(" · 乗客 {:.0f}/時",service.n("riders"))+"</span>"+
+                    "<span>"+std::format("収入 ${:.0f}/時 · 運行費 ${:.0f}/時",service.n("fareRevenue"),service.n("operatingCost"))+"</span><span>"+
+                    std::format("収支 ${:+.0f}/時 · {:.1f}本/時",service.n("operatingBalance"),service.n("frequency"))+"</span><div class='service-controls'>"+
+                    action_button("fare-less-"+service_id,"","−","{\"type\":\"railService\",\"action\":\"setFare\",\"serviceId\":"+service_id+",\"fare\":"+std::to_string(std::max(0.0,service.n("fare")-.25))+"}")+
+                    "<span>"+std::format("運賃 ${:.2f}",service.n("fare"))+"</span>"+
+                    action_button("fare-more-"+service_id,"","＋","{\"type\":\"railService\",\"action\":\"setFare\",\"serviceId\":"+service_id+",\"fare\":"+std::to_string(std::min(1.0e6,service.n("fare")+.25))+"}")+"</div><div class='service-controls'>"+
+                    action_button("trainsets-less-"+service_id,"","−",service_command("trainsetsDown"),false,service.n("trainsets")>0)+"<span>"+std::format("{:.0f}編成",service.n("trainsets"))+"</span>"+
+                    action_button("trainsets-more-"+service_id,"","＋",service_command("trainsetsUp"))+"</div>"+
+                    action_button("service-"+service_id,"",running?"運休":"運行開始",service_command(running?"suspend":"start"))+"</div>";
+            }
+        }
+        html("panel",panel,panel_markup);
+    }
+    void refresh_dynamic() {
+        std::vector<Item> direct;
+        std::string signature=std::to_string(direct_use);
+        for(const auto& building:live["directConstruction"]["items"].list) {
+            if(direct_use>=0 && building.n("use")!=direct_use)continue;
+            const auto key=building.s("id"),id="direct:"+key;
+            const auto name=building.s("name");
+            const auto price=std::format("${:.0f}",building.n("price"));
+            const auto footprint=std::format("{:.1f} × {:.1f}m",building.n("width"),building.n("depth"));
+            quotes[id]={id,price,"","道路から3m以内・平坦な空き地",true,"",footprint};
+            direct.push_back(option(id.c_str(),name.c_str(),"Buildings","{\"type\":\"directConstruction\",\"id\":"+json_string(key)+",\"price\":"+std::format("{:.8f}",building.n("price"))+"}"));
+            signature+=id+name+price;
+        }
+        std::vector<Item> custom{option("web.roads","道路断面エディター","Roads","web:roads")};
+        for(const auto& asset:live["roadBuilder"]["assets"].list) {
+            const auto key=asset.s("key"),id="asset:"+key;
+            custom.push_back(option(id.c_str(),asset.s("name").c_str(),"Roads",control("Roads")+"\n{\"type\":\"roadBuilder\",\"action\":\"selectAsset\",\"assetKey\":"+json_string(key)+"}"));
+            signature+=id+asset.s("name");
+        }
+        if(signature!=direct_signature) {
+            direct_signature=signature;groups[1].categories[5].items=std::move(direct);groups[0].categories[4].items=std::move(custom);
+            if((group==1 && category==5) || (group==0 && category==4))render_items();
+        }
+        std::string filters;
+        if(group==1 && category==5) {
+            const std::array<int,5> values{-1,0,1,2,4};const std::array<const char*,5> labels{"全","R","C","I","O"};
+            for(std::size_t i=0;i<values.size();++i)filters+=action_button("direct-filter-"+std::to_string(values[i]),"",labels[i],"",direct_use==values[i]);
+            filters+=action_button("direct-search","Settings","建物名で検索・アセット詳細","");
+        }
+        html("filters",filters,filters_markup);
+    }
+    void pick(const Item& item) {
+        if(!available(item))return;
+        if(item.command.starts_with("web:")){set_open(false);set_options(false);web_action(item.command.substr(4));return;}
+        if(selected.starts_with("municipality.") && !item.id.starts_with("municipality."))emit("{\"type\":\"municipalityBrush\",\"active\":false}");
+        selected=item.id;selection_group=group;selection_category=category;
+        if(item.command.starts_with("auto:"))emit("{\"type\":\"zoneAuto\",\"preset\":"+json_string(item.command.substr(5))+",\"roadside\":"+std::string(live["zoning"].b("roadside")?"true":"false")+"}");
+        else if(item.command.starts_with("municipality:"))municipality_command();
+        else {
+            if(item.id.starts_with("zone.") && !live["zoning"].b("active"))emit(control("Zoning"));
+            emit(item.command);
+        }
+        advanced=false;set_options(true);render_items();refresh_dynamic();
+    }
+    void render_items() {
+        const auto& g=groups[static_cast<std::size_t>(group)]; const auto& c=g.categories[static_cast<std::size_t>(category)];
+        hover_id.clear();tip_markup.clear();el("tooltip")->SetProperty("visibility","hidden");
+        for(std::size_t i=0;i<groups.size();++i)document->SetClass("group-"+std::to_string(i),static_cast<int>(i)==group);
+        const bool flat=g.categories.size()==1;
+        const bool show_items=!flat && (c.items.size()!=1 || (group==1 && category==5));
+        const std::size_t scroll_space=c.items.size()>3?16:0;
+        const std::size_t panel_width=(group==0 && category==7?216:76)+scroll_space;
+        el("item-panel")->SetProperty("width",std::to_string(panel_width)+"dp");
+        el("item-panel")->SetProperty("display",show_items?"block":"none");
+        el("flyout")->SetProperty("width",std::to_string(show_items?panel_width+52:46)+"dp");
+        std::string markup="<div class='tile-grid' style='height:"+std::to_string(std::max<std::size_t>(1,c.items.size())*64)+"dp;'>";
+        if(c.items.empty())markup+="<div class='panel-help'>この用途の建物はありません。</div>";
+        for(std::size_t i=0;!flat && i<c.items.size();++i) {
+            const auto& item=c.items[i]; const bool enabled=available(item);
+            markup+="<button id='item-"+std::to_string(i)+"' style='left:3dp;top:"+std::to_string(i*64+3)+"dp;' aria-label='"+escape_markup(item.label)+"' aria-disabled='"+(enabled?"false":"true")+"' class='item"+(selected==item.id?" selected":"")+(enabled?"":" locked")+"'>";
+            markup+=picture(item);
+            if(!enabled)markup+="<img class='lock' src='icon-ConstructionLock'/>";
+            markup+="</button>";
+        }
+        el("items")->SetInnerRML(markup+"</div>");
+        std::string categories;
+        for(std::size_t i=0;!flat && i<g.categories.size();++i) {
+            const std::string glyph="<img src='art/"+category_icon(group,i)+".png'/>";
+            categories+="<button id='category-"+std::to_string(i)+"' aria-label='"+escape_markup(g.categories[i].label)+"' class='"+(static_cast<int>(i)==category?"selected":"")+"'>"+glyph+"</button>";
+        }
+        if(flat)for(std::size_t i=0;i<c.items.size();++i)categories+="<button id='item-"+std::to_string(i)+"' aria-label='"+escape_markup(c.items[i].label)+"' class='"+(selected==c.items[i].id?"selected":"")+"'>"+picture(c.items[i])+"</button>";
+        el("categories")->SetInnerRML(categories);
+        if(group!=1 || category!=5)html("filters","",filters_markup);
+        refresh_options();
+    }
+    void update_tooltip() {
+        auto* button=pointer_known?context->GetElementAtPoint({static_cast<float>(pointer_x),static_cast<float>(pointer_y)}):nullptr;
+        while(button && button->GetTagName()!="button")button=button->GetParentNode();
+        const auto id=button?button->GetId():std::string{};
+        const double now=system.GetElapsedTime();
+        if(id.empty() || id!=hover_id) {
+            el("tooltip")->SetProperty("visibility","hidden");hover_id=id;tip_markup.clear();hover_since=now;
+            return;
+        }
+        if(now-hover_since<.18)return;
+        std::string text;
+        if(id.starts_with("item-")) {
+            const auto& g=groups[static_cast<std::size_t>(group)];const auto& c=g.categories[static_cast<std::size_t>(category)];
+            const auto index=static_cast<std::size_t>(std::stoi(id.substr(5)));if(index>=c.items.size())return;
+            const auto& item=c.items[index];
+            text="<small>"+escape_markup(g.label+" / "+c.label)+"</small><strong>"+escape_markup(item.label)+"</strong>";
+            if(const auto quote=quotes.find(item.id);quote!=quotes.end()) {
+                const std::string upkeep=quote_text(quote->second.upkeep);
+                text+="<span class='price'>"+escape_markup(quote->second.price+(upkeep.empty()?"":" ・ "+upkeep))+"</span>";
+                if(!quote->second.condition.empty())text+="<span class='"+std::string(quote->second.available?"condition":"unavailable")+"'>"+escape_markup(quote_text(quote->second.condition))+"</span>";
+                if(!quote->second.capacity.empty() || !quote->second.footprint.empty())text+="<span class='condition'>"+escape_markup(quote_text(quote->second.capacity)+" · "+quote_text(quote->second.footprint))+"</span>";
+            }
+            else if(item.id.starts_with("zone.") || item.id.starts_with("auto.") || item.id.starts_with("prop.") || item.id.starts_with("municipality."))text+="<span class='price'>$0</span>";
+            if(!available(item) && item.id.starts_with("zone.industrial"))text+="<span class='unavailable'>"+escape_markup(live["unlocks"].s("industrialReason","マイルストーン達成後に利用できます"))+"</span>";
+            text+="<span>"+escape_markup(item_help(item))+"</span>";
+        } else if(id.starts_with("category-")) {
+            const auto index=static_cast<std::size_t>(std::stoi(id.substr(9)));
+            const auto& g=groups[static_cast<std::size_t>(group)];
+            if(index<g.categories.size())text="<strong>"+escape_markup(g.label+" / "+g.categories[index].label)+"</strong>";
+        } else text="<strong>"+escape_markup(button->GetAttribute<Rml::String>("data-tip",""))+"</strong>";
+        if(text=="<strong></strong>")return;
+        auto* tip=el("tooltip");
+        if(text!=tip_markup) {
+            tip_markup=text;tip->SetInnerRML(text);
+            const float width=std::min((id.starts_with("item-")?250.F:156.F)*style.scale,static_cast<float>(state.width)-24*style.scale);
+            tip->SetProperty(Rml::PropertyId::Width,Rml::Property(width,Rml::Unit::PX));
+            context->Update();
+        }
+        const float gap=10*style.scale;
+        float x=static_cast<float>(pointer_x)+16*style.scale,y=static_cast<float>(pointer_y)+20*style.scale;
+        x=std::clamp(x,gap,std::max(gap,static_cast<float>(state.width)-tip->GetOffsetWidth()-gap));
+        if(y+tip->GetOffsetHeight()+gap>state.height)y=static_cast<float>(pointer_y)-tip->GetOffsetHeight()-12*style.scale;
+        y=std::clamp(y,gap,std::max(gap,static_cast<float>(state.height)-tip->GetOffsetHeight()-gap));
+        tip->SetProperty(Rml::PropertyId::Left,Rml::Property(x,Rml::Unit::PX));
+        tip->SetProperty(Rml::PropertyId::Top,Rml::Property(y,Rml::Unit::PX));
+        tip->SetProperty("visibility","visible");
+    }
+    bool owns(int x,int y) const {
+        if(!visible || !context) return false;
+        auto* hit=context->GetElementAtPoint({static_cast<float>(x),static_cast<float>(y)});
+        return hit && hit!=document && hit->GetTagName()!="body";
+    }
+    void ProcessEvent(Rml::Event& event) override {
+        auto* button=event.GetTargetElement(); while(button && button->GetTagName()!="button")button=button->GetParentNode();
+        if(!button)return;
+        const auto id=button->GetId();
+        if(button->HasAttribute("disabled"))return;
+        const auto command=button->GetAttribute<Rml::String>("data-command","");
+        if(!command.empty()){emit(command);return;}
+        if(id.starts_with("group-")) {
+            const int next=std::stoi(id.substr(6));
+            if(open && next==group){set_open(false);return;}
+            web_action("closeFeature");web_action("closeNews");group=next;category=remembered_category[static_cast<std::size_t>(group)];render_items();refresh_dynamic();set_open(true);
+            const auto& g=groups[static_cast<std::size_t>(group)];
+            if(g.categories.size()==1 && g.categories[0].items.size()==1){const auto item=g.categories[0].items[0];pick(item);set_open(false);}
+        } else if(id.starts_with("category-")) {category=std::stoi(id.substr(9));remembered_category[static_cast<std::size_t>(group)]=category;render_items();refresh_dynamic();const auto& items=groups[static_cast<std::size_t>(group)].categories[static_cast<std::size_t>(category)].items;if(items.size()==1){const auto item=items[0];pick(item);}}
+        else if(id.starts_with("item-")) {
+            const auto item=groups[static_cast<std::size_t>(group)].categories[static_cast<std::size_t>(category)].items[static_cast<std::size_t>(std::stoi(id.substr(5)))];pick(item);
+        } else if(id=="advanced-toggle") {advanced=!advanced;refresh_options();}
+        else if(id=="folded") {group=selection_group;category=selection_category;render_items();refresh_dynamic();set_open(true);}
+        else if(id.starts_with("direct-filter-")){direct_use=std::stoi(id.substr(14));refresh_dynamic();}
+        else if(id=="direct-search"){set_open(false);set_options(false);web_action("direct");}
+        else if(id=="area-less" || id=="area-more") {
+            constexpr std::array<double,8> radii{16,32,48,64,96,128,192,256};
+            auto it=std::lower_bound(radii.begin(),radii.end(),municipality_radius);
+            auto index=std::min<std::ptrdiff_t>(std::distance(radii.begin(),it),7);
+            index=std::clamp<std::ptrdiff_t>(index+(id=="area-more"?1:-1),0,7);
+            municipality_radius=radii[static_cast<std::size_t>(index)];municipality_command();refresh_options();
+        } else if(id=="area-target") {
+            std::vector<std::uint64_t> ids{0};for(const auto& town:live["regionalNetwork"]["municipalities"].list)if(!town.b("isDefault"))ids.push_back(static_cast<std::uint64_t>(town.n("id")));
+            const auto it=std::find(ids.begin(),ids.end(),municipality_target);
+            const auto index=it==ids.end()?0:static_cast<std::size_t>(std::distance(ids.begin(),it)+1)%ids.size();
+            municipality_target=ids[index];municipality_command();refresh_options();
+        } else if(id=="tray-close")set_open(false);
+        else if(id=="pin"){pinned=!pinned;button->SetClass("selected",pinned);}
+        else if(id=="close"){emit(control("CloseContext"));set_open(false);set_options(false);}
+    }
+    ~Impl() override {if(initialized)Rml::Shutdown();}
+};
+RmlConstruction::RmlConstruction() : impl_(std::make_unique<Impl>()) {}
+RmlConstruction::~RmlConstruction()=default;
+bool RmlConstruction::initialize(const std::filesystem::path& directory,Command command,WebAction web_action) {
+    auto& s=*impl_; s.command=std::move(command);s.web_action=std::move(web_action);
+    s.renderer=std::make_unique<RmlMeshRenderer>(directory);
+    Rml::SetSystemInterface(&s.system);Rml::SetRenderInterface(s.renderer.get());
+    if(!Rml::Initialise())return false;
+    s.initialized=true;
+    if(!UiIconSystem::instance().atlas() || !UiIconSystem::instance().atlas()->valid()) {
+        std::string error; (void)UiIconSystem::instance().load_default(&error);
+    }
+    std::array<wchar_t,MAX_PATH> windows{};GetWindowsDirectoryW(windows.data(),static_cast<UINT>(windows.size()));
+    const auto fonts=std::filesystem::path(windows.data())/L"Fonts";
+    if(!Rml::LoadFontFace((fonts/L"YuGothM.ttc").generic_string(),"Metroplex JP",Rml::Style::FontStyle::Normal,Rml::Style::FontWeight::Normal))return false;
+    Rml::LoadFontFace((fonts/L"YuGothB.ttc").generic_string(),"Metroplex JP",Rml::Style::FontStyle::Normal,Rml::Style::FontWeight::Bold);
+    s.context=Rml::CreateContext("metroplex-construction",{1920,1080});
+    s.document=s.context?s.context->LoadDocument((directory/"construction.rml").generic_string()):nullptr;
+    if(!s.document)return false;
+    std::string toolbar;
+    for(std::size_t i=0;i<s.groups.size();++i)toolbar+="<button id='group-"+std::to_string(i)+"' class='root-"+std::to_string(i)+"' aria-label='"+s.groups[i].label+"' data-tip='"+s.groups[i].label+"'><img src='art/"+group_icons[i]+".png'/></button>";
+    s.el("toolbar")->SetInnerRML(toolbar);s.render_items();s.document->Show();
+    s.document->AddEventListener("click",&s);
+    core::log(core::LogLevel::Info,"RmlUi construction initialized in the main DX12 frame");return true;
+}
+void RmlConstruction::set_catalog(std::vector<RetainedConstructionQuote> quotes) {
+    auto& s=*impl_;s.quotes.clear();for(auto& quote:quotes)s.quotes.emplace(quote.id,std::move(quote));
+    if(s.document)s.render_items();
+}
+void RmlConstruction::set_snapshot(std::string_view snapshot) {
+    auto& s=*impl_;const bool industrial=s.live["unlocks"].b("industrial");
+    if(!ConstructionJson(snapshot).update(s.live))return;
+    if(!s.document)return;
+    s.refresh_dynamic();
+    const auto& z=s.live["zoning"];
+    if(s.options && s.selection_group==1 && s.selection_category<5 && z.b("active")) {
+        std::string next;
+        if(z.b("erasing"))next="zone.clear";
+        else if(z.s("category")=="auto")next="auto."+z.s("autoPreset","RCIO");
+        else {
+            const auto use=z.s("category","residential");
+            const auto category=use=="mixed"?"residential":use;
+            const int density=z.b("erasing")?0:use=="mixed"?4:use=="office"?(z.n("density")<=1?1:2):static_cast<int>(z.n("density",2));
+            next="zone."+category+"."+std::to_string(density);
+        }
+        if(next!=s.selected){s.selected=next;if(next=="zone.clear")s.selection_category=6;s.render_items();}
+    }
+    if(industrial!=s.live["unlocks"].b("industrial") && s.group==1)s.render_items();
+    s.refresh_options();
+}
+void RmlConstruction::set_style(RetainedConstructionStyle style) {
+    auto& s=*impl_;
+    if(std::abs(style.scale-s.style.scale)>.001F || std::abs(style.bottom-s.style.bottom)>1.F)
+        core::log_format(core::LogLevel::Info,"RmlUi construction layout scale={} bottom={}",style.scale,style.bottom);
+    if(style.feature_open && !s.style.feature_open) {s.set_open(false);s.set_options(false);}
+    s.style=style;
+}
+bool RmlConstruction::pointer(std::string_view phase,unsigned button,int x,int y) {
+    auto& s=*impl_;if(!s.visible)return false;
+    s.pointer_x=x;s.pointer_y=y;s.pointer_known=true;
+    s.context->ProcessMouseMove(x,y,0);
+    const bool hit=s.owns(x,y);
+    if(hit!=s.pointer_over) {s.pointer_over=hit;s.web_action(hit?"pointer":"worldPointer");}
+    if(phase=="down") {
+        if(!hit){s.world_drag=true;return false;}
+        s.drag=true;s.drag_button=button;s.context->ProcessMouseButtonDown(button==1?2:button==2?1:0,0);return true;
+    }
+    if(phase=="up" || phase=="cancel") {
+        if(s.world_drag){s.world_drag=false;return false;}
+        const bool capture=s.drag;
+        if(capture) {
+            if(phase=="cancel")s.context->ProcessMouseMove(-1,-1,0);
+            s.context->ProcessMouseButtonUp(s.drag_button==1?2:s.drag_button==2?1:0,0);
+        }
+        s.drag=false;return capture || hit;
+    }
+    return s.drag || (hit && !s.world_drag);
+}
+bool RmlConstruction::wheel(float delta,int x,int y) {auto& s=*impl_;if(!s.owns(x,y))return false;s.context->ProcessMouseWheel(-delta,0);return true;}
+bool RmlConstruction::escape() {auto& s=*impl_;if(!s.visible || (!s.open && !s.options))return false;s.emit(control("CloseContext"));s.set_open(false);s.set_options(false);return true;}
+void RmlConstruction::cancel() {auto& s=*impl_;if(s.document){s.set_open(false);s.set_options(false);}s.drag=false;s.world_drag=false;if(s.pointer_over){s.pointer_over=false;s.web_action("worldPointer");}}
+void RmlConstruction::frame(const RetainedConstructionFrame& frame) {
+    auto& s=*impl_;s.state=frame;
+    const bool show=frame.visible;
+    s.renderer->begin(frame.width,frame.height);s.glass={};
+    if(!s.document)return;
+    if(show!=s.visible) {s.visible=show;s.document->SetProperty("visibility",show?"visible":"hidden");if(!show){s.drag=false;s.world_drag=false;s.el("tooltip")->SetProperty("visibility","hidden");if(s.pointer_over){s.pointer_over=false;s.web_action("worldPointer");}}}
+    if(!show)return;
+    s.context->SetDimensions({static_cast<int>(frame.width),static_cast<int>(frame.height)});
+    s.context->SetDensityIndependentPixelRatio(s.style.scale);
+    const float bottom=std::max(100.F,s.style.bottom/s.style.scale);
+    s.el("toolbar")->SetProperty("bottom",std::to_string(bottom)+"dp");
+    s.document->SetClass("reduced",s.style.reduced_motion);s.document->SetClass("opaque",!s.style.glass || s.style.reduce_transparency || s.style.high_contrast);
+    if(s.open && !s.pinned && ((frame.placing && !s.was_placing) || (frame.building && frame.cash<s.last_cash-.5)))s.set_open(false);
+    s.was_placing=frame.placing;
+    s.last_cash=frame.cash;
+    s.el("folded")->SetProperty("visibility",s.options && !s.open?"visible":"hidden");
+    s.el("folded")->SetProperty("bottom",std::to_string(bottom)+"dp");
+    s.context->Update();
+    if(s.options && s.advanced) {
+        const auto top=s.el("options")->GetAbsoluteOffset(Rml::BoxArea::Border).y;
+        s.el("advanced")->SetProperty(Rml::PropertyId::Bottom,Rml::Property(static_cast<float>(frame.height)-top+6*s.style.scale,Rml::Unit::PX));
+    }
+    if(s.open) {
+        const std::string anchor_id="group-"+std::to_string(s.group);
+        const auto anchor=s.el(anchor_id.c_str())->GetAbsoluteOffset(Rml::BoxArea::Border);
+        const float limit=static_cast<float>(frame.height)-s.style.bottom-s.el("flyout")->GetOffsetHeight();
+        const float top=std::max(8*s.style.scale,std::min(anchor.y,limit));
+        s.el("flyout")->SetProperty(Rml::PropertyId::Top,Rml::Property(top,Rml::Unit::PX));
+        s.context->Update();
+    }
+    s.update_tooltip();s.context->Update();s.context->Render();
+    if(s.style.glass && !s.style.reduce_transparency && !s.style.high_contrast) {
+        auto& glass=s.glass;glass.viewport_width=frame.width;glass.viewport_height=frame.height;glass.serial=1;
+        for(const auto* id:{"toolbar","categories","item-panel","options","advanced","folded","tooltip"}) {
+            if(!s.open && (std::string_view(id)=="categories" || std::string_view(id)=="item-panel"))continue;
+            auto* node=s.el(id);if(!node->IsVisible(true))continue;
+            const auto position=node->GetAbsoluteOffset(Rml::BoxArea::Border);
+            const float width=node->GetOffsetWidth(),height=node->GetOffsetHeight();
+            if(width<1 || height<1)continue;
+            auto& surface=glass.surfaces[glass.count++];surface.enabled=true;surface.id=50000+glass.count;surface.serial=1;
+            surface.viewport_width=frame.width;surface.viewport_height=frame.height;
+            surface.x=position.x;surface.y=position.y;surface.width=width;surface.height=height;
+            surface.radius=(std::string_view(id)=="toolbar"?24.F:std::string_view(id)=="tooltip"?10.F:std::string_view(id)=="options"?16.F:14.F)*s.style.scale;
+            surface.clip_left=std::max(0.F,surface.x);surface.clip_top=std::max(0.F,surface.y);
+            surface.clip_right=std::min(static_cast<float>(frame.width),surface.x+width);surface.clip_bottom=std::min(static_cast<float>(frame.height),surface.y+height);
+            surface.opacity=s.style.opacity;surface.reduced_motion=s.style.reduced_motion;
+            surface.hover=node->IsPseudoClassSet("hover")?1.F:0.F;
+        }
+    }
+}
+const PlayerUiMesh& RmlConstruction::mesh() const {return impl_->renderer->mesh();}
+std::vector<RetainedConstructionElement> RmlConstruction::inspect_layout() const {
+    const auto& s=*impl_;std::vector<RetainedConstructionElement> result;
+    if(!s.document)return result;
+    const auto visit=[&](auto&& self,Rml::Element* node)->void {
+        if(!node->GetId().empty()) {
+            const auto offset=node->GetAbsoluteOffset(Rml::BoxArea::Border);
+            result.push_back({node->GetId(),node->GetAttribute<Rml::String>("aria-label",""),offset.x,offset.y,
+                node->GetOffsetWidth(),node->GetOffsetHeight(),s.visible && node->IsVisible(true)});
+        }
+        for(int i=0;i<node->GetNumChildren();++i)self(self,node->GetChild(i));
+    };
+    visit(visit,s.document);return result;
+}
+const graphics::dx12::NativeGlassSnapshot& RmlConstruction::glass() const {return impl_->glass;}
+} // namespace metroplex::ui

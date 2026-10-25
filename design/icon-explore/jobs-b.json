@@ -1,0 +1,4 @@
+[["tier2-roads.png", [["roadLocal", "roadCollector", "roadArterial", "roadHighway"], ["roadCustom", "railTrack", "railStation", "railService"]], "small"],
+ ["tier2-zoning-supply.png", [["zoneSmart", "zoneResidential", "zoneCommercial", "zoneIndustrial"], ["zoneOffice", "directBuild", "power", "water"]], "small"],
+ ["tier2-civic.png", [["garbage", "fire", "police", "healthcare"], ["parks", "education", "decoration"]], "small"],
+ ["item-tree.png", [["tree"]], "large"]]

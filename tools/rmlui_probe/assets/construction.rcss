@@ -1,0 +1,72 @@
+body { width: 100%; height: 100%; margin: 0; font-family: "Metroplex JP"; font-size: 14dp; color: #f0f3f6; }
+div, button, input { box-sizing: border-box; }
+button { display: inline-block; font-family: "Metroplex JP"; font-size: 13dp; color: #eef2f6; cursor: pointer; tab-index: auto; background-color: #ffffff0c; border: 1dp #ffffff10; border-radius: 11dp; padding: 10dp 14dp; margin-right: 6dp; transition: background-color 0.12s, border-color 0.12s, transform 0.12s; }
+button:hover { background-color: #ffffff28; border-color: #ffffff55; }
+button:focus { border-color: #8dcbf4; }
+button:active { transform: translateY(1dp); }
+button.selected { background-color: #c8dbe536; border-color: #d8ebf4bb; }
+strong { font-weight: bold; }
+input { display: inline-block; font-family: "Metroplex JP"; font-size: 14dp; width: 190dp; height: 34dp; margin-left: 10dp; padding: 6dp 10dp; background-color: #0d1729a0; border: 1dp #9faebb66; border-radius: 7dp; color: #fff; tab-index: auto; cursor: text; }
+input:focus { border-color: #8dcbf4; }
+.glass { background-color: #17212d91; border: 1dp #dbe7f05c; border-radius: 18dp; backdrop-filter: blur(10dp); box-shadow: #0005 0 8dp 24dp; }
+body.glass-off .glass { backdrop-filter: none; }
+body.reduced button, body.reduced #flyout, body.reduced #options, body.reduced #graph, body.reduced #menu { transition: none; }
+#city { position: absolute; width: 100%; height: 100%; image-color: #bbcada; }
+#shade { position: absolute; width: 100%; height: 100%; background-color: #07142144; }
+#traffic { position: absolute; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.light { position: absolute; width: 220dp; height: 8dp; border-radius: 4dp; }
+.cyan { top: 42%; background-color: #6de0f2; }
+.gold { top: 60%; background-color: #f5c573; }
+.coral { top: 77%; background-color: #f38b7a; }
+.heading { position: absolute; left: 20dp; top: 20dp; padding: 12dp 20dp; }
+.heading strong { font-size: 17dp; letter-spacing: 2dp; }
+.heading span { margin-left: 16dp; color: #bdcbd5; }
+.top-actions { position: absolute; right: 20dp; top: 20dp; padding: 5dp; border-radius: 16dp; }
+.top-actions button { margin: 0 2dp; padding: 8dp 12dp; }
+#diagnostics { display: none; position: absolute; top: 83dp; right: 20dp; width: 300dp; padding: 14dp 18dp; font-size: 12dp; line-height: 1.7; }
+body.diagnostics #diagnostics { display: block; }
+.instructions { position: absolute; top: 100dp; left: 24dp; color: #d2dce6; line-height: 1.8; }
+#toolbar { position: absolute; left: 20dp; bottom: 176dp; width: 66dp; padding: 7dp; border-radius: 28dp; }
+#toolbar button { display: block; width: 50dp; height: 50dp; margin: 0 0 3dp; padding: 9dp 0; text-align: center; border-radius: 18dp; font-size: 23dp; }
+#toolbar button:last-child { margin-bottom: 0; }
+.group-icon { display: block; text-align: center; }
+#flyout { position: absolute; left: 102dp; bottom: 176dp; width: 500dp; height: 345dp; transform: translateX(0); transition: transform 0.22s; }
+#flyout.closed { visibility: hidden; transform: translateX(-12dp); pointer-events: none; }
+.panel-heading { display: flex; align-items: center; height: 57dp; padding: 10dp 16dp; border-bottom: 1dp #ffffff20; }
+.panel-heading strong { flex: 1; font-size: 15dp; }
+.close { width: 30dp; height: 30dp; border-radius: 15dp; margin: 0; padding: 0; font-size: 20dp; text-align: center; }
+#categories { padding: 12dp 14dp 6dp; white-space: nowrap; }
+#categories button { padding: 8dp 12dp; }
+#items { display: flex; padding: 8dp 14dp; }
+.item { display: block; flex: 0 0 145dp; width: 145dp; min-width: 0; height: 156dp; margin-right: 8dp; padding: 8dp; text-align: left; }
+.item:last-child { margin-right: 0; }
+.item img, .item .placeholder { display: block; width: 100%; height: 84dp; border-radius: 8dp; margin-bottom: 6dp; }
+.placeholder { background-color: #7fa7ba35; text-align: center; padding-top: 18dp; font-size: 32dp; color: #bce0f3; }
+.item strong { display: block; font-size: 13dp; white-space: nowrap; }
+.item .cost { display: block; margin-top: 4dp; color: #afcfde; font-size: 12dp; }
+.panel-footer { padding: 8dp 14dp; color: #c3ccd5; font-size: 12dp; }
+#options { position: absolute; left: 418dp; right: 20dp; bottom: 80dp; height: 58dp; padding: 8dp 12dp; display: flex; align-items: center; transform: translateY(0); transition: transform 0.2s; box-shadow: none; }
+#options.closed { visibility: hidden; transform: translateY(10dp); pointer-events: none; }
+#selection { min-width: 125dp; margin-right: 16dp; }
+.divider { width: 1dp; height: 28dp; background-color: #ffffff30; margin-right: 16dp; }
+.flex-fill { flex: 1; }
+#graph { position: absolute; top: 240dp; right: 20dp; width: 380dp; height: 295dp; transform: translateY(0); transition: transform 0.22s; }
+#graph.closed { visibility: hidden; transform: translateY(10dp); pointer-events: none; }
+.graph-value { padding: 14dp 20dp 0; font-size: 27dp; font-weight: bold; }
+.graph-value span { font-size: 13dp; color: #87dcb6; margin-left: 10dp; }
+#bars { display: flex; align-items: flex-end; height: 135dp; padding: 12dp 20dp; }
+.bar { flex: 1; margin-right: 6dp; border-radius: 4dp 4dp 0 0; background-color: #9bc9ddc0; }
+.graph-note { padding-left: 20dp; color: #b4c3ce; font-size: 11dp; }
+.time-panel { position: absolute; bottom: 80dp; left: 20dp; width: 380dp; height: 80dp; padding: 13dp 16dp; }
+.time-panel span { margin-left: 14dp; color: #b7c9d3; }
+.time-panel div { margin-top: 8dp; font-size: 12dp; color: #b7c9d3; }
+.bottom-bar { position: absolute; left: 20dp; right: 20dp; bottom: 20dp; height: 44dp; padding: 10dp 16dp; display: flex; align-items: center; box-shadow: none; }
+#feedback { flex: 1; color: #ccd9e2; font-size: 12dp; }
+.bottom-bar strong { font-size: 14dp; }
+#tooltip { display: none; position: absolute; padding: 9dp 14dp; font-size: 13dp; pointer-events: none; border-radius: 10dp; }
+.menu-backdrop { position: absolute; width: 100%; height: 100%; background-color: #020b1770; display: flex; align-items: center; justify-content: center; }
+.menu-backdrop.closed { visibility: hidden; pointer-events: none; }
+.menu-window { width: 300dp; padding: 24dp; }
+.menu-window strong { display: block; font-size: 22dp; margin-bottom: 20dp; }
+.menu-window button { display: block; width: 100%; margin: 10dp 0 0; }
+@media (max-width: 1050dp) { #graph { top: 165dp; width: 310dp; } #options button { padding: 8dp; } #options { left: 20dp; bottom: 170dp; } #flyout, #toolbar { bottom: 244dp; } }

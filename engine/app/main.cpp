@@ -164,6 +164,9 @@
 #include "engine/utilities/starter_utilities.h"
 #include "engine/ui/player_ui.h"
 #include "engine/ui/player_ui_render.h"
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+#include "engine/ui/rml_construction.h"
+#endif
 #include "engine/ui/data_visualization.h"
 #include "engine/ui/management_ui.h"
 #include "engine/ui/notification_center.h"
@@ -3481,6 +3484,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
         std::deque<std::string> web_ui_messages;
         platform::windows::WebView2Host web_ui;
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+        std::unique_ptr<ui::RmlConstruction> rml_construction;
+        ui::RetainedConstructionStyle rml_construction_style;
+        bool rml_construction_style_ready=false;
+        auto rml_construction_config_at=std::chrono::steady_clock::time_point::min();
+#endif
         bool web_ui_enabled = false;
         bool web_ui_failure_reported = false;
         std::optional<bool> last_web_hud_hidden;
@@ -3583,6 +3592,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         renderer.set_wind_hdr_v1_enabled(wind_hdr_v1_enabled);
         renderer.set_wind_hdr_v1_diagnostics(wind_hdr_v1_explicit || !wind_hdr_normal_fixture.empty());
         renderer.initialize(window.native_handle(), window.width(), window.height());
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+        if(arguments.find(L"--web-construction")==std::wstring::npos && !asset_builder_mode) {
+            auto retained=std::make_unique<ui::RmlConstruction>();
+            if(retained->initialize(runtime_paths.install_root/"rml_construction",
+                [&](std::string message){if(web_ui_messages.size()<512U)web_ui_messages.push_back(std::move(message));},
+                [&](std::string_view action){
+                    (void)web_ui.post_json("{\"type\":\"retainedConstruction\",\"action\":\""+std::string(action)+"\"}");
+                })) rml_construction=std::move(retained);
+            else core::log(core::LogLevel::Warning,"RmlUi construction unavailable; keeping the Web UI construction controls");
+        }
+#endif
         renderer.set_weather(weather_state);
         renderer.set_deterministic_capture(arguments.find(L"--capture-deterministic") != std::wstring::npos);
         if (arguments.find(L"--simulate-gpu-failure") != std::wstring::npos)
@@ -19045,6 +19065,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (!type) continue;
                 if (*type == "ready") {
                     web_ui.mark_document_ready();
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                    if(rml_construction) {
+                        rml_construction_style_ready=false;
+                        (void)web_ui.post_json("{\"type\":\"retainedConstruction\",\"action\":\"enable\",\"enabled\":true}");
+                    }
+#endif
                     web_construction_catalog_sent=0;
                     if (native_glass_surfaces_enabled || native_glass_toolbar_opt_in || native_glass_benchmark || native_glass_ui_capture) {
                         ++native_glass_epoch; native_glass_dom_serial = 0U; native_glass_nonce = 0U; native_glass_highest_begin_nonce=0U;
@@ -19227,6 +19253,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     renderer.set_native_glass_toolbar(next);
                     continue;
                 }
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                if(*type=="retainedConstruction") {
+                    if(rml_construction) {
+                        const auto action=web_json_string(message,"action").value_or("");
+                        if(action=="escape") (void)rml_construction->escape();
+                        else if(action=="style") {
+                            const double vw=web_json_number(message,"viewportWidth").value_or(window.width());
+                            const double vh=web_json_number(message,"viewportHeight").value_or(window.height());
+                            rml_construction_style.scale=static_cast<float>(std::clamp(web_json_number(message,"scale").value_or(1)*window.width()/std::max(1.0,vw),.5,2.5));
+                            rml_construction_style.bottom=static_cast<float>(web_json_number(message,"bottom").value_or(235)*window.height()/std::max(1.0,vh));
+                            rml_construction_style.opacity=static_cast<float>(web_json_number(message,"opacity").value_or(.35));
+                            rml_construction_style.glass=native_glass_surfaces_enabled && web_json_bool(message,"glass").value_or(true);
+                            rml_construction_style.reduced_motion=web_json_bool(message,"reducedMotion").value_or(false);
+                            rml_construction_style.high_contrast=web_json_bool(message,"highContrast").value_or(false);
+                            rml_construction_style.reduce_transparency=web_json_bool(message,"reduceTransparency").value_or(false);
+                            rml_construction_style.feature_open=web_json_bool(message,"featureOpen").value_or(false);
+                            rml_construction->set_style(rml_construction_style);
+                            rml_construction_style_ready=true;
+                        }
+                    }
+                    continue;
+                }
+#endif
                 if (*type == "uiLocale") {
                     const auto language = web_json_string(message, "language").value_or("");
                     if (language != "ja" && language != "en") continue;
@@ -21106,6 +21155,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (*type == "control") {
                     if (const auto name = web_json_string(message, "name")) {
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                        if(rml_construction && (*name=="CloseContext" || *name=="OpenMenu" || *name=="CityScreen")) rml_construction->cancel();
+#endif
                         if (const auto control = web_ui_control(*name)) apply_ui_control(*control);
                     }
                     continue;
@@ -21318,6 +21370,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto y = scale_pointer("y", "viewportHeight", window.height());
                     const auto button_value = web_json_number(message, "button").value_or(0.0);
                     const auto button = static_cast<std::uint8_t>(std::clamp(button_value, 0.0, 2.0));
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                    if(rml_construction && rml_construction->pointer(*phase,button,x,y)) {
+                        window.inject_mouse_cancel(button,x,y); continue;
+                    }
+#endif
                     if (web_world_input_blocked()) {
                         if (*phase == "up" || *phase == "cancel")
                             window.inject_mouse_cancel(button, x, y);
@@ -21329,6 +21386,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "wheel") {
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                    if(rml_construction && rml_construction->wheel(static_cast<float>(web_json_number(message,"delta").value_or(0)),
+                        scale_pointer("x","viewportWidth",window.width()),scale_pointer("y","viewportHeight",window.height())))continue;
+#endif
                     if (web_world_input_blocked()) continue;
                     window.inject_mouse_move(
                         scale_pointer("x", "viewportWidth", window.width()),
@@ -31775,6 +31836,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                         direct_catalog << ']';
                         std::ostringstream construction_catalog;
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                        std::vector<ui::RetainedConstructionQuote> rml_quotes;
+#endif
                         construction_catalog << "{\"revision\":" << web_construction_catalog_revision << ",\"items\":[";
                         bool first_catalog_item = true;
                         const auto catalog_money = [](double value) {
@@ -31784,6 +31848,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             std::string_view feature, std::string_view category, bool available,
                             std::string price, std::string upkeep, std::string_view capacity,
                             std::string_view footprint, std::string_view condition) {
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                            rml_quotes.push_back({std::string(id),price,upkeep,std::string(condition),available,std::string(capacity),std::string(footprint)});
+#endif
                             if (!first_catalog_item) construction_catalog << ',';
                             first_catalog_item = false;
                             construction_catalog << "{\"id\":\"" << json_escape(id)
@@ -31917,6 +31984,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         construction_catalog << "]}";
                         cached_web_direct_catalog=direct_catalog.str();
                         cached_web_construction_catalog=construction_catalog.str();
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                        if(rml_construction)rml_construction->set_catalog(std::move(rml_quotes));
+#endif
                         web_construction_catalog_key=web_catalog_key;
                     }
                     const double web_waste_generated =
@@ -32751,6 +32821,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     append_road_builder_snapshot(snapshot);
                     append_asset_builder_snapshot(snapshot);
                     snapshot << '}';
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                    if(rml_construction)rml_construction->set_snapshot(snapshot.str());
+#endif
                     if (web_ui.post_json(snapshot.str())) {
                         last_web_ui_snapshot = frame_time;
                         if (include_web_construction_catalog) {
@@ -34702,6 +34775,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
 #endif
                     const auto native_glass_render_cpu_start = native_glass_benchmark ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                    if(rml_construction) {
+                        ui::RetainedConstructionFrame retained;
+                        retained.width=window.width();retained.height=window.height();
+                        retained.visible=rml_construction_style_ready && interactive_window_mode && game_active && web_ui_enabled && web_ui.ready() && web_ui.visible() &&
+                            player_ui.screen==ui::UiScreen::City && !player_ui.hud_hidden && !web_modal_input_capture && !startup_loading_active;
+                        retained.anarchy=construction_anarchy;
+                        retained.position_snap=utility_facility_mode && utility_facility_position_snap_enabled;
+                        retained.angle_snap=utility_facility_mode && utility_facility_angle_snap_enabled;
+                        retained.road_snap=road_tool.snap_settings().enabled;retained.road_angle=road_tool.snap_settings().guideline;
+                        retained.building=player_ui.tool!=ui::PlayerTool::Select;
+                        retained.placing=road_tool.placing() || rail_pending_start.has_value();
+                        retained.cash=visual_finance.cash_balance();
+                        rml_construction->frame(retained);
+                        renderer.set_retained_ui_glass(rml_construction->glass());
+                        if(web_ui_enabled && web_ui.ready())renderer.set_player_ui_mesh(rml_construction->mesh());
+                        if(web_ui_enabled && web_ui.ready() && web_ui.visible() &&
+                            (rml_construction_config_at==std::chrono::steady_clock::time_point::min() || frame_time-rml_construction_config_at>=std::chrono::seconds{1})) {
+                            // Loading can discard queued presentation messages; replay
+                            // layout independently of DOM mutations and glass mode.
+                            (void)web_ui.post_json("{\"type\":\"retainedConstruction\",\"action\":\"enable\",\"enabled\":true}");
+                            rml_construction_config_at=frame_time;
+                        }
+                    }
+#endif
                     renderer.render_frame();
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
                     if ((native_glass_surfaces_enabled || native_glass_toolbar_opt_in || native_glass_benchmark) && web_ui.ready() && web_ui.visible()) {

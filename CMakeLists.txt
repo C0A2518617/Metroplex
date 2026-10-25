@@ -18,6 +18,11 @@ option(METROPLEX_ENABLE_DX12_DEBUG_LAYER "Enable the DirectX 12 debug layer in D
 option(METROPLEX_ENABLE_GPU_VALIDATION "Enable DirectX 12 GPU-based validation" OFF)
 option(METROPLEX_DEMO_BUILD "Build with Demo branding and Demo rules enabled" OFF)
 option(METROPLEX_ENABLE_WEB_UI "Build the WebView2 player UI and its probe" OFF)
+option(METROPLEX_ENABLE_RMLUI_PROTOTYPE "Build the standalone RmlUi construction UI prototype" OFF)
+option(METROPLEX_ENABLE_RMLUI_CONSTRUCTION "Use retained RmlUi construction controls inside the game" OFF)
+if(METROPLEX_ENABLE_RMLUI_CONSTRUCTION AND NOT METROPLEX_ENABLE_WEB_UI)
+    message(FATAL_ERROR "The incremental RmlUi construction port requires METROPLEX_ENABLE_WEB_UI for the remaining HUD")
+endif()
 option(METROPLEX_ACTOR_ADDRESS_SANITIZER "Instrument the large road-actor CPU stress path with AddressSanitizer" OFF)
 option(METROPLEX_ENABLE_SYSTEM_FONTS "Use FreeType and Fontconfig for Linux system-font rasterization when available" ON)
 
@@ -27,6 +32,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+if(METROPLEX_ENABLE_RMLUI_PROTOTYPE OR METROPLEX_ENABLE_RMLUI_CONSTRUCTION)
+    add_subdirectory(tools/rmlui_probe)
+endif()
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
 configure_file(engine/shipping/product_version.h.in
     "${CMAKE_CURRENT_BINARY_DIR}/generated/product_version.h" @ONLY)
@@ -400,6 +408,9 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
         tools/web_ui_probe/main.cpp
         engine/platform/windows/metroplex.manifest
     )
+    if(TARGET metroplex_rmlui_probe)
+        add_dependencies(metroplex_web_ui_probe metroplex_rmlui_probe)
+    endif()
     target_link_libraries(metroplex_web_ui_probe PRIVATE metroplex_web_ui metroplex_dx12)
     set_target_properties(metroplex_web_ui_probe PROPERTIES WIN32_EXECUTABLE TRUE)
     add_custom_command(TARGET metroplex_web_ui_probe POST_BUILD
@@ -434,6 +445,10 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
 endif()
 
 add_executable(metroplex engine/app/main.cpp)
+if(METROPLEX_ENABLE_RMLUI_CONSTRUCTION)
+    target_link_libraries(metroplex PRIVATE metroplex_rmlui_construction)
+    add_dependencies(metroplex metroplex_rmlui_construction_assets)
+endif()
 include(cmake/MetroplexSteam.cmake)
 if(METROPLEX_DEMO_BUILD)
     set(METROPLEX_BUILD_EDITION Demo)
@@ -1105,6 +1120,7 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/styles/asset-builder.css"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/legacy/app.js"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/legacy/asset-builder.js"
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/legacy/rml-construction.js"
             "${CMAKE_CURRENT_SOURCE_DIR}/third_party/react/LICENSE"
         VERBATIM
     )

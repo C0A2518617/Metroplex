@@ -1667,7 +1667,7 @@ void Dx12Renderer::create_ui_pipeline() {
 
     D3D12_DESCRIPTOR_RANGE texture_range{};
     texture_range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-    texture_range.NumDescriptors = 2U;
+    texture_range.NumDescriptors = 3U;
     texture_range.BaseShaderRegister = 0U;
     texture_range.RegisterSpace = 0U;
     texture_range.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
@@ -1703,7 +1703,7 @@ void Dx12Renderer::create_ui_pipeline() {
 
     D3D12_DESCRIPTOR_HEAP_DESC heap_desc{};
     heap_desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-    heap_desc.NumDescriptors = 2U;
+    heap_desc.NumDescriptors = 3U;
     heap_desc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
     throw_if_failed(device_->CreateDescriptorHeap(&heap_desc, IID_PPV_ARGS(&ui_texture_heap_)),
         "CreateDescriptorHeap(UI textures)");
@@ -1724,6 +1724,10 @@ void Dx12Renderer::create_ui_pipeline() {
     null_icons.Texture2DArray.MipLevels = 1U;
     null_icons.Texture2DArray.ArraySize = 1U;
     device_->CreateShaderResourceView(nullptr, &null_icons, descriptor);
+    descriptor.ptr += ui_srv_descriptor_size_;
+    D3D12_SHADER_RESOURCE_VIEW_DESC null_rgba = null_font;
+    null_rgba.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    device_->CreateShaderResourceView(nullptr, &null_rgba, descriptor);
 
     constexpr D3D12_INPUT_ELEMENT_DESC input_elements[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
@@ -5499,6 +5503,8 @@ bool Dx12Renderer::verify_dynamic_transport_uploads() {
 
 void Dx12Renderer::set_player_ui_mesh(const ui::PlayerUiMesh& mesh) {
     if (!initialized_) throw std::logic_error("UI mesh upload requires an initialized renderer");
+    if (mesh.rgba_atlas && (!ui_rgba_texture_ || mesh.rgba_atlas->generation != ui_rgba_generation_))
+        upload_ui_rgba_atlas(*mesh.rgba_atlas);
     if (mesh.font_atlas && (!ui_font_texture_ || mesh.font_atlas->generation != ui_font_generation_)) {
         upload_ui_font_atlas(*mesh.font_atlas);
     }
@@ -5507,6 +5513,50 @@ void Dx12Renderer::set_player_ui_mesh(const ui::PlayerUiMesh& mesh) {
     }
     pending_ui_ = mesh;
     ++ui_revision_;
+}
+
+void Dx12Renderer::upload_ui_rgba_atlas(const ui::UiRgbaAtlas& atlas) {
+    if (!device_ || !atlas.width || !atlas.height ||
+        atlas.pixels.size() != static_cast<std::size_t>(atlas.width) * atlas.height * 4U) return;
+    wait_idle();
+    D3D12_RESOURCE_DESC desc{};
+    desc.Dimension=D3D12_RESOURCE_DIMENSION_TEXTURE2D; desc.Width=atlas.width; desc.Height=atlas.height;
+    desc.DepthOrArraySize=1; desc.MipLevels=1; desc.Format=DXGI_FORMAT_R8G8B8A8_UNORM; desc.SampleDesc.Count=1;
+    D3D12_HEAP_PROPERTIES heap{}; heap.Type=D3D12_HEAP_TYPE_DEFAULT;
+    ComPtr<ID3D12Resource> texture,upload;
+    throw_if_failed(device_->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&desc,
+        D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(&texture)),"Create retained UI atlas");
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{}; UINT rows=0; UINT64 row_size=0,bytes=0;
+    device_->GetCopyableFootprints(&desc,0,1,0,&footprint,&rows,&row_size,&bytes);
+    D3D12_RESOURCE_DESC buffer{}; buffer.Dimension=D3D12_RESOURCE_DIMENSION_BUFFER; buffer.Width=bytes;
+    buffer.Height=1; buffer.DepthOrArraySize=1; buffer.MipLevels=1; buffer.SampleDesc.Count=1; buffer.Layout=D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    heap.Type=D3D12_HEAP_TYPE_UPLOAD;
+    throw_if_failed(device_->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&buffer,
+        D3D12_RESOURCE_STATE_GENERIC_READ,nullptr,IID_PPV_ARGS(&upload)),"Create retained UI upload");
+    std::byte* mapped=nullptr; D3D12_RANGE no_read{0,0};
+    throw_if_failed(upload->Map(0,&no_read,reinterpret_cast<void**>(&mapped)),"Map retained UI atlas");
+    const auto pitch=static_cast<std::size_t>(atlas.width)*4U;
+    for(UINT row=0;row<rows;++row)
+        std::memcpy(mapped+footprint.Offset+static_cast<std::size_t>(row)*footprint.Footprint.RowPitch,
+            atlas.pixels.data()+static_cast<std::size_t>(row)*pitch,pitch);
+    upload->Unmap(0,nullptr);
+    throw_if_failed(command_allocators_[frame_index_]->Reset(),"Reset retained UI allocator");
+    throw_if_failed(command_list_->Reset(command_allocators_[frame_index_].Get(),nullptr),"Reset retained UI upload list");
+    D3D12_TEXTURE_COPY_LOCATION destination{},source{};
+    destination.pResource=texture.Get(); destination.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    source.pResource=upload.Get(); source.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT; source.PlacedFootprint=footprint;
+    command_list_->CopyTextureRegion(&destination,0,0,0,&source,nullptr);
+    D3D12_RESOURCE_BARRIER barrier{}; barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition.pResource=texture.Get(); barrier.Transition.StateBefore=D3D12_RESOURCE_STATE_COPY_DEST;
+    barrier.Transition.StateAfter=D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE; barrier.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    command_list_->ResourceBarrier(1,&barrier);
+    throw_if_failed(command_list_->Close(),"Close retained UI upload");
+    ID3D12CommandList* lists[]{command_list_.Get()}; command_queue_->ExecuteCommandLists(1,lists); wait_idle();
+    D3D12_SHADER_RESOURCE_VIEW_DESC srv{}; srv.Format=desc.Format; srv.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
+    srv.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING; srv.Texture2D.MipLevels=1;
+    auto handle=ui_texture_heap_->GetCPUDescriptorHandleForHeapStart(); handle.ptr+=2U*ui_srv_descriptor_size_;
+    device_->CreateShaderResourceView(texture.Get(),&srv,handle);
+    ui_rgba_texture_=std::move(texture); ui_rgba_generation_=atlas.generation; ++frame_metrics_.resource_creations_ui;
 }
 
 void Dx12Renderer::upload_ui_font_atlas(const ui::UiFontAtlas& atlas) {
@@ -9937,7 +9987,11 @@ void Dx12Renderer::render_frame() {
     const D3D12_VIEWPORT output_viewport{0,0,static_cast<float>(extent_.width),static_cast<float>(extent_.height),0,1};
     const D3D12_RECT output_scissor{0,0,static_cast<LONG>(extent_.width),static_cast<LONG>(extent_.height)};
     // NATIVE_GLASS_TONEMAP_BEGIN: inactive path retains the original target and PSO.
-    const bool native_glass_resources_ok=native_glass_geometry_valid() && ensure_native_glass_resources();
+    const bool retained_glass_valid=native_glass_enabled_ && retained_ui_glass_.count>0 && retained_ui_glass_.count<=NativeGlassSnapshot::capacity &&
+        retained_ui_glass_.viewport_width==extent_.width && retained_ui_glass_.viewport_height==extent_.height &&
+        std::all_of(retained_ui_glass_.surfaces.begin(),retained_ui_glass_.surfaces.begin()+retained_ui_glass_.count,
+            [this](const auto& surface){return native_glass_surface_valid(surface);});
+    const bool native_glass_resources_ok=(native_glass_geometry_valid() || retained_glass_valid) && ensure_native_glass_resources();
     const auto native_glass_decision_at=std::chrono::steady_clock::now();
     NativeGlassToolbar native_glass_draw_toolbar=native_glass_toolbar_;
     auto native_glass_draw_updated=native_glass_updated_;
@@ -9969,6 +10023,18 @@ void Dx12Renderer::render_frame() {
         draw_snapshot.viewport_width=extent_.width;draw_snapshot.viewport_height=extent_.height;
         static_cast<NativeGlassToolbar&>(draw_snapshot.surfaces[0])=native_glass_draw_toolbar;
         draw_snapshot.surfaces[0].id=1;draw_snapshot.surfaces[0].opacity=.13F;
+    }
+    // Retained UI bounds are from the very context that produced this frame's
+    // foreground mesh. They need neither WebView freshness nor an ACK lease.
+    const bool web_glass_ready=native_glass_draw_mode==NativeGlassMode::Glass && native_glass_geometry_valid();
+    if(retained_glass_valid && native_glass_resources_ok) {
+        // Never promote expired WebView fallback regions back to live glass.
+        if(native_glass_draw_mode!=NativeGlassMode::Glass) { draw_snapshot.count=0; draw_snapshot.serial=native_glass_snapshot_.serial; }
+        draw_snapshot.viewport_width=extent_.width; draw_snapshot.viewport_height=extent_.height;
+        for(std::uint32_t i=0;i<retained_ui_glass_.count && draw_snapshot.count<NativeGlassSnapshot::capacity;++i)
+            draw_snapshot.surfaces[draw_snapshot.count++]=retained_ui_glass_.surfaces[i];
+        native_glass_draw_mode=NativeGlassMode::Glass;
+        native_glass_draw_toolbar=draw_snapshot.surfaces[0];
     }
     bool needs_shared_blur=false;
     for(std::uint32_t i=0;i<draw_snapshot.count;++i)needs_shared_blur=needs_shared_blur ||
@@ -10049,11 +10115,11 @@ void Dx12Renderer::render_frame() {
             surfaces_proof.ages_ms[i]=native_glass_draw_age_ms;
         }
         command_list_->RSSetScissorRects(1,&output_scissor);
-        native_glass_drawn_serial_=native_glass_draw_toolbar.serial;native_glass_ready_=draw_native_glass;
+        native_glass_drawn_serial_=native_glass_toolbar_.serial;native_glass_ready_=web_glass_ready;
         if(native_glass_multi_) {
-            native_glass_drawn_snapshot_serial_=draw_snapshot.serial;native_glass_snapshot_ready_=draw_native_glass;
-            if(draw_native_glass){native_glass_safe_snapshot_=draw_snapshot;native_glass_safe_snapshot_valid_=true;}
-        } else if(draw_native_glass){native_glass_last_safe_=native_glass_draw_toolbar;native_glass_last_safe_updated_=native_glass_updated_;native_glass_last_safe_valid_=true;}
+            native_glass_drawn_snapshot_serial_=native_glass_snapshot_.serial;native_glass_snapshot_ready_=web_glass_ready;
+            if(web_glass_ready){native_glass_safe_snapshot_=native_glass_snapshot_;native_glass_safe_snapshot_valid_=true;}
+        } else if(web_glass_ready){native_glass_last_safe_=native_glass_toolbar_;native_glass_last_safe_updated_=native_glass_updated_;native_glass_last_safe_valid_=true;}
 
     }
     // NATIVE_GLASS_COMPOSITE_END: native/WebView UI remains in its original later pass.
@@ -10556,6 +10622,7 @@ void Dx12Renderer::shutdown() noexcept {
     for (auto& buffer : debris_traffic_buffers_) buffer.reset();
     std::fill(std::begin(debris_buffer_revisions_), std::end(debris_buffer_revisions_), 0);
     pending_ui_ = {};
+    ui_rgba_texture_.Reset(); ui_rgba_generation_=0; retained_ui_glass_={};
     index_count_ = 0;
     building_mesh_prototypes_.clear();
     building_mesh_catalog_hash_ = 0U;
