@@ -1,11 +1,2 @@
-.mp-direct-construction { max-width:960px; padding:14px; }
-.mp-direct-construction p { color:var(--mp-text-muted,#b5bdc7); font-size:12px; margin:8px 0; }
-.mp-direct-filters { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:12px 0; }
-.mp-direct-filters input { flex:1; min-width:180px; padding:9px 12px; color:inherit; background:#121a23; border:1px solid #455161; border-radius:5px; }
-.mp-direct-filters button,.mp-direct-footer button { padding:8px 12px; background:#263240; color:inherit; border:1px solid #435164; border-radius:4px; }
-.mp-direct-filters button[aria-selected=true],.mp-direct-card[aria-pressed=true] { border-color:#8ac4e8; background:#263f51; }
-.mp-direct-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:8px; max-height:300px; overflow:auto; }
-.mp-direct-card { display:flex; flex-direction:column; gap:7px; text-align:left; color:inherit; background:#1c2733; border:1px solid #415065; padding:12px; border-radius:6px; cursor:pointer; }
-.mp-direct-card img { width:100%; height:90px; object-fit:contain; }
-.mp-direct-card span { color:#9ed7b8; }.mp-direct-card small { opacity:.7; }
-.mp-direct-footer { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:12px; font-size:12px; }
+/* Search field in the option bar (the shared tray lays out the rest). */
+#frame .mp-build-optbar .mp-direct-search { width: 200px; height: 30px; padding: 0 10px; color: inherit; font: inherit; font-size: 12px; background: rgba(0, 0, 0, .25); border: 1px solid var(--material-rim, rgba(255, 255, 255, .16)); border-radius: 15px; }

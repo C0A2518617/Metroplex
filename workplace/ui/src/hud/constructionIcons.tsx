@@ -30,6 +30,36 @@ function laneThumb(lanes: number, median = false, oneWay = false) {
   return <svg className="mp-build-thumb" viewBox={`0 0 ${W} ${H}`} aria-hidden="true" dangerouslySetInnerHTML={{ __html: s }} />;
 }
 
+/** Top-down rail drawing: sleepers and rails for one or two tracks. */
+function trackThumb(tracks: 1 | 2) {
+  const W = 64, H = 48;
+  let s = `<rect width="${W}" height="${H}" fill="#2f3a2c"/>`;
+  const centres = tracks === 1 ? [24] : [15, 33];
+  for (const y of centres) {
+    s += `<rect y="${y - 6}" width="${W}" height="12" fill="#6d6458"/>`;
+    for (let x = 2; x < W; x += 6) s += `<rect x="${x}" y="${y - 6}" width="3" height="12" fill="#4a3a2c"/>`;
+    s += `<rect y="${y - 3.5}" width="${W}" height="1.6" fill="#d7dde3"/><rect y="${y + 2}" width="${W}" height="1.6" fill="#d7dde3"/>`;
+  }
+  return <svg className="mp-build-thumb" viewBox={`0 0 ${W} ${H}`} aria-hidden="true" dangerouslySetInnerHTML={{ __html: s }} />;
+}
+
+/** Top-down station: platforms between tracks; longer and wider for central stations. */
+function stationThumb(central: boolean) {
+  const W = 64, H = 48, len = central ? 58 : 34, x = (W - len) / 2;
+  let s = `<rect width="${W}" height="${H}" fill="#2f3a2c"/>`;
+  const tracks = central ? [12, 20, 28, 36] : [18, 30];
+  for (const y of tracks) s += `<rect y="${y - 1.5}" width="${W}" height="3" fill="#8b8f95"/>`;
+  const platforms = central ? [[4, 5], [23.5, 1.5], [39, 5]] : [[11, 4], [33, 4]];
+  for (const [y, h] of platforms) s += `<rect x="${x}" y="${y}" width="${len}" height="${h}" rx="1" fill="#e2d6b8"/>`;
+  s += `<rect x="${x + len / 2 - 6}" y="${central ? 2 : 6}" width="12" height="4" rx="1" fill="#6fb6d9"/>`;
+  return <svg className="mp-build-thumb" viewBox={`0 0 ${W} ${H}`} aria-hidden="true" dangerouslySetInnerHTML={{ __html: s }} />;
+}
+
+const RAIL_ICON: Record<string, string> = {
+  track: '<path d="M8 2 6 22M16 2l2 20"/><path d="M5.5 6h13M5.2 10.5h13.6M4.8 15h14.4M4.4 19.5h15.2"/>',
+  station: '<path d="M3 9h18M5 9v11M19 9v11M3 20h18"/><path d="M8 13h8v4H8z"/><path d="M6 9l6-5 6 5"/>',
+  service: '<circle cx="5" cy="18" r="2.4"/><circle cx="19" cy="6" r="2.4"/><path d="M7 16.5c4-1 3-8 10-9"/><circle cx="12" cy="11.5" r="1.6"/>',
+};
 const ROAD_ICON: Record<string, string> = {
   local: '<path d="M10 3 8.5 21M14 3l1.5 18"/>',
   collector: '<path d="M8 3 5 21M16 3l3 18"/><path d="M12 4v3M12 10.5v3M12 17v3"/>',
@@ -65,6 +95,12 @@ export function CategoryGlyph({ feature, id, label }: { feature: string; id: str
     return <span className="mp-build-zone" style={{ background: color }} aria-hidden="true">{letter}</span>;
   }
   if (feature === "build" && BUILD_ICON[id]) return atlas(BUILD_ICON[id]);
+  if (feature === "transit" && RAIL_ICON[id]) return svg(RAIL_ICON[id]);
+  // Direct construction filters by use: the zone colours, or every building.
+  if (feature === "direct") {
+    const use = ({ "0": "residential", "1": "commercial", "2": "industrial", "4": "office" } as Record<string, string>)[id];
+    if (use) return <span className="mp-build-zone" style={{ background: ZONE_COLOR[use][0] }} aria-hidden="true">{ZONE_COLOR[use][1]}</span>;
+  }
   if (FEATURE_ICON[feature]) return atlas(FEATURE_ICON[feature]);
   return <span className="mp-build-initial" aria-hidden="true">{label.slice(0, 1)}</span>;
 }
@@ -82,6 +118,9 @@ export function ItemGlyph({ feature, item }: { feature: string; item: CompactIte
   };
   if (road[id]) return laneThumb(...road[id]);
   if (id === "road.builder") return svg(ROAD_ICON.custom);
+  if (id === "rail.track.single" || id === "rail.track.double") return trackThumb(id === "rail.track.single" ? 1 : 2);
+  if (id === "rail.station.local" || id === "rail.station.central") return stationThumb(id === "rail.station.central");
+  if (id === "rail.depot") return svg('<path d="M3 21V10l9-6 9 6v11"/><path d="M7 21v-7h10v7"/><path d="M9 17h6"/>');
   if (id.startsWith("asset:")) return <>{laneThumb(2)}<span className="mp-build-star" aria-hidden="true">★</span></>;
   // Smart zoning presets: one colour band per use the preset allows.
   const preset = /^auto\.([RCIO]+)$/.exec(id);

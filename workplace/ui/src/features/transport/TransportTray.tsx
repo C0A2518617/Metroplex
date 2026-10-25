@@ -5,6 +5,7 @@ import { useExternalStore } from "../../state/externalStore";
 import { patchUiSession, uiSessionStore } from "../../state/uiSessionStore";
 import { resolveTransportCatalog, transportCatalog, TransportCategory } from "./catalog";
 import { useEnglishUi } from "../shared/useLocale";
+import { CompactConstructionTray, type CompactItem } from "../../components/CompactConstructionTray";
 
 const categoryLabels: Record<TransportCategory, [string, string]> = {
   track: ["線路", "Track"],
@@ -155,33 +156,28 @@ export function TransportTray({ close }: FeatureProps) {
   const setTrackStructure = (elevation: "Surface" | "Elevated" | "Underground") =>
     sendCommand("railTrackConfig", { tracks:trackCount, elevation });
 
-  if (!railUnlocked) return <section className="mp-feature-tray mp-rail-tray" aria-label={english ? "Transport construction" : "交通建設"}>
-    <header className="mp-feature-head">
-      <div className="mp-primary-tabs"><strong>{english ? "Rail" : "鉄道"}</strong></div>
-      <button className="mp-close" onClick={close} aria-label={english ? "Close" : "閉じる"}>×</button>
-    </header>
-    <div className="mp-empty">{english ? "Rail unlocks at the Settlement milestone." : "鉄道は「Settlement」マイルストーンで解禁されます。"}</div>
-  </section>;
+  const title = english ? "Rail" : "鉄道";
+  const ariaLabel = english ? "Transport construction" : "交通建設";
+  if (!railUnlocked) return <CompactConstructionTray ariaLabel={ariaLabel} title={title} items={[]}
+    onSelect={() => {}} close={close}
+    emptyText={english ? "Rail unlocks at the Settlement milestone." : "鉄道は「Settlement」マイルストーンで解禁されます。"} />;
 
-  return <section className="mp-feature-tray mp-rail-tray" aria-label={english ? "Transport construction" : "交通建設"}>
-    <header className="mp-feature-head">
-      <div className="mp-primary-tabs" role="tablist" aria-label={english ? "Transport mode" : "交通モード"}>
-        <button className="active" role="tab" aria-selected="true">{english ? "Rail" : "鉄道"}</button>
-      </div>
-      <div className="mp-category-tabs" role="tablist" aria-label={english ? "Rail category" : "鉄道カテゴリ"}>
-        {(Object.keys(categoryLabels) as TransportCategory[]).map((category) => <button
-          key={category}
-          data-mp-category-id={category}
-          className={category === session.transportCategory ? "active" : ""}
-          role="tab"
-          aria-selected={category === session.transportCategory}
-          onClick={() => selectCategory(category)}
-        >{categoryLabels[category][english ? 1 : 0]}</button>)}
-      </div>
-      <button className="mp-close" onClick={close} aria-label={english ? "Close" : "閉じる"}>×</button>
-    </header>
+  const tiles: CompactItem[] = session.transportCategory === "service" ? [] : items.map((item) => ({
+    id:item.id, label:english ? item.labelEn : item.labelJa, price:item.price,
+    summary:english ? item.summaryEn : item.summaryJa, upkeep:item.upkeep, capacity:item.capacity,
+    footprint:item.footprint, condition:english ? item.conditionEn : item.conditionJa,
+  }));
+  const servicePanel = session.transportCategory === "service" && !line?.active;
 
-    {session.transportCategory !== "service" && <div className="mp-assist-bar" aria-label={english ? "Construction aids" : "建設補助"}>
+  return <CompactConstructionTray ariaLabel={ariaLabel} title={title}
+    categories={(Object.keys(categoryLabels) as TransportCategory[]).map((category) =>
+      ({ id:category, label:categoryLabels[category][english ? 1 : 0] }))}
+    category={session.transportCategory} onCategory={(id) => selectCategory(id as TransportCategory)}
+    items={tiles} selectedId={selected?.id}
+    onSelect={(tile) => { const tool = items.find((item) => item.id === tile.id); if (tool) selectTool(tool.id, tool.control); }}
+    close={close}
+    // Track and station aids sit in the option bar above the news bar.
+    assist={session.transportCategory !== "service" ? <div className="mp-assist-bar" aria-label={english ? "Construction aids" : "建設補助"}>
       <span className="mp-assist-label">{english ? "AIDS" : "建設補助"}</span>
       {session.transportCategory === "track" && <button className={upgrading ? "active" : ""} aria-pressed={upgrading}
         title={english ? "Select single or double track, then click existing track. Height is preserved." : "単線・複線を選び、既存線路をクリック。高さは維持します。"}
@@ -232,9 +228,9 @@ export function TransportTray({ close }: FeatureProps) {
         <button className={elevationMode === "Underground" ? "active" : ""}
           onClick={() => setTrackStructure("Underground")}>{english ? "Underground" : "地下"}</button>
       </>}
-    </div>}
-
-    {line?.active && <div className="mp-line-builder" data-mp-rail-line-builder>
+    </div> : undefined}
+    // While a new line is being drawn its stops and actions replace the hint.
+    status={line?.active ? <div className="mp-line-builder" data-mp-rail-line-builder>
       <strong>{line.type === "Rapid" ? (english ? "New line (Rapid)" : "新しい路線（快速）") : (english ? "New rail line" : "新しい路線")}</strong>
       <span>{Math.max(0, Number(line.stopCount) || 0)} {english ? "stops" : "停車駅"}</span>
       <span className="mp-line-guide">{Number(line.stopCount) === 0 ? (english ?
@@ -256,9 +252,10 @@ export function TransportTray({ close }: FeatureProps) {
             ` · ${track + 1}${english ? " track" : "番線"}` : ""}</span>;
         })}
       </div>}
-    </div>}
-
-    {session.transportCategory === "service" && !line?.active && <div className="mp-route-start">
+    </div> : undefined}
+    // Services have no tiles: starting a line and running existing ones.
+    panel={servicePanel ? <>
+      <div className="mp-route-start">
       <div>
         <strong>{english ? "Create a rail line" : "路線を作成"}</strong>
         <span>{english ?
@@ -276,10 +273,8 @@ export function TransportTray({ close }: FeatureProps) {
         {readiness.map((step) => <span className={step.ready ? "ready" : "pending"}
           key={step.en}>{step.ready ? "✓" : "○"} {english ? step.en : step.ja}</span>)}
       </div>
-    </div>}
-
-    {session.transportCategory === "service" && !line?.active && services.length > 0 &&
-      <div className="mp-service-overview" aria-label={english ? "Rail operations" : "鉄道運営"}>
+    </div>
+      {services.length > 0 && <div className="mp-service-overview" aria-label={english ? "Rail operations" : "鉄道運営"}>
         <header>
           <strong>{english ? "Operating services" : "運行中・設定済みの路線"}</strong>
           <span>{english ?
@@ -340,35 +335,5 @@ export function TransportTray({ close }: FeatureProps) {
             "鉄道の分担率は、ここに示す都市交通計算へ反映されます。現在値であり、条件を固定した整備前後比較ではありません。統計の推移には他の都市変化も影響します。"}</small>
         </div>}
       </div>}
-
-    {session.transportCategory !== "service" && <div className="mp-tool-grid">
-      {items.map((item) => <button
-        key={item.id}
-        data-mp-item-id={item.id}
-        className={`mp-tool-card${item.id === selected?.id ? " active" : ""}`}
-        aria-pressed={item.id === selected?.id}
-        onClick={() => selectTool(item.id, item.control)}
-      >
-        <span className="mp-tool-name">{english ? item.labelEn : item.labelJa}</span>
-        <strong>{item.price}</strong>
-        <small>{english ? item.summaryEn : item.summaryJa}</small>
-      </button>)}
-    </div>}
-
-    {selected && session.transportCategory !== "service" && <div className={`mp-selection-summary${session.detailsExpanded ? " expanded" : ""}`}>
-      <strong>{english ? selected.labelEn : selected.labelJa}</strong>
-      <span>{selected.capacity}</span>
-      <span>{selected.footprint}</span>
-      <span>{english ? selected.conditionEn : selected.conditionJa}</span>
-      <button onClick={() => patchUiSession({ detailsExpanded: !session.detailsExpanded })}>
-        {session.detailsExpanded ? (english ? "Less" : "閉じる") : (english ? "Details" : "詳細")}
-      </button>
-      {session.detailsExpanded && <div className="mp-detail-grid">
-        <div><small>{english ? "Construction" : "建設費"}</small><b>{selected.price}</b></div>
-        <div><small>{english ? "Maintenance" : "維持費"}</small><b>{selected.upkeep}</b></div>
-        <div><small>{english ? "Capacity" : "能力"}</small><b>{selected.capacity}</b></div>
-        <div><small>{english ? "Footprint" : "敷地"}</small><b>{selected.footprint}</b></div>
-      </div>}
-    </div>}
-  </section>;
+    </> : undefined} />;
 }

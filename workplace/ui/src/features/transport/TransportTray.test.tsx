@@ -117,4 +117,29 @@ describe("rail line editor commands", () => {
     expect(markup).toContain("条件を固定した整備前後比較ではありません");
     expect(markup).toContain("路線収支 / 時");
   });
+
+  it("lays rail out on the icon tray with aids and a line in progress in the option bar", () => {
+    vi.stubGlobal("window", { MetroplexI18n: { locale:"ja" } });
+    patchUiSession({ activeFeature:"transit", transportCategory:"track" });
+    authoritativeSnapshotStore.set({
+      type:"snapshot", unlocks:{ rail:true },
+      rail:{ trackCount:2, line:{ active:true, stopCount:1, canFinish:false, stops:[{ stationName:"中央", trackIndex:0 }] } },
+    });
+
+    const markup = renderToStaticMarkup(<TransportTray close={() => {}} />);
+
+    expect(markup).toMatch(/data-mp-category-id="track"[^>]*aria-selected="true"/);
+    expect(markup).toMatch(/data-mp-item-id="rail.track.double"[^>]*aria-pressed="true"/);
+    expect(markup).toContain("mp-build-thumb");
+    expect(markup).toMatch(/mp-build-optbar[\s\S]*スナップ[\s\S]*data-mp-rail-line-builder[\s\S]*1\. 中央 · 1番線/);
+    patchUiSession({ activeFeature:null });
+  });
+
+  it("shows unlock guidance in the tray before rail is available", () => {
+    vi.stubGlobal("window", { MetroplexI18n: { locale:"ja" } });
+    authoritativeSnapshotStore.set({ type:"snapshot", unlocks:{ rail:false } });
+    const markup = renderToStaticMarkup(<TransportTray close={() => {}} />);
+    expect(markup).toContain("mp-build-empty");
+    expect(markup).toContain("Settlement");
+  });
 });

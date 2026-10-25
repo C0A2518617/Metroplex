@@ -3,8 +3,9 @@ import { uiSessionStore } from "../state/uiSessionStore";
 import { CategoryGlyph, ItemGlyph } from "../hud/constructionIcons";
 import { hideTip, setFolded, showTip, togglePinned, trayUiStore, type TrayTip } from "../hud/trayUi";
 
-// Shared construction tray used by roads, zones, buildings, demolition,
-// terrain, municipalities and props. The feature owns the data and native
+// Shared construction tray used by every construction feature (roads, zones,
+// buildings, rail, direct construction, demolition, terrain, municipalities
+// and props). The feature owns the data and native
 // commands; this view lays them out as:
 //  - categories → an icon column beside the build toolbar (tier 2)
 //  - items      → picture tiles (tier 3); names, prices and descriptions are
@@ -45,6 +46,8 @@ interface CompactConstructionTrayProps {
   close: () => void;
   assist?: ReactNode;
   status?: ReactNode;
+  // Free-form content under the tiles, e.g. rail service management.
+  panel?: ReactNode;
   emptyText?: string;
   // Labels from the earlier card layout; trays still pass them.
   detailsLabel?: string;
@@ -73,7 +76,7 @@ function tipHandlers(tip: Omit<TrayTip, "x" | "y">) {
 }
 
 export function CompactConstructionTray({
-  ariaLabel, title, categories, category, onCategory, items, selectedId, onSelect, close, assist, status, emptyText,
+  ariaLabel, title, categories, category, onCategory, items, selectedId, onSelect, close, assist, status, panel, emptyText,
 }: CompactConstructionTrayProps) {
   const t = (ja: string, en: string) => english() ? en : ja;
   const { folded, pinned } = trayUiStore.getSnapshot();
@@ -95,7 +98,7 @@ export function CompactConstructionTray({
             <span className="mp-sr">{entry.label}</span>
           </button>)}
         </div>}
-        <div className="mp-build-tier3" data-glass-surface="hud-build-items">
+        <div className={`mp-build-tier3${panel ? " has-panel" : ""}`} data-glass-surface="hud-build-items">
           {items.length ? <div className="mp-build-tiles">
             {items.map(item => <button type="button" key={item.id} data-mp-item-id={item.id}
               className={`mp-build-tile${item.id === selected?.id ? " is-selected" : ""}`}
@@ -104,7 +107,8 @@ export function CompactConstructionTray({
               <ItemGlyph feature={feature} item={item} />
               <span className="mp-sr">{item.label}</span>
             </button>)}
-          </div> : <p className="mp-build-empty">{emptyText}</p>}
+          </div> : !panel && <p className="mp-build-empty">{emptyText}</p>}
+          {panel && <div className="mp-build-panel">{panel}</div>}
           {items.map(item => <span key={item.id} id={descriptionId(item.id)} className="mp-sr" role="tooltip">
             {[item.price, item.upkeep, item.summary, item.capacity, item.footprint, item.condition].filter(Boolean).join(" · ")}
           </span>)}

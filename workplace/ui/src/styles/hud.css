@@ -310,14 +310,22 @@ body { --mp-hud-cluster-h: 132px; --mp-hud-tools-w: 52px; }
 #frame .mp-build-tip .mp-build-tip-price { font-weight: 700; }
 #frame .mp-build-tip .mp-build-tip-meta { color: var(--mp-ui-muted, #a6b5c3); font-size: 11.5px; }
 
-/* Trays without the shared layout (rail, direct construction) open beside the column too. */
-:root body #frame #metroplexFeatureRoot .mp-feature-tray {
-  left: calc(var(--mp-hud-gap) + var(--mp-hud-tools-w) + 8px);
-  bottom: calc(var(--mp-hud-gap) + var(--mp-hud-cluster-h) + 10px);
-  transform: none;
-  width: min(760px, calc(100% - var(--mp-hud-tools-w) - 40px));
-  max-height: calc(100% - var(--mp-hud-cluster-h) - 120px);
-}
+/* Free-form tray content (rail services) under the tiles: one readable column. */
+#frame .mp-build-tier3.has-panel { width: 380px; max-height: calc(100vh - var(--mp-hud-cluster-h, 140px) - 140px); overflow: auto; scrollbar-width: thin; }
+#frame .mp-build-panel { display: grid; gap: 8px; font-size: 12px; }
+#frame .mp-build-panel :is(.mp-route-start, .mp-service-overview, .mp-transport-impact) { border-radius: 10px; background: rgba(255, 255, 255, .05); }
+#frame .mp-build-panel .mp-route-start { grid-template-columns: 1fr 1fr; }
+#frame .mp-build-panel .mp-route-start > div:first-child, #frame .mp-build-panel .mp-opening-checklist { grid-column: 1 / -1; }
+#frame .mp-build-panel .mp-opening-checklist { flex-direction: column; align-items: flex-start; }
+#frame .mp-build-panel .mp-service-overview article { grid-template-columns: 1fr auto; border-radius: 0 8px 8px 0; }
+#frame .mp-build-panel .mp-service-overview dl { grid-column: 1 / -1; grid-template-columns: repeat(3, 1fr); }
+#frame .mp-build-panel .mp-service-overview dt { font-size: 10.5px; }
+#frame .mp-build-panel .mp-service-warning { grid-column: 1 / -1; }
+#frame .mp-build-panel button { border-radius: 8px; }
+/* A rail line being drawn: stops and actions in the option bar. */
+#frame .mp-build-optbar .mp-line-builder { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 0; background: none; border: 0; }
+#frame .mp-build-optbar .mp-line-builder .mp-line-stops { flex-basis: 100%; }
+#frame .mp-build-optbar .mp-line-builder button { height: 30px; padding: 0 12px; border-radius: 15px; }
 body[data-material-motion="reduce"] #frame .mp-build-flyout { animation: none; }
 @media (prefers-reduced-motion: reduce) { #frame .mp-build-flyout { animation: none; } }
 #frame .mp-build-bands { display: flex; width: 100%; height: 100%; }
@@ -421,3 +429,7 @@ body[data-material-motion="reduce"] #frame .mp-build-flyout { animation: none; }
 #frame .mp-info-strength { display: grid; grid-template-columns: auto 1fr 3.2em; align-items: center; gap: 8px; margin-top: 10px; font-size: 11.5px; color: var(--mp-ui-muted, #c0ccd8); }
 #frame .mp-info-strength input { width: 100%; margin: 0; accent-color: var(--mp-ui-accent, #9bcddd); }
 #frame .mp-info-strength output { text-align: right; font-variant-numeric: tabular-nums; color: var(--text, #e9eef4); }
+#frame .mp-build-tier3.has-panel { overflow-x: hidden; }
+#frame .mp-build-panel .mp-service-overview > header { flex-direction: column; align-items: stretch; gap: 4px; }
+#frame .mp-build-panel .mp-service-overview > header span { font-size: 11px; line-height: 1.5; }
+#frame .mp-build-panel .mp-transport-impact { flex-direction: column; }
