@@ -358,3 +358,63 @@ body[data-material-motion="reduce"] #frame .mp-build-flyout { animation: none; }
 #frame .mp-info-ramp { height: 10px; border-radius: 5px; }
 #frame .mp-info-scale { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; color: var(--mp-ui-muted, #c0ccd8); }
 #frame .mp-info-hint { margin: 8px 0 0; font-size: 11px; color: var(--mp-ui-muted, #a6b5c3); }
+
+/* ---------- inspector (right, beside whatever the right dock shows) ---------- */
+:root body #frame #inspectorPanel {
+  --insp-top: var(--dock-top, 72px);
+  position: absolute; left: auto; top: var(--insp-top); bottom: auto;
+  right: max(var(--dock-gap, 12px), calc(var(--dock-right-used, 0px) + 8px));
+  width: 320px; max-height: calc(100% - var(--insp-top) - var(--dock-bottom, var(--hud-height, 142px)) - 8px);
+  display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 14px; opacity: 0; pointer-events: none; transform: translateX(24px);
+  transition: opacity .18s ease, transform .22s ease, width .22s ease, right .22s ease;
+}
+:root body #frame #inspectorPanel.open { opacity: 1; pointer-events: auto; transform: none; }
+:root body #frame #inspectorPanel.large { width: min(620px, calc(100% - var(--dock-right-used, 0px) - 120px)); }
+#frame #inspectorPanel > .panel-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 10px 6px 14px; font-size: 12px; }
+#frame #inspectorPanel > .panel-head > span { color: var(--mp-ui-muted, #a6b5c3); }
+#frame #inspectorPanel .inspection-panel-actions { margin-left: auto; gap: 4px; }
+#frame #inspectorPanel .inspection-panel-actions button.inspection-size-toggle,
+#frame #inspectorPanel .inspection-panel-actions button.inspection-mode-toggle {
+  position: relative; min-width: 0; height: 26px; padding: 0 10px; border-radius: 13px; font-size: 11.5px; font-weight: 600; letter-spacing: 0;
+  border: 1px solid var(--material-rim, rgba(255, 255, 255, .16)); background: rgba(255, 255, 255, .06); color: var(--text, #e9eef4);
+}
+#frame #inspectorPanel .inspection-panel-actions button:is(.inspection-size-toggle, .inspection-mode-toggle):hover { background: rgba(255, 255, 255, .12); }
+#frame #inspectorPanel .inspection-panel-actions button.inspection-mode-toggle[aria-pressed="true"] { border-color: var(--mp-ui-accent, #9bcddd); background: rgba(155, 205, 221, .2); }
+#frame #inspectorPanel:not(.large) .inspection-mode-toggle { display: none; }
+/* The object has tools (station platforms, modules, placement, tenants) that only the large view shows. */
+#frame #inspectorPanel:not(.large):has(#stationExtension:not([hidden]), #stationModules:not([hidden]), #buildingPlacementControls:not([hidden]), #buildingTenantControls:not([hidden])) .inspection-size-toggle::after {
+  content: ""; position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--mp-ui-accent, #9bcddd);
+}
+#frame #inspectorPanel .close-x { width: 28px; height: 28px; border-radius: 50%; font-size: 18px; }
+:root body #frame #inspectorPanel > .inspection-body { flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto; scrollbar-width: thin; padding: 2px 14px 14px; }
+
+#frame #inspectorPanel .inspection-heading { padding: 2px 0 10px; }
+#frame #inspectorPanel .inspection-heading strong { font-size: 18px; }
+#frame #inspectorPanel .inspection-heading span { font-size: 11.5px; }
+#frame #inspectorPanel .inspection-status-pill { border-radius: 999px; padding: 3px 10px; font-size: 11px; }
+#frame #inspectorPanel .inspection-overview { border-radius: 10px; padding: 9px 11px; margin-bottom: 10px; }
+#frame #inspectorPanel .inspection-overview strong { font-size: 13px; }
+#frame #inspectorPanel .inspection-overview span { font-size: 11.5px; }
+#frame #inspectorPanel .inspection-highlight { border-radius: 10px; padding: 8px 9px; }
+#frame #inspectorPanel .inspection-highlight span { font-size: 11px; }
+#frame #inspectorPanel .inspection-highlight strong { font-size: 15px; }
+#frame #inspectorPanel :is(.inspection-meter, .inspection-row-meter) { height: 4px; border-radius: 2px; }
+#frame #inspectorPanel .inspection-reason { border-radius: 0 10px 10px 0; padding: 9px 10px; }
+#frame #inspectorPanel .inspection-reason strong { font-size: 12.5px; }
+#frame #inspectorPanel .inspection-reason span { font-size: 11.5px; }
+#frame #inspectorPanel .inspection-reason .inspection-reason-adviser { display: flex; align-items: center; gap: 6px; margin: 0 0 5px; color: var(--department-color, #c0ccd8); font-size: 11px; font-weight: 600; }
+#frame #inspectorPanel .inspection-reason-adviser img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; object-position: top; background: rgba(0, 0, 0, .3); box-shadow: 0 0 0 1.5px var(--department-color, #c0ccd8); }
+#frame #inspectorPanel .inspection-reason-adviser span { margin: 0; color: inherit; font-size: inherit; }
+#frame #inspectorPanel .inspection-section h3 { font-size: 11px; letter-spacing: .06em; margin-bottom: 6px; }
+#frame #inspectorPanel .inspection-rows { border-radius: 10px; overflow: hidden; }
+#frame #inspectorPanel .inspection-rows dt { font-size: 11.5px; }
+#frame #inspectorPanel .inspection-rows dd { font-size: 12px; }
+#frame #inspectorPanel .inspection-technical { font-size: 11px; }
+#frame #inspectorPanel button.inspection-info-view { border-radius: 10px; font-size: 12px; }
+
+/* Compact: identity, health, problems and the first group of facts. */
+#frame #inspectorPanel:not(.large) .inspection-sections > :nth-child(n + 2),
+#frame #inspectorPanel:not(.large) :is(.inspection-technical, .inspection-building-tools, .station-extension, .station-concourse) { display: none !important; }
+/* Large: the facts flow into two columns beside the summary. */
+#frame #inspectorPanel.large .inspection-sections { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-items: start; }

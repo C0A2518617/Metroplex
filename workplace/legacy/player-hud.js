@@ -41,7 +41,7 @@
     const value = `${item.sourceKey || ''} ${item.category || ''} ${item.title || ''}`.toLowerCase();
     const index = /fire|消防|火災/.test(value) ? 1 : /police|crime|警察|治安/.test(value) ? 2 :
       /health|medical|epidemic|医療|健康|感染/.test(value) ? 3 : /education|human.capital|school|教育|学校|人的資本/.test(value) ? 4 :
-      /utility|power|water|sewage|electric|電力|水道|下水|電気/.test(value) ? 0 :
+      /utility|power|water|sewage|electric|電力|水道|上水|浄水|下水|電気|停電|断水/.test(value) ? 0 :
       /transport|road|rail|commut|traffic|道路|鉄道|交通|通勤/.test(value) ? 6 :
       /econom|financ|tax|labor|employment|財政|税|雇用|失業|産業/.test(value) ? 5 : 7;
     const [id, ja, en, color] = departments[index];

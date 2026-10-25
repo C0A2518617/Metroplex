@@ -12,7 +12,7 @@ class ElementStub {
   title = "";
   dataset: Record<string, string> = {};
   attributes: Record<string, string> = {};
-  style: Record<string, string> = {};
+  style: Record<string, unknown> = { setProperty(name: string, value: string) { (this as Record<string, unknown>)[name] = value; } };
   classList = { add() {}, remove() {}, toggle() {}, contains() { return false; } };
   contains() { return false; }
   querySelectorAll() { return []; }
@@ -120,5 +120,23 @@ describe("native inspection render cache",()=>{
     ui.document.activeElement=null;
     ui.send(inspection);
     expect(ui.node("inspectionTitle").textContent).toBe("Home");
+  });
+  it("opens compact, grows for details or analysis, and names the adviser for each problem",()=>{
+    const ui=inspectorRuntime();
+    Object.assign(ui.window,{MetroplexHud:{updateSnapshot() {},department:()=>({id:"utilities",label:"設備担当",color:"#78c6d2"})}});
+    const size=ui.node("inspectionSizeToggle");
+    expect(size.attributes["aria-expanded"]).toBe("false");
+    size.listeners.get("click")!();
+    expect(size.attributes["aria-expanded"]).toBe("true");
+    size.listeners.get("click")!();
+    expect(size.attributes["aria-expanded"]).toBe("false");
+    ui.node("inspectionModeToggle").listeners.get("click")!();
+    expect(size.attributes["aria-expanded"]).toBe("true");
+    ui.send({visible:true,kind:"building",id:3,title:"Shop",rows:[],
+      reasons:[{severity:"critical",problem:"断水",cause:"浄水場の能力不足",action:"浄水場を増設"}]});
+    const reason=ui.node("inspectionReasons").children[0];
+    const byline=reason.children.find(child=>child.className==="inspection-reason-adviser")!;
+    expect((byline.children[0] as unknown as {src:string}).src).toBe("portraits/takumi-arai/urgent.png");
+    expect(byline.children[1].textContent).toBe("設備担当");
   });
 });

@@ -331,6 +331,10 @@ window.enrichCityArticle = (source, locale) => {
   let latestInspectionInfoView = '';
   let latestInspection = null;
   let inspectionMode = 'normal';
+  // Compact shows who/what, health and problems; large adds every section,
+  // analysis rows and the object's tools.
+  let inspectorSize = 'compact';
+  try { if (localStorage.getItem('metroplex.inspectorSize') === 'large') inspectorSize = 'large'; } catch {}
   try {
     const requestedMode = new URLSearchParams(location.search).get('inspectionMode');
     inspectionMode = requestedMode === 'advanced' ||
@@ -605,6 +609,9 @@ window.enrichCityArticle = (source, locale) => {
     }
     return item;
   };
+  const inspectionAdvisers = { fire:'daichi-kuroda', police:'reina-saeki', health:'aoi-tachibana',
+    education:'yui-fujimoto', utilities:'takumi-arai', transport:'naoto-hayakawa', planning:'ren-mori',
+    finance:'masato-kiryu' };
   let lastInspectionRenderKey = '';
   const updateInspection = inspection => {
     const panel = document.getElementById('inspectorPanel');
@@ -620,6 +627,8 @@ window.enrichCityArticle = (source, locale) => {
     lastInspectionRenderKey = renderKey;
     panel.classList.toggle('open', visible);
     panel.classList.toggle('advanced', inspectionMode === 'advanced');
+    panel.classList.toggle('large', inspectorSize === 'large');
+    panel.dataset.kind = visible ? String(inspection.kind || 'none') : '';
     panel.setAttribute('aria-hidden', visible ? 'false' : 'true');
     latestInspectionInfoView = visible ? String(inspection.infoView || '') : '';
     if (!visible) return;
@@ -679,6 +688,20 @@ window.enrichCityArticle = (source, locale) => {
       const cause = document.createElement('span');
       const action = document.createElement('span');
       problem.textContent = inspectionText(reason?.problem || '');
+      // The department adviser who would raise this problem in the news.
+      const adviser = window.MetroplexHud?.department?.({ title:`${reason?.problem || ''} ${reason?.cause || ''}` });
+      if (adviser && inspectionAdvisers[adviser.id]) {
+        const byline = document.createElement('span');
+        byline.className = 'inspection-reason-adviser';
+        byline.style.setProperty('--department-color', adviser.color);
+        const face = document.createElement('img');
+        face.src = `portraits/${inspectionAdvisers[adviser.id]}/${reason?.severity === 'critical' ? 'urgent' : 'concern'}.png`;
+        face.alt = '';
+        const name = document.createElement('span');
+        name.textContent = adviser.label;
+        byline.append(face, name);
+        item.append(byline);
+      }
       cause.textContent = `${currentLocale().startsWith('en') ? 'Cause' : '原因'}: ${inspectionText(reason?.cause || '')}`;
       action.textContent = `${currentLocale().startsWith('en') ? 'Action' : '対策'}: ${inspectionText(reason?.action || '')}`;
       item.append(problem, cause, action);
@@ -1295,9 +1318,28 @@ window.enrichCityArticle = (source, locale) => {
       inspectionCopy('標準表示に切り替える','Switch to normal view') :
       inspectionCopy('分析表示に切り替える','Switch to analysis view'));
   };
+  const updateInspectionSize = () => {
+    const large = inspectorSize === 'large';
+    document.getElementById('inspectorPanel')?.classList.toggle('large', large);
+    const button = document.getElementById('inspectionSizeToggle');
+    if (!button) return;
+    button.textContent = large ? inspectionCopy('縮小','Less') : inspectionCopy('詳細','More');
+    button.setAttribute('aria-expanded', large ? 'true' : 'false');
+    button.setAttribute('aria-label', large ? inspectionCopy('小さく表示','Show less') : inspectionCopy('詳細を表示','Show details'));
+  };
+  const setInspectorSize = size => {
+    inspectorSize = size;
+    try { localStorage.setItem('metroplex.inspectorSize', size); } catch {}
+    updateInspectionSize();
+  };
+  document.getElementById('inspectionSizeToggle')?.addEventListener('click', () =>
+    setInspectorSize(inspectorSize === 'large' ? 'compact' : 'large'));
+  updateInspectionSize();
   document.getElementById('inspectionModeToggle')?.addEventListener('click', () => {
     inspectionMode = inspectionMode === 'advanced' ? 'normal' : 'advanced';
     try { localStorage.setItem('metroplex.inspectionMode', inspectionMode); } catch {}
+    // Analysis rows live in the large sections.
+    if (inspectionMode === 'advanced' && inspectorSize !== 'large') setInspectorSize('large');
     updateInspectionModeButton();
     if (latestInspection) updateInspection(latestInspection);
   });

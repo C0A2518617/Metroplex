@@ -119,10 +119,12 @@
     </div>
   </div>
 
-  <aside id="inspectorPanel" class="side-panel dock-left" aria-live="polite" aria-label="選択対象の詳細">
+  <aside id="inspectorPanel" class="side-panel dock-inspector" aria-live="polite" aria-label="選択対象の詳細">
     <div class="panel-head">
       <span>選択対象の詳細</span>
       <div class="inspection-panel-actions">
+        <button type="button" class="inspection-size-toggle" id="inspectionSizeToggle"
+          aria-expanded="false" aria-label="詳細を表示">詳細</button>
         <button type="button" class="inspection-mode-toggle" id="inspectionModeToggle"
           aria-pressed="false" aria-label="分析表示に切り替える">分析</button>
         <button class="close-x" id="inspectorClose" aria-label="詳細を閉じる">×</button>

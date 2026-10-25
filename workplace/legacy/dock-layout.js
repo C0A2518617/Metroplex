@@ -1,6 +1,6 @@
-/* Screen-edge docks. The Inspector (the selected city object) owns the left
-   edge from below the top HUD to above the bottom HUD. Information views,
-   lists and display tuning share the right edge, one panel at a time.
+/* Screen-edge docks. Lists, routes and display tuning share the right edge,
+   one panel at a time; the Inspector (the selected city object) sits beside
+   whatever is open there, so --dock-right-used publishes that width.
    HUD heights differ by theme, density and breakpoint, so the dock edges are
    measured from the live layout and published as CSS custom properties. */
 (() => {
@@ -31,6 +31,10 @@
       if (shown(element)) hudTop = Math.min(hudTop, element.getBoundingClientRect().top);
     }
     const bottom = Math.max(12, (bounds.bottom - hudTop) / scale + gap);
+    let rightUsed = 0;
+    for (const element of document.querySelectorAll('.side-panel.dock-right.open, #metroplexHudRoot .mp-info'))
+      if (shown(element)) rightUsed = Math.max(rightUsed, (bounds.right - element.getBoundingClientRect().left) / scale);
+    root.style.setProperty('--dock-right-used', `${Math.round(rightUsed)}px`);
     root.style.setProperty('--dock-top', `${Math.round(top)}px`);
     root.style.setProperty('--dock-bottom', `${Math.round(bottom)}px`);
   };
@@ -59,6 +63,7 @@
   const watched = new WeakSet();
   const panelObserver = new MutationObserver(records => {
     for (const record of records) settle(record.target);
+    schedule();
   });
   const watch = () => {
     // Panels created by feature modules join the right dock here.
@@ -80,6 +85,11 @@
     const diagnostics = document.getElementById('cityDiagnostics');
     if (diagnostics) new MutationObserver(schedule).observe(diagnostics, {attributes:true, attributeFilter:['hidden']});
     new MutationObserver(watch).observe(document.getElementById('frame') || document.body, {childList:true});
+    const hud = document.getElementById('metroplexHudRoot');
+    if (hud) new MutationObserver(schedule).observe(hud, {childList:true, subtree:true});
+    document.addEventListener('transitionend', event => {
+      if (event.target instanceof Element && event.target.matches('.side-panel')) schedule();
+    });
     window.addEventListener('resize', schedule, {passive:true});
     document.addEventListener('metroplex:themechange', schedule);
     document.addEventListener('metroplex:uiscalechange', schedule);
