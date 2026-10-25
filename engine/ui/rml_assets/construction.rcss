@@ -66,12 +66,6 @@ body.reduced #flyout.opening #item-panel { animation: none; }
 #categories { max-height: 350dp; overflow-y: auto; }
 #categories img { width: 28dp; height: 28dp; }
 #categories button { padding: 5dp; }
-.zone-swatch { display: block; position: relative; width: 52dp; height: 40dp; border-radius: 6dp; color: #10202e; text-align: center; }
-.zone-swatch b { display: block; line-height: 28dp; font-size: 18dp; }
-.density { display: flex; justify-content: center; height: 6dp; }
-.density i { display: block; width: 6dp; height: 6dp; margin: 0 2dp; border-radius: 2dp; background-color: #10202ecc; }
-.zone-bands { display: flex; width: 54dp; height: 40dp; border-radius: 6dp; overflow: hidden; }
-.zone-bands > span { flex: 1; text-align: center; line-height: 40dp; color: #10202e; font-weight: bold; font-size: 13dp; }
 #filters { display: flex; flex-wrap: wrap; padding: 2dp; }
 #filters:empty, #panel:empty { display: none; }
 #filters .option { height: 26dp; min-width: 25dp; padding: 3dp 5dp; margin: 1dp; font-size: 12dp; }
@@ -88,11 +82,6 @@ body.reduced #flyout.opening #item-panel { animation: none; }
 .chip-picture img, #folded img { max-width: 36dp; max-height: 30dp; }
 .chip-picture .symbol, #folded .symbol { width: 28dp; height: 28dp; }
 .chip-picture .schematic, #folded .schematic { width: 36dp; height: 27dp; }
-.chip-picture .zone-swatch, #folded .zone-swatch { width: 34dp; height: 30dp; }
-.chip-picture .zone-swatch b, #folded .zone-swatch b { line-height: 20dp; font-size: 13dp; }
-.chip-picture .zone-bands, #folded .zone-bands { width: 34dp; height: 30dp; }
-.chip-picture .zone-bands > span, #folded .zone-bands > span { font-size: 10dp; line-height: 30dp; }
-.chip-picture .density i, #folded .density i { width: 4dp; height: 4dp; margin: 0 1dp; }
 .chip-label { flex: 1; min-width: 65dp; word-break: break-word; }
 .chip-label small { display: block; font-size: 10dp; color: #afc2d0; }
 .chip-label strong { display: block; font-size: 12dp; }

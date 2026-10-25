@@ -54,8 +54,6 @@ std::string item_image(const Item& item) {
     return "art/"+item.icon+".png";
 }
 std::string picture(const Item& item) {
-    constexpr std::array<const char*,4> colors{"#4fd18b","#4ea8ff","#f2b23c","#b48cff"};
-    constexpr std::array<const char*,4> letters{"R","C","I","O"};
     if(item.id=="zone.clear")return "<img class='thumbnail' src='art/ItemZoneClear.png'/>";
     if(item.id.starts_with("prop."))
         return "<img class='thumbnail' src='art/Item"+(item.id=="prop.Remove"?std::string("PropRemove"):item.id.substr(5))+".png'/>";
@@ -72,22 +70,9 @@ std::string picture(const Item& item) {
         if(item.id.starts_with("rail.service."))out+="<span class='tile-mark'>"+std::string(item.id.ends_with("rapid")?"快":"普")+"</span>";
         return out;
     }
-    if(item.id.starts_with("auto.")) {
-        std::string out="<span class='zone-bands'>";
-        for(const auto c:item.id.substr(5)){const std::size_t i=c=='R'?0:c=='C'?1:c=='I'?2:3;out+="<span style='background-color:"+std::string(colors[i])+";'>"+c+"</span>";}
-        return out+"</span>";
-    }
-    if(item.id.starts_with("zone.")) {
-        const auto dot=item.id.rfind('.');const int density=std::stoi(item.id.substr(dot+1));
-        if(density==0)return "<img class='thumbnail' src='art/ItemZoneClear.png'/>";
-        const std::size_t use=item.id.starts_with("zone.residential")?0:item.id.starts_with("zone.commercial")?1:item.id.starts_with("zone.industrial")?2:3;
-        constexpr std::array<std::array<const char*,4>,4> shades{{{"#70df9c","#39c67a","#169b58","#70df9c"},{"#82b2ff","#4b8ff5","#2564c7","#173e83"},{"#f9dc6b","#f2c94c","#c39a1d","#c39a1d"},{"#c09aff","#7b47ce","#7b47ce","#7b47ce"}}};
-        const bool mixed=use==0 && density==4;
-        std::string out="<span class='zone-swatch' style='background-color:"+std::string(shades[use][static_cast<std::size_t>(density-1)])+";'><b>"+(mixed?std::string("R+C"):letters[use])+"</b><span class='density'>";
-        const int count=mixed?1:use==3 && density==2?3:density;
-        for(int i=0;i<count;++i)out+="<i/>";
-        return out+"</span></span>";
-    }
+    // Zone densities and smart presets show building count and height instead of letter badges.
+    if(item.id.starts_with("zone.") || item.id.starts_with("auto."))
+        return "<img class='thumbnail' src='art/Item."+item.id+".png'/>";
     const auto src=item_image(item);
     return "<img class='"+std::string(item.thumbnail.empty()?((src.starts_with("tile-") || item.id.starts_with("road.") || item.id.starts_with("rail."))?"schematic":"symbol"):"thumbnail")+"' src='"+escape_markup(src)+"'/>";
 }

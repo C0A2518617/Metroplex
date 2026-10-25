@@ -19,10 +19,13 @@ def runs(proj, min_len=40, merge=12):
         else: merged.append(r)
     return [r for r in merged if r[1] - r[0] >= min_len]
 
-def save_icon(im, path, size=256, pad=0.04):
+def save_icon(im, path, size=256, pad=0.04, side=None):
+    # side: shared canvas size so tiles keep one scale across a sheet (tall buildings
+    # then rise from a same-sized block instead of shrinking it); bottom-aligned.
     bb = im.getchannel('A').getbbox(); c = im.crop(bb)
-    s = int(max(c.size) * (1 + pad * 2))
-    sq = Image.new('RGBA', (s, s)); sq.paste(c, ((s - c.width) // 2, (s - c.height) // 2))
+    s = int((side or max(c.size)) * (1 + pad * 2))
+    y = (s - c.height) // 2 if side is None else s - c.height - int(s * pad / (1 + pad * 2))
+    sq = Image.new('RGBA', (s, s)); sq.paste(c, ((s - c.width) // 2, y))
     sq.resize((size, size), Image.LANCZOS).save(path)
 
 import json
@@ -33,7 +36,9 @@ jobs = json.load(open(sys.argv[3])) if len(sys.argv) > 3 else [
     ('construction-small.png', [['roads', 'zoning', 'supply', 'emergency'], ['landValue', 'terrain', 'area', 'demolish']], 'small'),
     ('zoning-small-b.png', [['zoning']], 'small'),
 ]
-for f, grid, kind in jobs:
+for f, grid, kind, *flags in jobs:
+    uniform = 'uniform' in flags
+    pending = []
     im = clean(Image.open(os.path.join(src, f)).convert('RGBA'))
     a = im.getchannel('A'); w, h = im.size
     px = a.load()
@@ -68,5 +73,9 @@ for f, grid, kind in jobs:
         assert len(cols) == len(names), (f, cols)
         for (x0, x1), n in zip(cols, names):
             n = {'road': 'roads'}.get(n, n)
-            save_icon(im.crop((x0, y0, x1, y1)), os.path.join(out, f'{n}-{kind}.png'))
+            pending.append((im.crop((x0, y0, x1, y1)), os.path.join(out, f'{n}-{kind}.png')))
+    # Uniform sheets share the block width; only art taller than that canvas shrinks.
+    side = max(c.crop(c.getchannel('A').getbbox()).width for c, _ in pending) if uniform else None
+    for crop, path in pending:
+        save_icon(crop, path, side=side and max(side, *crop.crop(crop.getchannel('A').getbbox()).size))
 print(sorted(os.listdir(out)))

@@ -96,6 +96,8 @@ int wmain(int argc,wchar_t** argv) {
         click("group-1");
         for(int category=1;category<=4;++category){click("category-"+std::to_string(category));const auto layout=ui.inspect_layout();for(const auto& e:layout)if(e.id.starts_with("item-"))require(e.label!="指定解除","Duplicated zone eraser");}
         click("category-1");const auto a=element("item-0"),b=element("item-1");require(std::abs(a.x-b.x)<1 && b.y>a.y+a.height,"Tier 3 is not one vertical column");click("item-2");require(commands.back().find("\"density\":3")!=std::string::npos,"High residential density command missing");capture("04-residential-high");
+        click("category-0");require(element("item-2").label=="スマート RC","Smart zone presets are incomplete");capture("04b-smart-zone");
+        click("category-2");require(element("item-3").visible,"Commercial densities are incomplete");capture("04c-commercial");
         click("category-6");require(commands.back().find("ZoneClear")!=std::string::npos,"Shared zone clear command missing");require(!element("item-panel").visible,"Shared clear opened tier 3");capture("05-zone-clear");
         click("category-5");require(std::abs(element("item-0").x-element("item-5").x)<1,"Catalog is not vertical");capture("06-direct-catalog");ui.cancel();
         click("group-6");require(commands.back().find("municipalityBrush")!=std::string::npos && commands.back().find("\"mode\":\"paint\"")!=std::string::npos,"Area root did not activate painting");require(!element("flyout").visible,"Area root opened a redundant tier");capture("07-area-paint");ui.cancel();
