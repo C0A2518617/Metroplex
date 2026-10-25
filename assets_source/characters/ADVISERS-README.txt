@@ -29,5 +29,4 @@ python3 -B scripts/dev_check.py build
 （Metroplex必須の web-ui-release を使用）
 python3 assets_source/characters/verify_delivery.py
 node assets_source/characters/verify_preview.cjs
-node scripts/verify_hud_refresh.cjs
 ブラウザー検証にはPlaywright、画像検証にはPillowを使用。
