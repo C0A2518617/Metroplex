@@ -6,6 +6,7 @@ import { SelectedTrain } from "../components/SelectedTrain";
 import { sendControl } from "../bridge/webViewBridge";
 import { trayUiStore } from "../hud/trayUi";
 import { TrayOverlays } from "../hud/TrayOverlays";
+import { constructionGroup } from "../hud/constructionGroups";
 
 const featureModules = import.meta.glob<FeatureModule>("../features/*/index.tsx", {
   eager: true,
@@ -14,6 +15,9 @@ const features = discoverFeatures(featureModules);
 
 function setConstructionMode(open: boolean): void {
   document.body.classList.toggle("modular-construction-open", open);
+  document.body.dataset.constructionGroup = open ? uiSessionStore.getSnapshot().constructionGroup ?? "roads" : "";
+  document.querySelectorAll<HTMLElement>("[data-construction-group]").forEach(button =>
+    button.classList.toggle("selected", open && button.dataset.constructionGroup === document.body.dataset.constructionGroup));
 }
 
 function animateConstructionExit(): void {
@@ -41,7 +45,10 @@ export function installFeatureController(): void {
         setConstructionMode(false);
         return false;
       }
-      patchUiSession({ activeFeature: id });
+      patchUiSession({ activeFeature: id, constructionGroup: constructionGroup(id, window.MetroplexBuildCategory) });
+      window.dispatchEvent(new Event("metroplex:news-close-report"));
+      document.getElementById("articleLayer")?.classList.remove("open", "is-expanded");
+      document.getElementById("feedPanel")?.classList.remove("open");
       setConstructionMode(true);
       return true;
     },
@@ -77,5 +84,5 @@ export function App() {
       detail: { id: feature.id },
     }));
   };
-  return <><PlacementHint /><feature.Component close={close} /><TrayOverlays feature={feature.id} /></>;
+  return <><PlacementHint /><feature.Component key={`${feature.id}:${session.constructionGroup}`} close={close} /><TrayOverlays feature={feature.id} /></>;
 }

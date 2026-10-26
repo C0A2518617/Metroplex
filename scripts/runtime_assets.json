@@ -99,6 +99,12 @@
     },
     {
       "group": "web",
+      "source": "workplace/icons/build-thumbnails",
+      "destination": "web_ui/icons/build-thumbnails",
+      "kind": "tree"
+    },
+    {
+      "group": "web",
       "source": "workplace/styles",
       "destination": "web_ui/styles",
       "kind": "tree"

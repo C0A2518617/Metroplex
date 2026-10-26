@@ -40,7 +40,7 @@
   const intro = make('p', '', body);
   const summary = make('div', '', body);
   const status = make('output', '', body); status.setAttribute('aria-live', 'polite');
-  // The HUD owns this icon button in the management toolbar; keep its icon.
+  // The HUD mounts this bound button beside the news-bar graph button.
   const hudButton = document.getElementById('municipalitiesBtn');
   const launchers = hudButton ? [hudButton] : [];
   let lastLauncher = hudButton;

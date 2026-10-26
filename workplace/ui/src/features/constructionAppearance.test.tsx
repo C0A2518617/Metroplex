@@ -15,8 +15,8 @@ describe("appearance-led construction", () => {
     const html = renderToStaticMarkup(<ZonesTray close={() => {}} />);
     expect(html.indexOf('data-mp-category-id="smart"')).toBeLessThan(html.indexOf('data-mp-category-id="residential"'));
     for (const preset of ["RCIO", "RCO", "RC"]) expect(html).toContain(`${preset}-Auto`);
-    expect(html).toContain('type="checkbox"');
-    expect(html).not.toContain('checked=""');
+    expect(html).toMatch(/aria-pressed="false"[^>]*class="mp-option-button[^>]*aria-label="新しい道路沿いも自動指定/);
+    expect(html).not.toMatch(/aria-pressed="true"[^>]*class="mp-option-button[^>]*aria-label="新しい道路沿いも自動指定/);
   });
   it("restores the authoritative smart preset and roadside setting", () => {
     vi.stubGlobal("location", { search:"" });
@@ -24,7 +24,7 @@ describe("appearance-led construction", () => {
     authoritativeSnapshotStore.set({ type:"snapshot", zoning:{ active:true, category:"auto", autoPreset:"RCO", roadside:true } });
     const html = renderToStaticMarkup(<ZonesTray close={() => {}} />);
     expect(html).toContain('data-mp-item-id="auto.RCO" class="mp-build-tile is-selected" aria-pressed="true"');
-    expect(html).toContain('checked=""');
+    expect(html).toMatch(/aria-pressed="true"[^>]*class="mp-option-button[^>]*aria-label="新しい道路沿いも自動指定/);
   });
   it("renders actual model images and keeps explanatory details available on hover and focus", () => {
     const html = renderToStaticMarkup(<CompactConstructionTray ariaLabel="Build" title="Build" items={[

@@ -9,10 +9,11 @@ describe("feature controller", () => {
     postMessage.mockReset();
     toggleClass.mockReset();
     vi.stubGlobal("window", {
-      chrome: { webview: { postMessage } },
+      chrome: { webview: { postMessage } }, dispatchEvent: vi.fn(),
     });
     vi.stubGlobal("document", {
-      body: { classList: { toggle: toggleClass } },
+      body: { classList: { toggle: toggleClass }, dataset: {} },
+      querySelectorAll: () => [], getElementById: () => null,
     });
   });
 

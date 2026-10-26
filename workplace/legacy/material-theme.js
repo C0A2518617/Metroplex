@@ -380,7 +380,7 @@
   let surfacesTimer = 0, surfacesPointerDown = false, surfacesLastAck = -Infinity;
   const surfacesSent = new Map();
   const fixedSurfaceIds=[['.construction-tools>.material-toolbar-surface',1],['.bottom-overview-tools>.material-toolbar-surface',2],
-    ['.management-tools>.material-toolbar-surface',3],['.corner-right>.material-toolbar-surface',4],['#topStatus',5],
+    ['.management-tools>.material-toolbar-surface',3],['.corner-right>.material-toolbar-surface',4],['#cityStatusPill',5],
     ['#metroplexFeatureRoot .mp-feature-tray',8],['#contextPanel',9],['#inspectorPanel',12],
     ['#feedPanel',13],['#routePanel',14],['#visualTuningPanel',16],['.mp-selected-action-bar',15],['#photoSettingsPanel',17],
     ['#systemSettingsLayer>.system-window',18],['#menuLayer>.menu-window',19],['#loadLayer>.menu-window',20],
@@ -417,6 +417,23 @@
     }
     surfaceAnimations.clear();
   };
+  function surfacesRestoreChanged(packet, targets) {
+    // A new snapshot does not invalidate an unchanged, non-overlapping plane.
+    // Keep its existing ACK lease (never extend it here) while native draws the
+    // replacement snapshot. Removed, moved or newly occluded planes fall back
+    // before paint; viewport/material changes still invalidate every plane.
+    const options = ({surfaces,serial,...rest}) => JSON.stringify(rest);
+    if (!surfacesPacket || options(packet)!==options(surfacesPacket)) {
+      surfaceRestore(); return;
+    }
+    const geometry = ({hovered,pressed,zOrder,...rest}) => JSON.stringify(rest);
+    const previous = new Map(surfacesTargets.map(t=>[t.node,geometry(t.geometry)]));
+    const unchanged = new Set(targets.filter(t=>previous.get(t.node)===geometry(t.geometry)).map(t=>t.node));
+    for (const [node,animation] of surfaceAnimations) {
+      if (unchanged.has(node)) continue;
+      animation.cancel(); surfaceAnimations.delete(node); delete node.dataset.nativeGlassSurface;
+    }
+  }
   function surfaceGeometry(node) {
     if (!node.isConnected || document.hidden || node.closest('[data-glass-dense]')) return null;
     const r = node.getBoundingClientRect(), css = getComputedStyle(node);
@@ -499,8 +516,8 @@
   }
   // Both observer delivery phases revalidate the COMPLETE eligible snapshot
   // synchronously. Text replacement may affect layout, so it is never ignored.
-  // An identical snapshot keeps its existing deadline-bound lease; any change
-  // revokes all leases before the browser can paint the changed geometry.
+  // Unchanged planes keep their existing deadline-bound leases; changed planes
+  // revoke theirs before the browser can paint the changed geometry.
   function surfacesCollect() {
     // Pending same-task mutations may precede observer delivery. This complete
     // synchronous collection replaces all drained geometry notifications too.
@@ -541,8 +558,8 @@
         // A paint-only hover/press update keeps the already ACKed SAME plane
         // until its ORIGINAL deadline. No event renews a lease; only a fresh
         // matching native ACK does. Layout/occlusion/options/identity changes
-        // still revoke synchronously before paint.
-        if(geometrySignature!==surfacesGeometrySignature || !identitiesUnchanged) surfaceRestore();
+        // revoke affected planes synchronously before paint.
+        if(geometrySignature!==surfacesGeometrySignature || !identitiesUnchanged) surfacesRestoreChanged(packet,targets);
         ++surfacesSerial; surfacesSignature=signature; surfacesGeometrySignature=geometrySignature;
       }
       if(surfacesSerial<1 || surfacesSerial>4294967295) { surfacesEnabled=false; surfaceRestore(); return; }
@@ -572,7 +589,7 @@
   const surfacesObserved=new Set();
   const surfacesResize=new ResizeObserver(surfacesRefreshSynchronously);
   window.addEventListener('resize',surfacesMarkDirty,{passive:true});
-  window.addEventListener('scroll',surfacesMarkDirty,{passive:true,capture:true});
+  window.addEventListener('scroll',surfacesRefreshSynchronously,{passive:true,capture:true});
   document.addEventListener('visibilitychange',surfacesMarkDirty);
   document.addEventListener('metroplex:themechange',surfacesMarkDirty);
   function surfacesPointerBoundary(event) {

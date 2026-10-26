@@ -7,6 +7,7 @@ import { authoritativeSnapshotStore } from "../bridge/webViewBridge";
 import { CompactConstructionTray } from "../components/CompactConstructionTray";
 import { formatPlacementHint, PlacementHint } from "../components/PlacementHint";
 import { patchUiSession } from "../state/uiSessionStore";
+import { ConstructionOption } from "../hud/ConstructionOption";
 import { RoadsTray } from "./roads/RoadsTray";
 import { TransportTray } from "./transport/TransportTray";
 
@@ -38,11 +39,12 @@ function textContent(node: ReactNode): string {
 function buttons(node: ReactNode): ButtonElement[] {
   if (Array.isArray(node)) return node.flatMap(buttons);
   if (!isValidElement<{ children?: ReactNode }>(node)) return [];
+  if (node.type === ConstructionOption) return buttons(ConstructionOption(node.props as Parameters<typeof ConstructionOption>[0]));
   return [...(node.type === "button" ? [node as ButtonElement] : []), ...buttons(node.props.children)];
 }
 
 function button(tree: ReactNode, name: string): ButtonElement {
-  const found = buttons(tree).find((entry) => textContent(entry.props.children).includes(name));
+  const found = buttons(tree).find((entry) => (String((entry.props as { "aria-label"?: string })["aria-label"] ?? "") + textContent(entry.props.children)).includes(name));
   expect(found, `button ${name}`).toBeDefined();
   return found!;
 }

@@ -1050,6 +1050,7 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
         DEPENDS "${METROPLEX_WEB_UI_BUNDLE_JS}" "${METROPLEX_WEB_UI_BUNDLE_CSS}")
     metroplex_stage_group(metroplex_web_ui_runtime_files web)
     add_dependencies(metroplex_web_ui_runtime_files metroplex_web_ui_icon_assets metroplex_web_ui_bundle)
+
     add_dependencies(metroplex metroplex_web_ui_runtime_files)
     add_dependencies(metroplex_web_ui_probe metroplex_web_ui_runtime_files)
 endif()

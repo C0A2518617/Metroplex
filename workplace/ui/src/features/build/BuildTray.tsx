@@ -1,3 +1,4 @@
+import { ConstructionOption } from "../../hud/ConstructionOption";
 import { useEffect, useState } from "react";
 import type { FeatureProps } from "../../app/featureRegistry";
 import { CompactConstructionTray, type CompactItem } from "../../components/CompactConstructionTray";
@@ -6,6 +7,8 @@ import type { ConstructionCatalogItem } from "../../bridge/protocol";
 import { useExternalStore } from "../../state/externalStore";
 import { useEnglishUi } from "../shared/useLocale";
 import { previewCategory, trayText } from "../shared/trayText";
+import { BUILD_GROUPS } from "../../hud/constructionGroups";
+import { uiSessionStore } from "../../state/uiSessionStore";
 
 export type BuildKind = "CivicPolice" | "CivicFire" | "CivicHealthcare" | "CivicEducation" |
   "Power" | "NuclearPowerPlant" | "Water" | "Sewage" | "Landfill" | "WasteIncinerator" | "PocketPark" |
@@ -22,7 +25,7 @@ export interface BuildItem extends CompactItem {
 // supported in buildItems because native-catalog and focused unit tests use
 // them as useful implementation groups; they are no longer a navigation tier.
 export const categoryIds = [
-  "power", "water", "telecom", "fire", "police", "healthcare", "education", "parks", "other",
+  "power", "water", "telecom", "waste", "fire", "police", "healthcare", "education", "parks", "other",
 ] as const;
 
 export function buildItems(category: string, english: boolean, constructionMultiplier: number,
@@ -172,10 +175,11 @@ export function BuildTray({ close }: FeatureProps) {
   const construction = snapshot?.construction ?? {};
   const english = useEnglishUi();
   const text = trayText(english);
+  const group = uiSessionStore.getSnapshot().constructionGroup ?? "supply";
+  const groupCategoryIds = BUILD_GROUPS[group] ?? BUILD_GROUPS.supply;
   const [category, setCategory] = useState(() => {
     const requested = window.MetroplexBuildCategory;
-    return requested && categoryIds.includes(requested as typeof categoryIds[number]) ?
-      requested : previewCategory(categoryIds, "power");
+    return requested && groupCategoryIds.includes(requested) ? requested : previewCategory(groupCategoryIds, groupCategoryIds[0]);
   });
   const [selectedId, setSelectedId] = useState("");
   const [detailsExpanded, setDetailsExpanded] = useState(false);
@@ -183,17 +187,17 @@ export function BuildTray({ close }: FeatureProps) {
   const constructionMultiplier = Number(snapshot?.constructionCostMultiplier) || 1;
   const maintenanceMultiplier = Number(snapshot?.maintenanceCostMultiplier) || 1;
   const nativeCatalog = snapshot?.constructionCatalog?.items;
-  const availableCategoryIds = categoryIds.filter(id =>
-    ["power", "water", "telecom", "parks", "other"].includes(id) || civicUnlocked);
+  const availableCategoryIds = categoryIds.filter(id => groupCategoryIds.includes(id) &&
+    (["power", "water", "telecom", "waste", "parks", "other"].includes(id) || civicUnlocked));
   const categories = availableCategoryIds.map((id) => ({ id, label:english ? {
     power:"Power", water:"Water", telecom:"Telecom", fire:"Fire", police:"Police", healthcare:"Healthcare",
-    education:"Education", parks:"Parks", other:"Other",
+    education:"Education", parks:"Parks", waste:"Waste", other:"Other",
   }[id] : { power:"電力", water:"水道", telecom:"通信", fire:"消防", police:"警察", healthcare:"医療",
-    education:"教育", parks:"公園", other:"その他" }[id] }));
+    education:"教育", parks:"公園", waste:"ごみ処理", other:"その他" }[id] }));
   useEffect(() => {
     if (!availableCategoryIds.includes(category as typeof categoryIds[number])) {
-      setCategory("power");
-      setSelectedId("utility.line.power");
+      const fallback = availableCategoryIds[0];
+      if (fallback) { setCategory(fallback); setSelectedId(""); }
     }
   }, [category, civicUnlocked]);
   const thumbnailKinds = ["Power", "Water", "Sewage", "Landfill", "WasteIncinerator", "PocketPark", "StationPlaza", "MegaSolar", "WindTurbine", "LargeWindTurbine", "NuclearPowerPlant", "CivicFire", "CivicPolice", "CivicHealthcare", "CivicEducation", "RadioMast", "TelecomTower", "ServerFarm"];
@@ -229,17 +233,16 @@ export function BuildTray({ close }: FeatureProps) {
   }, [english, civicUnlocked, constructionMultiplier, maintenanceMultiplier, nativeCatalog]);
   const waste = snapshot?.waste;
   const assist = (category === "power" || category === "water") ? <div className="mp-assist-bar">
-    <span className="mp-assist-label">{english ? "CONNECT" : "接続"}</span>
-    <span>{english ? "Road-style: click start → preview → click end · snaps to endpoints and line middles · right-click steps back" :
-      "道路式: 始点 → プレビュー → 終点 · 端点・管線途中へスナップ · 右クリックで一段取消"}</span>
+    <details className="mp-option-help"><summary aria-label={english ? "Connection guide" : "接続操作の説明"}>ⓘ</summary><div>{english ? "Road-style: click start → preview → click end · snaps to endpoints and line middles · right-click steps back" :
+      "道路式: 始点 → プレビュー → 終点 · 端点・管線途中へスナップ · 右クリックで一段取消"}</div></details>
   </div> : <div className="mp-assist-bar">
     <span className="mp-assist-label">{english ? "AIDS" : "建設補助"}</span>
     {category === "waste" && <span>{english ? "Waste" : "ごみ"}: {Math.round(Number(waste?.capacity) || 0).toLocaleString()} / {Math.round(Number(waste?.generated) || 0).toLocaleString()} ({Math.round((Number(waste?.serviceRatio) || 0) * 100)}%)</span>}
-    <button className={construction.anarchy ? "danger active" : "danger"} onClick={() => sendCommand("assist", { name:"Anarchy" })}>⚠ {english ? "Anarchy" : "制約無視"}</button>
-    <button className={construction.positionSnapEnabled === false ? "" : "active"} onClick={() => sendCommand("assist", { name:"FacilityPositionSnap" })}>⌖ {english ? "Position snap" : "位置スナップ"}</button>
-    <button className={construction.angleSnapEnabled === false ? "" : "active"} onClick={() => sendCommand("assist", { name:"FacilityAngleSnap" })}>∠ {english ? "Angle snap" : "角度スナップ"}</button>
-    <button title={english ? "Rotate 90°; hold the right mouse button and drag for free rotation" : "90°回転・右ボタンを押したままドラッグで自由回転"}
-      onClick={() => sendCommand("assist", { name:"Rotate" })}>⟳ {english ? "Rotate" : "回転"}</button>
+    <ConstructionOption icon="Anarchy" label={english ? "Anarchy" : "制約無視"} className={construction.anarchy ? "danger active" : "danger"} onClick={() => sendCommand("assist", { name:"Anarchy" })} />
+    <ConstructionOption icon="Snap" label={english ? "Position snap" : "位置スナップ"} className={construction.positionSnapEnabled === false ? "" : "active"} onClick={() => sendCommand("assist", { name:"FacilityPositionSnap" })} />
+    <ConstructionOption icon="Angle" label={english ? "Angle snap" : "角度スナップ"} className={construction.angleSnapEnabled === false ? "" : "active"} onClick={() => sendCommand("assist", { name:"FacilityAngleSnap" })} />
+    <ConstructionOption icon="Rotate" label={english ? "Rotate" : "回転"} title={english ? "Rotate 90°; hold the right mouse button and drag for free rotation" : "90°回転・右ボタンを押したままドラッグで自由回転"}
+      onClick={() => sendCommand("assist", { name:"Rotate" })} />
   </div>;
   return <CompactConstructionTray ariaLabel={english ? "Buildings and services" : "建築・公共施設"} title={english ? "Build" : "建築"}
     categories={categories} category={category} onCategory={(next) => {

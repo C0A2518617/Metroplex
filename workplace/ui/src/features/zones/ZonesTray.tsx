@@ -1,3 +1,4 @@
+import { ConstructionOption } from "../../hud/ConstructionOption";
 import { useEffect, useMemo, useState } from "react";
 import type { FeatureProps } from "../../app/featureRegistry";
 import type { ZoningState } from "../../bridge/protocol";
@@ -151,9 +152,9 @@ export function ZonesTray({ close }: FeatureProps) {
     const value = Math.max(1, Math.min(12, next)); setDepth(value); sendCommand("zoningDepth", { depth:value });
   };
   const assist = <div className="mp-assist-bar">
-    {smart && <label><input type="checkbox" checked={roadside} onChange={event => { setRoadside(event.target.checked); sendCommand("zoneAuto", { preset:autoPreset, roadside:event.target.checked, activate:false }); }} />{english ? "Auto-zone new roads" : "新しい道路沿いも自動指定"}</label>}
+    {smart && <ConstructionOption icon="Roadside" label={english ? "Auto-zone new roads" : "新しい道路沿いも自動指定"} aria-pressed={roadside} onClick={() => { setRoadside(!roadside); sendCommand("zoneAuto", { preset:autoPreset, roadside:!roadside, activate:false }); }} />}
     <span className="mp-assist-label">{english ? "PAINT" : "塗り方"}</span>
-    {["Brush", "Marquee", "Fill"].map((mode) => <button key={mode} className={paintMode === mode ? "active" : ""} onClick={() => { setPaintMode(mode); sendCommand("assist", { name:mode }); }}>{mode === "Brush" ? "●" : mode === "Marquee" ? "▦" : "▤"} {english ? mode : { Brush:"ブラシ", Marquee:"範囲", Fill:"塗りつぶし" }[mode as "Brush"]}</button>)}
+    {["Brush", "Marquee", "Fill"].map((mode) => <ConstructionOption icon={mode} label={english ? mode : { Brush:"ブラシ", Marquee:"範囲", Fill:"塗りつぶし" }[mode as "Brush"]} key={mode} className={paintMode === mode ? "active" : ""} onClick={() => { setPaintMode(mode); sendCommand("assist", { name:mode }); }} />)}
     <span className="mp-assist-separator"/><span>{english ? "Depth" : "奥行"}</span><button onClick={() => setZoningDepth(depth - 1)}>−</button><strong>{depth}m</strong><button onClick={() => setZoningDepth(depth + 1)}>＋</button><button onClick={() => setZoningDepth(12)}>{english ? "Max" : "最大"}</button>
   </div>;
 

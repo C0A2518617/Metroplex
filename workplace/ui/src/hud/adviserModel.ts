@@ -19,6 +19,8 @@ export interface FeedItem {
   publishedTick?: number;
   archived?: boolean;
   facts?: Record<string, number>;
+  metrics?: Array<{ label: string; value: string }>;
+  evidence?: string[];
 }
 
 export type DepartmentId = "utilities" | "fire" | "police" | "health" | "education" | "finance" | "transport" | "planning";
@@ -53,10 +55,10 @@ export function departmentOf(item: FeedItem): DepartmentId {
   const live = (window as unknown as { MetroplexHud?: { department(item: FeedItem): { id: string } } }).MetroplexHud;
   if (live) return live.department(item).id as DepartmentId;
   const value = `${item.sourceKey || ""} ${item.category || ""} ${item.title || ""}`.toLowerCase();
-  const index = /fire|消防|火災/.test(value) ? 1 : /police|crime|警察|治安/.test(value) ? 2 :
+  const index = /fire|消防|火災/.test(value) ? 1 : /police|crime|public[._ ]safety|警察|治安/.test(value) ? 2 :
     /health|medical|epidemic|医療|健康|感染/.test(value) ? 3 : /education|human.capital|school|教育|学校|人的資本/.test(value) ? 4 :
-    /utility|power|water|sewage|electric|電力|水道|下水|電気/.test(value) ? 0 :
-    /transport|road|rail|commut|traffic|道路|鉄道|交通|通勤/.test(value) ? 6 :
+    /utility|power|water|sewage|electric|waste|telecom|電力|水道|下水|電気|ごみ|通信/.test(value) ? 0 :
+    /transport|road|rail|commut|traffic|freight|logistics|道路|鉄道|交通|通勤|貨物|物流/.test(value) ? 6 :
     /econom|financ|tax|labor|employment|財政|税|雇用|失業|産業/.test(value) ? 5 : 7;
   return LEGACY_ORDER[index];
 }
@@ -102,5 +104,10 @@ export function mostUrgent(roster: readonly RosterEntry[]): DepartmentId {
 }
 
 export const isNewsItem = (item: FeedItem) => String(item.id).startsWith("news-") && !item.archived;
+// Native tone=0 means informational, so a street column about a problem must
+// not become a green "good news" headline merely because it is informational.
+export const isPositiveNews = (item: FeedItem) => String(item.id).startsWith("news-") && item.tone === 0 &&
+  (/^(milestone\.|development\.wave$|rail\.new_service\.)/.test(item.sourceKey ?? "") ||
+    item.sourceKey === "civic.healthcare.capacity" || /\.(recovered|recovery|restored)$/.test(item.sourceKey ?? ""));
 export const headline = (item: FeedItem, english: boolean) => (english ? item.title : item.titleJa) || item.title || item.titleJa || "";
 export const summary = (item: FeedItem, english: boolean) => (english ? item.summary : item.summaryJa) || item.summary || item.summaryJa || "";

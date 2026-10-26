@@ -1,3 +1,4 @@
+import { ConstructionOption } from "../../hud/ConstructionOption";
 import { useState } from "react";
 import type { FeatureDefinition, FeatureProps } from "../../app/featureRegistry";
 import { CompactConstructionTray } from "../../components/CompactConstructionTray";
@@ -40,17 +41,16 @@ export function PropsTray({ close }: FeatureProps) {
     detailsLabel={english ? "Details" : "詳細"} lessLabel={english ? "Less" : "閉じる"}
     detailLabels={english ? ["Price", "Upkeep", "Effect", "Footprint"] : ["価格", "維持費", "効果", "サイズ"]}
     assist={<div className="mp-assist-bar" aria-label={english ? "Prop construction aids" : "Prop建設支援"}>
-      <button data-mp-prop-mode="Single" className={!row ? "active" : ""} aria-pressed={!row} onClick={() => settings(false)}>{english ? "Single" : "単品"}</button>
-      <button data-mp-prop-mode="Row" className={row ? "active" : ""} aria-pressed={row} onClick={() => settings(true)}>{english ? "Row" : "一列"}</button>
+      <ConstructionOption icon="Single" label={english ? "Single" : "単品"} data-mp-prop-mode="Single" className={!row ? "active" : ""} aria-pressed={!row} onClick={() => settings(false)} />
+      <ConstructionOption icon="Row" label={english ? "Row" : "一列"} data-mp-prop-mode="Row" className={row ? "active" : ""} aria-pressed={row} onClick={() => settings(true)} />
       <button aria-label={english ? "Reduce spacing" : "間隔を縮める"} disabled={!row || spacing <= .5}
         onClick={() => settings(row, Math.max(.5, spacing-.5))}>−</button>
       <span>{english ? "Spacing" : "間隔"} {spacing.toFixed(1)}m</span>
       <button aria-label={english ? "Increase spacing" : "間隔を広げる"} disabled={!row || spacing >= 30}
         onClick={() => settings(row, Math.min(30, spacing+.5))}>＋</button>
-      <label><input type="checkbox" checked={align} disabled={!row}
-        onChange={event => settings(row, spacing, event.target.checked)} />{english ? "Align to row" : "列方向に整列"}</label>
-      <button data-mp-prop-rotate disabled={!selected || selected === "prop.Remove"}
-        onClick={() => sendCommand("assist", { name: "Rotate" })}>↻ 90°</button>
+      <ConstructionOption icon="Align" label={english ? "Align to row" : "列方向に整列"} aria-pressed={align} disabled={!row} onClick={() => settings(row, spacing, !align)} />
+      <ConstructionOption icon="Rotate" label={english ? "Rotate 90°" : "90°回転"} data-mp-prop-rotate disabled={!selected || selected === "prop.Remove"}
+        onClick={() => sendCommand("assist", { name: "Rotate" })} />
       <span>{Math.round(Number(snapshot?.propRotationDegrees ?? 0))}°</span>
     </div>}
     status={<span>{english ? "Manual props" : "手動Prop"}: {Number(snapshot?.propCount ?? 0)} / 2000

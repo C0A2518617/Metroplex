@@ -40,6 +40,7 @@ function inspectorRuntime() {
   };
   let listener: ((event: {data: Record<string, unknown>}) => void) | undefined;
   const document = {
+    dispatchEvent() {},
     documentElement:new ElementStub(), head:new ElementStub(), body:new ElementStub(),
     activeElement:null as ElementStub | null,
     createElement:()=>new ElementStub(), getElementById:node,
@@ -56,6 +57,7 @@ function inspectorRuntime() {
     chrome:{webview:{postMessage() {},addEventListener:(_name:string,callback:typeof listener)=>{listener=callback;}}},
   };
   runInNewContext(runtimeSource, {
+    Event, ResizeObserver: class { observe() {} disconnect() {} },
     document,window,location:{search:"?native=1"},URLSearchParams,
     setTimeout() {},performance:{now:()=>0},CustomEvent:class {},
     MutationObserver:class {observe() {} disconnect() {}},

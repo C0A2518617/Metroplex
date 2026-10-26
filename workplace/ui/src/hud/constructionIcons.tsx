@@ -110,7 +110,14 @@ const pips = (count: number) => count > 0
 
 /** Tier 3: thumbnail when the tray has one, otherwise a drawing chosen from the item id. */
 export function ItemGlyph({ feature, item }: { feature: string; item: CompactItem }) {
-  if (item.thumbnail) return <img className="mp-build-thumb" src={item.thumbnail} alt="" loading="lazy" />;
+  if (item.thumbnail) {
+    const icon = item.id.includes("fire") ? "Fire" : item.id.includes("police") ? "Police" :
+      item.id.includes("hospital") ? "Healthcare" : item.id.includes("school") ? "Education" : FEATURE_ICON[feature] ?? "Buildings";
+    return <span className="mp-build-picture-fallback">{atlas(icon, 26)}
+      <img className="mp-build-thumb" src={item.thumbnail} alt="" loading="lazy"
+        onError={event => { event.currentTarget.hidden = true; }} />
+    </span>;
+  }
   const id = item.id;
   const road: Record<string, [number, boolean, boolean]> = {
     "road.local": [2, false, false], "road.narrow": [1, false, true], "road.collector": [4, false, false],

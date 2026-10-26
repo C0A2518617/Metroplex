@@ -7,12 +7,20 @@ window.formatCityNewsNumber=(v,locale,d=0)=>{
   if(!cityNewsFormats.has(key))cityNewsFormats.set(key,new Intl.NumberFormat(language,{minimumFractionDigits:digits,maximumFractionDigits:digits}));
   return cityNewsFormats.get(key).format(v);
 };
+window.isPositiveCityNews = item => String(item.id).startsWith('news-') && item.tone === 0 &&
+  (/^(milestone\.|development\.wave$|rail\.new_service\.)/.test(item.sourceKey || '') ||
+    item.sourceKey === 'civic.healthcare.capacity' || /\.(recovered|recovery|restored)$/.test(item.sourceKey || ''));
 window.selectCityFeed = (items, archive, tier, limit) => {
   const news = item => String(item.id).startsWith('news-');
-  const eligible = items.filter(item => (archive ? news(item) : !item.archived) &&
-    (tier === 'all' || item.tier === tier));
+  // Keep the latest stories readable after their transient notification expires.
+  // The archive still provides the full session history.
+  const recent = new Set(items.filter(news).sort((a,b) => Number(b.publishedTick || 0) - Number(a.publishedTick || 0) ||
+    Number(String(b.id).slice(5)) - Number(String(a.id).slice(5))).slice(0, 8).map(item => String(item.id)));
+  const eligible = items.filter(item => (archive ? news(item) : !item.archived || recent.has(String(item.id))) &&
+    (tier === 'all' || tier === 'news' && news(item) || tier === 'alerts' && !news(item) && item.tier !== 'daily' ||
+      tier === 'good' && window.isPositiveCityNews(item) || item.tier === tier));
   eligible.sort((a, b) => {
-    const rank = item => item.tier === 'crucial' ? 0 : news(item) ? 1 : 2;
+    const rank = item => news(item) ? 0 : item.tier === 'crucial' ? 1 : 2;
     if (!archive && rank(a) !== rank(b)) return rank(a)-rank(b);
     if (news(a) && news(b)) return Number(b.publishedTick || 0)-Number(a.publishedTick || 0) ||
       Number(String(b.id).slice(5))-Number(String(a.id).slice(5));
@@ -85,7 +93,9 @@ window.enrichCityDeskArticle = (source, locale) => {
   if(key.startsWith('milestone.')||key.startsWith('development.')||key.startsWith('event.'))kind='city';
   if(!kind)kind='city';
   const group=groups[kind];
-  for(const k of group.keys) {
+  const metricKeys = kind === 'civic' && key.startsWith('civic.') ?
+    (key.includes('education') ? ['education'] : /healthcare|health\./.test(key) ? ['healthcare'] : []) : group.keys;
+  for(const k of metricKeys) {
     if(!Number.isFinite(f[k]))continue;
     const [ja,eng,format]=specs[k],v=f[k];
     const value=format==='%'?`${n(v*100,1)}%`:format==='signed%'?`${v>=0?'+':''}${n(v*100,1)}%`:
@@ -290,12 +300,14 @@ window.enrichCityArticle = (source, locale) => {
   };
   const diagnosticsButton = document.getElementById('cityDiagnostics');
   let diagnosticsExpanded = false;
-  try { diagnosticsExpanded = localStorage.getItem('metroplex.diagnosticsDisplay') === 'full'; } catch {}
+  let diagnosticsVisible = false;
+  try { diagnosticsVisible = localStorage.getItem('metroplex.hud.fpsVisible') === '1'; } catch {}
   const diagnosticsToggleLabel = () => currentLocale().startsWith('en') ?
     (diagnosticsExpanded ? 'City diagnostics · Click to collapse' : 'City diagnostics · Click to show details') :
     (diagnosticsExpanded ? '都市デバッグ情報・クリックで1行表示' : '都市デバッグ情報・クリックで詳細を表示');
   const syncDiagnosticsDisplay = () => {
     if (!diagnosticsButton) return;
+    diagnosticsButton.hidden = !diagnosticsVisible;
     diagnosticsButton.dataset.expanded = String(diagnosticsExpanded);
     diagnosticsButton.setAttribute('aria-expanded', String(diagnosticsExpanded));
     diagnosticsButton.setAttribute('aria-label', diagnosticsToggleLabel());
@@ -304,10 +316,13 @@ window.enrichCityArticle = (source, locale) => {
     if (details) details.hidden = !diagnosticsExpanded;
     const arrow = diagnosticsButton.querySelector('.diagnostics-toggle');
     if (arrow) arrow.textContent = diagnosticsExpanded ? '▴' : '▾';
-    const hud = document.getElementById('cityStatusHud');
-    const hint = document.querySelector('.city-connection-hint');
-    if (hud && hint) hint.style.top = `${hud.getBoundingClientRect().bottom + 10}px`;
   };
+  const toggleFps = () => {
+    diagnosticsVisible = !diagnosticsVisible;
+    try { localStorage.setItem('metroplex.hud.fpsVisible', diagnosticsVisible ? '1' : '0'); } catch {}
+    syncDiagnosticsDisplay();
+  };
+  document.addEventListener('metroplex:localechange', syncDiagnosticsDisplay);
   diagnosticsButton?.addEventListener('click', () => {
     diagnosticsExpanded = !diagnosticsExpanded;
     try { localStorage.setItem('metroplex.diagnosticsDisplay', diagnosticsExpanded ? 'full' : 'compact'); } catch {}
@@ -1387,14 +1402,14 @@ window.enrichCityArticle = (source, locale) => {
     RoadMenu: '[data-tool="roads"]',
     ZoningMenu: '[data-tool="zones"]',
     ElectricityTool: '[data-build-category="power"]',
-    WaterTool: '[data-build-category="water"]',
-    SewageTool: '[data-build-category="water"]',
+    WaterTool: '[data-build-category="water"], [data-construction-group="supply"]',
+    SewageTool: '[data-build-category="water"], [data-construction-group="supply"]',
     SimulationControls: '.speed',
     InspectTool: '#frame',
     DataViewButton: '#heatBtn',
     FinanceButton: '[data-tool="budget"]',
     CivicMenu: '[data-build-category="fire"], [data-build-category="police"], [data-build-category="healthcare"], [data-build-category="education"]',
-    RailMenu: '[data-tool="transit"]'
+    RailMenu: '[data-tool="transit"], [data-construction-group="roads"]'
   };
   const visibleTutorialTarget = selector => {
     if (!selector) return null;
@@ -1706,6 +1721,7 @@ window.enrichCityArticle = (source, locale) => {
     if (translated) [item.title, item.summary, item.action] = translated;
     if (translated && (key === 'finance.policy_transition' || key.endsWith('.outcome'))) {
       const quantitativeCause = String(source.cause || '')
+        .replace(/\band\b/g, '・')
         .replace(/^Public safety is /, '治安成果 ')
         .replace('Effective fire/police budgets are ', '消防・警察の実効予算 ')
         .replace(/^Health outcome is /, '健康成果 ')
@@ -1754,6 +1770,48 @@ window.enrichCityArticle = (source, locale) => {
   };
 
   const localizeFeedItem = source => window.enrichCityArticle(localizeFeedBase(source),currentLocale());
+  window.localizeCityFeedItem = localizeFeedItem;
+
+  const cityStatusModes = ['hidden', 'critical', 'all'];
+  let cityStatusMode = 'hidden';
+  let cityStatusSignature = '';
+  const syncCityStatusMode = () => {
+    const hud = document.getElementById('cityStatusHud');
+    const button = document.getElementById('cityStatusMode');
+    const tray = document.getElementById('topStatus');
+    const alert = document.getElementById('cityStatusAlert');
+    if (!hud || !button || !tray || !alert) return;
+    const english = currentLocale().startsWith('en');
+    const danger = tray.querySelectorAll('.status.danger').length;
+    const warn = tray.querySelectorAll('.status.warn').length;
+    const cityStatusOpen = cityStatusMode !== 'hidden';
+    const signature = `${english}:${danger}:${warn}:${cityStatusMode}`;
+    if (signature === cityStatusSignature) return;
+    cityStatusSignature = signature;
+    hud.dataset.statusOpen = String(cityStatusOpen);
+    hud.dataset.statusMode = cityStatusMode;
+    button.setAttribute('aria-expanded', String(cityStatusOpen));
+    alert.hidden = !(danger + warn);
+    alert.dataset.severity = danger ? 'danger' : 'warn';
+    const labels = english ? ['Hidden', 'Critical only', 'All indicators'] : ['非表示', '重大表示', '全表示'];
+    const index = cityStatusModes.indexOf(cityStatusMode);
+    const action = `${labels[index]} → ${labels[(index + 1) % labels.length]}`;
+    button.dataset.statusMode = cityStatusMode;
+    const icon = button.querySelector('[data-ui-icon]');
+    if (icon) icon.dataset.uiIcon = cityStatusMode === 'critical' ? 'Warning' : cityStatusMode === 'all' ? 'Statistics' : 'Statistics';
+    button.title = english ? `${action} · ${danger} critical, ${warn} warnings` : `${action}・重大${danger}件、注意${warn}件`;
+    button.setAttribute('aria-label', button.title);
+    document.dispatchEvent(new Event('metroplex:hudlayoutchange'));
+  };
+  const closeCityStatus = () => {
+    if (cityStatusMode === 'hidden') return false;
+    cityStatusMode = 'hidden'; syncCityStatusMode(); return true;
+  };
+  document.getElementById('cityStatusMode')?.addEventListener('click', () => {
+    cityStatusMode = cityStatusModes[(cityStatusModes.indexOf(cityStatusMode) + 1) % cityStatusModes.length]; syncCityStatusMode();
+  });
+  document.addEventListener('metroplex:localechange', syncCityStatusMode);
+  syncCityStatusMode();
 
   const updateCityStatus = statuses => {
     if (!Array.isArray(statuses)) return;
@@ -1838,16 +1896,24 @@ window.enrichCityArticle = (source, locale) => {
       if (item.className !== statusClass) item.className = statusClass;
       item.dataset.statusKey = status.key || '';
       item.dataset.viewControl = statusViews[status.key] || 'DataDevelopment';
-      item.title = `${labelText} · ${metricDetail || measurement} · ${english ?
-        'Click to open the information view' : 'クリックして情報ビューを表示'}`;
-      item.setAttribute('aria-label', item.title);
+      const tooltipValue = metricDetail || (hasCapacity || idle ? measurement : status.key === 'rail' ? metricDetail :
+        `${english ? 'Service fulfillment' : 'サービス充足率'} ${servicePercent}`);
+      const fullLabel = `${labelText} · ${tooltipValue}`;
+      item.removeAttribute('title');
+      item.dataset.tooltipTitle = labelText;
+      item.dataset.tooltipValue = tooltipValue;
+      item.dataset.tooltipHint = disconnected ? (english ? 'Check distribution connections' : '配電・配水網の接続を確認') :
+        state === 'danger' ? (english ? 'Needs attention' : '対応が必要な状態です') :
+        state === 'warn' ? (english ? 'Watch this service' : '不足や混雑に注意してください') :
+        state === 'idle' ? (english ? 'Not currently in service' : '需要・運行状況の指標です') : (english ? 'Operating normally' : '現在は安定しています');
+      item.setAttribute('aria-label', fullLabel);
       const icon = item.children[0] || document.createElement('span');
       if (!icon.className) icon.className = 'sicon';
       icon.dataset.uiIcon = status.icon || 'StatusInfoViews';
-      icon.dataset.uiIconSize = '24';
+      icon.dataset.uiIconSize = '18';
       const label = item.children[2] || document.createElement('span');
       label.className = 'slabel';
-      if (label.textContent !== item.title) label.textContent = item.title;
+      if (label.textContent !== fullLabel) label.textContent = fullLabel;
       const value = item.children[1] || document.createElement('span');
       value.className = 'svalue';
       const numberText = idle && !metricDetail ? '—' : displayPercent;
@@ -1863,9 +1929,11 @@ window.enrichCityArticle = (source, locale) => {
     });
     previous.slice(Math.min(statuses.length, 12)).forEach(item => item.remove());
     window.MetroplexIcons?.render(tray);
+    syncCityStatusMode();
   };
 
-  const openLiveCityFeedArticle = item => {
+  const openLiveCityFeedArticle = source => {
+    const item = localizeFeedItem(source);
     const layer = document.getElementById('articleLayer');
     if (!layer) return;
     const time = item.time || '';
@@ -1902,7 +1970,7 @@ window.enrichCityArticle = (source, locale) => {
     const stages = item.evidence || (item.cause && item.cause !== item.summary && item.cause !== item.title ? [item.cause] : []);
     const section=chain.closest('.article-cause');
     section.style.display=stages.length || item.action ? '' : 'none';
-    section.querySelector('.article-cause-label').textContent=currentLocale()==='en-US'?'Evidence and options':'数字の読み方と選択肢';
+    section.querySelector('.article-cause-label').textContent=currentLocale()==='en-US'?'Background and data':'背景・データの見方';
     stages.forEach((label, index) => {
       const node = document.createElement('div');
       node.className = 'cause-node';
@@ -1911,6 +1979,8 @@ window.enrichCityArticle = (source, locale) => {
     });
     const factors = document.getElementById('articleFactors');
     factors.textContent = '';
+    const actions = document.getElementById('articleActions');
+    actions.replaceChildren();
     if (item.action) {
       const action = document.createElement('span');
       action.className = 'cause-factor';
@@ -1934,10 +2004,12 @@ window.enrichCityArticle = (source, locale) => {
         });
         routes.appendChild(button);
       }
-      factors.appendChild(routes);
+      actions.appendChild(routes);
     }
+    layer.dataset.articleId = String(item.id || '');
     layer.classList.add('open');
     window.MetroplexAdvisers?.decorateArticle(item);
+    window.dispatchEvent(new CustomEvent('metroplex:articleopen', {detail:item}));
   };
   window.openLiveCityFeedArticle = openLiveCityFeedArticle;
 
@@ -2012,7 +2084,7 @@ window.enrichCityArticle = (source, locale) => {
       const button = document.createElement('button');
       button.className = 'feed-item';
       button.dataset.tier = tier;
-      button.hidden = activeTier !== 'all' && activeTier !== tier;
+      button.hidden = false;
       const title = document.createElement('div');
       title.className = 'feed-title';
       title.textContent = item.title || (currentLocale() === 'en-US' ? 'City update' : '都市の変化');
@@ -2047,7 +2119,7 @@ window.enrichCityArticle = (source, locale) => {
       const set=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
       set(button.querySelector('.feed-title'),item.title||'');
       const meta=button.querySelector('.feed-meta');
-      set(meta.children[0],item.category||'');set(meta.children[1],tierLabel(tier));
+      set(meta.children[0],item.category||'');set(meta.children[1],window.isPositiveCityNews(item) ? (currentLocale() === 'en-US' ? 'Good news' : '朗報') : String(item.sourceKey || '').startsWith('column.') ? (currentLocale() === 'en-US' ? 'Column' : 'コラム') : tierLabel(tier));
       if(item.time) {
         if(!meta.children[2])meta.appendChild(document.createElement('span'));
         set(meta.children[2],item.time);
@@ -2411,7 +2483,7 @@ window.enrichCityArticle = (source, locale) => {
       target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement ||
       Boolean(target?.isContentEditable),
     blockingModalOpen: (root = document) => Boolean(root.querySelector(
-      '.title-layer:not([hidden]), .modal-layer.open, .article-layer.open, ' +
+      '.title-layer:not([hidden]), .modal-layer.open, .article-layer.open.is-expanded, ' +
       '.data-layer.open, .menu-layer.open, .road-builder-layer:not([hidden]), ' +
       '.system-layer:not([hidden])')),
     worldPointerAllowed: (target, frame, modal, pointer) =>
@@ -2593,25 +2665,54 @@ window.enrichCityArticle = (source, locale) => {
   publishInputCapture();
 
   document.addEventListener('keydown', event => {
-    if (textEntry(event.target)) return;
+    if (event.defaultPrevented) return;
+    if (event.key === 'F3' && !textEntry(event.target) && !blockingModalOpen()) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      if (!event.repeat) toggleFps();
+      return;
+    }
     if (event.key === 'Escape') {
-      cancelStationExtension();
-      cancelStationModule();
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.repeat) return;
+      if (textEntry(event.target)) { event.target.blur?.(); return; }
       const pauseAction = window.handlePauseMenuEscape?.();
       if (pauseAction) {
-        if (pauseAction === 'resume') send({ type: 'control', name: 'PauseResume' });
-        event.preventDefault();
+        if (pauseAction === 'resume') send({ type:'control', name:'PauseResume' });
         return;
       }
+      if (closeCityStatus()) { document.getElementById('cityStatusMode')?.focus(); return; }
+      const openDetails = document.querySelector('.mp-build-optbar details[open]');
+      if (openDetails) { openDetails.open = false; openDetails.querySelector('summary')?.focus(); return; }
+      const stationPreview = Boolean(pendingStationExtension || latestStationExtension?.active || pendingStationModule || latestStationModules?.active);
+      cancelStationExtension();
+      cancelStationModule();
+      if (stationPreview) return;
+      if (window.MetroplexUI?.activeFeature() || document.getElementById('contextDock')?.classList.contains('open')) {
+        window.closeConstructionUi?.();
+        send({ type:'control', name:'CloseContext' });
+        return;
+      }
+      if (window.MetroplexNews?.closeTop()) return;
       const layerAction = window.closeTopUiLayer?.();
       if (layerAction) {
         if (layerAction === 'city') send({ type:'control', name:'CityScreen' });
         else if (layerAction === 'data') send({ type:'control', name:'ToggleDataPanel' });
-        event.preventDefault();
         return;
       }
-      window.closeConstructionUi?.();
+      const panel = [...document.querySelectorAll('.side-panel.open')].reverse().find(panel => !panel.hidden);
+      if (panel) { panel.querySelector('.close-x')?.click(); return; }
+      if (document.getElementById('inspectorPanel')?.classList.contains('open')) {
+        send({ type:'control', name:'CloseContext' }); return;
+      }
+      if (!document.getElementById('titleLayer')?.hidden) return;
+      if (window.MetroplexRetainedConstruction?.escape()) return;
+      // WebView focus must not make the menu depend on native key forwarding.
+      releaseWorldInput();
+      send({ type:'control', name:'OpenMenu' });
+      return;
     }
+    if (textEntry(event.target)) return;
     if (blockingModalOpen()) {
       event.preventDefault();
       return;
@@ -2684,6 +2785,9 @@ window.enrichCityArticle = (source, locale) => {
   connectionHint.onclick = () => window.chrome.webview.postMessage({type:'control', name:'DataTransportation'});
   connectionHint.hidden = true;
   document.getElementById('frame').appendChild(connectionHint);
+  const measureConnectionHint = () => document.body.style.setProperty('--mp-hud-hint-h', `${connectionHint.offsetHeight}px`);
+  new ResizeObserver(measureConnectionHint).observe(connectionHint);
+
   document.getElementById('audioTestButton')?.addEventListener('click', () => window.chrome.webview.postMessage({type:'audioTest'}));
   const utilityContract = document.createElement('section');
   utilityContract.id = 'utilityContract';
@@ -2754,12 +2858,10 @@ window.enrichCityArticle = (source, locale) => {
     for (const [key, entry] of problemButtons) if (!live.has(key)) {entry.button.remove();problemButtons.delete(key);}
     if (latestMarkerCamera) updateMarkerCamera(latestMarkerCamera);
     connectionHint.hidden = !state.cityActive || hudHidden;
-    const cityStatusBounds = document.getElementById('cityStatusHud')?.getBoundingClientRect();
-    if (cityStatusBounds) connectionHint.style.top = `${cityStatusBounds.bottom / (window.MetroplexHud?.scale || 1) + 10}px`;
     const english = currentLocale() === 'en-US';
     connectionHint.textContent = state.externalConnected ?
-      (english ? 'City connected · Vacant homes welcome new residents' : '外部接続あり · 移住には空き住宅が必要') :
-      (english ? 'No outside link · Build a road' : '外部接続待ち · まず道路を建設');
+      (english ? 'City connected' : '外部接続あり') :
+      (english ? 'No outside link · Build a road' : '外部接続待ち · 道路を建設');
     connectionHint.title = english ?
       'The first active road enables the starter outside connection. Provide vacant homes, jobs and services for new residents. Click to inspect transport.' :
       '最初の道路を建設すると初期の外部接続が有効になります。移住には空き住宅・雇用・サービスが必要です。クリックで交通網を確認します。';
@@ -2829,7 +2931,7 @@ window.enrichCityArticle = (source, locale) => {
     const performanceCompactRotation = document.getElementById('performanceCompactRotation');
     const performanceTerrainState = document.getElementById('performanceTerrainState');
     if (performanceHud) {
-      performanceHud.hidden = !performance.visible;
+      performanceHud.hidden = !diagnosticsVisible;
       performanceHud.setAttribute('aria-label', diagnosticsToggleLabel());
       const fps = Math.max(0, Number(performance.fps) || 0);
       const cpu = Math.max(0, Number(performance.cpuMs) || 0);
@@ -2870,6 +2972,7 @@ window.enrichCityArticle = (source, locale) => {
       performanceHud.classList.toggle('slow', fps > 0 && fps < 45);
     }
     document.getElementById('heatBtn')?.classList.toggle('active', Boolean(state.dataPanelOpen));
+    document.getElementById('heatBtn')?.setAttribute('aria-expanded', String(Boolean(state.dataPanelOpen)));
     const overview = document.getElementById('overview');
     overview?.classList.toggle('active', Boolean(state.overviewActive));
     document.getElementById('mapBtn')?.classList.toggle('active', Boolean(state.overviewActive));
@@ -2890,6 +2993,8 @@ window.enrichCityArticle = (source, locale) => {
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
       if (newlyActive) requestAnimationFrame(() => button.scrollIntoView({block:'nearest'}));
     });
+    document.querySelectorAll('[data-construction-group]').forEach(button => button.classList.toggle('selected',
+      Boolean(window.MetroplexUI?.activeFeature?.()) && button.dataset.constructionGroup === document.body.dataset.constructionGroup));
     const activeTool = {
       Inspect:'select', Road:'roads', Rail:'transit', Zoning:'zones',
       Demolition:'demolish', Props:'props'
@@ -3109,7 +3214,7 @@ window.enrichCityArticle = (source, locale) => {
       detail: Number(state.roadElevation) || 0
     }));
     const terrain = state.terrain || {};
-    if (terrain.active && document.querySelector('.tool.selected')?.dataset.tool !== 'terrain') {
+    if (terrain.active && !document.body.classList.contains('retained-construction') && document.querySelector('.tool.selected')?.dataset.tool !== 'terrain') {
       document.querySelector('.tool[data-tool="terrain"]')?.click();
     }
     terrainSettings = {

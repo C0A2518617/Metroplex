@@ -25,7 +25,7 @@ describe("construction tray", () => {
 
   it("renders categories and items as icon buttons whose names stay available to assistive technology", () => {
     const html = renderToStaticMarkup(<CompactConstructionTray {...props} />);
-    expect(html).toMatch(/data-mp-category-id="local"[^>]*aria-selected="true"[\s\S]*?mp-sr">生活道路</);
+    expect(html).toMatch(/data-mp-category-id="local"[^>]*aria-selected="true"[^>]*aria-label="生活道路"/);
     expect(html).toMatch(/data-mp-item-id="road.local"[^>]*aria-pressed="true"[^>]*aria-describedby="mp-tile-desc-road_local"/);
     expect(html).toMatch(/id="mp-tile-desc-road_local"[^>]*>\$11 \/ m · \$3\+ \/ 月 · 確定前に総額を表示</);
     // The option bar names the selected tool and carries the tray's own aids.

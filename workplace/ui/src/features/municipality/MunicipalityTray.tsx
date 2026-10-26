@@ -1,3 +1,4 @@
+import { ConstructionOption } from "../../hud/ConstructionOption";
 import { useEffect, useState } from "react";
 import type { FeatureProps } from "../../app/featureRegistry";
 import { CompactConstructionTray, type CompactItem } from "../../components/CompactConstructionTray";
@@ -65,7 +66,7 @@ export function MunicipalityTray({ close }: FeatureProps) {
       <option value={0}>{english ? "Automatic (start point)" : "自動（塗り始めた場所）"}</option>
       {towns.map(town => <option key={town.id} value={town.id}>{town.name}</option>)}
     </select>
-    <button disabled={regional?.paint?.canUndo !== true} onClick={() => sendCommand("municipalityHistory", { action:"undo" })}>↶ Undo</button>
+    <ConstructionOption icon="Undo" label={english ? "Undo" : "区域を元に戻す"} disabled={regional?.paint?.canUndo !== true} onClick={() => sendCommand("municipalityHistory", { action:"undo" })} />
   </div>;
   const status = <>
     <strong>{english ? `${towns.length} municipalities · ${area.toFixed(2)} km² painted` :

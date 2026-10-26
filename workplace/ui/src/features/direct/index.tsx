@@ -1,3 +1,4 @@
+import { ConstructionOption } from "../../hud/ConstructionOption";
 import { useState } from "react";
 import type { FeatureDefinition, FeatureProps } from "../../app/featureRegistry";
 import { authoritativeSnapshotStore, sendCommand } from "../../bridge/webViewBridge";
@@ -29,7 +30,7 @@ export function DirectConstructionTray({ close }: FeatureProps) {
   const assist = <div className="mp-assist-bar">
     <input className="mp-direct-search" aria-label="建物を検索" placeholder="建物名で検索…" value={query}
       onChange={event => setQuery(event.target.value)} />
-    <button disabled={!selected} title="R／右ドラッグで回転" onClick={() => sendCommand("assist", { name:"Rotate" })}>↻ 90° 回転</button>
+    <ConstructionOption icon="Rotate" label={"90°回転"} disabled={!selected} title="R／右ドラッグで回転" onClick={() => sendCommand("assist", { name:"Rotate" })} />
   </div>;
   const status = selected ? (snapshot?.construction?.valid ? "配置可能・地面をクリックして建設" :
     (messages[reason ?? ""] ?? "道路沿いの空き地を選んでください")) : "建物を選択してください";

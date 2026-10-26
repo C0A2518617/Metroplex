@@ -5,6 +5,7 @@ import type { FeatureProps } from "../../app/featureRegistry";
 import type { PlayerSnapshot } from "../../bridge/protocol";
 import { authoritativeSnapshotStore } from "../../bridge/webViewBridge";
 import { CompactConstructionTray } from "../../components/CompactConstructionTray";
+import { ConstructionOption } from "../../hud/ConstructionOption";
 import { brushRadii, MunicipalityTray, nextBrushRadius } from "./MunicipalityTray";
 
 function trayTree(Component: (props: FeatureProps) => ReactElement): ReactNode {
@@ -21,12 +22,13 @@ function trayTree(Component: (props: FeatureProps) => ReactElement): ReactNode {
 function textContent(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(textContent).join("");
-  return isValidElement<{ children?: ReactNode }>(node) ? textContent(node.props.children) : "";
+  return isValidElement<{ children?: ReactNode }>(node) ? String((node.props as { "aria-label"?: string; label?: string })["aria-label"] ?? (node.props as { label?: string }).label ?? "") + textContent(node.props.children) : "";
 }
 
 function elements(node: ReactNode, type: string): ReactElement<Record<string, unknown>>[] {
   if (Array.isArray(node)) return node.flatMap(child => elements(child, type));
   if (!isValidElement<{ children?: ReactNode }>(node)) return [];
+  if (node.type === ConstructionOption) return elements(ConstructionOption(node.props as Parameters<typeof ConstructionOption>[0]), type);
   return [...(node.type === type ? [node as ReactElement<Record<string, unknown>>] : []),
     ...elements(node.props.children, type)];
 }
@@ -67,7 +69,7 @@ describe("municipal territory brush tray", () => {
     expect(text).toContain("2 自治体 · 区域 1.75 km²");
     const options = elements(tree, "option").map(option => textContent(option.props.children as ReactNode));
     expect(options).toEqual(["自動（塗り始めた場所）", "港市", "川沿"]);
-    const undo = elements(tree, "button").find(button => textContent(button.props.children as ReactNode).includes("Undo"));
+    const undo = elements(tree, "button").find(button => button.props["aria-label"] === "区域を元に戻す");
     expect(undo?.props.disabled).toBe(false);
     (undo?.props.onClick as () => void)();
     expect(posted.at(-1)).toMatchObject({ type:"municipalityHistory", action:"undo" });

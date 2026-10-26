@@ -21,10 +21,10 @@ describe("Props and camera toolbar contract", () => {
       "VendingMachine", "Tree", "Bench", "RecyclingBins", "FlowerBed", "Remove",
     ]);
   });
-  it("puts Props after Transport and ProCamera after direct City Center", () => {
+  it("keeps decoration and camera commands available in their HUD groups", () => {
     const html = readFileSync(new URL("../../../../final.html", import.meta.url), "utf8");
     expect(html.indexOf('data-tool="props"')).toBeGreaterThan(html.indexOf('data-tool="transit"'));
-    expect(html.indexOf('data-tool="props"')).toBeLessThan(html.indexOf('data-tool="demolish"'));
+    expect(html).toContain('data-construction-group="landValue"');
     expect(html.indexOf('id="photoModeBtn"')).toBeGreaterThan(html.indexOf('id="cameraBtn"'));
     expect(html).toContain('id="photoModeBtn" aria-label="ProCamera" aria-pressed="false"');
   });

@@ -1,3 +1,4 @@
+import { ConstructionOption } from "../../hud/ConstructionOption";
 import { useEffect, useState } from "react";
 import type { FeatureProps } from "../../app/featureRegistry";
 import { CompactConstructionTray, type CompactItem } from "../../components/CompactConstructionTray";
@@ -52,9 +53,9 @@ export function TerrainTray({ close }: FeatureProps) {
     <span>{english ? "Radius" : "半径"}</span><button onClick={() => changeRadius(-1)}>−</button><strong>{Math.round(radius)}m</strong><button onClick={() => changeRadius(1)}>＋</button>
     <span className="mp-assist-separator"/><span>{english ? "Strength" : "強さ"}</span><button onClick={() => changeStrength(-.05)}>−</button><strong>{Math.round(strength * 100)}%</strong><button onClick={() => changeStrength(.05)}>＋</button>
     <select value={falloff} onChange={(event) => changeFalloff(event.target.value)} aria-label={english ? "Falloff" : "減衰"}><option value="Smooth">{english ? "Smooth" : "滑らか"}</option><option value="Linear">{english ? "Linear" : "線形"}</option><option value="Constant">{english ? "Constant" : "一定"}</option></select>
-    <button disabled={terrain.canUndo !== true} onClick={() => sendCommand("terrainHistory", { action:"undo" })}>↶ Undo</button>
-    <button disabled={terrain.canRedo !== true} onClick={() => sendCommand("terrainHistory", { action:"redo" })}>↷ Redo</button>
-    <button className={terrain.underground ? "active" : ""} onClick={() => sendCommand("undergroundView", { enabled:!terrain.underground })}>{english ? "Underground" : "地下表示"}</button>
+    <ConstructionOption icon="Undo" label={english ? "Undo" : "地形を元に戻す"} disabled={terrain.canUndo !== true} onClick={() => sendCommand("terrainHistory", { action:"undo" })} />
+    <ConstructionOption icon="Redo" label={english ? "Redo" : "地形をやり直す"} disabled={terrain.canRedo !== true} onClick={() => sendCommand("terrainHistory", { action:"redo" })} />
+    <ConstructionOption icon="Underground" label={english ? "Underground" : "地下表示"} className={terrain.underground ? "active" : ""} onClick={() => sendCommand("undergroundView", { enabled:!terrain.underground })} />
   </div>;
   const status = <><strong>CUT {Number(terrain.cut || 0).toFixed(1)}m³ · FILL {Number(terrain.fill || 0).toFixed(1)}m³</strong><span>{Number(terrain.affected || 0).toLocaleString()} {english ? "points affected" : "点を編集"}</span><span className="mp-status-actions"><button disabled={terrain.canInfrastructureUndo !== true} onClick={() => sendCommand("infrastructureHistory", { action:"undo" })}>{infrastructureHistoryLabel("undo", english)}</button><button disabled={terrain.canInfrastructureRedo !== true} onClick={() => sendCommand("infrastructureHistory", { action:"redo" })}>{infrastructureHistoryLabel("redo", english)}</button></span></>;
   return <CompactConstructionTray ariaLabel={english ? "Terrain tools" : "地形編集"} title={english ? "Terrain" : "地形編集"}

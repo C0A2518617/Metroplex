@@ -17,7 +17,7 @@ describe("unified two-row bottom bar", () => {
       'data-build-category="fire"', 'data-build-category="police"',
       'data-build-category="healthcare"', 'data-build-category="education"',
       'data-build-category="parks"', 'data-tool="terrain"',
-      'data-tool="demolish"', 'class="direct-construction-gap"', 'data-tool="direct"',
+      'data-tool="demolish"', 'data-tool="direct"',
     ];
     let cursor = -1;
     for (const marker of markers) {
@@ -27,10 +27,10 @@ describe("unified two-row bottom bar", () => {
     }
     expect(bottom).not.toContain("tool-group-divider");
     expect(bottom).toContain('class="tool legacy-select-tool" data-tool="select" hidden');
-    expect(bottom).toContain('class="icon-btn tool tool-demolish" data-tool="demolish"');
+    expect(bottom).toContain('data-tool="demolish" data-construction-group="demolish"');
     expect(bottom).not.toContain('data-ui-icon="Bulldozer" data-build-category="other"');
     expect(categoryIds).toEqual([
-      "power", "water", "telecom", "fire", "police", "healthcare", "education", "parks", "other",
+      "power", "water", "telecom", "waste", "fire", "police", "healthcare", "education", "parks", "other",
     ]);
   });
 

@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="styles/glass-polish.css">
 <link rel="stylesheet" href="styles/docks.css">
 <link rel="stylesheet" href="styles/hud-clarity.css">
+<link rel="stylesheet" href="styles/hud-workspace.css">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Metroplex</title>
 
@@ -56,16 +57,19 @@
     <span id="cabViewRate">×1 REAL</span><span>Vで戻る</span>
   </div>
 
-  <div class="corner-right">
-    <button type="button" class="icon-btn" id="weatherBtn" aria-label="天候・光" aria-controls="weatherPanel" aria-expanded="false"><span class="icon" data-ui-icon="Weather" data-ui-icon-size="21"></span><span class="tip">天候・光</span></button>
-    <button class="icon-btn" id="cityGuideBtn" title="都市ガイドを表示" aria-label="都市ガイドを表示"><span class="icon" data-ui-icon="Advisor" data-ui-icon-size="21"></span><span class="tip">ガイド</span></button>
-    <button class="icon-btn" id="saveBtn"><span class="icon" data-ui-icon="Save" data-ui-icon-size="21"></span><span class="tip">保存</span></button>
-    <button class="icon-btn" id="settingsBtn"><span class="icon" data-ui-icon="Settings" data-ui-icon-size="21"></span><span class="tip">設定</span></button>
-  </div>
+  <button type="button" class="info-view-launch" data-glass-surface="hud-info-launch" id="heatBtn" aria-label="情報ビュー" aria-expanded="false"><span data-ui-icon="StatusInfoViews" data-ui-icon-size="20"></span><span>情報ビュー</span></button>
 
   <section id="cityStatusHud" aria-label="都市ステータス">
-  <div class="top-status" id="topStatus" data-glass-surface="city-status" aria-label="都市サービス状態">
-    <button type="button" class="status idle" title="シミュレーションと同期中"><span class="sicon" data-ui-icon="StatusInfoViews" data-ui-icon-size="18"></span><span class="svalue">—</span><span class="slabel">同期中</span></button>
+  <div id="cityStatusPill" class="city-status-pill" data-glass-surface="city-status">
+    <div id="cityStatusContents" class="city-status-contents">
+      <button type="button" id="cityStatusMode" class="city-status-toggle" aria-label="都市ステータスを展開" aria-expanded="false" aria-controls="topStatus">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 20h18M5 20V9h5v11M10 20V4h6v16M16 20v-8h4v8"/></svg>
+        <i id="cityStatusAlert" hidden aria-hidden="true"></i>
+      </button>
+      <div class="top-status" id="topStatus" aria-label="都市サービス状態">
+        <button type="button" class="status idle" aria-label="シミュレーションと同期中"><span class="sicon" data-ui-icon="StatusInfoViews" data-ui-icon-size="18"></span><span class="svalue">—</span><span class="slabel">同期中</span></button>
+      </div>
+    </div>
   </div>
   <button type="button" class="city-diagnostics" id="cityDiagnostics" data-glass-surface="diagnostics" data-expanded="false" hidden aria-label="都市デバッグ情報・詳細を表示" aria-expanded="false" aria-controls="diagnosticsDetails">
     <span class="diagnostics-line diagnostics-summary"><strong id="performanceFps">— FPS</strong><span id="performanceSimulationSpeed" aria-label="実効シミュレーション速度">x—(—%)</span><span id="performanceCameraPosition">X — / Y — / Z —</span><span id="performanceCompactRotation">Yaw — · Pitch —</span></span>
@@ -263,13 +267,13 @@
     </section>
   </aside>
 
-  <div id="feedPanel" class="side-panel dock-right">
-    <div class="panel-head"><span>都市フィード · 最新情報</span><button class="close-x" onclick="togglePanel('feedPanel', false)" aria-label="閉じる">×</button></div>
+  <div id="feedPanel" class="side-panel" data-glass-surface="news-list">
+    <div class="panel-head"><span>都市ニュース</span><button class="close-x" onclick="togglePanel('feedPanel', false)" aria-label="閉じる">×</button></div>
     <div class="feed-filters">
       <button class="feed-filter active" data-tier="all">すべて</button>
-      <button class="feed-filter" data-tier="crucial">緊急</button>
-      <button class="feed-filter" data-tier="important">重要</button>
-      <button class="feed-filter" data-tier="daily">日常</button>
+      <button class="feed-filter" data-tier="news">街の変化</button>
+      <button class="feed-filter" data-tier="alerts">課題</button>
+      <button class="feed-filter" data-tier="good">朗報</button>
     </div>
     <div class="panel-scroll" id="feedList">
       <div class="feed-empty">都市の変化はまだありません</div>
@@ -357,40 +361,45 @@
   <output id="terrainVisualizationLegend" hidden aria-live="polite" style="position:absolute;bottom:76px;left:50%;transform:translateX(-50%);padding:8px 14px;border-radius:8px;background:#162127eb;color:#edf5f2;font-size:12px;pointer-events:none;z-index:30"><span id="terrainVisualizationLegendText"></span><span id="terrainVisualizationRamp" hidden><span aria-hidden="true" style="display:block;height:8px;margin-top:6px;background:linear-gradient(to right,#16344F,#246E70 20%,#658B49 40%,#B69B50 60%,#A3613E 80%,#D8D2BA)"></span><span style="display:flex;justify-content:space-between;gap:12px"><span>≤−50</span><span>0</span><span>50</span><span>200</span><span>500</span><span>≥1500 m</span></span></span></output>
   <div class="bottom" aria-label="都市操作と状態">
     <div class="bottom-primary">
-      <div class="bottom-overview-tools" aria-label="俯瞰・カメラ">
-        <button class="icon-btn hud-action overview-action" id="mapBtn"><span class="icon" data-ui-icon="Overview" data-ui-icon-size="21"></span><span class="tip">都市俯瞰</span></button>
-        <button class="icon-btn hud-action camera-action" id="cameraBtn" aria-label="中心へ"><span class="icon" data-ui-icon="CityCenter" data-ui-icon-size="21"></span><span class="tip">中心へ</span></button>
-        <button class="icon-btn hud-action" id="photoModeBtn" aria-label="ProCamera" aria-pressed="false" aria-controls="photoSettingsPanel" aria-expanded="false"><span class="icon" data-ui-icon="ProCamera" data-ui-icon-size="21"></span><span class="tip">ProCamera</span></button>
+      <!-- Existing handlers bind before React mounts these controls in the HUD. -->
+      <div id="hudControlStaging" hidden>
+        <button type="button" class="hud-action" id="mapBtn">俯瞰</button>
+        <button type="button" class="hud-action" id="cameraBtn" aria-label="中心へ">中心へ</button>
+        <button type="button" class="hud-action" id="photoModeBtn" aria-label="ProCamera" aria-pressed="false" aria-controls="photoSettingsPanel" aria-expanded="false">ProCamera</button>
+        <button type="button" class="mp-icon-btn" id="municipalitiesBtn" aria-label="自治体一覧" title="自治体一覧" aria-controls="regionalNetworkPanel" aria-expanded="false"><span data-ui-icon="District" data-ui-icon-size="16"></span></button>
+        <button type="button" class="tool" data-tool="budget" aria-hidden="true" tabindex="-1">財政</button>
       </div>
 
       <nav class="tools construction-tools" aria-label="建設カテゴリ">
-        <button class="icon-btn tool tool-roads" data-tool="roads"><span class="icon" data-ui-icon="Roads" data-ui-icon-size="21"></span><span class="tip">道路</span></button>
-        <button class="icon-btn tool tool-zones" data-tool="zones"><span class="icon" data-ui-icon="Zoning" data-ui-icon-size="21"></span><span class="tip">ゾーニング</span></button>
-        <button class="icon-btn tool tool-transit" data-tool="transit" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Transport" data-ui-icon-size="21"></span><span class="tip">鉄道・公共交通</span></button>
-        <button class="tool legacy-select-tool" data-tool="select" hidden aria-hidden="true"><span data-ui-icon="Search"></span><span>選択・調査</span></button>
-        <button class="tool legacy-props-tool" data-tool="props" hidden aria-hidden="true">Props</button>
-        <button class="icon-btn tool tool-power" data-tool="build" data-build-category="power"><span class="icon" data-ui-icon="Electricity" data-ui-icon-size="21"></span><span class="tip">電力</span></button>
-        <button class="icon-btn tool tool-water" data-tool="build" data-build-category="water"><span class="icon" data-ui-icon="Water" data-ui-icon-size="21"></span><span class="tip">水道</span></button>
-        <button class="icon-btn tool tool-fire" data-tool="build" data-build-category="fire" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Fire" data-ui-icon-size="21"></span><span class="tip">消防</span></button>
-        <button class="icon-btn tool tool-police" data-tool="build" data-build-category="police" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Police" data-ui-icon-size="21"></span><span class="tip">警察</span></button>
-        <button class="icon-btn tool tool-healthcare" data-tool="build" data-build-category="healthcare" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Healthcare" data-ui-icon-size="21"></span><span class="tip">医療</span></button>
-        <button class="icon-btn tool tool-education" data-tool="build" data-build-category="education" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Education" data-ui-icon-size="21"></span><span class="tip">教育</span></button>
-        <button class="icon-btn tool tool-parks" data-tool="build" data-build-category="parks"><span class="icon" data-ui-icon="TreesNature" data-ui-icon-size="21"></span><span class="tip">公園</span></button>
-        <button class="icon-btn tool tool-terrain" data-tool="terrain"><span class="icon" data-ui-icon="Terrain" data-ui-icon-size="21"></span><span class="tip">地形</span></button>
-        <button class="icon-btn tool tool-municipality" data-tool="municipality" aria-label="自治体の区域を塗る"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">自治体の区域</span></button>
-        <button class="icon-btn tool tool-demolish" data-tool="demolish"><span class="icon" data-ui-icon="Bulldozer" data-ui-icon-size="21"></span><span class="tip">撤去</span></button>
-        <span class="direct-construction-gap" aria-hidden="true"></span>
-        <button class="icon-btn tool tool-direct-construction" data-tool="direct" aria-label="直接建築"><span class="icon" data-ui-icon="Buildings" data-ui-icon-size="21"></span><span class="direct-construction-label">直接建築</span><span class="tip">直接建築</span></button>
+        <button class="icon-btn tool" data-tool="roads" data-construction-group="roads" aria-label="道路"><span class="icon" data-ui-icon="Roads" data-ui-icon-size="21"></span><span class="tip">道路・鉄道</span></button>
+        <button class="icon-btn tool" data-tool="zones" data-construction-group="zoning" aria-label="ゾーニング"><span class="icon" data-ui-icon="Zoning" data-ui-icon-size="21"></span><span class="tip">ゾーニング・直接建築</span></button>
+        <button class="icon-btn tool" data-tool="build" data-build-category="power" data-construction-group="supply" aria-label="供給"><span class="icon" data-ui-icon="Electricity" data-ui-icon-size="21"></span><span class="tip">供給</span></button>
+        <button class="icon-btn tool" data-tool="build" data-build-category="fire" data-construction-group="emergency" aria-label="緊急"><span class="icon" data-ui-icon="Fire" data-ui-icon-size="21"></span><span class="tip">緊急・消防・警察・医療</span></button>
+        <button class="icon-btn tool" data-tool="build" data-build-category="parks" data-construction-group="landValue" aria-label="地価"><span class="icon" data-ui-icon="TreesNature" data-ui-icon-size="21"></span><span class="tip">地価・公園・教育</span></button>
+        <button class="icon-btn tool" data-tool="terrain" data-construction-group="terrain" aria-label="地形"><span class="icon" data-ui-icon="Terrain" data-ui-icon-size="21"></span><span class="tip">地形</span></button>
+        <button class="icon-btn tool" data-tool="municipality" data-construction-group="area" aria-label="エリア"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">エリア・自治体</span></button>
+        <button class="icon-btn tool" data-tool="demolish" data-construction-group="demolish" aria-label="ブルドーザー"><span class="icon" data-ui-icon="Bulldozer" data-ui-icon-size="21"></span><span class="tip">ブルドーザー・撤去</span></button>
       </nav>
+      <div class="legacy-construction-targets" hidden><button class="icon-btn tool tool-roads" data-tool="roads"><span class="icon" data-ui-icon="Roads" data-ui-icon-size="21"></span><span class="tip">道路</span></button>
+<button class="icon-btn tool tool-zones" data-tool="zones"><span class="icon" data-ui-icon="Zoning" data-ui-icon-size="21"></span><span class="tip">ゾーニング</span></button>
+<button class="icon-btn tool tool-transit" data-tool="transit" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Transport" data-ui-icon-size="21"></span><span class="tip">鉄道・公共交通</span></button>
+<button class="tool legacy-select-tool" data-tool="select" hidden aria-hidden="true"><span data-ui-icon="Search"></span><span>選択・調査</span></button>
+<button class="tool legacy-props-tool" data-tool="props" hidden aria-hidden="true">Props</button>
+<button class="icon-btn tool tool-power" data-tool="build" data-build-category="power"><span class="icon" data-ui-icon="Electricity" data-ui-icon-size="21"></span><span class="tip">電力</span></button>
+<button class="icon-btn tool tool-water" data-tool="build" data-build-category="water"><span class="icon" data-ui-icon="Water" data-ui-icon-size="21"></span><span class="tip">水道</span></button>
+<button class="icon-btn tool tool-fire" data-tool="build" data-build-category="fire" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Fire" data-ui-icon-size="21"></span><span class="tip">消防</span></button>
+<button class="icon-btn tool tool-police" data-tool="build" data-build-category="police" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Police" data-ui-icon-size="21"></span><span class="tip">警察</span></button>
+<button class="icon-btn tool tool-healthcare" data-tool="build" data-build-category="healthcare" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Healthcare" data-ui-icon-size="21"></span><span class="tip">医療</span></button>
+<button class="icon-btn tool tool-education" data-tool="build" data-build-category="education" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Education" data-ui-icon-size="21"></span><span class="tip">教育</span></button>
+<button class="icon-btn tool tool-parks" data-tool="build" data-build-category="parks"><span class="icon" data-ui-icon="TreesNature" data-ui-icon-size="21"></span><span class="tip">公園</span></button>
+<button class="icon-btn tool tool-terrain" data-tool="terrain"><span class="icon" data-ui-icon="Terrain" data-ui-icon-size="21"></span><span class="tip">地形</span></button>
+<button class="icon-btn tool tool-municipality" data-tool="municipality" aria-label="自治体の区域を塗る"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">自治体の区域</span></button>
+<button class="icon-btn tool tool-demolish" data-tool="demolish"><span class="icon" data-ui-icon="Bulldozer" data-ui-icon-size="21"></span><span class="tip">撤去</span></button>
+<button class="icon-btn tool tool-direct-construction" data-tool="direct" aria-label="直接建築"><span class="icon" data-ui-icon="Buildings" data-ui-icon-size="21"></span><span class="direct-construction-label">直接建築</span><span class="tip">直接建築</span></button></div>
 
-      <nav class="tools management-tools" aria-label="都市管理">
+
+      <nav class="tools management-tools" aria-label="地形表示" hidden>
         <button type="button" class="icon-btn hud-action" id="terrainVisualizationBtn" aria-label="地形表示：なし" aria-pressed="false" aria-controls="terrainVisualizationLegend" title="地形表示：なし"><span class="icon" data-ui-icon="Terrain" data-ui-icon-size="21" aria-hidden="true"></span><span class="tip">地形表示なし</span></button>
-        <button class="icon-btn hud-action" id="heatBtn"><span class="icon" data-ui-icon="StatusInfoViews" data-ui-icon-size="21"></span><span class="tip">情報ビュー</span></button>
-        <button class="icon-btn tool" data-tool="budget"><span class="icon" data-ui-icon="Budget" data-ui-icon-size="21"></span><span class="tip">財政</span></button>
-        <button class="icon-btn tool" data-tool="routes" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="TransitRouteMap" data-ui-icon-size="21"></span><span class="tip">運行</span></button>
-        <button class="icon-btn tool" data-tool="stats"><span class="icon" data-ui-icon="Statistics" data-ui-icon-size="21"></span><span class="tip">グラフ</span></button>
-        <button type="button" class="icon-btn hud-action" id="municipalitiesBtn" aria-label="自治体・広域連携" aria-controls="regionalNetworkPanel" aria-expanded="false"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">自治体一覧</span></button>
-        <button type="button" class="icon-btn hud-action" id="cityNetworksButton" aria-label="都市ネットワーク" aria-controls="cityNetworksPanel" aria-expanded="false"><span class="icon" data-ui-icon="Route" data-ui-icon-size="21"></span><span class="tip">都市ネットワーク</span></button>
       </nav>
     </div>
 
@@ -398,20 +407,23 @@
   </div>
 
   <div class="article-layer" id="articleLayer">
-    <div class="article-window">
+    <div class="article-window" data-glass-surface="news-article">
       <div class="article-head">
         <div>
           <div class="article-kicker" id="articleKicker"></div>
           <h2 class="article-title" id="articleTitle"></h2>
         </div>
-        <button class="close-x" id="articleClose" aria-label="閉じる">×</button>
+        <div class="article-window-actions"><button type="button" id="articleListBack" class="mp-news-list-back">一覧へ</button><button type="button" id="articleExpand" aria-pressed="false">拡大</button><button class="close-x" id="articleClose" aria-label="閉じる">×</button></div>
       </div>
+      <div class="article-reading-body">
       <div class="article-body" id="articleBody"></div>
-      <div class="article-cause">
-        <div class="article-cause-label">因果関係</div>
+      <details class="article-cause">
+        <summary class="article-cause-label">背景・データの見方</summary>
         <div class="cause-chain" id="articleChain"></div>
         <div class="cause-factors" id="articleFactors"></div>
+      </details>
       </div>
+      <div class="article-actions" id="articleActions"></div>
     </div>
   </div>
 
@@ -1341,6 +1353,7 @@
         <div class="system-actions">
           <button class="system-btn" data-system-control="SupportOpenLogs">診断フォルダーを開く</button>
           <button class="system-btn" data-system-control="SupportCopySummary">診断概要をコピー</button>
+          <button type="button" class="system-btn" id="cityGuideBtn">都市ガイドを表示</button>
           <button class="system-btn" data-system-control="SupportOpenGuide">サポートガイド</button>
         </div>
         <div class="system-note" id="supportActionStatus" aria-live="polite">診断情報は自動送信されません。</div>
@@ -1407,6 +1420,7 @@
 <script src="web_icons.js"></script>
 <script src="legacy/pro-camera.js"></script>
 <script src="runtime.js"></script>
+<script src="legacy/rml-construction.js"></script>
 <script src="legacy/glass-ui-interaction.js"></script>
 <script src="icons/glass-ui-icons.js"></script>
 <script src="legacy/visual-inspector.js"></script>
@@ -1417,7 +1431,6 @@
 <script src="legacy/industry-report.js"></script>
 <script src="legacy/city-networks.js"></script>
 <script src="legacy/regional-network.js"></script>
-<script src="legacy/rml-construction.js"></script>
 <script src="legacy/municipality-labels.js"></script>
 <script src="legacy/dock-layout.js"></script>
 <script type="module" src="app/metroplex-ui.js"></script>

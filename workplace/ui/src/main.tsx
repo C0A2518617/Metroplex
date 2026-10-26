@@ -10,11 +10,15 @@ import "./styles/train-selection.css";
 import "./styles/hud.css";
 import { BottomHud } from "./hud/BottomHud";
 import { InfoViewPanel } from "./hud/InfoViewPanel";
+import { installNewsWorkspace } from "./hud/newsWorkspace";
+import { installHudLayout } from "./hud/hudLayout";
 
 const host = document.getElementById("metroplexFeatureRoot");
 if (!host) throw new Error("Metroplex feature host is missing");
 
 startWebViewBridge();
+installNewsWorkspace();
+installHudLayout();
 installFeatureController();
 createRoot(host).render(<App />);
 // HUD: time controls, department advisers, news, city figures and info views.

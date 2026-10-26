@@ -52,6 +52,7 @@ function inspectorRuntime() {
     listeners.set(name, [...(listeners.get(name) || []), callback]);
   let listener: ((event: { data: Record<string, unknown> }) => void) | undefined;
   const document = {
+    dispatchEvent() {},
     documentElement: new ElementStub(), head: new ElementStub(), body: new ElementStub(),
     activeElement: null,
     createElement: () => new ElementStub(), getElementById: node,
@@ -72,6 +73,7 @@ function inspectorRuntime() {
     } },
   };
   runInNewContext(runtimeSource, {
+    Event, ResizeObserver: class { observe() {} disconnect() {} },
     document, window, location: { search: "?native=1" }, URLSearchParams,
     setTimeout() {}, performance: { now: () => 0 }, CustomEvent: class {},
     MutationObserver: class { observe() {} disconnect() {} },
@@ -83,7 +85,7 @@ function inspectorRuntime() {
     serviceCommands: () => messages.filter(message => message.type === "railService"),
     commands: () => messages.filter(message => message.type === "stationExtension"),
     click: (id: string) => node(id).listeners.get("click")?.(),
-    documentEvent: (name: string, event: any) => documentListeners.get(name)?.forEach(fn => fn(event)),
+    documentEvent: (name: string, event: any) => documentListeners.get(name)?.forEach(fn => fn({ stopImmediatePropagation() {}, ...event })),
     windowEvent: (name: string) => windowListeners.get(name)?.forEach(fn => fn()),
     send: (state: Record<string, unknown>, inspection = { visible: true, kind: "station", id: 7 }) => {
       if (!listener) throw new Error("Native snapshot listener missing");

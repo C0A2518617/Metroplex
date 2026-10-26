@@ -27,6 +27,7 @@ class ElementStub {
   }
   replaceChildren() { this.children = []; }
   setAttribute(name: string, value: string) { this.attributes[name] = value; }
+  removeAttribute(name: string) { delete this.attributes[name]; }
   addEventListener() {}
 }
 
@@ -36,6 +37,7 @@ function renderStatuses(statuses: Record<string, unknown>[], locale = "ja-JP") {
   const nodes = new Map<string, ElementStub>([["frame",frame],["topStatus",tray]]);
   let listener: ((event: { data: Record<string, unknown> }) => void) | undefined;
   const document = {
+    dispatchEvent() {},
     documentElement: new ElementStub(), head: new ElementStub(), body: new ElementStub(),
     createElement: () => new ElementStub(),
     getElementById: (id: string) => {
@@ -55,6 +57,7 @@ function renderStatuses(statuses: Record<string, unknown>[], locale = "ja-JP") {
   // Exercise the shipped, unbundled runtime through its actual native snapshot
   // event. The stub only supplies the two DOM surfaces relevant to this HUD.
   runInNewContext(runtimeSource, {
+    Event, ResizeObserver: class { observe() {} disconnect() {} },
     document, window, location: { search: "?native=1" }, URLSearchParams,
     setTimeout() {}, performance:{now:()=>0}, CustomEvent: class {},
     MutationObserver: class { observe() {} disconnect() {} },
@@ -75,10 +78,10 @@ describe("native utility capacity HUD", () => {
       capacityRatio: 131.6, idle: false }]);
     expect(power.children[1].textContent).toBe("40%");
     expect(power.className).toBe("status danger");
-    expect(power.title).toContain("供給能力 / 需要 >99×");
-    expect(power.title).toContain("実供給率 40%");
-    expect(power.title).toContain("接続不足");
-    expect(power.attributes["aria-label"]).toBe(power.title);
+    expect(`${power.dataset.tooltipTitle} ${power.dataset.tooltipValue} ${power.dataset.tooltipHint}`).toContain("供給能力 / 需要 >99×");
+    expect(`${power.dataset.tooltipTitle} ${power.dataset.tooltipValue} ${power.dataset.tooltipHint}`).toContain("実供給率 40%");
+    expect(`${power.dataset.tooltipTitle} ${power.dataset.tooltipValue} ${power.dataset.tooltipHint}`).toContain("接続不足");
+    expect(power.attributes["aria-label"]).toBe(`${power.dataset.tooltipTitle} · ${power.dataset.tooltipValue}`);
   });
 
   it("distinguishes available water and sewage capacity from delivered service in English", () => {
@@ -87,11 +90,11 @@ describe("native utility capacity HUD", () => {
       { key: "sewage", quality: 0.7, capacityRatio: 1.5 },
     ], "en-US");
     expect(water.children[1].textContent).toBe("100%");
-    expect(water.title).toContain("Actually supplied 100%");
+    expect(`${water.dataset.tooltipTitle} ${water.dataset.tooltipValue} ${water.dataset.tooltipHint}`).toContain("Actually supplied 100%");
     expect(sewage.children[1].textContent).toBe("70%");
     expect(sewage.className).toBe("status warn");
-    expect(sewage.title).toContain("Treatment capacity / generation 150%");
-    expect(sewage.title).toContain("Actually treated 70%");
+    expect(`${sewage.dataset.tooltipTitle} ${sewage.dataset.tooltipValue} ${sewage.dataset.tooltipHint}`).toContain("Treatment capacity / generation 150%");
+    expect(`${sewage.dataset.tooltipTitle} ${sewage.dataset.tooltipValue} ${sewage.dataset.tooltipHint}`).toContain("Actually treated 70%");
   });
 
   it("shows no demand instead of invented full supply, and keeps non-utility ratings bounded", () => {
@@ -101,8 +104,8 @@ describe("native utility capacity HUD", () => {
     ]);
     expect(idle.children[1].textContent).toBe("—");
     expect(idle.className).toBe("status idle");
-    expect(idle.title).toContain("需要なし");
-    expect(idle.title).not.toContain("100%");
+    expect(`${idle.dataset.tooltipTitle} ${idle.dataset.tooltipValue} ${idle.dataset.tooltipHint}`).toContain("需要なし");
+    expect(`${idle.dataset.tooltipTitle} ${idle.dataset.tooltipValue} ${idle.dataset.tooltipHint}`).not.toContain("100%");
     expect(fire.children[1].textContent).toBe("100%");
   });
   it("distinguishes locked civic services from services with no residents", () => {
@@ -111,8 +114,8 @@ describe("native utility capacity HUD", () => {
       { key: "fire", quality: 0, idle: true, locked: false },
     ]);
     expect(locked.children[1].textContent).toBe("—");
-    expect(locked.title).toContain("未解禁");
-    expect(empty.title).toContain("需要なし");
+    expect(`${locked.dataset.tooltipTitle} ${locked.dataset.tooltipValue} ${locked.dataset.tooltipHint}`).toContain("未解禁");
+    expect(`${empty.dataset.tooltipTitle} ${empty.dataset.tooltipValue} ${empty.dataset.tooltipHint}`).toContain("需要なし");
   });
   it("shows actual road saturation, unemployment and active service counts rather than scores", () => {
     const [road, jobs, rail, housing] = renderStatuses([
@@ -123,9 +126,9 @@ describe("native utility capacity HUD", () => {
     ]);
     expect(road.children[1].textContent).toBe("97%");
     expect(road.className).toBe("status warn");
-    expect(road.title).toContain("最大道路混雑率");
+    expect(`${road.dataset.tooltipTitle} ${road.dataset.tooltipValue} ${road.dataset.tooltipHint}`).toContain("最大道路混雑率");
     expect(jobs.children[1].textContent).toBe("6%");
-    expect(jobs.title).toContain("失業率");
+    expect(`${jobs.dataset.tooltipTitle} ${jobs.dataset.tooltipValue} ${jobs.dataset.tooltipHint}`).toContain("失業率");
     expect(rail.children[1].textContent).toBe("1/2");
     expect(rail.className).toBe("status warn");
     expect(housing.children[1].textContent).toBe("80%");
@@ -143,7 +146,7 @@ describe("native utility capacity HUD", () => {
   it("keeps extreme overload values legible while preserving the exact ratio in the explanation", () => {
     const [road] = renderStatuses([{key:"road", quality:0, displayRatio:58.51}]);
     expect(road.children[1].textContent).toBe("59×");
-    expect(road.title).toContain("5,851%");
+    expect(`${road.dataset.tooltipTitle} ${road.dataset.tooltipValue} ${road.dataset.tooltipHint}`).toContain("5,851%");
   });
 
 });
