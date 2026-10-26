@@ -588,12 +588,12 @@ bool WebView2Host::check_hud_for_test(bool hidden,
         const frame=document.getElementById('frame');
         const bar=document.querySelector('.bottom');
         const primary=bar?.querySelector('.bottom-primary');
-        // Time, advisers and news are the React HUD; the toolbars stay legacy.
+        // Camera controls and management actions are docked in the React HUD.
         const cluster=document.querySelector('#metroplexHudRoot .mp-hud-cluster');
         const news=document.querySelector('#metroplexHudRoot .mp-hud-bar');
-        const overview=primary?.querySelector('.bottom-overview-tools');
+        const overview=cluster?.querySelector('.mp-hud-camera');
         const construction=primary?.querySelector('.construction-tools');
-        const management=primary?.querySelector('.management-tools');
+        const management=news?.querySelector('.mp-hud-news');
         if(!frame||!bar||!primary||!cluster||!news||!overview||!construction||!management)
             return fail('missing-dom',{frame:!!frame,bar:!!bar,primary:!!primary,
                 cluster:!!cluster,news:!!news,overview:!!overview,construction:!!construction,
@@ -647,8 +647,8 @@ bool WebView2Host::check_hud_for_test(bool hidden,
             const constructionButtons=[...construction.querySelectorAll('button')];
             const visibleConstruction=constructionButtons.filter(b=>hitWithin(b,constructionRect));
             const map=document.getElementById('mapBtn');
-            const budget=document.querySelector('[data-tool="budget"]');
-            const mapHit=hitWithin(map,overviewRect),budgetHit=hitWithin(budget,managementRect);
+            const budget=[...news.querySelectorAll('.mp-hud-stat')].at(-1);
+            const mapHit=hitWithin(map,overviewRect),budgetHit=hitWithin(budget,newsRect);
             if(!mapHit||!budgetHit||visibleConstruction.length===0)
                 return fail('hit-targets',{mapHit,budgetHit,constructionHits:visibleConstruction.length,
                     map:box(map),budget:box(budget),overview:box(overview),
