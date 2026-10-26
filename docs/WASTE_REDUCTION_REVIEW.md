@@ -75,3 +75,47 @@ VOICEVOX除外対象のLFS実体サイズ合計は184,858,101 bytes（約176.3 M
 5. 配布フォルダーの検査用コピーでDDSを1枚だけ一時退避し、検査が失敗し、起動ログがそのパスとPNG/RGBA8への移行理由を示すことを確認。外観を確認してDDSを戻し、配布検査を通す。復旧PNGは残す。
 
 masterへのmerge・PR作成・自宅PCへの配備はこの作業に含めない。
+
+## 追加：壁より先に詳細パーツが現れる問題（2026-10-26）
+
+作業開始時の公開済み確認用ブランチは `85a154e25e525bee0c8c64b44b1d624b4e84f02c`、remote master は引き続き `4ae50d6d15753ed15a85fa00638519591f1400f9`。両方の該当経路をソースで確認した。ユーザーの厳密な実行ビルドと都市規模は不明で、Windows で症状を再現したという意味ではない。
+
+### 原因と変更
+
+- 都市切替の `reset_construction_updates` は本体と敷地の worker／GPU タイルを無効化していたが、詳細 worker、取り出し済みの保留結果、詳細 GPU タイルを残していた。同じ座標の旧都市の詳細だけが表示される経路があった。現在はこれらと旧本体 worker・保留 decode・本体公開証跡も一緒に無効化する。実行中ジョブを同期 join せず、不要な結果を捨てる。
+- 詳細 worker の不変スナップショット、CPU 結果、GPU タイルに都市の世代番号を渡す。ロードし直した同一セーブにも新しい世代を割り当てる。renderer は当該世代の本体公開前のアップロードを拒否し、色・影・煙の描画でも世代と本体準備を確認する。
+- テナント外観や描画密度の変更で、未公開の本体より先に新しい詳細を準備できた。タイル方式では公開済みの本体スナップショットから詳細を準備し、本体更新トランザクション中は新たな詳細の要求・公開を待たせる。完成済み詳細はその間も残す。空間単位で本体・接地面を置換する際は、その置換対象の詳細だけを同時に外す。無関係なタイルは消さない。
+- 起動時だけだったロード表示を、成功した都市復元と新規都市作成にも再利用する。本体・恒久的な敷地面・フォールバック・地形／水／道路のアップロード、および UI の準備が 3 フレーム連続で揃ってから、従来と同じ最終 GPU 待機をして表示・入力・都市時間を再開する。任意の装飾詳細が全域で揃うことは待たない。
+- 準備の待機は 10 分でエラー終了し、未完成状態を無理に開放しない。ロード画面のキャンセルも維持する。この期限は Windows で測定した所要時間から得た値ではなく、終了しない待機を防ぐ上限。GPU ドライバー自体の停止を解除する仕組みではない。
+
+主要実装は `engine/app/main.cpp`、`engine/graphics/async_building_details.*`、`engine/graphics/dx12/dx12_renderer.*`。都市世代の判定とロード準備の判定は、それぞれ `building_detail_publication.h` と `city_presentation_gate.h` に切り出した。
+
+本体生成の非同期方式、初期／通常の既存転送予算、GPU フェンスによる退役、LOD の証明・フォールバック、保存処理と鉄道処理を維持した。**近景だけ先に完成させる生成器への変更ではない**。現行の初回本体＋敷地トランザクションが揃うまでロード表示を維持するため、大都市では従来ゲーム画面内で見えていた待ち時間がロード画面に移る。通常更新中は追加の詳細ストリーミングが遅れる場合がある。全域の同期生成や転送予算の増加は加えていない。
+
+### Linux の実行結果
+
+- 基準 master の `metroplex_building_detail_tests`：通過。
+- 新規の `metroplex_city_presentation_tests`：初回・都市切替・同一セーブ再ロード、旧本体の完了通知／保留 CPU 結果、同都市の表示維持、準備の連続 3 フレーム、タイムアウトと期限リセットを確認し通過。
+- 拡張した `metroplex_building_detail_tests`：実 worker の実行中結果の破棄、取り出し済み結果の世代、同座標・同 tick の別都市との分離を確認し通過。既存の本体・敷地 worker 試験（古い世代／invalidate／更新時の再利用を含む）も通過。
+- 上記 4 件と、前節の BC7・保存・資産一覧・LOD・鉄道の 10 件、合計 **14/14 CTest 通過**。`metroplex_tests --persistence-only` も **失敗 0**。エンジンと関連試験の Linux ビルド成功。関連回帰に新しい失敗はない。
+- 製品 main のコンパイルは `diagnostic_city_input.h` → `win32_window.h` → `Windows.h` 不在で停止。前節の無変更 master と同じ既存制約。DX12／Win32／WebView2 はビルド・実行未検証。
+- 補助的な tree-sitter C++ 構文確認では、renderer.cpp と DX12 試験はエラー 0。main と renderer.h は基準にもある解析エラー（28／4 件）があり、追加のエラー文脈は 0。最初の解析木走査はツールが segfault したため cursor 走査で再確認した。これは Windows コンパイラーの代用ではない。
+- LFS 実体未取得 1,423 件という前節の制約は変わらない。画像・音声・実配布の確認を済ませたとは扱わない。
+
+ログは `/tmp/metroplex-audit-evidence/wall-build.log`、`wall-baseline-ctest.log`、`wall-final-ctest.log`、`wall-persistence.log`、`wall-product-build.log`、`wall-cpp-contexts.log`。Linux の再実行は前節の対象に次の 4 ターゲット／CTest を追加する。
+
+```sh
+cmake --build build/linux-review --parallel 3 --target \
+  metroplex_city_presentation_tests metroplex_building_detail_tests \
+  metroplex_building_base_tests metroplex_parcel_dressing_worker_tests
+ctest --test-dir build/linux-review --output-on-failure \
+  -R '^metroplex_(city_presentation_tests|building_detail_tests|building_base_tests|parcel_dressing_worker_tests)$'
+```
+
+### 自宅 Windows で追加確認すること（未実施）
+
+1. 同じ確認用ブランチを更新し LFS 実体を取得する。`build.bat test` で Windows コンパイルと全回帰を確認する。拡張した `metroplex_dx12_authored_tiles_smoke` は、本体公開前の詳細拒否、通常更新中の旧完成済み外観、転送途中の都市切替、旧世代の拒否、色・影の残骸がないことを画像比較する。
+2. 普段のセーブのコピーで、初回起動→都市 A ロード→都市 B ロード→A 再ロード→空の新規都市を確認する。近い座標に異なる建物がある 2 都市が望ましい。ロード画面の解除直後に壁と敷地面があり、旧都市の部材だけが浮かないこと、都市時間と入力がロード中に進まないことを確認する。
+3. 大都市を近景で開き、すぐ移動・ズームして詳細生成が進行中の状態から都市を切り替える。ロード画面のキャンセルも確認する。待ち時間を記録し、ログの `Construction committed` と `Startup ready` に対応させる。
+4. 同じ都市で通常の建設進捗、建物の撤去、カメラの Near/Mid 切替を確認する。変更のない建物の詳細が一斉に消えず、撤去後の屋根・部材や影が取り残されないことを確認する。
+5. 起動時／切替時のロード表示、WebView2 HUD の再表示とフォーカス、鉄道運行、別名保存・再ロードを確認する。10 分の期限は通常操作で待って試す必要はなく、純粋な判定ロジックは Linux で境界値を確認済み。実機結果と都市規模・ビルド SHA はこの節に後日追記する。

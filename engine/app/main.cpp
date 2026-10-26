@@ -13,6 +13,7 @@
 #include "engine/game/simulation_clock.h"
 #include "engine/app/roads_zones_gate_runtime.h"
 #include "engine/app/new_world_setup.h"
+#include "engine/app/city_presentation_gate.h"
 #include "engine/game/simulation_batch_budget.h"
 #include "engine/simulation/population_demography.h"
 #include "engine/app/performance_statistics.h"
@@ -3371,7 +3372,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             !startup_ux_test && !startup_cancel_test;
         platform::windows::StartupLoadingWindow startup_loading;
         bool startup_loading_active = interactive_window_mode && !automated_startup;
-        unsigned startup_ready_frames = 0;
+        app::CityPresentationGate city_presentation_gate;
         if (startup_loading_active && !startup_loading.start(shipping_settings.width,
                 shipping_settings.height, L"Metroplex", hachiyo_city_fixture ? L"八葉 / HACHIYO · 80M" :
                     shinkyo_city_fixture ? L"新京 / SHINKYO" : localized_wide(L"都市をつくる、その前に。", L"YOUR NEXT CITY STARTS HERE"),
@@ -8964,6 +8965,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             bool paired_publication=false;
             std::uint64_t layout_identity=0;
             std::vector<std::uint64_t> replaced_detail_tiles;
+            std::unordered_map<std::uint64_t,std::uint64_t> replaced_detail_keys;
             std::uint64_t revision = 0, static_revision = 0, tick = 0;
             std::size_t upload_cursor = 0;
             std::size_t body_prestage_cursor = 0;
@@ -8994,10 +8996,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::unique_ptr<ConstructionUpdate> construction_update;
         std::shared_ptr<const graphics::ParcelDressingGroundSupport> construction_ground_support;
         std::uint64_t construction_support_revision = 0;
+        const auto begin_city_presentation = [&] {
+            if (!interactive_window_mode || automated_startup) return;
+            if (!startup_loading_active && !startup_loading.start(window.width(), window.height(),
+                    L"Metroplex", localized_wide(L"都市を準備しています", L"Preparing your city"),
+                    shipping_settings.language != "en", startup_fullscreen))
+                throw std::runtime_error("Could not create the city loading window");
+            startup_loading_active = true;
+            city_presentation_gate.begin(std::chrono::steady_clock::now());
+            // Rendering and bounded uploads continue while input/simulation pause.
+            simulation_priority_mode = false;
+            window.set_input_enabled(false);
+            window.show(SW_HIDE);
+            startup_stage(.72F, L"建物と地面を準備しています", L"Preparing buildings and ground");
+        };
         const auto reset_construction_updates = [&] {
             overview_published_buildings.reset(); overview_published_terrain.reset();
             ++construction_epoch;
             construction_base_worker.invalidate(); construction_lot_worker.invalidate();
+            building_base_worker.invalidate(); building_detail_worker.invalidate();
+            pending_base_revision = 0; cached_body_valid = false;
+            pending_building_detail.reset(); failed_building_detail_tiles.clear();
+            pending_native_body_proof.reset(); pending_native_body_wind_hdr.reset();
+            pending_native_body_complete = false;
+            // JobSystem owns the running decode. Dropping this promise-backed
+            // future never joins a worker or lets its old result into a new city.
+            construction_decode_pending = {}; construction_decode_tile.reset();
+            renderer.begin_building_detail_city(construction_epoch);
             construction_update.reset(); construction_ground_support.reset();
             pending_tile_wind_hdr.reset();
             construction_terrain.reset();
@@ -9005,8 +9030,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             committed_construction_keys.clear();
             committed_construction_layout=0;committed_construction_wind_empty=false;
             for (auto& cache : construction_facility_tiles) cache.clear();
-            tiled_building_updates = false; construction_scene_ready = true;
-            construction_static_revision = 0; construction_recheck = false;
+            tiled_building_updates = false; construction_scene_ready = false;
+            construction_static_revision = 0; construction_recheck = true;
             construction_failed_revision.reset();
             authored_building_revision_valid = false;
         };
@@ -9347,13 +9372,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 for (const auto& tile : update.bodies->tiles) {
                     const auto key = construction_key(0,tile->tile.key());
                     next_body_keys.insert(key);
-                    if (!renderer.has_authored_building_tile(key,tile->revision))
+                    if (!renderer.has_authored_building_tile(key,tile->revision)) {
                         update.replaced_detail_tiles.push_back(tile->tile.key());
+                        update.replaced_detail_keys.emplace(key,tile->tile.key());
+                    }
                     update.uploads.emplace_back(key,tile);
                 }
                 for (const auto& [semantic,key] : construction_keys[0])
-                    if (committed_construction_keys.contains(key) && !next_body_keys.contains(key))
+                    if (committed_construction_keys.contains(key) && !next_body_keys.contains(key)) {
                         update.replaced_detail_tiles.push_back(semantic);
+                        update.replaced_detail_keys.emplace(key,semantic);
+                    }
                 for (const auto& tile : update.lots->tiles)
                     update.uploads.emplace_back(construction_key(1,tile->tile.key()),tile);
                 update.uploads.insert(update.uploads.end(),update.facilities.begin(),update.facilities.end());
@@ -9388,11 +9417,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if(!renderer.commit_authored_building_tiles(group))
                         throw std::runtime_error("complete construction body/ground pair failed to commit");
                     ++update.group_cursor;
+                    std::vector<std::uint64_t> replaced_group_details;
                     for(std::size_t i=begin;i<update.upload_cursor;++i) {
                         const auto& [group_key,group_tile]=update.uploads[i];
                         if(group_tile->index_count())committed_construction_keys[group_key]=group_tile->revision;
                         else committed_construction_keys.erase(group_key);
+                        if (const auto detail=update.replaced_detail_keys.find(group_key);
+                            detail!=update.replaced_detail_keys.end())
+                            replaced_group_details.push_back(detail->second);
                     }
+                    // Preserve old details only while their old body is still
+                    // visible. Paired spatial commits can precede the full city.
+                    renderer.discard_building_details(replaced_group_details);
                 }
                 if (std::chrono::steady_clock::now()-stage_started >
                     std::chrono::duration<double,std::milli>(graphics::construction_upload_slice_ms(
@@ -9453,7 +9489,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 renderer.refresh_building_details(); pending_building_detail.reset();
                 failed_building_detail_tiles.clear();
                 building_detail_worker.prepare_shared(update.model,growable_building_catalog,
-                    runtime_paths.asset_root,update.terrain,update.tick);
+                    runtime_paths.asset_root,update.terrain,update.tick,construction_epoch);
             }
             overview_published_buildings = std::move(update.model);
             overview_published_terrain = update.terrain;
@@ -9629,6 +9665,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 return true;
             }
+            construction_recheck = false;
             if (authored_building_revision_valid && revision == authored_building_revision)
                 return true;
             const auto bodies_started = std::chrono::steady_clock::now();
@@ -9644,7 +9681,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 // change the static revision and stay immediate/authoritative.
                 if(stream_details && cached_body_valid && cached_static_body_revision==static_body_revision) {
                     auto ready=building_base_worker.poll();
-                    if(ready && ready->error.empty()) {
+                    if(ready && ready->city_epoch == construction_epoch && ready->error.empty()) {
                         cached_building_bodies=std::move(ready->mesh);
                         cached_body_metrics=std::move(ready->metrics);
                         cached_body_revision=pending_base_revision;
@@ -9653,7 +9690,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     } else if(!ready) {
                         if(!building_base_worker.busy()) {
                             building_base_worker.prepare(parcel_buildings,growable_building_catalog,
-                                runtime_paths.asset_root,terrain_heightfield,utility_tick);
+                                runtime_paths.asset_root,terrain_heightfield,utility_tick,construction_epoch);
                             if(building_base_worker.request({},true,active_detail_density,active_base_layer)) pending_base_revision=body_revision;
                         }
                         return true;
@@ -9683,7 +9720,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 pending_building_detail.reset();
                 failed_building_detail_tiles.clear();
                 if (stream_details) building_detail_worker.prepare(parcel_buildings,
-                    growable_building_catalog, runtime_paths.asset_root, terrain_heightfield, utility_tick);
+                    growable_building_catalog, runtime_paths.asset_root, terrain_heightfield, utility_tick, construction_epoch);
                 else building_detail_worker.invalidate();
                 detail_snapshot_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-snapshot_started).count();
             }
@@ -9758,6 +9795,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             merged_wind_hdr=staged_wind_hdr;
             if (!perf_capture_path.empty()) core::log_format(core::LogLevel::Info,
                 "Building projection geometry_ms={} snapshot_ms={}",body_geometry_ms,detail_snapshot_ms);
+            construction_scene_ready = true;
             authored_building_metrics = metrics;
             authored_building_revision = revision;
             authored_building_revision_valid = true;
@@ -9766,6 +9804,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             authored_building_upload_required = true;
             if (land_value_view) preview_upload_required = true;
             return true;
+        };
+        const auto prepare_published_building_details = [&] {
+            // Tuning/tenant changes can arrive before an asynchronous body
+            // transaction. Never build ornaments from that unpublished city.
+            if (overview_published_buildings && overview_published_terrain)
+                building_detail_worker.prepare_shared(overview_published_buildings,
+                    growable_building_catalog, runtime_paths.asset_root,
+                    overview_published_terrain, overview_published_tick, construction_epoch);
+            else if (!tiled_building_updates && authored_building_revision_valid &&
+                !authored_building_upload_required)
+                building_detail_worker.prepare(parcel_buildings, growable_building_catalog,
+                    runtime_paths.asset_root, terrain_heightfield, utility_tick, construction_epoch);
+            else building_detail_worker.invalidate();
         };
         transport::RoadWorldPosition uploaded_road_cursor{
             std::numeric_limits<double>::quiet_NaN(),
@@ -10951,8 +11002,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 pending_building_detail.reset();
                 failed_building_detail_tiles.clear();
                 renderer.refresh_building_details();
-                building_detail_worker.prepare(parcel_buildings, growable_building_catalog,
-                    runtime_paths.asset_root, terrain_heightfield, utility_tick);
+                prepare_published_building_details();
             }
         };
 #include "engine/app/city_systems_wiring.inc"
@@ -11695,6 +11745,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // Rail demand, vehicle progress and stop dwell state are serialized.
             // Advancing the network during restore made Load itself consume a
             // simulation tick and changed a save before the player resumed it.
+            begin_city_presentation();
             return true;
         };
         const auto schedule_routing_rebuild = [&] {
@@ -14729,7 +14780,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             audio_system.emit(audio::make_audio_event(audio::AudioEventType::GameEnter, utility_tick));
             core::log_format(core::LogLevel::Info, "UI: New Game terrain seed {}", terrain_heightfield.config().seed);
-            core::log(core::LogLevel::Info, "UI: New Game ready");
+            begin_city_presentation();
+            core::log(core::LogLevel::Info, "UI: New Game state ready; presentation pending");
         };
 
         const auto create_new_world = [&](const app::new_world::Request& request) {
@@ -19954,8 +20006,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             construction_recheck = true;
                             authored_building_revision_valid = false;
                             page_upload_required = building_upload_required = true;
-                            building_detail_worker.prepare(parcel_buildings, growable_building_catalog,
-                                runtime_paths.asset_root, terrain_heightfield, utility_tick);
+                            prepare_published_building_details();
                             pending_building_detail.reset();
                             failed_building_detail_tiles.clear();
                             renderer.refresh_building_details();
@@ -21541,6 +21592,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             parcel_buildings.set_current_calendar_year(static_cast<std::uint16_t>(
                 std::clamp<std::uint64_t>(game_session.calendar().year, 1800U, 2500U)));
             if (startup_loading.cancelled()) throw StartupCancelled{};
+            if (startup_loading_active && city_presentation_gate.expired(std::chrono::steady_clock::now()))
+                throw std::runtime_error("City presentation timed out waiting for buildings, ground or interface (10 minutes)");
             if(game_active && ui::is_environment_view(player_ui.active_option) && environment_tick==std::numeric_limits<std::uint64_t>::max()) rebuild_environment();
             if(achievement_gameplay_launch && game_session.achievements_eligible()) {
                 steam_runtime.enable_achievement_writes();
@@ -28637,8 +28690,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     // an earlier band cannot overwrite this generation.
                     pending_building_detail.reset(); failed_building_detail_tiles.clear();
                     renderer.refresh_building_details();
-                    building_detail_worker.prepare(parcel_buildings, growable_building_catalog,
-                        runtime_paths.asset_root, terrain_heightfield, utility_tick);
+                    prepare_published_building_details();
                 }
                 const auto disaster_eye = camera.eye_position();
                 if (auto debris = disaster_presentation.update(disasters, parcel_buildings,
@@ -33111,12 +33163,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     pump_construction_update();
                     if (construction_recheck) (void)rebuild_authored_buildings();
                 }
-                if (!simulation_priority_mode && growable_detail_focus.enabled && !playable_city_capture) {
+                if (!simulation_priority_mode && growable_detail_focus.enabled && !playable_city_capture &&
+                    renderer.building_detail_body_ready(construction_epoch) && !construction_update &&
+                    !authored_building_upload_required && !building_upload_required) {
                     const auto detail_started = std::chrono::steady_clock::now();
                     // Projected feature size determines optional detail demand;
                     // permanent lot surfaces remain in the base mesh at every zoom.
                     // Recompute current draw intent after active overview publication.
-                    // Only new optional work is suppressed; selection/poll/staging stay live.
+                    // During a body transaction retain compatible completed GPU
+                    // tiles; do not publish details against partially replaced bodies.
                     const auto detail_intent = renderer.preview_building_detail_draw_intent(
                         camera, window.width(), window.height());
                     const auto wanted = graphics::building_detail_tiles(
@@ -33128,11 +33183,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (pending_building_detail) {
                         auto& ready = *pending_building_detail;
                         frame_phases.building_detail_worker_ms = ready.build_ms;
-                        if (!ready.error.empty()) {
+                        if (ready.city_epoch != construction_epoch) {
+                            pending_building_detail.reset();
+                        } else if (!ready.error.empty()) {
                             core::log_format(core::LogLevel::Warning,"Building detail tile failed: {}",ready.error);
                             failed_building_detail_tiles.insert(ready.tile.key());
                             pending_building_detail.reset();
-                        } else if (renderer.stage_building_detail(ready.tile.key(),ready.mesh)) {
+                        } else if (renderer.stage_building_detail(ready.tile.key(),ready.mesh,ready.city_epoch)) {
                             pending_building_detail.reset();
                         }
                     }
@@ -33176,6 +33233,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     authored_building_upload_required = false;
                 }
+                // Bodies, permanent lot surfaces, fallback pages and landscape
+                // have all been queued. The renderer submits these copies before
+                // drawing; no per-frame GPU wait or optional-detail load barrier.
+                if (!simulation_priority_mode && construction_scene_ready && authored_building_revision_valid &&
+                    !authored_building_upload_required && !building_upload_required)
+                    renderer.publish_building_detail_body(construction_epoch);
                 if(!simulation_priority_mode && pending_native_body_proof && !building_upload_required &&
                     !authored_building_upload_required && !pending_tile_wind_hdr) {
                     const bool hdr_matches=!wind_hdr_v1_enabled || (pending_native_body_wind_hdr &&
@@ -34566,12 +34629,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #endif
                     const bool scene_ready = construction_scene_ready && !authored_building_upload_required &&
                         !building_upload_required && !page_upload_required &&
+                        !terrain_upload_required && !water_upload_required &&
+                        renderer.building_detail_body_ready(construction_epoch) &&
                         (!game_active || metro_overview_hash != 0U);
-                    if (scene_ready && interface_ready) ++startup_ready_frames;
-                    else startup_ready_frames = 0;
-                    if (startup_ready_frames == 1U)
+                    const auto presentation = city_presentation_gate.observe(
+                        std::chrono::steady_clock::now(), scene_ready, interface_ready);
+                    if (presentation == app::CityPresentationGate::Result::TimedOut)
+                        throw std::runtime_error("City presentation timed out waiting for buildings, ground or interface (10 minutes)");
+                    if (city_presentation_gate.ready_frames() == 1U)
                         startup_stage(.96F, L"最初の景色を仕上げています", L"Finishing the first city frame");
-                    if (startup_ready_frames >= 3U) {
+                    if (presentation == app::CityPresentationGate::Result::Ready) {
                         // Submit and finish the first complete scene before any
                         // game controls become visible or accept input.
                         renderer.wait_idle();

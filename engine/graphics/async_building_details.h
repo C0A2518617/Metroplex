@@ -27,6 +27,7 @@ inline constexpr std::size_t building_detail_maximum_requested_tiles = 96U;
     const VisualTuningValues& tuning = {});
 struct BuildingDetailResult {
     BuildingDetailTile tile;
+    std::uint64_t city_epoch = 0;
     RoadRenderMesh mesh;
     double build_ms = 0;
     std::string error;
@@ -37,10 +38,10 @@ public:
     AsyncBuildingDetails();
     ~AsyncBuildingDetails();
     void prepare(const building::ParcelBuildingSystem&, const assets::GrowableBuildingCatalog&,
-        const std::filesystem::path&, const terrain::TerrainHeightfield&, std::uint64_t tick);
+        const std::filesystem::path&, const terrain::TerrainHeightfield&, std::uint64_t tick, std::uint64_t city_epoch = 0);
     void prepare_shared(std::shared_ptr<const building::ParcelBuildingSystem>,
         const assets::GrowableBuildingCatalog&, const std::filesystem::path&,
-        std::shared_ptr<const terrain::TerrainHeightfield>, std::uint64_t tick);
+        std::shared_ptr<const terrain::TerrainHeightfield>, std::uint64_t tick, std::uint64_t city_epoch = 0);
     void invalidate();
     bool request(BuildingDetailTile, bool compact_base = false, float detail_density = 1.F,
         GrowableMeshLayer layer = GrowableMeshLayer::NearDetails);

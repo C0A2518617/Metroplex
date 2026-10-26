@@ -127,10 +127,10 @@ struct AsyncBuildingDetails::State {
         assets::GrowableBuildingCatalog catalog;
         std::filesystem::path root;
         std::shared_ptr<const terrain::TerrainHeightfield> terrain;
-        std::uint64_t tick;
+        std::uint64_t tick, city_epoch;
         Scene(std::shared_ptr<const building::ParcelBuildingSystem> b, const assets::GrowableBuildingCatalog& c,
-            const std::filesystem::path& r, std::shared_ptr<const terrain::TerrainHeightfield> t, std::uint64_t time)
-            : buildings(std::move(b)), catalog(c), root(r), terrain(std::move(t)), tick(time) {}
+            const std::filesystem::path& r, std::shared_ptr<const terrain::TerrainHeightfield> t, std::uint64_t time, std::uint64_t epoch)
+            : buildings(std::move(b)), catalog(c), root(r), terrain(std::move(t)), tick(time), city_epoch(epoch) {}
     };
     struct Output { BuildingDetailResult result; std::uint64_t epoch; };
     std::uint64_t epoch = 0;
@@ -144,7 +144,7 @@ bool AsyncBuildingDetails::busy() const noexcept { return state_->running.valid(
 void AsyncBuildingDetails::invalidate() { ++state_->epoch; state_->scene.reset(); }
 void AsyncBuildingDetails::prepare(const building::ParcelBuildingSystem& b,
     const assets::GrowableBuildingCatalog& c, const std::filesystem::path& root,
-    const terrain::TerrainHeightfield& t, std::uint64_t tick) {
+    const terrain::TerrainHeightfield& t, std::uint64_t tick, std::uint64_t city_epoch) {
     // A construction step changes buildings, not the terrain. Reconstructing
     // the entire heightfield here made every step a foreground streaming job.
     // Immutable snapshots may safely be shared by both the old running task
@@ -158,13 +158,13 @@ void AsyncBuildingDetails::prepare(const building::ParcelBuildingSystem& b,
         terrain_snapshot=std::move(replacement);
     }
     prepare_shared(std::make_shared<const building::ParcelBuildingSystem>(b),c,root,
-        std::move(terrain_snapshot),tick);
+        std::move(terrain_snapshot),tick,city_epoch);
 }
 void AsyncBuildingDetails::prepare_shared(std::shared_ptr<const building::ParcelBuildingSystem> buildings,
     const assets::GrowableBuildingCatalog& catalog,const std::filesystem::path& root,
-    std::shared_ptr<const terrain::TerrainHeightfield> terrain,std::uint64_t tick) {
+    std::shared_ptr<const terrain::TerrainHeightfield> terrain,std::uint64_t tick, std::uint64_t city_epoch) {
     if (!buildings || !terrain) throw std::invalid_argument("detail snapshot is null");
-    auto scene=std::make_shared<State::Scene>(std::move(buildings),catalog,root,std::move(terrain),tick);
+    auto scene=std::make_shared<State::Scene>(std::move(buildings),catalog,root,std::move(terrain),tick,city_epoch);
     ++state_->epoch;
     state_->scene = std::move(scene);
 }
@@ -177,6 +177,7 @@ bool AsyncBuildingDetails::request(BuildingDetailTile tile, bool compact_base, f
             const auto start = std::chrono::steady_clock::now();
             BuildingDetailResult result;
             result.tile = tile;
+            result.city_epoch = scene->city_epoch;
             const auto bounds = tile.bounds();
             (void)build_growable_building_mesh(*scene->buildings,scene->catalog,scene->root,
                 scene->terrain.get(),scene->tick,result.mesh,&result.metrics,&result.error,

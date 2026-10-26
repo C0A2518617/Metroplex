@@ -1,4 +1,5 @@
 #include "engine/graphics/async_building_details.h"
+#include "engine/graphics/building_detail_publication.h"
 #include "builtin_catalog_fixture.h"
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/building_material_palette.h"
@@ -616,6 +617,31 @@ int main() {
         worker.request(tile);
         worker.invalidate();
         require(!drain(worker),"invalidated world published");
+        graphics::BuildingDetailPublication publication;
+        publication.begin_city(41);
+        worker.prepare(system,catalog,root,terrain,720,41);
+        require(worker.request(tile),"city A request failed");
+        auto held=drain(worker); // polled already: worker.invalidate cannot revoke it
+        require(held && held->city_epoch==41,"worker lost immutable city identity");
+        require(!publication.accepts(held->city_epoch),"details preceded initial body");
+        publication.publish_body(41);
+        require(publication.accepts(held->city_epoch),"published city rejected own details");
+        worker.prepare(system,catalog,root,terrain,721,41); // ordinary same-city update
+        require(publication.accepts(held->city_epoch),"refresh hid previous completed tile");
+        require(worker.request(tile),"old city queued request failed");
+        worker.invalidate();
+        publication.begin_city(42);
+        worker.prepare(system,catalog,root,terrain,720,42); // same coordinates and tick
+        require(!drain(worker),"late city A worker escaped invalidate/prepare");
+        publication.publish_body(42);
+        require(!publication.accepts(held->city_epoch),"held city A result entered city B");
+        require(worker.request(tile),"city B request failed");
+        auto current=drain(worker);
+        require(current && current->error.empty() && current->city_epoch==42 &&
+            publication.accepts(current->city_epoch),"city B could not publish own result");
+        worker.invalidate();
+        publication.begin_city(43); // reload identical save, still a new epoch
+        require(!publication.accepts(current->city_epoch),"reload kept old CPU result");
         { graphics::AsyncBuildingDetails exiting; exiting.prepare(system,catalog,root,terrain,720); exiting.request(tile); }
         std::cout<<"building detail geometry, tiles and async tests passed\n";
         return 0;

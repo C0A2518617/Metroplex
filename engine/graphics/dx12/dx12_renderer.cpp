@@ -4139,11 +4139,12 @@ void Dx12Renderer::select_building_details(std::span<const std::uint64_t> keys) 
 bool Dx12Renderer::has_building_detail(std::uint64_t key) const {
     const auto it = building_details_.find(key);
     return it != building_details_.end() && it->second.ready &&
-        it->second.generation == building_detail_generation_;
+        it->second.generation == building_detail_generation_ &&
+        building_detail_publication_.accepts(it->second.city_epoch);
 }
 
-bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh& mesh, std::size_t budget) {
-    if (!initialized_ || !budget) return false;
+bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh& mesh, std::uint64_t city_epoch, std::size_t budget) {
+    if (!initialized_ || !budget || !building_detail_publication_.accepts(city_epoch)) return false;
     if (has_building_detail(key)) return true;
     const auto bytes = align_up(mesh.vertices.size()*sizeof(RoadRenderVertex),4096U) +
         align_up(mesh.indices.size()*sizeof(std::uint32_t),4096U) + align_up(mesh.vertices.size(),4096U);
@@ -4267,6 +4268,7 @@ bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh
     }
     tile.ready = true;
     tile.generation = building_detail_generation_;
+    tile.city_epoch = city_epoch;
     // Upload staging owns its copy now; do not retain a second CPU tag array
     // for every ready facade tile while fine visibility metadata is resident.
     std::vector<std::uint8_t>{}.swap(tile.traffic_values);
@@ -7314,7 +7316,8 @@ void Dx12Renderer::render_frame() {
         // stage_building_detail swaps only after all three buffers are ready.
         if (stable_visual_detail_band_ > VisualDetailBand::Mid) return;
         for (const auto& [key,tile] : building_details_) {
-            if (!tile.active || !tile.ready || !tile.count) continue;
+            if (!tile.active || !tile.ready || !tile.count ||
+                !building_detail_publication_.accepts(tile.city_epoch)) continue;
             const D3D12_VERTEX_BUFFER_VIEW views[]{
                 tile.vertices->vertex_buffer_view(sizeof(RoadRenderVertex)),
                 tile.traffic->vertex_buffer_view(sizeof(std::uint8_t))};
@@ -7857,7 +7860,8 @@ void Dx12Renderer::render_frame() {
         const MeshVisibilityFrustum detail_shadow_frustum(cascade_constants[cascade],false);
         const auto detail_offset=shadow_key.size();shadow_key.push_back(0U);
         if(stable_visual_detail_band_<=VisualDetailBand::Mid) for(const auto& [id,tile]:building_details_) {
-            if(!tile.active || !tile.ready || !tile.count)continue;
+            if(!tile.active || !tile.ready || !tile.count ||
+                !building_detail_publication_.accepts(tile.city_epoch))continue;
             bool included=false;
             for(const auto& range:tile.colour_ranges) {
                 if(authored_culling_ && disaster_shake_[3]<=0.F && !detail_shadow_frustum.visible(range))continue;
@@ -9436,7 +9440,7 @@ void Dx12Renderer::render_frame() {
         }
         for(const auto& [key,tile]:building_details_) {
             (void)key;
-            if(tile.active && tile.ready)
+            if(tile.active && tile.ready && building_detail_publication_.accepts(tile.city_epoch))
                 draw_smoke(tile.smoke_ranges,tile.vertices,tile.indices,tile.traffic);
         }
         bind_terrain_constants(0);
@@ -10516,6 +10520,7 @@ void Dx12Renderer::shutdown() noexcept {
     authored_tile_budget_frame_ = UINT64_MAX;
     authored_tile_frame_bytes_ = 0;
     authored_tile_frame_ms_ = 0;
+    building_detail_publication_ = {};
     building_details_.clear();
     selected_building_details_.clear();
     authored_building_index_buffer_.reset();

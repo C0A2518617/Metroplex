@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/graphics/building_detail_publication.h"
 #include "engine/graphics/tile_mesh_compaction.h"
 #include "engine/graphics/wind_hdr_v1.h"
 
@@ -367,6 +368,16 @@ public:
     void set_riparian_dressing_mesh(const RoadRenderMesh& mesh);
     void set_near_grass_mesh(const RoadRenderMesh& mesh);
     void clear_building_details();
+    void begin_building_detail_city(std::uint64_t epoch) {
+        clear_building_details();
+        building_detail_publication_.begin_city(epoch);
+    }
+    void publish_building_detail_body(std::uint64_t epoch) noexcept {
+        building_detail_publication_.publish_body(epoch);
+    }
+    [[nodiscard]] bool building_detail_body_ready(std::uint64_t epoch) const noexcept {
+        return building_detail_publication_.accepts(epoch);
+    }
     // A changed/deleted base must not retain the previous facade while its
     // new optional details are prepared. Unaffected resident tiles survive.
     void discard_building_details(std::span<const std::uint64_t> keys);
@@ -379,7 +390,7 @@ public:
     [[nodiscard]] bool has_building_detail(std::uint64_t key) const;
     // Upload at most budget bytes; the tile is drawable only after ALL buffers
     // have been queued. The renderer's normal fence retirement owns eviction.
-    bool stage_building_detail(std::uint64_t key, const RoadRenderMesh& mesh,
+    bool stage_building_detail(std::uint64_t key, const RoadRenderMesh& mesh, std::uint64_t city_epoch,
         std::size_t budget = 2U * 1024U * 1024U);
     void set_building_visual_events(std::span<const BuildingVisualEvent> events);
     void set_preview_mesh(const RoadRenderMesh& mesh);
@@ -1267,10 +1278,11 @@ private:
         std::vector<MeshVisibilityRange> colour_ranges, next_colour_ranges;
         std::size_t bytes = 0, next_bytes = 0;
         std::uint64_t last_used = 0;
-        std::uint64_t generation = 0;
+        std::uint64_t generation = 0, city_epoch = 0;
         std::uint32_t count = 0;
         bool active = false, ready = false;
     };
+    BuildingDetailPublication building_detail_publication_;
     std::unordered_map<std::uint64_t, BuildingDetailGpu> building_details_;
     std::vector<std::uint64_t> selected_building_details_;
     std::uint64_t building_detail_revision_ = 0, building_detail_clock_ = 0,
