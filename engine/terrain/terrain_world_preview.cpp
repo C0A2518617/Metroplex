@@ -1,6 +1,7 @@
 #include "engine/terrain/terrain_world_preview.h"
 
 #include "engine/terrain/terrain_blueprint.h"
+#include "engine/terrain/natural_terrain.h"
 #include "engine/terrain/japan_playable_dem.h"
 
 #include <algorithm>
@@ -53,7 +54,7 @@ std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept {
 
 TerrainWorldPreview build_terrain_world_preview(const TerrainConfig& config,
     std::uint32_t width, std::uint32_t height) {
-    if (terrain_fixture_is_japan(config.fixture)) height = width;
+    if (terrain_fixture_is_japan(config.fixture) || config.fixture == TerrainFixture::Natural) height = width;
     if (width < 16U || height < 9U || width > 128U || height > 128U) {
         throw std::invalid_argument("terrain world preview dimensions are outside the supported range");
     }
@@ -71,20 +72,24 @@ TerrainWorldPreview build_terrain_world_preview(const TerrainConfig& config,
         blueprint = TerrainBlueprint::generate(blueprint_config);
     }
 
+    const auto natural = config.fixture == TerrainFixture::Natural ? shared_natural_terrain(config.seed) : nullptr;
     TerrainWorldPreview result{};
     result.width = width;
     result.height = height;
     result.world_width = config.fixture == TerrainFixture::Japan ? 48'000.0 :
         config.fixture == TerrainFixture::JapanFull ? 2'250'000.0 :
-        blueprint_enabled ? 49'152.0 : 32'768.0;
-    result.world_height = terrain_fixture_is_japan(config.fixture) ? result.world_width :
+        (blueprint_enabled || natural) ? 49'152.0 : 32'768.0;
+    result.world_height = (terrain_fixture_is_japan(config.fixture) || natural) ? result.world_width :
         result.world_width * static_cast<double>(height) /
             static_cast<double>(width);
-    const double minimum_x = result.world_width * -0.5;
-    const double minimum_z = result.world_height * -0.5;
+    const double minimum_x = result.world_width * -0.5 - (natural ? natural->stats().start_offset_x : 0.0);
+    const double minimum_z = result.world_height * -0.5 - (natural ? natural->stats().start_offset_z : 0.0);
     const double spacing_x = result.world_width / static_cast<double>(width - 1U);
     const double spacing_z = result.world_height / static_cast<double>(height - 1U);
-    if (blueprint) {
+    if (natural) {
+        result.start_u = -minimum_x / result.world_width;
+        result.start_v = -minimum_z / result.world_height;
+    } else if (blueprint) {
         result.start_u = std::clamp(
             (blueprint->start_site().center.x - minimum_x) / result.world_width, 0.0, 1.0);
         result.start_v = std::clamp(
@@ -100,7 +105,10 @@ TerrainWorldPreview build_terrain_world_preview(const TerrainConfig& config,
 
     const auto sample_at = [&](double world_x, double world_z) {
         PreviewSample sample{};
-        if (terrain_fixture_is_japan(config.fixture)) {
+        if (natural) {
+            const auto authored = natural->sample(world_x, world_z);
+            sample = {authored.height, authored.is_water, true, authored.land_cover};
+        } else if (terrain_fixture_is_japan(config.fixture)) {
             const bool full = config.fixture == TerrainFixture::JapanFull;
             sample.height = full ? japan_full_height(world_x, world_z) :
                 japan_playable_height(world_x, world_z);

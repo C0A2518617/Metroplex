@@ -9,7 +9,23 @@ function setup(){
  const c=vm.createContext({TextEncoder});vm.runInContext(source.slice(start,end)+'\nthis.model=createNewWorldWizardModel();this.maps=newWorldMaps;this.validate=validateNewWorldName;',c);
  const m=c.model;const snapshot={active:true,presetId:'Japan',terrainGenerator:14};m.apply(snapshot,'新しい都市');return {m,snapshot,maps:c.maps,validate:c.validate};
 }
-test('Nine presets match existing native cycle order',()=>{const s=setup();assert.deepEqual(Array.from(s.maps,m=>m.id),['Japan','JapanFull','Flat','Rolling','Ridge','Coastal','RiverTerrace','MountainBasin','LakesideBasin']);});
+test('Natural appends to existing native cycle order',()=>{const s=setup();assert.deepEqual(Array.from(s.maps,m=>m.id),['Japan','JapanFull','Flat','Rolling','Ridge','Coastal','RiverTerrace','MountainBasin','LakesideBasin','NaturalTerrainV1']);});
+test('Experimental map is labeled and acknowledged before creation',()=>{
+ const {m,snapshot,maps}=setup();const natural=maps.find(map=>map.id==='NaturalTerrainV1');
+ assert.equal(natural.ja,'自然地形（実験版）');assert.equal(natural.en,'Natural terrain (Experimental)');
+ assert.equal(m.selectMap('NaturalTerrainV1').presetId,'NaturalTerrainV1');assert.equal(m.selectMap('NaturalTerrainV1'),null);
+ assert.equal(m.next(),false);m.apply({...snapshot,presetId:'NaturalTerrainV1',terrainGenerator:17},'ignored');
+ assert.equal(m.next(),true);m.rename('自然市');assert.equal(m.back(),true);assert.equal(m.state.mapId,'NaturalTerrainV1');
+ assert.equal(m.next(),true);assert.equal(m.submit().presetId,'NaturalTerrainV1');assert.equal(m.submit(),null);
+});
+test('Natural cancel and reopen restores authoritative default, invalid IDs rejected',()=>{
+ const {m,snapshot}=setup();for(const id of ['Natural','naturalterrainv1','NaturalTerrainV2',''])assert.equal(m.selectMap(id),null);
+ m.selectMap('NaturalTerrainV1');m.apply({...snapshot,presetId:'NaturalTerrainV1',terrainGenerator:17},'ignored');
+ assert.equal(m.cancel().name,'NewGameCancel');assert.equal(m.cancel(),null);m.apply({active:false},'ignored');m.apply(snapshot,'New City');
+ assert.equal(m.state.mapId,'Japan');assert.equal(m.state.step,'map');assert.equal(m.canProceed(),true);
+ m.apply({active:false},'ignored');m.apply({active:true,terrainGenerator:17,blueprintPreset:'RiverTerrace'},'Natural City');
+ assert.equal(m.state.mapId,'NaturalTerrainV1');
+});
 test('Opening starts at map selection and has a usable city name',()=>{const {m}=setup();assert.equal(m.state.step,'map');assert.equal(m.state.name,'新しい都市');assert.equal(m.canProceed(),true);});
 test('Map selection sends one direct request and waits for authoritative ID',()=>{
  const {m,snapshot}=setup();assert.equal(m.selectMap('Coastal').type,'newWorldPreset');assert.equal(m.canProceed(),false);assert.equal(m.selectMap('Coastal'),null);m.apply({...snapshot,terrain:'Coastal',terrainGenerator:3,presetId:undefined},'ignored');assert.equal(m.canProceed(),false);m.apply({...snapshot,presetId:'Coastal'},'ignored');assert.equal(m.canProceed(),true);
@@ -44,7 +60,7 @@ test('Closing resets wizard presentation; request sequence survives reopen',()=>
 });
 test('Cancel is sent only once; settings back does not cancel or create',()=>{const {m}=setup();m.next();assert.equal(m.back(),true);assert.equal(m.cancel().name,'NewGameCancel');assert.equal(m.cancel(),null);assert.equal(m.next(),false);});
 test('HTML has two real steps, nine radio cards, and one explicit create action',()=>{
- assert.equal((html.match(/data-new-world-map="/g)||[]).length,9);assert.ok(html.includes('id="newWorldSettingsStep" hidden'));assert.equal((html.match(/id="newWorldCreate"/g)||[]).length,1);assert.ok(!html.includes('data-system-control="NewGameConfirm"'));for(const id of ['newWorldSeed','newWorldWaterDown','newWorldGuideRow','newWorldMode','newWorldDifficultyNote','newWorldPresetNote'])assert.ok(html.includes(`id="${id}"`));
+ assert.equal((html.match(/data-new-world-map="/g)||[]).length,10);assert.ok(html.includes('id="newWorldSettingsStep" hidden'));assert.equal((html.match(/id="newWorldCreate"/g)||[]).length,1);assert.ok(!html.includes('data-system-control="NewGameConfirm"'));for(const id of ['newWorldSeed','newWorldWaterDown','newWorldGuideRow','newWorldMode','newWorldDifficultyNote','newWorldPresetNote'])assert.ok(html.includes(`id="${id}"`));
 });
 test('No old-city rename is sent and no timeout can permit a duplicate create',()=>{
  const block=source.slice(source.indexOf('// BEGIN NEW WORLD WIZARD'),source.lastIndexOf('// END NEW WORLD WIZARD'));assert.ok(!block.includes("type:'cityName'"));assert.ok(!block.includes('setTimeout'));assert.ok(block.includes('event.isComposing'));assert.ok(block.includes("event.key === 'Tab'"));assert.ok(source.includes('  renderNewWorldWizard(newWorld);'));
@@ -59,6 +75,29 @@ test('Tab cannot escape the modal when creation disables every control',()=>{
  const start=source.indexOf("wizardLayer.addEventListener('keydown', event => {");const end=source.indexOf('\n});',start)+4;let handler;
  vm.runInNewContext(source.slice(start,end),{wizardLayer:{addEventListener:(_name,fn)=>handler=fn,querySelectorAll:()=>[]},wizardName:{},newWorldWizard:{state:{step:'settings'}},document:{}});
  let prevented=false;handler({key:'Tab',isComposing:false,preventDefault:()=>prevented=true});assert.equal(prevented,true);
+});
+test('Terrain visualization cycles independently and accepts only authoritative modes',()=>{
+ const start=source.indexOf('// BEGIN TERRAIN VISUALIZATION MODEL'),end=source.indexOf('// END TERRAIN VISUALIZATION MODEL');
+ const context=vm.createContext({});vm.runInContext(source.slice(start,end)+'\nthis.model=createTerrainVisualizationModel();',context);
+ const m=context.model;assert.equal(m.mode,'None');
+ for(let i=0;i<3;i++)for(const mode of ['Contours','Heatmap','None']){assert.equal(m.cycle().mode,mode);m.apply({mode});}
+ m.apply({mode:'Heatmap'});m.apply({mode:'SceneDepth'});m.apply({construction:{active:true}});m.apply(undefined);assert.equal(m.mode,'Heatmap');
+ m.apply({mode:'Contours'});assert.equal(m.mode,'Contours');
+ assert.ok(html.includes('id="terrainVisualizationBtn"'));assert.ok(html.includes('aria-controls="terrainVisualizationLegend"'));assert.ok(html.includes('id="terrainVisualizationLegend" hidden'));
+ assert.ok(source.includes('  renderTerrainVisualization(state);'));
+});
+test('Terrain visualization button sends cycle commands and survives construction snapshots',()=>{
+ const start=source.indexOf('// BEGIN TERRAIN VISUALIZATION MODEL'),end=source.indexOf('window.applySystemScreens = state => {',start);
+ let click;const sent=[];const attrs={};const tip={textContent:''};const legend={},legendText={},ramp={};
+ const button={setAttribute:(key,value)=>attrs[key]=value,querySelector:()=>tip,classList:{toggle:()=>{}},addEventListener:(_event,handler)=>click=handler};
+ const context=vm.createContext({document:{getElementById:id=>id==='terrainVisualizationBtn'?button:id==='terrainVisualizationLegendText'?legendText:id==='terrainVisualizationRamp'?ramp:legend},uiString:(_ja,en)=>en,wizardPost:command=>sent.push(command)});
+ vm.runInContext(source.slice(start,end)+'\nthis.render=renderTerrainVisualization;',context);
+ context.render({terrainVisualization:{mode:'None'}});assert.equal(legend.hidden,true);
+ click();assert.equal(sent.at(-1).mode,'Contours');assert.equal(attrs['aria-pressed'],'true');assert.equal(legend.hidden,false);
+ context.render({construction:{active:true},terrainVisualization:{mode:'None'}});assert.ok(tip.textContent.includes('Contours'));
+ context.render({terrainVisualization:{mode:'Contours'}});
+ click();assert.equal(sent.at(-1).mode,'Heatmap');assert.ok(attrs['aria-label'].includes('Elevation'));assert.equal(ramp.hidden,false);assert.ok(legendText.textContent.includes('reference plane 0 m'));assert.ok(legendText.textContent.includes('Water unchanged'));
+ click();assert.equal(sent.at(-1).mode,'None');assert.equal(legend.hidden,true);
 });
 test('Both themes use the supplied authentic game capture unchanged',()=>{
  for(const f of ['legacy.css']){const css=fs.readFileSync(path.join(root,'workplace/styles',f),'utf8');assert.ok(css.includes('../title-background.png'));assert.ok(!css.includes('../bg.jpg'));assert.ok(css.includes('#frame .title-layer::before'));}

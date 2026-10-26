@@ -235,7 +235,8 @@ const newWorldMaps = [
   {id:'Coastal', ja:'海岸', en:'Coastal', tagJa:'海辺の都市', tagEn:'A city by the sea'},
   {id:'RiverTerrace', ja:'河岸段丘', en:'River Terrace', tagJa:'川と段丘・丘陵', tagEn:'River, terraces and hills'},
   {id:'MountainBasin', ja:'山間盆地', en:'Mountain Basin', tagJa:'山に囲まれた盆地', tagEn:'A basin within mountains'},
-  {id:'LakesideBasin', ja:'湖畔盆地', en:'Lakeside Basin', tagJa:'湖と湿地のある盆地', tagEn:'A basin with lake and wetlands'}
+  {id:'LakesideBasin', ja:'湖畔盆地', en:'Lakeside Basin', tagJa:'湖と湿地のある盆地', tagEn:'A basin with lake and wetlands'},
+  {id:'NaturalTerrainV1', ja:'自然地形（実験版）', en:'Natural terrain (Experimental)', tagJa:'シードから自然地形を生成', tagEn:'Seeded natural terrain'}
 ];
 function validateNewWorldName(value) {
   if (/[\x00-\x1f\x7f]/.test(value)) return 'city name contains a control character';
@@ -249,6 +250,7 @@ function newWorldMapId(snapshot) {
   // A changed map must be acknowledged by presetId before proceeding.
   if (Number(snapshot.terrainGenerator) === 14) return 'Japan';
   if (Number(snapshot.terrainGenerator) === 15) return 'JapanFull';
+  if (Number(snapshot.terrainGenerator) === 17) return 'NaturalTerrainV1';
   if (['Flat','Rolling','Ridge','Coastal'].includes(snapshot.terrain)) return snapshot.terrain;
   if (['RiverTerrace','MountainBasin','LakesideBasin'].includes(snapshot.blueprintPreset))
     return snapshot.blueprintPreset;
@@ -533,7 +535,45 @@ function paintTerrainSeedPreview(preview) {
   context.fillRect(markerX, markerY, 1, 1);
   canvas.dataset.revision = String(preview.revision || '');
 }
+// BEGIN TERRAIN VISUALIZATION MODEL
+function createTerrainVisualizationModel() {
+  const modes = ['None','Contours','Heatmap'];
+  let mode = 'None', pending = null;
+  return {
+    get mode() { return mode; },
+    apply(snapshot) {
+      if (!modes.includes(snapshot?.mode) || (pending !== null && snapshot.mode !== pending)) return;
+      mode = snapshot.mode; pending = null;
+    },
+    cycle() { mode = modes[(modes.indexOf(mode) + 1) % modes.length]; pending = mode; return {type:'terrainVisualization', mode}; }
+  };
+}
+// END TERRAIN VISUALIZATION MODEL
+const terrainVisualization = createTerrainVisualizationModel();
+const terrainVisualizationButton = document.getElementById('terrainVisualizationBtn');
+function renderTerrainVisualization(state) {
+  terrainVisualization.apply(state?.terrainVisualization);
+  const mode = terrainVisualization.mode;
+  const label = mode === 'Contours' ? uiString('等高線', 'Contours') :
+    mode === 'Heatmap' ? uiString('標高ヒートマップ', 'Elevation heatmap') : uiString('地形表示なし', 'Terrain overlay off');
+  terrainVisualizationButton.setAttribute('aria-pressed', String(mode !== 'None'));
+  terrainVisualizationButton.setAttribute('aria-label', uiString('地形表示：', 'Terrain display: ') + label);
+  terrainVisualizationButton.title = uiString('地形表示：', 'Terrain display: ') + label;
+  terrainVisualizationButton.querySelector('.tip').textContent = label;
+  terrainVisualizationButton.classList.toggle('active', mode !== 'None');
+  const legend = document.getElementById('terrainVisualizationLegend');
+  legend.hidden = mode === 'None';
+  document.getElementById('terrainVisualizationLegendText').textContent = mode === 'Contours'
+    ? uiString('等高線 5 m · 遠方は粗い間隔 · 標高（基準面 0 m）', '5 m contours · Coarser lines at distance · Elevation (reference plane 0 m)')
+    : uiString('標高 m（基準面 0 m） · 水面は変更なし', 'Elevation in m (reference plane 0 m) · Water unchanged');
+  document.getElementById('terrainVisualizationRamp').hidden = mode !== 'Heatmap';
+}
+terrainVisualizationButton.addEventListener('click', () => {
+  wizardPost(terrainVisualization.cycle());
+  renderTerrainVisualization();
+});
 window.applySystemScreens = state => {
+  renderTerrainVisualization(state);
   const newWorld = state?.newWorld || {};
   const settings = state?.settings || {};
   const demo = state?.demoEnding || {};
@@ -617,7 +657,10 @@ window.applySystemScreens = state => {
     Number(newWorld.terrainGenerator) <= 13;
   const mountainBasin = newWorld.blueprintPreset === 'MountainBasin';
   const lakesideBasin = newWorld.blueprintPreset === 'LakesideBasin';
-  document.getElementById('newWorldTerrainNote').textContent = japanFull
+  document.getElementById('newWorldTerrainNote').textContent = Number(newWorld.terrainGenerator) === 17
+    ? uiString('自然地形（実験版）：シードを変更して別の地形を生成できます。海面は0 mです。',
+      'Natural terrain (Experimental): Change the seed to generate another landscape. Sea level is 0 m.')
+    : japanFull
     ? uiString('日本列島の標高を実距離の1:1で配置した地形です。本州・北海道・四国・九州を含みます。',
       'Japan at 1:1 geographic scale, including Honshu, Hokkaido, Shikoku and Kyushu.')
     : japanMap

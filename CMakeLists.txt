@@ -165,6 +165,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/pv_city_map.cpp
     engine/terrain/japan_playable_dem.cpp
     engine/terrain/terrain_heightfield.cpp
+    engine/terrain/natural_terrain.cpp
     engine/terrain/terrain_blueprint.cpp
     engine/terrain/terrain_blueprint_diagnostics.cpp
     engine/terrain/terrain_world_preview.cpp
@@ -847,6 +848,9 @@ target_link_libraries(metroplex_terrain_render_staging_tests PRIVATE metroplex_e
 add_executable(metroplex_terrain_rocks_tests tests/terrain_rocks_tests.cpp)
 target_link_libraries(metroplex_terrain_rocks_tests PRIVATE metroplex_engine)
 
+add_executable(metroplex_natural_terrain_tests tests/natural_terrain_tests.cpp)
+target_link_libraries(metroplex_natural_terrain_tests PRIVATE metroplex_engine)
+
 add_executable(metroplex_terrain_blueprint_tests tests/terrain_blueprint_tests.cpp)
 target_link_libraries(metroplex_terrain_blueprint_tests PRIVATE metroplex_engine)
 add_executable(metroplex_newworld_shoreline_tests tests/newworld_shoreline_tests.cpp)
@@ -1233,6 +1237,8 @@ if(BUILD_TESTING)
     set_tests_properties(metroplex_asset_command_tests PROPERTIES LABELS "asset-builder;cli")
     add_test(NAME metroplex_terrain_render_staging_tests COMMAND metroplex_terrain_render_staging_tests)
     add_test(NAME metroplex_terrain_rocks_tests COMMAND metroplex_terrain_rocks_tests)
+    add_test(NAME metroplex_natural_terrain_tests COMMAND metroplex_natural_terrain_tests)
+    set_tests_properties(metroplex_natural_terrain_tests PROPERTIES TIMEOUT 120 LABELS "terrain;natural;save;determinism")
     add_test(NAME metroplex_terrain_blueprint_tests COMMAND metroplex_terrain_blueprint_tests)
     set_tests_properties(metroplex_terrain_blueprint_tests PROPERTIES
         LABELS "terrain;blueprint;determinism")

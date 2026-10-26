@@ -1,4 +1,5 @@
 #include "engine/ui/web_message_contract.h"
+#include "engine/app/new_world_setup.h"
 #include "engine/graphics/visual_tuning.h"
 
 #include <algorithm>
@@ -194,6 +195,9 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "renameBuilding") return "type id name";
     if (type == "newGameDifficulty" || type == "newGamePreset") return "type value";
     if (type == "newGameGuide") return "type enabled";
+    if (type == "terrainVisualization") return "type mode";
+    if (type == "newWorldPreset") return "type presetId";
+    if (type == "newWorldCreate") return "type requestId cityName presetId difficulty startPreset tutorialEnabled";
     if (type == "audioSettings") return "type channel value";
     if (type == "musicPlayer") return "type action track";
     if (type == "zoneAuto") return "type preset roadside activate";
@@ -340,6 +344,9 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "newGameDifficulty" || type == "newGamePreset" || type == "speed") return "value";
         if (type == "zoneStyle") return "density";
         if (type == "newGameGuide") return "enabled";
+        if (type == "terrainVisualization") return "mode";
+        if (type == "newWorldPreset") return "presetId";
+        if (type == "newWorldCreate") return "requestId cityName presetId difficulty startPreset tutorialEnabled";
         if (type == "zoningDepth") return "depth";
         if (type == "roadElevation") return "height";
         if (type == "roadGridSpacing") return "spacing";
@@ -431,7 +438,8 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         const auto* version = find_field(fields, "protocolVersion");
         const auto* request = find_field(fields, "requestId");
         return (version == nullptr || integer_in_range(*version, 1.0, 1.0)) &&
-            (request == nullptr || integer_in_range(*request, 1.0, 9'007'199'254'740'991.0));
+            (type == "newWorldCreate" || request == nullptr ||
+                integer_in_range(*request, 1.0, 9'007'199'254'740'991.0));
     };
     if (!optional_protocol_valid()) {
         error = "protocolVersion or requestId is invalid";
@@ -446,6 +454,15 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "newGameDifficulty") valid = string_is("value", {"Easy", "Normal", "Hard"});
     else if (type == "newGamePreset") valid = string_is("value", {"Empty", "RailReady"});
     else if (type == "newGameGuide") valid = bool_is("enabled");
+    else if (type == "terrainVisualization") valid = string_is("mode", {"None","Contours","Heatmap"});
+    else if (type == "newWorldPreset" || type == "newWorldCreate") {
+        valid = string_field("presetId") && app::new_world::preset_index(find_field(fields,"presetId")->string_value).has_value();
+        if(type == "newWorldCreate") valid = valid &&
+            string_field("requestId") && app::new_world::valid_request_id(find_field(fields,"requestId")->string_value) &&
+            string_field("cityName") && app::new_world::valid_name(find_field(fields,"cityName")->string_value) &&
+            string_is("difficulty", {"Easy","Normal","Hard"}) &&
+            string_is("startPreset", {"Empty","RailReady"}) && bool_is("tutorialEnabled");
+    }
     else if (type == "audioSettings") valid = string_is("channel", {"master", "effects", "ambient", "music"}) && number_is("value", 0.0, 1.0);
     else if (type == "musicPlayer") valid = string_is("action", {"select", "next", "previous", "pause", "resume", "automatic"}) &&
         (find_field(fields, "action")->string_value != "select" || number_is("track", 0.0, 5.0, true));

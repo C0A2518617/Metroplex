@@ -1,4 +1,5 @@
 #include "engine/ui/web_message_contract.h"
+#include "engine/app/new_world_setup.h"
 #include "engine/app/station_extension_ui.h"
 #include <limits>
 
@@ -66,6 +67,42 @@ int run_glass_v2_contract_tests() {
 
 
 int main() {
+    for(const auto mode:{"None","Contours","Heatmap"}) CHECK(metroplex::ui::validate_web_message("{\"type\":\"terrainVisualization\",\"mode\":\""+std::string(mode)+"\"}").accepted);
+    for(const auto json:{R"({"type":"terrainVisualization","mode":"SceneDepth"})",R"({"type":"terrainVisualization","mode":1})",R"({"type":"terrainVisualization"})",R"({"type":"terrainVisualization","mode":"None","mode":"Heatmap"})",R"({"type":"terrainVisualization","mode":"None","extra":true})"}) CHECK(!metroplex::ui::validate_web_message(json).accepted);
+    for(const auto& preset:metroplex::app::new_world::presets) {
+        CHECK(metroplex::ui::validate_web_message("{\"type\":\"newWorldPreset\",\"presetId\":\""+std::string(preset.id)+"\"}").accepted);
+    }
+    const std::string natural_create=R"({"type":"newWorldCreate","requestId":"city-1","cityName":"自然市🌆","presetId":"NaturalTerrainV1","difficulty":"Normal","startPreset":"Empty","tutorialEnabled":true})";
+    // Only the creation receipt ID has a different type; protocol validation
+    // must remain shared with every other command.
+    auto with_protocol=natural_create;
+    with_protocol.insert(1,R"("protocolVersion":1,)");
+    CHECK(metroplex::ui::validate_web_message(with_protocol).accepted);
+    with_protocol=natural_create;with_protocol.insert(1,R"("protocolVersion":2,)");
+    CHECK(!metroplex::ui::validate_web_message(with_protocol).accepted);
+    with_protocol=natural_create;with_protocol.insert(1,R"("protocolVersion":"1",)");
+    CHECK(!metroplex::ui::validate_web_message(with_protocol).accepted);
+
+    CHECK(metroplex::ui::validate_web_message(natural_create).accepted);
+    CHECK(metroplex::ui::validate_web_message(natural_create+std::string(65536-natural_create.size(),' ')).accepted);
+    const auto invalid_create=[&](std::string_view from,std::string_view to) {
+        auto json=natural_create;json.replace(json.find(from),from.size(),to);
+        CHECK(!metroplex::ui::validate_web_message(json).accepted);
+    };
+    invalid_create("自然市🌆",R"(\uD800)");
+    invalid_create("自然市🌆",R"(City\nName)");
+    invalid_create("自然市🌆",std::string(97,'x'));
+    invalid_create("city-1",std::string(65,'x'));
+    invalid_create("\"tutorialEnabled\":true","\"tutorialEnabled\":\"true\"");
+    invalid_create("\"presetId\":\"NaturalTerrainV1\"","\"presetId\":\"NaturalTerrainV1\",\"presetId\":\"Japan\"");
+    for(const auto& json:std::vector<std::string>{
+        R"({"type":"newWorldPreset","presetId":"Natural"})",
+        R"({"type":"newWorldPreset","presetId":"naturalterrainv1"})",
+        R"({"type":"newWorldPreset","presetId":"NaturalTerrainV1","presetId":"Japan"})",
+        R"({"type":"newWorldPreset","presetId":17})",
+        R"({"type":"newWorldCreate","requestId":1,"cityName":"City","presetId":"NaturalTerrainV1","difficulty":"Normal","startPreset":"Empty","tutorialEnabled":true})",
+        R"({"type":"newWorldCreate","requestId":"city-1","cityName":"City","presetId":"NaturalTerrainV1","difficulty":"Impossible","startPreset":"Empty","tutorialEnabled":true})",
+        natural_create+std::string(65536,' ')}) CHECK(!metroplex::ui::validate_web_message(json).accepted);
     CHECK(metroplex::ui::validate_web_message(R"({"type":"tutorialResume"})").accepted);
     CHECK(metroplex::ui::validate_web_message(R"({"type":"newGameGuide","enabled":true})").accepted);
     CHECK(!metroplex::ui::validate_web_message(R"({"type":"timeSimulation","mode":"city"})").accepted);

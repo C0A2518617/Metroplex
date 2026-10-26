@@ -14,6 +14,7 @@
 namespace metroplex::terrain {
 
 class TerrainBlueprintHeightCache;
+class NaturalTerrain;
 
 struct TerrainPageCoord {
     std::int32_t x = 0;
@@ -25,7 +26,7 @@ struct TerrainPageCoordHash {
     [[nodiscard]] std::size_t operator()(TerrainPageCoord coord) const noexcept;
 };
 
-enum class TerrainFixture : std::uint8_t { Flat, Rolling, Ridge, Coastal, RiverValley, Japan, JapanFull };
+enum class TerrainFixture : std::uint8_t { Flat, Rolling, Ridge, Coastal, RiverValley, Japan, JapanFull, Natural };
 enum class TerrainSampleStatus : std::uint8_t { Resident, NotResident, InvalidCoordinate };
 
 inline constexpr std::uint32_t terrain_generator_legacy_version = 1U;
@@ -44,8 +45,11 @@ inline constexpr std::uint32_t terrain_generator_expansive_blueprint_version = 1
 inline constexpr std::uint32_t terrain_generator_japan_dem_version = 14U;
 inline constexpr std::uint32_t terrain_generator_japan_full_version = 15U;
 inline constexpr std::uint32_t terrain_generator_new200k_version = 16U;
+// Opt-in NaturalTerrainV1 recipe. Never reinterpret this version after shipping;
+// future geography changes require a new version, preserving saved worlds.
+inline constexpr std::uint32_t terrain_generator_natural_version = 17U;
 inline constexpr std::uint32_t terrain_generator_max_supported_version =
-    terrain_generator_new200k_version;
+    terrain_generator_natural_version;
 [[nodiscard]] inline bool terrain_fixture_is_japan(TerrainFixture fixture) noexcept {
     return fixture == TerrainFixture::Japan || fixture == TerrainFixture::JapanFull;
 }
@@ -68,7 +72,7 @@ inline constexpr std::uint32_t terrain_generator_max_supported_version =
 
 [[nodiscard]] inline bool terrain_has_standing_water(TerrainFixture fixture) noexcept {
     return fixture == TerrainFixture::Coastal || fixture == TerrainFixture::RiverValley ||
-        terrain_fixture_is_japan(fixture);
+        terrain_fixture_is_japan(fixture) || fixture == TerrainFixture::Natural;
 }
 
 struct TerrainConfig {
@@ -297,6 +301,7 @@ private:
     TerrainConfig config_{};
     std::shared_ptr<const TerrainBlueprint> blueprint_;
     std::shared_ptr<const TerrainBlueprintHeightCache> blueprint_height_cache_;
+    std::shared_ptr<const NaturalTerrain> natural_;
     double page_extent_ = 0.0;
     std::unordered_map<TerrainPageCoord, TerrainPage, TerrainPageCoordHash> pages_;
     std::unordered_map<TerrainPageCoord, TerrainPage, TerrainPageCoordHash> stored_pages_;

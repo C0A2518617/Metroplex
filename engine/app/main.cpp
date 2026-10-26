@@ -13,6 +13,7 @@
 #include "engine/game/simulation_clock.h"
 #include "engine/app/roads_zones_gate_runtime.h"
 #include "engine/app/new_world_setup.h"
+#include "engine/graphics/terrain_visualization.h"
 #include "engine/app/city_presentation_gate.h"
 #include "engine/game/simulation_batch_budget.h"
 #include "engine/simulation/population_demography.h"
@@ -3264,6 +3265,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool flat_terrain = road_visual_fixture || catalog_visual_capture || japan_night_showcase || pv_city_showcase ||
             (!render_benchmark && arguments.find(L"--flat-terrain") != std::wstring::npos);
         const bool hydrology_debug = arguments.find(L"--hydrology-debug") != std::wstring::npos;
+        auto terrain_visualization_mode = graphics::TerrainVisualizationMode::None;
         auto terrain_debug_mode = terrain::TerrainMaterialDebugMode::None;
         if (const auto value = argument_value(L"--terrain-debug="); !value.empty()) {
             char name[32]{};
@@ -4174,6 +4176,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             terrain::TerrainBlueprintPreset blueprint_preset =
                 terrain::TerrainBlueprintPreset::RiverTerrace) -> std::string_view {
             switch (fixture) {
+            case terrain::TerrainFixture::Natural: return "自然地形（実験版） / Natural terrain (Experimental)";
             case terrain::TerrainFixture::Flat: return "Flat";
             case terrain::TerrainFixture::Rolling: return "Rolling";
             case terrain::TerrainFixture::Ridge: return "Ridge";
@@ -4194,78 +4197,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             return "Rolling";
         };
         const auto cycle_pending_terrain_fixture = [&](int direction) {
-            constexpr int preset_count = 9;
-            const bool leaving_japan = terrain::terrain_fixture_is_japan(
-                pending_terrain_config.fixture);
-            int value = pending_terrain_config.fixture == terrain::TerrainFixture::Japan ? 0 :
-                pending_terrain_config.fixture == terrain::TerrainFixture::JapanFull ? 1 :
-                static_cast<int>(pending_terrain_config.fixture) + 2;
-            if (pending_terrain_config.fixture == terrain::TerrainFixture::RiverValley) {
-                if (terrain::terrain_generator_is_blueprint(pending_terrain_config.generator_version)) {
-                    value = pending_terrain_config.blueprint_preset ==
-                            terrain::TerrainBlueprintPreset::LakesideBasin ? 8 :
-                        pending_terrain_config.blueprint_preset ==
-                            terrain::TerrainBlueprintPreset::MountainBasin ? 7 : 6;
-                }
-            }
-            value = (value + direction + preset_count) % preset_count;
-            if (value == 0) {
-                pending_terrain_config.fixture = terrain::TerrainFixture::Japan;
-                pending_terrain_config.generator_version =
-                    terrain::terrain_generator_japan_dem_version;
-                pending_terrain_config.blueprint_preset =
-                    terrain::TerrainBlueprintPreset::RiverTerrace;
-                pending_terrain_config.water_level = 0.0;
-                pending_terrain_config.seed = 0x4A4150414E44454DULL;
-            } else if (value == 1) {
-                pending_terrain_config.fixture = terrain::TerrainFixture::JapanFull;
-                pending_terrain_config.generator_version =
-                    terrain::terrain_generator_japan_full_version;
-                pending_terrain_config.blueprint_preset =
-                    terrain::TerrainBlueprintPreset::RiverTerrace;
-                pending_terrain_config.water_level = 0.0;
-                pending_terrain_config.seed = 0x4A4150414E46554CULL;
-            } else if (value <= static_cast<int>(terrain::TerrainFixture::Coastal) + 2) {
-                pending_terrain_config.fixture = static_cast<terrain::TerrainFixture>(value - 2);
-                pending_terrain_config.generator_version =
-                    terrain::terrain_generator_current_version;
-                pending_terrain_config.blueprint_preset =
-                    terrain::TerrainBlueprintPreset::RiverTerrace;
-            } else {
-                pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
-                pending_terrain_config.generator_version =
-                    terrain::terrain_generator_expansive_blueprint_version;
-                pending_terrain_config.blueprint_preset = value == 8 ?
-                    terrain::TerrainBlueprintPreset::LakesideBasin : value == 7 ?
-                        terrain::TerrainBlueprintPreset::MountainBasin :
-                        terrain::TerrainBlueprintPreset::RiverTerrace;
-            }
-            if (pending_terrain_config.fixture == terrain::TerrainFixture::Flat) {
-                pending_terrain_config.water_level = -100.0;
-            } else if (pending_terrain_config.water_level <= -99.0) {
-                pending_terrain_config.water_level = 0.0;
-            }
-            if (leaving_japan && !terrain::terrain_fixture_is_japan(pending_terrain_config.fixture))
-                pending_terrain_config.seed = new_game_seed();
+            const auto count=static_cast<int>(app::new_world::presets.size());
+            const auto current=static_cast<int>(app::new_world::terrain_preset_index(pending_terrain_config));
+            const auto next=(current+direction%count+count)%count;
+            const auto seed=terrain::terrain_fixture_is_japan(pending_terrain_config.fixture)?
+                new_game_seed():pending_terrain_config.seed;
+            app::new_world::select_terrain_preset(pending_terrain_config,app::new_world::presets[next].id,seed);
         };
 
         app::new_world::Creation new_world_creation;
         const auto pending_terrain_preset_index = [&]() -> std::size_t {
-            if(pending_terrain_config.fixture==terrain::TerrainFixture::Japan)return 0;
-            if(pending_terrain_config.fixture==terrain::TerrainFixture::JapanFull)return 1;
-            if(pending_terrain_config.fixture==terrain::TerrainFixture::RiverValley) {
-                if(pending_terrain_config.blueprint_preset==terrain::TerrainBlueprintPreset::LakesideBasin)return 8;
-                if(pending_terrain_config.blueprint_preset==terrain::TerrainBlueprintPreset::MountainBasin)return 7;
-                return 6;
-            }
-            return static_cast<std::size_t>(pending_terrain_config.fixture)+2;
+            return app::new_world::terrain_preset_index(pending_terrain_config);
         };
         const auto select_pending_terrain_preset = [&](std::string_view id) {
             const auto target=app::new_world::preset_index(id);
             if(!target)return false;
-            const auto current=pending_terrain_preset_index();
-            if(*target!=current)cycle_pending_terrain_fixture(static_cast<int>((*target+9-current)%9));
-            return true;
+            if(*target==pending_terrain_preset_index())return true;
+            const auto seed=terrain::terrain_fixture_is_japan(pending_terrain_config.fixture)?
+                new_game_seed():pending_terrain_config.seed;
+            return app::new_world::select_terrain_preset(pending_terrain_config,id,seed);
         };
         struct PendingTerrainPreviewCache {
             terrain::TerrainFixture fixture = terrain::TerrainFixture::Rolling;
@@ -15135,6 +15085,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (control == NewGameWaterDown || control == NewGameWaterUp) {
                 if (pending_terrain_config.fixture != terrain::TerrainFixture::Flat &&
                     !terrain::terrain_fixture_is_japan(pending_terrain_config.fixture) &&
+                    pending_terrain_config.fixture != terrain::TerrainFixture::Natural &&
                     !terrain::terrain_generator_is_blueprint(pending_terrain_config.generator_version)) {
                     const double delta = control == NewGameWaterUp ? 1.0 : -1.0;
                     pending_terrain_config.water_level = std::clamp(pending_terrain_config.water_level + delta, -20.0, 20.0);
@@ -19337,6 +19288,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
 
+                if (*type == "terrainVisualization") {
+                    const auto mode=message.string("mode").value_or("None");
+                    terrain_visualization_mode=mode=="Contours"?graphics::TerrainVisualizationMode::Contours:
+                        mode=="Heatmap"?graphics::TerrainVisualizationMode::Heatmap:graphics::TerrainVisualizationMode::None;
+                    renderer.set_terrain_visualization(terrain_visualization_mode);
+                    continue;
+                }
                 if (*type == "newWorldPreset") {
                     if(player_ui.screen!=ui::UiScreen::NewGameSetup || new_world_creation.creating())continue;
                     if(!select_pending_terrain_preset(message.string("presetId").value_or("")))
@@ -25755,7 +25713,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         auto initial = std::make_shared<std::packaged_task<graphics::MetroOverviewMesh()>>(
                             [snapshot = terrain_heightfield.render_world_snapshot(), landscape_bounds, coarse_center, focus] {
                                 auto base = (terrain::terrain_generator_is_blueprint(snapshot->config().generator_version) ||
-                                    snapshot->config().generator_version==terrain::terrain_generator_new200k_version) ?
+                                    snapshot->config().generator_version==terrain::terrain_generator_new200k_version ||
+                                    snapshot->config().fixture==terrain::TerrainFixture::Natural) ?
                                     graphics::build_metro_resident_landscape(*snapshot, landscape_bounds, focus, true) :
                                     graphics::build_metro_overview(*snapshot, nullptr, nullptr,
                                         graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true);
@@ -25781,7 +25740,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             [snapshot = terrain_heightfield.render_world_snapshot(), landscape_bounds, coarse_center,
                                 focus, epoch = resident_landscape_epoch, landscape_revision] {
                                 auto base = (terrain::terrain_generator_is_blueprint(snapshot->config().generator_version) ||
-                                    snapshot->config().generator_version==terrain::terrain_generator_new200k_version) ?
+                                    snapshot->config().generator_version==terrain::terrain_generator_new200k_version ||
+                                    snapshot->config().fixture==terrain::TerrainFixture::Natural) ?
                                     graphics::build_metro_resident_landscape(*snapshot, landscape_bounds, focus, true) :
                                     graphics::build_metro_overview(*snapshot, nullptr, nullptr,
                                         graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true);
@@ -32016,6 +31976,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     problem_json << ']';
                     snapshot << "{\"type\":\"snapshot\",\"protocolVersion\":1"
+                        << ",\"terrainVisualization\":{\"mode\":\"" <<
+                            (terrain_visualization_mode==graphics::TerrainVisualizationMode::Contours?"Contours":
+                             terrain_visualization_mode==graphics::TerrainVisualizationMode::Heatmap?"Heatmap":"None") << "\"}"
                         << ",\"buildingProblems\":" << problem_json.str()
                         << ",\"cityActive\":" << (player_ui.screen == ui::UiScreen::City && !photo_mode && !train_cab_view ? "true" : "false")
                         << ",\"externalConnected\":" << (visual_goods.metrics().connected_gateways > 0 ? "true" : "false")
@@ -32159,6 +32122,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"waterAdjustable\":"
                         << (pending_terrain_config.fixture != terrain::TerrainFixture::Flat &&
                             !terrain::terrain_fixture_is_japan(pending_terrain_config.fixture) &&
+                            pending_terrain_config.fixture != terrain::TerrainFixture::Natural &&
                             !terrain::terrain_generator_is_blueprint(pending_terrain_config.generator_version) ? "true" : "false")
                         << ",\"tutorialEnabled\":" << (pending_tutorial_enabled ? "true" : "false")
                         << ",\"tutorialCourse\":\"" <<

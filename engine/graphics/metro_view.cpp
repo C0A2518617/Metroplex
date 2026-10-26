@@ -1010,7 +1010,7 @@ MetroOverviewMesh build_metro_overview(
     // ledge (and an AO line) at every detailed tile boundary.
     const float depth_separation = (terrain::terrain_generator_is_blueprint(config.generator_version) ||
         terrain::terrain_generator_is_hachiyo(config.generator_version) ||
-        terrain::terrain_fixture_is_japan(config.fixture))
+        terrain::terrain_fixture_is_japan(config.fixture) || config.fixture == terrain::TerrainFixture::Natural)
         ? 0.0F : metro_overview_depth_separation_m;
     result.depth_separation = depth_separation;
     const double water_level = config.water_level;
@@ -2130,7 +2130,8 @@ MetroOverviewMesh build_metro_resident_landscape(
     const bool alpine_landscape=terrain::terrain_generator_is_alpine_blueprint(
         heightfield.config().generator_version) || heightfield.config().generator_version==
         terrain::terrain_generator_alpine_hachiyo_version;
-    const bool landform_blueprint=heightfield.config().generator_version==terrain::terrain_generator_new200k_version || heightfield.config().generator_version==
+    const bool natural_landscape=heightfield.config().fixture==terrain::TerrainFixture::Natural;
+    const bool landform_blueprint=natural_landscape || heightfield.config().generator_version==terrain::terrain_generator_new200k_version || heightfield.config().generator_version==
         terrain::terrain_generator_landform_blueprint_version ||
         terrain::terrain_generator_is_alpine_blueprint(heightfield.config().generator_version);
     const bool japan_surface=terrain::terrain_fixture_is_japan(heightfield.config().fixture);
@@ -2143,7 +2144,7 @@ MetroOverviewMesh build_metro_resident_landscape(
         double target=root_size;
         if(focus_distance<=512.0) target=water?4.0:16.0;
         else if(focus_distance<=2048.0) target=64.0;
-        if(japan_surface && size>64.0) {
+        if((japan_surface || natural_landscape) && size>64.0) {
             const bool middle_water=heightfield.sample_authored_surface(
                 x+size*.5,z+size*.5).water;
             bool coast=false;
@@ -2506,6 +2507,54 @@ MetroOverviewMesh build_metro_resident_landscape(
     }
     result.core_vertex_count=result.terrain.vertices.size();
     result.core_index_count=result.terrain.indices.size();
+    if (include_water && natural_landscape) {
+        // Natural V1 owns an entire drainage field, including irregular lakes
+        // and ocean. Clip one water sheet against the conforming ground mesh;
+        // independent ribbons would overlap at every branch and omit basins.
+        result.continuous_water_surface = true;
+        struct WaterVertex { double x, z, surface, depth; terrain::WaterBodyType type; bool wet; };
+        const auto water_at = [&](double x, double z) {
+            const auto authored = heightfield.sample_authored_surface(x, z);
+            const double ground = heightfield.sample_render_height(x, z);
+            return WaterVertex{x, z, authored.water_surface,
+                std::max(0.0, authored.water_surface - ground),
+                authored.water_kind == terrain::TerrainWaterKind::Ocean ? terrain::WaterBodyType::Ocean :
+                authored.water_kind == terrain::TerrainWaterKind::Lake ? terrain::WaterBodyType::Lake : terrain::WaterBodyType::River,
+                authored.available && authored.water && ground <= authored.water_surface};
+        };
+        const auto crossing = [&](WaterVertex a, WaterVertex b) {
+            // Work from the wet side: a dry sample has no local water datum.
+            WaterVertex wet = a.wet ? a : b, dry = a.wet ? b : a;
+            for (int iteration=0; iteration<16; ++iteration) {
+                const auto middle = water_at((wet.x+dry.x)*.5, (wet.z+dry.z)*.5);
+                if (middle.wet) wet=middle; else dry=middle;
+            }
+            return wet;
+        };
+        for (std::size_t i=0; i<result.core_index_count; i+=3) {
+            std::array<WaterVertex,3> triangle;
+            for (std::size_t j=0; j<3; ++j) {
+                const auto& p=result.terrain.vertices[result.terrain.indices[i+j]].position;
+                triangle[j]=water_at(p[0],p[2]);
+            }
+            std::array<WaterVertex,4> clipped{}; std::size_t count=0;
+            for (std::size_t j=0; j<3; ++j) {
+                const auto& a=triangle[j]; const auto& b=triangle[(j+1)%3];
+                if (a.wet) clipped[count++]=a;
+                if (a.wet!=b.wet) clipped[count++]=crossing(a,b);
+            }
+            if (count<3) continue;
+            const auto base=static_cast<std::uint32_t>(result.terrain.vertices.size());
+            for (std::size_t j=0; j<count; ++j) {
+                const auto& v=clipped[j];
+                result.terrain.vertices.push_back({{static_cast<float>(v.x),static_cast<float>(v.surface+.02),
+                    static_cast<float>(v.z)},{0.F,1.F,0.F},static_cast<float>(v.depth)});
+                result.terrain_visual.push_back(terrain::pack_terrain_visual(true,v.type,0.F,.5F));
+            }
+            for (std::uint32_t j=1; j+1<count; ++j)
+                result.terrain.indices.insert(result.terrain.indices.end(),{base,base+j,base+j+1});
+        }
+    }
     if(include_water && (terrain::terrain_generator_is_blueprint(heightfield.config().generator_version) ||
         heightfield.config().generator_version==terrain::terrain_generator_new200k_version)) {
         result.continuous_water_surface=true;

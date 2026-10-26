@@ -198,7 +198,8 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
     const auto authored=authored_source_sample(source,sample_x,sample_z,memo);
     const double spacing=memo.heightfield.config().sample_spacing;
     if (authored.available &&
-        (terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version) ||
+        (memo.heightfield.config().fixture == terrain::TerrainFixture::Natural ||
+        terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version) ||
         memo.heightfield.config().generator_version==terrain::terrain_generator_new200k_version)) {
         const auto type=authored.water_kind==terrain::TerrainWaterKind::Lake ? terrain::WaterBodyType::Lake :
             authored.water_kind==terrain::TerrainWaterKind::Ocean ? terrain::WaterBodyType::Ocean : terrain::WaterBodyType::River;
@@ -291,7 +292,8 @@ std::uint32_t terrain_source_step(const terrain::TerrainPage& source, double ext
         // controls material shading, not this geometry refinement.
         if(source.edited || (*low<-.001F && *high>=HachiyoSurfaceMesh::water_level))step=1U;
     }
-    if (terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version)) {
+    if (terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version) ||
+        memo.heightfield.config().fixture == terrain::TerrainFixture::Natural) {
         const bool center_is_grid_sample = (source.resolution - 1U) % 2U == 0U;
         const auto center = (source.resolution - 1U) / 2U;
         const auto bank = center_is_grid_sample ? authored_source_sample(source, center, center, memo) :
@@ -364,7 +366,8 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
                 dest.mesh.vertices.back().normal[1] = 1.0F;
                 dest.mesh.vertices.back().normal[2] = 0.0F;
             }
-            if (terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version) ||
+            if (memo.heightfield.config().fixture == terrain::TerrainFixture::Natural ||
+                terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version) ||
                 memo.heightfield.config().generator_version == terrain::terrain_generator_new200k_version) {
                 // Riverbed is ground, even where its wet material uses the
                 // same packed class as water. Only the separate surface reflects.
@@ -597,7 +600,7 @@ std::uint8_t water_traffic_for_type(terrain::WaterBodyType type) noexcept {
 bool water_body_renderable(terrain::TerrainFixture fixture, terrain::WaterBodyType type) noexcept {
     if (type != terrain::WaterBodyType::River) return true;
     return fixture == terrain::TerrainFixture::Coastal || fixture == terrain::TerrainFixture::RiverValley ||
-        terrain::terrain_fixture_is_japan(fixture);
+        terrain::terrain_fixture_is_japan(fixture) || fixture == terrain::TerrainFixture::Natural;
 }
 
 std::uint32_t terrain_zoom_visual_step(std::uint32_t quality_step, double world_height) noexcept {
@@ -1345,7 +1348,8 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
             const float height = heightfield.sample_render_height(world_x, world_z);
             // Zero is the actual edited-terrain/water-surface intersection.
             result.field = height - static_cast<float>(authored.water_surface + 0.02);
-            result.wet = result.field <= 0.0F;
+            result.wet = result.field <= 0.0F &&
+                (config.fixture != terrain::TerrainFixture::Natural || authored.water);
             // The scalar sign must agree with the final classification. In
             // particular, terrain edits can raise an authored river sample
             // above the water surface and must cut a real dry opening.
@@ -1362,7 +1366,26 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
         shore_samples.emplace(key, result);
         return result;
     };
-    const auto crossing = [](const ShoreSample& a, const ShoreSample& b) {
+    const auto crossing = [&](const ShoreSample& a, const ShoreSample& b) {
+        if (config.fixture == terrain::TerrainFixture::Natural) {
+            // A watershed has different local datums; a dry node's sea datum
+            // cannot be linearly mixed with a mountain river. Find the actual
+            // semantic/edited intersection and retain the wet-side datum.
+            ShoreSample wet = a.wet ? a : b, dry = a.wet ? b : a;
+            for (int iteration=0; iteration<16; ++iteration) {
+                const float x=(wet.x+dry.x)*.5F, z=(wet.z+dry.z)*.5F;
+                const auto authored=heightfield.sample_authored_surface(x,z);
+                const float level=static_cast<float>(authored.water_surface+.02);
+                if (authored.available && authored.water &&
+                    heightfield.sample_render_height(x,z)<=level) {
+                    wet.x=x; wet.z=z; wet.y=level;
+                    wet.traffic=water_traffic_for_type(authored.water_kind==terrain::TerrainWaterKind::Ocean ?
+                        terrain::WaterBodyType::Ocean : authored.water_kind==terrain::TerrainWaterKind::Lake ?
+                        terrain::WaterBodyType::Lake : terrain::WaterBodyType::River);
+                } else { dry.x=x; dry.z=z; }
+            }
+            return wet;
+        }
         const float denominator = a.field - b.field;
         const float t = std::abs(denominator) > 1.0e-6F ?
             std::clamp(a.field / denominator, 0.0F, 1.0F) : 0.5F;
@@ -1427,7 +1450,8 @@ const WaterRenderMetrics& WaterRenderPageCache::upsert_streamed(
     // height against the authored surface. Do not extend this shortcut to V4:
     // outside a blueprint's bounds it falls back to drainage classification.
     if (terrain::terrain_generator_is_hachiyo(heightfield.config().generator_version) ||
-        terrain::terrain_fixture_is_japan(heightfield.config().fixture))
+        terrain::terrain_fixture_is_japan(heightfield.config().fixture) ||
+        heightfield.config().fixture == terrain::TerrainFixture::Natural)
         return upsert(heightfield, coord, {});
     if (terrain::terrain_generator_is_blueprint(heightfield.config().generator_version) && !halo.empty()) {
         // Inside the rectangular authored envelope, classification uses only

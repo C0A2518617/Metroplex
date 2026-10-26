@@ -1105,7 +1105,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     D3D12_ROOT_PARAMETER parameters[10]{}; parameters[0] = camera_parameter;
     parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE; parameters[1].DescriptorTable.NumDescriptorRanges = 3; parameters[1].DescriptorTable.pDescriptorRanges = texture_ranges; parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     parameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[2].Constants.ShaderRegister = 1; parameters[2].Constants.Num32BitValues = 1; parameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[3].Constants.ShaderRegister = 2; parameters[3].Constants.Num32BitValues = 10; parameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[3].Constants.ShaderRegister = 2; parameters[3].Constants.Num32BitValues = 11; parameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     parameters[4].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
     parameters[4].Descriptor.ShaderRegister = 3;
     parameters[4].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
@@ -5890,7 +5890,7 @@ bool Dx12Renderer::stage_metro_overview(
     slot.depth_separation = overview.depth_separation;
     slot.detail_ready_bounds = overview.detail_ready_bounds;
     slot.detail_pages_unrestricted = overview.detail_pages_unrestricted;
-    slot.water_index_begin = overview.authored_river_segments || overview.authored_lake_triangles ?
+    slot.water_index_begin = overview.continuous_water_surface || overview.authored_river_segments || overview.authored_lake_triangles ?
         static_cast<std::uint32_t>(overview.core_index_count + overview.horizon_skirt_index_count) :
         slot.terrain_index_count;
     slot.overlay_index_count = static_cast<std::uint32_t>(overview.overlay.indices.size());
@@ -5977,7 +5977,7 @@ void Dx12Renderer::upload_metro_overview(
     slot.depth_separation = overview.depth_separation;
     slot.detail_ready_bounds = overview.detail_ready_bounds;
     slot.detail_pages_unrestricted = overview.detail_pages_unrestricted;
-    slot.water_index_begin = overview.authored_river_segments || overview.authored_lake_triangles ?
+    slot.water_index_begin = overview.continuous_water_surface || overview.authored_river_segments || overview.authored_lake_triangles ?
         static_cast<std::uint32_t>(overview.core_index_count + overview.horizon_skirt_index_count) :
         slot.terrain_index_count;
     slot.used_bytes = terrain_vertex_bytes.size_bytes() + terrain_index_bytes.size_bytes() + terrain_visual_bytes.size_bytes();
@@ -8022,7 +8022,7 @@ void Dx12Renderer::render_frame() {
         command_list_->RSSetScissorRects(1U, &shadow_scissor);
         command_list_->SetGraphicsRoot32BitConstants(0U, 20U,
             light_camera_constants.data(), 0U);
-        std::array<std::uint32_t, 10U> shadow_terrain_constants{};
+        std::array<std::uint32_t, 11U> shadow_terrain_constants{};
         // b0 belongs to the light camera during this pass. Preserve the view
         // camera's exact XZ origin in b2 clipMinX/clipMinZ (DWORD 6/7) so the
         // foliage depth shader uses the same LOD fade as the colour pass.
@@ -8030,7 +8030,7 @@ void Dx12Renderer::render_frame() {
             static_cast<float>(camera_.center_x));
         shadow_terrain_constants[7U] = std::bit_cast<std::uint32_t>(
             static_cast<float>(camera_.center_y));
-        command_list_->SetGraphicsRoot32BitConstants(3U, 10U,
+        command_list_->SetGraphicsRoot32BitConstants(3U, 11U,
             shadow_terrain_constants.data(), 0U);
         command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         if (cascade == 0U) command_list_->EndQuery(timestamp_query_heap_.Get(),
@@ -8360,7 +8360,7 @@ void Dx12Renderer::render_frame() {
                 descriptor_table_start(road_texture_heap_.Get()));
             command_list_->SetGraphicsRoot32BitConstant(2U,road_texture_slices_,0U);
         }
-        std::array<std::uint32_t,10U> dynamic_shadow_terrain_constants{};
+        std::array<std::uint32_t,11U> dynamic_shadow_terrain_constants{};
         dynamic_shadow_terrain_constants[6U]=std::bit_cast<std::uint32_t>(
             static_cast<float>(camera_.center_x));
         dynamic_shadow_terrain_constants[7U]=std::bit_cast<std::uint32_t>(
@@ -8379,7 +8379,7 @@ void Dx12Renderer::render_frame() {
             // The overlay depth shaders share foliageDepthPS and their VS also
             // reads b2.  Bind it for every dynamic slice rather than inheriting
             // root constants from an optional static redraw earlier this frame.
-            command_list_->SetGraphicsRoot32BitConstants(3U,10U,
+            command_list_->SetGraphicsRoot32BitConstants(3U,11U,
                 dynamic_shadow_terrain_constants.data(),0U);
             if(draw_local_roads&&opaque_overlay_shadow_pipeline_state_&&
                 rail_train_vertex_buffers_[frame_index_]&&
@@ -8479,7 +8479,9 @@ void Dx12Renderer::render_frame() {
         float clip_min_z = 0.0F;
         float clip_max_x = 0.0F;
         float clip_max_z = 0.0F;
+        std::uint32_t visualization_mode = 0U;
     };
+    static_assert(sizeof(TerrainRootConstants) == 11U * sizeof(std::uint32_t));
     const auto bind_terrain_constants = [&](std::uint32_t overview_mesh) {
         TerrainRootConstants constants{};
         // The lamp comparison is a post-process diagnostic: keep the complete
@@ -8489,6 +8491,7 @@ void Dx12Renderer::render_frame() {
             static_cast<std::uint32_t>(terrain_debug_mode_);
         if (terrain_debug_mode_ == terrain::TerrainMaterialDebugMode::OverviewAlbedo)
             constants.debug_mode = static_cast<std::uint32_t>(terrain::TerrainMaterialDebugMode::SurfaceAlbedo);
+        constants.visualization_mode = static_cast<std::uint32_t>(terrain_visualization_mode_);
         constants.fixture = static_cast<std::uint32_t>(terrain_fixture_);
         constants.seed_lo = static_cast<std::uint32_t>(terrain_seed_);
         constants.seed_hi = static_cast<std::uint32_t>(terrain_seed_ >> 32U);
@@ -8504,7 +8507,7 @@ void Dx12Renderer::render_frame() {
         // The otherwise unused fourth extent carries the presentation clock;
         // streaming must not reset wave phase.
         constants.clip_max_z = overview_mesh==industrial_smoke_pass ? smoke_animation_time_ : water_animation_time_;
-        command_list_->SetGraphicsRoot32BitConstants(3, 10, &constants, 0);
+        command_list_->SetGraphicsRoot32BitConstants(3, 11, &constants, 0);
     };
     const auto draw_opaque_buildings = [&] {
     // Authored opaque meshes use the ordinary basic VS, not the foliage VS.
@@ -9406,7 +9409,7 @@ void Dx12Renderer::render_frame() {
         water_constants.clip_min_z = static_cast<float>(water_eye[1]);
         water_constants.clip_max_x = static_cast<float>(water_eye[2] - camera_.center_y);
         water_constants.clip_max_z = water_animation_time_;
-        command_list_->SetGraphicsRoot32BitConstants(3U, 10U, &water_constants, 0U);
+        command_list_->SetGraphicsRoot32BitConstants(3U, 11U, &water_constants, 0U);
         command_list_->SetPipelineState(water_pipeline_state_.Get());
         if (draw_resident_water && has_continuous_water) {
             draw_continuous_water();

@@ -508,7 +508,9 @@ void compatibility_boundary_tests() {
     // New World explicitly selects V6 without mutating this compatibility
     // boundary.
     CHECK(terrain_generator_current_version == 3U);
-    CHECK(terrain_generator_max_supported_version == terrain_generator_new200k_version);
+    CHECK(terrain_generator_new200k_version == 16U);
+    CHECK(terrain_generator_natural_version == 17U);
+    CHECK(terrain_generator_max_supported_version == terrain_generator_natural_version);
     CHECK(terrain_generator_alpine_blueprint_version == 9U);
     CHECK(terrain_generator_alpine_hachiyo_version == 10U);
     CHECK(terrain_generator_confluence_blueprint_version == 11U);

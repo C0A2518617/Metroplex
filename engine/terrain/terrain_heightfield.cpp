@@ -1,5 +1,6 @@
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/terrain_material.h"
+#include "engine/terrain/natural_terrain.h"
 #include "engine/terrain/new200k_region.h"
 #include "engine/terrain/terrain_blueprint.h"
 #include "engine/terrain/hachiyo_region.h"
@@ -113,7 +114,8 @@ bool is_supported_terrain_config(const TerrainConfig& config) noexcept {
     const bool valid_blueprint_preset = config.blueprint_preset >=
         TerrainBlueprintPreset::RiverTerrace && config.blueprint_preset <=
         TerrainBlueprintPreset::LakesideBasin;
-    return config.generator_version >= terrain_generator_legacy_version &&
+    return config.fixture <= TerrainFixture::Natural &&
+        config.generator_version >= terrain_generator_legacy_version &&
         config.generator_version <= terrain_generator_max_supported_version &&
         config.generator_version != 4U &&
         valid_blueprint_preset &&
@@ -124,7 +126,10 @@ bool is_supported_terrain_config(const TerrainConfig& config) noexcept {
         ((config.fixture == TerrainFixture::Japan) ==
             (config.generator_version == terrain_generator_japan_dem_version)) &&
         ((config.fixture == TerrainFixture::JapanFull) ==
-            (config.generator_version == terrain_generator_japan_full_version));
+            (config.generator_version == terrain_generator_japan_full_version)) &&
+        ((config.fixture == TerrainFixture::Natural) ==
+            (config.generator_version == terrain_generator_natural_version)) &&
+        (config.fixture != TerrainFixture::Natural || config.water_level == 0.0);
 }
 
 std::shared_ptr<const TerrainBlueprint> build_blueprint(const TerrainConfig& config) {
@@ -414,6 +419,7 @@ TerrainHeightfield::TerrainHeightfield(TerrainConfig config) : config_(config) {
         throw std::runtime_error("Japan playable DEM was not installed");
     if (config_.fixture == TerrainFixture::JapanFull && !japan_full_dem_ready())
         throw std::runtime_error("full-scale Japan DEM was not installed");
+    if (config_.fixture == TerrainFixture::Natural) natural_ = shared_natural_terrain(config_.seed);
     auto resources = shared_blueprint_resources(config_);
     blueprint_ = std::move(resources.blueprint);
     blueprint_height_cache_ = std::move(resources.height_cache);
@@ -451,12 +457,16 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
         !std::isfinite(state.config.amplitude) || !std::isfinite(state.config.frequency) || state.config.frequency < 0.0 || !std::isfinite(state.config.water_level) ||
         !is_supported_terrain_config(state.config)) return fail("invalid terrain configuration");
     SharedBlueprintResources restored_resources;
+    std::shared_ptr<const NaturalTerrain> restored_natural;
     try {
         restored_resources = shared_blueprint_resources(state.config);
+        if (state.config.fixture == TerrainFixture::Natural)
+            restored_natural = shared_natural_terrain(state.config.seed);
     } catch (const std::exception&) {
         return fail("invalid terrain blueprint configuration");
     }
     config_ = state.config;
+    natural_ = std::move(restored_natural);
     blueprint_ = std::move(restored_resources.blueprint);
     blueprint_height_cache_ = std::move(restored_resources.height_cache);
     page_extent_ = static_cast<double>(config_.resolution - 1U) * config_.sample_spacing;
@@ -481,6 +491,20 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
 
 float procedural_height(const TerrainConfig& config, double world_x, double world_z) noexcept {
     if (!std::isfinite(world_x) || !std::isfinite(world_z)) return 0.0f;
+    if (config.fixture == TerrainFixture::Natural &&
+        config.generator_version == terrain_generator_natural_version) {
+        // Free-function callers do not own a heightfield. Retain one immutable
+        // recipe per thread, rather than constructing drainage for every sample.
+        thread_local std::shared_ptr<const NaturalTerrain> recipe;
+        thread_local std::uint64_t recipe_seed = 0;
+        try {
+            if (!recipe || recipe_seed != config.seed) {
+                recipe = shared_natural_terrain(config.seed);
+                recipe_seed = config.seed;
+            }
+            return static_cast<float>(recipe->sample(world_x, world_z).height);
+        } catch (...) { return 0.0F; }
+    }
     if (config.generator_version == terrain_generator_new200k_version)
         return static_cast<float>(new200k_height(world_x, world_z));
     if (config.fixture == TerrainFixture::Japan)
@@ -721,6 +745,12 @@ float TerrainHeightfield::sample_generated_height(double world_x, double world_z
 
 TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
     double world_x, double world_z) const noexcept {
+    if (natural_ && std::isfinite(world_x) && std::isfinite(world_z)) {
+        const auto sample = natural_->sample(world_x, world_z);
+        return {true, sample.is_water, sample.water_kind, sample.height,
+            sample.water_surface_height, sample.wetness, sample.landform,
+            sample.land_cover, sample.river_bank_distance};
+    }
     if (config_.generator_version == terrain_generator_new200k_version &&
         std::isfinite(world_x) && std::isfinite(world_z)) {
         const double height = new200k_height(world_x, world_z);
@@ -856,6 +886,7 @@ TerrainOverviewSurfaceSample TerrainHeightfield::sample_overview_surface(
 }
 
 TerrainSuggestedStart TerrainHeightfield::suggested_start() const noexcept {
+    if (natural_) return {natural_->stats().start_valid, 0.0, 0.0, natural_->stats().start_height};
     if (terrain_fixture_is_japan(config_.fixture)) {
         const bool full = config_.fixture == TerrainFixture::JapanFull;
         const double x = full ? japan_full_world_x(139.76) :
@@ -878,6 +909,21 @@ std::vector<TerrainAuthoredRiverPoint> TerrainHeightfield::authored_river_center
 
 std::vector<TerrainAuthoredWaterway> TerrainHeightfield::authored_waterways() const {
     std::vector<TerrainAuthoredWaterway> result;
+    if (natural_) {
+        const auto& start = natural_->stats();
+        result.reserve(natural_->rivers().size());
+        for (const auto& segment : natural_->rivers()) {
+            TerrainAuthoredWaterway waterway{};
+            waterway.main_channel = true;
+            // Core width is a bank radius; authored ribbons use full wet width.
+            waterway.centerline = {{segment.x0 - start.start_offset_x,
+                segment.z0 - start.start_offset_z, segment.surface0, segment.width * 1.6},
+                {segment.x1 - start.start_offset_x, segment.z1 - start.start_offset_z,
+                segment.surface1, segment.width * 1.6}};
+            result.push_back(std::move(waterway));
+        }
+        return result;
+    }
     if (config_.generator_version == terrain_generator_new200k_version) {
         TerrainAuthoredWaterway river;river.main_channel=true;
         for(double z=-1024;z<=3072;z+=16)
@@ -952,6 +998,7 @@ float overview_height(const TerrainConfig& config, double world_x, double world_
 float TerrainHeightfield::generated_height(std::int64_t sample_x, std::int64_t sample_z) const noexcept {
     const double x = static_cast<double>(sample_x) * config_.sample_spacing;
     const double z = static_cast<double>(sample_z) * config_.sample_spacing;
+    if (natural_) return static_cast<float>(natural_->sample(x, z).height);
     if (blueprint_ != nullptr) {
         float cached = 0.0F;
         if (blueprint_height_cache_ != nullptr && blueprint_height_cache_->sample(x, z, cached)) return cached;
@@ -991,7 +1038,7 @@ TerrainPage TerrainHeightfield::generate_page(TerrainPageCoord coord) const {
     TerrainPage page{coord, config_.resolution, config_.sample_spacing};
     const auto count = static_cast<std::size_t>(config_.resolution) * config_.resolution;
     page.heights.resize(count);
-    if (blueprint_ != nullptr || terrain_fixture_is_japan(config_.fixture) ||
+    if (natural_ || blueprint_ != nullptr || terrain_fixture_is_japan(config_.fixture) ||
         config_.generator_version == terrain_generator_new200k_version) {
         page.authored_bank_distances.resize(count);
         page.authored_water_surfaces.resize(count);
@@ -1068,7 +1115,7 @@ std::shared_ptr<const TerrainHeightfield> TerrainHeightfield::render_world_snaps
 
 std::int64_t TerrainHeightfield::render_normal_sample_step(std::uint32_t render_step) const noexcept {
     const auto step = render_step == 0U ? (config_.resolution >= 33U ? 2U : 1U) : render_step;
-    const bool continuous = terrain_generator_is_hachiyo(config_.generator_version) ||
+    const bool continuous = natural_ != nullptr || terrain_generator_is_hachiyo(config_.generator_version) ||
         terrain_generator_is_blueprint(config_.generator_version);
     const double metres = continuous ? 8.0 : step >= 8U ? 96.0 : step >= 4U ? 32.0 : 0.0;
     return metres > 0.0 ? std::max<std::int64_t>(continuous ? 1 : step,

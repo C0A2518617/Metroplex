@@ -1,4 +1,5 @@
 #include "information_view.hlsli"
+#include "../engine/graphics/terrain_visualization.h"
 struct VertexInput {
     float3 position : POSITION;
     float3 normal : NORMAL;
@@ -42,6 +43,7 @@ cbuffer TerrainMaterialConstants : register(b2) {
     float clipMinZ;
     float clipMaxX;
     float clipMaxZ;
+    uint terrainVisualizationMode;
 };
 
 cbuffer RoadTextureConstants : register(b1) { uint roadTextureSliceCount; };
@@ -414,7 +416,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float highland_rock = 0.18f;
     float macro_strength = 0.08f;
     float medium_strength = 0.05f;
-    if (fixture == 3 || fixture == 5 || fixture == 6) {
+    if (fixture == 3 || fixture == 5 || fixture == 6 || fixture == 7) {
         grass = float3(0.27f, 0.345f, 0.19f);
         ocean_width = 22.0f;
         lake_width = 10.0f;
@@ -1177,6 +1179,28 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // behind it, so shores must not blend with the low safety plane anymore.
     if(informationRegionsEnabled!=0U && informationDrawMode==2U && input.waterDepth<=.01f && debugMode==0U)
         debug=applyInformationColor(debug,input.worldPosition,diagnostic_normal,sunDirection,true,false);
+    // Only terrain's colour pass sees this state. Roads, buildings, construction
+    // previews, shadow/depth passes and the saved heightfield remain physical.
+    // Uniform None branch avoids derivatives, palette and contour work in the
+    // normal path. Use geographic Y (the VS already restores overview offsets),
+    // never SV_POSITION.z, camera distance or a shared sea-level depth proxy.
+    [branch] if (terrainVisualizationMode != 0U && debugMode == 0U && !on_water) {
+        if (terrainVisualizationMode == 1U) {
+            const float coverage = terrain_contour_coverage(input.worldPosition.y,
+                fwidth(input.worldPosition.y));
+            const float luminance = dot(debug, float3(.299f, .587f, .114f));
+            const float3 ink = luminance < .12f ? float3(.34f, .29f, .18f) :
+                float3(.045f, .033f, .020f);
+            debug = lerp(debug, ink, coverage);
+        } else if (terrainVisualizationMode == 2U) {
+            const TerrainElevationColor ramp = terrain_elevation_color(input.worldPosition.y);
+            // A restrained fixed hillshade keeps slopes readable at night and
+            // limits map brightness below construction-preview highlights.
+            const float hillshade = .60f + .27f * saturate(dot(diagnostic_normal,
+                normalize(float3(-.45f, .82f, -.35f))));
+            debug = float3(ramp.r, ramp.g, ramp.b) * hillshade;
+        }
+    }
     // Japan's terrain-owned ocean already has its own water lighting. The
     // screen-space reflection pass turns this broad surface into solid blue.
     return float4(debug,debugMode==0U && on_water && national_lod<.001f &&

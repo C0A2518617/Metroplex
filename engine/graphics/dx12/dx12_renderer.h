@@ -19,6 +19,7 @@
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/static_instances.h"
 #include "engine/graphics/terrain_render.h"
+#include "engine/graphics/terrain_visualization.h"
 #include "engine/graphics/terrain_vegetation.h"
 #include "engine/graphics/vegetation_visibility.h"
 #include "engine/graphics/vegetation_render_data.h"
@@ -433,6 +434,12 @@ public:
         if (band) stable_metro_band_ = *band;
     }
     void set_underground_view(bool enabled) noexcept { underground_view_ = enabled; }
+    // Presentation state survives material/world refreshes and never rebuilds
+    // terrain, water, road or preview meshes.
+    void set_terrain_visualization(TerrainVisualizationMode mode) noexcept {
+        terrain_visualization_mode_ = mode == TerrainVisualizationMode::Contours ||
+            mode == TerrainVisualizationMode::Heatmap ? mode : TerrainVisualizationMode::None;
+    }
     void set_terrain_material(terrain::TerrainFixture fixture, std::uint64_t seed, float water_level,
         terrain::TerrainMaterialDebugMode debug = terrain::TerrainMaterialDebugMode::None,
         std::uint32_t generator_version = terrain::terrain_generator_current_version) noexcept {
@@ -1563,6 +1570,7 @@ private:
     float terrain_water_level_ = 0.0F;
     bool terrain_owns_water_surface_ = false;
     terrain::TerrainMaterialDebugMode terrain_debug_mode_ = terrain::TerrainMaterialDebugMode::None;
+    TerrainVisualizationMode terrain_visualization_mode_ = TerrainVisualizationMode::None;
     FrameMetrics frame_metrics_{};
     VegetationVisibilityMetrics vegetation_visibility_metrics_{};
     std::optional<std::filesystem::path> pending_frame_capture_;

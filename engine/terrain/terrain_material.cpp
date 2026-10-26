@@ -44,7 +44,7 @@ float hash_corner(int x, int z, std::uint32_t seed) noexcept {
 
 TerrainMaterialPreset terrain_material_preset(TerrainFixture fixture) noexcept {
     TerrainMaterialPreset preset{};
-    if (fixture == TerrainFixture::Coastal || terrain_fixture_is_japan(fixture)) {
+    if (fixture == TerrainFixture::Coastal || terrain_fixture_is_japan(fixture) || fixture == TerrainFixture::Natural) {
         preset.grass[0] = 0.32F; preset.grass[1] = 0.46F; preset.grass[2] = 0.22F;
         preset.ocean_shore_width = 22.0F;
         preset.lake_shore_width = 10.0F;

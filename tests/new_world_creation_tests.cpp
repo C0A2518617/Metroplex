@@ -7,7 +7,19 @@ unsigned checks=0;
 void check(bool yes,const char* why){++checks;if(!yes)throw std::runtime_error(why);}
 Request request(){return {"create-1","川瀬市","RiverTerrace","Normal","Empty",true};}
 void tests(){
-    check(presets.size()==9,"existing nine maps only");
+    check(presets.size()==10,"natural map appends to nine existing maps");
+    check(presets.front().id=="Japan"&&presets[8].id=="LakesideBasin"&&presets[9].id=="NaturalTerrainV1","stable append-only order");
+    metroplex::terrain::TerrainConfig config;
+    for(const auto& preset:presets) {
+        check(select_terrain_preset(config,preset.id,42),"native selection accepts stable ID");
+        check(terrain_preset_index(config)==*preset_index(preset.id),"native config maps back to GUI ID");
+    }
+    check(config.fixture==metroplex::terrain::TerrainFixture::Natural&&config.generator_version==17U&&config.seed==42&&config.water_level==0.0&&config.blueprint_preset==metroplex::terrain::TerrainBlueprintPreset::RiverTerrace,"natural native selection uses own generator and neutral blueprint");
+    const auto before=config;check(!select_terrain_preset(config,"naturalterrainv1",99)&&config==before,"invalid native ID leaves configuration unchanged");
+    auto natural=request();natural.preset_id="NaturalTerrainV1";Creation natural_creation;
+    check(natural_creation.begin(natural,true)==Admission::Start,"natural creation admitted");
+    check(natural_creation.begin(natural,true)==Admission::Replay,"natural duplicate guarded");
+    natural_creation.succeed("natural-city");check(natural_creation.begin(natural,false)==Admission::Replay,"natural completed request cannot reset city");
     for(std::size_t i=0;i<presets.size();++i)check(preset_index(presets[i].id)==i,"all stable preset IDs select their map");
     check(!preset_index("unknown") && !preset_index("riverterrace"),"invalid IDs do not guess another map");
     check(valid_name("川瀬市")&&valid_name("A city"),"named cities accepted");

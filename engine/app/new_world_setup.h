@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/terrain/terrain_heightfield.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -14,10 +15,55 @@ inline constexpr std::array presets{
     Preset{"Flat","Flat"},Preset{"Rolling","Rolling"},Preset{"Ridge","Ridge"},Preset{"Coastal","Coastal"},
     Preset{"RiverTerrace","河岸段丘（日本） / River Terrace"},
     Preset{"MountainBasin","山間盆地（日本） / Mountain Basin"},
-    Preset{"LakesideBasin","湖岸盆地（日本） / Lakeside Basin"}};
+    Preset{"LakesideBasin","湖岸盆地（日本） / Lakeside Basin"},
+    Preset{"NaturalTerrainV1","自然地形（実験版） / Natural terrain (Experimental)"}};
 inline std::optional<std::size_t> preset_index(std::string_view id) {
     for(std::size_t i=0;i<presets.size();++i)if(presets[i].id==id)return i;
     return std::nullopt;
+}
+// Shared by the native selector and its portable tests; IDs are append-only.
+inline std::size_t terrain_preset_index(const terrain::TerrainConfig& config) {
+    using namespace terrain;
+    if(config.fixture==TerrainFixture::Natural)return 9;
+    if(config.fixture==TerrainFixture::Japan)return 0;
+    if(config.fixture==TerrainFixture::JapanFull)return 1;
+    if(config.fixture==TerrainFixture::RiverValley) {
+        if(config.blueprint_preset==TerrainBlueprintPreset::LakesideBasin)return 8;
+        if(config.blueprint_preset==TerrainBlueprintPreset::MountainBasin)return 7;
+        return 6;
+    }
+    return static_cast<std::size_t>(config.fixture)+2;
+}
+inline bool select_terrain_preset(terrain::TerrainConfig& config,std::string_view id,std::uint64_t user_seed) {
+    const auto index=preset_index(id);
+    if(!index)return false;
+    using namespace terrain;
+    const bool leaving_japan=terrain_fixture_is_japan(config.fixture);
+    const auto value=*index;
+    config.blueprint_preset=TerrainBlueprintPreset::RiverTerrace;
+    if(value<2) {
+        config.fixture=value==0?TerrainFixture::Japan:TerrainFixture::JapanFull;
+        config.generator_version=value==0?terrain_generator_japan_dem_version:terrain_generator_japan_full_version;
+        config.water_level=0.0;
+        config.seed=value==0?0x4A4150414E44454DULL:0x4A4150414E46554CULL;
+    } else if(value==9) {
+        config.fixture=TerrainFixture::Natural;
+        config.generator_version=terrain_generator_natural_version;
+        config.water_level=0.0;
+        config.seed=user_seed;
+    } else if(value<=5) {
+        config.fixture=static_cast<TerrainFixture>(value-2);
+        config.generator_version=terrain_generator_current_version;
+    } else {
+        config.fixture=TerrainFixture::RiverValley;
+        config.generator_version=terrain_generator_expansive_blueprint_version;
+        config.blueprint_preset=value==8?TerrainBlueprintPreset::LakesideBasin:
+            value==7?TerrainBlueprintPreset::MountainBasin:TerrainBlueprintPreset::RiverTerrace;
+    }
+    if(config.fixture==TerrainFixture::Flat)config.water_level=-100.0;
+    else if(config.water_level<=-99.0)config.water_level=0.0;
+    if(leaving_japan&&!terrain_fixture_is_japan(config.fixture))config.seed=user_seed;
+    return true;
 }
 enum class Error { None,InvalidName,InvalidPreset,InvalidSettings,InvalidRequest,NotInSetup,Conflict,CreateFailed };
 inline std::string_view error_name(Error e) {
