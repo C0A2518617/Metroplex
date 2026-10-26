@@ -511,6 +511,9 @@ void Dx12Renderer::create_depth_buffer() {
     clear_value.DepthStencil.Stencil = 0;
     throw_if_failed(device_->CreateCommittedResource(&heap_properties, D3D12_HEAP_FLAG_NONE, &resource_description,
         D3D12_RESOURCE_STATE_DEPTH_WRITE, &clear_value, IID_PPV_ARGS(&depth_buffer_)), "CreateCommittedResource(depth)");
+    throw_if_failed(device_->CreateCommittedResource(&heap_properties, D3D12_HEAP_FLAG_NONE,
+        &resource_description, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &clear_value,
+        IID_PPV_ARGS(&water_depth_copy_)), "CreateCommittedResource(opaque depth copy)");
     D3D12_DEPTH_STENCIL_VIEW_DESC view{};
     view.Format = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
     view.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
@@ -1274,7 +1277,7 @@ void Dx12Renderer::create_graphics_pipeline() {
         IID_PPV_ARGS(&foliage_instance_shadow_pipeline_state_)),
         "CreateGraphicsPipelineState(instanced foliage shadow)");
     auto water_description = pipeline_description;
-    water_description.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+    water_description.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
     auto& water_blend = water_description.BlendState.RenderTarget[0];
     water_blend.BlendEnable = TRUE;
     // Transmission is already evaluated by the water shader. Blending the
@@ -2484,8 +2487,25 @@ void Dx12Renderer::create_material_normal_maps() {
     if (uninitialize_com) CoUninitialize();
 }
 
+// Keep sampling independent of the writable scene DSV. Copy all planes so
+// the post pass retains the water coverage stencil and the new surface depth.
+void Dx12Renderer::snapshot_opaque_depth() {
+    D3D12_RESOURCE_BARRIER barriers[2]{};
+    barriers[0].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barriers[0].Transition = {depth_buffer_.Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+        D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_COPY_SOURCE};
+    barriers[1].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barriers[1].Transition = {water_depth_copy_.Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST};
+    command_list_->ResourceBarrier(2U, barriers);
+    command_list_->CopyResource(water_depth_copy_.Get(), depth_buffer_.Get());
+    for (auto& barrier : barriers)
+        std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
+    command_list_->ResourceBarrier(2U, barriers);
+}
+
 void Dx12Renderer::write_scene_sampling_descriptors() {
-    if (!device_ || !water_scene_copy_ || !depth_buffer_) return;
+    if (!device_ || !water_scene_copy_ || !water_depth_copy_) return;
     const auto increment = device_->GetDescriptorHandleIncrementSize(
         D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     const auto write = [&](ID3D12DescriptorHeap* heap) {
@@ -2504,7 +2524,7 @@ void Dx12Renderer::write_scene_sampling_descriptors() {
         depth.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
         depth.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
         depth.Texture2D.MipLevels = 1U;
-        device_->CreateShaderResourceView(depth_buffer_.Get(), &depth, descriptor);
+        device_->CreateShaderResourceView(water_depth_copy_.Get(), &depth, descriptor);
     };
     write(road_texture_heap_.Get());
     write(building_texture_heap_.Get());
@@ -6055,6 +6075,7 @@ void Dx12Renderer::release_post_process_resources() noexcept {
     release_native_glass_resources();
     hdr_scene_target_.Reset();
     water_scene_copy_.Reset();
+    water_depth_copy_.Reset();
     ssao_target_.Reset();
     for (auto& target : temporal_targets_) target.Reset();
     bloom_half_target_.Reset();
@@ -9243,6 +9264,7 @@ void Dx12Renderer::render_frame() {
         for (auto& barrier : barriers)
             std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
         command_list_->ResourceBarrier(2U, barriers);
+        snapshot_opaque_depth();
         glass_depth_read.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
         glass_depth_read.Transition = {depth_buffer_.Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
             D3D12_RESOURCE_STATE_DEPTH_WRITE, static_cast<D3D12_RESOURCE_STATES>(
@@ -9383,18 +9405,8 @@ void Dx12Renderer::render_frame() {
         std::swap(copy_barriers[1].Transition.StateBefore, copy_barriers[1].Transition.StateAfter);
         command_list_->ResourceBarrier(2U, copy_barriers);
 
-        D3D12_RESOURCE_BARRIER depth_read{};
-        depth_read.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-        depth_read.Transition.pResource = depth_buffer_.Get();
-        depth_read.Transition.StateBefore = D3D12_RESOURCE_STATE_DEPTH_WRITE;
-        depth_read.Transition.StateAfter = static_cast<D3D12_RESOURCE_STATES>(
-            D3D12_RESOURCE_STATE_DEPTH_READ |
-            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-        depth_read.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-        command_list_->ResourceBarrier(1U, &depth_read);
-        auto read_only_dsv = dsv_heap_->GetCPUDescriptorHandleForHeapStart();
-        read_only_dsv.ptr += dsv_descriptor_size_;
-        command_list_->OMSetRenderTargets(1U, &scene_rtv, FALSE, &read_only_dsv);
+        snapshot_opaque_depth();
+        command_list_->OMSetRenderTargets(1U, &scene_rtv, FALSE, &dsv);
         if (road_texture_heap_) {
 
             command_list_->SetGraphicsRootDescriptorTable(1U,
@@ -9455,8 +9467,6 @@ void Dx12Renderer::render_frame() {
             ++frame_metrics_.visible_water_pages;
             frame_metrics_.triangles += pending_disaster_water_.indices.size() / 3U;
         }
-        std::swap(depth_read.Transition.StateBefore, depth_read.Transition.StateAfter);
-        command_list_->ResourceBarrier(1U, &depth_read);
         command_list_->OMSetRenderTargets(1U, &scene_rtv, FALSE, &dsv);
         bind_terrain_constants(0U);
     }
@@ -10459,6 +10469,7 @@ void Dx12Renderer::update_scene_resolution() {
     // frame users before replacing shared targets and descriptor heaps.
     wait_idle();
     release_post_process_resources();
+    water_depth_copy_.Reset();
     depth_buffer_.Reset();dsv_heap_.Reset();
     scene_extent_=desired;
     create_depth_buffer();create_post_process_resources();
@@ -10474,6 +10485,7 @@ void Dx12Renderer::resize(std::uint32_t width, std::uint32_t height) {
     vegetation_visibility_dirty_=vegetation_shadow_visibility_dirty_=true;
     release_render_targets();
     release_post_process_resources();
+    water_depth_copy_.Reset();
     depth_buffer_.Reset();
     dsv_heap_.Reset();
     const UINT swapchain_flags = tearing_supported_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0U;
@@ -10723,6 +10735,7 @@ void Dx12Renderer::shutdown() noexcept {
     terrain_material_field_.reset();
     terrain_material_field_empty_.reset();
     terrain_material_field_hash_=0U;
+    water_depth_copy_.Reset();
     depth_buffer_.Reset();
     dsv_heap_.Reset();
     shadow_map_.Reset();

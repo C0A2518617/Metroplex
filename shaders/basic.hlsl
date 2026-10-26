@@ -199,6 +199,21 @@ float load_opaque_depth(float2 uv) {
     return opaqueDepth.Load(int3(pixel, 0));
 }
 
+// Solve clip-space rows directly, covering perspective and orthographic
+// cameras without adding a second inverse matrix to the root constants.
+bool water_bed_position(float2 uv,float depth,out float3 position) {
+    const float3 ndc=float3(uv.x*2-1,1-uv.y*2,depth);
+    const float4 a=cameraRow0-ndc.x*cameraRow3;
+    const float4 b=cameraRow1-ndc.y*cameraRow3;
+    const float4 c=cameraRow2-ndc.z*cameraRow3;
+    const float determinant=dot(a.xyz,cross(b.xyz,c.xyz));
+    position=0;
+    if(depth>=.999999f || abs(determinant)<1.e-16f) return false;
+    position=(-a.w*cross(b.xyz,c.xyz)-b.w*cross(c.xyz,a.xyz)-
+        c.w*cross(a.xyz,b.xyz))/determinant;
+    return all(isfinite(position));
+}
+
 // Bound screen-space reflection to validated opaque depth intersections.
 // Camera-relative coordinates support both the orthographic editor and gameplay.
 bool glass_project(float3 p, out float2 uv, out float gap) {
@@ -2081,13 +2096,34 @@ float4 shadeSurface(PixelInput input) {
     if (waterSurface) {
         const float2 xz = input.worldPosition.xz;
         const float3 sun = normalize(sunDirection);
-        const float3 viewDirection = normalize(input.cameraRelativePosition - cameraEyeRelative);
-        // The post pass handles visible geometry for both water LODs. This
-        // material supplies the stable depth/sky fallback exactly once.
-        lit=cinemaWater(xz,-viewDirection,sun,sunColor,daylight,
-            nightFactor,waterAnimationTime,input.roadCoordinates.x,waterTuning.x,
+        const bool perspective=dot(cameraRow3.xyz,cameraRow3.xyz)>.5f;
+        const float3 view=perspective ? normalize(cameraEyeRelative-input.cameraRelativePosition) :
+            -normalize(cameraRow2.xyz);
+        const float2 dimensions=water_scene_dimensions();
+        const float2 uv=input.position.xy/dimensions;
+        const float sceneDepth=load_opaque_depth(uv);
+        float3 bedPosition;
+        const bool validBed=water_bed_position(uv,sceneDepth,bedPosition) &&
+            sceneDepth>=input.position.z;
+        const float depth=validBed ? max(0.0f,input.worldPosition.y-bedPosition.y) :
+            max(0.0f,input.roadCoordinates.x);
+        const float3 n=cinemaWaterNormal(xz,waterAnimationTime,waterTuning.x,
+            uint(vegetationTuning.z),input.traffic==20U?1.0f:.3f);
+        const float2 refractedUv=clamp(uv+n.xz*min(depth,3.0f)*.002f,
+            .5f/dimensions,1-.5f/dimensions);
+        float3 refractedPosition;
+        const float refractedDepth=load_opaque_depth(refractedUv);
+        // Reject shoreline/bridge foreground samples rather than dragging dry
+        // objects under water. The undistorted bed stays valid at the edge.
+        const bool validRefraction=validBed && refractedDepth>=input.position.z &&
+            water_bed_position(refractedUv,refractedDepth,refractedPosition) &&
+            refractedPosition.y<=input.worldPosition.y;
+        const float3 bed=load_opaque_scene(validRefraction?refractedUv:uv).rgb;
+        lit=cinemaWater(xz,view,sun,sunColor,daylight,
+            nightFactor,waterAnimationTime,depth,waterTuning.x,
             weatherWetness(),vegetationTuning.w,uint(vegetationTuning.z),
-            input.traffic==20U?1U:input.traffic==23U?3U:2U);
+            input.traffic==20U?1U:input.traffic==23U?3U:2U,
+            input.worldPosition,bed,validBed?1.0f:0.0f);
         const float waveCrest = disasterWaveCrest(xz);
         lit = lerp(lit * (1.0f - waveCrest * 0.20f),
             float3(0.64f, 0.79f, 0.84f), saturate(waveCrest * 0.72f));

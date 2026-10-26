@@ -17,6 +17,38 @@ int main() {
         if (near.water != far.water || near.type != far.type || near.surface_level != far.surface_level) return 8;
         if (near.water != (height <= 2.5F)) return 9;
     }
+    // An unauthored sloped bed intersects the local river level away from
+    // grid midpoints. The contour must follow heights, not binary wet flags.
+    {
+        terrain::TerrainConfig config;
+        config.generator_version=terrain::terrain_generator_current_version;
+        config.fixture=terrain::TerrainFixture::RiverValley;
+        config.sample_spacing=4.0;
+        config.resolution=9U;
+        config.water_level=0;
+        terrain::TerrainHeightfield field(config);
+        auto& page=field.ensure_resident({0,0});
+        for(unsigned z=0;z<page.resolution;++z)
+            for(unsigned x=0;x<page.resolution;++x)
+                page.heights[z*page.resolution+x]=float(x)*2.8F-3.2F;
+        ++page.version;
+        graphics::WaterRenderPageCache water;
+        (void)water.rebuild_resident(field,terrain::HydrologySnapshot{});
+        const float expected_level=terrain::classify_water_sample(field,8,4,
+            field.sample_render_height(8,4),0,32,2).surface_level;
+        bool checked=false;
+        for(const auto* rendered:water.pages()) for(const auto& vertex:rendered->mesh.vertices) {
+            if(vertex.position[2]<4 || vertex.position[2]>28 ||
+                vertex.position[0]<=8 || vertex.position[0]>=12) continue;
+            checked=true;
+            if(std::abs(vertex.position[0]-(expected_level+3.2F)/.7F)>.002F) {
+                std::cerr<<"sloped shore: "<<vertex.position[0]<<", "<<vertex.position[1]<<", "<<vertex.position[2]<<"\n";
+                return 19;
+            }
+            if(std::abs(vertex.position[1]-expected_level)>.002F) return 20;
+        }
+        if(!checked) return 21;
+    }
     std::size_t wet_cases=0,dry_cases=0;
     bool saw_smoothed_shoreline=false;
     bool checked_shared_page_seam=false;

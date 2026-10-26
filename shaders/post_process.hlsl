@@ -101,40 +101,6 @@ float3 skyRay(float2 uv) {
 
 // A continuous world-space density field: cell bounds only partition empty
 // space. The ray never drops a cloud because a projected candidate cell changed.
-float cloudNoise3(float3 p) {
-    float y=floor(p.y), f=frac(p.y);
-    f=f*f*(3.0f-2.0f*f);
-    return lerp(cloudNoise(p.xz+float2(37.1f,19.7f)*y),
-        cloudNoise(p.xz+float2(37.1f,19.7f)*(y+1.0f)),f);
-}
-float cumulusDensity(float3 p,float2 wind,float amount,float wet,float distanceToEye) {
-    const float cellSize=7200.0f;
-    float2 field=p.xz+wind;
-    int2 cell=int2(floor(field/cellSize));
-    float seed=cloudCorner(cell+int2(37,91));
-    float gate=smoothstep(seed-.07f,seed+.07f,min(.88f,amount*.65f+wet*.22f));
-    if(gate<.001f || p.y<1100.0f || p.y>4400.0f) return 0.0f;
-    float2 local=field-(float2(cell)+.5f)*cellSize;
-    float2 offset=float2(cloudCorner(cell+13),cloudCorner(cell-29))-.5f;
-    local-=offset*650.0f;
-    float height=1050.0f+seed*950.0f;
-    float3 q=float3(local.x,p.y-1500.0f,local.y);
-    float envelope=1.0f-length(q/float3(1950.0f,height,1600.0f));
-    float3 tower=q-float3(offset.x*1100.0f,650.0f+seed*550.0f,offset.y*900.0f);
-    envelope=max(envelope,1.0f-length(tower/float3(1250.0f,height*.72f,1100.0f)));
-    if(envelope<-.48f) return 0.0f;
-    // Kilometre bodies, 500 m billows and 150 m wisps coexist. Noise modifies
-    // density and silhouettes, not just the colour of an opaque sphere shell.
-    float billow=cloudNoise3(float3(field.x,p.y,field.y)/530.0f);
-    float erosion=cloudNoise3(float3(field.x,p.y,field.y)/165.0f+19.3f);
-    float detailFade=1.0f-smoothstep(9000.0f,30000.0f,distanceToEye);
-    float density=saturate((envelope+(billow-.5f)*.95f-
-        (1.0f-erosion)*.23f*detailFade)*3.3f);
-    // A soft condensation band keeps a common base without a polygon cut face.
-    density*=smoothstep(1100.0f,1360.0f,p.y)*
-        (1.0f-smoothstep(3950.0f,4400.0f,p.y));
-    return density*gate;
-}
 // Conservative empty-space distance for the two noisy density envelopes. The
 // 1.48 expansion contains the maximum billow displacement, so skipped intervals
 // cannot contain wisps. Cell-edge clamping also covers neighbouring clusters.

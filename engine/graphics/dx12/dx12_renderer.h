@@ -869,6 +869,7 @@ private:
     void create_road_textures();
     void create_material_normal_maps();
     void write_scene_sampling_descriptors();
+    void snapshot_opaque_depth();
     void create_depth_buffer();
     void create_shadow_resources();
     [[nodiscard]] bool ensure_native_glass_resources() noexcept;
@@ -1023,6 +1024,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> post_process_srv_heaps_[2];
     Microsoft::WRL::ComPtr<ID3D12Resource> hdr_scene_target_;
     Microsoft::WRL::ComPtr<ID3D12Resource> water_scene_copy_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> water_depth_copy_;
     Microsoft::WRL::ComPtr<ID3D12Resource> ssao_target_;
     Microsoft::WRL::ComPtr<ID3D12Resource> temporal_targets_[2];
     Microsoft::WRL::ComPtr<ID3D12Resource> bloom_half_target_;

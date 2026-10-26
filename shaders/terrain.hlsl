@@ -538,13 +538,13 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float shore_grain=terrain_hash01(input.worldPosition.xz,seed^0x42454143U,9.0f);
     const float shore_fraction=.66f+.24f*shore_patch+.10f*shore_grain;
     const float shore_distance=input.shoreDistance>=0 ?
-        max(input.shoreDistance/max(1.0f,water_type==3U?22.0f:shore_width),1.0f-shore_packed) :
+        max(input.shoreDistance/max(1.0f,water_type==3U?22.0f:shore_width),water_type!=0U?1.0f-shore_packed:0.0f) :
         1.0f-shore_packed;
     const float shore_slope=1.0f-smoothstep(water_type==3U?10.0f:12.0f,
         water_type==3U?25.0f:28.0f,slope_deg);
-    float shore_f=water_type!=0U ?
+    float shore_f=(input.shoreDistance>=0 || water_type!=0U) ?
         (1.0f-smoothstep(.03f,shore_fraction,shore_distance))*shore_slope : 0.0f;
-    const float shore_apron=water_type!=0U ? .30f*
+    const float shore_apron=(input.shoreDistance>=0 || water_type!=0U) ? .30f*
         (1.0f-smoothstep(.10f,1.0f,shore_distance))*shore_slope*
         (1.0f-shore_f)*(1.0f-rock_f) : 0.0f;
     soil_f=min(1.0f-rock_f,soil_f+shore_apron);
@@ -838,6 +838,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         color*=.97f+medium*.06f;
         normal=cinemaBump(normal,input.worldPosition,fine,.10f*fineFade);
     }
+    const float dampShore=input.shoreDistance>=0 ?
+        (1-smoothstep(.35f,2.5f,input.shoreDistance)) : 0.0f;
+    color*=1-dampShore*.35f;
+    surface_roughness=lerp(surface_roughness,.38f,dampShore);
     if (!cinemaEnabled()) {
         // Normal quality retains forest litter up close. At district height
         // the ground approaches meadow while crowns retain woodland identity,
@@ -1047,7 +1051,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             lit=cinemaWater(input.worldPosition.xz,overviewView,
                 sun,sunColor,daylight,nightFactor,clipMaxZ,input.waterDepth,
                 waterTuning.x,weatherWetness(),vegetationTuning.w,
-                uint(vegetationTuning.z),water_type);
+                uint(vegetationTuning.z),water_type,input.worldPosition,0.0f.xxx,0.0f);
         }
         if (national_lod < .001f && (fixture == 5U || fixture == 6U))
             lit = max(lit, float3(0.035f, 0.085f, 0.155f));

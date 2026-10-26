@@ -1360,14 +1360,19 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
                 water_traffic_ocean : authored.water_kind == terrain::TerrainWaterKind::Lake ?
                     water_traffic_lake : water_traffic_river;
         } else {
-            result.field = result.wet ? -1.0F : 1.0F;
             if (!result.wet) result.y = static_cast<float>(config.water_level + 0.02);
+            const float height = heightfield.sample_render_height(world_x, world_z);
+            const float difference = height - result.y;
+            result.field = result.wet ? std::min(difference, -0.001F) :
+                std::max(difference, 0.001F);
         }
         shore_samples.emplace(key, result);
         return result;
     };
     const auto crossing = [&](const ShoreSample& a, const ShoreSample& b) {
-        if (config.fixture == terrain::TerrainFixture::Natural) {
+        const auto& wet_sample = a.wet ? a : b;
+        const auto wet_authored = heightfield.sample_authored_surface(wet_sample.x, wet_sample.z);
+        if (config.fixture == terrain::TerrainFixture::Natural && wet_authored.available) {
             // A watershed has different local datums; a dry node's sea datum
             // cannot be linearly mixed with a mountain river. Find the actual
             // semantic/edited intersection and retain the wet-side datum.
@@ -1386,12 +1391,20 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
             }
             return wet;
         }
-        const float denominator = a.field - b.field;
+        // Dry samples have no classified local datum. Evaluate both ends at
+        // the wet endpoint's level (an elevated lake/river need not be sea level).
+        const auto local_field = [&](const ShoreSample& sample) {
+            if (wet_authored.available) return sample.field;
+            const float difference = heightfield.sample_render_height(sample.x, sample.z) - wet_sample.y;
+            return sample.wet ? std::min(difference, -0.001F) : std::max(difference, 0.001F);
+        };
+        const float a_field = local_field(a), b_field = local_field(b);
+        const float denominator = a_field - b_field;
         const float t = std::abs(denominator) > 1.0e-6F ?
-            std::clamp(a.field / denominator, 0.0F, 1.0F) : 0.5F;
+            std::clamp(a_field / denominator, 0.0F, 1.0F) : 0.5F;
         ShoreSample result{};
         result.x = std::lerp(a.x, b.x, t);
-        result.y = std::lerp(a.y, b.y, t);
+        result.y = a.wet ? a.y : b.y;
         result.z = std::lerp(a.z, b.z, t);
         result.field = 0.0F;
         result.wet = true;
