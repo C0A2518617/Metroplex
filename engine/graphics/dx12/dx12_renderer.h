@@ -1,6 +1,7 @@
 #pragma once
 #include "engine/graphics/building_detail_publication.h"
 #include "engine/graphics/overlay_pass_ranges.h"
+#include "engine/graphics/empty_overlay_retention.h"
 #include "engine/graphics/tile_mesh_compaction.h"
 #include "engine/graphics/wind_hdr_v1.h"
 
@@ -1390,12 +1391,13 @@ private:
     std::unique_ptr<Dx12Buffer> rail_train_index_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> rail_train_traffic_buffers_[frame_count];
     // Frame-slot fences protect these persistent staging buffers as well as
-    // the device-local destinations. Large actors must not churn the 64 MiB
+    // the device-local destinations. Large actors must not churn the 16 MiB
     // shared staging pool on every animation update.
     std::unique_ptr<Dx12Buffer> rail_train_vertex_staging_[frame_count];
     std::unique_ptr<Dx12Buffer> rail_train_index_staging_[frame_count];
     std::unique_ptr<Dx12Buffer> rail_train_traffic_staging_[frame_count];
     std::uint64_t rail_train_buffer_revisions_[frame_count]{};
+    EmptyOverlayRetention rail_train_empty_retention_[frame_count];
     RoadRenderMesh pending_rail_train_;
     struct RoadActorBuffers {
         RoadRenderMesh pending;
@@ -1407,6 +1409,7 @@ private:
         std::uint64_t interpolation_from_revision = 0U;
         double interpolation_seconds = 0.05;
         std::uint64_t uploaded[frame_count]{};
+        EmptyOverlayRetention empty_retention[frame_count];
         std::unique_ptr<Dx12Buffer> vertices[frame_count], indices[frame_count], traffic[frame_count];
         std::unique_ptr<Dx12Buffer> previous_vertices[frame_count];
         std::unique_ptr<Dx12Buffer> vertex_staging[frame_count], index_staging[frame_count], traffic_staging[frame_count];

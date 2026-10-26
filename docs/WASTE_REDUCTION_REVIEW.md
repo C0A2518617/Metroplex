@@ -340,3 +340,56 @@ build/linux-review/bin/metroplex_tests --persistence-only
 5. zoning の hover／paint／erase、ズーム、道路・地形編集、都市切替を確認する。格子・プレビューの色と透明順序、古い格子の残留やちらつきが増えないことを見る。通常操作と更新発生 frame を分けて CPU 時間を記録する。
 
 **Windows／MSVC／DX12／WebView2／RmlUi・実都市の最終動作は未検証。** main の tree-sitter 比較では基準から増えたエラー文脈は0だが、Windows compile の代用ではない。今回の CPU fixture は LFS payload を必要とせず、資産実体・配布起動の検証範囲は拡大していない。
+
+## メモリ保持と日付付き記録の照合
+
+起点は `e9af23c89690bcbc65c7c034b14898dca891d3fd`。作業開始時に checkout と remote の確認用ブランチが一致し、remote master は `4ae50d6d15753ed15a85fa00638519591f1400f9`、作業ツリーはcleanだった。Linux検証後、メモリ修正2件と関連試験・記録を同じ確認用ブランチへcommit/pushする承認を得た。masterへの取り込み・PR・配備は対象外。
+
+### 記録の対象確認（調査終了・削除なし）
+
+現ツリーとクラウド内のもう一方のcheckoutを検索し、当初6コミットだった浅い履歴をmaster側へ200段深め、207コミットのファイル名履歴も照合したが、「作業内容-202610XX.md」という実名・同名系統は見つからなかった。取得範囲の最古の日付は2026-10-04で、全履歴を確認したとは扱わない。類似候補は次の6件で、用途が異なり対象を特定できなかった。その後ユーザーが探索・統合・削除の依頼を取り下げたため、候補文書を保持して調査を終了した。原仕様・進捗/TODO、日付付きJSON証拠や画像入力も削除しない。
+
+| 候補 | 本体との対応と残る役割 |
+|---|---|
+| `docs/industrial-medium-2026-10-09.md` / `industrial-heavy-2026-10-09.md` | 本体の工業建物に反映済みの設計根拠。`industrial_medium.cpp` / `industrial_heavy.cpp`、現行・旧版の計20 asset projectがprovenanceとして参照。正式docsの入口も保持を明記。単純削除しない。 |
+| `docs/ui/glass-ui-review-2026-10-23.md` | Glass既定化・dock・自治体ブラシは実装あり。都市ネットワーク全画面modalの統合、都市ツール配置、CSS/icon統合など未完提案も混在。削除・大規模UI改修へ自動展開しない。 |
+| `references/docs_archive/workshop_polish_20261009.md` | repair-workshopの制作・旧revision互換に対応。`scripts/review_workshop_polish.py`のsource receipt入力でもあり、単純削除しない。 |
+| `references/docs_archive/NEW200K_20261001.md` / `NEW200K_DENSE_20261001.md` | 本体のNew200K fixtureと起動・試験経路は存在する。当時の比較・改善候補を含む過去記録で、現在の合格/未解決をそのまま表さない。今回の移管対象から除外。 |
+
+対象を特定しないまま、別の記録を消して統合完了とは扱わない。この照合に伴うファイル削除・記録移管は行わずに終了した。
+
+既存の整理履歴は確認できた。2026-10-23の `f7b1248` は `docs/workshop_polish.md` を現在のarchiveへ移動し、`workshop_interior_proof.md` や工業・住宅の古いレビュー類を削除している。記憶された名前のファイルがその中にあった証拠はなく、既に整理済みの記録と新たな未完作業を区別する。
+
+### 採用した限定修正
+
+1. `growable_building_mesh.cpp` の建物・appearance・construction templateのcache hitを、全メッシュのdeep copyから不変原本のpin付き参照へ変更した。miss時の生成・cacheへの登録、建設中detailの空出力、出力側のdamage/signageは同じ。cache原本・編集元・非同期世代は残す。減るのは建物ごとの一時コピーと割当であり、cache全体の常駐量ではない。
+2. `dx12_renderer.cpp` の列車／道路actorの空メッシュ経路は、従来は各slotのDEFAULTと専用UPLOADを無期限に保持していた。120描画frameの猶予後、当該slotの既存fence待機を経てUPLOADを解放し、DEFAULTを既存の保守的なfence退役へ渡す。変更のないempty revisionも対象。非空・一時停止・短時間非表示の保持は同じ。空からの再表示では資源再作成の費用が発生し得る。
+
+メモリ所有の棚卸しでは、次を変更しないと判断した。
+
+- 建物本体の圧縮scratchは転送完了まで必要で、現行でも転送queueへ全量を渡すと解放済み。詳細tileのCPU surface tagも転送後解放済み。
+- async railはsnapshotとfutureを所有し、結果をmoveしてepochで旧結果を棄却する。建物scene/cacheはshared ownershipで都市・root・世代を区別する。
+- 道路segment原本と合成meshは編集再構成に必要。水面のstructural/traffic列統合は公開CPU契約を変えるため見送った。
+- 動的actorの非空な2 slot分のDEFAULT/UPLOAD、補間用previous vertex、描画中資源、旧表示と置換uploadの重なりは必要。共通DEFAULT/UPLOAD poolは既に各16 MiBに制限されている。
+- 既定OFFのoverlay比較、列車の独立probe、保存・LOD・資産互換、頂点異常の監視は変更しない。頂点異常のストレス試験は実施していない。
+
+### Linux検証と数値の範囲
+
+Release engineの増分buildと関連CTest **8/8**、独立CPU contracts **10/10** が成功（両集合には重複あり）。新規のpin/retention試験はcold/warm参照・eviction後の寿命、非空保持、120 frame境界、empty revision継続、再出現、2 slotの独立性、serial再開始を確認した。pin試験はASan/UBSanも成功。関連回帰にはbuilding base/city presentation、growable physical bounds、overlay分類、zoning、upload deltaを含む。新規2試験の厳格警告付きsyntax検査も成功。
+
+本体出力の旧新比較は37 fixture × 5 layer × cold/warm。construction進捗、回転・階数、2種類のsign appearance、地形編集、Growing/FullyDeveloped/Burned damage、Dining tenant signageを含む。頂点・index・structural・rigid metadata・描画IDを含む371行が完全一致し、両traceのSHA256は `6a815997bf58024c05353c1f77efc7050f529626744db4a4e3bf0184d9b6e960`。
+
+小さな単一warm Combined fixtureで、実関数中の `operator new` 要求量は **23,419 bytes/16回 → 20,815 bytes/13回**。2,604 bytes・3割当の削減であり、RSSや街全体のRAM減少量ではない。Linux/GCC14.2、Release engine（O3/NDEBUG、Tracy OFF）、probe O2、同一fixtureの比較。時間/FPSの向上は測っていない。
+
+GPU側の削減は理論上、期限を過ぎた空slotが所有する3本のDEFAULT容量と3本のUPLOAD容量の合計が対象。たとえば各slotの合計容量が128 MiBなら2 slotでDEFAULT 256 MiB、UPLOAD 256 MiBが退役/解放対象になるが、これは仮定例で実都市の測定値ではない。DEFAULTはGPU完了と既存16 MiB poolの影響を受ける。WindowsのVRAM/RAM使用量は未測定。
+
+証拠: `/tmp/metroplex-memory-{build,tests,contract-build,contract-tests,syntax}.log`、`/tmp/template_mesh_output_probe.cpp`、`/tmp/template_mesh_output.{before,after}.txt`、`/tmp/template_mesh_allocation_probe.cpp`、`/tmp/template_mesh_allocation.{before,after}.txt`。DX12のtree-sitter比較はcpp 0→0、header 4→4で新しいエラー文脈なし。これはWindowsコンパイル/実行の代替ではない。途中の未存在target指定とPython module探索パス不足は検査手順を修正して解消し、製品の失敗として数えていない。
+
+### 自宅Windowsで残る確認
+
+1. MSVCで製品と新規2試験をbuildし、通常の描画比較は既定OFFを維持する。
+2. 建設中・完成・火災被害・看板付き建物を含むコピー都市で、表示、編集、都市切替と再ロードを確認する。
+3. 列車・道路actorの多い場面から、本当に対象meshが空になる場面/都市へ切り替える。短時間の復帰、120描画frame超後の復帰の両方で車体・影・ガラス・補間が戻り、古い都市の表示が残らないことを確認する。
+4. 一時停止した非空表示は保持されること、長時間空になった後のRAM/VRAMと退役資源が落ち着くこと、復帰frameの再割当停止が許容範囲かを確認する。DX12 debug layerで資源寿命の警告も確認する。
+
+Windows/DX12/実配布起動・device復旧は未検証。今回のLinux試験は資産のLFS実体を要求しない範囲で、LFS不足や実画素の受入範囲を広げていない。

@@ -2063,19 +2063,25 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             (layer == GrowableMeshLayer::Combined && detail_focus.enabled && std::hypot(
             parcel->footprint.center_x - detail_focus.x,
             parcel->footprint.center_z - detail_focus.z) > detail_focus.radius);
-        RoadRenderMesh mesh;
+        RoadRenderMesh owned_mesh;
+        // Aliasing ownership pins immutable cache geometry across eviction by
+        // other workers, without copying every template for every building.
+        std::shared_ptr<const RoadRenderMesh> pinned_mesh;
         if (building.lifecycle == building::BuildingLifecycleState::UnderConstruction) {
             const ConstructionMeshKey key{binding->revision,
                 construction_step(building, tick)};
             const auto found = templates.construction.find(key);
             if (found == templates.construction.end()) {
                 const auto proxy = construction_proxy(*document, key.step);
-                if (!build_asset_preview_mesh(asset_root, proxy, mesh, error)) return false;
-                templates.construction.emplace(key, mesh);
-            } else mesh = found->second;
+                if (!build_asset_preview_mesh(asset_root, proxy, owned_mesh, error)) return false;
+                templates.construction.emplace(key, owned_mesh);
+            } else pinned_mesh = {found.entry, &found->second};
             ++metrics.construction_proxies;
             // The construction proxy is already complete in the base layer.
-            if ((layer == GrowableMeshLayer::NearDetails || layer == GrowableMeshLayer::MidDetails)) mesh = {};
+            if ((layer == GrowableMeshLayer::NearDetails || layer == GrowableMeshLayer::MidDetails)) {
+                pinned_mesh.reset();
+                owned_mesh = {};
+            }
         } else {
             auto& cache = (layer == GrowableMeshLayer::NearDetails || layer == GrowableMeshLayer::MidDetails) ? templates.detail :
                 (compact ? templates.compact : templates.authored);
@@ -2089,20 +2095,21 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                     AssetPreviewLimits limits;
                     limits.compact_facade_panels=compact;
                     limits.facade_detail_only=(layer==GrowableMeshLayer::NearDetails || layer==GrowableMeshLayer::MidDetails);
-                    if (!build_asset_preview_mesh(asset_root,resolved.document,mesh,error,limits)) return false;
-                    templates.retain_appearance(appearance_cache,appearance_key,mesh);
-                } else mesh=found->second;
+                    if (!build_asset_preview_mesh(asset_root,resolved.document,owned_mesh,error,limits)) return false;
+                    templates.retain_appearance(appearance_cache,appearance_key,owned_mesh);
+                } else pinned_mesh = {found.entry, &found->second};
             } else {
                 const auto found = cache.find(binding->revision);
                 if (found == cache.end()) {
                     AssetPreviewLimits limits;
                     limits.compact_facade_panels = compact;
                     limits.facade_detail_only = (layer == GrowableMeshLayer::NearDetails || layer == GrowableMeshLayer::MidDetails);
-                    if (!build_asset_preview_mesh(asset_root, *document, mesh, error, limits)) return false;
-                    cache.emplace(binding->revision, mesh);
-                } else mesh = found->second;
+                    if (!build_asset_preview_mesh(asset_root, *document, owned_mesh, error, limits)) return false;
+                    cache.emplace(binding->revision, owned_mesh);
+                } else pinned_mesh = {found.entry, &found->second};
             }
         }
+        const RoadRenderMesh& mesh = pinned_mesh ? *pinned_mesh : owned_mesh;
         // FarBase retains the same compact shell until a view-tested bake is
         // certified. A 4x4 height field changes the roof silhouette and copies
         // roof colours onto walls, which cannot be hidden by distance alone.

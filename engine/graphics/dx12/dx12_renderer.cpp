@@ -7018,15 +7018,29 @@ void Dx12Renderer::render_frame() {
     std::array<PendingDefaultCopy, 6> dynamic_actor_copies{};
     std::size_t dynamic_actor_copy_count = 0U;
     const auto upload_dynamic_overlay = [&](const RoadRenderMesh& mesh, std::uint64_t revision,
-        std::uint64_t& uploaded, auto& vertices, auto& indices, auto& traffic,
+        std::uint64_t& uploaded, EmptyOverlayRetention& retention,
+        auto& vertices, auto& indices, auto& traffic,
         auto& vertex_staging, auto& index_staging, auto& traffic_staging) {
+        // Run even when the empty revision is unchanged. wait_for_frame above
+        // has completed this slot's copies/readers; other slots remain owned.
+        // DEFAULT retirement still uses the conservative submitted fence.
+        if (retention.release_due(mesh.vertices.empty() || mesh.indices.empty(), rendered_frame_serial)) {
+            retire_default_buffer(vertices);
+            retire_default_buffer(indices);
+            retire_default_buffer(traffic);
+            vertex_staging.reset();
+            index_staging.reset();
+            traffic_staging.reset();
+            uploaded = revision;
+            return;
+        }
         if (uploaded == revision) return;
         const auto rail_train_upload_started = std::chrono::steady_clock::now();
         frame_metrics_.rail_train_upload_performed = true;
         frame_metrics_.rail_train_upload_revision = revision;
         // An empty overlay is suppressed by the draw path below. Keep the
-        // three device-local buffers alive in that case so a temporarily hidden
-        // train can resume without re-creating GPU resources.
+        // three device-local buffers alive during the grace period so a briefly
+        // hidden train can resume without re-creating GPU resources.
         if (!mesh.vertices.empty() && !mesh.indices.empty()) {
             const auto vertex_bytes = std::span<const std::byte>(
                 reinterpret_cast<const std::byte*>(mesh.vertices.data()),
@@ -7101,6 +7115,7 @@ void Dx12Renderer::render_frame() {
             std::chrono::steady_clock::now() - rail_train_upload_started).count();
     };
     upload_dynamic_overlay(pending_rail_train_, rail_train_revision_, rail_train_buffer_revisions_[frame_index_],
+        rail_train_empty_retention_[frame_index_],
         rail_train_vertex_buffers_[frame_index_], rail_train_index_buffers_[frame_index_], rail_train_traffic_buffers_[frame_index_],
         rail_train_vertex_staging_[frame_index_], rail_train_index_staging_[frame_index_], rail_train_traffic_staging_[frame_index_]);
     if (road_actors_.uploaded[frame_index_] != road_actors_.revision) {
@@ -7110,6 +7125,7 @@ void Dx12Renderer::render_frame() {
         else road_actors_.previous_vertices[frame_index_].reset();
     }
     upload_dynamic_overlay(road_actors_.pending, road_actors_.revision, road_actors_.uploaded[frame_index_],
+        road_actors_.empty_retention[frame_index_],
         road_actors_.vertices[frame_index_], road_actors_.indices[frame_index_], road_actors_.traffic[frame_index_],
         road_actors_.vertex_staging[frame_index_], road_actors_.index_staging[frame_index_], road_actors_.traffic_staging[frame_index_]);
     const auto actor_template_upload_started = std::chrono::steady_clock::now();
@@ -10647,6 +10663,7 @@ void Dx12Renderer::shutdown() noexcept {
     rail_glass_indices_.clear();
     initial_rail_upload_timing_logged_ = false;
     pending_rail_train_ = {};
+    for (auto& retention : rail_train_empty_retention_) retention = {};
     road_actors_ = {};
     for (auto& actor_template : road_actor_instance_templates_) actor_template = {};
     for (auto& arena : road_actor_instance_arenas_) arena.reset();
