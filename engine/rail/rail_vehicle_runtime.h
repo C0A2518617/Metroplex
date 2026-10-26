@@ -271,11 +271,12 @@ public:
 
 private:
     struct StationAnchor;
+    struct StationTopology;
     struct RouteSegment;
     struct RoutePlan;
 
     [[nodiscard]] static StationAnchor station_anchor_at(const RailNetwork&,
-        RailNodeId, RailEdgeId);
+        std::span<const StationTopology>, RailNodeId, RailEdgeId);
     [[nodiscard]] bool valid_config() const noexcept;
     [[nodiscard]] RailVehicleBindResult make_plan(const RailNetwork&, RailServiceId,
         RailVehicleMotionSpec, std::uint32_t requested_trainsets, RoutePlan&) const;

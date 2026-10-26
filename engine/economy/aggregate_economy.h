@@ -707,6 +707,8 @@ public:
         double* private_surplus = nullptr);
 
 private:
+    [[nodiscard]] bool validate_building_tenants() const noexcept;
+    [[nodiscard]] bool validate_invariants_impl(bool tenant_snapshot_checked) const noexcept;
     [[nodiscard]] bool local_update_due(std::size_t chunk_index, std::uint64_t tick, EconomyMode mode) const noexcept;
     [[nodiscard]] double shock_multiplier(
         const EconomyShock& shock,
@@ -747,6 +749,11 @@ private:
     bool industry_resource_inputs_enabled_ = false;
     std::vector<ResidualServiceState> residual_services_;
     std::vector<BuildingTenantState> building_tenants_;
+    // The tenant snapshot is owned and exposed only through const views. These
+    // value-only checks follow it on copy/move; chunk-count changes require a
+    // new check. Neither field is simulation state or part of persistence.
+    bool building_tenants_valid_ = true;
+    std::size_t validated_tenant_chunk_count_ = 0U;
     std::vector<GpuMarketState> gpu_markets_;
     std::vector<PrivateUtilityAssetState> private_utility_assets_;
     std::vector<std::array<double, 3U>> private_utility_maintenance_by_chunk_;

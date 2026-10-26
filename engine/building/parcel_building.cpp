@@ -1705,6 +1705,12 @@ bool ParcelBuildingSystem::restore_demolished(const DemolishedBuilding& record) 
 }
 
 bool ParcelBuildingSystem::damage(BuildingReference reference, double fraction) {
+    if (!apply_damage(reference, fraction)) return false;
+    refresh_metrics();
+    return true;
+}
+
+bool ParcelBuildingSystem::apply_damage(BuildingReference reference, double fraction) {
     if (!std::isfinite(fraction) || fraction <= 0.0) return false;
     auto* damaged = find_mutable(reference);
     if (!damaged || damaged->lifecycle == BuildingLifecycleState::Demolished) return false;
@@ -1719,7 +1725,6 @@ bool ParcelBuildingSystem::damage(BuildingReference reference, double fraction) 
     } else if (damaged->condition < 0.6) damaged->lifecycle = BuildingLifecycleState::Declining;
     completed_capacity_revision_ = next_derived_revision();
     spatial_revision_ = next_derived_revision();
-    refresh_metrics();
     return true;
 }
 
@@ -1755,6 +1760,24 @@ bool ParcelBuildingSystem::extinguish(BuildingReference reference) {
 
 void ParcelBuildingSystem::advance_fires(std::uint64_t tick_value) {
     bool changed = false;
+    bool damaged = false;
+    // Public mutable building/parcel access can leave stale fire references.
+    // Keep the original publication points for that invalid input: a dying
+    // stale fire may be removed after the last damage validation, and moving
+    // that validation would otherwise change the observable stable metric.
+    std::optional<bool> batch_damage;
+    const auto fire_damage = [&](BuildingReference reference, double fraction) {
+        // Decide once, before the first building mutation. Idle and phase-only
+        // updates retain their previous cost without any target lookups.
+        if (!batch_damage.has_value())
+            batch_damage = std::all_of(fires_.begin(), fires_.end(),
+                [&](const BuildingFireState& fire) {
+                    const auto* source = std::as_const(*this).find(fire.building);
+                    return source != nullptr && source->lifecycle != BuildingLifecycleState::Demolished;
+                });
+        if (*batch_damage) damaged = apply_damage(reference, fraction) || damaged;
+        else (void)damage(reference, fraction);
+    };
     for (auto& fire : fires_) {
         // Fire advances once per simulated second; hashing every city building
         // for a visual-only change on all 20 simulation ticks is unnecessary.
@@ -1762,7 +1785,7 @@ void ParcelBuildingSystem::advance_fires(std::uint64_t tick_value) {
             fire.phase == BuildingFirePhase::Burned) continue;
         const auto delta = std::min<std::uint64_t>(tick_value - fire.last_tick, 100'000U);
         if (fire.phase != BuildingFirePhase::Dying)
-            (void)damage(fire.building, static_cast<double>(fire.intensity) *
+            fire_damage(fire.building, static_cast<double>(fire.intensity) *
                 static_cast<double>(delta) / 3600.0);
         fire.last_tick = tick_value;
         fire.phase_ticks = static_cast<std::uint32_t>(std::min<std::uint64_t>(
@@ -1785,7 +1808,7 @@ void ParcelBuildingSystem::advance_fires(std::uint64_t tick_value) {
             if (fire.intensity <= 0.0F) {
                 const auto* source = std::as_const(*this).find(fire.building);
                 if (source != nullptr && source->condition <= config_.abandonment_condition) {
-                    (void)damage(fire.building, 1.0);
+                    fire_damage(fire.building, 1.0);
                     fire.phase = BuildingFirePhase::Burned;
                 }
                 fire.phase_ticks = 0U;
@@ -1802,6 +1825,9 @@ void ParcelBuildingSystem::advance_fires(std::uint64_t tick_value) {
         const auto* source = std::as_const(*this).find(fire.building);
         return source == nullptr || source->condition > config_.abandonment_condition;
     });
+    // No callbacks or metric observers run within this loop. Preserve every
+    // damage operation and revision, then publish/validate the completed batch.
+    if (damaged) refresh_metrics();
     if (changed) recompute_hash();
 }
 

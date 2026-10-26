@@ -587,6 +587,9 @@ private:
         const ParcelFormationInput& input) const;
     void rebuild_chunk_index();
     void refresh_metrics(bool update_aggregates = false);
+    // Applies authoritative damage/revisions without publishing derived metrics.
+    // Callers must refresh after a successful mutation before returning.
+    bool apply_damage(BuildingReference building, double fraction);
     [[nodiscard]] bool validate_invariants_impl(bool records_checked) const noexcept;
     [[nodiscard]] ParcelRecord* find_mutable(ParcelReference reference) noexcept;
     [[nodiscard]] BuildingEntity* find_mutable(BuildingReference reference) noexcept;

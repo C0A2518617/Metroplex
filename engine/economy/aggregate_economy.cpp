@@ -143,6 +143,7 @@ AggregateEconomy::AggregateEconomy(const world::ChunkWorld& world, EconomyConfig
       residual_services_(world.chunks().size()), gpu_markets_(world.chunks().size()),
       private_utility_maintenance_by_chunk_(world.chunks().size()),
       business_solar_capacity_by_chunk_(world.chunks().size()) {
+    validated_tenant_chunk_count_ = states_.size();
     config_.warm_period = std::max<std::uint32_t>(1, config_.warm_period);
     config_.cold_period = std::max(config_.warm_period, std::max<std::uint32_t>(1, config_.cold_period));
     config_.warm_substeps = std::max<std::uint32_t>(1, config_.warm_substeps);
@@ -267,7 +268,10 @@ void AggregateEconomy::set_firm_inputs(std::span<const FirmInput> inputs) {
 
 void AggregateEconomy::reconcile_building_tenants(
     std::span<const BuildingTenantInput> buildings) {
+    building_tenants_valid_ = false;
     building_tenants_ = allocate_building_tenants(buildings, states_);
+    building_tenants_valid_ = validate_building_tenants();
+    validated_tenant_chunk_count_ = states_.size();
 }
 
 const BuildingTenantState* AggregateEconomy::find_building_tenants(
@@ -1700,7 +1704,8 @@ EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode 
     if (config_.diagnostic_tick == tick_value + 1U) { capture_stage(EconomyStage::Price); }
 
     phase_start = std::chrono::steady_clock::now();
-    metrics.stable = validate_invariants();
+    metrics.stable = validate_invariants_impl(building_tenants_valid_ &&
+        validated_tenant_chunk_count_ == states_.size());
     metrics.reconciliation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - phase_start).count();
     metrics.total_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - total_start).count();
     return metrics;
@@ -2054,6 +2059,9 @@ bool AggregateEconomy::restore_persistent_state(const AggregateEconomyPersistent
     for (const auto& chunk : state.states) for (const auto& sector : chunk.sectors) {
         if (!std::isfinite(sector.inventory) || !std::isfinite(sector.price) || sector.inventory < 0.0 || sector.price <= 0.0) return fail("invalid economy state");
     }
+    // Restore mutates in place and may fail later. Never reuse a tenant check
+    // from the previous city after the chunk state starts changing.
+    building_tenants_valid_ = false;
     config_ = state.config;
     states_ = state.states;
     last_local_tick_ = state.last_local_tick;
@@ -2084,6 +2092,8 @@ bool AggregateEconomy::restore_persistent_state(const AggregateEconomyPersistent
     residual_services_ = state.residual_services.empty() ?
         std::vector<ResidualServiceState>(states_.size()) : state.residual_services;
     building_tenants_ = state.building_tenants;
+    building_tenants_valid_ = validate_building_tenants();
+    validated_tenant_chunk_count_ = states_.size();
     gpu_markets_ = state.gpu_markets.empty() ?
         std::vector<GpuMarketState>(states_.size()) : state.gpu_markets;
     private_utility_assets_ = state.private_utility_assets;
@@ -2251,6 +2261,28 @@ std::uint64_t AggregateEconomy::state_hash() const noexcept {
 }
 
 bool AggregateEconomy::validate_invariants() const noexcept {
+    return validate_invariants_impl(false);
+}
+
+bool AggregateEconomy::validate_building_tenants() const noexcept {
+    std::uint64_t previous_building_id = 0U;
+    for (const auto& tenant : building_tenants_) {
+        if (tenant.building_id <= previous_building_id ||
+            tenant.chunk_index >= states_.size() ||
+            !std::isfinite(tenant.residential_floor_area) ||
+            tenant.residential_floor_area < 0.0 ||
+            !std::isfinite(tenant.vacant_business_floor_area) ||
+            tenant.vacant_business_floor_area < 0.0) return false;
+        for (const auto& series : {tenant.floor_area,
+            tenant.employment, tenant.revenue})
+            for (const auto value : series)
+                if (!std::isfinite(value) || value < 0.0) return false;
+        previous_building_id = tenant.building_id;
+    }
+    return true;
+}
+
+bool AggregateEconomy::validate_invariants_impl(bool tenant_snapshot_checked) const noexcept {
     if (residual_services_.size() != states_.size() ||
         residual_service_inputs_.size() != states_.size() ||
         gpu_markets_.size() != states_.size()) return false;
@@ -2327,20 +2359,7 @@ bool AggregateEconomy::validate_invariants() const noexcept {
                 static_cast<std::size_t>(EssentialService::Safety)] + 1.0e-6)
             return false;
     }
-    std::uint64_t previous_building_id = 0U;
-    for (const auto& tenant : building_tenants_) {
-        if (tenant.building_id <= previous_building_id ||
-            tenant.chunk_index >= states_.size() ||
-            !std::isfinite(tenant.residential_floor_area) ||
-            tenant.residential_floor_area < 0.0 ||
-            !std::isfinite(tenant.vacant_business_floor_area) ||
-            tenant.vacant_business_floor_area < 0.0) return false;
-        for (const auto& series : {tenant.floor_area,
-            tenant.employment, tenant.revenue})
-            for (const auto value : series)
-                if (!std::isfinite(value) || value < 0.0) return false;
-        previous_building_id = tenant.building_id;
-    }
+    if (!tenant_snapshot_checked && !validate_building_tenants()) return false;
     for (const auto value : {cycle_.previous_output, cycle_.output, cycle_.growth,
         cycle_.demand_multiplier, cycle_.local_income_impulse, cycle_.public_investment,
         cycle_.local_procurement_share, cycle_.private_construction,

@@ -33617,6 +33617,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             available_grid, terrain_heightfield, zoning_road_exclusions)) zoning_base_overlay_cache = {};
                         if (auto ready = zoning_overlay_worker.poll()) {
                             zoning_base_overlay_cache = std::move(*ready);
+                            // Preserve the zero tags formerly filled by every
+                            // append, including an empty hover, once per base.
+                            if (zoning_base_overlay_cache.structural_values.size() !=
+                                zoning_base_overlay_cache.vertices.size())
+                                zoning_base_overlay_cache.structural_values.resize(
+                                    zoning_base_overlay_cache.vertices.size(), 0U);
                             if (arguments.find(L"--perf-verify-zoning") != std::wstring::npos) {
                                 const auto reference = zoning_overlay_mesh(zoning.designations(), available_grid, {},
                                     zoning_type, zoning_density, show_boundaries, &terrain_heightfield, false,
@@ -33630,12 +33636,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 core::log(core::LogLevel::Info, "Zoning async mesh: exact serial match");
                             }
                         }
-                        auto zoning_mesh = zoning_base_overlay_cache;
                         const auto hover_mesh = zoning_overlay_mesh({}, {}, preview_cells,
                             zoning_erase ? land_use::ZoningDesignationType::NoDevelopment : zoning_type,
                             zoning_density, show_boundaries, &terrain_heightfield, true, zoning_road_exclusions);
-                        (void)append_rail_preview_mesh(zoning_mesh, hover_mesh);
-                        renderer.set_preview_mesh(std::move(zoning_mesh));
+                        if (hover_mesh.vertices.empty() && hover_mesh.indices.empty()) {
+                            // The setter owns its copy before returning. Keep
+                            // the cached base available for future hover edits.
+                            renderer.set_preview_mesh(zoning_base_overlay_cache);
+                        } else {
+                            auto zoning_mesh = zoning_base_overlay_cache;
+                            (void)append_rail_preview_mesh(zoning_mesh, hover_mesh);
+                            renderer.set_preview_mesh(std::move(zoning_mesh));
+                        }
                         const auto zoning_main_ms = std::chrono::duration<double,std::milli>(
                             std::chrono::steady_clock::now()-zoning_started).count();
                         zoning_overlay_main_max_ms = std::max(zoning_overlay_main_max_ms, zoning_main_ms);

@@ -59,24 +59,6 @@ double limited_speed_mps(double kilometres_per_hour) noexcept {
     return std::max(0.0, kilometres_per_hour) * kilometre_per_hour_to_metres_per_second;
 }
 
-bool is_station_topology_node(const RailNetwork& network, RailStationId station_id,
-    RailNodeId node_id) {
-    const auto stops = network.station_stops(station_id);
-    if (std::any_of(stops.begin(), stops.end(), [node_id](const RailStationStop& stop) {
-            return stop.node_id == node_id;
-        })) return true;
-    const auto ports = network.station_ports(station_id);
-    return std::any_of(ports.begin(), ports.end(), [node_id](const RailStationPort& port) {
-        return port.node_id == node_id;
-    });
-}
-
-bool is_legacy_station_access(const RailNetwork& network, const RailEdge& edge) {
-    return edge.station_internal && edge.station_id != 0U &&
-        (!is_station_topology_node(network, edge.station_id, edge.from) ||
-            !is_station_topology_node(network, edge.station_id, edge.to));
-}
-
 } // namespace
 
 struct RailVehicleRuntime::StationAnchor {
@@ -92,6 +74,22 @@ struct RailVehicleRuntime::StationAnchor {
     double stop_z = 0.0;
     double stop_elevation = 0.0;
     bool present = false;
+};
+
+// Exists only while building one route. The const network cannot change
+// between stop/port resolution and the anchors that consume this topology.
+struct RailVehicleRuntime::StationTopology {
+    const RailStation* station = nullptr;
+    std::vector<RailStationStop> stops;
+    std::vector<RailStationPort> ports;
+
+    [[nodiscard]] bool contains(RailNodeId node_id) const noexcept {
+        return std::any_of(stops.begin(), stops.end(), [node_id](const auto& stop) {
+            return stop.node_id == node_id;
+        }) || std::any_of(ports.begin(), ports.end(), [node_id](const auto& port) {
+            return port.node_id == node_id;
+        });
+    }
 };
 
 struct RailVehicleRuntime::RouteSegment {
@@ -114,6 +112,9 @@ struct RailVehicleRuntime::RoutePlan {
     RailServiceId service_id = 0U;
     RailVehicleMotionSpec motion{};
     std::uint32_t trainsets = 0U;
+    // Scratch result overwritten for every plan at the start of each tick.
+    // Never used by binding, persistence, or a later tick without validation.
+    bool matches_service_this_tick = false;
     double total_length_metres = 0.0;
     // A legacy public edge is the centreline of the rendered two-track
     // corridor. Runtime poses must choose one of those two visible tracks.
@@ -137,7 +138,8 @@ struct RailVehicleRuntime::RoutePlan {
 };
 
 RailVehicleRuntime::StationAnchor RailVehicleRuntime::station_anchor_at(
-    const RailNetwork& network, RailNodeId node_id, RailEdgeId edge_id) {
+    const RailNetwork& network, std::span<const StationTopology> topology,
+    RailNodeId node_id, RailEdgeId edge_id) {
     RailVehicleRuntime::StationAnchor best{};
     int best_priority = std::numeric_limits<int>::max();
 
@@ -163,8 +165,9 @@ RailVehicleRuntime::StationAnchor RailVehicleRuntime::station_anchor_at(
         }
     };
 
-    for (const auto& station : network.stations()) {
-        const auto stops = network.station_stops(station.id);
+    for (const auto& physical : topology) {
+        const auto& station = *physical.station;
+        const auto& stops = physical.stops;
         const auto stop_for_track = [&](std::uint32_t track_index) {
             const auto matching = std::find_if(stops.begin(), stops.end(), [track_index](
                 const RailStationStop& stop) { return stop.track_index == track_index; });
@@ -180,7 +183,7 @@ RailVehicleRuntime::StationAnchor RailVehicleRuntime::station_anchor_at(
                     stop.elevation, 0);
             }
         }
-        for (const auto& port : network.station_ports(station.id)) {
+        for (const auto& port : physical.ports) {
             if (port.node_id == node_id) {
                 const auto stop = stop_for_track(port.track_index);
                 consider(station.id, port.track_index, stop.node_id, stop.x, stop.z,
@@ -662,6 +665,12 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
             candidate.stop_route_metres[next_stop++] = expanded_metres;
         }
     };
+    std::vector<StationTopology> station_topology;
+    station_topology.reserve(network.stations().size());
+    for (const auto& station : network.stations()) {
+        station_topology.push_back({&station, network.station_stops(station.id),
+            network.station_ports(station.id)});
+    }
     bool too_many_segments = false;
     const auto append_segment = [&](RailEdgeId edge_id, RailNodeId start_node_id,
         RailNodeId& current_node) {
@@ -674,13 +683,19 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
         const bool starts_at_edge_from = edge->from == start_node_id;
         if (!starts_at_edge_from && edge->to != start_node_id) return false;
         const RailNodeId end_node_id = starts_at_edge_from ? edge->to : edge->from;
-        const bool legacy_station_access = is_legacy_station_access(network, *edge);
+        bool legacy_station_access = false;
+        if (edge->station_internal && edge->station_id != 0U) {
+            const auto physical = std::find_if(station_topology.begin(), station_topology.end(),
+                [edge](const StationTopology& entry) { return entry.station->id == edge->station_id; });
+            legacy_station_access = physical == station_topology.end() ||
+                !physical->contains(edge->from) || !physical->contains(edge->to);
+        }
         candidate.public_edges_are_double_track_centrelines |= legacy_station_access;
         candidate.segments.push_back({edge->id, start_node_id, end_node_id, edge->length,
             limited_speed_mps(edge->maximum_speed_kmh), edge->elevation_mode,
             starts_at_edge_from, legacy_station_access,
-            station_anchor_at(network, start_node_id, edge->id),
-            station_anchor_at(network, end_node_id, edge->id)});
+            station_anchor_at(network, station_topology, start_node_id, edge->id),
+            station_anchor_at(network, station_topology, end_node_id, edge->id)});
         expanded_metres += edge->length;
         current_node = end_node_id;
         visit_node(current_node);
@@ -1870,7 +1885,10 @@ RailVehicleTickResult RailVehicleRuntime::tick(const RailNetwork& network) {
     // one train stopping on the previous track for an extra frame.
     for (std::size_t plan_index = 0U; plan_index < plans_.size(); ++plan_index) {
         const auto* service = find_service(network, plans_[plan_index].service_id);
-        if (service == nullptr || plan_matches_service(network, plans_[plan_index], *service))
+        auto& plan = plans_[plan_index];
+        plan.matches_service_this_tick = service != nullptr &&
+            plan_matches_service(network, plan, *service);
+        if (service == nullptr || plan.matches_service_this_tick)
             continue;
         RoutePlan replacement;
         const auto rebuilt = make_plan(network, plans_[plan_index].service_id,
@@ -1879,6 +1897,8 @@ RailVehicleTickResult RailVehicleRuntime::tick(const RailNetwork& network) {
         ++binding_revision_;
         plans_[plan_index] = std::move(replacement);
         reset_plan_vehicles(network, plan_index);
+        plans_[plan_index].matches_service_this_tick =
+            plan_matches_service(network, plans_[plan_index], *service);
     }
     compute_movement_authorities();
     for (std::size_t vehicle_index = 0U; vehicle_index < states_.size(); ++vehicle_index) {
@@ -1896,7 +1916,7 @@ RailVehicleTickResult RailVehicleRuntime::tick(const RailNetwork& network) {
         }
         const auto& plan = plans_[vehicle_plan_indices_[vehicle_index]];
         const auto* service = find_service(network, plan.service_id);
-        if (service == nullptr || !plan_matches_service(network, plan, *service)) {
+        if (service == nullptr || !plan.matches_service_this_tick) {
             state.status = RailVehicleStatus::RouteInvalid;
             state.speed_metres_per_second = 0.0;
             update_pose(network, plan, state, pose);

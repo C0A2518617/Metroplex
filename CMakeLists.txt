@@ -532,6 +532,15 @@ if(BUILD_TESTING)
     target_link_libraries(metroplex_building_catalog_compatibility_tests PRIVATE metroplex_engine)
     add_test(NAME metroplex_building_catalog_compatibility_tests COMMAND metroplex_building_catalog_compatibility_tests)
     set_tests_properties(metroplex_building_catalog_compatibility_tests PROPERTIES TIMEOUT 120 LABELS "assets;save;regression")
+    # Engine CPU regressions exercise the same simulation/geometry code used
+    # by the product; unlike cpu-contracts they intentionally link the engine.
+    foreach(cpu_reuse_test IN ITEMS cpu_economy_fire cpu_rail_reuse cpu_zoning)
+        add_executable(metroplex_${cpu_reuse_test}_tests tests/${cpu_reuse_test}_tests.cpp)
+        target_link_libraries(metroplex_${cpu_reuse_test}_tests PRIVATE metroplex_engine)
+        add_test(NAME metroplex_${cpu_reuse_test}_tests COMMAND metroplex_${cpu_reuse_test}_tests)
+        set_tests_properties(metroplex_${cpu_reuse_test}_tests PROPERTIES
+            TIMEOUT 120 LABELS "cpu;regression")
+    endforeach()
 endif()
 add_executable(metroplex_train_selection_tests tests/train_selection_tests.cpp)
 add_executable(metroplex_road_ray_bounds_tests tests/road_ray_bounds_tests.cpp)

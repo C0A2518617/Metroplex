@@ -70,6 +70,9 @@ metroplex::graphics::RoadRenderMesh zoning_overlay_mesh(
     const metroplex::terrain::TerrainHeightfield* terrain, bool parallel,
     std::span<const land_use::ZoningRect> road_exclusions) {
     metroplex::graphics::RoadRenderMesh mesh;
+    // Passive hover has no rectangles: avoid indexing every road for a mesh
+    // that cannot emit geometry.
+    if (designations.empty() && available_cells.empty() && preview_cells.empty()) return mesh;
     std::optional<metroplex::terrain::TerrainHeightfield::RenderSampler> height_sampler;
     if (terrain) height_sampler.emplace(*terrain);
     const auto rectangle_count = available_cells.size() + designations.size() + preview_cells.size();
