@@ -17,6 +17,7 @@ option(METROPLEX_CPU_CONTRACTS_ONLY "Build only platform-independent boundary re
 option(METROPLEX_ENABLE_TRACY "Enable the pinned Tracy CPU profiling client" OFF)
 option(METROPLEX_ENABLE_DX12_DEBUG_LAYER "Enable the DirectX 12 debug layer in Debug builds" ON)
 option(METROPLEX_ENABLE_GPU_VALIDATION "Enable DirectX 12 GPU-based validation" OFF)
+option(METROPLEX_EXPERIMENTAL_OVERLAY_PASS_RANGES "Opt in to conservative detail/prop colour-pass filtering (Windows visual validation required)" OFF)
 option(METROPLEX_DEMO_BUILD "Build with Demo branding and Demo rules enabled" OFF)
 option(METROPLEX_ENABLE_WEB_UI "Build the WebView2 player UI and its probe" OFF)
 option(METROPLEX_ENABLE_RMLUI_PROTOTYPE "Build the standalone RmlUi construction UI prototype" OFF)
@@ -326,6 +327,8 @@ if(WIN32)
         $<$<BOOL:${METROPLEX_ENABLE_DX12_DEBUG_LAYER}>:METROPLEX_ENABLE_DX12_DEBUG_LAYER=1>
         $<$<BOOL:${METROPLEX_ENABLE_GPU_VALIDATION}>:METROPLEX_ENABLE_GPU_VALIDATION=1>
     )
+    target_compile_definitions(metroplex_dx12 PRIVATE
+        $<$<BOOL:${METROPLEX_EXPERIMENTAL_OVERLAY_PASS_RANGES}>:METROPLEX_EXPERIMENTAL_OVERLAY_PASS_RANGES=1>)
 
     add_executable(metroplex_audio_probe tools/audio_probe.cpp)
     target_link_libraries(metroplex_audio_probe PRIVATE metroplex_dx12)
@@ -669,6 +672,13 @@ add_executable(metroplex_async_zoning_overlay_tests tests/async_zoning_overlay_t
 target_link_libraries(metroplex_async_zoning_overlay_tests PRIVATE metroplex_engine)
 add_executable(metroplex_async_rail_mesh_tests tests/async_rail_mesh_tests.cpp)
 target_link_libraries(metroplex_async_rail_mesh_tests PRIVATE metroplex_engine)
+if(BUILD_TESTING)
+    # Independent CPU comparison only: no product renderer uses this prototype.
+    add_executable(metroplex_rail_geometry_probe tools/rail_geometry_probe/main.cpp)
+    target_link_libraries(metroplex_rail_geometry_probe PRIVATE metroplex_engine)
+    add_test(NAME metroplex_rail_geometry_probe COMMAND metroplex_rail_geometry_probe)
+    set_tests_properties(metroplex_rail_geometry_probe PROPERTIES TIMEOUT 60 LABELS "rail;graphics;cpu;regression")
+endif()
 add_executable(metroplex_building_detail_tests tests/building_detail_tests.cpp)
 target_link_libraries(metroplex_building_detail_tests PRIVATE metroplex_engine)
 # Geometry tests resolve texture slots but never decode image payloads. Keep

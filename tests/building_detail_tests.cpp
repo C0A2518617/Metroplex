@@ -1,5 +1,7 @@
 #include "engine/graphics/async_building_details.h"
 #include "engine/graphics/building_detail_publication.h"
+#include "engine/graphics/overlay_pass_ranges.h"
+#include "engine/graphics/authored_surface_tags.h"
 #include "builtin_catalog_fixture.h"
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/building_material_palette.h"
@@ -40,6 +42,48 @@ void combined_equal(const graphics::RoadRenderMesh& full, const graphics::RoadRe
     auto sum=triangles(base);
     for (const auto& [t,n]:triangles(details)) sum[t]+=n;
     require(sum==triangles(full),"base + details differs from original geometry/materials");
+}
+struct OverlayAuditCounters {
+    std::size_t triangles = 0, submitted = 0, fallback_meshes = 0;
+};
+void check_overlay_partition(const graphics::RoadRenderMesh& mesh, OverlayAuditCounters& totals) {
+    const auto tags = graphics::authored_surface_tags(mesh);
+    const auto ranges = graphics::build_overlay_pass_ranges(mesh, tags);
+    std::vector<unsigned char> membership(mesh.indices.size()/3U, 0U);
+    std::size_t submitted = 0;
+    for (unsigned pass = 0; pass < 2U; ++pass) {
+        std::uint32_t last_end = 0;
+        // Exercise the same 64-triangle boundaries used by detail culling.
+        for (std::size_t first = 0; first < mesh.indices.size(); first += 192U) {
+            const auto count = static_cast<std::uint32_t>(std::min<std::size_t>(192U,mesh.indices.size()-first));
+            graphics::for_each_overlay_pass_range(ranges, pass == 0U ?
+                graphics::OverlayPass::opaque : graphics::OverlayPass::transparent,
+                static_cast<std::uint32_t>(first), count,
+                [&](std::uint32_t start, std::uint32_t size) {
+                    require(start >= last_end && size > 0U && start%3U == 0U && size%3U == 0U &&
+                        start >= first && start+size <= first+count,
+                        "detail pass reordered or escaped the original index range");
+                    for (std::size_t i = start/3U; i < (start+size)/3U; ++i) {
+                        const auto bit = static_cast<unsigned char>(1U << pass);
+                        require((membership.at(i)&bit) == 0U,"detail triangle duplicated inside a pass");
+                        membership[i] |= bit;
+                    }
+                    last_end = start+size;
+                    submitted += size/3U;
+                });
+        }
+    }
+    require(std::all_of(membership.begin(),membership.end(),[](auto value) { return value != 0U; }),
+        "detail pass classification lost an original triangle");
+    if (ranges.usable) {
+        require(submitted == ranges.opaque_only_triangles + ranges.transparent_only_triangles +
+            2U*ranges.uncertain_triangles,"detail pass membership counts disagree");
+    } else {
+        require(submitted == 2U*membership.size(),"unclassified detail did not retain both passes");
+        ++totals.fallback_meshes;
+    }
+    totals.triangles += membership.size();
+    totals.submitted += submitted;
 }
 std::optional<graphics::BuildingDetailResult> drain(graphics::AsyncBuildingDetails& worker) {
     const auto limit=std::chrono::steady_clock::now()+std::chrono::seconds(15);
@@ -223,6 +267,7 @@ int main() {
         }
         bool horizontal_sign_housing=false,vertical_sign_housing=false;
         bool mixed_sign_housing=false,ordinary_height_growth=false;
+        OverlayAuditCounters overlay_audit;
         for (const auto& asset:catalog.assets()) {
             graphics::RoadRenderMesh full,base,detail;
             graphics::AssetPreviewLimits compact,extra;
@@ -231,6 +276,7 @@ int main() {
             require(graphics::build_asset_preview_mesh(root,asset.document,base,&error,compact),error);
             require(graphics::build_asset_preview_mesh(root,asset.document,detail,&error,extra),error);
             combined_equal(full,base,detail);
+            check_overlay_partition(detail,overlay_audit);
             const auto verify_groups=[&](const graphics::RoadRenderMesh& mesh) {
                 const auto centers=graphics::japanese_sign_face_centers(mesh);
                 std::vector<bool> grouped(mesh.vertices.size(),false);
@@ -643,6 +689,12 @@ int main() {
         publication.begin_city(43); // reload identical save, still a new epoch
         require(!publication.accepts(current->city_epoch),"reload kept old CPU result");
         { graphics::AsyncBuildingDetails exiting; exiting.prepare(system,catalog,root,terrain,720); exiting.request(tile); }
+        require(overlay_audit.triangles > 0U && overlay_audit.submitted < 2U*overlay_audit.triangles,
+            "generated detail fixture exercises no eligible pass reduction");
+        std::cout << "detail CPU submission fixture: triangles=" << overlay_audit.triangles
+            << " legacy_two_pass=" << 2U*overlay_audit.triangles
+            << " filtered=" << overlay_audit.submitted
+            << " fallback_meshes=" << overlay_audit.fallback_meshes << '\n';
         std::cout<<"building detail geometry, tiles and async tests passed\n";
         return 0;
     } catch (const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }

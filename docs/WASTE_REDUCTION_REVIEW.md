@@ -175,3 +175,90 @@ Tracy を試す場合は通常 build directory と分け、CPU 構成に `-DMETR
 4. 必要に応じ別 build directory で Tracy ON の probe と製品を Windows でビルドし、同じ v0.14.1 viewer/capture を localhost で接続する。通常配布用 preset は OFF を維持する。
 
 **Windows / MSVC / DX12 / WebView2 / RmlUi の実行・実配布起動は未検証。** tree-sitter の補助確認では変更した Windows ソースに基準から増えたエラー文脈はなかったが、Windows compile の代用ではない。Linux 製品 main の Windows 専用ヘッダー依存、未取得 LFS 1,423 件、PowerShell 実行環境の不在は前節と同じ制約。JSON 処理量の削減や構造整理について、未測定の FPS／ロード時間向上は約束していない。
+
+## 追加：詳細部材の pass 分類と列車外殻の CPU 比較（2026-10-26）
+
+起点は確認用ブランチの `76d88dfffa014cbb6c5ef27802f25216a2a77722`。開始時と公開直前の照合で remote master は `4ae50d6d15753ed15a85fa00638519591f1400f9`、remote の確認用ブランチは起点と一致し、開始時の作業差分はなかった。指定した `gpt-6.1-sol` の子エージェント2名が分類器／列車プローブを別ファイルで担当し、DX12 接続、共有ビルド、統合確認、Git 操作は主担当が行った。
+
+対象は合意した A・B のみ。可視判定、動的解像度、motion vector／TAA、保存形式、資産、LOD、既存列車描画には変更を加えていない。
+
+### A：詳細・小物・瓦礫の二重投入を限定的に省く
+
+**`METROPLEX_EXPERIMENTAL_OVERLAY_PASS_RANGES` は既定 OFF。通常 preset は従来の二重投入を維持する。** ON の専用ビルドでだけ、GPU に渡す mesh が確定した時に純 CPU の `overlay_pass_ranges.h` で分類し、元の index buffer 内の連続範囲を参照する。shader、頂点、index、属性、転送量、PSO は変更しない。
+
+- `basic.hlsl` の `main` → `trueOverlayTransparency` → `opaqueOverlayPS`／`transparentOverlayPS` の契約に合わせる。元の構造タグと、実際にアップロードする `authored_surface_tags` 適用後のタグを区別する。alpha test、歩行者の coverage fade、小物の距離 cutout、HDR alpha の反射情報は shader に残す。
+- 一様な alpha／タグで判定できる三角形だけを片方に限定。煙は透明、動的 fire、alpha 境界付近、頂点間で異なる alpha／metadata、非有限値などは両 pass に残す。不正な topology／タグ対応は分類を使わず従来範囲へ戻る。この fallback は既存入力の再生であり、不正 geometry を修復する機能ではない。
+- 各 pass 内の元の index 順序・重複回数と、既存 culling が選んだ範囲を保持する。三角形の並べ替えや新しい透明 sorting は行わない。専用 glass pass も変更しない。
+- 分類後の連続範囲が合計256を超えた mesh は全体を従来経路へ戻す。細分化による draw call と CPU メモリの増大を制限するが、256以内でも draw call が増える場合はあるため、実機の CPU/GPU 時間で判断する。
+- 詳細の現行／保留分類を対応する GPU buffer 世代と一緒に交換する。通常更新中の完成済み表示、都市 epoch、部分 upload、フェンスによる退役は維持する。影は分類を一切使わず元の全範囲を描く。
+- 診断用 `set_overlay_pass_range_bypass(true)` で同じ resident buffer の従来描画へ戻せる。既定 OFF のビルドを、この API で ON にすることはできない。
+
+既存 building detail 試験の **94件の revision-one カタログ**から生成した詳細 mesh で、CPU の投入候補を集計した。実都市や GPU rasterization の計測ではない。
+
+| 指標 | 結果 |
+|---|---:|
+| 元の詳細三角形 | 254,586 |
+| 従来の2 pass 合計 | 509,172 |
+| 分類後の2 pass 合計 | 258,480 |
+| 曖昧なため両 pass に残した三角形 | 3,894 |
+| 範囲上限などによる mesh 全体 fallback | 0 |
+
+この fixture では投入候補が約49.2%減る。**フレーム全体の triangle 数・GPU 時間・FPS が同率で改善する意味ではない。** 元の三角形が少なくとも一方に残り、同じ pass 内で重複せず、64三角形単位の既存 culling 境界から逸脱しないことを検査した。
+
+### B：既存中間車の不透明な剛体外殻だけの比較
+
+`tools/rail_geometry_probe/` は独立した CPU 実行ファイルで、製品 renderer から参照しない。Orange Line preset の **car index 3、19.5 m 中間付随車**の金属外殻／屋根を選び、現行 `append_tokyo_commuter_car_raw` が使う `product::commuter_body` と同じ開口・材質・色を使った。元の `build_commuter_train_visual` が生成する頂点の連続部分に実在し、その区間を跨ぐ三角形がないことも検査する。
+
+局所 mesh を1回生成し、1個48 bytes の float 3×4姿勢行列を更新する方式と、同じ外殻を各姿勢で CPU 再生成する方式を比較した。**同一外殻10個、120フレーム、直線上で同じ yaw・移動量**。実際の異なる10両編成全体を共有した比較ではない。三角形は両方式とも毎フレーム7,460で、削減するのは CPU 再生成と転送候補データである。
+
+| 指標 | 現行生成方式の外殻だけ | 共有外殻＋姿勢のモデル |
+|---|---:|---:|
+| 120フレームで CPU 生成する頂点 | 943,200 | 初回786 |
+| 定常1フレームの転送候補 bytes | 474,660 | 480 |
+| 初期 geometry を含む合計 bytes | 56,959,200 | 105,066 |
+
+1外殻は786頂点・2,238 indices・746三角形、geometry は **47,466 bytes**（48-byte vertex、32-bit index、1-byte structural）。bytes は実際の生成件数から計算した **upload payload のモデル**。DX12 転送を実行した値ではなく、allocator の余剰、resource alignment、frame slot、draw metadata を含まない。共有 geometry の寿命・GPU shader／instance 入力・全描画 pass の接続は未実装。
+
+実生成器との **50姿勢**比較（0／±16 km と小数座標、5 yaw、2標高）で indices・材質・色・UV・構造タグは一致。float 行列と packed normal の回転には丸め差があり、最大位置差は原点付近0.000000954 m、遠方0.000976563 m、法線角差0.158414°。試験の許容値は原点付近0.000003 m／遠方0.003 m／法線0.25°。bit単位の全属性一致や見た目の同等性を主張しない。非有限入力12例と検証対象外の座標の拒否も通過した。
+
+任意の `--benchmark` は warmup20回、各方式200回、順序を交互にして測る。GCC14.2／Linux／Release の今回の平均は10外殻生成 **469.57 µs/frame**、姿勢データ作成 **0.098 µs/frame**。後者は極小処理で時計 overhead の影響も大きい。共有 mesh の初回生成は定常時間の外、頂点の GPU 変換や描画はどちらにも含まない。全列車の処理時間・ゲームの FPS への外挿はしない。時間の閾値を回帰試験には設けていない。
+
+**未対応**：曲線での車体／台車姿勢、台車・車輪、連結、窓・ガラス、ドア、選択表示、影、pitch／roll、完全な編成。同じ外殻の payload を減らせることは示せたが、既定描画への採用は行っていない。
+
+### Linux 検証の実結果と限界
+
+- engine と関連ターゲットの Release ビルド成功。分類、列車プローブ、建物本体・詳細・worker、都市切替、mesh visibility、鉄道、既存 UI／カタログ／保存復旧／資産一覧／BC7／LOD を含む **26/26 CTest通過**。
+- `cpu-contracts` の configure/build 成功、**8/8 CTest通過**。分類器単独は厳格警告と ASan／UBSan でも通過。
+- 分類試験は alpha 境界、材質・タグ・packed profile、煙／fire／歩行者／透明窓、未分類 fallback、範囲上限、全整列部分範囲、元 index の順序／重複回数、頂点／属性の非変更を検査する。
+- 着手時の回帰6件のうち4件は成功、2件は executable 未ビルドで `Not Run`。対象をビルド後に両方通過した。既存 GCC 警告は残るが、今回の最終関連試験に失敗はない。
+- DX12 smoke に同一 resident geometry の filter／bypass 画像 hash、投入候補数、shadow cache OFF との同等性検査を追加したが、**Windows 専用のため未実行**。renderer.cpp／smoke は tree-sitter error0、renderer.h は基準からある4件で追加文脈0。これは MSVC コンパイルの代用ではない。
+- Windows／DX12 の見た目・フレーム時間・GPU性能、WebView2／実配布起動は未検証。LFS は1,423件すべて pointer のままで、画像 payload を使う確認は未実施。今回必要な CPU geometry fixture は manifest とテキストモデルから検証した。
+
+主要ログ：クラウドの `/tmp/metroplex-render-{build,final-build,tests,final-tests,cpu-tests}.log`、`/tmp/metroplex-rail-geometry-comparison.log`。一時バイナリとログは commit しない。
+
+Linux での再実行：
+
+```sh
+cmake --preset cpu-contracts
+cmake --build --preset cpu-contracts
+ctest --preset cpu-contracts
+# 通常の engine テスト構成を使う。CPU-only preset には列車生成器を含めない。
+cmake --build build/linux-review --target metroplex_rail_geometry_probe metroplex_building_detail_tests
+build/linux-review/bin/metroplex_rail_geometry_probe --benchmark
+ctest --test-dir build/linux-review --output-on-failure -R '^metroplex_(rail_geometry_probe|building_detail_tests)$'
+```
+
+### 自宅 Windows の短い最終確認（未実施）
+
+1. 確認用ブランチの最新 commit と LFS 実体を揃える。普段のセーブはコピーを使う。通常製品は `METROPLEX_EXPERIMENTAL_OVERLAY_PASS_RANGES=OFF` で build し、これまでの壁・ロード・鉄道・保存の確認を行う。
+2. Visual Studio の開発者シェルで、別の build directory にだけ ON を指定する：
+
+```powershell
+cmake --preset web-ui-release -B build/overlay-pass-review -DMETROPLEX_EXPERIMENTAL_OVERLAY_PASS_RANGES=ON
+cmake --build build/overlay-pass-review --target metroplex metroplex_dx12_authored_tiles_smoke metroplex_overlay_pass_ranges_tests metroplex_rail_geometry_probe
+ctest --test-dir build/overlay-pass-review --output-on-failure -R '^metroplex_(dx12_authored_tiles_smoke|overlay_pass_ranges_tests|rail_geometry_probe)$'
+```
+
+3. smoke の `overlay-replay.png`／`overlay-filtered.png`／`overlay-uncached-shadows.png` の hash が同一で、ON の投入候補数だけ減ることを確認する。同じ smoke を OFF の通常構成でも実行する。可能なら Debug／DX12 debug layer の検証も行う。
+4. ON/OFF を同じ都市・カメラ・品質で比較する。近景の看板・植栽の alpha test、煙／火災、歩行者と小物の fade、透明窓／反射、影、配置小物と倒壊瓦礫を見る。初回ロード、同都市更新、都市切替、Near/Mid 遷移で詳細の欠落・ちらつきが増えないことを確認する。
+5. 既存 performance CSV／PIX で detail の GPU時間、CPU render時間、draw calls、frame p95/p99 を比較する。見た目や CPU 時間が悪化した場合は **OFF の既存構成に戻す**。Linux の件数だけを理由に既定 ON に変更しない。列車プローブの成功を、列車の DX12 instancing が完成した証拠として扱わない。

@@ -62,6 +62,11 @@ constexpr DXGI_FORMAT ssao_format = DXGI_FORMAT_R16G16B16A16_FLOAT;
 constexpr std::size_t staged_road_allocation_limit = 2U;
 constexpr std::size_t staged_road_creation_limit = 3U;
 constexpr std::size_t staged_resource_creation_limit = 6U;
+#if defined(METROPLEX_EXPERIMENTAL_OVERLAY_PASS_RANGES)
+constexpr bool overlay_pass_ranges_enabled = true;
+#else
+constexpr bool overlay_pass_ranges_enabled = false;
+#endif
 
 unsigned shadow_cache_snap_resolution(const RoadCamera& camera,unsigned viewport_height,
     unsigned map_resolution,bool low_materials) {
@@ -4119,6 +4124,7 @@ void Dx12Renderer::refresh_building_details() noexcept {
         tile.progress = {};
         tile.traffic_values.clear();
         tile.next_smoke_ranges.clear();
+        tile.next_overlay_pass_ranges = {};
         tile.next_bytes = 0;
     }
 }
@@ -4141,6 +4147,10 @@ bool Dx12Renderer::has_building_detail(std::uint64_t key) const {
     return it != building_details_.end() && it->second.ready &&
         it->second.generation == building_detail_generation_ &&
         building_detail_publication_.accepts(it->second.city_epoch);
+}
+
+bool Dx12Renderer::overlay_pass_ranges_active() const noexcept {
+    return overlay_pass_ranges_enabled && !overlay_pass_range_bypass_;
 }
 
 bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh& mesh, std::uint64_t city_epoch, std::size_t budget) {
@@ -4183,6 +4193,8 @@ bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh
         tile.traffic_values = authored_surface_tags(mesh);
         tile.smoke_ranges=industrial_smoke_ranges(mesh.vertices,mesh.indices);
         tile.colour_ranges=contiguous_mesh_visibility_ranges(mesh,64U);
+        if constexpr (overlay_pass_ranges_enabled)
+            tile.overlay_pass_ranges = build_overlay_pass_ranges(mesh, tile.traffic_values);
         tile.active = std::find(selected_building_details_.begin(),selected_building_details_.end(),key) != selected_building_details_.end();
         tile.last_used = building_detail_clock_;
     }
@@ -4209,6 +4221,11 @@ bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh
         auto colour_ranges=contiguous_mesh_visibility_ranges(mesh,64U);
         if (replacing) tile.next_colour_ranges=std::move(colour_ranges);
         else tile.colour_ranges=std::move(colour_ranges);
+        if constexpr (overlay_pass_ranges_enabled) {
+            auto pass_ranges = build_overlay_pass_ranges(mesh, tile.traffic_values);
+            if (replacing) tile.next_overlay_pass_ranges = std::move(pass_ranges);
+            else tile.overlay_pass_ranges = std::move(pass_ranges);
+        }
         tile.progress = {};
     }
     const std::array<std::span<const std::byte>,3> sources{
@@ -4263,6 +4280,7 @@ bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh
         tile.traffic = std::move(tile.next_traffic);
         tile.smoke_ranges = std::move(tile.next_smoke_ranges);
         tile.colour_ranges = std::move(tile.next_colour_ranges);
+        tile.overlay_pass_ranges = std::move(tile.next_overlay_pass_ranges);
         tile.bytes = tile.next_bytes;
         tile.next_bytes = 0;
     }
@@ -7240,21 +7258,27 @@ void Dx12Renderer::render_frame() {
     // User decoration is an independent batch: placing one bench must never
     // rebuild or upload the entire authored 100K city.
     if (props_buffer_revisions_[0] != props_revision_) {
+        if constexpr (overlay_pass_ranges_enabled) props_pass_ranges_ = {};
         if (!pending_props_.indices.empty()) {
             const auto upload = [&](std::unique_ptr<Dx12Buffer>& buffer, auto bytes) { update_geometry_buffer(buffer, bytes); };
             upload(props_vertex_buffers_[0], std::as_bytes(std::span(pending_props_.vertices)));
             upload(props_index_buffers_[0], std::as_bytes(std::span(pending_props_.indices)));
             pending_props_.structural_values.resize(pending_props_.vertices.size(), 254U);
+            if constexpr (overlay_pass_ranges_enabled)
+                props_pass_ranges_ = build_overlay_pass_ranges(pending_props_);
             upload(props_traffic_buffers_[0], std::as_bytes(std::span(pending_props_.structural_values)));
         }
         props_buffer_revisions_[0] = props_revision_;
     }
     if (debris_buffer_revisions_[0] != debris_revision_) {
+        if constexpr (overlay_pass_ranges_enabled) debris_pass_ranges_ = {};
         if (!pending_debris_.indices.empty()) {
             const auto upload = [&](std::unique_ptr<Dx12Buffer>& buffer, auto bytes) { update_geometry_buffer(buffer, bytes); };
             upload(debris_vertex_buffers_[0], std::as_bytes(std::span(pending_debris_.vertices)));
             upload(debris_index_buffers_[0], std::as_bytes(std::span(pending_debris_.indices)));
             pending_debris_.structural_values.resize(pending_debris_.vertices.size(), 254U);
+            if constexpr (overlay_pass_ranges_enabled)
+                debris_pass_ranges_ = build_overlay_pass_ranges(pending_debris_);
             upload(debris_traffic_buffers_[0], std::as_bytes(std::span(pending_debris_.structural_values)));
         }
         debris_buffer_revisions_[0] = debris_revision_;
@@ -7310,7 +7334,24 @@ void Dx12Renderer::render_frame() {
         }
         command_list_->SetPipelineState(ordinary);
     };
-    const auto draw_building_details = [&](const auto& constants,bool shadows = false,UINT shadow_resolution = 2048U) {
+    const auto draw_overlay_range = [&](const OverlayPassRanges& ranges,
+        std::optional<OverlayPass> pass, std::uint32_t first, std::uint32_t count) {
+        const auto submit = [&](std::uint32_t start, std::uint32_t size) {
+            command_list_->DrawIndexedInstanced(size,1U,start,0,0U);
+            ++frame_metrics_.draw_calls;
+            frame_metrics_.triangles += size/3U;
+        };
+        if constexpr (overlay_pass_ranges_enabled) {
+            if (pass && !overlay_pass_range_bypass_) {
+                for_each_overlay_pass_range(ranges,*pass,first,count,submit);
+                return;
+            }
+        }
+        // Default build and every shadow draw retain the original submission.
+        submit(first,count);
+    };
+    const auto draw_building_details = [&](const auto& constants,bool shadows = false,
+        UINT shadow_resolution = 2048U,std::optional<OverlayPass> pass = std::nullopt) {
         // Mid has its own flattened optional-detail tile. Keep the previous
         // complete Near/Mid tile visible while the new band uploads beside it;
         // stage_building_detail swaps only after all three buffers are ready.
@@ -7334,9 +7375,7 @@ void Dx12Renderer::render_frame() {
                         visual_tuning_.get(VisualTuningId::ShadowDetailPixels)));
             },
                 [&](std::uint32_t first,std::uint32_t count) {
-                    command_list_->DrawIndexedInstanced(count,1U,first,0,0U);
-                    ++frame_metrics_.draw_calls;
-                    frame_metrics_.triangles += count/3U;
+                    draw_overlay_range(tile.overlay_pass_ranges,shadows ? std::nullopt : pass,first,count);
                 });
         }
     };
@@ -7354,7 +7393,7 @@ void Dx12Renderer::render_frame() {
             descriptor_table_start(road_texture_heap_.Get()));
         command_list_->SetGraphicsRoot32BitConstant(2U, road_texture_slices_, 0U);
     };
-    const auto draw_placed_props = [&] {
+    const auto draw_placed_props = [&](std::optional<OverlayPass> pass = std::nullopt) {
         if (pending_props_.indices.empty() || !props_vertex_buffers_[0]) return;
         const D3D12_VERTEX_BUFFER_VIEW views[]{
             props_vertex_buffers_[0]->vertex_buffer_view(sizeof(RoadRenderVertex)),
@@ -7362,11 +7401,9 @@ void Dx12Renderer::render_frame() {
         const auto indices = props_index_buffers_[0]->index_buffer_view();
         command_list_->IASetVertexBuffers(0, 2, views);
         command_list_->IASetIndexBuffer(&indices);
-        command_list_->DrawIndexedInstanced(static_cast<UINT>(pending_props_.indices.size()), 1, 0, 0, 0);
-        ++frame_metrics_.draw_calls;
-        frame_metrics_.triangles += pending_props_.indices.size()/3;
+        draw_overlay_range(props_pass_ranges_,pass,0U,static_cast<UINT>(pending_props_.indices.size()));
     };
-    const auto draw_building_debris = [&] {
+    const auto draw_building_debris = [&](std::optional<OverlayPass> pass = std::nullopt) {
         if (pending_debris_.indices.empty() || !debris_vertex_buffers_[0]) return;
         const D3D12_VERTEX_BUFFER_VIEW views[]{
             debris_vertex_buffers_[0]->vertex_buffer_view(sizeof(RoadRenderVertex)),
@@ -7374,9 +7411,7 @@ void Dx12Renderer::render_frame() {
         const auto indices = debris_index_buffers_[0]->index_buffer_view();
         command_list_->IASetVertexBuffers(0, 2, views);
         command_list_->IASetIndexBuffer(&indices);
-        command_list_->DrawIndexedInstanced(static_cast<UINT>(pending_debris_.indices.size()), 1, 0, 0, 0);
-        ++frame_metrics_.draw_calls;
-        frame_metrics_.triangles += pending_debris_.indices.size()/3;
+        draw_overlay_range(debris_pass_ranges_,pass,0U,static_cast<UINT>(pending_debris_.indices.size()));
     };
     auto camera_constants = camera_root_constants(camera_, static_cast<double>(aspect));
     // Cull detailed meshes with their original bounded distance; only the
@@ -9145,17 +9180,18 @@ void Dx12Renderer::render_frame() {
     const auto details_triangles_begin = frame_metrics_.triangles;
     if (!opaque_buildings_first_) draw_opaque_buildings();
     // Detail/prop streams can mix opaque reflective surfaces with genuine
-    // fades. Replay the bounded buffers through mutually-exclusive pixel
-    // shaders so HDR reflection guide and physical opacity never alias.
+    // fades. Keep the mutually-exclusive pixel shaders (HDR reflection guide
+    // is not opacity). The opt-in path skips only proven rejected triangles,
+    // preserving index order and replaying uncertain triangles in both passes.
     if (draw_buildings) {
         command_list_->SetPipelineState(opaque_overlay_pipeline_state_.Get());
-        bind_information(1U);bind_detail_textures();draw_building_details(camera_constants);
-        bind_information(0U);bind_road_textures();draw_placed_props();
-        draw_building_debris();
+        bind_information(1U);bind_detail_textures();draw_building_details(camera_constants,false,2048U,OverlayPass::opaque);
+        bind_information(0U);bind_road_textures();draw_placed_props(OverlayPass::opaque);
+        draw_building_debris(OverlayPass::opaque);
         command_list_->SetPipelineState(preview_pipeline_state_.Get());
-        bind_information(1U);bind_detail_textures();draw_building_details(camera_constants);
-        bind_information(0U);bind_road_textures();draw_placed_props();
-        draw_building_debris();
+        bind_information(1U);bind_detail_textures();draw_building_details(camera_constants,false,2048U,OverlayPass::transparent);
+        bind_information(0U);bind_road_textures();draw_placed_props(OverlayPass::transparent);
+        draw_building_debris(OverlayPass::transparent);
     }
     draw_fallback_buildings(false);
     frame_metrics_.scene_detail_triangles[2] = frame_metrics_.triangles - details_triangles_begin;
@@ -10623,11 +10659,13 @@ void Dx12Renderer::shutdown() noexcept {
     frame_metrics_.compact_actor_instance_resources = 0U;
     frame_metrics_.compact_actor_instance_capacity_bytes = 0U;
     pending_props_ = {};
+    props_pass_ranges_ = {};
     for (auto& buffer : props_vertex_buffers_) buffer.reset();
     for (auto& buffer : props_index_buffers_) buffer.reset();
     for (auto& buffer : props_traffic_buffers_) buffer.reset();
     std::fill(std::begin(props_buffer_revisions_), std::end(props_buffer_revisions_), 0);
     pending_debris_ = {};
+    debris_pass_ranges_ = {};
     gpu_budget_controller_.reset();
     disaster_shake_ = {};
     disaster_wave_ = {};

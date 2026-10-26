@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/graphics/building_detail_publication.h"
+#include "engine/graphics/overlay_pass_ranges.h"
 #include "engine/graphics/tile_mesh_compaction.h"
 #include "engine/graphics/wind_hdr_v1.h"
 
@@ -446,6 +447,10 @@ public:
     [[nodiscard]] std::uint64_t live_shadow_copies() const noexcept { return live_shadow_copies_; }
     [[nodiscard]] std::uint64_t live_shadow_reuses() const noexcept { return live_shadow_reuses_; }
     void set_shadow_cache(bool enabled) noexcept { shadow_cache_enabled_ = enabled; }
+    // Diagnostic A/B switch. It cannot enable filtering in a default build;
+    // bypass replays original ranges without changing resident GPU geometry.
+    void set_overlay_pass_range_bypass(bool bypass) noexcept { overlay_pass_range_bypass_ = bypass; }
+    [[nodiscard]] bool overlay_pass_ranges_active() const noexcept;
     // Reference switch for framebuffer equivalence tests of opaque ordering.
     void set_opaque_buildings_first(bool enabled) noexcept { opaque_buildings_first_ = enabled; }
     // Unfiltered reference for exact local-light framebuffer comparisons.
@@ -1276,6 +1281,9 @@ private:
         std::vector<MeshVisibilityRange> smoke_ranges;
         std::vector<MeshVisibilityRange> next_smoke_ranges;
         std::vector<MeshVisibilityRange> colour_ranges, next_colour_ranges;
+        // CPU index selections travel with the matching current/pending GPU
+        // generation; the original geometry and shadow ranges stay intact.
+        OverlayPassRanges overlay_pass_ranges, next_overlay_pass_ranges;
         std::size_t bytes = 0, next_bytes = 0;
         std::uint64_t last_used = 0;
         std::uint64_t generation = 0, city_epoch = 0;
@@ -1299,6 +1307,7 @@ private:
     bool stable_authored_indices_ = true;
     bool full_spatial_rebuilds_ = false;
     bool shadow_cache_enabled_ = true;
+    bool overlay_pass_range_bypass_ = false;
     bool opaque_buildings_first_ = true;
     bool local_lamp_tiling_ = true;
     std::unordered_map<std::pair<int,int>, std::vector<StreetLampEmitter>, SpatialTileKeyHash> street_lamp_grid_;
@@ -1466,6 +1475,7 @@ private:
     std::uint64_t road_actor_publications_ = 0U;
     std::uint64_t road_actor_interpolation_eligible_ = 0U;
     RoadRenderMesh pending_props_;
+    OverlayPassRanges props_pass_ranges_, debris_pass_ranges_;
     MeshVisibilityRange props_bounds_{}, debris_bounds_{};
     std::uint64_t props_revision_ = 1;
     std::uint64_t props_buffer_revisions_[frame_count]{};

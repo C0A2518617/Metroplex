@@ -198,6 +198,36 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
             "late geometry flush discarded an earlier staging allocation");
         (void)capture(renderer,directory/("props-staging-"+std::to_string(revision)+".png"));
     }
+    // Compare both submissions with exactly the same resident buffers/PSOs.
+    // This is a Windows-only visual check; CPU classification tests cannot
+    // prove the shader/rasterizer contract. Also exercise a mixed detail tile.
+    auto mixed_detail = box(-12,4,18,{.6F,.4F,.2F});
+    auto translucent = box(12,4,18,{.2F,.4F,.6F});
+    for (auto& vertex : translucent.vertices) vertex.color[3] = .4F;
+    const auto base = static_cast<std::uint32_t>(mixed_detail.vertices.size());
+    mixed_detail.vertices.insert(mixed_detail.vertices.end(),translucent.vertices.begin(),translucent.vertices.end());
+    for (auto index : translucent.indices) mixed_detail.indices.push_back(base+index);
+    mixed_detail.structural_values.assign(mixed_detail.vertices.size(),254U);
+    renderer.begin_building_detail_city(9001U);
+    renderer.publish_building_detail_body(9001U);
+    const std::array<std::uint64_t,1> detail_keys{9001U};
+    renderer.select_building_details(detail_keys);
+    stage_detail(renderer,9001U,mixed_detail,9001U);
+    const auto filtering = renderer.overlay_pass_ranges_active();
+    renderer.set_overlay_pass_range_bypass(true);
+    const auto replay = capture(renderer,directory/"overlay-replay.png");
+    const auto replay_triangles = renderer.frame_metrics().scene_detail_triangles[2];
+    renderer.set_overlay_pass_range_bypass(false);
+    require(capture(renderer,directory/"overlay-filtered.png") == replay,
+        "overlay filtering changed the mixed detail/prop/debris framebuffer");
+    const auto filtered_triangles = renderer.frame_metrics().scene_detail_triangles[2];
+    require(filtering ? filtered_triangles < replay_triangles : filtered_triangles == replay_triangles,
+        "overlay opt-in/default submission counts disagree");
+    renderer.set_shadow_cache(false);
+    require(capture(renderer,directory/"overlay-uncached-shadows.png") == replay,
+        "overlay filtering changed uncached shadows");
+    renderer.set_shadow_cache(true);
+    renderer.clear_building_details();
     renderer.set_placed_props_mesh({});renderer.set_building_debris_mesh({});
 }
 
