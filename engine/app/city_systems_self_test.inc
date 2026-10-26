@@ -3,8 +3,10 @@
                 if(!condition) throw std::runtime_error(message);
             };
             const auto send_city_command=[&](std::string message) {
-                require_city(ui::validate_web_message(message).accepted,"city systems test command rejected");
-                web_ui_messages.push_back(std::move(message)); process_web_ui_messages();
+                auto validated = ui::validate_web_message(message);
+                require_city(validated.command.has_value(),"city systems test command rejected");
+                require_city(web_ui_messages.push(std::move(*validated.command)),"city systems test command queue full");
+                process_web_ui_messages();
             };
             send_city_command(R"({"type":"regionalNetwork","action":"create","name":"東市"})");
             require_city(city_systems->regional.municipalities().size()==2U,"municipality creation failed");

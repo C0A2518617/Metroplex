@@ -374,6 +374,7 @@ function NewsBar({ snapshot, feed, english, t, onAdviser }: {
       <button type="button" className="mp-icon-btn" aria-label={t("グラフ", "Graphs")} title={t("グラフ", "Graphs")}
         onClick={() => window.MetroplexPanels?.openStatsChart("pop")}><span className="mp-ic" data-ui-icon="Statistics" data-ui-icon-size="16" aria-hidden="true" /></button>
       <HudControl id="terrainVisualizationBtn" />
+      <HudControl id="cityNetworksButton" />
       <HudControl id="municipalitiesBtn" label={t("自治体一覧", "Municipalities")} />
     </div>
     <span className="mp-hud-sep" />

@@ -155,7 +155,7 @@ metroplex_stage_group(stage test)
 '''.encode())
         def run(*args):
             subprocess.run([cmake,*args],check=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
-        run('-S',str(self.root),'-B',str(self.root/'build'))
+        run('-G','Ninja','-S',str(self.root),'-B',str(self.root/'build'))
         run('--build',str(self.root/'build'),'--target','stage')
         output = self.root/'build/bin/assets/art/one.png'
         before=output.stat().st_mtime_ns

@@ -19143,7 +19143,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         "x", "y", "width", "height", "radius", "clipLeft", "clipTop",
                         "clipRight", "clipBottom", "viewportWidth", "viewportHeight", "dpr", "serial", "epoch", "nonce"};
                     std::array<double, keys.size()> values{};
-                    bool valid = message.size() <= 2048U && web_ui.ready() && web_ui.visible() &&
+                    // The ingress validator already enforces the 2048-byte glass limit.
+                    bool valid = web_ui.ready() && web_ui.visible() &&
                         message.number("version").value_or(0.0) == 1.0;
                     for (std::size_t index = 0U; index < keys.size(); ++index) {
                         const auto value = message.number(keys[index]);

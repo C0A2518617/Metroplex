@@ -233,18 +233,14 @@ def main() -> int:
     hud_start = html.find('<div class="bottom" aria-label="都市操作と状態">')
     hud_end = html.find('<div class="article-layer"', hud_start)
     bottom_hud = html[hud_start:hud_end] if hud_start >= 0 and hud_end > hud_start else ""
-    hud_category_tokens = (
-        'data-tool="roads"', 'data-tool="zones"', 'data-tool="transit"',
-        'data-build-category="power"', 'data-build-category="water"',
-        'data-build-category="fire"', 'data-build-category="police"',
-        'data-build-category="healthcare"', 'data-build-category="education"',
-        'data-build-category="parks"', 'data-tool="terrain"',
-        'class="icon-btn tool tool-demolish" data-tool="demolish"',
+    hud_category_tokens = tuple(
+        f'data-construction-group="{group}"'
+        for group in ('roads', 'zoning', 'supply', 'emergency', 'landValue', 'terrain', 'area', 'demolish')
     )
     hud_category_positions = [bottom_hud.find(token) for token in hud_category_tokens]
     check.require(bool(bottom_hud) and
                   all(token in bottom_hud for token in (
-                      'class="bottom-primary"', 'class="bottom-overview-tools"',
+                      'class="bottom-primary"', 'id="hudControlStaging" hidden',
                       'class="tools construction-tools"',
                       'class="tools management-tools"',
                       'id="cameraBtn"', 'id="photoModeBtn" aria-label="ProCamera"')) and
@@ -253,7 +249,7 @@ def main() -> int:
                   'id="metroplexHudRoot"' in html and 'class="bottom-secondary"' not in html and
                   'id="feedBtn"' in html and
                   "window.MetroplexPanels = { toggleCityFeed, openStatsChart, openServiceBudget };" in legacy_app and
-                  all(token in modular_app for token in ("toggleCityFeed", "openStatsChart", "openServiceBudget")) and
+                  all(token in modular_app for token in ("showList", "openStatsChart", "openServiceBudget")) and
                   all(token in html for token in (
                       'data-ui-density="compact"', 'data-ui-density="standard"',
                       'data-ui-density="accessible"')) and
@@ -284,7 +280,16 @@ def main() -> int:
                   '.mp-placement-hint' in modular_css and
                   'mp-placement-hint' in modular_app and
                   'id="constructionReadout"' not in html,
-                  "unified two-row HUD, ordered categories, responsive overflow, density modes, or cursor placement feedback are missing")
+                  "HUD workspace, grouped construction categories, density modes, or cursor placement feedback are missing")
+    workspace_css_path = web_root / "styles/hud-workspace.css"
+    workspace_css = workspace_css_path.read_text(encoding="utf-8") if workspace_css_path.is_file() else ""
+    check.require(all(token in html for token in (
+                      'id="cityStatusMode"', 'id="heatBtn"', 'class="info-view-launch"',
+                      'styles/hud-workspace.css', 'id="cityGuideBtn"', 'id="terrainVisualizationBtn"')) and
+                  'class="corner-right"' not in html and
+                  '[data-status-mode="critical"]' in workspace_css and
+                  all(token in modular_css for token in ('.mp-hud-camera', '.mp-control-slot')),
+                  "compact HUD launchers, camera controls, or staged workspace styles are missing")
     check.require('MIT License' in react_license and 'Meta Platforms' in react_license,
                   "bundled React runtime is missing its distribution notice")
     check.require('window.MetroplexUI?.openFeature(key)' in legacy_app and
@@ -440,7 +445,7 @@ def main() -> int:
                   re.search(r'#overview\s*\{[^}]*\burl\(', legacy_css, re.DOTALL) is None,
                   "city overview has regressed to a presentation-only image")
     check.require(all(token in html for token in (
-                      'id="cameraBtn"', 'data-ui-icon="CityCenter"', '中心へ')) and
+                      'id="cameraBtn"', 'id="hudControlStaging"', '中心へ')) and
                   all(token in runtime for token in (
                       "#cameraBtn", "name: 'CityCenter'")) and
                   all(token in native_app for token in (
@@ -544,7 +549,7 @@ def main() -> int:
                   'growable_building_revisions(' in native_app and
                   'auto revision = building_revisions.scene;' in native_app and
                   'graphics::GrowableMeshLayer::CompactBase' in native_app and
-                  'renderer.stage_building_detail(ready.tile.key(),ready.mesh)' in native_app and
+                  'renderer.stage_building_detail(ready.tile.key(),ready.mesh,ready.city_epoch)' in native_app and
                   'focus_revision' not in native_app,
                   "authored city buildings have regressed into transient preview uploads")
     check.require(all(token in native_app for token in (
