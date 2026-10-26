@@ -11,7 +11,7 @@ assets listed below.
 | DirectXTex texconv | https://github.com/microsoft/DirectXTex | May 2026 / 2026.5.8.1 | MIT | Build-only BC7 texture conversion; pinned SHA-256 in scripts/compile_bc7_textures.py; executable is not shipped |
 | CMake | https://cmake.org/ | 3.25+ | BSD-3-Clause | Configure and build |
 | Ninja | https://ninja-build.org/ | 1.13+ | Apache-2.0 | Build backend |
-| Tracy (optional) | https://github.com/wolfpld/tracy | User-selected | BSD-3-Clause | Optional CPU profiler integration |
+| Tracy (optional) | https://github.com/wolfpld/tracy | v0.14.1 (`30997d5ca6bb632cc10807a1da8a6d3de0aeeb3c`) | BSD-3-Clause | Opt-in, on-demand CPU zones; static client linked only in profiling builds |
 | Tabler Icons | https://github.com/tabler/tabler-icons | v3.46.0 (`8ac7d81b72ece11072ef25ea9fd92e80c6f3c9fc`) | MIT | Source artwork for the Metroplex UI icon atlas |
 | Microsoft Edge WebView2 SDK | https://www.nuget.org/packages/Microsoft.Web.WebView2/ | 1.0.4078.44 | Microsoft software license | Windows 11 player UI host; SDK is statically linked and its notice is packaged |
 | React / React DOM | https://react.dev/ | 19.2.8 | MIT | Player-facing modular WebView UI runtime |
@@ -46,6 +46,50 @@ branding.
 
 vcpkg remains available for native dependencies. Web build dependencies are
 managed separately through the committed npm lockfile.
+
+## Tracy CPU profiling
+
+`METROPLEX_ENABLE_TRACY=ON` fetches the official v0.14.1 source archive from
+https://codeload.github.com/wolfpld/tracy/tar.gz/refs/tags/v0.14.1 and verifies
+SHA-256 `bf4af567e9c7524d07f3caa745fad02fb33bd5694f11910750382d1efbb251c1`.
+The source remains in the build tree. The build also copies its unmodified
+license to `tracy-LICENSE.txt` in the build directory. OFF builds neither fetch
+nor link Tracy. Enabled builds use on-demand CPU zones and accept profiler
+connections on localhost; sampling, system tracing, and GPU capture are outside
+this integration. Use matching v0.14.1 capture/export tools for recorded traces.
+
+Distributions containing the linked Tracy client must retain the following
+upstream notice (also available in the fetched source's `LICENSE`):
+
+```text
+Tracy Profiler (https://github.com/wolfpld/tracy) is licensed under the
+3-clause BSD license.
+
+Copyright (c) 2017-2026, Bartosz Taudul <wolf@nereid.pl>
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    * Neither the name of the <organization> nor the
+      names of its contributors may be used to endorse or promote products
+      derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 ## Generated terrain materials (2026-09-22)
 

@@ -21,15 +21,8 @@ constexpr std::size_t maximum_message_bytes = 64U * 1024U;
 constexpr std::size_t maximum_fields = 96U;
 constexpr std::size_t maximum_string_bytes = 2U * 1024U;
 
-enum class ValueKind : std::uint8_t { String, Number, Boolean };
-
-struct Field {
-    std::string key;
-    ValueKind kind = ValueKind::String;
-    std::string string_value;
-    double number_value = 0.0;
-    bool boolean_value = false;
-};
+using ValueKind = detail::WebValueKind;
+using Field = detail::WebCommandField;
 
 void append_utf8(std::string& output, std::uint32_t codepoint) {
     if (codepoint <= 0x7FU) output.push_back(static_cast<char>(codepoint));
@@ -552,7 +545,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         number_is("support0", 0.0, 500.0) && number_is("support1", 0.0, 500.0) && number_is("support2", 0.0, 500.0);
     else if (type == "tutorialSelect") valid = string_is("course", {"FirstSteps", "CityFoundation", "FirstCity"});
     else if (type == "tutorialFinance") valid = string_is("action", {"closed", "debt", "maintenance", "tax", "citizen"});
-    else if (type == "roadBuilder") valid = string_is("action", {"addElement", "close", "duplicateElement", "editAsset", "moveElement", "openPreset", "removeElement", "save", "selectAsset", "selectElement", "setAccess", "setDirection", "setName", "setSpeed", "setWidth", "setZoning", "toggleMode"});
+    else if (type == "roadBuilder") valid = string_is("action", {"addElement", "close", "duplicateElement", "editAsset", "moveElement", "openPreset", "removeElement", "save", "selectAsset", "selectElement", "selectNarrowLane", "setAccess", "setDirection", "setName", "setSpeed", "setWidth", "setZoning", "toggleMode"});
     else if (type == "assetBuilder") valid = string_is("action", {"addAppearance", "addBox", "addCylinder", "addPlane", "clearStationPreset", "clearTrainPreset", "close", "deleteAppearance", "deleteObject", "duplicateAppearance", "duplicateObject", "generateStation", "generateTrain", "load", "loadProject", "loadStationPreset", "loadTrainPreset", "new", "open", "place", "preview", "publish", "save", "saveAs", "select", "selectAppearance", "selectAppearanceSlot", "selectObject", "setAppearance"});
     else if (type == "trainSelection") {
         const auto* token = find_field(fields, "selectionToken");
@@ -732,6 +725,28 @@ std::string canonical_json(const std::vector<Field>& fields) {
 
 } // namespace
 
+std::optional<std::string> ValidatedWebCommand::string(std::string_view key) const {
+    const auto* field = find_field(fields_, key);
+    if (field && field->kind == ValueKind::String) return field->string_value;
+    return {};
+}
+
+std::optional<double> ValidatedWebCommand::number(std::string_view key) const noexcept {
+    const auto* field = find_field(fields_, key);
+    if (field && field->kind == ValueKind::Number) return field->number_value;
+    return {};
+}
+
+std::optional<bool> ValidatedWebCommand::boolean(std::string_view key) const noexcept {
+    const auto* field = find_field(fields_, key);
+    if (field && field->kind == ValueKind::Boolean) return field->boolean_value;
+    return {};
+}
+
+std::string ValidatedWebCommand::to_json() const {
+    return canonical_json(fields_);
+}
+
 WebMessageValidationResult validate_web_message(std::string_view json) noexcept {
     WebMessageValidationResult result;
     try {
@@ -763,7 +778,7 @@ WebMessageValidationResult validate_web_message(std::string_view json) noexcept 
                 return result;
             }
         }
-        result.canonical_json = canonical_json(fields);
+        result.command = ValidatedWebCommand(std::move(fields));
         result.accepted = true;
     } catch (const std::exception& exception) {
         result.error = exception.what();

@@ -152,7 +152,7 @@ int construction_playground(const std::filesystem::path& bin,bool smoke){
     app.log.open(app.output/L"playground-commands.jsonl",std::ios::app);
     require(app.ui.initialize(bin/L"rml_construction",[&](std::string command){
         const auto checked=validate_web_message(command);require(checked.accepted,"Invalid playground command: "+command);
-        app.log<<checked.canonical_json<<'\n';app.log.flush();app.feedback=L"操作："+ConstructionPlayground::wide(command);app.pending.push_back(std::move(command));app.dirty=true;
+        app.log<<checked.command->to_json()<<'\n';app.log.flush();app.feedback=L"操作："+ConstructionPlayground::wide(command);app.pending.push_back(std::move(command));app.dirty=true;
     },[&](std::string_view action){if(action!="open" && action!="closed" && action!="worldPointer" && action!="pointer" && action!="closeFeature" && action!="closeNews")app.feedback=L"外部画面への連携（このプレビューでは省略）："+ConstructionPlayground::wide(action);}),"Playground initialization failed");
     std::vector<RetainedConstructionQuote> quotes;
     for(const auto* id:{"road.local","road.narrow","road.collector","road.arterial","road.highway","rail.track.double","rail.track.single","rail.track.elevated","rail.track.subway","rail.station.local","rail.station.central","rail.depot","rail.service.local","rail.service.rapid","utility.line.power","utility.line.water","utility.line.sewage","build.power","build.solar","build.wind","build.windLarge","build.nuclear","build.water","build.sewage","build.radioMast","build.telecomTower","build.serverFarm","build.landfill","build.incinerator","build.fire","build.police","build.hospital","build.park","build.plaza","build.school"})quotes.push_back({id,"$1,000","$100 / 月","プレビュー用の価格・配置条件です",true,"500","12 × 16m"});

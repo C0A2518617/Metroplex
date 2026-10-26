@@ -82,6 +82,8 @@ if (Test-Path -LiteralPath $terrainProvenance -PathType Leaf) {
     Set-Content -LiteralPath $terrainProvenance -Value $provenanceText -Encoding utf8 -NoNewline
 }
 New-Item -ItemType Directory -Path (Join-Path $packageRoot 'licenses') -Force | Out-Null
+# Includes the complete notice for optional statically linked profiling clients.
+Copy-Item -LiteralPath (Join-Path $repo 'THIRD_PARTY.md') -Destination (Join-Path $packageRoot 'licenses\Third-Party-Notices.md') -Force
 Copy-Item -LiteralPath (Join-Path $repo 'third_party\tabler-icons\LICENSE') -Destination (Join-Path $packageRoot 'licenses\Tabler-Icons-LICENSE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $bin 'WebView2-LICENSE.txt') -Destination (Join-Path $packageRoot 'licenses\WebView2-LICENSE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $bin 'WebView2-NOTICE.txt') -Destination (Join-Path $packageRoot 'licenses\WebView2-NOTICE.txt') -Force

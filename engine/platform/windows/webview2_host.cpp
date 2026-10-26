@@ -224,7 +224,7 @@ struct WebView2Host::Impl {
                     utf8.pop_back();
                 }
                 CoTaskMemFree(json);
-                const auto validation = ui::validate_web_message(utf8);
+                auto validation = ui::validate_web_message(utf8);
                 if (!validation.accepted) {
                     core::log_format(core::LogLevel::Warning,
                         "Web UI rejected message: {}", validation.error);
@@ -234,7 +234,7 @@ struct WebView2Host::Impl {
                     status = WebView2Host::Status::Ready;
                     error.clear();
                 }
-                if (on_message) on_message(validation.canonical_json);
+                if (on_message) on_message(std::move(*validation.command));
                 return S_OK;
             });
         webview->add_WebMessageReceived(message_handler.Get(), &token);

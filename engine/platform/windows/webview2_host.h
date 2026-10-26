@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/ui/web_message_contract.h"
+
 #include <Windows.h>
 
 #include <cstdint>
@@ -15,7 +17,7 @@ namespace metroplex::platform::windows {
 
 class WebView2Host final {
 public:
-    using MessageCallback = std::function<void(std::string_view)>;
+    using MessageCallback = std::function<void(ui::ValidatedWebCommand)>;
 
     enum class Status : std::uint8_t { Idle, Starting, Ready, Failed, Closed };
 

@@ -1610,123 +1610,128 @@ static void apply_first4_reference_buildings(std::vector<PublishedBuildingAsset>
     catalog[15]={{workshop.id,6U},std::move(workshop)};
 }
 
-std::vector<PublishedBuildingAsset> make_builtin_growable_buildings(BuiltinBuildingRevisions revisions) {
+// Archive hooks run at the same construction boundaries as the original reset
+// path. Palette-only construction skips the historical grocery refinement and
+// first4 pass1: both are superseded before the returned palette is published.
+static void archive_original_builtin_revisions(
+    const std::vector<PublishedBuildingAsset>& assets,
+    std::vector<PublishedBuildingAsset>& legacy_revisions) {
+    for(const auto slot:high_commercial::indices)legacy_revisions.push_back(assets[slot]);
+    auto galleria_revision2=high_commercial::revision2_document(32);
+    legacy_revisions.push_back({{galleria_revision2.id,2U},std::move(galleria_revision2)});
+    auto ekimae_revision2=high_commercial::revision2_document(45);
+    legacy_revisions.push_back({{ekimae_revision2.id,2U},std::move(ekimae_revision2)});
+    for(const auto slot:medium_commercial::indices)legacy_revisions.push_back(assets[slot]);
+    for(const auto slot:daily_shops::indices)if(slot<assets.size())legacy_revisions.push_back(assets[slot]);
+    legacy_revisions.push_back(assets[9]); // Frozen cafe revision1, including palettes.
+    legacy_revisions.push_back(assets[8]);
+    for(const auto slot:high_office_rebuilds::indices)legacy_revisions.push_back(assets[slot]);
+    for(const auto slot:medium_office_rebuilds::indices)legacy_revisions.push_back(assets[slot]);
+    for(const auto slot:low_office_rebuilds::indices)legacy_revisions.push_back(assets[slot]);
+    for(const auto slot:industrial_rebuilds::replaced_indices)legacy_revisions.push_back(assets[slot]);
+    auto workshop_revision2=industrial_rebuilds::with_appearances(industrial_small::revision2_workshop_document());
+    legacy_revisions.push_back({{workshop_revision2.id,2U},std::move(workshop_revision2)});
+    auto workshop_revision3=industrial_rebuilds::with_appearances(industrial_small::revision3_workshop_document());
+    legacy_revisions.push_back({{workshop_revision3.id,3U},std::move(workshop_revision3)});
+    for(const auto slot:industrial_rebuilds::indices)if(slot!=15) {
+        auto previous=industrial_rebuilds::previous_document(slot);
+        legacy_revisions.push_back({{previous.id,slot<84?2U:1U},std::move(previous)});
+    }
+    for(const auto slot:residential_rebuilds::indices)legacy_revisions.push_back(assets[slot]);
+    legacy_revisions.push_back(assets[0]);
+    legacy_revisions.push_back(assets[2]);
+    legacy_revisions.push_back(assets[36]);
+    legacy_revisions.push_back(assets[3]);
+    legacy_revisions.push_back(assets[4]);
+    auto eaves_revision2=photo_house_3::revision2::document();
+    legacy_revisions.push_back({{eaves_revision2.id,2U},std::move(eaves_revision2)});
+    auto yamate_revision2=photo_house_4::revision2::document();
+    legacy_revisions.push_back({{yamate_revision2.id,2U},std::move(yamate_revision2)});
+    for(const auto index:photo_detached_houses::indices) {
+        legacy_revisions.push_back(assets[index]);
+        auto charcoal=photo_detached_houses::revision2_document(index);
+        legacy_revisions.push_back({{charcoal.id,2U},std::move(charcoal)});
+    }
+}
+
+static void archive_previous_commercial_revisions(
+    std::vector<PublishedBuildingAsset>& legacy_revisions) {
+    for(const auto slot:daily_shops::indices)if(daily_shops::revision(slot)>daily_shops::previous_revision(slot)){
+        auto old=daily_shops::previous_document(slot);
+        legacy_revisions.push_back({{old.id,daily_shops::previous_revision(slot)},std::move(old)});
+    }
+    for(const auto slot:medium_commercial::indices)if(medium_commercial::revision(slot)>2U){
+        auto old=medium_commercial::document_revision2(slot);
+        legacy_revisions.push_back({{old.id,2U},std::move(old)});
+    }
+    for(const auto slot:high_commercial::indices)if(high_commercial::reference_improved(slot)){
+        auto old=high_commercial::previous_document(slot);
+        legacy_revisions.push_back({{old.id,high_commercial::previous_revision(slot)},std::move(old)});
+    }
+}
+
+static std::vector<PublishedBuildingAsset> register_builtin_buildings(
+    BuiltinBuildingRevisions revisions,
+    std::vector<PublishedBuildingAsset>* legacy_revisions = nullptr) {
     auto result=make_legacy_builtin_buildings();
+    const auto archive_slot=[&](std::size_t slot) {
+        if(legacy_revisions)legacy_revisions->push_back(result[slot]);
+    };
+    if(legacy_revisions)archive_original_builtin_revisions(result,*legacy_revisions);
     replace_photo_detached_buildings(result);
     replace_residential_buildings(result);
     append_older_neighborhood_buildings(result);
+    archive_slot(82);
     rebuild_industrial_buildings(result);
     rebuild_low_office_buildings(result);
     rebuild_medium_office_buildings(result);
     rebuild_high_office_buildings(result);
     rebuild_grocery_building(result);
+    archive_slot(8); // Frozen revision 2 geometry, materials and lot.
     rebuild_grocery_operations(result);
+    archive_slot(8); // Frozen revision 3 operations and materials.
     rebuild_grocery_wear(result);
+    archive_slot(8); // Frozen revision 4 surface wear and operations.
     rebuild_grocery_merchandising(result);
+    archive_slot(8); // Frozen revision 5 merchandising.
     rebuild_grocery_market_finish(result);
     rebuild_cafe_refinement(result);
-    // Both public construction paths must feed the successor the same frozen
-    // cafe revision3 used by reset_to_builtins, including its reference finish.
-    low_commercial_refinement::rebuild(result[9].document,9U);
-    ++result[9].revision.revision;
+    for(const std::size_t slot:{8U,9U}) {
+        // Grocery revision 7 belongs only to the archived construction path.
+        // Both paths feed the successor the same frozen cafe revision 3.
+        if(slot==8U && !legacy_revisions)continue;
+        archive_slot(slot);
+        low_commercial_refinement::rebuild(result[slot].document,slot);
+        ++result[slot].revision.revision;
+    }
+    if(legacy_revisions)archive_previous_commercial_revisions(*legacy_revisions);
     rebuild_daily_shops(result);
     rebuild_medium_commercial(result);
+    if(legacy_revisions) {
+        auto minamo_revision3=high_commercial::reference_document(46);
+        legacy_revisions->push_back({{minamo_revision3.id,3U},std::move(minamo_revision3)});
+        auto gojo_revision3=high_commercial::previous_document(45);
+        legacy_revisions->push_back({{gojo_revision3.id,3U},std::move(gojo_revision3)});
+    }
     rebuild_high_commercial(result);
+    if(legacy_revisions) {
+        for(const std::size_t slot:{0U,8U,15U})archive_slot(slot);
+        apply_first4_pass1_buildings(result);
+        for(const std::size_t slot:{0U,8U,15U})archive_slot(slot);
+    }
     apply_first4_reference_buildings(result);
-    if (revisions == BuiltinBuildingRevisions::Current) reference_batch::apply_catalog(result);
+    if(revisions==BuiltinBuildingRevisions::Current)
+        reference_batch::apply_catalog(result,legacy_revisions);
     return result;
+}
+
+std::vector<PublishedBuildingAsset> make_builtin_growable_buildings(BuiltinBuildingRevisions revisions) {
+    return register_builtin_buildings(revisions);
 }
 
 void GrowableBuildingCatalog::reset_to_builtins(BuiltinBuildingRevisions revisions) {
     auto next=std::make_shared<Data>();
-    auto& assets_=next->assets;
-    auto& legacy_revisions_=next->legacy_revisions;
-    assets_ = make_legacy_builtin_buildings();
-    legacy_revisions_.clear();
-    for(const auto slot:high_commercial::indices)legacy_revisions_.push_back(assets_[slot]);
-    auto galleria_revision2=high_commercial::revision2_document(32);
-    legacy_revisions_.push_back({{galleria_revision2.id,2U},std::move(galleria_revision2)});
-    auto ekimae_revision2=high_commercial::revision2_document(45);
-    legacy_revisions_.push_back({{ekimae_revision2.id,2U},std::move(ekimae_revision2)});
-    for(const auto slot:medium_commercial::indices)legacy_revisions_.push_back(assets_[slot]);
-    for(const auto slot:daily_shops::indices)if(slot<assets_.size())legacy_revisions_.push_back(assets_[slot]);
-    legacy_revisions_.push_back(assets_[9]); // Frozen cafe revision1, including palettes.
-    legacy_revisions_.push_back(assets_[8]);
-    for(const auto slot:high_office_rebuilds::indices)legacy_revisions_.push_back(assets_[slot]);
-    for(const auto slot:medium_office_rebuilds::indices)legacy_revisions_.push_back(assets_[slot]);
-    for(const auto slot:low_office_rebuilds::indices)legacy_revisions_.push_back(assets_[slot]);
-    for(const auto slot:industrial_rebuilds::replaced_indices)legacy_revisions_.push_back(assets_[slot]);
-    auto workshop_revision2=industrial_rebuilds::with_appearances(industrial_small::revision2_workshop_document());
-    legacy_revisions_.push_back({{workshop_revision2.id,2U},std::move(workshop_revision2)});
-    auto workshop_revision3=industrial_rebuilds::with_appearances(industrial_small::revision3_workshop_document());
-    legacy_revisions_.push_back({{workshop_revision3.id,3U},std::move(workshop_revision3)});
-    for(const auto slot:industrial_rebuilds::indices)if(slot!=15) {
-        auto previous=industrial_rebuilds::previous_document(slot);
-        legacy_revisions_.push_back({{previous.id,slot<84?2U:1U},std::move(previous)});
-    }
-    for(const auto slot:residential_rebuilds::indices)legacy_revisions_.push_back(assets_[slot]);
-    legacy_revisions_.push_back(assets_[0]);
-    legacy_revisions_.push_back(assets_[2]);
-    legacy_revisions_.push_back(assets_[36]);
-    legacy_revisions_.push_back(assets_[3]);
-    legacy_revisions_.push_back(assets_[4]);
-    auto eaves_revision2=photo_house_3::revision2::document();
-    legacy_revisions_.push_back({{eaves_revision2.id,2U},std::move(eaves_revision2)});
-    auto yamate_revision2=photo_house_4::revision2::document();
-    legacy_revisions_.push_back({{yamate_revision2.id,2U},std::move(yamate_revision2)});
-    for(const auto index:photo_detached_houses::indices) {
-        legacy_revisions_.push_back(assets_[index]);
-        auto charcoal=photo_detached_houses::revision2_document(index);
-        legacy_revisions_.push_back({{charcoal.id,2U},std::move(charcoal)});
-    }
-    replace_photo_detached_buildings(assets_);
-    replace_residential_buildings(assets_);
-    append_older_neighborhood_buildings(assets_);
-    legacy_revisions_.push_back(assets_[82]);
-    rebuild_industrial_buildings(assets_);
-    rebuild_low_office_buildings(assets_);
-    rebuild_medium_office_buildings(assets_);
-    rebuild_high_office_buildings(assets_);
-    rebuild_grocery_building(assets_);
-    legacy_revisions_.push_back(assets_[8]); // Frozen revision 2 geometry, materials and lot.
-    rebuild_grocery_operations(assets_);
-    legacy_revisions_.push_back(assets_[8]); // Frozen revision 3 operations and materials.
-    rebuild_grocery_wear(assets_);
-    legacy_revisions_.push_back(assets_[8]); // Frozen revision 4 surface wear and operations.
-    rebuild_grocery_merchandising(assets_);
-    legacy_revisions_.push_back(assets_[8]); // Frozen revision 5 merchandising.
-    rebuild_grocery_market_finish(assets_);
-    rebuild_cafe_refinement(assets_);
-    for(const std::size_t slot:{8U,9U}){
-        legacy_revisions_.push_back(assets_[slot]);
-        low_commercial_refinement::rebuild(assets_[slot].document,slot);
-        ++assets_[slot].revision.revision;
-    }
-    for(const auto slot:daily_shops::indices)if(daily_shops::revision(slot)>daily_shops::previous_revision(slot)){
-        auto old=daily_shops::previous_document(slot);
-        legacy_revisions_.push_back({{old.id,daily_shops::previous_revision(slot)},std::move(old)});
-    }
-    for(const auto slot:medium_commercial::indices)if(medium_commercial::revision(slot)>2U){
-        auto old=medium_commercial::document_revision2(slot);
-        legacy_revisions_.push_back({{old.id,2U},std::move(old)});
-    }
-    for(const auto slot:high_commercial::indices)if(high_commercial::reference_improved(slot)){
-        auto old=high_commercial::previous_document(slot);
-        legacy_revisions_.push_back({{old.id,high_commercial::previous_revision(slot)},std::move(old)});
-    }
-    rebuild_daily_shops(assets_);
-    rebuild_medium_commercial(assets_);
-    auto minamo_revision3=high_commercial::reference_document(46);
-    legacy_revisions_.push_back({{minamo_revision3.id,3U},std::move(minamo_revision3)});
-    auto gojo_revision3=high_commercial::previous_document(45);
-    legacy_revisions_.push_back({{gojo_revision3.id,3U},std::move(gojo_revision3)});
-    rebuild_high_commercial(assets_);
-    for(const std::size_t slot:{0U,8U,15U})legacy_revisions_.push_back(assets_[slot]);
-    apply_first4_pass1_buildings(assets_);
-    for(const std::size_t slot:{0U,8U,15U})legacy_revisions_.push_back(assets_[slot]);
-    apply_first4_reference_buildings(assets_);
-    if (revisions == BuiltinBuildingRevisions::Current)
-        reference_batch::apply_catalog(assets_,&legacy_revisions_);
+    next->assets=register_builtin_buildings(revisions,&next->legacy_revisions);
     rebuild_revision_index(*next);
     data_=std::move(next);
 }

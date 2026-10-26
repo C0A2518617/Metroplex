@@ -119,3 +119,59 @@ ctest --test-dir build/linux-review --output-on-failure \
 3. 大都市を近景で開き、すぐ移動・ズームして詳細生成が進行中の状態から都市を切り替える。ロード画面のキャンセルも確認する。待ち時間を記録し、ログの `Construction committed` と `Startup ready` に対応させる。
 4. 同じ都市で通常の建設進捗、建物の撤去、カメラの Near/Mid 切替を確認する。変更のない建物の詳細が一斉に消えず、撤去後の屋根・部材や影が取り残されないことを確認する。
 5. 起動時／切替時のロード表示、WebView2 HUD の再表示とフォーカス、鉄道運行、別名保存・再ロードを確認する。10 分の期限は通常操作で待って試す必要はなく、純粋な判定ロジックは Linux で境界値を確認済み。実機結果と都市規模・ビルド SHA はこの節に後日追記する。
+
+## 追加：CPU 計測・UI コマンド・カタログの構造整理（2026-10-26）
+
+起点は `review/waste-reduction-20261026` の `9776fba613044c076bfb9ff2a14f03a3182b2113`。着手時の remote master は `4ae50d6d15753ed15a85fa00638519591f1400f9` で、既存の 5 項目と壁／詳細表示の修正を維持した。Tracy とカタログは指定された `gpt-6.1-sol` の子エージェントに別ファイルを割り当て、共通ビルド・統合・Git 操作は主担当で行った。
+
+### 実装した範囲
+
+- **1 / Tracy CPU 記録**：`cmake/MetroplexProfiling.cmake` の interface target を通して、公式 v0.14.1 の `Tracy::TracyClient` と必要な定義を一緒にリンクする。公式 archive の SHA-256 を固定し、BSD-3-Clause の全文を `THIRD_PARTY.md` に保持。package／CMake install にもこの通知を同梱する。ON は localhost・on-demand の CPU 計測で、sampling・system tracing・GPU capture は有効化していない。OFF は取得・リンク・時計取得なし。同じスコープ／同じ行の zone 名衝突を解消し、既存 benchmark の動的名 `core::ScopedZone` API も維持した。
+- **3 / 型付きコマンド**：`ValidatedWebCommand` は検証済みの string／number／boolean を所有する。WebView2 host からアプリケーションへ move し、各ハンドラーが型付き getter で参照する。通常処理から canonical JSON の再生成と文字列探索・再解析を除去した。診断用の `to_json()` は明示的に呼んだ時だけ生成する。JSON の parser/schema、重複キー、64 KiB、96 フィールド、文字列長、有限数、許可フィールド、Unicode surrogate の検査は維持した。
+- **2・4 の限定部分**：512 件上限と FIFO、都市切替時の clear を `WebCommandQueue` に集約。所有者は従来と同じ UI／アプリケーションスレッドで、ゲーム状態を更新する順序・責務は main に残した。RmlUi も共通検証を通す。実際の RmlUi と React RoadsTray が送る既存の `roadBuilder/selectNarrowLane` が許可リストから漏れていたため、このアクションだけを追加した。未知アクション・未知フィールドの拒否は維持する。UI 全体の再実装・状態管理方式の変更はしていない。
+- **5 / CPU 境界**：`metroplex_ui_contracts` は renderer・Windows host・font・simulation をリンクしない。既存の JSON 試験に混在していた calendar／regional demand／road focus の検査は、内容を保って `ui_simulation_contract_tests` に分離。`cpu-contracts` preset は製品・shader・資産・Windows SDK の設定前に分岐し、7 件の CPU 回帰を通常の configure/build/ctest で実行できる。通常ビルドは同じ実装をリンクする。Linux 用ゲーム移植や engine 全体の target 分割ではない。
+- **6 / カタログ**：現行 palette と履歴付き catalog が共通の順序付き登録手順を使う。grocery 中間版と first4 pass1 など履歴側だけが行う処理は明示的な archive hook として保持。UUID／revision／形状／材料／appearance／provenance／不変 snapshot を検査した。資産ファイルや保存形式は変更していない。
+- **7 / D3D12MA** は導入していない。DX12 資源の実機計測を先に行うという区切りを維持する。
+
+### Linux で実行した結果
+
+| 検証 | 結果 |
+|---|---|
+| 新しい `cpu-contracts` preset、Tracy OFF | configure/build 成功、**7/7 CTest** 通過 |
+| 同じ CPU 構成、Tracy ON | configure/build 成功、記録試験を含む **8/8 CTest** 通過 |
+| 公式 v0.14.1 capture／csvexport | 接続成功。5 種類、計 **50 zone** の期待件数を実ファイルから確認。同じ出力先で再実行しても以前の記録を保持 |
+| 動的 `ScopedZone` adapter | ON/OFF の厳格警告ビルド成功。動的名と空名 fallback の **2 zone** を実記録し、元文字列変更後の名前保持も確認 |
+| OFF の依存 | `_deps` なし、compile commands に Tracy 定義／include なし、probe に Tracy／steady_clock symbol なし。OFF macro と adapter の `-O0` object に未解決 symbol なし |
+| 実エンジンの zone 使用箇所 | Tracy ON で `profiling.cpp` と `population_lod.cpp` の object compile 成功。benchmark の ON/OFF 構文確認、OFF の engine＋benchmark link 成功 |
+| JSON／キュー | 既存契約試験と追加試験が通過。型の等価性、数字文字列を誤変換しないこと、JSON に見える文字列、Unicode・NUL、無効入力に command を返さないこと、64 KiB 境界、入力寿命、FIFO、512 件上限、clear を検査 |
+| RmlUi コマンドのソース確認 | ソースから完全な JSON literal として抽出できた **15 件**が共通 validator を通過。動的生成全件や RmlUi 実行の検証ではない |
+| カタログ変更前後 | 両 mode 各 **94 entries**、過去 revision **401／241 件**。事前採取した **1,020 行**の inventory が全行一致（SHA-256 `04e9caf1cb7a3aabcc19ad988a06338c7c1fc47b05a32fe7a076a66fecabfb9e`） |
+| engine と関連回帰 | 建物 catalog／geometry／worker、UI simulation、visual inspector、保存・復旧、BC7、資産一覧、LOD、鉄道を含む **21/21 CTest** 通過 |
+| 保存統合 | `metroplex_tests --persistence-only`：**失敗 0** |
+
+カタログの hash は float のビットを含み、生成器に libm 演算もある。Linux の固定 digest を Windows に強制せず、通常試験では factory/reset、旧形状の保持された生成定義、revision chain、snapshot の不変条件を検査する。完全な変更前後比較には `--compare-inventory SAME_TOOLCHAIN_BASELINE` を使う。今回の完全一致は GCC 14.2 / Linux / Release の結果であり、異なる compiler のビット一致を保証する主張ではない。
+
+新規試験の初回にはテスト入力のタイプ名誤記と既存仕様に合わない拒否期待があり、試験を修正した。製品の検証を緩めて通したものではない。別途見つかった `selectNarrowLane` は上記の既存 UI／handler に根拠のある欠落修正。最終の関連試験に失敗は残っていない。GCC の既存警告は残る。
+
+主要ログはクラウドの `/tmp/metroplex-structure-{final-build,tests,persistence,syntax}.log`、`/tmp/metroplex-cpu-contract-{build,tests}.log`、`/tmp/metroplex-integrated-tracy-{build,tests}.log`、`/tmp/metroplex-catalog-integration-compare.log`。実記録は `build/cpu-contracts-tracy/profiling-capture/capture-*/`、動的名の記録は `/tmp/metroplex-tracy-adapter-proof/`。これらの一時ログ／バイナリはリポジトリへ追加しない。
+
+### 再実行と Windows 最終確認（未実施）
+
+軽い CPU 試験は以下で再実行できる。
+
+```sh
+cmake --preset cpu-contracts
+cmake --build --preset cpu-contracts
+ctest --preset cpu-contracts
+```
+
+Tracy を試す場合は通常 build directory と分け、CPU 構成に `-DMETROPLEX_ENABLE_TRACY=ON` を指定する。対応する公式 v0.14.1 `tracy-capture` と `tracy-csvexport` のパスを `METROPLEX_TRACY_CAPTURE_EXECUTABLE`／`METROPLEX_TRACY_CSVEXPORT_EXECUTABLE` に設定すると CTest に実記録試験が加わる。外部ツールを指定しなければ probe のみで、接続成功を確認したことにはならない。
+
+自宅では前節の壁・保存・配布確認に加え、次を確認する。
+
+1. 確認用ブランチを更新して LFS 実体を揃え、`build.bat build` で MSVC／Windows 製品コンパイルを確認する。上記 CPU preset と `metroplex_ui_simulation_contract_tests`、`metroplex_building_catalog_compatibility_tests`、WebView2 probe を実行する。
+2. RmlUi と Web UI の建設・道路（「一方通行・生活路」を含む）・鉄道操作、名前変更（日本語・引用符）、設定変更が従来通り動くことを確認。IME の確定／取消、DPI 変更、フォーカス移動、ドラッグ、F2 の HUD 表示切替も確認する。
+3. コピーした既存セーブを開き、建物の形・材料・壁／詳細の順序、都市切替、別名保存と再ロードを確認する。元セーブは上書きしない。
+4. 必要に応じ別 build directory で Tracy ON の probe と製品を Windows でビルドし、同じ v0.14.1 viewer/capture を localhost で接続する。通常配布用 preset は OFF を維持する。
+
+**Windows / MSVC / DX12 / WebView2 / RmlUi の実行・実配布起動は未検証。** tree-sitter の補助確認では変更した Windows ソースに基準から増えたエラー文脈はなかったが、Windows compile の代用ではない。Linux 製品 main の Windows 専用ヘッダー依存、未取得 LFS 1,423 件、PowerShell 実行環境の不在は前節と同じ制約。JSON 処理量の削減や構造整理について、未測定の FPS／ロード時間向上は約束していない。

@@ -67,7 +67,7 @@
 #include "engine/app/cities2_comparison_scene.h"
 #include "engine/app/population_city_fixture.h"
 #include "engine/app/city_systems_runtime.h"
-#include "engine/ui/web_message_contract.h"
+#include "engine/ui/web_command_queue.h"
 #include "engine/app/level_crossing_detection.h"
 #include "engine/graphics/road_visuals.h"
 #include "engine/graphics/residential_buildings.h"
@@ -2220,57 +2220,6 @@ std::string corridor_asset_key(metroplex::corridor::CorridorAssetReference refer
 }
 
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
-std::optional<std::string> web_json_string(std::string_view json, std::string_view key) {
-    const std::string token = "\"" + std::string(key) + "\":";
-    auto position = json.find(token);
-    if (position == std::string_view::npos) return {};
-    position += token.size();
-    while (position < json.size() && json[position] == ' ') ++position;
-    if (position >= json.size() || json[position] != '"') return {};
-    std::string value;
-    for (++position; position < json.size(); ++position) {
-        const char character = json[position];
-        if (character == '"') return value;
-        if (character != '\\') { value += character; continue; }
-        if (++position >= json.size()) return {};
-        switch (json[position]) {
-        case '"': value += '"'; break;
-        case '\\': value += '\\'; break;
-        case '/': value += '/'; break;
-        case 'b': value += '\b'; break;
-        case 'f': value += '\f'; break;
-        case 'n': value += '\n'; break;
-        case 'r': value += '\r'; break;
-        case 't': value += '\t'; break;
-        default: return {};
-        }
-    }
-    return {};
-}
-
-std::optional<double> web_json_number(std::string_view json, std::string_view key) {
-    const std::string token = "\"" + std::string(key) + "\":";
-    auto position = json.find(token);
-    if (position == std::string_view::npos) return {};
-    position += token.size();
-    while (position < json.size() && json[position] == ' ') ++position;
-    double value = 0.0;
-    const auto result = std::from_chars(json.data() + position, json.data() + json.size(), value);
-    if (result.ec != std::errc{}) return {};
-    return value;
-}
-
-std::optional<bool> web_json_bool(std::string_view json, std::string_view key) {
-    const std::string token = "\"" + std::string(key) + "\":";
-    auto position = json.find(token);
-    if (position == std::string_view::npos) return {};
-    position += token.size();
-    while (position < json.size() && json[position] == ' ') ++position;
-    if (json.substr(position, 4U) == "true") return true;
-    if (json.substr(position, 5U) == "false") return false;
-    return {};
-}
-
 std::optional<metroplex::corridor::CorridorAssetReference> corridor_asset_reference(std::string_view value) {
     const auto first = value.find(':');
     const auto second = first == std::string_view::npos ? std::string_view::npos : value.find(':', first + 1U);
@@ -3484,7 +3433,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         renderer.set_vehicle_order_v1(vehicle_order_normal_route &&
             !has_exact_diagnostic_flag(L"--no-vehicle-order-v1"));
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
-        std::deque<std::string> web_ui_messages;
+        ui::WebCommandQueue web_ui_messages;
         platform::windows::WebView2Host web_ui;
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
         std::unique_ptr<ui::RmlConstruction> rml_construction;
@@ -3598,7 +3547,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if(arguments.find(L"--web-construction")==std::wstring::npos && !asset_builder_mode) {
             auto retained=std::make_unique<ui::RmlConstruction>();
             if(retained->initialize(runtime_paths.install_root/"rml_construction",
-                [&](std::string message){if(web_ui_messages.size()<512U)web_ui_messages.push_back(std::move(message));},
+                [&](std::string message) {
+                    auto validated = ui::validate_web_message(message);
+                    if (validated.command) (void)web_ui_messages.push(std::move(*validated.command));
+                    else core::log_format(core::LogLevel::Warning,
+                        "RmlUi rejected message: {}", validated.error);
+                },
                 [&](std::string_view action){
                     (void)web_ui.post_json("{\"type\":\"retainedConstruction\",\"action\":\""+std::string(action)+"\"}");
                 })) rml_construction=std::move(retained);
@@ -3630,8 +3584,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             const auto document = runtime_paths.install_root / "web_ui" / "final.html";
             web_ui_enabled = web_ui.initialize(window.native_handle(), document,
                 runtime_paths.user_data_root / "webview2", true,
-                [&web_ui_messages](std::string_view message) {
-                    if (web_ui_messages.size() < 512U) web_ui_messages.emplace_back(message);
+                [&web_ui_messages](ui::ValidatedWebCommand message) {
+                    (void)web_ui_messages.push(std::move(message));
                 }, asset_builder_mode ? L"assetBuilder=1" :
                     ui_screenshot_view == L"selection-analysis" ?
                         L"inspectionMode=advanced" : L"");
@@ -19111,10 +19065,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             camera_velocity_z = 0.0;
         };
         const auto process_web_ui_messages = [&] {
-            while (!web_ui_messages.empty()) {
-                const std::string message = std::move(web_ui_messages.front());
-                web_ui_messages.pop_front();
-                const auto type = web_json_string(message, "type");
+            while (auto queued = web_ui_messages.pop()) {
+                const auto message = std::move(*queued);
+                const auto type = message.string("type");
                 if (!type) continue;
                 if (*type == "ready") {
                     web_ui.mark_document_ready();
@@ -19145,7 +19098,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (!native_glass_surfaces_enabled || !web_ui.ready() || !web_ui.visible()) continue;
                     // The host has already canonicalized the strict flat schema.
                     // No JSON array/string can masquerade as a primitive field.
-                    const auto n=[&](std::string_view key){return web_json_number(message,key).value_or(-1.0);};
+                    const auto n=[&](std::string_view key){return message.number(key).value_or(-1.0);};
                     const auto id=[&](std::string_view key){return static_cast<std::uint64_t>(n(key));};
                     const auto now=std::chrono::steady_clock::now();
                     if (*type == "nativeGlassBegin") {
@@ -19167,9 +19120,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         native_glass_pending.snapshot.viewport_width=window.width();
                         native_glass_pending.snapshot.viewport_height=window.height();
                         native_glass_pending.opacity=static_cast<float>(n("opacity"));
-                        native_glass_pending.reduced_motion=web_json_bool(message,"reducedMotion").value_or(false);
-                        native_glass_pending.high_contrast=web_json_bool(message,"highContrast").value_or(false);
-                        native_glass_pending.reduce_transparency=web_json_bool(message,"reduceTransparency").value_or(false);
+                        native_glass_pending.reduced_motion=message.boolean("reducedMotion").value_or(false);
+                        native_glass_pending.high_contrast=message.boolean("highContrast").value_or(false);
+                        native_glass_pending.reduce_transparency=message.boolean("reduceTransparency").value_or(false);
                         continue;
                     }
                     auto& pending=native_glass_pending;
@@ -19193,8 +19146,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         surface.clip_left=static_cast<float>(n("clipLeft")*pending.sx); surface.clip_top=static_cast<float>(n("clipTop")*pending.sy);
                         surface.clip_right=static_cast<float>(n("clipRight")*pending.sx); surface.clip_bottom=static_cast<float>(n("clipBottom")*pending.sy);
                         surface.viewport_width=window.width(); surface.viewport_height=window.height();
-                        surface.hover=web_json_bool(message,"hovered").value_or(false)?1.F:0.F;
-                        surface.pressed=web_json_bool(message,"pressed").value_or(false)?1.F:0.F;
+                        surface.hover=message.boolean("hovered").value_or(false)?1.F:0.F;
+                        surface.pressed=message.boolean("pressed").value_or(false)?1.F:0.F;
                         surface.opacity=pending.opacity; surface.reduced_motion=pending.reduced_motion;
                         surface.high_contrast=pending.high_contrast; surface.reduce_transparency=pending.reduce_transparency;
                         for(std::uint32_t i=0;i<pending.snapshot.count;++i) if(pending.seen[i]) {
@@ -19240,15 +19193,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         "clipRight", "clipBottom", "viewportWidth", "viewportHeight", "dpr", "serial", "epoch", "nonce"};
                     std::array<double, keys.size()> values{};
                     bool valid = message.size() <= 2048U && web_ui.ready() && web_ui.visible() &&
-                        web_json_number(message, "version").value_or(0.0) == 1.0;
+                        message.number("version").value_or(0.0) == 1.0;
                     for (std::size_t index = 0U; index < keys.size(); ++index) {
-                        const auto value = web_json_number(message, keys[index]);
+                        const auto value = message.number(keys[index]);
                         valid = valid && value.has_value() && std::isfinite(value.value_or(0.0));
                         values[index] = value.value_or(0.0);
                     }
-                    const auto visible = web_json_bool(message, "visible");
-                    const auto hovered = web_json_bool(message, "hovered");
-                    const auto pressed = web_json_bool(message, "pressed");
+                    const auto visible = message.boolean("visible");
+                    const auto hovered = message.boolean("hovered");
+                    const auto pressed = message.boolean("pressed");
                     valid = valid && visible.has_value() && hovered.has_value() && pressed.has_value() &&
                         values[9] >= 1.0 && values[9] <= 16384.0 &&
                         values[10] >= 1.0 && values[10] <= 16384.0 &&
@@ -19269,7 +19222,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     valid = std::isfinite(sx) && std::isfinite(sy) &&
                         std::abs(sx - sy) <= .025 && std::abs(sx - values[11]) <= .05 &&
                         dpi_scale >= .5 && dpi_scale <= 4.0 && std::abs(sx - dpi_scale) <= .05;
-                    const bool glass = web_json_string(message, "theme").value_or("") == "glass";
+                    const bool glass = message.string("theme").value_or("") == "glass";
                     if (visible.value_or(false) && glass) {
                         valid = valid && values[0] >= 0.0 && values[1] >= 0.0 &&
                             values[2] > 0.0 && values[3] > 0.0 &&
@@ -19309,19 +19262,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
                 if(*type=="retainedConstruction") {
                     if(rml_construction) {
-                        const auto action=web_json_string(message,"action").value_or("");
+                        const auto action=message.string("action").value_or("");
                         if(action=="escape") (void)rml_construction->escape();
                         else if(action=="style") {
-                            const double vw=web_json_number(message,"viewportWidth").value_or(window.width());
-                            const double vh=web_json_number(message,"viewportHeight").value_or(window.height());
-                            rml_construction_style.scale=static_cast<float>(std::clamp(web_json_number(message,"scale").value_or(1)*window.width()/std::max(1.0,vw),.5,2.5));
-                            rml_construction_style.bottom=static_cast<float>(web_json_number(message,"bottom").value_or(235)*window.height()/std::max(1.0,vh));
-                            rml_construction_style.opacity=static_cast<float>(web_json_number(message,"opacity").value_or(.35));
-                            rml_construction_style.glass=native_glass_surfaces_enabled && web_json_bool(message,"glass").value_or(true);
-                            rml_construction_style.reduced_motion=web_json_bool(message,"reducedMotion").value_or(false);
-                            rml_construction_style.high_contrast=web_json_bool(message,"highContrast").value_or(false);
-                            rml_construction_style.reduce_transparency=web_json_bool(message,"reduceTransparency").value_or(false);
-                            rml_construction_style.feature_open=web_json_bool(message,"featureOpen").value_or(false);
+                            const double vw=message.number("viewportWidth").value_or(window.width());
+                            const double vh=message.number("viewportHeight").value_or(window.height());
+                            rml_construction_style.scale=static_cast<float>(std::clamp(message.number("scale").value_or(1)*window.width()/std::max(1.0,vw),.5,2.5));
+                            rml_construction_style.bottom=static_cast<float>(message.number("bottom").value_or(235)*window.height()/std::max(1.0,vh));
+                            rml_construction_style.opacity=static_cast<float>(message.number("opacity").value_or(.35));
+                            rml_construction_style.glass=native_glass_surfaces_enabled && message.boolean("glass").value_or(true);
+                            rml_construction_style.reduced_motion=message.boolean("reducedMotion").value_or(false);
+                            rml_construction_style.high_contrast=message.boolean("highContrast").value_or(false);
+                            rml_construction_style.reduce_transparency=message.boolean("reduceTransparency").value_or(false);
+                            rml_construction_style.feature_open=message.boolean("featureOpen").value_or(false);
                             rml_construction->set_style(rml_construction_style);
                             rml_construction_style_ready=true;
                         }
@@ -19330,7 +19283,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
 #endif
                 if (*type == "uiLocale") {
-                    const auto language = web_json_string(message, "language").value_or("");
+                    const auto language = message.string("language").value_or("");
                     if (language != "ja" && language != "en") continue;
                     auto updated_settings = shipping_settings;
                     updated_settings.language = language;
@@ -19349,28 +19302,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "uiInputCapture") {
-                    web_modal_input_capture = web_json_bool(message, "modal").value_or(false);
-                    web_text_input_capture = web_json_bool(message, "text").value_or(false);
-                    web_pointer_input_capture = web_json_bool(message, "pointer").value_or(false);
+                    web_modal_input_capture = message.boolean("modal").value_or(false);
+                    web_text_input_capture = message.boolean("text").value_or(false);
+                    web_pointer_input_capture = message.boolean("pointer").value_or(false);
                     if (web_world_input_blocked()) cancel_native_world_input();
                     continue;
                 }
                 if (*type == "constructionExerciseDiagnostic") {
                     core::log_format(core::LogLevel::Info,
                         "Construction UI click index={} found={} disabled={} feature={}",
-                        static_cast<unsigned>(web_json_number(message, "index").value_or(999.0)),
-                        web_json_bool(message, "found").value_or(false),
-                        web_json_bool(message, "disabled").value_or(false),
-                        web_json_string(message, "activeFeature").value_or(""));
+                        static_cast<unsigned>(message.number("index").value_or(999.0)),
+                        message.boolean("found").value_or(false),
+                        message.boolean("disabled").value_or(false),
+                        message.string("activeFeature").value_or(""));
                     continue;
                 }
                 if (*type == "renameBuilding") {
                     const auto selection = world_selection.current();
-                    const auto id = web_json_number(message, "id").value_or(0);
+                    const auto id = message.number("id").value_or(0);
                     if (selection.kind == ui::SelectionKind::Building &&
                         id == static_cast<double>(selection.id)) {
                         (void)parcel_buildings.rename({selection.id, selection.generation},
-                            web_json_string(message, "name").value_or(""));
+                            message.string("name").value_or(""));
                     }
                     continue;
                 }
@@ -19386,36 +19339,36 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 
                 if (*type == "newWorldPreset") {
                     if(player_ui.screen!=ui::UiScreen::NewGameSetup || new_world_creation.creating())continue;
-                    if(!select_pending_terrain_preset(web_json_string(message,"presetId").value_or("")))
+                    if(!select_pending_terrain_preset(message.string("presetId").value_or("")))
                         new_world_creation.reject({},app::new_world::Error::InvalidPreset,"Select a valid map");
                     continue;
                 }
                 if (*type == "newWorldCreate") {
-                    create_new_world({web_json_string(message,"requestId").value_or(""),
-                        web_json_string(message,"cityName").value_or(""),web_json_string(message,"presetId").value_or(""),
-                        web_json_string(message,"difficulty").value_or(""),web_json_string(message,"startPreset").value_or(""),
-                        web_json_bool(message,"tutorialEnabled")});
+                    create_new_world({message.string("requestId").value_or(""),
+                        message.string("cityName").value_or(""),message.string("presetId").value_or(""),
+                        message.string("difficulty").value_or(""),message.string("startPreset").value_or(""),
+                        message.boolean("tutorialEnabled")});
                     continue;
                 }
                 if (*type == "newGameDifficulty") {
-                    const auto value = web_json_string(message, "value").value_or("Normal");
+                    const auto value = message.string("value").value_or("Normal");
                     pending_game_difficulty = value == "Easy" ? game::Difficulty::Easy :
                         value == "Hard" ? game::Difficulty::Hard : game::Difficulty::Normal;
                     continue;
                 }
                 if (*type == "newGamePreset") {
                     pending_rail_ready_start =
-                        web_json_string(message, "value").value_or("Empty") == "RailReady";
+                        message.string("value").value_or("Empty") == "RailReady";
                     continue;
                 }
                 if (*type == "disaster") {
                     if (!game_active) continue;
-                    const auto action = web_json_string(message, "action").value_or("");
+                    const auto action = message.string("action").value_or("");
                     if (action == "meltdown") {
-                        const auto id = web_json_number(message, "generatorId").value_or(0.0);
+                        const auto id = message.number("generatorId").value_or(0.0);
                         const bool valid_id = std::isfinite(id) && id >= 1.0 && id <= 9'007'199'254'740'991.0 && std::floor(id) == id;
                         const bool triggered = valid_id && disasters.trigger_meltdown(static_cast<std::uint64_t>(id),
-                            web_json_number(message, "severity").value_or(0.5), utility_tick, power_network);
+                            message.number("severity").value_or(0.5), utility_tick, power_network);
                         disaster_status = triggered ?
                             "原子炉事故が発生しました。発電停止・周辺被害・6か月間の放射能汚染が発生します。" :
                             "稼働中の原子力発電所を選んでください。停止・故障・事故中の原子炉は対象にできません。";
@@ -19428,10 +19381,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             notification_feed.push(disaster_status, ui::NotificationSeverity::Critical, utility_tick);
                         }
                     } else if (action == "trigger") {
-                        const auto kind = static_cast<simulation::DisasterKind>(web_json_number(message, "kind").value_or(0));
+                        const auto kind = static_cast<simulation::DisasterKind>(message.number("kind").value_or(0));
                         const bool triggered = disasters.trigger(kind, camera.center_x, camera.center_y,
-                            web_json_number(message, "radius").value_or(250.0),
-                            web_json_number(message, "severity").value_or(0.5), utility_tick, &terrain_heightfield);
+                            message.number("radius").value_or(250.0),
+                            message.number("severity").value_or(0.5), utility_tick, &terrain_heightfield);
                         disaster_status = triggered ? "災害が発生しました。時間を進めると被害が進行します。" :
                             "発生条件を満たしません。津波は水域に近い地点を選んでください。";
                     } else {
@@ -19485,41 +19438,41 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (*type == "buildingPlacement") {
                     const auto selection = world_selection.current();
                     if (selection.kind == ui::SelectionKind::Building &&
-                        web_json_number(message, "id").value_or(0) == static_cast<double>(selection.id) &&
-                        web_json_number(message, "generation").value_or(-1) == static_cast<double>(selection.generation) &&
+                        message.number("id").value_or(0) == static_cast<double>(selection.id) &&
+                        message.number("generation").value_or(-1) == static_cast<double>(selection.generation) &&
                         std::as_const(parcel_buildings).find(building::BuildingReference{selection.id, selection.generation}) &&
                         parcel_buildings.set_asset_placement(selection.id,
-                            static_cast<float>(web_json_number(message, "x").value_or(0)),
-                            static_cast<float>(web_json_number(message, "z").value_or(0)))) {
+                            static_cast<float>(message.number("x").value_or(0)),
+                            static_cast<float>(message.number("z").value_or(0)))) {
                         construction_recheck = true;
                         page_upload_required = true;
                         building_upload_required = true;
                         building_pick_revision.reset();
                     }
                     visual_inspector_request_id = std::max(visual_inspector_request_id,
-                        static_cast<std::uint64_t>(web_json_number(message, "requestId").value_or(0)));
+                        static_cast<std::uint64_t>(message.number("requestId").value_or(0)));
                     continue;
                 }
                 if (*type == "buildingSurface") {
                     const auto selection = world_selection.current();
                     if (selection.kind == ui::SelectionKind::Building &&
-                        web_json_number(message, "id").value_or(0) == static_cast<double>(selection.id) &&
-                        web_json_number(message, "generation").value_or(-1) == static_cast<double>(selection.generation) &&
+                        message.number("id").value_or(0) == static_cast<double>(selection.id) &&
+                        message.number("generation").value_or(-1) == static_cast<double>(selection.generation) &&
                         std::as_const(parcel_buildings).find(building::BuildingReference{selection.id, selection.generation}) &&
                         parcel_buildings.set_parcel_surface(selection.id, static_cast<building::ParcelSurfaceOverride>(
-                            static_cast<unsigned>(web_json_number(message, "surface").value_or(0))))) {
+                            static_cast<unsigned>(message.number("surface").value_or(0))))) {
                         construction_recheck = true;
                         page_upload_required = true;
                         building_upload_required = true;
                     }
                     visual_inspector_request_id = std::max(visual_inspector_request_id,
-                        static_cast<std::uint64_t>(web_json_number(message, "requestId").value_or(0)));
+                        static_cast<std::uint64_t>(message.number("requestId").value_or(0)));
                     continue;
                 }
                 if (*type == "musicPlayer") {
-                    const auto action = web_json_string(message, "action").value_or("");
+                    const auto action = message.string("action").value_or("");
                     if (action == "select")
-                        (void)music_player.select(static_cast<std::size_t>(web_json_number(message, "track").value_or(0.0)));
+                        (void)music_player.select(static_cast<std::size_t>(message.number("track").value_or(0.0)));
                     else if (action == "next") (void)music_player.next(1);
                     else if (action == "previous") (void)music_player.next(-1);
                     else if (action == "pause") audio_system.set_music_paused(true);
@@ -19537,9 +19490,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "audioSettings") {
-                    const auto channel = web_json_string(message, "channel").value_or("");
+                    const auto channel = message.string("channel").value_or("");
                     const auto value = static_cast<float>(std::clamp(
-                        web_json_number(message, "value").value_or(1.0), 0.0, 1.0));
+                        message.number("value").value_or(1.0), 0.0, 1.0));
                     if (channel == "master") shipping_settings.master_volume = value;
                     else if (channel == "effects") {
                         shipping_settings.effects_volume = value;
@@ -19561,40 +19514,40 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #include "engine/app/city_systems_commands.inc"
                 if (*type == "financeTax") {
                     const auto category_index = static_cast<std::size_t>(std::clamp(
-                        web_json_number(message, "category").value_or(0.0), 0.0, 3.0));
+                        message.number("category").value_or(0.0), 0.0, 3.0));
                     constexpr std::array categories{
                         finance::RevenueCategory::ResidentialProperty,
                         finance::RevenueCategory::CommercialProperty,
                         finance::RevenueCategory::IndustrialProperty,
                         finance::RevenueCategory::OfficeProperty};
                     const auto rate = std::clamp(
-                        web_json_number(message, "rate").value_or(0.0), 0.0, 0.20);
+                        message.number("rate").value_or(0.0), 0.0, 0.20);
                     player_commands.enqueue(ui::SetTaxRateCommand{categories[category_index], rate});
                     continue;
                 }
                 if (*type == "financeFunding") {
                     const auto service_index = static_cast<std::size_t>(std::clamp(
-                        web_json_number(message, "service").value_or(0.0), 0.0, 3.0));
+                        message.number("service").value_or(0.0), 0.0, 3.0));
                     constexpr std::array services{
                         civic::CivicServiceType::Fire, civic::CivicServiceType::Police,
                         civic::CivicServiceType::Healthcare, civic::CivicServiceType::Education};
                     const auto funding = std::clamp(
-                        web_json_number(message, "funding").value_or(1.0), 0.0, 2.0);
+                        message.number("funding").value_or(1.0), 0.0, 2.0);
                     player_commands.enqueue(ui::SetFundingCommand{services[service_index], funding});
                     continue;
                 }
                 if (*type == "financeDebt") {
-                    const auto action = web_json_string(message, "action").value_or("");
-                    const auto amount = web_json_number(message, "amount");
-                    const auto term_value = web_json_number(message, "termYears");
-                    const auto bond_value = web_json_number(message, "bondId");
+                    const auto action = message.string("action").value_or("");
+                    const auto amount = message.number("amount");
+                    const auto term_value = message.number("termYears");
+                    const auto bond_value = message.number("bondId");
                     const auto valid_term = term_value && std::isfinite(*term_value) &&
                         (*term_value == 5.0 || *term_value == 10.0 || *term_value == 20.0);
                     const auto valid_bond = bond_value && std::isfinite(*bond_value) &&
                         *bond_value >= 1.0 && *bond_value <= 9'007'199'254'740'991.0 &&
                         std::floor(*bond_value) == *bond_value;
                     if (action == "restructure") {
-                        const auto haircut = web_json_number(message, "haircut").value_or(0.0);
+                        const auto haircut = message.number("haircut").value_or(0.0);
                         const auto years = static_cast<std::uint32_t>(term_value.value_or(5.0));
                         const bool changed = visual_finance.restructure_debt(haircut, years, 0.0);
                         finance_debt_status_action = action;
@@ -19625,10 +19578,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "zoneAuto") {
-                    const auto preset = web_json_string(message, "preset").value_or("RCIO");
+                    const auto preset = message.string("preset").value_or("RCIO");
                     auto_zoning_mask = preset == "RC" ? 0x03U : preset == "RCO" ? 0x1bU : 0x1fU;
-                    auto_zone_new_roads = web_json_bool(message, "roadside").value_or(false);
-                    if (!web_json_bool(message, "activate").value_or(true)) continue;
+                    auto_zone_new_roads = message.boolean("roadside").value_or(false);
+                    if (!message.boolean("activate").value_or(true)) continue;
                     clear_player_views();
                     player_ui.screen = ui::UiScreen::City;
                     player_ui.category = ui::BuildCategory::Zoning;
@@ -19639,18 +19592,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "constructionFreeze") {
-                    visual_finance.set_construction_frozen(web_json_bool(message, "frozen").value_or(false));
+                    visual_finance.set_construction_frozen(message.boolean("frozen").value_or(false));
                     preview_upload_required = true;
                     continue;
                 }
                 if (*type == "zoneStyle") {
                     zoning_density = static_cast<std::int32_t>(std::clamp(
-                        web_json_number(message, "density").value_or(2.0), 0.0, 4.0));
+                        message.number("density").value_or(2.0), 0.0, 4.0));
                     preview_upload_required = true;
                     continue;
                 }
                 if (*type == "utilityFacility") {
-                    const auto kind = web_json_string(message, "kind").value_or("Power");
+                    const auto kind = message.string("kind").value_or("Power");
                     clear_player_views();
                     utility_facility_mode = kind == "Water" ? ui::UtilityFacilityKind::WaterPlant :
                         kind == "Sewage" ? ui::UtilityFacilityKind::SewagePlant :
@@ -19682,11 +19635,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "propSettings") {
-                    const bool row=web_json_string(message,"mode").value_or("Single")=="Row";
+                    const bool row=message.string("mode").value_or("Single")=="Row";
                     if (row!=prop_row_mode) prop_row_start.reset();
                     prop_row_mode=row;
-                    prop_spacing=web_json_number(message,"spacing").value_or(3.0);
-                    prop_align_row=web_json_bool(message,"align").value_or(true);
+                    prop_spacing=message.number("spacing").value_or(3.0);
+                    prop_align_row=message.boolean("align").value_or(true);
                     preview_upload_required=true;
                     continue;
                 }
@@ -19701,7 +19654,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (*type == "utilityImport") {
                     if (road_distribution.enabled) {
                         const auto before = capture_infrastructure_history();
-                        road_distribution.import_enabled = web_json_bool(message, "enabled").value_or(false);
+                        road_distribution.import_enabled = message.boolean("enabled").value_or(false);
                         (void)refresh_utility_coverage();
                         push_infrastructure_history(before);
                         preview_upload_required = true;
@@ -19709,15 +19662,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "utilityReport") {
-                    utility_report_open=web_json_bool(message,"enabled").value_or(false);
+                    utility_report_open=message.boolean("enabled").value_or(false);
                     last_web_ui_snapshot=std::chrono::steady_clock::time_point::min();
                     continue;
                 }
                 if (*type == "focusUtility") {
-                    const auto id=static_cast<std::uint64_t>(web_json_number(message,"id").value_or(0));
-                    const auto network=static_cast<unsigned>(web_json_number(message,"network").value_or(0));
+                    const auto id=static_cast<std::uint64_t>(message.number("id").value_or(0));
+                    const auto network=static_cast<unsigned>(message.number("network").value_or(0));
                     double x=0,z=0; bool found=false;
-                    if(web_json_string(message,"target").value_or("")=="district") {
+                    if(message.string("target").value_or("")=="district") {
                         for(const auto& district:road_distribution_layout.districts()) if(district.id==id && road_distribution.enabled) {
                             const auto target=ui::road_focus_target(road_source,id);
                             if(target){x=target->x;z=target->z;found=true;} break;
@@ -19738,43 +19691,43 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "photoMode") {
-                    photo_mode=web_json_bool(message,"enabled").value_or(false);
+                    photo_mode=message.boolean("enabled").value_or(false);
                     continue;
                 }
                 if (*type == "photoFocus") {
-                    photo_cursor_uv = {static_cast<float>(*web_json_number(message,"u")),
-                        static_cast<float>(*web_json_number(message,"v"))};
+                    photo_cursor_uv = {static_cast<float>(*message.number("u")),
+                        static_cast<float>(*message.number("v"))};
                     continue;
                 }
                 if (*type == "photoSettings") {
-                    photo_autofocus = *web_json_bool(message,"autofocus");
-                    photo_manual_depth = static_cast<float>(*web_json_number(message,"depth"));
-                    photo_sharp_range = static_cast<float>(*web_json_number(message,"range"));
-                    photo_blur = static_cast<float>(*web_json_number(message,"blur"));
-                    photo_grade = static_cast<float>(*web_json_number(message,"grade"));
+                    photo_autofocus = *message.boolean("autofocus");
+                    photo_manual_depth = static_cast<float>(*message.number("depth"));
+                    photo_sharp_range = static_cast<float>(*message.number("range"));
+                    photo_blur = static_cast<float>(*message.number("blur"));
+                    photo_grade = static_cast<float>(*message.number("grade"));
                     continue;
                 }
                 if (*type == "photoTime") {
-                    const auto hour = static_cast<float>(*web_json_number(message,"minutes") / 60.0);
+                    const auto hour = static_cast<float>(*message.number("minutes") / 60.0);
                     solar_clock.hour = hour;
-                    if (*web_json_bool(message,"running")) forced_time_of_day.reset();
+                    if (*message.boolean("running")) forced_time_of_day.reset();
                     else forced_time_of_day = hour;
                     continue;
                 }
                 if (*type == "photoWeather") {
-                    weather_state = *web_json_string(message,"weather") == "Rain" ?
+                    weather_state = *message.string("weather") == "Rain" ?
                         graphics::WeatherState::Rain : graphics::WeatherState::Clear;
                     renderer.set_weather(weather_state);
                     continue;
                 }
                 if (*type == "photoDetail") {
-                    camera.high_resolution = *web_json_bool(message,"enabled");
+                    camera.high_resolution = *message.boolean("enabled");
                     continue;
                 }
                 if (*type == "photoCamera") {
                     if (!photo_mode || train_cab_view) continue;
-                    const auto key = *web_json_string(message,"key");
-                    const auto value = *web_json_number(message,"value");
+                    const auto key = *message.string("key");
+                    const auto value = *message.number("value");
                     constexpr double radians_per_degree = 0.017453292519943295;
                     camera.allow_horizon = true;
                     if (key == "fov") camera.vertical_fov = value * radians_per_degree;
@@ -19788,9 +19741,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "directConstruction") {
-                    const auto key = web_json_string(message, "id").value_or("");
+                    const auto key = message.string("id").value_or("");
                     const auto spec = building::find_direct_building(growable_building_catalog, key);
-                    const auto quote = web_json_number(message, "price").value_or(-1.0);
+                    const auto quote = message.number("price").value_or(-1.0);
                     clear_player_views();
                     if (!game_active || !spec || !std::isfinite(quote) ||
                         std::abs(quote - scaled_construction_cost(spec->base_cost)) > 1e-6) {
@@ -19850,7 +19803,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "propTool") {
-                    const auto kind = web_json_string(message, "kind").value_or("");
+                    const auto kind = message.string("kind").value_or("");
                     clear_player_views();
                     prop_remove = kind == "Remove";
                     if (!prop_remove) prop_mode = kind == "Tree" ? world::PropKind::Tree :
@@ -19865,7 +19818,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (*type == "zoningDepth") {
                     zoning_frontage_depth = std::clamp(
-                        web_json_number(message, "depth").value_or(10.0), 1.0, 12.0);
+                        message.number("depth").value_or(10.0), 1.0, 12.0);
                     zoning_tool.set_frontage_depth(zoning_frontage_depth);
                     preview_upload_required = true;
                     continue;
@@ -19885,14 +19838,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                          player_ui.active_option == ui::UiControlId::RailStationSurface ||
                          player_ui.active_option == ui::UiControlId::RailStationElevated ||
                          player_ui.active_option == ui::UiControlId::RailStationUnderground) &&
-                        !web_json_number(message,"height");
-                    if (const auto tracks = web_json_number(message, "tracks"))
+                        !message.number("height");
+                    if (const auto tracks = message.number("tracks"))
                         rail_double_track = std::lround(*tracks) == 2L;
-                    if (const auto elevation = web_json_string(message, "elevation")) {
+                    if (const auto elevation = message.string("elevation")) {
                         rail_target_height = *elevation == "Elevated" ? 6.0 :
                             *elevation == "Underground" ? -6.0 : 0.0;
                     }
-                    if (const auto height = web_json_number(message, "height"))
+                    if (const auto height = message.number("height"))
                         rail_target_height = std::clamp(*height, -12.0, 30.0);
                     rail_smooth_grade = true;
                     rail_selected_elevation = rail_target_height > 0.0 ? rail::RailElevationMode::Elevated :
@@ -19920,16 +19873,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (*type == "roadElevation") {
                     road_height_offset = std::clamp(
-                        web_json_number(message, "height").value_or(0.0), -12.0, 30.0);
+                        message.number("height").value_or(0.0), -12.0, 30.0);
                     preview_upload_required = true;
                     continue;
                 }
                 if (*type == "municipalLand") {
                     const building::ParcelReference ref{
-                        static_cast<std::uint64_t>(web_json_number(message, "id").value_or(0)),
-                        static_cast<std::uint32_t>(web_json_number(message, "generation").value_or(0))};
+                        static_cast<std::uint64_t>(message.number("id").value_or(0)),
+                        static_cast<std::uint32_t>(message.number("generation").value_or(0))};
                     const auto* parcel = std::as_const(parcel_buildings).find(ref);
-                    const auto action = web_json_string(message, "action").value_or("");
+                    const auto action = message.string("action").value_or("");
                     const auto land_selection = world_selection.current();
                     bool accepted = false;
                     bool clear_site = parcel != nullptr;
@@ -19957,17 +19910,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "infrastructurePlan") {
-                    const auto action = web_json_string(message, "action").value_or("");
+                    const auto action = message.string("action").value_or("");
                     if (action == "announce") {
                         visual_land_value.set_plan_chunk_world_size(zoning.config().chunk_world_size);
                         const auto kind = static_cast<land_use::InfrastructurePlanKind>(
-                            static_cast<unsigned>(web_json_number(message, "kind").value_or(0)));
+                            static_cast<unsigned>(message.number("kind").value_or(0)));
                         const auto id = visual_land_value.announce_plan(kind, camera.center_x, camera.center_y,
-                            web_json_number(message, "radius").value_or(500), kind == land_use::InfrastructurePlanKind::Rail ? .18 : .10,
+                            message.number("radius").value_or(500), kind == land_use::InfrastructurePlanKind::Rail ? .18 : .10,
                             utility_tick);
                         infrastructure_plan_status = id ? "計画を発表しました" : "計画を発表できませんでした";
                     } else if (action == "cancel") {
-                        const auto id = static_cast<std::uint64_t>(web_json_number(message, "id").value_or(0));
+                        const auto id = static_cast<std::uint64_t>(message.number("id").value_or(0));
                         infrastructure_plan_status = visual_land_value.cancel_plan(id, utility_tick) ?
                             "計画を中止しました" : "発表中の計画を選んでください";
                     }
@@ -19978,7 +19931,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (*type == "visualRenderPreset") {
                         const auto previous_quality = shipping_settings.graphics;
                         accepted = app::apply_visual_render_preset(
-                            static_cast<unsigned>(web_json_number(message, "purpose").value_or(0.0)),
+                            static_cast<unsigned>(message.number("purpose").value_or(0.0)),
                             shipping_settings, visual_tuning);
                         if (accepted) {
                             if (previous_quality != shipping_settings.graphics) {
@@ -19989,8 +19942,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             visual_inspector_status = "プリセット適用済み・未保存";
                         }
                     } else if (*type == "visualTuning") {
-                        accepted = visual_tuning.set(web_json_string(message, "key").value_or(""),
-                            static_cast<float>(web_json_number(message, "value").value_or(0.0)));
+                        accepted = visual_tuning.set(message.string("key").value_or(""),
+                            static_cast<float>(message.number("value").value_or(0.0)));
                         if (accepted) visual_inspector_status = "適用済み・未保存";
                     } else if (*type == "visualTuningReset") {
                         visual_tuning = graphics::VisualTuningValues{};
@@ -20013,12 +19966,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                         ++visual_inspector_revision;
                         visual_inspector_request_id = std::max(visual_inspector_request_id,
-                            static_cast<std::uint64_t>(web_json_number(message, "requestId").value_or(0.0)));
+                            static_cast<std::uint64_t>(message.number("requestId").value_or(0.0)));
                     }
                     continue;
                 }
                 if (*type == "roadHeightMode") {
-                    const auto mode = web_json_string(message, "mode").value_or("");
+                    const auto mode = message.string("mode").value_or("");
                     if (mode == "KeepEndpoints" || mode == "FollowTerrain") {
                         road_follow_terrain = mode == "FollowTerrain";
                         preview_upload_required = true;
@@ -20027,12 +19980,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (*type == "roadGridSpacing") {
                     road_tool.set_grid_spacing(
-                        web_json_number(message, "spacing").value_or(32.0));
+                        message.number("spacing").value_or(32.0));
                     preview_upload_required = true;
                     continue;
                 }
                 if (*type == "terrainTool") {
-                    const auto mode = web_json_string(message, "mode").value_or("Raise");
+                    const auto mode = message.string("mode").value_or("Raise");
                     clear_player_views();
                     terrain_tool_mode = mode == "Lower" ? TerrainToolMode::Lower :
                         mode == "Level" ? TerrainToolMode::Level :
@@ -20049,10 +20002,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (*type == "terrainSettings") {
                     terrain_brush_radius = std::clamp(
-                        web_json_number(message, "radius").value_or(terrain_brush_radius), 1.0, 64.0);
+                        message.number("radius").value_or(terrain_brush_radius), 1.0, 64.0);
                     terrain_brush_strength = std::clamp(
-                        web_json_number(message, "strength").value_or(terrain_brush_strength), 0.05, 1.0);
-                    const auto falloff = web_json_string(message, "falloff").value_or("Smooth");
+                        message.number("strength").value_or(terrain_brush_strength), 0.05, 1.0);
+                    const auto falloff = message.string("falloff").value_or("Smooth");
                     terrain_brush_falloff = falloff == "Constant" ? terrain::TerrainBrushFalloff::Constant :
                         falloff == "Linear" ? terrain::TerrainBrushFalloff::Linear :
                         terrain::TerrainBrushFalloff::Smooth;
@@ -20060,14 +20013,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "terrainHistory") {
-                    const auto action = web_json_string(message, "action").value_or("");
+                    const auto action = message.string("action").value_or("");
                     auto result = action == "undo" ? terrain_edit_history.undo(terrain_heightfield) :
                         action == "redo" ? terrain_edit_history.redo(terrain_heightfield) : terrain::TerrainEditResult{};
                     if (result.success) refresh_after_terrain_edit(result);
                     continue;
                 }
                 if (*type == "infrastructureHistory") {
-                    const auto action = web_json_string(message, "action").value_or("");
+                    const auto action = message.string("action").value_or("");
                     const bool changed = action == "undo" ? undo_infrastructure() :
                         action == "redo" ? redo_infrastructure() : false;
                     if (!changed && (action == "undo" ? infrastructure_undo.empty() :
@@ -20077,22 +20030,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "undergroundView") {
-                    underground_view = web_json_bool(message, "enabled").value_or(!underground_view);
+                    underground_view = message.boolean("enabled").value_or(!underground_view);
                     renderer.set_underground_view(underground_view);
                     preview_upload_required = true;
                     continue;
                 }
                 if (*type == "tutorialShown") {
                     core::log_format(core::LogLevel::Info, "Web UI tutorial rendered: step {}",
-                        web_json_number(message, "step").value_or(0.0));
+                        message.number("step").value_or(0.0));
                     continue;
                 }
                 if (*type == "financeCitizenPolicy") {
                     const auto tier_index = static_cast<std::size_t>(std::clamp(
-                        web_json_number(message, "tier").value_or(0.0), 0.0, 2.0));
+                        message.number("tier").value_or(0.0), 0.0, 2.0));
                     const auto tier = static_cast<finance::IncomeTier>(tier_index);
-                    const auto policy = web_json_string(message, "policy").value_or("");
-                    const auto value = web_json_number(message, "value").value_or(0.0);
+                    const auto policy = message.string("policy").value_or("");
+                    const auto value = message.number("value").value_or(0.0);
                     if (policy == "healthcareFee" && std::isfinite(value)) {
                         player_commands.enqueue(ui::SetHealthcareFeeCommand{tier, std::clamp(value, 0.0, 2.0)});
                     } else if (policy == "householdSupport" && std::isfinite(value)) {
@@ -20102,7 +20055,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (*type == "tutorialSelect") {
                     if (player_ui.screen != ui::UiScreen::MainMenu) continue;
-                    const auto course = web_json_string(message, "course").value_or("FirstCity");
+                    const auto course = message.string("course").value_or("FirstCity");
                     pending_tutorial_enabled = true;
                     pending_rail_ready_start = false;
                     pending_tutorial_course = course == "FirstSteps" ? game::TutorialCourse::FirstSteps :
@@ -20144,11 +20097,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     visual_finance.set_citizen_policy_preview_baseline(population,
                         visual_civic.services()[healthcare].total_delivered, healthcare_cost);
                     const auto preview = visual_finance.preview_citizen_policy(
-                        {web_json_number(message, "fee0").value_or(0), web_json_number(message, "fee1").value_or(0), web_json_number(message, "fee2").value_or(0)},
-                        {web_json_number(message, "support0").value_or(0), web_json_number(message, "support1").value_or(0), web_json_number(message, "support2").value_or(0)});
+                        {message.number("fee0").value_or(0), message.number("fee1").value_or(0), message.number("fee2").value_or(0)},
+                        {message.number("support0").value_or(0), message.number("support1").value_or(0), message.number("support2").value_or(0)});
                     std::ostringstream response;
                     response << "{\"type\":\"citizenPolicyPreview\",\"requestId\":"
-                        << static_cast<std::uint64_t>(web_json_number(message, "requestId").value_or(0))
+                        << static_cast<std::uint64_t>(message.number("requestId").value_or(0))
                         << ",\"population\":[" << preview.population[0] << ',' << preview.population[1] << ',' << preview.population[2]
                         << "],\"healthcareAccess\":[" << preview.healthcare_access[0] << ',' << preview.healthcare_access[1] << ',' << preview.healthcare_access[2]
                         << "],\"baselineVisits\":" << preview.baseline_healthcare_visits
@@ -20166,7 +20119,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (*type == "newGameGuide") {
                     if (player_ui.screen != ui::UiScreen::NewGameSetup || demo_build) continue;
-                    pending_tutorial_enabled = web_json_bool(message, "enabled").value_or(true);
+                    pending_tutorial_enabled = message.boolean("enabled").value_or(true);
                     pending_tutorial_course = game::TutorialCourse::CityFoundation;
                     continue;
                 }
@@ -20182,7 +20135,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "tutorialFinance") {
-                    const auto action = web_json_string(message, "action").value_or("");
+                    const auto action = message.string("action").value_or("");
                     const auto tutorial_action = action == "tax" ?
                         game::TutorialAction::FinanceTaxViewed : action == "maintenance" ?
                         game::TutorialAction::FinanceMaintenanceViewed : action == "debt" ?
@@ -20193,10 +20146,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (*type == "infoOverlayOpacity") {
                     // Slider drags preview live; the release commits to settings.
-                    const auto value = web_json_number(message, "value");
+                    const auto value = message.number("value");
                     if (value && std::isfinite(*value))
                         shipping_settings.info_overlay_opacity = std::clamp(static_cast<float>(*value), 0.25F, 1.5F);
-                    if (web_json_bool(message, "commit").value_or(false)) {
+                    if (message.boolean("commit").value_or(false)) {
                         std::string settings_error;
                         if (!shipping::save_settings(runtime_paths.settings_path, shipping_settings, &settings_error))
                             notification_feed.push("Overlay strength was not saved: " + settings_error,
@@ -20206,7 +20159,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (*type == "cityName") {
                     std::string rename_error;
-                    const auto name = web_json_string(message, "value").value_or("");
+                    const auto name = message.string("value").value_or("");
                     if (!game_session.set_city_name(name, &rename_error)) {
                         notification_feed.push("City name was not changed: " + rename_error,
                             ui::NotificationSeverity::Warning, utility_tick);
@@ -20218,10 +20171,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "roadBuilder") {
-                    const auto action = web_json_string(message, "action").value_or("");
+                    const auto action = message.string("action").value_or("");
                     std::string builder_error;
                     if (action == "openPreset") {
-                        const auto preset_name = web_json_string(message, "preset").value_or("Local");
+                        const auto preset_name = message.string("preset").value_or("Local");
                         const auto preset = preset_name == "Japanese2Lane" ? corridor::BuiltInCorridorPreset::Japanese2Lane :
                             preset_name == "Japanese2LaneMarked" ? corridor::BuiltInCorridorPreset::Japanese2LaneMarked :
                             preset_name == "Japanese4Lane" ? corridor::BuiltInCorridorPreset::Japanese4Lane :
@@ -20236,7 +20189,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const auto parsed = action == "selectNarrowLane" ?
                             std::optional<corridor::CorridorAssetReference>{{corridor::built_in_corridor_asset_id(
                                 corridor::BuiltInCorridorPreset::JapaneseOneLane),1U}} :
-                            corridor_asset_reference(web_json_string(message, "assetKey").value_or(""));
+                            corridor_asset_reference(message.string("assetKey").value_or(""));
                         const auto* definition = parsed ? corridor_runtime.find_definition(*parsed) : nullptr;
                         if (definition == nullptr) builder_error = "Road asset is missing";
                         else if (action == "editAsset") (void)road_builder_editor.begin_from_asset(*definition, &builder_error);
@@ -20257,32 +20210,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     } else if (action == "selectElement") {
                         (void)road_builder_editor.select_element(static_cast<std::uint32_t>(std::max(0.0,
-                            web_json_number(message, "elementId").value_or(0.0))));
+                            message.number("elementId").value_or(0.0))));
                     } else if (action == "setName") {
-                        (void)road_builder_editor.set_name(web_json_string(message, "value").value_or(""));
+                        (void)road_builder_editor.set_name(message.string("value").value_or(""));
                     } else if (action == "setWidth") {
-                        (void)road_builder_editor.set_width(web_json_number(message, "value").value_or(0.0));
+                        (void)road_builder_editor.set_width(message.number("value").value_or(0.0));
                     } else if (action == "setDirection") {
-                        const auto value = web_json_string(message, "value").value_or("Forward");
+                        const auto value = message.string("value").value_or("Forward");
                         const auto direction = value == "Backward" ? corridor::CorridorDirection::Backward :
                             value == "Bidirectional" ? corridor::CorridorDirection::Bidirectional :
                             corridor::CorridorDirection::Forward;
                         (void)road_builder_editor.set_direction(direction);
                     } else if (action == "setSpeed") {
-                        (void)road_builder_editor.set_speed(web_json_number(message, "value").value_or(0.0));
+                        (void)road_builder_editor.set_speed(message.number("value").value_or(0.0));
                     } else if (action == "toggleMode") {
                         const auto value = static_cast<std::uint32_t>(std::max(0.0,
-                            web_json_number(message, "mode").value_or(0.0)));
+                            message.number("mode").value_or(0.0)));
                         if (value != 0U && (value & (value - 1U)) == 0U && value <= corridor::mode_mask(corridor::CorridorMode::Rail))
                             (void)road_builder_editor.toggle_mode(static_cast<corridor::CorridorMode>(value));
                     } else if (action == "setAccess") {
                         (void)road_builder_editor.set_building_access(
-                            web_json_bool(message, "enabled").value_or(false));
+                            message.boolean("enabled").value_or(false));
                     } else if (action == "setZoning") {
                         (void)road_builder_editor.set_zoning(
-                            web_json_bool(message, "enabled").value_or(false));
+                            message.boolean("enabled").value_or(false));
                     } else if (action == "addElement") {
-                        const auto value = web_json_string(message, "elementType").value_or("");
+                        const auto value = message.string("elementType").value_or("");
                         const auto element_type = value == "Sidewalk" ? corridor::CorridorElementType::Sidewalk :
                             value == "Median" ? corridor::CorridorElementType::Median :
                             value == "Shoulder" ? corridor::CorridorElementType::Shoulder :
@@ -20294,7 +20247,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         (void)road_builder_editor.remove_element();
                     } else if (action == "moveElement") {
                         (void)road_builder_editor.move_element(
-                            web_json_number(message, "direction").value_or(0.0) < 0.0 ? -1 : 1);
+                            message.number("direction").value_or(0.0) < 0.0 ? -1 : 1);
                     } else if (action == "save") {
                         corridor::CorridorAssetReference saved_reference{};
                         if (road_builder_editor.save(corridor_runtime, road_source, &saved_reference, &builder_error)) {
@@ -20315,11 +20268,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "assetBuilder") {
-                    const auto action = web_json_string(message, "action").value_or("");
+                    const auto action = message.string("action").value_or("");
                     const auto previous = asset_builder;
                     std::string builder_error;
                     const auto selected_published_revision = [&]() -> std::optional<assets::AssetRevision> {
-                        if (const auto key = web_json_string(message, "assetKey"); key && !key->empty()) {
+                        if (const auto key = message.string("assetKey"); key && !key->empty()) {
                             const auto reference = parse_asset_key(*key);
                             if (reference && published_asset_catalog.resolve(*reference) != nullptr)
                                 return reference;
@@ -20332,15 +20285,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             std::optional<assets::AssetRevision>{revisions.back()};
                     };
                     const auto document_from_message = [&](assets::AssetDocument draft) {
-                        if (const auto value = web_json_string(message, "name")) draft.name = *value;
-                        if (const auto value = web_json_string(message, "meshPath")) draft.mesh_path = *value;
-                        if (const auto value = web_json_number(message, "assetType"); value &&
+                        if (const auto value = message.string("name")) draft.name = *value;
+                        if (const auto value = message.string("meshPath")) draft.mesh_path = *value;
+                        if (const auto value = message.number("assetType"); value &&
                             *value >= 0.0 && *value <= static_cast<double>(assets::AssetBuilderType::Infrastructure) &&
                             std::floor(*value) == *value)
                             draft.asset_type = static_cast<assets::AssetBuilderType>(static_cast<unsigned>(*value));
-                        if (const auto value = web_json_number(message, "size")) draft.transform.size = static_cast<float>(*value);
-                        if (const auto value = web_json_number(message, "groundOffset")) draft.transform.ground_offset = static_cast<float>(*value);
-                        if (const auto value = web_json_number(message, "orientation")) draft.transform.orientation_degrees = static_cast<float>(*value);
+                        if (const auto value = message.number("size")) draft.transform.size = static_cast<float>(*value);
+                        if (const auto value = message.number("groundOffset")) draft.transform.ground_offset = static_cast<float>(*value);
+                        if (const auto value = message.number("orientation")) draft.transform.orientation_degrees = static_cast<float>(*value);
                         while (draft.materials.size() < 3U) {
                             assets::AssetMaterialSlot material;
                             material.name = draft.materials.empty() ? "Facade" :
@@ -20349,45 +20302,45 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                         const auto apply_material = [&](std::size_t index, std::string_view prefix) {
                             const std::string key(prefix);
-                            if (const auto value = web_json_string(message, key + "Texture")) draft.materials[index].texture = *value;
-                            if (const auto value = web_json_number(message, key + "Reflectivity")) draft.materials[index].reflectivity = static_cast<float>(*value);
-                            if (const auto value = web_json_number(message, key + "Roughness")) draft.materials[index].roughness = static_cast<float>(*value);
-                            if (const auto value = web_json_number(message, key + "Emission")) draft.materials[index].emission = static_cast<float>(*value);
-                            if (const auto value = web_json_number(message, key + "TextureScale")) draft.materials[index].texture_scale_m = static_cast<float>(*value);
-                            if (const auto value = web_json_number(message, key + "AlphaMode"); value &&
+                            if (const auto value = message.string(key + "Texture")) draft.materials[index].texture = *value;
+                            if (const auto value = message.number(key + "Reflectivity")) draft.materials[index].reflectivity = static_cast<float>(*value);
+                            if (const auto value = message.number(key + "Roughness")) draft.materials[index].roughness = static_cast<float>(*value);
+                            if (const auto value = message.number(key + "Emission")) draft.materials[index].emission = static_cast<float>(*value);
+                            if (const auto value = message.number(key + "TextureScale")) draft.materials[index].texture_scale_m = static_cast<float>(*value);
+                            if (const auto value = message.number(key + "AlphaMode"); value &&
                                 *value >= 0.0 && *value <= static_cast<double>(assets::AssetAlphaMode::Mask) &&
                                 std::floor(*value) == *value)
                                 draft.materials[index].alpha_mode = static_cast<assets::AssetAlphaMode>(static_cast<unsigned>(*value));
-                            if (const auto value = web_json_number(message, key + "AlphaCutoff")) draft.materials[index].alpha_cutoff = static_cast<float>(*value);
-                            if (const auto value = web_json_bool(message, key + "DoubleSided")) draft.materials[index].double_sided = *value;
-                            if (const auto value = web_json_number(message, key + "R")) draft.materials[index].base_color[0] = static_cast<float>(*value);
-                            if (const auto value = web_json_number(message, key + "G")) draft.materials[index].base_color[1] = static_cast<float>(*value);
-                            if (const auto value = web_json_number(message, key + "B")) draft.materials[index].base_color[2] = static_cast<float>(*value);
+                            if (const auto value = message.number(key + "AlphaCutoff")) draft.materials[index].alpha_cutoff = static_cast<float>(*value);
+                            if (const auto value = message.boolean(key + "DoubleSided")) draft.materials[index].double_sided = *value;
+                            if (const auto value = message.number(key + "R")) draft.materials[index].base_color[0] = static_cast<float>(*value);
+                            if (const auto value = message.number(key + "G")) draft.materials[index].base_color[1] = static_cast<float>(*value);
+                            if (const auto value = message.number(key + "B")) draft.materials[index].base_color[2] = static_cast<float>(*value);
                         };
                         apply_material(0U, "facade"); apply_material(1U, "roof"); apply_material(2U, "foundation");
                         std::size_t selected_object = asset_builder.selected_object;
-                        if (const auto value = web_json_number(message, "selectedObject"); value && *value >= 0.0 && std::floor(*value) == *value)
+                        if (const auto value = message.number("selectedObject"); value && *value >= 0.0 && std::floor(*value) == *value)
                             selected_object = static_cast<std::size_t>(*value);
                         if (selected_object < draft.objects.size()) {
                             auto& object = draft.objects[selected_object];
-                            if (const auto value = web_json_string(message, "objectName")) object.name = *value;
-                            if (const auto value = web_json_number(message, "objectKind"); value && *value >= 0.0 &&
+                            if (const auto value = message.string("objectName")) object.name = *value;
+                            if (const auto value = message.number("objectKind"); value && *value >= 0.0 &&
                                 *value <= static_cast<double>(assets::AssetObjectKind::Cylinder) && std::floor(*value) == *value)
                                 object.kind = static_cast<assets::AssetObjectKind>(static_cast<unsigned>(*value));
                             const auto set_float = [&](const char* key, float& target) {
-                                if (const auto value = web_json_number(message, key)) target = static_cast<float>(*value);
+                                if (const auto value = message.number(key)) target = static_cast<float>(*value);
                             };
                             set_float("objectX", object.position[0]); set_float("objectY", object.position[1]); set_float("objectZ", object.position[2]);
                             set_float("rotationX", object.rotation_degrees[0]); set_float("rotationY", object.rotation_degrees[1]); set_float("rotationZ", object.rotation_degrees[2]);
                             set_float("dimensionX", object.dimensions[0]); set_float("dimensionY", object.dimensions[1]); set_float("dimensionZ", object.dimensions[2]);
                             set_float("spacingX", object.array_spacing[0]); set_float("spacingY", object.array_spacing[1]); set_float("spacingZ", object.array_spacing[2]);
                             const auto set_count = [&](const char* key, std::uint32_t& target) {
-                                if (const auto value = web_json_number(message, key); value && *value >= 0.0 &&
+                                if (const auto value = message.number(key); value && *value >= 0.0 &&
                                     *value <= 64.0 && std::floor(*value) == *value) target = static_cast<std::uint32_t>(*value);
                             };
                             set_count("countX", object.array_count[0]); set_count("countY", object.array_count[1]); set_count("countZ", object.array_count[2]);
                             const auto set_material = [&](const char* key, std::uint16_t& target) {
-                                if (const auto value = web_json_number(message, key); value && *value >= 0.0 &&
+                                if (const auto value = message.number(key); value && *value >= 0.0 &&
                                     *value < static_cast<double>(draft.materials.size()) && std::floor(*value) == *value)
                                     target = static_cast<std::uint16_t>(*value);
                             };
@@ -20535,7 +20488,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     } else if (action == "loadProject" || action == "load") {
                         assets::AssetUuid project_id{};
-                        const auto id_text = web_json_string(message, "projectId").value_or("");
+                        const auto id_text = message.string("projectId").value_or("");
                         const auto project = std::find_if(asset_builder.projects.begin(), asset_builder.projects.end(),
                             [&](const auto& candidate) { return (!id_text.empty() && assets::parse_uuid(id_text, project_id) && candidate.id == project_id); });
                         const auto selected_project = project != asset_builder.projects.end() ? project :
@@ -20555,7 +20508,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             }
                         }
                     } else if (action == "select") {
-                        const auto reference = parse_asset_key(web_json_string(message, "assetKey").value_or(""));
+                        const auto reference = parse_asset_key(message.string("assetKey").value_or(""));
                         const auto* document = reference ? published_asset_catalog.resolve(*reference) : nullptr;
                         if (!reference || document == nullptr) builder_error = "Asset revision is missing";
                         else {
@@ -20578,13 +20531,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (draft.id == assets::AssetUuid{} || draft.materials.empty())
                             builder_error = "Create an asset with materials first";
                         if (builder_error.empty() && action == "selectAppearanceSlot") {
-                            if (const auto value = web_json_number(message, "appearanceSlot");
+                            if (const auto value = message.number("appearanceSlot");
                                 value && *value >= 0.0 && std::floor(*value) == *value &&
                                 *value < static_cast<double>(draft.materials.size()))
                                 selected_slot = static_cast<std::size_t>(*value);
                             else builder_error = "Appearance material slot is out of range";
                         } else if (builder_error.empty() && action == "selectAppearance") {
-                            if (const auto value = web_json_number(message, "targetAppearance");
+                            if (const auto value = message.number("targetAppearance");
                                 value && *value >= 0.0 && std::floor(*value) == *value &&
                                 *value < static_cast<double>(draft.appearances.size()))
                                 selected_appearance = static_cast<std::size_t>(*value);
@@ -20635,11 +20588,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 builder_error = "Select an appearance to edit";
                             else {
                                 auto& appearance = draft.appearances[selected_appearance];
-                                if (const auto value = web_json_string(message, "appearanceName"))
+                                if (const auto value = message.string("appearanceName"))
                                     appearance.name = *value;
-                                if (const auto value = web_json_number(message, "appearanceWeight"))
+                                if (const auto value = message.number("appearanceWeight"))
                                     appearance.weight = static_cast<float>(*value);
-                                if (const auto value = web_json_number(message, "appearanceSlot");
+                                if (const auto value = message.number("appearanceSlot");
                                     value && *value >= 0.0 && std::floor(*value) == *value &&
                                     *value < static_cast<double>(draft.materials.size()))
                                     selected_slot = static_cast<std::size_t>(*value);
@@ -20653,9 +20606,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                         found = std::prev(appearance.overrides.end());
                                     }
                                     auto& material = found->material;
-                                    if (const auto value = web_json_string(message, "appearanceTexture")) material.texture = *value;
+                                    if (const auto value = message.string("appearanceTexture")) material.texture = *value;
                                     const auto set_appearance_float = [&](const char* key, float& output) {
-                                        if (const auto value = web_json_number(message, key)) output = static_cast<float>(*value);
+                                        if (const auto value = message.number(key)) output = static_cast<float>(*value);
                                     };
                                     set_appearance_float("appearanceReflectivity", material.reflectivity);
                                     set_appearance_float("appearanceRoughness", material.roughness);
@@ -20665,10 +20618,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     set_appearance_float("appearanceR", material.base_color[0]);
                                     set_appearance_float("appearanceG", material.base_color[1]);
                                     set_appearance_float("appearanceB", material.base_color[2]);
-                                    if (const auto value = web_json_number(message, "appearanceAlphaMode"); value &&
+                                    if (const auto value = message.number("appearanceAlphaMode"); value &&
                                         *value >= 0.0 && *value <= 1.0 && std::floor(*value) == *value)
                                         material.alpha_mode = static_cast<assets::AssetAlphaMode>(static_cast<unsigned>(*value));
-                                    if (const auto value = web_json_bool(message, "appearanceDoubleSided"))
+                                    if (const auto value = message.boolean("appearanceDoubleSided"))
                                         material.double_sided = *value;
                                 }
                             }
@@ -20696,7 +20649,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         auto draft = document_from_message(asset_builder.draft);
                         std::size_t selected_object_index = asset_builder.selected_object;
                         if (action == "selectObject") {
-                            if (const auto value = web_json_number(message, "targetObject"); value && *value >= 0.0 &&
+                            if (const auto value = message.number("targetObject"); value && *value >= 0.0 &&
                                 std::floor(*value) == *value && *value < static_cast<double>(draft.objects.size()))
                                 selected_object_index = static_cast<std::size_t>(*value);
                             else builder_error = "Object selection is out of range";
@@ -20737,8 +20690,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         auto draft = document_from_message(asset_builder.draft);
                         double preview_x = asset_builder.position_x;
                         double preview_z = asset_builder.position_z;
-                        if (const auto value = web_json_number(message, "positionX")) preview_x = *value;
-                        if (const auto value = web_json_number(message, "positionZ")) preview_z = *value;
+                        if (const auto value = message.number("positionX")) preview_x = *value;
+                        if (const auto value = message.number("positionZ")) preview_z = *value;
                         if (!std::isfinite(preview_x) || !std::isfinite(preview_z) ||
                             std::abs(preview_x) > 1.0e6 || std::abs(preview_z) > 1.0e6)
                             builder_error = "Asset position is out of range";
@@ -20779,7 +20732,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             parcel_buildings.set_growable_asset_catalog(&growable_building_catalog);
                             asset_builder.status = "Published"; asset_builder.error.clear(); }
                     } else if (action == "place") {
-                        const auto reference = parse_asset_key(web_json_string(message, "assetKey").value_or(""));
+                        const auto reference = parse_asset_key(message.string("assetKey").value_or(""));
                         const auto* published = reference ? published_asset_catalog.resolve(*reference) : nullptr;
                         if (!reference || published == nullptr) builder_error = "Published asset revision is required";
                         else if (asset_builder.placements.size() >= 10'000U) builder_error = "Saved asset placement limit reached";
@@ -20798,11 +20751,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "trainSelection") {
-                    const auto token = web_json_string(message, "selectionToken").value_or("");
+                    const auto token = message.string("selectionToken").value_or("");
                     if (!train_selection.accepts(token)) continue;
                     const auto identity = *train_selection.current();
                     const auto train = resolve_train_identity(identity);
-                    const auto action = web_json_string(message, "action").value_or("");
+                    const auto action = message.string("action").value_or("");
                     if (action == "clear" || !train) {
                         train_selection.clear();
                         continue;
@@ -20841,8 +20794,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "railService") {
-                    const auto action = web_json_string(message, "action").value_or("");
-                    const auto id_value = web_json_number(message, "serviceId").value_or(0.0);
+                    const auto action = message.string("action").value_or("");
+                    const auto id_value = message.number("serviceId").value_or(0.0);
                     if (!std::isfinite(id_value) || id_value < 1.0 || std::floor(id_value) != id_value ||
                         id_value > static_cast<double>(std::numeric_limits<rail::RailServiceId>::max())) {
                         notification_feed.push("Rail service no longer exists",
@@ -20884,25 +20837,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     };
                     if (action == "rename") {
                         edit = ui::apply_rail_service_edit(rail_network, ui::SetRailNameEdit{
-                            service_id, web_json_string(message, "name").value_or("")});
+                            service_id, message.string("name").value_or("")});
                     } else if (action == "renameType") {
                         edit = ui::apply_rail_service_edit(rail_network, ui::SetRailDisplayNameEdit{
-                            service_id, web_json_string(message, "name").value_or("")});
+                            service_id, message.string("name").value_or("")});
                     } else if (action == "setColor") {
                         edit = ui::apply_rail_service_edit(rail_network, ui::SetRailColorEdit{
                             service_id,
-                            web_json_number(message, "red").value_or(-1.0),
-                            web_json_number(message, "green").value_or(-1.0),
-                            web_json_number(message, "blue").value_or(-1.0)});
+                            message.number("red").value_or(-1.0),
+                            message.number("green").value_or(-1.0),
+                            message.number("blue").value_or(-1.0)});
                     } else if (action == "renameLine") {
                         edit = ui::apply_rail_service_edit(rail_network, ui::SetRailLineNameEdit{
-                            service->line_id, web_json_string(message, "name").value_or("")});
+                            service->line_id, message.string("name").value_or("")});
                     } else if (action == "setFare") {
                         edit = ui::apply_rail_service_edit(rail_network, ui::SetRailFareEdit{
-                            service_id, web_json_number(message, "fare").value_or(-1.0)});
+                            service_id, message.number("fare").value_or(-1.0)});
                         if (edit.success) edit.message = "Rail fare updated";
                     } else if (action == "toggleStop") {
-                        const auto index_value = web_json_number(message, "stopIndex").value_or(-1.0);
+                        const auto index_value = message.number("stopIndex").value_or(-1.0);
                         if (!std::isfinite(index_value) || index_value < 0.0 ||
                             std::floor(index_value) != index_value ||
                             index_value >= static_cast<double>(service->stopping_pattern.size())) {
@@ -20921,7 +20874,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 edit.message = "At least two stations must remain stops";
                         }
                     } else if (action == "addType") {
-                        const auto requested = web_json_string(message, "serviceType").value_or("Custom");
+                        const auto requested = message.string("serviceType").value_or("Custom");
                         const auto requested_type = requested == "Local" ? rail::RailServiceType::Local :
                             requested == "Express" ? rail::RailServiceType::Express :
                             requested == "Rapid" ? rail::RailServiceType::Rapid :
@@ -20968,7 +20921,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 service_id, rail::RailOperatingState::Suspended}) :
                             commission_if_ready(service_id);
                     } else if (action == "setTrainsets") {
-                        const auto requested=web_json_number(message,"trainsets").value_or(-1.0);
+                        const auto requested=message.number("trainsets").value_or(-1.0);
                         if (!app::station_extension_withdrawal_allowed(*service,requested)) {
                             edit.message="Suspend this service before explicitly withdrawing its trainsets";
                         } else {
@@ -21018,7 +20971,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "railLine") {
-                    const auto action = web_json_string(message, "action").value_or("");
+                    const auto action = message.string("action").value_or("");
                     const auto refresh_validation = [&] {
                         rail_line_validation = rail_line_builder.validate(rail_network);
                     };
@@ -21095,12 +21048,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "loadSave") {
-                    if (const auto save_id = web_json_string(message, "id"))
+                    if (const auto save_id = message.string("id"))
                         (void)load_save_id(*save_id);
                     continue;
                 }
                 if (*type == "deleteSave") {
-                    if (const auto save_id = web_json_string(message, "id")) {
+                    if (const auto save_id = message.string("id")) {
                         // A writer must not recreate or rotate the selected
                         // entry while its recovery family is being removed.
                         (void)poll_background_autosave(true);
@@ -21155,8 +21108,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (*type == "focusBuilding") {
                     const building::BuildingReference reference{
-                        static_cast<std::uint64_t>(web_json_number(message, "id").value_or(0)),
-                        static_cast<std::uint32_t>(web_json_number(message, "generation").value_or(0))};
+                        static_cast<std::uint64_t>(message.number("id").value_or(0)),
+                        static_cast<std::uint32_t>(message.number("generation").value_or(0))};
                     if (const auto* entity = std::as_const(parcel_buildings).find(reference)) {
                         if (const auto* parcel = std::as_const(parcel_buildings).find(entity->parcel)) {
                             const auto* environment = parcel->chunk_index < parcel_development_inputs.size() ?
@@ -21176,7 +21129,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "focusRoad") {
-                    const auto id=static_cast<transport::RoadSegmentId>(web_json_number(message,"segmentId").value_or(0));
+                    const auto id=static_cast<transport::RoadSegmentId>(message.number("segmentId").value_or(0));
                     const auto target=ui::road_focus_target(road_source,id);
                     if(!target) {
                         notification_feed.push("This road no longer exists. Open the latest traffic report.",ui::NotificationSeverity::Info,utility_tick);
@@ -21206,7 +21159,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "control") {
-                    if (const auto name = web_json_string(message, "name")) {
+                    if (const auto name = message.string("name")) {
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
                         if(rml_construction && (*name=="CloseContext" || *name=="OpenMenu" || *name=="CityScreen")) rml_construction->cancel();
 #endif
@@ -21215,12 +21168,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "stationModule") {
-                    const auto action = web_json_string(message, "action").value_or("");
+                    const auto action = message.string("action").value_or("");
                     // Recheck before every cast even though the web host also
                     // validates the strict action-specific message contract.
                     const auto integer = [&](std::string_view key, std::uint64_t maximum, bool zero = false)
                         -> std::optional<std::uint64_t> {
-                        const auto value = web_json_number(message, key);
+                        const auto value = message.number(key);
                         if (!value || !std::isfinite(*value) || std::floor(*value) != *value ||
                             *value < (zero ? 0.0 : 1.0) || *value > static_cast<double>(maximum)) return {};
                         return static_cast<std::uint64_t>(*value);
@@ -21250,20 +21203,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "stationExtension") {
-                    const auto action = web_json_string(message, "action").value_or("");
+                    const auto action = message.string("action").value_or("");
                     if (action == "cancel") cancel_station_extension();
                     else {
-                        const auto id = static_cast<rail::RailStationId>(web_json_number(message, "stationId").value_or(0.0));
-                        const auto cars = static_cast<std::uint32_t>(web_json_number(message, "cars").value_or(0.0));
+                        const auto id = static_cast<rail::RailStationId>(message.number("stationId").value_or(0.0));
+                        const auto cars = static_cast<std::uint32_t>(message.number("cars").value_or(0.0));
                         if (action == "preview") begin_station_extension(id, cars);
                         else if (action == "apply") apply_station_extension(id, cars,
-                            static_cast<std::uint64_t>(web_json_number(message, "previewRevision").value_or(0.0)));
+                            static_cast<std::uint64_t>(message.number("previewRevision").value_or(0.0)));
                     }
                     continue;
                 }
                 if (*type == "networkUpgrade") {
-                    const auto kind = web_json_string(message, "kind").value_or("Road");
-                    const bool enabled = web_json_bool(message, "enabled").value_or(true);
+                    const auto kind = message.string("kind").value_or("Road");
+                    const bool enabled = message.boolean("enabled").value_or(true);
                     if (kind != "Road" && kind != "Track") continue;
                     if (kind == "Track" && !game_session.is_unlocked(game::UnlockId::Rail)) continue;
                     clear_player_views();
@@ -21283,7 +21236,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "assist") {
-                    if (const auto name = web_json_string(message, "name")) {
+                    if (const auto name = message.string("name")) {
                         if (*name == "Anarchy") {
                             construction_anarchy = !construction_anarchy;
                             if (station_extension_active) {
@@ -21399,7 +21352,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "speed") {
-                    const auto value = web_json_number(message, "value").value_or(1.0);
+                    const auto value = message.number("value").value_or(1.0);
                     const auto rounded = static_cast<unsigned int>(std::clamp(
                         std::round(value), 0.0, 255.0));
                     const auto requested = static_cast<ui::SimulationSpeed>(rounded);
@@ -21409,18 +21362,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 const auto scale_pointer = [&](std::string_view coordinate,
                     std::string_view extent, std::uint32_t native_extent) {
-                    const double css_coordinate = web_json_number(message, coordinate).value_or(0.0);
+                    const double css_coordinate = message.number(coordinate).value_or(0.0);
                     const double css_extent = std::max(1.0,
-                        web_json_number(message, extent).value_or(static_cast<double>(native_extent)));
+                        message.number(extent).value_or(static_cast<double>(native_extent)));
                     return static_cast<std::int32_t>(std::lround(css_coordinate *
                         static_cast<double>(native_extent) / css_extent));
                 };
                 if (*type == "pointer") {
-                    const auto phase = web_json_string(message, "phase");
+                    const auto phase = message.string("phase");
                     if (!phase) continue;
                     const auto x = scale_pointer("x", "viewportWidth", window.width());
                     const auto y = scale_pointer("y", "viewportHeight", window.height());
-                    const auto button_value = web_json_number(message, "button").value_or(0.0);
+                    const auto button_value = message.number("button").value_or(0.0);
                     const auto button = static_cast<std::uint8_t>(std::clamp(button_value, 0.0, 2.0));
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
                     if(rml_construction && rml_construction->pointer(*phase,button,x,y)) {
@@ -21439,7 +21392,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (*type == "wheel") {
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
-                    if(rml_construction && rml_construction->wheel(static_cast<float>(web_json_number(message,"delta").value_or(0)),
+                    if(rml_construction && rml_construction->wheel(static_cast<float>(message.number("delta").value_or(0)),
                         scale_pointer("x","viewportWidth",window.width()),scale_pointer("y","viewportHeight",window.height())))continue;
 #endif
                     if (web_world_input_blocked()) continue;
@@ -21447,12 +21400,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         scale_pointer("x", "viewportWidth", window.width()),
                         scale_pointer("y", "viewportHeight", window.height()));
                     window.inject_mouse_wheel(static_cast<float>(
-                        std::clamp(web_json_number(message, "delta").value_or(0.0), -8.0, 8.0)));
+                        std::clamp(message.number("delta").value_or(0.0), -8.0, 8.0)));
                     continue;
                 }
                 if (*type == "key") {
-                    const auto phase = web_json_string(message, "phase");
-                    const double key_value = web_json_number(message, "key").value_or(0.0);
+                    const auto phase = message.string("phase");
+                    const double key_value = message.number("key").value_or(0.0);
                     if (phase && key_value >= 0.0 && key_value <= 255.0 &&
                         (!web_world_input_blocked() || *phase == "up"))
                         window.inject_key(static_cast<std::uint8_t>(key_value), *phase == "down");

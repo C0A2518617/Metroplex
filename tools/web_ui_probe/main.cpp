@@ -47,7 +47,7 @@ int failure_regression(metroplex::platform::windows::Win32Window& window,
     unsigned late_messages = 0U;
     WebView2Host timed_out;
     if (!timed_out.initialize(window.native_handle(), document, profile / L"timeout", true,
-        [&](std::string_view) { ++late_messages; })) return 20;
+        [&](metroplex::ui::ValidatedWebCommand) { ++late_messages; })) return 20;
     // Expire the watchdog before pumping the pending creation completion.
     timed_out.update(std::chrono::steady_clock::now() + std::chrono::seconds{16});
     const auto timeout_error = std::string(timed_out.error());
@@ -135,13 +135,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int command) {
         renderer.set_vsync(false);
     }
     if (!web_ui.initialize(window.native_handle(), document, user_data, true,
-        [&](std::string_view message) {
-            core::log_format(core::LogLevel::Info, "Web UI message: {}", message);
-            // Messages have already been validated/canonicalized by the host.
-            if (hud_test && message.find("\"type\":\"key\"") != std::string_view::npos &&
-                message.find("\"key\":113") != std::string_view::npos) {
-                window.inject_key(VK_F2,
-                    message.find("\"phase\":\"down\"") != std::string_view::npos);
+        [&](ui::ValidatedWebCommand message) {
+            core::log_format(core::LogLevel::Info, "Web UI message: {}", message.to_json());
+            if (hud_test && message.string("type") == "key" && message.number("key") == 113.0) {
+                window.inject_key(VK_F2, message.string("phase") == "down");
             }
         })) {
         const std::wstring diagnostic(web_ui.error().begin(), web_ui.error().end());

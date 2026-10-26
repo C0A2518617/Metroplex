@@ -45,6 +45,19 @@
         "METROPLEX_ENABLE_RMLUI_CONSTRUCTION": "ON",
         "METROPLEX_ENABLE_DX12_DEBUG_LAYER": "OFF"
       }
+    },
+    {
+      "name": "cpu-contracts",
+      "displayName": "CPU boundary regressions (no Windows SDK or assets)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/cpu-contracts",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "BUILD_TESTING": "ON",
+        "METROPLEX_CPU_CONTRACTS_ONLY": "ON",
+        "METROPLEX_ENABLE_TRACY": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -53,10 +66,12 @@
     { "name": "web-ui", "configurePreset": "web-ui", "jobs": 0,
       "targets": ["metroplex", "metroplex_web_ui_probe"] },
     { "name": "web-ui-release", "configurePreset": "web-ui-release", "jobs": 0,
-      "targets": ["metroplex", "metroplex_web_ui_probe"] }
+      "targets": ["metroplex", "metroplex_web_ui_probe"] },
+    { "name": "cpu-contracts", "configurePreset": "cpu-contracts", "jobs": 2 }
   ],
   "testPresets": [
     { "name": "dev", "configurePreset": "dev", "output": { "outputOnFailure": true } },
-    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } }
+    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
+    { "name": "cpu-contracts", "configurePreset": "cpu-contracts", "output": { "outputOnFailure": true } }
   ]
 }

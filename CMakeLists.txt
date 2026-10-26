@@ -13,7 +13,8 @@ if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
-option(METROPLEX_ENABLE_TRACY "Enable Tracy profiling integration when headers are available" OFF)
+option(METROPLEX_CPU_CONTRACTS_ONLY "Build only platform-independent boundary regression tests" OFF)
+option(METROPLEX_ENABLE_TRACY "Enable the pinned Tracy CPU profiling client" OFF)
 option(METROPLEX_ENABLE_DX12_DEBUG_LAYER "Enable the DirectX 12 debug layer in Debug builds" ON)
 option(METROPLEX_ENABLE_GPU_VALIDATION "Enable DirectX 12 GPU-based validation" OFF)
 option(METROPLEX_DEMO_BUILD "Build with Demo branding and Demo rules enabled" OFF)
@@ -32,13 +33,15 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
-include(cmake/MetroplexRuntimeAssets.cmake)
-if(METROPLEX_ENABLE_RMLUI_PROTOTYPE OR METROPLEX_ENABLE_RMLUI_CONSTRUCTION)
-    add_subdirectory(tools/rmlui_probe)
+if(NOT METROPLEX_CPU_CONTRACTS_ONLY)
+    include(cmake/MetroplexRuntimeAssets.cmake)
+    if(METROPLEX_ENABLE_RMLUI_PROTOTYPE OR METROPLEX_ENABLE_RMLUI_CONSTRUCTION)
+        add_subdirectory(tools/rmlui_probe)
+    endif()
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    configure_file(engine/shipping/product_version.h.in
+        "${CMAKE_CURRENT_BINARY_DIR}/generated/product_version.h" @ONLY)
 endif()
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
-configure_file(engine/shipping/product_version.h.in
-    "${CMAKE_CURRENT_BINARY_DIR}/generated/product_version.h" @ONLY)
 
 if(MSVC)
     add_compile_options(/W4 /WX /permissive- /EHsc /Zc:__cplusplus /utf-8)
@@ -56,27 +59,20 @@ elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 endif()
 
 include(CTest)
-if(BUILD_TESTING)
-    add_executable(metroplex_household_eligibility_tests
-        tests/household_eligibility_tests.cpp
-        engine/economy/household_resilience.cpp)
-    target_include_directories(metroplex_household_eligibility_tests PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_compile_features(metroplex_household_eligibility_tests PRIVATE cxx_std_20)
-    add_test(NAME metroplex_household_eligibility_tests COMMAND metroplex_household_eligibility_tests)
-    set_tests_properties(metroplex_household_eligibility_tests PROPERTIES
-        TIMEOUT 10 LABELS "economy;household;cpu;regression")
+include(cmake/MetroplexProfiling.cmake)
+include(cmake/MetroplexCpuContracts.cmake)
+if(METROPLEX_CPU_CONTRACTS_ONLY)
+    if(NOT BUILD_TESTING)
+        message(FATAL_ERROR "METROPLEX_CPU_CONTRACTS_ONLY requires BUILD_TESTING=ON")
+    endif()
+    if(METROPLEX_ENABLE_WEB_UI OR METROPLEX_ENABLE_RMLUI_PROTOTYPE OR METROPLEX_ENABLE_RMLUI_CONSTRUCTION)
+        message(FATAL_ERROR "CPU contracts cannot enable Windows/retained UI hosts")
+    endif()
+    # Stop before platform SDKs, product assets, shaders and engine integration.
+    # This is a boundary test configuration, not a Linux game build.
+    return()
 endif()
-if(BUILD_TESTING)
-    add_executable(metroplex_weather_transition_tests
-        tests/weather_transition_tests.cpp)
-    target_include_directories(metroplex_weather_transition_tests PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_compile_features(metroplex_weather_transition_tests PRIVATE cxx_std_20)
-    add_test(NAME metroplex_weather_transition_tests COMMAND metroplex_weather_transition_tests)
-    set_tests_properties(metroplex_weather_transition_tests PROPERTIES
-        TIMEOUT 10 LABELS "environment;weather;cpu;regression")
-endif()
+
 include(cmake/MetroplexShaders.cmake)
 
 set(METROPLEX_ENGINE_SOURCES
@@ -265,7 +261,6 @@ set(METROPLEX_ENGINE_SOURCES
     engine/ui/advisor_news.cpp
     engine/ui/city_news_desk.cpp
     engine/ui/tutorial.cpp
-    engine/ui/web_message_contract.cpp
     engine/game/game_session.cpp
     engine/game/game_session_save.cpp
     engine/audio/audio_runtime.cpp
@@ -280,6 +275,7 @@ set(METROPLEX_ENGINE_SOURCES
 )
 
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
+target_link_libraries(metroplex_engine PUBLIC metroplex_ui_contracts metroplex_profiling)
 foreach(city_system_test IN ITEMS city_network_systems city_systems_save city_systems_runtime telecommunications telecom_facility telecom_power regional_gameplay regional_tax rail_modal_demand parcel_planning parcel_administrative_utility)
     add_executable(metroplex_${city_system_test}_tests tests/${city_system_test}_tests.cpp)
     target_link_libraries(metroplex_${city_system_test}_tests PRIVATE metroplex_engine)
@@ -316,16 +312,6 @@ target_compile_definitions(metroplex_engine PUBLIC
     $<$<BOOL:${METROPLEX_ENABLE_TRACY}>:METROPLEX_ENABLE_TRACY=1>
 )
 
-if(METROPLEX_ENABLE_TRACY)
-    find_path(TRACY_INCLUDE_DIR tracy/Tracy.hpp)
-    if(TRACY_INCLUDE_DIR)
-        target_include_directories(metroplex_engine PUBLIC "${TRACY_INCLUDE_DIR}")
-        target_compile_definitions(metroplex_engine PUBLIC METROPLEX_TRACY_AVAILABLE=1)
-        message(STATUS "Tracy headers: ${TRACY_INCLUDE_DIR}")
-    else()
-        message(WARNING "METROPLEX_ENABLE_TRACY=ON but Tracy headers were not found; using the no-op profiler backend")
-    endif()
-endif()
 
 if(WIN32)
     add_library(metroplex_dx12 STATIC
@@ -534,9 +520,16 @@ target_link_libraries(metroplex_water_streaming_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_upload_delta_tests tests/upload_delta_tests.cpp)
 target_link_libraries(metroplex_upload_delta_tests PRIVATE metroplex_engine)
-add_executable(metroplex_web_message_contract_tests
-    tests/web_message_contract_tests.cpp)
-target_link_libraries(metroplex_web_message_contract_tests PRIVATE metroplex_engine)
+add_executable(metroplex_ui_simulation_contract_tests tests/ui_simulation_contract_tests.cpp)
+target_link_libraries(metroplex_ui_simulation_contract_tests PRIVATE metroplex_engine)
+if(BUILD_TESTING)
+    add_test(NAME metroplex_ui_simulation_contract_tests COMMAND metroplex_ui_simulation_contract_tests)
+    set_tests_properties(metroplex_ui_simulation_contract_tests PROPERTIES TIMEOUT 60 LABELS "ui;simulation;regression")
+    add_executable(metroplex_building_catalog_compatibility_tests tests/building_catalog_compatibility_tests.cpp)
+    target_link_libraries(metroplex_building_catalog_compatibility_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_building_catalog_compatibility_tests COMMAND metroplex_building_catalog_compatibility_tests)
+    set_tests_properties(metroplex_building_catalog_compatibility_tests PROPERTIES TIMEOUT 120 LABELS "assets;save;regression")
+endif()
 add_executable(metroplex_train_selection_tests tests/train_selection_tests.cpp)
 add_executable(metroplex_road_ray_bounds_tests tests/road_ray_bounds_tests.cpp)
 target_link_libraries(metroplex_road_ray_bounds_tests PRIVATE metroplex_engine)
@@ -919,12 +912,6 @@ target_include_directories(metroplex_lod_quality_tests PRIVATE "${CMAKE_SOURCE_D
 add_executable(metroplex_index_storage_tests tests/index_storage_tests.cpp)
 target_include_directories(metroplex_index_storage_tests PRIVATE "${CMAKE_SOURCE_DIR}")
 if(BUILD_TESTING)
-    add_executable(metroplex_city_presentation_tests tests/city_presentation_tests.cpp)
-    target_include_directories(metroplex_city_presentation_tests PRIVATE "${CMAKE_SOURCE_DIR}")
-    add_test(NAME metroplex_city_presentation_tests COMMAND metroplex_city_presentation_tests)
-    add_executable(metroplex_bc7_image_tests tests/bc7_image_tests.cpp)
-    target_include_directories(metroplex_bc7_image_tests PRIVATE "${CMAKE_SOURCE_DIR}")
-    add_test(NAME metroplex_bc7_image_tests COMMAND metroplex_bc7_image_tests)
     add_executable(metroplex_world_save_building_bytes_tests tests/world_save_building_bytes_tests.cpp)
     target_link_libraries(metroplex_world_save_building_bytes_tests PRIVATE metroplex_engine)
     add_test(NAME metroplex_world_save_building_bytes_tests COMMAND metroplex_world_save_building_bytes_tests)
@@ -1351,8 +1338,6 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_mesh_visibility_tests COMMAND metroplex_mesh_visibility_tests)
     add_test(NAME metroplex_water_streaming_tests COMMAND metroplex_water_streaming_tests)
     add_test(NAME metroplex_upload_delta_tests COMMAND metroplex_upload_delta_tests)
-    add_test(NAME metroplex_web_message_contract_tests
-        COMMAND metroplex_web_message_contract_tests)
     add_test(NAME metroplex_growth_economy_tests COMMAND metroplex_growth_economy_tests)
     set_tests_properties(metroplex_growth_economy_tests PROPERTIES LABELS "economy;growth;regression" TIMEOUT 60)
     foreach(experience_suite progression rail interaction input)
@@ -1532,6 +1517,7 @@ if(TARGET metroplex_dx12_actor_instances_smoke AND TARGET metroplex_runtime_shad
     add_dependencies(metroplex_dx12_actor_instances_smoke metroplex_runtime_shaders)
 endif()
 
+install(FILES THIRD_PARTY.md DESTINATION bin/licenses)
     install(TARGETS metroplex metroplex_render_benchmark metroplex_tests metroplex_core_simulation_tests metroplex_benchmark metroplex_core_benchmark metroplex_building_benchmark metroplex_asset_compiler metroplex_asset_cli metroplex_shipping_probe
     RUNTIME DESTINATION bin
 )

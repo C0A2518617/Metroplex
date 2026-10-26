@@ -52,6 +52,7 @@ $required = @(
     'SUPPORT.md',
     'KNOWN_ISSUES.md',
     'CITY_NETWORKS.md',
+    'licenses\Third-Party-Notices.md',
     'licenses\Tabler-Icons-LICENSE.txt',
     'licenses\WebView2-LICENSE.txt',
     'licenses\WebView2-NOTICE.txt',
