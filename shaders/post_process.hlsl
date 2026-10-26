@@ -566,9 +566,9 @@ float4 bloomExtractPS(FullscreenOutput input) : SV_TARGET {
     // Extract only excess HDR radiance: white pavement must not become fog.
     // Apply the day/night response once in composition, so dusk emission is
     // not attenuated twice and daytime lamps can still produce a small halo.
-    const float threshold = lerp(1.25f, 0.80f, saturate(nightFactor)) *
+    const float threshold = lerp(0.95f, 0.72f, saturate(nightFactor)) *
         clamp(bloomShape.x, .5f, 2.0f);
-    const float knee = 0.40f * clamp(bloomShape.y, .1f, 2.0f);
+    const float knee = 0.52f * clamp(bloomShape.y, .1f, 2.0f);
     float soft = clamp(peak - threshold + knee, 0.0f, 2.0f * knee);
     soft = soft * soft / (4.0f * knee);
     const float contribution = max(peak - threshold, soft) / max(peak, 0.0001f);
@@ -941,7 +941,7 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
                 }
                 weight*=areaVisibility/float(emitterCount);
             }
-            color+=receiver*localLampColors[lamp].rgb*weight*nightFactor*
+            color+=receiver*localLampColors[lamp].rgb*float3(1.12f,0.95f,0.76f)*weight*1.38f*nightFactor*
                 (1-smoothstep(160.0f,220.0f,p.z));
         }
     }
@@ -994,15 +994,15 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
         // not a new albedo G-buffer or off-screen point-light system.
         float luminous=smoothstep(.40f,1.10f,max(source.r,max(source.g,source.b)));
         if (cinemaEnabled())
-            bounce+=min(source,4.0f)*weight*(.5f+luminous*nightFactor*4.0f);
+            bounce+=min(source,4.5f)*weight*(.55f+luminous*nightFactor*5.2f);
         else
-            bounce+=min(source,2.0f)*weight*luminous*nightFactor*2.0f*
+            bounce+=min(source,2.4f)*weight*luminous*nightFactor*2.6f*
                 (1.0f-smoothstep(70.0f,180.0f,p.z));
     }
     // Keep mean bounce energy stable when the budget changes sample count.
-    color+=min(bounce*(.035f*16.0f/float(max(1U,bounceSampleCount))),
-        cinemaEnabled()?.24f:.055f)*
-        saturate(color*3.0f+.16f);
+    color+=min(bounce*(.044f*16.0f/float(max(1U,bounceSampleCount))),
+        cinemaEnabled()?.32f:.075f)*
+        saturate(color*3.2f+.18f);
     if (!cinemaEnabled()) return color;
     // Alpha >1 is written ONLY by opted-in opaque glass / wet road materials.
     float reflectivity=saturate(hdrScene.SampleLevel(linearClamp,uv,0).a-1.0f);
@@ -1084,8 +1084,10 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
         const float3 tightBloom = bloomHalf.SampleLevel(linearClamp, input.uv, 0.0f).rgb;
         const float3 broadBloom = bloomQuarter.SampleLevel(linearClamp, input.uv, 0.0f).rgb;
         const float bloomNight = saturate(nightFactor);
-        color += (tightBloom * lerp(0.025f, 0.060f, bloomNight) +
-            broadBloom * lerp(0.045f, 0.100f, bloomNight)) * visualTuning0.x;
+        const float3 bloomTint = lerp(float3(1.05f, 0.99f, 0.91f),
+            float3(1.06f, 0.96f, 0.86f), bloomNight);
+        color += (tightBloom * lerp(0.046f, 0.088f, bloomNight) +
+            broadBloom * lerp(0.078f, 0.142f, bloomNight)) * bloomTint * visualTuning0.x;
     }
     const float centerDepth = linearViewDepth(sceneDepthValue);
     const float atmosphericStrength = atmosphericStrengthValue();
@@ -1106,18 +1108,28 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
         // Channel-dependent transmission gently cools the distance while
         // preserving near-surface chroma and silhouettes. No city-edge mask
         // or screen-Y curtain may hide real geography.
-        const float3 opticalDepth=air.molecular*float3(.66f,1.0f,1.55f)+air.aerosol;
+        const float valleyMist=exp(-max(0.0f,world.y)/140.0f)*
+            smoothstep(180.0f,1800.0f,pathLength)*0.18f*(0.4f+0.6f*atmosphericStrength);
+        const float horizonVeil=smoothstep(650.0f,2800.0f,pathLength)*
+            exp2(-max(0.0f,abs(viewRay.y))*14.0f)*0.82f*(0.4f+0.6f*atmosphericStrength);
+        const float3 opticalDepth=air.molecular*1.16f*float3(.64f,1.0f,1.58f)+
+            air.aerosol*1.32f+(valleyMist+horizonVeil)*float3(.85f,.96f,1.08f);
         const float3 transmission=exp(-opticalDepth);
-        const float facingSun=pow(saturate(dot(viewRay,skySunDirection.xyz)),8.0f);
+        const float sunCos=saturate(dot(viewRay,skySunDirection.xyz));
+        const float facingSun=pow(sunCos,6.5f);
+        const float broadMie=pow(sunCos,1.8f);
         const float3 horizonAir=atmosphericSky(normalize(float3(viewRay.x,.035f,viewRay.z)),false);
-        const float3 molecularAir=lerp(float3(.12f,.22f,.36f),horizonAir,.32f);
-        const float3 aerosolAir=lerp(float3(.30f,.335f,.35f),
-            float3(.46f,.365f,.25f),facingSun*.40f*daylight);
-        const float aerosolShare=air.aerosol/max(air.molecular+air.aerosol,1.e-6f);
-        const float3 clearAir=lerp(molecularAir,aerosolAir,aerosolShare*.62f);
+        const float3 molecularAir=lerp(float3(.12f,.235f,.40f),horizonAir,.52f);
+        const float3 aerosolAir=lerp(float3(.31f,.355f,.39f),
+            float3(.62f,.46f,.28f),saturate(broadMie*.36f+facingSun*.56f)*daylight);
+        const float aerosolShare=(air.aerosol*1.32f+valleyMist+horizonVeil)/
+            max(air.molecular*1.16f+air.aerosol*1.32f+valleyMist+horizonVeil,1.e-6f);
+        const float3 clearAir=lerp(molecularAir,aerosolAir,aerosolShare*.68f);
+        const float3 distantHorizonBlend=lerp(clearAir,horizonAir,
+            smoothstep(750.0f,2500.0f,pathLength)*0.68f);
         const float3 rainyAir=lerp(float3(.040f,.055f,.075f),
             float3(.235f,.275f,.305f),daylight);
-        const float3 activeAir=lerp(lerp(float3(.012f,.021f,.047f),clearAir,daylight),
+        const float3 activeAir=lerp(lerp(float3(.014f,.025f,.054f),distantHorizonBlend,daylight),
             rainyAir,rainWetness*.78f);
         color=color*transmission+activeAir*(1.0f-transmission);
     }
@@ -1302,22 +1314,27 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
     const float rainWetness = weatherWetness();
     // Recalibrate the legacy exposure for display-encoded SDR; the former
     // settings compensated for direct linear values in an UNORM swapchain.
-    color = acesFilm(color * exposure * (cinemaEnabled()? .79f : .68f) * lerp(1.0f,1.20f,photoGradeStrength));
+    color = acesFilm(color * exposure * (cinemaEnabled()? .84f : .72f) * lerp(1.0f,1.20f,photoGradeStrength));
     // A gentle SDR midtone curve restores separation after display encoding.
     // Preserve deep-night visibility; daytime pale walls need a firmer toe.
-    color = pow(saturate(color), lerp(1.0f, 1.18f, daylight));
+    color = pow(saturate(color), lerp(0.98f, 1.14f, daylight));
     const float luminance = dot(color, float3(0.2126f, 0.7152f, 0.0722f));
     // Display encoding already lifts shadow detail. Only deep night needs a
     // tiny toe; the old constant pedestal flattened clear daylight facades.
-    color += (1.0f - saturate(luminance * 3.0f)) * 0.003f * nightFactor;
-    color = lerp(luminance.xxx, color, 1.12f);
+    color += (1.0f - saturate(luminance * 3.0f)) * 0.004f * nightFactor;
+    color = lerp(luminance.xxx, color, 1.16f);
+    // Subtle Complementary-inspired split-toning: cool sky-tinted shadows and
+    // warm golden-cream sunlit highlights.
+    const float highlightWeight = smoothstep(0.18f, 0.72f, luminance);
+    color *= lerp(float3(0.975f, 0.992f, 1.025f),
+        float3(1.032f, 1.008f, 0.968f), highlightWeight);
     if (cinemaEnabled()) {
         // A restrained photographic print response. No fake detail sharpening.
-        color=lerp(dot(color,float3(.2126f,.7152f,.0722f)).xxx,color,.92f);
+        color=lerp(dot(color,float3(.2126f,.7152f,.0722f)).xxx,color,.96f);
         // Material/light colour supplies the palette, not a second blue/orange
         // transform layered over the time-of-day and optional Photo grades.
         float2 frame=(input.uv-.5f)*float2(1,.75f);
-        color*=1.0f-.14f*smoothstep(.08f,.4f,dot(frame,frame));
+        color*=1.0f-.12f*smoothstep(.08f,.4f,dot(frame,frame));
     }
     // One environment grade replaces the former overlapping day/dusk tints.
     // Its CPU coefficients stay within a few percent and are neutral in data

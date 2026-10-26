@@ -441,7 +441,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         if (roomRandom < occupancy) {
             // Keep energy above one in the HDR target so bloom receives only
             // actually occupied rooms instead of an entire luminous facade.
-            color.rgb += emissionTint * lerp(0.78f, 1.24f, roomVariation) *
+            color.rgb += emissionTint * float3(1.06f, 0.96f, 0.84f) *
+                lerp(0.92f, 1.48f, roomVariation) *
                 nightFactor * disasterTuning.w;
         }
     }
