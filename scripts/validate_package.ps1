@@ -92,10 +92,6 @@ $required = @(
     'assets\audio\rail\voice_approach.wav',
     'assets\audio\rail\voice_boarding.wav',
     'assets\audio\rail\voice_door_closing.wav',
-    'assets\voicevox\c_api\lib\voicevox_core.dll',
-    'assets\voicevox\onnxruntime\lib\voicevox_onnxruntime.dll',
-    'assets\voicevox\models\vvms\1.vvm',
-    'assets\voicevox\dict\open_jtalk_dic_utf_8-1.11\sys.dic',
     'assets\buildings\detached_house.mtx',
     'assets\materials\buildings.manifest',
     'assets\geodata\japan_national.mjp',
@@ -112,6 +108,10 @@ $required = @(
     'assets\ui\icons\metroplex_ui_icons.masset'
 )
 foreach ($file in $required) { if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Missing package file: $file" } }
+& python3 (Join-Path $PSScriptRoot 'runtime_assets.py') --runtime $root
+if ($LASTEXITCODE -ne 0) { throw 'Runtime asset inventory validation failed' }
+& python3 (Join-Path $PSScriptRoot 'verify_bc7_textures.py') --runtime $root
+if ($LASTEXITCODE -ne 0) { throw 'BC7 texture completeness validation failed' }
 $requiredGeodata = @(Get-Content -LiteralPath (Join-Path $root 'assets\geodata\required_runtime_files.txt'))
 if ($requiredGeodata.Count -eq 0) { throw 'Required geodata manifest is empty' }
 foreach ($name in $requiredGeodata) {

@@ -32,6 +32,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+include(cmake/MetroplexRuntimeAssets.cmake)
 if(METROPLEX_ENABLE_RMLUI_PROTOTYPE OR METROPLEX_ENABLE_RMLUI_CONSTRUCTION)
     add_subdirectory(tools/rmlui_probe)
 endif()
@@ -416,24 +417,6 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
         COMMAND ${CMAKE_COMMAND} -E make_directory
             "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/final.html"
-            "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/final.html"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/title-background.png"
-            "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/title-background.png"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/bg.jpg"
-            "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/bg.jpg"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
-            "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/runtime.js"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/localization.js"
-            "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/localization.js"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/web_icons.js"
-            "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/web_icons.js"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${metroplex_webview2_sdk_SOURCE_DIR}/LICENSE.txt"
             "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/WebView2-LICENSE.txt"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -476,21 +459,6 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     add_custom_command(TARGET metroplex POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory
             "$<TARGET_FILE_DIR:metroplex>/web_ui"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/final.html"
-            "$<TARGET_FILE_DIR:metroplex>/web_ui/final.html"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/title-background.png"
-            "$<TARGET_FILE_DIR:metroplex>/web_ui/title-background.png"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
-            "$<TARGET_FILE_DIR:metroplex>/web_ui/runtime.js"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/localization.js"
-            "$<TARGET_FILE_DIR:metroplex>/web_ui/localization.js"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/web_icons.js"
-            "$<TARGET_FILE_DIR:metroplex>/web_ui/web_icons.js"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${metroplex_webview2_sdk_SOURCE_DIR}/LICENSE.txt"
             "$<TARGET_FILE_DIR:metroplex>/WebView2-LICENSE.txt"
@@ -950,6 +918,17 @@ add_executable(metroplex_lod_quality_tests tests/lod_quality_tests.cpp)
 target_include_directories(metroplex_lod_quality_tests PRIVATE "${CMAKE_SOURCE_DIR}")
 add_executable(metroplex_index_storage_tests tests/index_storage_tests.cpp)
 target_include_directories(metroplex_index_storage_tests PRIVATE "${CMAKE_SOURCE_DIR}")
+if(BUILD_TESTING)
+    add_executable(metroplex_bc7_image_tests tests/bc7_image_tests.cpp)
+    target_include_directories(metroplex_bc7_image_tests PRIVATE "${CMAKE_SOURCE_DIR}")
+    add_test(NAME metroplex_bc7_image_tests COMMAND metroplex_bc7_image_tests)
+    add_executable(metroplex_world_save_building_bytes_tests tests/world_save_building_bytes_tests.cpp)
+    target_link_libraries(metroplex_world_save_building_bytes_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_world_save_building_bytes_tests COMMAND metroplex_world_save_building_bytes_tests)
+    add_test(NAME metroplex_runtime_asset_pipeline_tests COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/runtime_asset_pipeline_tests.py")
+    set_tests_properties(metroplex_runtime_asset_pipeline_tests PROPERTIES ENVIRONMENT "CMAKE_COMMAND=${CMAKE_COMMAND}")
+endif()
+
 add_executable(metroplex_baked_lod_runtime_tests tests/baked_lod_runtime_tests.cpp)
 target_link_libraries(metroplex_baked_lod_runtime_tests PRIVATE metroplex_engine)
 if(BUILD_TESTING)
@@ -1056,160 +1035,63 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     )
     add_custom_target(metroplex_web_ui_bundle
         DEPENDS "${METROPLEX_WEB_UI_BUNDLE_JS}" "${METROPLEX_WEB_UI_BUNDLE_CSS}")
-    add_custom_target(metroplex_web_ui_runtime_files
-        COMMAND ${CMAKE_COMMAND} -E make_directory
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/icons"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/app"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/styles"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/legacy"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/final.html"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/final.html"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/title-background.png"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/title-background.png"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/bg.jpg"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/bg.jpg"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/runtime.js"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/localization.js"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/localization.js"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/web_icons.js"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/web_icons.js"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/icons/glass-ui-icons.js"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/icons/glass-ui-icons.js"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/styles"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/styles"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/legacy"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/legacy"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/portraits"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/portraits"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${METROPLEX_WEB_UI_BUNDLE_JS}"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/app/metroplex-ui.js"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${METROPLEX_WEB_UI_BUNDLE_CSS}"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/app/metroplex-ui.css"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/third_party/react/LICENSE"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/REACT-LICENSE.txt"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${METROPLEX_WEB_UI_ICON_PNG}"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/icons/metroplex_ui_icons.png"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${METROPLEX_WEB_UI_ICON_METADATA}"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/icons/metroplex_ui_icons.js"
-        DEPENDS metroplex_web_ui_icon_assets metroplex_web_ui_bundle
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/title-background.png"
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/final.html"
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/bg.jpg"
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/localization.js"
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/web_icons.js"
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/icons/glass-ui-icons.js"
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/styles/legacy.css"
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/styles/asset-builder.css"
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/legacy/app.js"
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/legacy/asset-builder.js"
-            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/legacy/rml-construction.js"
-            "${CMAKE_CURRENT_SOURCE_DIR}/third_party/react/LICENSE"
-        VERBATIM
-    )
+    metroplex_stage_group(metroplex_web_ui_runtime_files web)
+    add_dependencies(metroplex_web_ui_runtime_files metroplex_web_ui_icon_assets metroplex_web_ui_bundle)
     add_dependencies(metroplex metroplex_web_ui_runtime_files)
     add_dependencies(metroplex_web_ui_probe metroplex_web_ui_runtime_files)
-    foreach(METROPLEX_WEB_UI_TARGET IN ITEMS metroplex metroplex_web_ui_probe)
-        add_custom_command(TARGET ${METROPLEX_WEB_UI_TARGET} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E make_directory
-                "$<TARGET_FILE_DIR:${METROPLEX_WEB_UI_TARGET}>/web_ui/icons"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${METROPLEX_WEB_UI_ICON_PNG}"
-                "$<TARGET_FILE_DIR:${METROPLEX_WEB_UI_TARGET}>/web_ui/icons/metroplex_ui_icons.png"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${METROPLEX_WEB_UI_ICON_METADATA}"
-                "$<TARGET_FILE_DIR:${METROPLEX_WEB_UI_TARGET}>/web_ui/icons/metroplex_ui_icons.js"
-            VERBATIM
-        )
-    endforeach()
 endif()
 
 # Stage only runtime-readable assets beside the executables. In particular,
 # never copy assets_source/ui wholesale: source SVG/XML is an offline input and
 # must not enter the runtime/package tree.
 set(METROPLEX_STAGED_ASSET_ROOT "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets")
-set(METROPLEX_UI_ICON_STAGED_DIR "${METROPLEX_STAGED_ASSET_ROOT}/ui/icons")
-set(METROPLEX_UI_ICON_STAGED_ASSET "${METROPLEX_UI_ICON_STAGED_DIR}/metroplex_ui_icons.masset")
-add_custom_command(
-    OUTPUT "${METROPLEX_UI_ICON_STAGED_ASSET}"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${METROPLEX_UI_ICON_STAGED_DIR}"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${METROPLEX_UI_ICON_GENERATED_ASSET}"
-        "${METROPLEX_UI_ICON_STAGED_ASSET}"
-    DEPENDS "${METROPLEX_UI_ICON_GENERATED_ASSET}"
-    VERBATIM
-)
-add_custom_target(metroplex_runtime_assets ALL
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${METROPLEX_STAGED_ASSET_ROOT}"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_SOURCE_DIR}/assets_source/buildings"
-        "${METROPLEX_STAGED_ASSET_ROOT}/buildings"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_SOURCE_DIR}/assets_source/materials"
-        "${METROPLEX_STAGED_ASSET_ROOT}/materials"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_SOURCE_DIR}/assets_source/textures"
-        "${METROPLEX_STAGED_ASSET_ROOT}/textures"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_SOURCE_DIR}/assets_source/projects"
-        "${METROPLEX_STAGED_ASSET_ROOT}/projects"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_SOURCE_DIR}/assets_source/published"
-        "${METROPLEX_STAGED_ASSET_ROOT}/published"
-    COMMAND "${CMAKE_COMMAND}"
-        "-DGEODATA_ROOT=${CMAKE_SOURCE_DIR}/assets_source/geodata"
-        "-DMANIFEST=${CMAKE_SOURCE_DIR}/assets_source/geodata/required_runtime_files.txt"
-        -P "${CMAKE_SOURCE_DIR}/scripts/verify_required_geodata.cmake"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_SOURCE_DIR}/assets_source/geodata"
-        "${METROPLEX_STAGED_ASSET_ROOT}/geodata"
-    COMMAND "${CMAKE_COMMAND}"
+metroplex_stage_group(metroplex_runtime_assets assets)
+# Keep required geodata validation incremental and fail closed after changes.
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/geodata-verified.stamp"
+    COMMAND ${CMAKE_COMMAND}
         "-DGEODATA_ROOT=${METROPLEX_STAGED_ASSET_ROOT}/geodata"
         "-DMANIFEST=${CMAKE_SOURCE_DIR}/assets_source/geodata/required_runtime_files.txt"
         -P "${CMAKE_SOURCE_DIR}/scripts/verify_required_geodata.cmake"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_SOURCE_DIR}/assets_source/audio"
-        "${METROPLEX_STAGED_ASSET_ROOT}/audio"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_SOURCE_DIR}/assets_source/voicevox"
-        "${METROPLEX_STAGED_ASSET_ROOT}/voicevox"
-    DEPENDS "${METROPLEX_UI_ICON_STAGED_ASSET}"
-    VERBATIM
-)
-if(EXISTS "${CMAKE_SOURCE_DIR}/assets_source/models")
-    add_custom_target(metroplex_model_assets ALL
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${METROPLEX_STAGED_ASSET_ROOT}/models"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_SOURCE_DIR}/assets_source/models"
-            "${METROPLEX_STAGED_ASSET_ROOT}/models"
-        VERBATIM)
-    add_dependencies(metroplex_runtime_assets metroplex_model_assets)
-endif()
+    COMMAND ${CMAKE_COMMAND} -E touch "${CMAKE_CURRENT_BINARY_DIR}/geodata-verified.stamp"
+    DEPENDS ${metroplex_runtime_assets_OUTPUTS}
+        "${CMAKE_SOURCE_DIR}/scripts/verify_required_geodata.cmake"
+    VERBATIM)
+add_custom_target(metroplex_required_geodata DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/geodata-verified.stamp")
+add_dependencies(metroplex_runtime_assets metroplex_required_geodata)
 add_dependencies(metroplex metroplex_runtime_assets)
 if(WIN32)
-    add_custom_target(metroplex_bc7_textures ALL
+    file(GLOB_RECURSE METROPLEX_BC7_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_SOURCE_DIR}/assets_source/textures/buildings/*.png"
+        "${CMAKE_SOURCE_DIR}/assets_source/textures/roads/*.png")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${CMAKE_SOURCE_DIR}/assets_source/textures/buildings/textures.manifest")
+    file(STRINGS "${CMAKE_SOURCE_DIR}/assets_source/textures/buildings/textures.manifest"
+        METROPLEX_BC7_BUILDINGS REGEX "^texture\\|[1-9][0-9]*\\|")
+    list(LENGTH METROPLEX_BC7_BUILDINGS METROPLEX_BC7_BUILDING_COUNT)
+    math(EXPR METROPLEX_BC7_BUILDING_LAST "${METROPLEX_BC7_BUILDING_COUNT} - 1")
+    set(METROPLEX_BC7_OUTPUTS)
+    foreach(index RANGE ${METROPLEX_BC7_BUILDING_LAST})
+        list(APPEND METROPLEX_BC7_OUTPUTS "${METROPLEX_STAGED_ASSET_ROOT}/textures/bc7/buildings/${index}.dds")
+    endforeach()
+    foreach(index RANGE 23)
+        list(APPEND METROPLEX_BC7_OUTPUTS "${METROPLEX_STAGED_ASSET_ROOT}/textures/bc7/roads/${index}.dds")
+    endforeach()
+    add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bc7-compiled.stamp"
+        BYPRODUCTS ${METROPLEX_BC7_OUTPUTS}
         COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/compile_bc7_textures.py"
             --root "${CMAKE_SOURCE_DIR}"
             --output "${METROPLEX_STAGED_ASSET_ROOT}/textures/bc7"
             --texconv "${CMAKE_SOURCE_DIR}/build/tools/DirectXTex/texconv.exe"
-        DEPENDS metroplex_runtime_assets
+        COMMAND ${CMAKE_COMMAND} -E touch "${CMAKE_CURRENT_BINARY_DIR}/bc7-compiled.stamp"
+        DEPENDS ${METROPLEX_BC7_SOURCES}
+            "${CMAKE_SOURCE_DIR}/assets_source/textures/buildings/textures.manifest"
+            "${CMAKE_SOURCE_DIR}/engine/graphics/dx12/dx12_renderer.cpp"
+            "${CMAKE_SOURCE_DIR}/engine/graphics/road_art_contract.h"
+            "${CMAKE_SOURCE_DIR}/scripts/compile_bc7_textures.py"
+            "${CMAKE_SOURCE_DIR}/scripts/verify_bc7_textures.py"
         VERBATIM)
+    add_custom_target(metroplex_bc7_textures DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/bc7-compiled.stamp")
+    add_dependencies(metroplex_bc7_textures metroplex_runtime_assets)
     add_dependencies(metroplex metroplex_bc7_textures)
     add_dependencies(metroplex_render_benchmark metroplex_bc7_textures)
 endif()
@@ -1379,10 +1261,9 @@ if(BUILD_TESTING)
             TIMEOUT 30 LABELS "audio;regression")
     endif()
     if(TARGET metroplex_voicevox_runtime_smoke)
-        add_dependencies(metroplex_voicevox_runtime_smoke metroplex_runtime_assets)
         add_test(NAME metroplex_voicevox_runtime_smoke
             COMMAND $<TARGET_FILE:metroplex_voicevox_runtime_smoke>
-                "${METROPLEX_STAGED_ASSET_ROOT}")
+                "${CMAKE_SOURCE_DIR}/assets_source")
         set_tests_properties(metroplex_voicevox_runtime_smoke PROPERTIES
             TIMEOUT 120 LABELS "audio;voicevox;regression")
     endif()

@@ -25,7 +25,7 @@ if ($Demo -or $SteamRequired) {
     }
 }
 
-& (Join-Path $repo 'build.bat') test
+& (Join-Path $repo 'build.bat') verify-release
 if ($LASTEXITCODE -ne 0) { throw "web-ui-release verification failed with exit code $LASTEXITCODE" }
 & (Join-Path $PSScriptRoot 'package_release.ps1') -OutputDir $OutputDir `
     -Demo:$Demo -SteamRequired:$SteamRequired

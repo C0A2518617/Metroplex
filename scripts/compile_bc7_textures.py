@@ -12,6 +12,8 @@ import subprocess
 import tempfile
 import urllib.request
 
+from verify_bc7_textures import validate_dds
+
 URL = 'https://github.com/microsoft/DirectXTex/releases/download/may2026/texconv.exe'
 SHA256 = 'dcfdec10244e02cf5037fba089c55fb7e1326b1c8181742d77d15fa5cb5eef06'
 
@@ -54,11 +56,16 @@ def compile_textures(root, output, converter):
                 destination = target / f'{index}.dds'
                 stamp = target / f'{index}.sha256'
                 if destination.exists() and stamp.exists() and stamp.read_text() == digest:
-                    continue
+                    try:
+                        validate_dds(destination, width, width, width.bit_length())
+                        continue
+                    except (OSError, ValueError):
+                        pass  # A matching source stamp cannot certify a damaged DDS.
                 args = [str(converter), '-nologo', '-y', '-f', 'BC7_UNORM_SRGB', '-srgb',
                         '-w', str(width), '-h', str(width), '-m', '0', '-dx10', '-o', str(work), str(source)]
                 subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
                 encoded = work / (source.stem + '.dds')
+                validate_dds(encoded, width, width, width.bit_length())
                 destination.write_bytes(encoded.read_bytes())
                 stamp.write_text(digest)
                 count += 1

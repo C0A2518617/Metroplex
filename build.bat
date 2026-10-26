@@ -8,7 +8,7 @@ set "ACTION=%~1"
 if "%ACTION%"=="" set "ACTION=build"
 if /i "%ACTION%"=="play" set "ACTION=run"
 
-if /i not "%ACTION%"=="build" if /i not "%ACTION%"=="test" if /i not "%ACTION%"=="run" if /i not "%ACTION%"=="clean" if /i not "%ACTION%"=="rebuild" goto :usage
+if /i not "%ACTION%"=="verify-release" if /i not "%ACTION%"=="certify-lod" if /i not "%ACTION%"=="build" if /i not "%ACTION%"=="test" if /i not "%ACTION%"=="run" if /i not "%ACTION%"=="clean" if /i not "%ACTION%"=="rebuild" goto :usage
 
 where cmake >nul 2>nul
 if errorlevel 1 (
@@ -38,30 +38,46 @@ if /i "%ACTION%"=="rebuild" (
   if errorlevel 1 exit /b !errorlevel!
 )
 
-echo [Metroplex] Building every web-ui-release target...
+rem Daily work compiles only the product. Regression executables and the GPU
+rem acceptance matrix are explicit operations; runtime proof checks still reject
+rem a certificate invalidated by a newly linked executable or shader.
+set "BUILD_TARGETS=--target metroplex"
+if /i "%ACTION%"=="test" set "BUILD_TARGETS="
+if /i "%ACTION%"=="verify-release" set "BUILD_TARGETS="
+if /i "%ACTION%"=="certify-lod" set "BUILD_TARGETS=--target metroplex metroplex_lod_bake_probe"
+echo [Metroplex] Building %ACTION% targets...
 if not defined CMAKE_BUILD_PARALLEL_LEVEL set "CMAKE_BUILD_PARALLEL_LEVEL=3"
-cmake --build build\web-ui-release --config Release --parallel %CMAKE_BUILD_PARALLEL_LEVEL%
-set "BUILD_EXIT=!errorlevel!"
-if not "!BUILD_EXIT!"=="0" exit /b !BUILD_EXIT!
+cmake --build build\web-ui-release --config Release %BUILD_TARGETS% --parallel %CMAKE_BUILD_PARALLEL_LEVEL%
+if errorlevel 1 exit /b !errorlevel!
 
-echo [Metroplex] Generating and validating cached LOD assets...
-python3 scripts\compile_lod_assets.py --build-dir build\web-ui-release
-if errorlevel 1 echo [WARNING] LOD generation unavailable; detailed source geometry remains active.
+if /i "%ACTION%"=="certify-lod" goto :certify_lod
 
 echo [Metroplex] Verifying the staged Web UI...
 python3 scripts\verify_web_ui.py --build-dir build\web-ui-release
 if errorlevel 1 exit /b !errorlevel!
 
-if /i "%ACTION%"=="test" (
-  echo [Metroplex] Running the complete web-ui-release CTest suite...
-  ctest --test-dir build\web-ui-release -C Release --output-on-failure
-  exit /b !errorlevel!
-)
+if /i "%ACTION%"=="verify-release" goto :full_tests
+if /i "%ACTION%"=="test" goto :full_tests
 
 if /i "%ACTION%"=="run" goto :run_game
 
-echo [Metroplex] web-ui-release build passed.
+echo [Metroplex] web-ui-release product build passed.
 exit /b 0
+
+:full_tests
+(
+  echo [Metroplex] Running the complete web-ui-release CTest suite...
+  ctest --test-dir build\web-ui-release -C Release --output-on-failure
+  if errorlevel 1 exit /b !errorlevel!
+)
+if /i not "%ACTION%"=="verify-release" exit /b 0
+
+:certify_lod
+echo [Metroplex] Certifying LOD with the complete display-pixel matrix...
+python3 scripts\compile_lod_assets.py --build-dir build\web-ui-release
+if errorlevel 1 exit /b !errorlevel!
+python3 scripts\verify_bc7_textures.py --runtime build\web-ui-release\bin
+exit /b !errorlevel!
 
 :run_game
 if /i "%~2"=="new200k" (
@@ -111,14 +127,16 @@ call "!VSINSTALL!\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
 exit /b %errorlevel%
 
 :usage
-echo Usage: build.bat [build^|test^|run^|clean^|rebuild] [new200k^|50000^|200000^|1000000^|10000000]
-echo   build          Configure, build every target, and verify Web UI ^(default^)
-echo   test           Build, verify Web UI, and run every CTest
+echo Usage: build.bat [build^|test^|certify-lod^|verify-release^|run^|clean^|rebuild] [new200k^|50000^|200000^|1000000^|10000000]
+echo   build          Configure, build the product, and verify Web UI ^(default^)
+echo   test           Build all targets, verify Web UI, and run every CTest
+echo   certify-lod    Build the product/probe and certify LOD ^(cached by content^)
+echo   verify-release Full build, every CTest, LOD certification and BC7 checks
 echo   run            Build and launch the normal game
 echo   run new200k    Build and launch the geography-led New 200K / Kawase
 echo   run 50000      Build and launch the prebuilt 50K visual/construction sandbox
 echo   run 200000     Build and launch the playable 200,000-person regional city
 echo   run 1000000    Build and launch the playable 1,000,000-person metropolis
 echo   clean          Clean configured web-ui-release targets
-echo   rebuild        Clean, rebuild every target, and verify Web UI
+echo   rebuild        Clean, rebuild the product, and verify Web UI
 exit /b 2

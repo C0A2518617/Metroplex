@@ -7,7 +7,7 @@
 必須構成のビルド・必要なテストを通してから、以下を使う。詳細な引数はスクリプトのparamを確認する。
 
 ```powershell
-./build.bat test
+./build.bat verify-release
 ./scripts/package_release.ps1
 ./scripts/release_candidate.ps1
 ```
@@ -52,3 +52,7 @@ Steam側の公開説明、言語、運行種別、施設の約束とコードの
 SteamPipeのビルドとdefault branch、起動設定`--steam`、build review、価格承認、実績schema、サポート窓口、必要な動作環境とWebView2依存を出荷時に確認する。Cloud・Controller・未実装交通機能を型や計画の存在だけで対応済みにしない。
 
 公開・アップロード・Steam管理画面の更新は、ローカルのパッケージ検証とは別の作業として扱う。
+
+配布資産は `scripts/runtime_assets.json` をステージング・コピー・検証で共有する。RmlUi建設UIとライセンス、肖像、タイトル背景を含む。旧ビルドに `assets/voicevox` が残っていても配布しない。合成環境と専用試験は開発側に残し、鉄道アナウンスWAVと必要な利用条件・クレジットを配布する。
+
+`package_release.ps1` はLODの完全評価と現在のインストール済み証跡を読み取り検査する。古い実行ファイル／シェーダに対する判定、壊れた候補、未完了の認証は失敗する。品質基準による候補不採用は元形状での配布を許す。`validate_package.ps1` は共有一覧の欠落・LFSポインターと、全BC7スライスの完全性も検査する。PNGフォールバックは削除しない。

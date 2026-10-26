@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "group": "assets",
+      "source": "assets_source/buildings",
+      "destination": "assets/buildings",
+      "kind": "tree"
+    },
+    {
+      "group": "assets",
+      "source": "assets_source/materials",
+      "destination": "assets/materials",
+      "kind": "tree"
+    },
+    {
+      "group": "assets",
+      "source": "assets_source/textures",
+      "destination": "assets/textures",
+      "kind": "tree"
+    },
+    {
+      "group": "assets",
+      "source": "assets_source/projects",
+      "destination": "assets/projects",
+      "kind": "tree"
+    },
+    {
+      "group": "assets",
+      "source": "assets_source/published",
+      "destination": "assets/published",
+      "kind": "tree"
+    },
+    {
+      "group": "assets",
+      "source": "assets_source/geodata",
+      "destination": "assets/geodata",
+      "kind": "tree"
+    },
+    {
+      "group": "assets",
+      "source": "assets_source/audio",
+      "destination": "assets/audio",
+      "kind": "tree"
+    },
+    {
+      "group": "assets",
+      "source": "assets_source/models",
+      "destination": "assets/models",
+      "kind": "tree"
+    },
+    {
+      "group": "assets",
+      "source": "@METROPLEX_UI_ICON_GENERATED_ASSET@",
+      "destination": "assets/ui/icons/metroplex_ui_icons.masset",
+      "kind": "file"
+    },
+    {
+      "group": "web",
+      "source": "workplace/final.html",
+      "destination": "web_ui/final.html",
+      "kind": "file"
+    },
+    {
+      "group": "web",
+      "source": "workplace/title-background.png",
+      "destination": "web_ui/title-background.png",
+      "kind": "file"
+    },
+    {
+      "group": "web",
+      "source": "workplace/bg.jpg",
+      "destination": "web_ui/bg.jpg",
+      "kind": "file"
+    },
+    {
+      "group": "web",
+      "source": "workplace/runtime.js",
+      "destination": "web_ui/runtime.js",
+      "kind": "file"
+    },
+    {
+      "group": "web",
+      "source": "workplace/localization.js",
+      "destination": "web_ui/localization.js",
+      "kind": "file"
+    },
+    {
+      "group": "web",
+      "source": "workplace/web_icons.js",
+      "destination": "web_ui/web_icons.js",
+      "kind": "file"
+    },
+    {
+      "group": "web",
+      "source": "workplace/icons/glass-ui-icons.js",
+      "destination": "web_ui/icons/glass-ui-icons.js",
+      "kind": "file"
+    },
+    {
+      "group": "web",
+      "source": "workplace/styles",
+      "destination": "web_ui/styles",
+      "kind": "tree"
+    },
+    {
+      "group": "web",
+      "source": "workplace/legacy",
+      "destination": "web_ui/legacy",
+      "kind": "tree"
+    },
+    {
+      "group": "web",
+      "source": "workplace/portraits",
+      "destination": "web_ui/portraits",
+      "kind": "tree"
+    },
+    {
+      "group": "web",
+      "source": "@METROPLEX_WEB_UI_BUNDLE_JS@",
+      "destination": "web_ui/app/metroplex-ui.js",
+      "kind": "file"
+    },
+    {
+      "group": "web",
+      "source": "@METROPLEX_WEB_UI_BUNDLE_CSS@",
+      "destination": "web_ui/app/metroplex-ui.css",
+      "kind": "file"
+    },
+    {
+      "group": "web",
+      "source": "@METROPLEX_WEB_UI_ICON_PNG@",
+      "destination": "web_ui/icons/metroplex_ui_icons.png",
+      "kind": "file"
+    },
+    {
+      "group": "web",
+      "source": "@METROPLEX_WEB_UI_ICON_METADATA@",
+      "destination": "web_ui/icons/metroplex_ui_icons.js",
+      "kind": "file"
+    },
+    {
+      "group": "web",
+      "source": "third_party/react/LICENSE",
+      "destination": "web_ui/REACT-LICENSE.txt",
+      "kind": "file"
+    },
+    {
+      "group": "rml",
+      "source": "engine/ui/rml_assets",
+      "destination": "rml_construction",
+      "kind": "tree"
+    },
+    {
+      "group": "rml",
+      "source": "workplace/icons/build-thumbnails",
+      "destination": "rml_construction/thumbnails",
+      "kind": "tree"
+    },
+    {
+      "group": "rml",
+      "source": "@metroplex_probe_rmlui_SOURCE_DIR@/LICENSE.txt",
+      "destination": "rml_construction/RmlUi-LICENSE.txt",
+      "kind": "file"
+    },
+    {
+      "group": "rml",
+      "source": "@metroplex_probe_freetype_SOURCE_DIR@/docs/FTL.TXT",
+      "destination": "rml_construction/FreeType-LICENSE.txt",
+      "kind": "file"
+    }
+  ]
+}

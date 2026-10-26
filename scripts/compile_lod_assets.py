@@ -208,6 +208,11 @@ def publish(binary, destination, report):
         return
     runtime=destination/'runtime'
     exact=report['variant']=='exact'
+    if exact:
+        # Exact candidates use only the original slots. Never certify an arbitrary
+        # stale/edited staged manifest that was not used by the capture matrix.
+        shutil.copy2(ROOT/'assets_source/textures/buildings/textures.manifest',
+                     binary/'assets/textures/buildings/textures.manifest')
     for source in ([] if exact else (runtime/'assets/textures/buildings').glob('*')):
         if source.name=='textures.manifest' or source.stem.startswith(('bikes-','house-')):
             shutil.copy2(source,binary/'assets/textures/buildings'/source.name)
@@ -245,25 +250,71 @@ def review_report(destination, report):
     (destination/'report.html').write_text('\n'.join(parts),encoding='utf-8')
 
 
+def input_fingerprint(binary):
+    inputs=[binary/'metroplex_lod_bake_probe.exe',binary/'metroplex.exe',Path(__file__),ROOT/'scripts/lod_quality.py',
+            ROOT/'assets_source/textures/buildings/textures.manifest',ROOT/'build/tools/DirectXTex/texconv.exe']
+    inputs += sorted((binary/'shaders').glob('*.cso'))
+    return hashlib.sha256(json.dumps([sha(p) for p in inputs]+[POLICY],sort_keys=True).encode()).hexdigest()
+
+
+def cache_valid(destination, report, fingerprint):
+    expected=math.prod(len(POLICY[k]) for k in ('scales','yaw','pitch','hour','projection','culling','fade_distance','phases'))
+    # A failed/incomplete run is never a reusable quality decision.
+    if (report.get('fingerprint')!=fingerprint or report.get('comparisons')!=expected or
+            len(report.get('results',[]))!=expected or not report.get('artifacts')):
+        return False
+    for name,digest in report['artifacts'].items():
+        path=(destination/name).resolve()
+        if not path.is_relative_to(destination.resolve()) or not path.is_file() or sha(path)!=digest:
+            return False
+    return True
+
+
+def installed_files(binary, report):
+    files=dependency_files(binary,not report['accepted'] or report['variant']=='exact')
+    if report['accepted']:
+        files += [binary/'assets/lod/bicycle.mesh',binary/'assets/lod/bicycle.proof']
+        if report['variant']!='exact':
+            files += [binary/f'assets/textures/bc7/buildings/{i}.dds' for i in range(176,182)]
+            files += [binary/'assets/textures/buildings'/f'{name}.png' for name in
+                      ('house-albedo','house-normal','house-emission','bikes-albedo','bikes-normal','bikes-emission')]
+    return files
+
+
+def verify_publication(build, binary, destination, report, fingerprint):
+    if not cache_valid(destination,report,fingerprint):
+        raise ValueError('LOD evaluation is incomplete, stale or damaged')
+    receipt=json.loads((build/'lod-publication.json').read_text(encoding='utf-8'))
+    actual={str(p.relative_to(binary)):sha(p) for p in installed_files(binary,report)}
+    if receipt!=dict(fingerprint=fingerprint,accepted=report['accepted'],installed=actual):
+        raise ValueError('installed LOD dependencies differ from the evaluated publication')
+    if not report['accepted'] and (binary/'assets/lod/bicycle.proof').exists():
+        raise ValueError('rejected LOD must have no installed proof')
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--build-dir',type=Path,default=ROOT/'build/web-ui-release')
     parser.add_argument('--force',action='store_true')
     parser.add_argument('--no-publish',action='store_true')
+    parser.add_argument('--verify-only',action='store_true',help='Read-only release gate; never run captures or publish')
     args=parser.parse_args()
     build=args.build_dir.resolve();binary=build/'bin'
-    inputs=[binary/'metroplex_lod_bake_probe.exe',binary/'metroplex.exe',Path(__file__),ROOT/'scripts/lod_quality.py',
-            ROOT/'assets_source/textures/buildings/textures.manifest',ROOT/'build/tools/DirectXTex/texconv.exe']
-    inputs += sorted((binary/'shaders').glob('*.cso'))
-    fingerprint=hashlib.sha256(json.dumps([sha(p) for p in inputs]+[POLICY],sort_keys=True).encode()).hexdigest()
-    cache=build/'lod-cache';cache.mkdir(exist_ok=True)
-    destination=cache/fingerprint[:24]
-    report_file=destination/'acceptance.json'
+    cache=build/'lod-cache';destination=cache
     try:
+        fingerprint=input_fingerprint(binary)
+        destination=cache/fingerprint[:24]
+        report_file=destination/'acceptance.json'
+        if args.verify_only:
+            report=json.loads(report_file.read_text(encoding='utf-8'))
+            verify_publication(build,binary,destination,report,fingerprint)
+            print('Current LOD evaluation and installed publication verified',flush=True)
+            return 0
+        cache.mkdir(exist_ok=True)
         cached=False
         if report_file.exists() and not args.force:
             report=json.loads(report_file.read_text(encoding='utf-8'))
-            cached=report.get('fingerprint')==fingerprint and all((destination/p).is_file() and sha(destination/p)==h for p,h in report['artifacts'].items())
+            cached=cache_valid(destination,report,fingerprint)
         if cached:print('LOD acceptance cache hit',flush=True)
         else:
             if shutil.disk_usage(build).free < 512*1024*1024:
@@ -281,6 +332,8 @@ def main():
             if not report['accepted'] and bake_size<source_size:report=evaluate(destination,'baked')
             report['fingerprint']=fingerprint
             files=list((destination/'data').glob('*.mesh'))+dependency_files(destination/'runtime')
+            files += list((destination/'runtime/assets/textures/buildings').glob('*.png'))
+            files += [destination/f'runtime/assets/textures/bc7/buildings/{i}.dds' for i in range(176,182)]
             report['artifacts']={str(p.relative_to(destination)):sha(p) for p in files}
             write_json(destination/'acceptance.json',report)
             canonical=cache/fingerprint[:24]
@@ -289,13 +342,19 @@ def main():
                 canonical.rename(cache/(fingerprint[:24]+'.superseded-'+destination.name[-8:]))
             destination.rename(canonical);destination=canonical
         review_report(destination,report)
-        if not args.no_publish:publish(binary,destination,report)
+        if not args.no_publish:
+            publish(binary,destination,report)
+            write_json(build/'lod-publication.json',dict(fingerprint=fingerprint,accepted=report['accepted'],
+                installed={str(p.relative_to(binary)):sha(p) for p in installed_files(binary,report)}))
         write_json(build/'lod-acceptance.json',dict(report=str(destination/'acceptance.json'),
             accepted=report['accepted'],variant=report['variant'],comparisons=report['comparisons'],passed=report['passed'],
             maximum_pixels_per_metre=report['maximum_pixels_per_metre']))
         print(f'LOD: {report["passed"]}/{report["comparisons"]} comparisons; '+
               ('accepted' if report['accepted'] else 'source fallback (quality gate rejected candidate)'),flush=True)
     except (OSError,ValueError,subprocess.SubprocessError,KeyError) as error:
+        if args.verify_only:
+            print('LOD release verification failed:',error,flush=True)
+            return 1
         proof=binary/'assets/lod/bicycle.proof'
         if not args.no_publish and proof.exists():proof.unlink()
         write_json(build/'lod-acceptance.json',dict(accepted=False,error=str(error),diagnostics=str(destination)))

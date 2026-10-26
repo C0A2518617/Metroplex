@@ -1778,14 +1778,18 @@ bool read_building_development(Reader& r, building::BuildingDevelopmentPersisten
     return true;
 }
 
-void write_parcel_buildings(Writer& writer, const WorldSaveState& state) {
+void write_parcel_buildings(Writer& writer, const WorldSaveState& state,
+    const std::vector<std::uint8_t>* validated_bytes) {
     writer.boolean(state.has_parcel_buildings);
     if (!state.has_parcel_buildings) return;
-    std::vector<std::uint8_t> bytes;
-    BuildingSaveError ignored;
-    if (!encode_building_state(state.parcel_buildings, bytes, &ignored)) bytes.clear();
-    writer.u64(static_cast<std::uint64_t>(bytes.size()));
-    writer.bytes_raw(bytes);
+    std::vector<std::uint8_t> encoded;
+    if (validated_bytes == nullptr) {
+        BuildingSaveError ignored;
+        if (!encode_building_state(state.parcel_buildings, encoded, &ignored)) encoded.clear();
+        validated_bytes = &encoded;
+    }
+    writer.u64(static_cast<std::uint64_t>(validated_bytes->size()));
+    writer.bytes_raw(*validated_bytes);
 }
 
 bool read_parcel_buildings(Reader& reader, WorldSaveState& state, std::uint32_t section_version) {
@@ -2388,7 +2392,8 @@ std::uint32_t section_version(SaveSectionId id) noexcept {
     return 1U;
 }
 
-std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
+std::vector<SectionBytes> build_sections(const WorldSaveState& state,
+    const std::vector<std::uint8_t>* validated_buildings = nullptr) {
     std::vector<SectionBytes> sections;
     const auto add = [&sections](SaveSectionId id, auto&& function) {
         Writer writer; function(writer); sections.emplace_back(id, std::move(writer.bytes));
@@ -2412,7 +2417,9 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
     add(SaveSectionId::GoodsFlow, [&state](Writer& w) { write_goods_flow(w, state.goods_flow); });
     add(SaveSectionId::MunicipalFinance, [&state](Writer& w) { write_municipal_finance(w, state.municipal_finance); });
     add(SaveSectionId::BuildingDevelopment, [&state](Writer& w) { write_building_development(w, state.building_development); });
-    add(SaveSectionId::ParcelBuildings, [&state](Writer& w) { write_parcel_buildings(w, state); });
+    add(SaveSectionId::ParcelBuildings, [&state, validated_buildings](Writer& w) {
+        write_parcel_buildings(w, state, validated_buildings);
+    });
     add(SaveSectionId::UtilityFacilities, [&state](Writer& w) { write_utility_facilities(w, state); });
     add(SaveSectionId::Chronology, [&state](Writer& w) { write_chronology(w, state); });
     add(SaveSectionId::PlacedProps, [&state](Writer& w) { write_props(w, state); });
@@ -3154,15 +3161,20 @@ bool save_world(const std::filesystem::path& path, const WorldSaveState& state, 
     if (state.has_city_systems && !validate_city_systems(state.city_systems, state.world.chunks.size())) {
         error(error_out, SaveErrorCode::InvalidRecord, "invalid city network systems"); return false;
     }
-    if (state.has_parcel_buildings) {
+    std::vector<SectionBytes> sections;
+    {
+        // Reuse this validation result only for this immutable save snapshot.
+        // Hash/fingerprint callers still encode independently; no cross-save cache.
         std::vector<std::uint8_t> validation_bytes;
-        BuildingSaveError building_error;
-        if (!encode_building_state(state.parcel_buildings, validation_bytes, &building_error)) {
-            error(error_out, SaveErrorCode::InvalidRecord, "parcel building save state is invalid");
-            return false;
+        if (state.has_parcel_buildings) {
+            BuildingSaveError building_error;
+            if (!encode_building_state(state.parcel_buildings, validation_bytes, &building_error)) {
+                error(error_out, SaveErrorCode::InvalidRecord, "parcel building save state is invalid");
+                return false;
+            }
         }
-    }
-    const auto sections = build_sections(state);
+        sections = build_sections(state, &validation_bytes);
+    } // Release the validation buffer before allocating the full save file.
     const auto serialization_end = std::chrono::steady_clock::now();
     const std::uint64_t directory_bytes = static_cast<std::uint64_t>(sections.size()) * 32U;
     const std::uint64_t header_size = 40U + directory_bytes;

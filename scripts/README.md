@@ -1,6 +1,6 @@
 # Metroplex 開発コマンド
 
-ルートの `dev.bat` を共通入口にする。必要環境は従来どおりWindows、python3、CMake、MSVC。facadeは `scripts/dev.py` で既存コマンドへ委譲し、終了コードをそのまま返す。ビルド・テストの正本は **`build.bat test` / `web-ui-release`**。
+ルートの `dev.bat` を共通入口にする。必要環境は従来どおりWindows、python3、CMake、MSVC。facadeは `scripts/dev.py` で既存コマンドへ委譲し、終了コードをそのまま返す。全回帰の正本は **`build.bat test` / `web-ui-release`**、出荷前確認は **`build.bat verify-release`**。
 
 ## PCとクラウドのGitHub同期
 
@@ -13,8 +13,10 @@
 
 | コマンド | 委譲先・内容 | 出力先 |
 | --- | --- | --- |
-| `dev.bat build` | `build.bat build` | `build/web-ui-release/` |
+| `dev.bat build` | `build.bat build`（製品のみ、Web UI検証） | `build/web-ui-release/` |
 | `dev.bat test` | `build.bat test`（全ターゲット、Web UI検証、CTest） | `build/web-ui-release/` |
+| `dev.bat certify-lod` | `build.bat certify-lod`（完全GPU行列、内容一致時のみキャッシュ再利用） | `build/web-ui-release/lod-cache/` |
+| `dev.bat verify-release` | 全回帰、LOD認証、BC7完全性検証 | `build/web-ui-release/` |
 | `dev.bat verify [quick/full/visual]` | `verify_head.bat`。既定quickは上記テスト＋50K状態プローブ | `out/verification/latest/` |
 | `dev.bat perf quick` | `scripts/benchmark_city_50000.bat --no-pause`。定常＋建設集中 | `out/city_50000/` |
 | `dev.bat perf render` | `scripts/run_render_benchmark.ps1`。既存3回再現性計測 | `out/benchmarks/render/` |

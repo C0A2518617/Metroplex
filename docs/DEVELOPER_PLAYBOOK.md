@@ -24,7 +24,13 @@ python3 --version
 ./build.bat run 50000
 ```
 
-`build`は構成、全ターゲットのビルド、LOD資産生成、ステージ済みWeb UIの検証を行う。`test`はその後に全CTestを実行する。LOD生成に失敗してもビルド処理は警告で継続するため、LODを変更した場合は生成結果を別途確認する。
+`build` / `run` / `rebuild` は製品ターゲットと必要な資産だけを構築し、Web UIを検証する。`test` は全ターゲットと全CTestを実行する。GPUによるLOD認証は `build.bat certify-lod`、出荷前の全回帰＋LOD認証＋BC7検証は `build.bat verify-release`。認証の失敗・未完了は後者を失敗させる。完全な画質評価で候補が不合格になった場合は、正しい元形状フォールバックを出荷できる。
+
+LODの判定条件・撮影行列は変更していない。実行ファイル・シェーダ・評価器などが変わると既存証明は実行時に無効となり、元形状を使う。配布スクリプトも現在の評価結果と配布対象のハッシュを読み取り照合するため、日常ビルドだけでは出荷確認を代替できない。
+
+資産一覧は `scripts/runtime_assets.json`。CMakeはファイル単位の出力と依存を追跡し、無変更時の全ディレクトリコピーを避ける。認証が書き換えた生成マニフェストは、元入力が変わるまで保持する。元のPNGは復旧用に残す。BC7は変更入力と欠落出力に応じて生成し、出荷時には全スライスの形式・寸法・完全なmip列を検査する。
+
+VOICEVOXは開発用生成環境として `assets_source/voicevox` に保持する。`metroplex_voicevox_runtime_smoke` はこのソース資産ルートを直接使う。通常プレイ・配布は生成済みWAVを使い、合成DLL・モデル・辞書をコピーしない。クレジット・利用条件は引き続き同梱する。
 
 `run`の人口指定は作成済み都市のフィクスチャ。無引数のNew Gameからの成長確認とは別に扱う。
 
@@ -37,7 +43,7 @@ python3 -X utf8 -B scripts/dev_check.py test
 
 ログ・終了コード・要約は毎回新しい `out/dev-check/` 配下へ出る。途中確認は `python3 scripts/summarize_dev_log.py <log>`。同じビルドツリーで複数のビルドを同時に動かさない。
 
-`cmake --build --preset web-ui-release` は対象が限定されている。全ターゲットを更新する最終確認には `build.bat` を使う。
+`cmake --build --preset web-ui-release` は対象が限定されている。全回帰には `build.bat test`、出荷前の最終確認には `build.bat verify-release` を使う。
 
 ## 変更に応じた確認
 

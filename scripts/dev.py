@@ -17,6 +17,8 @@ def parser():
     commands = p.add_subparsers(dest='command', required=True)
     commands.add_parser('build', help='build.bat build (web-ui-release)')
     commands.add_parser('test', help='build.bat test (deterministic acceptance suite)')
+    commands.add_parser('certify-lod', help='Build and certify LOD with the complete GPU matrix')
+    commands.add_parser('verify-release', help='Full regression, LOD and BC7 release gates')
     verify = commands.add_parser('verify', help='verify_head.bat; default quick')
     verify.add_argument('mode', choices=('quick', 'full', 'visual'), nargs='?', default='quick')
     perf = commands.add_parser('perf', help='Existing performance benchmarks')
@@ -36,7 +38,7 @@ def delegated_command(args):
     options = getattr(args, 'options', [])
     if options and options[0] == '--':
         options = options[1:]
-    if args.command in ('build', 'test'):
+    if args.command in ('build', 'test', 'certify-lod', 'verify-release'):
         return [cmd, '/d', '/c', 'build.bat', args.command], ROOT
     if args.command == 'verify':
         return [cmd, '/d', '/c', 'verify_head.bat', args.mode], ROOT

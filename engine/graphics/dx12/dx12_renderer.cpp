@@ -1881,7 +1881,12 @@ void Dx12Renderer::create_building_textures() {
         std::vector<std::vector<std::vector<std::byte>>> encoded;
         for (std::size_t slice=0; slice<count; ++slice) {
             std::vector<std::vector<std::byte>> image;
-            if (!assets::load_bc7_image(root / (std::to_string(slice)+".dds"),width,height,mip_levels,image)) return false;
+            const auto path=root / (std::to_string(slice)+".dds");
+            std::string diagnostic;
+            if (!assets::load_bc7_image(path,width,height,mip_levels,image,&diagnostic)) {
+                core::log(core::LogLevel::Warning,"BC7 array falls back to PNG/RGBA8: " + path.string() + ": " + diagnostic);
+                return false;
+            }
             encoded.push_back(std::move(image));
         }
         images=std::move(encoded);
@@ -2143,7 +2148,12 @@ void Dx12Renderer::create_road_textures() {
         std::vector<std::vector<std::vector<std::byte>>> encoded;
         for (std::size_t slice=0; slice<count; ++slice) {
             std::vector<std::vector<std::byte>> image;
-            if (!assets::load_bc7_image(root / (std::to_string(slice)+".dds"),width,height,mip_levels,image)) return false;
+            const auto path=root / (std::to_string(slice)+".dds");
+            std::string diagnostic;
+            if (!assets::load_bc7_image(path,width,height,mip_levels,image,&diagnostic)) {
+                core::log(core::LogLevel::Warning,"BC7 array falls back to PNG/RGBA8: " + path.string() + ": " + diagnostic);
+                return false;
+            }
             encoded.push_back(std::move(image));
         }
         images=std::move(encoded);

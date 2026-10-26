@@ -78,13 +78,7 @@ if(METROPLEX_ENABLE_RMLUI_CONSTRUCTION)
     if(MSVC)
         target_compile_options(metroplex_rmlui_construction PRIVATE /W4 /WX /utf-8 /EHsc)
     endif()
-    add_custom_target(metroplex_rmlui_construction_assets
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rml_construction"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/engine/ui/rml_assets" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rml_construction"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/workplace/icons/build-thumbnails" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rml_construction/thumbnails"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${metroplex_probe_rmlui_SOURCE_DIR}/LICENSE.txt" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rml_construction/RmlUi-LICENSE.txt"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${metroplex_probe_freetype_SOURCE_DIR}/docs/FTL.TXT" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rml_construction/FreeType-LICENSE.txt"
-        VERBATIM)
+    metroplex_stage_group(metroplex_rmlui_construction_assets rml)
     add_executable(metroplex_rmlui_capture capture.cpp)
     target_include_directories(metroplex_rmlui_capture PRIVATE "${PROJECT_BINARY_DIR}/generated")
     target_compile_definitions(metroplex_rmlui_capture PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)

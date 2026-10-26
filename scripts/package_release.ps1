@@ -51,6 +51,11 @@ foreach ($directory in @('shaders', 'assets', 'web_ui')) {
     }
 }
 
+# Packaging requires current complete LOD evaluation (rejection safely uses source
+# geometry). This read-only check neither runs captures nor manufactures a proof.
+& python3 (Join-Path $PSScriptRoot 'compile_lod_assets.py') --build-dir $buildRoot --verify-only
+if ($LASTEXITCODE -ne 0) { throw 'Run build.bat verify-release before packaging: LOD evidence is stale or unavailable' }
+
 if (Test-Path -LiteralPath $packageRoot) {
     Remove-Item -LiteralPath $packageRoot -Recurse -Force
 }
@@ -60,9 +65,11 @@ if ($steamEnabled) {
     # The SDK remains outside the repository/package; only its runtime ships.
     Copy-Item -LiteralPath (Join-Path $bin 'steam_api64.dll') -Destination $packageRoot
 }
-foreach ($directory in @('shaders', 'assets')) {
-    Copy-Item -LiteralPath (Join-Path $bin $directory) -Destination $packageRoot -Recurse
-}
+Copy-Item -LiteralPath (Join-Path $bin 'shaders') -Destination $packageRoot -Recurse
+# One inventory supplies staging, package copying and completeness validation.
+# In particular, never copy a stale assets/voicevox from an older build tree.
+& python3 (Join-Path $PSScriptRoot 'runtime_assets.py') --runtime $bin --copy-to $packageRoot
+if ($LASTEXITCODE -ne 0) { throw 'Runtime asset inventory validation failed' }
 # Prompt sidecars are development inputs, not runtime assets. One retained
 # terrain provenance table also needs a portable source-root label.
 $packagedTextureRoot = Join-Path $packageRoot 'assets\textures'
@@ -73,15 +80,6 @@ if (Test-Path -LiteralPath $terrainProvenance -PathType Leaf) {
     $provenanceText = Get-Content -LiteralPath $terrainProvenance -Raw
     $provenanceText = $provenanceText -replace 'Source artifact under `[^`]+`', 'Source artifact under `assets_source/textures/roads/`'
     Set-Content -LiteralPath $terrainProvenance -Value $provenanceText -Encoding utf8 -NoNewline
-}
-$packagedWebUi = Join-Path $packageRoot 'web_ui'
-New-Item -ItemType Directory -Path $packagedWebUi | Out-Null
-foreach ($file in @('final.html', 'bg.jpg', 'runtime.js', 'localization.js',
-        'web_icons.js', 'REACT-LICENSE.txt')) {
-    Copy-Item -LiteralPath (Join-Path $bin "web_ui\$file") -Destination $packagedWebUi
-}
-foreach ($directory in @('app', 'icons', 'legacy', 'styles')) {
-    Copy-Item -LiteralPath (Join-Path $bin "web_ui\$directory") -Destination $packagedWebUi -Recurse
 }
 New-Item -ItemType Directory -Path (Join-Path $packageRoot 'licenses') -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $repo 'third_party\tabler-icons\LICENSE') -Destination (Join-Path $packageRoot 'licenses\Tabler-Icons-LICENSE.txt') -Force
@@ -105,8 +103,9 @@ if ($buildVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid root VERSION' }
     "Tabler Icons: UI glyph source artwork, MIT License; see licenses/Tabler-Icons-LICENSE.txt.",
     "Microsoft Edge WebView2: embedded UI host; see licenses/WebView2-LICENSE.txt and licenses/WebView2-NOTICE.txt.",
     "React: player UI runtime; see web_ui/REACT-LICENSE.txt.",
+    "RmlUi and FreeType: construction UI; see rml_construction/RmlUi-LICENSE.txt and FreeType-LICENSE.txt.",
     "Sound Effect Lab: identified ambient and rail sounds used under its commercial application terms; see licenses/Audio-Provenance.txt.",
-    "Rail announcements: VOICEVOX:冥鳴ひまり (style 14). Core is MIT licensed; model, VOICEVOX ONNX Runtime and Open JTalk dictionary terms are in licenses/.",
+    "Rail announcements: VOICEVOX:冥鳴ひまり (style 14). Pre-generated WAV playback; synthesis tools are development-only. Core, model, VOICEVOX ONNX Runtime and Open JTalk dictionary terms remain in licenses/.",
     "Only the compiled Metroplex UI icon atlas is shipped; source SVG files are development inputs.",
     "Generated/project runtime texture provenance is recorded in assets/textures/buildings/textures.manifest.",
     "OpenAI-generated terrain material prompts and provenance: assets/textures/roads/terrain_materials_20260922.provenance.txt.",
