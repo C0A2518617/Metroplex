@@ -115,16 +115,16 @@ float3 cinemaAmbient(float3 n,float day,float night,float wet) {
     // Vertical facades see half the sky as well as ground bounce. Keeping
     // that indirect contribution readable preserves material colour on the
     // shaded side, without lifting undersides or changing the direct sun.
-    const float skyAccess=smoothstep(.04f,.96f,hemi);
-    float3 clear=lerp(float3(.064f,.061f,.053f),
-        float3(.235f,.261f,.294f),skyAccess);
-    clear+=float3(.024f,.024f,.021f)*saturate(1.0f-abs(n.y));
+    const float skyAccess=smoothstep(.03f,.95f,hemi);
+    float3 clear=lerp(float3(.082f,.076f,.064f),
+        float3(.265f,.305f,.365f),skyAccess);
+    clear+=float3(.036f,.035f,.030f)*saturate(1.0f-abs(n.y));
     // Wet overcast stays softer than clear daylight, but still preserves an
     // up/down gradient instead of becoming a directionless grey constant.
-    float3 overcast=lerp(float3(.082f,.090f,.098f),
-        float3(.145f,.162f,.182f),hemi);
-    return lerp(clear*.80f,overcast,wet)*day+
-        float3(.065f,.074f,.090f)*night;
+    float3 overcast=lerp(float3(.095f,.105f,.116f),
+        float3(.168f,.188f,.212f),hemi);
+    return lerp(clear*.86f,overcast,wet)*day+
+        float3(.072f,.086f,.112f)*night;
 }
 
 // Stable analytic environment for opaque glass. This is sky illumination,
@@ -132,13 +132,14 @@ float3 cinemaAmbient(float3 n,float day,float night,float wet) {
 // available when screen-space reflection rays leave the screen.
 float3 cinemaGlazingEnvironment(float3 reflected,float3 sun,float3 tint,float day,float wet) {
     float sky=smoothstep(-.10f,.58f,reflected.y);
-    float3 environment=lerp(float3(.30f,.32f,.31f),float3(.105f,.19f,.29f),sky);
+    float3 environment=lerp(float3(.31f,.33f,.32f),float3(.115f,.225f,.365f),sky);
     float cloud=cinemaNoise(reflected.xz*3.7f+reflected.y*float2(2.1f,-1.6f));
-    cloud=smoothstep(.40f,.72f,cloud)*smoothstep(-.06f,.28f,reflected.y);
-    environment=lerp(environment,float3(.58f,.60f,.60f),cloud*.75f);
+    cloud=smoothstep(.38f,.70f,cloud)*smoothstep(-.06f,.28f,reflected.y);
+    environment=lerp(environment,float3(.68f,.70f,.72f)+tint*.08f,cloud*.82f);
     environment=lerp(environment,float3(.28f,.30f,.32f),wet*.65f);
-    environment+=tint*pow(saturate(dot(reflected,sun)),160.0f)*.45f;
-    return environment*day+float3(.008f,.013f,.022f)*(1-day);
+    const float sunAlign=saturate(dot(reflected,sun));
+    environment+=tint*(pow(sunAlign,140.0f)*.72f+pow(sunAlign,22.0f)*.18f);
+    return environment*day+float3(.010f,.016f,.028f)*(1-day);
 }
 
 // Indirect dielectric specular also exists on opaque walls and roofs. Roughness
@@ -148,12 +149,12 @@ float3 cinemaSurfaceEnvironment(float3 n,float3 v,float3 sun,float3 tint,
     const float3 reflected=reflect(-v,n);
     float3 environment=cinemaGlazingEnvironment(reflected,sun,tint,day,wet);
     const float sky=saturate(n.y*.5f+.5f);
-    const float3 broad=lerp(float3(.12f,.13f,.13f),float3(.23f,.27f,.32f),sky)*day+
-        float3(.008f,.013f,.022f)*(1-day);
-    environment=lerp(environment,broad,saturate(roughness*roughness));
+    const float3 broad=lerp(float3(.13f,.14f,.14f),float3(.26f,.31f,.38f),sky)*day+
+        float3(.010f,.016f,.028f)*(1-day);
+    environment=lerp(environment,broad,saturate(roughness*roughness*.88f));
     const float nv=saturate(abs(dot(n,v)));
     const float fresnel=f0+(1-f0)*pow(1-nv,5);
-    return environment*fresnel*(1-.55f*roughness);
+    return environment*fresnel*(1-.48f*roughness);
 }
 
 // Shared daytime response for architectural glazing. Rough panes retain a
@@ -163,28 +164,32 @@ float3 cinemaArchitecturalGlazing(float3 reflected,float3 sun,float3 tint,
     float day,float wet,float roughness,float faceView) {
     float3 environment=cinemaGlazingEnvironment(reflected,sun,tint,day,wet);
     float r=saturate(roughness);
-    float3 broadSky=lerp(float3(.18f,.205f,.225f),float3(.16f,.18f,.20f),wet);
-    environment=lerp(environment,broadSky*day+float3(.008f,.013f,.022f)*(1-day),
-        smoothstep(.18f,.72f,r)*.38f);
+    float3 broadSky=lerp(float3(.20f,.235f,.275f),float3(.16f,.18f,.20f),wet);
+    environment=lerp(environment,broadSky*day+float3(.010f,.016f,.028f)*(1-day),
+        smoothstep(.18f,.72f,r)*.34f);
     float grazing=pow(1-saturate(abs(faceView)),5);
-    float response=lerp(.43f,.30f,smoothstep(.12f,.58f,r))+
-        grazing*lerp(.53f,.36f,r);
+    float response=lerp(.48f,.33f,smoothstep(.12f,.58f,r))+
+        grazing*lerp(.58f,.40f,r);
     return environment*response;
 }
 
 float3 cinemaMeadow(float2 worldXZ, float dryness) {
     float broad=cinemaNoise(worldXZ/95.0f);
     float medium=cinemaNoise(worldXZ/19.0f+17.0f);
+    float3 lushGrass=float3(.112f,.158f,.064f);
+    float3 warmGrass=float3(.168f,.178f,.072f);
     // The caller derives dryness from landform and drainage. Broad noise is
     // only a low-contrast residual, not a second unrelated biome map.
-    float3 grass=lerp(float3(.133f,.164f,.073f),
-        float3(.163f,.174f,.074f),saturate(dryness));
-    grass*=.94f+broad*.12f;
-    float soil=smoothstep(.65f,.82f,medium)*saturate(dryness)*.18f;
-    grass=lerp(grass,float3(.180f,.151f,.102f),soil);
+    float3 grass=lerp(lushGrass,warmGrass,saturate(dryness*.85f+broad*.22f));
+    grass*=.90f+broad*.20f;
+    // Subtle golden-green sunlit meadow patches and deeper cool emerald hollows
+    float patch=cinemaNoise(worldXZ/38.0f-9.3f);
+    grass=lerp(grass*float3(.90f,.98f,.94f),grass*float3(1.12f,1.06f,.82f),smoothstep(.28f,.74f,patch));
+    float soil=smoothstep(.62f,.81f,medium)*saturate(dryness+.12f)*.22f;
+    grass=lerp(grass,float3(.175f,.144f,.096f),soil);
     float footprint=max(length(ddx(worldXZ)),length(ddy(worldXZ)));
     float fine=cinemaNoise(worldXZ/.37f);
-    return grass*(.97f+medium*.06f)*(1+(fine-.5f)*.12f*(1-smoothstep(.18f,1.2f,footprint)));
+    return grass*(.94f+medium*.11f)*(1+(fine-.5f)*.16f*(1-smoothstep(.18f,1.4f,footprint)));
 }
 // Value and exact analytic derivatives of quintic gradient noise. One lattice
 // evaluation replaces four finite-difference evaluations per wave band.

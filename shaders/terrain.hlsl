@@ -976,9 +976,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float3 moonDirection = normalize(float3(-sun.x, max(0.32f, sun.y), -sun.z));
     const float moonNdotl = saturate(dot(normal, moonDirection));
     const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
-    const float3 lighting = sceneAmbientColor() * (0.82f + hemi * 0.38f) +
-        moonColor * moonNdotl * 0.22f +
-        sunColor * (ndotl * 0.82f * shadow * daylight);
+    const float grassWrap = pow(saturate(dot(normal, sun) * 0.55f + 0.45f), 1.8f);
+    const float3 grassSubsurface = color * float3(1.16f, 0.98f, 0.44f) *
+        grassWrap * grass_f * (0.22f + 0.48f * shadow) * daylight * 0.24f;
+    const float3 lighting = sceneAmbientColor() * (0.86f + hemi * 0.42f) +
+        moonColor * moonNdotl * 0.24f +
+        sunColor * (ndotl * 0.86f * shadow * daylight);
     // A restrained broad highlight gives rock and wet soil a readable value
     // response without another texture sample or a new render pass.
     const float specular_power = lerp(54.0f, 9.0f, saturate(surface_roughness));
@@ -986,14 +989,16 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float moonSpec = pow(saturate(dot(reflect(-moonDirection, normal),
         normalize(float3(0.0f, 1.0f, 0.0f)))), 20.0f);
     const float wetness = weatherWetness();
-    float3 lit = saturate(color * lighting +
-        terrainSpec * (0.010f + (1.0f - surface_roughness) * 0.075f + highland * 0.012f) * sunColor * daylight +
-        moonSpec * (0.012f + highland * 0.016f) * moonColor);
+    float3 lit = saturate(color * lighting + grassSubsurface * sunColor +
+        terrainSpec * (0.012f + (1.0f - surface_roughness) * 0.085f + highland * 0.015f) * sunColor * daylight +
+        moonSpec * (0.014f + highland * 0.018f) * moonColor);
     if (cinemaEnabled()) {
+        const float3 viewToEye = -normalize(cameraRow2.xyz);
         lit=color*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()+
-            cinemaDirect(color,normal,-normalize(cameraRow2.xyz),sun,
-                lerp(surface_roughness,.76f,wetness),.035f)*sunColor*3.5f*(1-wetness*.68f)*shadow*daylight+
-            color*moonColor*moonNdotl*.20f;
+            cinemaDirect(color,normal,viewToEye,sun,
+                lerp(surface_roughness,.76f,wetness),.035f)*sunColor*3.65f*(1-wetness*.68f)*shadow*daylight+
+            grassSubsurface*sunColor*1.35f+
+            color*moonColor*moonNdotl*.22f;
     }
     const float national_lod = smoothstep(500000.0f, 900000.0f, cameraWorldHeight);
     const bool japan_ocean = (fixture == 5U || fixture == 6U) &&

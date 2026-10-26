@@ -1243,7 +1243,7 @@ float streetLampPool(PixelInput input, uint profile) {
     // The near field is lit from actual lamp heads in the shared scene pass.
     // Keep only the distant aggregate approximation, with an overlap fade.
     const bool perspective=dot(cameraRow3.xyz,cameraRow3.xyz)>.5f;
-    const float aggregate=perspective?smoothstep(160.0f,220.0f,depth):1.0f;
+    const float aggregate=perspective?lerp(0.62f,1.0f,smoothstep(140.0f,220.0f,depth)):1.0f;
     return validLamp ? longitudinalFalloff * lateralFalloff * aggregate : 0.0f;
 }
 
@@ -1253,8 +1253,8 @@ float streetLampPool(PixelInput input, uint profile) {
 float3 streetLampColour(uint profile) {
     if (profile >= 4U) return float3(.90f, .95f, 1.0f);
     if (profile >= 3U) return float3(1.0f, .95f, .86f);
-    if (profile >= 2U) return float3(1.0f, .86f, .68f);
-    return float3(1.0f, .74f, .46f);
+    if (profile >= 2U) return float3(1.0f, .86f, .66f);
+    return float3(1.05f, .76f, .44f);
 }
 
 float3 streetLampDiffuse(float3 albedo, float3 normal, float pool, uint profile) {
@@ -1262,7 +1262,7 @@ float3 streetLampDiffuse(float3 albedo, float3 normal, float pool, uint profile)
     // occlusion is not represented by this analytical lamp field.
     const float incidence = .22f + .78f * saturate(normal.y);
     return saturate(albedo) * streetLampColour(profile) *
-        (pool * nightFactor * incidence * .45f);
+        (pool * nightFactor * incidence * .82f);
 }
 
 uint windowRoomHash(PixelInput input, float3 normal) {
@@ -1974,7 +1974,10 @@ float4 shadeSurface(PixelInput input) {
     const bool parcelGroundSurface = is_parcel_ground_surface(input.traffic,
         input.roadProfile, input.assetMaterial);
     if (parcelGroundSurface) {
-        const uint encodedGroundTexture = input.assetMaterial & 0x7fU;
+        const uint rawGroundTexture = input.assetMaterial & 0x7fU;
+        const bool implicitGrassParcel = rawGroundTexture == 0U &&
+            input.color.g > input.color.r * 1.08f && input.color.g > input.color.b * 1.08f;
+        const uint encodedGroundTexture = implicitGrassParcel ? 41U : rawGroundTexture;
         // Two continuous, metre-scale fields keep large hardstands and vacant
         // lots from reading as a single flat debug colour.  The low amplitude
         // is intentional: it supplies weathering without drawing a square per
@@ -1994,19 +1997,24 @@ float4 shadeSurface(PixelInput input) {
             float3(0.22f, 0.23f, 0.22f) : encodedGroundTexture == 3U ?
             float3(0.32f, 0.33f, 0.31f) : encodedGroundTexture == 40U ?
             float3(0.43f, 0.35f, 0.24f) : encodedGroundTexture == 41U ?
-            float3(0.24f, 0.285f, 0.15f) : encodedGroundTexture == 42U ?
+            float3(0.185f, 0.245f, 0.118f) : encodedGroundTexture == 42U ?
             float3(0.43f, 0.42f, 0.37f) : encodedGroundTexture == 43U ?
             float3(0.39f, 0.40f, 0.37f) : input.color.rgb;
         const float familyRead = smoothstep(180.0f, 760.0f,
             cameraWorldHeight) * 0.18f;
         lit = lerp(lit, materialFamilyColor * (0.94f + broadGround * 0.12f),
             familyRead);
+        if (encodedGroundTexture == 41U) {
+            // Pull raw lime vertex colors toward a deeper natural garden turf
+            lit = lerp(lit, materialFamilyColor * (0.88f + broadGround * 0.24f),
+                (implicitGrassParcel ? 0.72f : 0.52f) * broadGroundFade);
+        }
         // Material-scale variation sits between photographic aggregate and
         // lot-wide weathering. It is bounded value variation, not dirt spots.
         const float materialMeso=water_hash01(input.worldPosition.xz,
             groundSeed^0x4d45534fU,5.5f)*.58f+
             water_hash01(input.worldPosition.xz,groundSeed^0x50415443U,13.0f)*.42f;
-        const float mesoStrength=encodedGroundTexture==41U ? .09f :
+        const float mesoStrength=encodedGroundTexture==41U ? .16f :
             (encodedGroundTexture==3U ? .065f :
             (encodedGroundTexture==1U ? .045f : .075f));
         lit*=1.0f+(materialMeso-.5f)*mesoStrength*broadGroundFade;
@@ -2028,7 +2036,7 @@ float4 shadeSurface(PixelInput input) {
         const bool groundTextureAvailable=encodedGroundTexture!=0U&&
             (manifestGroundHeap||roadGroundKnown)&&sampledGroundSlice<roadTextureSliceCount;
         if (groundTextureAvailable) {
-            const float groundScale = encodedGroundTexture == 41U ? 3.0f :
+            const float groundScale = encodedGroundTexture == 41U ? 2.6f :
                 (encodedGroundTexture == 1U ? 4.2f :
                 (encodedGroundTexture == 3U ? 3.4f :
                 (encodedGroundTexture >= 42U ? 2.7f : 3.8f)));
@@ -2037,16 +2045,16 @@ float4 shadeSurface(PixelInput input) {
             const float groundSampleFade =
                 1.0f - smoothstep(0.16f, 0.70f, groundFootprint);
             const float3 groundTexture = roadTextures.SampleBias(roadTextureSampler,
-                float3(groundUv, float(sampledGroundSlice)), .72f).rgb;
-            const float textureBlend = encodedGroundTexture == 41U ? .84f :
+                float3(groundUv, float(sampledGroundSlice)), .62f).rgb;
+            const float textureBlend = encodedGroundTexture == 41U ? .88f :
                 (encodedGroundTexture <= 3U ? .64f : .58f);
             // Calibrate photographic RGB around the material-family value;
             // this retains real aggregate/blade variation without turning a
             // whole lot into the source photo's average exposure.
-            const float3 texturedGround=materialFamilyColor*(.52f+groundTexture*1.18f);
+            const float3 texturedGround=materialFamilyColor*(.48f+groundTexture*1.24f);
             const float3 restrainedGround=lerp(materialFamilyColor,texturedGround,
                 textureBlend);
-            lit=lerp(lit,restrainedGround,groundSampleFade*.92f);
+            lit=lerp(lit,restrainedGround,groundSampleFade*.94f);
         }
         // Apply boundary weathering AFTER the photographic material; otherwise
         // the texture blend overwrites it. Widths are metres, not lot fractions.
@@ -2055,19 +2063,19 @@ float4 shadeSurface(PixelInput input) {
                 input.worldPosition.xz);
             const float variation=cinemaNoise(input.worldPosition.xz/.83f+11.0f);
             const float aa=max(groundWorldFootprint,.025f);
-            const float dirt=1-smoothstep(.08f,.38f+aa,edge+variation*.15f);
-            const float verge=1-smoothstep(.12f,.85f+aa,edge+variation*.32f);
+            const float dirt=1-smoothstep(.08f,.42f+aa,edge+variation*.16f);
+            const float verge=1-smoothstep(.10f,1.05f+aa,edge+variation*.36f);
             const bool hardstand=encodedGroundTexture==1U||encodedGroundTexture==3U;
             const bool grass=encodedGroundTexture==41U;
             if (hardstand) {
-                lit*=1-dirt*.21f*broadGroundFade;
+                lit*=1-dirt*.24f*broadGroundFade;
                 const float damp=cinemaNoise(input.worldPosition.xz/3.8f+29.0f);
                 lit=lerp(lit,lit*float3(.70f,.80f,.59f),
-                    verge*smoothstep(.51f,.76f,damp)*.32f*broadGroundFade);
+                    verge*smoothstep(.51f,.76f,damp)*.36f*broadGroundFade);
             } else {
-                const float3 rim=grass ? float3(.22f,.185f,.10f) :
+                const float3 rim=grass ? float3(.17f,.145f,.088f) :
                     lit*float3(.86f,.92f,.68f);
-                lit=lerp(lit,rim,verge*(grass?.32f:.24f)*broadGroundFade);
+                lit=lerp(lit,rim,verge*(grass?.46f:.26f)*broadGroundFade);
             }
         }
         if (encodedGroundTexture==3U) {
@@ -2082,14 +2090,16 @@ float4 shadeSurface(PixelInput input) {
             lit*=1+(panel-.5f)*.065f*(1-smoothstep(.35f,2.0f,groundWorldFootprint));
         }
         if(encodedGroundTexture==41U) {
-            // Sparse urban grass includes dry stalks and exposed sandy soil,
+            // Sparse urban grass includes dry stalks, lush clover patches, and exposed sandy soil,
             // rather than the uniform saturated turf of a broad front lawn.
-            const float weeds=cinemaNoise(input.worldPosition.xz/2.7f+17.0f);
+            const float weeds=cinemaNoise(input.worldPosition.xz/2.1f+17.0f);
+            const float clover=cinemaNoise(input.worldPosition.xz/4.4f-7.2f);
             const float soil=cinemaNoise(input.worldPosition.xz/6.3f-11.0f);
             const float luma=dot(lit,float3(.2126f,.7152f,.0722f));
-            lit=lerp(lit,luma*float3(1.10f,1.02f,.73f),.24f);
-            lit=lerp(lit,float3(.23f,.19f,.125f),smoothstep(.58f,.77f,soil)*.38f*broadGroundFade);
-            lit*=.93f+(weeds-.5f)*.17f*broadGroundFade;
+            lit=lerp(lit,luma*float3(1.12f,1.03f,.70f),.26f);
+            lit=lerp(lit,lit*float3(.76f,.95f,.72f),smoothstep(.45f,.78f,clover)*.34f*broadGroundFade);
+            lit=lerp(lit,float3(.21f,.17f,.115f),smoothstep(.55f,.76f,soil)*.42f*broadGroundFade);
+            lit*=.90f+(weeds-.5f)*.24f*broadGroundFade;
         }
     }
     const bool waterSurface = input.traffic == 20 || input.traffic == 22 || input.traffic == 23;
@@ -3616,15 +3626,19 @@ float4 shadeSurface(PixelInput input) {
             // Share the same daylight energy units and shadow visibility as
             // cinematic terrain/buildings.  Blend from the established night
             // baseline through twilight; local lamps are added unchanged below.
-            const float3 viewToEye = -normalize(cameraRow2.xyz);
+            const float3 viewToEye = normalize(cameraEyeRelative - input.cameraRelativePosition);
             const float aggregate=dot(roadAlbedo,float3(.2126f,.7152f,.0722f));
             const float3 materialNormal=normal;
+            const float3 roadEnv = cinemaSurfaceEnvironment(materialNormal, viewToEye,
+                normalize(sunDirection), sunColor, daylight, wetness,
+                lerp(roughness, 0.58f, 0.35f), 0.038f);
             const float3 roadDirect=maintenance_cover_element(elementType) ?
                 cinemaBareMetal(roadAlbedo,materialNormal,viewToEye,
                     normalize(sunDirection),.65f,sunColor,daylight,nightFactor,wetness,shadow) :
                 roadAlbedo * cinemaAmbient(materialNormal, daylight, nightFactor * nightAmbientScale(), wetness)+
                 cinemaDirect(roadAlbedo,materialNormal,viewToEye,normalize(sunDirection),
-                    roughness,.035f)*sunColor*3.5f*(1-wetness*.68f)*daylight * shadow;
+                    roughness,.038f)*sunColor*3.5f*(1-wetness*.68f)*daylight * shadow +
+                roadEnv * (0.42f + 0.58f * shadow);
             const float3 cinematicRoad =
                 roadDirect;
             const float cinematicDaylightBlend = smoothstep(0.08f, 0.72f, daylight);
@@ -3645,14 +3659,14 @@ float4 shadeSurface(PixelInput input) {
             const float lightPool = streetLampPool(input, input.roadProfile);
             // Main roads use neutral LED; local streets retain a warmer
             // neighbourhood character. Match visible heads and local pools.
-            lit += streetLampDiffuse(roadAlbedo, normal, lightPool, input.roadProfile);
+            lit += streetLampDiffuse(roadAlbedo, normal, lightPool, input.roadProfile) * 1.15f;
             // From aerial distance the diffuse pool covers less than a pixel.
             // Preserve its integrated radiance as a restrained coloured point so
             // the street network does not vanish between local and overview LODs.
             const float aerialLamp = smoothstep(360.0f, 1200.0f,
                 cameraWorldHeight);
             lit += streetLampColour(input.roadProfile) * lightPool *
-                aerialLamp * nightFactor * 0.20f;
+                aerialLamp * nightFactor * 0.22f;
         }
         if (overviewStructure && nightFactor > 0.01f) {
             // Overview boxes represent blocks, not luminous plaster. Restrict
@@ -3785,24 +3799,32 @@ float4 shadeSurface(PixelInput input) {
         if(foliage) {
             const float canopyDistance=length(input.cameraRelativePosition-
                 cameraEyeRelative);
-            shadow=lerp(shadow,1.0f,0.40f*
-                smoothstep(350.0f,1800.0f,canopyDistance));
+            // Soften internal crown self-shadowing so tree undersides retain
+            // translucent canopy depth instead of collapsing to black blobs.
+            shadow=lerp(shadow,1.0f,0.28f+0.30f*
+                smoothstep(250.0f,1600.0f,canopyDistance));
         }
-        lit=albedo*cinemaAmbient(n,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale();
+        const float3 foliageNormal = foliage ? normalize(lerp(n, float3(0.0f, 1.0f, 0.0f), 0.28f)) : n;
+        lit=albedo*cinemaAmbient(foliageNormal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*(foliage ? 1.18f : 1.0f);
         if (cinemaEnabled()) {
-            const float leafRoughness=foliage ? .72f : .85f;
-            lit+=cinemaDirect(albedo,n,-normalize(cameraRow2.xyz),normalize(sunDirection),leafRoughness,.025f)*
+            const float leafRoughness=foliage ? .64f : .85f;
+            lit+=cinemaDirect(albedo,n,-normalize(cameraRow2.xyz),normalize(sunDirection),leafRoughness,.028f)*
                 sunColor*3.5f*(1-wetness*.68f)*daylight*shadow;
         } else {
             // Day/night response is correctness, not a Cinematic-only effect.
             lit+=albedo*sunColor*saturate(dot(n,normalize(sunDirection)))*daylight*shadow;
         }
         if(foliage) {
-            // Thin-leaf transmission is directional and bounded. It adds warm
-            // sun-through-leaf depth without making shaded foliage emissive.
-            const float transmission=pow(saturate(dot(-n,normalize(sunDirection))),1.35f);
-            lit+=albedo*sunColor*float3(1.0f,.84f,.48f)*daylight*
-                transmission*.30f*shadow;
+            // Thin-leaf transmission + view-dependent forward scattering (SSS)
+            // + canopy sun-wrap gives sunlit and backlit trees a lush golden-green glow.
+            const float3 sunDir=normalize(sunDirection);
+            const float3 viewToFrag=normalize(input.cameraRelativePosition-cameraEyeRelative);
+            const float backScatter=pow(saturate(dot(viewToFrag,sunDir)),2.4f);
+            const float normalTransmission=pow(saturate(dot(-n,sunDir)),1.30f);
+            const float sunWrap=pow(saturate(dot(n,sunDir)*0.55f+0.45f),1.6f);
+            const float sss=normalTransmission*0.42f+backScatter*0.48f+sunWrap*0.28f;
+            lit+=albedo*sunColor*float3(1.14f,.96f,.42f)*daylight*
+                sss*(0.30f+0.70f*shadow)*0.48f;
         }
     }
     const bool dataOverlay =

@@ -74,27 +74,36 @@ float3 atmosphere_moon_direction(float3 sun) {
 float3 atmosphere_sky_base(float3 ray, float3 sun, float day, float twilight,
     float morning) {
     const float elevation=max(0.0f,ray.y);
-    const float horizon=exp2(-elevation*10.0f);
-    const float facingSun=pow(saturate(dot(ray,sun)),5.0f);
-    float3 zenith=lerp(float3(.008f,.014f,.035f),float3(.045f,.19f,.42f),day);
-    zenith=lerp(zenith,lerp(float3(.12f,.085f,.23f),
-        float3(.045f,.08f,.18f),morning),twilight*.65f);
-    float3 horizonColor=lerp(float3(.028f,.040f,.070f),
-        float3(.38f,.56f,.72f),day);
-    const float3 twilightHorizon=lerp(float3(.84f,.32f,.16f),
-        float3(.40f,.32f,.34f),morning);
+    const float horizon=exp2(-elevation*8.8f);
+    const float lowHorizon=exp2(-elevation*22.0f);
+    const float sunCos=saturate(dot(ray,sun));
+    const float facingSun=pow(sunCos,4.5f);
+    const float broadSun=pow(sunCos,1.6f);
+    float3 zenith=lerp(float3(.007f,.015f,.040f),float3(.036f,.175f,.455f),day);
+    zenith=lerp(zenith,lerp(float3(.13f,.088f,.25f),
+        float3(.048f,.088f,.20f),morning),twilight*.68f);
+    float3 horizonColor=lerp(float3(.026f,.042f,.078f),
+        float3(.42f,.61f,.79f),day);
+    // Warm Mie forward scatter along the solar horizon in daylight
+    horizonColor+=float3(.22f,.15f,.07f)*(0.35f*broadSun+0.65f*facingSun)*day;
+    const float3 twilightHorizon=lerp(float3(.92f,.36f,.15f),
+        float3(.52f,.36f,.38f),morning);
     horizonColor=lerp(horizonColor,twilightHorizon,
-        twilight*(.48f+.42f*facingSun));
-    return lerp(zenith,horizonColor,horizon);
+        twilight*(.54f+.44f*facingSun));
+    float3 sky=lerp(zenith,horizonColor,horizon);
+    sky+=float3(.14f,.09f,.04f)*lowHorizon*broadSun*day;
+    return sky;
 }
 
 float3 atmosphere_celestial_radiance(float3 ray,float3 sun,float day,
     float night,float cloudCoverage) {
     const float visibility=1.0f-saturate(cloudCoverage)*.82f;
     const float sunDot=saturate(dot(ray,sun));
-    const float sunDisk=1.0f-smoothstep(.0092f,.0115f,length(ray-sun));
-    float3 radiance=float3(1.0f,.65f,.32f)*pow(sunDot,80.0f)*day*.24f;
-    radiance+=float3(2.6f,1.7f,.95f)*sunDisk*day*visibility;
+    const float sunDisk=1.0f-smoothstep(.0092f,.0120f,length(ray-sun));
+    // Multi-lobe solar aureole: broad warm atmospheric halo + tight corona + disk
+    float3 radiance=float3(1.0f,.68f,.34f)*pow(sunDot,14.0f)*day*.16f;
+    radiance+=float3(1.0f,.74f,.42f)*pow(sunDot,72.0f)*day*.38f;
+    radiance+=float3(3.1f,2.1f,1.15f)*sunDisk*day*visibility;
     if (night>.01f) {
         const float3 moon=atmosphere_moon_direction(sun);
         // Tangent-plane coordinates alone also match the antipodal ray.
@@ -104,11 +113,13 @@ float3 atmosphere_celestial_radiance(float3 ray,float3 sun,float day,
             const float3 north=normalize(cross(moon,east));
             const float2 moonUv=float2(dot(ray,east),dot(ray,north))/.012f;
             const float moonDisk=1.0f-smoothstep(.86f,1.02f,length(moonUv));
+            const float moonHalo=exp(-dot(moonUv,moonUv)*.18f);
+            radiance+=float3(.18f,.24f,.36f)*moonHalo*saturate(night)*visibility*.22f;
             if (moonDisk>0.0f) {
                 const float phase=smoothstep(-.25f,.20f,moonUv.x+.26f);
                 const float mottling=.80f+.11f*sin(moonUv.x*18.0f+moonUv.y*9.0f)*
                     sin(moonUv.y*21.0f-moonUv.x*7.0f);
-                radiance+=float3(.64f,.72f,.85f)*moonDisk*phase*mottling*
+                radiance+=float3(.72f,.82f,.96f)*moonDisk*phase*mottling*
                     saturate(night)*visibility;
             }
         }
