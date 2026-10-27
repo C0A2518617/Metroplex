@@ -16160,7 +16160,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::uint64_t static_shadow_bind_enabled_frames = 0, visible_water_gate_enabled_frames = 0;
             std::uint64_t specialized_terrain_enabled_frames = 0, specialized_terrain_selected_frames = 0;
             std::uint64_t perspective_temporal_enabled_frames = 0, perspective_temporal_selected_frames = 0;
-            std::uint64_t normal_composite_selected_frames = 0;
+            std::uint64_t normal_composite_selected_frames = 0, ground_air_lut_selected_frames = 0;
             std::uint64_t terrain_material_cache_enabled_frames = 0, terrain_material_cache_hit_frames = 0;
             std::uint64_t terrain_material_cache_fill_frames = 0, terrain_material_cache_invalidated_frames = 0;
             std::uint64_t terrain_material_cache_bytes_peak = 0;
@@ -35683,6 +35683,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_accumulator.perspective_temporal_enabled_frames += metrics.perspective_temporal_enabled;
                 perf_accumulator.perspective_temporal_selected_frames += metrics.perspective_temporal_selected;
                 perf_accumulator.normal_composite_selected_frames += metrics.normal_composite_selected;
+                perf_accumulator.ground_air_lut_selected_frames += metrics.ground_air_lut_selected;
                 perf_accumulator.terrain_material_cache_enabled_frames += metrics.terrain_material_cache_enabled;
                 perf_accumulator.terrain_material_cache_hit_frames += metrics.terrain_material_cache_hit;
                 perf_accumulator.terrain_material_cache_fill_frames += metrics.terrain_material_cache_fill;
@@ -36287,6 +36288,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nperspective_temporal_enabled_frames=" << perf_accumulator.perspective_temporal_enabled_frames
                         << "\nperspective_temporal_selected_frames=" << perf_accumulator.perspective_temporal_selected_frames
                         << "\nnormal_composite_selected_frames=" << perf_accumulator.normal_composite_selected_frames
+                        << "\nground_air_lut_selected_frames=" << perf_accumulator.ground_air_lut_selected_frames
                         << "\nterrain_material_cache_enabled_frames=" << perf_accumulator.terrain_material_cache_enabled_frames
                         << "\nterrain_material_cache_hit_frames=" << perf_accumulator.terrain_material_cache_hit_frames
                         << "\nterrain_material_cache_fill_frames=" << perf_accumulator.terrain_material_cache_fill_frames

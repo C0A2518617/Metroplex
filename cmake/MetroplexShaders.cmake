@@ -308,6 +308,19 @@ function(metroplex_add_shader_targets)
                     -Fo "${SHADER_OUTPUT_DIR}/terrain_material_${material_mode}_ps.cso"
                 DEPENDS ${terrain_normal_inputs} VERBATIM)
         endforeach()
+        # Ground-air LUT and composite variants retain the generic post path.
+        metroplex_shader_inputs(ground_air_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl")
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/ground_air_lut_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E groundAirLutPS
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
+                -Fo "${SHADER_OUTPUT_DIR}/ground_air_lut_ps.cso"
+            DEPENDS ${ground_air_inputs} VERBATIM)
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/tone_map_ground_air_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0
+                -D METROPLEX_NORMAL_COMPOSITE=1 -D METROPLEX_GROUND_AIR_LUT=1 -E toneMapPS
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
+                -Fo "${SHADER_OUTPUT_DIR}/tone_map_ground_air_ps.cso"
+            DEPENDS ${ground_air_inputs} VERBATIM)
         # Optional raster depth-copy experiment; normal rendering can fall back
         # if these staged files are absent or unusable.
         foreach(stage IN ITEMS vs ps)
@@ -326,6 +339,8 @@ function(metroplex_add_shader_targets)
         # Missing or stale runtime copies are repaired without unconditional copies.
         set(runtime_shader_outputs)
         foreach(shader IN ITEMS
+            ground_air_lut_ps.cso
+            tone_map_ground_air_ps.cso
             temporal_perspective_ps.cso
             tone_map_normal_ps.cso
             terrain_normal_ps.cso

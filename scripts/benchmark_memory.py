@@ -73,7 +73,7 @@ def summarize_performance(directory):
             'static_shadow_bind_enabled_frames', 'visible_water_gate_enabled_frames',
             'specialized_terrain_enabled_frames', 'specialized_terrain_selected_frames',
             'perspective_temporal_enabled_frames', 'perspective_temporal_selected_frames',
-            'normal_composite_selected_frames',
+            'normal_composite_selected_frames', 'ground_air_lut_selected_frames',
             'water_predication_enabled_frames', 'water_predication_issued_frames',
             'water_predication_result_valid_frames', 'water_predication_result_visible_frames',
             'water_occlusion_query_draws',
@@ -130,6 +130,8 @@ def runtime_controls(environment, disable_loading_prefetch):
     controls['default_on_overrides'] = {variable: environment.get(variable)
                                         for variable in default_on.values()}
     controls.update({
+        'ground_air_lut_requested': environment.get('METROPLEX_EXPERIMENTAL_GROUND_AIR_LUT') == '1',
+        'ground_air_lut_override': environment.get('METROPLEX_EXPERIMENTAL_GROUND_AIR_LUT'),
         'water_query_every_frame_requested': environment.get('METROPLEX_WATER_QUERY_EVERY_FRAME') == '1',
         'water_query_every_frame_override': environment.get('METROPLEX_WATER_QUERY_EVERY_FRAME'),
         'raster_shadow_copy_requested': environment.get('METROPLEX_EXPERIMENTAL_RASTER_SHADOW_COPY') == '1',

@@ -787,6 +787,7 @@ public:
         bool perspective_temporal_enabled = false;
         bool perspective_temporal_selected = false;
         bool normal_composite_selected = false;
+        bool ground_air_lut_selected = false;
         bool water_predication_enabled = false;
         bool water_predication_issued = false;
         // Delayed result from the fence-completed slot, like GPU timestamps.
@@ -1078,6 +1079,10 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> bloom_downsample_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> tone_map_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> tone_map_normal_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> ground_air_lut_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> tone_map_ground_air_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> ground_air_lut_target_;
+    bool experimental_ground_air_lut_ = false;
     bool experimental_normal_composite_ = true;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> photo_prepare_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> photo_bokeh_pipeline_state_;

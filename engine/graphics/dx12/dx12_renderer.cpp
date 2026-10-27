@@ -601,7 +601,7 @@ void Dx12Renderer::create_shadow_resources() {
 void Dx12Renderer::create_post_process_resources() {
     D3D12_DESCRIPTOR_HEAP_DESC rtv_heap_description{};
     rtv_heap_description.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-    rtv_heap_description.NumDescriptors = 9U;
+    rtv_heap_description.NumDescriptors = 10U;
     throw_if_failed(device_->CreateDescriptorHeap(&rtv_heap_description,
         IID_PPV_ARGS(&post_process_rtv_heap_)), "CreateDescriptorHeap(post-process RTV)");
     post_process_rtv_descriptor_size_ = device_->GetDescriptorHandleIncrementSize(
@@ -609,7 +609,7 @@ void Dx12Renderer::create_post_process_resources() {
 
     D3D12_DESCRIPTOR_HEAP_DESC srv_heap_description{};
     srv_heap_description.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-    srv_heap_description.NumDescriptors = 11U;
+    srv_heap_description.NumDescriptors = 12U;
     srv_heap_description.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
     for (auto& heap : post_process_srv_heaps_) {
         throw_if_failed(device_->CreateDescriptorHeap(&srv_heap_description,
@@ -664,6 +664,18 @@ void Dx12Renderer::create_post_process_resources() {
         bloom_half_target_, "CreateCommittedResource(half-resolution bloom target)");
     create_target(scene_color_format, bloom_quarter_width, bloom_quarter_height, bloom_clear,
         bloom_quarter_target_, "CreateCommittedResource(quarter-resolution bloom target)");
+    std::array<wchar_t,3> ground_air_value{};
+    experimental_ground_air_lut_=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_GROUND_AIR_LUT",
+        ground_air_value.data(),static_cast<DWORD>(ground_air_value.size()))==1U && ground_air_value[0]==L'1';
+    ground_air_lut_target_.Reset();
+    if(experimental_ground_air_lut_) {
+        try { create_target(scene_color_format,512U,288U,bloom_clear,ground_air_lut_target_,
+            "CreateCommittedResource(ground air LUT)"); }
+        catch(const std::exception& error) {
+            ground_air_lut_target_.Reset();
+            core::log_format(core::LogLevel::Warning,"Ground air LUT unavailable; retaining original: {}",error.what());
+        }
+    }
 
     auto rtv = post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
     device_->CreateRenderTargetView(hdr_scene_target_.Get(), nullptr, rtv);
@@ -678,6 +690,12 @@ void Dx12Renderer::create_post_process_resources() {
     rtv.ptr += post_process_rtv_descriptor_size_;
     device_->CreateRenderTargetView(bloom_quarter_target_.Get(), nullptr, rtv);
     rtv.ptr += post_process_rtv_descriptor_size_;
+
+    if(ground_air_lut_target_) {
+        auto ground_rtv=post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
+        ground_rtv.ptr+=static_cast<SIZE_T>(9U)*post_process_rtv_descriptor_size_;
+        device_->CreateRenderTargetView(ground_air_lut_target_.Get(),nullptr,ground_rtv);
+    }
 
     const auto write_srv = [&](ID3D12Resource* resource, DXGI_FORMAT format,
         D3D12_CPU_DESCRIPTOR_HANDLE& descriptor) {
@@ -703,6 +721,7 @@ void Dx12Renderer::create_post_process_resources() {
         write_srv(photo_far_target_.Get(), scene_color_format, srv);
         write_srv(photo_near_target_.Get(), scene_color_format, srv);
         write_srv(depth_buffer_.Get(), DXGI_FORMAT_X32_TYPELESS_G8X24_UINT, srv);
+        write_srv(ground_air_lut_target_.Get(), scene_color_format, srv);
     }
     temporal_history_valid_ = false;
     write_scene_sampling_descriptors();
@@ -948,7 +967,7 @@ void Dx12Renderer::create_post_process_pipeline() {
 
     D3D12_DESCRIPTOR_RANGE texture_range{};
     texture_range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-    texture_range.NumDescriptors = 11U;
+    texture_range.NumDescriptors = 12U;
     texture_range.BaseShaderRegister = 0U;
     texture_range.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
     D3D12_ROOT_PARAMETER parameters[2]{};
@@ -1058,6 +1077,25 @@ void Dx12Renderer::create_post_process_pipeline() {
         } catch(const std::exception& error) {
             tone_map_normal_pipeline_state_.Reset();
             core::log_format(core::LogLevel::Warning,"Normal tone map unavailable; retaining generic: {}",error.what());
+        }
+    }
+    ground_air_lut_pipeline_state_.Reset(); tone_map_ground_air_pipeline_state_.Reset();
+    if(experimental_ground_air_lut_ && ground_air_lut_target_) {
+        try {
+            const auto lut=read_binary_file(shader_directory/"ground_air_lut_ps.cso");
+            const auto composite=read_binary_file(shader_directory/"tone_map_ground_air_ps.cso");
+            auto lut_description=description;
+            lut_description.RTVFormats[0]=scene_color_format;
+            lut_description.PS={lut.data(),lut.size()};
+            throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&lut_description,
+                IID_PPV_ARGS(&ground_air_lut_pipeline_state_)),"CreateGraphicsPipelineState(ground air LUT)");
+            auto composite_description=description;
+            composite_description.PS={composite.data(),composite.size()};
+            throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&composite_description,
+                IID_PPV_ARGS(&tone_map_ground_air_pipeline_state_)),"CreateGraphicsPipelineState(ground air composite)");
+        } catch(const std::exception& error) {
+            ground_air_lut_pipeline_state_.Reset(); tone_map_ground_air_pipeline_state_.Reset();
+            core::log_format(core::LogLevel::Warning,"Ground air LUT PSO unavailable; retaining original: {}",error.what());
         }
     }
     core::log(core::LogLevel::Info,
@@ -6475,6 +6513,7 @@ void Dx12Renderer::release_post_process_resources() noexcept {
     water_scene_copy_.Reset();
     water_depth_copy_.Reset();
     ssao_target_.Reset();
+    ground_air_lut_target_.Reset();
     for (auto& target : temporal_targets_) target.Reset();
     bloom_half_target_.Reset();
     bloom_quarter_target_.Reset();
@@ -10882,14 +10921,39 @@ void Dx12Renderer::render_frame() {
     // Marker14 includes tone-target transition/setup but excludes CPU lazy allocation.
     if(native_glass_timing_enabled_)command_list_->EndQuery(timestamp_query_heap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,timestamp_start+14U);
     if(draw_native_glass_surface){glass_transition(native_glass_tone_target_.Get(),true);tone_output_rtv=native_glass_rtv_heap_->GetCPUDescriptorHandleForHeapStart();}
+    const bool use_ground_air=normal_composite_allowed(experimental_ground_air_lut_,
+        ground_air_lut_target_.Get()!=nullptr && ground_air_lut_pipeline_state_.Get()!=nullptr &&
+        tone_map_ground_air_pipeline_state_.Get()!=nullptr,
+        post_constants[55],post_constants[60],post_constants[61],post_constants[62]);
+    if(use_ground_air) {
+        D3D12_RESOURCE_BARRIER barrier{};
+        barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barrier.Transition={ground_air_lut_target_.Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_RENDER_TARGET};
+        command_list_->ResourceBarrier(1U,&barrier);
+        auto lut_rtv=post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
+        lut_rtv.ptr+=static_cast<SIZE_T>(9U)*post_process_rtv_descriptor_size_;
+        const D3D12_VIEWPORT lut_viewport{0,0,512.F,288.F,0,1};
+        const D3D12_RECT lut_scissor{0,0,512,288};
+        command_list_->OMSetRenderTargets(1U,&lut_rtv,FALSE,nullptr);
+        command_list_->RSSetViewports(1U,&lut_viewport);
+        command_list_->RSSetScissorRects(1U,&lut_scissor);
+        command_list_->SetPipelineState(ground_air_lut_pipeline_state_.Get());
+        command_list_->DrawInstanced(3U,1U,0U,0U);
+        ++frame_metrics_.draw_calls; ++frame_metrics_.triangles;
+        std::swap(barrier.Transition.StateBefore,barrier.Transition.StateAfter);
+        command_list_->ResourceBarrier(1U,&barrier);
+    }
     command_list_->OMSetRenderTargets(1U, &tone_output_rtv, FALSE, nullptr);
     command_list_->RSSetViewports(1U, &output_viewport);
     command_list_->RSSetScissorRects(1U, &output_scissor);
     const bool normal_composite=normal_composite_allowed(experimental_normal_composite_,
         tone_map_normal_pipeline_state_.Get()!=nullptr,post_constants[55],post_constants[60],
         post_constants[61],post_constants[62]);
-    frame_metrics_.normal_composite_selected=normal_composite;
-    command_list_->SetPipelineState(normal_composite ? tone_map_normal_pipeline_state_.Get() : tone_map_pipeline_state_.Get());
+    frame_metrics_.normal_composite_selected=normal_composite && !use_ground_air;
+    frame_metrics_.ground_air_lut_selected=use_ground_air;
+    command_list_->SetPipelineState(use_ground_air ? tone_map_ground_air_pipeline_state_.Get() :
+        normal_composite ? tone_map_normal_pipeline_state_.Get() : tone_map_pipeline_state_.Get());
     command_list_->DrawInstanced(3U, 1U, 0U, 0U);
     ++frame_metrics_.draw_calls;
     ++frame_metrics_.triangles;
@@ -11480,6 +11544,8 @@ void Dx12Renderer::shutdown() noexcept {
     tone_map_pipeline_state_.Reset();
     tone_map_normal_pipeline_state_.Reset();
     experimental_normal_composite_=true;
+    ground_air_lut_pipeline_state_.Reset(); tone_map_ground_air_pipeline_state_.Reset();
+    experimental_ground_air_lut_=false;
     photo_prepare_pipeline_state_.Reset();
     photo_bokeh_pipeline_state_.Reset();
     post_process_root_signature_.Reset();

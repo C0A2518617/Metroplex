@@ -13,6 +13,9 @@ Texture2D<float4> bloomQuarter : register(t6);
 Texture2D<float4> photoPrepared : register(t7); // lit HDR + signed CoC in 1080p pixels
 Texture2D<float4> photoFar : register(t8);
 Texture2D<uint2> temporalReactiveStencil : register(t10);
+#ifdef METROPLEX_GROUND_AIR_LUT
+Texture2D<float4> groundAirLut : register(t11);
+#endif
 Texture2D<float4> photoNear : register(t9); // premultiplied foreground coverage
 SamplerState linearClamp : register(s0);
 
@@ -268,6 +271,11 @@ float3 atmosphericSky(float3 ray,bool visibleSky) {
     float3 rainySky = lerp(float3(0.03f,0.05f,0.072f),
         float3(0.245f,0.285f,0.315f), daylight);
     return lerp(color,rainySky,weatherWetness()*.45f);
+}
+
+float4 groundAirLutPS(FullscreenOutput input) : SV_TARGET {
+    const float3 ray=skyRay(input.uv);
+    return float4(atmosphericSky(normalize(float3(ray.x,.035f,ray.z)),false),1.0f);
 }
 
 float atmosphericStrengthValue() { return fmod(atmosphericWeatherPacked, 2.0f); }
@@ -1137,7 +1145,11 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
         const float sunCos=saturate(dot(viewRay,skySunDirection.xyz));
         const float facingSun=pow(sunCos,6.5f);
         const float broadMie=pow(sunCos,1.8f);
+#ifdef METROPLEX_GROUND_AIR_LUT
+        const float3 horizonAir=groundAirLut.SampleLevel(linearClamp,input.uv,0).rgb;
+#else
         const float3 horizonAir=atmosphericSky(normalize(float3(viewRay.x,.035f,viewRay.z)),false);
+#endif
         const float3 molecularAir=lerp(float3(.12f,.235f,.40f),horizonAir,.52f);
         const float3 aerosolAir=lerp(float3(.31f,.355f,.39f),
             float3(.62f,.46f,.28f),saturate(broadMie*.36f+facingSun*.56f)*daylight);

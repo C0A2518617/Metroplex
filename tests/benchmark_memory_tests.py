@@ -73,6 +73,7 @@ class BenchmarkMemoryTests(unittest.TestCase):
         self.assertTrue(controls['normal_composite_requested'])
         self.assertTrue(controls['specialized_terrain_requested'])
         self.assertTrue(controls['water_predication_requested'])
+        self.assertFalse(controls['ground_air_lut_requested'])
         self.assertTrue(controls['terrain_material_cache_requested'])
         self.assertTrue(controls['water_range_cull_requested'])
         self.assertFalse(controls['water_query_every_frame_requested'])
@@ -81,7 +82,8 @@ class BenchmarkMemoryTests(unittest.TestCase):
                                             'METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN': '0',
                                             'METROPLEX_WATER_QUERY_EVERY_FRAME': '1',
                                             'METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE': '0',
-                                            'METROPLEX_EXPERIMENTAL_WATER_RANGE_CULL': '0'}, True)
+                                            'METROPLEX_EXPERIMENTAL_WATER_RANGE_CULL': '0',
+                                            'METROPLEX_EXPERIMENTAL_GROUND_AIR_LUT': '1'}, True)
         self.assertFalse(controls['normal_composite_requested'])
         self.assertEqual(controls['default_on_overrides']['METROPLEX_EXPERIMENTAL_NORMAL_COMPOSITE'], '0')
         self.assertFalse(controls['specialized_terrain_requested'])
@@ -91,6 +93,8 @@ class BenchmarkMemoryTests(unittest.TestCase):
         self.assertEqual(controls['default_on_overrides']['METROPLEX_EXPERIMENTAL_WATER_RANGE_CULL'], '0')
         self.assertEqual(controls['default_on_overrides']['METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN'], '0')
         self.assertTrue(controls['water_query_every_frame_requested'])
+        self.assertTrue(controls['ground_air_lut_requested'])
+        self.assertEqual(controls['ground_air_lut_override'], '1')
         self.assertFalse(controls['loading_prefetch_requested'])
 
     def test_freeze_animation_is_opt_in(self):
