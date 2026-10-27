@@ -21301,7 +21301,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 // Experience-course inputs own the camera. The background soak
                 // orbit otherwise moves the picking ray between move and click.
-                if (construction_cycle_complete && !experience_course) {
+                // A time-based pan owns the entire camera pose. The generic
+                // soak orbit must not add a hidden zoom or sideways motion.
+                if (perf_time_based_camera) camera = soak_camera_origin;
+                if (construction_cycle_complete && !experience_course && !perf_time_based_camera) {
                     camera.center_x = soak_camera_origin.center_x + 40 * std::sin(elapsed * .05);
                     camera.center_y = soak_camera_origin.center_y + 40 * std::cos(elapsed * .05);
                     camera.world_height = soak_camera_origin.world_height * (1 + .3 * std::sin(elapsed * .03));
