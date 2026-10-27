@@ -4,10 +4,32 @@ import csv
 import hashlib
 import json
 import os
+import math
 from pathlib import Path
 import statistics
 import shutil
 import subprocess
+import time
+import ctypes
+from ctypes import wintypes
+import threading
+
+
+def observe_process_memory(process, stop, result):
+    class Counters(ctypes.Structure):
+        _fields_ = [('cb', wintypes.DWORD), ('faults', wintypes.DWORD)] + [
+            (name, ctypes.c_size_t) for name in ('peak_ws', 'ws', 'peak_paged', 'paged',
+            'peak_nonpaged', 'nonpaged', 'commit', 'peak_commit', 'private')]
+    query = ctypes.WinDLL('psapi', use_last_error=True).GetProcessMemoryInfo
+    query.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+    query.restype = wintypes.BOOL
+    while True:
+        counters = Counters(); counters.cb = ctypes.sizeof(counters)
+        if query(wintypes.HANDLE(int(process._handle)), ctypes.byref(counters), counters.cb):
+            result['peak_working_set_bytes'] = max(result.get('peak_working_set_bytes', 0), counters.peak_ws)
+            result['peak_commit_bytes'] = max(result.get('peak_commit_bytes', 0), counters.peak_commit)
+        if stop.wait(.5):
+            return
 
 
 def summarize(directory):
@@ -73,9 +95,14 @@ if __name__ == '__main__':
     parser.add_argument('--live', action='store_true', help='run the simulation at the selected speed')
     parser.add_argument('--speed', choices=('1', '2', '10', '100'), default='1')
     parser.add_argument('--cpu-serial', action='store_true', help='serialize background construction for UMA contention diagnosis')
+    parser.add_argument('--disable-loading-prefetch', action='store_true',
+                        help='compare demand-only tile preparation using the same executable')
+    parser.add_argument('--timeout', type=float, help='optional native process timeout in seconds')
     parser.add_argument('--performance-only', action='store_true',
                         help='allow short captures without settled memory samples')
     args = parser.parse_args()
+    if args.timeout is not None and not (math.isfinite(args.timeout) and args.timeout > 0):
+        parser.error('--timeout must be positive')
     if args.performance_only and args.compare:
         parser.error('--compare requires memory samples')
     output = args.output.resolve()
@@ -96,11 +123,22 @@ if __name__ == '__main__':
         command += ['--perf-paused']
     if args.cpu_serial:
         command += ['--perf-cpu-serial']
+    if args.disable_loading_prefetch:
+        command += ['--perf-disable-loading-prefetch']
     if args.still:
         command += ['--perf-still-camera', '--perf-fixed-ui']
     if args.hour:
         command += [f'--time-of-day={args.hour}']
-    metadata = {'command': command, 'exe_sha256': hashlib.sha256(args.exe.read_bytes()).hexdigest(),
+    controls = {
+        'raster_shadow_copy_requested': os.environ.get('METROPLEX_EXPERIMENTAL_RASTER_SHADOW_COPY') == '1',
+        'pipeline_cache_requested': os.environ.get('METROPLEX_ENABLE_PIPELINE_CACHE') == '1' and
+                                  os.environ.get('METROPLEX_DISABLE_PIPELINE_CACHE') != '1',
+        'pipeline_cache_disable_override': os.environ.get('METROPLEX_DISABLE_PIPELINE_CACHE') == '1',
+        'loading_prefetch_requested': not args.disable_loading_prefetch,
+    }
+    metadata = {'runtime_controls': controls, 'timeout_seconds': args.timeout,
+                'runner_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                'command': command, 'exe_sha256': hashlib.sha256(args.exe.read_bytes()).hexdigest(),
                 'shader_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                   for path in sorted((args.exe.parent / 'shaders').glob('*.cso'))},
                 'tuning_sha256': hashlib.sha256(args.tuning.read_bytes()).hexdigest() if args.tuning else None,
@@ -111,9 +149,28 @@ if __name__ == '__main__':
     startup = subprocess.STARTUPINFO()
     startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     startup.wShowWindow = 0
+    started = time.perf_counter()
+    process_memory = {}
     with (output / 'stdout.log').open('w', encoding='utf-8') as log:
-        subprocess.run(command, env=env, startupinfo=startup, stdout=log, stderr=subprocess.STDOUT, check=True)
-    result = {'performance': summarize_performance(output)}
+        with subprocess.Popen(command, env=env, startupinfo=startup, stdout=log,
+                              stderr=subprocess.STDOUT) as process:
+            stop = threading.Event()
+            observer = threading.Thread(target=observe_process_memory,
+                                        args=(process, stop, process_memory), daemon=True)
+            observer.start()
+            try:
+                process.wait(timeout=args.timeout)
+                if process.returncode:
+                    raise subprocess.CalledProcessError(process.returncode, command)
+            except subprocess.TimeoutExpired:
+                process.kill(); process.wait()
+                raise
+            finally:
+                stop.set(); observer.join()
+    result = {'process_wall_seconds': time.perf_counter() - started,
+              'process_memory': process_memory,
+              'process_memory_scope': 'Native game process only; Windows peak counters; UMA GPU memory overlaps RAM.',
+              'performance': summarize_performance(output)}
     if not args.performance_only:
         result['after'] = summarize(output)
     if args.compare and not args.performance_only:
