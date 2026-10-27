@@ -36,11 +36,38 @@ describe("snapshot catalog retention", () => {
     expect(retained.cityFeed).toBe(old.cityFeed);
     const changed = { ...same, cityFeed: [{ id: "news-1", headline: "New" }] } as unknown as PlayerSnapshot;
     expect(retainSnapshotCatalogs(old, changed).cityFeed).toBe(changed.cityFeed);
-    expect(retainSnapshotCatalogs(old, { type: "snapshot" } as PlayerSnapshot).history).toBeUndefined();
+    expect(retainSnapshotCatalogs(old, { type: "snapshot" } as PlayerSnapshot).history).toBe(old.history);
+    const empty = { type:"snapshot", cityFeed:[], history:{dates:[],population:[]} } as unknown as PlayerSnapshot;
+    expect(retainSnapshotCatalogs(old, empty).cityFeed).toBe(empty.cityFeed);
+    const changedCity = { type:"snapshot", cityFeedSession:2 } as PlayerSnapshot;
+    expect(retainSnapshotCatalogs({ ...old, cityFeedSession:1 }, changedCity).history).toBeUndefined();
   });
 });
 
 describe("incoming snapshot boundary", () => {
+  it("rejects deltas without matching complete domains and requests a full snapshot", async () => {
+    vi.resetModules();
+    let receive: ((event:{data:unknown})=>void) | undefined;
+    const postMessage=vi.fn();
+    vi.stubGlobal("window",{chrome:{webview:{postMessage,addEventListener:(_type:string,listener:typeof receive)=>{receive=listener;}}}});
+    const bridge=await import("./webViewBridge");
+    bridge.startWebViewBridge();
+    receive!({data:{type:"snapshot",protocolVersion:1,snapshotDelta:true,cityFeedSession:7,population:99}});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()).toBeNull();
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({type:"ready"}));
+    receive!({data:{type:"snapshot",protocolVersion:1,cityFeedSession:7,history:{dates:[]}}});
+    const incomplete=bridge.authoritativeSnapshotStore.getSnapshot();
+    receive!({data:{type:"snapshot",protocolVersion:1,snapshotDelta:true,cityFeedSession:7}});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()).toBe(incomplete);
+    receive!({data:{type:"snapshot",protocolVersion:1,cityFeedSession:7,history:{dates:[]},cityFeed:[]}});
+    const baseline=bridge.authoritativeSnapshotStore.getSnapshot();
+    receive!({data:{type:"snapshot",protocolVersion:1,snapshotDelta:true,cityFeedSession:8,population:100}});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()).toBe(baseline);
+    receive!({data:{type:"snapshot",protocolVersion:1,snapshotDelta:true,cityFeedSession:7,population:101}});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.population).toBe(101);
+    receive!({data:{type:"snapshot",protocolVersion:1,snapshotDelta:"yes",cityFeedSession:7}});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.population).toBe(101);
+  });
   it("preserves the previous authoritative store when nested input is malformed", async () => {
     vi.resetModules();
     let receive: ((event:{data:unknown})=>void) | undefined;
@@ -65,6 +92,16 @@ describe("incoming snapshot boundary", () => {
     receive!({data:{type:"snapshot",protocolVersion:1,population:121}});
     expect(bridge.authoritativeSnapshotStore.getSnapshot()?.population).toBe(121);
     expect(bridge.authoritativeSnapshotStore.getSnapshot()?.constructionCatalog).toBe(previous?.constructionCatalog);
+    receive!({data:{type:"snapshot",protocolVersion:1,cityFeedSession:7,
+      history:{dates:["2026/01"],population:[100]},cityFeed:[{id:"news-1"}]}});
+    const domains=bridge.authoritativeSnapshotStore.getSnapshot();
+    receive!({data:{type:"snapshot",protocolVersion:1,cityFeedSession:7}});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.history).toBe(domains?.history);
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.cityFeed).toBe(domains?.cityFeed);
+    receive!({data:{type:"snapshot",protocolVersion:1,cityFeedSession:7,
+      history:{dates:[],population:[]},cityFeed:[]}});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.cityFeed).toEqual([]);
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.history).toEqual({dates:[],population:[]});
   });
 });
 

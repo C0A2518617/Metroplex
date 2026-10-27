@@ -298,6 +298,8 @@ export interface PlayerSnapshot {
   };
   protocolVersion?: number;
   snapshotRevision?: number;
+  snapshotDelta?: boolean;
+  cityFeedSession?: number;
   capabilities?: Record<string, boolean>;
   constructionCatalog?: {
     revision: number;

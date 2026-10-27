@@ -2865,8 +2865,9 @@ window.enrichCityArticle = (source, locale) => {
     const output = document.getElementById('audioOutputStatus');
     if (output) output.textContent = state.audioReady ? '音声出力：準備完了（無音なら音量・出力先を確認）' : '音声出力を初期化できません';
   };
+  let retainedSnapshotDomains = null;
   window.chrome.webview.addEventListener('message', event => {
-    const state = event.data;
+    let state = event.data;
     if (state?.type === 'cityCamera') { updateMarkerCamera(state); return; }
     if (state?.type === 'citizenPolicyPreview') {
       window.applyCitizenPolicyPreview?.(state);
@@ -2882,6 +2883,16 @@ window.enrichCityArticle = (source, locale) => {
       return;
     }
     if (!state || state.type !== 'snapshot') return;
+    if (state.snapshotDelta === true && (!retainedSnapshotDomains ||
+        state.cityFeedSession == null || retainedSnapshotDomains.cityFeedSession !== state.cityFeedSession ||
+        (state.history === undefined && retainedSnapshotDomains.history === undefined) ||
+        (state.cityFeed === undefined && retainedSnapshotDomains.cityFeed === undefined))) return;
+    if (retainedSnapshotDomains && retainedSnapshotDomains.cityFeedSession === state.cityFeedSession) {
+      state = { ...state,
+        history: state.history === undefined ? retainedSnapshotDomains.history : state.history,
+        cityFeed: state.cityFeed === undefined ? retainedSnapshotDomains.cityFeed : state.cityFeed };
+    }
+    retainedSnapshotDomains = { cityFeedSession:state.cityFeedSession, history:state.history, cityFeed:state.cityFeed };
     window.MetroplexHud?.updateSnapshot(state);
     document.body.classList.toggle('store-capture', state.capturePresentation === true);
     const nativeLanguage = state.settings?.language;

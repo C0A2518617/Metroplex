@@ -11,7 +11,8 @@ target_compile_features(metroplex_ui_contracts PUBLIC cxx_std_20)
 add_library(metroplex_app_contracts STATIC
     engine/app/launch_options.cpp
     engine/app/save_library_snapshot.cpp
-    engine/app/photo_commands.cpp)
+    engine/app/photo_commands.cpp
+    engine/app/snapshot_transport_cache.cpp)
 target_include_directories(metroplex_app_contracts PUBLIC "${PROJECT_SOURCE_DIR}")
 target_compile_features(metroplex_app_contracts PUBLIC cxx_std_20)
 target_link_libraries(metroplex_app_contracts PUBLIC metroplex_ui_contracts)
@@ -27,6 +28,9 @@ function(metroplex_add_cpu_test name)
     add_test(NAME ${name} COMMAND ${name})
     set_tests_properties(${name} PROPERTIES TIMEOUT 30 LABELS "cpu;regression")
 endfunction()
+
+metroplex_add_cpu_test(metroplex_snapshot_transport_cache_tests tests/snapshot_transport_cache_tests.cpp)
+target_link_libraries(metroplex_snapshot_transport_cache_tests PRIVATE metroplex_app_contracts)
 
 metroplex_add_cpu_test(metroplex_photo_commands_tests tests/photo_commands_tests.cpp)
 target_link_libraries(metroplex_photo_commands_tests PRIVATE metroplex_app_contracts)

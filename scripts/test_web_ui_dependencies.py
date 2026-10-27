@@ -59,6 +59,7 @@ def exercise(cmake: str, ninja: str, tests: bool) -> None:
         test_inputs = ["workplace/localization.js", "workplace/legacy/material-theme.js",
                        "workplace/final.html", "workplace/styles/legacy.css",
                        "workplace/icons/build-thumbnails/Power.png", "engine/app/main.cpp",
+                       "engine/app/web_ui_mapping.cpp",
                        "engine/ui/web_message_contract.cpp", "engine/ui/rml_construction.cpp", "engine/ui/tutorial.cpp",
                        "engine/game/game_session.cpp"]
         test_inputs += [path.relative_to(ROOT).as_posix() for path in (ROOT / "workplace/legacy").glob("*.js")]
@@ -148,8 +149,12 @@ add_dependencies(staged_web metroplex_web_ui_bundle)
                 expected = ["build"]
             elif not tests and relative in test_inputs and relative not in type_check_inputs:
                 expected = []
-            else:
+            elif relative.startswith("workplace/ui/src/") or relative.endswith("vite.config.ts"):
                 expected = [check, "build"]
+            elif relative.endswith("pro-camera.js"):
+                expected = [check, "build"] if tests else ["build"]
+            else:
+                expected = [check]
             expect(expected)
             expect([])
         # An unrelated native source must not invalidate the UI graph.
@@ -164,10 +169,10 @@ add_dependencies(staged_web metroplex_web_ui_bundle)
         expect([])
         legacy_added = source / "workplace/legacy/new-contract.js"
         legacy_added.write_text("new legacy fixture", encoding="utf-8")
-        expect([check, "build"] if tests else [])
+        expect([check] if tests else [])
         expect([])
         legacy_added.unlink()
-        expect([check, "build"] if tests else [])
+        expect([check] if tests else [])
         expect([])
         # Failed checks must leave the success stamp unchanged and retry.
         stamp = build / "generated/web_ui/check.stamp"
@@ -177,7 +182,7 @@ add_dependencies(staged_web metroplex_web_ui_bundle)
         expect([check], success=False)
         assert stamp.stat().st_mtime_ns == previous
         (root / "fail").unlink()
-        expect([check, "build"])
+        expect([check])
         expect([])
         print(f"PASS: tests={'ON' if tests else 'OFF'}, all explicit inputs, no-op, source discovery, staging, failure retry", flush=True)
 

@@ -35,6 +35,9 @@ function(metroplex_add_web_ui_bundle)
     set(METROPLEX_WEB_UI_SOURCE_LIST "${CMAKE_BINARY_DIR}/generated/web_ui/source-inputs.txt")
     file(GENERATE OUTPUT "${METROPLEX_WEB_UI_SOURCE_LIST}"
         CONTENT "${METROPLEX_WEB_UI_SOURCES};${METROPLEX_WEB_UI_LEGACY_TEST_INPUTS}\n")
+    set(METROPLEX_WEB_UI_BUNDLE_SOURCE_LIST "${CMAKE_BINARY_DIR}/generated/web_ui/bundle-inputs.txt")
+    file(GENERATE OUTPUT "${METROPLEX_WEB_UI_BUNDLE_SOURCE_LIST}"
+        CONTENT "${METROPLEX_WEB_UI_SOURCES}\n")
     # External inputs: keep aligned with package.json node --check commands and
     # filesystem contracts in src/**/*.test.*. Avoid broad native-source globs.
     set(METROPLEX_WEB_UI_TYPE_INPUTS
@@ -59,6 +62,7 @@ function(metroplex_add_web_ui_bundle)
         "${PROJECT_SOURCE_DIR}/workplace/styles/legacy.css"
         "${PROJECT_SOURCE_DIR}/workplace/icons/build-thumbnails/Power.png"
         "${PROJECT_SOURCE_DIR}/engine/app/main.cpp"
+        "${PROJECT_SOURCE_DIR}/engine/app/web_ui_mapping.cpp"
         "${PROJECT_SOURCE_DIR}/engine/ui/web_message_contract.cpp"
         "${PROJECT_SOURCE_DIR}/engine/ui/rml_construction.cpp"
         "${PROJECT_SOURCE_DIR}/engine/ui/tutorial.cpp"
@@ -99,14 +103,16 @@ function(metroplex_add_web_ui_bundle)
         COMMAND ${CMAKE_COMMAND} -E make_directory "${METROPLEX_WEB_UI_BUNDLE_DIR}"
         COMMAND ${METROPLEX_NPM_COMMAND} run build -- --outDir "${METROPLEX_WEB_UI_BUNDLE_DIR}"
         WORKING_DIRECTORY "${METROPLEX_WEB_UI_SOURCE_DIR}"
-        DEPENDS "${METROPLEX_WEB_UI_CHECK_STAMP}" ${METROPLEX_WEB_UI_SOURCES}
+        DEPENDS "${METROPLEX_WEB_UI_NPM_STAMP}" ${METROPLEX_WEB_UI_SOURCES}
+            "${METROPLEX_WEB_UI_BUNDLE_SOURCE_LIST}"
             "${PROJECT_SOURCE_DIR}/workplace/legacy/pro-camera.js"
             "${METROPLEX_WEB_UI_SOURCE_DIR}/vite.config.ts"
         COMMENT "Bundling the modular Metroplex Web UI"
         VERBATIM
     )
     add_custom_target(metroplex_web_ui_bundle
-        DEPENDS "${METROPLEX_WEB_UI_BUNDLE_JS}" "${METROPLEX_WEB_UI_BUNDLE_CSS}")
+        DEPENDS "${METROPLEX_WEB_UI_CHECK_STAMP}"
+            "${METROPLEX_WEB_UI_BUNDLE_JS}" "${METROPLEX_WEB_UI_BUNDLE_CSS}")
     # Runtime staging expands these paths from scripts/runtime_assets.json.
     foreach(variable IN ITEMS METROPLEX_WEB_UI_BUNDLE_DIR
             METROPLEX_WEB_UI_BUNDLE_JS METROPLEX_WEB_UI_BUNDLE_CSS)

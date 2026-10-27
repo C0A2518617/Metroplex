@@ -25,22 +25,29 @@ function sameJsonValue(a: unknown, b: unknown): boolean {
     sameJsonValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
 
-// Catalogs are sent on change; all other fields remain full snapshots.
-// Explicit empty catalogs replace old contents, while an omitted field keeps
-// the authoritative catalog and its object identity for memoized trays.
+// Catalogs, history and feed may be omitted when unchanged. A city change
+// never inherits these domains from the preceding city.
 export function retainSnapshotCatalogs(previous: PlayerSnapshot | null, next: PlayerSnapshot): PlayerSnapshot {
   const result = {
     ...next,
     constructionCatalog: next.constructionCatalog ?? previous?.constructionCatalog,
     directConstruction: next.directConstruction ?? previous?.directConstruction,
   };
-  if (previous) {
+  if (previous && previous.cityFeedSession === next.cityFeedSession) {
     for (const domain of ["history", "cityFeed"] as const) {
-      if (next[domain] !== undefined && sameJsonValue(previous[domain], next[domain]))
+      if (next[domain] === undefined || sameJsonValue(previous[domain], next[domain]))
         Object.assign(result, { [domain]: previous[domain] });
     }
   }
   return result;
+}
+
+export function canApplySnapshotDelta(previous: PlayerSnapshot | null, next: PlayerSnapshot): boolean {
+  if (next.snapshotDelta !== true) return true;
+  if (!previous || next.cityFeedSession === undefined || previous.cityFeedSession !== next.cityFeedSession)
+    return false;
+  return ["history", "cityFeed"].every(domain =>
+    next[domain] !== undefined || previous[domain] !== undefined);
 }
 
 export function startWebViewBridge(): void {
@@ -49,6 +56,12 @@ export function startWebViewBridge(): void {
   window.chrome?.webview?.addEventListener("message", (event) => {
     if (isPlayerSnapshot(event.data)) {
       const next = event.data;
+      if (!canApplySnapshotDelta(authoritativeSnapshotStore.getSnapshot(), next)) {
+        // Ask the host to start a new full-snapshot generation. Until then,
+        // retain the last complete authoritative state.
+        sendCommand("ready");
+        return;
+      }
       authoritativeSnapshotStore.set(previous => retainSnapshotCatalogs(previous, next));
     }
   });

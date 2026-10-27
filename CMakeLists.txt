@@ -424,9 +424,14 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     )
 endif()
 
-add_executable(metroplex engine/app/main.cpp engine/app/build_identity.cpp)
+# Keep the expensive entry-point compilation independent of runtime staging.
+# The executable still depends on all required runtime assets before it links.
+option(METROPLEX_EXPERIMENTAL_APP_PCH "Experiment with a stable standard-library PCH for the app entry point" OFF)
+add_library(metroplex_main_object OBJECT engine/app/main.cpp)
+add_executable(metroplex $<TARGET_OBJECTS:metroplex_main_object> engine/app/build_identity.cpp engine/app/web_ui_mapping.cpp engine/app/fixed_renderer_fixture.cpp engine/graphics/near_grass_worker.cpp)
 if(METROPLEX_ENABLE_RMLUI_CONSTRUCTION)
     target_link_libraries(metroplex PRIVATE metroplex_rmlui_construction)
+    target_link_libraries(metroplex_main_object PRIVATE metroplex_rmlui_construction)
     add_dependencies(metroplex metroplex_rmlui_construction_assets)
 endif()
 include(cmake/MetroplexSteam.cmake)
@@ -454,6 +459,8 @@ endif()
 if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     target_link_libraries(metroplex PRIVATE metroplex_web_ui)
     target_compile_definitions(metroplex PRIVATE METROPLEX_WEB_UI_AVAILABLE=1)
+    target_compile_definitions(metroplex_main_object PRIVATE METROPLEX_WEB_UI_AVAILABLE=1)
+    target_link_libraries(metroplex_main_object PRIVATE metroplex_web_ui)
     add_custom_command(TARGET metroplex POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory
             "$<TARGET_FILE_DIR:metroplex>/web_ui"
@@ -473,7 +480,23 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     )
 endif()
 
-add_executable(metroplex_render_benchmark engine/app/main.cpp engine/app/build_identity.cpp)
+add_library(metroplex_benchmark_main_object OBJECT engine/app/main.cpp)
+add_executable(metroplex_render_benchmark $<TARGET_OBJECTS:metroplex_benchmark_main_object> engine/app/build_identity.cpp engine/app/web_ui_mapping.cpp engine/app/fixed_renderer_fixture.cpp engine/graphics/near_grass_worker.cpp)
+foreach(main_object IN ITEMS metroplex_main_object metroplex_benchmark_main_object)
+    target_link_libraries(${main_object} PRIVATE metroplex_engine metroplex_app_contracts)
+    if(WIN32)
+        target_link_libraries(${main_object} PRIVATE metroplex_dx12)
+    endif()
+    if(MSVC)
+        target_compile_options(${main_object} PRIVATE /bigobj)
+    endif()
+    if(METROPLEX_EXPERIMENTAL_APP_PCH)
+        target_precompile_headers(${main_object} PRIVATE
+            <algorithm> <array> <chrono> <cstdint> <filesystem> <memory>
+            <optional> <span> <string> <string_view> <unordered_map> <vector>)
+    endif()
+endforeach()
+target_compile_definitions(metroplex_benchmark_main_object PRIVATE METROPLEX_RENDER_BENCHMARK=1)
 target_link_libraries(metroplex_render_benchmark PRIVATE metroplex_steam)
 foreach(identity_target IN ITEMS metroplex metroplex_render_benchmark)
     if(MSVC)
@@ -497,6 +520,10 @@ if(WIN32)
     target_link_libraries(metroplex_render_benchmark PRIVATE metroplex_dx12)
     set_target_properties(metroplex_render_benchmark PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
+
+# Explicit developer probe, excluded from product and default builds.
+add_executable(metroplex_performance_probe EXCLUDE_FROM_ALL tools/performance_probe.cpp)
+target_link_libraries(metroplex_performance_probe PRIVATE metroplex_engine)
 
 add_executable(metroplex_performance_statistics_tests tests/performance_statistics_tests.cpp)
 add_executable(metroplex_environment_tests tests/environment_tests.cpp)
@@ -1842,6 +1869,23 @@ if(METROPLEX_ACTOR_ADDRESS_SANITIZER)
 endif()
 
 if(BUILD_TESTING)
+    add_executable(metroplex_near_grass_worker_tests
+        tests/near_grass_worker_tests.cpp engine/graphics/near_grass_worker.cpp)
+    target_link_libraries(metroplex_near_grass_worker_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_near_grass_worker_tests COMMAND metroplex_near_grass_worker_tests)
+    set_tests_properties(metroplex_near_grass_worker_tests
+        PROPERTIES TIMEOUT 30 LABELS "cpu;graphics;regression")
+    add_test(NAME metroplex_preset_fingerprint_tests
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/preset_fingerprint_tests.py")
+    set_tests_properties(metroplex_preset_fingerprint_tests
+        PROPERTIES TIMEOUT 30 LABELS "cpu;build-system;regression")
+    if(WIN32)
+        add_executable(metroplex_dx12_pipeline_cache_tests tests/dx12_pipeline_cache_tests.cpp)
+        target_include_directories(metroplex_dx12_pipeline_cache_tests PRIVATE "${CMAKE_SOURCE_DIR}")
+        add_test(NAME metroplex_dx12_pipeline_cache_tests COMMAND metroplex_dx12_pipeline_cache_tests)
+        set_tests_properties(metroplex_dx12_pipeline_cache_tests
+            PROPERTIES TIMEOUT 30 LABELS "cpu;graphics;regression")
+    endif()
     add_test(NAME metroplex_dev_log_summary_tests
         COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/dev_log_summary_tests.py")
     add_test(NAME metroplex_test_plan_tests

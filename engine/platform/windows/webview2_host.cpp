@@ -141,8 +141,8 @@ struct WebView2Host::Impl {
 
         EventRegistrationToken navigation_starting_token{};
         const auto navigation_starting = Callback<ICoreWebView2NavigationStartingEventHandler>(
-            [](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
-                if (args == nullptr) return S_OK;
+            [this](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
+                if (closing || args == nullptr) return S_OK;
                 wchar_t* uri = nullptr;
                 if (FAILED(args->get_Uri(&uri)) || uri == nullptr) return S_OK;
                 const std::wstring_view value(uri);
@@ -152,6 +152,10 @@ struct WebView2Host::Impl {
                     args->put_Cancel(TRUE);
                     core::log(core::LogLevel::Warning,
                         "Web UI blocked navigation outside metroplex.local");
+                } else {
+                    status = WebView2Host::Status::Starting;
+                    hud_mounted = false;
+                    started_at = std::chrono::steady_clock::now();
                 }
                 return S_OK;
             });
