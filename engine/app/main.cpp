@@ -21347,6 +21347,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (ui_screenshot_view == L"photo" && !web_ui.exercise_photo_controls_for_test(0))
             throw std::runtime_error("Photo settings screenshot requires Web UI");
         const auto city_startup_test_started = std::chrono::steady_clock::now();
+        unsigned city_startup_progress_checkpoint = 0U;
+        unsigned city_startup_slow_frame_diagnostics = 0U;
         bool city_startup_test_passed = false;
         std::optional<bool> city_startup_hud_check;
         bool city_startup_check_requested = false;
@@ -21617,6 +21619,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             previous_frame_phases.compact_actor_update_ms = previous_render_metrics.compact_actor_update_ms;
             previous_frame_phases.input_frame_wait_ms = previous_render_metrics.input_frame_wait_ms;
             previous_frame_phases.input_to_submit_ms = previous_render_metrics.input_to_submit_ms;
+            if(city_startup_self_test && raw_frame_delta>.5 && city_startup_slow_frame_diagnostics<32U) {
+                ++city_startup_slow_frame_diagnostics;
+                const auto& p=previous_frame_phases;
+                const auto& m=previous_render_metrics;
+                core::log_format(core::LogLevel::Info,
+                    "Shinkyo slow frame: frame={} tick={} wall_ms={:.3f} prefix={:.3f} pump={:.3f} simulation={:.3f} pre={:.3f} post={:.3f} draw_prepare={:.3f} render_call={:.3f} cap={:.3f} prewarm={:.3f} overview={:.3f} road_lod_request={:.3f}",
+                    renderer.frame_serial(),utility_tick,raw_frame_delta*1000.,p.loop_prefix_ms,p.pump_ms,p.simulation_ms,
+                    p.pre_sim_ms,p.post_sim_ms,p.prepare_draw_ms,p.render_call_ms,p.frame_cap_ms,
+                    p.render_prewarm_ms,p.overview_prepare_ms,p.road_lod_request_ms);
+                core::log_format(core::LogLevel::Info,
+                    "Shinkyo slow producers: frame={} activity={:.3f} terrain_stream={:.3f} water_stream={:.3f} terrain_upload={:.3f} water_upload={:.3f} vegetation={:.3f} vegetation_install={:.3f} rail_build={:.3f} rail_append={:.3f} rail_set={:.3f} rail_train={:.3f} detail={:.3f} advisor={:.3f} hud={:.3f} web_snapshot={:.3f} native_ui={:.3f} commands={:.3f} road_pick={:.3f} road_snap={:.3f} camera_constraint={:.3f}",
+                    renderer.frame_serial(),p.road_activity_ms,p.terrain_stream_cpu_ms,p.water_stream_cpu_ms,
+                    p.terrain_upload_ms,p.water_upload_ms,p.vegetation_request_ms,p.vegetation_install_ms,
+                    p.rail_build_ms,p.rail_append_ms,p.rail_set_ms,p.rail_train_ms,p.building_detail_stage_ms,
+                    p.advisor_cpu_ms,p.hud_model_ms,p.web_snapshot_ms,p.native_ui_ms,p.commands_ms,
+                    p.road_pick_ms,p.road_snap_ms,p.camera_constraint_ms);
+                core::log_format(core::LogLevel::Info,
+                    "Shinkyo slow renderer: frame={} wait={:.3f} allocation={:.3f} reclaim={:.3f} close={:.3f} execute={:.3f} present={:.3f} signal={:.3f} cpu_setup={:.3f} cpu_shadow={:.3f} cpu_ground={:.3f} cpu_buildings={:.3f} cpu_water={:.3f} cpu_finish={:.3f}",
+                    renderer.frame_serial(),m.wait_for_frame_ms,m.resource_creation_ms,m.resource_pool_reclaim_ms,
+                    m.command_list_close_ms,m.execute_command_lists_ms,m.present_ms,m.queue_signal_ms,
+                    p.renderer_cpu_ms[0],p.renderer_cpu_ms[1],p.renderer_cpu_ms[2],
+                    p.renderer_cpu_ms[3],p.renderer_cpu_ms[4],p.renderer_cpu_ms[5]);
+            }
             frame_phases = {};
             // Keep evidence from the player's actual camera/save. Isolated
             // benchmarks cannot establish the cause of an unrecorded 22 FPS view.
@@ -21883,8 +21908,44 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (city_startup_self_test) {
                 if (!web_ui_enabled || web_ui.status() == platform::windows::WebView2Host::Status::Failed)
                     throw std::runtime_error("Shinkyo startup regression: Web UI fell back");
-                if (frame_time - city_startup_test_started > std::chrono::seconds{45})
+                const auto startup_elapsed=std::chrono::duration<double>(frame_time-city_startup_test_started).count();
+                const auto log_construction_timings=[&] {
+                    const auto& tiles=renderer.authored_tile_metrics();
+                    core::log_format(core::LogLevel::Info,
+                        "Shinkyo construction progress: elapsed_s={:.3f} cursor={}/{} frame={} transferred={} stage_cpu_ms={:.3f} dictionary_ms={:.3f} classification_ms={:.3f} allocation_ms={:.3f} queue_ms={:.3f} decode_ms={:.3f}",
+                        startup_elapsed,construction_update?construction_update->upload_cursor:0U,
+                        construction_update?construction_update->uploads.size():0U,renderer.frame_serial(),tiles.transferred,
+                        tiles.stage_cpu_ms,tiles.dictionary_build_ms,tiles.classification_ms,tiles.allocation_ms,tiles.queue_ms,
+                        construction_update?construction_update->decode_ms:0.);
+                };
+                if(city_startup_progress_checkpoint<3U &&
+                    startup_elapsed>=10.*(city_startup_progress_checkpoint+1U)) {
+                    ++city_startup_progress_checkpoint;
+                    log_construction_timings();
+                }
+                if (frame_time - city_startup_test_started > std::chrono::seconds{45}) {
+                    log_construction_timings();
+                    const auto& tiles=renderer.authored_tile_metrics();
+                    const auto& resources=renderer.frame_metrics();
+                    core::log_format(core::LogLevel::Error,
+                        "Shinkyo readiness diagnostic: ready={} update={} prepared={} cursor={}/{} frame={} transferred={} requested={} resident={} staging={} pending={} in_flight={} live={} pooled={} creations={}",
+                        construction_scene_ready,static_cast<bool>(construction_update),
+                        construction_update&&construction_update->prepared,
+                        construction_update?construction_update->upload_cursor:0U,
+                        construction_update?construction_update->uploads.size():0U,
+                        renderer.frame_serial(),tiles.transferred,tiles.requested,tiles.resident_bytes,tiles.staging_bytes,
+                        resources.pending_upload_bytes,resources.in_flight_upload_bytes,resources.live_default_bytes,
+                        resources.pooled_default_bytes,resources.resource_creations);
+                    if(construction_update&&construction_update->upload_cursor<construction_update->uploads.size()) {
+                        const auto& [key,tile]=construction_update->uploads[construction_update->upload_cursor];
+                        core::log_format(core::LogLevel::Error,
+                            "Shinkyo stalled tile: key={} revision={} vertices={} indices={} tags={} decoded={} prepared={} loading={}",
+                            key,tile->revision,tile->vertex_count(),tile->index_count(),tile->surface_tags.size(),
+                            static_cast<bool>(construction_update->decoded_upload),
+                            static_cast<bool>(construction_update->prepared_upload),construction_update->loading);
+                    }
                     throw std::runtime_error("Shinkyo startup regression timed out");
+                }
                 if (web_ui.hud_ready() && !city_startup_check_requested) {
                     city_startup_check_requested = true;
                     if (!web_ui.check_hud_for_test(false, [&](bool result) { city_startup_hud_check = result; }))

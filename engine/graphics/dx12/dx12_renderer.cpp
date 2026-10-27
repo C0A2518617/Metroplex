@@ -2765,6 +2765,11 @@ void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> page
     }
     std::unordered_set<RoadRenderPageId, RoadRenderPageIdHash> active;
     active.reserve(pages.size());
+    struct PackedTrafficSlice {
+        std::size_t offset;
+        std::span<const std::byte> bytes;
+    };
+    std::vector<PackedTrafficSlice> packed_traffic_updates;
     for (const auto* page : pages) {
         active.insert(page->id);
         auto& gpu = road_pages_[page->id];
@@ -2774,10 +2779,19 @@ void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> page
             page->mesh.indices.size() * sizeof(std::uint32_t));
         const auto traffic_bytes = std::as_bytes(std::span<const std::uint8_t>(page->traffic_values));
         if (gpu.packed && (gpu.geometry_revision != page->geometry_revision ||
-            gpu.traffic_revision != page->traffic_revision)) {
-            // An edited page leaves the immutable arena and follows the
-            // ordinary path below, including lamp and XYZ-bounds refresh.
+            gpu.packed_vertex_bytes != vertex_bytes.size_bytes() ||
+            gpu.index_count * sizeof(std::uint32_t) != index_bytes.size_bytes() ||
+            gpu.packed_traffic_bytes != traffic_bytes.size_bytes())) {
+            // Geometry/layout edits leave the immutable geometry arena and
+            // follow the ordinary override path, including lamp/bounds refresh.
             gpu.packed = false;
+        }
+        if (gpu.packed && gpu.traffic_revision != page->traffic_revision) {
+            // Traffic is a mutable attribute, not a geometry publication.
+            // Keep the packed vertex/index slices and their physical metadata.
+            if(!traffic_bytes.empty())packed_traffic_updates.push_back({
+                static_cast<std::size_t>(gpu.packed_traffic_offset),traffic_bytes});
+            gpu.traffic_revision = page->traffic_revision;
         }
         if (!gpu.packed && (!gpu.vertices || gpu.geometry_revision != page->geometry_revision)) {
             street_lamp_grid_dirty_ = true;
@@ -2820,6 +2834,40 @@ void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> page
         gpu.bounds = page->bounds;
         gpu.index_count = static_cast<std::uint32_t>(page->mesh.indices.size());
         gpu.used_bytes = vertex_bytes.size_bytes() + index_bytes.size_bytes() + traffic_bytes.size_bytes();
+    }
+    // Coalesce adjacent dirty slices by their stable arena offsets, regardless
+    // of input page order. Skip unchanged gaps; never overwrite them with zero.
+    // Bound the temporary copy and avoid one staging allocation per road page.
+    if(!packed_traffic_updates.empty()) {
+        if(!packed_road_traffic_)throw std::logic_error("packed road traffic arena missing");
+        std::stable_sort(packed_traffic_updates.begin(),packed_traffic_updates.end(),
+            [](const auto& a,const auto& b){return a.offset<b.offset;});
+        constexpr std::size_t chunk_limit=512U*1024U;
+        std::vector<std::byte> chunk;
+        chunk.reserve(chunk_limit);
+        std::size_t chunk_offset=0U;
+        const auto flush=[&] {
+            if(chunk.empty())return;
+            // The shared destination may already have a full initial upload or
+            // earlier page edits queued this frame. Preserve their FIFO copies.
+            queue_default_upload(*packed_road_traffic_,chunk,chunk_offset,true);
+            frame_metrics_.last_upload_bytes+=chunk.size();
+            chunk.clear();
+        };
+        for(const auto& slice:packed_traffic_updates) {
+            std::size_t copied=0U;
+            while(copied<slice.bytes.size()) {
+                const auto offset=slice.offset+copied;
+                if(!chunk.empty() && chunk_offset+chunk.size()!=offset)flush();
+                if(chunk.empty())chunk_offset=offset;
+                const auto count=std::min(chunk_limit-chunk.size(),slice.bytes.size()-copied);
+                const auto bytes=slice.bytes.subspan(copied,count);
+                chunk.insert(chunk.end(),bytes.begin(),bytes.end());
+                copied+=count;
+                if(chunk.size()==chunk_limit)flush();
+            }
+        }
+        flush();
     }
     for (auto iterator = road_pages_.begin(); iterator != road_pages_.end();) {
         if (!active.contains(iterator->first)) {
