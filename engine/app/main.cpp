@@ -13,6 +13,9 @@
 #include "engine/game/simulation_clock.h"
 #include "engine/app/roads_zones_gate_runtime.h"
 #include "engine/app/new_world_setup.h"
+#include "engine/app/launch_options.h"
+#include "engine/app/save_library_snapshot.h"
+#include "engine/app/photo_commands.h"
 #include "engine/graphics/terrain_visualization.h"
 #include "engine/app/city_presentation_gate.h"
 #include "engine/game/simulation_batch_budget.h"
@@ -2351,26 +2354,6 @@ std::optional<metroplex::ui::UiControlId> web_ui_control(std::string_view name) 
     return {};
 }
 
-std::string_view web_ui_screen_name(metroplex::ui::UiScreen screen) noexcept {
-    using enum metroplex::ui::UiScreen;
-    switch (screen) {
-    case City: return "City";
-    case Statistics: return "Statistics";
-    case Finance: return "Finance";
-    case Municipalities: return "Municipalities";
-    case RailServices: return "RailServices";
-    case Notifications: return "Notifications";
-    case Settings: return "Settings";
-    case Credits: return "Credits";
-    case MainMenu: return "MainMenu";
-    case PauseMenu: return "PauseMenu";
-    case ExitMenu: return "ExitMenu";
-    case DemoEnding: return "DemoEnding";
-    case NewGameSetup: return "NewGameSetup";
-    }
-    return "City";
-}
-
 std::string_view web_tutorial_highlight(metroplex::ui::TutorialHighlightTarget target) noexcept {
     using enum metroplex::ui::TutorialHighlightTarget;
     switch (target) {
@@ -2436,28 +2419,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const auto localized_wide = [&](const wchar_t* japanese, const wchar_t* english) {
             return shipping_settings.language == "en" ? english : japanese;
         };
-        const std::wstring arguments = command_line ? command_line : L"";
-        const auto has_exact_diagnostic_flag = [&](std::wstring_view wanted) {
-            std::wistringstream stream(arguments);
-            for(std::wstring token; stream >> std::quoted(token);) if(token==wanted)return true;
-            return false;
-        };
+        const app::LaunchArguments launch_arguments(command_line ? command_line : L"");
+        const auto& arguments = launch_arguments.raw();
         // Steam is opt-in; standalone Standard games still record local intent.
         // Diagnostic and generated-city launches cannot submit remote unlocks.
         platform::steam::Runtime steam_runtime;
         std::string observed_steam_status;
-        bool steam_requested=false, steam_probe=false;
-        bool diagnostic_city_keys_requested=false;
-        // Unknown/test/fixture switches fail closed, even when --steam is added.
-        bool achievement_gameplay_launch=true;
-        std::wistringstream steam_arguments(arguments);
-        for(std::wstring token; steam_arguments>>token;) {
-            steam_requested=steam_requested || token==L"--steam";
-            steam_probe=steam_probe || token==L"--steam-probe";
-            diagnostic_city_keys_requested=diagnostic_city_keys_requested ||
-                token==L"--diagnostic-city-keys";
-            if(token!=L"--steam" && token!=L"--borderless") achievement_gameplay_launch=false;
-        }
+        const auto steam_launch = launch_arguments.steam_policy();
+        const bool steam_requested = steam_launch.requested, steam_probe = steam_launch.probe;
+        const bool diagnostic_city_keys_requested = steam_launch.diagnostic_city_keys;
+        bool achievement_gameplay_launch = steam_launch.achievement_gameplay;
         if(steam_requested || steam_probe) {
             const bool ready=steam_runtime.start(true);
             core::log(ready?core::LogLevel::Info:core::LogLevel::Warning,steam_runtime.status());
@@ -2488,40 +2459,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             shipping_settings.edge_scroll = false;
             shipping_settings.graphics = shipping::GraphicsPreset::Medium;
         }
-        const auto argument_value = [&](std::wstring_view key) -> std::wstring {
-            const auto position = arguments.find(key);
-            if (position == std::wstring::npos) return {};
-            auto value = arguments.substr(position + key.size());
-            if (!value.empty() && value.front() == L'"') {
-                value.erase(0, 1);
-                const auto end = value.find(L'"');
-                if (end != std::wstring::npos) value.resize(end);
-                return value;
-            }
-            const auto end = value.find(L' ');
-            if (end != std::wstring::npos) value.resize(end);
-            return value;
-        };
-        const bool wind_hdr_v1_explicit=has_exact_diagnostic_flag(L"--wind-hdr-v1");
-        const bool wind_hdr_v1_disabled=has_exact_diagnostic_flag(L"--no-wind-hdr-v1");
-        if(wind_hdr_v1_explicit && wind_hdr_v1_disabled)
-            throw std::runtime_error("wind HDR ON/OFF flags conflict");
-        bool wind_hdr_v1_enabled=!wind_hdr_v1_disabled;
-        const auto wind_hdr_normal_fixture=argument_value(L"--wind-hdr-normal-fixture=");
-        if(!wind_hdr_normal_fixture.empty() && wind_hdr_normal_fixture!=L"small" &&
-           wind_hdr_normal_fixture!=L"large" && wind_hdr_normal_fixture!=L"both")
-            throw std::runtime_error("wind-hdr-normal-fixture must be small,large,or both");
-        const auto wind_hdr_emission_argument=argument_value(L"--wind-hdr-emission=");
-        std::optional<float> wind_hdr_emission_override;
-        if(!wind_hdr_emission_argument.empty()) {
-            if(!wind_hdr_v1_explicit || (wind_hdr_emission_argument!=L"1" && wind_hdr_emission_argument!=L"3"))
-                throw std::runtime_error("wind-hdr-emission requires wind-hdr-v1 and exact1 or3");
-            wind_hdr_emission_override=wind_hdr_emission_argument==L"1" ? 1.F : 3.F;
-        }
-        const auto benchmark_city_argument = argument_value(L"--benchmark-city=");
-        const auto playable_city_argument = argument_value(L"--play-city=");
-        if (!benchmark_city_argument.empty() && !playable_city_argument.empty())
-            throw std::runtime_error("benchmark-city and play-city cannot be combined");
+        const auto wind_hdr_launch = launch_arguments.wind_hdr_options();
+        const bool wind_hdr_v1_explicit = wind_hdr_launch.explicitly_enabled;
+        bool wind_hdr_v1_enabled = wind_hdr_launch.enabled;
+        const auto& wind_hdr_normal_fixture = wind_hdr_launch.normal_fixture;
+        const auto& wind_hdr_emission_override = wind_hdr_launch.emission_override;
+        const auto city_launch = launch_arguments.city_options();
+        const auto& benchmark_city_argument = city_launch.benchmark;
+        const auto& playable_city_argument = city_launch.playable;
         const bool playable_city_fixture = !playable_city_argument.empty();
         const bool shinkyo_city_fixture=playable_city_argument==L"shinkyo";
         const bool hachiyo_city_fixture=playable_city_argument==L"hachiyo";
@@ -2553,16 +2498,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         }
         const bool benchmark_city_build_burst = benchmark_city_population > 0U &&
             arguments.find(L"--benchmark-city-build-burst") != std::wstring::npos;
-        const auto visual_scene = argument_value(L"--visual-scene=");
+        const auto visual_scene = launch_arguments.value(L"--visual-scene=");
         const bool road_visual_fixture = visual_scene == L"road-matrix";
         if (road_visual_fixture) benchmark_city_population = 0U;
-        const auto road_density_argument = argument_value(L"--road-density=");
+        const auto road_density_argument = launch_arguments.value(L"--road-density=");
         std::optional<float> forced_time_of_day;
-        if (const auto value = argument_value(L"--time-of-day="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--time-of-day="); !value.empty()) {
             forced_time_of_day = graphics::wrap_hour(std::stof(value));
         }
         graphics::WeatherState weather_state = graphics::WeatherState::Clear;
-        if (const auto value = argument_value(L"--weather="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--weather="); !value.empty()) {
             if (value == L"rain" || value == L"wet")
                 weather_state = graphics::WeatherState::Rain;
             else if (value != L"clear" && value != L"sunny")
@@ -2602,7 +2547,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
         }
         std::filesystem::path benchmark_output_dir = std::filesystem::current_path() / "out";
-        if (const auto value = argument_value(L"--benchmark-output="); !value.empty()) benchmark_output_dir = value;
+        if (const auto value = launch_arguments.value(L"--benchmark-output="); !value.empty()) benchmark_output_dir = value;
         const bool demo_build =
 #ifdef METROPLEX_DEMO_BUILD
             true;
@@ -2610,9 +2555,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             arguments.find(L"--demo") != std::wstring::npos;
 #endif
         const bool smoke_test = arguments.find(L"--smoke-test") != std::wstring::npos;
-        const auto city_soak_source = argument_value(L"--city-soak-source=");
+        const auto city_soak_source = launch_arguments.value(L"--city-soak-source=");
         const bool city_soak = !city_soak_source.empty();
-        const auto roads_zones_gate_output_text = argument_value(L"--roads-zones-gate-output=");
+        const auto roads_zones_gate_output_text = launch_arguments.value(L"--roads-zones-gate-output=");
         const bool roads_zones_gate_requested = !roads_zones_gate_output_text.empty();
         tenk_gate::Runtime roads_zones_gate;
         if (roads_zones_gate_requested && (arguments.find(L"--city-soak") != std::wstring::npos ||
@@ -2625,24 +2570,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         [[maybe_unused]] const bool asset_builder_mode =
             arguments.find(L"--asset-builder") != std::wstring::npos;
         std::filesystem::path building_visual_capture_dir;
-        if (const auto value = argument_value(L"--building-visual-capture="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--building-visual-capture="); !value.empty())
             building_visual_capture_dir = value;
         const bool building_visual_capture = !building_visual_capture_dir.empty();
         std::filesystem::path fallback_building_capture_dir;
-        if (const auto value = argument_value(L"--fallback-building-capture="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--fallback-building-capture="); !value.empty())
             fallback_building_capture_dir = value;
         const bool fallback_building_capture = !fallback_building_capture_dir.empty();
         std::filesystem::path asset_utility_capture_dir;
-        if (const auto value = argument_value(L"--asset-utility-capture="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--asset-utility-capture="); !value.empty())
             asset_utility_capture_dir = value;
         const bool asset_utility_capture = !asset_utility_capture_dir.empty();
-        const auto quality_kind = argument_value(L"--quality-kind=");
-        const auto quality_index_text = argument_value(L"--quality-index=");
+        const auto quality_kind = launch_arguments.value(L"--quality-kind=");
+        const auto quality_index_text = launch_arguments.value(L"--quality-index=");
         const int quality_index = quality_index_text.empty() ? -1 : std::stoi(quality_index_text);
-        const bool cities2_comparison_requested=has_exact_diagnostic_flag(L"--cities2-comparison");
+        const bool cities2_comparison_requested=launch_arguments.has_exact_flag(L"--cities2-comparison");
         if(quality_kind==L"cities2" && !cities2_comparison_requested)
             throw std::runtime_error("cities2 specimen requires explicit comparison flag");
-        const auto quality_appearance_text=argument_value(L"--quality-appearance=");
+        const auto quality_appearance_text=launch_arguments.value(L"--quality-appearance=");
         if (arguments.find(L"--quality-appearance=")!=std::wstring::npos &&
             quality_appearance_text.empty())
             throw std::runtime_error("quality appearance ID cannot be empty");
@@ -2663,7 +2608,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool quality_building_reference = arguments.find(L"--quality-building-reference") != std::wstring::npos;
         const bool explicit_quality_resolution = arguments.find(L"--quality-resolution=") != std::wstring::npos;
         const auto quality_capture_resolution = app::reference_capture_resolution(
-            argument_value(L"--quality-resolution="), asset_utility_capture && quality_building_reference);
+            launch_arguments.value(L"--quality-resolution="), asset_utility_capture && quality_building_reference);
         if (explicit_quality_resolution && !quality_capture_resolution)
             throw std::runtime_error("quality-resolution requires building-reference capture and 1920x1080 or 2560x1440");
         const bool quality_reference_motion = arguments.find(L"--quality-reference-motion") != std::wstring::npos;
@@ -2673,7 +2618,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool quality_reference_sweep = arguments.find(L"--quality-reference-sweep") != std::wstring::npos;
         const bool quality_reference_terrain_edit = arguments.find(L"--quality-reference-terrain-edit") != std::wstring::npos;
         std::uint64_t quality_reference_warmup=32U;
-        if(const auto value=argument_value(L"--quality-reference-warmup="); !value.empty()) {
+        if(const auto value=launch_arguments.value(L"--quality-reference-warmup="); !value.empty()) {
             std::size_t parsed=0;
             quality_reference_warmup=std::stoul(value,&parsed);
             if(!quality_building_reference || quality_reference_motion || quality_reference_sweep ||
@@ -2685,7 +2630,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if ((quality_reference_motion || quality_reference_sweep) &&
             (!quality_building_reference || (quality_reference_motion && quality_reference_sweep)))
             throw std::runtime_error("reference diagnostics require a single building-reference capture mode");
-        const auto quality_reference_view=argument_value(L"--quality-reference-view=");
+        const auto quality_reference_view=launch_arguments.value(L"--quality-reference-view=");
         if(!quality_reference_view.empty() && (!quality_building_reference ||
             (quality_reference_view!=L"oblique" && quality_reference_view!=L"roof" &&
              quality_reference_view!=L"front" && quality_reference_view!=L"left" &&
@@ -2693,7 +2638,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
              quality_reference_view!=L"entry")))
             throw std::runtime_error("reference view requires oblique, roof, front, left, right, rear or entry");
         std::uint64_t quality_reference_revision=0U;
-        if(const auto text=argument_value(L"--quality-revision=");!text.empty()) {
+        if(const auto text=launch_arguments.value(L"--quality-revision=");!text.empty()) {
             std::size_t parsed=0;quality_reference_revision=std::stoull(text,&parsed);
             if(!quality_building_reference || quality_kind!=L"growable" || parsed!=text.size() || quality_reference_revision==0U)
                 throw std::runtime_error("quality revision requires a positive single growable reference revision");
@@ -2724,7 +2669,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool quality_complete_site = quality_residential_rebuild || quality_industrial_rebuild || quality_low_office_rebuild || quality_medium_office_rebuild;
         const bool quality_estate_eye = quality_kind==L"growable" && (quality_index==3 || quality_index==4 || quality_complete_site) &&
             arguments.find(L"--quality-house-eye")!=std::wstring::npos;
-        const auto quality_estate_view = argument_value(L"--quality-estate-view=");
+        const auto quality_estate_view = launch_arguments.value(L"--quality-estate-view=");
         if (!quality_estate_view.empty() && (!asset_utility_capture || quality_kind!=L"growable" ||
             (quality_index!=3 && quality_index!=4 && !quality_complete_site) ||
             (quality_estate_view!=L"front" && quality_estate_view!=L"left" &&
@@ -2732,10 +2677,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             throw std::runtime_error("estate view requires a complete authored site and front, rear, left, right or roof");
         const bool quality_shop_eye = quality_kind==L"growable" && quality_index==9 &&
             arguments.find(L"--quality-shop-eye")!=std::wstring::npos;
-        const auto quality_view = argument_value(L"--quality-view=");
-        const auto quality_lod_text = argument_value(L"--quality-lod=");
-        const auto quality_zoom_text = argument_value(L"--quality-zoom=");
-        const auto quality_paint = argument_value(L"--quality-paint=");
+        const auto quality_view = launch_arguments.value(L"--quality-view=");
+        const auto quality_lod_text = launch_arguments.value(L"--quality-lod=");
+        const auto quality_zoom_text = launch_arguments.value(L"--quality-zoom=");
+        const auto quality_paint = launch_arguments.value(L"--quality-paint=");
         const bool quality_vehicle_options = arguments.find(L"--quality-view=") != std::wstring::npos ||
             arguments.find(L"--quality-lod=") != std::wstring::npos ||
             arguments.find(L"--quality-zoom=") != std::wstring::npos ||
@@ -2744,7 +2689,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 quality_kind != L"vehicle-style" || quality_index < 0 || quality_index >= 8))
             throw std::runtime_error("quality view, LOD, zoom and paint require a vehicle-style specimen");
         for (const auto* option : {L"--quality-view=", L"--quality-lod=", L"--quality-zoom=", L"--quality-paint="})
-            if (arguments.find(option) != std::wstring::npos && argument_value(option).empty())
+            if (arguments.find(option) != std::wstring::npos && launch_arguments.value(option).empty())
                 throw std::runtime_error("vehicle quality option cannot be empty");
         if (!quality_view.empty() && quality_view != L"reference" && quality_view != L"front" &&
             quality_view != L"side" && quality_view != L"rear" && quality_view != L"rear-quarter")
@@ -2783,12 +2728,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool catalog_visual_capture = building_visual_capture ||
             fallback_building_capture || asset_utility_capture;
         std::filesystem::path japan_night_capture_dir;
-        if (const auto value = argument_value(L"--japan-night-capture="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--japan-night-capture="); !value.empty())
             japan_night_capture_dir = value;
         const bool japan_night_capture = !japan_night_capture_dir.empty();
         const bool japan_night_showcase = japan_night_capture ||
             arguments.find(L"--japan-night-showcase") != std::wstring::npos;
-        const auto pv_city_name = argument_value(L"--pv-map=");
+        const auto pv_city_name = launch_arguments.value(L"--pv-map=");
         const bool pv_city_showcase = pv_city_name == L"tokyo" ||
             pv_city_name == L"new_york";
         if (!pv_city_name.empty() && !pv_city_showcase)
@@ -2797,7 +2742,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 !benchmark_city_argument.empty() || japan_night_showcase ||
                 catalog_visual_capture))
             throw std::runtime_error("pv-map cannot be combined with another city showcase");
-        const auto pv_city_view = argument_value(L"--pv-view=");
+        const auto pv_city_view = launch_arguments.value(L"--pv-view=");
         if (!pv_city_view.empty() && pv_city_view != L"street" && pv_city_view != L"hero" &&
             pv_city_view != L"second" && pv_city_view != L"wide")
             throw std::runtime_error("pv-view must be street, hero, second or wide");
@@ -2806,20 +2751,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool pv_zoom = arguments.find(L"--pv-zoom") != std::wstring::npos;
         if (pv_zoom && pv_city_name != L"tokyo")
             throw std::runtime_error("pv-zoom requires the Tokyo PV map");
-        const auto pv_capture_value = argument_value(L"--pv-capture=");
+        const auto pv_capture_value = launch_arguments.value(L"--pv-capture=");
         const std::filesystem::path pv_capture_path = pv_capture_value;
         if (!pv_capture_path.empty() && !pv_city_showcase)
             throw std::runtime_error("pv-capture requires pv-map");
         std::uint64_t pv_capture_frame = 12U;
-        if (const auto value = argument_value(L"--pv-capture-frame="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--pv-capture-frame="); !value.empty())
             pv_capture_frame = std::clamp<std::uint64_t>(
                 std::stoull(value), 12U, 600U);
         std::filesystem::path playable_city_capture_path;
-        if (const auto value = argument_value(L"--play-city-capture="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--play-city-capture="); !value.empty())
             playable_city_capture_path = value;
         const bool playable_city_capture = !playable_city_capture_path.empty();
         std::uint64_t playable_city_capture_frame = 12U;
-        if (const auto value = argument_value(L"--play-city-capture-frame="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--play-city-capture-frame="); !value.empty())
             playable_city_capture_frame = std::clamp<std::uint64_t>(
                 std::stoull(value), 12U, 600U);
         struct CityCaptureCamera {
@@ -2831,7 +2776,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         std::vector<CityCaptureCamera> city_capture_sequence;
         std::size_t city_capture_index = 0U;
-        if (const auto value = argument_value(L"--play-city-capture-sequence="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--play-city-capture-sequence="); !value.empty()) {
             if (!playable_city_capture)
                 throw std::runtime_error("capture sequence requires play-city-capture");
             std::ifstream input{std::filesystem::path{value}};
@@ -2874,7 +2819,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             if (city_capture_sequence.empty()) throw std::runtime_error("empty capture sequence");
         }
-        if (const auto value=argument_value(L"--play-city-capture-lighting="); !value.empty()) {
+        if (const auto value=launch_arguments.value(L"--play-city-capture-lighting="); !value.empty()) {
             if(city_capture_sequence.empty())throw std::runtime_error("capture lighting requires a camera sequence");
             std::ifstream input{std::filesystem::path{value}};
             for(auto& shot:city_capture_sequence) {
@@ -2886,30 +2831,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::string extra;
             if(input>>extra)throw std::runtime_error("capture lighting count differs from camera sequence");
         }
-        const auto playable_city_source = argument_value(L"--play-city-source=");
+        const auto playable_city_source = launch_arguments.value(L"--play-city-source=");
         const bool corridor_station_capture =
-            has_exact_diagnostic_flag(L"--corridor-station-capture");
+            launch_arguments.has_exact_flag(L"--corridor-station-capture");
         if (corridor_station_capture && (!playable_city_fixture ||
                 benchmark_city_population != 50'000U || !playable_city_capture ||
                 !playable_city_source.empty() || !city_capture_sequence.empty() ||
                 arguments.find(L"--perf-") != std::wstring::npos ||
                 arguments.find(L"--ui-screenshot") != std::wstring::npos ||
-                !argument_value(L"--ui-icon-capture=").empty() ||
+                !launch_arguments.value(L"--ui-icon-capture=").empty() ||
                 render_benchmark || catalog_visual_capture || japan_night_showcase ||
                 cities2_comparison_requested || pv_city_showcase || road_visual_fixture))
             throw std::runtime_error(
                 "corridor-station-capture requires fresh play-city=50000 single capture, no saved source");
         std::filesystem::path ui_screenshot_path;
-        if (const auto value = argument_value(L"--ui-screenshot="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--ui-screenshot="); !value.empty())
             ui_screenshot_path = value;
         const bool ui_screenshot_scene_only =
             arguments.find(L"--ui-screenshot-scene-only") != std::wstring::npos;
         if (ui_screenshot_scene_only && ui_screenshot_path.extension() != L".png")
             throw std::runtime_error("scene-only UI screenshot requires a .png output path");
-        const auto ui_screenshot_view = argument_value(L"--ui-screenshot-view=");
-        const auto ui_screenshot_source = argument_value(L"--ui-screenshot-source=");
+        const auto ui_screenshot_view = launch_arguments.value(L"--ui-screenshot-view=");
+        const auto ui_screenshot_source = launch_arguments.value(L"--ui-screenshot-source=");
         const double ui_screenshot_delay_seconds = [&] {
-            const auto value = argument_value(L"--ui-screenshot-delay-seconds=");
+            const auto value = launch_arguments.value(L"--ui-screenshot-delay-seconds=");
             return value.empty() ? 0.0 : std::clamp(std::stod(value), 0.0, 30.0);
         }();
 #if !defined(METROPLEX_WEB_UI_AVAILABLE)
@@ -2921,7 +2866,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool playable_city_cab_demo =
             arguments.find(L"--play-city-cab-demo") != std::wstring::npos;
         std::wstring playable_city_capture_view = L"overview";
-        if (const auto value = argument_value(L"--play-city-capture-view="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--play-city-capture-view="); !value.empty())
             playable_city_capture_view = value;
         if (catalog_visual_capture && japan_night_showcase)
             throw std::runtime_error("building and Japan showcase capture modes cannot be combined");
@@ -2990,11 +2935,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::filesystem::path ui_icon_capture_path;
         std::wstring perf_scenario = L"static";
         const bool perf_ui_soak = arguments.find(L"--perf-ui-soak") != std::wstring::npos;
-        const bool perf_cpu_serial=has_exact_diagnostic_flag(L"--perf-cpu-serial");
+        const bool perf_cpu_serial=launch_arguments.has_exact_flag(L"--perf-cpu-serial");
         if(perf_cpu_serial && !perf_ui_soak)throw std::runtime_error("perf-cpu-serial requires perf-ui-soak");
-        const bool perf_no_ui_preview=has_exact_diagnostic_flag(L"--perf-no-ui-preview");
+        const bool perf_no_ui_preview=launch_arguments.has_exact_flag(L"--perf-no-ui-preview");
         if(perf_no_ui_preview && !perf_ui_soak)throw std::runtime_error("perf-no-ui-preview requires perf-ui-soak");
-        if(!wind_hdr_normal_fixture.empty() && (!perf_ui_soak || !has_exact_diagnostic_flag(L"--perf-paused")))
+        if(!wind_hdr_normal_fixture.empty() && (!perf_ui_soak || !launch_arguments.has_exact_flag(L"--perf-paused")))
             throw std::runtime_error("wind normal fixture requires perf-ui-soak and perf-paused");
         if(cities2_comparison_requested && (!asset_utility_capture || quality_kind!=L"cities2" || quality_index!=0 ||
             playable_city_fixture || benchmark_city_population!=0U || render_benchmark || smoke_test ||
@@ -3014,7 +2959,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool props_self_test = arguments.find(L"--props-self-test") != std::wstring::npos;
         const bool city_startup_self_test = arguments.find(L"--shinkyo-startup-self-test") != std::wstring::npos;
         if (city_startup_self_test) {
-            const auto profile = argument_value(L"--startup-test-profile=");
+            const auto profile = launch_arguments.value(L"--startup-test-profile=");
             if (!shinkyo_city_fixture || playable_city_capture || profile.empty() ||
                 std::filesystem::weakly_canonical(runtime_paths.user_data_root) !=
                 std::filesystem::weakly_canonical(std::filesystem::path(profile) / "Metroplex"))
@@ -3035,7 +2980,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             photo_blur = 0.0F;
         for (const auto& [key,index] : std::array<std::pair<const wchar_t*,unsigned>,2>{
                 {{L"--photo-focus-u=",0U},{L"--photo-focus-v=",1U}}}) {
-            if (const auto value = argument_value(key); !value.empty()) {
+            if (const auto value = launch_arguments.value(key); !value.empty()) {
                 const float uv = std::stof(value);
                 if (!std::isfinite(uv) || uv<0 || uv>1) throw std::runtime_error("Photo focus UV must be in [0,1]");
                 photo_cursor_uv[index] = uv;
@@ -3048,7 +2993,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool photo_dof_test_sharp =
             arguments.find(L"--photo-dof-test-sharp") != std::wstring::npos;
         if (facility_preview_self_test || props_self_test) {
-            const auto profile = argument_value(L"--facility-test-profile=");
+            const auto profile = launch_arguments.value(L"--facility-test-profile=");
             if (!playable_city_fixture || benchmark_city_population != 100000U ||
                 playable_city_capture || profile.empty() ||
                 std::filesystem::weakly_canonical(runtime_paths.user_data_root) !=
@@ -3061,9 +3006,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             arguments.find(L"--perf-building-lifecycle-test") != std::wstring::npos;
         const bool perf_legacy_building_updates =
             arguments.find(L"--perf-legacy-building-updates") != std::wstring::npos;
-        const auto perf_city_source = argument_value(L"--perf-city-source=");
+        const auto perf_city_source = launch_arguments.value(L"--perf-city-source=");
         unsigned perf_fixed_speed = 0U;
-        if (const auto value = argument_value(L"--perf-fixed-speed="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--perf-fixed-speed="); !value.empty()) {
             perf_fixed_speed = static_cast<unsigned>(std::stoul(value));
             if (perf_fixed_speed != 1U && perf_fixed_speed != 2U &&
                 perf_fixed_speed != 10U && perf_fixed_speed != 100U)
@@ -3074,49 +3019,49 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint32_t perf_warmup_frames = 8U;
         std::uint32_t perf_terrain_edit_limit = 0U;
         double perf_seconds = 0.0;
-        if (const auto value = argument_value(L"--perf-capture="); !value.empty()) perf_capture_path = value;
-        if (const auto value = argument_value(L"--ui-icon-capture="); !value.empty()) ui_icon_capture_path = value;
-        if (const auto value = argument_value(L"--ui-icon-capture-mode="); !value.empty()) ui_icon_capture_mode = value;
-        if (const auto value = argument_value(L"--perf-scenario="); !value.empty()) perf_scenario = value;
+        if (const auto value = launch_arguments.value(L"--perf-capture="); !value.empty()) perf_capture_path = value;
+        if (const auto value = launch_arguments.value(L"--ui-icon-capture="); !value.empty()) ui_icon_capture_path = value;
+        if (const auto value = launch_arguments.value(L"--ui-icon-capture-mode="); !value.empty()) ui_icon_capture_mode = value;
+        if (const auto value = launch_arguments.value(L"--perf-scenario="); !value.empty()) perf_scenario = value;
         if (perf_scenario != L"static" && perf_scenario != L"pan" && perf_scenario != L"zoomout" &&
             perf_scenario != L"dense" && perf_scenario != L"metro" && perf_scenario != L"terrain-edit" &&
             perf_scenario != L"city50k" && perf_scenario != L"city50k-burst" && perf_scenario != L"city200k" &&
             perf_scenario != L"shinkyo")
             throw std::runtime_error("unknown perf-scenario");
-        if (const auto value = argument_value(L"--perf-terrain-edit-limit="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--perf-terrain-edit-limit="); !value.empty())
             perf_terrain_edit_limit = static_cast<std::uint32_t>(std::stoul(value));
-        if (const auto value = argument_value(L"--perf-frames="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--perf-frames="); !value.empty()) {
             perf_frames = static_cast<std::uint32_t>(std::stoul(value));
         }
-        if (const auto value = argument_value(L"--perf-warmup="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--perf-warmup="); !value.empty()) {
             perf_warmup_frames = static_cast<std::uint32_t>(std::stoul(value));
         }
-        if (const auto value = argument_value(L"--perf-seconds="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--perf-seconds="); !value.empty()) {
             perf_seconds = std::stod(value);
             if (!std::isfinite(perf_seconds) || perf_seconds <= 0.0)
                 throw std::runtime_error("perf-seconds must be finite and positive");
         }
         if (!perf_capture_path.empty()) {
-            if (const auto value = argument_value(L"--perf-width="); !value.empty())
+            if (const auto value = launch_arguments.value(L"--perf-width="); !value.empty())
                 shipping_settings.width = std::clamp(
                     static_cast<std::uint32_t>(std::stoul(value)), 960U, 3840U);
-            if (const auto value = argument_value(L"--perf-height="); !value.empty())
+            if (const auto value = launch_arguments.value(L"--perf-height="); !value.empty())
                 shipping_settings.height = std::clamp(
                     static_cast<std::uint32_t>(std::stoul(value)), 540U, 2160U);
             if (perf_frames == 0U && perf_seconds == 0.0) perf_frames = 32U;
         }
         if (perf_ui_soak) {
             if (perf_capture_path.empty()) throw std::runtime_error("perf-ui-soak requires perf-capture");
-            const auto profile = argument_value(L"--perf-profile=");
+            const auto profile = launch_arguments.value(L"--perf-profile=");
             if (profile.empty() || std::filesystem::weakly_canonical(runtime_paths.user_data_root) !=
                 std::filesystem::weakly_canonical(std::filesystem::path(profile) / "Metroplex"))
                 throw std::runtime_error("perf-ui-soak requires an isolated LOCALAPPDATA matching perf-profile");
         }
         // Diagnostic flags: not a production scheduling policy.
-        const bool perf_warmup_paused = has_exact_diagnostic_flag(L"--perf-warmup-paused");
+        const bool perf_warmup_paused = launch_arguments.has_exact_flag(L"--perf-warmup-paused");
         const bool perf_original_paused = arguments.find(L"--perf-paused") != std::wstring::npos;
         unsigned perf_simulation_budget_override_ms = 0U;
-        if (const auto value = argument_value(L"--perf-simulation-budget-ms="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--perf-simulation-budget-ms="); !value.empty()) {
             if (value != L"8" && value != L"12")
                 throw std::runtime_error("perf-simulation-budget-ms must be exactly 8 or 12");
             perf_simulation_budget_override_ms = value == L"12" ? 12U : 8U;
@@ -3148,10 +3093,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             shipping_settings.width = 1920U;
             shipping_settings.height = 1080U;
-            if (const auto value = argument_value(L"--ui-icon-capture-width="); !value.empty()) {
+            if (const auto value = launch_arguments.value(L"--ui-icon-capture-width="); !value.empty()) {
                 shipping_settings.width = std::clamp(static_cast<std::uint32_t>(std::stoul(value)), 960U, 3840U);
             }
-            if (const auto value = argument_value(L"--ui-icon-capture-height="); !value.empty()) {
+            if (const auto value = launch_arguments.value(L"--ui-icon-capture-height="); !value.empty()) {
                 shipping_settings.height = std::clamp(static_cast<std::uint32_t>(std::stoul(value)), 540U, 2160U);
             }
             shipping_settings.edge_scroll = false;
@@ -3241,7 +3186,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         }
         if (arguments.find(L"--cinematic") != std::wstring::npos)
             shipping_settings.graphics = shipping::GraphicsPreset::Cinematic;
-        if (const auto value = argument_value(L"--quality-graphics="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--quality-graphics="); !value.empty()) {
             if (!quality_building_reference) throw std::runtime_error("quality-graphics requires building-reference capture");
             if (value == L"low") shipping_settings.graphics = shipping::GraphicsPreset::Low;
             else if (value == L"medium") shipping_settings.graphics = shipping::GraphicsPreset::Medium;
@@ -3267,7 +3212,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool hydrology_debug = arguments.find(L"--hydrology-debug") != std::wstring::npos;
         [[maybe_unused]] auto terrain_visualization_mode = graphics::TerrainVisualizationMode::None;
         auto terrain_debug_mode = terrain::TerrainMaterialDebugMode::None;
-        if (const auto value = argument_value(L"--terrain-debug="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--terrain-debug="); !value.empty()) {
             char name[32]{};
             const auto length = std::min(value.size(), sizeof(name) - 1U);
             for (std::size_t i = 0; i < length; ++i) name[i] = static_cast<char>(value[i] & 0x7F);
@@ -3345,18 +3290,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         platform::windows::Win32Window window;
         window.set_message_diagnostics_enabled(!perf_capture_path.empty());
         graphics::dx12::Dx12Renderer renderer;
-        const bool native_glass_legacy_only = has_exact_diagnostic_flag(L"--native-glass-toolbar");
-        const bool native_glass_toolbar_opt_in = !has_exact_diagnostic_flag(L"--native-glass-off");
+        const bool native_glass_legacy_only = launch_arguments.has_exact_flag(L"--native-glass-toolbar");
+        const bool native_glass_toolbar_opt_in = !launch_arguments.has_exact_flag(L"--native-glass-off");
         // v2 metadata remains enabled in OFF diagnostics, so comparisons use
         // the actual same DOM regions while ACKs retain their CSS backgrounds.
         const bool native_glass_surfaces_enabled = !native_glass_legacy_only;
         renderer.set_native_glass_enabled(native_glass_toolbar_opt_in);
-        const bool native_glass_ui_capture = has_exact_diagnostic_flag(L"--native-glass-ui-capture");
-        const std::filesystem::path native_glass_fallback_capture = argument_value(L"--native-glass-fallback-capture=");
-        const std::filesystem::path native_glass_ui_trigger = argument_value(L"--native-glass-ui-capture-trigger=");
+        const bool native_glass_ui_capture = launch_arguments.has_exact_flag(L"--native-glass-ui-capture");
+        const std::filesystem::path native_glass_fallback_capture = launch_arguments.value(L"--native-glass-fallback-capture=");
+        const std::filesystem::path native_glass_ui_trigger = launch_arguments.value(L"--native-glass-ui-capture-trigger=");
         const std::filesystem::path native_glass_fallback_request = native_glass_fallback_capture.empty() ?
             std::filesystem::path{} : std::filesystem::path(native_glass_fallback_capture.string()+".request");
-        std::filesystem::path native_glass_evidence_path = argument_value(L"--native-glass-evidence=");
+        std::filesystem::path native_glass_evidence_path = launch_arguments.value(L"--native-glass-evidence=");
         const bool native_glass_capture_diagnostic = native_glass_ui_capture || !native_glass_fallback_capture.empty() || !native_glass_ui_trigger.empty() || !native_glass_evidence_path.empty();
         if (native_glass_capture_diagnostic) {
             if (ui_screenshot_path.empty() || ui_screenshot_scene_only ||
@@ -3386,12 +3331,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             throw std::runtime_error("native glass capture diagnostics require actual WebView UI");
 #endif
         }
-        const std::filesystem::path native_glass_benchmark_path = argument_value(L"--native-glass-benchmark=");
+        const std::filesystem::path native_glass_benchmark_path = launch_arguments.value(L"--native-glass-benchmark=");
         const bool native_glass_benchmark = !native_glass_benchmark_path.empty();
-        const bool native_glass_benchmark_motion = has_exact_diagnostic_flag(L"--native-glass-benchmark-motion");
+        const bool native_glass_benchmark_motion = launch_arguments.has_exact_flag(L"--native-glass-benchmark-motion");
         unsigned native_glass_benchmark_warmup = 600U, native_glass_benchmark_frames = 120U;
         const auto glass_count = [&](std::wstring_view key, unsigned low, unsigned high, unsigned fallback) {
-            const auto value = argument_value(key);
+            const auto value = launch_arguments.value(key);
             if (value.empty()) return fallback;
             std::size_t used = 0U; const auto count = std::stoul(value, &used);
             if (used != value.size() || count < low || count > high)
@@ -3400,22 +3345,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         native_glass_benchmark_warmup = glass_count(L"--native-glass-benchmark-warmup=",120U,2400U,600U);
         native_glass_benchmark_frames = glass_count(L"--native-glass-benchmark-frames=",16U,600U,120U);
-        if ((native_glass_benchmark_motion || !argument_value(L"--native-glass-benchmark-warmup=").empty() ||
-                !argument_value(L"--native-glass-benchmark-frames=").empty()) && !native_glass_benchmark)
+        if ((native_glass_benchmark_motion || !launch_arguments.value(L"--native-glass-benchmark-warmup=").empty() ||
+                !launch_arguments.value(L"--native-glass-benchmark-frames=").empty()) && !native_glass_benchmark)
             throw std::runtime_error("native glass benchmark controls require native-glass-benchmark");
         if (native_glass_benchmark) {
             if (!perf_ui_soak || !perf_original_paused || !perf_warmup_paused || perf_fixed_speed != 1U ||
-                !has_exact_diagnostic_flag(L"--perf-fixed-ui") || !has_exact_diagnostic_flag(L"--perf-still-camera") ||
-                !has_exact_diagnostic_flag(L"--perf-require-ready-scene") || !perf_no_ui_preview ||
+                !launch_arguments.has_exact_flag(L"--perf-fixed-ui") || !launch_arguments.has_exact_flag(L"--perf-still-camera") ||
+                !launch_arguments.has_exact_flag(L"--perf-require-ready-scene") || !perf_no_ui_preview ||
                 (perf_city_source.empty() && !playable_city_fixture) ||
                 playable_city_capture || !ui_screenshot_path.empty() || !ui_icon_capture_path.empty() ||
                 catalog_visual_capture || render_benchmark || smoke_test || city_soak || experience_course ||
                 perf_construction_cycle || perf_building_lifecycle_test ||
-                has_exact_diagnostic_flag(L"--capture-deterministic") ||
-                has_exact_diagnostic_flag(L"--perf-wide-pan") || has_exact_diagnostic_flag(L"--perf-city-loop") ||
-                has_exact_diagnostic_flag(L"--perf-pitch-sweep") || has_exact_diagnostic_flag(L"--perf-zoom-sweep") ||
-                has_exact_diagnostic_flag(L"--perf-pointer-sweep") || has_exact_diagnostic_flag(L"--perf-cap-60") ||
-                has_exact_diagnostic_flag(L"--perf-lod-sequence") ||
+                launch_arguments.has_exact_flag(L"--capture-deterministic") ||
+                launch_arguments.has_exact_flag(L"--perf-wide-pan") || launch_arguments.has_exact_flag(L"--perf-city-loop") ||
+                launch_arguments.has_exact_flag(L"--perf-pitch-sweep") || launch_arguments.has_exact_flag(L"--perf-zoom-sweep") ||
+                launch_arguments.has_exact_flag(L"--perf-pointer-sweep") || launch_arguments.has_exact_flag(L"--perf-cap-60") ||
+                launch_arguments.has_exact_flag(L"--perf-lod-sequence") ||
                 arguments.find(L"--perf-scene-capture") != std::wstring::npos ||
                 arguments.find(L"--g0-scene-sequence") != std::wstring::npos ||
                 arguments.find(L"--perf-terrain-edit") != std::wstring::npos ||
@@ -3433,7 +3378,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool vehicle_order_normal_route=ui_icon_capture_path.empty() && !asset_utility_capture &&
             !catalog_visual_capture && !japan_night_showcase && !pv_city_showcase;
         renderer.set_vehicle_order_v1(vehicle_order_normal_route &&
-            !has_exact_diagnostic_flag(L"--no-vehicle-order-v1"));
+            !launch_arguments.has_exact_flag(L"--no-vehicle-order-v1"));
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
         ui::WebCommandQueue web_ui_messages;
         platform::windows::WebView2Host web_ui;
@@ -3634,7 +3579,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             city_config.enable_metropolitan_redevelopment =
                 arguments.find(L"--metropolitan-districts") != std::wstring::npos;
             if(city_config.enable_metropolitan_redevelopment) city_config.maximum_frontage=36.0;
-            if (const auto value = argument_value(L"--seed="); !value.empty())
+            if (const auto value = launch_arguments.value(L"--seed="); !value.empty())
                 city_config.seed = std::stoull(value);
             playable_city_blueprint.emplace(app::make_population_city_blueprint(city_config));
             std::string city_error;
@@ -7019,7 +6964,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             const auto region_aspect = static_cast<double>(window.width()) / std::max(1U, window.height());
             const auto& region = playable_city_blueprint->config;
             const auto cities = app::hachiyo_city_centers();
-            const auto selected = argument_value(L"--region-center=");
+            const auto selected = launch_arguments.value(L"--region-center=");
             const auto index = selected.empty() ? 0U : std::stoull(selected);
             if (index >= cities.size()) throw std::runtime_error("region-center must be 0 through 7");
             const bool overview = arguments.find(L"--region-overview") != std::wstring::npos;
@@ -7069,7 +7014,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // Reproducible photo composition without recompiling the game.
             const auto photo_value = [&](const wchar_t* key, double& value,
                                          double minimum, double maximum) {
-                const auto text = argument_value(key);
+                const auto text = launch_arguments.value(key);
                 if (text.empty()) return;
                 const auto parsed = std::stod(text);
                 if (!std::isfinite(parsed) || parsed < minimum || parsed > maximum)
@@ -7111,7 +7056,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             camera.yaw = benchmark_yaw;
         }
         if (perf_ui_soak) {
-            if (const auto value = argument_value(L"--g0-exposure="); !value.empty()) {
+            if (const auto value = launch_arguments.value(L"--g0-exposure="); !value.empty()) {
                 const float factor = std::stof(value);
                 if (!std::isfinite(factor) || factor < .5F || factor > 2.0F)
                     throw std::runtime_error("G0 exposure probe must be in [0.5,2]");
@@ -7333,21 +7278,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         }
         camera.pitch = road_benchmark_count > 0U ? 0.45 :
             benchmark_city_population > 0U ?
-                (playable_city_capture || (!ui_screenshot_path.empty() && !argument_value(L"--capture-pitch=").empty()) ? camera.pitch : 0.64) :
+                (playable_city_capture || (!ui_screenshot_path.empty() && !launch_arguments.value(L"--capture-pitch=").empty()) ? camera.pitch : 0.64) :
             (catalog_visual_capture || japan_night_showcase || pv_city_showcase) ? camera.pitch :
             visual_scene == L"terrain-showcase" ? 0.44 : 0.72;
         camera.distance = std::max(8.0, camera.world_height * 1.8);
         if ((playable_city_capture || !ui_screenshot_path.empty() || pv_city_showcase) &&
-            !argument_value(L"--capture-pitch=").empty())
+            !launch_arguments.value(L"--capture-pitch=").empty())
             camera.allow_horizon = true;
         if (playable_city_capture || !ui_screenshot_path.empty() || pv_city_showcase) {
             // HUD XYZ denotes the eye, whereas legacy capture-x/z denotes
             // the orbit target. Translate the target after all view presets
             // and horizon limits have been applied so the eye is exact.
             const std::array<std::wstring, 3U> eye_text{
-                argument_value(L"--capture-eye-x="),
-                argument_value(L"--capture-eye-y="),
-                argument_value(L"--capture-eye-z=")};
+                launch_arguments.value(L"--capture-eye-x="),
+                launch_arguments.value(L"--capture-eye-y="),
+                launch_arguments.value(L"--capture-eye-z=")};
             const auto supplied = std::count_if(eye_text.begin(), eye_text.end(),
                 [](const auto& text) { return !text.empty(); });
             if (supplied != 0) {
@@ -7368,7 +7313,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
         }
         const bool capture_eye_locked = playable_city_capture &&
-            (!city_capture_sequence.empty() || !argument_value(L"--capture-eye-x=").empty());
+            (!city_capture_sequence.empty() || !launch_arguments.value(L"--capture-eye-x=").empty());
         bool capture_sequence_dof=false;
         if(quality_building_reference && quality_reference_view!=L"entry"){
             const double aspect=static_cast<double>(window.width())/std::max(1U,window.height());
@@ -7395,7 +7340,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if(quality_building_reference) {
             // Optional exact camera for fair revision-pair captures. Applied after fit.
             const auto set_reference_value=[&](const wchar_t* option,double& target) {
-                const auto value=argument_value(option);if(value.empty())return;
+                const auto value=launch_arguments.value(option);if(value.empty())return;
                 std::size_t parsed=0;const double number=std::stod(value,&parsed);
                 if(parsed!=value.size() || !std::isfinite(number))throw std::runtime_error("invalid reference camera number");
                 target=number;
@@ -14710,7 +14655,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 player_ui.speed=ui::SimulationSpeed::Paused;
             }
         };
-        if(const auto test_output=argument_value(L"--new-world-create-test-output=");!test_output.empty()) {
+        if(const auto test_output=launch_arguments.value(L"--new-world-create-test-output=");!test_output.empty()) {
             const std::filesystem::path output(test_output);
             if(!output.is_absolute() || std::filesystem::exists(output/"RESULTS.json"))
                 throw std::runtime_error("new world test requires fresh absolute output");
@@ -15909,7 +15854,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             renderer.shutdown(); core::shutdown_logging(); return 0;
         }
         if (save_self_test) {
-            if (const auto source = argument_value(L"--save-self-test-source="); !source.empty()) {
+            if (const auto source = launch_arguments.value(L"--save-self-test-source="); !source.empty()) {
                 shipping::CitySaveState input{};
                 std::string input_error;
                 if (!shipping::load_city(std::filesystem::path(source), input, &input_error)) {
@@ -16079,7 +16024,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 core::log_format(core::LogLevel::Error, "City soak restore failed: {}", error);
                 renderer.shutdown(); core::shutdown_logging(); return 5;
             }
-            const auto months_text = argument_value(L"--city-soak-months=");
+            const auto months_text = launch_arguments.value(L"--city-soak-months=");
             const auto months = months_text.empty() ? 6ULL : std::clamp(std::stoull(months_text), 1ULL, 24ULL);
             const auto period = static_cast<std::uint64_t>(game::realtime_ticks_per_city_month);
             city_soak_end = (utility_tick / period + months) * period;
@@ -16088,7 +16033,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 for (const auto& service : rail_state.services)
                     (void)rail_network.set_service_state(service.id, rail::RailOperatingState::Suspended);
             }
-            const auto sets = argument_value(L"--city-soak-trainsets=");
+            const auto sets = launch_arguments.value(L"--city-soak-trainsets=");
             if (!sets.empty()) {
                 const auto count = static_cast<std::uint32_t>(std::clamp(std::stoul(sets), 1UL, 8UL));
                 const auto copy = rail_network.capture_persistent_state();
@@ -16462,7 +16407,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             game_active = true; player_ui.screen = ui::UiScreen::City;
             player_ui.speed = ui::SimulationSpeed::One;
         }
-        if (const auto export_path = argument_value(L"--play-city-save=");
+        if (const auto export_path = launch_arguments.value(L"--play-city-save=");
             !export_path.empty()) {
             if (!playable_city_fixture)
                 throw std::runtime_error("play-city-save requires play-city");
@@ -16601,19 +16546,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // product preset. Unspecified fields keep that loaded preset;
             // ordinary load/save and capture sequences retain their old path.
             if (playable_city_capture && city_capture_sequence.empty() && (
-                    !argument_value(L"--capture-x=").empty() ||
-                    !argument_value(L"--capture-z=").empty() ||
-                    !argument_value(L"--capture-height=").empty() ||
-                    !argument_value(L"--capture-yaw=").empty() ||
-                    !argument_value(L"--capture-pitch=").empty() ||
-                    !argument_value(L"--capture-fov=").empty() ||
-                    !argument_value(L"--capture-target-height=").empty() ||
-                    !argument_value(L"--capture-eye-x=").empty() ||
-                    !argument_value(L"--capture-eye-y=").empty() ||
-                    !argument_value(L"--capture-eye-z=").empty())) {
+                    !launch_arguments.value(L"--capture-x=").empty() ||
+                    !launch_arguments.value(L"--capture-z=").empty() ||
+                    !launch_arguments.value(L"--capture-height=").empty() ||
+                    !launch_arguments.value(L"--capture-yaw=").empty() ||
+                    !launch_arguments.value(L"--capture-pitch=").empty() ||
+                    !launch_arguments.value(L"--capture-fov=").empty() ||
+                    !launch_arguments.value(L"--capture-target-height=").empty() ||
+                    !launch_arguments.value(L"--capture-eye-x=").empty() ||
+                    !launch_arguments.value(L"--capture-eye-y=").empty() ||
+                    !launch_arguments.value(L"--capture-eye-z=").empty())) {
             const auto photo_value = [&](const wchar_t* key, double& value,
                                          double minimum, double maximum) {
-                const auto text = argument_value(key);
+                const auto text = launch_arguments.value(key);
                 if (text.empty()) return;
                 const auto parsed = std::stod(text);
                 if (!std::isfinite(parsed) || parsed < minimum || parsed > maximum)
@@ -16630,12 +16575,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 1.3962634015954636);
             photo_value(L"--capture-target-height=", camera.target_height, -100.0, 1000.0);
                 camera.distance = std::max(8.0, camera.world_height * 1.8);
-                if (!argument_value(L"--capture-pitch=").empty())
+                if (!launch_arguments.value(L"--capture-pitch=").empty())
                     camera.allow_horizon = true;
             const std::array<std::wstring, 3U> eye_text{
-                argument_value(L"--capture-eye-x="),
-                argument_value(L"--capture-eye-y="),
-                argument_value(L"--capture-eye-z=")};
+                launch_arguments.value(L"--capture-eye-x="),
+                launch_arguments.value(L"--capture-eye-y="),
+                launch_arguments.value(L"--capture-eye-z=")};
             const auto supplied = std::count_if(eye_text.begin(), eye_text.end(),
                 [](const auto& text) { return !text.empty(); });
             if (supplied != 0) {
@@ -16662,7 +16607,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             start_new_game();
             const auto camera_adjustment = [&](const wchar_t* key, double minimum,
                                                double maximum, double fallback) {
-                const auto value = argument_value(key);
+                const auto value = launch_arguments.value(key);
                 if (value.empty()) return fallback;
                 const double parsed = std::stod(value);
                 if (!std::isfinite(parsed) || parsed < minimum || parsed > maximum)
@@ -16890,7 +16835,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 throw std::runtime_error("experience acceptance requires a running Standard simulation");
             if (experience_course && terrain_config.fixture != terrain::TerrainFixture::Flat)
                 throw std::runtime_error("experience course currently requires flat terrain");
-            const auto difficulty = argument_value(L"--experience-difficulty=");
+            const auto difficulty = launch_arguments.value(L"--experience-difficulty=");
             if (!difficulty.empty() && difficulty != L"Easy" && difficulty != L"Normal" && difficulty != L"Hard")
                 throw std::runtime_error("unknown experience difficulty");
             pending_game_difficulty = difficulty == L"Easy" ? game::Difficulty::Easy :
@@ -16930,7 +16875,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_fixed_speed == 2U ? ui::SimulationSpeed::Two :
                 ui::SimulationSpeed::One;
         }
-        const auto perf_info_argument=argument_value(L"--perf-info-view=");
+        const auto perf_info_argument=launch_arguments.value(L"--perf-info-view=");
         const bool perf_info_requested=!perf_info_argument.empty();
         const bool perf_info_cycle=perf_info_argument==L"cycle";
         std::string perf_info_requested_name="unspecified";
@@ -17255,7 +17200,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::optional<double> wind_hdr_fixture_target_height;
         if (perf_ui_soak) {
             const auto camera_argument = [&](const wchar_t* name, double& destination) {
-                const auto value = argument_value(name);
+                const auto value = launch_arguments.value(name);
                 if (value.empty()) return false;
                 destination = std::stod(value);
                 if (!std::isfinite(destination)) throw std::runtime_error("nonfinite performance camera pose");
@@ -17314,7 +17259,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             (void)camera_argument(L"--perf-camera-yaw=", camera.yaw);
             if (camera_argument(L"--perf-camera-pitch=", camera.pitch)) camera.allow_horizon = true;
             if (camera_argument(L"--perf-camera-fov=", camera.vertical_fov)) camera.allow_horizon = true;
-            if (const auto value = argument_value(L"--perf-camera-height="); !value.empty()) {
+            if (const auto value = launch_arguments.value(L"--perf-camera-height="); !value.empty()) {
                 camera.world_height = std::stod(value);
                 if (!std::isfinite(camera.world_height) || camera.world_height < 2 ||
                     camera.world_height > camera_maximum_world_height())
@@ -17384,7 +17329,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 "terrain-transition-probe owns camera motion and capture cadence");
         const bool perf_wide_pan = perf_ui_soak && arguments.find(L"--perf-wide-pan") != std::wstring::npos;
         double perf_pan_speed = 60.0;
-        if (const auto value = argument_value(L"--perf-pan-speed="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--perf-pan-speed="); !value.empty()) {
             perf_pan_speed = std::stod(value);
             if (!std::isfinite(perf_pan_speed) || perf_pan_speed < 1.0 || perf_pan_speed > 10000.0)
                 throw std::runtime_error("perf-pan-speed must be between 1 and 10000");
@@ -19649,54 +19594,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     page_upload_required=preview_upload_required=true;
                     continue;
                 }
-                if (*type == "photoMode") {
-                    photo_mode=message.boolean("enabled").value_or(false);
-                    continue;
-                }
-                if (*type == "photoFocus") {
-                    photo_cursor_uv = {static_cast<float>(*message.number("u")),
-                        static_cast<float>(*message.number("v"))};
-                    continue;
-                }
-                if (*type == "photoSettings") {
-                    photo_autofocus = *message.boolean("autofocus");
-                    photo_manual_depth = static_cast<float>(*message.number("depth"));
-                    photo_sharp_range = static_cast<float>(*message.number("range"));
-                    photo_blur = static_cast<float>(*message.number("blur"));
-                    photo_grade = static_cast<float>(*message.number("grade"));
-                    continue;
-                }
-                if (*type == "photoTime") {
-                    const auto hour = static_cast<float>(*message.number("minutes") / 60.0);
-                    solar_clock.hour = hour;
-                    if (*message.boolean("running")) forced_time_of_day.reset();
-                    else forced_time_of_day = hour;
-                    continue;
-                }
-                if (*type == "photoWeather") {
-                    weather_state = *message.string("weather") == "Rain" ?
-                        graphics::WeatherState::Rain : graphics::WeatherState::Clear;
-                    renderer.set_weather(weather_state);
-                    continue;
-                }
-                if (*type == "photoDetail") {
-                    camera.high_resolution = *message.boolean("enabled");
-                    continue;
-                }
-                if (*type == "photoCamera") {
-                    if (!photo_mode || train_cab_view) continue;
-                    const auto key = *message.string("key");
-                    const auto value = *message.number("value");
-                    constexpr double radians_per_degree = 0.017453292519943295;
-                    camera.allow_horizon = true;
-                    if (key == "fov") camera.vertical_fov = value * radians_per_degree;
-                    else if (key == "yaw") camera.yaw = value * radians_per_degree;
-                    else if (key == "pitch") camera.pitch = value * radians_per_degree;
-                    else if (key == "height") camera.world_height = value;
-                    graphics::sanitize_camera(camera,2.0,camera_maximum_world_height());
-                    camera_velocity_x = camera_velocity_z = camera_zoom_velocity = 0.0;
-                    player_ui.overview_active = false;
-                    page_upload_required = preview_upload_required = true;
+                const auto photo_effects = app::dispatch_photo_command(message, {
+                    photo_mode, train_cab_view, photo_autofocus, photo_cursor_uv,
+                    photo_manual_depth, photo_sharp_range, photo_blur, photo_grade,
+                    solar_clock.hour, forced_time_of_day, weather_state, camera,
+                });
+                if (photo_effects.handled) {
+                    if (photo_effects.weather_changed) renderer.set_weather(weather_state);
+                    if (photo_effects.camera_changed) {
+                        graphics::sanitize_camera(camera, 2.0, camera_maximum_world_height());
+                        camera_velocity_x = camera_velocity_z = camera_zoom_velocity = 0.0;
+                        player_ui.overview_active = false;
+                        page_upload_required = preview_upload_required = true;
+                    }
                     continue;
                 }
                 if (*type == "directConstruction") {
@@ -32022,48 +31932,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             game_session.difficulty_config().construction_cost_multiplier
                         << ",\"maintenanceCostMultiplier\":" <<
                             game_session.difficulty_config().maintenance_cost_multiplier
-                        << ",\"population\":" << hud.population
-                        << ",\"uiScreen\":\"" << web_ui_screen_name(player_ui.screen) << "\""
-                        << ",\"mainMenu\":" << (player_ui.screen == ui::UiScreen::MainMenu ? "true" : "false")
-                        << ",\"savedGameAvailable\":" << (player_ui.saved_game_available ? "true" : "false")
-                        << ",\"loadStatus\":{\"revision\":" << load_status_revision
-                        << ",\"state\":\"" << json_escape(load_status_state)
-                        << "\",\"message\":\"" << json_escape(load_status_message)
-                        << "\",\"detail\":\"" << json_escape(load_status_detail) << "\"}"
-                        << ",\"saveStatus\":{\"revision\":" << save_status_revision
-                        << ",\"state\":\"" << json_escape(save_status_state)
-                        << "\",\"message\":\"" << json_escape(save_status_message)
-                        << "\",\"detail\":\"" << json_escape(save_status_detail) << "\"}"
-                        << ",\"resetStatus\":{\"revision\":" << reset_status_revision
-                        << ",\"state\":\"" << json_escape(reset_status_state)
-                        << "\",\"message\":\"" << json_escape(reset_status_message)
-                        << "\",\"detail\":\"" << json_escape(reset_status_detail) << "\"}"
-                        << ",\"saveCatalogRevision\":" << web_save_catalog_revision;
-                    if (include_web_save_catalog) {
-                        const auto& save_catalog = save_manager.catalog();
-                        snapshot << ",\"saveEntries\":[";
-                        for (std::size_t index = 0U; index < save_catalog.size(); ++index) {
-                            const auto& entry = save_catalog[index];
-                            const auto& save = entry.summary;
-                            if (index != 0U) snapshot << ',';
-                            snapshot << "{\"id\":\"" << json_escape(entry.id) << "\""
-                                << ",\"cityId\":\"" << json_escape(entry.city_id) << "\""
-                                << ",\"kind\":\""
-                                << (entry.kind == shipping::CitySaveKind::Manual ? "manual" : "autosave")
-                                << "\",\"generation\":" << entry.generation
-                                << ",\"importedLegacy\":" << (entry.imported_legacy ? "true" : "false")
-                                << ",\"recoveredBackup\":" << (save.recovered_backup ? "true" : "false")
-                                << ",\"cityName\":\"" << json_escape(save.city_name) << "\""
-                                << ",\"population\":" << save.population
-                                << ",\"year\":" << save.year
-                                << ",\"month\":" << static_cast<unsigned int>(save.month)
-                                << ",\"roads\":" << save.road_count
-                                << ",\"buildings\":" << save.building_count
-                                << ",\"modifiedUnixSeconds\":" << save.modified_unix_seconds
-                                << '}';
-                        }
-                        snapshot << ']';
-                    }
+                        << ",\"population\":" << hud.population;
+                    app::append_save_library_snapshot(snapshot, {
+                        .screen = player_ui.screen,
+                        .saved_game_available = player_ui.saved_game_available,
+                        .load = {load_status_revision, load_status_state, load_status_message, load_status_detail},
+                        .save = {save_status_revision, save_status_state, save_status_message, save_status_detail},
+                        .reset = {reset_status_revision, reset_status_state, reset_status_message, reset_status_detail},
+                        .catalog_revision = web_save_catalog_revision,
+                        .include_catalog = include_web_save_catalog,
+                        .entries = include_web_save_catalog ? std::span<const shipping::CitySaveCatalogEntry>{save_manager.catalog()} :
+                            std::span<const shipping::CitySaveCatalogEntry>{},
+                    });
                     snapshot << ",\"newWorld\":{\"active\":"
                         << (player_ui.screen == ui::UiScreen::NewGameSetup ? "true" : "false");
 

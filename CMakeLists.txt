@@ -445,7 +445,7 @@ add_custom_target(metroplex_build_identity
         -P "${CMAKE_CURRENT_SOURCE_DIR}/scripts/write_build_identity.cmake"
     BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity.h")
 target_link_libraries(metroplex PRIVATE metroplex_steam)
-target_link_libraries(metroplex PRIVATE metroplex_engine)
+target_link_libraries(metroplex PRIVATE metroplex_engine metroplex_app_contracts)
 if(WIN32)
     target_sources(metroplex PRIVATE engine/platform/windows/metroplex.manifest)
     target_link_libraries(metroplex PRIVATE metroplex_dx12)
@@ -491,7 +491,7 @@ foreach(identity_target IN ITEMS metroplex metroplex_render_benchmark)
 endforeach()
 
 target_compile_definitions(metroplex_render_benchmark PRIVATE METROPLEX_RENDER_BENCHMARK=1)
-target_link_libraries(metroplex_render_benchmark PRIVATE metroplex_engine)
+target_link_libraries(metroplex_render_benchmark PRIVATE metroplex_engine metroplex_app_contracts)
 if(WIN32)
     target_sources(metroplex_render_benchmark PRIVATE engine/platform/windows/metroplex.manifest)
     target_link_libraries(metroplex_render_benchmark PRIVATE metroplex_dx12)

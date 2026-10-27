@@ -175,8 +175,8 @@ const auto roads_zones_checkpoint = [&](bool restore_live) {
         "Roads/zones checkpoint tick={} world={} session={} equal={} {}",utility_tick,expected_world,expected_session,equal,error);
 };
 if (roads_zones_gate_requested) {
-    const auto smoke_text=argument_value(L"--roads-zones-gate-months=");
-    const auto wall_text=argument_value(L"--roads-zones-gate-max-wall-seconds=");
+    const auto smoke_text=launch_arguments.value(L"--roads-zones-gate-months=");
+    const auto wall_text=launch_arguments.value(L"--roads-zones-gate-max-wall-seconds=");
     const auto unsigned_argument=[](const std::wstring& text,unsigned fallback,unsigned maximum) {
         if(text.empty()) return fallback;
         std::size_t used=0; const auto value=std::stoul(text,&used);
