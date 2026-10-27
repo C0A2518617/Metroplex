@@ -43,6 +43,17 @@ void atmospheric_columns() {
             "height fog differs from its physical air column");
         require(std::abs(forward-reverse)<.001F,"air path depends on camera direction");
     }
+    // Shared endpoint preparation must preserve each independent layer even
+    // for clipped high-altitude, underground and nearly horizontal paths.
+    for(float eye:{-250.0F,-20.0F,0.0F,50.0F,12000.0F,1000000.0F})
+    for(float surface:{-250.0F,0.0F,50.0001F,1000.0F,13000.0F})
+    for(float wet:{0.0F,.5F,1.0F}) {
+        const auto shared=atmosphere_optical_depth(7500.0F,eye,surface,.5F,wet);
+        require(shared.molecular==atmosphere_height_optical_length(7500.0F,eye,surface,8000.0F)*
+            (0.000010F+.5F*0.000007F),"shared molecular column changed");
+        require(shared.aerosol==atmosphere_height_optical_length(7500.0F,eye,surface,420.0F+wet*380.0F)*
+            (0.000029F+.5F*0.000027F+wet*0.000190F),"shared aerosol column changed");
+    }
     const auto near=atmosphere_optical_depth(100.0F,20.0F,20.0F,.5F,0.0F);
     const auto far=atmosphere_optical_depth(10000.0F,20.0F,20.0F,.5F,0.0F);
     const auto high=atmosphere_optical_depth(10000.0F,1800.0F,1800.0F,.5F,0.0F);

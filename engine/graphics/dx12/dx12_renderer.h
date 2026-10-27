@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/graphics/dx12/dx12_pipeline_cache.h"
 #include "engine/graphics/building_detail_publication.h"
 #include "engine/graphics/overlay_pass_ranges.h"
 #include "engine/graphics/empty_overlay_retention.h"
@@ -771,6 +772,7 @@ public:
         // First cascade: ground, roads/rail, foliage, authored, fallback/detail.
         std::array<double, 5> gpu_shadow_near_detail_ms{};
         std::uint32_t shadow_static_redraw_cascades = 0;
+        std::array<std::uint32_t,3> shadow_invalidation_reasons{};
         std::uint32_t shadow_live_refresh_cascades = 0;
         // Opaque authored, vegetation, detail/instances, and clear glazing.
         std::array<double, 4> gpu_scene_detail_ms{};
@@ -935,6 +937,7 @@ private:
 
     Microsoft::WRL::ComPtr<IDXGIFactory7> factory_;
     Microsoft::WRL::ComPtr<ID3D12Device> device_;
+    Dx12PipelineCache pipeline_cache_;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> command_queue_;
     Microsoft::WRL::ComPtr<IDXGISwapChain3> swapchain_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> rtv_heap_;
@@ -981,6 +984,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> building_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> building_depth_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_shadow_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> shadow_depth_copy_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_shadow_culled_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_fallback_shadow_pipeline_state_;
@@ -1164,6 +1168,19 @@ private:
     GpuMetroOverview staged_metro_overview_;
     struct GpuInstanceBatch {
         std::unique_ptr<Dx12Buffer> instances;
+        // Initial publication shares one immutable allocation. Dirty updates
+        // migrate only their batch to its own independently retired buffer.
+        Dx12Buffer* initial_arena = nullptr;
+        std::size_t initial_offset = 0U;
+        [[nodiscard]] Dx12Buffer* instance_buffer() const noexcept {
+            return instances ? instances.get() : initial_arena;
+        }
+        [[nodiscard]] D3D12_VERTEX_BUFFER_VIEW instance_view() const {
+            auto view=instance_buffer()->vertex_buffer_view(sizeof(BuildingGpuInstance));
+            view.BufferLocation+=instances ? 0U : initial_offset;
+            view.SizeInBytes=static_cast<UINT>(used_bytes);
+            return view;
+        }
         std::vector<MeshVisibilityRange> visibility_ranges;
         RoadRenderBounds bounds{};
         std::size_t used_bytes = 0;
@@ -1171,6 +1188,7 @@ private:
         std::uint64_t content_hash = 0;
     };
     std::unordered_map<StaticInstanceBatchKey, GpuInstanceBatch, StaticInstanceBatchKeyHash> instance_batches_;
+    std::unique_ptr<Dx12Buffer> initial_building_instance_arena_;
     struct BuildingPageStamp {
         std::array<std::uint64_t, 4> hashes{};
         std::vector<StaticInstanceBatchKey> keys;
@@ -1324,6 +1342,7 @@ private:
     bool stable_authored_indices_ = true;
     bool full_spatial_rebuilds_ = false;
     bool shadow_cache_enabled_ = true;
+    bool experimental_raster_shadow_copy_ = false;
     bool overlay_pass_range_bypass_ = false;
     bool opaque_buildings_first_ = true;
     bool local_lamp_tiling_ = true;
@@ -1333,6 +1352,7 @@ private:
     std::size_t vehicle_headlight_count_ = 0U;
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_cache_keys_;
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_key_scratch_;
+    std::array<std::array<std::size_t,5>,shadow_cascade_count_> shadow_key_segment_ends_{};
     std::uint64_t authored_visibility_revision_ = 0;
     Microsoft::WRL::ComPtr<ID3D12Resource> road_texture_array_;
     Microsoft::WRL::ComPtr<ID3D12Resource> road_normal_map_;

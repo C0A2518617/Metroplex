@@ -4,10 +4,36 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <span>
 
 namespace metroplex::graphics {
 
 inline constexpr std::size_t sun_shadow_cascade_count = 3;
+
+// Exact, segmented dependency comparison for diagnostics. Segment lengths may
+// change during publication: compare corresponding segments, never shifted
+// offsets in the complete key. Bits 1..5 denote config, light, static geometry,
+// foliage and buildings; bit 0 denotes an empty cache or disabled reuse.
+inline std::uint32_t sun_shadow_dependency_changes(
+    std::span<const std::uint64_t> previous, const std::array<std::size_t,5>& previous_ends,
+    std::span<const std::uint64_t> current, const std::array<std::size_t,5>& current_ends,
+    bool enabled) noexcept {
+    if (!enabled || previous.empty() || previous_ends.back()!=previous.size() ||
+        current_ends.back()!=current.size()) return 1U;
+    std::uint32_t changes=0U;
+    std::size_t previous_start=0U,current_start=0U;
+    for(std::size_t segment=0U;segment<current_ends.size();++segment) {
+        const auto previous_end=previous_ends[segment],current_end=current_ends[segment];
+        if(previous_end<previous_start || previous_end>previous.size() ||
+            current_end<current_start || current_end>current.size()) return 1U;
+        if(!std::equal(previous.begin()+previous_start,previous.begin()+previous_end,
+            current.begin()+current_start,current.begin()+current_end)) changes|=2U<<segment;
+        previous_start=previous_end;current_start=current_end;
+    }
+    return changes;
+}
+
 
 // Nested light-space cascades, selected by receiver coverage rather than a
 // camera-height switch. The small map keeps curb/pole contact, the other two

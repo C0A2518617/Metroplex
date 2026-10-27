@@ -69,6 +69,14 @@ VEGETATION_LOD_FUNCTION bool vegetation_resident_instance_selected(
     return vegetation_resident_instance_selected(marker,distanceSquared,landCover,1.0f);
 }
 
+// Near/Mid without an adjacent ready representation can never discard in
+// the complementary transition. Far retains its outer fade at every mask.
+VEGETATION_LOD_FUNCTION bool vegetation_has_lod_transition(VegetationLodWord data) {
+    const VegetationLodWord lod=(data & 255U)-1U;
+    const VegetationLodWord ready=(data >> 8U)&7U;
+    return lod>=2U || (ready&3U)==3U || (lod==1U && (ready&6U)==6U);
+}
+
 VEGETATION_LOD_FUNCTION VegetationLodWord vegetation_lod_transition_data(
     VegetationLodWord marker, VegetationLodWord landCover) {
     // Source ownership is resolved before rasterization; a colour fade cannot

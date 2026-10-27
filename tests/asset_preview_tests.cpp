@@ -3340,6 +3340,17 @@ int main(int argc,char** argv) {
         shader.substr(transparentEntry,shader.find('}',transparentEntry)-transparentEntry).find("shadeSurface(input)")!=std::string::npos);
     const auto shadowPassBegin = rendererSource.find(
         "if (draw_local_roads && road_shadow_pipeline_state_)");
+    // The post-process breakdown starts after water and preview rendering, at
+    // the same marker as the aggregate post phase. Marker 10 starts water.
+    const auto waterStart=rendererSource.find("timestamp_start + 10U");
+    const auto postStart=rendererSource.find("timestamp_start + 12U",waterStart);
+    const auto postBarrier=rendererSource.find("D3D12_RESOURCE_BARRIER post_barriers",postStart);
+    const auto aoEnd=rendererSource.find("timestamp_start+22U",postBarrier);
+    CHECK(waterStart!=std::string::npos && postStart!=std::string::npos &&
+        postBarrier!=std::string::npos && aoEnd!=std::string::npos &&
+        waterStart<postStart && postStart<postBarrier && postBarrier<aoEnd &&
+        rendererSource.find("post_markers{12U,22U,23U,24U,25U}")!=std::string::npos &&
+        rendererSource.find("values[12]-values[11]")!=std::string::npos);
     const auto shadowPassEnd = rendererSource.find(
         "std::swap(to_depth.Transition.StateBefore", shadowPassBegin);
     const auto dynamicShadowPassBegin=rendererSource.find(

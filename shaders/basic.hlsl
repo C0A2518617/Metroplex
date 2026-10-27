@@ -1439,6 +1439,9 @@ void clipFoliageLodTransition(PixelInput input, float2 viewOriginXZ) {
     if (input.vegetationData.y == 0U ||
         (input.traffic == 254U && (input.assetMaterial & (1U << 31U)) != 0U &&
             (input.vegetationData.x == 0x494e4455U || input.vegetationData.x == 0x5245544cU))) return;
+    // Full resident shadow crowns have no colour transition. Avoid distance,
+    // smoothstep and dither hash work when none of the later clips can run.
+    [branch] if (!vegetation_has_lod_transition(input.vegetationData.y)) return;
     const float rawDistanceXZ = length(input.worldPosition.xz - viewOriginXZ);
     const float distanceXZ = rawDistanceXZ /
         max(decalTuning.z, .01f);

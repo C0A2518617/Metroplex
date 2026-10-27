@@ -4,13 +4,56 @@
 #include "engine/graphics/metro_view.h"
 #include "engine/graphics/photo_effects.h"
 #include "engine/graphics/sun_shadow.h"
+#include "shaders/shadow_filter.h"
 #include "engine/graphics/authored_surface_tags.h"
 #include "engine/graphics/industrial_smoke.h"
 #include <limits>
+#include <bit>
+#include <algorithm>
 #include <iostream>
 
 int main() {
     using namespace metroplex::graphics;
+    // Exhaust all 4-texel static/dynamic occluder masks. The union's exact
+    // area coverage must equal per-texel comparison folding BEFORE bilinear.
+    for(unsigned fixed=0U;fixed<16U;++fixed)for(unsigned moving=0U;moving<16U;++moving)
+    for(unsigned x=0U;x<=4U;++x)for(unsigned y=0U;y<=4U;++y) {
+        float visible[4]{};
+        for(unsigned tap=0U;tap<4U;++tap)
+            visible[tap]=((fixed|moving)&(1U<<tap))==0U ? 1.0F:0.0F;
+        const unsigned weights[4]{(4U-x)*y,x*y,x*(4U-y),(4U-x)*(4U-y)};
+        unsigned covered=0U;
+        for(unsigned tap=0U;tap<4U;++tap)if(visible[tap])covered+=weights[tap];
+        if(shadow_gather_bilinear(visible[0],visible[1],visible[2],visible[3],x*.25F,y*.25F)!=
+            covered/16.0F)return 71;
+    }
+    // Filtering separately then taking min loses complementary occluders.
+    if(shadow_gather_bilinear(0,1,1,0,.5F,.5F)!=.5F ||
+        shadow_gather_bilinear(1,0,0,1,.5F,.5F)!=.5F ||
+        shadow_gather_bilinear(0,0,0,0,.5F,.5F)!=0.F)return 72;
+    // Raster-copy admission contract: static generation clears the entire
+    // slice and writes only the active viewport. Copying that viewport over a
+    // full depth=1 clear must preserve every finite D32 bit, including edges,
+    // before the unchanged dynamic LESS-depth union. Hardware SV_Depth output
+    // equivalence still requires the opt-in GPU comparison.
+    for(unsigned active: {1U,4U,8U}) {
+        std::array<float,64> source;source.fill(1.0F);
+        std::array<float,64> raster;raster.fill(1.0F);
+        for(unsigned y=0;y<active;++y)for(unsigned x=0;x<active;++x)
+            source[y*8+x]=float((x*17+y*29)%65)/64.0F;
+        for(unsigned y=0;y<active;++y)for(unsigned x=0;x<active;++x) {
+            const auto load_x=static_cast<unsigned>(float(x)+.5F);
+            const auto load_y=static_cast<unsigned>(float(y)+.5F);
+            raster[y*8+x]=source[load_y*8+load_x];
+        }
+        for(unsigned pixel=0;pixel<64;++pixel) {
+            if(std::bit_cast<std::uint32_t>(raster[pixel])!=
+                std::bit_cast<std::uint32_t>(source[pixel]))return 73;
+            for(float dynamic_depth: {0.0F,.25F,.75F,1.0F})
+                if(std::min(raster[pixel],dynamic_depth)!=
+                    std::min(source[pixel],dynamic_depth))return 74;
+        }
+    }
     // Complete fades must use the nearest point of the whole cluster. Mixed
     // geometry, lights, and subpixel-but-long silhouettes must survive.
     MeshVisibilityRange optional{0,3,{319,0,0},{321,1,1},320};
@@ -54,6 +97,24 @@ int main() {
         std::vector<std::uint64_t>{1,10,1,7},
         std::vector<std::uint64_t>{2,20,0},
         std::vector<std::uint64_t>{3,30,0}};
+    const std::vector<std::uint64_t> dependency_old{1,2,3,4,5};
+    const std::array<std::size_t,5> dependency_ends{1,2,3,4,5};
+    if(sun_shadow_dependency_changes(dependency_old,dependency_ends,
+        dependency_old,dependency_ends,true)!=0U)return 68;
+    for(std::size_t segment=0U;segment<5U;++segment) {
+        auto changed=dependency_old;changed[segment]+=10U;
+        if(sun_shadow_dependency_changes(dependency_old,dependency_ends,
+            changed,dependency_ends,true)!=(2U<<segment))return 73;
+    }
+    if(sun_shadow_dependency_changes(dependency_old,dependency_ends,
+        dependency_old,{1,2,3,4,4},true)!=1U)return 74;
+    // A larger static segment must not report unchanged later segments.
+    const std::vector<std::uint64_t> dependency_new{1,2,3,30,4,5};
+    if(sun_shadow_dependency_changes(dependency_old,dependency_ends,
+        dependency_new,{1,2,4,5,6},true)!=8U)return 69;
+    if(sun_shadow_dependency_changes({}, {},dependency_new,{1,2,4,5,6},true)!=1U ||
+        sun_shadow_dependency_changes(dependency_old,dependency_ends,
+            dependency_old,dependency_ends,false)!=1U)return 70;
     auto redraw=update_shadow_cascade_cache_keys(shadow_cached,shadow_keys,3,true);
     if(!redraw[0]||!redraw[1]||!redraw[2])return 34;
     shadow_keys={std::vector<std::uint64_t>{1,11,1,8},shadow_cached[1],shadow_cached[2]};

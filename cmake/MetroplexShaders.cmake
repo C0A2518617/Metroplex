@@ -269,9 +269,26 @@ function(metroplex_add_shader_targets)
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/aerial_authored.hlsli" ${WIND_HDR_SHADER_DEPENDENCIES}
             VERBATIM)
         add_custom_target(metroplex_aerial_shaders ALL DEPENDS "${SHADER_OUTPUT_DIR}/aerial_authored_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_glass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_transparent_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_vs.cso")
+        # Optional raster depth-copy experiment; normal rendering can fall back
+        # if these staged files are absent or unusable.
+        foreach(stage IN ITEMS vs ps)
+            if(stage STREQUAL "vs")
+                set(entry shadowDepthCopyVS)
+            else()
+                set(entry shadowDepthCopyPS)
+            endif()
+            add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/shadow_depth_copy_${stage}.cso"
+                COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ${stage}_6_0 -E ${entry}
+                    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shadow_depth_copy.hlsl"
+                    -Fo "${SHADER_OUTPUT_DIR}/shadow_depth_copy_${stage}.cso"
+                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shadow_depth_copy.hlsl"
+                VERBATIM)
+        endforeach()
         # Missing or stale runtime copies are repaired without unconditional copies.
         set(runtime_shader_outputs)
         foreach(shader IN ITEMS
+            shadow_depth_copy_vs.cso
+            shadow_depth_copy_ps.cso
             terrain_shadow_ps.cso
             foliage_depth_ps.cso
             photo_prepare_ps.cso
