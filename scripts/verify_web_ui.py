@@ -131,6 +131,7 @@ def main() -> int:
                                legacy_css, asset_builder_css, modular_app,
                                modular_css))
         native_app = (root / "engine/app/main.cpp").read_text(encoding="utf-8")
+        save_library_snapshot = (root / "engine/app/save_library_snapshot.cpp").read_text(encoding="utf-8")
         finance_model = (root / "engine/finance/municipal_finance.cpp").read_text(encoding="utf-8")
         corridor_definition = (root / "engine/corridor/corridor_definition.h").read_text(encoding="utf-8")
         native_renderer = (root / "engine/graphics/dx12/dx12_renderer.cpp").read_text(encoding="utf-8")
@@ -342,8 +343,13 @@ def main() -> int:
                       'data-system-control="SettingsBack"',
                       'data-system-control="DemoContinueToFull"')) and
                   'window.applySystemScreens?.(state)' in runtime and
+                  re.search(r'app::append_save_library_snapshot\(snapshot,\s*\{\s*\.screen\s*=\s*player_ui\.screen', native_app) is not None and
+                  all(token in save_library_snapshot for token in (
+                      r'\"uiScreen\":', 'screen_name(state.screen)',
+                      'case NewGameSetup: return "NewGameSetup";',
+                      'case Settings: return "Settings";',
+                      'case DemoEnding: return "DemoEnding";')) and
                   all(token in native_app for token in (
-                      'web_ui_screen_name(player_ui.screen)',
                       r'\"newWorld\"', r'\"settings\"', r'\"demoEnding\"',
                       'MountainBasin', 'LakesideBasin',
                       'renderer.set_player_ui_mesh({})')) and
