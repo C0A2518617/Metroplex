@@ -21619,6 +21619,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             previous_frame_phases.compact_actor_update_ms = previous_render_metrics.compact_actor_update_ms;
             previous_frame_phases.input_frame_wait_ms = previous_render_metrics.input_frame_wait_ms;
             previous_frame_phases.input_to_submit_ms = previous_render_metrics.input_to_submit_ms;
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
             if(city_startup_self_test && raw_frame_delta>.5 && city_startup_slow_frame_diagnostics<32U) {
                 ++city_startup_slow_frame_diagnostics;
                 const auto& p=previous_frame_phases;
@@ -21642,6 +21643,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     p.renderer_cpu_ms[0],p.renderer_cpu_ms[1],p.renderer_cpu_ms[2],
                     p.renderer_cpu_ms[3],p.renderer_cpu_ms[4],p.renderer_cpu_ms[5]);
             }
+#endif
             frame_phases = {};
             // Keep evidence from the player's actual camera/save. Isolated
             // benchmarks cannot establish the cause of an unrecorded 22 FPS view.
