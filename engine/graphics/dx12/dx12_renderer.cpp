@@ -6899,7 +6899,8 @@ Dx12Renderer::FrameCaptureResult Dx12Renderer::finish_frame_capture(
     const auto tight_row_bytes = static_cast<std::size_t>(width) * 4U;
     const auto pixel_bytes = tight_row_bytes * static_cast<std::size_t>(height);
     const auto map_end = static_cast<std::size_t>(footprint.Offset) +
-        static_cast<std::size_t>(footprint.Footprint.RowPitch) * static_cast<std::size_t>(height);
+        static_cast<std::size_t>(footprint.Footprint.RowPitch) * static_cast<std::size_t>(height - 1U) +
+        tight_row_bytes;
     const auto read_pixels = [&](ID3D12Resource* readback, std::vector<std::byte>& pixels) -> bool {
         void* mapped = nullptr;
         const D3D12_RANGE read_range{static_cast<SIZE_T>(footprint.Offset), static_cast<SIZE_T>(map_end)};

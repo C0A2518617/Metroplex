@@ -61,7 +61,9 @@ std::uint64_t capture(Renderer& renderer, const std::filesystem::path& path) {
     require(renderer.request_frame_capture(path), "base tile capture request failed");
     frame(renderer);
     const auto result = renderer.take_frame_capture_result();
-    require(result && result->success, "base tile framebuffer readback failed");
+    require(result.has_value(), "base tile framebuffer readback returned no result");
+    if (!result->success)
+        throw std::runtime_error("base tile framebuffer readback failed: " + result->error);
     return result->non_ui_pixel_hash;
 }
 void stage(Renderer& renderer, std::uint64_t key, std::uint64_t revision,
