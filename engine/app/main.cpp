@@ -16166,6 +16166,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::uint64_t water_predication_enabled_frames = 0, water_predication_issued_frames = 0;
             std::uint64_t water_predication_result_valid_frames = 0, water_predication_result_visible_frames = 0;
             std::uint64_t water_occlusion_query_draws = 0;
+            std::uint64_t continuous_water_cull_enabled_frames = 0;
+            std::uint64_t continuous_water_source_indices = 0, continuous_water_visible_indices = 0;
             std::uint64_t shadow_dynamic_caster_cascades = 0, shadow_static_bind_cascades = 0;
             std::uint64_t water_visible_page_candidates = 0, water_scene_copy_passes = 0, water_empty_passes_skipped = 0;
             std::array<std::array<std::uint64_t, 6>, 3> shadow_invalidation_counts{};
@@ -35688,6 +35690,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_accumulator.water_predication_result_visible_frames +=
                     metrics.water_predication_result_valid && metrics.water_predication_result_visible;
                 perf_accumulator.water_occlusion_query_draws += metrics.water_occlusion_query_draws;
+                perf_accumulator.continuous_water_cull_enabled_frames += metrics.continuous_water_cull_enabled;
+                perf_accumulator.continuous_water_source_indices += metrics.continuous_water_source_indices;
+                perf_accumulator.continuous_water_visible_indices += metrics.continuous_water_visible_indices;
                 perf_accumulator.visible_water_gate_enabled_frames += metrics.visible_water_gate_enabled;
                 perf_accumulator.shadow_dynamic_caster_cascades += metrics.shadow_dynamic_caster_cascades;
                 perf_accumulator.shadow_static_bind_cascades += metrics.shadow_static_bind_cascades;
@@ -36286,6 +36291,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nwater_predication_result_valid_frames=" << perf_accumulator.water_predication_result_valid_frames
                         << "\nwater_predication_result_visible_frames=" << perf_accumulator.water_predication_result_visible_frames
                         << "\nwater_occlusion_query_draws=" << perf_accumulator.water_occlusion_query_draws
+                        << "\ncontinuous_water_cull_enabled_frames=" << perf_accumulator.continuous_water_cull_enabled_frames
+                        << "\ncontinuous_water_source_indices=" << perf_accumulator.continuous_water_source_indices
+                        << "\ncontinuous_water_visible_indices=" << perf_accumulator.continuous_water_visible_indices
                         << "\nvisible_water_gate_enabled_frames=" << perf_accumulator.visible_water_gate_enabled_frames
                         << "\nshadow_dynamic_caster_cascades=" << perf_accumulator.shadow_dynamic_caster_cascades
                         << "\nshadow_static_bind_cascades=" << perf_accumulator.shadow_static_bind_cascades

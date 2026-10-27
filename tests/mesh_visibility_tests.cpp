@@ -3,6 +3,7 @@
 #include "engine/graphics/terrain_material_cache.h"
 #include "shaders/terrain_material_cache_layout.h"
 #include "engine/graphics/contiguous_mesh_visibility.h"
+#include "engine/graphics/continuous_water_visibility.h"
 #include "engine/graphics/mesh_visibility.h"
 #include "engine/graphics/metro_view.h"
 #include "engine/graphics/photo_effects.h"
@@ -192,6 +193,63 @@ int main() {
     const auto box = [](float x, float y, float z, float size) {
         return MeshVisibilityRange{0, 3, {x,y,z}, {x+size,y+size,z+size}};
     };
+    // Preserve original triangle order and retain gaps between visible groups.
+    // Each 256-triangle block is a separate source-index range; ranges 1 and
+    // 4 lie wholly outside the horizontal and far clip planes respectively.
+    RoadRenderMesh continuous;
+    continuous.vertices.resize(15U);
+    continuous.structural_values.resize(15U);
+    for (std::size_t group=0;group<5U;++group) {
+        const float x=group==1U ? 4.F : 0.F;
+        const float z=group==4U ? 4.F : .5F;
+        for (std::size_t corner=0;corner<3U;++corner) {
+            auto& vertex=continuous.vertices[group*3U+corner];
+            vertex.position[0]=x + (corner==1U ? .1F : 0.F);
+            vertex.position[1]=corner==2U ? .1F : 0.F;
+            vertex.position[2]=z;
+            continuous.structural_values[group*3U+corner]=
+                static_cast<std::uint8_t>(corner==0U ? 20U : corner==1U ? 22U : 23U);
+        }
+        for (unsigned triangle=0;triangle<256U;++triangle)
+            for (std::uint32_t corner=0;corner<3U;++corner)
+                continuous.indices.push_back(static_cast<std::uint32_t>(group*3U)+corner);
+    }
+    const auto water_ranges=continuous_water_ranges(continuous);
+    if(water_ranges.size()!=5U)return 101;
+    for(std::size_t i=0;i<water_ranges.size();++i)
+        if(water_ranges[i].first!=i*768U || water_ranges[i].count!=768U)return 102;
+    const auto visible_water=continuous_water_visible_ranges(water_ranges,identity);
+    if(visible_water.size()!=2U || visible_water[0].first!=0U || visible_water[0].count!=768U ||
+        visible_water[1].first!=1536U || visible_water[1].count!=1536U)return 103;
+
+    // Near-plane intersection, non-positive W and nonfinite bounds are never
+    // grounds for rejecting water, even when horizontally outside the view.
+    auto conservative_water=box(4.F,0.F,-.05F,.1F);
+    if(continuous_water_visible_ranges({conservative_water},identity).size()!=1U)return 104;
+    // Fully behind near or W=0 can be culled; a crossing or rounding-close
+    // range stays visible. These cases exercise both sides of each plane.
+    if(!continuous_water_visible_ranges({box(0.F,0.F,-2.F,.1F)},identity).empty())return 112;
+    auto negative_w=identity;negative_w[15]=-1.F;
+    if(!continuous_water_visible_ranges({box(4.F,0.F,.5F,.1F)},negative_w).empty())return 105;
+    auto crossing_w=identity;crossing_w[12]=1.F;crossing_w[15]=0.F;
+    if(continuous_water_visible_ranges({box(-.05F,0.F,.5F,.1F)},crossing_w).size()!=1U)return 113;
+    if(continuous_water_visible_ranges({box(0.F,0.F,-.00001F,.000001F)},identity).size()!=1U)return 114;
+    conservative_water.minimum[0]=std::numeric_limits<float>::quiet_NaN();
+    if(continuous_water_visible_ranges({conservative_water},identity).size()!=1U)return 106;
+
+    // Empty ranges trigger the renderer's full-draw fallback. Unknown tags or
+    // vertex attributes could enter animated VS paths and must not be culled.
+    auto invalid_water=continuous;
+    invalid_water.structural_values[0]=254U;
+    if(!continuous_water_ranges(invalid_water).empty())return 107;
+    invalid_water=continuous;invalid_water.vertices[0].asset_material=0x534d4b45U;
+    if(!continuous_water_ranges(invalid_water).empty())return 108;
+    invalid_water=continuous;invalid_water.vertices[0].road_profile=1U;
+    if(!continuous_water_ranges(invalid_water).empty())return 109;
+    invalid_water=continuous;invalid_water.vertices[0].road_flags=1U;
+    if(!continuous_water_ranges(invalid_water).empty())return 110;
+    invalid_water=continuous;invalid_water.indices[0]=999999U;
+    if(!continuous_water_ranges(invalid_water).empty())return 111;
     if (!mesh_range_visible(box(-.5f,-.5f,.1f,1), identity) ||
         mesh_range_visible(box(2,0,0,1), identity) ||
         mesh_range_visible(box(0,0,-2,.5f), identity) ||

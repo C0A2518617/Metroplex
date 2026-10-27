@@ -4,6 +4,7 @@
 #include "engine/assets/bc7_image.h"
 #include "engine/graphics/static_instance_visibility.h"
 #include "engine/graphics/contiguous_mesh_visibility.h"
+#include "engine/graphics/continuous_water_visibility.h"
 #include "engine/graphics/transparent_ranges.h"
 #include "shaders/parcel_material.h"
 #include "shaders/vehicle_material.h"
@@ -541,6 +542,9 @@ void Dx12Renderer::create_shadow_resources() {
     };
     experimental_static_shadow_bind_=diagnostic_enabled(L"METROPLEX_EXPERIMENTAL_STATIC_SHADOW_BIND");
     experimental_visible_water_=diagnostic_enabled(L"METROPLEX_EXPERIMENTAL_VISIBLE_WATER");
+    std::array<wchar_t,3> water_range_value{};
+    experimental_water_range_cull_=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_WATER_RANGE_CULL",
+        water_range_value.data(),static_cast<DWORD>(water_range_value.size()))==1U && water_range_value[0]==L'1';
     frame_static_shadow_source_=false;
     core::log_format(core::LogLevel::Info,"Empty-pass defaults=ON (explicit 0 disables): static_shadow_bind={} visible_water={}",
         experimental_static_shadow_bind_,experimental_visible_water_);
@@ -6389,11 +6393,14 @@ void Dx12Renderer::upload_metro_overview(
         upload(slot.surface_water_indices, std::as_bytes(std::span(surface_water.indices)));
         upload(slot.surface_water_traffic, std::as_bytes(std::span(surface_water.structural_values)));
         slot.surface_water_index_count = static_cast<std::uint32_t>(surface_water.indices.size());
+        slot.surface_water_ranges = experimental_water_range_cull_ ? continuous_water_ranges(surface_water) :
+            std::vector<MeshVisibilityRange>{};
     } else {
         clear_slot(slot.surface_water_vertices);
         clear_slot(slot.surface_water_indices);
         clear_slot(slot.surface_water_traffic);
         slot.surface_water_index_count = 0U;
+        slot.surface_water_ranges.clear();
     }
 
     if (!overview.overlay.vertices.empty() && !overview.overlay.indices.empty()) {
@@ -9238,16 +9245,37 @@ void Dx12Renderer::render_frame() {
     const bool has_continuous_water = metro_ground_fallback_.surface_water_index_count > 0U &&
         metro_ground_fallback_.surface_water_vertices && metro_ground_fallback_.surface_water_indices &&
         metro_ground_fallback_.surface_water_traffic;
-    const auto draw_continuous_water = [&] {
+    // Compute once so coverage, query and color use the same ordered subset.
+    // Empty source ranges mean unsupported and fall back to the full mesh.
+    const auto visible_continuous_water_ranges = continuous_water_visible_ranges(
+        metro_ground_fallback_.surface_water_ranges, camera_constants);
+    frame_metrics_.continuous_water_cull_enabled=experimental_water_range_cull_;
+    frame_metrics_.continuous_water_source_indices=has_continuous_water ? metro_ground_fallback_.surface_water_index_count : 0U;
+    frame_metrics_.continuous_water_visible_indices=metro_ground_fallback_.surface_water_ranges.empty() ?
+        frame_metrics_.continuous_water_source_indices : 0U;
+    if(!metro_ground_fallback_.surface_water_ranges.empty())
+        for(const auto& range:visible_continuous_water_ranges)frame_metrics_.continuous_water_visible_indices+=range.count;
+    if(capture_path)core::log_format(core::LogLevel::Info,
+        "Continuous water cull: enabled={} ranges={}/{} indices={}/{}",experimental_water_range_cull_,
+        visible_continuous_water_ranges.size(),metro_ground_fallback_.surface_water_ranges.size(),
+        frame_metrics_.continuous_water_visible_indices,frame_metrics_.continuous_water_source_indices);
+    const auto draw_continuous_water = [&](bool query, bool color) {
         const D3D12_VERTEX_BUFFER_VIEW views[]{
             metro_ground_fallback_.surface_water_vertices->vertex_buffer_view(sizeof(RoadRenderVertex)),
             metro_ground_fallback_.surface_water_traffic->vertex_buffer_view(sizeof(std::uint8_t))};
         const auto indices = metro_ground_fallback_.surface_water_indices->index_buffer_view();
         command_list_->IASetVertexBuffers(0U, 2U, views);
         command_list_->IASetIndexBuffer(&indices);
-        command_list_->DrawIndexedInstanced(metro_ground_fallback_.surface_water_index_count, 1U, 0U, 0, 0U);
-        ++frame_metrics_.draw_calls;
-        frame_metrics_.triangles += metro_ground_fallback_.surface_water_index_count / 3U;
+        const auto draw_range = [&](std::uint32_t first, std::uint32_t count) {
+            command_list_->DrawIndexedInstanced(count, 1U, first, 0, 0U);
+            if (query) ++frame_metrics_.water_occlusion_query_draws;
+            else { ++frame_metrics_.draw_calls; frame_metrics_.triangles += count / 3U; }
+        };
+        if (metro_ground_fallback_.surface_water_ranges.empty())
+            draw_range(0U, metro_ground_fallback_.surface_water_index_count);
+        else for (const auto& range : visible_continuous_water_ranges) draw_range(range.first, range.count);
+        if (color && (metro_ground_fallback_.surface_water_ranges.empty() || !visible_continuous_water_ranges.empty()))
+            ++frame_metrics_.visible_water_pages;
     };
     const bool has_legacy_water = water_vertex_buffers_[0] &&
         water_index_buffers_[0] && water_traffic_buffers_[0] &&
@@ -9273,7 +9301,7 @@ void Dx12Renderer::render_frame() {
         command_list_->SetPipelineState(water_coverage_pipeline_state_.Get());
         command_list_->OMSetStencilRef(2U);
         if (has_continuous_water) {
-            draw_continuous_water();
+            draw_continuous_water(false, false);
         } else if (has_paged_water) {
             for (const auto& [id, page] : water_pages_) {
                 (void)id;
@@ -10062,8 +10090,7 @@ void Dx12Renderer::render_frame() {
             };
             if(!draw_resident_water)return;
             if(has_continuous_water) {
-                draw(metro_ground_fallback_.surface_water_vertices,metro_ground_fallback_.surface_water_indices,
-                    metro_ground_fallback_.surface_water_traffic,metro_ground_fallback_.surface_water_index_count,true);
+                draw_continuous_water(query, !query);
             } else if(has_paged_water) {
                 for(const auto& [id,page]:water_pages_) {
                     (void)id;if(!water_page_visible(page))continue;

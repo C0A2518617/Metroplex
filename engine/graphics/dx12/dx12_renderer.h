@@ -792,6 +792,8 @@ public:
         bool water_predication_result_valid = false;
         bool water_predication_result_visible = false;
         std::uint32_t water_occlusion_query_draws = 0;
+        bool continuous_water_cull_enabled = false;
+        std::uint64_t continuous_water_source_indices = 0, continuous_water_visible_indices = 0;
         std::uint32_t shadow_dynamic_caster_cascades = 0;
         std::uint32_t shadow_static_bind_cascades = 0;
         std::uint32_t water_visible_page_candidates = 0;
@@ -1187,6 +1189,7 @@ private:
         std::unique_ptr<Dx12Buffer> surface_water_indices;
         std::unique_ptr<Dx12Buffer> surface_water_traffic;
         std::uint32_t surface_water_index_count = 0;
+        std::vector<MeshVisibilityRange> surface_water_ranges;
         RoadRenderBounds bounds{};
         RoadRenderBounds detail_ready_bounds{1.0,1.0,-1.0,-1.0};
         bool detail_pages_unrestricted = false;
@@ -1390,6 +1393,7 @@ private:
     bool experimental_raster_shadow_copy_ = false;
     bool experimental_static_shadow_bind_ = true;
     bool experimental_visible_water_ = true;
+    bool experimental_water_range_cull_ = false;
     bool experimental_specialized_terrain_ = true;
     bool experimental_water_predication_ = true;
     bool experimental_perspective_temporal_ = true;
