@@ -1832,3 +1832,26 @@ if(METROPLEX_ACTOR_ADDRESS_SANITIZER)
         COMPILE_DEFINITIONS "_DISABLE_VECTOR_ANNOTATION;_DISABLE_STRING_ANNOTATION")
     target_link_options(metroplex_engine INTERFACE /INCREMENTAL:NO /DEBUG)
 endif()
+
+if(BUILD_TESTING)
+    add_test(NAME metroplex_dev_log_summary_tests
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/dev_log_summary_tests.py")
+    add_test(NAME metroplex_test_plan_tests
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/test_plan_tests.py")
+    set_tests_properties(metroplex_dev_log_summary_tests metroplex_test_plan_tests
+        PROPERTIES TIMEOUT 30 LABELS "cpu;build-system;regression")
+    add_test(NAME metroplex_test_metadata_tests
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/test_test_metadata.py" --cmake "${CMAKE_COMMAND}")
+    set_tests_properties(metroplex_test_metadata_tests
+        PROPERTIES TIMEOUT 60 LABELS "cpu;build-system;regression")
+    if(CMAKE_GENERATOR STREQUAL "Ninja")
+        add_test(NAME metroplex_web_ui_dependencies_tests
+            COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/test_web_ui_dependencies.py"
+                --cmake "${CMAKE_COMMAND}" --ninja "${CMAKE_MAKE_PROGRAM}")
+        set_tests_properties(metroplex_web_ui_dependencies_tests
+            PROPERTIES TIMEOUT 180 LABELS "cpu;build-system;regression")
+    endif()
+endif()
+
+# Review execution metadata after every root-directory test registration.
+include(cmake/MetroplexTestMetadata.cmake)
