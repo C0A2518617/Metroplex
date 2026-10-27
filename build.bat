@@ -28,9 +28,16 @@ if errorlevel 1 exit /b 1
 
 if /i "%ACTION%"=="clean" goto :clean_only
 
-echo [Metroplex] Configuring the mandatory web-ui-release preset...
-cmake --preset web-ui-release
-if errorlevel 1 exit /b !errorlevel!
+rem Ninja regenerates when CMake inputs or CONFIGURE_DEPENDS glob membership
+rem changes. Reapply the preset only for an unconfigured tree or preset edits.
+python3 scripts\preset_fingerprint.py check
+if errorlevel 1 (
+  echo [Metroplex] Configuring the mandatory web-ui-release preset...
+  cmake --preset web-ui-release
+  if errorlevel 1 exit /b !errorlevel!
+  python3 scripts\preset_fingerprint.py write
+  if errorlevel 1 exit /b !errorlevel!
+)
 
 if /i "%ACTION%"=="rebuild" (
   echo [Metroplex] Cleaning configured web-ui-release targets...
