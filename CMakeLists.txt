@@ -256,6 +256,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/ui/font.cpp
     engine/ui/text_input.cpp
     engine/ui/production_ui.cpp
+    engine/statistics/history.cpp
     engine/ui/data_visualization.cpp
     engine/ui/inspection.cpp
     engine/ui/management_ui.cpp
@@ -1854,4 +1855,12 @@ if(BUILD_TESTING)
 endif()
 
 # Review execution metadata after every root-directory test registration.
+if(BUILD_TESTING)
+    add_executable(metroplex_history_statistics_tests tests/history_statistics_tests.cpp)
+    target_link_libraries(metroplex_history_statistics_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_history_statistics_tests COMMAND metroplex_history_statistics_tests)
+    set_tests_properties(metroplex_history_statistics_tests PROPERTIES
+        TIMEOUT 30 LABELS "cpu;save;statistics;regression")
+endif()
+
 include(cmake/MetroplexTestMetadata.cmake)

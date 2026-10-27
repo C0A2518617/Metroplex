@@ -28,7 +28,7 @@
 #include "engine/rail/rail_network.h"
 #include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/corridor/corridor_save.h"
-#include "engine/ui/data_visualization.h"
+#include "engine/statistics/history.h"
 #include "engine/utilities/road_distribution.h"
 
 #include <cstddef>
@@ -222,7 +222,7 @@ struct WorldSaveState {
     // retention cannot change deterministic city outcomes.
     bool has_chronology = false;
     double solar_hour = 8.0;
-    ui::HistoryPersistentState history;
+    statistics::HistoryPersistentState history;
 };
 
 [[nodiscard]] std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept;

@@ -2078,16 +2078,16 @@ bool read_chronology(Reader& reader, WorldSaveState& state,
     if (!reader.f64(state.solar_hour) || state.solar_hour < 0.0 ||
         state.solar_hour >= 24.0) return false;
     if (section_version == 0U || section_version > 9U) return false;
-    const auto metric_count = section_version >= 9U ? ui::HistoryMetricCount :
-        section_version >= 8U ? ui::HistoryMetricV8Count :
-        section_version >= 7U ? ui::HistoryMetricV7Count :
-        section_version >= 6U ? ui::HistoryMetricV6Count :
-        section_version >= 5U ? ui::HistoryMetricV5Count :
-        section_version >= 4U ? ui::HistoryMetricV4Count :
-        section_version >= 3U ? ui::HistoryMetricV3Count :
-        section_version >= 2U ? ui::HistoryMetricV2Count : ui::HistoryMetricV1Count;
+    const auto metric_count = section_version >= 9U ? statistics::HistoryMetricCount :
+        section_version >= 8U ? statistics::HistoryMetricV8Count :
+        section_version >= 7U ? statistics::HistoryMetricV7Count :
+        section_version >= 6U ? statistics::HistoryMetricV6Count :
+        section_version >= 5U ? statistics::HistoryMetricV5Count :
+        section_version >= 4U ? statistics::HistoryMetricV4Count :
+        section_version >= 3U ? statistics::HistoryMetricV3Count :
+        section_version >= 2U ? statistics::HistoryMetricV2Count : statistics::HistoryMetricV1Count;
     if (!read_vector(reader, state.history.samples, 2'400ULL,
-        [&reader, metric_count, section_version](Reader&, ui::HistorySnapshot& sample) {
+        [&reader, metric_count, section_version](Reader&, statistics::HistorySnapshot& sample) {
             if (!reader.u64(sample.tick) || !reader.u64(sample.year) ||
                 !reader.u8(sample.month) || sample.year == 0U ||
                 sample.month == 0U || sample.month > 12U) return false;
@@ -2101,23 +2101,23 @@ bool read_chronology(Reader& reader, WorldSaveState& state,
             if (section_version < 9U) {
                 // Definitions changed: preserve the old save, but never splice
                 // estimates or previous-month flows into measured new series.
-                for (const auto metric : {ui::HistoryMetric::CommercialVacancyRate,
-                    ui::HistoryMetric::IndustrialVacancyRate, ui::HistoryMetric::OfficeVacancyRate,
-                    ui::HistoryMetric::EconomicOutput, ui::HistoryMetric::ResidentialLandValue,
-                    ui::HistoryMetric::CommercialLandValue, ui::HistoryMetric::IndustrialLandValue,
-                    ui::HistoryMetric::OfficeLandValue, ui::HistoryMetric::GeneralLandValue,
-                    ui::HistoryMetric::ResidentialZoningTotal, ui::HistoryMetric::ResidentialZoningPlanned,
-                    ui::HistoryMetric::ResidentialZoningProperties, ui::HistoryMetric::CommercialZoningTotal,
-                    ui::HistoryMetric::CommercialZoningPlanned, ui::HistoryMetric::CommercialZoningProperties,
-                    ui::HistoryMetric::WasteProcessed, ui::HistoryMetric::WasteUnprocessed,
-                    ui::HistoryMetric::WasteServiceRate, ui::HistoryMetric::PopulationBirths,
-                    ui::HistoryMetric::PopulationDeaths, ui::HistoryMetric::PopulationInflow,
-                    ui::HistoryMetric::PopulationOutflow, ui::HistoryMetric::PopulationNetChange})
+                for (const auto metric : {statistics::HistoryMetric::CommercialVacancyRate,
+                    statistics::HistoryMetric::IndustrialVacancyRate, statistics::HistoryMetric::OfficeVacancyRate,
+                    statistics::HistoryMetric::EconomicOutput, statistics::HistoryMetric::ResidentialLandValue,
+                    statistics::HistoryMetric::CommercialLandValue, statistics::HistoryMetric::IndustrialLandValue,
+                    statistics::HistoryMetric::OfficeLandValue, statistics::HistoryMetric::GeneralLandValue,
+                    statistics::HistoryMetric::ResidentialZoningTotal, statistics::HistoryMetric::ResidentialZoningPlanned,
+                    statistics::HistoryMetric::ResidentialZoningProperties, statistics::HistoryMetric::CommercialZoningTotal,
+                    statistics::HistoryMetric::CommercialZoningPlanned, statistics::HistoryMetric::CommercialZoningProperties,
+                    statistics::HistoryMetric::WasteProcessed, statistics::HistoryMetric::WasteUnprocessed,
+                    statistics::HistoryMetric::WasteServiceRate, statistics::HistoryMetric::PopulationBirths,
+                    statistics::HistoryMetric::PopulationDeaths, statistics::HistoryMetric::PopulationInflow,
+                    statistics::HistoryMetric::PopulationOutflow, statistics::HistoryMetric::PopulationNetChange})
                     sample.values[static_cast<std::size_t>(metric)] = -1.0;
             }
             return true;
         })) return false;
-    ui::HistoryStore validator(2'400U, 1U);
+    statistics::HistoryStore validator(2'400U, 1U);
     return validator.restore_persistent_state(state.history);
 }
 
