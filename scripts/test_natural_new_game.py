@@ -26,6 +26,9 @@ if completed.returncode:
 result = json.loads((result_dir / 'RESULTS.json').read_text(encoding='utf-8'))
 assert result['status'] == 'NATURAL_CREATE_PRESENTATION_PASS'
 assert result['seed'] == 0x4D4554524F504C58
+assert result['population'] == 0 and result['terrainGenerator'] == 17
+assert result['saveRoundtrip'] is True and result['save'] == 'named-city.mplxsave'
+assert (result_dir / result['save']).is_file()
 assert all(result[key] is True for key in ('sceneReady', 'interfaceReady', 'inputEnabled'))
 for key in ('recipe_ms', 'application_setup_ms', 'first_complete_ms', 'gpu_wait_ms', 'interface_input_ms'):
     assert isinstance(result[key], (int, float)) and result[key] >= 0, key

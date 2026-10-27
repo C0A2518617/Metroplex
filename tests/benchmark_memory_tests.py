@@ -68,6 +68,19 @@ class BenchmarkMemoryTests(unittest.TestCase):
             self.assertTrue(process.killed)
             self.assertEqual(process.waits, 2)
 
+    def test_runtime_controls_default_on_and_explicit_override(self):
+        controls = runner.runtime_controls({}, False)
+        self.assertTrue(controls['specialized_terrain_requested'])
+        self.assertTrue(controls['water_predication_requested'])
+        self.assertFalse(controls['water_query_every_frame_requested'])
+        self.assertIsNone(controls['default_on_overrides']['METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN'])
+        controls = runner.runtime_controls({'METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN': '0',
+                                            'METROPLEX_WATER_QUERY_EVERY_FRAME': '1'}, True)
+        self.assertFalse(controls['specialized_terrain_requested'])
+        self.assertEqual(controls['default_on_overrides']['METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN'], '0')
+        self.assertTrue(controls['water_query_every_frame_requested'])
+        self.assertFalse(controls['loading_prefetch_requested'])
+
     def test_freeze_animation_is_opt_in(self):
         command, _ = runner.build_command(arguments(), Path("out"), Path("profile"))
         self.assertNotIn("--perf-frozen-animation", command)

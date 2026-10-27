@@ -2621,6 +2621,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if(perf_cpu_serial && !perf_ui_soak)throw std::runtime_error("perf-cpu-serial requires perf-ui-soak");
         const bool perf_no_ui_preview=launch_arguments.has_exact_flag(L"--perf-no-ui-preview");
         if(perf_no_ui_preview && !perf_ui_soak)throw std::runtime_error("perf-no-ui-preview requires perf-ui-soak");
+        const bool perf_frozen_animation = launch_arguments.has_exact_flag(L"--perf-frozen-animation");
+        if (perf_frozen_animation && !perf_ui_soak)
+            throw std::runtime_error("perf-frozen-animation requires perf-ui-soak");
         if(!wind_hdr_normal_fixture.empty() && (!perf_ui_soak || !launch_arguments.has_exact_flag(L"--perf-paused")))
             throw std::runtime_error("wind normal fixture requires perf-ui-soak and perf-paused");
         if(cities2_comparison_requested && (!asset_utility_capture || quality_kind!=L"cities2" || quality_index!=0 ||
@@ -16147,6 +16150,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::array<double, 5> gpu_shadow_near_detail_ms{};
             std::uint64_t shadow_static_redraw_cascades = 0;
             std::uint64_t shadow_live_refresh_cascades = 0;
+            std::uint64_t static_shadow_bind_enabled_frames = 0, visible_water_gate_enabled_frames = 0;
+            std::uint64_t specialized_terrain_enabled_frames = 0, specialized_terrain_selected_frames = 0;
+            std::uint64_t perspective_temporal_enabled_frames = 0, perspective_temporal_selected_frames = 0;
+            std::uint64_t water_predication_enabled_frames = 0, water_predication_issued_frames = 0;
+            std::uint64_t water_predication_result_valid_frames = 0, water_predication_result_visible_frames = 0;
+            std::uint64_t water_occlusion_query_draws = 0;
+            std::uint64_t shadow_dynamic_caster_cascades = 0, shadow_static_bind_cascades = 0;
+            std::uint64_t water_visible_page_candidates = 0, water_scene_copy_passes = 0, water_empty_passes_skipped = 0;
             std::array<std::array<std::uint64_t, 6>, 3> shadow_invalidation_counts{};
             std::array<double, 4> gpu_scene_detail_ms{};
             std::array<double, 3> gpu_glass_detail_ms{};
@@ -17089,6 +17100,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (!frame_timer.handle && perf_cap_60)
             throw std::runtime_error("high resolution frame timer unavailable");
         const bool perf_still_camera = perf_ui_soak && arguments.find(L"--perf-still-camera") != std::wstring::npos;
+        const bool perf_time_based_camera = launch_arguments.has_exact_flag(L"--perf-time-based-camera");
+        if (perf_time_based_camera && (!perf_ui_soak || perf_scenario != L"pan" || perf_still_camera ||
+            launch_arguments.has_exact_flag(L"--perf-static-scene") || launch_arguments.has_exact_flag(L"--perf-wide-pan") ||
+            launch_arguments.has_exact_flag(L"--perf-city-loop") || launch_arguments.has_exact_flag(L"--perf-pitch-sweep") ||
+            launch_arguments.has_exact_flag(L"--perf-zoom-sweep")))
+            throw std::runtime_error("perf-time-based-camera requires perf-ui-soak pan without other camera modes");
+        std::optional<std::chrono::steady_clock::time_point> perf_time_pan_started;
+        double perf_time_pan_origin_x = 0.0;
         const bool perf_pointer_sweep = perf_ui_soak && arguments.find(L"--perf-pointer-sweep") != std::wstring::npos;
         bool perf_pointer_sweep_started = false;
         const bool vegetation_stop_probe = perf_ui_soak &&
@@ -23739,7 +23758,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 // Frame 12 can arrive at a different elapsed time as workers
                 // and GPU setup vary, which made otherwise identical fixed
                 // city views hash differently once vegetation began swaying.
-                renderer.set_animation_time((playable_city_capture || native_glass_benchmark) ? 0.0 : benchmark_elapsed);
+                renderer.set_animation_time((playable_city_capture || native_glass_benchmark || perf_frozen_animation) ? 0.0 : benchmark_elapsed);
                 renderer.set_smoke_animation_time(static_cast<double>(utility_tick)*.05);
                 benchmark_frame_scenario_time = benchmark_game_started && benchmark_camera_start_seconds >= 0.0 ?
                     benchmark_elapsed - benchmark_camera_start_seconds -
@@ -25203,7 +25222,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (!perf_capture_path.empty() && rendered_frames >= perf_warmup_frames &&
                     (perf_scenario == L"pan" || perf_scenario == L"dense" ||
                      perf_scenario == L"city50k" || perf_scenario == L"city50k-burst" || perf_scenario == L"shinkyo")) {
-                    camera.center_x += 0.12;
+                    if (perf_time_based_camera) {
+                        const bool pan_measurement_ready = perf_require_ready_scene ?
+                            (perf_ready_scene_frame && rendered_frames >= *perf_ready_scene_frame + perf_warmup_frames) :
+                            rendered_frames >= static_cast<std::uint64_t>(std::max(1U, perf_warmup_frames));
+                        if (pan_measurement_ready) {
+                            if (!perf_time_pan_started) {
+                                perf_time_pan_started = frame_time;
+                                perf_time_pan_origin_x = camera.center_x;
+                            }
+                            camera.center_x = perf_time_pan_origin_x + 7.2 *
+                                std::chrono::duration<double>(frame_time-*perf_time_pan_started).count();
+                        }
+                    } else camera.center_x += 0.12;
                 }
                 if (!perf_capture_path.empty() && rendered_frames >= perf_warmup_frames &&
                     perf_scenario == L"terrain-edit" &&
@@ -34466,6 +34497,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (natural_new_world_test_output) {
                             if (!window.input_enabled() || !IsWindowVisible(window.native_handle()))
                                 throw std::runtime_error("natural new world did not expose input and window");
+                            if (utility_world.total_population() != 0U ||
+                                terrain_heightfield.config().fixture != terrain::TerrainFixture::Natural ||
+                                terrain_heightfield.config().seed != 0x4D4554524F504C58ULL)
+                                throw std::runtime_error("natural new world is not the expected empty seeded city");
+                            const auto save_path = *natural_new_world_test_output / "named-city.mplxsave";
+                            if (std::filesystem::exists(save_path))
+                                throw std::runtime_error("natural new world test save already exists");
+                            auto saved_city = std::make_unique<shipping::CitySaveState>(capture_city_state());
+                            const auto world_hash = persistence::authoritative_state_hash(saved_city->world);
+                            std::string save_error;
+                            if (!shipping::save_city(save_path, *saved_city, {}, &save_error))
+                                throw std::runtime_error("natural new world save failed: " + save_error);
+                            auto restored_city = std::make_unique<shipping::CitySaveState>();
+                            if (!shipping::load_city(save_path, *restored_city, &save_error))
+                                throw std::runtime_error("natural new world load failed: " + save_error);
+                            const auto restored_population = std::accumulate(restored_city->world.world.chunks.begin(),
+                                restored_city->world.world.chunks.end(), std::uint64_t{0},
+                                [](std::uint64_t count, const auto& chunk) { return count + chunk.aggregate.population; });
+                            if (restored_population != 0U || restored_city->world.terrain.config.fixture != terrain::TerrainFixture::Natural ||
+                                restored_city->world.terrain.config.seed != terrain_heightfield.config().seed ||
+                                restored_city->session.rules.city_id != saved_city->session.rules.city_id ||
+                                persistence::authoritative_state_hash(restored_city->world) != world_hash)
+                                throw std::runtime_error("natural new world roundtrip mismatch");
                             const auto ms=[](auto a,auto b) {
                                 return std::chrono::duration<double,std::milli>(b-a).count();
                             };
@@ -34479,7 +34533,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 << ",\"first_complete_ms\":" << ms(natural_test_setup_finished,first_complete_at)
                                 << ",\"gpu_wait_ms\":" << ms(first_complete_at,gpu_complete_at)
                                 << ",\"interface_input_ms\":" << ms(gpu_complete_at,interface_input_at)
-                                << ",\"sceneReady\":true,\"interfaceReady\":true,\"inputEnabled\":true}\n";
+                                << ",\"sceneReady\":true,\"interfaceReady\":true,\"inputEnabled\":true"
+                                << ",\"population\":" << restored_population
+                                << ",\"terrainGenerator\":" << restored_city->world.terrain.config.generator_version
+                                << ",\"worldHash\":" << world_hash
+                                << ",\"save\":\"named-city.mplxsave\",\"saveRoundtrip\":true}\n";
                             result.close();
                             if (!result) throw std::runtime_error("natural new world test output write failed");
                             core::log_format(core::LogLevel::Info,
@@ -35513,7 +35571,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         terrain_vegetation_worker.metrics().queued == 0U &&
                         renderer.vegetation_visibility_metrics().pending_tiles == 0U &&
                         renderer.vegetation_visibility_metrics().scene_installs != 0U);
-                const bool local_actors_ready = !graphics::metro_draw_local_roads(local_activity_band) ||
+                // A genuinely empty New Game has no actor-producing network;
+                // waiting for a non-empty publication can never complete.
+                const bool empty_activity_network = road_source.segments().empty() &&
+                    rail_network.edges().empty() && rail_network.stations().empty() &&
+                    rail_network.depots().empty();
+                const bool local_actors_ready = empty_activity_network ||
+                    !graphics::metro_draw_local_roads(local_activity_band) ||
                     vegetation_stop_probe ||
                     (graphics::road_activity_visibility_for_camera(camera.world_height).individual <= .001 ?
                         road_activity_worker.metrics().completed != 0U :
@@ -35596,6 +35660,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     perf_accumulator.gpu_shadow_near_detail_ms[phase] += metrics.gpu_shadow_near_detail_ms[phase];
                 perf_accumulator.shadow_static_redraw_cascades += metrics.shadow_static_redraw_cascades;
                 perf_accumulator.shadow_live_refresh_cascades += metrics.shadow_live_refresh_cascades;
+                perf_accumulator.static_shadow_bind_enabled_frames += metrics.static_shadow_bind_enabled;
+                perf_accumulator.specialized_terrain_enabled_frames += metrics.specialized_terrain_enabled;
+                perf_accumulator.specialized_terrain_selected_frames += metrics.specialized_terrain_selected;
+                perf_accumulator.perspective_temporal_enabled_frames += metrics.perspective_temporal_enabled;
+                perf_accumulator.perspective_temporal_selected_frames += metrics.perspective_temporal_selected;
+                perf_accumulator.water_predication_enabled_frames += metrics.water_predication_enabled;
+                perf_accumulator.water_predication_issued_frames += metrics.water_predication_issued;
+                perf_accumulator.water_predication_result_valid_frames += metrics.water_predication_result_valid;
+                perf_accumulator.water_predication_result_visible_frames +=
+                    metrics.water_predication_result_valid && metrics.water_predication_result_visible;
+                perf_accumulator.water_occlusion_query_draws += metrics.water_occlusion_query_draws;
+                perf_accumulator.visible_water_gate_enabled_frames += metrics.visible_water_gate_enabled;
+                perf_accumulator.shadow_dynamic_caster_cascades += metrics.shadow_dynamic_caster_cascades;
+                perf_accumulator.shadow_static_bind_cascades += metrics.shadow_static_bind_cascades;
+                perf_accumulator.water_visible_page_candidates += metrics.water_visible_page_candidates;
+                perf_accumulator.water_scene_copy_passes += metrics.water_scene_copy_passes;
+                perf_accumulator.water_empty_passes_skipped += metrics.water_empty_passes_skipped;
                 for (std::size_t cascade = 0; cascade < 3; ++cascade)
                     for (std::size_t reason = 0; reason < 6; ++reason)
                         if (metrics.shadow_invalidation_reasons[cascade] & (1U << reason))
@@ -35954,6 +36035,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nterrain_generator=" << terrain_heightfield.config().generator_version
                         << "\nterrain_fixture=" << static_cast<int>(terrain_heightfield.config().fixture)
                         << "\nterrain_seed=" << terrain_heightfield.config().seed
+                        << "\nactual_population=" << utility_world.total_population()
+                        << "\nactual_city_active=" << game_active
+                        << "\nweather=" << graphics::weather_state_name(weather_state)
                         << "\nphoto_mode=" << photo_mode << "\nphoto_blur=" << (photo_mode ? photo_blur : 0.0F)
                         << "\nphoto_grade=" << (photo_mode ? photo_grade : 0.0F)
                         << "\ng0_sequence_frames=" << g0_sequence_index
@@ -36024,6 +36108,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nperf_zoom_sweep=" << (arguments.find(L"--perf-zoom-sweep") != std::wstring::npos)
                         << "\nperf_wide_pan=" << perf_wide_pan
                         << "\nperf_pan_speed=" << perf_pan_speed
+                        << "\nperf_frozen_animation=" << perf_frozen_animation
+                        << "\nperf_time_based_camera=" << perf_time_based_camera
+                        << "\nperf_time_based_pan_speed=" << (perf_time_based_camera ? 7.2 : 0.0)
+                        << "\nperf_time_based_pan_origin_x=" << perf_time_pan_origin_x
                         << "\nroad_activity_async_coalesced=" << actor_async.coalesced
                         << "\nroad_activity_async_queued=" << actor_async.queued
                         << "\nroad_activity_async_running=" << actor_async.running
@@ -36163,6 +36251,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             static_cast<double>(perf_accumulator.shadow_static_redraw_cascades) / n
                         << "\nshadow_live_refresh_cascades_per_frame=" <<
                             static_cast<double>(perf_accumulator.shadow_live_refresh_cascades) / n
+                        << "\nstatic_shadow_bind_enabled=" << (perf_accumulator.static_shadow_bind_enabled_frames == perf_accumulator.samples)
+                        << "\nvisible_water_gate_enabled=" << (perf_accumulator.visible_water_gate_enabled_frames == perf_accumulator.samples)
+                        << "\nstatic_shadow_bind_enabled_frames=" << perf_accumulator.static_shadow_bind_enabled_frames
+                        << "\nspecialized_terrain_enabled_frames=" << perf_accumulator.specialized_terrain_enabled_frames
+                        << "\nspecialized_terrain_selected_frames=" << perf_accumulator.specialized_terrain_selected_frames
+                        << "\nperspective_temporal_enabled_frames=" << perf_accumulator.perspective_temporal_enabled_frames
+                        << "\nperspective_temporal_selected_frames=" << perf_accumulator.perspective_temporal_selected_frames
+                        << "\nwater_predication_enabled_frames=" << perf_accumulator.water_predication_enabled_frames
+                        << "\nwater_predication_issued_frames=" << perf_accumulator.water_predication_issued_frames
+                        << "\nwater_predication_result_valid_frames=" << perf_accumulator.water_predication_result_valid_frames
+                        << "\nwater_predication_result_visible_frames=" << perf_accumulator.water_predication_result_visible_frames
+                        << "\nwater_occlusion_query_draws=" << perf_accumulator.water_occlusion_query_draws
+                        << "\nvisible_water_gate_enabled_frames=" << perf_accumulator.visible_water_gate_enabled_frames
+                        << "\nshadow_dynamic_caster_cascades=" << perf_accumulator.shadow_dynamic_caster_cascades
+                        << "\nshadow_static_bind_cascades=" << perf_accumulator.shadow_static_bind_cascades
+                        << "\nwater_visible_page_candidates=" << perf_accumulator.water_visible_page_candidates
+                        << "\nwater_scene_copy_passes=" << perf_accumulator.water_scene_copy_passes
+                        << "\nwater_empty_passes_skipped=" << perf_accumulator.water_empty_passes_skipped
                         << "\ngpu_terrain_roads_ms=" << perf_accumulator.gpu_phase_ms[1] / n
                         << "\ngpu_buildings_ms=" << perf_accumulator.gpu_phase_ms[2] / n
                         << "\ngpu_water_ms=" << perf_accumulator.gpu_phase_ms[3] / n

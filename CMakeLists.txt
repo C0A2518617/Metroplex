@@ -1890,7 +1890,9 @@ if(BUILD_TESTING)
         COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/dev_log_summary_tests.py")
     add_test(NAME metroplex_test_plan_tests
         COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/test_plan_tests.py")
-    set_tests_properties(metroplex_dev_log_summary_tests metroplex_test_plan_tests
+    add_test(NAME metroplex_benchmark_memory_tests
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/benchmark_memory_tests.py")
+    set_tests_properties(metroplex_dev_log_summary_tests metroplex_test_plan_tests metroplex_benchmark_memory_tests
         PROPERTIES TIMEOUT 30 LABELS "cpu;build-system;regression")
     add_test(NAME metroplex_test_metadata_tests
         COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/test_test_metadata.py" --cmake "${CMAKE_COMMAND}")

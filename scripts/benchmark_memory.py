@@ -107,6 +107,32 @@ def summarize_performance(directory):
     return result
 
 
+def runtime_controls(environment, disable_loading_prefetch):
+    # Default-on options are disabled only by the exact override "0". Save
+    # raw values as well as expected state; runtime output proves selection.
+    default_on = {
+        'perspective_temporal': 'METROPLEX_EXPERIMENTAL_PERSPECTIVE_TEMPORAL',
+        'specialized_terrain': 'METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN',
+        'water_predication': 'METROPLEX_EXPERIMENTAL_WATER_PREDICATION',
+        'static_shadow_bind': 'METROPLEX_EXPERIMENTAL_STATIC_SHADOW_BIND',
+        'visible_water': 'METROPLEX_EXPERIMENTAL_VISIBLE_WATER',
+    }
+    controls = {name + '_requested': environment.get(variable) != '0'
+                for name, variable in default_on.items()}
+    controls['default_on_overrides'] = {variable: environment.get(variable)
+                                        for variable in default_on.values()}
+    controls.update({
+        'water_query_every_frame_requested': environment.get('METROPLEX_WATER_QUERY_EVERY_FRAME') == '1',
+        'water_query_every_frame_override': environment.get('METROPLEX_WATER_QUERY_EVERY_FRAME'),
+        'raster_shadow_copy_requested': environment.get('METROPLEX_EXPERIMENTAL_RASTER_SHADOW_COPY') == '1',
+        'pipeline_cache_requested': environment.get('METROPLEX_ENABLE_PIPELINE_CACHE') == '1' and
+                                    environment.get('METROPLEX_DISABLE_PIPELINE_CACHE') != '1',
+        'pipeline_cache_disable_override': environment.get('METROPLEX_DISABLE_PIPELINE_CACHE') == '1',
+        'loading_prefetch_requested': not disable_loading_prefetch,
+    })
+    return controls
+
+
 def build_command(args, output, profile):
     scenario = args.scenario or ('static' if args.city_source else 'city200k')
     command = [str(args.exe.resolve())]
@@ -200,18 +226,7 @@ if __name__ == '__main__':
         (profile / 'Metroplex').mkdir(parents=True)
         shutil.copyfile(args.tuning, profile / 'Metroplex' / 'visual_inspector.ini')
     command, scenario = build_command(args, output, profile)
-    controls = {
-        'perspective_temporal_requested': os.environ.get('METROPLEX_EXPERIMENTAL_PERSPECTIVE_TEMPORAL') == '1',
-        'specialized_terrain_requested': os.environ.get('METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN') == '1',
-        'water_predication_requested': os.environ.get('METROPLEX_EXPERIMENTAL_WATER_PREDICATION') == '1',
-        'static_shadow_bind_requested': os.environ.get('METROPLEX_EXPERIMENTAL_STATIC_SHADOW_BIND') == '1',
-        'visible_water_requested': os.environ.get('METROPLEX_EXPERIMENTAL_VISIBLE_WATER') == '1',
-        'raster_shadow_copy_requested': os.environ.get('METROPLEX_EXPERIMENTAL_RASTER_SHADOW_COPY') == '1',
-        'pipeline_cache_requested': os.environ.get('METROPLEX_ENABLE_PIPELINE_CACHE') == '1' and
-                                  os.environ.get('METROPLEX_DISABLE_PIPELINE_CACHE') != '1',
-        'pipeline_cache_disable_override': os.environ.get('METROPLEX_DISABLE_PIPELINE_CACHE') == '1',
-        'loading_prefetch_requested': not args.disable_loading_prefetch,
-    }
+    controls = runtime_controls(os.environ, args.disable_loading_prefetch)
     metadata = {'runtime_controls': controls, 'timeout_seconds': args.timeout,
                 'requested': {'city': args.city or (None if args.city_source else '200000'),
                               'city_source': str(args.city_source.resolve()) if args.city_source else None,
@@ -234,7 +249,7 @@ if __name__ == '__main__':
                                   for path in sorted((args.exe.parent / 'shaders').glob('*.cso'))},
                 'tuning_sha256': hashlib.sha256(args.tuning.read_bytes()).hexdigest() if args.tuning else None,
                 'settled_sample_start_seconds': 10, 'units': 'bytes',
-                'water_predication_note': 'Query results are delayed fence-completed readbacks; water_scene_copy_passes counts CPU-submitted passes, including GPU-predicated skips.',
+                'water_predication_note': 'Queries may be sampled on a cadence; results are delayed fence-completed readbacks. water_scene_copy_passes counts CPU-submitted passes, including GPU-predicated skips.',
                 'note': 'UMA GPU memory overlaps system memory; do not add the RAM and GPU savings.'}
     (output / 'run.json').write_text(json.dumps(metadata, indent=2), encoding='utf-8')
     env = dict(os.environ, LOCALAPPDATA=str(profile))
