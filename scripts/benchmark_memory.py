@@ -32,6 +32,19 @@ def observe_process_memory(process, stop, result):
             return
 
 
+def wait_for_process(process, timeout, command):
+    """Reap a live game on timeout or interruption before leaving the context."""
+    try:
+        process.wait(timeout=timeout)
+        if process.returncode:
+            raise subprocess.CalledProcessError(process.returncode, command)
+    except BaseException:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        raise
+
+
 def summarize(directory):
     rows = list(csv.DictReader((directory / 'perf.txt.telemetry.csv').open()))
     settled = [row for row in rows if float(row['seconds']) >= 10]
@@ -55,7 +68,17 @@ def summarize_performance(directory):
             'gpu_shadow_near_foliage_ms', 'gpu_shadow_near_authored_ms',
             'gpu_shadow_near_detail_ms',
             'shadow_static_redraw_cascades_per_frame',
-            'shadow_live_refresh_cascades_per_frame', 'gpu_terrain_roads_ms',
+            'shadow_live_refresh_cascades_per_frame',
+            'static_shadow_bind_enabled', 'visible_water_gate_enabled',
+            'static_shadow_bind_enabled_frames', 'visible_water_gate_enabled_frames',
+            'specialized_terrain_enabled_frames', 'specialized_terrain_selected_frames',
+            'perspective_temporal_enabled_frames', 'perspective_temporal_selected_frames',
+            'water_predication_enabled_frames', 'water_predication_issued_frames',
+            'water_predication_result_valid_frames', 'water_predication_result_visible_frames',
+            'water_occlusion_query_draws',
+            'shadow_dynamic_caster_cascades', 'shadow_static_bind_cascades',
+            'water_visible_page_candidates', 'water_scene_copy_passes',
+            'water_empty_passes_skipped', 'gpu_terrain_roads_ms',
             'gpu_buildings_ms', 'gpu_water_ms', 'gpu_post_ms',
             'gpu_early_buildings_ms', 'gpu_early_building_color_ms',
             'gpu_early_fallback_depth_ms', 'gpu_terrain_detail_ms',
@@ -74,45 +97,28 @@ def summarize_performance(directory):
     with (directory / 'perf.txt.frames.csv').open(newline='') as frame_file:
         frames = [float(row['frame_ms']) for row in csv.DictReader(frame_file)]
     if frames:
+        ordered = sorted(frames)
+        result['frame_time_p50_ms'] = statistics.median(ordered)
+        result['frame_time_p95_ms'] = ordered[math.ceil(.95 * len(ordered)) - 1]
+        result['frame_time_p99_ms'] = ordered[math.ceil(.99 * len(ordered)) - 1]
         result['frame_time_max_ms'] = max(frames)
+        result['frames_over_60fps_budget_percent'] = 100 * sum(ms > 1000 / 60 for ms in frames) / len(frames)
         result['frames_over_30fps_budget_percent'] = 100 * sum(ms > 1000 / 30 for ms in frames) / len(frames)
     return result
 
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--exe', type=Path, required=True)
-    parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--city', default='200000')
-    parser.add_argument('--height', default='145')
-    parser.add_argument('--scenario', default='city200k')
-    parser.add_argument('--compare', type=Path)
-    parser.add_argument('--tuning', type=Path)
-    parser.add_argument('--still', action='store_true')
-    parser.add_argument('--hour')
-    parser.add_argument('--warmup', default='60', help='warmup frames after the scene is ready')
-    parser.add_argument('--seconds', default='30', help='capture duration in seconds')
-    parser.add_argument('--live', action='store_true', help='run the simulation at the selected speed')
-    parser.add_argument('--speed', choices=('1', '2', '10', '100'), default='1')
-    parser.add_argument('--cpu-serial', action='store_true', help='serialize background construction for UMA contention diagnosis')
-    parser.add_argument('--disable-loading-prefetch', action='store_true',
-                        help='compare demand-only tile preparation using the same executable')
-    parser.add_argument('--timeout', type=float, help='optional native process timeout in seconds')
-    parser.add_argument('--performance-only', action='store_true',
-                        help='allow short captures without settled memory samples')
-    args = parser.parse_args()
-    if args.timeout is not None and not (math.isfinite(args.timeout) and args.timeout > 0):
-        parser.error('--timeout must be positive')
-    if args.performance_only and args.compare:
-        parser.error('--compare requires memory samples')
-    output = args.output.resolve()
-    output.mkdir(parents=True, exist_ok=False)
-    profile = output / 'profile'
-    if args.tuning:
-        (profile / 'Metroplex').mkdir(parents=True)
-        shutil.copyfile(args.tuning, profile / 'Metroplex' / 'visual_inspector.ini')
-    command = [str(args.exe.resolve()), f'--play-city={args.city}', '--flat-terrain',
-               f'--perf-scenario={args.scenario}', '--perf-ui-soak',
+def build_command(args, output, profile):
+    scenario = args.scenario or ('static' if args.city_source else 'city200k')
+    command = [str(args.exe.resolve())]
+    if args.city_source:
+        command += [f'--perf-city-source={args.city_source.resolve()}']
+    else:
+        command += [f'--play-city={args.city or "200000"}']
+        if args.terrain != 'natural':
+            command += ['--flat-terrain']
+        if args.seed is not None:
+            command += [f'--seed={args.seed}']
+    command += [f'--perf-scenario={scenario}', '--perf-ui-soak',
                f'--perf-profile={profile}', f'--perf-capture={output / "perf.txt"}',
                f'--perf-seconds={args.seconds}', f'--perf-warmup={args.warmup}', '--perf-require-ready-scene',
                '--perf-scene-capture', '--perf-scene-png', '--perf-width=1920', '--perf-height=1080',
@@ -125,11 +131,81 @@ if __name__ == '__main__':
         command += ['--perf-cpu-serial']
     if args.disable_loading_prefetch:
         command += ['--perf-disable-loading-prefetch']
+    if not getattr(args, 'ui_preview', False):
+        command += ['--perf-no-ui-preview']
+    if args.time_based_camera:
+        command += ['--perf-time-based-camera']
+    if args.freeze_animation:
+        command += ['--perf-frozen-animation']
     if args.still:
-        command += ['--perf-still-camera', '--perf-fixed-ui']
+        command += ['--perf-still-camera']
+    if args.still or args.fixed_ui:
+        command += ['--perf-fixed-ui']
     if args.hour:
         command += [f'--time-of-day={args.hour}']
+    if args.weather:
+        command += [f'--weather={args.weather}']
+    return command, scenario
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--exe', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    city = parser.add_mutually_exclusive_group()
+    city.add_argument('--city', help='population or named city fixture (default: 200000)')
+    city.add_argument('--city-source', type=Path, help='load this isolated city save, including its terrain and seed')
+    parser.add_argument('--terrain', choices=('flat', 'natural'), help='fixture terrain; defaults to flat')
+    parser.add_argument('--seed', type=int, help='fixture and terrain seed; not valid with --city-source')
+    parser.add_argument('--weather', choices=('clear', 'rain'), help='explicit fixed weather')
+    parser.add_argument('--height', default='145')
+    parser.add_argument('--scenario', help='camera scenario (default: static for a save, city200k for a fixture)')
+    parser.add_argument('--compare', type=Path)
+    parser.add_argument('--tuning', type=Path)
+    parser.add_argument('--still', action='store_true')
+    parser.add_argument('--ui-preview', action='store_true', help='include the 15-second WebView preview capture in the soak')
+    parser.add_argument('--freeze-animation', action='store_true', help='freeze renderer animation for reproducible image comparisons')
+    parser.add_argument('--time-based-camera', action='store_true', help='move pan camera by elapsed time for paired comparisons')
+    parser.add_argument('--fixed-ui', action='store_true', help='disable automated UI activity while keeping camera motion')
+    parser.add_argument('--hour')
+    parser.add_argument('--warmup', default='60', help='warmup frames after the scene is ready')
+    parser.add_argument('--seconds', default='30', help='capture duration in seconds')
+    parser.add_argument('--live', action='store_true', help='run the simulation at the selected speed')
+    parser.add_argument('--speed', choices=('1', '2', '10', '100'), default='1')
+    parser.add_argument('--cpu-serial', action='store_true', help='serialize background construction for UMA contention diagnosis')
+    parser.add_argument('--disable-loading-prefetch', action='store_true',
+                        help='compare demand-only tile preparation using the same executable')
+    parser.add_argument('--timeout', type=float, help='optional native process timeout in seconds')
+    parser.add_argument('--performance-only', action='store_true',
+                        help='allow short captures without settled memory samples')
+    args = parser.parse_args()
+    if args.time_based_camera and (args.scenario != 'pan' or args.still):
+        parser.error('--time-based-camera requires --scenario pan without --still')
+    if args.city == '0':
+        parser.error('--city 0 is unsupported; use --city-source with an empty-city save')
+    if args.city_source and (args.terrain is not None or args.seed is not None):
+        parser.error('--city-source retains saved terrain and seed; omit --terrain and --seed')
+    if args.city_source and not args.city_source.is_file():
+        parser.error('--city-source must name an existing save file')
+    if args.seed is not None and not 0 <= args.seed <= (1 << 64) - 1:
+        parser.error('--seed must be an unsigned 64-bit integer')
+    if args.timeout is not None and not (math.isfinite(args.timeout) and args.timeout > 0):
+        parser.error('--timeout must be positive')
+    if args.performance_only and args.compare:
+        parser.error('--compare requires memory samples')
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    profile = output / 'profile'
+    if args.tuning:
+        (profile / 'Metroplex').mkdir(parents=True)
+        shutil.copyfile(args.tuning, profile / 'Metroplex' / 'visual_inspector.ini')
+    command, scenario = build_command(args, output, profile)
     controls = {
+        'perspective_temporal_requested': os.environ.get('METROPLEX_EXPERIMENTAL_PERSPECTIVE_TEMPORAL') == '1',
+        'specialized_terrain_requested': os.environ.get('METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN') == '1',
+        'water_predication_requested': os.environ.get('METROPLEX_EXPERIMENTAL_WATER_PREDICATION') == '1',
+        'static_shadow_bind_requested': os.environ.get('METROPLEX_EXPERIMENTAL_STATIC_SHADOW_BIND') == '1',
+        'visible_water_requested': os.environ.get('METROPLEX_EXPERIMENTAL_VISIBLE_WATER') == '1',
         'raster_shadow_copy_requested': os.environ.get('METROPLEX_EXPERIMENTAL_RASTER_SHADOW_COPY') == '1',
         'pipeline_cache_requested': os.environ.get('METROPLEX_ENABLE_PIPELINE_CACHE') == '1' and
                                   os.environ.get('METROPLEX_DISABLE_PIPELINE_CACHE') != '1',
@@ -137,12 +213,28 @@ if __name__ == '__main__':
         'loading_prefetch_requested': not args.disable_loading_prefetch,
     }
     metadata = {'runtime_controls': controls, 'timeout_seconds': args.timeout,
+                'requested': {'city': args.city or (None if args.city_source else '200000'),
+                              'city_source': str(args.city_source.resolve()) if args.city_source else None,
+                              'city_source_sha256': hashlib.sha256(args.city_source.read_bytes()).hexdigest() if args.city_source else None,
+                              'terrain': ('saved' if args.city_source else args.terrain or 'flat'),
+                              'seed': args.seed, 'scenario': scenario, 'weather': args.weather,
+                              'hour': args.hour, 'camera_height': args.height,
+                              'camera': 'still' if args.still else 'scenario',
+                              'time_based_camera': args.time_based_camera,
+                              'freeze_animation': args.freeze_animation,
+                              'fixed_ui': args.still or args.fixed_ui,
+                              'ui_preview_capture': args.ui_preview,
+                              'simulation': 'live' if args.live else 'paused',
+                              'speed': args.speed if args.live else None,
+                              'quality': 'isolated profile default or tuning; see actual graphics field',
+                              'profile': str(profile)},
                 'runner_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                 'command': command, 'exe_sha256': hashlib.sha256(args.exe.read_bytes()).hexdigest(),
                 'shader_sha256': {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                   for path in sorted((args.exe.parent / 'shaders').glob('*.cso'))},
                 'tuning_sha256': hashlib.sha256(args.tuning.read_bytes()).hexdigest() if args.tuning else None,
                 'settled_sample_start_seconds': 10, 'units': 'bytes',
+                'water_predication_note': 'Query results are delayed fence-completed readbacks; water_scene_copy_passes counts CPU-submitted passes, including GPU-predicated skips.',
                 'note': 'UMA GPU memory overlaps system memory; do not add the RAM and GPU savings.'}
     (output / 'run.json').write_text(json.dumps(metadata, indent=2), encoding='utf-8')
     env = dict(os.environ, LOCALAPPDATA=str(profile))
@@ -159,14 +251,16 @@ if __name__ == '__main__':
                                         args=(process, stop, process_memory), daemon=True)
             observer.start()
             try:
-                process.wait(timeout=args.timeout)
-                if process.returncode:
-                    raise subprocess.CalledProcessError(process.returncode, command)
-            except subprocess.TimeoutExpired:
-                process.kill(); process.wait()
-                raise
+                wait_for_process(process, args.timeout, command)
             finally:
                 stop.set(); observer.join()
+    # Record values emitted by the game, not guessed settings from arguments.
+    actual_fields = ('actual_population', 'actual_city_active', 'weather', 'terrain_fixture',
+                     'terrain_generator', 'terrain_seed', 'graphics', 'vsync', 'perf_cap_60')
+    report_values = dict(line.split('=', 1) for line in
+                         (output / 'perf.txt').read_text(encoding='utf-8').splitlines() if '=' in line)
+    metadata['actual'] = {key: report_values.get(key) for key in actual_fields}
+    (output / 'run.json').write_text(json.dumps(metadata, indent=2), encoding='utf-8')
     result = {'process_wall_seconds': time.perf_counter() - started,
               'process_memory': process_memory,
               'process_memory_scope': 'Native game process only; Windows peak counters; UMA GPU memory overlaps RAM.',
