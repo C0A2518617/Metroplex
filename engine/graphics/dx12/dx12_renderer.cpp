@@ -2980,11 +2980,19 @@ bool Dx12Renderer::stage_packed_road_lod(CorridorRenderLod lod,
         progress+=count;uploaded+=count;frame_metrics_.last_upload_bytes+=count;
     };
     for(const auto* page:pages) {
+        // Do not scan meshes that cannot receive bytes this pass. A cold
+        // metropolis may have thousands of pages; eagerly deriving all lamp
+        // positions/bounds here defeats the bounded upload scheduler.
+        if(blocked || uploaded==upload_budget_bytes) {
+            complete=false;
+            break;
+        }
         auto& gpu=staged.at(page->id);
         const auto vertex_bytes=std::as_bytes(std::span(page->mesh.vertices));
         const auto index_bytes=std::as_bytes(std::span(page->mesh.indices));
         const auto traffic_bytes=std::as_bytes(std::span(page->traffic_values));
         if(gpu.staging_geometry_revision!=page->geometry_revision) {
+            ++frame_metrics_.road_prewarm_metadata_pages;
             gpu.geometry_revision=0;
             gpu.staging_geometry_revision=page->geometry_revision;
             gpu.staged_vertex_bytes=gpu.staged_index_bytes=0;

@@ -151,9 +151,11 @@ int main() {
         const std::array<const RoadRenderPage*,3U> narrow_views{
             &narrow_pages[0],&narrow_pages[1],&narrow_pages[2]};
         const auto transition=[&](CorridorRenderLod lod,
-            std::span<const RoadRenderPage* const> target,std::uint64_t previous_pixels) {
+            std::span<const RoadRenderPage* const> target,std::uint64_t previous_pixels,
+            bool cold_metadata=false) {
             bool ready=false;
             unsigned frames=0;
+            std::size_t metadata_pages=0U;
             for(;frames<256U&&!ready;++frames) {
                 renderer.begin_resource_uploads();
                 std::size_t uploaded=0;
@@ -161,6 +163,12 @@ int main() {
                 ready=renderer.stage_road_lod(lod,target,64U,&uploaded,&rejected);
                 require(!rejected,"small packed road LOD unexpectedly exceeded residency budget");
                 require(uploaded<=64U,"packed road upload exceeded its per-frame budget");
+                // Each fixture page is larger than64bytes. A cold pass can
+                // visit at most one new page; later pages must wait for their
+                // actual upload turn, rather than scanning every mesh eagerly.
+                require(renderer.frame_metrics().road_prewarm_metadata_pages<=1U,
+                    "road prewarm scanned cold pages after exhausting its byte/resource budget");
+                metadata_pages+=renderer.frame_metrics().road_prewarm_metadata_pages;
                 if(!ready)
                     require(!renderer.activate_staged_road_lod(lod),
                         "incomplete road LOD was allowed to replace the visible geometry");
@@ -171,12 +179,14 @@ int main() {
                         "unfinished LOD staging changed visible road geometry");
             }
             require(ready,"packed road LOD never completed");
+            if(cold_metadata)require(metadata_pages==target.size(),
+                "completed cold road LOD skipped page metadata");
             require(renderer.activate_staged_road_lod(lod),"packed road LOD activation failed");
             frame(renderer);
             check_draws(renderer,empty_triangles);
             std::cout<<"Packed road LOD "<<static_cast<unsigned>(lod)<<" staged in "<<frames<<" frames\n";
         };
-        transition(CorridorRenderLod::Far,narrow_views,road_pixels);
+        transition(CorridorRenderLod::Far,narrow_views,road_pixels,true);
         const auto narrow_pixels=capture(renderer,captures/"far_lod.png");
         require(narrow_pixels!=road_pixels,"LOD fixture did not change rendered width");
         // A saved city may reuse the previous city's page IDs and revisions.
@@ -203,7 +213,7 @@ int main() {
             "return from Far lost packed Near geometry");
         renderer.release_other_staged_road_lods(CorridorRenderLod::Near);
         for(unsigned i=0;i<4U;++i)frame(renderer);
-        transition(CorridorRenderLod::Far,narrow_views,road_pixels);
+        transition(CorridorRenderLod::Far,narrow_views,road_pixels,true);
         require(capture(renderer,captures/"far_rebuilt.png")==narrow_pixels,
             "evicted LOD did not rebuild the same image");
         renderer.invalidate_staged_road_lod_traffic(CorridorRenderLod::Near);

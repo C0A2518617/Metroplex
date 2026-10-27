@@ -618,6 +618,7 @@ public:
     [[nodiscard]] WeatherState weather() const noexcept { return weather_; }
     void begin_resource_uploads() noexcept {
         frame_metrics_.last_upload_bytes = 0U;
+        frame_metrics_.road_prewarm_metadata_pages = 0U;
         frame_metrics_.terrain_upload_pages = 0U;
         frame_metrics_.terrain_upload_bytes = 0U;
         frame_metrics_.resource_creations = 0U;
@@ -692,6 +693,8 @@ public:
         std::size_t instances = 0;
         std::size_t rebuild_count = 0;
         std::size_t visible_pages = 0;
+        // Cold page metadata actually visited by incremental LOD staging.
+        std::size_t road_prewarm_metadata_pages = 0;
         std::size_t visible_terrain_pages = 0;
         std::size_t overview_terrain_draws = 0;
         std::size_t detailed_terrain_draws = 0;
