@@ -22,6 +22,7 @@
 #include "engine/graphics/growable_building_mesh.h"
 #include "engine/graphics/japanese_signs.h"
 #include "engine/graphics/street_lighting.h"
+#include "shader_source_contract.h"
 
 #include <iostream>
 #include <chrono>
@@ -2931,8 +2932,14 @@ int main(int argc,char** argv) {
     const auto cinematicShader=read_text(source_root/"shaders"/"cinematic.hlsli");
     const auto populationFixtureSource=read_text(
         source_root/"engine"/"app"/"population_city_fixture.cpp");
+    // 3cb07945 deliberately reduced broad-sky mixing to 34% while raising
+    // the grazing response. Preserve that appearance choice, independent of
+    // source formatting; the reflected environment must retain 66% at max.
+    const auto glazingBroadSkyMix=metroplex::test_shader_contract::scalar_after(
+        cinematicShader,"smoothstep(.18f,.72f,r)*");
+    CHECK(glazingBroadSkyMix && std::abs(*glazingBroadSkyMix-.34F)<1.0e-6F);
+    CHECK(std::abs((1.0F-*glazingBroadSkyMix)-.66F)<1.0e-6F);
     CHECK(cinematicShader.find("float3 cinemaArchitecturalGlazing")!=std::string::npos &&
-        cinematicShader.find("smoothstep(.18f,.72f,r)*.38f")!=std::string::npos &&
         buildingShader.find("cinemaArchitecturalGlazing(reflected")!=std::string::npos &&
         buildingShader.find("buildingTextures.SampleBias(buildingSampler")!=std::string::npos &&
         buildingShader.find("input.surface == SurfaceWall ? lerp(0.44f, wallFloor")!=
@@ -3151,9 +3158,20 @@ int main(int argc,char** argv) {
     const auto buildingColorPass=rendererSource.find(
         "building_pipeline_state_.Get()");
     CHECK(materialConstantsBind!=std::string::npos &&
-        buildingColorPass!=std::string::npos && materialConstantsBind<buildingColorPass &&
-        rendererSource.find("SetGraphicsRoot32BitConstants(3, 10, &constants, 0)")!=
-            std::string::npos);
+        buildingColorPass!=std::string::npos && materialConstantsBind<buildingColorPass);
+    // Terrain visualization added a scalar at the end of b2 (9016e363).
+    // Compare the actual shader layout, root capacity and upload count rather
+    // than freezing the former ten-DWORD layout in a renderer source string.
+    const auto terrainWords=metroplex::test_shader_contract::scalar_cbuffer_words(
+        terrainShader,"TerrainMaterialConstants");
+    const auto rootWords=metroplex::test_shader_contract::scalar_after(
+        rendererSource,"parameters[3].Constants.Num32BitValues=");
+    const auto uploadedWords=metroplex::test_shader_contract::scalar_after(
+        rendererSource,"SetGraphicsRoot32BitConstants(3,");
+    CHECK(terrainWords && rootWords && uploadedWords &&
+        *terrainWords==*rootWords && *rootWords==*uploadedWords);
+    CHECK(metroplex::test_shader_contract::tokens(terrainShader).find(
+        "uintterrainVisualizationMode;")!=std::string::npos);
     CHECK(rendererSource.find("set_riparian_dressing_mesh")!=std::string::npos &&
         rendererSource.find("buffer(riparian_vertex_buffer_)")!=std::string::npos &&
         rendererSource.find("zoom_band <= MetroZoomBand::Block && riparian_vertex_buffer_")!=

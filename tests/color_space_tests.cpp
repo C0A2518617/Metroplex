@@ -1,6 +1,7 @@
 #include "engine/graphics/color_space.h"
 #include "shaders/parcel_material.h"
 #include "shaders/atmosphere.h"
+#include "shader_source_contract.h"
 
 #include <array>
 #include <cmath>
@@ -116,12 +117,30 @@ int main() {
         require(!terrain_shader.empty()&&!basic_shader.empty(),"material shaders available");
         require(basic_shader.find("is_parcel_ground_surface(input.traffic,")!=std::string::npos,
             "GPU uses the tested semantic ground discriminator");
-        // The photographic source is authored as one 3 m square. Interior
-        // patch UV uses local*.30, hence .90 m patch cells reproduce 3 m.
-        require(std::abs(.90F/.30F-3.0F)<1.0e-6F,"meadow physical scale reference");
-        require(terrain_shader.find("const float meadowPatchMetres = .90f")!=std::string::npos &&
-            basic_shader.find("encodedGroundTexture == 41U ? 3.0f")!=std::string::npos,
-            "cinematic and parcel meadow retain authored 3 m scale");
+        using metroplex::test_shader_contract::scalar_after;
+        using metroplex::test_shader_contract::tokens;
+        require(tokens("float x = /* misleading x=4 */ .9f; // ignored\n") == "floatx=.9f;",
+            "shader contract ignores comments and whitespace");
+        require(!scalar_after("// scale=2.6f\n", "scale="),
+            "comment cannot satisfy shader contract");
+        require(metroplex::test_shader_contract::scalar_cbuffer_words(
+            "cbuffer Test : register(b2) { uint a; /* ignored */ float b; }", "Test")==2U,
+            "root scalar layout counts DWORDs");
+        require(!metroplex::test_shader_contract::scalar_cbuffer_words(
+            "cbuffer Test : register(b2) { float3 vector; }", "Test"),
+            "root vectors require explicit packing review");
+        // Terrain keeps the authored 3 m photograph via .90 m interior patches.
+        // 3cb07945 intentionally tightened parcel turf to a 2.6 m repeat;
+        // these are separate material paths, not a promise of equal UV scale.
+        const auto patch=scalar_after(terrain_shader,"const float meadowPatchMetres =");
+        const auto parcel=scalar_after(basic_shader,
+            "const float groundScale = encodedGroundTexture == 41U ?");
+        require(patch && std::abs(*patch/.30F-3.0F)<1.0e-6F,
+            "cinematic meadow retains authored 3 m scale");
+        require(parcel && std::abs(*parcel-2.6F)<1.0e-6F,
+            "parcel turf retains the reviewed 2.6 m repeat");
+        require(tokens(basic_shader).find("groundUv=input.worldPosition.xz/groundScale;")!=std::string::npos,
+            "parcel texture repeat uses world metres rather than lot-relative UV");
         // Measured over terrain_meadow_lowland_03.png after sRGB decoding.
         constexpr std::array<float,3> meadow_linear_mean{.151850F,.152097F,.060331F};
         require(terrain_shader.find("float3(.151850f, .152097f, .060331f)")!=std::string::npos &&
