@@ -70,10 +70,11 @@ constexpr bool overlay_pass_ranges_enabled = true;
 constexpr bool overlay_pass_ranges_enabled = false;
 #endif
 
-bool diagnostic_coarse_shadow_snap() {
+bool stable_shadow_snap_enabled() {
     std::array<wchar_t,3> value{};
-    return GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_COARSE_SHADOW_SNAP",
-        value.data(),static_cast<DWORD>(value.size())) == 1U && value[0] == L'1';
+    const auto length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_COARSE_SHADOW_SNAP",
+        value.data(),static_cast<DWORD>(value.size()));
+    return validated_render_feature_enabled(length,value[0]);
 }
 
 unsigned shadow_cache_snap_resolution(const RoadCamera& camera,unsigned viewport_height,
@@ -672,8 +673,10 @@ void Dx12Renderer::create_post_process_resources() {
     create_target(scene_color_format, bloom_quarter_width, bloom_quarter_height, bloom_clear,
         bloom_quarter_target_, "CreateCommittedResource(quarter-resolution bloom target)");
     std::array<wchar_t,3> ground_air_value{};
-    experimental_ground_air_lut_=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_GROUND_AIR_LUT",
-        ground_air_value.data(),static_cast<DWORD>(ground_air_value.size()))==1U && ground_air_value[0]==L'1';
+    const auto ground_air_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_GROUND_AIR_LUT",
+        ground_air_value.data(),static_cast<DWORD>(ground_air_value.size()));
+    experimental_ground_air_lut_=validated_render_feature_enabled(ground_air_length,ground_air_value[0]);
+    core::log_format(core::LogLevel::Info,"Ground air LUT default=ON (explicit 0 disables) requested={}",experimental_ground_air_lut_);
     ground_air_lut_target_.Reset();
     if(experimental_ground_air_lut_) {
         try { create_target(scene_color_format,512U,288U,bloom_clear,ground_air_lut_target_,
@@ -1677,6 +1680,8 @@ void Dx12Renderer::create_graphics_pipeline() {
 }
 
 void Dx12Renderer::create_terrain_pipeline() {
+    core::log_format(core::LogLevel::Info,"Stable shadow snap default=ON (explicit 0 disables) requested={}; resolution-phase and cinema gates retained",
+        stable_shadow_snap_enabled());
     const auto shader_directory = executable_directory() / "shaders";
     const auto vertex_shader = read_binary_file(shader_directory / "terrain_vs.cso");
     const auto pixel_shader = read_binary_file(shader_directory / "terrain_ps.cso");
@@ -5048,7 +5053,7 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
     vegetation_color_draws_.clear();
     for (auto& draws:vegetation_shadow_draws_) draws.clear();
     const MeshVisibilityFrustum camera_frustum(constants);
-    const bool validated_coarse_shadow=diagnostic_coarse_shadow_snap() && coarse_shadow_snap_allowed(shadow_map_size_,shadow_cascade_resolution(1U),cinematic_);
+    const bool validated_coarse_shadow=stable_shadow_snap_enabled() && coarse_shadow_snap_allowed(shadow_map_size_,shadow_cascade_resolution(1U),cinematic_);
     const auto cascade_cameras=sun_shadow_cameras(camera_,light.direction,
         shadow_cache_snap_resolution(camera_,scene_extent_.height,shadow_map_size_,coarse_shadow_snap&&!cinematic_,
             validated_coarse_shadow),
@@ -5377,7 +5382,7 @@ void Dx12Renderer::update_terrain_vegetation_visibility() {
         visual_tuning_.get(VisualTuningId::ShadowDistance);
     const bool mid_shadow_active=camera_.world_height<=shadow_maximum_height &&
         metro_zoom_band(camera_.world_height,aspect)<=MetroZoomBand::Block;
-    const bool validated_coarse_shadow=diagnostic_coarse_shadow_snap() && coarse_shadow_snap_allowed(shadow_map_size_,shadow_cascade_resolution(1U),cinematic_);
+    const bool validated_coarse_shadow=stable_shadow_snap_enabled() && coarse_shadow_snap_allowed(shadow_map_size_,shadow_cascade_resolution(1U),cinematic_);
     const auto shadow_cameras=sun_shadow_cameras(camera_,shadow_lighting.direction,
         shadow_cache_snap_resolution(camera_,scene_extent_.height,shadow_map_size_,gpu_budget_status().material_scale<.5F&&!cinematic_,
             validated_coarse_shadow),
@@ -8031,7 +8036,7 @@ void Dx12Renderer::render_frame() {
         visual_tuning_.get(VisualTuningId::ShadowDistance);
     const bool shadow_enabled = shadow_map_.Get() != nullptr && shadow_sun_active_ &&
         camera_.world_height <= shadow_maximum_height && (draw_local_roads || draw_buildings);
-    const bool validated_coarse_shadow=diagnostic_coarse_shadow_snap() && coarse_shadow_snap_allowed(shadow_map_size_,shadow_cascade_resolution(1U),cinematic_);
+    const bool validated_coarse_shadow=stable_shadow_snap_enabled() && coarse_shadow_snap_allowed(shadow_map_size_,shadow_cascade_resolution(1U),cinematic_);
     const UINT shadow_snap_resolution=shadow_cache_snap_resolution(camera_,scene_extent_.height,
         shadow_map_size_,gpu_budget.material_scale<.5F&&!cinematic_,
         validated_coarse_shadow);
@@ -11561,7 +11566,7 @@ void Dx12Renderer::shutdown() noexcept {
     tone_map_normal_pipeline_state_.Reset();
     experimental_normal_composite_=true;
     ground_air_lut_pipeline_state_.Reset(); tone_map_ground_air_pipeline_state_.Reset();
-    experimental_ground_air_lut_=false;
+    experimental_ground_air_lut_=true;
     photo_prepare_pipeline_state_.Reset();
     photo_bokeh_pipeline_state_.Reset();
     post_process_root_signature_.Reset();

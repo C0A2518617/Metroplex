@@ -116,6 +116,8 @@ def runtime_controls(environment, disable_loading_prefetch):
     # Default-on options are disabled only by the exact override "0". Save
     # raw values as well as expected state; runtime output proves selection.
     default_on = {
+        'coarse_shadow_snap': 'METROPLEX_EXPERIMENTAL_COARSE_SHADOW_SNAP',
+        'ground_air_lut': 'METROPLEX_EXPERIMENTAL_GROUND_AIR_LUT',
         'perspective_temporal': 'METROPLEX_EXPERIMENTAL_PERSPECTIVE_TEMPORAL',
         'normal_composite': 'METROPLEX_EXPERIMENTAL_NORMAL_COMPOSITE',
         'specialized_terrain': 'METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN',
@@ -130,8 +132,8 @@ def runtime_controls(environment, disable_loading_prefetch):
     controls['default_on_overrides'] = {variable: environment.get(variable)
                                         for variable in default_on.values()}
     controls.update({
-        'ground_air_lut_requested': environment.get('METROPLEX_EXPERIMENTAL_GROUND_AIR_LUT') == '1',
         'ground_air_lut_override': environment.get('METROPLEX_EXPERIMENTAL_GROUND_AIR_LUT'),
+        'coarse_shadow_snap_override': environment.get('METROPLEX_EXPERIMENTAL_COARSE_SHADOW_SNAP'),
         'water_query_every_frame_requested': environment.get('METROPLEX_WATER_QUERY_EVERY_FRAME') == '1',
         'water_query_every_frame_override': environment.get('METROPLEX_WATER_QUERY_EVERY_FRAME'),
         'raster_shadow_copy_requested': environment.get('METROPLEX_EXPERIMENTAL_RASTER_SHADOW_COPY') == '1',

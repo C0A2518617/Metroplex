@@ -1082,7 +1082,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> ground_air_lut_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> tone_map_ground_air_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12Resource> ground_air_lut_target_;
-    bool experimental_ground_air_lut_ = false;
+    bool experimental_ground_air_lut_ = true;
     bool experimental_normal_composite_ = true;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> photo_prepare_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> photo_bokeh_pipeline_state_;
