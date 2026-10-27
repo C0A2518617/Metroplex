@@ -11,6 +11,7 @@ import re
 ERROR = re.compile(r"(?:fatal error|\berror(?:\s+[A-Z]+\d+|:)|\[ERROR\]|^FAILED:|\*\*\*(?:Failed|Exception|Timeout)|CMake Error|ninja: build stopped)", re.I)
 TEST = re.compile(r"^\s*(\d+)/(\d+)\s+Test\s+#\d+:")
 RESULT = re.compile(r"\d+% tests passed, \d+ tests failed out of \d+")
+NOT_RUN = re.compile(r"\*\*\*\s*(?:Not Run|Skipped|Disabled)|The following tests did not run|\(Disabled\)|Test not available without configuration", re.I)
 
 
 def summarize(path: Path, exit_code: int | None = None) -> dict:
@@ -19,6 +20,7 @@ def summarize(path: Path, exit_code: int | None = None) -> dict:
     context: list[dict] = []
     after = 0
     errors = 0
+    not_run = 0
     lines = 0
     progress = None
     result = None
@@ -39,6 +41,8 @@ def summarize(path: Path, exit_code: int | None = None) -> dict:
                     entry["text"] += " [truncated; see local log]"
                 tail.append(entry)
                 is_error = ERROR.search(text) is not None
+                if NOT_RUN.search(text):
+                    not_run += 1
                 if is_error:
                     errors += 1
                 if is_error and not context:
@@ -67,6 +71,7 @@ def summarize(path: Path, exit_code: int | None = None) -> dict:
         "test_result": result,
         "test_time": elapsed,
         "error_matches": errors,
+        "skipped_or_not_run_matches": not_run,
     }
     # A completion-looking line alone cannot prove the parent command succeeded.
     if exit_code != 0 and context:

@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import sys
 
-VERSION = 1
+VERSION = 2
 SLOW_LABELS = {"dx12", "gpu", "long", "performance", "fresh-process", "startup", "city", "e2e"}
 SLOW_NAME = re.compile(r"dx12|benchmark|capture|startup|loading|fixture|soak|(?:200k|50000|200000|1000000)|shinkyo|hachiyo|core_simulation|^metroplex_tests$")
 IDENTITY_FIELDS = {"source_tree_sha256", "artifact_manifest_sha256", "configure_sha256",
@@ -19,18 +19,29 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def tier(test):
+def classification(test):
     props = {p["name"]: p["value"] for p in test.get("properties", [])}
     labels = props.get("LABELS", [])
     if not isinstance(labels, list):
         raise ValueError("LABELS must be a list in CTest JSON")
     timeout = props.get("TIMEOUT")
-    if SLOW_LABELS.intersection(labels) or SLOW_NAME.search(test["name"]) or (timeout is not None and float(timeout) > 60):
-        return "slow"
+    reasons = []
+    if slow_labels := sorted(SLOW_LABELS.intersection(labels)):
+        reasons.append("slow labels: " + ", ".join(slow_labels))
+    if SLOW_NAME.search(test["name"]):
+        reasons.append("conservative slow-name rule")
+    if timeout is not None and float(timeout) > 60:
+        reasons.append("TIMEOUT > 60 seconds")
+    if reasons:
+        return {"tier": "slow", "reasons": reasons}
     # Missing/unbounded metadata never implies fast. No historical failures excluded.
     if "cpu" in labels and timeout is not None and 0 < float(timeout) <= 30:
-        return "fast"
-    return "related"
+        return {"tier": "fast", "reasons": ["explicit cpu label and positive TIMEOUT <= 30 seconds"]}
+    return {"tier": "related", "reasons": ["insufficient metadata for fast; manual review required"]}
+
+
+def tier(test):
+    return classification(test)["tier"]
 
 
 def make_plan(inventory, selected_tier, pattern=None, expected_count=None, identity=None, receipt=None):
@@ -51,8 +62,10 @@ def make_plan(inventory, selected_tier, pattern=None, expected_count=None, ident
     groups = {key: [] for key in ("fast", "related", "slow")}
     selected = []
     deferred = []
+    classifications = {}
     for test in sorted(tests, key=lambda t: t["name"]):
-        group = tier(test)
+        classifications[test["name"]] = classification(test)
+        group = classifications[test["name"]]["tier"]
         groups[group].append(test["name"])
         searchable = test["name"] + " " + " ".join(str(p.get("value")) for p in test.get("properties", []) if p["name"] == "LABELS")
         relevant = match is None or match.search(searchable) is not None
@@ -73,13 +86,17 @@ def make_plan(inventory, selected_tier, pattern=None, expected_count=None, ident
         code = receipt.get("exit_code")
         if type(code) is not int:
             raise ValueError("receipt exit_code must be an integer")
+        execution_proven = (bool(selected) and receipt.get("executed") is True
+                            and receipt.get("selected") == selected
+                            and receipt.get("suite_result") == "PASS")
         prior = {"status": "SAME_INPUT_RECORDED" if receipt.get("plan_key") == key else "DIFFERENT_INPUT",
-                 "exit_code": code, "result": "PASS" if code == 0 else "FAIL"}
+                 "exit_code": code, "result": "FAIL" if code != 0 else ("PASS" if execution_proven else "NOT_PROVEN")}
     regex = "^(?:" + "|".join(re.escape(name) for name in selected) + ")$" if selected else None
     return {"status": "PLAN_ONLY" if selected else "EMPTY_SELECTION", "executed": False,
             "suite_result": "NOT_RUN", "policy_version": VERSION, "plan_key": key,
             "reuse_identity_supplied": identity is not None, "prior_receipt": prior,
             "inventory_count": len(tests), "tier": selected_tier, "groups": groups,
+            "classifications": classifications,
             "selected": selected, "deferred_slow": deferred, "ctest_name_regex": regex,
             "required_gate": "build.bat test (all targets + Web UI + full CTest); unchanged",
             "warning": "Partitions are planning hints; related contains unclassified tests requiring manual review. No release acceptance implied."}

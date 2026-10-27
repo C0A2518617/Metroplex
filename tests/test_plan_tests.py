@@ -29,6 +29,7 @@ class PlanTests(unittest.TestCase):
 
     def test_gpu_precedes_cpu(self):
         self.assertEqual(planner.tier(case("small", ["cpu", "dx12"], 10)), "slow")
+        self.assertIn("slow labels: dx12", planner.classification(case("small", ["cpu", "dx12"], 10))["reasons"])
 
     def test_large_and_core_quarantined(self):
         for name in ("metroplex_tests", "metroplex_core_simulation_tests", "new200k", "city_fixture"):
@@ -41,6 +42,7 @@ class PlanTests(unittest.TestCase):
         result = planner.make_plan(inventory(case("small", ["cpu"], 10), case("unknown"), case("dx12")), "slow")
         self.assertEqual(sorted(sum(result["groups"].values(), [])), ["dx12", "small", "unknown"])
         self.assertFalse(result["executed"])
+        self.assertEqual(result["classifications"]["unknown"]["tier"], "related")
 
     def test_related_includes_fast_and_defers_gpu(self):
         result = planner.make_plan(inventory(case("economy_cpu", ["cpu"], 10), case("economy_gpu", ["gpu"])), "related", "economy")
@@ -83,6 +85,27 @@ class PlanTests(unittest.TestCase):
     def test_incomplete_identity_rejected(self):
         with self.assertRaises(ValueError):
             planner.make_plan(inventory(case("x")), "fast", identity={"source_tree_sha256": "a" * 64})
+
+    def test_zero_exit_requires_nonempty_executed_selection(self):
+        identity = {k: "a" * 64 for k in planner.IDENTITY_FIELDS}
+        data = inventory(case("x", ["cpu"], 10))
+        plan = planner.make_plan(data, "fast", identity=identity)
+        receipt = {"plan_key": plan["plan_key"], "exit_code": 0}
+        self.assertEqual(planner.make_plan(data, "fast", identity=identity, receipt=receipt)["prior_receipt"]["result"], "NOT_PROVEN")
+        receipt.update(executed=True, selected=["x"], suite_result="PASS")
+        self.assertEqual(planner.make_plan(data, "fast", identity=identity, receipt=receipt)["prior_receipt"]["result"], "PASS")
+        empty = planner.make_plan(data, "related", "missing", identity=identity)
+        receipt.update(plan_key=empty["plan_key"], selected=[])
+        self.assertEqual(planner.make_plan(data, "related", "missing", identity=identity, receipt=receipt)["prior_receipt"]["result"], "NOT_PROVEN")
+
+    def test_source_and_config_mismatch_preserve_recorded_failure(self):
+        data = inventory(case("x", ["cpu"], 10))
+        identity = {k: "a" * 64 for k in planner.IDENTITY_FIELDS}
+        plan = planner.make_plan(data, "fast", identity=identity)
+        for field in ("source_tree_sha256", "configure_sha256"):
+            changed = dict(identity, **{field: "b" * 64})
+            result = planner.make_plan(data, "fast", identity=changed, receipt={"plan_key": plan["plan_key"], "exit_code": 8})
+            self.assertEqual(result["prior_receipt"], {"status": "DIFFERENT_INPUT", "exit_code": 8, "result": "FAIL"})
 
     def test_invalid_regex_rejected(self):
         with self.assertRaises(ValueError):
