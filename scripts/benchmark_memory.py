@@ -73,6 +73,7 @@ def summarize_performance(directory):
             'static_shadow_bind_enabled_frames', 'visible_water_gate_enabled_frames',
             'specialized_terrain_enabled_frames', 'specialized_terrain_selected_frames',
             'perspective_temporal_enabled_frames', 'perspective_temporal_selected_frames',
+            'normal_composite_selected_frames',
             'water_predication_enabled_frames', 'water_predication_issued_frames',
             'water_predication_result_valid_frames', 'water_predication_result_visible_frames',
             'water_occlusion_query_draws',
@@ -116,6 +117,7 @@ def runtime_controls(environment, disable_loading_prefetch):
     # raw values as well as expected state; runtime output proves selection.
     default_on = {
         'perspective_temporal': 'METROPLEX_EXPERIMENTAL_PERSPECTIVE_TEMPORAL',
+        'normal_composite': 'METROPLEX_EXPERIMENTAL_NORMAL_COMPOSITE',
         'specialized_terrain': 'METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN',
         'terrain_material_cache': 'METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE',
         'water_range_cull': 'METROPLEX_EXPERIMENTAL_WATER_RANGE_CULL',

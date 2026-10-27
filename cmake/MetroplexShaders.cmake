@@ -277,6 +277,13 @@ function(metroplex_add_shader_targets)
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
                 -Fo "${SHADER_OUTPUT_DIR}/temporal_perspective_ps.cso"
             DEPENDS ${temporal_perspective_inputs} VERBATIM)
+        metroplex_shader_inputs(normal_composite_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl")
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/tone_map_normal_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0
+                -D METROPLEX_NORMAL_COMPOSITE=1 -E toneMapPS
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
+                -Fo "${SHADER_OUTPUT_DIR}/tone_map_normal_ps.cso"
+            DEPENDS ${normal_composite_inputs} VERBATIM)
         # The specialized normal terrain pixel shader is optional at runtime;
         # the generic terrain shader remains the fallback.
         metroplex_shader_inputs(terrain_normal_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl")
@@ -320,6 +327,7 @@ function(metroplex_add_shader_targets)
         set(runtime_shader_outputs)
         foreach(shader IN ITEMS
             temporal_perspective_ps.cso
+            tone_map_normal_ps.cso
             terrain_normal_ps.cso
             terrain_material_read_ps.cso
             terrain_material_write_ps.cso

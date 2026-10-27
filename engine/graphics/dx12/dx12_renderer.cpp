@@ -1043,6 +1043,23 @@ void Dx12Renderer::create_post_process_pipeline() {
     description.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
     throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&description,
         IID_PPV_ARGS(&tone_map_pipeline_state_)), "CreateGraphicsPipelineState(tone map)");
+    tone_map_normal_pipeline_state_.Reset();
+    std::array<wchar_t,3> normal_composite_value{};
+    const auto normal_composite_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_NORMAL_COMPOSITE",
+        normal_composite_value.data(),static_cast<DWORD>(normal_composite_value.size()));
+    experimental_normal_composite_=validated_render_feature_enabled(normal_composite_length,normal_composite_value[0]);
+    if(experimental_normal_composite_) {
+        try {
+            const auto shader=read_binary_file(shader_directory/"tone_map_normal_ps.cso");
+            auto normal_description=description;
+            normal_description.PS={shader.data(),shader.size()};
+            throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&normal_description,
+                IID_PPV_ARGS(&tone_map_normal_pipeline_state_)),"CreateGraphicsPipelineState(normal tone map)");
+        } catch(const std::exception& error) {
+            tone_map_normal_pipeline_state_.Reset();
+            core::log_format(core::LogLevel::Warning,"Normal tone map unavailable; retaining generic: {}",error.what());
+        }
+    }
     core::log(core::LogLevel::Info,
         "DirectX 12 HDR, TAA, multiscale bloom, half-resolution SSAO, and tone-map pipelines initialized");
 }
@@ -10868,7 +10885,11 @@ void Dx12Renderer::render_frame() {
     command_list_->OMSetRenderTargets(1U, &tone_output_rtv, FALSE, nullptr);
     command_list_->RSSetViewports(1U, &output_viewport);
     command_list_->RSSetScissorRects(1U, &output_scissor);
-    command_list_->SetPipelineState(tone_map_pipeline_state_.Get());
+    const bool normal_composite=normal_composite_allowed(experimental_normal_composite_,
+        tone_map_normal_pipeline_state_.Get()!=nullptr,post_constants[55],post_constants[60],
+        post_constants[61],post_constants[62]);
+    frame_metrics_.normal_composite_selected=normal_composite;
+    command_list_->SetPipelineState(normal_composite ? tone_map_normal_pipeline_state_.Get() : tone_map_pipeline_state_.Get());
     command_list_->DrawInstanced(3U, 1U, 0U, 0U);
     ++frame_metrics_.draw_calls;
     ++frame_metrics_.triangles;
@@ -11457,6 +11478,8 @@ void Dx12Renderer::shutdown() noexcept {
     bloom_extract_pipeline_state_.Reset();
     bloom_downsample_pipeline_state_.Reset();
     tone_map_pipeline_state_.Reset();
+    tone_map_normal_pipeline_state_.Reset();
+    experimental_normal_composite_=true;
     photo_prepare_pipeline_state_.Reset();
     photo_bokeh_pipeline_state_.Reset();
     post_process_root_signature_.Reset();

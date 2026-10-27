@@ -786,6 +786,7 @@ public:
         bool specialized_terrain_selected = false;
         bool perspective_temporal_enabled = false;
         bool perspective_temporal_selected = false;
+        bool normal_composite_selected = false;
         bool water_predication_enabled = false;
         bool water_predication_issued = false;
         // Delayed result from the fence-completed slot, like GPU timestamps.
@@ -1076,6 +1077,8 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> bloom_extract_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> bloom_downsample_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> tone_map_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> tone_map_normal_pipeline_state_;
+    bool experimental_normal_composite_ = true;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> photo_prepare_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> photo_bokeh_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> post_process_rtv_heap_;

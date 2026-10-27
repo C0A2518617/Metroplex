@@ -76,7 +76,15 @@ cbuffer PostProcessConstants : register(b0) {
     float4 vehicleHeadlightControl;
 };
 
+#ifdef METROPLEX_NORMAL_COMPOSITE
+// Specialization only changes references after the shared cbuffer declaration.
+#define photoFocusDepth 0.0f
+#define photoBlurStrength 0.0f
+#define photoGradeStrength 0.0f
+bool cinemaEnabled() { return false; }
+#else
 bool cinemaEnabled() { return atmosphericWeatherPacked >= 4.0f; }
+#endif
 float weatherWetness() { return fmod(floor(atmosphericWeatherPacked * .5f + .0001f),2.0f); }
 uint postQualityTier() {
     return visualTuning1.y >= .90f ? 0U :

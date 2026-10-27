@@ -1,12 +1,20 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <cmath>
 namespace metroplex::graphics {
 // Validated render paths are enabled unless an exact environment value "0"
 // explicitly opts out. Missing/empty/unrecognized values retain the default.
 constexpr bool validated_render_feature_enabled(std::uint32_t value_length,wchar_t first) noexcept {
     return !(value_length==1U && first==L'0');
 }
+inline bool normal_composite_allowed(bool enabled,bool pipeline_ready,float packed_weather,
+    float focus,float blur,float grade) noexcept {
+    return enabled && pipeline_ready && std::isfinite(packed_weather) && packed_weather < 4.0F &&
+        std::isfinite(focus) && focus >= 0.0F && std::isfinite(blur) && blur == 0.0F &&
+        std::isfinite(grade) && grade == 0.0F;
+}
+
 constexpr bool perspective_temporal_allowed(bool enabled,bool pipeline_ready,float bound_camera_mode) noexcept {
     return enabled && pipeline_ready && bound_camera_mode<2.0F;
 }

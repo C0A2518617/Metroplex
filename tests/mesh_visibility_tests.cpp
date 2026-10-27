@@ -46,6 +46,21 @@ int main() {
         !validated_render_feature_enabled(2U,L'0') ||
         !validated_render_feature_enabled(100U,L'0'))return 93;
 
+    {
+        const auto eligible=[](float packed,float focus,float blur,float grade) {
+            return normal_composite_allowed(true,true,packed,focus,blur,grade);
+        };
+        const float nan=std::numeric_limits<float>::quiet_NaN();
+        const float inf=std::numeric_limits<float>::infinity();
+        if(!eligible(0.F,0.F,0.F,0.F) || !eligible(3.F,1.F,0.F,0.F) ||
+            eligible(4.F,0.F,0.F,0.F) || eligible(0.F,-1.F,0.F,0.F) ||
+            eligible(0.F,0.F,.1F,0.F) || eligible(0.F,0.F,0.F,.1F) ||
+            eligible(nan,0.F,0.F,0.F) || eligible(0.F,nan,0.F,0.F) ||
+            eligible(0.F,0.F,inf,0.F) || eligible(0.F,0.F,0.F,nan) ||
+            normal_composite_allowed(false,true,0.F,0.F,0.F,0.F) ||
+            normal_composite_allowed(true,false,0.F,0.F,0.F,0.F)) return 101;
+    }
+
     for(float camera_mode: {0.F,1.F,1.999F,2.F,3.F}) {
         if(perspective_temporal_allowed(true,true,camera_mode)!=(camera_mode<2.F) ||
             perspective_temporal_allowed(false,true,camera_mode) ||
