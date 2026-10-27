@@ -89,12 +89,25 @@ RoadRenderMesh dictionary_fixture(RoadRenderMesh mesh) {
     while(mesh.vertices.size()<2048U)mesh.vertices.push_back(original[mesh.vertices.size()%original.size()]);
     return mesh;
 }
-void stage_detail(Renderer& renderer, std::uint64_t key, const RoadRenderMesh& mesh, std::uint64_t city_epoch = 7) {
+void stage_detail(Renderer& renderer, std::uint64_t key, const RoadRenderMesh& mesh, std::uint64_t city_epoch) {
     for (int attempt = 0; attempt < 100; ++attempt) {
         if (renderer.stage_building_detail(key,mesh,city_epoch)) return;
         frame(renderer);
     }
     throw std::runtime_error("detail tile staging made no bounded progress");
+}
+void stage_partial_detail(Renderer& renderer, std::uint64_t key, const RoadRenderMesh& mesh,
+    std::uint64_t city_epoch, const char* completed_message, const char* progress_message) {
+    // Resource allocation and byte submission are separate bounded stages.
+    // Stop before rendering the first queued byte so cancellation below still
+    // exercises a live, unsubmitted copy into the replacement destination.
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        const auto uploaded = renderer.frame_metrics().last_upload_bytes;
+        require(!renderer.stage_building_detail(key,mesh,city_epoch,1),completed_message);
+        if (renderer.frame_metrics().last_upload_bytes > uploaded) return;
+        frame(renderer);
+    }
+    throw std::runtime_error(progress_message);
 }
 void render_issue_regressions(Renderer& renderer,const std::filesystem::path& directory) {
     renderer.clear_authored_building_tiles();
@@ -516,8 +529,8 @@ int main() {
         require(!renderer.stage_building_detail(10,old_mesh,7),"detail uploaded before body publication");
         renderer.publish_building_detail_body(7);
         renderer.select_building_details(detail_keys);
-        stage_detail(renderer,10,old_mesh);
-        stage_detail(renderer,20,distant);
+        stage_detail(renderer,10,old_mesh,7);
+        stage_detail(renderer,20,distant,7);
         require(capture(renderer,directory / "old_facade.bmp") != new_pixels,
             "old detail fixture did not produce visible stale facade geometry");
         const std::array<std::uint64_t,3> discard_keys{10U,10U,9999U};
@@ -529,32 +542,21 @@ int main() {
 
         // Also discard an active facade with a partially queued replacement.
         // Its unsubmitted upload must be cancelled before its destination dies.
-        stage_detail(renderer,10,old_mesh);
+        stage_detail(renderer,10,old_mesh,7);
         frame(renderer);
         renderer.refresh_building_details();
         require(capture(renderer,directory / "partial_facade_refresh.bmp") != new_pixels,
             "ordinary refresh hid the previous complete facade");
-        bool queued_partial = false;
-        for (int attempt = 0; attempt < 100; ++attempt) {
-            const auto uploaded = renderer.frame_metrics().last_upload_bytes;
-            require(!renderer.stage_building_detail(10,new_mesh,7,1),
-                "one-byte detail replacement completed unexpectedly");
-            if (renderer.frame_metrics().last_upload_bytes > uploaded) {
-                queued_partial = true;
-                break;
-            }
-            frame(renderer);
-        }
-        require(queued_partial,"detail replacement failed to queue a partial upload");
+        stage_partial_detail(renderer,10,new_mesh,7,
+            "one-byte detail replacement completed unexpectedly",
+            "detail replacement failed to queue a partial upload");
         renderer.discard_building_details(discard_keys);
         require(capture(renderer,directory / "discarded_pending_facade.bmp") == new_pixels,
             "discarding current and pending details left geometry or shadows");
-        stage_detail(renderer,10,old_mesh);
+        stage_detail(renderer,10,old_mesh,7);
         frame(renderer);
         renderer.refresh_building_details();
-        const auto before_switch_upload = renderer.frame_metrics().last_upload_bytes;
-        require(!renderer.stage_building_detail(10,new_mesh,7,1),"partial city-switch fixture completed");
-        require(renderer.frame_metrics().last_upload_bytes > before_switch_upload,
+        stage_partial_detail(renderer,10,new_mesh,7,"partial city-switch fixture completed",
             "city-switch fixture did not queue a partial upload");
         renderer.begin_building_detail_city(8);
         require(!renderer.has_building_detail(10) && !renderer.has_building_detail(20),
@@ -678,7 +680,7 @@ int main() {
         require(commit(renderer,{{9000,1}}),"wide tile commit failed");
         const std::array<std::uint64_t,1> wide_detail{9001};
         renderer.select_building_details(wide_detail);
-        stage_detail(renderer,9001,wide);
+        stage_detail(renderer,9001,wide,8);
         for(const auto quality:{0U,1U,2U})for(const auto yaw:{0.0,.7}) {
             renderer.set_visual_quality(quality);
             camera.yaw=yaw;renderer.set_camera(camera,MetroZoomBand::Close);

@@ -47,7 +47,8 @@ void check_physical_pointer_sampling(metroplex::platform::windows::Win32Window& 
         throw std::runtime_error("disabled input accepted a physical pointer");
     window.set_input_enabled(true);
 }
-std::vector<std::uint64_t> capture_production_car_pair(const std::filesystem::path& directory,
+std::vector<std::uint64_t> capture_production_car_pair(metroplex::graphics::dx12::Dx12Renderer& renderer,
+    const std::filesystem::path& directory,
     bool compact=true, bool device_local=true) {
     using namespace metroplex;
     std::filesystem::create_directories(directory);
@@ -74,12 +75,12 @@ std::vector<std::uint64_t> capture_production_car_pair(const std::filesystem::pa
     if (seed_scene.actor_count != 1U || seed_scene.groups.empty())
         throw std::runtime_error("production car capture has no actor");
     const auto position=seed_scene.groups.front().instances.front().position;
-    platform::windows::Win32Window window;
-    if (!window.create(L"Metroplex production car LOD pair",960U,640U))
-        throw std::runtime_error("production car capture window failed");
-    graphics::dx12::Dx12Renderer renderer;
+    renderer.clear_actor_instance_residency();
+    if (!renderer.verify_resource_pool_accounting() ||
+        renderer.frame_metrics().compact_actor_geometry_resources != 0U ||
+        renderer.frame_metrics().compact_actor_instance_capacity_bytes != 0U)
+        throw std::runtime_error("actor residency boundary retained geometry/arenas or broke tracking");
     renderer.set_actor_storage_policy(compact,device_local);
-    renderer.initialize(window.native_handle(),window.width(),window.height());
     renderer.set_vsync(false);
     renderer.set_time_of_day(13.5F);
     renderer.set_visual_quality(0U);
@@ -148,22 +149,19 @@ std::vector<std::uint64_t> capture_production_car_pair(const std::filesystem::pa
             << " index_stored=" << metrics.compact_actor_index_stored_bytes
             << " geometry=" << metrics.compact_actor_geometry_bytes << '\n';
     }
-    renderer.shutdown();
-    window.destroy();
     return hashes;
 }
 } // namespace
 
-void check_automatic_actor_patrol() {
+void check_automatic_actor_patrol(metroplex::graphics::dx12::Dx12Renderer& renderer) {
     using namespace metroplex;
     const auto directory=std::filesystem::temp_directory_path()/
         ("metroplex_actor_patrol_"+std::to_string(GetCurrentProcessId())+"_"+
             std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     graphics::configure_actor_geometry_reporting(directory,"synthetic-dx12-test");
-    platform::windows::Win32Window window;
-    if(!window.create(L"Metroplex actor CPU patrol",320U,240U))throw std::runtime_error("monitor window failed");
-    graphics::dx12::Dx12Renderer renderer;
-    renderer.initialize(window.native_handle(),window.width(),window.height());renderer.set_vsync(false);
+    renderer.clear_actor_instance_residency();
+    renderer.resize(320U,240U);
+    renderer.set_vsync(false);
     auto mesh=std::make_shared<graphics::RoadRenderMesh>();
     graphics::RoadRenderVertex vertex{};vertex.color[3]=1.F;
     vertex.road_profile=0x20000200U;vertex.road_flags=0x9501U;
@@ -208,12 +206,15 @@ void check_automatic_actor_patrol() {
     }
     if(reports!=1U)throw std::runtime_error("automatic renderer report repeated or missing");
     std::filesystem::remove(directory);
-    renderer.shutdown();window.destroy();graphics::configure_actor_geometry_reporting({},{});
+    renderer.clear_actor_instance_residency();graphics::configure_actor_geometry_reporting({},{});
     std::cout<<"Automatic retained-actor patrol and 1024-vertex frame budget passed\n";
 }
 
 int main(int argc,char** argv) {
     using namespace metroplex;
+    // CTest may terminate a stuck phase before normal stream destruction.
+    // Keep the last completed prerequisite visible in its captured output.
+    std::cout << std::unitbuf;
     platform::windows::Win32Window window;
     if(!window.create(L"Metroplex compact actor smoke",320U,240U)) return 2;
     try {
@@ -223,7 +224,9 @@ int main(int argc,char** argv) {
             return 0;
         }
         graphics::dx12::Dx12Renderer renderer;
+        std::cout << "actor smoke: initialize allocation/culling fixture\n";
         renderer.initialize(window.native_handle(),window.width(),window.height());
+        std::cout << "actor smoke: allocation/culling renderer ready\n";
         renderer.set_vsync(false);
         graphics::RoadCamera camera{};
         camera.pitch=.72;camera.distance=18.;camera.world_height=18.;
@@ -400,21 +403,32 @@ int main(int argc,char** argv) {
         publish(8U);
         if(!verify((8U*graphics::road_actor_template_count),0U)||renderer.frame_metrics().compact_actor_instance_capacity_bytes!=resident_bytes) return 9;
         renderer.shutdown();window.destroy();
+        std::cout << "actor smoke: allocation/culling/shader equivalence passed\n";
         if(renderer.frame_metrics().compact_actor_geometry_resources!=0U||
             renderer.frame_metrics().compact_actor_instance_capacity_bytes!=0U) return 10;
+        // Keep all policy/pixel cases, sharing the expensive product textures
+        // and pipeline setup. Each case explicitly clears compact residency;
+        // the independent main-renderer shutdown proof above remains intact.
+        platform::windows::Win32Window storage_window;
+        if (!storage_window.create(L"Metroplex production car LOD pair",960U,640U))
+            throw std::runtime_error("production car capture window failed");
+        graphics::dx12::Dx12Renderer storage_renderer;
+        std::cout << "actor smoke: initialize shared storage/patrol fixture\n";
+        storage_renderer.initialize(storage_window.native_handle(),storage_window.width(),storage_window.height());
         if(argc==3 && std::string_view(argv[1])=="--capture-dir")
-            capture_production_car_pair(argv[2]);
+            capture_production_car_pair(storage_renderer,argv[2]);
         const auto storage_directory=std::filesystem::temp_directory_path()/
             ("metroplex_actor_storage_"+std::to_string(GetCurrentProcessId()));
-        const auto reference=capture_production_car_pair(storage_directory/"reference",false,false);
+        const auto reference=capture_production_car_pair(storage_renderer,storage_directory/"reference",false,false);
         for (const auto [compact,device_local]:{
             std::pair{true,false},std::pair{false,true},std::pair{true,true}}) {
-            const auto candidate=capture_production_car_pair(storage_directory/
+            const auto candidate=capture_production_car_pair(storage_renderer,storage_directory/
                 (std::string(compact?"compact":"wide")+(device_local?"-device":"-upload")),compact,device_local);
             if (candidate!=reference)
                 throw std::runtime_error("lossless actor storage changed production car pixels");
         }
-        check_automatic_actor_patrol();
+        check_automatic_actor_patrol(storage_renderer);
+        storage_renderer.shutdown();storage_window.destroy();
         return 0;
     } catch(const std::exception& exception) {
         std::cerr<<exception.what()<<'\n';return 1;

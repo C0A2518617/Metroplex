@@ -477,6 +477,10 @@ public:
     void set_actor_vertex_fast_path(bool enabled) noexcept { actor_vertex_fast_path_ = enabled; }
     // Diagnostic A/B policy. Set before publishing the first actor templates.
     void set_actor_storage_policy(bool compact_indices, bool device_local);
+    // Explicit residency boundary for diagnostic A/B scenes. Waits for the GPU
+    // and releases compact templates/arenas while retaining device/pipelines.
+    // Publishing an empty scene still retains residency for ordinary play.
+    void clear_actor_instance_residency();
     void set_full_authored_uploads(bool enabled) noexcept { full_authored_uploads_ = enabled; }
     struct AuthoredUploadMetrics { std::uint64_t requested = 0, transferred = 0, updates = 0, spatial_reused = 0, spatial_rebuilt = 0; double spatial_ms = 0; std::uint64_t shadow_reused = 0, shadow_rendered = 0; };
     [[nodiscard]] const AuthoredUploadMetrics& authored_upload_metrics() const { return authored_upload_metrics_; }
