@@ -109,3 +109,13 @@ body.reduced #flyout.opening #item-panel { animation: none; }
 .tile-grid { position: relative; width: 100%; }
 #items .item { position: absolute; margin: 0; }
 #item-panel, .tile-grid { display: block; }
+
+/* RmlUi scrollbar elements have no browser user-agent dimensions. Give the
+   vertical list its reserved narrow rail; auto width otherwise covers cards. */
+#items, #categories, #panel { overflow-x: hidden; }
+scrollbarvertical { width: 12dp; }
+scrollbarvertical slidertrack { width: 12dp; background-color: #ffffff08; }
+scrollbarvertical sliderbar { width: 8dp; min-height: 24dp; margin-left: 2dp; border-radius: 4dp; background-color: #c5e7f070; }
+scrollbarvertical sliderbar:hover { background-color: #c5e7f0aa; }
+scrollbarvertical sliderbar:active { background-color: #c5e7f0dd; }
+scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 12dp; height: 0; }

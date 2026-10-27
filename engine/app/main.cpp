@@ -19508,6 +19508,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (*type == "utilityFacility") {
                     const auto kind = message.string("kind").value_or("Power");
+                    if (facility_preview_self_test)
+                        core::log_format(core::LogLevel::Info, "Facility test native receipt: kind={}", kind);
                     clear_player_views();
                     utility_facility_mode = kind == "Water" ? ui::UtilityFacilityKind::WaterPlant :
                         kind == "Sewage" ? ui::UtilityFacilityKind::SewagePlant :
@@ -22298,36 +22300,115 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 // bulldozer is now a direct demolition tool, so open any
                 // Build category before selecting the Other tab below.
                 constexpr std::array facility_category_selectors{88U,88U,89U,89U,88U,88U,91U,91U};
-                if (web_ui.ready() && frame_time >= facility_test_next) {
-                    const auto exercise = [&](std::uint32_t selector) {
-                        if (!web_ui.exercise_test_construction_control(selector))
+                // Exercise the surface that actually owns construction input.
+                // Retained mode hides the legacy toolbar; clicking those DOM
+                // selectors would never open the shipped native tray.
+                const auto retained_click = [&](std::string_view target) {
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                    if (rml_construction) {
+                        const auto layout = rml_construction->inspect_layout();
+                        const auto control = std::find_if(layout.begin(), layout.end(), [&](const auto& element) {
+                            return (element.id == target || element.label == target) && element.visible &&
+                                element.width > 0 && element.height > 0;
+                        });
+                        if (control == layout.end()) return false;
+                        const int x = static_cast<int>(control->x + control->width * .5F);
+                        const int y = static_cast<int>(control->y + control->height * .5F);
+                        if (control->id.starts_with("item-")) {
+                            const auto list = std::find_if(layout.begin(), layout.end(), [](const auto& element) {
+                                return element.id == "items" && element.visible;
+                            });
+                            if (list != layout.end() && (y <= list->y || y >= list->y + list->height ||
+                                    control->center_hit != "button:" + control->id)) {
+                                // Outer bounds include scrollbar space. Scroll
+                                // until the requested button itself wins the
+                                // actual center hit test, not a clipping slider.
+                                const int scroll_x = static_cast<int>(list->x + list->width * .5F);
+                                const int scroll_y = static_cast<int>(list->y + list->height * .5F);
+                                (void)rml_construction->pointer("move", 0U, scroll_x, scroll_y);
+                                const float delta = y >= list->y + list->height * .5F ? -1.F : 1.F;
+                                if (!rml_construction->wheel(delta, scroll_x, scroll_y))
+                                    throw std::runtime_error("facility retained item list is not scrollable/hittable");
+                                core::log_format(core::LogLevel::Info,
+                                    "Facility retained scroll: case={} item={} center_y={} clip_top={} clip_bottom={} hit={} delta={}",
+                                    facility_test_case, control->id, y, list->y, list->y + list->height, control->center_hit, delta);
+                                return false; // Next rendered layout owns the new tile position.
+                            }
+                        }
+                        if (control->center_hit != "button:" + control->id) return false;
+                        if (x < 0 || y < 0 || x >= static_cast<int>(window.width()) || y >= static_cast<int>(window.height()))
+                            throw std::runtime_error("facility retained control is outside the viewport");
+                        const bool down = rml_construction->pointer("down", 0U, x, y);
+                        const bool up = rml_construction->pointer("up", 0U, x, y);
+                        core::log_format(core::LogLevel::Info,
+                            "Facility retained click: case={} stage={} id={} label={} point=({}, {}) down={} up={}",
+                            facility_test_case, facility_test_stage, control->id, control->label, x, y, down, up);
+                        return down && up;
+                    }
+#else
+                    (void)target;
+#endif
+                    return false;
+                };
+                bool retained_facility_test = false;
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                retained_facility_test = rml_construction != nullptr;
+#endif
+                constexpr std::array retained_facility_items{"火力発電所", "太陽光発電", "給水施設", "下水処理場",
+                    "埋立地", "ごみ発電施設", "ポケットパーク", "駅前広場"};
+                if (web_ui.hud_ready() && frame_time >= facility_test_next) {
+                    const auto exercise = [&](std::uint32_t selector, std::string_view retained_target) {
+                        if (retained_facility_test) {
+                            // Layout becomes actionable on its first rendered
+                            // frame, after the HUD has published its dock bounds.
+                            if (!retained_click(retained_target)) return false;
+                        } else if (!web_ui.exercise_test_construction_control(selector))
                             throw std::runtime_error("facility Web UI selector request failed");
                         // Measure settling from ExecuteScript submission rather
                         // than the timestamp sampled before first-frame uploads.
                         facility_test_next = std::chrono::steady_clock::now() +
                             std::chrono::milliseconds{250};
                         ++facility_test_stage;
+                        return true;
                     };
                     if (facility_test_stage == 0U) {
-                        exercise(facility_category_selectors[facility_test_case]);
-                        facility_test_category_primed = true;
+                        if (exercise(facility_category_selectors[facility_test_case],
+                            facility_test_case >= 6U ? "地価" : "供給"))
+                            facility_test_category_primed = true;
                     } else if (facility_test_stage == 1U) {
                         if (facility_test_category_primed) {
                             // Opening the tray and choosing its category are
                             // distinct player actions. Waste needs the visible
                             // Other tab after entering through the Power bar.
-                            exercise(facility_test_case == 4U || facility_test_case == 5U ?
-                                92U : facility_category_selectors[facility_test_case]);
-                            --facility_test_stage;
-                            facility_test_category_primed = false;
+                            if (exercise(facility_test_case == 4U || facility_test_case == 5U ?
+                                    92U : facility_category_selectors[facility_test_case],
+                                    facility_test_case >= 6U ? "公園" : facility_test_case >= 4U ? "ごみ" :
+                                    facility_test_case >= 2U ? "上下水道" : "電気")) {
+                                --facility_test_stage;
+                                facility_test_category_primed = false;
+                            }
                         } else {
                             facility_test_build = facility_preview_builds;
-                            exercise(facility_selectors[facility_test_case]);
+                            if (exercise(facility_selectors[facility_test_case], retained_facility_items[facility_test_case])) {
+                                // A real retained click leaves its pointer over
+                                // the tray. Move back to the world before asking
+                                // for the placement ghost, as a player does.
+                                const int x = static_cast<int>(window.width() / 2U);
+                                const int y = static_cast<int>(window.height() / 2U);
+                                window.inject_mouse_move(x, y);
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                                if (rml_construction) (void)rml_construction->pointer("move", 0U, x, y);
+#endif
+                            }
                         }
                     } else if (facility_test_stage == 2U) {
                         if (utility_facility_mode != facility_cases[facility_test_case] ||
                             facility_preview_builds <= facility_test_build)
-                            throw std::runtime_error("facility selection did not produce its preview");
+                            throw std::runtime_error(std::format(
+                                "facility selection did not produce its preview: case={} expected={} actual={} builds={} previous={} retained={}",
+                                facility_test_case, static_cast<unsigned>(facility_cases[facility_test_case]),
+                                utility_facility_mode ? static_cast<int>(*utility_facility_mode) : -1,
+                                facility_preview_builds, facility_test_build, retained_facility_test));
                         const auto expected_mode=!utility_facility_gameplay_spec(facility_cases[facility_test_case]).utility_network ? UtilityMode::Road :
                             facility_cases[facility_test_case]==ui::UtilityFacilityKind::WaterPlant ? UtilityMode::Water :
                             facility_cases[facility_test_case]==ui::UtilityFacilityKind::SewagePlant ? UtilityMode::Sewage : UtilityMode::Power;
@@ -22354,7 +22435,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             // Run Escape through the Web document so its visible tray
                             // closes and the validated native key bridge cancels the
                             // authoritative placement in the same player action.
-                            if (!web_ui.exercise_escape_key_for_test())
+                            if (!(retained_facility_test ? retained_click("close") :
+                                    web_ui.exercise_escape_key_for_test()))
                                 throw std::runtime_error("facility Web UI Escape request failed");
                             facility_test_next = frame_time + std::chrono::milliseconds{250};
                             ++facility_test_stage;

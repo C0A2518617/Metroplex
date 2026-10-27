@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <thread>
 
 using namespace metroplex::ui;
 using Microsoft::WRL::ComPtr;
@@ -81,7 +82,8 @@ int wmain(int argc,wchar_t** argv) {
         require(ui.initialize(bin/L"rml_construction",[&](std::string command){require(validate_web_message(command).accepted,"Invalid emitted command: "+command);commands.push_back(std::move(command));},[](std::string_view){}),"RmlUi initialization failed");
         RetainedConstructionFrame state;state.width=width;state.height=height;state.visible=true;state.cash=100000;
         RetainedConstructionStyle style;style.scale=width>=1800?1.275F:1.F;style.bottom=150*style.scale;style.glass=false;style.reduced_motion=true;ui.set_style(style);
-        ui.set_catalog({{"build.fire","$1000","$350 / 月","道路から3m以内",true,"500","18 × 14m"},{"road.local","$11 / m","","",true,"",""}});
+        ui.set_catalog({{"build.fire","$1000","$350 / 月","道路から3m以内",true,"500","18 × 14m"},{"road.local","$11 / m","","",true,"",""},
+            {"build.sewage","$5000","$100 / 月","道路から3m以内",true,"2500","48 × 44m"}});
         std::string fixture=R"({"unlocks":{"industrial":true},"zoning":{"active":false,"depth":10,"paintMode":"Fill"},"terrain":{"radius":8,"strength":0.8},"directConstruction":{"items":[)";
         for(int i=0;i<12;++i){if(i)fixture+=',';fixture+="{\"id\":\"fixture-"+std::to_string(i)+"\",\"name\":\"住宅 "+std::to_string(i+1)+"\",\"use\":0,\"price\":1000,\"width\":10,\"depth\":12}";}
         fixture+="]}}";ui.set_snapshot(fixture);
@@ -107,6 +109,57 @@ int wmain(int argc,wchar_t** argv) {
         click("group-0");require(element("category-7").visible,"Road and rail categories are incomplete");capture("11-roads");
         click("category-5");require(element("item-3").visible,"Rail track catalog is incomplete");capture("12-rail-tracks");ui.cancel();
         click("group-2");click("category-0");require(element("item-0").label=="送電線","Power line is not first in the power catalog");capture("13-power");
+        // The fourth water-service card is clipped by the shipped scrolling
+        // list. Exercise pointer/wheel input before its real button click,
+        // rather than invoking a hidden/off-clip element or emitting a command.
+        click("category-1");
+        unsigned scrolls = 0;
+        for (; scrolls < 12; ++scrolls) {
+            frame();
+            const auto item = element("item-3"), list = element("items");
+            const float center = item.y + item.height * .5F;
+            std::cout << "Facility scroll frame=" << scrolls << " item_top=" << item.y << " center=" << center
+                << " clip_top=" << list.y << " clip_bottom=" << list.y + list.height << " hit=" << item.center_hit << '\n';
+            if (center > list.y && center < list.y + list.height && item.center_hit == "button:" + item.id) break;
+            const int x = static_cast<int>(list.x + list.width * .5F);
+            const int y = static_cast<int>(list.y + list.height * .5F);
+            (void)ui.pointer("move", 0, x, y);
+            require(ui.wheel(center >= list.y + list.height * .5F ? -1.F : 1.F, x, y), "Facility item list wheel missed");
+            // RmlUi smooth scrolling uses the SystemInterface steady clock.
+            // Back-to-back windowless Update calls are not rendered frames;
+            // allow one normal frame interval before checking the new offset.
+            std::this_thread::sleep_for(std::chrono::milliseconds{16});
+        }
+        require(scrolls > 0 && scrolls < 12, "Fourth facility tile did not become hittable through scrolling");
+        // A center entering the clip does not mean the smooth wheel gesture
+        // has finished. Wait for three real, stable layout frames before the
+        // down/up action so scrolling cannot change its target mid-click.
+        float previous_top = element("item-3").y;
+        unsigned stable_frames = 0;
+        for (unsigned settle = 0; settle < 32 && stable_frames < 3; ++settle) {
+            std::this_thread::sleep_for(std::chrono::milliseconds{16});
+            frame();
+            const float top = element("item-3").y;
+            stable_frames = std::abs(top - previous_top) < .1F ? stable_frames + 1U : 0U;
+            previous_top = top;
+        }
+        require(stable_frames == 3, "Facility list smooth scrolling did not settle before selection");
+        const auto sewage = element("item-3");
+        require(sewage.enabled && sewage.center_hit == "button:" + sewage.id,
+            "Sewage tile is not enabled and directly hittable after list scrolling");
+        const auto before_sewage = commands.size();
+        std::cout << "Facility scroll target id=" << sewage.id << " label=" << sewage.label
+            << " point=" << sewage.x + sewage.width * .5F << ',' << sewage.y + sewage.height * .5F
+            << " enabled=" << sewage.enabled << " center_hit=" << sewage.center_hit
+            << " commands_before=" << before_sewage << '\n';
+        click("item-3");
+        for (std::size_t i = before_sewage; i < commands.size(); ++i)
+            std::cout << "Facility scroll command[" << i - before_sewage << "]=" << commands[i] << '\n';
+        if (commands.size() == before_sewage)
+            std::cout << "Facility scroll emitted no command; previous=" << (commands.empty() ? "<none>" : commands.back()) << '\n';
+        require(commands.size() > before_sewage && commands.back().find("Sewage") != std::string::npos,
+            "Scrolled sewage selection did not emit its validated command");
+        report << "PASS clipped-facility-scroll scrolls=" << scrolls << '\n';
         report<<"commands="<<commands.size()<<" captures="<<captures<<" elapsed_ms="<<std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-started).count()<<'\n';
         std::cout<<"PASS: "<<captures<<" actual RmlUi captures, "<<commands.size()<<" validated commands. "<<output.string()<<'\n';return 0;
     } catch(const std::exception& error){std::cerr<<"UI capture failed: "<<error.what()<<'\n';return 1;}
