@@ -34,6 +34,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <iosfwd>
 #include <string>
 #include <vector>
 
@@ -228,6 +229,13 @@ struct WorldSaveState {
 [[nodiscard]] std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept;
 [[nodiscard]] std::vector<SaveSectionFingerprint> authoritative_section_fingerprints(
     const WorldSaveState& state);
+
+// Stream codecs keep the on-disk format and all validation. The enclosing
+// container controls flushing, backup verification and atomic replacement.
+bool write_world(std::ostream& out, const WorldSaveState& state,
+    SaveReport* report = nullptr, SaveError* error = nullptr);
+bool load_world(std::istream& in, std::uint64_t bytes, WorldSaveState& state,
+    SaveReport* report = nullptr, SaveError* error = nullptr, LoadMemoryBudget* budget = nullptr);
 
 bool save_world(const std::filesystem::path& path, const WorldSaveState& state,
     SaveReport* report = nullptr, SaveError* error = nullptr);

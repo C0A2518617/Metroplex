@@ -77,12 +77,11 @@ bool atomic_replace(const std::filesystem::path& temporary, const std::filesyste
 }
 }
 
-bool write_game_session(const std::filesystem::path& path, const GameSessionPersistentState& s, const SaveMetadata& supplied, std::string* error) {
+bool write_game_session(std::ostream& out, const GameSessionPersistentState& s, const SaveMetadata& supplied, std::string* error) {
     SaveMetadata metadata = supplied;
     metadata.game_mode = s.rules.mode;
     metadata.product_edition = s.rules.mode == GameMode::Demo ? ProductEdition::Demo : ProductEdition::Full;
     metadata.save_version = kVersion;
-    std::ofstream out(path, std::ios::binary | std::ios::trunc); if (!out) return fail(error, "cannot open session save");
     if (!out.write(kMagic.data(), kMagic.size()) || !write(out, kVersion) || !write_metadata(out, metadata) || !write_enum(out, s.rules.mode) || !write_enum(out, s.rules.difficulty) || !write_string(out, s.rules.city_id) || !write_string(out, s.rules.city_name) || !write_string(out, s.rules.region_name) || !write(out, s.rules.seed) || !write(out, s.rules.start_year) || !write(out, s.rules.ticks_per_month) || !write(out, s.rules.months_per_year) || !write(out, s.rules.maximum_game_year) || !write(out, s.rules.maximum_elapsed_ticks) || !write(out, s.rules.auto_pause_critical) || !write(out, s.rules.tutorial_enabled) || !write_enum(out, s.rules.tutorial_course) || !write(out, s.rules.events_enabled)) return fail(error, "cannot write session rules");
     if (!write(out, s.start.starting_cash_override) || !write(out, s.start.initial_road_budget) || !write(out, s.start.initial_utility_budget) || !write(out, s.start.initial_zone_budget) || !write(out, s.start.initial_civic_budget) || !write(out, s.start.external_connection_access)) return fail(error, "cannot write start configuration");
     const double difficulty_values[] = {s.difficulty_config.starting_cash, s.difficulty_config.construction_cost_multiplier, s.difficulty_config.maintenance_cost_multiplier, s.difficulty_config.tax_tolerance, s.difficulty_config.demand_sensitivity, s.difficulty_config.borrowing_multiplier, s.difficulty_config.interest_multiplier, s.difficulty_config.event_severity, s.difficulty_config.recovery_assistance, s.difficulty_config.milestone_multiplier};
@@ -101,6 +100,12 @@ bool write_game_session(const std::filesystem::path& path, const GameSessionPers
     return write_enum(out, s.failure_state) && write(out, s.failure_ticks) && write(out, s.paused_for_critical) && write_enum(out, s.demo_state) && write(out, s.started) && write(out,s.achievements_eligible) && write(out,s.achievements_earned) && write_enum(out, s.failure_cause) && write(out, s.peak_population) && write(out, s.crisis_recovering) && write(out, s.demo_play_microseconds) && write(out, std::uint8_t{0});
 }
 
+bool save_game_session(std::ostream& out, const GameSessionPersistentState& state, std::string* error, const SaveMetadata& metadata) {
+    GameSession validator;
+    if (!validator.restore_persistent_state(state, error)) return false;
+    return write_game_session(out, state, metadata, error);
+}
+
 bool save_game_session(const std::filesystem::path& path, const GameSessionPersistentState& state, std::string* error, const SaveMetadata& metadata) {
     GameSession validator;
     if (!validator.restore_persistent_state(state, error)) return false;
@@ -110,14 +115,27 @@ bool save_game_session(const std::filesystem::path& path, const GameSessionPersi
     const auto temporary = path.string() + ".tmp";
     const auto backup = path.string() + ".bak";
     std::error_code fs_error; std::filesystem::remove(temporary, fs_error);
-    if (!write_game_session(temporary, state, metadata, error)) { std::filesystem::remove(temporary, fs_error); return false; }
+    bool written = false;
+    {
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        written = out && write_game_session(out, state, metadata, error);
+        out.flush(); out.close();
+        written = written && static_cast<bool>(out);
+    }
+    if (!written) { std::filesystem::remove(temporary, fs_error); return fail(error, "cannot write session save"); }
     GameSessionPersistentState round_trip{}; SaveMetadata ignored{};
     if (!load_game_session(temporary, round_trip, error, &ignored)) { std::filesystem::remove(temporary, fs_error); return false; }
     return atomic_replace(temporary, path, backup, error);
 }
 
 bool load_game_session(const std::filesystem::path& path, GameSessionPersistentState& s, std::string* error, SaveMetadata* metadata_out) {
-    std::ifstream in(path, std::ios::binary); if (!in) return fail(error, "cannot open session save"); std::array<char, 8> magic{}; std::uint32_t version{};
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return fail(error, "cannot open session save");
+    return load_game_session(in, s, error, metadata_out);
+}
+
+bool load_game_session(std::istream& in, GameSessionPersistentState& s, std::string* error, SaveMetadata* metadata_out) {
+    std::array<char, 8> magic{}; std::uint32_t version{};
     if (!in.read(magic.data(), magic.size()) || magic != kMagic)
         return fail(error, "invalid session save header");
     if (!read(in, version)) return fail(error, "truncated session save version");

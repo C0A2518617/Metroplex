@@ -3133,7 +3133,7 @@ std::vector<SaveSectionFingerprint> authoritative_section_fingerprints(
     return result;
 }
 
-bool save_world(const std::filesystem::path& path, const WorldSaveState& state, SaveReport* report, SaveError* error_out) {
+bool write_world(std::ostream& output, const WorldSaveState& state, SaveReport* report, SaveError* error_out) {
     if (!validate_demography(state, error_out)) return false;
     simulation::DisasterSystem disaster_validator;
     if (!disaster_validator.restore_persistent_state(state.disasters) ||
@@ -3175,7 +3175,6 @@ bool save_world(const std::filesystem::path& path, const WorldSaveState& state, 
         }
         sections = build_sections(state, &validation_bytes);
     } // Release the validation buffer before allocating the full save file.
-    const auto serialization_end = std::chrono::steady_clock::now();
     const std::uint64_t directory_bytes = static_cast<std::uint64_t>(sections.size()) * 32U;
     const std::uint64_t header_size = 40U + directory_bytes;
     std::uint64_t payload_size = 0; for (const auto& section : sections) payload_size += section.second.size();
@@ -3190,36 +3189,81 @@ bool save_world(const std::filesystem::path& path, const WorldSaveState& state, 
     // is the already serialized original payload.
     for (unsigned i=0;i<8U;++i)
         file_writer.bytes[32U+i]=static_cast<std::uint8_t>(checksum>>(i*8U));
-    const auto temporary = path.string() + ".tmp";
-    const auto write_start = std::chrono::steady_clock::now();
-    { std::ofstream output(temporary, std::ios::binary | std::ios::trunc); if (!output) { error(error_out, SaveErrorCode::Io, "cannot open temporary save file"); return false; } output.write(reinterpret_cast<const char*>(file_writer.bytes.data()), static_cast<std::streamsize>(file_writer.bytes.size())); output.flush(); if (!output) { error(error_out, SaveErrorCode::Io, "cannot write save file"); return false; } }
-    std::string replace_error;
-    if (!core::replace_file_atomically(temporary, path, &replace_error)) {
-        error(error_out, SaveErrorCode::Io, replace_error.c_str());
-        return false;
+    const auto serialization_end = std::chrono::steady_clock::now();
+    const auto write_start = serialization_end;
+    output.write(reinterpret_cast<const char*>(file_writer.bytes.data()),
+        static_cast<std::streamsize>(file_writer.bytes.size()));
+    if (!output) { error(error_out, SaveErrorCode::Io, "cannot write save file"); return false; }
+    if (report != nullptr) {
+        report->file_size = file_writer.bytes.size();
+        report->serialization_ms = std::chrono::duration<double, std::milli>(serialization_end - total_start).count();
+        report->disk_write_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - write_start).count();
+        report->checksum = checksum;
+        report->sections.clear();
+        std::uint64_t hash = 1469598103934665603ULL;
+        for (const auto& section : sections) {
+            report->sections.push_back({section.first, section_version(section.first), section.second.size()});
+            hash ^= static_cast<std::uint32_t>(section.first); hash *= 1099511628211ULL;
+            hash ^= hash_bytes(section.second); hash *= 1099511628211ULL;
+        }
+        // These are the exact immutable bytes already encoded for this save.
+        // Re-encoding the entire city solely for its report wastes time/memory.
+        report->authoritative_hash_before = hash;
     }
-    if (report != nullptr) { report->file_size = file_writer.bytes.size(); report->serialization_ms = std::chrono::duration<double, std::milli>(serialization_end - total_start).count(); report->disk_write_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - write_start).count(); report->checksum = checksum; report->sections.clear(); for (const auto& section : sections) report->sections.push_back({section.first, section_version(section.first), section.second.size()}); report->authoritative_hash_before = authoritative_state_hash(state); }
     return true;
 }
 
-bool load_world(const std::filesystem::path& path, WorldSaveState& state, SaveReport* report, SaveError* error_out, LoadMemoryBudget* shared_budget) try {
+bool save_world(const std::filesystem::path& path, const WorldSaveState& state, SaveReport* report, SaveError* error_out) {
+    const auto temporary = path.string() + ".tmp";
+    const auto started = std::chrono::steady_clock::now();
+    {
+        std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
+        if (!output) { error(error_out, SaveErrorCode::Io, "cannot open temporary save file"); return false; }
+        if (!write_world(output, state, report, error_out)) {
+            output.close();
+            std::error_code ignored; std::filesystem::remove(temporary, ignored);
+            return false;
+        }
+        output.flush(); output.close();
+        if (!output) { error(error_out, SaveErrorCode::Io, "cannot write save file"); return false; }
+    }
+    std::string replace_error;
+    if (!core::replace_file_atomically(temporary, path, &replace_error)) {
+        error(error_out, SaveErrorCode::Io, replace_error.c_str()); return false;
+    }
+    if (report) report->disk_write_ms = std::max(0.0,
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count() - report->serialization_ms);
+    return true;
+}
+
+bool load_world(const std::filesystem::path& path, WorldSaveState& state, SaveReport* report, SaveError* error_out, LoadMemoryBudget* shared_budget) {
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    if (!input) { error(error_out, SaveErrorCode::Io, "cannot open save file"); return false; }
+    const auto end = input.tellg();
+    if (end < 0) { error(error_out, SaveErrorCode::Io, "cannot read save file size"); return false; }
+    input.seekg(0);
+    return load_world(input, static_cast<std::uint64_t>(end), state, report, error_out, shared_budget);
+}
+
+bool load_world(std::istream& input, std::uint64_t size, WorldSaveState& state, SaveReport* report, SaveError* error_out, LoadMemoryBudget* shared_budget) try {
     LoadMemoryBudget local_budget;
     auto& budget = shared_budget ? *shared_budget : local_budget;
     budget.bytes(sizeof(WorldSaveState), 4);
     const auto total_start = std::chrono::steady_clock::now();
     if (report != nullptr) *report = {};
     const auto read_start = std::chrono::steady_clock::now();
-    std::ifstream input(path, std::ios::binary | std::ios::ate); if (!input) { error(error_out, SaveErrorCode::Io, "cannot open save file"); return false; }
-    const auto end = input.tellg(); if (end < 0 || static_cast<std::uint64_t>(end) > 2ULL * 1024ULL * 1024ULL * 1024ULL) { error(error_out, SaveErrorCode::Bounds, "save file is too large"); return false; }
-    budget.bytes(static_cast<std::uint64_t>(end));
-    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(end)); input.seekg(0); input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())); if (!input && !bytes.empty()) { error(error_out, SaveErrorCode::Truncated, "save file read failed"); return false; }
+    if (size > 2ULL * 1024ULL * 1024ULL * 1024ULL) { error(error_out, SaveErrorCode::Bounds, "save file is too large"); return false; }
+    budget.bytes(size);
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+    input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    if (!input && !bytes.empty()) { error(error_out, SaveErrorCode::Truncated, "save file read failed"); return false; }
     const auto read_end = std::chrono::steady_clock::now();
     auto decoded_storage = std::make_unique<WorldSaveState>();
     auto& decoded = *decoded_storage;
     const auto decode_start = read_end; if (!decode_sections(bytes, decoded, report, error_out, budget)) return false; const auto decode_end = std::chrono::steady_clock::now();
     if (decoded.asset_schema_version != 1U || decoded.projection_version != 1U) { error(error_out, SaveErrorCode::AssetVersionMismatch, "save requires an unsupported asset or projection version"); return false; }
     state = std::move(decoded);
-    if (report != nullptr) { report->file_size = static_cast<std::size_t>(end); report->file_read_ms = std::chrono::duration<double, std::milli>(read_end - read_start).count(); report->decode_ms = std::chrono::duration<double, std::milli>(decode_end - decode_start).count(); report->authoritative_hash_after = authoritative_state_hash(state); report->total_load_ms = std::chrono::duration<double, std::milli>(decode_end - total_start).count(); }
+    if (report != nullptr) { report->file_size = static_cast<std::size_t>(size); report->file_read_ms = std::chrono::duration<double, std::milli>(read_end - read_start).count(); report->decode_ms = std::chrono::duration<double, std::milli>(decode_end - decode_start).count(); report->authoritative_hash_after = authoritative_state_hash(state); report->total_load_ms = std::chrono::duration<double, std::milli>(decode_end - total_start).count(); }
     return true;
 } catch (const LoadMemoryExceeded& e) {
     error(error_out, SaveErrorCode::Bounds, e.what()); return false;
