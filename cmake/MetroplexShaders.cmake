@@ -286,6 +286,21 @@ function(metroplex_add_shader_targets)
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl"
                 -Fo "${SHADER_OUTPUT_DIR}/terrain_normal_ps.cso"
             DEPENDS ${terrain_normal_inputs} VERBATIM)
+        foreach(material_mode IN ITEMS read write)
+            string(TOUPPER "${material_mode}" material_define)
+            if(material_mode STREQUAL "write")
+                set(material_entry terrainMaterialWritePS)
+            else()
+                set(material_entry mainPS)
+            endif()
+            add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/terrain_material_${material_mode}_ps.cso"
+                COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0
+                    -D METROPLEX_SPECIALIZED_NORMAL_TERRAIN=1
+                    -D METROPLEX_TERRAIN_MATERIAL_${material_define}=1 -E ${material_entry}
+                    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl"
+                    -Fo "${SHADER_OUTPUT_DIR}/terrain_material_${material_mode}_ps.cso"
+                DEPENDS ${terrain_normal_inputs} VERBATIM)
+        endforeach()
         # Optional raster depth-copy experiment; normal rendering can fall back
         # if these staged files are absent or unusable.
         foreach(stage IN ITEMS vs ps)
@@ -306,6 +321,8 @@ function(metroplex_add_shader_targets)
         foreach(shader IN ITEMS
             temporal_perspective_ps.cso
             terrain_normal_ps.cso
+            terrain_material_read_ps.cso
+            terrain_material_write_ps.cso
             shadow_depth_copy_vs.cso
             shadow_depth_copy_ps.cso
             terrain_shadow_ps.cso

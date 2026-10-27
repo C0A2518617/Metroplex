@@ -1,4 +1,5 @@
 #include "information_view.hlsli"
+#include "terrain_material_cache_layout.h"
 #include "../engine/graphics/terrain_visualization.h"
 struct VertexInput {
     float3 position : POSITION;
@@ -366,7 +367,44 @@ void terrainShadowPS(PixelInput input) {
     if ((mask & (1U << (uint(cell.x)&31U))) != 0U) discard;
 }
 
+#if defined(METROPLEX_TERRAIN_MATERIAL_READ)
+Texture2D<float4> terrainCachedColor : register(t12);
+Texture2D<float4> terrainCachedNormal : register(t13);
+Texture2D<uint2> terrainCachedAux : register(t14);
+#endif
+#if defined(METROPLEX_TERRAIN_MATERIAL_WRITE)
+static float4 terrainMaterialColor;
+static float4 terrainMaterialNormal;
+static uint2 terrainMaterialAux;
+#endif
+
 float4 mainPS(PixelInput input) : SV_TARGET {
+
+#if defined(METROPLEX_TERRAIN_MATERIAL_READ)
+    // Only selected with the exact fill camera/geometry/material dependencies,
+    // normal debug mode, no information overlay and no terrain visualization.
+    // R32G32B32A32_FLOAT preserves every cached FP32 bit; no reprojection/filter.
+    const int3 pixel = int3(int2(input.position.xy), 0);
+    const float4 materialColor = terrainCachedColor.Load(pixel);
+    const float4 materialNormal = terrainCachedNormal.Load(pixel);
+    const uint2 materialAux = terrainCachedAux.Load(pixel);
+    float3 color = materialColor.rgb;
+    float surface_roughness = materialColor.a;
+    float3 normal = materialNormal.xyz;
+    const float grass_f = materialNormal.w;
+    // Both scalars are nonnegative [0,1]. Preserve their complete magnitude
+    // bits and use their otherwise-zero sign bits for the 2-bit water type.
+    const float highland = asfloat(terrain_aux_magnitude(materialAux.x));
+    const float shore_packed = asfloat(terrain_aux_magnitude(materialAux.y));
+    const uint water_type = terrain_aux_type(materialAux.x,materialAux.y);
+    const uint seed = seedLo ^ seedHi;
+    const float altitude = input.worldPosition.y - waterLevel;
+    const float diagnostic_altitude = altitude;
+    const float3 diagnostic_normal = normal;
+    const float lod = material_lod(cameraWorldHeight);
+    // References remain syntactically valid in constant-dead debug branches.
+    const float soil_f=0, rock_f=0, shore_f=0, slope_deg=0, macro_noise=0, curvature=0;
+#else
     const float fieldBlend=applyTerrainMaterialField(input);
     float3 vertex_n = normalize(input.worldNormal);
     if (vertex_n.y < 0.0f) vertex_n = -vertex_n;
@@ -986,6 +1024,13 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         surface_roughness = saturate(surface_roughness +
             (1.0f - structure.w) * influence * .012f);
     }
+#endif
+#if defined(METROPLEX_TERRAIN_MATERIAL_WRITE)
+    terrainMaterialColor=float4(color,surface_roughness);
+    terrainMaterialNormal=float4(normal,grass_f);
+    terrainMaterialAux=uint2(terrain_aux_pack(asuint(highland),water_type,0U),
+        terrain_aux_pack(asuint(shore_packed),water_type,1U));
+#endif
     const float3 sun = normalize(sunDirection);
     const float ndotl = saturate(dot(normal, sun));
     const float hemi = saturate(normal.y * 0.5f + 0.5f);
@@ -1233,3 +1278,20 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         fixture != 5U && fixture != 6U ?
         2.5f : 1.0f);
 }
+
+#if defined(METROPLEX_TERRAIN_MATERIAL_WRITE)
+struct TerrainMaterialOutput {
+    float4 scene : SV_Target0;
+    float4 color : SV_Target1;
+    float4 normal : SV_Target2;
+    uint2 aux : SV_Target3;
+};
+TerrainMaterialOutput terrainMaterialWritePS(PixelInput input) {
+    TerrainMaterialOutput output;
+    output.scene=mainPS(input);
+    output.color=terrainMaterialColor;
+    output.normal=terrainMaterialNormal;
+    output.aux=terrainMaterialAux;
+    return output;
+}
+#endif

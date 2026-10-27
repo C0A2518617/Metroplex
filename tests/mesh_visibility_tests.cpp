@@ -1,5 +1,7 @@
 #include "engine/graphics/gpu_work_reduction.h"
 #include "engine/graphics/empty_pass_policy.h"
+#include "engine/graphics/terrain_material_cache.h"
+#include "shaders/terrain_material_cache_layout.h"
 #include "engine/graphics/contiguous_mesh_visibility.h"
 #include "engine/graphics/mesh_visibility.h"
 #include "engine/graphics/metro_view.h"
@@ -15,6 +17,27 @@
 
 int main() {
     using namespace metroplex::graphics;
+    for(unsigned type=0;type<4;++type)
+    for(std::uint32_t bits: {0U,1U,0x007fffffU,0x00800000U,0x3eaaaaabU,0x3f7fffffU,0x3f800000U}) {
+        const auto first=terrain_aux_pack(bits,type,0U);
+        const auto second=terrain_aux_pack(0x3f800000U-bits,type,1U);
+        if(terrain_aux_magnitude(first)!=bits || terrain_aux_magnitude(second)!=0x3f800000U-bits ||
+            terrain_aux_type(first,second)!=type)return 100;
+    }
+    {
+        TerrainMaterialCachePolicy cache;
+        using Action=TerrainMaterialCachePolicy::Action;
+        const std::vector<std::uint64_t> original{1,2,3}, edited{1,2,4};
+        if(cache.select(true,original)!=Action::Fallback || cache.select(true,original)!=Action::Fill)return 94;
+        // A failed/interrupted fill may not authorize reads.
+        if(cache.select(true,original)!=Action::Fill)return 95;
+        cache.published(original);
+        if(cache.select(true,original)!=Action::Reuse || cache.select(true,edited)!=Action::Fallback)return 96;
+        if(cache.select(true,original)!=Action::Fallback || cache.select(true,original)!=Action::Fill)return 97;
+        cache.published(original);
+        if(cache.select(false,original)!=Action::Fallback || !cache.ready.empty() || !cache.previous.empty())return 98;
+        if(cache.select(true,original)!=Action::Fallback || cache.select(true,{})!=Action::Fallback)return 99;
+    }
     if(!validated_render_feature_enabled(0U,L'\0') ||
         validated_render_feature_enabled(1U,L'0') ||
         !validated_render_feature_enabled(1U,L'1') ||

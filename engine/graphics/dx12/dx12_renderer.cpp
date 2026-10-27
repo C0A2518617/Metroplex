@@ -1146,7 +1146,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     texture_ranges[3].NumDescriptors=1U;
     texture_ranges[3].BaseShaderRegister=11U;
     texture_ranges[3].OffsetInDescriptorsFromTableStart=D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
-    D3D12_ROOT_PARAMETER parameters[10]{}; parameters[0] = camera_parameter;
+    D3D12_ROOT_PARAMETER parameters[11]{}; parameters[0] = camera_parameter;
     parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE; parameters[1].DescriptorTable.NumDescriptorRanges = 4; parameters[1].DescriptorTable.pDescriptorRanges = texture_ranges; parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     parameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[2].Constants.ShaderRegister = 1; parameters[2].Constants.Num32BitValues = 1; parameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[3].Constants.ShaderRegister = 2; parameters[3].Constants.Num32BitValues = 11; parameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
@@ -1169,6 +1169,13 @@ void Dx12Renderer::create_graphics_pipeline() {
     parameters[9].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
     parameters[9].Descriptor.ShaderRegister = 10U;
     parameters[9].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
+    D3D12_DESCRIPTOR_RANGE terrain_material_range{};
+    terrain_material_range.RangeType=D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+    terrain_material_range.NumDescriptors=3U;
+    terrain_material_range.BaseShaderRegister=12U;
+    parameters[10].ParameterType=D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    parameters[10].DescriptorTable={1U,&terrain_material_range};
+    parameters[10].ShaderVisibility=D3D12_SHADER_VISIBILITY_PIXEL;
     const std::array<std::uint32_t, 8U> empty_material_field{};
     terrain_material_field_empty_ = std::make_unique<Dx12Buffer>(device_.Get(),
         rhi::BufferDesc{sizeof(empty_material_field), true}, std::as_bytes(std::span(empty_material_field)));
@@ -1607,6 +1614,20 @@ void Dx12Renderer::create_terrain_pipeline() {
     const auto vertex_shader = read_binary_file(shader_directory / "terrain_vs.cso");
     const auto pixel_shader = read_binary_file(shader_directory / "terrain_ps.cso");
     terrain_normal_pipelines_.clear();
+    terrain_material_pipelines_.clear();
+    std::array<wchar_t,3> cache_value{};
+    terrain_material_cache_enabled_=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE",
+        cache_value.data(),static_cast<DWORD>(cache_value.size()))==1U && cache_value[0]==L'1';
+    std::vector<std::byte> material_read_shader,material_write_shader;
+    if(terrain_material_cache_enabled_) {
+        try {
+            material_read_shader=read_binary_file(shader_directory/"terrain_material_read_ps.cso");
+            material_write_shader=read_binary_file(shader_directory/"terrain_material_write_ps.cso");
+        } catch(const std::exception& error) {
+            material_read_shader.clear();material_write_shader.clear();
+            core::log_format(core::LogLevel::Warning,"Terrain material cache unavailable; original material retained: {}",error.what());
+        }
+    }
     std::array<wchar_t,3> specialized_value{};
     const auto specialized_value_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN",
         specialized_value.data(),static_cast<DWORD>(specialized_value.size()));
@@ -1619,6 +1640,31 @@ void Dx12Renderer::create_terrain_pipeline() {
         }
     }
     const auto create_normal_variant=[&](ID3D12PipelineState* generic,const D3D12_GRAPHICS_PIPELINE_STATE_DESC& original) {
+        if(!material_read_shader.empty() && !material_write_shader.empty()) {
+            try {
+                TerrainMaterialPipelines pair;
+                auto desc=original;
+                desc.PS={material_read_shader.data(),material_read_shader.size()};
+                throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&desc,IID_PPV_ARGS(&pair.read)),
+                    "CreateGraphicsPipelineState(terrain material read)");
+                desc.PS={material_write_shader.data(),material_write_shader.size()};
+                desc.NumRenderTargets=4U;
+                desc.BlendState.IndependentBlendEnable=TRUE;
+                for(UINT i=1U;i<4U;++i) {
+                    desc.RTVFormats[i]=i==3U ? DXGI_FORMAT_R32G32_UINT : DXGI_FORMAT_R32G32B32A32_FLOAT;
+                    desc.BlendState.RenderTarget[i]=original.BlendState.RenderTarget[0];
+                    desc.BlendState.RenderTarget[i].BlendEnable=FALSE;
+                    desc.BlendState.RenderTarget[i].LogicOpEnable=FALSE;
+                    desc.BlendState.RenderTarget[i].RenderTargetWriteMask=D3D12_COLOR_WRITE_ENABLE_ALL;
+                }
+                throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&desc,IID_PPV_ARGS(&pair.write)),
+                    "CreateGraphicsPipelineState(terrain material write)");
+                terrain_material_pipelines_.emplace(generic,std::move(pair));
+            } catch(const std::exception& error) {
+                terrain_material_pipelines_.clear();material_read_shader.clear();material_write_shader.clear();
+                core::log_format(core::LogLevel::Warning,"Terrain material cache PSO unavailable; original retained: {}",error.what());
+            }
+        }
         if(normal_pixel_shader.empty())return;
         try {
             auto specialized=original;
@@ -1741,6 +1787,56 @@ void Dx12Renderer::create_terrain_pipeline() {
     create_normal_variant(terrain_water_pipeline_state_.Get(),pipeline_description);
     core::log_format(core::LogLevel::Info,"DirectX 12 terrain material pipeline initialized; specialized_default=ON (explicit 0 disables) specialized_requested={} variants={}",
         experimental_specialized_terrain_,terrain_normal_pipelines_.size());
+}
+
+void Dx12Renderer::release_terrain_material_cache() {
+    for(auto& target:terrain_material_targets_)target.Reset();
+    terrain_material_srv_heap_.Reset();terrain_material_rtv_heap_.Reset();
+    terrain_material_extent_={};terrain_material_cache_policy_.reset();
+}
+
+bool Dx12Renderer::ensure_terrain_material_cache() {
+    if(terrain_material_targets_[0] && terrain_material_extent_.width==scene_extent_.width &&
+        terrain_material_extent_.height==scene_extent_.height)return true;
+    // The resources are shared by sequential submissions, not rewritten CPU
+    // descriptors. Drain old users only when resizing/replacing the allocation.
+    if(terrain_material_targets_[0])wait_idle();
+    release_terrain_material_cache();
+    try {
+        D3D12_DESCRIPTOR_HEAP_DESC heap{};heap.NumDescriptors=3U;
+        heap.Type=D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+        throw_if_failed(device_->CreateDescriptorHeap(&heap,IID_PPV_ARGS(&terrain_material_rtv_heap_)),"Create material RTV heap");
+        heap.Type=D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+        throw_if_failed(device_->CreateDescriptorHeap(&heap,IID_PPV_ARGS(&terrain_material_srv_heap_)),"Create material SRV heap");
+        D3D12_RESOURCE_DESC desc{};desc.Dimension=D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+        desc.Width=scene_extent_.width;desc.Height=scene_extent_.height;desc.DepthOrArraySize=1U;desc.MipLevels=1U;
+        desc.Format=DXGI_FORMAT_R32G32B32A32_FLOAT;desc.SampleDesc.Count=1U;
+        desc.Flags=D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+        D3D12_HEAP_PROPERTIES properties{};properties.Type=D3D12_HEAP_TYPE_DEFAULT;
+        auto rtv=terrain_material_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
+        auto srv=terrain_material_srv_heap_->GetCPUDescriptorHandleForHeapStart();
+        const auto rtv_stride=device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+        const auto srv_stride=device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+        D3D12_SHADER_RESOURCE_VIEW_DESC view{};view.Format=desc.Format;
+        view.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;view.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        view.Texture2D.MipLevels=1U;
+        for(unsigned i=0U;i<terrain_material_targets_.size();++i) {
+            auto& target=terrain_material_targets_[i];
+            desc.Format=i==2U ? DXGI_FORMAT_R32G32_UINT : DXGI_FORMAT_R32G32B32A32_FLOAT;
+            view.Format=desc.Format;
+            throw_if_failed(device_->CreateCommittedResource(&properties,D3D12_HEAP_FLAG_NONE,&desc,
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,nullptr,IID_PPV_ARGS(&target)),"Create material cache target");
+            device_->CreateRenderTargetView(target.Get(),nullptr,rtv);
+            device_->CreateShaderResourceView(target.Get(),&view,srv);
+            rtv.ptr+=rtv_stride;srv.ptr+=srv_stride;
+        }
+        terrain_material_extent_=scene_extent_;
+        return true;
+    } catch(const std::exception& error) {
+        release_terrain_material_cache();terrain_material_cache_enabled_=false;
+        core::log_format(core::LogLevel::Warning,"Terrain material cache allocation failed; original retained: {}",error.what());
+        return false;
+    }
 }
 
 void Dx12Renderer::create_building_pipeline() {
@@ -2158,6 +2254,7 @@ void Dx12Renderer::create_building_textures() {
 }
 
 void Dx12Renderer::create_road_textures() {
+    terrain_material_cache_policy_.reset();
     const HRESULT com_result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     const bool uninitialize_com = SUCCEEDED(com_result);
     ComPtr<IWICImagingFactory> factory;
@@ -8907,7 +9004,16 @@ void Dx12Renderer::render_frame() {
         light_constants[31],bound_terrain_debug);
     frame_metrics_.specialized_terrain_enabled=experimental_specialized_terrain_;
     frame_metrics_.specialized_terrain_selected=false;
+    auto material_cache_action=TerrainMaterialCachePolicy::Action::Fallback;
     const auto select_terrain_pipeline=[&](ID3D12PipelineState* generic) {
+        if(material_cache_action!=TerrainMaterialCachePolicy::Action::Fallback) {
+            const auto found=terrain_material_pipelines_.find(generic);
+            if(found!=terrain_material_pipelines_.end()) {
+                frame_metrics_.specialized_terrain_selected=true;
+                return material_cache_action==TerrainMaterialCachePolicy::Action::Fill ?
+                    found->second.write.Get() : found->second.read.Get();
+            }
+        }
         if(use_specialized_terrain) {
             const auto found=terrain_normal_pipelines_.find(generic);
             if(found!=terrain_normal_pipelines_.end()) {
@@ -9224,6 +9330,108 @@ void Dx12Renderer::render_frame() {
     }
     frame_metrics_.scene_detail_triangles[0] = frame_metrics_.triangles - opaque_triangles_begin;
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 21U);
+    frame_metrics_.terrain_material_cache_enabled=terrain_material_cache_enabled_;
+    frame_metrics_.terrain_material_cache_hit=false;
+    frame_metrics_.terrain_material_cache_fill=false;
+    frame_metrics_.terrain_material_cache_invalidated=false;
+    frame_metrics_.terrain_material_cache_bytes=terrain_material_targets_[0] ?
+        std::uint64_t(terrain_material_extent_.width)*terrain_material_extent_.height*40U : 0U;
+    const bool material_cache_early_occluders=opaque_buildings_first_ && draw_buildings &&
+        (authored_building_index_count_>0U || authored_building_tiles_visible_ ||
+         !instance_batches_.empty() || (wind_hdr_v1_enabled_ && !pending_wind_hdr_v1_.legacy_geometry.indices.empty()));
+    const bool material_cache_eligible=terrain_material_cache_enabled_ && terrain_material_pipelines_.size()==5U &&
+        use_specialized_terrain && !underground_view_ && !material_cache_early_occluders &&
+        !draw_disaster_water && !information_region_valid_ && information_view_strength_==0.0F &&
+        static_cast<unsigned>(terrain_visualization_mode_)==0U;
+    std::vector<std::uint64_t> material_key;
+    if(material_cache_eligible) {
+        // Dependency values are compared verbatim (including exact jittered
+        // projection), never approximately or through a collision-prone hash.
+        const auto word=[&](auto value) {
+            if constexpr(sizeof(value)==4)material_key.push_back(std::bit_cast<std::uint32_t>(value));
+            else material_key.push_back(std::bit_cast<std::uint64_t>(value));
+        };
+        const auto buffer=[&](const std::unique_ptr<Dx12Buffer>& value) {
+            material_key.push_back(value ? value->native_resource()->GetGPUVirtualAddress() : 0U);
+            material_key.push_back(value ? value->revision() : 0U);
+        };
+        const auto bounds=[&](const auto& value) {
+            word(value.minimum_x);word(value.minimum_y);word(value.maximum_x);word(value.maximum_y);
+        };
+        material_key={scene_extent_.width,scene_extent_.height,terrain_seed_,static_cast<unsigned>(terrain_fixture_),
+            road_texture_slices_,reinterpret_cast<std::uintptr_t>(road_texture_array_.Get()),
+            draw_overview,draw_detailed_terrain,draw_detailed_water,draw_resident_water,
+            has_continuous_water,draw_resident_water && has_paged_water,experimental_visible_water_};
+        for(const auto value:camera_constants)word(value);
+        for(const auto value:detail_camera_constants)word(value);
+        // Material detail/mip thresholds, camera culling and packed cinema/
+        // weather. Daylight, light matrices and animation clocks are excluded:
+        // the complete lighting/shadow/water path still executes each frame.
+        word(light_constants[31]);word(light_constants[126]);
+        for(unsigned i=72U;i<80U;++i)word(light_constants[i]);
+        word(camera_.world_height);word(draw_distance_scale_);
+        word(visual_tuning_.get(VisualTuningId::DrawDistance));
+        buffer(terrain_material_field_);material_key.push_back(terrain_material_field_hash_);
+        const auto overview_key=[&](const GpuMetroOverview& value) {
+            buffer(value.terrain_vertices);buffer(value.terrain_indices);buffer(value.terrain_visual);
+            buffer(value.surface_water_vertices);buffer(value.surface_water_indices);buffer(value.surface_water_traffic);
+            material_key.push_back(value.terrain_index_count);material_key.push_back(value.water_index_begin);
+            material_key.push_back(value.surface_water_index_count);word(value.depth_separation);
+            bounds(value.bounds);bounds(value.detail_ready_bounds);material_key.push_back(value.detail_pages_unrestricted);
+        };
+        overview_key(metro_ground_fallback_);overview_key(metro_overview_);
+        bounds(ground_footprint.bounds);
+        material_key.push_back(terrain_pages_.size());
+        for(const auto& [id,page]:terrain_pages_) {
+            (void)id;buffer(page.vertices);buffer(page.indices);buffer(page.visual_values);
+            material_key.push_back(page.index_count);bounds(page.bounds);
+        }
+        // Water's depth/ownership prepass can expose or hide terrain, even
+        // though water animation itself is evaluated after this cached stage.
+        if(draw_resident_water && !has_continuous_water) {
+            if(has_paged_water) {
+                // Only actual depth-prepass draws can affect terrain pixels.
+                // Empty/offscreen streamed pages must not invalidate the cache.
+                for(const auto& [id,page]:water_pages_) {
+                    (void)id;
+                    if(!water_page_visible(page))continue;
+                    buffer(page.vertices);buffer(page.indices);buffer(page.traffic);
+                    material_key.push_back(page.index_count);bounds(page.bounds);
+                }
+            } else {
+                material_key.push_back(water_revision_);
+                buffer(water_vertex_buffers_[0]);buffer(water_index_buffers_[0]);buffer(water_traffic_buffers_[0]);
+            }
+        }
+    }
+    const bool material_was_valid=!terrain_material_cache_policy_.ready.empty();
+    material_cache_action=terrain_material_cache_policy_.select(material_cache_eligible,material_key);
+    frame_metrics_.terrain_material_cache_invalidated=material_was_valid &&
+        material_cache_action!=TerrainMaterialCachePolicy::Action::Reuse;
+    if(material_cache_action!=TerrainMaterialCachePolicy::Action::Fallback) {
+        if(!ensure_terrain_material_cache())material_cache_action=TerrainMaterialCachePolicy::Action::Fallback;
+        else {
+            frame_metrics_.terrain_material_cache_bytes=std::uint64_t(scene_extent_.width)*scene_extent_.height*40U;
+            if(material_cache_action==TerrainMaterialCachePolicy::Action::Reuse) {
+                command_list_->SetGraphicsRootDescriptorTable(10U,descriptor_table_start(terrain_material_srv_heap_.Get()));
+                frame_metrics_.terrain_material_cache_hit=true;
+            } else {
+                std::array<D3D12_RESOURCE_BARRIER,3> barriers{};
+                std::array<D3D12_CPU_DESCRIPTOR_HANDLE,4> targets{};targets[0]=scene_rtv;
+                auto rtv=terrain_material_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
+                const auto stride=device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+                for(unsigned i=0;i<3;++i) {
+                    barriers[i].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+                    barriers[i].Transition={terrain_material_targets_[i].Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_RENDER_TARGET};
+                    targets[i+1]=rtv;rtv.ptr+=stride;
+                }
+                command_list_->ResourceBarrier(3U,barriers.data());
+                command_list_->OMSetRenderTargets(4U,targets.data(),FALSE,&dsv);
+                frame_metrics_.terrain_material_cache_fill=true;
+            }
+        }
+    }
     // Reference diagnostic only: compare the same material with residency
     // excluded. Production always preserves edited/detail terrain ownership.
     if (!underground_view_ && draw_detailed_terrain &&
@@ -9312,6 +9520,21 @@ void Dx12Renderer::render_frame() {
         }
     }
     command_list_->OMSetStencilRef(1U);
+    if(material_cache_action==TerrainMaterialCachePolicy::Action::Fill) {
+        command_list_->OMSetRenderTargets(1U,&scene_rtv,FALSE,&dsv);
+        std::array<D3D12_RESOURCE_BARRIER,3> barriers{};
+        for(unsigned i=0;i<3;++i) {
+            barriers[i].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            barriers[i].Transition={terrain_material_targets_[i].Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                D3D12_RESOURCE_STATE_RENDER_TARGET,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE};
+        }
+        command_list_->ResourceBarrier(3U,barriers.data());
+        terrain_material_cache_policy_.published(material_key);
+    }
+    if(capture_path) core::log_format(core::LogLevel::Info,
+        "Terrain material capture: enabled={} hit={} fill={} bytes={}", terrain_material_cache_enabled_,
+        frame_metrics_.terrain_material_cache_hit, frame_metrics_.terrain_material_cache_fill,
+        frame_metrics_.terrain_material_cache_bytes);
     const bool overview_overlay_ready = metro_overview_.overlay_vertices &&
         metro_overview_.overlay_indices && metro_overview_.overlay_traffic &&
         metro_overview_.overlay_index_count > 0U;
@@ -11241,6 +11464,8 @@ void Dx12Renderer::shutdown() noexcept {
     road_actor_instance_shadow_pipeline_state_.Reset();
     preview_pipeline_state_.Reset();
     terrain_normal_pipelines_.clear();
+    terrain_material_pipelines_.clear();
+    release_terrain_material_cache();
     terrain_pipeline_state_.Reset();
     terrain_shadow_pipeline_state_.Reset();
     terrain_fallback_shadow_pipeline_state_.Reset();

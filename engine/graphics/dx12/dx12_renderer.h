@@ -20,6 +20,7 @@
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/static_instances.h"
 #include "engine/graphics/terrain_render.h"
+#include "engine/graphics/terrain_material_cache.h"
 #include "engine/graphics/terrain_visualization.h"
 #include "engine/graphics/terrain_vegetation.h"
 #include "engine/graphics/vegetation_visibility.h"
@@ -777,6 +778,11 @@ public:
         bool static_shadow_bind_enabled = false;
         bool visible_water_gate_enabled = false;
         bool specialized_terrain_enabled = false;
+        bool terrain_material_cache_enabled = false;
+        bool terrain_material_cache_hit = false;
+        bool terrain_material_cache_fill = false;
+        bool terrain_material_cache_invalidated = false;
+        std::uint64_t terrain_material_cache_bytes = 0;
         bool specialized_terrain_selected = false;
         bool perspective_temporal_enabled = false;
         bool perspective_temporal_selected = false;
@@ -1004,6 +1010,17 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> overview_overlay_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_pipeline_state_;
     std::unordered_map<ID3D12PipelineState*,Microsoft::WRL::ComPtr<ID3D12PipelineState>> terrain_normal_pipelines_;
+    struct TerrainMaterialPipelines {
+        Microsoft::WRL::ComPtr<ID3D12PipelineState> read, write;
+    };
+    std::unordered_map<ID3D12PipelineState*,TerrainMaterialPipelines> terrain_material_pipelines_;
+    std::array<Microsoft::WRL::ComPtr<ID3D12Resource>,3> terrain_material_targets_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> terrain_material_srv_heap_,terrain_material_rtv_heap_;
+    rhi::Extent2D terrain_material_extent_{};
+    TerrainMaterialCachePolicy terrain_material_cache_policy_;
+    bool terrain_material_cache_enabled_=false;
+    bool ensure_terrain_material_cache();
+    void release_terrain_material_cache();
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_overview_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_fallback_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_water_pipeline_state_;

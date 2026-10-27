@@ -2702,6 +2702,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::wstring ui_icon_capture_mode = L"roads";
         std::uint32_t perf_frames = 0;
         std::uint32_t perf_warmup_frames = 8U;
+        std::uint32_t perf_scene_capture_delay = 30U;
         std::uint32_t perf_terrain_edit_limit = 0U;
         double perf_seconds = 0.0;
         if (const auto value = launch_arguments.value(L"--perf-capture="); !value.empty()) perf_capture_path = value;
@@ -2720,6 +2721,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         }
         if (const auto value = launch_arguments.value(L"--perf-warmup="); !value.empty()) {
             perf_warmup_frames = static_cast<std::uint32_t>(std::stoul(value));
+        }
+        if (const auto value = launch_arguments.value(L"--perf-scene-capture-delay="); !value.empty()) {
+            const auto delay = std::stoul(value);
+            if (!perf_ui_soak || delay > 20000UL)
+                throw std::runtime_error("perf-scene-capture-delay requires perf-ui-soak and at most 20000 frames");
+            perf_scene_capture_delay = static_cast<std::uint32_t>(delay);
         }
         if (const auto value = launch_arguments.value(L"--perf-seconds="); !value.empty()) {
             perf_seconds = std::stod(value);
@@ -16153,6 +16160,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::uint64_t static_shadow_bind_enabled_frames = 0, visible_water_gate_enabled_frames = 0;
             std::uint64_t specialized_terrain_enabled_frames = 0, specialized_terrain_selected_frames = 0;
             std::uint64_t perspective_temporal_enabled_frames = 0, perspective_temporal_selected_frames = 0;
+            std::uint64_t terrain_material_cache_enabled_frames = 0, terrain_material_cache_hit_frames = 0;
+            std::uint64_t terrain_material_cache_fill_frames = 0, terrain_material_cache_invalidated_frames = 0;
+            std::uint64_t terrain_material_cache_bytes_peak = 0;
             std::uint64_t water_predication_enabled_frames = 0, water_predication_issued_frames = 0;
             std::uint64_t water_predication_result_valid_frames = 0, water_predication_result_visible_frames = 0;
             std::uint64_t water_occlusion_query_draws = 0;
@@ -33871,7 +33881,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     (!perf_require_ready_scene || (!construction_update && !construction_recheck &&
                         !pending_native_body_proof && !building_upload_required && !authored_building_upload_required)) &&
                     rendered_frames >= (perf_require_ready_scene ?
-                        perf_ready_scene_frame.value_or(0U) + 30U : perf_warmup_frames + 30U) &&
+                        perf_ready_scene_frame.value_or(0U) + perf_scene_capture_delay :
+                        perf_warmup_frames + perf_scene_capture_delay) &&
                     arguments.find(L"--perf-scene-capture") != std::wstring::npos) {
                     perf_scene_capture_requested = renderer.request_frame_capture(
                         perf_capture_path.string() +
@@ -35665,6 +35676,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_accumulator.specialized_terrain_selected_frames += metrics.specialized_terrain_selected;
                 perf_accumulator.perspective_temporal_enabled_frames += metrics.perspective_temporal_enabled;
                 perf_accumulator.perspective_temporal_selected_frames += metrics.perspective_temporal_selected;
+                perf_accumulator.terrain_material_cache_enabled_frames += metrics.terrain_material_cache_enabled;
+                perf_accumulator.terrain_material_cache_hit_frames += metrics.terrain_material_cache_hit;
+                perf_accumulator.terrain_material_cache_fill_frames += metrics.terrain_material_cache_fill;
+                perf_accumulator.terrain_material_cache_invalidated_frames += metrics.terrain_material_cache_invalidated;
+                perf_accumulator.terrain_material_cache_bytes_peak = std::max(
+                    perf_accumulator.terrain_material_cache_bytes_peak, metrics.terrain_material_cache_bytes);
                 perf_accumulator.water_predication_enabled_frames += metrics.water_predication_enabled;
                 perf_accumulator.water_predication_issued_frames += metrics.water_predication_issued;
                 perf_accumulator.water_predication_result_valid_frames += metrics.water_predication_result_valid;
@@ -36172,6 +36189,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nmeasurement_end_tick=" << (perf_accumulator.frame_phases.empty() ? 0U : perf_accumulator.frame_phases.back().diagnostic_tick_end)
                         << "\nmeasurement_first_rendered_frame=" << (perf_accumulator.frame_phases.empty() ? 0U : perf_accumulator.frame_phases.front().diagnostic_rendered_frame)
                         << "\nwarmup_frames=" << perf_warmup_frames
+                        << "\nperf_scene_capture_delay=" << perf_scene_capture_delay
                         << "\nperf_require_ready_scene=" << perf_require_ready_scene
                         << "\nperf_ready_scene_frame=" << perf_ready_scene_frame.value_or(0U)
                         << "\nwall_seconds=" << perf_accumulator.wall_seconds
@@ -36258,6 +36276,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nspecialized_terrain_selected_frames=" << perf_accumulator.specialized_terrain_selected_frames
                         << "\nperspective_temporal_enabled_frames=" << perf_accumulator.perspective_temporal_enabled_frames
                         << "\nperspective_temporal_selected_frames=" << perf_accumulator.perspective_temporal_selected_frames
+                        << "\nterrain_material_cache_enabled_frames=" << perf_accumulator.terrain_material_cache_enabled_frames
+                        << "\nterrain_material_cache_hit_frames=" << perf_accumulator.terrain_material_cache_hit_frames
+                        << "\nterrain_material_cache_fill_frames=" << perf_accumulator.terrain_material_cache_fill_frames
+                        << "\nterrain_material_cache_invalidated_frames=" << perf_accumulator.terrain_material_cache_invalidated_frames
+                        << "\nterrain_material_cache_bytes_peak=" << perf_accumulator.terrain_material_cache_bytes_peak
                         << "\nwater_predication_enabled_frames=" << perf_accumulator.water_predication_enabled_frames
                         << "\nwater_predication_issued_frames=" << perf_accumulator.water_predication_issued_frames
                         << "\nwater_predication_result_valid_frames=" << perf_accumulator.water_predication_result_valid_frames
