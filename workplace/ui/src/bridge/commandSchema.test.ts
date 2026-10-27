@@ -29,6 +29,29 @@ describe("React command wire schema", () => {
     }
   });
 
+  it("audits literal legacy and RmlUi command names against native ingress", () => {
+    const root=new URL("../../../../",import.meta.url);
+    const native=readFileSync(new URL("engine/ui/web_message_contract.cpp",root),"utf8");
+    const allowlist=native.slice(native.indexOf("std::string_view allowed_keys("),native.indexOf("bool key_allowed("));
+    const allowed=new Set(Array.from(allowlist.matchAll(/type\s*==\s*"([^"]+)"/g),match=>match[1]));
+    const rml=readFileSync(new URL("engine/ui/rml_construction.cpp",root),"utf8");
+    const rmlTypes=Array.from(rml.matchAll(/\\"type\\":\\"([^\\]+)\\"/g),match=>match[1]);
+    expect(rmlTypes.length).toBeGreaterThan(0);
+    for (const type of rmlTypes) expect(allowed.has(type),`RmlUi ${type}`).toBe(true);
+    const paths=["workplace/runtime.js",...readdirSync(new URL("workplace/legacy/",root))
+      .filter(name=>name.endsWith(".js")).map(name=>`workplace/legacy/${name}`)];
+    for (const path of paths) {
+      const source=readFileSync(new URL(path,root),"utf8");
+      for (const match of source.matchAll(/\btype\s*:\s*['"]([^'"]+)['"]/g)) {
+        // Internal land-use descriptors and the local V2 frame accumulator
+        // are not posted commands. The latter emits Begin/Surface/Commit.
+        if (path==="workplace/legacy/app.js" && ["residential","commercial","industrial","office"].includes(match[1])) continue;
+        if (path==="workplace/legacy/material-theme.js" && match[1]==="nativeGlassSurfaces") continue;
+        expect(allowed.has(match[1]),`${path}: ${match[1]}`).toBe(true);
+      }
+    }
+  });
+
   it("accepts flat typed payloads and partial native configuration edits", () => {
     expect(()=>assertCommandPayload("ready",{})).not.toThrow();
     expect(()=>assertCommandPayload("hudReady",{})).not.toThrow();

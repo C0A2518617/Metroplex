@@ -1,3 +1,5 @@
+import { hasSafeSnapshotFields } from "./snapshotValidation";
+
 export const UI_PROTOCOL_VERSION = 1 as const;
 
 export type JsonPrimitive = string | number | boolean | null;
@@ -247,7 +249,7 @@ export interface StationExtensionState {
   reasonCode?: string;
   topologyCode?: string;
   anarchy?: boolean;
-  overlapWarning?: boolean;
+  overlapWarning?: string | boolean; // Native warning text; boolean in legacy transition fixtures.
   affectedServices?: Array<{ id: number; name: string; state: string; trainsets: number }>;
   cost: number;
   previewRevision: number;
@@ -341,9 +343,11 @@ export interface PlayerSnapshot {
 export type { UiCommand, UiCommandType, UiCommandPayload } from "./commandSchema";
 
 export function isPlayerSnapshot(value: unknown): value is PlayerSnapshot {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const candidate = value as { type?: unknown; protocolVersion?: unknown };
   return candidate.type === "snapshot" &&
-    (candidate.protocolVersion === undefined ||
-      (typeof candidate.protocolVersion === "number" && candidate.protocolVersion >= 1));
+    // Native emits v1. Missing version is the intentional legacy transition
+    // shape; explicit v0/future versions have no defined compatibility policy.
+    (candidate.protocolVersion === undefined || candidate.protocolVersion === UI_PROTOCOL_VERSION) &&
+    hasSafeSnapshotFields(value);
 }

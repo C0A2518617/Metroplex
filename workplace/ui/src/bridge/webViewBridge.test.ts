@@ -28,6 +28,34 @@ describe("snapshot catalog retention", () => {
   });
 });
 
+describe("incoming snapshot boundary", () => {
+  it("preserves the previous authoritative store when nested input is malformed", async () => {
+    vi.resetModules();
+    let receive: ((event:{data:unknown})=>void) | undefined;
+    vi.stubGlobal("window",{chrome:{webview:{addEventListener:(_type:string,listener:typeof receive)=>{receive=listener;}}}});
+    const bridge=await import("./webViewBridge");
+    bridge.startWebViewBridge();
+    const good={type:"snapshot",protocolVersion:1,population:120,
+      constructionCatalog:{revision:1,items:[{id:"road.local",available:true}]}};
+    receive!({data:good});
+    const previous=bridge.authoritativeSnapshotStore.getSnapshot();
+    expect(previous?.population).toBe(120);
+    for (const bad of [
+      {type:"snapshot",protocolVersion:2,population:999},
+      {type:"snapshot",protocolVersion:1,constructionCatalog:{items:[null]}},
+      {type:"snapshot",protocolVersion:1,selectedTrain:{stops:"not an array"}},
+      {type:"snapshot",protocolVersion:1,directConstruction:{selectedId:"house",items:[{id:"house",name:"House"}]}},
+      {type:"snapshot",protocolVersion:1,cityFeed:[{id:"news-1",metrics:{}}]},
+    ]) {
+      receive!({data:bad});
+      expect(bridge.authoritativeSnapshotStore.getSnapshot()).toBe(previous);
+    }
+    receive!({data:{type:"snapshot",protocolVersion:1,population:121}});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.population).toBe(121);
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.constructionCatalog).toBe(previous?.constructionCatalog);
+  });
+});
+
 describe("WebView command bridge", () => {
   const postMessage = vi.fn();
 
