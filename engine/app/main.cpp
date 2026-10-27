@@ -3265,7 +3265,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool flat_terrain = road_visual_fixture || catalog_visual_capture || japan_night_showcase || pv_city_showcase ||
             (!render_benchmark && arguments.find(L"--flat-terrain") != std::wstring::npos);
         const bool hydrology_debug = arguments.find(L"--hydrology-debug") != std::wstring::npos;
-        auto terrain_visualization_mode = graphics::TerrainVisualizationMode::None;
+        [[maybe_unused]] auto terrain_visualization_mode = graphics::TerrainVisualizationMode::None;
         auto terrain_debug_mode = terrain::TerrainMaterialDebugMode::None;
         if (const auto value = argument_value(L"--terrain-debug="); !value.empty()) {
             char name[32]{};
