@@ -5,6 +5,7 @@ import {
   UI_PROTOCOL_VERSION,
   UiCommand,
 } from "./protocol";
+import { assertCommandPayload, UiCommandArguments, UiCommandType } from "./commandSchema";
 
 export const authoritativeSnapshotStore = createExternalStore<PlayerSnapshot | null>(null);
 
@@ -33,10 +34,12 @@ export function startWebViewBridge(): void {
   });
 }
 
-export function sendCommand(
-  type: string,
-  payload: Record<string, unknown> = {},
+export function sendCommand<K extends UiCommandType>(
+  type: K,
+  ...args: UiCommandArguments<K>
 ): void {
+  const payload = args[0] ?? {};
+  assertCommandPayload(type,payload);
   const command: UiCommand = {
     protocolVersion: UI_PROTOCOL_VERSION,
     requestId: ++requestId,
@@ -44,7 +47,7 @@ export function sendCommand(
     // Native commands intentionally stay flat. This keeps the host-side parser
     // small and makes the exact accepted surface auditable.
     ...payload,
-  };
+  } as UiCommand;
   window.chrome?.webview?.postMessage(command);
   if (!window.chrome?.webview)
     window.dispatchEvent(new CustomEvent("metroplex:mock-command", { detail: command }));

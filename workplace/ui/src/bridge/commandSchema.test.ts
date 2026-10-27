@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { assertCommandPayload, UI_COMMAND_FIELDS } from "./commandSchema";
+import { sendCommand } from "./webViewBridge";
+
+describe("React command wire schema", () => {
+  it("keeps every advertised field within the native allowlist", () => {
+    const native=readFileSync(new URL("../../../../engine/ui/web_message_contract.cpp",import.meta.url),"utf8");
+    const allowlist=native.slice(native.indexOf("std::string_view allowed_keys("),native.indexOf("bool key_allowed("));
+    const allowed=new Map<string,Set<string>>();
+    for (const match of allowlist.matchAll(/if\s*\(([\s\S]*?)\)\s*return\s*"([^"]*)";/g))
+      for (const type of match[1].matchAll(/type\s*==\s*"([^"]+)"/g))
+        allowed.set(type[1],new Set(match[2].split(" ")));
+    for (const [type,fields] of Object.entries(UI_COMMAND_FIELDS)) {
+      expect(allowed.has(type),type).toBe(true);
+      for (const key of Object.keys(fields)) expect(allowed.get(type)?.has(key),`${type}.${key}`).toBe(true);
+    }
+  });
+
+  it("covers literal command names used by current React callers", () => {
+    const root=fileURLToPath(new URL("../",import.meta.url));
+    for (const relative of readdirSync(root,{recursive:true})) {
+      const name=String(relative);
+      if (!/\.tsx?$/.test(name) || /\.test\./.test(name)) continue;
+      const source=readFileSync(`${root}/${name}`,"utf8");
+      for (const match of source.matchAll(/sendCommand\(\s*"([^"]+)"/g))
+        expect(Object.hasOwn(UI_COMMAND_FIELDS,match[1]),`${name}: ${match[1]}`).toBe(true);
+    }
+  });
+
+  it("accepts flat typed payloads and partial native configuration edits", () => {
+    expect(()=>assertCommandPayload("ready",{})).not.toThrow();
+    expect(()=>assertCommandPayload("hudReady",{})).not.toThrow();
+    expect(()=>assertCommandPayload("roadHeightMode",{mode:"FollowTerrain"})).not.toThrow();
+    expect(()=>assertCommandPayload("infoOverlayOpacity",{value:.75,commit:false})).not.toThrow();
+    expect(()=>assertCommandPayload("railTrackConfig",{height:6})).not.toThrow();
+    expect(()=>assertCommandPayload("municipalityBrush",{active:false})).not.toThrow();
+  });
+
+  it.each(["type","protocolVersion","requestId","payload"])("rejects reserved/nested envelope override %s", key => {
+    expect(()=>assertCommandPayload("roadElevation",{height:6,[key]:"override"})).toThrow(TypeError);
+  });
+
+  it("rejects unknown, missing, mistyped and nonfinite values", () => {
+    for (const [type,payload] of [
+      ["invented",{}], ["roadElevation",{}], ["roadElevation",{height:"6"}],
+      ["roadElevation",{height:NaN}], ["roadElevation",{height:Infinity}],
+      ["roadElevation",{height:{value:6}}], ["roadElevation",null],
+      ["hudReady",{unexpected:true}], ["infoOverlayOpacity",{value:1,commit:1}],
+    ] as const) expect(()=>assertCommandPayload(type,payload)).toThrow(TypeError);
+  });
+});
+
+// Checked by tsc, never executed: wrong names, fields and primitive kinds must
+// fail before runtime. The native schema still checks enums and numeric bounds.
+function compileTimeContracts() {
+  // @ts-expect-error command names are closed
+  sendCommand("unknown",{});
+  // @ts-expect-error required height cannot be omitted
+  sendCommand("roadElevation",{});
+  // @ts-expect-error payload cannot replace the envelope
+  sendCommand("roadElevation",{height:6,type:"control"});
+  // @ts-expect-error number fields are not strings
+  sendCommand("roadElevation",{height:"6"});
+  // @ts-expect-error readiness has no payload fields
+  sendCommand("hudReady",{value:1});
+}
+void compileTimeContracts;

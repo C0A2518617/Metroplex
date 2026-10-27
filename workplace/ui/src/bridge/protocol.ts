@@ -338,13 +338,7 @@ export interface PlayerSnapshot {
   [key: string]: unknown;
 }
 
-export interface UiCommand<TPayload extends Record<string, unknown> = Record<string, unknown>> {
-  protocolVersion: typeof UI_PROTOCOL_VERSION;
-  requestId: number;
-  type: string;
-  payload?: TPayload;
-  [key: string]: unknown;
-}
+export type { UiCommand, UiCommandType, UiCommandPayload } from "./commandSchema";
 
 export function isPlayerSnapshot(value: unknown): value is PlayerSnapshot {
   if (!value || typeof value !== "object") return false;

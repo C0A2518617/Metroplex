@@ -55,4 +55,11 @@ describe("WebView command bridge", () => {
       height: 6,
     }));
   });
+
+  it("does not post reserved envelope overrides even from untyped callers", () => {
+    const untypedSend=sendCommand as (type:string,payload:Record<string,unknown>)=>void;
+    for (const field of ["type","protocolVersion","requestId"])
+      expect(()=>untypedSend("roadElevation",{height:6,[field]:"override"})).toThrow(TypeError);
+    expect(postMessage).not.toHaveBeenCalled();
+  });
 });
