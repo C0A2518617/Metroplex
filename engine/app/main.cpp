@@ -3491,7 +3491,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         renderer.set_wind_hdr_v1_diagnostics(wind_hdr_v1_explicit || !wind_hdr_normal_fixture.empty());
         renderer.initialize(window.native_handle(), window.width(), window.height());
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
-        if(arguments.find(L"--web-construction")==std::wstring::npos && !asset_builder_mode) {
+        if(interactive_window_mode && arguments.find(L"--web-construction")==std::wstring::npos && !asset_builder_mode) {
             auto retained=std::make_unique<ui::RmlConstruction>();
             if(retained->initialize(runtime_paths.install_root/"rml_construction",
                 [&](std::string message) {
@@ -21883,7 +21883,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     throw std::runtime_error("Shinkyo startup regression: Web UI fell back");
                 if (frame_time - city_startup_test_started > std::chrono::seconds{45})
                     throw std::runtime_error("Shinkyo startup regression timed out");
-                if (web_ui.ready() && !city_startup_check_requested) {
+                if (web_ui.hud_ready() && !city_startup_check_requested) {
                     city_startup_check_requested = true;
                     if (!web_ui.check_hud_for_test(false, [&](bool result) { city_startup_hud_check = result; }))
                         throw std::runtime_error("Shinkyo HUD validation could not start");

@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
 import { App, installFeatureController } from "./app/App";
-import { startWebViewBridge } from "./bridge/webViewBridge";
+import { sendCommand, startWebViewBridge } from "./bridge/webViewBridge";
 import { patchUiSession } from "./state/uiSessionStore";
 import { transportCatalog, type TransportCategory } from "./features/transport/catalog";
 import "./styles/tokens.css";
@@ -20,10 +21,15 @@ startWebViewBridge();
 installNewsWorkspace();
 installHudLayout();
 installFeatureController();
-createRoot(host).render(<App />);
-// HUD: time controls, department advisers, news, city figures and info views.
+// A bridge-ready document must already own its shipped controls. The native
+// host may send its first snapshot immediately in response to this handshake.
 const hudHost = document.getElementById("metroplexHudRoot");
-if (hudHost) createRoot(hudHost).render(<><BottomHud /><InfoViewPanel /></>);
+if (!hudHost) throw new Error("Metroplex HUD host is missing");
+flushSync(() => {
+  createRoot(host).render(<App />);
+  createRoot(hudHost).render(<><BottomHud /><InfoViewPanel /></>);
+});
+sendCommand("ready");
 
 // The isolated probe and screenshot tooling can open one feature without a
 // native command. Production navigation has no `feature` query parameter.

@@ -1384,13 +1384,8 @@ window.enrichCityArticle = (source, locale) => {
     send({ type: 'control', name: 'Rail' });
     send({ type: 'control', name: rapid ? 'RailServiceRapid' : 'RailService' });
   };
-  // Module scripts register their snapshot listeners before DOMContentLoaded.
-  // The first catalog delta must not arrive before that listener exists.
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => send({ type: 'ready' }), { once: true });
-  } else {
-    send({ type: 'ready' });
-  }
+  // The modular entry point publishes readiness after its bridge and React
+  // roots are installed. DOMContentLoaded alone can hide a failed module load.
   const controlMap = {
     direct: 'InspectTool', select: 'InspectTool', roads: 'Roads', zones: 'Zoning', build: 'InspectTool', transit: 'Rail', props: 'Props',
     districts: 'MunicipalitiesScreen', demolish: 'Demolition',
