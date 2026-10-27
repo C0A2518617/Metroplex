@@ -1,4 +1,5 @@
 #include "natural_terrain.h"
+#include "engine/core/single_flight_cache.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -184,19 +185,8 @@ NaturalTerrainSample NaturalTerrain::sample_region(double x,double z) const noex
 }
 NaturalTerrainSample NaturalTerrain::sample(double x,double z) const noexcept {return sample_region(x+stats_.start_offset_x,z+stats_.start_offset_z);}
 std::shared_ptr<const NaturalTerrain> shared_natural_terrain(std::uint64_t seed) {
-    static std::mutex mutex;
-    static std::unordered_map<std::uint64_t,std::weak_ptr<const NaturalTerrain>> cache;
-    std::lock_guard<std::mutex> lock(mutex);
-    if(auto found=cache.find(seed);found!=cache.end()) {
-        if(auto shared=found->second.lock()) return shared;
-    }
-    // Remove expired keys as well as releasing the large recipe data.
-    for(auto it=cache.begin();it!=cache.end();) {
-        if(it->second.expired()) it=cache.erase(it);else ++it;
-    }
-    auto result=std::make_shared<const NaturalTerrain>(seed);
-    cache.emplace(seed,result);
-    return result;
+    static core::SingleFlightWeakCache<std::uint64_t, NaturalTerrain> cache;
+    return cache.get(seed, [seed] { return std::make_shared<const NaturalTerrain>(seed); });
 }
 
 }

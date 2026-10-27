@@ -54,6 +54,8 @@ set_tests_properties(metroplex_weather_transition_tests PROPERTIES
     TIMEOUT 10 LABELS "environment;weather;cpu;regression")
 
 find_package(Threads REQUIRED)
+metroplex_add_cpu_test(metroplex_single_flight_cache_tests tests/single_flight_cache_tests.cpp)
+target_link_libraries(metroplex_single_flight_cache_tests PRIVATE Threads::Threads)
 metroplex_add_cpu_test(metroplex_profiling_cpu_probe tests/profiling_cpu_probe.cpp)
 target_link_libraries(metroplex_profiling_cpu_probe PRIVATE metroplex_profiling Threads::Threads)
 # Capture/export tools are optional developer tools. Never fetch/build the Tracy
