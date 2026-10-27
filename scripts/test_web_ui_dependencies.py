@@ -54,12 +54,15 @@ def exercise(cmake: str, ninja: str, tests: bool) -> None:
                                    " ".join(package["scripts"].values()))
         type_inputs = sorted({"workplace/" + path.removeprefix("../")
                               for path in script_inputs})
+        type_check_inputs = {"workplace/" + path.removeprefix("../") for path in
+            re.findall(r"node --check ([^ &]+)", package["scripts"]["check:types"])}
         test_inputs = ["workplace/localization.js", "workplace/legacy/material-theme.js",
                        "workplace/final.html", "workplace/styles/legacy.css",
                        "workplace/icons/build-thumbnails/Power.png", "engine/app/main.cpp",
-                       "engine/ui/web_message_contract.cpp", "engine/ui/tutorial.cpp",
+                       "engine/ui/web_message_contract.cpp", "engine/ui/rml_construction.cpp", "engine/ui/tutorial.cpp",
                        "engine/game/game_session.cpp"]
-        external = type_inputs + test_inputs
+        test_inputs += [path.relative_to(ROOT).as_posix() for path in (ROOT / "workplace/legacy").glob("*.js")]
+        external = sorted(set(type_inputs + test_inputs))
         inputs = external + ["workplace/ui/src/main.tsx", "workplace/ui/src/styles.css",
                              "workplace/ui/package.json", "workplace/ui/package-lock.json",
                              "workplace/ui/tsconfig.json", "workplace/ui/vite.config.ts"]
@@ -141,9 +144,9 @@ add_dependencies(staged_web metroplex_web_ui_bundle)
             change(relative)
             if relative.endswith(("package.json", "package-lock.json")):
                 expected = ["ci", check, "build"]
-            elif relative.endswith("pro-camera.js"):
+            elif relative.endswith("pro-camera.js") and not tests:
                 expected = ["build"]
-            elif not tests and relative in test_inputs:
+            elif not tests and relative in test_inputs and relative not in type_check_inputs:
                 expected = []
             else:
                 expected = [check, "build"]
@@ -158,6 +161,13 @@ add_dependencies(staged_web metroplex_web_ui_bundle)
         expect([])
         (source / "workplace/ui/src/new.ts").unlink()
         expect([check, "build"])
+        expect([])
+        legacy_added = source / "workplace/legacy/new-contract.js"
+        legacy_added.write_text("new legacy fixture", encoding="utf-8")
+        expect([check, "build"] if tests else [])
+        expect([])
+        legacy_added.unlink()
+        expect([check, "build"] if tests else [])
         expect([])
         # Failed checks must leave the success stamp unchanged and retry.
         stamp = build / "generated/web_ui/check.stamp"

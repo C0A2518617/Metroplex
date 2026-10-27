@@ -22,12 +22,19 @@ function(metroplex_add_web_ui_bundle)
         "${METROPLEX_WEB_UI_SOURCE_DIR}/src/*.ts"
         "${METROPLEX_WEB_UI_SOURCE_DIR}/src/*.tsx"
         "${METROPLEX_WEB_UI_SOURCE_DIR}/src/*.css")
+    # The cross-surface command contract inspects every legacy script. Track
+    # membership as well as edits so additions/removals cannot reuse a check.
+    set(METROPLEX_WEB_UI_LEGACY_TEST_INPUTS)
+    if(METROPLEX_WEB_UI_RUN_TESTS)
+        file(GLOB METROPLEX_WEB_UI_LEGACY_TEST_INPUTS CONFIGURE_DEPENDS
+            "${PROJECT_SOURCE_DIR}/workplace/legacy/*.js")
+    endif()
     # Ninja notices new inputs, but removing a globbed source also has to
     # invalidate the successful check. file(GENERATE) preserves mtime on no-op
     # configure runs and changes it only when the source membership changes.
     set(METROPLEX_WEB_UI_SOURCE_LIST "${CMAKE_BINARY_DIR}/generated/web_ui/source-inputs.txt")
     file(GENERATE OUTPUT "${METROPLEX_WEB_UI_SOURCE_LIST}"
-        CONTENT "${METROPLEX_WEB_UI_SOURCES}\n")
+        CONTENT "${METROPLEX_WEB_UI_SOURCES};${METROPLEX_WEB_UI_LEGACY_TEST_INPUTS}\n")
     # External inputs: keep aligned with package.json node --check commands and
     # filesystem contracts in src/**/*.test.*. Avoid broad native-source globs.
     set(METROPLEX_WEB_UI_TYPE_INPUTS
@@ -53,12 +60,14 @@ function(metroplex_add_web_ui_bundle)
         "${PROJECT_SOURCE_DIR}/workplace/icons/build-thumbnails/Power.png"
         "${PROJECT_SOURCE_DIR}/engine/app/main.cpp"
         "${PROJECT_SOURCE_DIR}/engine/ui/web_message_contract.cpp"
+        "${PROJECT_SOURCE_DIR}/engine/ui/rml_construction.cpp"
         "${PROJECT_SOURCE_DIR}/engine/ui/tutorial.cpp"
         "${PROJECT_SOURCE_DIR}/engine/game/game_session.cpp"
     )
     set(METROPLEX_WEB_UI_CHECK_INPUTS ${METROPLEX_WEB_UI_TYPE_INPUTS})
     if(METROPLEX_WEB_UI_RUN_TESTS)
-        list(APPEND METROPLEX_WEB_UI_CHECK_INPUTS ${METROPLEX_WEB_UI_TEST_INPUTS})
+        list(APPEND METROPLEX_WEB_UI_CHECK_INPUTS ${METROPLEX_WEB_UI_TEST_INPUTS}
+            ${METROPLEX_WEB_UI_LEGACY_TEST_INPUTS})
     endif()
     add_custom_command(
         OUTPUT "${METROPLEX_WEB_UI_NPM_STAMP}"
