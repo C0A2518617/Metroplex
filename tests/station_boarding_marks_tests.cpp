@@ -1,4 +1,4 @@
-#include "engine/graphics/rail_station_boarding_marks.h"
+#include "engine/rail/station_boarding_marks.h"
 #include "engine/rail/rail_vehicle_runtime.h"
 
 #include <algorithm>
@@ -29,7 +29,7 @@ struct Fixture {
         require(service&&depot&&network.assign_depot(service,depot)&&network.assign_trainsets(service,1U),"fleet");
         require(network.set_service_state(service,rail::RailOperatingState::Active),"active");
     }
-    graphics::StationBoardingMarks marks(unsigned track=0)const{return graphics::station_boarding_marks(network,network.stations().front(),track);}
+    rail::StationBoardingMarks marks(unsigned track=0)const{return rail::station_boarding_marks(network,network.stations().front(),track);}
 };
 void checks() {
     for(double length:{65.,165.,205.,245.,305.}) {
@@ -57,9 +57,9 @@ void checks() {
     require(!f.marks().valid,"mixed unknown stock must suppress permanent-looking markers");
     require(f.network.restore_persistent_state(original),"restore original");require(f.marks().valid,"valid marks didnot recover");
     auto station=f.network.stations().front();station.layout=rail::RailStationLayout::CentralTenCar;
-    require(!graphics::station_boarding_marks(f.network,station,0).valid,"other layout marked");
+    require(!rail::station_boarding_marks(f.network,station,0).valid,"other layout marked");
     station=f.network.stations().front();station.elevation_mode=rail::RailElevationMode::Elevated;
-    require(!graphics::station_boarding_marks(f.network,station,0).valid,"elevated variant marked");
+    require(!rail::station_boarding_marks(f.network,station,0).valid,"elevated variant marked");
     // A valid three-station service can pass the middle platform without stopping.
     (void)f.terrain.update_residency(400,0,20U);
     const auto c=f.network.add_station(800,0,"C",f.terrain,2U,rail::RailElevationMode::Surface,{},rail::RailStationLayout::LocalThreeCar);
@@ -70,7 +70,7 @@ void checks() {
     through.services[0].stops.push_back(c);through.services[0].stop_points.push_back({c,cs->node_id,0,0});
     through.services[0].route_edges.push_back(edge.edge);through.services[0].stopping_pattern={true,false,true};
     std::string error;require(f.network.restore_persistent_state(through,&error),"valid through-station route");
-    require(!graphics::station_boarding_marks(f.network,f.network.stations()[1],0).valid,"passing service must not mark middle doors");
+    require(!rail::station_boarding_marks(f.network,f.network.stations()[1],0).valid,"passing service must not mark middle doors");
     require(f.marks().valid,"stopping terminal must keep truthful marks");
 
 }

@@ -150,8 +150,6 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/rail_station_information.cpp
     engine/graphics/storefront_pedestrians.cpp
     engine/graphics/station_pedestrian_render.cpp
-    engine/rail/station_pedestrian_routes.cpp
-    engine/rail/station_pedestrian_runtime.cpp
     engine/graphics/road_visuals.cpp
     engine/graphics/civic_facility_render.cpp
     engine/graphics/first4_baseline_civic.cpp
@@ -277,7 +275,16 @@ set(METROPLEX_ENGINE_SOURCES
     engine/ui/menu.cpp
 )
 
+# This object target compiles the simulation with only its domain headers;
+# obstacle geometry is supplied through the transport-owned query contract.
+add_library(metroplex_station_pedestrian_simulation OBJECT
+    engine/rail/station_pedestrian_routes.cpp
+    engine/rail/station_pedestrian_runtime.cpp)
+target_include_directories(metroplex_station_pedestrian_simulation PRIVATE "${PROJECT_SOURCE_DIR}")
+target_compile_features(metroplex_station_pedestrian_simulation PRIVATE cxx_std_20)
+
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
+target_link_libraries(metroplex_engine PRIVATE metroplex_station_pedestrian_simulation)
 target_link_libraries(metroplex_engine PUBLIC metroplex_ui_contracts metroplex_profiling)
 foreach(city_system_test IN ITEMS city_network_systems city_systems_save city_systems_runtime telecommunications telecom_facility telecom_power regional_gameplay regional_tax rail_modal_demand parcel_planning parcel_administrative_utility)
     add_executable(metroplex_${city_system_test}_tests tests/${city_system_test}_tests.cpp)
@@ -1856,6 +1863,10 @@ endif()
 
 # Review execution metadata after every root-directory test registration.
 if(BUILD_TESTING)
+    add_test(NAME metroplex_rail_dependency_tests
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/rail_dependency_tests.py")
+    set_tests_properties(metroplex_rail_dependency_tests PROPERTIES
+        TIMEOUT 10 LABELS "cpu;build-system;regression")
     add_executable(metroplex_history_statistics_tests tests/history_statistics_tests.cpp)
     target_link_libraries(metroplex_history_statistics_tests PRIVATE metroplex_engine)
     add_test(NAME metroplex_history_statistics_tests COMMAND metroplex_history_statistics_tests)

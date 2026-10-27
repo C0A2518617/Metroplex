@@ -188,7 +188,7 @@ inline void add_scene_public_realm(Scene& scene,const std::filesystem::path& ass
     const float domain=float(pool_units)*.01F;
     const float lit_span=graphics::station_light_canopy(domain,0U);
     const unsigned pole_count=graphics::station_light_count(lit_span,0U);
-    const double floor_y=scene.ground+graphics::rail_station_boarding_surface_height(rail::RailStationLayout::CentralTenCar);
+    const double floor_y=scene.ground+rail::rail_station_boarding_surface_height(rail::RailStationLayout::CentralTenCar);
     for(std::size_t i=0;i<scene.rail_mesh.vertices.size();++i) {
         auto& v=scene.rail_mesh.vertices[i];
         const unsigned surface=(v.road_flags>>16U)&255U;
@@ -254,7 +254,7 @@ inline void add_scene_public_realm(Scene& scene,const std::filesystem::path& ass
     scene.pedestrian_agents=stats.rendered_agents;scene.pedestrian_vertices=people.vertices.size();append(scene.rail_mesh,people);
 }
 inline void add_west_aprons(Scene& scene,const std::filesystem::path& asset_root) {
-    const double floor_y=scene.ground+graphics::rail_station_boarding_surface_height(rail::RailStationLayout::CentralTenCar);
+    const double floor_y=scene.ground+rail::rail_station_boarding_surface_height(rail::RailStationLayout::CentralTenCar);
     // Drop only a positively identified obsolete station end-guard face. Never
     // filter track21, slab/tactile/column/railway perimeter geometry by RGB.
     std::vector<std::uint32_t> retained;retained.reserve(scene.rail_mesh.indices.size());

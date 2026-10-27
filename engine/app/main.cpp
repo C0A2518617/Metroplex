@@ -129,7 +129,7 @@
 #include "engine/app/station_module_preview.h"
 #include "engine/app/station_pedestrian_placement.h"
 #include "engine/graphics/rail_station_information.h"
-#include "engine/graphics/rail_station_local_access.h"
+#include "engine/rail/station_local_access.h"
 #include "engine/graphics/station_pedestrian_render.h"
 #include "engine/graphics/storefront_pedestrians.h"
 #include "engine/rail/station_pedestrian_runtime.h"
@@ -6463,7 +6463,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         rail::RailVehicleRuntime generic_rail_vehicle_runtime;
         // Bounded visual representatives follow aggregate demand and the same
         // fixed simulation clock as trains. No pedestrian state is serialized.
-        rail::StationPedestrianRuntime station_pedestrians;
+        rail::StationPedestrianRuntime station_pedestrians(graphics::road_pedestrian_access_query());
         graphics::StorefrontPedestrians storefront_pedestrians;
         std::uint64_t uploaded_storefront_revision = 0;
         std::uint64_t station_pedestrian_corridor_revision = 0U;
@@ -6512,7 +6512,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 default:
                     access = "Blocked pedestrian access"; break;
                 }
-            } else if (graphics::local_station_access::enabled(station) && station.platforms == 2U) {
+            } else if (rail::local_station_access::enabled(station) && station.platforms == 2U) {
                 access = "Blocked; presentation station limit";
             }
             model.rows.push_back({"Pedestrian access", std::move(access)});
@@ -11785,7 +11785,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // Aggregate waiting and store economics remain authoritative.
             const bool needs_obstacles = camera.world_height < 200. || std::any_of(rail_network.stations().begin(),
                 rail_network.stations().end(), [](const auto& station) {
-                    return graphics::local_station_access::enabled(station) && station.platforms == 2U;
+                    return rail::local_station_access::enabled(station) && station.platforms == 2U;
                 });
             if (needs_obstacles) {
                 const auto spatial_revision = parcel_buildings.spatial_revision();
@@ -33205,7 +33205,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             std::erase_if(candidate.modules, [&](const auto& module) { return module.id != module_id; });
                             graphics::station_module_geometry::append(ghost, candidate,
                                 rail_network.station_heading_radians(candidate.id),
-                                graphics::rail_station_information_formation_elevation(
+                                rail::station_formation_elevation(
                                     rail_network, candidate, &terrain_heightfield),
                                 graphics::CorridorRenderLod::Medium,
                                 [](auto&&...) {});

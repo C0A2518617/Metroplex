@@ -871,7 +871,7 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
                     car_pose->z -= std::sin(car_pose->heading_radians) * rewind;
                 }
                 car_pose->elevation = train_elevations.formation_elevation(*car_pose);
-                const auto doors=graphics::rail_door_visual(network,states[index],poses[index],
+                const auto doors=rail::rail_door_state(network,states[index],poses[index],
                     train_vehicle_runtime_->visual_dwell_seconds(network,index));
                 car_placements.push_back({car_pose->x, car_pose->z,
                     car_pose->elevation, car_pose->heading_radians,
@@ -898,7 +898,7 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
                 for (std::size_t car = 0U; car < car_placements.size(); ++car) {
                     const auto& placement = car_placements[car];
                     graphics::append_train_selection_outline(train_mesh, {placement.x, placement.z,
-                        placement.elevation + graphics::rail_train_contact_height, placement.heading_radians,
+                        placement.elevation + rail::rail_train_contact_height, placement.heading_radians,
                         train_document_.cars[car].length, 3.0, 4.15});
                 }
             }

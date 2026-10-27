@@ -1,7 +1,8 @@
+#include "engine/graphics/road_render.h"
 #include "engine/rail/station_pedestrian_runtime.h"
 #include "engine/rail/station_pedestrian_routes.h"
 #include "engine/graphics/station_pedestrian_render.h"
-#include "engine/graphics/rail_station_boarding_marks.h"
+#include "engine/rail/station_boarding_marks.h"
 #include "engine/persistence/world_save.h"
 #include "station_pedestrian_test_fixture.h"
 
@@ -46,7 +47,7 @@ void readonly_tick(Fixture& f,rail::StationPedestrianRuntime& crowd) {
             "presentation advanced or changed train runtime");
 }
 void access_cases() {
-    Fixture f;rail::StationPedestrianRuntime crowd;
+    Fixture f;rail::StationPedestrianRuntime crowd(graphics::road_pedestrian_access_query());
     crowd.synchronize(f.network,f.roads,f.terrain);
     for(unsigned i=0;i<100;++i)readonly_tick(f,crowd);
     require(crowd.agents().empty(),"disconnected station spawned people");
@@ -63,7 +64,7 @@ void access_cases() {
     require(crowd.supports_station(f.a),"real touching surface sidewalk rejected");
     for(unsigned i=0;i<10;++i){f.advance();readonly_tick(f,crowd);}
     require(!crowd.agents().empty(),"connected aggregate station has no representatives");
-    const auto route=rail::make_station_pedestrian_routes(f.network.stations().front(),f.angle,
+    const auto route=rail::make_station_pedestrian_routes(graphics::road_pedestrian_access_query(),f.network.stations().front(),f.angle,
         f.network.stations().front().elevation,&f.roads,&f.terrain);
     require(route.sidewalk.connected(),"route did not retain connected sidewalk provenance");
     for(const auto& p:route.sidewalk.path.points) {
@@ -96,7 +97,7 @@ void access_cases() {
     require(old_station!=0,"unsupported layout fixture");
     auto state=legacy.capture_persistent_state();state.stations.front().usage=200;
     state.stations.front().waiting_passengers=40;require(legacy.restore_persistent_state(state),"unsupported demand");
-    rail::RailVehicleRuntime empty_trains;rail::StationPedestrianRuntime unsupported;
+    rail::RailVehicleRuntime empty_trains;rail::StationPedestrianRuntime unsupported(graphics::road_pedestrian_access_query());
     unsupported.synchronize(legacy,f.roads,f.terrain);
     const auto before=graphics::build_rail_service_train_visuals(legacy,empty_trains,&f.terrain);
     const auto after=graphics::build_rail_service_train_visuals(legacy,empty_trains,&f.terrain,nullptr,0,1,&unsupported);
@@ -106,10 +107,10 @@ void access_cases() {
 }
 void cadence_and_caps() {
     Fixture f;f.connect_sidewalk();f.generate_demand();
-    rail::StationPedestrianRuntime single,batch;
+    rail::StationPedestrianRuntime single(graphics::road_pedestrian_access_query()),batch(graphics::road_pedestrian_access_query());
     rail::StationPedestrianRuntimeConfig tiny_config;tiny_config.maximum_agents=5;
     tiny_config.maximum_agents_per_station=5;
-    rail::StationPedestrianRuntime tiny(tiny_config);
+    rail::StationPedestrianRuntime tiny(graphics::road_pedestrian_access_query(),tiny_config);
     for(auto* crowd:{&single,&batch,&tiny})crowd->synchronize(f.network,f.roads,f.terrain);
     const std::array<const rail::RailVehicleRuntime*,1> views{&f.runtime};
     for(unsigned group=0;group<30;++group) {
@@ -134,7 +135,7 @@ void cadence_and_caps() {
 }
 void real_exchange(double length,double angle,unsigned parity) {
     Fixture f(length,angle,parity);f.connect_sidewalk();f.generate_demand();
-    rail::StationPedestrianRuntime crowd;crowd.synchronize(f.network,f.roads,f.terrain);
+    rail::StationPedestrianRuntime crowd(graphics::road_pedestrian_access_query());crowd.synchronize(f.network,f.roads,f.terrain);
     require(crowd.supports_station(f.a),"rotated/parity station connection failed");
     std::map<std::uint64_t,rail::StationPedestrianAgent> previous;
     std::set<Phase> phases;
@@ -143,7 +144,7 @@ void real_exchange(double length,double angle,unsigned parity) {
     for(unsigned step=0;step<2000;++step) {
         f.advance();readonly_tick(f,crowd);
         const auto& train=f.runtime.states().front();const auto& pose=f.runtime.poses().front();
-        const auto doors=graphics::rail_door_visual(f.network,train,pose,f.runtime.config().station_dwell_seconds);
+        const auto doors=rail::rail_door_state(f.network,train,pose,f.runtime.config().station_dwell_seconds);
         for(const auto& person:crowd.agents()) {
             require(person.id!=0,"unstable zero pedestrian ID");
             require(std::isfinite(person.position.x)&&std::isfinite(person.position.y)&&
@@ -164,12 +165,12 @@ void real_exchange(double length,double angle,unsigned parity) {
                 const double along=person.position.x*std::cos(f.angle)+person.position.z*std::sin(f.angle);
                 const double across=-person.position.x*std::sin(f.angle)+person.position.z*std::cos(f.angle);
                 if(std::abs(across)<4.50) {
-                    const auto marks=graphics::station_boarding_marks(f.network,f.network.stations().front(),person.track_index);
+                    const auto marks=rail::station_boarding_marks(f.network,f.network.stations().front(),person.track_index);
                     require(marks.valid&&person.door_index<marks.door_offsets.size()&&
                         std::abs(along-marks.door_offsets[person.door_index])<.012,
                         "crossing person is not aligned with actual shared three-car door");
                     require(std::abs(person.position.y-f.network.stations().front().elevation-
-                        graphics::rail_station_boarding_height)<.012,"actual door crossing is off sill height");
+                        rail::rail_station_boarding_height)<.012,"actual door crossing is off sill height");
                 }
                 saw_fully_open=true;
                 if(person.phase==Phase::Alighting){saw_alight=true;if(!first_alight_tick)first_alight_tick=f.tick;}
@@ -208,7 +209,7 @@ void real_exchange(double length,double angle,unsigned parity) {
         <<" first_alight_tick="<<first_alight_tick<<" first_board_tick="<<first_board_tick<<" passed\n";
 }
 void reset_roundtrip() {
-    Fixture f;f.connect_sidewalk();rail::StationPedestrianRuntime crowd;
+    Fixture f;f.connect_sidewalk();rail::StationPedestrianRuntime crowd(graphics::road_pedestrian_access_query());
     crowd.synchronize(f.network,f.roads,f.terrain);
     for(unsigned i=0;i<80;++i){f.advance();readonly_tick(f,crowd);}
     require(!crowd.agents().empty(),"save fixture has no agents");
@@ -230,13 +231,13 @@ void reset_roundtrip() {
 }
 void complete_sidewalk_journey(bool normal_ground_placement=false) {
     Fixture f;f.connect_sidewalk(normal_ground_placement?1.70:0.);f.generate_demand();
-    const auto routes=rail::make_station_pedestrian_routes(f.network.stations().front(),f.angle,
+    const auto routes=rail::make_station_pedestrian_routes(graphics::road_pedestrian_access_query(),f.network.stations().front(),f.angle,
         f.network.stations().front().elevation,&f.roads,&f.terrain,{}, {},&f.network);
     require(routes.sidewalk.connected()&&routes.sidewalk.ground_approach==normal_ground_placement,
         "full journey approach provenance mismatch");
     if(normal_ground_placement)require(std::abs(routes.sidewalk.ground_approach_metres-1.70)<1.e-6,
         "normal placement terrain gap was fabricated");
-    rail::StationPedestrianRuntime crowd;crowd.synchronize(f.network,f.roads,f.terrain);
+    rail::StationPedestrianRuntime crowd(graphics::road_pedestrian_access_query());crowd.synchronize(f.network,f.roads,f.terrain);
     const std::array<Phase,5> stages{Phase::Sidewalk,Phase::TicketGate,Phase::ToPlatform,Phase::DoorQueue,Phase::Boarding};
     std::map<std::uint64_t,std::array<std::uint64_t,5>> seen;
     std::set<std::uint64_t> previous;
@@ -276,7 +277,7 @@ void complete_sidewalk_journey(bool normal_ground_placement=false) {
     require(false,"no sidewalk-spawned stable ID completed gate, stairs, queue and actual boarding within ten simulation minutes");
 }
 void structural_edits() {
-    Fixture f;f.connect_sidewalk();rail::StationPedestrianRuntime crowd;
+    Fixture f;f.connect_sidewalk();rail::StationPedestrianRuntime crowd(graphics::road_pedestrian_access_query());
     crowd.synchronize(f.network,f.roads,f.terrain);readonly_tick(f,crowd);
     const auto signature=[&]{auto s=std::find_if(crowd.station_status().begin(),crowd.station_status().end(),
         [&](const auto& value){return value.station_id==f.a;});require(s!=crowd.station_status().end(),"edited station status missing");return s->route_signature;};

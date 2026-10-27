@@ -1,3 +1,4 @@
+#include "engine/graphics/road_render.h"
 #include "engine/graphics/storefront_pedestrians.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/async_rail_mesh.h"
@@ -227,7 +228,7 @@ void StorefrontPedestrians::synchronize(const building::ParcelBuildingSystem& sy
             return p.center_x==c.parcel->footprint.center_x && p.center_z==c.parcel->footprint.center_z && p.width==c.parcel->footprint.width && p.depth==c.parcel->footprint.depth;});
         if(own!=forbidden.end())forbidden.erase(own);
         ++stats_.route_builds;
-        v.sidewalk=rail::discover_public_sidewalk_connection(v.local.port,v.transform,roads,&terrain,bindings,forbidden,rails,driveways,(assets::medium_commercial::owns_lot(*doc) || assets::high_commercial::owns_lot(*doc))?v.local.gait_reach:.36);
+        v.sidewalk=rail::discover_public_sidewalk_connection(graphics::road_pedestrian_access_query(),v.local.port,v.transform,roads,&terrain,bindings,forbidden,rails,driveways,(assets::medium_commercial::owns_lot(*doc) || assets::high_commercial::owns_lot(*doc))?v.local.gait_reach:.36);
         if(v.sidewalk.connected()) {
             for(const auto p:v.sidewalk.path.points)v.path.push_back({p});
             for(std::size_t i=1;i<v.local.waypoints.size();++i){auto w=v.local.waypoints[i];w.position=rail::station_pedestrian_world_point(w.position,v.transform);v.path.push_back(w);}

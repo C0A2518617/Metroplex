@@ -89,11 +89,11 @@ int main() { try {
             const double center=rail::rail_station_platform_offset(station.layout,track/2);
             const double side=track%2?1.:-1.;
             for(double along:{-.8,.8})probe.clear_sightline(
-                {anchor.along+along,graphics::rail_station_boarding_height+1.60,center+side*.95},
-                {anchor.along+along,graphics::rail_station_boarding_height-.08+2.62,anchor.lateral-side*.185},
+                {anchor.along+along,rail::rail_station_boarding_height+1.60,center+side*.95},
+                {anchor.along+along,rail::rail_station_boarding_height-.08+2.62,anchor.lateral-side*.185},
                 "four-track board readable face");
         }
-        const double floor=graphics::rail_station_boarding_height;
+        const double floor=rail::rail_station_boarding_height;
         for(double v:{-6.3,6.3}) {
             // Full body, not a ray, through both previously glazed stair mouths.
             probe.path({-1.90,5.74,v},{-1.45,5.74,v},"stair top landing",.26,.34);

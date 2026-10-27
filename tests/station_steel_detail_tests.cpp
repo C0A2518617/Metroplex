@@ -183,7 +183,7 @@ void check_equipment_shader_route(const graphics::RoadRenderMesh& mesh) {
 void check_materials_and_clearance(const MeshView& view,const rail::RailStation& station,double heading) {
     const auto site=rail::rail_station_site_layout(station,heading);
     const auto spec=rail::rail_station_layout_spec(station.layout);
-    const double deck=graphics::rail_station_boarding_surface_height(station.layout);
+    const double deck=rail::rail_station_boarding_surface_height(station.layout);
     for(std::size_t i=0;i<view.mesh.vertices.size();++i) {
         const auto& v=view.mesh.vertices[i];
         if(view.mesh.structural_values[i]!=graphics::rail_station_visual_code)continue;
@@ -256,7 +256,7 @@ void check_h_columns(const MeshView& view,const rail::RailStation& station,bool 
         add_segment(-canopy*.5,-17.85,1U);
         add_segment(-5.00,canopy*.5,1U);
     } else add_segment(-canopy*.5,canopy*.5,2U);
-    const double deck=graphics::rail_station_boarding_surface_height(station.layout);
+    const double deck=rail::rail_station_boarding_surface_height(station.layout);
     const bool h_section=near && station.layout==rail::RailStationLayout::LocalThreeCar && !civic;
     for(unsigned platform=0;platform<spec.platforms;++platform) {
         const double offset=rail::rail_station_platform_offset(station.layout,platform);
@@ -287,7 +287,7 @@ void check_h_columns(const MeshView& view,const rail::RailStation& station,bool 
 void check_bolts(const MeshView& view,const rail::RailStation& station) {
     unsigned heads=0,base_heads=0,joint_heads=0;
     std::size_t triangles=0;
-    const double deck=graphics::rail_station_boarding_surface_height(station.layout);
+    const double deck=rail::rail_station_boarding_surface_height(station.layout);
     for(const auto& [id,component]:view.components) {
         (void)id;
         if(!(component.markers&bolt_marker))continue;
@@ -394,7 +394,7 @@ void check_upright_digit(const MeshView& view, unsigned platform, double offset,
 }
 
 void check_hanging_guides(const MeshView& view,const rail::RailStation& station) {
-    const double deck=graphics::rail_station_boarding_surface_height(station.layout);
+    const double deck=rail::rail_station_boarding_surface_height(station.layout);
     const double length=rail::rail_station_spec(station).platform_length;
     const double canopy=std::min(length-4.,length*.62);
     for(unsigned platform=0;platform<2U;++platform) {

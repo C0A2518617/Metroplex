@@ -276,7 +276,7 @@ RailStationInformationSnapshot build_rail_station_information(const rail::RailNe
                 board.approach.anchor.lateral=approach.lateral;
                 board.approach.anchor.width=approach.width;
             }
-            board.boarding_marks = station_boarding_marks(network, *found, anchors[i].track_index<0?anchors[i].platform:static_cast<unsigned>(anchors[i].track_index));
+            board.boarding_marks = rail::station_boarding_marks(network, *found, anchors[i].track_index<0?anchors[i].platform:static_cast<unsigned>(anchors[i].track_index));
             bool configured = false, active = false, suspended = false;
             rail::RailServiceId first_line = 0U;
             for (const auto& service : network.services()) {
@@ -440,7 +440,7 @@ std::vector<RailStationInformationAnchor> rail_station_information_anchors(const
             anchor.station_id = station.id; anchor.platform = central?platform/2:platform;
             anchor.layout=station.layout;anchor.track_index=central?static_cast<int>(platform):-1;
             anchor.x = station.x; anchor.z = station.z;
-            anchor.elevation = rail_station_information_formation_elevation(network, station, terrain) + local.roof_base_height;
+            anchor.elevation = rail::station_formation_elevation(network, station, terrain) + local.roof_base_height;
             anchor.heading = network.station_heading_radians(station.id);
             anchor.along = local.along; anchor.lateral = local.lateral; anchor.width = local.width;
             result.push_back(anchor);

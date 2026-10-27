@@ -1,8 +1,9 @@
 #include "engine/rail/station_pedestrian_runtime.h"
 #include "engine/rail/station_pedestrian_routes.h"
-#include "engine/graphics/rail_station_boarding_marks.h"
-#include "engine/graphics/rail_station_information.h"
-#include "engine/graphics/pedestrian_geometry.h"
+#include "engine/rail/station_boarding_marks.h"
+#include "engine/rail/station_physical_contracts.h"
+#include "engine/pedestrian/gait.h"
+#include <stdexcept>
 
 #include <algorithm>
 #include <array>
@@ -136,7 +137,7 @@ struct StationPedestrianRuntime::Impl {
         StationPedestrianRoutes routes;
         RailStationLayout layout=RailStationLayout::LocalThreeCar;
         unsigned tracks=2U;
-        std::array<graphics::StationBoardingMarks,4U> marks{};
+        std::array<rail::StationBoardingMarks,4U> marks{};
         std::vector<Slot> slots;
         StationPedestrianSupport support=StationPedestrianSupport::UnsupportedLayout;
         std::array<Exchange,4U> exchange{};
@@ -168,6 +169,7 @@ struct StationPedestrianRuntime::Impl {
         std::uint64_t revision=0U;
         std::vector<RailServiceId> generic_services;
     };
+    transport::RoadPedestrianAccessQuery physical;
     StationPedestrianRuntimeConfig config;
     std::vector<Station> stations;
     std::vector<Agent> agents;
@@ -178,7 +180,8 @@ struct StationPedestrianRuntime::Impl {
     std::uint64_t key=0U,rail_key=0U,revision=0U,next_id=1U;
     bool valid=false;
 
-    explicit Impl(StationPedestrianRuntimeConfig value):config(value) {
+    explicit Impl(transport::RoadPedestrianAccessQuery query, StationPedestrianRuntimeConfig value):physical(query),config(value) {
+        if (!physical.valid()) throw std::invalid_argument("station pedestrians require a physical road query");
         config.maximum_agents=std::clamp(config.maximum_agents,std::size_t{1U},hard_agent_limit);
         config.maximum_stations=std::clamp(config.maximum_stations,std::size_t{1U},hard_station_limit);
         config.maximum_agents_per_station=std::clamp(config.maximum_agents_per_station,
@@ -302,7 +305,7 @@ struct StationPedestrianRuntime::Impl {
         // then walk continuously across the open sill to the authored aisle.
         // The portal never becomes an interior route or authoritative person.
         const double side=rail_station_boarding_side(s.layout,track);
-        const auto sill=station_pedestrian_world_point({slot.door_along,graphics::rail_station_boarding_height,
+        const auto sill=station_pedestrian_world_point({slot.door_along,rail::rail_station_boarding_height,
             rail_station_track_offset(s.layout,track)+side*generic_door_portal_lateral_metres},s.routes.transform);
         if(!free_position(s.id,position(sill)))return false;
         Agent a;a.visual.previous_stride_scale=a.visual.stride_scale=.25;
@@ -345,7 +348,7 @@ struct StationPedestrianRuntime::Impl {
         std::array<StationPedestrianPosition,2U> feet{};
         std::array<double,2U> lifts{},support{v.position.y,v.position.y};
         for(unsigned side=0U;side<2U;++side) {
-            const auto foot=walking?graphics::product::walking_foot(v.gait_metres,side!=0U):graphics::product::WalkingFoot{0.,0.};
+            const auto foot=walking?pedestrian::walking_foot(v.gait_metres,side!=0U):pedestrian::WalkingFoot{0.,0.};
             const double along=foot.x*(walking?v.stride_scale:1.)+.045;
             const double across=side==0U?-.105:.105;
             feet[side]={v.position.x+hx*along-hz*across,v.position.y,v.position.z+hz*along+hx*across};
@@ -415,7 +418,7 @@ struct StationPedestrianRuntime::Impl {
                     if(fresh) { ++e.epoch;e.sampled=false;e.pending_alighters=0U; }
                     e.service=state.service_id;e.trainset=state.trainset_index;e.remaining=state.dwell_remaining_seconds;
                     e.duration=runtime->config().station_dwell_seconds;e.present=true;
-                    const auto doors=graphics::rail_door_visual(network,state,pose,e.duration);
+                    const auto doors=rail::rail_door_state(network,state,pose,e.duration);
                     e.open=doors.opening>=.98;
                 }
             }
@@ -424,7 +427,7 @@ struct StationPedestrianRuntime::Impl {
     }
 };
 
-StationPedestrianRuntime::StationPedestrianRuntime(StationPedestrianRuntimeConfig config):impl_(std::make_unique<Impl>(config)){}
+StationPedestrianRuntime::StationPedestrianRuntime(transport::RoadPedestrianAccessQuery query, StationPedestrianRuntimeConfig config):impl_(std::make_unique<Impl>(query,config)){}
 StationPedestrianRuntime::~StationPedestrianRuntime()=default;
 const StationPedestrianRuntimeConfig& StationPedestrianRuntime::config()const noexcept{return impl_->config;}
 std::span<const StationPedestrianAgent> StationPedestrianRuntime::agents()const noexcept{return impl_->snapshot;}
@@ -443,7 +446,7 @@ void StationPedestrianRuntime::synchronize(const RailNetwork& network,const tran
     const terrain::TerrainHeightfield& terrain,std::uint64_t content_revision,
     std::span<const transport::RoadSegmentCorridorBinding> bindings,
     std::span<const building::ParcelFootprint> forbidden_obstacles,
-    std::span<const graphics::RoadDrivewayAccess> driveway_accesses) {
+    std::span<const transport::RoadDrivewayAccess> driveway_accesses) {
     auto& r=*impl_;const auto rail_key=network_key(network);auto key=rail_key;
     mix(key,roads.change_stamp());mix(key,content_revision);
     // Binding/obstacle edits are part of the caller's content revision. They
@@ -457,8 +460,8 @@ void StationPedestrianRuntime::synchronize(const RailNetwork& network,const tran
     for(const auto& station:network.stations()) {
         if(r.stations.size()>=r.config.maximum_stations)break;
         Impl::Station s;s.id=station.id;s.layout=station.layout;s.tracks=rail_station_spec(station).tracks;s.authority_signature=station_service_key(network,station.id);
-        const auto elevation=graphics::rail_station_information_formation_elevation(network,station,&terrain);
-        s.routes=make_station_pedestrian_routes(station,network.station_heading_radians(station.id),elevation,&roads,&terrain,bindings,forbidden_obstacles,&network,driveway_accesses);
+        const auto elevation=rail::station_formation_elevation(network,station,&terrain);
+        s.routes=make_station_pedestrian_routes(r.physical,station,network.station_heading_radians(station.id),elevation,&roads,&terrain,bindings,forbidden_obstacles,&network,driveway_accesses);
         if(s.routes.definition.nodes.empty())s.support=StationPedestrianSupport::UnsupportedLayout;
         else if(!validate_station_pedestrian_routes(s.routes.definition))s.support=StationPedestrianSupport::InvalidRoutes;
         else if(s.routes.sidewalk.status==StationSidewalkStatus::Blocked)s.support=StationPedestrianSupport::Blocked;
@@ -466,7 +469,7 @@ void StationPedestrianRuntime::synchronize(const RailNetwork& network,const tran
             (r.config.allow_unconnected_waiting_fallback?StationPedestrianSupport::WaitingFallback:StationPedestrianSupport::NoSidewalk);
         bool known=false;
         for(unsigned track=0;track<s.tracks;++track) {
-            s.marks[track]=graphics::station_boarding_marks(network,station,track);
+            s.marks[track]=rail::station_boarding_marks(network,station,track);
             mix(s.authority_signature,s.marks[track].valid);
             number(s.authority_signature,s.marks[track].center_offset);
             number(s.authority_signature,s.marks[track].front_stop_offset);
@@ -630,8 +633,8 @@ void StationPedestrianRuntime::tick(const RailNetwork& network,std::span<const R
                 StationPedestrianPoint local_queue;
                 if(!station_pedestrian_queue_point(s->routes.definition,v.track_index,slot.door_along,slot.ordinal,local_queue)){a.boarding=false;a.path={};continue;}
                 local_queue.z=aisle;append(a.path,station_pedestrian_world_point(local_queue,s->routes.transform));
-                append(a.path,station_pedestrian_world_point({slot.door_along,graphics::rail_station_boarding_height,aisle},s->routes.transform));
-                append(a.path,station_pedestrian_world_point({slot.door_along,graphics::rail_station_boarding_height,
+                append(a.path,station_pedestrian_world_point({slot.door_along,rail::rail_station_boarding_height,aisle},s->routes.transform));
+                append(a.path,station_pedestrian_world_point({slot.door_along,rail::rail_station_boarding_height,
                     rail_station_track_offset(s->layout,v.track_index)+side*generic_door_portal_lateral_metres},s->routes.transform));
                 if(exchange.remaining+1.e-8<a.path.length_metres/r.config.walking_speed_metres_per_second+door_closing_margin_seconds) {
                     a.path={};a.boarding=false;v.phase=StationPedestrianPhase::DoorQueue;

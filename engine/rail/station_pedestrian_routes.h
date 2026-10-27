@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/transport/road_pedestrian_access.h"
 
 #include "engine/rail/rail_network.h"
 #include "engine/transport/road_network.h"
@@ -9,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace metroplex::graphics { struct RoadDrivewayAccess; }
+
 
 namespace metroplex::rail {
 
@@ -116,27 +117,30 @@ struct StationPedestrianRoutes {
     const StationPedestrianRouteDefinition&, const StationPedestrianTransform&,
     std::uint32_t from, std::uint32_t to, double minimum_width_metres = .60);
 [[nodiscard]] StationSidewalkConnection discover_station_sidewalk_connection(
+    const transport::RoadPedestrianAccessQuery&,
     const StationPedestrianRouteDefinition&, const StationPedestrianTransform&,
     const transport::RoadNetworkSource&, const terrain::TerrainHeightfield* = nullptr,
     std::span<const transport::RoadSegmentCorridorBinding> = {},
     std::span<const building::ParcelFootprint> obstacles = {}, const RailNetwork* rails = nullptr,
-    std::span<const graphics::RoadDrivewayAccess> driveway_accesses = {});
+    std::span<const transport::RoadDrivewayAccess> driveway_accesses = {});
 // Shared physical sidewalk discovery for non-station authored public entrances.
 // Does not require platform/gate metadata; retains the same road, prop, slope,
 // junction, crossing and bounded ground-approach checks as station access.
 [[nodiscard]] StationSidewalkConnection discover_public_sidewalk_connection(
+    const transport::RoadPedestrianAccessQuery&,
     const StationPedestrianNode& port, const StationPedestrianTransform&,
     const transport::RoadNetworkSource&, const terrain::TerrainHeightfield*,
     std::span<const transport::RoadSegmentCorridorBinding> = {},
     std::span<const building::ParcelFootprint> obstacles = {}, const RailNetwork* rails = nullptr,
-    std::span<const graphics::RoadDrivewayAccess> driveway_accesses = {},
+    std::span<const transport::RoadDrivewayAccess> driveway_accesses = {},
     double pedestrian_clearance_radius = .36);
 [[nodiscard]] StationPedestrianRoutes make_station_pedestrian_routes(
+    const transport::RoadPedestrianAccessQuery&,
     const RailStation&, double heading, double formation_elevation,
     const transport::RoadNetworkSource* roads, const terrain::TerrainHeightfield* terrain = nullptr,
     std::span<const transport::RoadSegmentCorridorBinding> bindings = {},
     std::span<const building::ParcelFootprint> obstacles = {}, const RailNetwork* rails = nullptr,
-    std::span<const graphics::RoadDrivewayAccess> driveway_accesses = {});
+    std::span<const transport::RoadDrivewayAccess> driveway_accesses = {});
 // door_along must come from the actual shared formation/stop/door contract.
 // Returns false for unavailable slots; never expands a queue beyond safe floor.
 [[nodiscard]] bool station_pedestrian_queue_point(const StationPedestrianRouteDefinition&,

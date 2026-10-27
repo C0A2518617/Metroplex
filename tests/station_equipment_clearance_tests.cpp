@@ -1,3 +1,4 @@
+#include "engine/graphics/road_render.h"
 #include "engine/graphics/rail_station_static_equipment.h"
 #include "engine/rail/station_pedestrian_routes.h"
 #include "station_geometry_probe.h"
@@ -38,7 +39,7 @@ Point local(rail::StationPedestrianPoint point, const rail::RailStation& station
         point.y - station.elevation, -x * std::sin(heading) + z * std::cos(heading)};
 }
 
-bool inside(const Point& point, const equipment::Item& item, double tolerance = .003) {
+bool inside(const Point& point, const rail::station_static_equipment::Item& item, double tolerance = .003) {
     const auto box = item.footprint();
     const double x = point[0] - box.center_x, z = point[2] - box.center_z;
     const double c = std::cos(box.rotation), s = std::sin(box.rotation);
@@ -103,9 +104,9 @@ void test_case(double length, double angle, unsigned parity, unsigned modules,
     context = "equipment clearance length=" + std::to_string(length) + " angle=" +
         std::to_string(angle) + " parity=" + std::to_string(parity) + " modules=" +
         std::to_string(modules) + " lod=" + std::to_string(int(lod));
-    const auto items = equipment::layout(station);
+    const auto items = rail::station_static_equipment::layout(station);
     require(!items.empty(), "stock station has no authored equipment");
-    const auto routes = rail::make_station_pedestrian_routes(station, angle, station.elevation,
+    const auto routes = rail::make_station_pedestrian_routes(graphics::road_pedestrian_access_query(),station, angle, station.elevation,
         &fixture.roads, &fixture.terrain, {}, {}, &fixture.network);
     require(routes.sidewalk.connected(), "new equipment blocked normal sidewalk access");
     const auto& definition = routes.definition;

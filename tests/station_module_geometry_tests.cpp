@@ -9,7 +9,7 @@
 using namespace metroplex;
 namespace {
 using namespace station_geometry_test;
-constexpr double deck=graphics::rail_station_boarding_height,bridge=6.12;
+constexpr double deck=rail::rail_station_boarding_height,bridge=6.12;
 rail::RailNetwork fixture(terrain::TerrainHeightfield&terrain,double angle,unsigned parity){
  rail::RailNetwork n;auto state=n.capture_persistent_state();state.next_station_id=parity;
  require(n.restore_persistent_state(state),"initial state failed");

@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/transport/road_pedestrian_access.h"
 
 #include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/transport/road_network_source.h"
@@ -9,7 +10,7 @@
 #include <memory>
 #include <span>
 
-namespace metroplex::graphics { struct RoadDrivewayAccess; }
+
 
 namespace metroplex::rail {
 
@@ -92,7 +93,7 @@ struct StationPedestrianRuntimeStatistics {
 
 class StationPedestrianRuntime {
 public:
-    explicit StationPedestrianRuntime(StationPedestrianRuntimeConfig = {});
+    explicit StationPedestrianRuntime(transport::RoadPedestrianAccessQuery, StationPedestrianRuntimeConfig = {});
     ~StationPedestrianRuntime();
     StationPedestrianRuntime(const StationPedestrianRuntime&) = delete;
     StationPedestrianRuntime& operator=(const StationPedestrianRuntime&) = delete;
@@ -107,7 +108,7 @@ public:
         const terrain::TerrainHeightfield&, std::uint64_t content_revision = 0U,
         std::span<const transport::RoadSegmentCorridorBinding> bindings = {},
         std::span<const building::ParcelFootprint> forbidden_obstacles = {},
-        std::span<const graphics::RoadDrivewayAccess> driveway_accesses = {});
+        std::span<const transport::RoadDrivewayAccess> driveway_accesses = {});
 
     // Exactly one authoritative 20 Hz simulation tick, after vehicle ticks.
     // Never call from wall-clock/solar time. Render LOD and camera visibility

@@ -1,3 +1,4 @@
+#include "engine/graphics/road_render.h"
 #include "engine/graphics/storefront_pedestrians.h"
 #include "engine/graphics/growable_building_mesh.h"
 #include "engine/graphics/asset_preview.h"
@@ -149,9 +150,9 @@ void bounded_runtime_tests() {
     road.fixed_elevation=road.fixed_elevation_end=5;check(elevated.add_segment(road),"elevated road");
     terrain::TerrainHeightfield high(flat());
     check(terrain::apply_terrain_brush(high,{terrain::TerrainEditOperation::Flatten,80,-40,100.,1.,5.,terrain::TerrainBrushFalloff::Constant}).success,"raised terrain fixture");
-    const auto link=rail::discover_public_sidewalk_connection(local.port,transform,elevated,&high);
+    const auto link=rail::discover_public_sidewalk_connection(graphics::road_pedestrian_access_query(),local.port,transform,elevated,&high);
     check(link.connected()&&std::abs(link.path.points.back().y-5.12)<1.e-7,"height/rotation/placement connection");
-    auto bad=transform;bad.elevation=9;check(!rail::discover_public_sidewalk_connection(local.port,bad,elevated,&high).connected(),"unsafe vertical connection");
+    auto bad=transform;bad.elevation=9;check(!rail::discover_public_sidewalk_connection(graphics::road_pedestrian_access_query(),local.port,bad,elevated,&high).connected(),"unsafe vertical connection");
     // 15 candidate stores, one street, authoritative buildings remain untouched.
     Fixture crowded(8);
     crowded.roads.remove_segment(1);crowded.roads.remove_node(1);crowded.roads.remove_node(2);

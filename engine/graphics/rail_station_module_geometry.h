@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine/graphics/rail_station_photo_details.h"
-#include "engine/graphics/rail_station_local_access.h"
+#include "engine/rail/station_local_access.h"
 
 namespace metroplex::graphics::station_module_geometry {
 
@@ -30,7 +30,7 @@ struct LandingPort { double first=0.,last=0.; };
 }
 
 [[nodiscard]] inline bool has_lifts(const rail::RailStation& station) noexcept {
-    return local_station_access::enabled(station) &&
+    return rail::local_station_access::enabled(station) &&
         rail::rail_station_has_module(station,rail::RailStationModuleKind::ElevatorSet);
 }
 
@@ -51,7 +51,7 @@ struct LocalPart {
 template<class Text>
 void append(RoadRenderMesh& mesh,const rail::RailStation& station,
     double heading,double elevation,CorridorRenderLod lod,Text&& text) {
-    if(!local_station_access::enabled(station))return;
+    if(!rail::local_station_access::enabled(station))return;
     using namespace station_photo;
     Builder b{mesh,station.x,elevation,station.z,heading,marker};
     constexpr Color wall{.70F,.68F,.61F,1},glass{.15F,.28F,.31F,1};
