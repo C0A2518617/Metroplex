@@ -318,10 +318,15 @@ void temporal_issue_regressions(metroplex::platform::windows::Win32Window& windo
 void terrain_update_regressions(metroplex::platform::windows::Win32Window& window,
     const std::filesystem::path& directory) {
     using namespace metroplex;
-    wchar_t cache_flag[3]{};
-    const bool test_cache = GetEnvironmentVariableW(
-        L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE", cache_flag, 3U) == 1U &&
-        cache_flag[0] == L'1';
+    const auto cache_flag_length = GetEnvironmentVariableW(
+        L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE", nullptr, 0U);
+    std::vector<wchar_t> cache_flag(cache_flag_length);
+    if (cache_flag_length != 0U)
+        require(GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE",
+            cache_flag.data(), cache_flag_length) == cache_flag_length-1U,
+            "cannot read terrain cache flag");
+    const bool explicitly_disabled = cache_flag_length == 2U && cache_flag[0] == L'0';
+    const bool test_cache = !explicitly_disabled;
     RoadCamera camera;
     camera.projection=CameraProjection::Orthographic;
     camera.world_height=140;camera.distance=150;camera.pitch=1.4;
@@ -364,7 +369,10 @@ void terrain_update_regressions(metroplex::platform::windows::Win32Window& windo
         require(!reference.frame_metrics().terrain_material_cache_enabled,
             "reference renderer unexpectedly enabled terrain cache");
         reference.shutdown();
-        require(SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE", L"1") != 0,
+        // Restore the original override, including a missing or longer value.
+        // The reference renderer was initialized with an explicit zero only.
+        require(SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE",
+            cache_flag_length == 0U ? nullptr : cache_flag.data()) != 0,
             "cannot restore terrain cache flag");
     }
     Renderer renderer;
@@ -374,6 +382,13 @@ void terrain_update_regressions(metroplex::platform::windows::Win32Window& windo
     require(renderer.update_terrain_pages(views),"initial terrain install failed");
     const auto initial=capture(renderer,directory/"terrain-initial.png");
     require(renderer.frame_metrics().visible_terrain_pages==2U,"terrain fixture is not visible");
+    if (explicitly_disabled) {
+        require(!renderer.frame_metrics().terrain_material_cache_enabled &&
+            !renderer.frame_metrics().terrain_material_cache_fill &&
+            !renderer.frame_metrics().terrain_material_cache_hit &&
+            renderer.frame_metrics().terrain_material_cache_bytes==0U,
+            "explicitly disabled terrain cache was used");
+    }
     if (test_cache) {
         require(renderer.frame_metrics().terrain_material_cache_enabled &&
             !renderer.frame_metrics().terrain_material_cache_hit &&
@@ -391,6 +406,39 @@ void terrain_update_regressions(metroplex::platform::windows::Win32Window& windo
             !renderer.frame_metrics().terrain_material_cache_fill,
             "stable terrain did not reuse the material cache");
         require(hit==uncached_reference,"terrain cache hit changed the image");
+
+        // These modes are ineligible; their own stable image must survive
+        // repeated fallback frames, and returning to normal must refill.
+        renderer.set_visual_quality(3U);
+        const auto cinema=capture(renderer,directory/"terrain-cache-cinema.png");
+        require(!renderer.frame_metrics().terrain_material_cache_hit &&
+            !renderer.frame_metrics().terrain_material_cache_fill,
+            "cinematic terrain unexpectedly used the cache");
+        require(capture(renderer,directory/"terrain-cache-cinema-repeat.png")==cinema &&
+            !renderer.frame_metrics().terrain_material_cache_hit &&
+            !renderer.frame_metrics().terrain_material_cache_fill,
+            "cinematic fallback changed on repeat");
+        renderer.set_visual_quality(0U);
+        (void)capture(renderer,directory/"terrain-cache-normal-return.png");
+        (void)capture(renderer,directory/"terrain-cache-normal-refill.png");
+        require(capture(renderer,directory/"terrain-cache-normal-hit.png")==initial &&
+            renderer.frame_metrics().terrain_material_cache_hit,
+            "normal terrain did not recover after cinematic mode");
+        renderer.set_terrain_visualization(TerrainVisualizationMode::Contours);
+        const auto contours=capture(renderer,directory/"terrain-cache-contours.png");
+        require(!renderer.frame_metrics().terrain_material_cache_hit &&
+            !renderer.frame_metrics().terrain_material_cache_fill,
+            "terrain visualization unexpectedly used the cache");
+        require(capture(renderer,directory/"terrain-cache-contours-repeat.png")==contours &&
+            !renderer.frame_metrics().terrain_material_cache_hit &&
+            !renderer.frame_metrics().terrain_material_cache_fill,
+            "terrain visualization fallback changed on repeat");
+        renderer.set_terrain_visualization(TerrainVisualizationMode::None);
+        (void)capture(renderer,directory/"terrain-cache-visualization-return.png");
+        (void)capture(renderer,directory/"terrain-cache-visualization-refill.png");
+        require(capture(renderer,directory/"terrain-cache-visualization-hit.png")==initial &&
+            renderer.frame_metrics().terrain_material_cache_hit,
+            "normal terrain did not recover after visualization");
 
         camera.center_x+=4.0;
         renderer.set_camera(camera,MetroZoomBand::Close);
@@ -502,6 +550,17 @@ void terrain_update_regressions(metroplex::platform::windows::Win32Window& windo
         "changed terrain geometry was incorrectly retained");
     const auto raised=capture(renderer,directory/"terrain-raised.png");
     require(raised!=updated,"terrain shape edit did not reach the framebuffer");
+    if (test_cache) {
+        require(!renderer.frame_metrics().terrain_material_cache_hit &&
+            !renderer.frame_metrics().terrain_material_cache_fill,
+            "terrain geometry update reused cached material");
+        require(capture(renderer,directory/"terrain-cache-raised-fill.png")==raised &&
+            renderer.frame_metrics().terrain_material_cache_fill,
+            "terrain geometry update did not refill cache");
+        require(capture(renderer,directory/"terrain-cache-raised-hit.png")==raised &&
+            renderer.frame_metrics().terrain_material_cache_hit,
+            "terrain geometry cache changed image");
+    }
     ++changed[0].source_version;++changed[0].visual_version;
     changed[0].visual_values=pages[0].visual_values;
     require(renderer.update_terrain_pages(changed_views) && renderer.frame_metrics().terrain_upload_bytes==4U,

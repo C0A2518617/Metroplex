@@ -543,8 +543,9 @@ void Dx12Renderer::create_shadow_resources() {
     experimental_static_shadow_bind_=diagnostic_enabled(L"METROPLEX_EXPERIMENTAL_STATIC_SHADOW_BIND");
     experimental_visible_water_=diagnostic_enabled(L"METROPLEX_EXPERIMENTAL_VISIBLE_WATER");
     std::array<wchar_t,3> water_range_value{};
-    experimental_water_range_cull_=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_WATER_RANGE_CULL",
-        water_range_value.data(),static_cast<DWORD>(water_range_value.size()))==1U && water_range_value[0]==L'1';
+    const auto water_range_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_WATER_RANGE_CULL",
+        water_range_value.data(),static_cast<DWORD>(water_range_value.size()));
+    experimental_water_range_cull_=validated_render_feature_enabled(water_range_length,water_range_value[0]);
     frame_static_shadow_source_=false;
     core::log_format(core::LogLevel::Info,"Empty-pass defaults=ON (explicit 0 disables): static_shadow_bind={} visible_water={}",
         experimental_static_shadow_bind_,experimental_visible_water_);
@@ -1620,8 +1621,9 @@ void Dx12Renderer::create_terrain_pipeline() {
     terrain_normal_pipelines_.clear();
     terrain_material_pipelines_.clear();
     std::array<wchar_t,3> cache_value{};
-    terrain_material_cache_enabled_=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE",
-        cache_value.data(),static_cast<DWORD>(cache_value.size()))==1U && cache_value[0]==L'1';
+    const auto cache_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE",
+        cache_value.data(),static_cast<DWORD>(cache_value.size()));
+    terrain_material_cache_enabled_=validated_render_feature_enabled(cache_length,cache_value[0]);
     std::vector<std::byte> material_read_shader,material_write_shader;
     if(terrain_material_cache_enabled_) {
         try {

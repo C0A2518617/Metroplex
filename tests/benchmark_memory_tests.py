@@ -72,11 +72,19 @@ class BenchmarkMemoryTests(unittest.TestCase):
         controls = runner.runtime_controls({}, False)
         self.assertTrue(controls['specialized_terrain_requested'])
         self.assertTrue(controls['water_predication_requested'])
+        self.assertTrue(controls['terrain_material_cache_requested'])
+        self.assertTrue(controls['water_range_cull_requested'])
         self.assertFalse(controls['water_query_every_frame_requested'])
         self.assertIsNone(controls['default_on_overrides']['METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN'])
         controls = runner.runtime_controls({'METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN': '0',
-                                            'METROPLEX_WATER_QUERY_EVERY_FRAME': '1'}, True)
+                                            'METROPLEX_WATER_QUERY_EVERY_FRAME': '1',
+                                            'METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE': '0',
+                                            'METROPLEX_EXPERIMENTAL_WATER_RANGE_CULL': '0'}, True)
         self.assertFalse(controls['specialized_terrain_requested'])
+        self.assertFalse(controls['terrain_material_cache_requested'])
+        self.assertFalse(controls['water_range_cull_requested'])
+        self.assertEqual(controls['default_on_overrides']['METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE'], '0')
+        self.assertEqual(controls['default_on_overrides']['METROPLEX_EXPERIMENTAL_WATER_RANGE_CULL'], '0')
         self.assertEqual(controls['default_on_overrides']['METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN'], '0')
         self.assertTrue(controls['water_query_every_frame_requested'])
         self.assertFalse(controls['loading_prefetch_requested'])
