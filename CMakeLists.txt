@@ -424,7 +424,7 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     )
 endif()
 
-add_executable(metroplex engine/app/main.cpp)
+add_executable(metroplex engine/app/main.cpp engine/app/build_identity.cpp)
 if(METROPLEX_ENABLE_RMLUI_CONSTRUCTION)
     target_link_libraries(metroplex PRIVATE metroplex_rmlui_construction)
     add_dependencies(metroplex metroplex_rmlui_construction_assets)
@@ -437,13 +437,13 @@ else()
 endif()
 add_custom_target(metroplex_build_identity
     COMMAND "${CMAKE_COMMAND}" "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}"
-        "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity.h"
+        "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity_generated.h"
         "-DEDITION=${METROPLEX_BUILD_EDITION}"
         "-DSTEAM=${METROPLEX_ENABLE_STEAM}"
         "-DWEB_UI=${METROPLEX_ENABLE_WEB_UI}"
         "-DCONFIGURATION=$<CONFIG>"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/scripts/write_build_identity.cmake"
-    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity.h")
+    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity_generated.h")
 target_link_libraries(metroplex PRIVATE metroplex_steam)
 target_link_libraries(metroplex PRIVATE metroplex_engine metroplex_app_contracts)
 if(WIN32)
@@ -473,7 +473,7 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     )
 endif()
 
-add_executable(metroplex_render_benchmark engine/app/main.cpp)
+add_executable(metroplex_render_benchmark engine/app/main.cpp engine/app/build_identity.cpp)
 target_link_libraries(metroplex_render_benchmark PRIVATE metroplex_steam)
 foreach(identity_target IN ITEMS metroplex metroplex_render_benchmark)
     if(MSVC)
