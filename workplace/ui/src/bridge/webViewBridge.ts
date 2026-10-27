@@ -12,15 +12,35 @@ export const authoritativeSnapshotStore = createExternalStore<PlayerSnapshot | n
 let requestId = 0;
 let started = false;
 
+// These full-snapshot domains often stay unchanged across many frames. Reuse
+// their prior identities only after comparing every value, so memoized panels
+// can skip work without weakening the native host's authority.
+function sameJsonValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ak = Object.keys(a), bk = Object.keys(b);
+  if (ak.length !== bk.length) return false;
+  return ak.every(key => Object.prototype.hasOwnProperty.call(b, key) &&
+    sameJsonValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
+}
+
 // Catalogs are sent on change; all other fields remain full snapshots.
 // Explicit empty catalogs replace old contents, while an omitted field keeps
 // the authoritative catalog and its object identity for memoized trays.
 export function retainSnapshotCatalogs(previous: PlayerSnapshot | null, next: PlayerSnapshot): PlayerSnapshot {
-  return {
+  const result = {
     ...next,
     constructionCatalog: next.constructionCatalog ?? previous?.constructionCatalog,
     directConstruction: next.directConstruction ?? previous?.directConstruction,
   };
+  if (previous) {
+    for (const domain of ["history", "cityFeed"] as const) {
+      if (next[domain] !== undefined && sameJsonValue(previous[domain], next[domain]))
+        Object.assign(result, { [domain]: previous[domain] });
+    }
+  }
+  return result;
 }
 
 export function startWebViewBridge(): void {

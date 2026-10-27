@@ -26,6 +26,18 @@ describe("snapshot catalog retention", () => {
     expect(merged.constructionCatalog).toBe(next.constructionCatalog);
     expect(merged.directConstruction).toBe(next.directConstruction);
   });
+
+  it("shares unchanged full-snapshot domains and replaces changed or omitted domains", () => {
+    const old = { type: "snapshot", history: { dates: ["2026/01"], population: [42] },
+      cityFeed: [{ id: "news-1", headline: "Old" }] } as unknown as PlayerSnapshot;
+    const same = JSON.parse(JSON.stringify(old)) as PlayerSnapshot;
+    const retained = retainSnapshotCatalogs(old, same);
+    expect(retained.history).toBe(old.history);
+    expect(retained.cityFeed).toBe(old.cityFeed);
+    const changed = { ...same, cityFeed: [{ id: "news-1", headline: "New" }] } as unknown as PlayerSnapshot;
+    expect(retainSnapshotCatalogs(old, changed).cityFeed).toBe(changed.cityFeed);
+    expect(retainSnapshotCatalogs(old, { type: "snapshot" } as PlayerSnapshot).history).toBeUndefined();
+  });
 });
 
 describe("incoming snapshot boundary", () => {
