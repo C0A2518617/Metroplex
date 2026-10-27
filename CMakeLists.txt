@@ -992,62 +992,8 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     add_custom_target(metroplex_web_ui_icon_assets
         DEPENDS "${METROPLEX_WEB_UI_ICON_PNG}" "${METROPLEX_WEB_UI_ICON_METADATA}")
 
-    find_program(METROPLEX_NPM_EXECUTABLE NAMES npm.cmd npm REQUIRED)
-    get_filename_component(METROPLEX_NPM_DIRECTORY "${METROPLEX_NPM_EXECUTABLE}" DIRECTORY)
-    # npm scripts may invoke npm/node again; retain the discovered toolchain
-    # even when CMake was launched from a shell without it on PATH.
-    set(METROPLEX_NPM_COMMAND ${CMAKE_COMMAND} -E env --modify
-        "PATH=path_list_prepend:${METROPLEX_NPM_DIRECTORY}" -- "${METROPLEX_NPM_EXECUTABLE}")
-    set(METROPLEX_WEB_UI_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/workplace/ui")
-    set(METROPLEX_WEB_UI_BUNDLE_DIR "${CMAKE_BINARY_DIR}/generated/web_ui/app")
-    set(METROPLEX_WEB_UI_NPM_STAMP "${CMAKE_BINARY_DIR}/generated/web_ui/npm.stamp")
-    set(METROPLEX_WEB_UI_CHECK_STAMP "${CMAKE_BINARY_DIR}/generated/web_ui/check.stamp")
-    option(METROPLEX_WEB_UI_RUN_TESTS "Run complete Vitest suite during UI builds" ON)
-    if(METROPLEX_WEB_UI_RUN_TESTS)
-        set(METROPLEX_WEB_UI_CHECK_COMMAND check)
-    else()
-        set(METROPLEX_WEB_UI_CHECK_COMMAND check:types)
-    endif()
-    set(METROPLEX_WEB_UI_BUNDLE_JS "${METROPLEX_WEB_UI_BUNDLE_DIR}/metroplex-ui.js")
-    set(METROPLEX_WEB_UI_BUNDLE_CSS "${METROPLEX_WEB_UI_BUNDLE_DIR}/metroplex-ui.css")
-    file(GLOB_RECURSE METROPLEX_WEB_UI_SOURCES CONFIGURE_DEPENDS
-        "${METROPLEX_WEB_UI_SOURCE_DIR}/src/*.ts"
-        "${METROPLEX_WEB_UI_SOURCE_DIR}/src/*.tsx"
-        "${METROPLEX_WEB_UI_SOURCE_DIR}/src/*.css")
-    add_custom_command(
-        OUTPUT "${METROPLEX_WEB_UI_NPM_STAMP}"
-        COMMAND ${METROPLEX_NPM_COMMAND} ci --ignore-scripts --no-audit --no-fund
-        COMMAND ${CMAKE_COMMAND} -E touch "${METROPLEX_WEB_UI_NPM_STAMP}"
-        WORKING_DIRECTORY "${METROPLEX_WEB_UI_SOURCE_DIR}"
-        DEPENDS
-            "${METROPLEX_WEB_UI_SOURCE_DIR}/package.json"
-            "${METROPLEX_WEB_UI_SOURCE_DIR}/package-lock.json"
-        COMMENT "Installing locked Metroplex Web UI build dependencies"
-        VERBATIM
-    )
-    add_custom_command(
-        OUTPUT "${METROPLEX_WEB_UI_CHECK_STAMP}"
-        COMMAND ${METROPLEX_NPM_COMMAND} run ${METROPLEX_WEB_UI_CHECK_COMMAND}
-        COMMAND ${CMAKE_COMMAND} -E touch "${METROPLEX_WEB_UI_CHECK_STAMP}"
-        WORKING_DIRECTORY "${METROPLEX_WEB_UI_SOURCE_DIR}"
-        DEPENDS "${METROPLEX_WEB_UI_NPM_STAMP}" ${METROPLEX_WEB_UI_SOURCES}
-            "${METROPLEX_WEB_UI_SOURCE_DIR}/tsconfig.json"
-            "${METROPLEX_WEB_UI_SOURCE_DIR}/vite.config.ts"
-        COMMENT "Type-checking and testing the modular Metroplex Web UI"
-        VERBATIM
-    )
-    add_custom_command(
-        OUTPUT "${METROPLEX_WEB_UI_BUNDLE_JS}" "${METROPLEX_WEB_UI_BUNDLE_CSS}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${METROPLEX_WEB_UI_BUNDLE_DIR}"
-        COMMAND ${METROPLEX_NPM_COMMAND} run build -- --outDir "${METROPLEX_WEB_UI_BUNDLE_DIR}"
-        WORKING_DIRECTORY "${METROPLEX_WEB_UI_SOURCE_DIR}"
-        DEPENDS "${METROPLEX_WEB_UI_CHECK_STAMP}" ${METROPLEX_WEB_UI_SOURCES}
-            "${METROPLEX_WEB_UI_SOURCE_DIR}/vite.config.ts"
-        COMMENT "Bundling the modular Metroplex Web UI"
-        VERBATIM
-    )
-    add_custom_target(metroplex_web_ui_bundle
-        DEPENDS "${METROPLEX_WEB_UI_BUNDLE_JS}" "${METROPLEX_WEB_UI_BUNDLE_CSS}")
+    include(cmake/MetroplexWebUi.cmake)
+    metroplex_add_web_ui_bundle()
     metroplex_stage_group(metroplex_web_ui_runtime_files web)
     add_dependencies(metroplex_web_ui_runtime_files metroplex_web_ui_icon_assets metroplex_web_ui_bundle)
 
