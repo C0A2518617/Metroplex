@@ -35,12 +35,23 @@ inline std::uint32_t sun_shadow_dependency_changes(
 }
 
 
+// A coarse cell moves actual texels by N/R. Preserve integer phase for
+// both near and far viewports; cinematic requires separate quality validation.
+inline bool coarse_shadow_snap_allowed(unsigned map_resolution,
+    unsigned far_resolution, bool cinematic) noexcept {
+    if (cinematic || map_resolution == 0U || far_resolution == 0U ||
+        far_resolution > map_resolution) return false;
+    const unsigned snap_resolution = std::max(32U, map_resolution / 16U);
+    return map_resolution % snap_resolution == 0U && far_resolution % snap_resolution == 0U;
+}
+
 // Nested light-space cascades, selected by receiver coverage rather than a
 // camera-height switch. The small map keeps curb/pole contact, the other two
 // retain district silhouettes. No simulation/residency radius is changed.
 inline std::array<RoadCamera, sun_shadow_cascade_count> sun_shadow_cameras(
     const RoadCamera& view, const std::array<float, 3>& sun,
-    unsigned resolution = 2048, double spread = 3.0) noexcept {
+    unsigned resolution = 2048, double spread = 3.0,
+    bool quantize_target_height = false) noexcept {
     std::array<RoadCamera, sun_shadow_cascade_count> result{};
     const double height = std::isfinite(view.world_height) ?
         std::max(1.0, view.world_height) : 80.0;
@@ -55,6 +66,13 @@ inline std::array<RoadCamera, sun_shadow_cascade_count> sun_shadow_cameras(
         camera.center_y = std::isfinite(view.center_y) ? view.center_y : 0;
         camera.target_height = std::isfinite(view.target_height) ? view.target_height : 0;
         camera.world_height = span * factors[index];
+        // Diagnostic grid; effective resolution is not the actual map size.
+        // Quantization changes coverage and requires visual validation.
+        if (quantize_target_height && resolution > 0U) {
+            const double height_step = camera.world_height / resolution;
+            const double rounded = std::round(camera.target_height / height_step) * height_step;
+            if (std::isfinite(rounded)) camera.target_height = rounded;
+        }
         camera.distance = camera.world_height * 1.5;
         camera.projection = CameraProjection::Orthographic;
         camera.allow_horizon = true;

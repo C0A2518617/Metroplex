@@ -70,8 +70,15 @@ constexpr bool overlay_pass_ranges_enabled = true;
 constexpr bool overlay_pass_ranges_enabled = false;
 #endif
 
+bool diagnostic_coarse_shadow_snap() {
+    std::array<wchar_t,3> value{};
+    return GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_COARSE_SHADOW_SNAP",
+        value.data(),static_cast<DWORD>(value.size())) == 1U && value[0] == L'1';
+}
+
 unsigned shadow_cache_snap_resolution(const RoadCamera& camera,unsigned viewport_height,
-    unsigned map_resolution,bool low_materials) {
+    unsigned map_resolution,bool low_materials,bool coarse) {
+    if(coarse) return std::max(32U,map_resolution/16U);
     if(!low_materials)return map_resolution;
     const auto pixels=visual_detail_feature_pixels(.35,viewport_height,camera.distance,
         camera.vertical_fov,camera.world_height,camera.projection==CameraProjection::Perspective);
@@ -5041,9 +5048,12 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
     vegetation_color_draws_.clear();
     for (auto& draws:vegetation_shadow_draws_) draws.clear();
     const MeshVisibilityFrustum camera_frustum(constants);
+    const bool validated_coarse_shadow=diagnostic_coarse_shadow_snap() && coarse_shadow_snap_allowed(shadow_map_size_,shadow_cascade_resolution(1U),cinematic_);
     const auto cascade_cameras=sun_shadow_cameras(camera_,light.direction,
-        shadow_cache_snap_resolution(camera_,scene_extent_.height,shadow_map_size_,coarse_shadow_snap&&!cinematic_),
-        visual_tuning_.get(VisualTuningId::ShadowCascadeSpread));
+        shadow_cache_snap_resolution(camera_,scene_extent_.height,shadow_map_size_,coarse_shadow_snap&&!cinematic_,
+            validated_coarse_shadow),
+        visual_tuning_.get(VisualTuningId::ShadowCascadeSpread),
+        validated_coarse_shadow);
     const std::array<MeshVisibilityFrustum,3U> shadow_frusta{
         MeshVisibilityFrustum(camera_root_constants(cascade_cameras[0U],1.0),false),
         MeshVisibilityFrustum(camera_root_constants(cascade_cameras[1U],1.0),false),
@@ -5367,9 +5377,12 @@ void Dx12Renderer::update_terrain_vegetation_visibility() {
         visual_tuning_.get(VisualTuningId::ShadowDistance);
     const bool mid_shadow_active=camera_.world_height<=shadow_maximum_height &&
         metro_zoom_band(camera_.world_height,aspect)<=MetroZoomBand::Block;
+    const bool validated_coarse_shadow=diagnostic_coarse_shadow_snap() && coarse_shadow_snap_allowed(shadow_map_size_,shadow_cascade_resolution(1U),cinematic_);
     const auto shadow_cameras=sun_shadow_cameras(camera_,shadow_lighting.direction,
-        shadow_cache_snap_resolution(camera_,scene_extent_.height,shadow_map_size_,gpu_budget_status().material_scale<.5F&&!cinematic_),
-        visual_tuning_.get(VisualTuningId::ShadowCascadeSpread));
+        shadow_cache_snap_resolution(camera_,scene_extent_.height,shadow_map_size_,gpu_budget_status().material_scale<.5F&&!cinematic_,
+            validated_coarse_shadow),
+        visual_tuning_.get(VisualTuningId::ShadowCascadeSpread),
+        validated_coarse_shadow);
     const auto& light_camera=shadow_cameras[visual_quality_==0U?1U:2U];
     const auto light_constants=camera_root_constants(light_camera,1.0);
     const MeshVisibilityFrustum light_frustum(light_constants);
@@ -8018,10 +8031,13 @@ void Dx12Renderer::render_frame() {
         visual_tuning_.get(VisualTuningId::ShadowDistance);
     const bool shadow_enabled = shadow_map_.Get() != nullptr && shadow_sun_active_ &&
         camera_.world_height <= shadow_maximum_height && (draw_local_roads || draw_buildings);
+    const bool validated_coarse_shadow=diagnostic_coarse_shadow_snap() && coarse_shadow_snap_allowed(shadow_map_size_,shadow_cascade_resolution(1U),cinematic_);
     const UINT shadow_snap_resolution=shadow_cache_snap_resolution(camera_,scene_extent_.height,
-        shadow_map_size_,gpu_budget.material_scale<.5F&&!cinematic_);
+        shadow_map_size_,gpu_budget.material_scale<.5F&&!cinematic_,
+        validated_coarse_shadow);
     const auto cascade_cameras = sun_shadow_cameras(camera_, shadow_solar_lighting.direction,
-        shadow_snap_resolution, visual_tuning_.get(VisualTuningId::ShadowCascadeSpread));
+        shadow_snap_resolution, visual_tuning_.get(VisualTuningId::ShadowCascadeSpread),
+        validated_coarse_shadow);
     const UINT active_cascades = std::min<UINT>(visual_quality_ == 0U ? 2U :
         shadow_cascade_count_, gpu_budget.shadow_cascades);
     std::array<std::array<float,20>, shadow_cascade_count_> cascade_constants{};

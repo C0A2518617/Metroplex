@@ -672,6 +672,74 @@ int main() {
                 camera_root_constants(resnapped[0],1.0))return 38;
         }
     }
+    // Diagnostic coarse grid: target movement inside a quantization cell must
+    // retain all cascade camera constants. Height displacement is <= half a
+    // grid cell, but this is not a visual-equivalence or coverage proof.
+    {
+        RoadCamera view{}; view.center_x=0; view.center_y=0;
+        view.world_height=145; view.target_height=0;
+        const std::array<float,3> light{.6F,.8F,0.F};
+        const auto initial=sun_shadow_cameras(view,light,128U,3.0,true);
+        const double step=initial[0].world_height/128.0;
+        view.target_height=step*.1;
+        const auto within=sun_shadow_cameras(view,light,128U,3.0,true);
+        for(std::size_t i=0;i<initial.size();++i) {
+            if(camera_root_constants(initial[i],1.0)!=camera_root_constants(within[i],1.0))return 126;
+            if(std::abs(within[i].target_height-view.target_height)>
+                within[i].world_height/128.0*.5+1.e-9)return 127;
+        }
+        view.target_height=step*.6;
+        const auto next=sun_shadow_cameras(view,light,128U,3.0,true);
+        if(initial[0].target_height==next[0].target_height)return 128;
+        if(std::abs(next[0].target_height-view.target_height)>step*.5+1.e-9)return 129;
+    }
+    // Verify phase on actual near/far viewport grids across XY and height
+    // cell boundaries; arbitrary far ratios must expose fractional shifts.
+    {
+        constexpr unsigned map=2048U, far=1024U, snap=128U;
+        if(!coarse_shadow_snap_allowed(map,far,false) ||
+            coarse_shadow_snap_allowed(map,1495U,false) ||
+            coarse_shadow_snap_allowed(map,far,true) || coarse_shadow_snap_allowed(0U,0U,false))return 177;
+        RoadCamera view{};view.center_x=0;view.center_y=0;view.target_height=0;view.world_height=145;
+        const std::array<float,3> sun{.6F,.8F,0.F};
+        const auto initial=sun_shadow_cameras(view,sun,snap,3.0,true);
+        const auto clip_at=[](const RoadCamera& c,unsigned row) {
+            const auto m=camera_root_constants(c,1.0);
+            return double(m[row])*(13.0-double(m[16])) + double(m[row+1])*7.0 +
+                double(m[row+2])*(21.0-double(m[17])) + double(m[row+3]);
+        };
+        const auto delta=[&](const RoadCamera& a,const RoadCamera& b,unsigned row,unsigned size) {
+            return (clip_at(b,row)-clip_at(a,row))*double(size)*.5;
+        };
+        bool moved_cell=false, noninteger_far=false;
+        for(unsigned i=1U;i<=32U;++i) {
+            auto moved=view;moved.center_x=double(i)*.8;moved.center_y=double(i)*.31;
+            const auto next=sun_shadow_cameras(moved,sun,snap,3.0,true);
+            for(std::size_t cascade=0;cascade<3U;++cascade)for(unsigned row: {0U,4U}) {
+                const unsigned size=cascade==0U?map:far;
+                const double d=delta(initial[cascade],next[cascade],row,size);
+                if(std::abs(d)>.5)moved_cell=true;
+                if(std::abs(d-std::round(d))>.03)return 178;
+                if(cascade>0U) {
+                    const double bad=delta(initial[cascade],next[cascade],row,1495U);
+                    if(std::abs(bad-std::round(bad))>.03)noninteger_far=true;
+                }
+            }
+        }
+        if(!moved_cell || !noninteger_far)return 179;
+        auto raised=view;raised.target_height=initial[2].world_height/snap*.6;
+        const auto lifted=sun_shadow_cameras(raised,sun,snap,3.0,true);
+        bool height_changed=false;
+        for(std::size_t cascade=0;cascade<3U;++cascade) {
+            height_changed |= initial[cascade].target_height!=lifted[cascade].target_height;
+            const unsigned size=cascade==0U?map:far;
+            for(unsigned row: {0U,4U}) {
+                const double d=delta(initial[cascade],lifted[cascade],row,size);
+                if(std::abs(d-std::round(d))>.03)return 180;
+            }
+        }
+        if(!height_changed)return 181;
+    }
     camera.world_height=std::numeric_limits<double>::quiet_NaN();
     camera.center_x=std::numeric_limits<double>::infinity();
     camera.target_height=std::numeric_limits<double>::quiet_NaN();
