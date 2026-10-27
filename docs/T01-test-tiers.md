@@ -103,3 +103,7 @@ planner の Python unit は人工 inventory と receipt に対する選定・空
 ルート構成に未分類テストが追加された場合は configure が失敗する。新しい入口を確認して明示登録する必要があり、未指定テストを自動で CPU 扱いしない。構成で無効なテストの登録は適用されない。`metroplex-test-metadata.txt` が現在構成の一覧を示す。
 
 policy version 3 は従来の失敗保持に加え、`desktop`、`webview2`、`native-runtime` を slow 側へ分ける。未設定・無制限の TIMEOUT を fast と推測しない。実行要件の分類と、実測時間に基づく将来の制限値設定は別に扱う。
+
+## UI起動の補助検証
+
+UIビルド後、`python3 -X utf8 tests/web_ui_startup_tests.py --bundle-dir build/web-ui-release/generated/web_ui/app` で、実際のHTMLと生成バンドルの起動順序、最初の権威スナップショット、F2の反復入力、優先描画画面の需要表示を確認できる。Chromium系ブラウザが必要で、`--browser` で実行ファイルを指定できる。専用の一時プロファイルとheadlessモードを使い、ブラウザやバンドルがない場合も失敗する。暗黙のブラウザ依存をCPU専用CTestへ追加しないため、明示実行する補助検証としている。実機WebView2/DX12の回帰や完全CTestの代替ではない。
