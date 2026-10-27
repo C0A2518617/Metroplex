@@ -8,8 +8,8 @@ from pathlib import Path
 import re
 import sys
 
-VERSION = 2
-SLOW_LABELS = {"dx12", "gpu", "long", "performance", "fresh-process", "startup", "city", "e2e"}
+VERSION = 3
+SLOW_LABELS = {"dx12", "gpu", "desktop", "webview2", "native-runtime", "long", "performance", "fresh-process", "startup", "city", "e2e"}
 SLOW_NAME = re.compile(r"dx12|benchmark|capture|startup|loading|fixture|soak|(?:200k|50000|200000|1000000)|shinkyo|hachiyo|core_simulation|^metroplex_tests$")
 IDENTITY_FIELDS = {"source_tree_sha256", "artifact_manifest_sha256", "configure_sha256",
                    "fixture_manifest_sha256", "environment_sha256"}

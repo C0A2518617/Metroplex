@@ -31,6 +31,10 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(planner.tier(case("small", ["cpu", "dx12"], 10)), "slow")
         self.assertIn("slow labels: dx12", planner.classification(case("small", ["cpu", "dx12"], 10))["reasons"])
 
+    def test_external_runtime_precedes_cpu(self):
+        for label in ("desktop", "webview2", "native-runtime"):
+            self.assertEqual(planner.tier(case("small", ["cpu", label], 10)), "slow")
+
     def test_large_and_core_quarantined(self):
         for name in ("metroplex_tests", "metroplex_core_simulation_tests", "new200k", "city_fixture"):
             self.assertEqual(planner.tier(case(name)), "slow")

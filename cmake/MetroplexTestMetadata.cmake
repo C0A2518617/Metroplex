@@ -30,6 +30,8 @@ if(TEST metroplex_actor_geometry_monitor_tests)
         LABELS cpu performance)
 endif()
 
+include("${CMAKE_CURRENT_LIST_DIR}/MetroplexTestRequirements.cmake")
+
 # A review aid for this directory's registrations, not a test selector or an
 # acceptance result. Unknown tests remain unknown; graphics alone proves neither
 # CPU nor GPU execution. Full CTest still includes every registered test.
@@ -41,6 +43,7 @@ string(APPEND metadata_report
     "CPU classification is explicit. Scheduling labels do not prove GPU requirements.\n"
     "Inspect CTest JSON for commands, fixtures, working directories and environment.\n\n")
 set(metadata_unclassified 0)
+set(metadata_unreviewed 0)
 foreach(test_name IN LISTS metadata_tests)
     get_property(test_labels TEST "${test_name}" PROPERTY LABELS)
     get_property(test_timeout TEST "${test_name}" PROPERTY TIMEOUT)
@@ -51,6 +54,8 @@ foreach(test_name IN LISTS metadata_tests)
         set(test_class cpu)
     elseif("dx12" IN_LIST test_labels OR "gpu" IN_LIST test_labels)
         set(test_class explicit-gpu)
+    elseif("desktop" IN_LIST test_labels)
+        set(test_class desktop)
     elseif("long" IN_LIST test_labels OR "performance" IN_LIST test_labels OR
            "fresh-process" IN_LIST test_labels OR "startup" IN_LIST test_labels OR
            "city" IN_LIST test_labels OR "e2e" IN_LIST test_labels)
@@ -58,6 +63,9 @@ foreach(test_name IN LISTS metadata_tests)
     else()
         set(test_class unclassified)
         math(EXPR metadata_unclassified "${metadata_unclassified} + 1")
+    endif()
+    if(test_class STREQUAL "unclassified" OR test_class STREQUAL "scheduling-only")
+        math(EXPR metadata_unreviewed "${metadata_unreviewed} + 1")
     endif()
     set(timeout_note "${test_timeout}")
     if(NOT test_timeout)
@@ -70,4 +78,7 @@ list(LENGTH metadata_tests metadata_count)
 string(APPEND metadata_report
     "\nregistered=${metadata_count}\nunclassified=${metadata_unclassified}\n")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/metroplex-test-metadata.txt" "${metadata_report}")
+if(PROJECT_NAME STREQUAL "Metroplex" AND metadata_unreviewed GREATER 0)
+    message(FATAL_ERROR "Review new CTest execution requirements in MetroplexTestRequirements.cmake: ${metadata_unreviewed} unclassified tests")
+endif()
 message(STATUS "CTest metadata audit: ${metadata_count} root tests, ${metadata_unclassified} unclassified; ${CMAKE_CURRENT_BINARY_DIR}/metroplex-test-metadata.txt")

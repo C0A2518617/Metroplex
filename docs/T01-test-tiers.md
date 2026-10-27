@@ -95,3 +95,11 @@ python3 -B tests/dev_log_summary_tests.py
 ```
 
 planner の Python unit は人工 inventory と receipt に対する選定・空選択・件数差・正規表現・失敗保持・source/configuration 入力差を検証する。dev-log unit は偽の build 実行と一時 Git repo を使い、dirty/new ファイルの検出、ignored 入力の除外、不明・空・変更中の結果を PASS にしないことを検証する。本体テストは実行しない。この軽量検証は CMake 再構成、実機/GPU、build/full test の証明を代替しない。
+
+## 実行要件の明示分類 (2026-10-27)
+
+`cmake/MetroplexTestRequirements.cmake` は、登録名ごとのレビュー済み実行要件を保持する。各行のコメントは検査入口のソースを指す。CPU のメッシュ生成・画像ラスタライズと、DX12 デバイスを起動するテストを区別し、Windows ウィンドウ、WebView2、外部ネイティブランタイム、資産、ファイル入出力もラベルに記録する。CPU は高速・資産不要・クロスプラットフォームという意味ではない。既存のコマンド、fixture、TIMEOUT、RUN_SERIAL は変更しない。
+
+ルート構成に未分類テストが追加された場合は configure が失敗する。新しい入口を確認して明示登録する必要があり、未指定テストを自動で CPU 扱いしない。構成で無効なテストの登録は適用されない。`metroplex-test-metadata.txt` が現在構成の一覧を示す。
+
+policy version 3 は従来の失敗保持に加え、`desktop`、`webview2`、`native-runtime` を slow 側へ分ける。未設定・無制限の TIMEOUT を fast と推測しない。実行要件の分類と、実測時間に基づく将来の制限値設定は別に扱う。

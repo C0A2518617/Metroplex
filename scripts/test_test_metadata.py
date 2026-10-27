@@ -36,6 +36,13 @@ def main() -> None:
         "metroplex_private_procurement_save_tests",
         "metroplex_actor_geometry_monitor_tests",
     ]
+    extended = {
+        "metroplex_terrain_cutout_geometry_tests": {"cpu"},
+        "metroplex_daily_shop_10": {"cpu", "assets", "filesystem"},
+        "metroplex_startup_loading": {"desktop", "filesystem"},
+        "metroplex_photo_cursor_focus": {"gpu", "desktop", "runtime-assets", "filesystem"},
+        "metroplex_voicevox_runtime_smoke": {"cpu", "assets", "native-runtime"},
+    }
     # Echo would be harmless, but these commands must never be executed here.
     header = 'cmake_minimum_required(VERSION 3.25)\nproject(MetadataHarness NONE)\nenable_testing()\nset(BUILD_TESTING ON)\n'
     registrations = ""
@@ -43,6 +50,9 @@ def main() -> None:
         timeout = 30 if "actor_geometry" in name else 10 if "new_world" in name else 60
         registrations += f'add_test(NAME {name} COMMAND "${{CMAKE_COMMAND}}" -E echo "{name}")\n'
         registrations += f'set_tests_properties({name} PROPERTIES TIMEOUT {timeout} LABELS "domain;regression")\n'
+    for name in extended:
+        registrations += f'add_test(NAME {name} COMMAND "${{CMAKE_COMMAND}}" -E echo "{name}")\n'
+        registrations += f'set_tests_properties({name} PROPERTIES TIMEOUT 17 LABELS "domain")\n'
     registrations += '''
 add_test(NAME unknown_graphics COMMAND "${CMAKE_COMMAND}" -E echo unknown)
 set_tests_properties(unknown_graphics PROPERTIES TIMEOUT 123 LABELS "graphics")
@@ -88,7 +98,7 @@ set_tests_properties(unknown_graphics PROPERTIES WORKING_DIRECTORY "${CMAKE_CURR
                 old.pop("WORKING_DIRECTORY")
             old_labels, new_labels = set(old.pop("LABELS", [])), set(new.pop("LABELS", []))
             assert old == new, (name, old, new)
-            expected = old_labels | ({"cpu"} if name in reviewed else set())
+            expected = old_labels | ({"cpu"} if name in reviewed else set()) | extended.get(name, set())
             if name == "metroplex_actor_geometry_monitor_tests":
                 expected.add("performance")
             assert new_labels == expected, (name, new_labels, expected)
@@ -99,7 +109,17 @@ set_tests_properties(unknown_graphics PROPERTIES WORKING_DIRECTORY "${CMAKE_CURR
         assert "mixed-explicit\tmixed_dx12\t" in report
         assert "mixed-explicit\tmixed_gpu\t" in report
         assert "scheduling-only\tscheduled\t" in report
-        assert "registered=14\nunclassified=1\n" in report
+        assert "registered=19\nunclassified=1\n" in report
+        assert "desktop\tmetroplex_startup_loading\t" in report
+        assert "explicit-gpu\tmetroplex_photo_cursor_focus\t" in report
+        # Real repository configurations must refuse a new unreviewed test.
+        try:
+            configure(temporary / "strict", temporary / "strict-build",
+                registrations + f'\nset(PROJECT_NAME Metroplex)\ninclude("{module}")\n')
+        except subprocess.CalledProcessError as error:
+            assert "unclassified tests" in error.stdout
+        else:
+            raise AssertionError("unreviewed root tests must fail configuration")
         disabled, disabled_report = configure(temporary / "disabled", temporary / "disabled-build",
             registrations + f'\nset(BUILD_TESTING OFF)\ninclude("{module}")\n')
         assert len(disabled) == len(before) and not disabled_report.exists()
