@@ -2668,6 +2668,19 @@ int main(int argc,char** argv) {
             std::string::npos &&
         postShader.find("max(0.0f,centerDepth-80.0f)*.00014f")==std::string::npos);
     const auto terrainShader=read_text(source_root/"shaders"/"terrain.hlsl");
+    // The optional normal specialization must not shift the b2 ABI. Its
+    // constant alias is introduced only after the unchanged declaration.
+    CHECK(terrainShader.find("    uint debugMode;")<terrainShader.find("#define debugMode 0U") &&
+        terrainShader.find("#if defined(METROPLEX_SPECIALIZED_NORMAL_TERRAIN)")!=std::string::npos);
+
+    // Zero-contribution weather fields may be elided, but no positive blend
+    // weight or derivative-dependent material sampling may be discarded.
+    const auto weatherGate=terrainShader.find("[branch] if (rockReveal > 0.0f || soilReveal > 0.0f || dryTurf > 0.0f)");
+    const auto weatherField=terrainShader.find("const float weather18 = terrain_hash01");
+    const auto weatherLastBlend=terrainShader.find("color = lerp(color, drySoilColor, dryTurf)");
+    CHECK(weatherGate!=std::string::npos && weatherGate<weatherField && weatherField<weatherLastBlend &&
+        terrainShader.find("const float dryTurf =")<weatherGate);
+
     // Source contract only: river-close and H1100 captures still own visual
     // acceptance. Generated non-seamless RGB must use three interior patches;
     // its relative detail may modulate, but never replace, macro ecology.
@@ -3026,6 +3039,12 @@ int main(int argc,char** argv) {
         buildingShader.substr(attachmentBegin,attachmentEnd-attachmentBegin).find(
             "28U")==std::string::npos);
     const auto rendererSource = read_text(source_root/"engine"/"graphics"/"dx12"/"dx12_renderer.cpp");
+    const auto opaqueTimestampBegin=rendererSource.find("const auto draw_opaque_buildings =");
+    const auto opaqueEmptyQueries=rendererSource.find("} else if(opaque_buildings_first_) {",opaqueTimestampBegin);
+    CHECK(opaqueTimestampBegin!=std::string::npos && opaqueEmptyQueries!=std::string::npos &&
+        rendererSource.find("timestamp_start+28U",opaqueEmptyQueries)!=std::string::npos &&
+        rendererSource.find("timestamp_start+29U",opaqueEmptyQueries)!=std::string::npos);
+
     // Every fixture must preserve resident earthwork ownership at Block.
     // A Japan-only Close gate lets the uncut overview bury constructed roads.
     const auto terrainGateBegin=rendererSource.find("const bool draw_detailed_terrain =");

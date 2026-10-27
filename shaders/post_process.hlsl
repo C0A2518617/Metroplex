@@ -272,14 +272,22 @@ FullscreenOutput mainVS(uint vertexId : SV_VertexID) {
     return output;
 }
 
+// Only the specialized temporal PS defines this; its caller must select it
+// exclusively for the perspective camera encoding (cinematicCamera.w < 2).
+#ifdef METROPLEX_PERSPECTIVE_POST
+#define POST_ORTHOGRAPHIC false
+#else
+#define POST_ORTHOGRAPHIC (cinematicCamera.w >= 2.0f)
+#endif
+
 float linearViewDepth(float depth) {
-    return cinematicCamera.w>=2.0f ? depth*projectionA+projectionB :
+    return POST_ORTHOGRAPHIC ? depth*projectionA+projectionB :
         projectionB / max(1.0e-5f, projectionA-depth);
 }
 float3 reconstructViewPosition(float2 uv, float depth) {
     float z=linearViewDepth(depth);
     float2 xy=float2(uv.x*2-1,1-uv.y*2);
-    float scale=cinematicCamera.w>=2.0f ? cameraWorldHeight*.5f : z*tanHalfFov;
+    float scale=POST_ORTHOGRAPHIC ? cameraWorldHeight*.5f : z*tanHalfFov;
     return float3(xy*float2(scale*aspectRatio,scale),z);
 }
 // Bilinear depth invents surfaces between foreground and background.
@@ -413,7 +421,7 @@ float resolvedAmbientOcclusion(float2 uv,float depth) {
     float microFade=1-smoothstep(180,800,p.z);
     if(microFade<=0) return broad;
     float radius=.75;
-    float projected=cinematicCamera.w>=2 ? radius/cameraWorldHeight :
+    float projected=POST_ORTHOGRAPHIC ? radius/cameraWorldHeight :
         radius/max(p.z,.25)/(2*tanHalfFov);
     projected=min(projected,inverseFullResolution.y*9);
     static const float2 directions[8]={
@@ -535,7 +543,7 @@ float4 temporalResolvePS(FullscreenOutput input) : SV_TARGET {
     const float previousDepth = exp2(oldSample.a)-1.0f;
     // Clip W is linear view depth in perspective. Orthographic reprojection
     // has W=1; its clip Z uses the saved previous affine depth mapping.
-    const float expectedDepth = cinematicCamera.w>=2.0f ?
+    const float expectedDepth = POST_ORTHOGRAPHIC ?
         (previousClip.z / max(abs(previousClip.w),1.e-5f))*detailResponse.z+detailResponse.w : previousClip.w;
     const float tolerance = max(.04f, abs(expectedDepth)*.004f);
     if (abs(previousDepth-expectedDepth)>tolerance) return float4(current,encodedDepth);
@@ -826,6 +834,9 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
     float3 p=reconstructViewPosition(uv,depth);
     if(hdrScene.SampleLevel(linearClamp,uv,0).a>=2.0f)
         return waterScreenReflection(uv,p,color);
+    // In ordinary daytime neither headlights, lamps nor window spill can
+    // contribute. Keep the water path above and skip receiver derivatives.
+    [branch] if (!cinemaEnabled() && nightFactor<=.001f) return color;
     if (p.z>2500.0f) return color;
     // Derivatives at silhouette discontinuities are rejected below.
     float3 n=normalize(cross(ddx(p),ddy(p))+1.e-8f);

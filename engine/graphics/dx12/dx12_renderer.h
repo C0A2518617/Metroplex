@@ -774,6 +774,23 @@ public:
         std::uint32_t shadow_static_redraw_cascades = 0;
         std::array<std::uint32_t,3> shadow_invalidation_reasons{};
         std::uint32_t shadow_live_refresh_cascades = 0;
+        bool static_shadow_bind_enabled = false;
+        bool visible_water_gate_enabled = false;
+        bool specialized_terrain_enabled = false;
+        bool specialized_terrain_selected = false;
+        bool perspective_temporal_enabled = false;
+        bool perspective_temporal_selected = false;
+        bool water_predication_enabled = false;
+        bool water_predication_issued = false;
+        // Delayed result from the fence-completed slot, like GPU timestamps.
+        bool water_predication_result_valid = false;
+        bool water_predication_result_visible = false;
+        std::uint32_t water_occlusion_query_draws = 0;
+        std::uint32_t shadow_dynamic_caster_cascades = 0;
+        std::uint32_t shadow_static_bind_cascades = 0;
+        std::uint32_t water_visible_page_candidates = 0;
+        std::uint32_t water_scene_copy_passes = 0;
+        std::uint32_t water_empty_passes_skipped = 0;
         // Opaque authored, vegetation, detail/instances, and clear glazing.
         std::array<double, 4> gpu_scene_detail_ms{};
         // Transparent transport actors, parked panes, authored building panes.
@@ -906,6 +923,8 @@ private:
     D3D12_GPU_DESCRIPTOR_HANDLE descriptor_table_start(ID3D12DescriptorHeap* source);
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> frame_descriptor_heaps_[frame_count];
     std::unordered_map<ID3D12DescriptorHeap*, UINT> frame_descriptor_offsets_;
+    std::unordered_map<ID3D12DescriptorHeap*, UINT> frame_static_shadow_descriptor_offsets_;
+    bool frame_static_shadow_source_ = false;
     UINT frame_descriptor_cursor_ = 0;
 
     void update_resource_pool_metrics() noexcept;
@@ -975,8 +994,16 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> preview_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> water_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> water_coverage_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> water_query_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12QueryHeap> water_query_heap_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> water_predicate_buffers_[frame_count];
+    Microsoft::WRL::ComPtr<ID3D12Resource> water_query_readback_;
+    std::array<bool,frame_count> water_query_pending_{};
+    bool water_query_last_visible_=false;
+    bool water_query_every_frame_=false;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> overview_overlay_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_pipeline_state_;
+    std::unordered_map<ID3D12PipelineState*,Microsoft::WRL::ComPtr<ID3D12PipelineState>> terrain_normal_pipelines_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_overview_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_fallback_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_water_pipeline_state_;
@@ -1026,6 +1053,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12RootSignature> post_process_root_signature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> ssao_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> temporal_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> temporal_perspective_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> bloom_extract_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> bloom_downsample_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> tone_map_pipeline_state_;
@@ -1343,6 +1371,11 @@ private:
     bool full_spatial_rebuilds_ = false;
     bool shadow_cache_enabled_ = true;
     bool experimental_raster_shadow_copy_ = false;
+    bool experimental_static_shadow_bind_ = true;
+    bool experimental_visible_water_ = true;
+    bool experimental_specialized_terrain_ = true;
+    bool experimental_water_predication_ = true;
+    bool experimental_perspective_temporal_ = true;
     bool overlay_pass_range_bypass_ = false;
     bool opaque_buildings_first_ = true;
     bool local_lamp_tiling_ = true;

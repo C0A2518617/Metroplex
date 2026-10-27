@@ -269,6 +269,23 @@ function(metroplex_add_shader_targets)
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/aerial_authored.hlsli" ${WIND_HDR_SHADER_DEPENDENCIES}
             VERBATIM)
         add_custom_target(metroplex_aerial_shaders ALL DEPENDS "${SHADER_OUTPUT_DIR}/aerial_authored_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_glass_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_transparent_ps.cso" "${SHADER_OUTPUT_DIR}/aerial_actor_vs.cso")
+        # Perspective temporal resolve is compiled separately from the generic path.
+        metroplex_shader_inputs(temporal_perspective_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl")
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/temporal_perspective_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0
+                -D METROPLEX_PERSPECTIVE_POST=1 -E temporalResolvePS
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
+                -Fo "${SHADER_OUTPUT_DIR}/temporal_perspective_ps.cso"
+            DEPENDS ${temporal_perspective_inputs} VERBATIM)
+        # The specialized normal terrain pixel shader is optional at runtime;
+        # the generic terrain shader remains the fallback.
+        metroplex_shader_inputs(terrain_normal_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl")
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/terrain_normal_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0
+                -D METROPLEX_SPECIALIZED_NORMAL_TERRAIN=1 -E mainPS
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl"
+                -Fo "${SHADER_OUTPUT_DIR}/terrain_normal_ps.cso"
+            DEPENDS ${terrain_normal_inputs} VERBATIM)
         # Optional raster depth-copy experiment; normal rendering can fall back
         # if these staged files are absent or unusable.
         foreach(stage IN ITEMS vs ps)
@@ -287,6 +304,8 @@ function(metroplex_add_shader_targets)
         # Missing or stale runtime copies are repaired without unconditional copies.
         set(runtime_shader_outputs)
         foreach(shader IN ITEMS
+            temporal_perspective_ps.cso
+            terrain_normal_ps.cso
             shadow_depth_copy_vs.cso
             shadow_depth_copy_ps.cso
             terrain_shadow_ps.cso

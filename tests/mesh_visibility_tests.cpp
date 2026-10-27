@@ -1,4 +1,5 @@
 #include "engine/graphics/gpu_work_reduction.h"
+#include "engine/graphics/empty_pass_policy.h"
 #include "engine/graphics/contiguous_mesh_visibility.h"
 #include "engine/graphics/mesh_visibility.h"
 #include "engine/graphics/metro_view.h"
@@ -14,6 +15,89 @@
 
 int main() {
     using namespace metroplex::graphics;
+    if(!validated_render_feature_enabled(0U,L'\0') ||
+        validated_render_feature_enabled(1U,L'0') ||
+        !validated_render_feature_enabled(1U,L'1') ||
+        !validated_render_feature_enabled(1U,L'x') ||
+        !validated_render_feature_enabled(2U,L'0') ||
+        !validated_render_feature_enabled(100U,L'0'))return 93;
+
+    for(float camera_mode: {0.F,1.F,1.999F,2.F,3.F}) {
+        if(perspective_temporal_allowed(true,true,camera_mode)!=(camera_mode<2.F) ||
+            perspective_temporal_allowed(false,true,camera_mode) ||
+            perspective_temporal_allowed(true,false,camera_mode))return 85;
+    }
+
+    for(std::uint64_t serial=0;serial<64;++serial) {
+        if(!water_query_probe_due(false,false,serial) ||
+            !water_query_probe_due(false,true,serial) ||
+            !water_query_probe_due(true,true,serial) ||
+            water_query_probe_due(true,false,serial)!=(serial%16U==0U))return 92;
+    }
+    // Same-frame water predication is valid only with all resources and a
+    // resident pass. A disaster pass shares snapshots and must never inherit
+    // a zero resident-water result. Every incomplete setup uses normal draws.
+    for(unsigned bits=0;bits<16;++bits) {
+        const bool enabled=bits&1U,ready=bits&2U,resident=bits&4U,disaster=bits&8U;
+        if(water_predication_allowed(enabled,ready,resident,disaster)!=(bits==7U))return 83;
+    }
+    if(water_query_has_samples(0U) || !water_query_has_samples(1U) ||
+        !water_query_has_samples(std::numeric_limits<std::uint64_t>::max()))return 84;
+
+    // Eligibility uses the actual packed light/debug values, including rain
+    // and information overlays. Positive sub-4 values are still non-cinema.
+    for(float packed: {0.F,.5F,1.F,2.F,3.F,3.999F,4.F,4.5F,6.F})
+    for(unsigned debug=0;debug<=21;++debug) {
+        if(specialized_terrain_allowed(true,packed,debug)!=(packed<4.F && debug==0U) ||
+            specialized_terrain_allowed(false,packed,debug))return 82;
+    }
+
+    // Exact zero-weather elision must keep arbitrarily small nonzero weights.
+    // Compare the original three sequential blends with the guarded path.
+    for(float a: {0.F,1.e-12F,.25F,1.F})for(float b: {0.F,1.e-12F,.5F,1.F})
+    for(float c: {0.F,1.e-12F,.75F,1.F}) {
+        const auto blend=[](float x,float y,float weight){return x+(y-x)*weight;};
+        const float original=blend(blend(blend(.31F,.17F,a),.43F,b),.22F,c);
+        const float guarded=(a>0.F || b>0.F || c>0.F) ? original : .31F;
+        if(std::bit_cast<std::uint32_t>(original)!=std::bit_cast<std::uint32_t>(guarded))return 81;
+    }
+
+    // Enumerate all actor routes across all three cascades, including an
+    // inactive third cascade. A single possible caster forbids direct static.
+    for(unsigned mask=0;mask<512;++mask)for(unsigned active=1;active<=3;++active) {
+        const std::array<std::uint8_t,3> routes{std::uint8_t(mask&7U),
+            std::uint8_t((mask>>3U)&7U),std::uint8_t((mask>>6U)&7U)};
+        const bool empty=(mask&((1U<<(active*3U))-1U))==0U;
+        if(static_shadow_source_allowed(true,true,active,routes)!=empty ||
+            static_shadow_source_allowed(false,true,active,routes) ||
+            static_shadow_source_allowed(true,false,active,routes))return 75;
+    }
+    if(static_shadow_source_allowed(true,true,0,{}) ||
+        static_shadow_source_allowed(true,true,4,{}))return 76;
+    // 0 -> dynamic -> 0 -> dynamic, even if keys compare equal after a gap.
+    bool live_valid=false;
+    for(bool static_source: {true,false,true,false}) {
+        const bool refresh=shadow_live_refresh_required(true,static_source,false,live_valid,false,true);
+        if(refresh==static_source)return 77;
+        live_valid=!static_source;
+    }
+    if(!shadow_live_refresh_required(true,false,true,true,false,true) ||
+        !shadow_live_refresh_required(true,false,false,true,false,false) ||
+        shadow_live_refresh_required(false,false,true,false,true,false) ||
+        shadow_live_refresh_required(true,false,false,true,false,true))return 78;
+    // Gating only removes a page-selected pass whose actual page draws are
+    // all empty. It must not resurrect legacy water or hide disaster water
+    // (the latter is selected independently by the renderer).
+    for(unsigned bits=0;bits<32;++bits) {
+        const bool continuous=bits&1U,detailed=bits&2U,pages=bits&4U,
+            visible=bits&8U,legacy=bits&16U;
+        const bool old=continuous || (detailed&&(pages||legacy));
+        const bool gated=resident_water_draw_candidate(true,continuous,detailed,pages,visible,legacy);
+        if(resident_water_draw_candidate(false,continuous,detailed,pages,visible,legacy)!=old)return 79;
+        const bool removable=!continuous&&detailed&&pages&&!visible;
+        if(gated!=(old&&!removable))return 80;
+    }
+
     // Exhaust all 4-texel static/dynamic occluder masks. The union's exact
     // area coverage must equal per-texel comparison folding BEFORE bilinear.
     for(unsigned fixed=0U;fixed<16U;++fixed)for(unsigned moving=0U;moving<16U;++moving)

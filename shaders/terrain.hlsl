@@ -46,6 +46,12 @@ cbuffer TerrainMaterialConstants : register(b2) {
     uint terrainVisualizationMode;
 };
 
+// Keep the b2 declaration and offsets unchanged. Only subsequent references
+// specialize; the generic compile has no added runtime condition.
+#if defined(METROPLEX_SPECIALIZED_NORMAL_TERRAIN)
+#define debugMode 0U
+#endif
+
 cbuffer RoadTextureConstants : register(b1) { uint roadTextureSliceCount; };
 Texture2DArray roadTextures : register(t0);
 ByteAddressBuffer terrainShadowCoverage : register(t5);
@@ -55,7 +61,13 @@ SamplerComparisonState shadowSampler : register(s1);
 
 float informationViewStrengthValue() { return fmod(informationWeatherPacked, 2.0f); }
 float weatherWetness() { return fmod(floor(informationWeatherPacked * 0.5f + 0.0001f),2.0f); }
-bool cinemaEnabled() { return informationWeatherPacked >= 4.0f; }
+bool cinemaEnabled() {
+#if defined(METROPLEX_SPECIALIZED_NORMAL_TERRAIN)
+    return false;
+#else
+    return informationWeatherPacked >= 4.0f;
+#endif
+}
 #include "cinematic.hlsli"
 
 float3 sceneAmbientColor() {
@@ -876,34 +888,6 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 woodlandWeight);
         }
     }
-    // Mid-distance mineral weathering is an anisotropic, height-aware value
-    // field. Domain warp breaks any regular contour; bedding is a small cue.
-    const float2 weatherDomain = input.worldPosition.xz +
-        float2(input.worldPosition.y * .31f,
-            -input.worldPosition.y * .17f) +
-        (terrainPatch36 - .5f) * float2(16.0f, -11.0f) +
-        (terrainPatch78 - .5f) * float2(-13.0f, 9.0f);
-    const float weather18 = terrain_hash01(weatherDomain,
-        seed ^ 0x57544831U, 18.0f);
-    const float weather42 = terrain_hash01(weatherDomain +
-        float2(23.0f, -31.0f), seed ^ 0x57544832U, 42.0f);
-    const float weather7 = terrain_hash01(weatherDomain +
-        float2(-17.0f, 11.0f), seed ^ 0x57544833U, 7.0f);
-    // Broad weathering values retain mineral variation without tracing a
-    // constant-value line across exposed slopes. Such lines read as synthetic
-    // contour swirls once the 7 m field approaches screen resolution.
-    const float rockValue = saturate(weather18 * .30f +
-        weather42 * .24f + weather7 * .23f +
-        geologyPatch * .23f);
-    const float3 exposedRockColor = lerp(
-        float3(.095f, .091f, .078f),
-        lerp(float3(.208f, .202f, .181f),
-            float3(.294f, .267f, .216f), regionalDryness), rockValue);
-    const float3 exposedSoilColor = lerp(
-        float3(.113f, .088f, .060f),
-        float3(.306f, .225f, .141f),
-        saturate(weather18 * .27f + weather42 * .21f +
-            weather7 * .29f + hollow * .23f));
     const float midFootprint = max(length(dpdx), length(dpdy));
     const float photoRetain = 1.0f - smoothstep(.30f, 2.0f,
         midFootprint);
@@ -911,9 +895,6 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         lerp(.86f, .27f, photoRetain);
     const float soilReveal = soil_f * (1.0f - shore_f) *
         lerp(.74f, .19f, photoRetain);
-    color = lerp(color, exposedSoilColor,
-        soilReveal * (.75f + slopeWeather * .20f));
-    color = lerp(color, exposedRockColor, rockReveal);
     // Bare earth belongs to dry slopes and shoulders. On level grassland the
     // same noise mask read as disconnected brown stains in aerial views.
     const float woodlandSurface = saturate(dot(input.woodlandWeights,
@@ -925,10 +906,46 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float drySlope = smoothstep(7.0f, 27.0f, slope_deg);
     const float dryTurf = grass_f * (1.0f - woodlandSurface) *
         sparseSoilPatch * drySlope * (.10f + regionalDryness * .38f);
-    const float3 drySoilColor = lerp(float3(.145f, .108f, .071f),
-        float3(.310f, .232f, .147f),
-        saturate(weather7 * .63f + terrainPatch12 * .37f));
-    color = lerp(color, drySoilColor, dryTurf);
+    // All three coherent weather fields have exactly zero contribution on
+    // level meadow without exposed minerals. Derivatives were captured above;
+    // retain every positive blend weight, however small.
+    [branch] if (rockReveal > 0.0f || soilReveal > 0.0f || dryTurf > 0.0f) {
+        // Mid-distance mineral weathering is an anisotropic, height-aware value
+        // field. Domain warp breaks any regular contour; bedding is a small cue.
+        const float2 weatherDomain = input.worldPosition.xz +
+            float2(input.worldPosition.y * .31f,
+                -input.worldPosition.y * .17f) +
+            (terrainPatch36 - .5f) * float2(16.0f, -11.0f) +
+            (terrainPatch78 - .5f) * float2(-13.0f, 9.0f);
+        const float weather18 = terrain_hash01(weatherDomain,
+            seed ^ 0x57544831U, 18.0f);
+        const float weather42 = terrain_hash01(weatherDomain +
+            float2(23.0f, -31.0f), seed ^ 0x57544832U, 42.0f);
+        const float weather7 = terrain_hash01(weatherDomain +
+            float2(-17.0f, 11.0f), seed ^ 0x57544833U, 7.0f);
+        // Broad weathering values retain mineral variation without tracing a
+        // constant-value line across exposed slopes. Such lines read as synthetic
+        // contour swirls once the 7 m field approaches screen resolution.
+        const float rockValue = saturate(weather18 * .30f +
+            weather42 * .24f + weather7 * .23f +
+            geologyPatch * .23f);
+        const float3 exposedRockColor = lerp(
+            float3(.095f, .091f, .078f),
+            lerp(float3(.208f, .202f, .181f),
+                float3(.294f, .267f, .216f), regionalDryness), rockValue);
+        const float3 exposedSoilColor = lerp(
+            float3(.113f, .088f, .060f),
+            float3(.306f, .225f, .141f),
+            saturate(weather18 * .27f + weather42 * .21f +
+                weather7 * .29f + hollow * .23f));
+        color = lerp(color, exposedSoilColor,
+            soilReveal * (.75f + slopeWeather * .20f));
+        color = lerp(color, exposedRockColor, rockReveal);
+        const float3 drySoilColor = lerp(float3(.145f, .108f, .071f),
+            float3(.310f, .232f, .147f),
+            saturate(weather7 * .63f + terrainPatch12 * .37f));
+        color = lerp(color, drySoilColor, dryTurf);
+    }
     // Angular grit concentrates in dry deposits and scree, rather than
     // covering the meadow. Its world-space 2.8 m clusters fade before a
     // cluster becomes subpixel and can shimmer during camera movement.
