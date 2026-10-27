@@ -3905,6 +3905,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
 }
 
 float4 foliageTransitionPS(PixelInput input) : SV_TARGET {
+    // The current foliage PSO draws only prototypes with traffic 254 and
+    // road profile 0. Preserve flags and material for authored bark vertices.
+    input.traffic = 254U;
+    input.roadProfile = 0U;
     clipFoliageLodTransition(input, cameraOriginXZ);
     return mainPS(input);
 }
