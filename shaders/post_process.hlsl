@@ -79,8 +79,9 @@ cbuffer PostProcessConstants : register(b0) {
     float4 vehicleHeadlightControl;
 };
 
+// The normal composite variant is selected only when these bound constants
+// match. Keep the cbuffer declaration unchanged for the shared ABI.
 #ifdef METROPLEX_NORMAL_COMPOSITE
-// Specialization only changes references after the shared cbuffer declaration.
 #define photoFocusDepth 0.0f
 #define photoBlurStrength 0.0f
 #define photoGradeStrength 0.0f
@@ -218,7 +219,26 @@ float2 postCloudLayer(float3 ray,float3 eye,float3 sun,float seconds,
     return float2(coverage,shade);
 }
 
-float3 atmosphericSky(float3 ray,bool visibleSky) {
+#ifdef METROPLEX_CLOUD_VOLUME_LUT
+Texture2D<float4> cloudVolumeLut : register(t12);
+#endif
+// The optional output contains combined pre-celestial sky radiance and coverage.
+// Celestial radiance remains full-resolution; analytic layers are reconstructed.
+float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
+    bool sampleCloudLut,out float4 cloudVolume) {
+    cloudVolume=0.0f;
+#ifdef METROPLEX_CLOUD_VOLUME_LUT
+    if(sampleCloudLut) {
+        // This isolated variant caches the combined pre-celestial sky.
+        // Sun/moon disks and rain response still evaluate at output resolution.
+        const float4 cachedSky=cloudVolumeLut.SampleLevel(linearClamp,screenUv,0.0f);
+        const float3 color=cachedSky.rgb+atmosphere_celestial_radiance(ray,
+            skySunDirection.xyz,daylight,nightFactor,cachedSky.a);
+        const float3 rainySky=lerp(float3(0.03f,0.05f,0.072f),
+            float3(0.245f,0.285f,0.315f),daylight);
+        return lerp(color,rainySky,weatherWetness()*.45f);
+    }
+#endif
     float elevation = max(0.0f, ray.y);
     float twilight = smoothstep(.002f,.12f,daylight) *
         (1.0f-smoothstep(.45f,.90f,daylight));
@@ -260,18 +280,39 @@ float3 atmosphericSky(float3 ray,bool visibleSky) {
     // cloud ray. Constant call-site flags let DXC remove the volume integrator
     // entirely from the terrain/building fog path.
     if(visibleSky) {
-        const float4 clusters=cumulusClusters(atmosphereEye.xyz,ray,skySunDirection.xyz,
-            cinematicCamera.z,visualTuning0.y,weatherWetness(),visualTuning0.w,
-            cloudColor,color);
-        color=lerp(color,clusters.rgb,clusters.a);
-        coverage=saturate(analyticCoverage*lerp(.035f,.11f,bank)+clusters.a);
+
+        {
+            const float4 clusters=cumulusClusters(atmosphereEye.xyz,ray,skySunDirection.xyz,
+                cinematicCamera.z,visualTuning0.y,weatherWetness(),visualTuning0.w,
+                cloudColor,color);
+            cloudVolume=float4(clusters.rgb*clusters.a,clusters.a);
+            color=lerp(color,clusters.rgb,clusters.a);
+            coverage=saturate(analyticCoverage*lerp(.035f,.11f,bank)+clusters.a);
+        }
     } else coverage=analyticCoverage*lerp(.035f,.11f,bank);
+    cloudVolume=float4(color,coverage);
     color += atmosphere_celestial_radiance(ray,skySunDirection.xyz,daylight,
         nightFactor,coverage);
     float3 rainySky = lerp(float3(0.03f,0.05f,0.072f),
         float3(0.245f,0.285f,0.315f), daylight);
     return lerp(color,rainySky,weatherWetness()*.45f);
 }
+
+float3 atmosphericSky(float3 ray,bool visibleSky) {
+    float4 unusedVolume;
+    return atmosphericSkyEvaluate(ray,visibleSky,float2(0.0f,0.0f),false,unusedVolume);
+}
+float4 cloudVolumeLutPS(FullscreenOutput input) : SV_TARGET {
+    float4 volume;
+    atmosphericSkyEvaluate(skyRay(input.uv),true,input.uv,false,volume);
+    return volume;
+}
+#ifdef METROPLEX_CLOUD_VOLUME_LUT
+float3 visibleSkyFromCloudLut(float3 ray,float2 uv) {
+    float4 unusedVolume;
+    return atmosphericSkyEvaluate(ray,true,uv,true,unusedVolume);
+}
+#endif
 
 float4 groundAirLutPS(FullscreenOutput input) : SV_TARGET {
     const float3 ray=skyRay(input.uv);
@@ -1098,7 +1139,11 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
     if (sceneDepthValue >= 0.999999f) {
         const float4 scene = hdrScene.SampleLevel(linearClamp,input.uv,0);
         const float coverage = saturate(scene.a);
+#ifdef METROPLEX_CLOUD_VOLUME_LUT
+        const float3 sky = visibleSkyFromCloudLut(skyRay(input.uv),input.uv);
+#else
         const float3 sky = atmosphericSky(skyRay(input.uv),true);
+#endif
         // No-depth-write smoke/flames must survive sky replacement. The HDR
         // alpha channel starts at zero and tracks source-over coverage here;
         // opaque material alpha/reflection metadata is unchanged elsewhere.

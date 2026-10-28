@@ -607,6 +607,56 @@ void terrain_update_regressions(metroplex::platform::windows::Win32Window& windo
     validate_gpu_messages(queue.Get());
 }
 
+void cloud_volume_gpu_regressions(metroplex::platform::windows::Win32Window& window,
+    const std::filesystem::path& directory) {
+    struct ScopedEnv {
+        const wchar_t* name; std::vector<wchar_t> saved; bool present;
+        ScopedEnv(const wchar_t* n,const wchar_t* value):name(n) {
+            const DWORD size=GetEnvironmentVariableW(name,nullptr,0);
+            present=size!=0; saved.resize(size);
+            if(present)require(GetEnvironmentVariableW(name,saved.data(),size)==size-1U,"cannot read cloud test environment");
+            require(SetEnvironmentVariableW(name,value)!=0,"cannot set cloud test environment");
+        }
+        ~ScopedEnv(){SetEnvironmentVariableW(name,present?saved.data():nullptr);}
+    } enabled(L"METROPLEX_EXPERIMENTAL_CLOUD_VOLUME_LUT",L"0"),
+      scale(L"METROPLEX_CLOUD_VOLUME_SCALE",L"4");
+    const auto setup=[&](Renderer& renderer) {
+        renderer.initialize(window.native_handle(),window.width(),window.height());
+        renderer.set_vsync(false);renderer.set_visual_quality(0);renderer.set_time_of_day(12);
+        renderer.set_animation_time(0);renderer.set_deterministic_capture(true);
+        RoadCamera camera;camera.world_height=145;camera.pitch=1.4;
+        renderer.set_camera(camera,MetroZoomBand::Close);
+    };
+    Renderer fallback;setup(fallback);auto fallback_queue=validation_queue(fallback);
+    (void)capture(fallback,directory/"cloud-volume-fallback.png");
+    require(!fallback.frame_metrics().cloud_volume_lut_selected,"disabled cloud LUT was selected");
+    fallback.shutdown();validate_gpu_messages(fallback_queue.Get());
+    require(SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_CLOUD_VOLUME_LUT",L"1")!=0,
+        "cannot enable cloud LUT");
+    Renderer renderer;setup(renderer);auto queue=validation_queue(renderer);
+    (void)capture(renderer,directory/"cloud-volume-quarter.png");
+    require(renderer.frame_metrics().cloud_volume_lut_selected,"cloud LUT was not selected on sky view");
+    renderer.set_visual_quality(3U);renderer.set_photo_effects({100.F,1.F,0.F});
+    (void)capture(renderer,directory/"cloud-volume-cinema-dof.png");
+    require(renderer.frame_metrics().cloud_volume_lut_selected && renderer.photo_target_bytes()>0,
+        "cloud LUT was not selected with cinematic depth of field");
+    renderer.set_photo_effects({0,0,0});renderer.set_visual_quality(0U);
+    RECT original{};require(GetWindowRect(window.native_handle(),&original)!=0,"cannot read cloud test window bounds");
+    const auto width=window.width(),height=window.height();
+    require(SetWindowPos(window.native_handle(),nullptr,0,0,original.right-original.left+17,
+        original.bottom-original.top+15,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)!=0,"cannot resize cloud test window");
+    require(window.width()==width+17U && window.height()==height+15U,"cloud test client did not resize");
+    require(SetEnvironmentVariableW(L"METROPLEX_CLOUD_VOLUME_SCALE",L"2")!=0,"cannot select half cloud LUT");
+    renderer.resize(window.width(),window.height());
+    (void)capture(renderer,directory/"cloud-volume-half-resized.png");
+    require(renderer.frame_metrics().cloud_volume_lut_selected,"cloud LUT did not recover after resize");
+    require(SetWindowPos(window.native_handle(),nullptr,0,0,original.right-original.left,
+        original.bottom-original.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)!=0,"cannot restore cloud test window");
+    renderer.resize(window.width(),window.height());
+    frame(renderer);require(renderer.frame_metrics().cloud_volume_lut_selected,"cloud LUT did not recover after restoring size");
+    renderer.shutdown();validate_gpu_messages(queue.Get());
+}
+
 void virtual_material_gpu_regressions(metroplex::platform::windows::Win32Window& window,
     const std::filesystem::path& directory) {
     using namespace metroplex;
@@ -1389,6 +1439,7 @@ int main() {
         temporal_issue_regressions(window,directory);
         terrain_update_regressions(window,directory);
         virtual_material_gpu_regressions(window,directory);
+        cloud_volume_gpu_regressions(window,directory);
         window.destroy();
         std::cout << "Authored base tile transaction, pixels, shadows, residency and retirement passed\n";
         return 0;

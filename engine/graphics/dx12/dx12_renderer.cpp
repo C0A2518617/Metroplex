@@ -625,7 +625,7 @@ void Dx12Renderer::create_shadow_resources() {
 void Dx12Renderer::create_post_process_resources() {
     D3D12_DESCRIPTOR_HEAP_DESC rtv_heap_description{};
     rtv_heap_description.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-    rtv_heap_description.NumDescriptors = 10U;
+    rtv_heap_description.NumDescriptors = 11U;
     throw_if_failed(device_->CreateDescriptorHeap(&rtv_heap_description,
         IID_PPV_ARGS(&post_process_rtv_heap_)), "CreateDescriptorHeap(post-process RTV)");
     post_process_rtv_descriptor_size_ = device_->GetDescriptorHandleIncrementSize(
@@ -633,7 +633,7 @@ void Dx12Renderer::create_post_process_resources() {
 
     D3D12_DESCRIPTOR_HEAP_DESC srv_heap_description{};
     srv_heap_description.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-    srv_heap_description.NumDescriptors = 12U;
+    srv_heap_description.NumDescriptors = 13U;
     srv_heap_description.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
     for (auto& heap : post_process_srv_heaps_) {
         throw_if_failed(device_->CreateDescriptorHeap(&srv_heap_description,
@@ -703,6 +703,25 @@ void Dx12Renderer::create_post_process_resources() {
         }
     }
 
+    std::array<wchar_t,3> cloud_value{},cloud_scale_value{};
+    const auto cloud_value_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_CLOUD_VOLUME_LUT",
+        cloud_value.data(),static_cast<DWORD>(cloud_value.size()));
+    experimental_cloud_volume_lut_=validated_render_feature_enabled(cloud_value_length,cloud_value[0]);
+    cloud_volume_scale_=GetEnvironmentVariableW(L"METROPLEX_CLOUD_VOLUME_SCALE",
+        cloud_scale_value.data(),static_cast<DWORD>(cloud_scale_value.size()))==1U && cloud_scale_value[0]==L'2' ? 2U : 4U;
+    cloud_volume_width_=std::max(1U,(scene_extent_.width+cloud_volume_scale_-1U)/cloud_volume_scale_);
+    cloud_volume_height_=std::max(1U,(scene_extent_.height+cloud_volume_scale_-1U)/cloud_volume_scale_);
+    cloud_volume_lut_target_.Reset();
+    if(experimental_cloud_volume_lut_)try {
+        create_target(scene_color_format,cloud_volume_width_,cloud_volume_height_,bloom_clear,
+            cloud_volume_lut_target_,"CreateCommittedResource(cloud volume LUT)");
+    } catch(const std::exception& error) {
+        cloud_volume_lut_target_.Reset();
+        core::log_format(core::LogLevel::Warning,"Cloud volume LUT unavailable; retaining original: {}",error.what());
+    }
+    core::log_format(core::LogLevel::Info,"Cloud volume LUT default=ON (explicit 0 disables) requested={} scale={} target={}",
+        experimental_cloud_volume_lut_,cloud_volume_scale_,cloud_volume_lut_target_.Get()!=nullptr);
+
     auto rtv = post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
     device_->CreateRenderTargetView(hdr_scene_target_.Get(), nullptr, rtv);
     rtv.ptr += post_process_rtv_descriptor_size_;
@@ -721,6 +740,12 @@ void Dx12Renderer::create_post_process_resources() {
         auto ground_rtv=post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
         ground_rtv.ptr+=static_cast<SIZE_T>(9U)*post_process_rtv_descriptor_size_;
         device_->CreateRenderTargetView(ground_air_lut_target_.Get(),nullptr,ground_rtv);
+    }
+
+    if(cloud_volume_lut_target_) {
+        auto cloud_rtv=post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
+        cloud_rtv.ptr+=static_cast<SIZE_T>(10U)*post_process_rtv_descriptor_size_;
+        device_->CreateRenderTargetView(cloud_volume_lut_target_.Get(),nullptr,cloud_rtv);
     }
 
     const auto write_srv = [&](ID3D12Resource* resource, DXGI_FORMAT format,
@@ -748,6 +773,7 @@ void Dx12Renderer::create_post_process_resources() {
         write_srv(photo_near_target_.Get(), scene_color_format, srv);
         write_srv(depth_buffer_.Get(), DXGI_FORMAT_X32_TYPELESS_G8X24_UINT, srv);
         write_srv(ground_air_lut_target_.Get(), scene_color_format, srv);
+        write_srv(cloud_volume_lut_target_.Get(), scene_color_format, srv);
     }
     temporal_history_valid_ = false;
     write_scene_sampling_descriptors();
@@ -993,7 +1019,7 @@ void Dx12Renderer::create_post_process_pipeline() {
 
     D3D12_DESCRIPTOR_RANGE texture_range{};
     texture_range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-    texture_range.NumDescriptors = 12U;
+    texture_range.NumDescriptors = 13U;
     texture_range.BaseShaderRegister = 0U;
     texture_range.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
     D3D12_ROOT_PARAMETER parameters[2]{};
@@ -1124,6 +1150,27 @@ void Dx12Renderer::create_post_process_pipeline() {
             core::log_format(core::LogLevel::Warning,"Ground air LUT PSO unavailable; retaining original: {}",error.what());
         }
     }
+    cloud_volume_lut_pipeline_.Reset();tone_map_cloud_pipeline_.Reset();tone_map_normal_cloud_pipeline_.Reset();
+    tone_map_ground_air_cloud_pipeline_.Reset();photo_prepare_cloud_pipeline_.Reset();
+    if(experimental_cloud_volume_lut_ && cloud_volume_lut_target_)try {
+        // Publish all five PSOs only when every consumer and generator exists.
+        const char* names[]={"cloud_volume_lut_ps.cso","tone_map_cloud_ps.cso",
+            "tone_map_normal_cloud_ps.cso","tone_map_ground_air_cloud_ps.cso","photo_prepare_cloud_ps.cso"};
+        std::array<ComPtr<ID3D12PipelineState>,5> ready;
+        for(unsigned i=0;i<5;++i) {
+            const auto shader=read_binary_file(shader_directory/names[i]);
+            auto variant=description;variant.PS={shader.data(),shader.size()};
+            variant.RTVFormats[0]=(i==0 || i==4) ? scene_color_format : DXGI_FORMAT_R8G8B8A8_UNORM;
+            throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&variant,IID_PPV_ARGS(&ready[i])),
+                "CreateGraphicsPipelineState(cloud volume variant)");
+        }
+        cloud_volume_lut_pipeline_=std::move(ready[0]);tone_map_cloud_pipeline_=std::move(ready[1]);
+        tone_map_normal_cloud_pipeline_=std::move(ready[2]);tone_map_ground_air_cloud_pipeline_=std::move(ready[3]);
+        photo_prepare_cloud_pipeline_=std::move(ready[4]);
+    } catch(const std::exception& error) {
+        core::log_format(core::LogLevel::Warning,"Cloud volume LUT pipelines unavailable; retaining original: {}",error.what());
+    }
+    core::log_format(core::LogLevel::Info,"Cloud volume LUT pipelines ready={}",cloud_volume_lut_pipeline_.Get()!=nullptr);
     core::log(core::LogLevel::Info,
         "DirectX 12 HDR, TAA, multiscale bloom, half-resolution SSAO, and tone-map pipelines initialized");
 }
@@ -6685,6 +6732,7 @@ void Dx12Renderer::release_post_process_resources() noexcept {
     water_depth_copy_.Reset();
     ssao_target_.Reset();
     ground_air_lut_target_.Reset();
+    cloud_volume_lut_target_.Reset();cloud_volume_width_=cloud_volume_height_=0U;
     for (auto& target : temporal_targets_) target.Reset();
     bloom_half_target_.Reset();
     bloom_quarter_target_.Reset();
@@ -11475,6 +11523,28 @@ void Dx12Renderer::render_frame() {
     composite_barriers[1].Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     composite_barriers[1].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
     command_list_->ResourceBarrier(bloom_enabled ? 2U : 1U, composite_barriers);
+    bool cloud_volume_ready=false;
+    if(experimental_cloud_volume_lut_ && cloud_volume_lut_target_ && cloud_volume_lut_pipeline_ &&
+        tone_map_cloud_pipeline_ && tone_map_normal_cloud_pipeline_ && tone_map_ground_air_cloud_pipeline_ &&
+        photo_prepare_cloud_pipeline_) {
+        D3D12_RESOURCE_BARRIER cloud_barrier{};cloud_barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        cloud_barrier.Transition={cloud_volume_lut_target_.Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_RENDER_TARGET};
+        command_list_->ResourceBarrier(1U,&cloud_barrier);
+        auto cloud_rtv=post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
+        cloud_rtv.ptr+=static_cast<SIZE_T>(10U)*post_process_rtv_descriptor_size_;
+        const D3D12_VIEWPORT cloud_viewport{0.F,0.F,float(cloud_volume_width_),float(cloud_volume_height_),0.F,1.F};
+        const D3D12_RECT cloud_scissor{0,0,LONG(cloud_volume_width_),LONG(cloud_volume_height_)};
+        command_list_->OMSetRenderTargets(1U,&cloud_rtv,FALSE,nullptr);
+        command_list_->RSSetViewports(1U,&cloud_viewport);command_list_->RSSetScissorRects(1U,&cloud_scissor);
+        command_list_->SetPipelineState(cloud_volume_lut_pipeline_.Get());
+        command_list_->DrawInstanced(3U,1U,0U,0U);
+        ++frame_metrics_.draw_calls;++frame_metrics_.triangles;
+        std::swap(cloud_barrier.Transition.StateBefore,cloud_barrier.Transition.StateAfter);
+        command_list_->ResourceBarrier(1U,&cloud_barrier);
+        cloud_volume_ready=true;
+    }
+    frame_metrics_.cloud_volume_lut_selected=cloud_volume_ready;
     if (photo_effects_[1] > 0.0F) {
         const auto transition_photo = [&](ID3D12Resource* resource, bool to_render) {
             D3D12_RESOURCE_BARRIER barrier{};
@@ -11493,7 +11563,7 @@ void Dx12Renderer::render_frame() {
         command_list_->OMSetRenderTargets(1U, &photo_rtv, FALSE, nullptr);
         command_list_->RSSetViewports(1U, &viewport);
         command_list_->RSSetScissorRects(1U, &scissor);
-        command_list_->SetPipelineState(photo_prepare_pipeline_state_.Get());
+        command_list_->SetPipelineState(cloud_volume_ready ? photo_prepare_cloud_pipeline_.Get() : photo_prepare_pipeline_state_.Get());
         command_list_->DrawInstanced(3U, 1U, 0U, 0U);
         transition_photo(photo_prepared_target_.Get(), false);
         transition_photo(photo_far_target_.Get(), true);
@@ -11613,8 +11683,11 @@ void Dx12Renderer::render_frame() {
         post_constants[61],post_constants[62]);
     frame_metrics_.normal_composite_selected=normal_composite && !use_ground_air;
     frame_metrics_.ground_air_lut_selected=use_ground_air;
-    command_list_->SetPipelineState(use_ground_air ? tone_map_ground_air_pipeline_state_.Get() :
-        normal_composite ? tone_map_normal_pipeline_state_.Get() : tone_map_pipeline_state_.Get());
+    command_list_->SetPipelineState(cloud_volume_ready ?
+        (use_ground_air ? tone_map_ground_air_cloud_pipeline_.Get() :
+         normal_composite ? tone_map_normal_cloud_pipeline_.Get() : tone_map_cloud_pipeline_.Get()) :
+        (use_ground_air ? tone_map_ground_air_pipeline_state_.Get() :
+         normal_composite ? tone_map_normal_pipeline_state_.Get() : tone_map_pipeline_state_.Get()));
     command_list_->DrawInstanced(3U, 1U, 0U, 0U);
     ++frame_metrics_.draw_calls;
     ++frame_metrics_.triangles;
@@ -12206,6 +12279,9 @@ void Dx12Renderer::shutdown() noexcept {
     tone_map_normal_pipeline_state_.Reset();
     experimental_normal_composite_=false;
     ground_air_lut_pipeline_state_.Reset(); tone_map_ground_air_pipeline_state_.Reset();
+    cloud_volume_lut_pipeline_.Reset();tone_map_cloud_pipeline_.Reset();tone_map_normal_cloud_pipeline_.Reset();
+    tone_map_ground_air_cloud_pipeline_.Reset();photo_prepare_cloud_pipeline_.Reset();
+    experimental_cloud_volume_lut_=true;
     experimental_ground_air_lut_=true;
     photo_prepare_pipeline_state_.Reset();
     photo_bokeh_pipeline_state_.Reset();

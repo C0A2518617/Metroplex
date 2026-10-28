@@ -156,6 +156,21 @@ class BenchmarkMemoryTests(unittest.TestCase):
         command, _ = runner.build_command(arguments(freeze_animation=True), Path("out"), Path("profile"))
         self.assertIn("--perf-frozen-animation", command)
 
+    def test_cloud_volume_runtime_controls(self):
+        controls = runner.runtime_controls({}, False)
+        self.assertTrue(controls['cloud_volume_lut_requested'])
+        self.assertEqual(controls['cloud_volume_scale_effective'], 4)
+        controls = runner.runtime_controls({'METROPLEX_EXPERIMENTAL_CLOUD_VOLUME_LUT': '1',
+                                           'METROPLEX_CLOUD_VOLUME_SCALE': '2'}, False)
+        self.assertTrue(controls['cloud_volume_lut_requested'])
+        self.assertEqual(controls['cloud_volume_scale_effective'], 2)
+        controls = runner.runtime_controls({'METROPLEX_EXPERIMENTAL_CLOUD_VOLUME_LUT': '01',
+                                           'METROPLEX_CLOUD_VOLUME_SCALE': '02'}, False)
+        self.assertTrue(controls['cloud_volume_lut_requested'])
+        self.assertEqual(controls['cloud_volume_scale_effective'], 4)
+        controls = runner.runtime_controls({'METROPLEX_EXPERIMENTAL_CLOUD_VOLUME_LUT': '0'}, False)
+        self.assertFalse(controls['cloud_volume_lut_requested'])
+
     def test_preview_default_and_opt_in(self):
         command, _ = runner.build_command(arguments(), Path("out"), Path("profile"))
         self.assertIn("--perf-no-ui-preview", command)

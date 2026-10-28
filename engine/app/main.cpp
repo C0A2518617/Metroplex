@@ -16162,6 +16162,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::uint64_t specialized_terrain_enabled_frames = 0, specialized_terrain_selected_frames = 0;
             std::uint64_t perspective_temporal_enabled_frames = 0, perspective_temporal_selected_frames = 0;
             std::uint64_t normal_composite_selected_frames = 0, ground_air_lut_selected_frames = 0;
+            std::uint64_t cloud_volume_lut_selected_frames = 0;
             std::uint64_t virtual_material_selected_frames = 0, virtual_material_fill_count = 0;
             std::uint64_t virtual_material_invalidations = 0, virtual_material_cached_triangles = 0;
             std::uint64_t virtual_material_fallback_triangles = 0, virtual_material_bytes_peak = 0;
@@ -35727,6 +35728,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_accumulator.perspective_temporal_selected_frames += metrics.perspective_temporal_selected;
                 perf_accumulator.normal_composite_selected_frames += metrics.normal_composite_selected;
                 perf_accumulator.ground_air_lut_selected_frames += metrics.ground_air_lut_selected;
+                perf_accumulator.cloud_volume_lut_selected_frames += metrics.cloud_volume_lut_selected;
                 perf_accumulator.virtual_material_selected_frames += metrics.virtual_material_selected;
                 perf_accumulator.virtual_material_fill_count += metrics.virtual_material_fill_count;
                 perf_accumulator.virtual_material_invalidations += metrics.virtual_material_invalidations;
@@ -36109,7 +36111,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nlandscape_overview_draws=" << renderer.frame_metrics().overview_terrain_draws
                         << "\ncamera_x=" << camera.center_x << "\ncamera_z=" << camera.center_y
                         << "\ncamera_height=" << camera.world_height << "\ncamera_pitch=" << camera.pitch
-                        << "\ncamera_yaw=" << camera.yaw << "\nperf_cap_60=" << perf_cap_60
+                        << "\ncamera_yaw=" << camera.yaw << "\ncamera_fov=" << camera.vertical_fov
+                        << "\ncamera_target_height=" << camera.target_height
+                        << "\ncamera_eye_x=" << camera.eye_position()[0]
+                        << "\ncamera_eye_y=" << camera.eye_position()[1]
+                        << "\ncamera_eye_z=" << camera.eye_position()[2]
+                        << "\nperf_cap_60=" << perf_cap_60
                         << "\nterrain_generator=" << terrain_heightfield.config().generator_version
                         << "\nterrain_fixture=" << static_cast<int>(terrain_heightfield.config().fixture)
                         << "\nterrain_seed=" << terrain_heightfield.config().seed
@@ -36339,6 +36346,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nperspective_temporal_selected_frames=" << perf_accumulator.perspective_temporal_selected_frames
                         << "\nnormal_composite_selected_frames=" << perf_accumulator.normal_composite_selected_frames
                         << "\nground_air_lut_selected_frames=" << perf_accumulator.ground_air_lut_selected_frames
+                        << "\ncloud_volume_lut_selected_frames=" << perf_accumulator.cloud_volume_lut_selected_frames
                         << "\nvirtual_material_selected_frames=" << perf_accumulator.virtual_material_selected_frames
                         << "\nvirtual_material_fill_count=" << perf_accumulator.virtual_material_fill_count
                         << "\nvirtual_material_invalidations=" << perf_accumulator.virtual_material_invalidations

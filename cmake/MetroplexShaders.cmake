@@ -341,6 +341,34 @@ function(metroplex_add_shader_targets)
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
                 -Fo "${SHADER_OUTPUT_DIR}/tone_map_ground_air_ps.cso"
             DEPENDS ${ground_air_inputs} VERBATIM)
+        # Same-frame reduced-resolution cloud volume. Existing full-resolution
+        # shaders remain available if the optional target or PSOs are unavailable.
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/cloud_volume_lut_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E cloudVolumeLutPS
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
+                -Fo "${SHADER_OUTPUT_DIR}/cloud_volume_lut_ps.cso"
+            DEPENDS ${ground_air_inputs} VERBATIM)
+        foreach(cloud_mode IN ITEMS generic normal ground_air photo)
+            set(cloud_defines -D METROPLEX_CLOUD_VOLUME_LUT=1)
+            set(cloud_entry toneMapPS)
+            if(cloud_mode STREQUAL "generic")
+                set(cloud_output tone_map_cloud_ps.cso)
+            elseif(cloud_mode STREQUAL "normal")
+                set(cloud_output tone_map_normal_cloud_ps.cso)
+                list(APPEND cloud_defines -D METROPLEX_NORMAL_COMPOSITE=1)
+            elseif(cloud_mode STREQUAL "ground_air")
+                set(cloud_output tone_map_ground_air_cloud_ps.cso)
+                list(APPEND cloud_defines -D METROPLEX_NORMAL_COMPOSITE=1 -D METROPLEX_GROUND_AIR_LUT=1)
+            else()
+                set(cloud_output photo_prepare_cloud_ps.cso)
+                set(cloud_entry photoPreparePS)
+            endif()
+            add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/${cloud_output}"
+                COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 ${cloud_defines} -E ${cloud_entry}
+                    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
+                    -Fo "${SHADER_OUTPUT_DIR}/${cloud_output}"
+                DEPENDS ${ground_air_inputs} VERBATIM)
+        endforeach()
         # Virtual material V2 remains optional at runtime.
         metroplex_shader_inputs(terrain_virtual_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_virtual_material.hlsl")
         foreach(virtual_mode IN ITEMS bake_vs bake_ps fullscreen_vs resident_ps resident_mip_ps)
@@ -429,6 +457,11 @@ function(metroplex_add_shader_targets)
         # Missing or stale runtime copies are repaired without unconditional copies.
         set(runtime_shader_outputs)
         foreach(shader IN ITEMS
+            cloud_volume_lut_ps.cso
+            tone_map_cloud_ps.cso
+            tone_map_normal_cloud_ps.cso
+            tone_map_ground_air_cloud_ps.cso
+            photo_prepare_cloud_ps.cso
             terrain_virtual_compact_bake_ps.cso
             terrain_virtual_compact_resident_ps.cso
             terrain_virtual_compact_resident_mip_ps.cso

@@ -790,6 +790,7 @@ public:
         bool perspective_temporal_selected = false;
         bool normal_composite_selected = false;
         bool ground_air_lut_selected = false;
+        bool cloud_volume_lut_selected = false;
         bool virtual_material_selected = false;
         std::uint32_t virtual_material_fill_count = 0, virtual_material_invalidations = 0;
         std::uint64_t virtual_material_cached_triangles = 0, virtual_material_fallback_triangles = 0;
@@ -1094,6 +1095,11 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> tone_map_ground_air_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12Resource> ground_air_lut_target_;
     bool experimental_ground_air_lut_ = true;
+    bool experimental_cloud_volume_lut_ = true;
+    unsigned cloud_volume_scale_ = 4U, cloud_volume_width_ = 0U, cloud_volume_height_ = 0U;
+    Microsoft::WRL::ComPtr<ID3D12Resource> cloud_volume_lut_target_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> cloud_volume_lut_pipeline_, tone_map_cloud_pipeline_,
+        tone_map_normal_cloud_pipeline_, tone_map_ground_air_cloud_pipeline_, photo_prepare_cloud_pipeline_;
     bool experimental_normal_composite_ = true;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> photo_prepare_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> photo_bokeh_pipeline_state_;
