@@ -16190,6 +16190,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::array<double, 4> gpu_scene_detail_ms{};
             std::array<double, 3> gpu_glass_detail_ms{};
             std::array<double, 2> gpu_ground_detail_ms{};
+            std::array<double, 2> gpu_transport_split_ms{};
             std::array<double, 2> gpu_early_building_detail_ms{};
             std::array<double, 3> gpu_early_building_color_detail_ms{};
             std::array<double, 4> gpu_post_detail_ms{};
@@ -16229,6 +16230,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::uint64_t glass_range_cull_active_frames = 0;
             double glass_range_candidates = 0.0, glass_range_culled = 0.0, glass_range_conservative = 0.0;
             double shadow_depth_copy_commands = 0.0;
+            double shadow_raster_copy_slices = 0.0;
             std::size_t api_draw_mismatch_frames = 0;
             std::array<double, metroplex::graphics::dx12::Dx12Renderer::draw_pass_count> api_draw_passes{};
             double instance_draws = 0.0;
@@ -35825,6 +35827,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     perf_accumulator.gpu_glass_detail_ms[phase] += metrics.gpu_glass_detail_ms[phase];
                 for (std::size_t phase = 0; phase < 2; ++phase)
                     perf_accumulator.gpu_ground_detail_ms[phase] += metrics.gpu_ground_detail_ms[phase];
+                for (std::size_t phase = 0; phase < metrics.gpu_transport_split_ms.size(); ++phase)
+                    perf_accumulator.gpu_transport_split_ms[phase] += metrics.gpu_transport_split_ms[phase];
                 for (std::size_t phase = 0; phase < 2; ++phase)
                     perf_accumulator.gpu_early_building_detail_ms[phase] +=
                         metrics.gpu_early_building_detail_ms[phase];
@@ -35861,6 +35865,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_accumulator.glass_range_culled += static_cast<double>(metrics.glass_range_culled);
                 perf_accumulator.glass_range_conservative += static_cast<double>(metrics.glass_range_conservative);
                 perf_accumulator.shadow_depth_copy_commands += static_cast<double>(metrics.shadow_depth_copy_commands);
+                perf_accumulator.shadow_raster_copy_slices += static_cast<double>(metrics.shadow_raster_copy_slices);
                 std::size_t api_draw_sum = 0;
                 for (const auto count : metrics.api_draw_passes) api_draw_sum += count;
                 if (api_draw_sum != metrics.api_draw_calls) ++perf_accumulator.api_draw_mismatch_frames;
@@ -36466,6 +36471,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\ngpu_early_building_wind_ms=" << perf_accumulator.gpu_early_building_color_detail_ms[2] / n
                         << "\ngpu_terrain_detail_ms=" << perf_accumulator.gpu_ground_detail_ms[0] / n
                         << "\ngpu_roads_transport_ms=" << perf_accumulator.gpu_ground_detail_ms[1] / n
+                        << "\ngpu_transport_opaque_ms=" << perf_accumulator.gpu_transport_split_ms[0] / n
+                        << "\ngpu_road_pages_ms=" << perf_accumulator.gpu_transport_split_ms[1] / n
                         << "\ngpu_vegetation_ms=" << perf_accumulator.gpu_scene_detail_ms[1] / n
                         << "\ngpu_late_buildings_ms=" << perf_accumulator.gpu_scene_detail_ms[2] / n
                         << "\ngpu_glass_ms=" << perf_accumulator.gpu_scene_detail_ms[3] / n
@@ -36518,6 +36525,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nglass_range_conservative=" << perf_accumulator.glass_range_conservative / n
                         << "\napi_draw_mismatch_frames=" << perf_accumulator.api_draw_mismatch_frames
                         << "\nshadow_depth_copy_commands=" << perf_accumulator.shadow_depth_copy_commands / n
+                        << "\nshadow_raster_copy_slices=" << perf_accumulator.shadow_raster_copy_slices / n
                         << "\napi_draw_shadow_static=" << perf_accumulator.api_draw_passes[0] / n
                         << "\napi_draw_shadow_live=" << perf_accumulator.api_draw_passes[1] / n
                         << "\napi_draw_shadow_copy=" << perf_accumulator.api_draw_passes[2] / n

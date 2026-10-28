@@ -577,6 +577,26 @@ void Dx12Renderer::create_shadow_resources() {
     experimental_raster_shadow_copy_=raster_length==1U && raster_value[0]==L'1';
     core::log_format(core::LogLevel::Info,"Experimental raster shadow copy requested: {}",
         experimental_raster_shadow_copy_);
+    // Diagnostic A/B for builds compiled with overlay pass ranges: an explicit
+    // 0 replays the original double submission from the same resident buffers.
+    std::array<wchar_t,3> overlay_ranges_value{};
+    const auto overlay_ranges_length=GetEnvironmentVariableW(L"METROPLEX_OVERLAY_PASS_RANGES",
+        overlay_ranges_value.data(),static_cast<DWORD>(overlay_ranges_value.size()));
+    overlay_pass_range_bypass_=overlay_ranges_length==1U && overlay_ranges_value[0]==L'0';
+    core::log_format(core::LogLevel::Info,"Overlay pass ranges compiled={} bypass={}",
+        overlay_pass_ranges_enabled,overlay_pass_range_bypass_);
+    std::array<wchar_t,3> actor_glass_value{};
+    const auto actor_glass_length=GetEnvironmentVariableW(L"METROPLEX_ACTOR_GLASS_SLICE",
+        actor_glass_value.data(),static_cast<DWORD>(actor_glass_value.size()));
+    actor_glass_slice_=!(actor_glass_length==1U && actor_glass_value[0]==L'0');
+    core::log_format(core::LogLevel::Info,"Actor transparent glass-slice default=ON (explicit 0 disables): {}",
+        actor_glass_slice_);
+    std::array<wchar_t,3> partial_copy_value{};
+    const auto partial_copy_length=GetEnvironmentVariableW(L"METROPLEX_PARTIAL_SHADOW_COPY",
+        partial_copy_value.data(),static_cast<DWORD>(partial_copy_value.size()));
+    partial_shadow_copy_=!(partial_copy_length==1U && partial_copy_value[0]==L'0');
+    core::log_format(core::LogLevel::Info,"Reduced-cascade raster shadow copy default=ON (explicit 0 disables): {}",
+        partial_shadow_copy_);
     const auto diagnostic_enabled=[](const wchar_t* name) {
         std::array<wchar_t,3> value{};
         const auto length=GetEnvironmentVariableW(name,value.data(),static_cast<DWORD>(value.size()));
@@ -1409,7 +1429,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     // Optional experiment: ordinary receivers keep the original SampleCmp path.
     // Missing shader assets or a rejected PSO leave the exact texture copy active.
     shadow_depth_copy_pipeline_state_.Reset();
-    if(experimental_raster_shadow_copy_) {
+    if(experimental_raster_shadow_copy_ || partial_shadow_copy_) {
         try {
             const auto copy_vs=read_binary_file(shader_directory/"shadow_depth_copy_vs.cso");
             const auto copy_ps=read_binary_file(shader_directory/"shadow_depth_copy_ps.cso");
@@ -4924,6 +4944,7 @@ void Dx12Renderer::set_authored_building_mesh(const RoadRenderMesh& mesh) {
         retire_default_buffer(authored_building_traffic_buffer_);
         authored_building_index_count_ = 0U;
         authored_glass_index_count_ = 0U;
+
         authored_glass_ranges_.clear();
         authored_visibility_ranges_.clear();
         authored_smoke_ranges_.clear();
@@ -7223,6 +7244,14 @@ void Dx12Renderer::read_gpu_timestamp(std::uint32_t frame) {
             static_cast<double>(values[last]-values[first]) * 1000.0 /
                 static_cast<double>(timestamp_frequency_) : 0.0;
     }
+    constexpr std::array<std::array<std::size_t, 2>, 2> transport_split_timestamps{{
+        {{26,40}}, {{40,7}}}};
+    for (std::size_t phase = 0; phase < transport_split_timestamps.size(); ++phase) {
+        const auto [first,last] = transport_split_timestamps[phase];
+        frame_metrics_.gpu_transport_split_ms[phase] = values[last] >= values[first] ?
+            static_cast<double>(values[last]-values[first]) * 1000.0 /
+                static_cast<double>(timestamp_frequency_) : 0.0;
+    }
     constexpr std::array<std::array<std::size_t, 2>, 2> early_building_timestamps{{
         {{20,27}}, {{27,21}}}};
     for (std::size_t phase = 0; phase < early_building_timestamps.size(); ++phase) {
@@ -7472,6 +7501,7 @@ BuildingDetailDrawIntent Dx12Renderer::preview_building_detail_draw_intent(
 void Dx12Renderer::render_frame() {
     if (!initialized_ || extent_.width == 0 || extent_.height == 0) return;
     frame_metrics_.shadow_depth_copy_commands = 0;
+    frame_metrics_.shadow_raster_copy_slices = 0;
     frame_metrics_.api_draw_calls = 0;
     frame_metrics_.glass_range_cull_active = glass_range_cull_ && authored_culling_ && disaster_shake_[3]<=0.F;
     frame_metrics_.glass_range_candidates = frame_metrics_.glass_range_culled = frame_metrics_.glass_range_conservative = 0;
@@ -7888,24 +7918,65 @@ void Dx12Renderer::render_frame() {
         actor_geometry_bytes = offset + bytes;
         return offset;
     };
-    for (auto& actor_template : road_actor_instance_templates_) {
+    std::vector<std::vector<std::uint32_t>> actor_glass_indices(road_actor_instance_templates_.size());
+    for (std::size_t template_key = 0U; template_key < road_actor_instance_templates_.size(); ++template_key) {
+        auto& actor_template = road_actor_instance_templates_[template_key];
         const auto& geometry = actor_template.geometry;
         if (!geometry || geometry->vertices.empty() || geometry->indices.empty() ||
             actor_template.packed_geometry) continue;
+        actor_template.glass_slice = false;
+        actor_template.glass_index_count = 0U;
+        if (actor_glass_slice_ && actor_template.has_transparent_geometry &&
+            geometry->structural_values.size() == geometry->vertices.size()) {
+            // Mirrors trueOverlayTransparency at instance tint 1. Any vertex may
+            // carry the interpolated alpha; the profile-zero variant covers
+            // VS-decoded words. Unknown semantic streams fail open (no slice).
+            const auto& mesh = *geometry;
+            bool known = true;
+            const auto may_be_transparent = [&](std::uint32_t vertex) {
+                const auto& value = mesh.vertices[vertex];
+                const auto tag = mesh.structural_values[vertex];
+                if (tag != 50U && tag != 51U && tag != 52U && tag != 53U) known = false;
+                return !(value.color[3] >= .999F) || value.asset_material == 0x534d4b45U ||
+                    is_authored_clear_glazing(tag, value.road_profile, value.asset_material) ||
+                    is_authored_clear_glazing(tag, 0U, value.asset_material) ||
+                    is_vehicle_clear_glazing(tag, value.road_flags);
+            };
+            auto& glass = actor_glass_indices[template_key];
+            const auto& source = mesh.indices;
+            for (std::size_t first = 0U; known && first + 2U < source.size(); first += 3U) {
+                if (source[first] >= mesh.vertices.size() || source[first + 1U] >= mesh.vertices.size() ||
+                    source[first + 2U] >= mesh.vertices.size()) { known = false; break; }
+                if (may_be_transparent(source[first]) || may_be_transparent(source[first + 1U]) ||
+                    may_be_transparent(source[first + 2U]))
+                    glass.insert(glass.end(), source.begin() + first, source.begin() + first + 3U);
+            }
+            actor_template.glass_slice = known && source.size() % 3U == 0U;
+            if (!actor_template.glass_slice) glass.clear();
+        }
         actor_template.vertex_offset = append_geometry_slice(geometry->vertices.size(), sizeof(RoadRenderVertex));
         actor_template.index_stride = static_cast<std::uint32_t>(
             index_storage_stride(geometry->indices, compact_actor_indices_));
         actor_template.index_offset = append_geometry_slice(geometry->indices.size(), actor_template.index_stride);
         actor_template.traffic_offset = append_geometry_slice(geometry->vertices.size(), sizeof(std::uint8_t));
+        const auto& glass = actor_glass_indices[template_key];
+        if (!glass.empty()) actor_template.glass_index_offset =
+            append_geometry_slice(glass.size(), actor_template.index_stride);
+        actor_template.glass_index_count = static_cast<std::uint32_t>(glass.size());
     }
     if (actor_geometry_bytes != 0U) {
         if (actor_geometry_bytes > std::numeric_limits<UINT>::max())
             throw std::runtime_error("compact actor geometry batch exceeds DX12 view size");
         std::vector<std::byte> packed(actor_geometry_bytes);
-        for (auto& actor_template : road_actor_instance_templates_) {
+        for (std::size_t template_key = 0U; template_key < road_actor_instance_templates_.size(); ++template_key) {
+            auto& actor_template = road_actor_instance_templates_[template_key];
             const auto& geometry = actor_template.geometry;
             if (!geometry || geometry->vertices.empty() || geometry->indices.empty() ||
                 actor_template.packed_geometry) continue;
+            const auto& glass = actor_glass_indices[template_key];
+            if (!glass.empty())
+                write_index_storage(std::span(packed).subspan(actor_template.glass_index_offset,
+                    glass.size() * actor_template.index_stride), glass, actor_template.index_stride);
             std::memcpy(packed.data() + actor_template.vertex_offset, geometry->vertices.data(),
                 geometry->vertices.size() * sizeof(RoadRenderVertex));
             write_index_storage(std::span(packed).subspan(actor_template.index_offset,
@@ -9140,36 +9211,31 @@ void Dx12Renderer::render_frame() {
         D3D12_RESOURCE_BARRIER live_to_copy{};
         live_to_copy.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
         live_to_copy.Transition.pResource=shadow_map_.Get();
-        live_to_copy.Transition.StateBefore=D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-        const bool raster_copy=experimental_raster_shadow_copy_ && shadow_depth_copy_pipeline_state_ && road_texture_heap_;
-        live_to_copy.Transition.StateAfter=raster_copy ?
-            D3D12_RESOURCE_STATE_DEPTH_WRITE : D3D12_RESOURCE_STATE_COPY_DEST;
-        live_to_copy.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-        command_list_->ResourceBarrier(1U,&live_to_copy);
-        if(raster_copy) {
-            command_list_->SetPipelineState(shadow_depth_copy_pipeline_state_.Get());
-            command_list_->SetGraphicsRootDescriptorTable(1U,descriptor_table_start(road_texture_heap_.Get()));
-            command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-            for(UINT cascade=0;cascade<active_cascades;++cascade) {
-                if(!refresh_live_shadow[cascade])continue;
-                auto copy_dsv=shadow_dsv_heap_->GetCPUDescriptorHandleForHeapStart();
-                copy_dsv.ptr+=cascade*device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
-                command_list_->OMSetRenderTargets(0U,nullptr,FALSE,&copy_dsv);
-                // Static generation also clears the full slice, including the
-                // region outside a reduced-resolution cascade's viewport.
-                command_list_->ClearDepthStencilView(copy_dsv,D3D12_CLEAR_FLAG_DEPTH,1.0F,0U,0U,nullptr);
-                const auto resolution=shadow_cascade_resolution(cascade);
-                const D3D12_VIEWPORT copy_viewport{0,0,float(resolution),float(resolution),0,1};
-                const D3D12_RECT copy_scissor{0,0,LONG(resolution),LONG(resolution)};
-                command_list_->RSSetViewports(1U,&copy_viewport);
-                command_list_->RSSetScissorRects(1U,&copy_scissor);
-                command_list_->SetGraphicsRoot32BitConstant(0U,std::bit_cast<std::uint32_t>(float(cascade)),0U);
-                counted_draw(DrawPass::ShadowCopy, 3U,1U,0U,0U);
-                command_list_->SetGraphicsRoot32BitConstants(0U,20U,cascade_constants[cascade].data(),0U);
-            }
-        } else {
+        // Texture copies must cover the whole 2048^2 slice even when a reduced
+        // cascade samples only its resolution^2 corner. Those slices instead
+        // rasterize an exact D32 Load of the used region (ALWAYS, no bias);
+        // the full-resolution slice keeps the hardware copy.
+        const bool raster_available=shadow_depth_copy_pipeline_state_ && road_texture_heap_;
+        std::array<bool,shadow_cascade_count_> raster_slice{};
+        for(UINT cascade=0;cascade<shadow_cascade_count_;++cascade)
+            raster_slice[cascade]=raster_available && (experimental_raster_shadow_copy_ ||
+                (partial_shadow_copy_ && cascade<active_cascades &&
+                    shadow_cascade_resolution(cascade)<shadow_map_size_));
+        const auto copied_slice=[&](UINT cascade) {
+            return cascade<active_cascades && refresh_live_shadow[cascade] && !raster_slice[cascade];
+        };
+        std::array<D3D12_RESOURCE_BARRIER,shadow_cascade_count_> slice_barriers{};
+        for(UINT cascade=0;cascade<shadow_cascade_count_;++cascade) {
+            slice_barriers[cascade]=live_to_copy;
+            slice_barriers[cascade].Transition.Subresource=cascade;
+            slice_barriers[cascade].Transition.StateBefore=D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+            slice_barriers[cascade].Transition.StateAfter=copied_slice(cascade) ?
+                D3D12_RESOURCE_STATE_COPY_DEST : D3D12_RESOURCE_STATE_DEPTH_WRITE;
+        }
+        command_list_->ResourceBarrier(shadow_cascade_count_,slice_barriers.data());
+        std::uint32_t copied_count=0U;
         for(UINT cascade=0;cascade<active_cascades;++cascade) {
-            if(!refresh_live_shadow[cascade])continue;
+            if(!copied_slice(cascade))continue;
             D3D12_TEXTURE_COPY_LOCATION destination{},source{};
             destination.pResource=shadow_map_.Get();
             destination.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
@@ -9180,10 +9246,37 @@ void Dx12Renderer::render_frame() {
             // D3D12 depth/stencil copies must cover the entire subresource.
             command_list_->CopyTextureRegion(&destination,0U,0U,0U,&source,nullptr);
             ++frame_metrics_.shadow_depth_copy_commands;
+            slice_barriers[copied_count]=live_to_copy;
+            slice_barriers[copied_count].Transition.Subresource=cascade;
+            slice_barriers[copied_count].Transition.StateBefore=D3D12_RESOURCE_STATE_COPY_DEST;
+            slice_barriers[copied_count].Transition.StateAfter=D3D12_RESOURCE_STATE_DEPTH_WRITE;
+            ++copied_count;
         }
-        live_to_copy.Transition.StateBefore=D3D12_RESOURCE_STATE_COPY_DEST;
-        live_to_copy.Transition.StateAfter=D3D12_RESOURCE_STATE_DEPTH_WRITE;
-        command_list_->ResourceBarrier(1U,&live_to_copy);
+        if(copied_count)command_list_->ResourceBarrier(copied_count,slice_barriers.data());
+        bool raster_bound=false;
+        for(UINT cascade=0;cascade<active_cascades;++cascade) {
+            if(!refresh_live_shadow[cascade] || !raster_slice[cascade])continue;
+            if(!raster_bound) {
+                command_list_->SetPipelineState(shadow_depth_copy_pipeline_state_.Get());
+                command_list_->SetGraphicsRootDescriptorTable(1U,descriptor_table_start(road_texture_heap_.Get()));
+                command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                raster_bound=true;
+            }
+            auto copy_dsv=shadow_dsv_heap_->GetCPUDescriptorHandleForHeapStart();
+            copy_dsv.ptr+=cascade*device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+            command_list_->OMSetRenderTargets(0U,nullptr,FALSE,&copy_dsv);
+            // Static generation also clears the full slice, including the
+            // region outside a reduced-resolution cascade's viewport.
+            command_list_->ClearDepthStencilView(copy_dsv,D3D12_CLEAR_FLAG_DEPTH,1.0F,0U,0U,nullptr);
+            const auto resolution=shadow_cascade_resolution(cascade);
+            const D3D12_VIEWPORT copy_viewport{0,0,float(resolution),float(resolution),0,1};
+            const D3D12_RECT copy_scissor{0,0,LONG(resolution),LONG(resolution)};
+            command_list_->RSSetViewports(1U,&copy_viewport);
+            command_list_->RSSetScissorRects(1U,&copy_scissor);
+            command_list_->SetGraphicsRoot32BitConstant(0U,std::bit_cast<std::uint32_t>(float(cascade)),0U);
+            counted_draw(DrawPass::ShadowCopy, 3U,1U,0U,0U);
+            command_list_->SetGraphicsRoot32BitConstants(0U,20U,cascade_constants[cascade].data(),0U);
+            ++frame_metrics_.shadow_raster_copy_slices;
         }
         command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
             timestamp_start + 31U);
@@ -10593,6 +10686,25 @@ void Dx12Renderer::render_frame() {
                     }
                     continue;
                 }
+                if(transparent&&actor_template.glass_slice) {
+                    // Opaque-tint instances only need their glass slice; faded
+                    // instances keep the whole body. Runs preserve instance order.
+                    const auto first=actor_template.instance_offsets[frame_index_][0U]/sizeof(GpuRoadActorInstance);
+                    const D3D12_INDEX_BUFFER_VIEW glass_indices{geometry_address + actor_template.glass_index_offset,
+                        std::max(1U,actor_template.glass_index_count) * actor_template.index_stride, indices.Format};
+                    for(UINT i=0U;i<count;) {
+                        const bool opaque_tint=road_actor_instance_scratch_[first+i].tint[3]>=1.F;
+                        const UINT begin=i++;
+                        while(i<count&&(road_actor_instance_scratch_[first+i].tint[3]>=1.F)==opaque_tint)++i;
+                        const auto run_indices=opaque_tint ? actor_template.glass_index_count : actor_template.index_count;
+                        if(run_indices==0U)continue;
+                        command_list_->IASetIndexBuffer(opaque_tint ? &glass_indices : &indices);
+                        counted_draw_indexed(DrawPass::TransportTransparent,run_indices,i-begin,0U,0,begin);
+                        ++frame_metrics_.draw_calls;++frame_metrics_.compact_actor_draws;
+                        frame_metrics_.triangles+=run_indices/3U*(i-begin);
+                    }
+                    continue;
+                }
                 counted_draw_indexed(transparent ? DrawPass::TransportTransparent : DrawPass::TransportOpaque, actor_template.index_count,
                     actor_template.visible_counts[frame_index_][0U],0U,0,0U);
                 ++frame_metrics_.draw_calls;
@@ -10608,6 +10720,8 @@ void Dx12Renderer::render_frame() {
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
         timestamp_start + 26U);
     draw_transport_overlays(false);
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
+        timestamp_start + 40U);
     if (draw_local_roads && !road_pages_.empty()) {
         command_list_->SetPipelineState(road_pipeline_state_.Get());
         // Road surfaces must cover the same visible horizon as the ground.

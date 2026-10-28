@@ -145,7 +145,7 @@ struct NativeGlassSnapshot {
 class Dx12Renderer final : public rhi::RenderDevice {
 public:
     static constexpr std::uint32_t frame_count = 2;
-    static constexpr std::uint32_t timestamps_per_frame = 40;
+    static constexpr std::uint32_t timestamps_per_frame = 41;
 
     Dx12Renderer();
     ~Dx12Renderer() override;
@@ -693,6 +693,7 @@ public:
         std::size_t glass_range_candidates = 0, glass_range_culled = 0, glass_range_conservative = 0;
         std::size_t api_draw_calls = 0;
         std::size_t shadow_depth_copy_commands = 0;
+        std::size_t shadow_raster_copy_slices = 0;
         std::array<std::size_t, draw_pass_count> api_draw_passes{};
         double cpu_submission_ms = 0.0;
         double gpu_frame_ms = 0.0;
@@ -828,6 +829,8 @@ public:
         std::array<double, 3> gpu_glass_detail_ms{};
         // Ground/terrain work after early buildings, then road/transport work.
         std::array<double, 2> gpu_ground_detail_ms{};
+        // Split of gpu_ground_detail_ms[1]: opaque transport, then road pages.
+        std::array<double, 2> gpu_transport_split_ms{};
         // Authored building colour, then fallback instance depth preparation.
         std::array<double, 2> gpu_early_building_detail_ms{};
         // Authored mesh, authored tiles, then wind geometry within the colour pass.
@@ -1437,6 +1440,8 @@ private:
     bool glass_range_cull_ = false;
     bool dynamic_resolution_enabled_ = true;
     bool dynamic_shadow_cascade_limit_ = true;
+    bool partial_shadow_copy_ = true;
+    bool actor_glass_slice_ = true;
     std::vector<MeshVisibilityRange> authored_visibility_ranges_;
     std::vector<MeshVisibilityRange> authored_smoke_ranges_;
     SpatialMeshCache authored_spatial_cache_;
@@ -1584,6 +1589,11 @@ private:
         std::uint32_t index_stride = sizeof(std::uint32_t);
         float bounds_radius = 0.25F;
         bool has_transparent_geometry = true;
+        // Second index list in the same batch: only triangles that can pass
+        // trueOverlayTransparency for an opaque-tint instance, original order.
+        bool glass_slice = false;
+        std::uint64_t glass_index_offset = 0U;
+        std::uint32_t glass_index_count = 0U;
         bool stock_vertex_compatible = false;
         float maximum_source_alpha = 0.0F;
     };
