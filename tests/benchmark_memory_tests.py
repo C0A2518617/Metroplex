@@ -68,38 +68,87 @@ class BenchmarkMemoryTests(unittest.TestCase):
             self.assertTrue(process.killed)
             self.assertEqual(process.waits, 2)
 
+    def test_scene_capture_default_and_explicit_opt_out(self):
+        command, _ = runner.build_command(arguments(), Path("out"), Path("profile"))
+        self.assertIn("--perf-scene-capture", command)
+        self.assertIn("--perf-scene-png", command)
+        command, _ = runner.build_command(arguments(no_scene_capture=True), Path("out"), Path("profile"))
+        self.assertNotIn("--perf-scene-capture", command)
+        self.assertNotIn("--perf-scene-png", command)
+        self.assertIn("--perf-width=1920", command)
+
+    def test_material_format_and_water_controls(self):
+        controls = runner.runtime_controls({}, False)
+        self.assertTrue(controls['virtual_material_compact_effective'])
+        self.assertEqual(controls['virtual_material_bytes_per_texel_effective'], 8)
+        controls = runner.runtime_controls({'METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL_COMPACT':'0'}, False)
+        self.assertEqual(controls['virtual_material_bytes_per_texel_effective'], 12)
+        self.assertEqual(controls['virtual_material_compact_override'], '0')
+        controls = runner.runtime_controls({'METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL_COMPACT':'0',
+            'METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL_PACKED_NORMAL':'0'}, False)
+        self.assertEqual(controls['virtual_material_bytes_per_texel_effective'], 16)
+        controls = runner.runtime_controls({'METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL_COMPACT':'01',
+            'METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL_PACKED_NORMAL':'0'}, False)
+        self.assertTrue(controls['virtual_material_compact_effective'])
+        self.assertEqual(controls['virtual_material_bytes_per_texel_effective'], 8)
+
     def test_runtime_controls_default_on_and_explicit_override(self):
         controls = runner.runtime_controls({}, False)
-        self.assertTrue(controls['normal_composite_requested'])
         self.assertTrue(controls['specialized_terrain_requested'])
         self.assertTrue(controls['water_predication_requested'])
-        self.assertTrue(controls['ground_air_lut_requested'])
-        self.assertTrue(controls['coarse_shadow_snap_requested'])
         self.assertTrue(controls['terrain_material_cache_requested'])
         self.assertTrue(controls['water_range_cull_requested'])
+        self.assertTrue(controls['normal_composite_requested'])
+        self.assertTrue(controls['ground_air_lut_requested'])
+        self.assertTrue(controls['coarse_shadow_snap_requested'])
         self.assertFalse(controls['water_query_every_frame_requested'])
         self.assertIsNone(controls['default_on_overrides']['METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN'])
-        controls = runner.runtime_controls({'METROPLEX_EXPERIMENTAL_NORMAL_COMPOSITE': '0',
-                                            'METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN': '0',
+        controls = runner.runtime_controls({'METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN': '0',
                                             'METROPLEX_WATER_QUERY_EVERY_FRAME': '1',
                                             'METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE': '0',
                                             'METROPLEX_EXPERIMENTAL_WATER_RANGE_CULL': '0',
+                                            'METROPLEX_EXPERIMENTAL_NORMAL_COMPOSITE': '0',
                                             'METROPLEX_EXPERIMENTAL_GROUND_AIR_LUT': '0',
                                             'METROPLEX_EXPERIMENTAL_COARSE_SHADOW_SNAP': '0'}, True)
-        self.assertFalse(controls['normal_composite_requested'])
-        self.assertEqual(controls['default_on_overrides']['METROPLEX_EXPERIMENTAL_NORMAL_COMPOSITE'], '0')
         self.assertFalse(controls['specialized_terrain_requested'])
         self.assertFalse(controls['terrain_material_cache_requested'])
         self.assertFalse(controls['water_range_cull_requested'])
+        self.assertFalse(controls['normal_composite_requested'])
+        self.assertEqual(controls['default_on_overrides']['METROPLEX_EXPERIMENTAL_NORMAL_COMPOSITE'], '0')
+        self.assertFalse(controls['ground_air_lut_requested'])
+        self.assertEqual(controls['default_on_overrides']['METROPLEX_EXPERIMENTAL_GROUND_AIR_LUT'], '0')
+        self.assertFalse(controls['coarse_shadow_snap_requested'])
+        self.assertEqual(controls['coarse_shadow_snap_override'], '0')
         self.assertEqual(controls['default_on_overrides']['METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE'], '0')
         self.assertEqual(controls['default_on_overrides']['METROPLEX_EXPERIMENTAL_WATER_RANGE_CULL'], '0')
         self.assertEqual(controls['default_on_overrides']['METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN'], '0')
         self.assertTrue(controls['water_query_every_frame_requested'])
-        self.assertFalse(controls['ground_air_lut_requested'])
-        self.assertEqual(controls['ground_air_lut_override'], '0')
-        self.assertFalse(controls['coarse_shadow_snap_requested'])
-        self.assertEqual(controls['coarse_shadow_snap_override'], '0')
         self.assertFalse(controls['loading_prefetch_requested'])
+
+    def test_experimental_effective_controls(self):
+        controls = runner.runtime_controls({}, False)
+        self.assertTrue(controls['virtual_material_requested'])
+        self.assertTrue(controls['virtual_material_packed_normal_effective'])
+        self.assertTrue(controls['small_noise_prefix_effective'])
+        self.assertEqual(controls['virtual_material_fill_budget_effective'], 1)
+        self.assertEqual(controls['shadow_snap_step_effective'], 32)
+        flags = {'METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL': '0',
+                 'METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL_PACKED_NORMAL': '0',
+                 'METROPLEX_EXPERIMENTAL_SMALL_NOISE_PREFIX': '0',
+                 'METROPLEX_VIRTUAL_MATERIAL_FILL_BUDGET': '2',
+                 'METROPLEX_EXPERIMENTAL_SHADOW_SNAP_STEP': '16'}
+        controls = runner.runtime_controls(flags, False)
+        self.assertFalse(controls['virtual_material_requested'])
+        self.assertFalse(controls['virtual_material_packed_normal_effective'])
+        self.assertFalse(controls['small_noise_prefix_effective'])
+        self.assertEqual(controls['virtual_material_fill_budget_effective'], 2)
+        self.assertEqual(controls['shadow_snap_step_effective'], 16)
+        controls = runner.runtime_controls({key: '01' for key in flags}, False)
+        self.assertTrue(controls['virtual_material_requested'])
+        self.assertTrue(controls['small_noise_prefix_effective'])
+        self.assertTrue(controls['virtual_material_packed_normal_effective'])
+        self.assertEqual(controls['virtual_material_fill_budget_effective'], 1)
+        self.assertEqual(controls['shadow_snap_step_effective'], 32)
 
     def test_freeze_animation_is_opt_in(self):
         command, _ = runner.build_command(arguments(), Path("out"), Path("profile"))

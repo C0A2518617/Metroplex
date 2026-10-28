@@ -1,3 +1,6 @@
+#if defined(METROPLEX_VIRTUAL_COMPACT)
+#include "virtual_material_encoding.hlsli"
+#endif
 #include "information_view.hlsli"
 #include "terrain_material_cache_layout.h"
 #include "../engine/graphics/terrain_visualization.h"
@@ -22,6 +25,16 @@ struct PixelInput {
 };
 
 #include "terrain_material_field.hlsli"
+
+// Only the resident CPU route may assert this contract: every range either
+// has all vertex waterDepth <= -1.5, or dry mesh semantics plus a matching
+// global/local field proof. Thus on_water is false even with water tags on
+// deep vertices. Unproven ranges/water suffixes use native PS; debug/cinema/
+// information/visualization modes cannot select the resident PS. Baking still
+// evaluates the complete field. Keep this guard coupled to that routing proof.
+#if defined(METROPLEX_VIRTUAL_MATERIAL_RESIDENT) && defined(METROPLEX_SPECIALIZED_NORMAL_TERRAIN)
+#define METROPLEX_RESIDENT_PROVEN_DRY 1
+#endif
 
 cbuffer CameraConstants : register(b0) {
     float4 cameraRow0;
@@ -59,6 +72,9 @@ ByteAddressBuffer terrainShadowCoverage : register(t5);
 SamplerState roadTextureSampler : register(s0);
 SamplerComparisonState shadowSampler : register(s1);
 #include "sun_shadow.hlsli"
+#if defined(METROPLEX_SMALL_NOISE_PREFIX)
+#include "terrain_small_noise_prefix.hlsli"
+#endif
 
 float informationViewStrengthValue() { return fmod(informationWeatherPacked, 2.0f); }
 float weatherWetness() { return fmod(floor(informationWeatherPacked * 0.5f + 0.0001f),2.0f); }
@@ -70,6 +86,10 @@ bool cinemaEnabled() {
 #endif
 }
 #include "cinematic.hlsli"
+// Virtual material baking keeps the bound native cameraWorldHeight and
+// gpuWorkTuning material parameters. CPU publication keys include their exact
+// values; zoom/detail changes use original shading until the new tiles fill.
+
 
 float3 sceneAmbientColor() {
     return lerp(float3(0.120f, 0.135f, 0.170f) * nightAmbientScale(),
@@ -378,25 +398,68 @@ static float4 terrainMaterialNormal;
 static uint2 terrainMaterialAux;
 #endif
 
+#if defined(METROPLEX_VIRTUAL_MATERIAL_READ)
+Texture2DArray<float4> virtualColors:register(t12);
+Texture2DArray<float4> virtualNormals:register(t13);
+ByteAddressBuffer virtualPages:register(t14);
+cbuffer VirtualMaterialConstants:register(b5) {float4 virtualTile;float4 virtualHeight;uint4 virtualAddress;};
+#endif
+
 float4 mainPS(PixelInput input) : SV_TARGET {
 
-#if defined(METROPLEX_TERRAIN_MATERIAL_READ)
+#if defined(METROPLEX_TERRAIN_MATERIAL_READ) || defined(METROPLEX_VIRTUAL_MATERIAL_READ)
     // Only selected with the exact fill camera/geometry/material dependencies,
     // normal debug mode, no information overlay and no terrain visualization.
     // R32G32B32A32_FLOAT preserves every cached FP32 bit; no reprojection/filter.
+#if defined(METROPLEX_VIRTUAL_MATERIAL_READ)
+    // CPU certifies every tile touched by this index range against this
+    // frame's immutable page-table snapshot. No old-camera/Jacobian checks.
+    const float2 relative=(input.worldPosition.xz-virtualTile.xy)/virtualTile.z;
+    const uint2 cell=uint2(floor(relative));
+    const uint slot=virtualPages.Load(4U*(virtualAddress.x+cell.y*virtualAddress.y+cell.x))-1U;
+    const float2 uv=(frac(relative)*256.0f+32.0f)/320.0f;
+    const float2 dx=ddx(input.worldPosition.xz)*(256.0f/(320.0f*virtualTile.z));
+    const float2 dy=ddy(input.worldPosition.xz)*(256.0f/(320.0f*virtualTile.z));
+    float4 materialColor=virtualColors.SampleGrad(roadTextureSampler,float3(uv,slot),dx,dy);
+    float4 materialNormal=virtualNormals.SampleGrad(roadTextureSampler,float3(uv,slot),dx,dy);
+#if defined(METROPLEX_VIRTUAL_COMPACT)
+    materialColor.a=materialNormal.w;
+    materialNormal=float4(virtualDecodeNormal(materialNormal.xy),materialNormal.z);
+#elif defined(METROPLEX_VIRTUAL_PACKED_NORMAL)
+    materialNormal.xyz=materialNormal.xyz*2.0f-1.0f;
+#endif
+#if !defined(METROPLEX_RESIDENT_PROVEN_DRY)
+    applyTerrainMaterialField(input);
+#endif
+#else
     const int3 pixel = int3(int2(input.position.xy), 0);
     const float4 materialColor = terrainCachedColor.Load(pixel);
     const float4 materialNormal = terrainCachedNormal.Load(pixel);
     const uint2 materialAux = terrainCachedAux.Load(pixel);
+#endif
     float3 color = materialColor.rgb;
     float surface_roughness = materialColor.a;
     float3 normal = materialNormal.xyz;
+#if defined(METROPLEX_VIRTUAL_MATERIAL_READ)
+    normal=normalize(normal);
+#endif
     const float grass_f = materialNormal.w;
     // Both scalars are nonnegative [0,1]. Preserve their complete magnitude
     // bits and use their otherwise-zero sign bits for the 2-bit water type.
+#if defined(METROPLEX_VIRTUAL_MATERIAL_READ)
+    const float highland=smoothstep(70.0f,650.0f,input.worldPosition.y-waterLevel);
+#if defined(METROPLEX_RESIDENT_PROVEN_DRY)
+    const float shore_packed=0.0f;
+    const uint water_type=0U;
+#else
+    const float shore_packed=saturate(input.materialAux.x);
+    const uint water_type=input.materialAux.z>0.0f ? uint(input.materialAux.z+.5f):0U;
+#endif
+#else
     const float highland = asfloat(terrain_aux_magnitude(materialAux.x));
     const float shore_packed = asfloat(terrain_aux_magnitude(materialAux.y));
     const uint water_type = terrain_aux_type(materialAux.x,materialAux.y);
+#endif
     const uint seed = seedLo ^ seedHi;
     const float altitude = input.worldPosition.y - waterLevel;
     const float diagnostic_altitude = altitude;
@@ -424,17 +487,42 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // teeth on steep terrain and at resident/overview LOD boundaries.
     const float slope_filter = max(1.5f, fwidth(slope_deg) * (1.15f - lod * 0.35f));
     const uint seed = seedLo ^ seedHi;
+#if defined(METROPLEX_SMALL_NOISE_PREFIX)
+    float4 prefixA,prefixB;sampleTerrainNoisePrefix(input.worldPosition.xz,seed,prefixA,prefixB);
+    const float macro_noise=prefixA.x;
+#else
     const float macro_noise = terrain_hash01(input.worldPosition.xz, seed, 160.0f);
+#endif
+#if defined(METROPLEX_SMALL_NOISE_PREFIX)
+    const float medium_noise=prefixA.y;
+#else
     const float medium_noise = terrain_hash01(input.worldPosition.xz + float2(19.0f, -7.0f), seed ^ 0xa5a5a5a5U, 12.0f);
+#endif
+#if defined(METROPLEX_SMALL_NOISE_PREFIX)
+    const float far_macro=prefixA.z;
+#else
     const float far_macro = terrain_hash01(input.worldPosition.xz + float2(-11.0f, 23.0f), seed ^ 0xc3c3c3c3U, 320.0f);
+#endif
     // Midscale geology survives texture mip fade: roughly 12, 36 and 78 m
     // coherent patches on real world coordinates, never mesh triangle IDs.
+#if defined(METROPLEX_SMALL_NOISE_PREFIX)
+    const float terrainPatch36=prefixA.w;
+#else
     const float terrainPatch36 = terrain_hash01(input.worldPosition.xz +
         float2(31.0f, -47.0f), seed ^ 0x47454f31U, 36.0f);
+#endif
+#if defined(METROPLEX_SMALL_NOISE_PREFIX)
+    const float terrainPatch78=prefixB.x;
+#else
     const float terrainPatch78 = terrain_hash01(input.worldPosition.xz +
         float2(-93.0f, 57.0f), seed ^ 0x47454f32U, 78.0f);
+#endif
+#if defined(METROPLEX_SMALL_NOISE_PREFIX)
+    const float terrainPatch12=prefixB.y;
+#else
     const float terrainPatch12 = terrain_hash01(input.worldPosition.xz +
         float2(7.0f, 19.0f), seed ^ 0x47454f33U, 12.0f);
+#endif
     const float diagnostic_altitude = input.worldPosition.y - waterLevel;
     const float altitude = diagnostic_altitude;
     const float shore_packed = saturate(input.materialAux.x);
@@ -584,8 +672,16 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // Proximity includes height above the actual local water surface, including
     // elevated lakes. Low global altitude alone must never create sand. Keep
     // the same world-space deposit field at every terrain LOD and edit.
+#if defined(METROPLEX_SMALL_NOISE_PREFIX)
+    const float shore_patch=prefixB.z;
+#else
     const float shore_patch=terrain_hash01(input.worldPosition.xz,seed^0x53484f52U,36.0f);
+#endif
+#if defined(METROPLEX_SMALL_NOISE_PREFIX)
+    const float shore_grain=prefixB.w;
+#else
     const float shore_grain=terrain_hash01(input.worldPosition.xz,seed^0x42454143U,9.0f);
+#endif
     const float shore_fraction=.66f+.24f*shore_patch+.10f*shore_grain;
     const float shore_distance=input.shoreDistance>=0 ?
         max(input.shoreDistance/max(1.0f,water_type==3U?22.0f:shore_width),water_type!=0U?1.0f-shore_packed:0.0f) :
@@ -1065,8 +1161,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float national_lod = smoothstep(500000.0f, 900000.0f, cameraWorldHeight);
     const bool japan_ocean = (fixture == 5U || fixture == 6U) &&
         altitude <= 0.05f;
+#if defined(METROPLEX_RESIDENT_PROVEN_DRY)
+    const bool on_water = false;
+#else
     const bool on_water = input.waterDepth > -1.5f && water_type != 0 &&
         (japan_ocean || shore_packed >= 0.78f || national_lod > 0.0f);
+#endif
     if (!on_water && national_lod < 1.0f) {
         // Damp soil and rock respond most on upward faces. Keep the highlight
         // broad and bounded so wet terrain reads as wet rather than metallic.

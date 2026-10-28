@@ -293,6 +293,26 @@ function(metroplex_add_shader_targets)
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl"
                 -Fo "${SHADER_OUTPUT_DIR}/terrain_normal_ps.cso"
             DEPENDS ${terrain_normal_inputs} VERBATIM)
+        # Optional small noise-prefix experiment; generic terrain remains available.
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/terrain_small_noise_prefix_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0
+                -D METROPLEX_SPECIALIZED_NORMAL_TERRAIN=1 -D METROPLEX_SMALL_NOISE_PREFIX=1 -E mainPS
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl"
+                -Fo "${SHADER_OUTPUT_DIR}/terrain_small_noise_prefix_ps.cso"
+            DEPENDS ${terrain_normal_inputs} VERBATIM)
+        metroplex_shader_inputs(small_noise_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_small_noise_generate.hlsl")
+        foreach(stage IN ITEMS vs ps)
+            if(stage STREQUAL "vs")
+                set(noise_entry noiseGenerateVS)
+            else()
+                set(noise_entry noiseGeneratePS)
+            endif()
+            add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/terrain_small_noise_generate_${stage}.cso"
+                COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ${stage}_6_0 -E ${noise_entry}
+                    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_small_noise_generate.hlsl"
+                    -Fo "${SHADER_OUTPUT_DIR}/terrain_small_noise_generate_${stage}.cso"
+                DEPENDS ${small_noise_inputs} VERBATIM)
+        endforeach()
         foreach(material_mode IN ITEMS read write)
             string(TOUPPER "${material_mode}" material_define)
             if(material_mode STREQUAL "write")
@@ -321,6 +341,76 @@ function(metroplex_add_shader_targets)
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
                 -Fo "${SHADER_OUTPUT_DIR}/tone_map_ground_air_ps.cso"
             DEPENDS ${ground_air_inputs} VERBATIM)
+        # Virtual material V2 remains optional at runtime.
+        metroplex_shader_inputs(terrain_virtual_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_virtual_material.hlsl")
+        foreach(virtual_mode IN ITEMS bake_vs bake_ps fullscreen_vs resident_ps resident_mip_ps)
+            if(virtual_mode STREQUAL "bake_vs")
+                set(virtual_entry virtualBakeVS)
+                set(virtual_profile vs_6_0)
+            elseif(virtual_mode STREQUAL "bake_ps")
+                set(virtual_entry virtualBakePS)
+                set(virtual_profile ps_6_0)
+            elseif(virtual_mode STREQUAL "resident_ps")
+                set(virtual_entry virtualReadPS)
+                set(virtual_profile ps_6_0)
+            elseif(virtual_mode STREQUAL "resident_mip_ps")
+                set(virtual_entry virtualMipPS)
+                set(virtual_profile ps_6_0)
+            else()
+                set(virtual_entry virtualFullscreenVS)
+                set(virtual_profile vs_6_0)
+            endif()
+            set(virtual_defines -D METROPLEX_SPECIALIZED_NORMAL_TERRAIN=1)
+            if(virtual_mode MATCHES "^bake_")
+                list(APPEND virtual_defines -D METROPLEX_TERRAIN_MATERIAL_WRITE=1)
+            endif()
+            if(virtual_mode MATCHES "^resident_")
+                list(APPEND virtual_defines -D METROPLEX_VIRTUAL_MATERIAL_RESIDENT=1)
+            endif()
+            add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/terrain_virtual_${virtual_mode}.cso"
+                COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ${virtual_profile} ${virtual_defines} -E ${virtual_entry}
+                    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_virtual_material.hlsl"
+                    -Fo "${SHADER_OUTPUT_DIR}/terrain_virtual_${virtual_mode}.cso"
+                DEPENDS ${terrain_virtual_inputs} VERBATIM)
+        endforeach()
+        # Packed-normal variants share the regular bake/fullscreen VS outputs.
+        foreach(packed_mode IN ITEMS bake_ps resident_ps resident_mip_ps)
+            set(packed_defines -D METROPLEX_SPECIALIZED_NORMAL_TERRAIN=1 -D METROPLEX_VIRTUAL_PACKED_NORMAL=1)
+            if(packed_mode STREQUAL "bake_ps")
+                set(packed_entry virtualBakePS)
+                list(APPEND packed_defines -D METROPLEX_TERRAIN_MATERIAL_WRITE=1)
+            elseif(packed_mode STREQUAL "resident_ps")
+                set(packed_entry virtualReadPS)
+                list(APPEND packed_defines -D METROPLEX_VIRTUAL_MATERIAL_RESIDENT=1)
+            else()
+                set(packed_entry virtualMipPS)
+                list(APPEND packed_defines -D METROPLEX_VIRTUAL_MATERIAL_RESIDENT=1)
+            endif()
+            add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/terrain_virtual_packed_${packed_mode}.cso"
+                COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 ${packed_defines} -E ${packed_entry}
+                    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_virtual_material.hlsl"
+                    -Fo "${SHADER_OUTPUT_DIR}/terrain_virtual_packed_${packed_mode}.cso"
+                DEPENDS ${terrain_virtual_inputs} VERBATIM)
+        endforeach()
+        # Compact eight-byte variants share the regular bake/fullscreen VS outputs.
+        foreach(compact_mode IN ITEMS bake_ps resident_ps resident_mip_ps)
+            set(compact_defines -D METROPLEX_SPECIALIZED_NORMAL_TERRAIN=1 -D METROPLEX_VIRTUAL_COMPACT=1)
+            if(compact_mode STREQUAL "bake_ps")
+                set(compact_entry virtualBakePS)
+                list(APPEND compact_defines -D METROPLEX_TERRAIN_MATERIAL_WRITE=1)
+            elseif(compact_mode STREQUAL "resident_ps")
+                set(compact_entry virtualReadPS)
+                list(APPEND compact_defines -D METROPLEX_VIRTUAL_MATERIAL_RESIDENT=1)
+            else()
+                set(compact_entry virtualMipPS)
+                list(APPEND compact_defines -D METROPLEX_VIRTUAL_MATERIAL_RESIDENT=1)
+            endif()
+            add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/terrain_virtual_compact_${compact_mode}.cso"
+                COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 ${compact_defines} -E ${compact_entry}
+                    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_virtual_material.hlsl"
+                    -Fo "${SHADER_OUTPUT_DIR}/terrain_virtual_compact_${compact_mode}.cso"
+                DEPENDS ${terrain_virtual_inputs} VERBATIM)
+        endforeach()
         # Optional raster depth-copy experiment; normal rendering can fall back
         # if these staged files are absent or unusable.
         foreach(stage IN ITEMS vs ps)
@@ -339,6 +429,20 @@ function(metroplex_add_shader_targets)
         # Missing or stale runtime copies are repaired without unconditional copies.
         set(runtime_shader_outputs)
         foreach(shader IN ITEMS
+            terrain_virtual_compact_bake_ps.cso
+            terrain_virtual_compact_resident_ps.cso
+            terrain_virtual_compact_resident_mip_ps.cso
+            terrain_small_noise_prefix_ps.cso
+            terrain_small_noise_generate_vs.cso
+            terrain_small_noise_generate_ps.cso
+            terrain_virtual_packed_bake_ps.cso
+            terrain_virtual_packed_resident_ps.cso
+            terrain_virtual_packed_resident_mip_ps.cso
+            terrain_virtual_bake_vs.cso
+            terrain_virtual_bake_ps.cso
+            terrain_virtual_fullscreen_vs.cso
+            terrain_virtual_resident_ps.cso
+            terrain_virtual_resident_mip_ps.cso
             ground_air_lut_ps.cso
             tone_map_ground_air_ps.cso
             temporal_perspective_ps.cso

@@ -1,3 +1,12 @@
+#include "engine/graphics/terrain_small_noise_prefix.h"
+#include "engine/graphics/virtual_material_seam_graph.h"
+#include "engine/graphics/virtual_material_union.h"
+#include "engine/graphics/virtual_material_coverage.h"
+#include "engine/graphics/virtual_material_local_dry.h"
+#include "engine/graphics/virtual_material_ranges.h"
+#include "engine/graphics/virtual_material_cache.h"
+#include "engine/graphics/virtual_material_atlas.h"
+#include "engine/graphics/virtual_material_projection.h"
 #include "engine/graphics/gpu_work_reduction.h"
 #include "engine/graphics/empty_pass_policy.h"
 #include "engine/graphics/terrain_material_cache.h"
@@ -15,9 +24,621 @@
 #include <bit>
 #include <algorithm>
 #include <iostream>
+#include <random>
+
+namespace metroplex::graphics::virtual_material_cache {
+inline int reference_choose_level(const TerrainRange& r,std::span<const float,20> c,unsigned width,unsigned height,unsigned* rejection=nullptr) {
+    if(rejection)*rejection=0;
+    const auto reject=[&](unsigned reason){if(rejection)*rejection=reason;return -1;};
+    if(!r.material_safe || r.may_water || !width || !height || r.min_y<=-65535 || r.max_y>=65535)return reject(1);
+    double minw=1e300,maxw=0,maxx=0,maxy=0;
+    for(double x:{r.bounds.min_x,r.bounds.max_x})for(double z:{r.bounds.min_z,r.bounds.max_z})for(double y:{r.min_y,r.max_y}) {
+        const std::array<double,4> p{x-c[16],y,z-c[17],1};
+        double cx=0,cy=0,w=0;for(unsigned j=0;j<4;++j){cx+=c[j]*p[j];cy+=c[4+j]*p[j];w+=c[12+j]*p[j];}
+        if(!std::isfinite(w)||!std::isfinite(cx)||!std::isfinite(cy)||w<=.001)return reject(2);
+        minw=std::min(minw,w);maxw=std::max(maxw,w);maxx=std::max(maxx,std::abs(cx));maxy=std::max(maxy,std::abs(cy));
+    }
+    const auto bound=[&](unsigned row,unsigned axis,double slope,double clip,unsigned pixels) {
+        return ((std::abs(c[row+axis])+std::abs(c[row+1])*slope)*maxw+
+            clip*(std::abs(c[12+axis])+std::abs(c[13])*slope))/(minw*minw)*(pixels*.5);
+    };
+    const double ax=bound(0,0,r.max_abs_slope_x,maxx,width),az=bound(0,2,r.max_abs_slope_z,maxx,width),
+        bx=bound(4,0,r.max_abs_slope_x,maxy,height),bz=bound(4,2,r.max_abs_slope_z,maxy,height);
+    const double norm=std::sqrt(ax*ax+az*az+bx*bx+bz*bz);
+    if(!std::isfinite(norm)||norm<=0)return reject(3);
+    // For y=a*x+b*z+d the homogeneous projection determinant is affine in
+    // (a,b,d). Interval evaluation bounds every triangle, including perspective
+    // interiors; it is not merely an eight-corner Jacobian sample.
+    const auto determinant=[&](double a,double b,double d) {
+        std::array<double,9> m{};const unsigned rows[3]={0,4,12};
+        const double relative_d=d+a*c[16]+b*c[17];
+        for(unsigned i=0;i<3;++i){const unsigned j=rows[i];m[i*3]=c[j]+c[j+1]*a;
+            m[i*3+1]=c[j+2]+c[j+1]*b;m[i*3+2]=c[j+3]+c[j+1]*relative_d;}
+        return m[0]*(m[4]*m[8]-m[5]*m[7])-m[1]*(m[3]*m[8]-m[5]*m[6])+m[2]*(m[3]*m[7]-m[4]*m[6]);
+    };
+    const double base=determinant(0,0,0),da=determinant(1,0,0)-base,
+        db=determinant(0,1,0)-base,dd=determinant(0,0,1)-base;
+    double lower=base,upper=base;
+    const auto add=[&](double coefficient,double lo,double hi){lower+=std::min(coefficient*lo,coefficient*hi);upper+=std::max(coefficient*lo,coefficient*hi);};
+    add(da,r.slope_x_min,r.slope_x_max);add(db,r.slope_z_min,r.slope_z_max);add(dd,r.plane_d_min,r.plane_d_max);
+    if(!std::isfinite(lower)||!std::isfinite(upper)|| (lower<=0 && upper>=0))return reject(4);
+    const double det_lower=std::min(std::abs(lower),std::abs(upper))*double(width)*height*.25/(maxw*maxw*maxw);
+    if(!(det_lower>1e-12))return reject(4);
+    const double major_world_upper=norm/det_lower;
+    const double minor_world_upper=1./std::sqrt(det_lower);
+    // Anisotropy 8 limits the filter LOD by max(minor,major/8).
+    // Three texels (rather than mip2's four) reserve filtering margin:
+    // major support <=24 base texels, inside the 32-texel gutter.
+    // Hardware filtering is approximate; this remains a visual-validation gate.
+    const double filter_world_upper=std::max(minor_world_upper,major_world_upper/8.);
+    const double permitted=1.25/norm;
+    for(int level=2;level>=0;--level) {
+        const double texel=double(16U<<level)/256.;
+        if(texel<=permitted && filter_world_upper<=texel*3.)return level;
+    }
+    return reject((16./256.)>permitted ? 5U : 6U);
+}
+}
 
 int main() {
+    {
+        // CPU reference of the compact shader's Y-up full-sphere oct encoding.
+        // This bounds individual UNORM8 texel error, not filtered GPU/image error.
+        using OctVector=std::array<double,3>;
+        const auto unit=[](OctVector v) {
+            const double length=std::sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+            for(auto& component:v)component/=length;
+            return v;
+        };
+        const auto sign=[](double v){return v>=0.?1.:-1.;};
+        const auto encode=[&](OctVector v) {
+            const double length=std::abs(v[0])+std::abs(v[1])+std::abs(v[2]);
+            double x=v[0]/length,z=v[2]/length;
+            if(v[1]<0.) {const double original_x=x;x=(1.-std::abs(z))*sign(x);z=(1.-std::abs(original_x))*sign(z);}
+            return std::array<double,2>{x*.5+.5,z*.5+.5};
+        };
+        const auto decode=[&](std::array<double,2> uv) {
+            const double x=uv[0]*2.-1.,z=uv[1]*2.-1.;
+            OctVector v{x,1.-std::abs(x)-std::abs(z),z};
+            if(v[1]<0.) {v[0]=(1.-std::abs(z))*sign(x);v[2]=(1.-std::abs(x))*sign(z);}
+            return unit(v);
+        };
+        if(decode({.5,.5})!=OctVector{0.,1.,0.})return 285;
+        const std::array<OctVector,6> axes{{{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}}};
+        for(const auto& axis:axes) {
+            const auto restored=decode(encode(axis));
+            for(unsigned component=0;component<3;++component)
+                if(std::abs(restored[component]-axis[component])>1.e-12)return 285;
+        }
+        constexpr double pi=3.14159265358979323846;
+        for(unsigned latitude=0;latitude<128;++latitude)for(unsigned longitude=0;longitude<128;++longitude) {
+            const double y=-1.+2.*(double(latitude)+.5)/128.;
+            const double angle=2.*pi*(double(longitude)+.5)/128.;
+            const double radial=std::sqrt(1.-y*y);
+            const OctVector original{radial*std::cos(angle),y,radial*std::sin(angle)};
+            auto uv=encode(original);
+            for(auto& component:uv)component=std::round(component*255.)/255.;
+            const auto restored=decode(uv);
+            double cosine=0.;for(unsigned component=0;component<3;++component)cosine+=original[component]*restored[component];
+            if(!std::isfinite(cosine) || std::acos(std::clamp(cosine,-1.,1.))*180./pi>1.0)return 285;
+        }
+        // Mip normals are averaged as decoded vectors, not folded coordinates.
+        const auto a=unit(OctVector{.15,-1,.1}),b=unit(OctVector{-.15,-1,-.1});
+        const auto da=decode(encode(a)),db=decode(encode(b));
+        const auto averaged=unit(OctVector{da[0]+db[0],da[1]+db[1],da[2]+db[2]});
+        if(decode(encode(averaged))[1]>-.999999)return 285;
+        for(unsigned i=0;i<=1024;++i) {
+            const double value=double(i)/1024.;
+            if(std::abs(std::round(value*255.)/255.-value)>1./510.+1.e-12)return 285;
+        }
+    }
+
     using namespace metroplex::graphics;
+    {
+        using namespace virtual_material_atlas;
+        const std::array<TileRequest,3> requests{{{{0,0,0},3.},{{1,0,0},2.},{{2,0,0},1.}}};
+        for(unsigned budget:{1U,2U}) {
+            Atlas atlas;unsigned completed=0;
+            for(unsigned frame_index=0;frame_index<3;++frame_index) {
+                const auto fills=atlas.plan(requests,budget);
+                if(fills.size()>budget)return 261;
+                for(const auto slot:fills) {
+                    if(atlas.slots[slot].ready)return 262;
+                    atlas.publish(slot,{1});++completed;
+                }
+                unsigned ready=0;
+                for(const auto& slot:atlas.slots)if(slot.ready)++ready;
+                if(ready!=completed)return 263;
+                for(const auto& request:requests) {
+                    const auto slot=atlas.find(request.tile);
+                    if(!slot)return 264;
+                    // Assignment alone never makes an unfinished tile visible.
+                    if(!atlas.slots[*slot].ready && atlas.ready_level(
+                        {request.tile.x*16.+1.,1.,request.tile.x*16.+2.,2.},0))return 265;
+                }
+            }
+            if(completed!=3 || !atlas.plan(requests,budget).empty())return 266;
+        }
+    }
+    {
+        using namespace virtual_material_atlas;
+        Atlas atlas;
+        if(atlas.base_metres()!=16. || atlas.metres(2)!=64. || atlas.filter_radius(0)!=2.)return 256;
+        if(select_base(30.,16.)!=4. || select_base(145.,16.)!=16. || select_base(1800.,16.)!=128. ||
+            select_base(150.,16.)!=16. || select_base(217.5,16.)!=16. || select_base(217.5,32.)!=32. ||
+            select_base(std::numeric_limits<double>::quiet_NaN(),16.)!=16.)return 257;
+        const std::array<TileRequest,1> request{{{{0,0,0},1}}};
+        auto fills=atlas.plan(request);if(fills.size()!=1)return 258;
+        atlas.publish(fills[0],{7});if(!atlas.ready_level({1,1,2,2},0))return 259;
+        if(atlas.set_base(3.) || atlas.set_base(16.) || !atlas.set_base(4.) || atlas.find({0,0,0}) ||
+            atlas.metres(2)!=16. || atlas.filter_radius(0)!=.5 || atlas.ready_level({1,1,2,2},0))return 260;
+        if(Atlas::coordinate(8.,0,4.)!=2 || Atlas::coordinate(8.,0,3.))return 261;
+        for(const double base : {4.,128.}) {
+            Atlas translated; translated.set_base(base);
+            const double cx=100.25*base,cz=-100.25*base;
+            const auto inside=[&](int dx,int dz) {
+                const double x=(100+dx+.25)*base,z=(-101+dz+.25)*base;
+                return translated.in_metadata_window({x,z,x,z},0,cx,cz);
+            };
+            if(!inside(-32,-32) || !inside(31,31) || inside(-33,0) || inside(32,0) ||
+                inside(0,-33) || inside(0,32))return 267;
+        }
+        fills=atlas.plan(request);atlas.publish(fills[0],{8});
+        if(!atlas.ready_level({1,1,2,2},0) || atlas.metadata(0,0,0)[32*64+32]!=fills[0]+1U)return 262;
+    }
+    {
+        TerrainSmallNoisePrefixPolicy policy;
+        static_assert(policy.allocation_bytes==16ULL*1024ULL*1024ULL);
+        if(!policy.needs_fill(0,0,10))return 243;
+        policy.begin_fill(-.01,-128.01,10);
+        if(policy.ready || !policy.filling || policy.origin[0]!=-640.F || policy.origin[1]!=-768.F)return 244;
+        for(unsigned i=0;i<8;++i) {
+            if(policy.needs_fill(10000,10000,10) || policy.fill_end()!=(i+1)*128U)return 245;
+            policy.complete_rows(policy.fill_end());
+            if(policy.ready!=(i==7))return 246;
+        }
+        if(!policy.needs_fill(10000,10000,10) || policy.filling || !policy.ready)return 247;
+        policy.begin_fill(10000,10000,10);
+        policy.complete_rows(policy.fill_end());
+        if(!policy.needs_fill(10000,10000,11) || policy.needs_fill(std::numeric_limits<double>::quiet_NaN(),0,11))return 248;
+        policy.begin_fill(10000,10000,11);
+        if(policy.seed!=11 || policy.next_row!=0 || policy.ready)return 249;
+        const auto expected=policy.fill_end();policy.complete_rows(expected-1);
+        if(policy.next_row!=0)return 250;
+    }
+    {
+        using namespace virtual_material_cache;
+        SeamGraphCache graph;
+        auto first=std::make_shared<Coverage>();first->valid=true;first->bounds={0,0,1,1};
+        auto second=std::make_shared<Coverage>();second->valid=true;second->bounds={1,0,2,1};
+        std::vector<SeamGraphOwner> owners{{first,first->bounds,0},{second,second->bounds,0}};
+        if(!graph.update(owners) || graph.update(owners) || graph.neighbours().size()!=2)return 236;
+        std::swap(owners[0],owners[1]);
+        if(!graph.update(owners) || graph.update(owners))return 237;
+        owners[0].bounds.max_x+=1;
+        if(!graph.update(owners) || graph.update(owners))return 238;
+        ++owners[0].priority;
+        if(!graph.update(owners) || graph.update(owners))return 239;
+        auto replacement=std::make_shared<Coverage>(*second);
+        owners[0].coverage=replacement;
+        if(!graph.update(owners) || graph.update(owners))return 240;
+        std::weak_ptr<const Coverage> retained=first;
+        first.reset();owners.clear();
+        if(retained.expired())return 241;
+        graph.clear();
+        if(!retained.expired() || !graph.neighbours().empty() || !graph.update(owners))return 242;
+    }
+    {
+        using namespace virtual_material_cache;
+        std::mt19937 rng(0x23a51U);
+        std::uniform_real_distribution<double> offset(-1000.,1000.), size(.01,30.), slope(-.5,.5);
+        for(unsigned i=0;i<4000;++i) {
+            RoadCamera cam;cam.projection=i%2?CameraProjection::Perspective:CameraProjection::Orthographic;
+            cam.center_x=offset(rng);cam.center_y=offset(rng);cam.world_height=30.+size(rng)*10;
+            cam.distance=80.+size(rng)*8;cam.pitch=.3+size(rng)*.035;cam.yaw=offset(rng)*.003;
+            auto camera=camera_root_constants(cam,16.0/9.0);
+            TerrainRange r;r.bounds={cam.center_x+offset(rng),cam.center_y+offset(rng),0,0};
+            r.bounds.max_x=r.bounds.min_x+size(rng);r.bounds.max_z=r.bounds.min_z+size(rng);
+            r.min_y=offset(rng)*.1;r.max_y=r.min_y+size(rng);
+            const double sx=slope(rng),sz=slope(rng);
+            r.slope_x_min=r.slope_x_max=sx;r.slope_z_min=r.slope_z_max=sz;
+            r.max_abs_slope_x=std::abs(sx);r.max_abs_slope_z=std::abs(sz);
+            r.plane_d_min=r.plane_d_max=r.min_y-sx*r.bounds.min_x-sz*r.bounds.min_z;
+            if(i%31==0)r.may_water=true;
+            if(i%37==0)r.material_safe=false;
+            if(i%41==0)camera[15]=std::numeric_limits<float>::quiet_NaN();
+            if(i%43==0)camera[0]=std::numeric_limits<float>::infinity();
+            if(i%47==0) {camera[12]=camera[13]=camera[14]=0.F;camera[15]=0.F;}
+            const unsigned width=i%53==0?0U:1920U,height=i%59==0?0U:1080U;
+            unsigned expected_reason=999,actual_reason=999;
+            const int expected=reference_choose_level(r,camera,width,height,&expected_reason);
+            const int actual=choose_level(r,camera,width,height,&actual_reason);
+            if(expected!=actual || expected_reason!=actual_reason)return 235;
+        }
+    }
+    {
+        using namespace virtual_material_cache;
+        std::array<Coverage,4> pages{};
+        for(unsigned i=0;i<4;++i) {
+            pages[i].valid=true;
+            const double x=double(i%2),z=double(i/2);
+            pages[i].bounds={x,z,x+1,z+1};
+        }
+        std::array<const Coverage*,4> views{&pages[0],&pages[1],&pages[2],&pages[3]};
+        std::array<std::array<int,4>,4> graph{{
+            {{-1,1,-1,2}},{{0,-1,-1,3}},{{-1,3,0,-1}},{{2,-1,1,-1}}}};
+        if(!union_supports(views,graph,0,{.2,.2,.8,.8},0).valid)return 228;
+        const auto joined=union_supports(views,graph,0,{.8,.2,1.2,.8},0);
+        if(!joined.valid || joined.count!=2 || !joined.contains(1))return 229;
+        const auto corner=union_supports(views,graph,0,{.8,.8,1.2,1.2},0);
+        if(!corner.valid || corner.count!=4)return 230;
+        auto missing=graph;missing[1][3]=-1;
+        if(union_supports(views,missing,0,{.8,.8,1.2,1.2},0).valid)return 231;
+        if(union_supports(views,graph,0,{.8,.2,2.1,.8},0).valid ||
+            union_supports(views,graph,0,{.8,.2,1.2,.8},std::numeric_limits<double>::quiet_NaN()).valid)return 232;
+        pages[1].bounds.min_x=.9;
+        if(union_supports(views,graph,0,{.8,.2,1.2,.8},0).valid)return 233;
+        std::array<Coverage,65> chain{};
+        std::array<const Coverage*,65> chain_views{};
+        std::array<std::array<int,4>,65> chain_graph{};
+        for(int i=0;i<65;++i) {
+            chain[i].valid=true;chain[i].bounds={double(i),0,double(i+1),1};chain_views[i]=&chain[i];
+            chain_graph[i]={i?i-1:-1,i<64?i+1:-1,-1,-1};
+        }
+        if(union_supports(chain_views,chain_graph,0,{.5,.2,64.5,.8},0).valid)return 234;
+    }
+    {
+        using namespace virtual_material_cache;
+        std::vector<TerrainRenderVertex> a(4),b(4);
+        const std::array<std::array<float,2>,4> xy{{{0,0},{0,1},{1,0},{1,1}}};
+        for(unsigned i=0;i<4;++i) {
+            a[i].position[0]=xy[i][0];a[i].position[2]=xy[i][1];
+            b[i]=a[i];b[i].position[0]+=1;
+        }
+        const std::vector<std::uint32_t> indices{0,1,2,2,1,3};
+        std::vector<std::uint8_t> visual(4,0U);
+        auto ca=build_coverage(a,indices,6),cb=build_coverage(b,indices,6);
+        if(!populate_seams(ca,a,indices,6,visual) || !populate_seams(cb,b,indices,6,visual) ||
+            !seams_match(ca,1,cb,0) || seams_match(ca,0,cb,1))return 224;
+        b[0].normal[0]=.1F;cb=build_coverage(b,indices,6);
+        if(!populate_seams(cb,b,indices,6,visual) || seams_match(ca,1,cb,0))return 225;
+        b[0].normal[0]=0.F;visual[0]=8U;cb=build_coverage(b,indices,6);
+        if(!populate_seams(cb,b,indices,6,visual) || seams_match(ca,1,cb,0))return 226;
+        if(populate_seams(cb,b,indices,6,{}))return 227;
+    }
+    {
+        using namespace virtual_material_cache;
+        std::vector<TerrainRenderVertex> v(4);
+        v[0].position[0]=0;v[0].position[2]=0;v[1].position[0]=10;v[1].position[2]=0;
+        v[2].position[0]=0;v[2].position[2]=10;v[3].position[0]=10;v[3].position[2]=10;
+        std::vector<std::uint32_t> indices{0,2,1,1,2,3};
+        const auto coverage=build_coverage(v,indices,6);
+        if(!coverage.valid || coverage.boundary.size()!=4 ||
+           !coverage_supports(coverage,{4,4,6,6},1) ||
+           coverage_supports(coverage,{.5,4,1,6},1) ||
+           coverage_supports(coverage,{20,20,21,21},1))return 174;
+        auto skirt_vertices=v;skirt_vertices.resize(6);
+        skirt_vertices[4]=v[0];skirt_vertices[4].position[1]=-10;
+        skirt_vertices[5]=v[1];skirt_vertices[5].position[1]=-10;
+        auto skirt_indices=indices;skirt_indices.insert(skirt_indices.end(),{0,1,4,1,5,4});
+        const auto with_core_proof=build_ranges(skirt_vertices,skirt_indices,{},12,6);
+        const auto whole_mesh_proof=build_ranges(skirt_vertices,skirt_indices,{},12);
+        if(!with_core_proof.valid || !with_core_proof.coverage || !with_core_proof.coverage->valid ||
+            whole_mesh_proof.coverage->valid || with_core_proof.ranges.back().first+
+                with_core_proof.ranges.back().count!=skirt_indices.size())return 220;
+        auto fan=v;fan.resize(5);fan[4].position[0]=5;fan[4].position[2]=5;
+        const std::vector<std::uint32_t> fan_indices{4,0,2,4,2,3,4,3,1,4,1,0};
+        if(!build_coverage(fan,fan_indices,12).valid)return 179;
+        fan[4].position[0]=std::numeric_limits<float>::quiet_NaN();
+        if(build_coverage(fan,fan_indices,12).valid)return 180;
+        // Left coarse rectangle meets two finer rectangles at a T junction.
+        std::vector<TerrainRenderVertex> junction(8);
+        const std::array<std::array<float,3>,8> xyz{{
+            {0,0,0},{2,0,0},{0,2,2},{2,2,2},
+            {2,1,1},{4,0,0},{4,1,1},{4,2,2}}};
+        for(std::size_t i=0;i<xyz.size();++i)
+            for(unsigned j=0;j<3;++j)junction[i].position[j]=xyz[i][j];
+        const std::vector<std::uint32_t> joined{0,2,1,1,2,3,1,4,5,5,4,6,4,3,6,6,3,7};
+        if(!build_coverage(junction,joined,18).valid)return 221;
+        junction[4].position[1]=1.01F;
+        if(build_coverage(junction,joined,18).valid)return 222;
+        auto overlap=joined;overlap.insert(overlap.end(),joined.begin(),joined.begin()+6);
+        junction[4].position[1]=1.F;
+        if(build_coverage(junction,overlap,24).valid)return 223;
+        indices.insert(indices.end(),{0,2,1});
+        if(build_coverage(v,indices,9).valid)return 175;
+        indices={0,2,1,1,3,2};
+        if(build_coverage(v,indices,6).valid)return 176;
+        indices={0,2,4};if(build_coverage(v,indices,3).valid)return 177;
+        v[0].position[0]=std::numeric_limits<float>::quiet_NaN();indices={0,2,1};
+        if(build_coverage(v,indices,3).valid)return 178;
+    }
+    // Fixed 32-triangle ranges preserve all indices and ordering. Coverage
+    // certificates remain independent of how the draw intervals are grouped.
+    for(unsigned cells:{16U,32U,64U}) {
+        using namespace virtual_material_cache;
+        std::vector<TerrainRenderVertex> vertices((cells+1U)*(cells+1U));
+        for(unsigned z=0;z<=cells;++z)for(unsigned x=0;x<=cells;++x) {
+            auto& v=vertices[z*(cells+1U)+x];v.position[0]=float(x);v.position[2]=float(z);v.water_depth=-2;
+        }
+        std::vector<std::uint32_t> indices;
+        for(unsigned z=0;z<cells;++z)for(unsigned x=0;x<cells;++x) {
+            const auto a=z*(cells+1U)+x,b=a+1U,c=a+cells+1U,d=c+1U;
+            indices.insert(indices.end(),{a,c,b,b,c,d});
+        }
+        const auto land_count=static_cast<std::uint32_t>(indices.size());
+        indices.insert(indices.end(),{0,cells+1U,1});
+        const auto ranges=build_ranges(vertices,indices,{},land_count);
+        if(!ranges.valid || !ranges.coverage->valid)return 221;
+        std::uint32_t next=0;unsigned full_interiors=0;
+        const double epsilon=virtual_material_atlas::bounds_epsilon(ranges.coverage->bounds);
+        const auto mask=[&](BoundsXZ b) {
+            unsigned result=0;
+            for(unsigned level=0;level<3;++level)
+                if(coverage_supports(*ranges.coverage,b,virtual_material_atlas::Layout::filter_radius(level)+epsilon))
+                    result|=1U<<level;
+            return result;
+        };
+        for(const auto& r:ranges.ranges) {
+            if(r.first!=next || !r.count || r.count>96U || r.count%3U)return 222;
+            next+=r.count;
+            if(r.first>=land_count) {if(!r.may_water)return 223;continue;}
+            if(r.count!=std::min(96U,land_count-r.first))return 226;
+            const unsigned range_mask=mask(r.bounds);
+            full_interiors+=range_mask==7U && r.count==96U;
+            for(unsigned i=r.first;i<r.first+r.count;i+=3U) {
+                BoundsXZ b{1.e30,1.e30,-1.e30,-1.e30};
+                for(unsigned j=0;j<3;++j) {
+                    const auto& p=vertices[indices[i+j]].position;
+                    b.min_x=std::min(b.min_x,double(p[0]));b.max_x=std::max(b.max_x,double(p[0]));
+                    b.min_z=std::min(b.min_z,double(p[2]));b.max_z=std::max(b.max_z,double(p[2]));
+                }
+                if(b.min_x<r.bounds.min_x || b.max_x>r.bounds.max_x ||
+                    b.min_z<r.bounds.min_z || b.max_z>r.bounds.max_z)return 224;
+            }
+        }
+        if(next!=indices.size() || ranges.ranges.size()!=(land_count+95U)/96U+1U ||
+            (cells==64U && !full_interiors))return 225;
+    }
+    {
+        const auto bits=[](float v){return std::bit_cast<std::uint32_t>(v);};
+        std::vector<std::uint32_t> words(8+3*100,0U);
+        words[0]=bits(-10.F);words[1]=bits(-10.F);words[2]=bits(1.F);words[3]=bits(2.F);
+        words[4]=10;words[5]=10;
+        for(unsigned i=0;i<100;++i)words[8+3*i]=0x100U;
+        words[8+3*(8*10+8)]=0x140U;
+        const LocalDryProof proof(words);
+        if(!proof.valid || !proof.dry(-8,-8,-7,-7,true) || proof.dry(-3,-3,-3,-3,true) ||
+           proof.dry(-11,-8,-8,-7,true) || proof.dry(-8,-8,-7,-7,false))return 171;
+        words[8+3*(2*10+2)]=0;
+        if(LocalDryProof(words).dry(-8,-8,-7,-7,true))return 172;
+        words[2]=bits(0.F);
+        if(LocalDryProof(words).valid || LocalDryProof().dry(0,0,1,1,true))return 173;
+    }
+    {
+        using namespace virtual_material_atlas;
+        Atlas atlas;
+        const std::vector<TileRequest> tiles{{{0,0,0},0},{{1,0,0},0},{{0,1,0},0},{{1,1,0},0}};
+        const auto first=atlas.plan(tiles);
+        if(first.size()!=2U || !atlas.find({0,0,0}) || atlas.slots[first[0]].ready)return 182;
+        const metroplex::graphics::virtual_material_cache::BoundsXZ crossing{15,15,17,17};
+        if(atlas.ready_level(crossing,0) || atlas.metadata(0,0,0)[32U*64U+32U]!=0U)return 183;
+        for(auto slot:first) atlas.publish(slot,{1,2});
+        if(atlas.ready_level(crossing,0) || atlas.metadata(0,0,0)[32U*64U+32U]==0U)return 184;
+        const auto second=atlas.plan(tiles);
+        if(second.size()!=2U || second[0]==first[0] || second[0]==first[1])return 185;
+        for(auto slot:second)atlas.publish(slot,{1,2});
+        if(!atlas.ready_level(crossing,0) || atlas.ready_level({15,15,33,17},0))return 186;
+        atlas.invalidate(first[0]);
+        if(atlas.ready_level(crossing,0) || atlas.metadata(0,0,0)[32U*64U+32U]!=0U)return 187;
+        if(atlas.metadata(0,100000,100000)[32U*64U+32U]!=0U)return 188;
+        if(Atlas::coordinate(-.01,0,16.)!=-1 || Atlas::coordinate(16.,0,16.)!=1 ||
+            Atlas::coordinate(std::numeric_limits<double>::infinity(),0,16.))return 189;
+
+        // Any level may occupy the entire shared array; metadata is absolute.
+        for(unsigned level=0;level<3U;++level) {
+            Atlas boundaries;
+            std::vector<TileRequest> requests;
+            for(unsigned i=0;i<Layout::slot_count;++i)
+                requests.push_back({{static_cast<int>(i%16U),static_cast<int>(i/16U),level},0});
+            const auto filled=boundaries.plan(requests,Layout::slot_count);
+            if(filled.size()!=Layout::slot_count || filled.front()!=0U ||
+                filled.back()!=Layout::slot_count-1U)return 199;
+            for(auto slot:filled)boundaries.publish(slot,{4});
+            const auto& last=requests.back().tile;
+            const auto words=boundaries.metadata(level,0,0);
+            if(words[static_cast<std::size_t>(last.z+32)*Layout::metadata_extent+last.x+32]!=filled.back()+1U)return 200;
+        }
+
+        // Observed near/far distributions fill the shared pool in priority order;
+        // any excess must remain absent rather than alias a resident tile.
+        for(const auto counts: {std::array<unsigned,3>{204,38,0},
+                std::array<unsigned,3>{118,163,18}}) {
+            Atlas shared;std::vector<TileRequest> demand;
+            for(unsigned level=0;level<3U;++level)for(unsigned i=0;i<counts[level];++i)
+                demand.push_back({{static_cast<int>(i%16U),static_cast<int>(i/16U),level},0});
+            const auto pending=shared.plan(demand,Layout::slot_count);
+            const auto admitted=std::min<std::size_t>(demand.size(),Layout::slot_count);
+            if(pending.size()!=admitted)return 199;
+            for(auto slot:pending)shared.publish(slot,{8});
+            for(std::size_t i=0;i<demand.size();++i) {
+                const auto& request=demand[i];
+                const auto slot=shared.find(request.tile);
+                if(i>=admitted) {if(slot)return 199;continue;}
+                if(!slot || !shared.slots[*slot].ready)return 199;
+                const auto words=shared.metadata(request.tile.level,0,0);
+                const auto offset=std::size_t(request.tile.z+32)*64U+std::size_t(request.tile.x+32);
+                if(words[offset]!=*slot+1U)return 200;
+            }
+            if(!shared.set_base(4.) || shared.find(demand.front().tile))return 199;
+            for(const auto& slot:shared.slots)if(slot.assigned || slot.ready)return 199;
+        }
+        // Overflow preserves priority, deduplicates across the whole input,
+        // protects a later requested ready tile before cross-level eviction,
+        // and never publishes an evicted slot until its new bake completes.
+        {
+            Atlas shared;std::vector<TileRequest> original;
+            for(unsigned i=0;i<Layout::slot_count;++i)
+                original.push_back({{static_cast<int>(i%16U),static_cast<int>(i/16U),0},0});
+            for(auto slot:shared.plan(original,Layout::slot_count))shared.publish(slot,{9});
+            const auto retained=shared.find(original.front().tile);
+            std::vector<TileRequest> next{{{0,0,1},10},{{0,0,1},9},original.front()};
+            for(unsigned i=1;i<Layout::slot_count;++i)
+                next.push_back({{static_cast<int>(i%16U),static_cast<int>(i/16U),1},0});
+            next.push_back({{0,0,3},0}); // invalid level cannot consume capacity
+            const auto pending=shared.plan(next,1);
+            if(!retained || pending.size()!=1U || shared.find(original.front().tile)!=retained ||
+                !shared.slots[*retained].ready || shared.find({static_cast<int>((Layout::slot_count-1U)%16U),
+                    static_cast<int>((Layout::slot_count-1U)/16U),1}))return 199;
+            const auto new_slot=shared.find({0,0,1});
+            if(!new_slot || *new_slot==*retained || shared.slots[*new_slot].ready ||
+                !shared.slots[*new_slot].geometry_key.empty() ||
+                shared.metadata(1,0,0)[32U*64U+32U]!=0U ||
+                shared.metadata(0,0,0)[32U*64U+33U]!=0U)return 200;
+            shared.publish(*new_slot,{10});
+            if(shared.metadata(1,0,0)[32U*64U+32U]!=*new_slot+1U)return 200;
+        }
+
+        // Hash lookup must agree with the old exact linear search through
+        // negative coordinates, level aliases, churn, invalidation and reset.
+        {
+            Atlas indexed;
+            const auto reference=[&](Tile tile)->std::optional<std::size_t> {
+                for(std::size_t i=0;i<indexed.slots.size();++i)
+                    if(indexed.slots[i].assigned && indexed.slots[i].tile==tile)return i;
+                return std::nullopt;
+            };
+            for(unsigned round=0;round<12U;++round) {
+                std::vector<TileRequest> demand;
+                for(unsigned i=0;i<Layout::slot_count+27U;++i)
+                    demand.push_back({{static_cast<int>(i%23U)-12+static_cast<int>(round),
+                        static_cast<int>(i/23U)-9, i%3U},0});
+                for(auto slot:indexed.plan(demand,2))indexed.publish(slot,{round});
+                for(const auto& request:demand)
+                    if(indexed.find(request.tile)!=reference(request.tile))return 199;
+                for(const auto& slot:indexed.slots)if(slot.assigned)
+                    if(indexed.find(slot.tile)!=reference(slot.tile))return 199;
+                for(int x=-15;x<40;++x)for(unsigned level=0;level<4U;++level) {
+                    const Tile tile{x,-9,level};
+                    if(indexed.find(tile)!=reference(tile))return 199;
+                }
+                if(const auto slot=indexed.find(demand.front().tile)) {
+                    indexed.invalidate(*slot);
+                    if(indexed.find(demand.front().tile)!=slot)return 199;
+                }
+            }
+            indexed.set_base(32.);
+            for(int x=-15;x<40;++x)for(unsigned level=0;level<3U;++level)
+                if(indexed.find({x,-9,level}))return 199;
+            const std::array<TileRequest,3> extremes{{
+                {{std::numeric_limits<int>::min(),std::numeric_limits<int>::max(),0},0},
+                {{std::numeric_limits<int>::min(),std::numeric_limits<int>::max(),1},0},
+                {{-1,-1,2},0}}};
+            indexed.plan(extremes);
+            for(const auto& request:extremes)
+                if(!indexed.find(request.tile) || indexed.find(request.tile)!=reference(request.tile))return 199;
+            // Deliberate full hash collision, not merely a shared bucket:
+            // packed(x,z) equals the level-1 salt, so both mixer inputs are zero.
+            const Tile collision_a{0,0,0},collision_b{-1640531527,2135587861,1};
+            if(TileHash{}(collision_a)!=TileHash{}(collision_b))return 199;
+            const std::array<TileRequest,2> collisions{{{collision_a,0},{collision_b,0}}};
+            indexed.plan(collisions);
+            const auto ca=indexed.find(collision_a),cb=indexed.find(collision_b);
+            if(!ca || !cb || ca==cb)return 199;
+        }
+
+        // Fill a complete level, then retain tile 0 while replacing an
+        // unselected tile. Its old metadata and readiness must be revoked.
+        Atlas replacement;std::vector<TileRequest> full;
+        for(unsigned x=0;x<Layout::slot_count;++x)full.push_back({{static_cast<int>(x),0,0},double(x)});
+        const auto all=replacement.plan(full,Layout::slot_count);
+        if(all.size()!=Layout::slot_count)return 190;
+        for(auto slot:all)replacement.publish(slot,{3});
+        const auto kept=replacement.find({0,0,0});const auto old=replacement.find({1,0,0});
+        const std::vector<TileRequest> changed{{{0,0,0},0},{{static_cast<int>(Layout::slot_count),0,0},1}};
+        const auto fills=replacement.plan(changed);
+        if(!kept || !old || replacement.find({0,0,0})!=kept || replacement.find({1,0,0}) ||
+            fills.size()!=1U || fills[0]!=*old || replacement.slots[*old].ready ||
+            !replacement.slots[*old].geometry_key.empty())return 191;
+    }
+    {
+        using namespace virtual_material_cache;
+        std::vector<TerrainRenderVertex> vertices(3);
+        vertices[0].position[0]=1;vertices[0].position[2]=1;
+        vertices[1].position[0]=2;vertices[1].position[2]=1;
+        vertices[2].position[0]=1;vertices[2].position[2]=2;
+        for(auto& vertex:vertices)vertex.water_depth=-2;
+        const std::array<std::uint32_t,3> triangle{0,1,2};
+        auto ranges=build_ranges(vertices,triangle,{},3U);
+        if(!ranges.valid || ranges.ranges.size()!=1U)return 192;
+        std::array<float,20> projection{};
+        projection[0]=.01F;projection[6]=.01F;projection[15]=1.F;
+        if(choose_level(ranges.ranges[0],projection,1920,1080)<0)return 193;
+        auto unsafe=ranges.ranges[0];unsafe.may_water=true;
+        if(choose_level(unsafe,projection,1920,1080)!=-1)return 194;
+        auto near=projection;near[15]=0.F;
+        if(choose_level(ranges.ranges[0],near,1920,1080)!=-1)return 195;
+        // Orthographic Jacobian diag(4,.5) pixels/metre: old isotropic
+        // major bound >2m rejected every level, but anis8 with margin fits
+        // the .25m far tile (minor upper sqrt(.5) < .75m).
+        std::array<float,20> anisotropic{};
+        anisotropic[0]=.04F;anisotropic[6]=.005F;anisotropic[15]=1.F;
+        if(choose_level(ranges.ranges[0],anisotropic,200,200)!=2)return 218;
+        // Ten times greater foreshortening exceeds even the guarded anis8
+        // footprint. Density alone still passes; it must remain native.
+        anisotropic[6]=.0005F;
+        unsigned footprint_rejection=0;
+        if(choose_level(ranges.ranges[0],anisotropic,200,200,&footprint_rejection)!=-1 ||
+            footprint_rejection!=6U)return 219;
+        // A nearly vertical face cannot safely map a 2D material atlas.
+        vertices[2].position[0]=1;vertices[2].position[2]=1;
+        vertices[2].position[1]=1000;
+        ranges=build_ranges(vertices,triangle,{},3U);
+        if(!ranges.valid || choose_level(ranges.ranges[0],projection,1920,1080)!=-1)return 196;
+    }
+    {
+        using namespace virtual_material_cache;
+        std::vector<TerrainRenderVertex> vertices(3);
+        vertices[0].position[0]=1; vertices[0].position[2]=1;
+        vertices[1].position[0]=2; vertices[1].position[2]=1;
+        vertices[2].position[0]=1; vertices[2].position[2]=2;
+        for(auto& v:vertices) v.water_depth=-2;
+        std::vector<std::uint32_t> indices;
+        for(unsigned i=0;i<70;++i) indices.insert(indices.end(),{0,1,2});
+        const auto ranges=build_ranges(vertices,indices,{},120);
+        if(!ranges.valid || ranges.ranges.size()!=3U || ranges.ranges[0].count!=96U ||
+            ranges.ranges[1].first!=96U || ranges.ranges[1].count!=24U ||
+            ranges.ranges[2].first!=120U || ranges.ranges[2].count!=90U) return 166;
+        std::uint32_t next_index=0;
+        for(const auto& range:ranges.ranges) {
+            if(range.first!=next_index || range.count>96 || range.count%3)return 191;
+            next_index+=range.count;
+        }
+        if(next_index!=indices.size())return 192;
+        vertices[0].water_depth=-1;
+        if(!build_ranges(vertices,indices,{},120).ranges[0].may_water) return 168;
+        std::vector<std::uint8_t> dry_visual(vertices.size(),0);
+        const auto legacy=build_ranges(vertices,indices,dry_visual,120);
+        if(!legacy.ranges[0].may_water || !legacy.ranges[0].mesh_dry ||
+            !dry_with_field_proof(legacy.ranges[0],true,7,7) ||
+            dry_with_field_proof(legacy.ranges[0],false,7,7) ||
+            dry_with_field_proof(legacy.ranges[0],true,7,8) ||
+            dry_with_field_proof(legacy.ranges[2],true,7,7))return 193;
+        dry_visual[0]=0x40;
+        if(build_ranges(vertices,indices,dry_visual,120).ranges[0].mesh_dry)return 194;
+        std::vector<std::uint32_t> field(20,0);field[4]=2;field[5]=2;
+        for(unsigned i=8;i<20;i+=3)field[i]=0x100;
+        if(!terrain_field_all_dry({}) || !terrain_field_all_dry(field))return 195;
+        field[17]=0x140;if(terrain_field_all_dry(field))return 196;
+        field[17]=0x40;if(!terrain_field_all_dry(field))return 197;
+        field.resize(19);if(terrain_field_all_dry(field))return 198;
+
+        indices[0]=3;
+        if(build_ranges(vertices,indices,{},120).valid || build_ranges(vertices,indices,{},121).valid ||
+            build_ranges(vertices,indices,std::vector<std::uint8_t>(1),120).valid) return 169;
+        indices[0]=0; vertices[0].position[0]=std::numeric_limits<float>::quiet_NaN();
+        if(build_ranges(vertices,indices,{},120).valid) return 170;
+    }
     for(unsigned type=0;type<4;++type)
     for(std::uint32_t bits: {0U,1U,0x007fffffU,0x00800000U,0x3eaaaaabU,0x3f7fffffU,0x3f800000U}) {
         const auto first=terrain_aux_pack(bits,type,0U);
@@ -695,11 +1316,13 @@ int main() {
     }
     // Verify phase on actual near/far viewport grids across XY and height
     // cell boundaries; arbitrary far ratios must expose fractional shifts.
-    {
-        constexpr unsigned map=2048U, far=1024U, snap=128U;
-        if(!coarse_shadow_snap_allowed(map,far,false) ||
-            coarse_shadow_snap_allowed(map,1495U,false) ||
-            coarse_shadow_snap_allowed(map,far,true) || coarse_shadow_snap_allowed(0U,0U,false))return 177;
+    for(unsigned step:{16U,32U}) {
+        constexpr unsigned map=2048U, far=1024U;
+        const unsigned snap=map/step;
+        if(!coarse_shadow_snap_allowed(map,far,false,step) ||
+            coarse_shadow_snap_allowed(map,1495U,false,step) ||
+            coarse_shadow_snap_allowed(map,far,true,step) || coarse_shadow_snap_allowed(0U,0U,false,step) ||
+            coarse_shadow_snap_allowed(map,far,false,0U) || coarse_shadow_snap_allowed(map,far,false,64U))return 177;
         RoadCamera view{};view.center_x=0;view.center_y=0;view.target_height=0;view.world_height=145;
         const std::array<float,3> sun{.6F,.8F,0.F};
         const auto initial=sun_shadow_cameras(view,sun,snap,3.0,true);

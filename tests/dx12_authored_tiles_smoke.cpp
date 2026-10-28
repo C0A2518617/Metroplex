@@ -318,6 +318,20 @@ void temporal_issue_regressions(metroplex::platform::windows::Win32Window& windo
 void terrain_update_regressions(metroplex::platform::windows::Win32Window& window,
     const std::filesystem::path& directory) {
     using namespace metroplex;
+    // This fixture compares the exact screen cache against a cold native
+    // reference. Keep other material accelerators from changing that baseline.
+    struct ScopedMaterialOff {
+        const wchar_t* name;std::vector<wchar_t> saved;bool present;
+        explicit ScopedMaterialOff(const wchar_t* n):name(n) {
+            const DWORD size=GetEnvironmentVariableW(name,nullptr,0);
+            present=size!=0;saved.resize(size);
+            if(present)require(GetEnvironmentVariableW(name,saved.data(),size)==size-1U,
+                "cannot read terrain fixture environment");
+            require(SetEnvironmentVariableW(name,L"0")!=0,"cannot disable terrain fixture accelerator");
+        }
+        ~ScopedMaterialOff(){SetEnvironmentVariableW(name,present?saved.data():nullptr);}
+    } vt_off(L"METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL"),
+      noise_off(L"METROPLEX_EXPERIMENTAL_SMALL_NOISE_PREFIX");
     const auto cache_flag_length = GetEnvironmentVariableW(
         L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE", nullptr, 0U);
     std::vector<wchar_t> cache_flag(cache_flag_length);
@@ -329,7 +343,7 @@ void terrain_update_regressions(metroplex::platform::windows::Win32Window& windo
     const bool test_cache = !explicitly_disabled;
     RoadCamera camera;
     camera.projection=CameraProjection::Orthographic;
-    camera.world_height=140;camera.distance=150;camera.pitch=1.4;
+    camera.world_height=140;camera.distance=150;camera.pitch=.65;
     const auto configure=[&](Renderer& target) {
         target.set_vsync(false);target.set_visual_quality(0);
         target.set_time_of_day(12);target.set_animation_time(0);
@@ -593,6 +607,308 @@ void terrain_update_regressions(metroplex::platform::windows::Win32Window& windo
     validate_gpu_messages(queue.Get());
 }
 
+void virtual_material_gpu_regressions(metroplex::platform::windows::Win32Window& window,
+    const std::filesystem::path& directory) {
+    using namespace metroplex;
+    // Preserve the caller's environment even on a failed assertion.
+    struct ScopedEnv {
+        const wchar_t* name; std::vector<wchar_t> saved; bool present;
+        ScopedEnv(const wchar_t* n,const wchar_t* value):name(n) {
+            const DWORD size=GetEnvironmentVariableW(name,nullptr,0);
+            present=size!=0; saved.resize(size);
+            if(present) require(GetEnvironmentVariableW(name,saved.data(),size)==size-1U,"cannot read test environment");
+            require(SetEnvironmentVariableW(name,value)!=0,"cannot set test environment");
+        }
+        ~ScopedEnv(){SetEnvironmentVariableW(name,present?saved.data():nullptr);}
+    } virtual_on(L"METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL",L"1"),
+      screen_off(L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE",L"0"),
+      noise_off(L"METROPLEX_EXPERIMENTAL_SMALL_NOISE_PREFIX",L"0");
+    Renderer renderer;
+    renderer.initialize(window.native_handle(),window.width(),window.height());
+    auto queue=validation_queue(renderer);
+    renderer.set_vsync(false);renderer.set_visual_quality(0);
+    renderer.set_time_of_day(12);renderer.set_animation_time(0);
+    renderer.set_deterministic_capture(true);renderer.set_exact_flat_terrain(true);
+    renderer.set_terrain_material(terrain::TerrainFixture::Flat,1U,-10.F);
+    RoadCamera camera;camera.projection=CameraProjection::Orthographic;
+    camera.center_x=4;camera.center_y=4;camera.world_height=140;camera.distance=150;camera.pitch=.65;
+    renderer.set_camera(camera,MetroZoomBand::Close);
+    TerrainRenderPage page;page.id={0,0};page.bounds={-20,-20,28,28};
+    page.source_version=page.geometry_version=page.visual_version=1;
+    // 48 cells per row: 32-triangle ranges in the middle third have no
+    // mesh outer boundary in their filter-support box.
+    constexpr unsigned cells=48,side=cells+1;
+    page.mesh.vertices.resize(side*side);
+    for(unsigned z=0;z<side;++z)for(unsigned x=0;x<side;++x) {
+        auto& vertex=page.mesh.vertices[z*side+x];
+        vertex.position[0]=float(x)-20.F;vertex.position[2]=float(z)-20.F;
+        vertex.water_depth=-2.F;
+    }
+    for(unsigned z=0;z<cells;++z)for(unsigned x=0;x<cells;++x) {
+        const auto a=z*side+x,b=a+1,c=a+side,d=c+1;
+        page.mesh.indices.insert(page.mesh.indices.end(),{a,c,b,b,c,d});
+    }
+    page.visual_values.assign(page.mesh.vertices.size(),terrain::pack_terrain_visual_land_cover(terrain::TerrainLandCover::Grassland,.5F));
+    const std::array<const TerrainRenderPage*,1> views{&page};
+    require(renderer.update_terrain_pages(views),"virtual material terrain install failed");
+    const auto wait_selected=[&](const char* message) {
+        bool filled=false;
+        for(unsigned i=0;i<96;++i) {
+            frame(renderer);
+            filled |= renderer.frame_metrics().virtual_material_fill_count>0;
+            if(renderer.frame_metrics().virtual_material_selected) {
+                require(renderer.frame_metrics().virtual_material_cached_triangles>0 &&
+                    renderer.frame_metrics().virtual_material_bytes>0,"virtual material selected without resident triangles");
+                return filled;
+            }
+        }
+        throw std::runtime_error(message);
+    };
+    require(wait_selected("virtual material did not select a resident range"),
+        "virtual material selected without filling a tile");
+    (void)capture(renderer,directory/"virtual-material-initial.png");
+    require(renderer.frame_metrics().virtual_material_selected &&
+        renderer.frame_metrics().virtual_material_fallback_triangles>0,
+        "outer boundary did not fall back alongside eligible interior");
+    // Zoom changes the atlas base. Verify both transitions invalidate old
+    // published slots and generate usable tiles under the new scale.
+    const auto original_camera_height=camera.world_height;
+    camera.world_height=30;renderer.set_camera(camera,MetroZoomBand::Close);
+    frame(renderer);
+    require(renderer.frame_metrics().virtual_material_invalidations>0,
+        "zoom-in did not invalidate the previous atlas scale");
+    bool zoom_in_filled=renderer.frame_metrics().virtual_material_fill_count>0;
+    if(!renderer.frame_metrics().virtual_material_selected)
+        zoom_in_filled |= wait_selected("virtual material did not recover after zoom-in");
+    require(zoom_in_filled,"zoom-in selected without filling the new atlas scale");
+    camera.world_height=original_camera_height;renderer.set_camera(camera,MetroZoomBand::Close);
+    frame(renderer);
+    require(renderer.frame_metrics().virtual_material_invalidations>0,
+        "zoom-out did not invalidate the previous atlas scale");
+    bool zoom_out_filled=renderer.frame_metrics().virtual_material_fill_count>0;
+    if(!renderer.frame_metrics().virtual_material_selected)
+        zoom_out_filled |= wait_selected("virtual material did not recover after zoom-out");
+    require(zoom_out_filled,"zoom-out selected without filling the restored atlas scale");
+
+    // Exercise non-origin page tables at both dynamic atlas scales.
+    const auto original_page=page;const auto original_camera=camera;
+    std::array<TerrainRenderPage,2> translated_pages;
+    std::array<RoadCamera,2> translated_cameras;
+    const std::array<double,2> translated_heights{30.,1800.};
+    for(unsigned fixture=0;fixture<2;++fixture) {
+        page=original_page;const float scale=fixture==0?1.F:8.F;
+        for(auto& vertex:page.mesh.vertices) {
+            vertex.position[0]=1000.F+(vertex.position[0]-4.F)*scale;
+            vertex.position[2]=-1000.F+(vertex.position[2]-4.F)*scale;
+        }
+        const float half=24.F*scale;
+        page.bounds={1000.F-half,-1000.F-half,1000.F+half,-1000.F+half};
+        page.source_version=page.geometry_version=10U+fixture;
+        camera.center_x=1000.;camera.center_y=-1000.;camera.world_height=translated_heights[fixture];
+        renderer.set_camera(camera,MetroZoomBand::Close);
+        require(renderer.update_terrain_pages(views),"translated terrain install failed");
+        (void)wait_selected("translated virtual material never selected");
+        (void)capture(renderer,directory/(fixture==0?"virtual-translated-near.png":"virtual-translated-far.png"));
+        require(renderer.frame_metrics().virtual_material_selected && renderer.frame_metrics().virtual_material_cached_triangles>0,
+            "translated capture did not use virtual material");
+        translated_pages[fixture]=page;translated_cameras[fixture]=camera;
+    }
+    page=original_page;page.source_version=page.geometry_version=20U;
+    camera=original_camera;renderer.set_camera(camera,MetroZoomBand::Close);
+    require(renderer.update_terrain_pages(views),"translated terrain fixture did not restore");
+    (void)wait_selected("virtual material did not recover after translated fixtures");
+
+    camera.center_x+=20;renderer.set_camera(camera,MetroZoomBand::Close);
+    (void)wait_selected("virtual material did not recover after camera movement");
+    (void)capture(renderer,directory/"virtual-material-moved.png");
+    ++page.source_version;++page.geometry_version;
+    for(auto& v:page.mesh.vertices)v.position[1]=1.F;
+    require(renderer.update_terrain_pages(views),"virtual material geometry edit failed");
+    frame(renderer);
+    require(renderer.frame_metrics().virtual_material_invalidations>0,
+        "virtual material retained stale geometry tiles");
+    (void)wait_selected("virtual material did not recover after geometry edit");
+    RECT original{};
+    require(GetWindowRect(window.native_handle(),&original)!=0,"cannot read virtual test window bounds");
+    const auto original_width=window.width(),original_height=window.height();
+    require(SetWindowPos(window.native_handle(),nullptr,0,0,
+        original.right-original.left+16,original.bottom-original.top+16,
+        SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)!=0,"cannot resize virtual test window");
+    require(window.width()==original_width+16U && window.height()==original_height+16U,
+        "virtual test client did not resize");
+    renderer.resize(window.width(),window.height());
+    (void)wait_selected("virtual material did not recover after resize");
+    (void)capture(renderer,directory/"virtual-material-resized.png");
+    require(SetWindowPos(window.native_handle(),nullptr,0,0,
+        original.right-original.left,original.bottom-original.top,
+        SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)!=0,"cannot restore virtual test window");
+    require(window.width()==original_width && window.height()==original_height,
+        "virtual test client did not restore");
+    renderer.resize(window.width(),window.height());
+    renderer.set_visual_quality(3U);
+    frame(renderer);
+    require(!renderer.frame_metrics().virtual_material_selected &&
+        renderer.frame_metrics().virtual_material_fill_count==0,
+        "cinematic terrain unexpectedly used virtual material");
+    renderer.set_visual_quality(0U);
+    (void)wait_selected("virtual material did not recover after cinematic fallback");
+    // Remove one interior grid cell after proving the original mesh selected
+    // VT. A changed geometry revision must invalidate old published tiles.
+    const auto prior_indices=page.mesh.indices.size();
+    const std::size_t hole_first=(24U*cells+24U)*6U;
+    require(hole_first+6U<=prior_indices,"hole fixture index outside grid");
+    page.mesh.indices.erase(page.mesh.indices.begin()+hole_first,page.mesh.indices.begin()+hole_first+6U);
+    require(page.mesh.indices.size()+6U==prior_indices,"hole fixture did not remove one cell");
+    ++page.source_version;++page.geometry_version;
+    require(renderer.update_terrain_pages(views),"virtual hole terrain update failed");
+    const auto hole_hash=capture(renderer,directory/"virtual-material-hole.png");
+    require(renderer.frame_metrics().virtual_material_invalidations>0 &&
+        !renderer.frame_metrics().virtual_material_selected &&
+        renderer.frame_metrics().virtual_material_cached_triangles==0 &&
+        renderer.frame_metrics().virtual_material_fallback_triangles>0,
+        "hole did not invalidate VT and fall back to native terrain");
+    renderer.shutdown();validate_gpu_messages(queue.Get());
+    require(SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL",L"0")!=0,
+        "cannot disable virtual material for hole baseline");
+    // Compare translated captures to an independent native-material renderer.
+    // Count near-black resident pixels only where native was clearly lit; this
+    // catches missing page-table reads without demanding exact VT material.
+    for(unsigned fixture=0;fixture<2;++fixture) {
+        Renderer native;native.initialize(window.native_handle(),window.width(),window.height());
+        auto native_queue=validation_queue(native);
+        native.set_vsync(false);native.set_visual_quality(0);native.set_time_of_day(12);native.set_animation_time(0);
+        native.set_deterministic_capture(true);native.set_exact_flat_terrain(true);
+        native.set_terrain_material(terrain::TerrainFixture::Flat,1U,-10.F);
+        native.set_camera(translated_cameras[fixture],MetroZoomBand::Close);
+        const std::array<const TerrainRenderPage*,1> translated_view{&translated_pages[fixture]};
+        require(native.update_terrain_pages(translated_view),"translated native terrain install failed");
+        const auto reference_path=directory/(fixture==0?"virtual-translated-near-native.png":"virtual-translated-far-native.png");
+        (void)capture(native,reference_path);
+        native.shutdown();validate_gpu_messages(native_queue.Get());
+        const auto resident=png_pixels(directory/(fixture==0?"virtual-translated-near.png":"virtual-translated-far.png"));
+        const auto baseline=png_pixels(reference_path);
+        require(resident.size()==baseline.size(),"translated images have different dimensions");
+        std::size_t suspect=0;
+        for(std::size_t i=0;i+3<resident.size();i+=4) {
+            const unsigned native_light=unsigned(baseline[i])+baseline[i+1]+baseline[i+2];
+            const unsigned resident_light=unsigned(resident[i])+resident[i+1]+resident[i+2];
+            if(native_light>=96U && resident_light<=6U)++suspect;
+        }
+        require(suspect<=8U,"translated virtual material produced unexpected black pixels");
+    }
+    Renderer hole_reference;hole_reference.initialize(window.native_handle(),window.width(),window.height());
+    auto hole_queue=validation_queue(hole_reference);
+    hole_reference.set_vsync(false);hole_reference.set_visual_quality(0);
+    hole_reference.set_time_of_day(12);hole_reference.set_animation_time(0);
+    hole_reference.set_deterministic_capture(true);hole_reference.set_exact_flat_terrain(true);
+    hole_reference.set_terrain_material(terrain::TerrainFixture::Flat,1U,-10.F);
+    hole_reference.set_camera(camera,MetroZoomBand::Close);
+    require(hole_reference.update_terrain_pages(views),"hole reference terrain install failed");
+    require(capture(hole_reference,directory/"virtual-material-hole-reference.png")==hole_hash,
+        "virtual material hole fallback changed native pixels");
+    hole_reference.shutdown();validate_gpu_messages(hole_queue.Get());
+    require(SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL",L"1")!=0,
+        "cannot restore virtual material for prewarm");
+    // Restore the removed cell in its original index order for prewarming.
+    const auto hx=24U,hz=24U,ha=hz*side+hx,hb=ha+1,hc=ha+side,hd=hc+1;
+    page.mesh.indices.insert(page.mesh.indices.begin()+hole_first,{ha,hc,hb,hb,hc,hd});
+    require(page.mesh.indices.size()==prior_indices,"prewarm fixture did not restore the grid");
+
+    // Compare a fixed-camera screen-cache hit against an independent renderer
+    // with VT disabled, then verify VT prewarms only on screen reuse.
+    for(auto& vertex:page.mesh.vertices) {
+        vertex.position[0]+=60.F;vertex.position[2]+=60.F;
+        vertex.position[1]=0.F;
+    }
+    page.bounds={40,40,88,88};++page.source_version;++page.geometry_version;
+    camera.center_x=64;camera.center_y=64;
+    require(SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE",L"1")!=0 &&
+        SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL",L"0")!=0,
+        "cannot configure virtual prewarm baseline");
+    const auto configure_prewarm=[&](Renderer& target) {
+        target.set_vsync(false);target.set_visual_quality(0);target.set_time_of_day(12);
+        target.set_animation_time(0);target.set_deterministic_capture(true);
+        target.set_exact_flat_terrain(true);
+        target.set_terrain_material(terrain::TerrainFixture::Flat,1U,-10.F);
+        target.set_camera(camera,MetroZoomBand::Close);
+        require(target.update_terrain_pages(views),"virtual prewarm terrain install failed");
+    };
+    Renderer reference;reference.initialize(window.native_handle(),window.width(),window.height());
+    configure_prewarm(reference);
+    (void)capture(reference,directory/"virtual-prewarm-reference-fallback.png");
+    (void)capture(reference,directory/"virtual-prewarm-reference-fill.png");
+    const auto reference_hash=capture(reference,directory/"virtual-prewarm-reference-hit.png");
+    require(reference.frame_metrics().terrain_material_cache_hit,"virtual prewarm baseline did not hit screen cache");
+    reference.shutdown();
+    require(SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL",L"1")!=0,
+        "cannot enable virtual prewarm");
+    Renderer warm;warm.initialize(window.native_handle(),window.width(),window.height());
+    auto warm_queue=validation_queue(warm);configure_prewarm(warm);
+    (void)capture(warm,directory/"virtual-prewarm-first.png");
+    (void)capture(warm,directory/"virtual-prewarm-fill.png");
+    require(warm.frame_metrics().terrain_material_cache_fill && warm.frame_metrics().virtual_material_fill_count==0,
+        "screen-cache fill unexpectedly generated virtual tiles");
+    bool reuse_fill=false;
+    for(unsigned i=0;i<96;++i) {
+        const auto hash=capture(warm,directory/"virtual-prewarm-hit.png");
+        const auto& metrics=warm.frame_metrics();
+        require(metrics.terrain_material_cache_hit && metrics.virtual_material_cached_triangles==0,
+            "screen-cache reuse drew virtual material");
+        require(hash==reference_hash,"virtual prewarming changed screen-cache image");
+        if(metrics.virtual_material_fill_count>0) reuse_fill=true;
+        else if(reuse_fill) break;
+    }
+    require(reuse_fill,"virtual material did not prewarm on screen-cache reuse");
+    camera.center_x+=.1;warm.set_camera(camera,MetroZoomBand::Close);
+    (void)capture(warm,directory/"virtual-prewarm-first-pan.png");
+    require(!warm.frame_metrics().terrain_material_cache_hit && warm.frame_metrics().virtual_material_selected &&
+        warm.frame_metrics().virtual_material_cached_triangles>0,
+        "first pan did not use prewarmed virtual material");
+    warm.shutdown();validate_gpu_messages(warm_queue.Get());
+
+    // The optional noise approximation is a separate contract from exact
+    // hole fallback. Use a holed mesh so every pixel takes native material,
+    // eliminating atlas approximation from the noise-only comparison.
+    page.mesh.indices.erase(page.mesh.indices.begin()+hole_first,page.mesh.indices.begin()+hole_first+6U);
+    ++page.source_version;++page.geometry_version;
+    require(SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE",L"0")!=0,
+        "cannot disable screen cache for noise lifecycle");
+    Renderer noise_reference;noise_reference.initialize(window.native_handle(),window.width(),window.height());
+    auto noise_reference_queue=validation_queue(noise_reference);configure_prewarm(noise_reference);
+    const auto noise_reference_path=directory/"small-noise-reference.png";
+    const auto analytic_hash=capture(noise_reference,noise_reference_path);
+    noise_reference.set_terrain_material(terrain::TerrainFixture::Flat,2U,-10.F);
+    const auto analytic_seed2=capture(noise_reference,directory/"small-noise-seed2-reference.png");
+    noise_reference.shutdown();validate_gpu_messages(noise_reference_queue.Get());
+    ScopedEnv noise_on(L"METROPLEX_EXPERIMENTAL_SMALL_NOISE_PREFIX",L"1");
+    Renderer noise;noise.initialize(window.native_handle(),window.width(),window.height());
+    auto noise_queue=validation_queue(noise);configure_prewarm(noise);
+    require(capture(noise,directory/"small-noise-partial.png")==analytic_hash,
+        "partially generated noise changed analytic material");
+    for(unsigned i=0;i<6;++i)frame(noise);
+    const auto ready_path=directory/"small-noise-ready.png";
+    const auto ready_hash=capture(noise,ready_path);
+    require(!noise.frame_metrics().virtual_material_selected && ready_hash!=analytic_hash,
+        "noise lifecycle fixture did not isolate an active noise approximation");
+    const auto analytic_pixels=png_pixels(noise_reference_path),noise_pixels=png_pixels(ready_path);
+    require(analytic_pixels.size()==noise_pixels.size(),"noise image dimensions changed");
+    unsigned max_noise_error=0;std::uint64_t total_noise_error=0;
+    for(std::size_t i=0;i<analytic_pixels.size();++i)if(i%4U!=3U) {
+        const auto error=static_cast<unsigned>(std::abs(int(analytic_pixels[i])-int(noise_pixels[i])));
+        max_noise_error=std::max(max_noise_error,error);total_noise_error+=error;
+    }
+    const double mean_noise_error=double(total_noise_error)/(double(analytic_pixels.size())*.75);
+    std::cout<<"Small noise image max="<<max_noise_error<<" mean="<<mean_noise_error<<'\n';
+    // A diagnostic acceptance gate, not a proof of quality for all scenes.
+    require(max_noise_error<=8U && mean_noise_error<=.25,
+        "small noise approximation exceeded the fixture image error budget");
+    noise.set_terrain_material(terrain::TerrainFixture::Flat,2U,-10.F);
+    require(capture(noise,directory/"small-noise-seed2-partial.png")==analytic_seed2,
+        "noise seed change sampled stale or partially generated values");
+    for(unsigned i=0;i<8;++i)frame(noise);
+    (void)capture(noise,directory/"small-noise-seed2-ready.png");
+    noise.shutdown();validate_gpu_messages(noise_queue.Get());
+}
 }
 
 int main() {
@@ -1069,6 +1385,7 @@ int main() {
         validate_gpu_messages(queue.Get());
         temporal_issue_regressions(window,directory);
         terrain_update_regressions(window,directory);
+        virtual_material_gpu_regressions(window,directory);
         window.destroy();
         std::cout << "Authored base tile transaction, pixels, shadows, residency and retirement passed\n";
         return 0;

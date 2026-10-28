@@ -1,3 +1,7 @@
+#include "engine/graphics/virtual_material_union.h"
+#include "engine/graphics/dx12/virtual_material_atlas_resources.h"
+#include "engine/graphics/virtual_material_projection.h"
+#include "engine/graphics/virtual_material_ranges.h"
 #include "engine/graphics/gpu_work_reduction.h"
 #include "engine/graphics/empty_pass_policy.h"
 #include "engine/graphics/index_storage.h"
@@ -77,9 +81,20 @@ bool stable_shadow_snap_enabled() {
     return validated_render_feature_enabled(length,value[0]);
 }
 
+unsigned diagnostic_shadow_snap_step() {
+    // Process-immutable so all caster preparation and draw paths use one grid.
+    // Any absent/malformed value keeps the validated production step of 32.
+    static const unsigned step=[] {
+        wchar_t value[4]{};
+        const auto length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_SHADOW_SNAP_STEP",value,4);
+        return length==2U && value[0]==L'1' && value[1]==L'6' ? 16U : 32U;
+    }();
+    return step;
+}
+
 unsigned shadow_cache_snap_resolution(const RoadCamera& camera,unsigned viewport_height,
     unsigned map_resolution,bool low_materials,bool coarse) {
-    if(coarse) return std::max(32U,map_resolution/16U);
+    if(coarse) return std::max(32U,map_resolution/diagnostic_shadow_snap_step());
     if(!low_materials)return map_resolution;
     const auto pixels=visual_detail_feature_pixels(.35,viewport_height,camera.distance,
         camera.vertical_fov,camera.world_height,camera.projection==CameraProjection::Perspective);
@@ -325,6 +340,7 @@ void Dx12Buffer::update(std::span<const std::byte> data) {
     resource_->Unmap(0, nullptr);
 }
 
+Dx12Renderer::Dx12Renderer() = default;
 Dx12Renderer::~Dx12Renderer() { shutdown(); }
 
 void Dx12Renderer::throw_if_failed(HRESULT result, const char* operation) {
@@ -1216,7 +1232,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     texture_ranges[3].NumDescriptors=1U;
     texture_ranges[3].BaseShaderRegister=11U;
     texture_ranges[3].OffsetInDescriptorsFromTableStart=D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
-    D3D12_ROOT_PARAMETER parameters[11]{}; parameters[0] = camera_parameter;
+    D3D12_ROOT_PARAMETER parameters[12]{}; parameters[0] = camera_parameter;
     parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE; parameters[1].DescriptorTable.NumDescriptorRanges = 4; parameters[1].DescriptorTable.pDescriptorRanges = texture_ranges; parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     parameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[2].Constants.ShaderRegister = 1; parameters[2].Constants.Num32BitValues = 1; parameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[3].Constants.ShaderRegister = 2; parameters[3].Constants.Num32BitValues = 11; parameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
@@ -1246,6 +1262,9 @@ void Dx12Renderer::create_graphics_pipeline() {
     parameters[10].ParameterType=D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     parameters[10].DescriptorTable={1U,&terrain_material_range};
     parameters[10].ShaderVisibility=D3D12_SHADER_VISIBILITY_PIXEL;
+    parameters[11].ParameterType=D3D12_ROOT_PARAMETER_TYPE_CBV;
+    parameters[11].Descriptor.ShaderRegister=5U;
+    parameters[11].ShaderVisibility=D3D12_SHADER_VISIBILITY_ALL;
     const std::array<std::uint32_t, 8U> empty_material_field{};
     terrain_material_field_empty_ = std::make_unique<Dx12Buffer>(device_.Get(),
         rhi::BufferDesc{sizeof(empty_material_field), true}, std::as_bytes(std::span(empty_material_field)));
@@ -1431,9 +1450,8 @@ void Dx12Renderer::create_graphics_pipeline() {
     // Water supplies its own SSR and must clear the opaque reflection guide.
     water_blend.DestBlendAlpha = D3D12_BLEND_ZERO;
     water_blend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-    throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),
-        &water_description, IID_PPV_ARGS(&water_pipeline_state_)),
-        "CreateGraphicsPipelineState(water reflection)");
+    throw_if_failed(pipeline_cache_.create_graphics(device_.Get(), &water_description,
+        IID_PPV_ARGS(&water_pipeline_state_)), "CreateGraphicsPipelineState(water reflection)");
     std::array<wchar_t,3> water_predication_value{};
     const auto water_predication_value_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_WATER_PREDICATION",
         water_predication_value.data(),static_cast<DWORD>(water_predication_value.size()));
@@ -1680,8 +1698,8 @@ void Dx12Renderer::create_graphics_pipeline() {
 }
 
 void Dx12Renderer::create_terrain_pipeline() {
-    core::log_format(core::LogLevel::Info,"Stable shadow snap default=ON (explicit 0 disables) requested={}; resolution-phase and cinema gates retained",
-        stable_shadow_snap_enabled());
+    core::log_format(core::LogLevel::Info,"Stable shadow snap default=ON (explicit 0 disables) requested={} texel_step={} (default 32; explicit 16 restores prior grid); resolution-phase and cinema gates retained",
+        stable_shadow_snap_enabled(),diagnostic_shadow_snap_step());
     const auto shader_directory = executable_directory() / "shaders";
     const auto vertex_shader = read_binary_file(shader_directory / "terrain_vs.cso");
     const auto pixel_shader = read_binary_file(shader_directory / "terrain_ps.cso");
@@ -1712,7 +1730,100 @@ void Dx12Renderer::create_terrain_pipeline() {
             core::log_format(core::LogLevel::Warning,"Specialized terrain unavailable; retaining generic shader: {}",error.what());
         }
     }
+    std::array<wchar_t,3> atlas_value{};
+    const auto atlas_value_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL",
+        atlas_value.data(),static_cast<DWORD>(atlas_value.size()));
+    virtual_material_enabled_=validated_render_feature_enabled(atlas_value_length,atlas_value[0]);
+    virtual_material_pipelines_.clear();virtual_material_mip_pipeline_.Reset();
+    std::array<std::vector<std::byte>,5> virtual_shaders;
+    if(virtual_material_enabled_)try {
+        const char* names[]={"terrain_virtual_bake_vs.cso","terrain_virtual_bake_ps.cso","terrain_virtual_resident_ps.cso",
+            "terrain_virtual_fullscreen_vs.cso","terrain_virtual_resident_mip_ps.cso"};
+        const char* packed_names[]={"terrain_virtual_bake_vs.cso","terrain_virtual_packed_bake_ps.cso","terrain_virtual_packed_resident_ps.cso",
+            "terrain_virtual_fullscreen_vs.cso","terrain_virtual_packed_resident_mip_ps.cso"};
+        const char* compact_names[]={"terrain_virtual_bake_vs.cso","terrain_virtual_compact_bake_ps.cso","terrain_virtual_compact_resident_ps.cso",
+            "terrain_virtual_fullscreen_vs.cso","terrain_virtual_compact_resident_mip_ps.cso"};
+        for(unsigned i=0;i<5;++i)virtual_shaders[i]=read_binary_file(shader_directory/
+            (VirtualMaterialAtlasResources::compact()?compact_names[i]:VirtualMaterialAtlasResources::packed_normal()?packed_names[i]:names[i]));
+    } catch(const std::exception& error) {
+        virtual_material_enabled_=false;
+        core::log_format(core::LogLevel::Warning,"Virtual material unavailable; original retained: {}",error.what());
+    }
+    core::log_format(core::LogLevel::Info,"Virtual material resident default=ON (explicit 0 disables) available={} color_mip_bytes={} max_fills={}",
+        virtual_material_enabled_,VirtualMaterialAtlasResources::color_bytes(),VirtualMaterialAtlasResources::fill_budget());
+    core::log_format(core::LogLevel::Info,"Virtual material packed normal default=ON (explicit 0 disables) selected={} total_bytes={}",
+        VirtualMaterialAtlasResources::packed_normal(),VirtualMaterialAtlasResources::storage_bytes());
+    core::log_format(core::LogLevel::Info,"Virtual material compact default=ON (explicit 0 disables) selected={} total_bytes={}",
+        VirtualMaterialAtlasResources::compact(),VirtualMaterialAtlasResources::storage_bytes());
+    std::array<std::vector<std::byte>,3> small_noise_shaders;
+    if(virtual_material_enabled_ && TerrainSmallNoisePrefixResources::requested())try {
+        if(!virtual_atlas_)virtual_atlas_=std::make_unique<VirtualMaterialAtlasResources>();
+        virtual_atlas_->small_noise=std::make_unique<TerrainSmallNoisePrefixResources>();
+        const char* files[]={"terrain_small_noise_prefix_ps.cso","terrain_small_noise_generate_vs.cso","terrain_small_noise_generate_ps.cso"};
+        for(unsigned i=0;i<3;++i)small_noise_shaders[i]=read_binary_file(shader_directory/files[i]);
+        virtual_atlas_->small_noise->enabled=true;
+    } catch(const std::exception& error) {
+        core::log_format(core::LogLevel::Warning,"Small noise prefix unavailable; native fallback retained: {}",error.what());
+    }
+    core::log_format(core::LogLevel::Info,"Small noise prefix default=ON (explicit 0 disables) requested={} bytes={} rows_per_frame=128",
+        TerrainSmallNoisePrefixResources::requested(),TerrainSmallNoisePrefixPolicy::allocation_bytes);
     const auto create_normal_variant=[&](ID3D12PipelineState* generic,const D3D12_GRAPHICS_PIPELINE_STATE_DESC& original) {
+        if(virtual_atlas_ && virtual_atlas_->small_noise && virtual_atlas_->small_noise->enabled && generic!=terrain_water_pipeline_state_.Get())try {
+            auto& noise=*virtual_atlas_->small_noise;
+            auto desc=original;ComPtr<ID3D12PipelineState> consumer;
+            desc.PS={small_noise_shaders[0].data(),small_noise_shaders[0].size()};
+            throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&desc,IID_PPV_ARGS(&consumer)),"Create small noise consumer");
+            noise.pipelines.emplace(generic,std::move(consumer));
+            if(!noise.generate) {
+                desc.VS={small_noise_shaders[1].data(),small_noise_shaders[1].size()};
+                desc.PS={small_noise_shaders[2].data(),small_noise_shaders[2].size()};desc.InputLayout={};
+                desc.RasterizerState.CullMode=D3D12_CULL_MODE_NONE;
+                desc.DepthStencilState.DepthEnable=FALSE;desc.DepthStencilState.StencilEnable=FALSE;
+                desc.DepthStencilState.DepthWriteMask=D3D12_DEPTH_WRITE_MASK_ZERO;
+                desc.DSVFormat=DXGI_FORMAT_UNKNOWN;desc.NumRenderTargets=2;desc.BlendState.IndependentBlendEnable=TRUE;
+                for(unsigned i=0;i<2;++i) {
+                    desc.RTVFormats[i]=DXGI_FORMAT_R16G16B16A16_FLOAT;
+                    desc.BlendState.RenderTarget[i]=original.BlendState.RenderTarget[0];
+                    desc.BlendState.RenderTarget[i].BlendEnable=FALSE;desc.BlendState.RenderTarget[i].LogicOpEnable=FALSE;
+                    desc.BlendState.RenderTarget[i].RenderTargetWriteMask=D3D12_COLOR_WRITE_ENABLE_ALL;
+                }
+                throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&desc,IID_PPV_ARGS(&noise.generate)),"Create small noise generator");
+            }
+        } catch(const std::exception& error) {
+            virtual_atlas_->small_noise->enabled=false;
+            core::log_format(core::LogLevel::Warning,"Small noise PSO unavailable; native fallback retained: {}",error.what());
+        }
+
+        if(virtual_material_enabled_)try {
+            VirtualMaterialPipelines pair;auto desc=original;
+            desc.PS={virtual_shaders[2].data(),virtual_shaders[2].size()};
+            throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&desc,IID_PPV_ARGS(&pair.read)),"Create virtual pure reader");
+            desc.VS={virtual_shaders[0].data(),virtual_shaders[0].size()};
+            desc.PS={virtual_shaders[1].data(),virtual_shaders[1].size()};
+            // XZ bake reverses projected Y compared to native +Z-up projection.
+            desc.RasterizerState.FrontCounterClockwise=!original.RasterizerState.FrontCounterClockwise;
+            desc.NumRenderTargets=2;desc.BlendState.IndependentBlendEnable=TRUE;
+            for(unsigned i=0;i<2;++i) {
+                desc.RTVFormats[i]=VirtualMaterialAtlasResources::format(i);
+                desc.BlendState.RenderTarget[i]=original.BlendState.RenderTarget[0];
+                desc.BlendState.RenderTarget[i].BlendEnable=FALSE;desc.BlendState.RenderTarget[i].LogicOpEnable=FALSE;
+                desc.BlendState.RenderTarget[i].RenderTargetWriteMask=D3D12_COLOR_WRITE_ENABLE_ALL;
+            }
+            throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&desc,IID_PPV_ARGS(&pair.bake)),"Create virtual material bake");
+            virtual_material_pipelines_.emplace(generic,std::move(pair));
+            if(!virtual_material_mip_pipeline_) {
+                desc.VS={virtual_shaders[3].data(),virtual_shaders[3].size()};
+                desc.PS={virtual_shaders[4].data(),virtual_shaders[4].size()};desc.InputLayout={};
+                desc.RasterizerState.CullMode=D3D12_CULL_MODE_NONE;
+                desc.DepthStencilState.DepthEnable=FALSE;desc.DepthStencilState.StencilEnable=FALSE;
+                desc.DepthStencilState.DepthWriteMask=D3D12_DEPTH_WRITE_MASK_ZERO;desc.DSVFormat=DXGI_FORMAT_UNKNOWN;
+                throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&desc,IID_PPV_ARGS(&virtual_material_mip_pipeline_)),"Create virtual material mips");
+            }
+        } catch(const std::exception& error) {
+            virtual_material_enabled_=false;virtual_material_pipelines_.clear();virtual_material_mip_pipeline_.Reset();
+            core::log_format(core::LogLevel::Warning,"Virtual material PSO unavailable; original retained: {}",error.what());
+        }
+
         if(!material_read_shader.empty() && !material_write_shader.empty()) {
             try {
                 TerrainMaterialPipelines pair;
@@ -2328,6 +2439,12 @@ void Dx12Renderer::create_building_textures() {
 
 void Dx12Renderer::create_road_textures() {
     terrain_material_cache_policy_.reset();
+    if(virtual_atlas_) {
+        for(unsigned i=0;i<virtual_atlas_->plan.slots.size();++i)virtual_atlas_->plan.invalidate(i);
+        virtual_atlas_->material_key.clear();
+        virtual_atlas_->seam_graph.clear();
+    }
+
     const HRESULT com_result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     const bool uninitialize_com = SUCCEEDED(com_result);
     ComPtr<IWICImagingFactory> factory;
@@ -2894,6 +3011,11 @@ void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
     for (auto& arena : staged_road_arenas_) arena = {};
     active_road_lod_ = CorridorRenderLod::Near;
     terrain_pages_.clear();
+    if(virtual_atlas_) {
+        for(unsigned i=0;i<virtual_atlas_->plan.slots.size();++i)virtual_atlas_->plan.invalidate(i);
+        virtual_atlas_->material_key.clear();
+        virtual_atlas_->seam_graph.clear();
+    }
     water_pages_.clear();
     for (auto& buffer : fire_vertex_buffers_) retire_default_buffer(buffer);
     for (auto& buffer : fire_index_buffers_) retire_default_buffer(buffer);
@@ -3836,6 +3958,8 @@ bool Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
             ++updated;
         }
         gpu.bounds = page->bounds;
+        if(virtual_material_enabled_)gpu.virtual_ranges=virtual_material_cache::build_ranges(
+            page->mesh.vertices,page->mesh.indices,page->visual_values,static_cast<std::uint32_t>(page->mesh.indices.size()));
     }
     if (complete) {
         decltype(terrain_pages_) next;
@@ -5053,7 +5177,7 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
     vegetation_color_draws_.clear();
     for (auto& draws:vegetation_shadow_draws_) draws.clear();
     const MeshVisibilityFrustum camera_frustum(constants);
-    const bool validated_coarse_shadow=stable_shadow_snap_enabled() && coarse_shadow_snap_allowed(shadow_map_size_,shadow_cascade_resolution(1U),cinematic_);
+    const bool validated_coarse_shadow=stable_shadow_snap_enabled() && coarse_shadow_snap_allowed(shadow_map_size_,shadow_cascade_resolution(1U),cinematic_,diagnostic_shadow_snap_step());
     const auto cascade_cameras=sun_shadow_cameras(camera_,light.direction,
         shadow_cache_snap_resolution(camera_,scene_extent_.height,shadow_map_size_,coarse_shadow_snap&&!cinematic_,
             validated_coarse_shadow),
@@ -5382,7 +5506,7 @@ void Dx12Renderer::update_terrain_vegetation_visibility() {
         visual_tuning_.get(VisualTuningId::ShadowDistance);
     const bool mid_shadow_active=camera_.world_height<=shadow_maximum_height &&
         metro_zoom_band(camera_.world_height,aspect)<=MetroZoomBand::Block;
-    const bool validated_coarse_shadow=stable_shadow_snap_enabled() && coarse_shadow_snap_allowed(shadow_map_size_,shadow_cascade_resolution(1U),cinematic_);
+    const bool validated_coarse_shadow=stable_shadow_snap_enabled() && coarse_shadow_snap_allowed(shadow_map_size_,shadow_cascade_resolution(1U),cinematic_,diagnostic_shadow_snap_step());
     const auto shadow_cameras=sun_shadow_cameras(camera_,shadow_lighting.direction,
         shadow_cache_snap_resolution(camera_,scene_extent_.height,shadow_map_size_,gpu_budget_status().material_scale<.5F&&!cinematic_,
             validated_coarse_shadow),
@@ -6234,6 +6358,21 @@ void Dx12Renderer::update_metro_ground_fallback(const MetroOverviewMesh& overvie
     upload_metro_overview(metro_ground_fallback_, overview);
     std::uint64_t field_hash=1469598103934665603ULL;
     for (const auto word:overview.material_field) field_hash=(field_hash^word)*1099511628211ULL;
+    if(virtual_material_enabled_) {
+        metro_ground_fallback_.virtual_ranges.field_dry=virtual_material_cache::terrain_field_all_dry(overview.material_field);
+        metro_ground_fallback_.virtual_ranges.field_hash=field_hash;
+        try {
+            if(!virtual_atlas_)virtual_atlas_=std::make_unique<VirtualMaterialAtlasResources>();
+            if(virtual_atlas_->local_dry_hash!=field_hash) {
+                virtual_atlas_->local_dry=LocalDryProof(overview.material_field);
+                virtual_atlas_->local_dry_hash=field_hash;
+            }
+        } catch(const std::exception& error) {
+            // Optional CPU acceleration must not prevent the field upload.
+            if(virtual_atlas_) {virtual_atlas_->local_dry={};virtual_atlas_->local_dry_hash=field_hash;}
+            core::log_format(core::LogLevel::Warning,"Local dry proof unavailable; conservative fallback retained: {}",error.what());
+        }
+    }
     if (field_hash!=terrain_material_field_hash_) {
         if (overview.material_field.empty()) retire_default_buffer(terrain_material_field_);
         else {
@@ -6364,6 +6503,13 @@ bool Dx12Renderer::stage_metro_overview(
     slot.water_index_begin = overview.continuous_water_surface || overview.authored_river_segments || overview.authored_lake_triangles ?
         static_cast<std::uint32_t>(overview.core_index_count + overview.horizon_skirt_index_count) :
         slot.terrain_index_count;
+    if(virtual_material_enabled_) {
+        const auto core_count=overview.core_index_count ? overview.core_index_count :
+            (overview.horizon_skirt_index_count==0 ? std::size_t(slot.water_index_begin) : 0U);
+        const auto proof_count=core_count<=slot.water_index_begin ? static_cast<std::uint32_t>(core_count) : 0U;
+        slot.virtual_ranges=virtual_material_cache::build_ranges(overview.terrain.vertices,
+            overview.terrain.indices,overview.terrain_visual,slot.water_index_begin,proof_count);
+    }
     slot.overlay_index_count = static_cast<std::uint32_t>(overview.overlay.indices.size());
     slot.structure_proxy={overview.structure_index_first,overview.structure_index_count,overview.structure_range_known};
     slot.rock_index_first = overview.rock_index_first;
@@ -6451,6 +6597,13 @@ void Dx12Renderer::upload_metro_overview(
     slot.water_index_begin = overview.continuous_water_surface || overview.authored_river_segments || overview.authored_lake_triangles ?
         static_cast<std::uint32_t>(overview.core_index_count + overview.horizon_skirt_index_count) :
         slot.terrain_index_count;
+    if(virtual_material_enabled_) {
+        const auto core_count=overview.core_index_count ? overview.core_index_count :
+            (overview.horizon_skirt_index_count==0 ? std::size_t(slot.water_index_begin) : 0U);
+        const auto proof_count=core_count<=slot.water_index_begin ? static_cast<std::uint32_t>(core_count) : 0U;
+        slot.virtual_ranges=virtual_material_cache::build_ranges(overview.terrain.vertices,
+            overview.terrain.indices,overview.terrain_visual,slot.water_index_begin,proof_count);
+    }
     slot.used_bytes = terrain_vertex_bytes.size_bytes() + terrain_index_bytes.size_bytes() + terrain_visual_bytes.size_bytes();
 
     // One continuous surface supplies optical depth to the reflection pass.
@@ -8036,7 +8189,7 @@ void Dx12Renderer::render_frame() {
         visual_tuning_.get(VisualTuningId::ShadowDistance);
     const bool shadow_enabled = shadow_map_.Get() != nullptr && shadow_sun_active_ &&
         camera_.world_height <= shadow_maximum_height && (draw_local_roads || draw_buildings);
-    const bool validated_coarse_shadow=stable_shadow_snap_enabled() && coarse_shadow_snap_allowed(shadow_map_size_,shadow_cascade_resolution(1U),cinematic_);
+    const bool validated_coarse_shadow=stable_shadow_snap_enabled() && coarse_shadow_snap_allowed(shadow_map_size_,shadow_cascade_resolution(1U),cinematic_,diagnostic_shadow_snap_step());
     const UINT shadow_snap_resolution=shadow_cache_snap_resolution(camera_,scene_extent_.height,
         shadow_map_size_,gpu_budget.material_scale<.5F&&!cinematic_,
         validated_coarse_shadow);
@@ -9090,6 +9243,7 @@ void Dx12Renderer::render_frame() {
         light_constants[31],bound_terrain_debug);
     frame_metrics_.specialized_terrain_enabled=experimental_specialized_terrain_;
     frame_metrics_.specialized_terrain_selected=false;
+    bool small_noise_active=false;
     auto material_cache_action=TerrainMaterialCachePolicy::Action::Fallback;
     const auto select_terrain_pipeline=[&](ID3D12PipelineState* generic) {
         if(material_cache_action!=TerrainMaterialCachePolicy::Action::Fallback) {
@@ -9099,6 +9253,10 @@ void Dx12Renderer::render_frame() {
                 return material_cache_action==TerrainMaterialCachePolicy::Action::Fill ?
                     found->second.write.Get() : found->second.read.Get();
             }
+        }
+        if(small_noise_active) {
+            const auto& pipelines=virtual_atlas_->small_noise->pipelines;
+            if(const auto found=pipelines.find(generic);found!=pipelines.end())return found->second.Get();
         }
         if(use_specialized_terrain) {
             const auto found=terrain_normal_pipelines_.find(generic);
@@ -9539,6 +9697,461 @@ void Dx12Renderer::render_frame() {
             }
         }
     }
+    bool atlas_active=false;
+    D3D12_GPU_DESCRIPTOR_HANDLE atlas_table{};
+    std::unordered_map<const virtual_material_cache::TerrainRange*,int> atlas_levels;
+    std::uint64_t atlas_cached_triangles=0,atlas_fallback_triangles=0,atlas_union_ranges=0;
+    unsigned atlas_fills=0,atlas_invalidated=0;
+    std::array<std::uint64_t,6> atlas_rejections{};
+    std::array<std::uint64_t,7> atlas_projection_rejections{};
+    std::array<std::uint64_t,3> atlas_level_requests{},atlas_level_assigned{},atlas_level_ready{},atlas_level_hits{},atlas_level_missing{};
+    std::array<double,5> atlas_cpu_ms{};
+    std::chrono::steady_clock::time_point atlas_phase_start{};
+    if(capture_path)atlas_phase_start=std::chrono::steady_clock::now();
+    const auto mark_atlas_cpu=[&](unsigned phase) {
+        if(!capture_path)return;
+        const auto now=std::chrono::steady_clock::now();
+        atlas_cpu_ms[phase]+=std::chrono::duration<double,std::milli>(now-atlas_phase_start).count();atlas_phase_start=now;
+    };
+    const auto expanded_virtual_bounds=[](const auto& range) {
+        auto b=range.bounds;const double epsilon=virtual_material_atlas::bounds_epsilon(b);
+        b.min_x-=epsilon;b.max_x+=epsilon;b.min_z-=epsilon;b.max_z+=epsilon;return b;
+    };
+    if(virtual_material_enabled_ && virtual_material_pipelines_.size()==5 && virtual_material_mip_pipeline_ &&
+        std::abs(camera_.center_x)<1.e7 && std::abs(camera_.center_y)<1.e7 &&
+        use_specialized_terrain && material_cache_action!=TerrainMaterialCachePolicy::Action::Fill &&
+        !underground_view_ && !draw_disaster_water && !information_region_valid_ && information_view_strength_==0.F &&
+        static_cast<unsigned>(terrain_visualization_mode_)==0 &&
+        std::isfinite(camera_.center_x) && std::isfinite(camera_.center_y))try {
+        if(!virtual_atlas_)virtual_atlas_=std::make_unique<VirtualMaterialAtlasResources>();
+        if(!virtual_atlas_->colors[0])virtual_atlas_->create(device_.Get());
+        auto& atlas=*virtual_atlas_;
+        const double selected_base=virtual_material_atlas::select_base(camera_constants[18],atlas.plan.base_metres());
+        if(selected_base!=atlas.plan.base_metres()) {
+            for(const auto& slot:atlas.plan.slots)if(slot.ready)++atlas_invalidated;
+            atlas.plan.set_base(selected_base);
+        }
+        std::vector<std::uint64_t> atlas_material_key{terrain_seed_,static_cast<unsigned>(terrain_fixture_),road_texture_slices_,
+            reinterpret_cast<std::uintptr_t>(road_texture_array_.Get()),terrain_material_field_hash_};
+        const auto word=[&](auto value) {if constexpr(sizeof(value)==4)atlas_material_key.push_back(std::bit_cast<std::uint32_t>(value));
+            else atlas_material_key.push_back(std::bit_cast<std::uint64_t>(value));};
+        word(camera_constants[19]);word(light_constants[31]);
+        // Bake uses the actual native material LOD/detail parameters. A zoom
+        // invalidates old material before any new-base metadata is published.
+        word(camera_constants[18]);word(light_constants[126]);word(atlas.plan.base_metres());
+        for(unsigned i=72;i<80;++i)word(light_constants[i]);
+        atlas_material_key.push_back(terrain_material_field_?terrain_material_field_->revision():0);
+        if(atlas_material_key!=atlas.material_key) {
+            for(unsigned i=0;i<atlas.plan.slots.size();++i) {
+                if(atlas.plan.slots[i].ready)++atlas_invalidated;
+                atlas.plan.invalidate(i);
+            }
+            atlas.material_key=std::move(atlas_material_key);
+        }
+        const auto geometry_key=[&](virtual_material_atlas::Tile tile) {
+            const double metres=atlas.plan.metres(tile.level),gutter=metres/8.;
+            const double x0=tile.x*metres-gutter,z0=tile.z*metres-gutter,x1=x0+metres+2*gutter,z1=z0+metres+2*gutter;
+            std::vector<std::uint64_t> key{draw_overview,draw_detailed_terrain,has_continuous_water,landscape_ready};
+            const auto buffer=[&](const std::unique_ptr<Dx12Buffer>& v){key.push_back(v?v->native_resource()->GetGPUVirtualAddress():0);key.push_back(v?v->revision():0);};
+            const auto bits=[&](auto value){if constexpr(sizeof(value)==4)key.push_back(std::bit_cast<std::uint32_t>(value));else key.push_back(std::bit_cast<std::uint64_t>(value));};
+            bits(atlas.plan.base_metres());
+            const auto bounds=[&](const auto& v){bits(v.minimum_x);bits(v.minimum_y);bits(v.maximum_x);bits(v.maximum_y);};
+            const auto intersects=[&](const auto& b){return !(b.maximum_x<x0||b.minimum_x>x1||b.maximum_y<z0||b.minimum_y>z1);};
+            // Ordered source identity/revision, including fallback ownership.
+            // No camera matrices, previous pixel coordinates, or sun state.
+            for(const auto& [id,page]:terrain_pages_) {
+                (void)id;if(!draw_detailed_terrain || !intersects(page.bounds) ||
+                    !page.vertices || !page.indices || !page.visual_values || !page.index_count)continue;
+                const auto& ready=metro_ground_fallback_.detail_ready_bounds;
+                if(!metro_ground_fallback_.detail_pages_unrestricted && metro_bounds_valid(ready) &&
+                    (page.bounds.minimum_x<ready.minimum_x || page.bounds.maximum_x>ready.maximum_x ||
+                     page.bounds.minimum_y<ready.minimum_y || page.bounds.maximum_y>ready.maximum_y))continue;
+                buffer(page.vertices);buffer(page.indices);buffer(page.visual_values);key.push_back(page.index_count);bounds(page.bounds);
+                key.push_back(page.source_version);key.push_back(page.geometry_version);key.push_back(page.visual_version);
+            }
+            const auto overview=[&](const GpuMetroOverview& v){
+                if(!intersects(v.bounds))return;
+                buffer(v.terrain_vertices);buffer(v.terrain_indices);buffer(v.terrain_visual);
+                key.push_back(v.terrain_index_count);key.push_back(v.water_index_begin);bits(v.depth_separation);key.push_back(v.content_hash);
+                // Ready-region bounds only select detailed pages above; they
+                // are not shader material inputs. Hash actual accepted owners
+                // rather than invalidating unrelated tiles on every stream commit.
+            };
+            overview(metro_ground_fallback_);overview(metro_overview_);return key;
+        };
+        for(unsigned i=0;i<atlas.plan.slots.size();++i) {
+            const auto& slot=atlas.plan.slots[i];
+            if(slot.ready && slot.geometry_key!=geometry_key(slot.tile)){atlas.plan.invalidate(i);++atlas_invalidated;}
+        }
+        mark_atlas_cpu(0);
+        std::vector<virtual_material_atlas::TileRequest> requests;
+        struct RequestHash {
+            std::size_t operator()(const virtual_material_atlas::Tile& tile) const noexcept {
+                const auto x=std::uint64_t(std::uint32_t(tile.x)),z=std::uint64_t(std::uint32_t(tile.z));
+                return std::size_t((x*0x9e3779b97f4a7c15ULL)^(z*0xbf58476d1ce4e5b9ULL)^tile.level);
+            }
+        };
+        std::unordered_map<virtual_material_atlas::Tile,std::size_t,RequestHash> request_indices;
+        std::vector<std::size_t> request_order;
+        std::size_t request_sequence=0;
+        const auto add_request=[&](virtual_material_atlas::Tile tile,double priority) {
+            const auto occurrence=request_sequence++;
+            const auto [entry,inserted]=request_indices.try_emplace(tile,requests.size());
+            if(inserted){requests.push_back({tile,priority});request_order.push_back(occurrence);}
+            else if(priority>requests[entry->second].priority) {
+                requests[entry->second].priority=priority;request_order[entry->second]=occurrence;
+            }
+        };
+        struct MaterialOwner {
+            const virtual_material_cache::TerrainRanges* ranges;
+            virtual_material_cache::BoundsXZ bounds;
+            unsigned priority;
+        };
+        std::vector<MaterialOwner> material_owners;
+        const auto add_owner=[&](const auto& source,unsigned priority) {
+            material_owners.push_back({&source.virtual_ranges,{source.bounds.minimum_x,source.bounds.minimum_y,
+                source.bounds.maximum_x,source.bounds.maximum_y},priority});
+        };
+        // Match the bake's actual source inclusion and stencil precedence.
+        if(draw_detailed_terrain && terrain_debug_mode_!=terrain::TerrainMaterialDebugMode::OverviewAlbedo)
+            for(const auto& [id,page]:terrain_pages_) {
+                (void)id;if(!page.vertices || !page.indices || !page.visual_values || !page.index_count)continue;
+                const auto& ready=metro_ground_fallback_.detail_ready_bounds;
+                if(!metro_ground_fallback_.detail_pages_unrestricted && metro_bounds_valid(ready) &&
+                    (page.bounds.minimum_x<ready.minimum_x || page.bounds.maximum_x>ready.maximum_x ||
+                     page.bounds.minimum_y<ready.minimum_y || page.bounds.maximum_y>ready.maximum_y))continue;
+                add_owner(page,0);
+            }
+        if(draw_overview && (!terrain::terrain_fixture_is_japan(terrain_fixture_) || !landscape_ready) &&
+            metro_ground_fallback_.terrain_vertices && metro_ground_fallback_.terrain_indices &&
+            metro_ground_fallback_.terrain_visual && metro_ground_fallback_.terrain_index_count)
+            add_owner(metro_ground_fallback_,1);
+        if(draw_overview && metro_overview_.terrain_vertices && metro_overview_.terrain_indices &&
+            metro_overview_.terrain_visual && metro_overview_.terrain_index_count)add_owner(metro_overview_,2);
+        std::vector<const virtual_material_cache::Coverage*> owner_coverage;
+        owner_coverage.reserve(material_owners.size());
+        for(const auto& owner:material_owners)owner_coverage.push_back(owner.ranges->coverage.get());
+        std::vector<virtual_material_cache::SeamGraphOwner> seam_owners;seam_owners.reserve(material_owners.size());
+        for(const auto& owner:material_owners)seam_owners.push_back({owner.ranges->coverage,owner.bounds,owner.priority});
+        const bool seam_graph_rebuilt=atlas.seam_graph.update(seam_owners);
+        const auto& owner_neighbours=atlas.seam_graph.neighbours();
+        if(capture_path) {
+            std::size_t links=0;
+            for(const auto& neighbours:owner_neighbours)for(const int neighbour:neighbours)links+=neighbour>=0;
+            core::log_format(core::LogLevel::Info,"Virtual material seam graph: owners={} compatible_edges={} rebuilt={}",material_owners.size(),links/2,seam_graph_rebuilt);
+        }
+        if(capture_path)core::log_format(core::LogLevel::Info,"Virtual material physical base={} camera_height={} material_detail={}",
+            atlas.plan.base_metres(),camera_constants[18],light_constants[126]);
+        const auto projection_frame=virtual_material_cache::prepare_projection(camera_constants,scene_extent_.width,scene_extent_.height);
+        const auto collect=[&](const virtual_material_cache::TerrainRanges& ranges,double source_priority) {
+            const auto owner=std::find_if(material_owners.begin(),material_owners.end(),
+                [&](const MaterialOwner& item){return item.ranges==&ranges;});
+            if(!ranges.valid || !ranges.coverage || !ranges.coverage->valid || owner==material_owners.end()) {
+                atlas_rejections[1]+=ranges.ranges.size();return;
+            }
+            for(const auto& range:ranges.ranges) {
+                auto eligibility=range;
+                eligibility.may_water=!virtual_material_cache::dry_with_field_proof(range,
+                    metro_ground_fallback_.virtual_ranges.field_dry,metro_ground_fallback_.virtual_ranges.field_hash,
+                    terrain_material_field_hash_);
+                if(eligibility.may_water && atlas.local_dry_hash==terrain_material_field_hash_) {
+                    const auto dry_bounds=expanded_virtual_bounds(range);
+                    eligibility.may_water=!atlas.local_dry.dry(dry_bounds.min_x,dry_bounds.min_z,
+                        dry_bounds.max_x,dry_bounds.max_z,range.mesh_dry);
+                }
+                if(eligibility.may_water){++atlas_rejections[0];continue;}
+                if(!eligibility.material_safe){++atlas_rejections[1];continue;}
+                // Reject only a wholly outside finite AABB in front of the
+                // near plane. Homogeneous tests avoid division by uncertain W.
+                // This is cache eligibility only; native fallback still draws.
+                const auto b=expanded_virtual_bounds(range);
+                const auto owner_index=static_cast<std::size_t>(owner-material_owners.begin());
+
+                bool left=true,right=true,top=true,bottom=true,certain=true;
+                for(double x:{b.min_x,b.max_x})for(double z:{b.min_z,b.max_z})for(double y:{range.min_y,range.max_y}) {
+                    const double px=x-camera_constants[16],pz=z-camera_constants[17];
+                    const double w=camera_constants[12]*px+camera_constants[13]*y+camera_constants[14]*pz+camera_constants[15];
+                    const double qx=camera_constants[0]*px+camera_constants[1]*y+camera_constants[2]*pz+camera_constants[3];
+                    const double qy=camera_constants[4]*px+camera_constants[5]*y+camera_constants[6]*pz+camera_constants[7];
+                    if(!std::isfinite(w)||!std::isfinite(qx)||!std::isfinite(qy)||w<=.001){certain=false;continue;}
+                    left&=qx< -1.05*w;right&=qx>1.05*w;bottom&=qy< -1.05*w;top&=qy>1.05*w;
+                }
+                if(certain && (left||right||top||bottom)){++atlas_rejections[4];continue;}
+                unsigned projection_rejection=0;
+                const int level=virtual_material_cache::choose_level(eligibility,projection_frame,
+                    capture_path?&projection_rejection:nullptr,atlas.plan.base_metres());
+                if(level<0){++atlas_rejections[2];if(capture_path)++atlas_projection_rejections[projection_rejection];continue;}
+                // Offscreen or undersampled ranges cannot consume this atlas.
+                // Defer seam traversal until those gates pass; preserve both
+                // original coverage proofs for every surviving range.
+                const auto base_support=virtual_material_cache::union_supports(owner_coverage,owner_neighbours,
+                    owner_index,b,atlas.plan.filter_radius(0));
+                if(!base_support.valid){++atlas_rejections[1];continue;}
+                const double metres=atlas.plan.metres(static_cast<unsigned>(level));
+                // Max anis8 support is 24 base texels; reserve 8 more for
+                // bilinear/mip/raster error. Never borrow coverage across owners.
+                const double filter_radius=atlas.plan.filter_radius(static_cast<unsigned>(level));
+                const auto support_owners=level==0 ? base_support : virtual_material_cache::union_supports(owner_coverage,owner_neighbours,
+                    owner_index,b,filter_radius);
+                if(!support_owners.valid) {++atlas_rejections[1];continue;}
+                const virtual_material_cache::BoundsXZ support{b.min_x-filter_radius,b.min_z-filter_radius,
+                    b.max_x+filter_radius,b.max_z+filter_radius};
+                const bool conflicting_owner=std::any_of(material_owners.begin(),material_owners.end(),
+                    [&](const MaterialOwner& other) {
+                        const auto other_index=static_cast<std::size_t>(&other-material_owners.data());
+                        if(support_owners.contains(other_index) || other.priority>owner->priority)return false;
+                        return !(other.bounds.max_x<support.min_x || other.bounds.min_x>support.max_x ||
+                            other.bounds.max_z<support.min_z || other.bounds.min_z>support.max_z);
+                    });
+                if(conflicting_owner){++atlas_rejections[1];continue;}
+                const auto x0=virtual_material_atlas::Atlas::coordinate(b.min_x,level,atlas.plan.base_metres()),x1=virtual_material_atlas::Atlas::coordinate(b.max_x,level,atlas.plan.base_metres()),
+                    z0=virtual_material_atlas::Atlas::coordinate(b.min_z,level,atlas.plan.base_metres()),z1=virtual_material_atlas::Atlas::coordinate(b.max_z,level,atlas.plan.base_metres());
+                if(!x0||!x1||!z0||!z1 || !atlas.plan.in_metadata_window(b,level,camera_.center_x,camera_.center_y) ||
+                    std::int64_t(*x1)-*x0>16 || std::int64_t(*z1)-*z0>16){++atlas_rejections[3];continue;}
+                atlas_levels.emplace(&range,level);
+                if(support_owners.count>1)++atlas_union_ranges;
+                for(int z=*z0;z<=*z1;++z)for(int x=*x0;x<=*x1;++x) {
+                    const double dx=(x+.5)*metres-camera_.center_x,dz=(z+.5)*metres-camera_.center_y;
+                    add_request({x,z,unsigned(level)},source_priority/(metres*metres+dx*dx+dz*dz));
+                }
+            }
+        };
+        if(draw_detailed_terrain)for(const auto& [id,page]:terrain_pages_) {
+            (void)id;if(ground_bounds_visible(page.bounds))collect(page.virtual_ranges,4.);
+        }
+        if(draw_overview){collect(metro_ground_fallback_.virtual_ranges,2.);collect(metro_overview_.virtual_ranges,1.);}
+        // Same order as stable_sort(all occurrences)+first unique occurrence,
+        // including ties after a tile's priority increases in a later range.
+        std::vector<std::size_t> ranked(requests.size());
+        for(std::size_t i=0;i<ranked.size();++i)ranked[i]=i;
+        std::sort(ranked.begin(),ranked.end(),[&](std::size_t a,std::size_t b) {
+            return requests[a].priority!=requests[b].priority ? requests[a].priority>requests[b].priority : request_order[a]<request_order[b];
+        });
+        std::vector<virtual_material_atlas::TileRequest> sorted_requests;sorted_requests.reserve(requests.size());
+        for(const auto i:ranked)sorted_requests.push_back(requests[i]);
+        requests.swap(sorted_requests);
+        if(capture_path)for(const auto& request:requests)++atlas_level_requests[request.tile.level];
+        mark_atlas_cpu(1);
+        const auto fills=atlas.plan.plan(requests,VirtualMaterialAtlasResources::fill_budget());
+        atlas.prepare(frame_index_,camera_.center_x,camera_.center_y);
+        atlas_table=descriptor_table_start(atlas.srv[frame_index_].Get());
+        mark_atlas_cpu(2);
+        for(const auto slot: fills) {
+            const auto tile=atlas.plan.slots[slot].tile;
+            const double metres=atlas.plan.metres(tile.level),gutter=metres/8.;
+            const double tile_min_x=tile.x*metres-gutter,tile_min_z=tile.z*metres-gutter;
+            const double tile_max_x=tile_min_x+metres+2*gutter,tile_max_z=tile_min_z+metres+2*gutter;
+            const auto draw_tile_geometry=[&](const virtual_material_cache::TerrainRanges& ranges,UINT count,UINT first) {
+                if(!ranges.valid){command_list_->DrawIndexedInstanced(count,1,first,0,0);return;}
+                UINT pending_first=0,pending_count=0;
+                const auto flush=[&](){if(pending_count)command_list_->DrawIndexedInstanced(pending_count,1,pending_first,0,0);};
+                for(const auto& range:ranges.ranges) {
+                    if(range.first<first || std::uint64_t(range.first)+range.count>std::uint64_t(first)+count)continue;
+                    const auto& b=range.bounds;
+                    const bool intersects=!(b.max_x<tile_min_x||b.min_x>tile_max_x||b.max_z<tile_min_z||b.min_z>tile_max_z);
+                    if(!intersects){flush();pending_count=0;continue;}
+                    if(pending_count && pending_first+pending_count!=range.first){flush();pending_count=0;}
+                    if(!pending_count)pending_first=range.first;
+                    pending_count+=range.count;
+                }
+                flush();
+            };
+            // All fallible CPU work is completed before transitioning this tile.
+            auto publication_key=geometry_key(tile);
+            command_list_->SetGraphicsRootConstantBufferView(11,atlas.constants[frame_index_]->GetGPUVirtualAddress()+(slot+3)*256);
+            atlas.transition(command_list_.Get(),unsigned(slot),0,true);
+            const auto rt=atlas.targets(unsigned(slot),0);const auto vd=atlas.dsv->GetCPUDescriptorHandleForHeapStart();
+            const float black[4]={0,0,0,1};
+            const std::array<float,4> up=VirtualMaterialAtlasResources::compact()?std::array<float,4>{.5F,.5F,0,1}:
+                VirtualMaterialAtlasResources::packed_normal()?std::array<float,4>{.5F,1,.5F,0}:std::array<float,4>{0,1,0,0};
+            command_list_->ClearRenderTargetView(rt[0],black,0,nullptr);command_list_->ClearRenderTargetView(rt[1],up.data(),0,nullptr);
+            command_list_->ClearDepthStencilView(vd,D3D12_CLEAR_FLAG_DEPTH|D3D12_CLEAR_FLAG_STENCIL,1,0,0,nullptr);
+            command_list_->OMSetRenderTargets(2,rt.data(),FALSE,&vd);
+            const D3D12_VIEWPORT vv{0,0,float(atlas.extent),float(atlas.extent),0,1};const D3D12_RECT vs{0,0,LONG(atlas.extent),LONG(atlas.extent)};
+            command_list_->RSSetViewports(1,&vv);command_list_->RSSetScissorRects(1,&vs);command_list_->OMSetStencilRef(1U);
+    // Reference diagnostic only: compare the same material with residency
+    // excluded. Production always preserves edited/detail terrain ownership.
+    if (!underground_view_ && draw_detailed_terrain &&
+        terrain_debug_mode_ != terrain::TerrainMaterialDebugMode::OverviewAlbedo) {
+        bind_terrain_constants(0U);
+        command_list_->SetPipelineState(virtual_material_pipelines_.at(terrain_detail_pipeline_state_.Get()).bake.Get());
+        for (const auto& [id, page] : terrain_pages_) {
+            (void)id;
+            if (!page.vertices || !page.indices || !page.visual_values || page.index_count == 0U) continue;
+            if(page.bounds.maximum_x<tile_min_x || page.bounds.minimum_x>tile_max_x ||
+                page.bounds.maximum_y<tile_min_z || page.bounds.minimum_y>tile_max_z)continue;
+
+            const auto& ready = metro_ground_fallback_.detail_ready_bounds;
+            if (!metro_ground_fallback_.detail_pages_unrestricted && metro_bounds_valid(ready) &&
+                (page.bounds.minimum_x < ready.minimum_x || page.bounds.maximum_x > ready.maximum_x ||
+                 page.bounds.minimum_y < ready.minimum_y || page.bounds.maximum_y > ready.maximum_y)) continue;
+            const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
+                page.vertices->vertex_buffer_view(sizeof(TerrainRenderVertex)),
+                page.visual_values->vertex_buffer_view(sizeof(std::uint8_t))};
+            const auto index_view = page.indices->index_buffer_view();
+            command_list_->IASetVertexBuffers(0, 2, vertex_views);
+            command_list_->IASetIndexBuffer(&index_view);
+            draw_tile_geometry(page.virtual_ranges,page.index_count,0);
+        }
+    }
+    // The adaptive landscape owns ground before the broad overview. Its local
+    // refinement follows the camera, instead of exposing an old overview plane.
+    if (!underground_view_ && draw_overview &&
+        (!terrain::terrain_fixture_is_japan(terrain_fixture_) || !landscape_ready) &&
+        metro_ground_fallback_.terrain_vertices &&
+        metro_ground_fallback_.terrain_indices && metro_ground_fallback_.terrain_visual &&
+        metro_ground_fallback_.terrain_index_count > 0U) {
+        bind_terrain_constants(2U);
+        command_list_->OMSetStencilRef(4U);
+        command_list_->SetPipelineState(virtual_material_pipelines_.at(terrain_fallback_pipeline_state_.Get()).bake.Get());
+        const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
+            metro_ground_fallback_.terrain_vertices->vertex_buffer_view(sizeof(TerrainRenderVertex)),
+            metro_ground_fallback_.terrain_visual->vertex_buffer_view(sizeof(std::uint8_t))};
+        const auto index_view = metro_ground_fallback_.terrain_indices->index_buffer_view();
+        command_list_->IASetVertexBuffers(0, 2, vertex_views);
+        command_list_->IASetIndexBuffer(&index_view);
+        draw_tile_geometry(metro_ground_fallback_.virtual_ranges,metro_ground_fallback_.water_index_begin,0);
+        // The atlas stores land material only; native water retains its own pass.
+
+    }
+    if (!underground_view_ && draw_overview && metro_overview_.terrain_vertices && metro_overview_.terrain_indices &&
+        metro_overview_.terrain_visual && metro_overview_.terrain_index_count > 0U) {
+        bind_terrain_constants(1U);
+        command_list_->OMSetStencilRef(8U);
+        // A real-depth backdrop only where resident terrain did not claim the
+        // pixel. Coarse hills cannot occlude roads on the finer resident mesh.
+        command_list_->SetPipelineState(virtual_material_pipelines_.at(terrain_overview_pipeline_state_.Get()).bake.Get());
+        const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
+            metro_overview_.terrain_vertices->vertex_buffer_view(sizeof(TerrainRenderVertex)),
+            metro_overview_.terrain_visual->vertex_buffer_view(sizeof(std::uint8_t))};
+        const auto index_view = metro_overview_.terrain_indices->index_buffer_view();
+        command_list_->IASetVertexBuffers(0, 2, vertex_views);
+        command_list_->IASetIndexBuffer(&index_view);
+        draw_tile_geometry(metro_overview_.virtual_ranges,metro_overview_.water_index_begin,0);
+        // Water cannot overwrite cached land or contaminate its mip footprint.
+
+    }
+
+            atlas.transition(command_list_.Get(),unsigned(slot),0,false);
+            for(unsigned mip=1;mip<3;++mip) {
+                atlas.transition(command_list_.Get(),unsigned(slot),mip,true);
+                const auto mr=atlas.targets(unsigned(slot),mip);command_list_->OMSetRenderTargets(2,mr.data(),FALSE,nullptr);
+                const UINT e=atlas.extent>>mip;const D3D12_VIEWPORT mv{0,0,float(e),float(e),0,1};const D3D12_RECT ms{0,0,LONG(e),LONG(e)};
+                command_list_->RSSetViewports(1,&mv);command_list_->RSSetScissorRects(1,&ms);
+                auto source=atlas_table;source.ptr+=UINT64(3+(slot*2+mip-1)*3)*atlas.srv_stride;
+                command_list_->SetGraphicsRootDescriptorTable(10,source);command_list_->SetPipelineState(virtual_material_mip_pipeline_.Get());
+                command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);command_list_->DrawInstanced(3,1,0,0);
+                atlas.transition(command_list_.Get(),unsigned(slot),mip,false);
+            }
+            atlas.plan.publish(slot,std::move(publication_key));++atlas_fills;
+        }
+        // Scene restoration precedes any further Map/allocation failure.
+        command_list_->OMSetRenderTargets(1,&scene_rtv,FALSE,&dsv);
+        command_list_->RSSetViewports(1,&viewport);command_list_->RSSetScissorRects(1,&scissor);
+        command_list_->OMSetStencilRef(1U);bind_terrain_constants(0U);
+        // Constants are identical; newly recorded fills publish only metadata.
+        // GPU reads follow the RT->SRV barriers on this same direct queue.
+        if(!fills.empty())atlas.prepare(frame_index_,camera_.center_x,camera_.center_y);
+        atlas_active=material_cache_action==TerrainMaterialCachePolicy::Action::Fallback;
+        if(capture_path)for(const auto& slot:atlas.plan.slots)if(slot.assigned) {
+            ++atlas_level_assigned[slot.tile.level];if(slot.ready)++atlas_level_ready[slot.tile.level];
+        }
+        mark_atlas_cpu(3);
+    } catch(const std::exception& error) {
+        command_list_->OMSetRenderTargets(1,&scene_rtv,FALSE,&dsv);
+        command_list_->RSSetViewports(1,&viewport);command_list_->RSSetScissorRects(1,&scissor);
+        command_list_->OMSetStencilRef(1U);bind_terrain_constants(0U);
+        virtual_material_enabled_=false;atlas_active=false;
+        core::log_format(core::LogLevel::Warning,"Virtual resident unavailable; original retained: {}",error.what());
+    }
+    if(atlas_active && virtual_atlas_->small_noise && virtual_atlas_->small_noise->enabled &&
+        virtual_atlas_->small_noise->generate)try {
+        auto& noise=*virtual_atlas_->small_noise;
+        if(!noise.targets[0])noise.create(device_.Get());
+        if(noise.policy.needs_fill(camera_.center_x,camera_.center_y,terrain_seed_))
+            noise.policy.begin_fill(camera_.center_x,camera_.center_y,terrain_seed_);
+        noise.prepare(frame_index_);
+        command_list_->SetGraphicsRootConstantBufferView(11,noise.constants[frame_index_]->GetGPUVirtualAddress());
+        if(noise.policy.filling) {
+            const unsigned end_row=noise.policy.fill_end();
+            noise.transition(command_list_.Get(),true);
+            const D3D12_VIEWPORT nv{0,0,float(noise.policy.extent),float(noise.policy.extent),0,1};
+            const D3D12_RECT ns{0,LONG(noise.policy.next_row),LONG(noise.policy.extent),LONG(end_row)};
+            const auto rt=noise.rtv->GetCPUDescriptorHandleForHeapStart();
+            command_list_->RSSetViewports(1,&nv);command_list_->RSSetScissorRects(1,&ns);
+            command_list_->OMSetRenderTargets(2,&rt,TRUE,nullptr);
+            command_list_->SetPipelineState(noise.generate.Get());
+            command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            command_list_->DrawInstanced(3,1,0,0);
+            noise.transition(command_list_.Get(),false);
+            noise.policy.complete_rows(end_row);
+        }
+        command_list_->OMSetRenderTargets(1,&scene_rtv,FALSE,&dsv);
+        command_list_->RSSetViewports(1,&viewport);command_list_->RSSetScissorRects(1,&scissor);
+        command_list_->OMSetStencilRef(1U);bind_terrain_constants(0U);
+        small_noise_active=noise.policy.ready;
+    } catch(const std::exception& error) {
+        command_list_->OMSetRenderTargets(1,&scene_rtv,FALSE,&dsv);
+        command_list_->RSSetViewports(1,&viewport);command_list_->RSSetScissorRects(1,&scissor);
+        command_list_->OMSetStencilRef(1U);bind_terrain_constants(0U);
+        virtual_atlas_->small_noise->enabled=false;
+        core::log_format(core::LogLevel::Warning,"Small noise resource unavailable; native fallback retained: {}",error.what());
+    }
+    const auto bind_small_noise=[&]() {
+        if(!small_noise_active)return;
+        auto& noise=*virtual_atlas_->small_noise;
+        command_list_->SetGraphicsRootDescriptorTable(10,descriptor_table_start(noise.srv.Get()));
+        command_list_->SetGraphicsRootConstantBufferView(11,noise.constants[frame_index_]->GetGPUVirtualAddress());
+    };
+    bind_small_noise();
+    if(capture_path)core::log_format(core::LogLevel::Info,"Small noise capture selected={} bytes={} next_row={}",small_noise_active,
+        virtual_atlas_ && virtual_atlas_->small_noise && virtual_atlas_->small_noise->targets[0]?TerrainSmallNoisePrefixPolicy::allocation_bytes:0,
+        virtual_atlas_ && virtual_atlas_->small_noise?virtual_atlas_->small_noise->policy.next_row:0);
+    // Atlas prewarming may replace t12..14 even though this frame renders
+    // the exact screen cache. Restore on both success and exception paths.
+    if(material_cache_action==TerrainMaterialCachePolicy::Action::Reuse)
+        command_list_->SetGraphicsRootDescriptorTable(10U,descriptor_table_start(terrain_material_srv_heap_.Get()));
+    const auto draw_virtual_ranges=[&](ID3D12PipelineState* generic,const virtual_material_cache::TerrainRanges& ranges,UINT count,UINT first) {
+        if(!atlas_active || !ranges.valid) {
+            if(virtual_material_enabled_ && material_cache_action==TerrainMaterialCachePolicy::Action::Fallback)atlas_fallback_triangles+=count/3;
+            command_list_->DrawIndexedInstanced(count,1,first,0,0);return;
+        }
+        const auto route_start=capture_path?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
+        auto& atlas=*virtual_atlas_;unsigned submissions=0;
+        UINT pending_first=0,pending_count=0;int pending_level=-2;
+        const auto flush=[&]() {
+            if(!pending_count)return;
+            if(pending_level>=0) {
+                command_list_->SetPipelineState(virtual_material_pipelines_.at(generic).read.Get());
+                command_list_->SetGraphicsRootDescriptorTable(10,atlas_table);
+                command_list_->SetGraphicsRootConstantBufferView(11,atlas.constants[frame_index_]->GetGPUVirtualAddress()+pending_level*256);
+                atlas_cached_triangles+=pending_count/3;
+            } else {
+                command_list_->SetPipelineState(select_terrain_pipeline(generic));
+                bind_small_noise();
+                atlas_fallback_triangles+=pending_count/3;
+            }
+            command_list_->DrawIndexedInstanced(pending_count,1,pending_first,0,0);++submissions;
+        };
+        for(const auto& range:ranges.ranges) {
+            if(range.first<first || std::uint64_t(range.first)+range.count>std::uint64_t(first)+count)continue;
+            int level=-1;
+            if(const auto found=atlas_levels.find(&range);found!=atlas_levels.end() &&
+                atlas.plan.ready_level(expanded_virtual_bounds(range),found->second))level=found->second;
+            else if(const auto missing_entry=atlas_levels.find(&range);missing_entry!=atlas_levels.end()) {
+                ++atlas_rejections[5];if(capture_path)++atlas_level_missing[missing_entry->second];
+            }
+            if(capture_path && level>=0)++atlas_level_hits[level];
+            if(pending_count && (level!=pending_level || pending_first+pending_count!=range.first)){flush();pending_count=0;}
+            if(!pending_count){pending_first=range.first;pending_level=level;}
+            pending_count+=range.count;
+        }
+        flush();if(submissions>1)frame_metrics_.draw_calls+=submissions-1;
+        if(capture_path)atlas_cpu_ms[4]+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-route_start).count();
+        // Later water/overlay draws must see the native bindings again.
+        command_list_->SetPipelineState(select_terrain_pipeline(generic));
+        bind_small_noise();
+    };
     // Reference diagnostic only: compare the same material with residency
     // excluded. Production always preserves edited/detail terrain ownership.
     if (!underground_view_ && draw_detailed_terrain &&
@@ -9559,7 +10172,7 @@ void Dx12Renderer::render_frame() {
             const auto index_view = page.indices->index_buffer_view();
             command_list_->IASetVertexBuffers(0, 2, vertex_views);
             command_list_->IASetIndexBuffer(&index_view);
-            command_list_->DrawIndexedInstanced(page.index_count, 1, 0, 0, 0);
+            draw_virtual_ranges(terrain_detail_pipeline_state_.Get(),page.virtual_ranges,page.index_count,0);
             ++frame_metrics_.draw_calls; ++frame_metrics_.visible_terrain_pages; ++frame_metrics_.detailed_terrain_draws;
             frame_metrics_.triangles += page.index_count / 3U;
         }
@@ -9580,7 +10193,7 @@ void Dx12Renderer::render_frame() {
         const auto index_view = metro_ground_fallback_.terrain_indices->index_buffer_view();
         command_list_->IASetVertexBuffers(0, 2, vertex_views);
         command_list_->IASetIndexBuffer(&index_view);
-        command_list_->DrawIndexedInstanced(metro_ground_fallback_.water_index_begin, 1, 0, 0, 0);
+        draw_virtual_ranges(terrain_fallback_pipeline_state_.Get(),metro_ground_fallback_.virtual_ranges,metro_ground_fallback_.water_index_begin,0);
         ++frame_metrics_.draw_calls;
         ++frame_metrics_.overview_terrain_draws;
         ++frame_metrics_.visible_terrain_pages;
@@ -9608,7 +10221,7 @@ void Dx12Renderer::render_frame() {
         const auto index_view = metro_overview_.terrain_indices->index_buffer_view();
         command_list_->IASetVertexBuffers(0, 2, vertex_views);
         command_list_->IASetIndexBuffer(&index_view);
-        command_list_->DrawIndexedInstanced(metro_overview_.water_index_begin, 1, 0, 0, 0);
+        draw_virtual_ranges(terrain_overview_pipeline_state_.Get(),metro_overview_.virtual_ranges,metro_overview_.water_index_begin,0);
         ++frame_metrics_.draw_calls;
         ++frame_metrics_.overview_terrain_draws;
         ++frame_metrics_.visible_terrain_pages;
@@ -9642,6 +10255,33 @@ void Dx12Renderer::render_frame() {
         "Terrain material capture: enabled={} hit={} fill={} bytes={}", terrain_material_cache_enabled_,
         frame_metrics_.terrain_material_cache_hit, frame_metrics_.terrain_material_cache_fill,
         frame_metrics_.terrain_material_cache_bytes);
+    if(capture_path)core::log_format(core::LogLevel::Info,
+        "Virtual range rejection: water={} geometry={} sampling={} window={} viewport={} missing={} field_dry={} field_hash_match={}",
+        atlas_rejections[0],atlas_rejections[1],atlas_rejections[2],atlas_rejections[3],atlas_rejections[4],atlas_rejections[5],
+        metro_ground_fallback_.virtual_ranges.field_dry,metro_ground_fallback_.virtual_ranges.field_hash==terrain_material_field_hash_);
+    if(capture_path) {
+        for(unsigned level=0;level<3;++level)core::log_format(core::LogLevel::Info,
+            "Virtual level {}: unique_requests={} assigned={} ready={} cached_ranges={} missing_ranges={}",level,
+            atlas_level_requests[level],atlas_level_assigned[level],atlas_level_ready[level],atlas_level_hits[level],atlas_level_missing[level]);
+        core::log_format(core::LogLevel::Info,
+            "Virtual projection rejection: input={} nearplane={} invalid_norm={} determinant={} density={} mip_footprint={}",
+            atlas_projection_rejections[1],atlas_projection_rejections[2],atlas_projection_rejections[3],
+            atlas_projection_rejections[4],atlas_projection_rejections[5],atlas_projection_rejections[6]);
+        core::log_format(core::LogLevel::Info,
+            "Virtual CPU capture ms: key={} collect_dedup_sort={} plan_prepare={} bake_record={} native_route={}",
+            atlas_cpu_ms[0],atlas_cpu_ms[1],atlas_cpu_ms[2],atlas_cpu_ms[3],atlas_cpu_ms[4]);
+    }
+    if(capture_path)core::log_format(core::LogLevel::Info,"Virtual material union-supported ranges={}",atlas_union_ranges);
+    frame_metrics_.virtual_material_selected=atlas_cached_triangles>0;
+    frame_metrics_.virtual_material_fill_count=atlas_fills;
+    frame_metrics_.virtual_material_invalidations=atlas_invalidated;
+    frame_metrics_.virtual_material_cached_triangles=atlas_cached_triangles;
+    frame_metrics_.virtual_material_fallback_triangles=atlas_fallback_triangles;
+    frame_metrics_.virtual_material_bytes=virtual_atlas_ && virtual_atlas_->colors[0] ? VirtualMaterialAtlasResources::storage_bytes() : 0;
+    if(capture_path)core::log_format(core::LogLevel::Info,
+        "Virtual resident capture: enabled={} active={} fills={} invalidated={} cached_triangles={} fallback_triangles={} color_mip_bytes={}",
+        virtual_material_enabled_,atlas_active,atlas_fills,atlas_invalidated,atlas_cached_triangles,atlas_fallback_triangles,
+        virtual_atlas_ && virtual_atlas_->colors[0]?VirtualMaterialAtlasResources::color_bytes():0);
     const bool overview_overlay_ready = metro_overview_.overlay_vertices &&
         metro_overview_.overlay_indices && metro_overview_.overlay_traffic &&
         metro_overview_.overlay_index_count > 0U;
@@ -11564,7 +12204,7 @@ void Dx12Renderer::shutdown() noexcept {
     bloom_downsample_pipeline_state_.Reset();
     tone_map_pipeline_state_.Reset();
     tone_map_normal_pipeline_state_.Reset();
-    experimental_normal_composite_=true;
+    experimental_normal_composite_=false;
     ground_air_lut_pipeline_state_.Reset(); tone_map_ground_air_pipeline_state_.Reset();
     experimental_ground_air_lut_=true;
     photo_prepare_pipeline_state_.Reset();
@@ -11605,6 +12245,7 @@ void Dx12Renderer::shutdown() noexcept {
     terrain_normal_pipelines_.clear();
     terrain_material_pipelines_.clear();
     release_terrain_material_cache();
+    virtual_atlas_.reset();virtual_material_pipelines_.clear();virtual_material_mip_pipeline_.Reset();
     terrain_pipeline_state_.Reset();
     terrain_shadow_pipeline_state_.Reset();
     terrain_fallback_shadow_pipeline_state_.Reset();

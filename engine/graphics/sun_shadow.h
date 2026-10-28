@@ -38,10 +38,10 @@ inline std::uint32_t sun_shadow_dependency_changes(
 // A coarse cell moves actual texels by N/R. Preserve integer phase for
 // both near and far viewports; cinematic requires separate quality validation.
 inline bool coarse_shadow_snap_allowed(unsigned map_resolution,
-    unsigned far_resolution, bool cinematic) noexcept {
-    if (cinematic || map_resolution == 0U || far_resolution == 0U ||
+    unsigned far_resolution, bool cinematic, unsigned texel_step = 16U) noexcept {
+    if ((texel_step != 16U && texel_step != 32U) || cinematic || map_resolution == 0U || far_resolution == 0U ||
         far_resolution > map_resolution) return false;
-    const unsigned snap_resolution = std::max(32U, map_resolution / 16U);
+    const unsigned snap_resolution = std::max(32U, map_resolution / texel_step);
     return map_resolution % snap_resolution == 0U && far_resolution % snap_resolution == 0U;
 }
 

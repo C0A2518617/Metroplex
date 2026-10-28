@@ -21,6 +21,7 @@
 #include "engine/graphics/static_instances.h"
 #include "engine/graphics/terrain_render.h"
 #include "engine/graphics/terrain_material_cache.h"
+#include "engine/graphics/virtual_material_range_types.h"
 #include "engine/graphics/terrain_visualization.h"
 #include "engine/graphics/terrain_vegetation.h"
 #include "engine/graphics/vegetation_visibility.h"
@@ -54,6 +55,7 @@
 #include <array>
 
 namespace metroplex::graphics::dx12 {
+struct VirtualMaterialAtlasResources;
 
 class Dx12Buffer final : public rhi::Buffer {
 public:
@@ -144,7 +146,7 @@ public:
     static constexpr std::uint32_t frame_count = 2;
     static constexpr std::uint32_t timestamps_per_frame = 40;
 
-    Dx12Renderer() = default;
+    Dx12Renderer();
     ~Dx12Renderer() override;
 
     Dx12Renderer(const Dx12Renderer&) = delete;
@@ -788,6 +790,10 @@ public:
         bool perspective_temporal_selected = false;
         bool normal_composite_selected = false;
         bool ground_air_lut_selected = false;
+        bool virtual_material_selected = false;
+        std::uint32_t virtual_material_fill_count = 0, virtual_material_invalidations = 0;
+        std::uint64_t virtual_material_cached_triangles = 0, virtual_material_fallback_triangles = 0;
+        std::uint64_t virtual_material_bytes = 0;
         bool water_predication_enabled = false;
         bool water_predication_issued = false;
         // Delayed result from the fence-completed slot, like GPU timestamps.
@@ -1023,6 +1029,11 @@ private:
     rhi::Extent2D terrain_material_extent_{};
     TerrainMaterialCachePolicy terrain_material_cache_policy_;
     bool terrain_material_cache_enabled_=false;
+    bool virtual_material_enabled_=false;
+    std::unique_ptr<VirtualMaterialAtlasResources> virtual_atlas_;
+    struct VirtualMaterialPipelines {Microsoft::WRL::ComPtr<ID3D12PipelineState> bake,read;};
+    std::unordered_map<ID3D12PipelineState*,VirtualMaterialPipelines> virtual_material_pipelines_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> virtual_material_mip_pipeline_;
     bool ensure_terrain_material_cache();
     void release_terrain_material_cache();
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_overview_pipeline_state_;
@@ -1159,6 +1170,7 @@ private:
     std::array<bool, 3U> staged_road_lod_ready_{};
     CorridorRenderLod active_road_lod_ = CorridorRenderLod::Near;
     struct GpuTerrainPage {
+        virtual_material_cache::TerrainRanges virtual_ranges;
         bool contains_edited_terrain = false;
         std::unique_ptr<Dx12Buffer> vertices;
         std::unique_ptr<Dx12Buffer> indices;
@@ -1187,6 +1199,7 @@ private:
     };
     std::unordered_map<terrain::TerrainPageCoord, GpuWaterPage, terrain::TerrainPageCoordHash> water_pages_;
     struct GpuMetroOverview {
+        virtual_material_cache::TerrainRanges virtual_ranges;
         std::unique_ptr<Dx12Buffer> terrain_vertices;
         std::unique_ptr<Dx12Buffer> terrain_indices;
         std::unique_ptr<Dx12Buffer> terrain_visual;

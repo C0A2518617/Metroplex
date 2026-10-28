@@ -1,6 +1,7 @@
 #include "engine/transport/road_geometry_length_cache.h"
 #include "engine/building/completed_job_totals_cache.h"
 #include <cstring>
+#include <cstdlib>
 #include "engine/graphics/townhouse_lot.h"
 #include "engine/graphics/piloti_lot.h"
 #include "engine/graphics/photo_detached_lot.h"
@@ -16161,6 +16162,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::uint64_t specialized_terrain_enabled_frames = 0, specialized_terrain_selected_frames = 0;
             std::uint64_t perspective_temporal_enabled_frames = 0, perspective_temporal_selected_frames = 0;
             std::uint64_t normal_composite_selected_frames = 0, ground_air_lut_selected_frames = 0;
+            std::uint64_t virtual_material_selected_frames = 0, virtual_material_fill_count = 0;
+            std::uint64_t virtual_material_invalidations = 0, virtual_material_cached_triangles = 0;
+            std::uint64_t virtual_material_fallback_triangles = 0, virtual_material_bytes_peak = 0;
             std::uint64_t terrain_material_cache_enabled_frames = 0, terrain_material_cache_hit_frames = 0;
             std::uint64_t terrain_material_cache_fill_frames = 0, terrain_material_cache_invalidated_frames = 0;
             std::uint64_t terrain_material_cache_bytes_peak = 0;
@@ -30315,6 +30319,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     (last_web_ui_snapshot == std::chrono::steady_clock::time_point::min() ||
                     std::chrono::duration<double>(frame_time - last_web_ui_snapshot).count() >= 0.10)) {
                     const auto web_snapshot_started = std::chrono::steady_clock::now();
+                    // Diagnostics are opt-in; disabled builds perform no extra clock reads.
+                    static const bool ui_timing_enabled = [] {
+                        wchar_t value[3]{};
+                        return GetEnvironmentVariableW(L"METROPLEX_DIAGNOSTIC_UI_TIMINGS", value, 3) == 1 && value[0] == L'1';
+                    }();
+                    std::array<double, 15> ui_timing_ms{};
+                    auto ui_timing_last = web_snapshot_started;
+                    const auto ui_timing_mark = [&](std::size_t phase) {
+                        if (ui_timing_enabled) {
+                            const auto now = std::chrono::steady_clock::now();
+                            ui_timing_ms[phase] += std::chrono::duration<double, std::milli>(now - ui_timing_last).count();
+                            ui_timing_last = now;
+                        }
+                    };
                     const auto* new_world_terrain_preview =
                         player_ui.screen == ui::UiScreen::NewGameSetup ?
                             pending_terrain_preview() : nullptr;
@@ -30989,6 +31007,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                         return "都市";
                     };
+                    ui_timing_mark(0); // snapshot preparation and model
                     std::ostringstream web_city_feed_json;
                     web_city_feed_json << '[';
                     bool web_feed_first = true;
@@ -31046,6 +31065,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             {}, {}, item.related_issue_key, &item);
                     }
                     web_city_feed_json << ']';
+                    ui_timing_mark(1); // feed
                     static std::uint64_t web_history_revision=0;
                     static std::uint64_t web_history_session=0;
                     static bool web_history_valid=false;
@@ -31236,6 +31256,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         web_history_session=news_session_revision;
                         web_history_valid=true;
                     }
+                    ui_timing_mark(2); // history
                     const auto web_disaster_costs = disaster_repair_costs();
                     std::ostringstream web_epidemics;
                     web_epidemics << '[';
@@ -31543,6 +31564,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto web_save_catalog_revision = save_manager.catalog_revision();
                     const bool include_web_save_catalog = web_save_catalog_visible &&
                         web_save_catalog_revision_sent != web_save_catalog_revision;
+                    ui_timing_mark(3); // inspection inputs
                     const building::ParcelRecord* web_hover_parcel = nullptr;
                     // Parcel hover is only consumed by parcel-based data views.
                     // Do not ray-test the entire city for an invisible tooltip
@@ -31681,6 +31703,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             }
                         }
                     }
+                    ui_timing_mark(4); // hover
                     std::uint32_t web_unlock_mask=0;
                     for (unsigned i=0;i<static_cast<unsigned>(game::UnlockId::Count);++i)
                         if (game_session.is_unlocked(static_cast<game::UnlockId>(i))) web_unlock_mask|=1U<<i;
@@ -31859,7 +31882,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         cached_web_direct_catalog=direct_catalog.str();
                         cached_web_construction_catalog=construction_catalog.str();
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                        ui_timing_mark(5); // catalog build
                         if(rml_construction)rml_construction->set_catalog(std::move(rml_quotes));
+                        ui_timing_mark(6); // Rml catalog setter
 #endif
                         web_construction_catalog_key=web_catalog_key;
                     }
@@ -31879,6 +31904,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const double web_placement_rotation = prop_mode ? prop_rotation : utility_facility_mode ?
                         utility_facility_rotation : web_rail_station_active || web_rail_depot_active ?
                             rail_placement_rotation : civic_placement_rotation;
+                    ui_timing_mark(5); // catalog and post-catalog setup
                     std::ostringstream problem_json;
                     problem_json << '[';
                     if (player_ui.screen == ui::UiScreen::City && !photo_mode && !train_cab_view) {
@@ -31909,6 +31935,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     }
                     problem_json << ']';
+                    ui_timing_mark(7); // markers
                     snapshot << "{\"type\":\"snapshot\",\"protocolVersion\":1"
                         << ",\"terrainVisualization\":{\"mode\":\"" <<
                             (terrain_visualization_mode==graphics::TerrainVisualizationMode::Contours?"Contours":
@@ -32672,17 +32699,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"checklistFlags\":" << tutorial_snapshot.checklist_flags
                         << ",\"highlight\":\"" << web_tutorial_highlight(tutorial_snapshot.highlight)
                         << "\"}";
+                    ui_timing_mark(8); // snapshot formatting
                     snapshot << city_systems->snapshot_json(utility_world,visual_development.units());
+                    ui_timing_mark(9); // city systems
                     append_road_builder_snapshot(snapshot);
                     append_asset_builder_snapshot(snapshot);
+                    ui_timing_mark(10); // builder snapshots
                     snapshot << '}';
                     const auto full_snapshot = snapshot.str();
+                    ui_timing_mark(11); // materialize JSON
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
                     if(rml_construction)rml_construction->set_snapshot(full_snapshot);
 #endif
+                    ui_timing_mark(12); // Rml snapshot setter
                     auto transport_packet = web_snapshot_transport.prepare(full_snapshot,
                         {history_field_begin, history_field_end}, {feed_field_begin, feed_field_end},
                         cached_web_history_json, web_feed_value, web_snapshot_bridge_generation, news_session_revision);
+                    ui_timing_mark(13); // transport prepare
                     if (web_ui.post_json(transport_packet.json)) {
                         web_snapshot_full_bytes += full_snapshot.size();
                         web_snapshot_posted_bytes += transport_packet.json.size();
@@ -32697,8 +32730,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (include_web_save_catalog)
                             web_save_catalog_revision_sent = web_save_catalog_revision;
                     } else web_snapshot_transport.invalidate();
+                    ui_timing_mark(14); // post and commit
                     frame_phases.web_snapshot_ms += std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - web_snapshot_started).count();
+                    if (ui_timing_enabled) {
+                        core::log_format(core::LogLevel::Info,
+                            "UI snapshot timing ms: model={:.3f} feed={:.3f} history={:.3f} inspection={:.3f} hover={:.3f} catalog={:.3f} rml_catalog={:.3f} markers={:.3f} format={:.3f} city_systems={:.3f} builders={:.3f} materialize={:.3f} rml_snapshot={:.3f} transport={:.3f} post={:.3f}",
+                            ui_timing_ms[0], ui_timing_ms[1], ui_timing_ms[2], ui_timing_ms[3],
+                            ui_timing_ms[4], ui_timing_ms[5], ui_timing_ms[6], ui_timing_ms[7],
+                            ui_timing_ms[8], ui_timing_ms[9], ui_timing_ms[10], ui_timing_ms[11],
+                            ui_timing_ms[12], ui_timing_ms[13], ui_timing_ms[14]);
+                    }
                 }
 #endif
                 prepare_draw_started = std::chrono::steady_clock::now();
@@ -35685,6 +35727,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_accumulator.perspective_temporal_selected_frames += metrics.perspective_temporal_selected;
                 perf_accumulator.normal_composite_selected_frames += metrics.normal_composite_selected;
                 perf_accumulator.ground_air_lut_selected_frames += metrics.ground_air_lut_selected;
+                perf_accumulator.virtual_material_selected_frames += metrics.virtual_material_selected;
+                perf_accumulator.virtual_material_fill_count += metrics.virtual_material_fill_count;
+                perf_accumulator.virtual_material_invalidations += metrics.virtual_material_invalidations;
+                perf_accumulator.virtual_material_cached_triangles += metrics.virtual_material_cached_triangles;
+                perf_accumulator.virtual_material_fallback_triangles += metrics.virtual_material_fallback_triangles;
+                perf_accumulator.virtual_material_bytes_peak = std::max(
+                    perf_accumulator.virtual_material_bytes_peak, metrics.virtual_material_bytes);
                 perf_accumulator.terrain_material_cache_enabled_frames += metrics.terrain_material_cache_enabled;
                 perf_accumulator.terrain_material_cache_hit_frames += metrics.terrain_material_cache_hit;
                 perf_accumulator.terrain_material_cache_fill_frames += metrics.terrain_material_cache_fill;
@@ -36290,6 +36339,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nperspective_temporal_selected_frames=" << perf_accumulator.perspective_temporal_selected_frames
                         << "\nnormal_composite_selected_frames=" << perf_accumulator.normal_composite_selected_frames
                         << "\nground_air_lut_selected_frames=" << perf_accumulator.ground_air_lut_selected_frames
+                        << "\nvirtual_material_selected_frames=" << perf_accumulator.virtual_material_selected_frames
+                        << "\nvirtual_material_fill_count=" << perf_accumulator.virtual_material_fill_count
+                        << "\nvirtual_material_invalidations=" << perf_accumulator.virtual_material_invalidations
+                        << "\nvirtual_material_cached_triangles=" << perf_accumulator.virtual_material_cached_triangles
+                        << "\nvirtual_material_fallback_triangles=" << perf_accumulator.virtual_material_fallback_triangles
+                        << "\nvirtual_material_bytes_peak=" << perf_accumulator.virtual_material_bytes_peak
                         << "\nterrain_material_cache_enabled_frames=" << perf_accumulator.terrain_material_cache_enabled_frames
                         << "\nterrain_material_cache_hit_frames=" << perf_accumulator.terrain_material_cache_hit_frames
                         << "\nterrain_material_cache_fill_frames=" << perf_accumulator.terrain_material_cache_fill_frames
