@@ -631,7 +631,7 @@ void virtual_material_gpu_regressions(metroplex::platform::windows::Win32Window&
     renderer.set_deterministic_capture(true);renderer.set_exact_flat_terrain(true);
     renderer.set_terrain_material(terrain::TerrainFixture::Flat,1U,-10.F);
     RoadCamera camera;camera.projection=CameraProjection::Orthographic;
-    camera.center_x=4;camera.center_y=4;camera.world_height=140;camera.distance=150;camera.pitch=.65;
+    camera.center_x=4;camera.center_y=4;camera.world_height=8;camera.distance=150;camera.pitch=.65;
     renderer.set_camera(camera,MetroZoomBand::Close);
     TerrainRenderPage page;page.id={0,0};page.bounds={-20,-20,28,28};
     page.source_version=page.geometry_version=page.visual_version=1;
@@ -670,10 +670,10 @@ void virtual_material_gpu_regressions(metroplex::platform::windows::Win32Window&
     require(renderer.frame_metrics().virtual_material_selected &&
         renderer.frame_metrics().virtual_material_fallback_triangles>0,
         "outer boundary did not fall back alongside eligible interior");
-    // Zoom changes the atlas base. Verify both transitions invalidate old
-    // published slots and generate usable tiles under the new scale.
+    // Zoom within the eligible close range still changes material inputs.
+    // Both transitions must invalidate old slots and refill.
     const auto original_camera_height=camera.world_height;
-    camera.world_height=30;renderer.set_camera(camera,MetroZoomBand::Close);
+    camera.world_height=6;renderer.set_camera(camera,MetroZoomBand::Close);
     frame(renderer);
     require(renderer.frame_metrics().virtual_material_invalidations>0,
         "zoom-in did not invalidate the previous atlas scale");
@@ -690,11 +690,11 @@ void virtual_material_gpu_regressions(metroplex::platform::windows::Win32Window&
         zoom_out_filled |= wait_selected("virtual material did not recover after zoom-out");
     require(zoom_out_filled,"zoom-out selected without filling the restored atlas scale");
 
-    // Exercise non-origin page tables at both dynamic atlas scales.
+    // Exercise a non-origin page table and the deliberate distant fallback.
     const auto original_page=page;const auto original_camera=camera;
     std::array<TerrainRenderPage,2> translated_pages;
     std::array<RoadCamera,2> translated_cameras;
-    const std::array<double,2> translated_heights{30.,1800.};
+    const std::array<double,2> translated_heights{8.,1800.};
     for(unsigned fixture=0;fixture<2;++fixture) {
         page=original_page;const float scale=fixture==0?1.F:8.F;
         for(auto& vertex:page.mesh.vertices) {
@@ -707,10 +707,13 @@ void virtual_material_gpu_regressions(metroplex::platform::windows::Win32Window&
         camera.center_x=1000.;camera.center_y=-1000.;camera.world_height=translated_heights[fixture];
         renderer.set_camera(camera,MetroZoomBand::Close);
         require(renderer.update_terrain_pages(views),"translated terrain install failed");
-        (void)wait_selected("translated virtual material never selected");
+        if(fixture==0)(void)wait_selected("translated virtual material never selected");
+        else frame(renderer);
         (void)capture(renderer,directory/(fixture==0?"virtual-translated-near.png":"virtual-translated-far.png"));
-        require(renderer.frame_metrics().virtual_material_selected && renderer.frame_metrics().virtual_material_cached_triangles>0,
-            "translated capture did not use virtual material");
+        if(fixture==0)require(renderer.frame_metrics().virtual_material_selected && renderer.frame_metrics().virtual_material_cached_triangles>0,
+            "translated near capture did not use virtual material");
+        else require(!renderer.frame_metrics().virtual_material_selected && renderer.frame_metrics().virtual_material_cached_triangles==0 &&
+            renderer.frame_metrics().virtual_material_fallback_triangles>0,"translated far capture did not fall back");
         translated_pages[fixture]=page;translated_cameras[fixture]=camera;
     }
     page=original_page;page.source_version=page.geometry_version=20U;
@@ -718,7 +721,7 @@ void virtual_material_gpu_regressions(metroplex::platform::windows::Win32Window&
     require(renderer.update_terrain_pages(views),"translated terrain fixture did not restore");
     (void)wait_selected("virtual material did not recover after translated fixtures");
 
-    camera.center_x+=20;renderer.set_camera(camera,MetroZoomBand::Close);
+    camera.center_x+=2;renderer.set_camera(camera,MetroZoomBand::Close);
     (void)wait_selected("virtual material did not recover after camera movement");
     (void)capture(renderer,directory/"virtual-material-moved.png");
     ++page.source_version;++page.geometry_version;

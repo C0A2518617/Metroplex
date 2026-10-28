@@ -72,6 +72,17 @@ inline int choose_level(const TerrainRange& r,const ProjectionFrame& frame,unsig
     if(!(det_lower>1e-12))return reject(4);
     const double major_world_upper=norm/det_lower;
     const double minor_world_upper=1./std::sqrt(det_lower);
+    // The atlas stores already-composited material, including screen-footprint
+    // fades. Filtering that material cannot reproduce a different fade weight.
+    // .18m is the earliest normal-mode footprint fade (aerialPhotoWeight).
+    // Keep native and bake footprints below it; unproven ranges shade natively.
+    constexpr double material_fade_begin=.18;
+    const double surface_stretch=std::sqrt(1.+r.max_abs_slope_x*r.max_abs_slope_x+
+        r.max_abs_slope_z*r.max_abs_slope_z);
+    if(!std::isfinite(surface_stretch) || major_world_upper*surface_stretch>material_fade_begin)
+        return reject(6);
+    const double bake_stretch=std::sqrt(1.+std::max(r.max_abs_slope_x*r.max_abs_slope_x,
+        r.max_abs_slope_z*r.max_abs_slope_z));
     // Anisotropy 8 limits the filter LOD by max(minor,major/8).
     // Three texels (rather than mip2's four) reserve filtering margin:
     // major support <=24 base texels, inside the 32-texel gutter.
@@ -80,7 +91,7 @@ inline int choose_level(const TerrainRange& r,const ProjectionFrame& frame,unsig
     const double permitted=1.25/norm;
     for(int level=2;level>=0;--level) {
         const double texel=base_metres*double(1U<<level)/256.;
-        if(texel<=permitted && filter_world_upper<=texel*3.)return level;
+        if(texel<=permitted && filter_world_upper<=texel*3. && texel*bake_stretch<=material_fade_begin)return level;
     }
     return reject((base_metres/256.)>permitted ? 5U : 6U);
 }

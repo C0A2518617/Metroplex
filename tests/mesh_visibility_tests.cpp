@@ -66,6 +66,11 @@ inline int reference_choose_level(const TerrainRange& r,std::span<const float,20
     if(!(det_lower>1e-12))return reject(4);
     const double major_world_upper=norm/det_lower;
     const double minor_world_upper=1./std::sqrt(det_lower);
+    const double slope_x_squared=r.max_abs_slope_x*r.max_abs_slope_x;
+    const double slope_z_squared=r.max_abs_slope_z*r.max_abs_slope_z;
+    const double native_stretch=std::sqrt(1.+slope_x_squared+slope_z_squared);
+    if(!std::isfinite(native_stretch) || major_world_upper*native_stretch>.18)return reject(6);
+    const double bake_stretch=std::sqrt(1.+std::max(slope_x_squared,slope_z_squared));
     // Anisotropy 8 limits the filter LOD by max(minor,major/8).
     // Three texels (rather than mip2's four) reserve filtering margin:
     // major support <=24 base texels, inside the 32-texel gutter.
@@ -74,7 +79,7 @@ inline int reference_choose_level(const TerrainRange& r,std::span<const float,20
     const double permitted=1.25/norm;
     for(int level=2;level>=0;--level) {
         const double texel=double(16U<<level)/256.;
-        if(texel<=permitted && filter_world_upper<=texel*3.)return level;
+        if(texel<=permitted && filter_world_upper<=texel*3. && texel*bake_stretch<=.18)return level;
     }
     return reject((16./256.)>permitted ? 5U : 6U);
 }
@@ -572,24 +577,26 @@ int main() {
         auto ranges=build_ranges(vertices,triangle,{},3U);
         if(!ranges.valid || ranges.ranges.size()!=1U)return 192;
         std::array<float,20> projection{};
-        projection[0]=.01F;projection[6]=.01F;projection[15]=1.F;
+        projection[0]=.015F;projection[6]=.015F;projection[15]=1.F;
         if(choose_level(ranges.ranges[0],projection,1920,1080)<0)return 193;
         auto unsafe=ranges.ranges[0];unsafe.may_water=true;
         if(choose_level(unsafe,projection,1920,1080)!=-1)return 194;
         auto near=projection;near[15]=0.F;
         if(choose_level(ranges.ranges[0],near,1920,1080)!=-1)return 195;
-        // Orthographic Jacobian diag(4,.5) pixels/metre: old isotropic
-        // major bound >2m rejected every level, but anis8 with margin fits
-        // the .25m far tile (minor upper sqrt(.5) < .75m).
-        std::array<float,20> anisotropic{};
-        anisotropic[0]=.04F;anisotropic[6]=.005F;anisotropic[15]=1.F;
-        if(choose_level(ranges.ranges[0],anisotropic,200,200)!=2)return 218;
-        // Ten times greater foreshortening exceeds even the guarded anis8
-        // footprint. Density alone still passes; it must remain native.
-        anisotropic[6]=.0005F;
+        // A fine native footprint and bake texel stay below the first fade.
         unsigned footprint_rejection=0;
-        if(choose_level(ranges.ranges[0],anisotropic,200,200,&footprint_rejection)!=-1 ||
+        if(choose_level(ranges.ranges[0],projection,1920,1080,&footprint_rejection)!=0 ||
+            footprint_rejection!=0U)return 218;
+        // Coarser or highly oblique native footprints must stay native.
+        auto coarse=projection;coarse[0]=.01F;coarse[6]=.01F;
+        if(choose_level(ranges.ranges[0],coarse,1920,1080,&footprint_rejection)!=-1 ||
             footprint_rejection!=6U)return 219;
+        auto oblique=ranges.ranges[0];oblique.max_abs_slope_x=2.;
+        if(choose_level(oblique,projection,1920,1080,&footprint_rejection)!=-1 ||
+            footprint_rejection!=6U)return 281;
+        const auto prepared=prepare_projection(projection,1920,1080);
+        if(choose_level(ranges.ranges[0],prepared,&footprint_rejection,128.)!=-1 ||
+            footprint_rejection!=5U)return 282;
         // A nearly vertical face cannot safely map a 2D material atlas.
         vertices[2].position[0]=1;vertices[2].position[2]=1;
         vertices[2].position[1]=1000;
