@@ -1196,8 +1196,11 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
         const float3 horizonAir=atmosphericSky(normalize(float3(viewRay.x,.035f,viewRay.z)),false);
 #endif
         const float3 molecularAir=lerp(float3(.12f,.235f,.40f),horizonAir,.52f);
-        const float3 aerosolAir=lerp(float3(.31f,.355f,.39f),
+        float3 aerosolAir=lerp(float3(.31f,.355f,.39f),
             float3(.62f,.46f,.28f),saturate(broadMie*.36f+facingSun*.56f)*daylight);
+        // Seasonal humidity (atmosphereEye.w): summer haze is a pale warm
+        // white; dry winter air keeps the cooler aerosol colour above.
+        aerosolAir=lerp(aerosolAir,float3(.62f,.63f,.61f),saturate(atmosphereEye.w)*.60f*daylight);
         const float aerosolShare=(air.aerosol*1.32f+valleyMist+horizonVeil)/
             max(air.molecular*1.16f+air.aerosol*1.32f+valleyMist+horizonVeil,1.e-6f);
         const float3 clearAir=lerp(molecularAir,aerosolAir,aerosolShare*.68f);

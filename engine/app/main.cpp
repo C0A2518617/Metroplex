@@ -2189,6 +2189,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (const auto value = launch_arguments.value(L"--time-of-day="); !value.empty()) {
             forced_time_of_day = graphics::wrap_hour(std::stof(value));
         }
+        // Presentation-only calendar month (1-12, mid-month) for captures.
+        std::optional<float> forced_year_phase;
+        if (const auto value = launch_arguments.value(L"--month="); !value.empty()) {
+            const auto month = std::clamp(std::stoi(value), 1, 12);
+            forced_year_phase = (static_cast<float>(month) - .5F) / 12.0F;
+        }
         graphics::WeatherState weather_state = graphics::WeatherState::Clear;
         if (const auto value = launch_arguments.value(L"--weather="); !value.empty()) {
             if (value == L"rain" || value == L"wet")
@@ -32780,7 +32786,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto clock = forced_time_of_day ? graphics::simulation_time_at_hour(*forced_time_of_day) :
                     graphics::simulation_time_at_hour(static_cast<float>(solar_clock.hour));
                 renderer.set_time_of_day(clock.hour);
-                renderer.set_environment_year_phase((static_cast<float>(game_session.calendar().month - 1U) +
+                renderer.set_environment_year_phase(forced_year_phase ? *forced_year_phase :
+                    (static_cast<float>(game_session.calendar().month - 1U) +
                     static_cast<float>(game_session.month_progress())) / 12.0F);
                 const bool information_view_active =
                     ((player_ui.category == ui::BuildCategory::Data ||

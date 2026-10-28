@@ -1127,6 +1127,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     terrainMaterialAux=uint2(terrain_aux_pack(asuint(highland),water_type,0U),
         terrain_aux_pack(asuint(shore_packed),water_type,1U));
 #endif
+    if (debugMode == 0U) color = applySeasonalTurf(color, grass_f);
     const float3 sun = normalize(sunDirection);
     const float ndotl = saturate(dot(normal, sun));
     const float hemi = saturate(normal.y * 0.5f + 0.5f);
@@ -1218,7 +1219,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             lit=cinemaWater(input.worldPosition.xz,overviewView,
                 sun,sunColor,daylight,nightFactor,clipMaxZ,input.waterDepth,
                 waterTuning.x,weatherWetness(),vegetationTuning.w,
-                uint(vegetationTuning.z),water_type,input.worldPosition,0.0f.xxx,0.0f);
+                uint(vegetationTuning.z),water_type,input.worldPosition,0.0f.xxx,0.0f,
+                disasterExplosion.w,0.0f.xxx);
         }
         if (national_lod < .001f && (fixture == 5U || fixture == 6U))
             lit = max(lit, float3(0.035f, 0.085f, 0.155f));

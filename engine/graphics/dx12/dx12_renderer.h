@@ -28,6 +28,7 @@
 #include "engine/graphics/vegetation_visibility.h"
 #include "engine/graphics/vegetation_render_data.h"
 #include "engine/graphics/weather_visual.h"
+#include "engine/graphics/seasonal_environment.h"
 #include "engine/graphics/smart_color_filter.h"
 #include "engine/graphics/building_visual_event.h"
 #include "engine/terrain/terrain_material.h"
@@ -583,6 +584,12 @@ public:
     void set_cinematic_lens(bool enabled) noexcept { cinematic_lens_ = enabled; }
     void set_time_of_day(float hour) noexcept {
         time_of_day_hours_ = std::isfinite(hour) ? hour : 8.0F;
+    }
+    // Clear-weather climate for the presentation calendar (weekly steps keep
+    // the sun matrix stable). METROPLEX_SEASONAL_LIGHT=0 restores the fixed sun.
+    [[nodiscard]] SeasonalEnvironment visual_season() const noexcept {
+        return seasonal_light_ ? seasonal_environment(quantized_year_phase(environment_year_phase_)) :
+            SeasonalEnvironment{};
     }
     void set_environment_year_phase(float phase) noexcept {
         environment_year_phase_ = std::isfinite(phase) ? phase - std::floor(phase) : .25F;
@@ -1508,6 +1515,7 @@ private:
     std::uint8_t preview_pass_mask_ = 0;
     WeatherState weather_ = WeatherState::Clear;
     float environment_year_phase_ = .25F;
+    bool seasonal_light_ = true;
     SmartColorFilterMode smart_color_filter_mode_ = SmartColorFilterMode::Standard;
     float water_animation_time_ = 0.0F;
     float smoke_animation_time_ = 0.0F;

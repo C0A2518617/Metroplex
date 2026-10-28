@@ -585,6 +585,12 @@ void Dx12Renderer::create_shadow_resources() {
     overlay_pass_range_bypass_=overlay_ranges_length==1U && overlay_ranges_value[0]==L'0';
     core::log_format(core::LogLevel::Info,"Overlay pass ranges compiled={} bypass={}",
         overlay_pass_ranges_enabled,overlay_pass_range_bypass_);
+    std::array<wchar_t,3> seasonal_value{};
+    const auto seasonal_length=GetEnvironmentVariableW(L"METROPLEX_SEASONAL_LIGHT",
+        seasonal_value.data(),static_cast<DWORD>(seasonal_value.size()));
+    seasonal_light_=!(seasonal_length==1U && seasonal_value[0]==L'0');
+    core::log_format(core::LogLevel::Info,"Seasonal clear-weather light default=ON (explicit 0 disables): {}",
+        seasonal_light_);
     std::array<wchar_t,3> sea_plane_value{};
     const auto sea_plane_length=GetEnvironmentVariableW(L"METROPLEX_SEA_PLANE",
         sea_plane_value.data(),static_cast<DWORD>(sea_plane_value.size()));
@@ -5259,7 +5265,7 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
     const double aspect = extent_.height ? static_cast<double>(extent_.width)/extent_.height : 1.0;
     const auto constants = camera_root_constants(camera_,aspect,false);
     const auto solar_hour = std::round(wrap_hour(time_of_day_hours_)*10.0)/10.0;
-    const auto light = evaluate_solar_lighting(static_cast<float>(solar_hour));
+    const auto light = evaluate_solar_lighting(static_cast<float>(solar_hour),visual_season());
     std::array<std::uint32_t,24U> key{};
     for (std::size_t i=0U;i<20U;++i) key[i]=std::bit_cast<std::uint32_t>(constants[i]);
     for (std::size_t i=0U;i<3U;++i) key[20U+i]=std::bit_cast<std::uint32_t>(light.direction[i]);
@@ -5507,7 +5513,7 @@ void Dx12Renderer::update_terrain_vegetation_visibility() {
     constexpr double shadow_solar_steps_per_hour=10.0;
     const auto shadow_hour=std::round(wrap_hour(time_of_day_hours_)*shadow_solar_steps_per_hour)/
         shadow_solar_steps_per_hour;
-    const auto shadow_lighting=evaluate_solar_lighting(static_cast<float>(shadow_hour));
+    const auto shadow_lighting=evaluate_solar_lighting(static_cast<float>(shadow_hour),visual_season());
     const float vegetation_shadow_sun_x=shadow_lighting.direction[0];
     const float vegetation_shadow_sun_y=shadow_lighting.direction[1];
     const float vegetation_shadow_sun_z=shadow_lighting.direction[2];
@@ -8071,7 +8077,7 @@ void Dx12Renderer::render_frame() {
     const auto scene_rtv = post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
     auto backbuffer_rtv = rtv_heap_->GetCPUDescriptorHandleForHeapStart();
     backbuffer_rtv.ptr += static_cast<SIZE_T>(frame_index_) * rtv_descriptor_size_;
-    const auto solar_lighting = evaluate_solar_lighting(time_of_day_hours_);
+    const auto solar_lighting = evaluate_solar_lighting(time_of_day_hours_, visual_season());
     const float clear_color[] = {solar_lighting.sky_color[0], solar_lighting.sky_color[1],
         solar_lighting.sky_color[2], 0.0F};
     const auto dsv = dsv_heap_->GetCPUDescriptorHandleForHeapStart();
@@ -8337,7 +8343,7 @@ void Dx12Renderer::render_frame() {
     const auto shadow_solar_hour = std::round(wrap_hour(time_of_day_hours_) *
         shadow_solar_steps_per_hour) / shadow_solar_steps_per_hour;
     const auto shadow_solar_lighting = evaluate_solar_lighting(
-        static_cast<float>(shadow_solar_hour));
+        static_cast<float>(shadow_solar_hour), visual_season());
     const float shadow_sun_y = shadow_solar_lighting.direction[1];
     // Separate dawn/dusk thresholds prevent a floating-point value near the
     // horizon from enabling and disabling the complete shadow pass on
@@ -8453,8 +8459,8 @@ void Dx12Renderer::render_frame() {
     auto light_camera = cascade_cameras[active_cascades-1];
     auto light_camera_constants = cascade_constants[active_cascades-1];
     auto shadow_span = light_camera.world_height;
-    std::array<float, 128U> light_constants{};
-    static_assert(sizeof(light_constants) <= 512U, "Scene light CBV capacity exceeded");
+    std::array<float, 132U> light_constants{};
+    static_assert(sizeof(light_constants) <= 768U, "Scene light CBV capacity exceeded");
     std::copy_n(cascade_constants[0].begin(), 18U, light_constants.begin());
     for (std::size_t i=1; i<cascade_constants.size(); ++i) {
         std::copy_n(cascade_constants[i].begin(),16U,light_constants.begin()+32U+(i-1)*16U);
@@ -8527,6 +8533,8 @@ void Dx12Renderer::render_frame() {
     light_constants[109] = std::max(0.0F, disaster_explosion_[3]) *
         visual_tuning_.get(VisualTuningId::ExplosionFlash);
     light_constants[110] = disaster_explosion_[4];
+    // Reserved disasterExplosion.w: seasonal humidity for the water palette.
+    light_constants[111] = cinematic_ ? .5F : visual_season().humidity;
     light_constants[112] = visual_tuning_.get(VisualTuningId::VegetationColorVariation);
     light_constants[113] = visual_tuning_.get(VisualTuningId::VegetationFarBlend);
     // Reuse reserved CBV lanes; the scene root signature remains 64 DWORDs.
@@ -8548,9 +8556,17 @@ void Dx12Renderer::render_frame() {
     light_constants[125] = cinematic_ ? 0.F : effective_tuning.get(VisualTuningId::DistantShadowFilter);
     light_constants[126] = cinematic_ ? 1.F : effective_tuning.get(VisualTuningId::TerrainDetailBudget);
     light_constants[127] = static_cast<float>(extent_.height); // display pixels, not dynamic render extent
+    {
+        // Presentation-only seasonal turf; cinematic/photo keeps neutral ground.
+        const auto turf = cinematic_ ? SeasonalEnvironment{} : visual_season();
+        light_constants[128] = cinematic_ ? 0.F : turf.dormancy;
+        light_constants[129] = cinematic_ ? 0.F : turf.autumn;
+        light_constants[130] = cinematic_ ? 0.F : turf.humidity;
+        light_constants[131] = 0.F;
+    }
     auto& light_buffer = light_constant_buffers_[frame_index_];
     if (!light_buffer) light_buffer = std::make_unique<Dx12Buffer>(device_.Get(),
-        rhi::BufferDesc{512U, true}, std::span<const std::byte>{});
+        rhi::BufferDesc{768U, true}, std::span<const std::byte>{});
     light_buffer->update(std::as_bytes(std::span(light_constants)));
     command_list_->SetGraphicsRootConstantBufferView(4U,
         light_buffer->native_resource()->GetGPUVirtualAddress());
@@ -11582,7 +11598,12 @@ void Dx12Renderer::render_frame() {
             visual_tuning_.get(atmosphere_bands[band + 1]),
             static_cast<float>(smooth));
     }
+    // Humid summer air thickens and whitens aerial perspective; dry winter
+    // air keeps distant ridges and skylines legible. Cinematic keeps its own.
+    const auto season = visual_season();
+    post_constants[339] = cinematic_ ? .5F : season.humidity;
     post_constants[55] = pack_information_weather(atmospheric_strength *
+        (cinematic_ ? 1.0F : season.haze_scale) *
         visual_tuning_.get(VisualTuningId::AtmosphereStrength) * atmosphere_band_gain,
         weather_, cinematic_ && information_view_strength_ < 0.001F);
     auto& post_buffer = post_constant_buffers_[frame_index_];
@@ -12224,8 +12245,8 @@ void Dx12Renderer::ensure_sea_plane() {
     retire_default_buffer(sea_plane_indices_);
     retire_default_buffer(sea_plane_traffic_);
     sea_plane_index_count_ = 0U;
-    // Same classification as classify_water_sample: Coastal is ocean west of
-    // x=0 and lake elsewhere; River Valley standing water is its river.
+    // Coastal standing water renders as one sea (see water_traffic_for_type);
+    // River Valley standing water is its river.
     // One centimetre below sea level stays under the +0.02 m resident pages.
     constexpr int cells = 32;
     constexpr double half_extent = 131072.0;
@@ -12238,14 +12259,17 @@ void Dx12Renderer::ensure_sea_plane() {
     for (int z = 0; z < cells; ++z) for (int x = 0; x < cells; ++x) {
         const double x0 = -half_extent + x * cell, z0 = -half_extent + z * cell;
         const std::uint8_t kind = terrain_fixture_ == terrain::TerrainFixture::RiverValley ? water_traffic_river :
-            terrain_fixture_ == terrain::TerrainFixture::Coastal && x0 + cell * .5 < 0.0 ?
-            water_traffic_ocean : water_traffic_lake;
+            terrain_fixture_ == terrain::TerrainFixture::Coastal ? water_traffic_ocean : water_traffic_lake;
         const auto base = static_cast<std::uint32_t>(vertices.size());
         for (const auto [dx, dz] : {std::pair{0.0, 0.0}, std::pair{cell, 0.0}, std::pair{cell, cell}, std::pair{0.0, cell}}) {
             RoadRenderVertex vertex{{static_cast<float>(x0 + dx), level, static_cast<float>(z0 + dz)},
                 {0.07F, 0.22F, 0.40F, 0.94F}};
             // Fallback optical depth only; the shader prefers the scene bed.
+            // Y marks the sea-level surface: beyond resident pages its bed is
+            // the coarse landscape, whose smooth slopes would otherwise paint
+            // kilometres of false turquoise shallows.
             vertex.road_coordinates[0] = 4.0F;
+            vertex.road_coordinates[1] = 1.0F;
             vertices.push_back(vertex);
             traffic.push_back(kind);
         }

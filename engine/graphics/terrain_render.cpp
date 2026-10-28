@@ -603,8 +603,13 @@ std::uint64_t water_page_content(const terrain::TerrainHeightfield& heightfield,
     return hash;
 }
 
-std::uint8_t water_traffic_for_type(terrain::WaterBodyType type) noexcept {
+std::uint8_t water_traffic_for_type(terrain::WaterBodyType type,
+    terrain::TerrainFixture fixture = terrain::TerrainFixture::Flat) noexcept {
     if (type == terrain::WaterBodyType::Ocean) return water_traffic_ocean;
+    // Coastal's lake/ocean split at x=0 is a classification convention, not
+    // a shoreline. Rendering both halves as one sea removes a straight seam.
+    if (type == terrain::WaterBodyType::Lake && fixture == terrain::TerrainFixture::Coastal)
+        return water_traffic_ocean;
     if (type == terrain::WaterBodyType::River) return water_traffic_river;
     return water_traffic_lake;
 }
@@ -1337,7 +1342,7 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
                 if (!water_body_renderable(config.fixture, cell->type)) {
                     return {x, z, std::numeric_limits<float>::quiet_NaN(), water_traffic_lake};
                 }
-                return {x, z, cell->surface_level, water_traffic_for_type(cell->type)};
+                return {x, z, cell->surface_level, water_traffic_for_type(cell->type, config.fixture)};
             }
             return {x, z, std::numeric_limits<float>::quiet_NaN(), water_traffic_lake};
         }
@@ -1354,7 +1359,7 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
         if (!classified.water || !water_body_renderable(config.fixture, classified.type)) {
             return {x, z, std::numeric_limits<float>::quiet_NaN(), water_traffic_lake};
         }
-        return {x, z, classified.surface_level, water_traffic_for_type(classified.type)};
+        return {x, z, classified.surface_level, water_traffic_for_type(classified.type, config.fixture)};
     };
     struct ShoreSample {
         float x = 0.0F, y = 0.0F, z = 0.0F;

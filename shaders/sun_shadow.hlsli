@@ -19,12 +19,25 @@ cbuffer SceneLightConstants : register(b3) {
     float4 nightDensity1; // mixed use, near/far emission density, night ambient scale
     float4 disasterWaveGeometry; // centre x/z, front radius, front width
     float4 disasterWaveEffects; // strength, phase, explosion centre x/z
-    float4 disasterExplosion; // radius, strength, phase, reserved
+    float4 disasterExplosion; // radius, strength, phase, seasonal humidity (water palette)
     float4 vegetationTuning; // tree colour, far blend, environment quality 0..3, cloud coverage
     float4 lightingResponse; // indirect sky, solar penumbra, glass reflection/transmission
     float4 materialResponse; // opaque grain, specular AA, disk shadow filter, reserved
     float4 gpuWorkTuning; // far shadow resolution, distant PCF, terrain detail, output height
+    float4 seasonalGround; // turf dormancy, autumn, humidity, reserved (presentation only)
 };
+
+// Seasonal turf, applied after any cached terrain material so the season can
+// move without rebuilding tiles. Luminance-preserving: winter grass becomes
+// dormant straw, autumn gains a golden cast, humid summer deepens the green.
+float3 applySeasonalTurf(float3 color, float grass) {
+    const float g = saturate(grass);
+    const float luma = dot(color, float3(.2126f, .7152f, .0722f));
+    color = lerp(color, luma * float3(1.36f, 1.09f, .80f), saturate(seasonalGround.x) * g * .66f);
+    color = lerp(color, luma * float3(1.40f, 1.20f, .52f), saturate(seasonalGround.y) * g * .38f);
+    color = lerp(color, color * float3(.90f, 1.05f, .84f), saturate(seasonalGround.z) * g * .45f);
+    return color;
+}
 
 float disasterWaveCrest(float2 worldXZ) {
     if (disasterWaveEffects.x <= 0.0f || disasterWaveGeometry.z <= 0.0f)

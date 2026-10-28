@@ -321,6 +321,9 @@ float fireNoise(float2 p) {
 
 PixelInput main(VertexInput input) {
     PixelInput output;
+    // Near-field grass tufts follow the same seasonal turf as the ground.
+    if ((input.assetMaterial & 0x08040000U) == 0x08040000U)
+        input.vertexColor.rgb = applySeasonalTurf(input.vertexColor.rgb, 1.0f);
     const bool stableBicycle=input.traffic==254U && input.roadProfile==0xe5000000U;
     if(stableBicycle)input.roadProfile=0U;
     const uint bakedProfile = input.traffic==254U &&
@@ -2118,8 +2121,16 @@ float4 shadeSurface(PixelInput input) {
         float3 bedPosition;
         const bool validBed=water_bed_position(uv,sceneDepth,bedPosition) &&
             sceneDepth>=input.position.z;
-        const float depth=validBed ? max(0.0f,input.worldPosition.y-bedPosition.y) :
+        const float bedDepth=validBed ? max(0.0f,input.worldPosition.y-bedPosition.y) :
             max(0.0f,input.roadCoordinates.x);
+        // Sea-level fallback surface (roadCoordinates.y=1): coarse landscape
+        // beds are not trusted for shallows. Resident pages keep their true
+        // shallows near the camera and converge on the same floor with
+        // distance, so the page/fallback boundary cannot show as a square.
+        const float viewDistance=length(cameraEyeRelative-input.cameraRelativePosition);
+        const float shallowFloor=input.roadCoordinates.y>.5f ? 3.0f :
+            3.0f*smoothstep(400.0f,1200.0f,viewDistance);
+        const float depth=max(bedDepth,shallowFloor);
         const float3 n=cinemaWaterNormal(xz,waterAnimationTime,waterTuning.x,
             uint(vegetationTuning.z),input.traffic==20U?1.0f:.3f);
         const float2 refractedUv=clamp(uv+n.xz*min(depth,3.0f)*.002f,
@@ -2136,7 +2147,9 @@ float4 shadeSurface(PixelInput input) {
             nightFactor,waterAnimationTime,depth,waterTuning.x,
             weatherWetness(),vegetationTuning.w,uint(vegetationTuning.z),
             input.traffic==20U?1U:input.traffic==23U?3U:2U,
-            input.worldPosition,bed,validBed?1.0f:0.0f);
+            input.worldPosition,bed,validBed?1.0f:0.0f,disasterExplosion.w,
+            // Same field and openWater only for the sea; others re-evaluate.
+            input.traffic==20U ? n : 0.0f.xxx);
         const float waveCrest = disasterWaveCrest(xz);
         lit = lerp(lit * (1.0f - waveCrest * 0.20f),
             float3(0.64f, 0.79f, 0.84f), saturate(waveCrest * 0.72f));
