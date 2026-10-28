@@ -139,6 +139,10 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
     renderer.set_authored_building_tiles_visible(true);
     const auto forward=capture(renderer,directory/"glass-forward.png");
     require(forward!=empty,"glass fixture is not visible");
+    renderer.set_glass_range_cull(true);
+    require(capture(renderer,directory/"glass-forward-cull.png")==forward,
+        "glass range culling changed visible pixels");
+    renderer.set_glass_range_cull(false);
     // Change hash/key order without changing the scene or camera.
     stage(renderer,301,2,blue);stage(renderer,302,2,red);
     require(commit(renderer,{{301,2},{302,2}}),"glass order reverse commit failed");
@@ -150,6 +154,77 @@ void render_issue_regressions(Renderer& renderer,const std::filesystem::path& di
     both.vertices.insert(both.vertices.end(),blue.vertices.begin(),blue.vertices.end());
     for(auto index:blue.indices)both.indices.push_back(index+4);
     both.structural_values.assign(both.vertices.size(),254U);
+    renderer.set_authored_building_mesh(both);
+    auto outside=pane(0,{.2F,.8F,.3F});
+    for(auto& vertex:outside.vertices) vertex.position[0]+=100000.F;
+    auto with_outside=both;
+    const auto first_vertex=static_cast<std::uint32_t>(with_outside.vertices.size());
+    with_outside.vertices.insert(with_outside.vertices.end(),outside.vertices.begin(),outside.vertices.end());
+    for(auto index:outside.indices)with_outside.indices.push_back(index+first_vertex);
+    // This pane spans the viewport edge and overlaps the existing depth-sorted
+    // panes; testing only fully outside geometry cannot detect edge loss.
+    auto crossing=pane(1,{.1F,.8F,.7F});
+    for(auto& vertex:crossing.vertices) vertex.position[0]=vertex.position[0]*5.F+50.F;
+    const auto crossing_first=static_cast<std::uint32_t>(with_outside.vertices.size());
+    with_outside.vertices.insert(with_outside.vertices.end(),crossing.vertices.begin(),crossing.vertices.end());
+    for(auto index:crossing.indices)with_outside.indices.push_back(index+crossing_first);
+    with_outside.structural_values.assign(with_outside.vertices.size(),254U);
+    renderer.set_authored_building_mesh(with_outside);
+    renderer.set_glass_range_cull(false);
+    const auto outside_reference=capture(renderer,directory/"glass-outside-reference.png");
+    renderer.set_glass_range_cull(true);
+    require(capture(renderer,directory/"glass-outside-cull.png")==outside_reference,
+        "outside glass culling changed pixels");
+    require(renderer.frame_metrics().glass_range_culled>0,"outside glass range was not culled");
+    for(const auto projection:{CameraProjection::Perspective,CameraProjection::Orthographic}) {
+        camera.projection=projection;renderer.set_camera(camera,MetroZoomBand::Close);
+        renderer.set_time_of_day(22.F);renderer.set_weather(WeatherState::Rain);renderer.set_animation_time(4.0);
+        renderer.set_glass_range_cull(false);
+        const auto reference=capture(renderer,directory/(projection==CameraProjection::Perspective?"glass-rain-perspective-ref.png":"glass-rain-ortho-ref.png"));
+        renderer.set_glass_range_cull(true);
+        require(capture(renderer,directory/(projection==CameraProjection::Perspective?"glass-rain-perspective-cull.png":"glass-rain-ortho-cull.png"))==reference,
+            "glass culling changed rainy night pixels");
+        require(renderer.frame_metrics().glass_range_culled>0,"rain fixture failed to cull outside glass");
+        renderer.set_disaster_shake(0,0,1000,1.F,1.F);
+        renderer.set_glass_range_cull(false);
+        const auto shaken=capture(renderer,directory/(projection==CameraProjection::Perspective?"glass-shake-perspective-ref.png":"glass-shake-ortho-ref.png"));
+        renderer.set_glass_range_cull(true);
+        require(capture(renderer,directory/(projection==CameraProjection::Perspective?"glass-shake-perspective-cull.png":"glass-shake-ortho-cull.png"))==shaken,
+            "glass culling changed shaken pixels");
+        require(!renderer.frame_metrics().glass_range_cull_active && renderer.frame_metrics().glass_range_culled==0,
+            "glass culling remained active during shake");
+        renderer.set_disaster_shake(0,0,0,0,0);
+    }
+    renderer.set_weather(WeatherState::Clear);renderer.set_time_of_day(10.F);renderer.set_animation_time(0);
+    camera.projection=CameraProjection::Perspective;renderer.set_camera(camera,MetroZoomBand::Close);
+    renderer.set_authored_building_mesh({});
+    const auto packed_glass=dictionary_fixture(with_outside);
+    stage(renderer,304,1,packed_glass);
+    require(commit(renderer,{{304,1}}),"packed glass commit failed");
+    renderer.set_authored_building_tiles_visible(true);
+    renderer.set_glass_range_cull(false);
+    const auto packed_reference=capture(renderer,directory/"glass-packed-reference.png");
+    renderer.set_glass_range_cull(true);
+    require(capture(renderer,directory/"glass-packed-cull.png")==packed_reference,
+        "packed tile glass culling changed pixels");
+    require(renderer.frame_metrics().glass_range_culled>0,"packed glass fixture did not cull");
+    renderer.clear_authored_building_tiles();
+    // Legacy and tile key zero share the old sort tie-breaker. Preserve the
+    // entire old sort input instead of changing ordering of equal elements.
+    renderer.set_authored_building_mesh(with_outside);
+    stage(renderer,0,1,red);
+    require(commit(renderer,{{0,1}}),"zero-key glass commit failed");
+    renderer.set_authored_building_tiles_visible(true);
+    renderer.set_glass_range_cull(false);
+    const auto collision_reference=capture(renderer,directory/"glass-key-collision-reference.png");
+    renderer.set_glass_range_cull(true);
+    require(capture(renderer,directory/"glass-key-collision-cull.png")==collision_reference,
+        "glass key collision changed pixels");
+    require(!renderer.frame_metrics().glass_range_cull_active && renderer.frame_metrics().glass_range_culled==0,
+        "glass key collision did not bypass culling");
+    renderer.clear_authored_building_tiles();
+    renderer.set_authored_building_tiles_visible(false);
+    renderer.set_glass_range_cull(false);
     renderer.set_authored_building_mesh(both);
     const auto legacy=capture(renderer,directory/"glass-single-buffer.png");
     std::rotate(both.indices.begin(),both.indices.begin()+6,both.indices.end());
@@ -1283,6 +1358,27 @@ int main() {
         require(renderer.verify_authored_building_tile(9200,1,shared_boxes,shared_tags),"shared shape GPU bytes differ");
         renderer.set_authored_building_tiles_visible(true);frame(renderer);
         require(capture(renderer,directory/"shared_shapes.bmp")==shared_reference,"shared shape shader changed pixels");
+        auto shared_glass=shared_boxes;
+        for(auto& vertex:shared_glass.vertices) { vertex.asset_material=0x40000080U; vertex.color[3]=.45F; }
+        // Add a distant pane to the same published tile so tile-level culling
+        // cannot hide the range-level test.
+        auto distant_glass=box(100000.F,1.5F,10.F,{.5F,.4F,.3F});
+        const auto distant_first=static_cast<std::uint32_t>(shared_glass.vertices.size());
+        for(auto& vertex:distant_glass.vertices) {vertex.asset_material=0x40000080U;vertex.color[3]=.45F;shared_glass.vertices.push_back(vertex);}
+        for(auto index:distant_glass.indices)shared_glass.indices.push_back(distant_first+index);
+        const auto glass_tags=authored_surface_tags(shared_glass);
+        require(compact_tile_mesh(shared_glass,glass_tags).shared_shape_mode(),"glass shared shape fixture did not select shared storage");
+        stage(renderer,9202,1,shared_glass);
+        require(commit(renderer,{{9202,1}}),"shared glass commit failed");
+        renderer.set_authored_culling(true);
+        renderer.set_glass_range_cull(false);
+        const auto shared_glass_reference=capture(renderer,directory/"shared-glass-reference.png");
+        renderer.set_glass_range_cull(true);
+        require(capture(renderer,directory/"shared-glass-cull.png")==shared_glass_reference,
+            "shared shape glass culling changed pixels");
+        require(renderer.frame_metrics().glass_range_cull_active,"shared glass culling was inactive");
+        require(renderer.frame_metrics().glass_range_culled>0,"shared shape glass fixture did not cull");
+        renderer.set_glass_range_cull(false);
         // Exercise actual dusk/night emitters against an unfiltered reference.
         // Both paths keep the same 64 selected lights, occlusion taps and order.
         renderer.clear_authored_building_tiles();

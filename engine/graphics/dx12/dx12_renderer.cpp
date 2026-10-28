@@ -552,6 +552,12 @@ void Dx12Renderer::create_depth_buffer() {
 }
 
 void Dx12Renderer::create_shadow_resources() {
+    std::array<wchar_t,3> glass_cull_value{};
+    const auto glass_cull_length=GetEnvironmentVariableW(L"METROPLEX_GLASS_RANGE_CULL",
+        glass_cull_value.data(),static_cast<DWORD>(glass_cull_value.size()));
+    glass_range_cull_=!(glass_cull_length==1U && glass_cull_value[0]==L'0');
+    core::log_format(core::LogLevel::Info,"Glass range culling default=ON (explicit 0 disables): {}",
+        glass_range_cull_);
     static_assert(shadow_cascade_count_ == sun_shadow_cascade_count);
     std::array<wchar_t,3> raster_value{};
     const auto raster_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_RASTER_SHADOW_COPY",
@@ -4005,8 +4011,11 @@ bool Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
             ++updated;
         }
         gpu.bounds = page->bounds;
-        if(virtual_material_enabled_)gpu.virtual_ranges=virtual_material_cache::build_ranges(
-            page->mesh.vertices,page->mesh.indices,page->visual_values,static_cast<std::uint32_t>(page->mesh.indices.size()));
+        if (virtual_material_enabled_) {
+            gpu.virtual_ranges = page->has_current_virtual_ranges() ? *page->virtual_ranges :
+                virtual_material_cache::build_ranges(page->mesh.vertices, page->mesh.indices,
+                    page->visual_values, static_cast<std::uint32_t>(page->mesh.indices.size()));
+        }
     }
     if (complete) {
         decltype(terrain_pages_) next;
@@ -5349,7 +5358,7 @@ void Dx12Renderer::draw_resident_vegetation(std::span<const VegetationDraw> draw
         const auto index_view=indices->index_buffer_view();
         command_list_->IASetVertexBuffers(0U,3U,views);
         command_list_->IASetIndexBuffer(&index_view);
-        command_list_->DrawIndexedInstanced(index_count,draw.count,0U,0,draw.first);
+        counted_draw_indexed(shadow ? DrawPass::ShadowStatic : DrawPass::Vegetation, index_count,draw.count,0U,0,draw.first);
         if(!shadow) {
             ++frame_metrics_.draw_calls;
             frame_metrics_.vegetation_color_instances+=draw.count;
@@ -7442,6 +7451,11 @@ BuildingDetailDrawIntent Dx12Renderer::preview_building_detail_draw_intent(
 
 void Dx12Renderer::render_frame() {
     if (!initialized_ || extent_.width == 0 || extent_.height == 0) return;
+    frame_metrics_.shadow_depth_copy_commands = 0;
+    frame_metrics_.api_draw_calls = 0;
+    frame_metrics_.glass_range_cull_active = glass_range_cull_ && authored_culling_ && disaster_shake_[3]<=0.F;
+    frame_metrics_.glass_range_candidates = frame_metrics_.glass_range_culled = frame_metrics_.glass_range_conservative = 0;
+    frame_metrics_.api_draw_passes.fill(0);
     update_scene_resolution();
     update_photo_resources();
     const auto desired_shadow_resolution=cinematic_||visual_tuning_.get(VisualTuningId::RenderPurpose)>=3.F?
@@ -8054,7 +8068,7 @@ void Dx12Renderer::render_frame() {
             },
                 [&](std::uint32_t first,std::uint32_t count) {
                     if(!bound) { bind_authored_tile(tile,ordinary); bound=true; }
-                    command_list_->DrawIndexedInstanced(count,1U,first,0,0U);
+                    counted_draw_indexed(shadows ? DrawPass::ShadowStatic : DrawPass::BuildingTiles, count,1U,first,0,0U);
                     ++frame_metrics_.draw_calls;
                     frame_metrics_.triangles += count/3U;
                 });
@@ -8064,7 +8078,7 @@ void Dx12Renderer::render_frame() {
     const auto draw_overlay_range = [&](const OverlayPassRanges& ranges,
         std::optional<OverlayPass> pass, std::uint32_t first, std::uint32_t count) {
         const auto submit = [&](std::uint32_t start, std::uint32_t size) {
-            command_list_->DrawIndexedInstanced(size,1U,start,0,0U);
+            counted_draw_indexed(pass ? DrawPass::Details : DrawPass::ShadowStatic, size,1U,start,0,0U);
             ++frame_metrics_.draw_calls;
             frame_metrics_.triangles += size/3U;
         };
@@ -8803,7 +8817,7 @@ void Dx12Renderer::render_frame() {
                 const auto indices = metro_ground_fallback_.terrain_indices->index_buffer_view();
                 command_list_->IASetVertexBuffers(0U, 2U, views);
                 command_list_->IASetIndexBuffer(&indices);
-                command_list_->DrawIndexedInstanced(metro_ground_fallback_.water_index_begin, 1U, 0U, 0, 0U);
+                counted_draw_indexed(DrawPass::ShadowStatic, metro_ground_fallback_.water_index_begin, 1U, 0U, 0, 0U);
             }
             command_list_->SetPipelineState(terrain_shadow_pipeline_state_.Get());
             if (!adaptive_ground_ready || exact_shadow_coverage)
@@ -8816,7 +8830,7 @@ void Dx12Renderer::render_frame() {
                 const auto index_view = page.indices->index_buffer_view();
                 command_list_->IASetVertexBuffers(0U, 2U, views);
                 command_list_->IASetIndexBuffer(&index_view);
-                command_list_->DrawIndexedInstanced(page.index_count, 1U, 0U, 0, 0U);
+                counted_draw_indexed(DrawPass::ShadowStatic, page.index_count, 1U, 0U, 0, 0U);
             }
         }
         if (zoom_band <= MetroZoomBand::Block && opaque_overlay_shadow_pipeline_state_ &&
@@ -8832,7 +8846,7 @@ void Dx12Renderer::render_frame() {
             const auto indices = metro_overview_.overlay_indices->index_buffer_view();
             command_list_->IASetVertexBuffers(0U, 2U, views);
             command_list_->IASetIndexBuffer(&indices);
-            command_list_->DrawIndexedInstanced(metro_overview_.rock_index_count,
+            counted_draw_indexed(DrawPass::ShadowStatic, metro_overview_.rock_index_count,
                 1U, metro_overview_.rock_index_first, 0, 0U);
         }
         if (cascade == 0U) command_list_->EndQuery(timestamp_query_heap_.Get(),
@@ -8849,7 +8863,7 @@ void Dx12Renderer::render_frame() {
                 const auto index_view = road_page_index_view(page);
                 command_list_->IASetVertexBuffers(0U, 2U, views.data());
                 command_list_->IASetIndexBuffer(&index_view);
-                command_list_->DrawIndexedInstanced(page.index_count, 1U, 0U, 0, 0U);
+                counted_draw_indexed(DrawPass::ShadowStatic, page.index_count, 1U, 0U, 0, 0U);
             }
             // The static rail color path uses these same RoadRenderVertex and
             // semantic-byte streams. Draw it with the shared depth shader so
@@ -8865,7 +8879,7 @@ void Dx12Renderer::render_frame() {
                 command_list_->IASetVertexBuffers(0U,2U,rail_views);
                 command_list_->IASetIndexBuffer(&rail_indices);
                 draw_visible_mesh_ranges(rail_ranges_,light_camera_constants,false,
-                    [&](UINT first,UINT count){command_list_->DrawIndexedInstanced(count,1U,first,0,0U);},
+                    [&](UINT first,UINT count){counted_draw_indexed(DrawPass::ShadowStatic, count,1U,first,0,0U);},
                     authored_culling_ && disaster_shake_[3]<=0.F);
             }
         }
@@ -8879,7 +8893,7 @@ void Dx12Renderer::render_frame() {
             const auto indices = riparian_index_buffer_->index_buffer_view();
             command_list_->IASetVertexBuffers(0U, 2U, views);
             command_list_->IASetIndexBuffer(&indices);
-            command_list_->DrawIndexedInstanced(riparian_index_count_, 1U, 0U, 0, 0U);
+            counted_draw_indexed(DrawPass::ShadowStatic, riparian_index_count_, 1U, 0U, 0, 0U);
         }
         if (cascade == 0U) command_list_->EndQuery(timestamp_query_heap_.Get(),
             D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 34U);
@@ -8905,7 +8919,7 @@ void Dx12Renderer::render_frame() {
                 const auto indices = foliage_prototype_index_buffers_[variant]->index_buffer_view();
                 command_list_->IASetVertexBuffers(0U, 3U, views);
                 command_list_->IASetIndexBuffer(&indices);
-                command_list_->DrawIndexedInstanced(foliage_prototype_index_counts_[variant],
+                counted_draw_indexed(DrawPass::ShadowStatic, foliage_prototype_index_counts_[variant],
                     foliage_shadow_instance_counts_[variant], 0U, 0, 0U);
             }
             for(std::size_t variant=0U;variant<4U;++variant) {
@@ -8921,7 +8935,7 @@ void Dx12Renderer::render_frame() {
                 const auto indices=forest_lod_index_buffers_[0U][variant]->index_buffer_view();
                 command_list_->IASetVertexBuffers(0U,3U,views);
                 command_list_->IASetIndexBuffer(&indices);
-                command_list_->DrawIndexedInstanced(forest_lod_index_counts_[0U][variant],
+                counted_draw_indexed(DrawPass::ShadowStatic, forest_lod_index_counts_[0U][variant],
                     forest_mid_shadow_instance_counts_[variant],0U,0,0U);
             }
             if (resident_vegetation_mode_)
@@ -8963,7 +8977,7 @@ void Dx12Renderer::render_frame() {
             command_list_->IASetVertexBuffers(0U, 2U, authored_views);
             command_list_->IASetIndexBuffer(&authored_index_view);
             const auto draw_shadow_range = [&](std::uint32_t first, std::uint32_t count) {
-                command_list_->DrawIndexedInstanced(count, 1U, first, 0, 0U);
+                counted_draw_indexed(DrawPass::ShadowStatic, count, 1U, first, 0, 0U);
             };
             // Keep casters outside the view camera. Light-space XY only also
             // retains casters when the shadow rasterizer disables depth clipping.
@@ -9010,7 +9024,7 @@ void Dx12Renderer::render_frame() {
                 const auto& range = prototype->lods[lod];
                 const auto instance_view = batch.instance_view();
                 command_list_->IASetVertexBuffers(1U, 1U, &instance_view);
-                command_list_->DrawIndexedInstanced(range.index_count,
+                counted_draw_indexed(DrawPass::ShadowStatic, range.index_count,
                     batch.instance_count, range.first_index, 0, 0U);
             }
         }
@@ -9127,7 +9141,7 @@ void Dx12Renderer::render_frame() {
                 command_list_->RSSetViewports(1U,&copy_viewport);
                 command_list_->RSSetScissorRects(1U,&copy_scissor);
                 command_list_->SetGraphicsRoot32BitConstant(0U,std::bit_cast<std::uint32_t>(float(cascade)),0U);
-                command_list_->DrawInstanced(3U,1U,0U,0U);
+                counted_draw(DrawPass::ShadowCopy, 3U,1U,0U,0U);
                 command_list_->SetGraphicsRoot32BitConstants(0U,20U,cascade_constants[cascade].data(),0U);
             }
         } else {
@@ -9142,6 +9156,7 @@ void Dx12Renderer::render_frame() {
             source.SubresourceIndex=cascade;
             // D3D12 depth/stencil copies must cover the entire subresource.
             command_list_->CopyTextureRegion(&destination,0U,0U,0U,&source,nullptr);
+            ++frame_metrics_.shadow_depth_copy_commands;
         }
         live_to_copy.Transition.StateBefore=D3D12_RESOURCE_STATE_COPY_DEST;
         live_to_copy.Transition.StateAfter=D3D12_RESOURCE_STATE_DEPTH_WRITE;
@@ -9195,7 +9210,7 @@ void Dx12Renderer::render_frame() {
                 const auto indices=rail_train_index_buffers_[frame_index_]->index_buffer_view();
                 command_list_->IASetVertexBuffers(0U,2U,views);
                 command_list_->IASetIndexBuffer(&indices);
-                command_list_->DrawIndexedInstanced(
+                counted_draw_indexed(DrawPass::ShadowLive,
                     static_cast<UINT>(pending_rail_train_.indices.size()),1U,0U,0,0U);
             }
             if(draw_local_roads&&opaque_overlay_shadow_pipeline_state_&&
@@ -9214,7 +9229,7 @@ void Dx12Renderer::render_frame() {
                 const auto indices=road_actors_.indices[frame_index_]->index_buffer_view();
                 command_list_->IASetVertexBuffers(0U,3U,views);
                 command_list_->IASetIndexBuffer(&indices);
-                command_list_->DrawIndexedInstanced(
+                counted_draw_indexed(DrawPass::ShadowLive,
                     static_cast<UINT>(road_actors_.pending.indices.size()),1U,0U,0,0U);
                 command_list_->SetGraphicsRoot32BitConstant(3U, 0U, 5U);
             }
@@ -9251,7 +9266,7 @@ void Dx12Renderer::render_frame() {
                         shadow_geometry.index_count * shadow_geometry.index_stride,
                         shadow_geometry.index_stride == 2U ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT};
                     command_list_->IASetVertexBuffers(0U,3U,views);command_list_->IASetIndexBuffer(&indices);
-                    command_list_->DrawIndexedInstanced(shadow_geometry.index_count,
+                    counted_draw_indexed(DrawPass::ShadowLive, shadow_geometry.index_count,
                         actor_template.visible_counts[frame_index_][cascade+1U],0U,0,0U);
                 }
                 command_list_->SetGraphicsRoot32BitConstant(3U,0U,5U);
@@ -9362,7 +9377,7 @@ void Dx12Renderer::render_frame() {
         command_list_->IASetVertexBuffers(0, 2, vertex_views);
         command_list_->IASetIndexBuffer(&index_view);
         const auto draw_color_range = [&](std::uint32_t first, std::uint32_t count) {
-            command_list_->DrawIndexedInstanced(count, 1, first, 0, 0);
+            counted_draw_indexed(DrawPass::BuildingMesh, count, 1, first, 0, 0);
             ++frame_metrics_.draw_calls;
             frame_metrics_.triangles += count / 3U;
         };
@@ -9488,7 +9503,7 @@ void Dx12Renderer::render_frame() {
             command_list_->IASetVertexBuffers(1, 1, &instance_view);
             std::uint32_t drawn = 0U;
             const auto draw = [&](std::uint32_t first, std::uint32_t count) {
-                command_list_->DrawIndexedInstanced(range.index_count, count,
+                counted_draw_indexed(DrawPass::Instances, range.index_count, count,
                     range.first_index, 0, first);
                 ++frame_metrics_.draw_calls;
                 ++frame_metrics_.instance_draws;
@@ -9552,7 +9567,7 @@ void Dx12Renderer::render_frame() {
         command_list_->IASetVertexBuffers(0U, 2U, views);
         command_list_->IASetIndexBuffer(&indices);
         const auto draw_range = [&](std::uint32_t first, std::uint32_t count) {
-            command_list_->DrawIndexedInstanced(count, 1U, first, 0, 0U);
+            counted_draw_indexed(DrawPass::Water, count, 1U, first, 0, 0U);
             if (query) ++frame_metrics_.water_occlusion_query_draws;
             else { ++frame_metrics_.draw_calls; frame_metrics_.triangles += count / 3U; }
         };
@@ -9597,7 +9612,7 @@ void Dx12Renderer::render_frame() {
                 const auto indices = page.indices->index_buffer_view();
                 command_list_->IASetVertexBuffers(0U, 2U, views);
                 command_list_->IASetIndexBuffer(&indices);
-                command_list_->DrawIndexedInstanced(page.index_count, 1U, 0U, 0, 0U);
+                counted_draw_indexed(DrawPass::Water, page.index_count, 1U, 0U, 0, 0U);
                 ++frame_metrics_.draw_calls;
                 frame_metrics_.triangles += page.index_count / 3U;
             }
@@ -9608,7 +9623,7 @@ void Dx12Renderer::render_frame() {
             const auto indices = water_index_buffers_[0]->index_buffer_view();
             command_list_->IASetVertexBuffers(0U, 2U, views);
             command_list_->IASetIndexBuffer(&indices);
-            command_list_->DrawIndexedInstanced(static_cast<UINT>(pending_water_.indices.size()), 1U, 0U, 0, 0U);
+            counted_draw_indexed(DrawPass::Water, static_cast<UINT>(pending_water_.indices.size()), 1U, 0U, 0, 0U);
             ++frame_metrics_.draw_calls;
             frame_metrics_.triangles += pending_water_.indices.size() / 3U;
         }
@@ -9999,9 +10014,9 @@ void Dx12Renderer::render_frame() {
             const double tile_min_x=tile.x*metres-gutter,tile_min_z=tile.z*metres-gutter;
             const double tile_max_x=tile_min_x+metres+2*gutter,tile_max_z=tile_min_z+metres+2*gutter;
             const auto draw_tile_geometry=[&](const virtual_material_cache::TerrainRanges& ranges,UINT count,UINT first) {
-                if(!ranges.valid){command_list_->DrawIndexedInstanced(count,1,first,0,0);return;}
+                if(!ranges.valid){counted_draw_indexed(DrawPass::Terrain, count,1,first,0,0);return;}
                 UINT pending_first=0,pending_count=0;
-                const auto flush=[&](){if(pending_count)command_list_->DrawIndexedInstanced(pending_count,1,pending_first,0,0);};
+                const auto flush=[&](){if(pending_count)counted_draw_indexed(DrawPass::Terrain, pending_count,1,pending_first,0,0);};
                 for(const auto& range:ranges.ranges) {
                     if(range.first<first || std::uint64_t(range.first)+range.count>std::uint64_t(first)+count)continue;
                     const auto& b=range.bounds;
@@ -10097,7 +10112,7 @@ void Dx12Renderer::render_frame() {
                 command_list_->RSSetViewports(1,&mv);command_list_->RSSetScissorRects(1,&ms);
                 auto source=atlas_table;source.ptr+=UINT64(3+(slot*2+mip-1)*3)*atlas.srv_stride;
                 command_list_->SetGraphicsRootDescriptorTable(10,source);command_list_->SetPipelineState(virtual_material_mip_pipeline_.Get());
-                command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);command_list_->DrawInstanced(3,1,0,0);
+                command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);counted_draw(DrawPass::Terrain, 3,1,0,0);
                 atlas.transition(command_list_.Get(),unsigned(slot),mip,false);
             }
             atlas.plan.publish(slot,std::move(publication_key));++atlas_fills;
@@ -10140,7 +10155,7 @@ void Dx12Renderer::render_frame() {
             command_list_->OMSetRenderTargets(2,&rt,TRUE,nullptr);
             command_list_->SetPipelineState(noise.generate.Get());
             command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-            command_list_->DrawInstanced(3,1,0,0);
+            counted_draw(DrawPass::Terrain, 3,1,0,0);
             noise.transition(command_list_.Get(),false);
             noise.policy.complete_rows(end_row);
         }
@@ -10172,7 +10187,7 @@ void Dx12Renderer::render_frame() {
     const auto draw_virtual_ranges=[&](ID3D12PipelineState* generic,const virtual_material_cache::TerrainRanges& ranges,UINT count,UINT first) {
         if(!atlas_active || !ranges.valid) {
             if(virtual_material_enabled_ && material_cache_action==TerrainMaterialCachePolicy::Action::Fallback)atlas_fallback_triangles+=count/3;
-            command_list_->DrawIndexedInstanced(count,1,first,0,0);return;
+            counted_draw_indexed(DrawPass::Terrain, count,1,first,0,0);return;
         }
         const auto route_start=capture_path?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
         auto& atlas=*virtual_atlas_;unsigned submissions=0;
@@ -10189,7 +10204,7 @@ void Dx12Renderer::render_frame() {
                 bind_small_noise();
                 atlas_fallback_triangles+=pending_count/3;
             }
-            command_list_->DrawIndexedInstanced(pending_count,1,pending_first,0,0);++submissions;
+            counted_draw_indexed(DrawPass::Terrain, pending_count,1,pending_first,0,0);++submissions;
         };
         for(const auto& range:ranges.ranges) {
             if(range.first<first || std::uint64_t(range.first)+range.count>std::uint64_t(first)+count)continue;
@@ -10260,7 +10275,7 @@ void Dx12Renderer::render_frame() {
             bind_terrain_constants(0U);
             command_list_->OMSetStencilRef(2U);
             command_list_->SetPipelineState(select_terrain_pipeline(terrain_water_pipeline_state_.Get()));
-            command_list_->DrawIndexedInstanced(metro_ground_fallback_.terrain_index_count -
+            counted_draw_indexed(DrawPass::Terrain, metro_ground_fallback_.terrain_index_count -
                 metro_ground_fallback_.water_index_begin, 1, metro_ground_fallback_.water_index_begin, 0, 0);
             ++frame_metrics_.draw_calls;
             command_list_->OMSetStencilRef(1U);
@@ -10290,7 +10305,7 @@ void Dx12Renderer::render_frame() {
             bind_terrain_constants(0U);
             command_list_->OMSetStencilRef(2U);
             command_list_->SetPipelineState(select_terrain_pipeline(terrain_water_pipeline_state_.Get()));
-            command_list_->DrawIndexedInstanced(metro_overview_.terrain_index_count -
+            counted_draw_indexed(DrawPass::Terrain, metro_overview_.terrain_index_count -
                 metro_overview_.water_index_begin, 1, metro_overview_.water_index_begin, 0, 0);
             ++frame_metrics_.draw_calls;
             ++frame_metrics_.overview_terrain_draws;
@@ -10358,7 +10373,7 @@ void Dx12Renderer::render_frame() {
             metro_overview_.overlay_index_count - rock_first);
         const auto draw_range = [&](std::uint32_t first, std::uint32_t count) {
             if (count == 0U) return;
-            command_list_->DrawIndexedInstanced(count, 1, first, 0, 0);
+            counted_draw_indexed(DrawPass::Other, count, 1, first, 0, 0);
             ++frame_metrics_.draw_calls;
             ++frame_metrics_.visible_pages;
             frame_metrics_.triangles += count / 3U;
@@ -10397,7 +10412,7 @@ void Dx12Renderer::render_frame() {
             (!authored_culling_ || disaster_shake_[3]>0.F || rail_frustum.visible(range)) &&
             !optional_range_faded(range,camera_.center_x,camera_.center_y,
                 visual_tuning_.get(VisualTuningId::SmallPropFadeDistance));},
-            [&](UINT first,UINT count){command_list_->DrawIndexedInstanced(count,1U,first,0,0U);
+            [&](UINT first,UINT count){counted_draw_indexed(DrawPass::TransportBase, count,1U,first,0,0U);
                 ++frame_metrics_.draw_calls;frame_metrics_.triangles+=count/3U;});
     }
     // Replay transport transparency only after all opaque world geometry.
@@ -10424,7 +10439,7 @@ void Dx12Renderer::render_frame() {
                 tinted_glass_pipeline_state_.Get()) : authored_glass_pipeline_state_.Get()) :
                 opaque_overlay_pipeline_state_.Get();
             command_list_->SetPipelineState(overlay_pipeline);
-            command_list_->DrawIndexedInstanced(
+            counted_draw_indexed(transparent ? DrawPass::TransportTransparent : DrawPass::TransportOpaque,
                 static_cast<UINT>(pending_rail_train_.indices.size()),1,0,0,0);
             ++frame_metrics_.draw_calls;
             frame_metrics_.triangles +=
@@ -10450,7 +10465,7 @@ void Dx12Renderer::render_frame() {
             auto* pipeline=transparent ? road_actor_transparent_pipeline_state_.Get() :
                 road_actor_pipeline_state_.Get();
             command_list_->SetPipelineState(pipeline);
-            command_list_->DrawIndexedInstanced(static_cast<UINT>(road_actors_.pending.indices.size()), 1U, 0U, 0, 0U);
+            counted_draw_indexed(transparent ? DrawPass::TransportTransparent : DrawPass::TransportOpaque, static_cast<UINT>(road_actors_.pending.indices.size()), 1U, 0U, 0, 0U);
             ++frame_metrics_.draw_calls;
             frame_metrics_.triangles += road_actors_.pending.indices.size() / 3U;
         }
@@ -10513,7 +10528,7 @@ void Dx12Renderer::render_frame() {
                             ordered_views[2].SizeInBytes=sizeof(GpuRoadActorInstance);
                             command_list_->IASetVertexBuffers(0U,3U,ordered_views.data());
                             command_list_->IASetIndexBuffer(&indices);
-                            command_list_->DrawIndexedInstanced(actor_template.index_count,1U,0U,0,0U);
+                            counted_draw_indexed(transparent ? DrawPass::TransportTransparent : DrawPass::TransportOpaque, actor_template.index_count,1U,0U,0,0U);
                             result.issued_events.push_back({node.stable_id,node.template_key,node.local_index,
                                 static_cast<std::uint32_t>(result.issued_events.size()),1U});
                             ++result.ordinary_draws;++frame_metrics_.draw_calls;++frame_metrics_.compact_actor_draws;
@@ -10532,7 +10547,7 @@ void Dx12Renderer::render_frame() {
                         if(actor_template.maximum_source_alpha*road_actor_instance_scratch_[first+i].tint[3]<.999F) {++i;continue;}
                         const UINT begin=i++;
                         while(i<count&&!(actor_template.maximum_source_alpha*road_actor_instance_scratch_[first+i].tint[3]<.999F))++i;
-                        command_list_->DrawIndexedInstanced(actor_template.index_count,i-begin,0U,0,begin);
+                        counted_draw_indexed(transparent ? DrawPass::TransportTransparent : DrawPass::TransportOpaque, actor_template.index_count,i-begin,0U,0,begin);
                         ++frame_metrics_.draw_calls;++frame_metrics_.compact_actor_draws;
                         frame_metrics_.triangles+=actor_template.index_count/3U*(i-begin);
                     }
@@ -10546,13 +10561,13 @@ void Dx12Renderer::render_frame() {
                         if(road_actor_instance_scratch_[first+i].tint[3]>=1.F) {++i;continue;}
                         const UINT begin=i++;
                         while(i<count&&!(road_actor_instance_scratch_[first+i].tint[3]>=1.F))++i;
-                        command_list_->DrawIndexedInstanced(actor_template.index_count,i-begin,0U,0,begin);
+                        counted_draw_indexed(transparent ? DrawPass::TransportTransparent : DrawPass::TransportOpaque, actor_template.index_count,i-begin,0U,0,begin);
                         ++frame_metrics_.draw_calls;++frame_metrics_.compact_actor_draws;
                         frame_metrics_.triangles+=actor_template.index_count/3U*(i-begin);
                     }
                     continue;
                 }
-                command_list_->DrawIndexedInstanced(actor_template.index_count,
+                counted_draw_indexed(transparent ? DrawPass::TransportTransparent : DrawPass::TransportOpaque, actor_template.index_count,
                     actor_template.visible_counts[frame_index_][0U],0U,0,0U);
                 ++frame_metrics_.draw_calls;
                 ++frame_metrics_.compact_actor_draws;
@@ -10584,7 +10599,7 @@ void Dx12Renderer::render_frame() {
             const auto index_view = road_page_index_view(page);
             command_list_->IASetVertexBuffers(0, 2, vertex_views.data());
             command_list_->IASetIndexBuffer(&index_view);
-            command_list_->DrawIndexedInstanced(page.index_count, 1, 0, 0, 0);
+            counted_draw_indexed(DrawPass::Roads, page.index_count, 1, 0, 0, 0);
             ++frame_metrics_.draw_calls;
             ++frame_metrics_.visible_pages;
             frame_metrics_.triangles += page.index_count / 3U;
@@ -10596,7 +10611,7 @@ void Dx12Renderer::render_frame() {
         const auto index_view = index_buffer_->index_buffer_view();
         command_list_->IASetVertexBuffers(0, 2, vertex_views);
         command_list_->IASetIndexBuffer(&index_view);
-        command_list_->DrawIndexedInstanced(index_count_, 1, 0, 0, 0);
+        counted_draw_indexed(DrawPass::Roads, index_count_, 1, 0, 0, 0);
         ++frame_metrics_.draw_calls;
         frame_metrics_.triangles += index_count_ / 3U;
     }
@@ -10614,7 +10629,7 @@ void Dx12Renderer::render_frame() {
         const auto indices = riparian_index_buffer_->index_buffer_view();
         command_list_->IASetVertexBuffers(0U, 2U, views);
         command_list_->IASetIndexBuffer(&indices);
-        command_list_->DrawIndexedInstanced(riparian_index_count_, 1U, 0U, 0, 0U);
+        counted_draw_indexed(DrawPass::Vegetation, riparian_index_count_, 1U, 0U, 0, 0U);
         ++frame_metrics_.draw_calls;
         frame_metrics_.triangles += riparian_index_count_ / 3U;
     }
@@ -10627,7 +10642,7 @@ void Dx12Renderer::render_frame() {
         const auto indices = near_grass_index_buffer_->index_buffer_view();
         command_list_->IASetVertexBuffers(0U, 2U, views);
         command_list_->IASetIndexBuffer(&indices);
-        command_list_->DrawIndexedInstanced(near_grass_index_count_, 1U, 0U, 0, 0U);
+        counted_draw_indexed(DrawPass::Vegetation, near_grass_index_count_, 1U, 0U, 0, 0U);
         ++frame_metrics_.draw_calls;
         frame_metrics_.triangles += near_grass_index_count_ / 3U;
     }
@@ -10651,7 +10666,7 @@ void Dx12Renderer::render_frame() {
             const auto indices = foliage_prototype_index_buffers_[variant]->index_buffer_view();
             command_list_->IASetVertexBuffers(0U, 3U, views);
             command_list_->IASetIndexBuffer(&indices);
-            command_list_->DrawIndexedInstanced(foliage_prototype_index_counts_[variant],
+            counted_draw_indexed(DrawPass::Vegetation, foliage_prototype_index_counts_[variant],
                 foliage_instance_counts_[variant], 0U, 0, 0U);
             ++frame_metrics_.draw_calls;
             frame_metrics_.triangles += static_cast<std::size_t>(foliage_prototype_index_counts_[variant]) *
@@ -10671,7 +10686,7 @@ void Dx12Renderer::render_frame() {
             const auto indices=forest_lod_index_buffers_[lod][variant]->index_buffer_view();
             command_list_->IASetVertexBuffers(0U,3U,views);
             command_list_->IASetIndexBuffer(&indices);
-            command_list_->DrawIndexedInstanced(forest_lod_index_counts_[lod][variant],
+            counted_draw_indexed(DrawPass::Vegetation, forest_lod_index_counts_[lod][variant],
                 forest_lod_instance_counts_[lod][variant],0U,0,0U);
             ++frame_metrics_.draw_calls;
             frame_metrics_.triangles+=static_cast<std::size_t>(forest_lod_index_counts_[lod][variant])*
@@ -10759,7 +10774,7 @@ void Dx12Renderer::render_frame() {
         const auto indices=rail_glass_index_buffers_[0]->index_buffer_view();
         command_list_->IASetVertexBuffers(0U,2U,views);
         command_list_->IASetIndexBuffer(&indices);
-        command_list_->DrawIndexedInstanced(static_cast<UINT>(rail_glass_indices_.size()),1U,0U,0,0U);
+        counted_draw_indexed(DrawPass::Glass, static_cast<UINT>(rail_glass_indices_.size()),1U,0U,0,0U);
         ++frame_metrics_.draw_calls;
         frame_metrics_.triangles+=rail_glass_indices_.size()/3U;
     }
@@ -10784,8 +10799,11 @@ void Dx12Renderer::render_frame() {
                 tinted_glass_pipeline_state_.Get()) : authored_glass_pipeline_state_.Get());
         struct GlassDraw { const AuthoredBuildingTileGpu* tile; const MeshVisibilityRange* range; std::uint64_t key; double depth; };
         std::vector<GlassDraw> draws;
+        const MeshVisibilityFrustum glass_frustum(camera_constants,true);
         const auto append=[&](const AuthoredBuildingTileGpu* tile, std::uint64_t key, const auto& ranges) {
             for (const auto& range:ranges) {
+                ++frame_metrics_.glass_range_candidates;
+                if (!range.glass_cull_safe) ++frame_metrics_.glass_range_conservative;
                 const double x=(double(range.minimum[0])+range.maximum[0])*.5-camera_.center_x;
                 const double y=(double(range.minimum[1])+range.maximum[1])*.5;
                 const double z=(double(range.minimum[2])+range.maximum[2])*.5-camera_.center_y;
@@ -10804,6 +10822,24 @@ void Dx12Renderer::render_frame() {
                     (authored_culling_ && disaster_shake_[3]<=0.F && !frustum.visible(tile.bounds))) continue;
                 append(&tile,key,tile.glass_ranges);
             }
+        }
+        // Preserve the old sort input when its comparator can have ambiguous
+        // keys or non-finite depths. Otherwise removing only invisible ranges
+        // cannot change the relative order of surviving, distinct keys.
+        bool legacy=false, tile_zero=false, finite_depths=true;
+        for(const auto& draw:draws) {
+            legacy |= draw.tile==nullptr;
+            tile_zero |= draw.tile!=nullptr && draw.key==0U;
+            finite_depths &= std::isfinite(draw.depth);
+        }
+        if ((legacy && tile_zero) || !finite_depths) frame_metrics_.glass_range_cull_active=false;
+        if (frame_metrics_.glass_range_cull_active) {
+            const auto end=std::remove_if(draws.begin(),draws.end(),[&](const auto& draw) {
+                if (!draw.range->glass_cull_safe || glass_frustum.visible(*draw.range)) return false;
+                ++frame_metrics_.glass_range_culled;
+                return true;
+            });
+            draws.erase(end,draws.end());
         }
         std::sort(draws.begin(),draws.end(),[](const auto& a,const auto& b) {
             if (a.depth!=b.depth) return a.depth>b.depth;
@@ -10832,7 +10868,7 @@ void Dx12Renderer::render_frame() {
             // Coalesce only adjacent ranges that remain adjacent after sorting.
             while (i<draws.size() && draws[i].tile==bound && draws[i].range->first==first+count)
                 count+=draws[i++].range->count;
-            command_list_->DrawIndexedInstanced(count,1U,first,0,0U);
+            counted_draw_indexed(DrawPass::Glass, count,1U,first,0,0U);
             ++frame_metrics_.draw_calls;frame_metrics_.triangles+=count/3U;
         }
     }
@@ -10858,7 +10894,7 @@ void Dx12Renderer::render_frame() {
                     traffic->vertex_buffer_view(sizeof(std::uint8_t))};
                 const auto index_view=indices->index_buffer_view();
                 command_list_->IASetVertexBuffers(0U,2U,views);command_list_->IASetIndexBuffer(&index_view);
-                command_list_->DrawIndexedInstanced(count,1U,0U,0,0U);
+                counted_draw_indexed(DrawPass::Water, count,1U,0U,0,0U);
                 if(query)++frame_metrics_.water_occlusion_query_draws;
                 else {
                     ++frame_metrics_.draw_calls;frame_metrics_.triangles+=count/3U;
@@ -10958,7 +10994,7 @@ void Dx12Renderer::render_frame() {
             const auto indices = disaster_water_index_buffers_[0]->index_buffer_view();
             command_list_->IASetVertexBuffers(0U, 2U, views);
             command_list_->IASetIndexBuffer(&indices);
-            command_list_->DrawIndexedInstanced(
+            counted_draw_indexed(DrawPass::Water,
                 static_cast<UINT>(pending_disaster_water_.indices.size()), 1U, 0U, 0, 0U);
             ++frame_metrics_.draw_calls;
             ++frame_metrics_.visible_water_pages;
@@ -10983,7 +11019,7 @@ void Dx12Renderer::render_frame() {
             command_list_->IASetVertexBuffers(0,2,views);command_list_->IASetIndexBuffer(&index_view);
             draw_visible_mesh_ranges(ranges,detail_camera_constants,true,
                 [&](std::uint32_t first,std::uint32_t count) {
-                    command_list_->DrawIndexedInstanced(count,1,first,0,0);
+                    counted_draw_indexed(DrawPass::Details, count,1,first,0,0);
                     ++frame_metrics_.draw_calls;frame_metrics_.triangles+=count/3;
                 },true);
         };
@@ -10995,7 +11031,7 @@ void Dx12Renderer::render_frame() {
                 bind_authored_tile(tile,overview_overlay_pipeline_state_.Get());
                 draw_visible_mesh_ranges(tile.smoke_ranges,detail_camera_constants,true,
                     [&](std::uint32_t first,std::uint32_t count) {
-                        command_list_->DrawIndexedInstanced(count,1,first,0,0);
+                        counted_draw_indexed(DrawPass::Details, count,1,first,0,0);
                         ++frame_metrics_.draw_calls;frame_metrics_.triangles+=count/3;
                     },true);
             }
@@ -11021,7 +11057,7 @@ void Dx12Renderer::render_frame() {
         const auto indices = fire_index_buffers_[frame_index_]->index_buffer_view();
         command_list_->IASetVertexBuffers(0, 2, views);
         command_list_->IASetIndexBuffer(&indices);
-        command_list_->DrawIndexedInstanced(static_cast<UINT>(pending_fire_.indices.size()), 1, 0, 0, 0);
+        counted_draw_indexed(DrawPass::Details, static_cast<UINT>(pending_fire_.indices.size()), 1, 0, 0, 0);
         ++frame_metrics_.draw_calls;
         frame_metrics_.triangles += pending_fire_.indices.size() / 3;
         bind_terrain_constants(0);
@@ -11049,7 +11085,7 @@ void Dx12Renderer::render_frame() {
             if((preview_pass_mask_&(1U<<pass))==0U) continue;
             auto* overlay_pipeline=preview_pipelines[pass];
             command_list_->SetPipelineState(overlay_pipeline);
-            command_list_->DrawIndexedInstanced(
+            counted_draw_indexed(DrawPass::Details,
                 static_cast<UINT>(pending_preview_.indices.size()),1,0,0,0);
             ++frame_metrics_.draw_calls;
             frame_metrics_.triangles +=
@@ -11423,7 +11459,7 @@ void Dx12Renderer::render_frame() {
     if (ao_enabled) {
         command_list_->SetPipelineState(ssao_pipeline_state_.Get());
         command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        command_list_->DrawInstanced(3U, 1U, 0U, 0U);
+        counted_draw(DrawPass::Post, 3U, 1U, 0U, 0U);
         ++frame_metrics_.draw_calls;
         ++frame_metrics_.triangles;
     }
@@ -11455,7 +11491,7 @@ void Dx12Renderer::render_frame() {
     frame_metrics_.perspective_temporal_enabled=experimental_perspective_temporal_;
     frame_metrics_.perspective_temporal_selected=perspective_temporal;
     command_list_->SetPipelineState(perspective_temporal ? temporal_perspective_pipeline_state_.Get() : temporal_pipeline_state_.Get());
-    command_list_->DrawInstanced(3U, 1U, 0U, 0U);
+    counted_draw(DrawPass::Post, 3U, 1U, 0U, 0U);
     ++frame_metrics_.draw_calls;
     ++frame_metrics_.triangles;
 
@@ -11488,7 +11524,7 @@ void Dx12Renderer::render_frame() {
         command_list_->RSSetViewports(1U, &bloom_half_viewport);
         command_list_->RSSetScissorRects(1U, &bloom_half_scissor);
         command_list_->SetPipelineState(bloom_extract_pipeline_state_.Get());
-        command_list_->DrawInstanced(3U, 1U, 0U, 0U);
+        counted_draw(DrawPass::Post, 3U, 1U, 0U, 0U);
         ++frame_metrics_.draw_calls;
         ++frame_metrics_.triangles;
 
@@ -11515,7 +11551,7 @@ void Dx12Renderer::render_frame() {
         command_list_->RSSetViewports(1U, &bloom_quarter_viewport);
         command_list_->RSSetScissorRects(1U, &bloom_quarter_scissor);
         command_list_->SetPipelineState(bloom_downsample_pipeline_state_.Get());
-        command_list_->DrawInstanced(3U, 1U, 0U, 0U);
+        counted_draw(DrawPass::Post, 3U, 1U, 0U, 0U);
         ++frame_metrics_.draw_calls;
         ++frame_metrics_.triangles;
     }
@@ -11548,7 +11584,7 @@ void Dx12Renderer::render_frame() {
         command_list_->OMSetRenderTargets(1U,&cloud_rtv,FALSE,nullptr);
         command_list_->RSSetViewports(1U,&cloud_viewport);command_list_->RSSetScissorRects(1U,&cloud_scissor);
         command_list_->SetPipelineState(cloud_volume_lut_pipeline_.Get());
-        command_list_->DrawInstanced(3U,1U,0U,0U);
+        counted_draw(DrawPass::Post, 3U,1U,0U,0U);
         ++frame_metrics_.draw_calls;++frame_metrics_.triangles;
         std::swap(cloud_barrier.Transition.StateBefore,cloud_barrier.Transition.StateAfter);
         command_list_->ResourceBarrier(1U,&cloud_barrier);
@@ -11574,7 +11610,7 @@ void Dx12Renderer::render_frame() {
         command_list_->RSSetViewports(1U, &viewport);
         command_list_->RSSetScissorRects(1U, &scissor);
         command_list_->SetPipelineState(cloud_volume_ready ? photo_prepare_cloud_pipeline_.Get() : photo_prepare_pipeline_state_.Get());
-        command_list_->DrawInstanced(3U, 1U, 0U, 0U);
+        counted_draw(DrawPass::Post, 3U, 1U, 0U, 0U);
         transition_photo(photo_prepared_target_.Get(), false);
         transition_photo(photo_far_target_.Get(), true);
         transition_photo(photo_near_target_.Get(), true);
@@ -11583,7 +11619,7 @@ void Dx12Renderer::render_frame() {
         command_list_->RSSetViewports(1U, &bloom_half_viewport);
         command_list_->RSSetScissorRects(1U, &bloom_half_scissor);
         command_list_->SetPipelineState(photo_bokeh_pipeline_state_.Get());
-        command_list_->DrawInstanced(3U, 1U, 0U, 0U);
+        counted_draw(DrawPass::Post, 3U, 1U, 0U, 0U);
         transition_photo(photo_far_target_.Get(), false);
         transition_photo(photo_near_target_.Get(), false);
         frame_metrics_.draw_calls += 2U;
@@ -11680,7 +11716,7 @@ void Dx12Renderer::render_frame() {
         command_list_->RSSetViewports(1U,&lut_viewport);
         command_list_->RSSetScissorRects(1U,&lut_scissor);
         command_list_->SetPipelineState(ground_air_lut_pipeline_state_.Get());
-        command_list_->DrawInstanced(3U,1U,0U,0U);
+        counted_draw(DrawPass::Post, 3U,1U,0U,0U);
         ++frame_metrics_.draw_calls; ++frame_metrics_.triangles;
         std::swap(barrier.Transition.StateBefore,barrier.Transition.StateAfter);
         command_list_->ResourceBarrier(1U,&barrier);
@@ -11698,7 +11734,7 @@ void Dx12Renderer::render_frame() {
          normal_composite ? tone_map_normal_cloud_pipeline_.Get() : tone_map_cloud_pipeline_.Get()) :
         (use_ground_air ? tone_map_ground_air_pipeline_state_.Get() :
          normal_composite ? tone_map_normal_pipeline_state_.Get() : tone_map_pipeline_state_.Get()));
-    command_list_->DrawInstanced(3U, 1U, 0U, 0U);
+    counted_draw(DrawPass::Post, 3U, 1U, 0U, 0U);
     ++frame_metrics_.draw_calls;
     ++frame_metrics_.triangles;
     // NATIVE_GLASS_TONEMAP_END / NATIVE_GLASS_COMPOSITE_BEGIN.
@@ -11724,7 +11760,7 @@ void Dx12Renderer::render_frame() {
             const D3D12_VIEWPORT native_glass_blur_viewport{0,0,static_cast<float>(bw),static_cast<float>(bh),0,1};
             const D3D12_RECT small_scissor{0,0,static_cast<LONG>(bw),static_cast<LONG>(bh)};
             command_list_->RSSetViewports(1,&native_glass_blur_viewport);command_list_->RSSetScissorRects(1,&small_scissor);
-            command_list_->SetPipelineState(native_glass_blur_pso_.Get());command_list_->DrawInstanced(3,1,0,0);
+            command_list_->SetPipelineState(native_glass_blur_pso_.Get());counted_draw(DrawPass::Post, 3,1,0,0);
             glass_transition(native_glass_blur_target_.Get(),false);
             ++frame_metrics_.draw_calls;++frame_metrics_.triangles;
         }
@@ -11734,7 +11770,7 @@ void Dx12Renderer::render_frame() {
         // Composite PSO alpha blending needs an initialized destination for every pixel.
         auto copy_constants=blur_constants;copy_constants[13]=-1.F;
         command_list_->SetGraphicsRoot32BitConstants(1,16,copy_constants.data(),0);
-        command_list_->SetPipelineState(native_glass_composite_pso_.Get());command_list_->DrawInstanced(3,1,0,0);
+        command_list_->SetPipelineState(native_glass_composite_pso_.Get());counted_draw(DrawPass::Post, 3,1,0,0);
         ++frame_metrics_.draw_calls;++frame_metrics_.triangles;
         for(std::uint32_t i=0;i<draw_snapshot.count;++i) {
             const auto& t=draw_snapshot.surfaces[i];
@@ -11745,7 +11781,7 @@ void Dx12Renderer::render_frame() {
             const D3D12_RECT region{static_cast<LONG>(std::floor(std::max(t.x,t.clip_left))),static_cast<LONG>(std::floor(std::max(t.y,t.clip_top))),
                 static_cast<LONG>(std::ceil(std::min(t.x+t.width,t.clip_right))),static_cast<LONG>(std::ceil(std::min(t.y+t.height,t.clip_bottom)))};
             command_list_->RSSetScissorRects(1,&region);
-            command_list_->SetGraphicsRoot32BitConstants(1,16,constants.data(),0);command_list_->DrawInstanced(3,1,0,0);
+            command_list_->SetGraphicsRoot32BitConstants(1,16,constants.data(),0);counted_draw(DrawPass::Post, 3,1,0,0);
             ++frame_metrics_.draw_calls;++frame_metrics_.triangles;++surfaces_proof.composite_draw_count;
             surfaces_proof.scissor_pixel_area+=static_cast<std::uint64_t>(region.right-region.left)*(region.bottom-region.top);
             surfaces_proof.modes[i]=opaque?NativeGlassMode::OpaqueFallback:NativeGlassMode::Glass;
@@ -11815,7 +11851,7 @@ void Dx12Renderer::render_frame() {
         const auto index_view = ui_index_buffers_[0]->index_buffer_view();
         command_list_->IASetVertexBuffers(0, 1, &vertex_view);
         command_list_->IASetIndexBuffer(&index_view);
-        command_list_->DrawIndexedInstanced(static_cast<UINT>(pending_ui_.indices.size()), 1, 0, 0, 0);
+        counted_draw_indexed(DrawPass::Ui, static_cast<UINT>(pending_ui_.indices.size()), 1, 0, 0, 0);
         ++frame_metrics_.draw_calls;
         frame_metrics_.ui_draw_calls = 1U;
         frame_metrics_.ui_vertices = pending_ui_.vertices.size();

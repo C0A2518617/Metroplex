@@ -1,5 +1,6 @@
 #include "engine/graphics/terrain_render.h"
 #include "engine/graphics/hachiyo_surface_mesh.h"
+#include "engine/graphics/virtual_material_ranges.h"
 
 #include "engine/terrain/hydrology.h"
 #include "engine/terrain/terrain_material.h"
@@ -16,6 +17,18 @@
 
 namespace metroplex::graphics {
 namespace {
+std::size_t virtual_range_cpu_bytes(const TerrainRenderPage& page) noexcept {
+    if (!page.virtual_ranges) return 0U;
+    const auto& ranges = *page.virtual_ranges;
+    std::size_t bytes = sizeof(ranges) + ranges.ranges.capacity() * sizeof(virtual_material_cache::TerrainRange);
+    if (ranges.coverage) {
+        const auto& coverage = *ranges.coverage;
+        bytes += sizeof(coverage) + coverage.boundary.capacity() * sizeof(virtual_material_cache::CoverageEdge);
+        for (const auto& seam : coverage.seams)
+            bytes += seam.capacity() * sizeof(virtual_material_cache::SeamVertex);
+    }
+    return bytes;
+}
 std::uint64_t mix_u64(std::uint64_t hash, std::uint64_t value) noexcept {
     hash ^= value + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
     return hash;
@@ -752,7 +765,7 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
             metrics_.vertices += page->mesh.vertices.size();
             metrics_.indices += page->mesh.indices.size();
             metrics_.cpu_bytes += page->mesh.vertices.capacity() * sizeof(TerrainRenderVertex) +
-                page->mesh.indices.capacity() * sizeof(std::uint32_t) + page->visual_values.capacity();
+                page->mesh.indices.capacity() * sizeof(std::uint32_t) + page->visual_values.capacity() + virtual_range_cpu_bytes(*page);
             metrics_.gpu_bytes += page->mesh.vertices.size() * sizeof(TerrainRenderVertex) +
                 page->mesh.indices.size() * sizeof(std::uint32_t) + page->visual_values.size();
         }
@@ -903,6 +916,7 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
             !terrain::terrain_generator_is_hachiyo(heightfield.config().generator_version) &&
             !found->second.mesh.vertices.empty()) {
             auto& page = found->second;
+            page.virtual_ranges.reset();
             page.visual_values.clear();
             for (std::uint32_t dz = 0; dz < tile_size; ++dz) {
                 for (std::uint32_t dx = 0; dx < tile_size; ++dx) {
@@ -957,7 +971,7 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
     for (const auto* page : page_views_) {
         metrics_.vertices += page->mesh.vertices.size(); metrics_.indices += page->mesh.indices.size();
         metrics_.cpu_bytes += page->mesh.vertices.capacity() * sizeof(TerrainRenderVertex) +
-            page->mesh.indices.capacity() * sizeof(std::uint32_t) + page->visual_values.capacity();
+            page->mesh.indices.capacity() * sizeof(std::uint32_t) + page->visual_values.capacity() + virtual_range_cpu_bytes(*page);
         metrics_.gpu_bytes += page->mesh.vertices.size() * sizeof(TerrainRenderVertex) +
             page->mesh.indices.size() * sizeof(std::uint32_t) + page->visual_values.size();
     }
@@ -1127,7 +1141,7 @@ bool TerrainRenderPageCache::accept_async(const AsyncTicket& ticket, TerrainRend
         metrics_.vertices += active->mesh.vertices.size();
         metrics_.indices += active->mesh.indices.size();
         metrics_.cpu_bytes += active->mesh.vertices.capacity() * sizeof(TerrainRenderVertex) +
-            active->mesh.indices.capacity() * sizeof(std::uint32_t) + active->visual_values.capacity();
+            active->mesh.indices.capacity() * sizeof(std::uint32_t) + active->visual_values.capacity() + virtual_range_cpu_bytes(*active);
         metrics_.gpu_bytes += active->mesh.vertices.size() * sizeof(TerrainRenderVertex) +
             active->mesh.indices.size() * sizeof(std::uint32_t) + active->visual_values.size();
     }
@@ -1257,6 +1271,22 @@ void TerrainRenderAsyncWorker::run(std::stop_token stop) {
             for (const auto* page : cache.pages()) {
                 if (page != nullptr && page->id == request.tile) {
                     result.page = *page;
+                    if (request.prepare_virtual_ranges) {
+                        auto& selected = *result.page;
+                        try {
+                            selected.virtual_ranges = std::make_shared<const virtual_material_cache::TerrainRanges>(
+                                virtual_material_cache::build_ranges(selected.mesh.vertices, selected.mesh.indices,
+                                    selected.visual_values, static_cast<std::uint32_t>(selected.mesh.indices.size())));
+                            selected.virtual_ranges_owner = selected.id;
+                            selected.virtual_ranges_source_version = selected.source_version;
+                            selected.virtual_ranges_geometry_version = selected.geometry_version;
+                            selected.virtual_ranges_visual_version = selected.visual_version;
+                        } catch (const std::exception&) {
+                            // The mesh remains usable; the renderer retries the
+                            // original synchronous path when no proof is ready.
+                            selected.virtual_ranges.reset();
+                        }
+                    }
                     break;
                 }
             }

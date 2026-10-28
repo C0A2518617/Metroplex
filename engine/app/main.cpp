@@ -9545,6 +9545,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 request.tile = ticket.id;
                 request.render_step = ticket.render_step;
                 request.tile_size = ticket.tile_size;
+                request.prepare_virtual_ranges = renderer.virtual_material_enabled();
                 try {
                     const auto snapshot_started = std::chrono::steady_clock::now();
                     request.terrain = terrain_heightfield.render_snapshot(
@@ -12724,13 +12725,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             bool first_asset = true;
             for (const auto& [asset_id, definition] : latest_assets) {
                 (void)asset_id;
-                const auto compiled = corridor::compile_corridor_definition(*definition);
+                // The registry already compiled this exact asset revision when it
+                // was added. Reuse that result instead of rebuilding its geometry
+                // for every UI snapshot; retain the original fallback if absent.
+                const auto* runtime = corridor_runtime.registry().find_runtime(
+                    definition->asset_id, definition->revision);
+                const auto fallback = runtime == nullptr ?
+                    std::optional{corridor::compile_corridor_definition(*definition)} : std::nullopt;
                 if (!first_asset) snapshot << ',';
                 first_asset = false;
                 snapshot << "{\"key\":\"" << corridor_asset_key({definition->asset_id, definition->revision})
                     << "\",\"name\":\"" << json_escape(definition->name)
                     << "\",\"revision\":" << definition->revision
-                    << ",\"width\":" << (compiled.success() ? compiled.runtime.total_width : 0.0) << '}';
+                    << ",\"width\":" << (runtime != nullptr ? runtime->total_width :
+                        fallback->success() ? fallback->runtime.total_width : 0.0) << '}';
             }
             snapshot << "],\"draft\":";
             const auto* draft = road_builder_editor.draft();
@@ -16210,6 +16218,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             double sim_outcomes_finance_ms = 0.0;
             double sim_session_ms = 0.0;
             double draw_calls = 0.0;
+            double api_draw_calls = 0.0;
+            std::uint64_t glass_range_cull_active_frames = 0;
+            double glass_range_candidates = 0.0, glass_range_culled = 0.0, glass_range_conservative = 0.0;
+            double shadow_depth_copy_commands = 0.0;
+            std::size_t api_draw_mismatch_frames = 0;
+            std::array<double, metroplex::graphics::dx12::Dx12Renderer::draw_pass_count> api_draw_passes{};
             double instance_draws = 0.0;
             double triangles = 0.0;
             double upload_bytes = 0.0;
@@ -17135,6 +17149,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool perf_require_ready_scene = perf_ui_soak &&
             (arguments.find(L"--perf-require-ready-scene") != std::wstring::npos ||
                 perf_building_lifecycle_test || vegetation_stop_probe);
+        const bool perf_require_ready_building_details = launch_arguments.has_exact_flag(L"--perf-require-ready-building-details");
+        if (perf_require_ready_building_details && (!perf_ui_soak || !perf_require_ready_scene))
+            throw std::runtime_error("perf-require-ready-building-details requires perf-ui-soak and perf-require-ready-scene");
+        struct PerfDetailSnapshot { std::size_t ready = 0, wanted = 0; bool worker_idle = false; };
+        PerfDetailSnapshot perf_ready_detail, perf_capture_detail;
         std::optional<std::uint64_t> perf_ready_scene_frame;
         struct BuildingLifecycleProbe {
             struct Site {
@@ -21225,6 +21244,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             arguments.find(L"--perf-sync-road-activity") == std::wstring::npos &&
             arguments.find(L"--perf-uncached-road-activity") == std::wstring::npos;
         PerfAccumulator::FramePhases frame_phases{};
+        bool perf_detail_evaluated = false;
         double runtime_perf_seconds = 0.0, runtime_perf_worst_ms = 0.0;
         double runtime_perf_gpu_ms = 0.0;
         std::uint64_t runtime_perf_frames = 0U;
@@ -21493,6 +21513,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
 #endif
             frame_phases = {};
+            perf_detail_evaluated = false;
             // Keep evidence from the player's actual camera/save. Isolated
             // benchmarks cannot establish the cause of an unrecorded 22 FPS view.
             if (game_active && shipping_settings.performance_overlay &&
@@ -33083,6 +33104,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     }
                     frame_phases.building_detail_wanted = wanted.size();
+                    perf_detail_evaluated = true;
                     frame_phases.building_detail_stage_ms = std::chrono::duration<double,std::milli>(
                         std::chrono::steady_clock::now()-detail_started).count();
                 }
@@ -33937,6 +33959,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     perf_scene_capture_requested = renderer.request_frame_capture(
                         perf_capture_path.string() +
                         (arguments.find(L"--perf-scene-png") != std::wstring::npos ? ".scene.png" : ".scene.bmp"));
+                    if (perf_scene_capture_requested && perf_require_ready_building_details) {
+                        perf_capture_detail = {frame_phases.building_detail_ready, frame_phases.building_detail_wanted,
+                            !building_detail_worker.busy() && !pending_building_detail};
+                        core::log_format(core::LogLevel::Info, "Performance capture building details: ready={} wanted={} worker_idle={}",
+                            perf_capture_detail.ready, perf_capture_detail.wanted, perf_capture_detail.worker_idle);
+                    }
                 }
                 if (terrain_transition_probe_state &&
                     terrain_transition_capture_index <
@@ -35654,8 +35682,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     (metro_overview_hash != 0U && graphics::metro_overview_covers_footprint(
                         metro_overview.bounds, graphics::metro_camera_ground_footprint(
                             camera, window.width(), window.height(), camera.target_height)));
-                if (local_trees_ready && local_actors_ready && local_road_detail_ready && overview_ready)
+                const bool optional_detail_requested = perf_require_ready_building_details && growable_detail_focus.enabled && !playable_city_capture &&
+                    renderer.preview_building_detail_draw_intent(camera, window.width(), window.height()).may_request_optional();
+                const bool detail_worker_idle = !building_detail_worker.busy() && !pending_building_detail;
+                const bool detail_ready = !perf_require_ready_building_details || !optional_detail_requested ||
+                    (perf_detail_evaluated && frame_phases.building_detail_ready == frame_phases.building_detail_wanted &&
+                        detail_worker_idle && !construction_update && !construction_recheck && !pending_native_body_proof &&
+                        !authored_building_upload_required && !building_upload_required);
+                if (local_trees_ready && local_actors_ready && local_road_detail_ready && overview_ready && detail_ready) {
                     perf_ready_scene_frame = rendered_frames;
+                    if (perf_require_ready_building_details) {
+                        perf_ready_detail = {frame_phases.building_detail_ready, frame_phases.building_detail_wanted, detail_worker_idle};
+                        core::log_format(core::LogLevel::Info, "Performance ready building details: requested={} evaluated={} ready={} wanted={} worker_idle={}",
+                            optional_detail_requested, perf_detail_evaluated, perf_ready_detail.ready, perf_ready_detail.wanted, detail_worker_idle);
+                    }
+                }
                 else if (rendered_frames % 600U == 0U)
                     core::log(core::LogLevel::Info, std::format(
                         "Performance readiness gates: trees={} actors={} roads={} overview={} height={:.1f} local_band={} stable_band={} road_lod={} visual_band={} bounds=[{:.1f},{:.1f},{:.1f},{:.1f}]",
@@ -35799,6 +35840,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_accumulator.sim_outcomes_finance_ms += previous_simulation_diagnostics.outcomes_finance_ms;
                 perf_accumulator.sim_session_ms += previous_simulation_diagnostics.session_ms;
                 perf_accumulator.draw_calls += static_cast<double>(metrics.draw_calls);
+                perf_accumulator.api_draw_calls += static_cast<double>(metrics.api_draw_calls);
+                perf_accumulator.glass_range_cull_active_frames += metrics.glass_range_cull_active;
+                perf_accumulator.glass_range_candidates += static_cast<double>(metrics.glass_range_candidates);
+                perf_accumulator.glass_range_culled += static_cast<double>(metrics.glass_range_culled);
+                perf_accumulator.glass_range_conservative += static_cast<double>(metrics.glass_range_conservative);
+                perf_accumulator.shadow_depth_copy_commands += static_cast<double>(metrics.shadow_depth_copy_commands);
+                std::size_t api_draw_sum = 0;
+                for (const auto count : metrics.api_draw_passes) api_draw_sum += count;
+                if (api_draw_sum != metrics.api_draw_calls) ++perf_accumulator.api_draw_mismatch_frames;
+                for (std::size_t i = 0; i < metrics.api_draw_passes.size(); ++i)
+                    perf_accumulator.api_draw_passes[i] += static_cast<double>(metrics.api_draw_passes[i]);
                 perf_accumulator.instance_draws += static_cast<double>(metrics.instance_draws);
                 perf_accumulator.triangles += static_cast<double>(metrics.triangles);
                 perf_accumulator.upload_bytes += static_cast<double>(metrics.last_upload_bytes);
@@ -36260,6 +36312,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nperf_scene_capture_delay=" << perf_scene_capture_delay
                         << "\nperf_require_ready_scene=" << perf_require_ready_scene
                         << "\nperf_ready_scene_frame=" << perf_ready_scene_frame.value_or(0U)
+                        << "\nperf_require_ready_building_details=" << perf_require_ready_building_details
+                        << "\nperf_ready_building_detail_ready=" << perf_ready_detail.ready
+                        << "\nperf_ready_building_detail_wanted=" << perf_ready_detail.wanted
+                        << "\nperf_ready_building_detail_worker_idle=" << perf_ready_detail.worker_idle
+                        << "\nperf_capture_building_detail_ready=" << perf_capture_detail.ready
+                        << "\nperf_capture_building_detail_wanted=" << perf_capture_detail.wanted
+                        << "\nperf_capture_building_detail_worker_idle=" << perf_capture_detail.worker_idle
                         << "\nwall_seconds=" << perf_accumulator.wall_seconds
                         << "\nsimulation_ticks=" << perf_accumulator.simulation_ticks
                         << "\nsimulation_seconds=" << perf_accumulator.simulation_ticks *
@@ -36430,6 +36489,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nsim_visual_append_upload_ms=" << perf_accumulator.sim_visual_append_upload_ms / n
                         << "\nsim_outcomes_finance_ms=" << perf_accumulator.sim_outcomes_finance_ms / n
                         << "\nsim_session_ms=" << perf_accumulator.sim_session_ms / n
+                        << "\napi_draw_calls=" << perf_accumulator.api_draw_calls / n
+                        << "\nglass_range_cull_active_frames=" << perf_accumulator.glass_range_cull_active_frames
+                        << "\nglass_range_candidates=" << perf_accumulator.glass_range_candidates / n
+                        << "\nglass_range_culled=" << perf_accumulator.glass_range_culled / n
+                        << "\nglass_range_conservative=" << perf_accumulator.glass_range_conservative / n
+                        << "\napi_draw_mismatch_frames=" << perf_accumulator.api_draw_mismatch_frames
+                        << "\nshadow_depth_copy_commands=" << perf_accumulator.shadow_depth_copy_commands / n
+                        << "\napi_draw_shadow_static=" << perf_accumulator.api_draw_passes[0] / n
+                        << "\napi_draw_shadow_live=" << perf_accumulator.api_draw_passes[1] / n
+                        << "\napi_draw_shadow_copy=" << perf_accumulator.api_draw_passes[2] / n
+                        << "\napi_draw_building_mesh=" << perf_accumulator.api_draw_passes[3] / n
+                        << "\napi_draw_building_tiles=" << perf_accumulator.api_draw_passes[4] / n
+                        << "\napi_draw_building_wind=" << perf_accumulator.api_draw_passes[5] / n
+                        << "\napi_draw_terrain=" << perf_accumulator.api_draw_passes[6] / n
+                        << "\napi_draw_transport_base=" << perf_accumulator.api_draw_passes[7] / n
+                        << "\napi_draw_transport_opaque=" << perf_accumulator.api_draw_passes[8] / n
+                        << "\napi_draw_transport_transparent=" << perf_accumulator.api_draw_passes[9] / n
+                        << "\napi_draw_roads=" << perf_accumulator.api_draw_passes[10] / n
+                        << "\napi_draw_vegetation=" << perf_accumulator.api_draw_passes[11] / n
+                        << "\napi_draw_details=" << perf_accumulator.api_draw_passes[12] / n
+                        << "\napi_draw_instances=" << perf_accumulator.api_draw_passes[13] / n
+                        << "\napi_draw_glass=" << perf_accumulator.api_draw_passes[14] / n
+                        << "\napi_draw_water=" << perf_accumulator.api_draw_passes[15] / n
+                        << "\napi_draw_post=" << perf_accumulator.api_draw_passes[16] / n
+                        << "\napi_draw_ui=" << perf_accumulator.api_draw_passes[17] / n
+                        << "\napi_draw_other=" << perf_accumulator.api_draw_passes[18] / n
                         << "\ndraw_calls=" << perf_accumulator.draw_calls / n
                         << "\ninstance_draws=" << perf_accumulator.instance_draws / n
                         << "\ntriangles=" << perf_accumulator.triangles / n

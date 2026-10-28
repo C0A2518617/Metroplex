@@ -288,6 +288,7 @@ public:
         std::size_t maximum_updates = 0);
     [[nodiscard]] std::size_t active_terrain_page_count() const noexcept { return terrain_pages_.size(); }
     [[nodiscard]] std::size_t staged_terrain_page_count() const noexcept { return staged_terrain_pages_.size(); }
+    [[nodiscard]] bool virtual_material_enabled() const noexcept { return virtual_material_enabled_; }
     void update_water_pages(std::span<const WaterRenderPage* const> pages);
     void update_building_pages(
         std::span<const BuildingVisualPage> pages,
@@ -478,6 +479,7 @@ public:
     void set_stable_authored_indices(bool enabled) noexcept { stable_authored_indices_ = enabled; }
     void set_full_spatial_rebuilds(bool enabled) noexcept { full_spatial_rebuilds_ = enabled; }
     void set_authored_culling(bool enabled) noexcept { authored_culling_ = enabled; }
+    void set_glass_range_cull(bool enabled) noexcept { glass_range_cull_ = enabled; }
     void set_actor_vertex_fast_path(bool enabled) noexcept { actor_vertex_fast_path_ = enabled; }
     // Diagnostic A/B policy. Set before publishing the first actor templates.
     void set_actor_storage_policy(bool compact_indices, bool device_local);
@@ -679,7 +681,15 @@ public:
     void simulate_device_failure_for_test() const;
     [[nodiscard]] std::string_view backend_name() const noexcept override { return "DirectX 12"; }
 
+    enum class DrawPass : std::size_t { ShadowStatic, ShadowLive, ShadowCopy, BuildingMesh, BuildingTiles, BuildingWind, Terrain, TransportBase, TransportOpaque, TransportTransparent, Roads, Vegetation, Details, Instances, Glass, Water, Post, Ui, Other, Count };
+    static constexpr std::size_t draw_pass_count = static_cast<std::size_t>(DrawPass::Count);
+
     struct FrameMetrics {
+        bool glass_range_cull_active = false;
+        std::size_t glass_range_candidates = 0, glass_range_culled = 0, glass_range_conservative = 0;
+        std::size_t api_draw_calls = 0;
+        std::size_t shadow_depth_copy_commands = 0;
+        std::array<std::size_t, draw_pass_count> api_draw_passes{};
         double cpu_submission_ms = 0.0;
         double gpu_frame_ms = 0.0;
         // Same direct-queue timestamps. The inter-frame gap also includes any
@@ -898,6 +908,16 @@ public:
     [[nodiscard]] std::uint64_t adapter_dedicated_video_memory() const noexcept { return adapter_dedicated_video_memory_; }
 
 private:
+    void counted_draw_indexed(DrawPass pass, UINT indices, UINT instances, UINT first, INT base, UINT first_instance) {
+        ++frame_metrics_.api_draw_calls;
+        ++frame_metrics_.api_draw_passes[static_cast<std::size_t>(pass)];
+        command_list_->DrawIndexedInstanced(indices, instances, first, base, first_instance);
+    }
+    void counted_draw(DrawPass pass, UINT vertices, UINT instances, UINT first, UINT first_instance) {
+        ++frame_metrics_.api_draw_calls;
+        ++frame_metrics_.api_draw_passes[static_cast<std::size_t>(pass)];
+        command_list_->DrawInstanced(vertices, instances, first, first_instance);
+    }
     enum class ResourceCategory : std::uint8_t { Terrain, Water, Staging, Ui, Screenshot, Other };
     friend class Dx12Buffer;
     void create_device();
@@ -1410,6 +1430,7 @@ private:
     AuthoredUploadMetrics authored_upload_metrics_;
     bool full_authored_uploads_ = false;
     bool authored_culling_ = true;
+    bool glass_range_cull_ = false;
     std::vector<MeshVisibilityRange> authored_visibility_ranges_;
     std::vector<MeshVisibilityRange> authored_smoke_ranges_;
     SpatialMeshCache authored_spatial_cache_;

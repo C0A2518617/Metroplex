@@ -78,9 +78,17 @@ int main() {
         const std::string invalid[] = {
             R"(,"x":1,"x":2)", R"(,"x":1,"\u0078":2)",
             R"(,"x":{"a":1,"a":2})", R"(,"x":[1,])", R"(,"x":01)",
+            R"(,"x":{"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"h":8,"a":9})",
+            R"(,"x":{"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"h":8,"i":9,"\u0061":10})",
+            R"(,"x":{"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"h":8,"i":9,"j":10,"k":11,"l":12,"m":13,"n":14,"o":15,"p":16,"p":17})",
+            R"(,"x":{"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"h":8,"i":9,"j":10,"k":11,"l":12,"m":13,"n":14,"o":15,"p":16,"q":17,"\u0061":18})",
             R"(,"x":1e)", R"(,"x":"\q")", R"(,"x":{"a":1,})",
             R"(,"snapshotDelta":true)", R"(,"snapshotRetainedFields":[])"
         };
+        require(prepare(R"(,"x":{"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"h":8,"i":9})").cacheable,
+            "valid object rejected at duplicate-check transition");
+        require(prepare(R"(,"x":{"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"h":8,"i":9,"j":10,"k":11,"l":12,"m":13,"n":14,"o":15,"p":16,"q":17})").cacheable,
+            "valid object rejected at 16-field duplicate-check transition");
         for(const auto& fields:invalid) {
             auto invalid_packet=prepare(fields);
             require(!invalid_packet.is_delta && !invalid_packet.cacheable,"ambiguous JSON optimized");
