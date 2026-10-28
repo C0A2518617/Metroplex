@@ -455,6 +455,7 @@ public:
         terrain_debug_mode_ = debug;
         terrain_owns_water_surface_ = terrain::terrain_generator_is_hachiyo(generator_version) ||
             terrain::terrain_fixture_is_japan(fixture);
+        terrain_generator_version_ = generator_version;
     }
     void set_vsync(bool enabled) noexcept { vsync_ = enabled; }
     [[nodiscard]] rhi::Extent2D scene_extent() const noexcept { return scene_extent_; }
@@ -1717,6 +1718,17 @@ private:
     std::uint64_t terrain_seed_ = 0;
     float terrain_water_level_ = 0.0F;
     bool terrain_owns_water_surface_ = false;
+    std::uint32_t terrain_generator_version_ = terrain::terrain_generator_current_version;
+    // Standing-water fixtures define every height <= water_level as water.
+    // Resident water pages exist only near the camera and the landscape
+    // fallback samples 2.7 km cells, so a sea-level surface beneath the pages
+    // keeps the sea continuous at every distance (METROPLEX_SEA_PLANE=0 off).
+    bool sea_plane_enabled_ = true;
+    std::unique_ptr<Dx12Buffer> sea_plane_vertices_, sea_plane_indices_, sea_plane_traffic_;
+    std::uint32_t sea_plane_index_count_ = 0U;
+    float sea_plane_level_ = std::numeric_limits<float>::quiet_NaN();
+    terrain::TerrainFixture sea_plane_fixture_ = terrain::TerrainFixture::Flat;
+    void ensure_sea_plane();
     terrain::TerrainMaterialDebugMode terrain_debug_mode_ = terrain::TerrainMaterialDebugMode::None;
     TerrainVisualizationMode terrain_visualization_mode_ = TerrainVisualizationMode::None;
     FrameMetrics frame_metrics_{};

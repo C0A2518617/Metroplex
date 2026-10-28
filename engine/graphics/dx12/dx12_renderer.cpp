@@ -585,6 +585,12 @@ void Dx12Renderer::create_shadow_resources() {
     overlay_pass_range_bypass_=overlay_ranges_length==1U && overlay_ranges_value[0]==L'0';
     core::log_format(core::LogLevel::Info,"Overlay pass ranges compiled={} bypass={}",
         overlay_pass_ranges_enabled,overlay_pass_range_bypass_);
+    std::array<wchar_t,3> sea_plane_value{};
+    const auto sea_plane_length=GetEnvironmentVariableW(L"METROPLEX_SEA_PLANE",
+        sea_plane_value.data(),static_cast<DWORD>(sea_plane_value.size()));
+    sea_plane_enabled_=!(sea_plane_length==1U && sea_plane_value[0]==L'0');
+    core::log_format(core::LogLevel::Info,"Sea-level water surface default=ON (explicit 0 disables): {}",
+        sea_plane_enabled_);
     std::array<wchar_t,3> actor_glass_value{};
     const auto actor_glass_length=GetEnvironmentVariableW(L"METROPLEX_ACTOR_GLASS_SLICE",
         actor_glass_value.data(),static_cast<DWORD>(actor_glass_value.size()));
@@ -9708,6 +9714,14 @@ void Dx12Renderer::render_frame() {
     const bool draw_resident_water = !terrain_owns_water_surface_ && !underground_view_ && water_pipeline_state_ && water_scene_copy_ &&
         resident_water_draw_candidate(experimental_visible_water_,has_continuous_water,
             draw_detailed_water,has_paged_water,has_visible_water_pages,has_legacy_water);
+    const bool sea_plane_wanted = sea_plane_enabled_ && !terrain_owns_water_surface_ && !underground_view_ &&
+        water_pipeline_state_ && water_scene_copy_ && std::isfinite(terrain_water_level_) &&
+        terrain::terrain_has_standing_water(terrain_fixture_) &&
+        terrain_fixture_ != terrain::TerrainFixture::Natural &&
+        !terrain::terrain_fixture_is_japan(terrain_fixture_) &&
+        !terrain::terrain_generator_is_blueprint(terrain_generator_version_);
+    if (sea_plane_wanted) ensure_sea_plane();
+    const bool draw_sea_plane = sea_plane_wanted && sea_plane_index_count_ != 0U;
     const bool draw_disaster_water = !underground_view_ && water_pipeline_state_ &&
         water_scene_copy_ && disaster_water_vertex_buffers_[0] &&
         disaster_water_index_buffers_[0] &&
@@ -11030,7 +11044,7 @@ void Dx12Renderer::render_frame() {
     // Water is a dedicated transparent pass after every opaque world object.
     // Snapshot the opaque HDR scene and expose read-only scene depth so the
     // shader can reflect actual bridges, buildings and shoreline geometry.
-    if (draw_resident_water || draw_disaster_water) {
+    if (draw_resident_water || draw_disaster_water || draw_sea_plane) {
         const auto draw_resident_water_geometry=[&](bool query) {
             const auto draw=[&](const auto& vertices,const auto& indices,const auto& traffic,UINT count,bool page) {
                 const D3D12_VERTEX_BUFFER_VIEW views[]{vertices->vertex_buffer_view(sizeof(RoadRenderVertex)),
@@ -11066,7 +11080,9 @@ void Dx12Renderer::render_frame() {
         water_constants.clip_max_x = static_cast<float>(water_eye[2] - camera_.center_y);
         water_constants.clip_max_z = water_animation_time_;
         command_list_->SetGraphicsRoot32BitConstants(3U, 11U, &water_constants, 0U);
-        const bool predicate_water=water_predication_allowed(experimental_water_predication_,
+        // The sea surface needs this frame's scene copy even where no
+        // resident page passes the occlusion probe.
+        const bool predicate_water=!draw_sea_plane && water_predication_allowed(experimental_water_predication_,
             water_query_pipeline_state_ && water_query_heap_ && water_predicate_buffers_[frame_index_] && water_query_readback_,
             draw_resident_water,draw_disaster_water) &&
             water_query_probe_due(water_query_last_visible_,water_query_every_frame_,rendered_frame_serial);
@@ -11130,6 +11146,17 @@ void Dx12Renderer::render_frame() {
         }
         command_list_->SetPipelineState(water_pipeline_state_.Get());
         draw_resident_water_geometry(false);
+        if (draw_sea_plane) {
+            const D3D12_VERTEX_BUFFER_VIEW views[]{
+                sea_plane_vertices_->vertex_buffer_view(sizeof(RoadRenderVertex)),
+                sea_plane_traffic_->vertex_buffer_view(sizeof(std::uint8_t))};
+            const auto indices = sea_plane_indices_->index_buffer_view();
+            command_list_->IASetVertexBuffers(0U, 2U, views);
+            command_list_->IASetIndexBuffer(&indices);
+            counted_draw_indexed(DrawPass::Water, sea_plane_index_count_, 1U, 0U, 0, 0U);
+            ++frame_metrics_.draw_calls;
+            frame_metrics_.triangles += sea_plane_index_count_ / 3U;
+        }
         if (draw_disaster_water) {
             const D3D12_VERTEX_BUFFER_VIEW views[]{
                 disaster_water_vertex_buffers_[0]->vertex_buffer_view(sizeof(RoadRenderVertex)),
@@ -12188,6 +12215,52 @@ void Dx12Renderer::render_frame() {
     resource_creations_after_last_frame_ = frame_metrics_.resource_creations;
     finish_cpu_phase(5);
     frame_metrics_.cpu_submission_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - cpu_start).count();
+}
+
+void Dx12Renderer::ensure_sea_plane() {
+    if (sea_plane_index_count_ != 0U && sea_plane_level_ == terrain_water_level_ &&
+        sea_plane_fixture_ == terrain_fixture_) return;
+    retire_default_buffer(sea_plane_vertices_);
+    retire_default_buffer(sea_plane_indices_);
+    retire_default_buffer(sea_plane_traffic_);
+    sea_plane_index_count_ = 0U;
+    // Same classification as classify_water_sample: Coastal is ocean west of
+    // x=0 and lake elsewhere; River Valley standing water is its river.
+    // One centimetre below sea level stays under the +0.02 m resident pages.
+    constexpr int cells = 32;
+    constexpr double half_extent = 131072.0;
+    const double cell = half_extent * 2.0 / cells;
+    const float level = terrain_water_level_ - .01F;
+    std::vector<RoadRenderVertex> vertices;
+    std::vector<std::uint32_t> indices;
+    std::vector<std::uint8_t> traffic;
+    vertices.reserve(cells * cells * 4); indices.reserve(cells * cells * 6); traffic.reserve(cells * cells * 4);
+    for (int z = 0; z < cells; ++z) for (int x = 0; x < cells; ++x) {
+        const double x0 = -half_extent + x * cell, z0 = -half_extent + z * cell;
+        const std::uint8_t kind = terrain_fixture_ == terrain::TerrainFixture::RiverValley ? water_traffic_river :
+            terrain_fixture_ == terrain::TerrainFixture::Coastal && x0 + cell * .5 < 0.0 ?
+            water_traffic_ocean : water_traffic_lake;
+        const auto base = static_cast<std::uint32_t>(vertices.size());
+        for (const auto [dx, dz] : {std::pair{0.0, 0.0}, std::pair{cell, 0.0}, std::pair{cell, cell}, std::pair{0.0, cell}}) {
+            RoadRenderVertex vertex{{static_cast<float>(x0 + dx), level, static_cast<float>(z0 + dz)},
+                {0.07F, 0.22F, 0.40F, 0.94F}};
+            // Fallback optical depth only; the shader prefers the scene bed.
+            vertex.road_coordinates[0] = 4.0F;
+            vertices.push_back(vertex);
+            traffic.push_back(kind);
+        }
+        indices.insert(indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
+    }
+    const auto upload = [&](std::unique_ptr<Dx12Buffer>& buffer, std::span<const std::byte> bytes) {
+        auto created = create_buffer({align_up(bytes.size(), 256U), true}, bytes);
+        buffer.reset(static_cast<Dx12Buffer*>(created.release()));
+    };
+    upload(sea_plane_vertices_, std::as_bytes(std::span(vertices)));
+    upload(sea_plane_indices_, std::as_bytes(std::span(indices)));
+    upload(sea_plane_traffic_, std::as_bytes(std::span(traffic)));
+    sea_plane_index_count_ = static_cast<std::uint32_t>(indices.size());
+    sea_plane_level_ = terrain_water_level_;
+    sea_plane_fixture_ = terrain_fixture_;
 }
 
 void Dx12Renderer::rebuild_rail_ranges() {
