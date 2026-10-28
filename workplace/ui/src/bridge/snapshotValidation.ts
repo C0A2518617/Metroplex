@@ -52,9 +52,10 @@ const selectedTrain=shape({
   "dwelling","signalHeld","canDelete","canCabView","cabViewActive","stops"]);
 
 const snapshotFields = shape({
-  ...fields("snapshotRevision cityFeedSession population cash revenue expenses year month hour minute speed monthProgress constructionCostMultiplier maintenanceCostMultiplier roadElevation infoOverlayOpacity",number),
+  ...fields("snapshotRevision snapshotBaseRevision cityFeedSession population cash revenue expenses year month hour minute speed monthProgress constructionCostMultiplier maintenanceCostMultiplier roadElevation infoOverlayOpacity",number),
   ...fields("uiScreen dayPhase cityName difficulty roadHeightMode activeDataView",text),
   ...fields("snapshotDelta cityActive dataPanelOpen roadDistribution",boolean),
+  snapshotRetainedFields:list(text),
   capabilities:value => record(value) && Object.values(value).every(boolean),
   constructionCatalog:shape({revision:number,items:list(catalogItem)},["items"]),
   directConstruction:shape({selectedId:text,items:list(shape({

@@ -28,11 +28,25 @@ function sameJsonValue(a: unknown, b: unknown): boolean {
 // Catalogs, history and feed may be omitted when unchanged. A city change
 // never inherits these domains from the preceding city.
 export function retainSnapshotCatalogs(previous: PlayerSnapshot | null, next: PlayerSnapshot): PlayerSnapshot {
-  const result = {
-    ...next,
-    constructionCatalog: next.constructionCatalog ?? previous?.constructionCatalog,
-    directConstruction: next.directConstruction ?? previous?.directConstruction,
-  };
+  const result = { ...next } as PlayerSnapshot;
+  if (next.snapshotDelta === true && previous && !Object.hasOwn(next, "snapshotRetainedFields")) {
+    result.history = next.history === undefined ? previous.history : next.history;
+    result.cityFeed = next.cityFeed === undefined ? previous.cityFeed : next.cityFeed;
+    result.constructionCatalog = next.constructionCatalog ?? previous.constructionCatalog;
+    result.directConstruction = next.directConstruction ?? previous.directConstruction;
+    return result;
+  }
+  if (next.snapshotDelta === true && previous) {
+    for (const domain of next.snapshotRetainedFields ?? [])
+      Object.assign(result, { [domain]: (previous as unknown as Record<string, unknown>)[domain] });
+    result.constructionCatalog = next.constructionCatalog ?? result.constructionCatalog ?? previous.constructionCatalog;
+    result.directConstruction = next.directConstruction ?? result.directConstruction ?? previous.directConstruction;
+    return result;
+  }
+  // Full legacy snapshots have historically omitted unchanged catalogs and
+  // feed/history. Preserve that compatibility only on full messages.
+  result.constructionCatalog = next.constructionCatalog ?? previous?.constructionCatalog;
+  result.directConstruction = next.directConstruction ?? previous?.directConstruction;
   if (previous && previous.cityFeedSession === next.cityFeedSession) {
     for (const domain of ["history", "cityFeed"] as const) {
       if (next[domain] === undefined || sameJsonValue(previous[domain], next[domain]))
@@ -46,15 +60,34 @@ export function canApplySnapshotDelta(previous: PlayerSnapshot | null, next: Pla
   if (next.snapshotDelta !== true) return true;
   if (!previous || next.cityFeedSession === undefined || previous.cityFeedSession !== next.cityFeedSession)
     return false;
-  return ["history", "cityFeed"].every(domain =>
-    next[domain] !== undefined || previous[domain] !== undefined);
+  if (!Object.hasOwn(next, "snapshotRetainedFields"))
+    return ["history", "cityFeed"].every(domain =>
+      Object.hasOwn(next, domain) || Object.hasOwn(previous, domain));
+  if (next.protocolVersion !== UI_PROTOCOL_VERSION || !Array.isArray(next.snapshotRetainedFields) ||
+      !Number.isSafeInteger(next.snapshotRevision) || !Number.isSafeInteger(next.snapshotBaseRevision) ||
+      next.snapshotBaseRevision! < 1 || next.snapshotRevision !== next.snapshotBaseRevision! + 1 ||
+      previous.snapshotRevision !== next.snapshotBaseRevision) return false;
+  const reserved = new Set(["__proto__", "constructor", "prototype", "type", "protocolVersion",
+    "cityFeedSession", "snapshotRevision", "snapshotBaseRevision", "snapshotDelta", "snapshotRetainedFields"]);
+  const seen = new Set<string>();
+  return next.snapshotRetainedFields.every(field => {
+    if (typeof field !== "string" || reserved.has(field) || seen.has(field) ||
+        Object.hasOwn(next, field) || !Object.hasOwn(previous, field)) return false;
+    seen.add(field);
+    return true;
+  });
 }
 
 export function startWebViewBridge(): void {
   if (started) return;
   started = true;
   window.chrome?.webview?.addEventListener("message", (event) => {
-    if (isPlayerSnapshot(event.data)) {
+    if (!isPlayerSnapshot(event.data)) {
+      if (event.data && typeof event.data === "object" && event.data.type === "snapshot" && event.data.snapshotDelta === true)
+        sendCommand("ready");
+      return;
+    }
+    {
       const next = event.data;
       if (!canApplySnapshotDelta(authoritativeSnapshotStore.getSnapshot(), next)) {
         // Ask the host to start a new full-snapshot generation. Until then,

@@ -59,14 +59,52 @@ describe("incoming snapshot boundary", () => {
     const incomplete=bridge.authoritativeSnapshotStore.getSnapshot();
     receive!({data:{type:"snapshot",protocolVersion:1,snapshotDelta:true,cityFeedSession:7}});
     expect(bridge.authoritativeSnapshotStore.getSnapshot()).toBe(incomplete);
-    receive!({data:{type:"snapshot",protocolVersion:1,cityFeedSession:7,history:{dates:[]},cityFeed:[]}});
+    receive!({data:{type:"snapshot",protocolVersion:1,cityFeedSession:7,snapshotRevision:1,history:{dates:[]},cityFeed:[]}});
     const baseline=bridge.authoritativeSnapshotStore.getSnapshot();
     receive!({data:{type:"snapshot",protocolVersion:1,snapshotDelta:true,cityFeedSession:8,population:100}});
     expect(bridge.authoritativeSnapshotStore.getSnapshot()).toBe(baseline);
-    receive!({data:{type:"snapshot",protocolVersion:1,snapshotDelta:true,cityFeedSession:7,population:101}});
+    receive!({data:{type:"snapshot",protocolVersion:1,snapshotRevision:2,snapshotBaseRevision:1,snapshotDelta:true,cityFeedSession:7,population:101,snapshotRetainedFields:["history","cityFeed"]}});
     expect(bridge.authoritativeSnapshotStore.getSnapshot()?.population).toBe(101);
     receive!({data:{type:"snapshot",protocolVersion:1,snapshotDelta:"yes",cityFeedSession:7}});
     expect(bridge.authoritativeSnapshotStore.getSnapshot()?.population).toBe(101);
+  });
+  it("restores only explicitly retained fields and rejects unsafe deltas", async () => {
+    vi.resetModules();
+    let receive: ((event:{data:unknown})=>void) | undefined;
+    const postMessage=vi.fn();
+    vi.stubGlobal("window",{chrome:{webview:{postMessage,addEventListener:(_type:string,listener:typeof receive)=>{receive=listener;}}}});
+    const bridge=await import("./webViewBridge");
+    bridge.startWebViewBridge();
+    const envelope={type:"snapshot",protocolVersion:1,cityFeedSession:7};
+    const partial=(revision:number, retained:unknown, extra:Record<string,unknown>={}) =>
+      ({...envelope,snapshotDelta:true,snapshotRevision:revision,snapshotBaseRevision:revision-1,snapshotRetainedFields:retained,...extra});
+    receive!({data:partial(1,["demand"])});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()).toBeNull();
+    receive!({data:{...envelope,snapshotRevision:1,demand:{values:[1]},cityFeed:[],selectedTrain:null,population:3}});
+    const full=bridge.authoritativeSnapshotStore.getSnapshot()!;
+    receive!({data:partial(2,["demand","cityFeed","selectedTrain"],{population:4})});
+    const retained=bridge.authoritativeSnapshotStore.getSnapshot()!;
+    expect(retained.demand).toBe(full.demand);
+    expect(retained.cityFeed).toBe(full.cityFeed);
+    expect(retained.selectedTrain).toBeNull();
+    receive!({data:partial(3,["cityFeed"],{demand:{values:[]},selectedTrain:null})});
+    const changed=bridge.authoritativeSnapshotStore.getSnapshot()!;
+    expect(changed.demand).toEqual({values:[]});
+    expect(changed.population).toBeUndefined();
+    for (const bad of [partial(4,["missing"]),partial(4,["cityFeed","cityFeed"]),
+      partial(4,["__proto__"]),partial(4,["constructor"]),partial(4,["prototype"]),
+      partial(4,["type"]),partial(4,["snapshotBaseRevision"]),partial(4,["cityFeed"],{cityFeed:[]}),partial(4,"cityFeed"),
+      {...partial(4,[]),cityFeedSession:8}, {...partial(4,[]),snapshotRevision:undefined}]) {
+      receive!({data:bad});
+      expect(bridge.authoritativeSnapshotStore.getSnapshot()).toBe(changed);
+    }
+    receive!({data:partial(5,["cityFeed"])}); // dropped revision 4
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()).toBe(changed);
+    receive!({data:partial(4,["cityFeed"])}); // retry from the committed base
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.snapshotRevision).toBe(4);
+    receive!({data:partial(4,["cityFeed"])}); // reordered duplicate
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.snapshotRevision).toBe(4);
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({type:"ready"}));
   });
   it("preserves the previous authoritative store when nested input is malformed", async () => {
     vi.resetModules();

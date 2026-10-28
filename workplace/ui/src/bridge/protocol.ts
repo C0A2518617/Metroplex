@@ -298,7 +298,9 @@ export interface PlayerSnapshot {
   };
   protocolVersion?: number;
   snapshotRevision?: number;
+  snapshotBaseRevision?: number;
   snapshotDelta?: boolean;
+  snapshotRetainedFields?: string[];
   cityFeedSession?: number;
   capabilities?: Record<string, boolean>;
   constructionCatalog?: {

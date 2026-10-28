@@ -18812,6 +18812,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
 #endif
                     web_construction_catalog_sent=0;
+                    web_save_catalog_revision_sent=0;
                     ++web_snapshot_bridge_generation;
                     if (native_glass_surfaces_enabled || native_glass_toolbar_opt_in || native_glass_benchmark || native_glass_ui_capture) {
                         ++native_glass_epoch; native_glass_dom_serial = 0U; native_glass_nonce = 0U; native_glass_highest_begin_nonce=0U;

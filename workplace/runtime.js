@@ -2883,16 +2883,41 @@ window.enrichCityArticle = (source, locale) => {
       return;
     }
     if (!state || state.type !== 'snapshot') return;
-    if (state.snapshotDelta === true && (!retainedSnapshotDomains ||
-        state.cityFeedSession == null || retainedSnapshotDomains.cityFeedSession !== state.cityFeedSession ||
-        (state.history === undefined && retainedSnapshotDomains.history === undefined) ||
-        (state.cityFeed === undefined && retainedSnapshotDomains.cityFeed === undefined))) return;
-    if (retainedSnapshotDomains && retainedSnapshotDomains.cityFeedSession === state.cityFeedSession) {
+    if (state.snapshotDelta === true) {
+      const fields = state.snapshotRetainedFields;
+      const sameCity = retainedSnapshotDomains && state.cityFeedSession != null &&
+        retainedSnapshotDomains.cityFeedSession === state.cityFeedSession;
+      if (!Object.hasOwn(state,'snapshotRetainedFields')) {
+        if (!sameCity || (state.history === undefined && retainedSnapshotDomains.history === undefined) ||
+            (state.cityFeed === undefined && retainedSnapshotDomains.cityFeed === undefined)) {
+          send({type:'ready',protocolVersion:1}); return;
+        }
+        state = { ...state,
+          history: state.history === undefined ? retainedSnapshotDomains.history : state.history,
+          cityFeed: state.cityFeed === undefined ? retainedSnapshotDomains.cityFeed : state.cityFeed };
+      } else {
+        const reserved = new Set(['__proto__','constructor','prototype','type','protocolVersion',
+          'cityFeedSession','snapshotRevision','snapshotBaseRevision','snapshotDelta','snapshotRetainedFields']);
+        const seen = new Set();
+        const valid = sameCity && state.protocolVersion === 1 && Array.isArray(fields) &&
+          Number.isSafeInteger(state.snapshotBaseRevision) && state.snapshotBaseRevision > 0 &&
+          Number.isSafeInteger(state.snapshotRevision) && state.snapshotRevision === state.snapshotBaseRevision + 1 &&
+          retainedSnapshotDomains.snapshotRevision === state.snapshotBaseRevision &&
+          fields.every(field => {
+            if (typeof field !== 'string' || reserved.has(field) || seen.has(field) ||
+                Object.hasOwn(state,field) || !Object.hasOwn(retainedSnapshotDomains,field)) return false;
+            seen.add(field); return true;
+          });
+        if (!valid) { send({type:'ready',protocolVersion:1}); return; }
+        state = { ...state };
+        for (const field of fields) state[field] = retainedSnapshotDomains[field];
+      }
+    } else if (retainedSnapshotDomains && retainedSnapshotDomains.cityFeedSession === state.cityFeedSession) {
       state = { ...state,
         history: state.history === undefined ? retainedSnapshotDomains.history : state.history,
         cityFeed: state.cityFeed === undefined ? retainedSnapshotDomains.cityFeed : state.cityFeed };
     }
-    retainedSnapshotDomains = { cityFeedSession:state.cityFeedSession, history:state.history, cityFeed:state.cityFeed };
+    retainedSnapshotDomains = state;
     window.MetroplexHud?.updateSnapshot(state);
     document.body.classList.toggle('store-capture', state.capturePresentation === true);
     const nativeLanguage = state.settings?.language;
