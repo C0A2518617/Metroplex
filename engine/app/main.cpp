@@ -1,6 +1,7 @@
 #include "engine/transport/road_geometry_length_cache.h"
 #include "engine/building/completed_job_totals_cache.h"
 #include <cstring>
+#include <cstdlib>
 #include "engine/graphics/townhouse_lot.h"
 #include "engine/graphics/piloti_lot.h"
 #include "engine/graphics/photo_detached_lot.h"
@@ -9,10 +10,16 @@
 #include <shellapi.h>
 #include <psapi.h>
 #endif
-#include "build_identity.h"
+#include "engine/app/build_identity.h"
+#include "engine/app/web_ui_mapping.h"
+#include "engine/app/snapshot_transport_cache.h"
+#include "engine/app/fixed_renderer_fixture.h"
 #include "engine/game/simulation_clock.h"
 #include "engine/app/roads_zones_gate_runtime.h"
 #include "engine/app/new_world_setup.h"
+#include "engine/app/launch_options.h"
+#include "engine/app/save_library_snapshot.h"
+#include "engine/app/photo_commands.h"
 #include "engine/graphics/terrain_visualization.h"
 #include "engine/app/city_presentation_gate.h"
 #include "engine/game/simulation_batch_budget.h"
@@ -129,7 +136,7 @@
 #include "engine/app/station_module_preview.h"
 #include "engine/app/station_pedestrian_placement.h"
 #include "engine/graphics/rail_station_information.h"
-#include "engine/graphics/rail_station_local_access.h"
+#include "engine/rail/station_local_access.h"
 #include "engine/graphics/station_pedestrian_render.h"
 #include "engine/graphics/storefront_pedestrians.h"
 #include "engine/rail/station_pedestrian_runtime.h"
@@ -160,6 +167,7 @@
 #include "engine/graphics/riparian_props.h"
 #include "engine/graphics/near_grass.h"
 #include "engine/graphics/near_grass_surface_mask.h"
+#include "engine/graphics/near_grass_worker.h"
 #include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
 #include "engine/utilities/shared_utility_node.h"
@@ -1974,21 +1982,6 @@ metroplex::transport::RoadNetworkSource make_population_benchmark_road_fixture()
     return source;
 }
 
-constexpr double fixed_renderer_focus_x = 80.0;
-constexpr double fixed_renderer_focus_z = 4.0;
-constexpr double fixed_renderer_yaw = 0.28;
-
-enum class FixedRoadDensity : std::uint8_t { Empty, Small, Dense };
-
-std::string_view fixed_road_density_name(FixedRoadDensity density) noexcept {
-    switch (density) {
-    case FixedRoadDensity::Empty: return "empty";
-    case FixedRoadDensity::Small: return "small";
-    case FixedRoadDensity::Dense: return "dense";
-    }
-    return "dense";
-}
-
 metroplex::transport::RoadNetworkSource make_road_earthwork_showcase_fixture() {
     using namespace metroplex::transport;
     RoadNetworkSource source;
@@ -2029,165 +2022,7 @@ void apply_road_earthwork_showcase_terrain(
         throw std::runtime_error("road earthwork showcase fill bank failed");
 }
 
-metroplex::transport::RoadNetworkSource make_camera_world_surface_fixture(FixedRoadDensity density = FixedRoadDensity::Dense) {
-    using namespace metroplex::transport;
-    RoadNetworkSource source;
-    if (density == FixedRoadDensity::Empty) return source;
-    RoadSourceNodeId next_node = 1U;
-    RoadSegmentId next_segment = 1U;
-    const auto add_node = [&](double x, double z) {
-        const auto id = next_node++;
-        if (!source.add_node({id, {x, z}, {}})) throw std::runtime_error("fixed renderer road node rejected");
-        return id;
-    };
-    const auto add_segment = [&](RoadSourceNodeId from, RoadSourceNodeId to, RoadProfile profile,
-                                 RoadGrade grade = RoadGrade::AtGrade,
-                                 std::vector<RoadGeometryPoint> geometry = {}) {
-        const double capacity = profile == RoadProfile::HighCapacity ? 768.0 :
-            profile == RoadProfile::Arterial ? 384.0 : profile == RoadProfile::Collector ? 224.0 : 128.0;
-        const double cost = profile == RoadProfile::HighCapacity ? 0.72 :
-            profile == RoadProfile::Arterial ? 0.95 : profile == RoadProfile::Collector ? 1.15 : 1.45;
-        RoadSourceSegment segment{next_segment++, from, to, profile, RoadDirectionality::TwoWay,
-            capacity, cost, std::move(geometry)};
-        segment.grade = grade;
-        if (!source.add_segment(std::move(segment))) throw std::runtime_error("fixed renderer road segment rejected");
-        return next_segment - 1U;
-    };
 
-    // A compact east-bank street grid gives Close and Block real roads while
-    // keeping the fixed camera on a dry arterial intersection. Its 32 m block
-    // cadence matches the benchmark-only parcel district below.
-    constexpr std::array<double, 4> local_x{64.0, 80.0, 96.0, 112.0};
-    constexpr std::array<double, 5> local_z{4.0, 12.0, 20.0, 28.0, 36.0};
-    std::array<std::array<RoadSourceNodeId, local_x.size()>, local_z.size()> local_nodes{};
-    for (std::size_t z = 0U; z < local_z.size(); ++z) {
-        for (std::size_t x = 0U; x < local_x.size(); ++x) {
-            local_nodes[z][x] = add_node(local_x[x], local_z[z]);
-        }
-    }
-    for (std::size_t z = 0U; z < local_z.size(); ++z) {
-        const auto profile = z == 1U ? RoadProfile::Arterial :
-            z == 0U || z == 3U ? RoadProfile::Collector : RoadProfile::Local;
-        for (std::size_t x = 0U; x + 1U < local_x.size(); ++x) {
-            (void)add_segment(local_nodes[z][x], local_nodes[z][x + 1U], profile);
-        }
-    }
-    for (std::size_t x = 0U; x < local_x.size(); ++x) {
-        const auto profile = x == 1U ? RoadProfile::Arterial :
-            x == 2U ? RoadProfile::Collector : RoadProfile::Local;
-        for (std::size_t z = 0U; z + 1U < local_z.size(); ++z) {
-            (void)add_segment(local_nodes[z][x], local_nodes[z + 1U][x], profile);
-        }
-    }
-
-    // Make the shoreline crossing an actual raised bridge in the detailed
-    // bands instead of laying an at-grade ribbon under the benchmark river.
-    const auto bridge_west = add_node(20.0, 12.0);
-    RoadSourceSegment bridge{next_segment++, bridge_west, local_nodes[1U][0U], RoadProfile::HighCapacity,
-        RoadDirectionality::TwoWay, 768.0, 0.72, {}};
-    bridge.grade = RoadGrade::GradeSeparated;
-    bridge.elevation_mode = RoadElevationMode::Fixed;
-    bridge.fixed_elevation = 6.0;
-    if (!source.add_segment(std::move(bridge))) throw std::runtime_error("fixed renderer bridge rejected");
-
-    if (density == FixedRoadDensity::Small) {
-        std::string error;
-        if (!source.validate(&error)) throw std::runtime_error("small fixed renderer road fixture invalid: " + error);
-        return source;
-    }
-
-    // City and Metropolitan keep the single low-draw overview overlay, but
-    // it now receives topology at the scale visible in those bands. Interior
-    // points also seed a readable, corridor-shaped urban footprint.
-    const auto add_corridor = [&](std::vector<RoadWorldPosition> points, RoadProfile profile,
-                                  RoadGrade grade = RoadGrade::AtGrade) {
-        if (points.size() < 2U) return;
-        const auto from = add_node(points.front().x, points.front().y);
-        const auto to = add_node(points.back().x, points.back().y);
-        std::vector<RoadGeometryPoint> interior;
-        interior.reserve(points.size() - 2U);
-        for (std::size_t index = 1U; index + 1U < points.size(); ++index) {
-            interior.push_back({points[index].x, points[index].y});
-        }
-        (void)add_segment(from, to, profile, grade, std::move(interior));
-    };
-    // A sparse kilometre-scale grid keeps the District capture readable
-    // without turning the detailed renderer into a building-by-building City
-    // view. Each corridor remains one source segment and one low-cost render
-    // page; its points also seed the aggregate urban footprint farther out.
-    add_corridor({{-1800.0, -600.0}, {-1200.0, -600.0}, {-600.0, -600.0},
-        {0.0, -600.0}, {600.0, -600.0}, {1200.0, -600.0}, {1800.0, -600.0}},
-        RoadProfile::Arterial);
-    add_corridor({{-1800.0, 0.0}, {-1200.0, 0.0}, {-600.0, 0.0},
-        {0.0, 0.0}, {600.0, 0.0}, {1200.0, 0.0}, {1800.0, 0.0}},
-        RoadProfile::HighCapacity, RoadGrade::GradeSeparated);
-    add_corridor({{-1800.0, 600.0}, {-1200.0, 600.0}, {-600.0, 600.0},
-        {0.0, 600.0}, {600.0, 600.0}, {1200.0, 600.0}, {1800.0, 600.0}},
-        RoadProfile::Collector);
-    add_corridor({{-1800.0, 1200.0}, {-1200.0, 1200.0}, {-600.0, 1200.0},
-        {0.0, 1200.0}, {600.0, 1200.0}, {1200.0, 1200.0}, {1800.0, 1200.0}},
-        RoadProfile::Arterial);
-    add_corridor({{-1800.0, -300.0}, {-1200.0, -300.0}, {-600.0, -300.0},
-        {0.0, -300.0}, {600.0, -300.0}, {1200.0, -300.0}, {1800.0, -300.0}},
-        RoadProfile::Collector);
-    add_corridor({{-1800.0, 300.0}, {-1200.0, 300.0}, {-600.0, 300.0},
-        {0.0, 300.0}, {600.0, 300.0}, {1200.0, 300.0}, {1800.0, 300.0}},
-        RoadProfile::Arterial);
-    add_corridor({{-1800.0, 900.0}, {-1200.0, 900.0}, {-600.0, 900.0},
-        {0.0, 900.0}, {600.0, 900.0}, {1200.0, 900.0}, {1800.0, 900.0}},
-        RoadProfile::Collector);
-    add_corridor({{-1800.0, 1500.0}, {-1200.0, 1500.0}, {-600.0, 1500.0},
-        {0.0, 1500.0}, {600.0, 1500.0}, {1200.0, 1500.0}, {1800.0, 1500.0}},
-        RoadProfile::Arterial);
-    add_corridor({{-1200.0, -1000.0}, {-1200.0, -400.0}, {-1200.0, 200.0},
-        {-1200.0, 800.0}, {-1200.0, 1400.0}, {-1200.0, 1800.0}},
-        RoadProfile::Arterial);
-    add_corridor({{-400.0, -1000.0}, {-400.0, -400.0}, {-400.0, 200.0},
-        {-400.0, 800.0}, {-400.0, 1400.0}, {-400.0, 1800.0}},
-        RoadProfile::Collector);
-    add_corridor({{400.0, -1000.0}, {400.0, -400.0}, {400.0, 200.0},
-        {400.0, 800.0}, {400.0, 1400.0}, {400.0, 1800.0}},
-        RoadProfile::HighCapacity, RoadGrade::GradeSeparated);
-    add_corridor({{1200.0, -1000.0}, {1200.0, -400.0}, {1200.0, 200.0},
-        {1200.0, 800.0}, {1200.0, 1400.0}, {1200.0, 1800.0}},
-        RoadProfile::Arterial);
-    add_corridor({{-1600.0, -1000.0}, {-1600.0, -400.0}, {-1600.0, 200.0},
-        {-1600.0, 800.0}, {-1600.0, 1400.0}, {-1600.0, 1800.0}},
-        RoadProfile::Collector);
-    add_corridor({{-800.0, -1000.0}, {-800.0, -400.0}, {-800.0, 200.0},
-        {-800.0, 800.0}, {-800.0, 1400.0}, {-800.0, 1800.0}},
-        RoadProfile::Arterial);
-    add_corridor({{800.0, -1000.0}, {800.0, -400.0}, {800.0, 200.0},
-        {800.0, 800.0}, {800.0, 1400.0}, {800.0, 1800.0}},
-        RoadProfile::Collector);
-    add_corridor({{1600.0, -1000.0}, {1600.0, -400.0}, {1600.0, 200.0},
-        {1600.0, 800.0}, {1600.0, 1400.0}, {1600.0, 1800.0}},
-        RoadProfile::Arterial);
-    add_corridor({{1200.0, -3500.0}, {4000.0, -3500.0}, {7000.0, -3500.0},
-        {10000.0, -3500.0}, {13000.0, -3500.0}, {16000.0, -3500.0},
-        {19000.0, -3500.0}, {22000.0, -3500.0}}, RoadProfile::HighCapacity, RoadGrade::GradeSeparated);
-    add_corridor({{-16000.0, 4500.0}, {-14000.0, 4500.0}, {-12000.0, 4500.0},
-        {-10000.0, 4500.0}, {-8000.0, 4500.0}, {-6000.0, 4500.0},
-        {-4000.0, 4500.0}, {-1800.0, 4500.0}}, RoadProfile::Arterial);
-    add_corridor({{5200.0, -14000.0}, {5200.0, -9000.0}, {5200.0, -4000.0},
-        {5200.0, 1000.0}, {5200.0, 6500.0}, {5200.0, 12000.0},
-        {5200.0, 19000.0}, {5200.0, 27000.0}}, RoadProfile::HighCapacity, RoadGrade::GradeSeparated);
-    add_corridor({{-7200.0, -10000.0}, {-7200.0, -5000.0}, {-7200.0, 0.0},
-        {-7200.0, 5000.0}, {-7200.0, 11000.0}, {-7200.0, 18000.0}}, RoadProfile::Arterial);
-    add_corridor({{1600.0, 17000.0}, {5000.0, 17000.0}, {8000.0, 17000.0},
-        {11000.0, 17000.0}, {14000.0, 17000.0}, {18000.0, 17000.0},
-        {22000.0, 17000.0}}, RoadProfile::HighCapacity, RoadGrade::GradeSeparated);
-    add_corridor({{-18000.0, -10000.0}, {-18000.0, -4000.0}, {-18000.0, 2000.0},
-        {-18000.0, 8000.0}, {-18000.0, 15000.0}, {-18000.0, 21000.0},
-        {-18000.0, 27000.0}}, RoadProfile::HighCapacity, RoadGrade::GradeSeparated);
-    add_corridor({{-10000.0, 1200.0}, {-8000.0, 1200.0}, {-6500.0, 1200.0},
-        {-5000.0, 1200.0}, {-3600.0, 1200.0}, {-2400.0, 1200.0},
-        {-1200.0, 1200.0}}, RoadProfile::Arterial);
-
-    std::string error;
-    if (!source.validate(&error)) throw std::runtime_error("fixed renderer road fixture invalid: " + error);
-    return source;
-}
 
 }
 
@@ -2220,176 +2055,7 @@ std::string corridor_asset_key(metroplex::corridor::CorridorAssetReference refer
     return std::format("{:016x}:{:016x}:{}", reference.asset_id.high, reference.asset_id.low, reference.revision);
 }
 
-#if defined(METROPLEX_WEB_UI_AVAILABLE)
-std::optional<metroplex::corridor::CorridorAssetReference> corridor_asset_reference(std::string_view value) {
-    const auto first = value.find(':');
-    const auto second = first == std::string_view::npos ? std::string_view::npos : value.find(':', first + 1U);
-    if (first == std::string_view::npos || second == std::string_view::npos) return {};
-    metroplex::corridor::CorridorAssetReference reference{};
-    const auto high = std::from_chars(value.data(), value.data() + first, reference.asset_id.high, 16);
-    const auto low = std::from_chars(value.data() + first + 1U, value.data() + second, reference.asset_id.low, 16);
-    const auto revision = std::from_chars(value.data() + second + 1U, value.data() + value.size(), reference.revision);
-    if (high.ec != std::errc{} || low.ec != std::errc{} || revision.ec != std::errc{} ||
-        !reference.asset_id.valid() || reference.revision == 0U) return {};
-    return reference;
-}
 
-std::optional<metroplex::ui::UiControlId> web_ui_control(std::string_view name) {
-    using enum metroplex::ui::UiControlId;
-    if (name == "CloseContext") return CloseContext;
-    if (name == "CityScreen") return CityScreen;
-    if (name == "Roads") return Roads;
-    if (name == "Zoning") return Zoning;
-    if (name == "Civic") return Civic;
-    if (name == "Rail") return Rail;
-    if (name == "Utilities") return Utilities;
-    if (name == "InspectTool") return InspectTool;
-    if (name == "Demolition") return Demolition;
-    if (name == "MunicipalitiesScreen") return MunicipalitiesScreen;
-    if (name == "FinanceScreen") return FinanceScreen;
-    if (name == "StatisticsScreen") return StatisticsScreen;
-    if (name == "RailServicesScreen") return RailServicesScreen;
-    if (name == "RoadLocal") return RoadLocal;
-    if (name == "RoadCollector") return RoadCollector;
-    if (name == "RoadArterial") return RoadArterial;
-    if (name == "RoadHighway") return RoadHighway;
-    if (name == "ZoneResidential") return ZoneResidential;
-    if (name == "ZoneCommercial") return ZoneCommercial;
-    if (name == "ZoneIndustrial") return ZoneIndustrial;
-    if (name == "ZoneOffice") return ZoneOffice;
-    if (name == "ZoneMixed") return ZoneMixed;
-    if (name == "ZoneClear") return ZoneClear;
-    if (name == "RailTrack") return RailTrack;
-    if (name == "RailTrackSingle") return RailTrackSingle;
-    if (name == "RailTrackDouble") return RailTrackDouble;
-    if (name == "RailTrackElevated") return RailTrackElevated;
-    if (name == "RailTrackUnderground") return RailTrackUnderground;
-    if (name == "RailStation") return RailStation;
-    if (name == "RailStationSurface") return RailStationSurface;
-    if (name == "RailStationElevated") return RailStationElevated;
-    if (name == "RailStationUnderground") return RailStationUnderground;
-    if (name == "RailStationLocal") return RailStationLocal;
-    if (name == "RailStationCentral") return RailStationCentral;
-    if (name == "RailDepot") return RailDepot;
-    if (name == "RailService") return RailService;
-    if (name == "RailServiceRapid") return RailServiceRapid;
-    if (name == "DataDevelopment") return DataDevelopment;
-    if (name == "DataLandValue") return DataLandValue;
-    if (name == "DataTransportation") return DataTransportation;
-    if (name == "DataRail") return DataRail;
-    if (name == "DataFreight") return DataFreight;
-    if (name == "DataUtilities") return DataUtilities;
-    if (name == "DataPower") return DataPower;
-    if (name == "DataWater") return DataWater;
-    if (name == "DataSewage") return DataSewage;
-    if (name == "DataCivic") return DataCivic;
-    if (name == "DataEconomy") return DataEconomy;
-    if (name == "DataAirPollution") return DataAirPollution;
-    if (name == "DataNoise") return DataNoise;
-    if (name == "DataWaterPollution") return DataWaterPollution;
-    if (name == "CivicFire") return CivicFire;
-    if (name == "CivicPolice") return CivicPolice;
-    if (name == "CivicHealthcare") return CivicHealthcare;
-    if (name == "CivicEducation") return CivicEducation;
-    if (name == "UtilityWater") return UtilityWater;
-    if (name == "UtilitySewage") return UtilitySewage;
-    if (name == "UtilityPower") return UtilityPower;
-    if (name == "SaveCity" || name == "QuickSave") return QuickSave;
-    if (name == "OpenMenu") return OpenMenu;
-    if (name == "Overview") return Overview;
-    if (name == "CityCenter") return CityCenter;
-    if (name == "HighResolution") return HighResolution;
-    if (name == "Props") return Props;
-    if (name == "ToggleDataPanel") return ToggleDataPanel;
-    if (name == "TrainCabView") return TrainCabView;
-    if (name == "PauseResume") return PauseResume;
-    if (name == "PauseLoad") return PauseLoad;
-    if (name == "PauseSettings") return PauseSettings;
-    if (name == "PauseExit") return PauseExit;
-    if (name == "PauseMainMenu") return PauseMainMenu;
-    if (name == "ExitDesktop") return ExitDesktop;
-    if (name == "ExitTitle") return ExitTitle;
-    if (name == "ExitCancel") return ExitCancel;
-    if (name == "MainContinue") return MainContinue;
-    if (name == "MainNewGame") return MainNewGame;
-    if (name == "MainSettings") return MainSettings;
-    if (name == "MainCredits") return MainCredits;
-    if (name == "MainQuit") return MainQuit;
-    if (name == "DemoContinueToFull") return DemoContinueToFull;
-    if (name == "DemoExit") return DemoExit;
-    if (name == "SettingsMute") return SettingsMute;
-    if (name == "SettingsAutosaveDown") return SettingsAutosaveDown;
-    if (name == "SettingsAutosaveUp") return SettingsAutosaveUp;
-    if (name == "SettingsGraphicsLow") return SettingsGraphicsLow;
-    if (name == "SettingsGraphicsMedium") return SettingsGraphicsMedium;
-    if (name == "SettingsGraphicsHigh") return SettingsGraphicsHigh;
-    if (name == "SettingsGraphicsCinematic") return SettingsGraphicsCinematic;
-    if (name == "SettingsCinematicLens") return SettingsCinematicLens;
-    if (name == "SettingsPanDown") return SettingsPanDown;
-    if (name == "SettingsPanUp") return SettingsPanUp;
-    if (name == "SettingsZoomDown") return SettingsZoomDown;
-    if (name == "SettingsZoomUp") return SettingsZoomUp;
-    if (name == "SettingsEdgeScroll") return SettingsEdgeScroll;
-    if (name == "SettingsFullscreen") return SettingsFullscreen;
-    if (name == "SettingsVsync") return SettingsVsync;
-    if (name == "SettingsFrameRateDown") return SettingsFrameRateDown;
-    if (name == "SettingsFrameRateUp") return SettingsFrameRateUp;
-    if (name == "SettingsPerformanceOverlay") return SettingsPerformanceOverlay;
-    if (name == "SettingsSave") return SettingsSave;
-    if (name == "SettingsBack") return SettingsBack;
-    if (name == "SupportOpenLogs") return SupportOpenLogs;
-    if (name == "SupportCopySummary") return SupportCopySummary;
-    if (name == "SupportOpenGuide") return SupportOpenGuide;
-    if (name == "NewGameTerrainPrev") return NewGameTerrainPrev;
-    if (name == "NewGameTerrainNext") return NewGameTerrainNext;
-    if (name == "NewGameSeedReroll") return NewGameSeedReroll;
-    if (name == "NewGameWaterDown") return NewGameWaterDown;
-    if (name == "NewGameWaterUp") return NewGameWaterUp;
-    if (name == "NewGameConfirm") return NewGameConfirm;
-    if (name == "NewGameCancel") return NewGameCancel;
-    if (name == "TutorialSkip") return TutorialSkip;
-    return {};
-}
-
-std::string_view web_ui_screen_name(metroplex::ui::UiScreen screen) noexcept {
-    using enum metroplex::ui::UiScreen;
-    switch (screen) {
-    case City: return "City";
-    case Statistics: return "Statistics";
-    case Finance: return "Finance";
-    case Municipalities: return "Municipalities";
-    case RailServices: return "RailServices";
-    case Notifications: return "Notifications";
-    case Settings: return "Settings";
-    case Credits: return "Credits";
-    case MainMenu: return "MainMenu";
-    case PauseMenu: return "PauseMenu";
-    case ExitMenu: return "ExitMenu";
-    case DemoEnding: return "DemoEnding";
-    case NewGameSetup: return "NewGameSetup";
-    }
-    return "City";
-}
-
-std::string_view web_tutorial_highlight(metroplex::ui::TutorialHighlightTarget target) noexcept {
-    using enum metroplex::ui::TutorialHighlightTarget;
-    switch (target) {
-    case None: return "None";
-    case RoadMenu: return "RoadMenu";
-    case ZoningMenu: return "ZoningMenu";
-    case ElectricityTool: return "ElectricityTool";
-    case WaterTool: return "WaterTool";
-    case SewageTool: return "SewageTool";
-    case SimulationControls: return "SimulationControls";
-    case InspectTool: return "InspectTool";
-    case DataViewButton: return "DataViewButton";
-    case FinanceButton: return "FinanceButton";
-    case CivicMenu: return "CivicMenu";
-    case RailMenu: return "RailMenu";
-    }
-    return "None";
-}
-#endif
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
     using namespace metroplex;
@@ -2436,28 +2102,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const auto localized_wide = [&](const wchar_t* japanese, const wchar_t* english) {
             return shipping_settings.language == "en" ? english : japanese;
         };
-        const std::wstring arguments = command_line ? command_line : L"";
-        const auto has_exact_diagnostic_flag = [&](std::wstring_view wanted) {
-            std::wistringstream stream(arguments);
-            for(std::wstring token; stream >> std::quoted(token);) if(token==wanted)return true;
-            return false;
-        };
+        const app::LaunchArguments launch_arguments(command_line ? command_line : L"");
+        const auto& arguments = launch_arguments.raw();
         // Steam is opt-in; standalone Standard games still record local intent.
         // Diagnostic and generated-city launches cannot submit remote unlocks.
         platform::steam::Runtime steam_runtime;
         std::string observed_steam_status;
-        bool steam_requested=false, steam_probe=false;
-        bool diagnostic_city_keys_requested=false;
-        // Unknown/test/fixture switches fail closed, even when --steam is added.
-        bool achievement_gameplay_launch=true;
-        std::wistringstream steam_arguments(arguments);
-        for(std::wstring token; steam_arguments>>token;) {
-            steam_requested=steam_requested || token==L"--steam";
-            steam_probe=steam_probe || token==L"--steam-probe";
-            diagnostic_city_keys_requested=diagnostic_city_keys_requested ||
-                token==L"--diagnostic-city-keys";
-            if(token!=L"--steam" && token!=L"--borderless") achievement_gameplay_launch=false;
-        }
+        const auto steam_launch = launch_arguments.steam_policy();
+        const bool steam_requested = steam_launch.requested, steam_probe = steam_launch.probe;
+        const bool diagnostic_city_keys_requested = steam_launch.diagnostic_city_keys;
+        bool achievement_gameplay_launch = steam_launch.achievement_gameplay;
         if(steam_requested || steam_probe) {
             const bool ready=steam_runtime.start(true);
             core::log(ready?core::LogLevel::Info:core::LogLevel::Warning,steam_runtime.status());
@@ -2488,40 +2142,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             shipping_settings.edge_scroll = false;
             shipping_settings.graphics = shipping::GraphicsPreset::Medium;
         }
-        const auto argument_value = [&](std::wstring_view key) -> std::wstring {
-            const auto position = arguments.find(key);
-            if (position == std::wstring::npos) return {};
-            auto value = arguments.substr(position + key.size());
-            if (!value.empty() && value.front() == L'"') {
-                value.erase(0, 1);
-                const auto end = value.find(L'"');
-                if (end != std::wstring::npos) value.resize(end);
-                return value;
-            }
-            const auto end = value.find(L' ');
-            if (end != std::wstring::npos) value.resize(end);
-            return value;
-        };
-        const bool wind_hdr_v1_explicit=has_exact_diagnostic_flag(L"--wind-hdr-v1");
-        const bool wind_hdr_v1_disabled=has_exact_diagnostic_flag(L"--no-wind-hdr-v1");
-        if(wind_hdr_v1_explicit && wind_hdr_v1_disabled)
-            throw std::runtime_error("wind HDR ON/OFF flags conflict");
-        bool wind_hdr_v1_enabled=!wind_hdr_v1_disabled;
-        const auto wind_hdr_normal_fixture=argument_value(L"--wind-hdr-normal-fixture=");
-        if(!wind_hdr_normal_fixture.empty() && wind_hdr_normal_fixture!=L"small" &&
-           wind_hdr_normal_fixture!=L"large" && wind_hdr_normal_fixture!=L"both")
-            throw std::runtime_error("wind-hdr-normal-fixture must be small,large,or both");
-        const auto wind_hdr_emission_argument=argument_value(L"--wind-hdr-emission=");
-        std::optional<float> wind_hdr_emission_override;
-        if(!wind_hdr_emission_argument.empty()) {
-            if(!wind_hdr_v1_explicit || (wind_hdr_emission_argument!=L"1" && wind_hdr_emission_argument!=L"3"))
-                throw std::runtime_error("wind-hdr-emission requires wind-hdr-v1 and exact1 or3");
-            wind_hdr_emission_override=wind_hdr_emission_argument==L"1" ? 1.F : 3.F;
-        }
-        const auto benchmark_city_argument = argument_value(L"--benchmark-city=");
-        const auto playable_city_argument = argument_value(L"--play-city=");
-        if (!benchmark_city_argument.empty() && !playable_city_argument.empty())
-            throw std::runtime_error("benchmark-city and play-city cannot be combined");
+        const auto wind_hdr_launch = launch_arguments.wind_hdr_options();
+        const bool wind_hdr_v1_explicit = wind_hdr_launch.explicitly_enabled;
+        bool wind_hdr_v1_enabled = wind_hdr_launch.enabled;
+        const auto& wind_hdr_normal_fixture = wind_hdr_launch.normal_fixture;
+        const auto& wind_hdr_emission_override = wind_hdr_launch.emission_override;
+        const auto city_launch = launch_arguments.city_options();
+        const auto& benchmark_city_argument = city_launch.benchmark;
+        const auto& playable_city_argument = city_launch.playable;
         const bool playable_city_fixture = !playable_city_argument.empty();
         const bool shinkyo_city_fixture=playable_city_argument==L"shinkyo";
         const bool hachiyo_city_fixture=playable_city_argument==L"hachiyo";
@@ -2553,16 +2181,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         }
         const bool benchmark_city_build_burst = benchmark_city_population > 0U &&
             arguments.find(L"--benchmark-city-build-burst") != std::wstring::npos;
-        const auto visual_scene = argument_value(L"--visual-scene=");
+        const auto visual_scene = launch_arguments.value(L"--visual-scene=");
         const bool road_visual_fixture = visual_scene == L"road-matrix";
         if (road_visual_fixture) benchmark_city_population = 0U;
-        const auto road_density_argument = argument_value(L"--road-density=");
+        const auto road_density_argument = launch_arguments.value(L"--road-density=");
         std::optional<float> forced_time_of_day;
-        if (const auto value = argument_value(L"--time-of-day="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--time-of-day="); !value.empty()) {
             forced_time_of_day = graphics::wrap_hour(std::stof(value));
         }
+        // Presentation-only calendar month (1-12, mid-month) for captures.
+        std::optional<float> forced_year_phase;
+        if (const auto value = launch_arguments.value(L"--month="); !value.empty()) {
+            const auto month = std::clamp(std::stoi(value), 1, 12);
+            forced_year_phase = (static_cast<float>(month) - .5F) / 12.0F;
+        }
         graphics::WeatherState weather_state = graphics::WeatherState::Clear;
-        if (const auto value = argument_value(L"--weather="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--weather="); !value.empty()) {
             if (value == L"rain" || value == L"wet")
                 weather_state = graphics::WeatherState::Rain;
             else if (value != L"clear" && value != L"sunny")
@@ -2602,7 +2236,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
         }
         std::filesystem::path benchmark_output_dir = std::filesystem::current_path() / "out";
-        if (const auto value = argument_value(L"--benchmark-output="); !value.empty()) benchmark_output_dir = value;
+        if (const auto value = launch_arguments.value(L"--benchmark-output="); !value.empty()) benchmark_output_dir = value;
         const bool demo_build =
 #ifdef METROPLEX_DEMO_BUILD
             true;
@@ -2610,9 +2244,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             arguments.find(L"--demo") != std::wstring::npos;
 #endif
         const bool smoke_test = arguments.find(L"--smoke-test") != std::wstring::npos;
-        const auto city_soak_source = argument_value(L"--city-soak-source=");
+        const auto city_soak_source = launch_arguments.value(L"--city-soak-source=");
         const bool city_soak = !city_soak_source.empty();
-        const auto roads_zones_gate_output_text = argument_value(L"--roads-zones-gate-output=");
+        const auto roads_zones_gate_output_text = launch_arguments.value(L"--roads-zones-gate-output=");
         const bool roads_zones_gate_requested = !roads_zones_gate_output_text.empty();
         tenk_gate::Runtime roads_zones_gate;
         if (roads_zones_gate_requested && (arguments.find(L"--city-soak") != std::wstring::npos ||
@@ -2625,24 +2259,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         [[maybe_unused]] const bool asset_builder_mode =
             arguments.find(L"--asset-builder") != std::wstring::npos;
         std::filesystem::path building_visual_capture_dir;
-        if (const auto value = argument_value(L"--building-visual-capture="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--building-visual-capture="); !value.empty())
             building_visual_capture_dir = value;
         const bool building_visual_capture = !building_visual_capture_dir.empty();
         std::filesystem::path fallback_building_capture_dir;
-        if (const auto value = argument_value(L"--fallback-building-capture="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--fallback-building-capture="); !value.empty())
             fallback_building_capture_dir = value;
         const bool fallback_building_capture = !fallback_building_capture_dir.empty();
         std::filesystem::path asset_utility_capture_dir;
-        if (const auto value = argument_value(L"--asset-utility-capture="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--asset-utility-capture="); !value.empty())
             asset_utility_capture_dir = value;
         const bool asset_utility_capture = !asset_utility_capture_dir.empty();
-        const auto quality_kind = argument_value(L"--quality-kind=");
-        const auto quality_index_text = argument_value(L"--quality-index=");
+        const auto quality_kind = launch_arguments.value(L"--quality-kind=");
+        const auto quality_index_text = launch_arguments.value(L"--quality-index=");
         const int quality_index = quality_index_text.empty() ? -1 : std::stoi(quality_index_text);
-        const bool cities2_comparison_requested=has_exact_diagnostic_flag(L"--cities2-comparison");
+        const bool cities2_comparison_requested=launch_arguments.has_exact_flag(L"--cities2-comparison");
         if(quality_kind==L"cities2" && !cities2_comparison_requested)
             throw std::runtime_error("cities2 specimen requires explicit comparison flag");
-        const auto quality_appearance_text=argument_value(L"--quality-appearance=");
+        const auto quality_appearance_text=launch_arguments.value(L"--quality-appearance=");
         if (arguments.find(L"--quality-appearance=")!=std::wstring::npos &&
             quality_appearance_text.empty())
             throw std::runtime_error("quality appearance ID cannot be empty");
@@ -2663,7 +2297,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool quality_building_reference = arguments.find(L"--quality-building-reference") != std::wstring::npos;
         const bool explicit_quality_resolution = arguments.find(L"--quality-resolution=") != std::wstring::npos;
         const auto quality_capture_resolution = app::reference_capture_resolution(
-            argument_value(L"--quality-resolution="), asset_utility_capture && quality_building_reference);
+            launch_arguments.value(L"--quality-resolution="), asset_utility_capture && quality_building_reference);
         if (explicit_quality_resolution && !quality_capture_resolution)
             throw std::runtime_error("quality-resolution requires building-reference capture and 1920x1080 or 2560x1440");
         const bool quality_reference_motion = arguments.find(L"--quality-reference-motion") != std::wstring::npos;
@@ -2673,7 +2307,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool quality_reference_sweep = arguments.find(L"--quality-reference-sweep") != std::wstring::npos;
         const bool quality_reference_terrain_edit = arguments.find(L"--quality-reference-terrain-edit") != std::wstring::npos;
         std::uint64_t quality_reference_warmup=32U;
-        if(const auto value=argument_value(L"--quality-reference-warmup="); !value.empty()) {
+        if(const auto value=launch_arguments.value(L"--quality-reference-warmup="); !value.empty()) {
             std::size_t parsed=0;
             quality_reference_warmup=std::stoul(value,&parsed);
             if(!quality_building_reference || quality_reference_motion || quality_reference_sweep ||
@@ -2685,7 +2319,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if ((quality_reference_motion || quality_reference_sweep) &&
             (!quality_building_reference || (quality_reference_motion && quality_reference_sweep)))
             throw std::runtime_error("reference diagnostics require a single building-reference capture mode");
-        const auto quality_reference_view=argument_value(L"--quality-reference-view=");
+        const auto quality_reference_view=launch_arguments.value(L"--quality-reference-view=");
         if(!quality_reference_view.empty() && (!quality_building_reference ||
             (quality_reference_view!=L"oblique" && quality_reference_view!=L"roof" &&
              quality_reference_view!=L"front" && quality_reference_view!=L"left" &&
@@ -2693,7 +2327,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
              quality_reference_view!=L"entry")))
             throw std::runtime_error("reference view requires oblique, roof, front, left, right, rear or entry");
         std::uint64_t quality_reference_revision=0U;
-        if(const auto text=argument_value(L"--quality-revision=");!text.empty()) {
+        if(const auto text=launch_arguments.value(L"--quality-revision=");!text.empty()) {
             std::size_t parsed=0;quality_reference_revision=std::stoull(text,&parsed);
             if(!quality_building_reference || quality_kind!=L"growable" || parsed!=text.size() || quality_reference_revision==0U)
                 throw std::runtime_error("quality revision requires a positive single growable reference revision");
@@ -2724,7 +2358,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool quality_complete_site = quality_residential_rebuild || quality_industrial_rebuild || quality_low_office_rebuild || quality_medium_office_rebuild;
         const bool quality_estate_eye = quality_kind==L"growable" && (quality_index==3 || quality_index==4 || quality_complete_site) &&
             arguments.find(L"--quality-house-eye")!=std::wstring::npos;
-        const auto quality_estate_view = argument_value(L"--quality-estate-view=");
+        const auto quality_estate_view = launch_arguments.value(L"--quality-estate-view=");
         if (!quality_estate_view.empty() && (!asset_utility_capture || quality_kind!=L"growable" ||
             (quality_index!=3 && quality_index!=4 && !quality_complete_site) ||
             (quality_estate_view!=L"front" && quality_estate_view!=L"left" &&
@@ -2732,10 +2366,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             throw std::runtime_error("estate view requires a complete authored site and front, rear, left, right or roof");
         const bool quality_shop_eye = quality_kind==L"growable" && quality_index==9 &&
             arguments.find(L"--quality-shop-eye")!=std::wstring::npos;
-        const auto quality_view = argument_value(L"--quality-view=");
-        const auto quality_lod_text = argument_value(L"--quality-lod=");
-        const auto quality_zoom_text = argument_value(L"--quality-zoom=");
-        const auto quality_paint = argument_value(L"--quality-paint=");
+        const auto quality_view = launch_arguments.value(L"--quality-view=");
+        const auto quality_lod_text = launch_arguments.value(L"--quality-lod=");
+        const auto quality_zoom_text = launch_arguments.value(L"--quality-zoom=");
+        const auto quality_paint = launch_arguments.value(L"--quality-paint=");
         const bool quality_vehicle_options = arguments.find(L"--quality-view=") != std::wstring::npos ||
             arguments.find(L"--quality-lod=") != std::wstring::npos ||
             arguments.find(L"--quality-zoom=") != std::wstring::npos ||
@@ -2744,7 +2378,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 quality_kind != L"vehicle-style" || quality_index < 0 || quality_index >= 8))
             throw std::runtime_error("quality view, LOD, zoom and paint require a vehicle-style specimen");
         for (const auto* option : {L"--quality-view=", L"--quality-lod=", L"--quality-zoom=", L"--quality-paint="})
-            if (arguments.find(option) != std::wstring::npos && argument_value(option).empty())
+            if (arguments.find(option) != std::wstring::npos && launch_arguments.value(option).empty())
                 throw std::runtime_error("vehicle quality option cannot be empty");
         if (!quality_view.empty() && quality_view != L"reference" && quality_view != L"front" &&
             quality_view != L"side" && quality_view != L"rear" && quality_view != L"rear-quarter")
@@ -2783,12 +2417,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool catalog_visual_capture = building_visual_capture ||
             fallback_building_capture || asset_utility_capture;
         std::filesystem::path japan_night_capture_dir;
-        if (const auto value = argument_value(L"--japan-night-capture="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--japan-night-capture="); !value.empty())
             japan_night_capture_dir = value;
         const bool japan_night_capture = !japan_night_capture_dir.empty();
         const bool japan_night_showcase = japan_night_capture ||
             arguments.find(L"--japan-night-showcase") != std::wstring::npos;
-        const auto pv_city_name = argument_value(L"--pv-map=");
+        const auto pv_city_name = launch_arguments.value(L"--pv-map=");
         const bool pv_city_showcase = pv_city_name == L"tokyo" ||
             pv_city_name == L"new_york";
         if (!pv_city_name.empty() && !pv_city_showcase)
@@ -2797,7 +2431,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 !benchmark_city_argument.empty() || japan_night_showcase ||
                 catalog_visual_capture))
             throw std::runtime_error("pv-map cannot be combined with another city showcase");
-        const auto pv_city_view = argument_value(L"--pv-view=");
+        const auto pv_city_view = launch_arguments.value(L"--pv-view=");
         if (!pv_city_view.empty() && pv_city_view != L"street" && pv_city_view != L"hero" &&
             pv_city_view != L"second" && pv_city_view != L"wide")
             throw std::runtime_error("pv-view must be street, hero, second or wide");
@@ -2806,20 +2440,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool pv_zoom = arguments.find(L"--pv-zoom") != std::wstring::npos;
         if (pv_zoom && pv_city_name != L"tokyo")
             throw std::runtime_error("pv-zoom requires the Tokyo PV map");
-        const auto pv_capture_value = argument_value(L"--pv-capture=");
+        const auto pv_capture_value = launch_arguments.value(L"--pv-capture=");
         const std::filesystem::path pv_capture_path = pv_capture_value;
         if (!pv_capture_path.empty() && !pv_city_showcase)
             throw std::runtime_error("pv-capture requires pv-map");
         std::uint64_t pv_capture_frame = 12U;
-        if (const auto value = argument_value(L"--pv-capture-frame="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--pv-capture-frame="); !value.empty())
             pv_capture_frame = std::clamp<std::uint64_t>(
                 std::stoull(value), 12U, 600U);
         std::filesystem::path playable_city_capture_path;
-        if (const auto value = argument_value(L"--play-city-capture="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--play-city-capture="); !value.empty())
             playable_city_capture_path = value;
         const bool playable_city_capture = !playable_city_capture_path.empty();
         std::uint64_t playable_city_capture_frame = 12U;
-        if (const auto value = argument_value(L"--play-city-capture-frame="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--play-city-capture-frame="); !value.empty())
             playable_city_capture_frame = std::clamp<std::uint64_t>(
                 std::stoull(value), 12U, 600U);
         struct CityCaptureCamera {
@@ -2831,7 +2465,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         std::vector<CityCaptureCamera> city_capture_sequence;
         std::size_t city_capture_index = 0U;
-        if (const auto value = argument_value(L"--play-city-capture-sequence="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--play-city-capture-sequence="); !value.empty()) {
             if (!playable_city_capture)
                 throw std::runtime_error("capture sequence requires play-city-capture");
             std::ifstream input{std::filesystem::path{value}};
@@ -2874,7 +2508,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             if (city_capture_sequence.empty()) throw std::runtime_error("empty capture sequence");
         }
-        if (const auto value=argument_value(L"--play-city-capture-lighting="); !value.empty()) {
+        if (const auto value=launch_arguments.value(L"--play-city-capture-lighting="); !value.empty()) {
             if(city_capture_sequence.empty())throw std::runtime_error("capture lighting requires a camera sequence");
             std::ifstream input{std::filesystem::path{value}};
             for(auto& shot:city_capture_sequence) {
@@ -2886,30 +2520,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::string extra;
             if(input>>extra)throw std::runtime_error("capture lighting count differs from camera sequence");
         }
-        const auto playable_city_source = argument_value(L"--play-city-source=");
+        const auto playable_city_source = launch_arguments.value(L"--play-city-source=");
         const bool corridor_station_capture =
-            has_exact_diagnostic_flag(L"--corridor-station-capture");
+            launch_arguments.has_exact_flag(L"--corridor-station-capture");
         if (corridor_station_capture && (!playable_city_fixture ||
                 benchmark_city_population != 50'000U || !playable_city_capture ||
                 !playable_city_source.empty() || !city_capture_sequence.empty() ||
                 arguments.find(L"--perf-") != std::wstring::npos ||
                 arguments.find(L"--ui-screenshot") != std::wstring::npos ||
-                !argument_value(L"--ui-icon-capture=").empty() ||
+                !launch_arguments.value(L"--ui-icon-capture=").empty() ||
                 render_benchmark || catalog_visual_capture || japan_night_showcase ||
                 cities2_comparison_requested || pv_city_showcase || road_visual_fixture))
             throw std::runtime_error(
                 "corridor-station-capture requires fresh play-city=50000 single capture, no saved source");
         std::filesystem::path ui_screenshot_path;
-        if (const auto value = argument_value(L"--ui-screenshot="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--ui-screenshot="); !value.empty())
             ui_screenshot_path = value;
         const bool ui_screenshot_scene_only =
             arguments.find(L"--ui-screenshot-scene-only") != std::wstring::npos;
         if (ui_screenshot_scene_only && ui_screenshot_path.extension() != L".png")
             throw std::runtime_error("scene-only UI screenshot requires a .png output path");
-        const auto ui_screenshot_view = argument_value(L"--ui-screenshot-view=");
-        const auto ui_screenshot_source = argument_value(L"--ui-screenshot-source=");
+        const auto ui_screenshot_view = launch_arguments.value(L"--ui-screenshot-view=");
+        const auto ui_screenshot_source = launch_arguments.value(L"--ui-screenshot-source=");
         const double ui_screenshot_delay_seconds = [&] {
-            const auto value = argument_value(L"--ui-screenshot-delay-seconds=");
+            const auto value = launch_arguments.value(L"--ui-screenshot-delay-seconds=");
             return value.empty() ? 0.0 : std::clamp(std::stod(value), 0.0, 30.0);
         }();
 #if !defined(METROPLEX_WEB_UI_AVAILABLE)
@@ -2921,7 +2555,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool playable_city_cab_demo =
             arguments.find(L"--play-city-cab-demo") != std::wstring::npos;
         std::wstring playable_city_capture_view = L"overview";
-        if (const auto value = argument_value(L"--play-city-capture-view="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--play-city-capture-view="); !value.empty())
             playable_city_capture_view = value;
         if (catalog_visual_capture && japan_night_showcase)
             throw std::runtime_error("building and Japan showcase capture modes cannot be combined");
@@ -2990,11 +2624,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::filesystem::path ui_icon_capture_path;
         std::wstring perf_scenario = L"static";
         const bool perf_ui_soak = arguments.find(L"--perf-ui-soak") != std::wstring::npos;
-        const bool perf_cpu_serial=has_exact_diagnostic_flag(L"--perf-cpu-serial");
+        const bool perf_cpu_serial=launch_arguments.has_exact_flag(L"--perf-cpu-serial");
         if(perf_cpu_serial && !perf_ui_soak)throw std::runtime_error("perf-cpu-serial requires perf-ui-soak");
-        const bool perf_no_ui_preview=has_exact_diagnostic_flag(L"--perf-no-ui-preview");
+        const bool perf_no_ui_preview=launch_arguments.has_exact_flag(L"--perf-no-ui-preview");
         if(perf_no_ui_preview && !perf_ui_soak)throw std::runtime_error("perf-no-ui-preview requires perf-ui-soak");
-        if(!wind_hdr_normal_fixture.empty() && (!perf_ui_soak || !has_exact_diagnostic_flag(L"--perf-paused")))
+        const bool perf_frozen_animation = launch_arguments.has_exact_flag(L"--perf-frozen-animation");
+        if (perf_frozen_animation && !perf_ui_soak)
+            throw std::runtime_error("perf-frozen-animation requires perf-ui-soak");
+        if(!wind_hdr_normal_fixture.empty() && (!perf_ui_soak || !launch_arguments.has_exact_flag(L"--perf-paused")))
             throw std::runtime_error("wind normal fixture requires perf-ui-soak and perf-paused");
         if(cities2_comparison_requested && (!asset_utility_capture || quality_kind!=L"cities2" || quality_index!=0 ||
             playable_city_fixture || benchmark_city_population!=0U || render_benchmark || smoke_test ||
@@ -3014,7 +2651,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool props_self_test = arguments.find(L"--props-self-test") != std::wstring::npos;
         const bool city_startup_self_test = arguments.find(L"--shinkyo-startup-self-test") != std::wstring::npos;
         if (city_startup_self_test) {
-            const auto profile = argument_value(L"--startup-test-profile=");
+            const auto profile = launch_arguments.value(L"--startup-test-profile=");
             if (!shinkyo_city_fixture || playable_city_capture || profile.empty() ||
                 std::filesystem::weakly_canonical(runtime_paths.user_data_root) !=
                 std::filesystem::weakly_canonical(std::filesystem::path(profile) / "Metroplex"))
@@ -3035,7 +2672,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             photo_blur = 0.0F;
         for (const auto& [key,index] : std::array<std::pair<const wchar_t*,unsigned>,2>{
                 {{L"--photo-focus-u=",0U},{L"--photo-focus-v=",1U}}}) {
-            if (const auto value = argument_value(key); !value.empty()) {
+            if (const auto value = launch_arguments.value(key); !value.empty()) {
                 const float uv = std::stof(value);
                 if (!std::isfinite(uv) || uv<0 || uv>1) throw std::runtime_error("Photo focus UV must be in [0,1]");
                 photo_cursor_uv[index] = uv;
@@ -3048,7 +2685,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool photo_dof_test_sharp =
             arguments.find(L"--photo-dof-test-sharp") != std::wstring::npos;
         if (facility_preview_self_test || props_self_test) {
-            const auto profile = argument_value(L"--facility-test-profile=");
+            const auto profile = launch_arguments.value(L"--facility-test-profile=");
             if (!playable_city_fixture || benchmark_city_population != 100000U ||
                 playable_city_capture || profile.empty() ||
                 std::filesystem::weakly_canonical(runtime_paths.user_data_root) !=
@@ -3061,9 +2698,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             arguments.find(L"--perf-building-lifecycle-test") != std::wstring::npos;
         const bool perf_legacy_building_updates =
             arguments.find(L"--perf-legacy-building-updates") != std::wstring::npos;
-        const auto perf_city_source = argument_value(L"--perf-city-source=");
+        const auto perf_city_source = launch_arguments.value(L"--perf-city-source=");
         unsigned perf_fixed_speed = 0U;
-        if (const auto value = argument_value(L"--perf-fixed-speed="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--perf-fixed-speed="); !value.empty()) {
             perf_fixed_speed = static_cast<unsigned>(std::stoul(value));
             if (perf_fixed_speed != 1U && perf_fixed_speed != 2U &&
                 perf_fixed_speed != 10U && perf_fixed_speed != 100U)
@@ -3072,51 +2709,58 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::wstring ui_icon_capture_mode = L"roads";
         std::uint32_t perf_frames = 0;
         std::uint32_t perf_warmup_frames = 8U;
+        std::uint32_t perf_scene_capture_delay = 30U;
         std::uint32_t perf_terrain_edit_limit = 0U;
         double perf_seconds = 0.0;
-        if (const auto value = argument_value(L"--perf-capture="); !value.empty()) perf_capture_path = value;
-        if (const auto value = argument_value(L"--ui-icon-capture="); !value.empty()) ui_icon_capture_path = value;
-        if (const auto value = argument_value(L"--ui-icon-capture-mode="); !value.empty()) ui_icon_capture_mode = value;
-        if (const auto value = argument_value(L"--perf-scenario="); !value.empty()) perf_scenario = value;
+        if (const auto value = launch_arguments.value(L"--perf-capture="); !value.empty()) perf_capture_path = value;
+        if (const auto value = launch_arguments.value(L"--ui-icon-capture="); !value.empty()) ui_icon_capture_path = value;
+        if (const auto value = launch_arguments.value(L"--ui-icon-capture-mode="); !value.empty()) ui_icon_capture_mode = value;
+        if (const auto value = launch_arguments.value(L"--perf-scenario="); !value.empty()) perf_scenario = value;
         if (perf_scenario != L"static" && perf_scenario != L"pan" && perf_scenario != L"zoomout" &&
             perf_scenario != L"dense" && perf_scenario != L"metro" && perf_scenario != L"terrain-edit" &&
             perf_scenario != L"city50k" && perf_scenario != L"city50k-burst" && perf_scenario != L"city200k" &&
             perf_scenario != L"shinkyo")
             throw std::runtime_error("unknown perf-scenario");
-        if (const auto value = argument_value(L"--perf-terrain-edit-limit="); !value.empty())
+        if (const auto value = launch_arguments.value(L"--perf-terrain-edit-limit="); !value.empty())
             perf_terrain_edit_limit = static_cast<std::uint32_t>(std::stoul(value));
-        if (const auto value = argument_value(L"--perf-frames="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--perf-frames="); !value.empty()) {
             perf_frames = static_cast<std::uint32_t>(std::stoul(value));
         }
-        if (const auto value = argument_value(L"--perf-warmup="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--perf-warmup="); !value.empty()) {
             perf_warmup_frames = static_cast<std::uint32_t>(std::stoul(value));
         }
-        if (const auto value = argument_value(L"--perf-seconds="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--perf-scene-capture-delay="); !value.empty()) {
+            const auto delay = std::stoul(value);
+            if (!perf_ui_soak || delay > 20000UL)
+                throw std::runtime_error("perf-scene-capture-delay requires perf-ui-soak and at most 20000 frames");
+            perf_scene_capture_delay = static_cast<std::uint32_t>(delay);
+        }
+        if (const auto value = launch_arguments.value(L"--perf-seconds="); !value.empty()) {
             perf_seconds = std::stod(value);
             if (!std::isfinite(perf_seconds) || perf_seconds <= 0.0)
                 throw std::runtime_error("perf-seconds must be finite and positive");
         }
         if (!perf_capture_path.empty()) {
-            if (const auto value = argument_value(L"--perf-width="); !value.empty())
+            if (const auto value = launch_arguments.value(L"--perf-width="); !value.empty())
                 shipping_settings.width = std::clamp(
                     static_cast<std::uint32_t>(std::stoul(value)), 960U, 3840U);
-            if (const auto value = argument_value(L"--perf-height="); !value.empty())
+            if (const auto value = launch_arguments.value(L"--perf-height="); !value.empty())
                 shipping_settings.height = std::clamp(
                     static_cast<std::uint32_t>(std::stoul(value)), 540U, 2160U);
             if (perf_frames == 0U && perf_seconds == 0.0) perf_frames = 32U;
         }
         if (perf_ui_soak) {
             if (perf_capture_path.empty()) throw std::runtime_error("perf-ui-soak requires perf-capture");
-            const auto profile = argument_value(L"--perf-profile=");
+            const auto profile = launch_arguments.value(L"--perf-profile=");
             if (profile.empty() || std::filesystem::weakly_canonical(runtime_paths.user_data_root) !=
                 std::filesystem::weakly_canonical(std::filesystem::path(profile) / "Metroplex"))
                 throw std::runtime_error("perf-ui-soak requires an isolated LOCALAPPDATA matching perf-profile");
         }
         // Diagnostic flags: not a production scheduling policy.
-        const bool perf_warmup_paused = has_exact_diagnostic_flag(L"--perf-warmup-paused");
+        const bool perf_warmup_paused = launch_arguments.has_exact_flag(L"--perf-warmup-paused");
         const bool perf_original_paused = arguments.find(L"--perf-paused") != std::wstring::npos;
         unsigned perf_simulation_budget_override_ms = 0U;
-        if (const auto value = argument_value(L"--perf-simulation-budget-ms="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--perf-simulation-budget-ms="); !value.empty()) {
             if (value != L"8" && value != L"12")
                 throw std::runtime_error("perf-simulation-budget-ms must be exactly 8 or 12");
             perf_simulation_budget_override_ms = value == L"12" ? 12U : 8U;
@@ -3148,10 +2792,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             shipping_settings.width = 1920U;
             shipping_settings.height = 1080U;
-            if (const auto value = argument_value(L"--ui-icon-capture-width="); !value.empty()) {
+            if (const auto value = launch_arguments.value(L"--ui-icon-capture-width="); !value.empty()) {
                 shipping_settings.width = std::clamp(static_cast<std::uint32_t>(std::stoul(value)), 960U, 3840U);
             }
-            if (const auto value = argument_value(L"--ui-icon-capture-height="); !value.empty()) {
+            if (const auto value = launch_arguments.value(L"--ui-icon-capture-height="); !value.empty()) {
                 shipping_settings.height = std::clamp(static_cast<std::uint32_t>(std::stoul(value)), 540U, 2160U);
             }
             shipping_settings.edge_scroll = false;
@@ -3241,7 +2885,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         }
         if (arguments.find(L"--cinematic") != std::wstring::npos)
             shipping_settings.graphics = shipping::GraphicsPreset::Cinematic;
-        if (const auto value = argument_value(L"--quality-graphics="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--quality-graphics="); !value.empty()) {
             if (!quality_building_reference) throw std::runtime_error("quality-graphics requires building-reference capture");
             if (value == L"low") shipping_settings.graphics = shipping::GraphicsPreset::Low;
             else if (value == L"medium") shipping_settings.graphics = shipping::GraphicsPreset::Medium;
@@ -3265,9 +2909,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool flat_terrain = road_visual_fixture || catalog_visual_capture || japan_night_showcase || pv_city_showcase ||
             (!render_benchmark && arguments.find(L"--flat-terrain") != std::wstring::npos);
         const bool hydrology_debug = arguments.find(L"--hydrology-debug") != std::wstring::npos;
-        auto terrain_visualization_mode = graphics::TerrainVisualizationMode::None;
+        [[maybe_unused]] auto terrain_visualization_mode = graphics::TerrainVisualizationMode::None;
         auto terrain_debug_mode = terrain::TerrainMaterialDebugMode::None;
-        if (const auto value = argument_value(L"--terrain-debug="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--terrain-debug="); !value.empty()) {
             char name[32]{};
             const auto length = std::min(value.size(), sizeof(name) - 1U);
             for (std::size_t i = 0; i < length; ++i) name[i] = static_cast<char>(value[i] & 0x7F);
@@ -3345,18 +2989,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         platform::windows::Win32Window window;
         window.set_message_diagnostics_enabled(!perf_capture_path.empty());
         graphics::dx12::Dx12Renderer renderer;
-        const bool native_glass_legacy_only = has_exact_diagnostic_flag(L"--native-glass-toolbar");
-        const bool native_glass_toolbar_opt_in = !has_exact_diagnostic_flag(L"--native-glass-off");
+        const bool native_glass_legacy_only = launch_arguments.has_exact_flag(L"--native-glass-toolbar");
+        const bool native_glass_toolbar_opt_in = !launch_arguments.has_exact_flag(L"--native-glass-off");
         // v2 metadata remains enabled in OFF diagnostics, so comparisons use
         // the actual same DOM regions while ACKs retain their CSS backgrounds.
         const bool native_glass_surfaces_enabled = !native_glass_legacy_only;
         renderer.set_native_glass_enabled(native_glass_toolbar_opt_in);
-        const bool native_glass_ui_capture = has_exact_diagnostic_flag(L"--native-glass-ui-capture");
-        const std::filesystem::path native_glass_fallback_capture = argument_value(L"--native-glass-fallback-capture=");
-        const std::filesystem::path native_glass_ui_trigger = argument_value(L"--native-glass-ui-capture-trigger=");
+        const bool native_glass_ui_capture = launch_arguments.has_exact_flag(L"--native-glass-ui-capture");
+        const std::filesystem::path native_glass_fallback_capture = launch_arguments.value(L"--native-glass-fallback-capture=");
+        const std::filesystem::path native_glass_ui_trigger = launch_arguments.value(L"--native-glass-ui-capture-trigger=");
         const std::filesystem::path native_glass_fallback_request = native_glass_fallback_capture.empty() ?
             std::filesystem::path{} : std::filesystem::path(native_glass_fallback_capture.string()+".request");
-        std::filesystem::path native_glass_evidence_path = argument_value(L"--native-glass-evidence=");
+        std::filesystem::path native_glass_evidence_path = launch_arguments.value(L"--native-glass-evidence=");
         const bool native_glass_capture_diagnostic = native_glass_ui_capture || !native_glass_fallback_capture.empty() || !native_glass_ui_trigger.empty() || !native_glass_evidence_path.empty();
         if (native_glass_capture_diagnostic) {
             if (ui_screenshot_path.empty() || ui_screenshot_scene_only ||
@@ -3386,12 +3030,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             throw std::runtime_error("native glass capture diagnostics require actual WebView UI");
 #endif
         }
-        const std::filesystem::path native_glass_benchmark_path = argument_value(L"--native-glass-benchmark=");
+        const std::filesystem::path native_glass_benchmark_path = launch_arguments.value(L"--native-glass-benchmark=");
         const bool native_glass_benchmark = !native_glass_benchmark_path.empty();
-        const bool native_glass_benchmark_motion = has_exact_diagnostic_flag(L"--native-glass-benchmark-motion");
+        const bool native_glass_benchmark_motion = launch_arguments.has_exact_flag(L"--native-glass-benchmark-motion");
         unsigned native_glass_benchmark_warmup = 600U, native_glass_benchmark_frames = 120U;
         const auto glass_count = [&](std::wstring_view key, unsigned low, unsigned high, unsigned fallback) {
-            const auto value = argument_value(key);
+            const auto value = launch_arguments.value(key);
             if (value.empty()) return fallback;
             std::size_t used = 0U; const auto count = std::stoul(value, &used);
             if (used != value.size() || count < low || count > high)
@@ -3400,22 +3044,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         native_glass_benchmark_warmup = glass_count(L"--native-glass-benchmark-warmup=",120U,2400U,600U);
         native_glass_benchmark_frames = glass_count(L"--native-glass-benchmark-frames=",16U,600U,120U);
-        if ((native_glass_benchmark_motion || !argument_value(L"--native-glass-benchmark-warmup=").empty() ||
-                !argument_value(L"--native-glass-benchmark-frames=").empty()) && !native_glass_benchmark)
+        if ((native_glass_benchmark_motion || !launch_arguments.value(L"--native-glass-benchmark-warmup=").empty() ||
+                !launch_arguments.value(L"--native-glass-benchmark-frames=").empty()) && !native_glass_benchmark)
             throw std::runtime_error("native glass benchmark controls require native-glass-benchmark");
         if (native_glass_benchmark) {
             if (!perf_ui_soak || !perf_original_paused || !perf_warmup_paused || perf_fixed_speed != 1U ||
-                !has_exact_diagnostic_flag(L"--perf-fixed-ui") || !has_exact_diagnostic_flag(L"--perf-still-camera") ||
-                !has_exact_diagnostic_flag(L"--perf-require-ready-scene") || !perf_no_ui_preview ||
+                !launch_arguments.has_exact_flag(L"--perf-fixed-ui") || !launch_arguments.has_exact_flag(L"--perf-still-camera") ||
+                !launch_arguments.has_exact_flag(L"--perf-require-ready-scene") || !perf_no_ui_preview ||
                 (perf_city_source.empty() && !playable_city_fixture) ||
                 playable_city_capture || !ui_screenshot_path.empty() || !ui_icon_capture_path.empty() ||
                 catalog_visual_capture || render_benchmark || smoke_test || city_soak || experience_course ||
                 perf_construction_cycle || perf_building_lifecycle_test ||
-                has_exact_diagnostic_flag(L"--capture-deterministic") ||
-                has_exact_diagnostic_flag(L"--perf-wide-pan") || has_exact_diagnostic_flag(L"--perf-city-loop") ||
-                has_exact_diagnostic_flag(L"--perf-pitch-sweep") || has_exact_diagnostic_flag(L"--perf-zoom-sweep") ||
-                has_exact_diagnostic_flag(L"--perf-pointer-sweep") || has_exact_diagnostic_flag(L"--perf-cap-60") ||
-                has_exact_diagnostic_flag(L"--perf-lod-sequence") ||
+                launch_arguments.has_exact_flag(L"--capture-deterministic") ||
+                launch_arguments.has_exact_flag(L"--perf-wide-pan") || launch_arguments.has_exact_flag(L"--perf-city-loop") ||
+                launch_arguments.has_exact_flag(L"--perf-pitch-sweep") || launch_arguments.has_exact_flag(L"--perf-zoom-sweep") ||
+                launch_arguments.has_exact_flag(L"--perf-pointer-sweep") || launch_arguments.has_exact_flag(L"--perf-cap-60") ||
+                launch_arguments.has_exact_flag(L"--perf-lod-sequence") ||
                 arguments.find(L"--perf-scene-capture") != std::wstring::npos ||
                 arguments.find(L"--g0-scene-sequence") != std::wstring::npos ||
                 arguments.find(L"--perf-terrain-edit") != std::wstring::npos ||
@@ -3433,7 +3077,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool vehicle_order_normal_route=ui_icon_capture_path.empty() && !asset_utility_capture &&
             !catalog_visual_capture && !japan_night_showcase && !pv_city_showcase;
         renderer.set_vehicle_order_v1(vehicle_order_normal_route &&
-            !has_exact_diagnostic_flag(L"--no-vehicle-order-v1"));
+            !launch_arguments.has_exact_flag(L"--no-vehicle-order-v1"));
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
         ui::WebCommandQueue web_ui_messages;
         platform::windows::WebView2Host web_ui;
@@ -3546,7 +3190,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         renderer.set_wind_hdr_v1_diagnostics(wind_hdr_v1_explicit || !wind_hdr_normal_fixture.empty());
         renderer.initialize(window.native_handle(), window.width(), window.height());
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
-        if(arguments.find(L"--web-construction")==std::wstring::npos && !asset_builder_mode) {
+        if(interactive_window_mode && arguments.find(L"--web-construction")==std::wstring::npos && !asset_builder_mode) {
             auto retained=std::make_unique<ui::RmlConstruction>();
             if(retained->initialize(runtime_paths.install_root/"rml_construction",
                 [&](std::string message) {
@@ -3634,7 +3278,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             city_config.enable_metropolitan_redevelopment =
                 arguments.find(L"--metropolitan-districts") != std::wstring::npos;
             if(city_config.enable_metropolitan_redevelopment) city_config.maximum_frontage=36.0;
-            if (const auto value = argument_value(L"--seed="); !value.empty())
+            if (const auto value = launch_arguments.value(L"--seed="); !value.empty())
                 city_config.seed = std::stoull(value);
             playable_city_blueprint.emplace(app::make_population_city_blueprint(city_config));
             std::string city_error;
@@ -4845,7 +4489,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 new200k_city_fixture ? 652.0 : playable_city_blueprint->config.blocks_z * playable_city_blueprint->config.block_spacing * .49,
                 260.0};
         }
-        const bool defer_initial_city_mesh=parcel_buildings.buildings().size()>=8192U && !playable_city_capture;
+        // Interactive cities with 128 or more buildings publish their bodies
+        // through the tiled bootstrap below. Building a full merged mesh here
+        // would immediately discard it when that bootstrap installs landscape.
+        // Keep deterministic captures, regional fixtures, and the explicit
+        // legacy benchmark on their existing synchronous path.
+        const auto initial_building_count = parcel_buildings.buildings().size();
+        const bool defer_initial_city_mesh = !playable_city_capture &&
+            (initial_building_count >= 8192U || (initial_building_count >= 128U &&
+                !regional_city_fixture && !perf_legacy_building_updates));
         app::PopulationCityLandscapeMetrics population_city_landscape_metrics{};
         std::vector<graphics::RoadDrivewayAccess> city_driveway_accesses;
         std::uint64_t city_driveway_revision = 1U;
@@ -4888,6 +4540,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::size_t near_grass_vertex_count = 0U;
         bool near_grass_mesh_active = false;
         std::chrono::steady_clock::time_point near_grass_log_after{};
+        graphics::NearGrassWorker near_grass_worker;
+        std::uint64_t near_grass_submitted = 0U, near_grass_discarded = 0U;
+        double near_grass_snapshot_max_ms = 0.0, near_grass_worker_max_ms = 0.0;
         const auto append_playable_city_dressing = [&](graphics::RoadRenderMesh& mesh,
             const graphics::GrowableBuildingMeshMetrics& building_metrics, bool landscape_only = false) {
             const auto landscape_started = std::chrono::steady_clock::now();
@@ -6463,7 +6118,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         rail::RailVehicleRuntime generic_rail_vehicle_runtime;
         // Bounded visual representatives follow aggregate demand and the same
         // fixed simulation clock as trains. No pedestrian state is serialized.
-        rail::StationPedestrianRuntime station_pedestrians;
+        rail::StationPedestrianRuntime station_pedestrians(graphics::road_pedestrian_access_query());
         graphics::StorefrontPedestrians storefront_pedestrians;
         std::uint64_t uploaded_storefront_revision = 0;
         std::uint64_t station_pedestrian_corridor_revision = 0U;
@@ -6512,7 +6167,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 default:
                     access = "Blocked pedestrian access"; break;
                 }
-            } else if (graphics::local_station_access::enabled(station) && station.platforms == 2U) {
+            } else if (rail::local_station_access::enabled(station) && station.platforms == 2U) {
                 access = "Blocked; presentation station limit";
             }
             model.rows.push_back({"Pedestrian access", std::move(access)});
@@ -7019,7 +6674,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             const auto region_aspect = static_cast<double>(window.width()) / std::max(1U, window.height());
             const auto& region = playable_city_blueprint->config;
             const auto cities = app::hachiyo_city_centers();
-            const auto selected = argument_value(L"--region-center=");
+            const auto selected = launch_arguments.value(L"--region-center=");
             const auto index = selected.empty() ? 0U : std::stoull(selected);
             if (index >= cities.size()) throw std::runtime_error("region-center must be 0 through 7");
             const bool overview = arguments.find(L"--region-overview") != std::wstring::npos;
@@ -7069,7 +6724,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // Reproducible photo composition without recompiling the game.
             const auto photo_value = [&](const wchar_t* key, double& value,
                                          double minimum, double maximum) {
-                const auto text = argument_value(key);
+                const auto text = launch_arguments.value(key);
                 if (text.empty()) return;
                 const auto parsed = std::stod(text);
                 if (!std::isfinite(parsed) || parsed < minimum || parsed > maximum)
@@ -7111,7 +6766,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             camera.yaw = benchmark_yaw;
         }
         if (perf_ui_soak) {
-            if (const auto value = argument_value(L"--g0-exposure="); !value.empty()) {
+            if (const auto value = launch_arguments.value(L"--g0-exposure="); !value.empty()) {
                 const float factor = std::stof(value);
                 if (!std::isfinite(factor) || factor < .5F || factor > 2.0F)
                     throw std::runtime_error("G0 exposure probe must be in [0.5,2]");
@@ -7333,21 +6988,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         }
         camera.pitch = road_benchmark_count > 0U ? 0.45 :
             benchmark_city_population > 0U ?
-                (playable_city_capture || (!ui_screenshot_path.empty() && !argument_value(L"--capture-pitch=").empty()) ? camera.pitch : 0.64) :
+                (playable_city_capture || (!ui_screenshot_path.empty() && !launch_arguments.value(L"--capture-pitch=").empty()) ? camera.pitch : 0.64) :
             (catalog_visual_capture || japan_night_showcase || pv_city_showcase) ? camera.pitch :
             visual_scene == L"terrain-showcase" ? 0.44 : 0.72;
         camera.distance = std::max(8.0, camera.world_height * 1.8);
         if ((playable_city_capture || !ui_screenshot_path.empty() || pv_city_showcase) &&
-            !argument_value(L"--capture-pitch=").empty())
+            !launch_arguments.value(L"--capture-pitch=").empty())
             camera.allow_horizon = true;
         if (playable_city_capture || !ui_screenshot_path.empty() || pv_city_showcase) {
             // HUD XYZ denotes the eye, whereas legacy capture-x/z denotes
             // the orbit target. Translate the target after all view presets
             // and horizon limits have been applied so the eye is exact.
             const std::array<std::wstring, 3U> eye_text{
-                argument_value(L"--capture-eye-x="),
-                argument_value(L"--capture-eye-y="),
-                argument_value(L"--capture-eye-z=")};
+                launch_arguments.value(L"--capture-eye-x="),
+                launch_arguments.value(L"--capture-eye-y="),
+                launch_arguments.value(L"--capture-eye-z=")};
             const auto supplied = std::count_if(eye_text.begin(), eye_text.end(),
                 [](const auto& text) { return !text.empty(); });
             if (supplied != 0) {
@@ -7368,7 +7023,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
         }
         const bool capture_eye_locked = playable_city_capture &&
-            (!city_capture_sequence.empty() || !argument_value(L"--capture-eye-x=").empty());
+            (!city_capture_sequence.empty() || !launch_arguments.value(L"--capture-eye-x=").empty());
         bool capture_sequence_dof=false;
         if(quality_building_reference && quality_reference_view!=L"entry"){
             const double aspect=static_cast<double>(window.width())/std::max(1U,window.height());
@@ -7395,7 +7050,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if(quality_building_reference) {
             // Optional exact camera for fair revision-pair captures. Applied after fit.
             const auto set_reference_value=[&](const wchar_t* option,double& target) {
-                const auto value=argument_value(option);if(value.empty())return;
+                const auto value=launch_arguments.value(option);if(value.empty())return;
                 std::size_t parsed=0;const double number=std::stod(value,&parsed);
                 if(parsed!=value.size() || !std::isfinite(number))throw std::runtime_error("invalid reference camera number");
                 target=number;
@@ -8873,7 +8528,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::uint64_t revision = 0, static_revision = 0, tick = 0;
             std::size_t upload_cursor = 0;
             std::size_t body_prestage_cursor = 0;
-            double decode_ms=0;
+            double decode_ms=0,decode_wait_ms=0;
+            std::uint64_t decode_jobs=0,prefetch_dispatched=0,prefetch_consumed=0,stale_decode_results=0;
+            std::uint64_t prepared_preserved_ready_skips=0;
             // A compressed CPU cache never expands the entire city at once.
             std::unique_ptr<graphics::RoadRenderMesh> decoded_upload;
             std::unique_ptr<graphics::CompactedTileMesh> prepared_upload;
@@ -8889,6 +8546,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // One immutable tile may decode ahead of the render-thread upload.
         // Futures do not own threads: reset/load never waits for a cancelled
         // tile, and the pool outlives its captured tile/promise only.
+        const bool loading_prefetch_enabled =
+            !launch_arguments.has_exact_flag(L"--perf-disable-loading-prefetch");
         jobs::JobSystem construction_decode_jobs(1U);
         struct ConstructionDecode {
             std::unique_ptr<graphics::RoadRenderMesh> mesh;
@@ -8897,6 +8556,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         std::future<ConstructionDecode> construction_decode_pending;
         std::shared_ptr<const graphics::BuildingBaseTile> construction_decode_tile;
+        bool construction_decode_prefetched=false;
         std::unique_ptr<ConstructionUpdate> construction_update;
         std::shared_ptr<const graphics::ParcelDressingGroundSupport> construction_ground_support;
         std::uint64_t construction_support_revision = 0;
@@ -8926,6 +8586,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // JobSystem owns the running decode. Dropping this promise-backed
             // future never joins a worker or lets its old result into a new city.
             construction_decode_pending = {}; construction_decode_tile.reset();
+            construction_decode_prefetched=false;
             renderer.begin_building_detail_city(construction_epoch);
             construction_update.reset(); construction_ground_support.reset();
             pending_tile_wind_hdr.reset();
@@ -8947,28 +8608,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             const bool bootstrap = !tiled_building_updates;
             tiled_building_updates = true;
             if (bootstrap) construction_scene_ready = false;
-            // Fixed geography is uploaded once, independently of lots/bodies.
-            // A facility or construction tick never copies this city-sized mesh.
-            const auto previous_landscape_misses = landscape_cache_misses;
-            graphics::RoadRenderMesh unused;
-            (void)append_playable_city_dressing(unused, authored_building_metrics, true);
-            const bool replace_landscape = bootstrap || previous_landscape_misses != landscape_cache_misses;
-            const bool hidden_bootstrap = bootstrap && (startup_loading_active || renderer.frame_serial() == 0U);
-            if (replace_landscape && hidden_bootstrap) {
-                authored_building_mesh = cached_landscape_mesh;
-                authored_building_upload_required = true;
-            }
             auto update = std::make_unique<ConstructionUpdate>();
-            // Immutable snapshot matches the same routed-ID facility loop.
             update->wind_hdr=staged_wind_hdr;
-            update->replace_landscape = replace_landscape && !hidden_bootstrap;
-            // Initial city preparation is a load transaction even if a
-            // provisional frame has already been rendered. Later edits keep
-            // the ordinary interactive upload budget.
             update->loading = bootstrap;
             const auto model_started = std::chrono::steady_clock::now();
             update->model = std::make_shared<const building::ParcelBuildingSystem>(parcel_buildings);
-            const auto model_finished = std::chrono::steady_clock::now();
             update->detail_density = active_detail_density;
             update->base_layer = active_base_layer;
             update->body_proof=body_proof;
@@ -8978,6 +8622,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             update->terrain = construction_terrain;
             update->revision = revision; update->static_revision = static_revision;
             update->tick = utility_tick; update->started = started;
+            // Body generation only reads these immutable inputs. Start it
+            // before landscape/support/facility preparation so the worker
+            // overlaps foreground setup without borrowing mutable city state.
+            construction_base_worker.request_shared(update->model,growable_building_catalog,
+                runtime_paths.asset_root,*update->terrain,update->tick,construction_epoch,update->base_layer,
+                update->model->buildings().size()>=128U ? graphics::GrowableDetailFocus{true,growable_detail_focus.x,growable_detail_focus.z,active_body_focus_radius} : graphics::GrowableDetailFocus{},update->terrain);
+            const auto model_finished = std::chrono::steady_clock::now();
+            const auto previous_landscape_misses = landscape_cache_misses;
+            graphics::RoadRenderMesh unused;
+            (void)append_playable_city_dressing(unused, authored_building_metrics, true);
+            const bool replace_landscape = bootstrap || previous_landscape_misses != landscape_cache_misses;
+            const bool hidden_bootstrap = bootstrap && (startup_loading_active || renderer.frame_serial() == 0U);
+            if (replace_landscape && hidden_bootstrap) {
+                authored_building_mesh = cached_landscape_mesh;
+                authored_building_upload_required = true;
+            }
+            update->replace_landscape = replace_landscape && !hidden_bootstrap;
+            const auto landscape_finished = std::chrono::steady_clock::now();
             const auto mix = [](std::uint64_t h,std::uint64_t v) { return (h^v)*1099511628211ULL; };
             auto support_revision = mix(road_source_content_hash(),rail_network.state_hash());
             support_revision = mix(support_revision,landscape_cache_misses);
@@ -9096,9 +8758,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 facility_tile(3,facility.id,key,cached.mesh);
             }
-            construction_base_worker.request_shared(update->model,growable_building_catalog,
-                runtime_paths.asset_root,*update->terrain,update->tick,construction_epoch,update->base_layer,
-                update->model->buildings().size()>=128U ? graphics::GrowableDetailFocus{true,growable_detail_focus.x,growable_detail_focus.z,active_body_focus_radius} : graphics::GrowableDetailFocus{},update->terrain);
             construction_update = std::move(update);
             const auto snapshot_finished = std::chrono::steady_clock::now();
             const auto elapsed_ms=[](auto a,auto b) {
@@ -9108,8 +8767,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 elapsed_ms(started,snapshot_finished));
             core::log_format(core::LogLevel::Info,
                 "Construction snapshot phases: landscape={:.3f} model={:.3f} support={:.3f} layout={:.3f} dispatch={:.3f} parcels={} buildings={}",
-                elapsed_ms(started,model_started),elapsed_ms(model_started,model_finished),
-                elapsed_ms(model_finished,layout_started),elapsed_ms(layout_started,layout_finished),
+                elapsed_ms(model_finished,landscape_finished),elapsed_ms(model_started,model_finished),
+                elapsed_ms(landscape_finished,layout_started),elapsed_ms(layout_started,layout_finished),
                 elapsed_ms(layout_finished,snapshot_finished),parcel_buildings.parcels().size(),parcel_buildings.buildings().size());
         };
         const auto pump_construction_update = [&] {
@@ -9126,65 +8785,120 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 construction_scene_ready = true;
                 construction_recheck = true;
             };
-            const auto stage_tile=[&](std::uint64_t key,const auto& tile) {
+            const auto clear_prepared_upload=[&] {
+                update.decoded_upload.reset();update.prepared_upload.reset();update.prepared_packing_ms=0;
+            };
+            const auto needs_decode=[](const auto& tile) {
+                return !tile->compressed_geometry.empty() || tile->vertex_count()>=1024U;
+            };
+            const auto dispatch_decode=[&](const auto& tile,bool prefetched) {
+                // One future slot for demand and lookahead. Capture immutable
+                // tile ownership, never a vector entry or upload cursor.
+                if(construction_decode_pending.valid())return;
+                construction_decode_tile=tile;
+                construction_decode_prefetched=prefetched;
+                auto promise=std::make_shared<std::promise<ConstructionDecode>>();
+                construction_decode_pending=promise->get_future();
+                ++update.decode_jobs;
+                if(prefetched)++update.prefetch_dispatched;
+                construction_decode_jobs.submit_named("construction tile decode",[tile,promise] {
+                    try {
+                        ConstructionDecode result;
+                        const auto decode_started=std::chrono::steady_clock::now();
+                        if (!tile->compressed_geometry.empty())
+                            result.mesh=std::make_unique<graphics::RoadRenderMesh>(tile->decoded_geometry());
+                        result.decode_ms=std::chrono::duration<double,std::milli>(
+                            std::chrono::steady_clock::now()-decode_started).count();
+                        const auto& source=result.mesh?*result.mesh:tile->mesh;
+                        if (source.vertices.size()>=1024U) {
+                            const auto packing_started=std::chrono::steady_clock::now();
+                            result.compact=std::make_unique<graphics::CompactedTileMesh>(
+                                graphics::compact_tile_mesh(source,tile->surface_tags));
+                            result.packing_ms=std::chrono::duration<double,std::milli>(
+                                std::chrono::steady_clock::now()-packing_started).count();
+                        }
+                        promise->set_value(std::move(result));
+                    } catch (...) { promise->set_exception(std::current_exception()); }
+                });
+            };
+            const auto harvest_decode=[&](const auto& tile) {
+                const bool matches=construction_decode_tile==tile;
+                const bool prefetched=construction_decode_prefetched;
+                construction_decode_tile.reset();construction_decode_prefetched=false;
+                if(!matches) {
+                    // A cancelled transaction's preparation failure cannot
+                    // invalidate an unrelated city's immutable current tile.
+                    try { (void)construction_decode_pending.get(); } catch(...) {}
+                    ++update.stale_decode_results;
+                    return;
+                }
+                auto decoded=construction_decode_pending.get();
+                {
+                    update.decoded_upload=std::move(decoded.mesh);
+                    update.prepared_upload=std::move(decoded.compact);
+                    update.decode_ms+=decoded.decode_ms;
+                    update.prepared_packing_ms=decoded.packing_ms;
+                    if(prefetched)++update.prefetch_consumed;
+                }
+            };
+            const auto prefetch_tile=[&](std::uint64_t key,const auto& tile) {
+                if(!update.loading || !loading_prefetch_enabled || !tile ||
+                    construction_decode_pending.valid() || !needs_decode(tile) ||
+                    renderer.authored_building_tile_ready(key,tile->revision))return;
+                // A ready prefix may precede a body with a retained partial
+                // upload packet. Do not decode that same packet again.
+                if(update.decoded_upload_key==key &&
+                    (update.decoded_upload || update.prepared_upload))return;
+                dispatch_decode(tile,true);
+            };
+            const auto stage_tile=[&](std::uint64_t key,const auto& tile,
+                std::uint64_t next_key,const auto& next_tile) {
                 if(renderer.authored_building_tile_ready(key,tile->revision)) {
-                    update.decoded_upload.reset();update.prepared_upload.reset();return true;
+                    // Uploads revisit the ready prefix after body prestaging.
+                    // Preserve another body's partially uploaded CPU packet.
+                    if(update.decoded_upload_key==key)clear_prepared_upload();
+                    else if(update.decoded_upload || update.prepared_upload)
+                        ++update.prepared_preserved_ready_skips;
+                    if(construction_decode_pending.valid() && construction_decode_tile==tile &&
+                        construction_decode_pending.wait_for(std::chrono::seconds{0})==std::future_status::ready) {
+                        try { (void)construction_decode_pending.get(); } catch(...) {}
+                        construction_decode_tile.reset();construction_decode_prefetched=false;
+                        ++update.stale_decode_results;
+                    }
+                    prefetch_tile(next_key,next_tile);
+                    return true;
                 }
                 if(update.decoded_upload_key!=key) {
-                    update.decoded_upload.reset();update.prepared_upload.reset();update.decoded_upload_key=key;
+                    clear_prepared_upload();update.decoded_upload_key=key;
                 }
-                if((!tile->compressed_geometry.empty() || (!update.loading && tile->vertex_count()>=1024U)) &&
-                    !update.decoded_upload && !update.prepared_upload) {
-                    if (update.loading) {
-                        const auto decode_started=std::chrono::steady_clock::now();
-                        update.decoded_upload=std::make_unique<graphics::RoadRenderMesh>(tile->decoded_geometry());
-                        update.decode_ms+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-decode_started).count();
-                    } else {
-                        if (construction_decode_pending.valid()) {
-                            if (construction_decode_pending.wait_for(std::chrono::seconds{0})!=std::future_status::ready)
-                                return false;
-                            auto decoded=construction_decode_pending.get();
-                            if (construction_decode_tile==tile) {
-                                update.decoded_upload=std::move(decoded.mesh);
-                                update.prepared_upload=std::move(decoded.compact);
-                                update.decode_ms+=decoded.decode_ms;
-                                update.prepared_packing_ms=decoded.packing_ms;
-                            }
-                            construction_decode_tile.reset();
-                        }
-                        if (!update.decoded_upload && !update.prepared_upload) {
-                            construction_decode_tile=tile;
-                            auto promise=std::make_shared<std::promise<ConstructionDecode>>();
-                            construction_decode_pending=promise->get_future();
-                            construction_decode_jobs.submit_named("construction tile decode",[tile,promise] {
-                                try {
-                                    ConstructionDecode result;
-                                    const auto decode_started=std::chrono::steady_clock::now();
-                                    if (!tile->compressed_geometry.empty())
-                                        result.mesh=std::make_unique<graphics::RoadRenderMesh>(tile->decoded_geometry());
-                                    result.decode_ms=std::chrono::duration<double,std::milli>(
-                                        std::chrono::steady_clock::now()-decode_started).count();
-                                    const auto& source=result.mesh?*result.mesh:tile->mesh;
-                                    if (source.vertices.size()>=1024U) {
-                                        const auto packing_started=std::chrono::steady_clock::now();
-                                        result.compact=std::make_unique<graphics::CompactedTileMesh>(
-                                            graphics::compact_tile_mesh(source,tile->surface_tags));
-                                        result.packing_ms=std::chrono::duration<double,std::milli>(
-                                            std::chrono::steady_clock::now()-packing_started).count();
-                                    }
-                                    promise->set_value(std::move(result));
-                                } catch (...) { promise->set_exception(std::current_exception()); }
-                            });
-                            return false;
-                        }
+                if(needs_decode(tile) && !update.decoded_upload && !update.prepared_upload) {
+                    if(construction_decode_pending.valid() &&
+                        construction_decode_pending.wait_for(std::chrono::seconds{0})==std::future_status::ready)
+                        harvest_decode(tile);
+                    if(!update.decoded_upload && !update.prepared_upload && !construction_decode_pending.valid())
+                        dispatch_decode(tile,false);
+                    // Preserve the bounded demand wait. Lookahead can finish
+                    // during the previous tile's main-thread allocation/upload.
+                    if(!update.decoded_upload && !update.prepared_upload) {
+                        const auto wait_started=std::chrono::steady_clock::now();
+                        const auto wait=update.loading ? std::chrono::milliseconds(2) : std::chrono::milliseconds(0);
+                        const bool ready=construction_decode_pending.wait_for(wait)==std::future_status::ready;
+                        update.decode_wait_ms+=std::chrono::duration<double,std::milli>(
+                            std::chrono::steady_clock::now()-wait_started).count();
+                        if(!ready)return false;
+                        harvest_decode(tile);
+                        if(!update.decoded_upload && !update.prepared_upload)return false;
                     }
                 }
+                // Only CPU work crosses group boundaries. GPU staging and
+                // publication retain their original cursor and commit ordering.
+                prefetch_tile(next_key,next_tile);
                 const auto& mesh=update.decoded_upload ? *update.decoded_upload : tile->mesh;
                 if(!renderer.stage_authored_building_tile(key,tile->revision,mesh,
                     tile->bounds,tile->surface_tags,tile->smoke_ranges,
                     update.loading ? 32U*1024U*1024U : 8U*1024U*1024U,update.loading,
                     update.prepared_upload.get(),update.prepared_packing_ms))return false;
-                update.decoded_upload.reset();update.prepared_upload.reset();return true;
+                clear_prepared_upload();return true;
             };
             if (!update.bodies) {
                 auto result = construction_base_worker.poll();
@@ -9234,7 +8948,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto started=std::chrono::steady_clock::now();
                     while(update.body_prestage_cursor<update.bodies->tiles.size()) {
                         const auto& tile=update.bodies->tiles[update.body_prestage_cursor];
-                        if(!stage_tile(construction_key(0,tile->tile.key()),tile))break;
+                        const auto next=update.body_prestage_cursor+1U<update.bodies->tiles.size() ?
+                            update.bodies->tiles[update.body_prestage_cursor+1U] :
+                            std::shared_ptr<const graphics::BuildingBaseTile>{};
+                        const auto key=construction_key(0,tile->tile.key());
+                        const auto next_key=next ? construction_key(0,next->tile.key()) : 0U;
+                        if(!stage_tile(key,tile,next_key,next))break;
                         ++update.body_prestage_cursor;
                         if(std::chrono::steady_clock::now()-started>
                             std::chrono::milliseconds(update.loading ? 32 : 2))break;
@@ -9312,7 +9031,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             const auto stage_started = std::chrono::steady_clock::now();
             while (update.upload_cursor < update.uploads.size()) {
                 const auto& [key,tile] = update.uploads[update.upload_cursor];
-                if(!stage_tile(key,tile))break;
+                const auto next=update.upload_cursor+1U<update.uploads.size() ?
+                    update.uploads[update.upload_cursor+1U] :
+                    std::pair<std::uint64_t,std::shared_ptr<const graphics::BuildingBaseTile>>{};
+                if(!stage_tile(key,tile,next.first,next.second))break;
                 ++update.upload_cursor;
                 if(update.paired_publication && update.group_cursor<update.group_ends.size() &&
                     update.upload_cursor==update.group_ends[update.group_cursor]) {
@@ -9433,6 +9155,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 "StartupProfile upload decode_ms={:.3f} stage_cpu_ms={:.3f} dictionary_ms={:.3f} classification_ms={:.3f} allocation_ms={:.3f} queue_ms={:.3f} transferred={}",
                 update.decode_ms,dictionary.stage_cpu_ms,dictionary.dictionary_build_ms,dictionary.classification_ms,
                 dictionary.allocation_ms,dictionary.queue_ms,dictionary.transferred);
+            core::log_format(core::LogLevel::Info,
+                "StartupProfile loading_prefetch enabled={} jobs={} dispatched={} consumed={} stale={} ready_prefix_preserved={} demand_wait_ms={:.3f}",
+                update.loading && loading_prefetch_enabled,update.decode_jobs,update.prefetch_dispatched,
+                update.prefetch_consumed,update.stale_decode_results,update.prepared_preserved_ready_skips,
+                update.decode_wait_ms);
             core::log_format(core::LogLevel::Info,"MemoryUpload initial_load={} body_tiles_prestaged={}",
                 update.loading,update.body_prestage_cursor);
             core::log_format(core::LogLevel::Info,
@@ -9824,6 +9551,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 request.tile = ticket.id;
                 request.render_step = ticket.render_step;
                 request.tile_size = ticket.tile_size;
+                request.prepare_virtual_ranges = renderer.virtual_material_enabled();
                 try {
                     const auto snapshot_started = std::chrono::steady_clock::now();
                     request.terrain = terrain_heightfield.render_snapshot(
@@ -10910,7 +10638,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
         };
 #include "engine/app/city_systems_wiring.inc"
+        double city_capture_prepare_ms = 0.0, city_capture_copy_ms = 0.0;
         const auto capture_city_state = [&] {
+            const auto capture_started = std::chrono::steady_clock::now();
             // A snapshot may materialize an initial or genuinely stale solve, but
             // repeated snapshots at the same tick must be side-effect free.
             (void)city_systems->resize_chunks(utility_world.chunks().size());
@@ -10922,16 +10652,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // derived civic/outcome state once so the persisted snapshot is restorable
             // even when no frame has run yet.
             refresh_epidemic_healthcare_pressure();
-            const auto civic_snapshot = visual_civic.capture_persistent_state();
+            auto civic_snapshot = visual_civic.capture_persistent_state();
             // Finance can change effective funding at the month boundary after
             // the civic solve. Do not persist new funding with old allocations.
             if (civic_snapshot.dirty || civic_snapshot.facility_diagnostics.size() != civic_snapshot.facilities.size()) {
                 (void)visual_civic.update(utility_tick);
+                civic_snapshot = visual_civic.capture_persistent_state();
             }
-            const auto outcome_snapshot = visual_outcomes.capture_persistent_state();
+            auto outcome_snapshot = visual_outcomes.capture_persistent_state();
             if (outcome_snapshot.chunks.size() != utility_world.chunks().size()) {
                 (void)visual_outcomes.update(utility_tick);
+                outcome_snapshot = visual_outcomes.capture_persistent_state();
             }
+            const auto capture_prepared = std::chrono::steady_clock::now();
             shipping::CitySaveState city{};
             city.session = game_session.capture_persistent_state();
             city.world.simulation_tick = utility_tick;
@@ -10942,7 +10675,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             city.world.zoning = zoning.capture_persistent_state(); city.world.housing = visual_housing.capture_persistent_state(); city.world.land_use = visual_land_use.capture_persistent_state();
             city.world.migration = visual_migration.capture_persistent_state(); city.world.water = water_network.capture_persistent_state(); city.world.sewage = sewage_network.capture_persistent_state(); city.world.water_loop = utility_loop.capture_persistent_state();
             city.world.power = power_network.capture_persistent_state(); city.world.power_loop = power_loop.capture_persistent_state(); city.world.land_value = visual_land_value.capture_persistent_state();
-            city.world.civic = visual_civic.capture_persistent_state(); city.world.outcomes = visual_outcomes.capture_persistent_state(); city.world.transport_demand = visual_transport.capture_persistent_state(); city.world.goods_flow = visual_goods.capture_persistent_state();
+            city.world.civic = std::move(civic_snapshot); city.world.outcomes = std::move(outcome_snapshot); city.world.transport_demand = visual_transport.capture_persistent_state(); city.world.goods_flow = visual_goods.capture_persistent_state();
             city.world.building_development = visual_development.capture_persistent_state();
             city.world.has_city_systems = true;
             city.world.city_systems = city_systems->capture();
@@ -10998,6 +10731,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             city.world.has_chronology = true;
             city.world.solar_hour = solar_clock.hour;
             city.world.history = city_history.capture_persistent_state();
+            const auto capture_finished = std::chrono::steady_clock::now();
+            city_capture_prepare_ms = std::chrono::duration<double,std::milli>(capture_prepared-capture_started).count();
+            city_capture_copy_ms = std::chrono::duration<double,std::milli>(capture_finished-capture_prepared).count();
             return city;
         };
         struct BackgroundAutosaveResult {
@@ -11065,9 +10801,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     return result;
                 });
             if (!perf_capture_path.empty()) core::log_format(core::LogLevel::Info,
-                "Autosave dispatch total_ms={} capture_ms={}",
+                "Autosave dispatch total_ms={} capture_ms={} prepare_ms={} copy_ms={} pre_captured={}",
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - capture_began).count(),
-                background_autosave_last_capture_ms);
+                background_autosave_last_capture_ms,
+                captured_state ? -1.0 : city_capture_prepare_ms,
+                captured_state ? -1.0 : city_capture_copy_ms, captured_state.has_value());
             return true;
         };
         const auto confirm_leave_active_city = [&](bool exit_to_desktop) {
@@ -11785,7 +11523,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // Aggregate waiting and store economics remain authoritative.
             const bool needs_obstacles = camera.world_height < 200. || std::any_of(rail_network.stations().begin(),
                 rail_network.stations().end(), [](const auto& station) {
-                    return graphics::local_station_access::enabled(station) && station.platforms == 2U;
+                    return rail::local_station_access::enabled(station) && station.platforms == 2U;
                 });
             if (needs_obstacles) {
                 const auto spatial_revision = parcel_buildings.spatial_revision();
@@ -12993,13 +12731,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             bool first_asset = true;
             for (const auto& [asset_id, definition] : latest_assets) {
                 (void)asset_id;
-                const auto compiled = corridor::compile_corridor_definition(*definition);
+                // The registry already compiled this exact asset revision when it
+                // was added. Reuse that result instead of rebuilding its geometry
+                // for every UI snapshot; retain the original fallback if absent.
+                const auto* runtime = corridor_runtime.registry().find_runtime(
+                    definition->asset_id, definition->revision);
+                const auto fallback = runtime == nullptr ?
+                    std::optional{corridor::compile_corridor_definition(*definition)} : std::nullopt;
                 if (!first_asset) snapshot << ',';
                 first_asset = false;
                 snapshot << "{\"key\":\"" << corridor_asset_key({definition->asset_id, definition->revision})
                     << "\",\"name\":\"" << json_escape(definition->name)
                     << "\",\"revision\":" << definition->revision
-                    << ",\"width\":" << (compiled.success() ? compiled.runtime.total_width : 0.0) << '}';
+                    << ",\"width\":" << (runtime != nullptr ? runtime->total_width :
+                        fallback->success() ? fallback->runtime.total_width : 0.0) << '}';
             }
             snapshot << "],\"draft\":";
             const auto* draft = road_builder_editor.draft();
@@ -14440,6 +14185,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             visual_migration_inputs.assign(utility_world.chunks().size(), {});
             parcel_development_inputs.assign(utility_world.chunks().size(), {});
         };
+        std::optional<std::filesystem::path> natural_new_world_test_output;
+        [[maybe_unused]] std::chrono::steady_clock::time_point natural_test_started{}, natural_test_setup_finished{};
+        double natural_test_recipe_ms = 0.0;
         const auto start_new_game = [&] {
             // All reset systems and the new calendar share the same tick epoch.
             utility_tick = 0U;
@@ -14458,7 +14206,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     game_rules.seed) : new_game_city_id();
             renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
                 static_cast<float>(terrain_config.water_level), terrain_debug_mode, terrain_config.generator_version);
+            const auto terrain_recipe_started = std::chrono::steady_clock::now();
             terrain_heightfield = terrain::TerrainHeightfield(terrain_config);
+            if (natural_new_world_test_output)
+                natural_test_recipe_ms = std::chrono::duration<double,std::milli>(
+                    std::chrono::steady_clock::now()-terrain_recipe_started).count();
             if (visual_scene == L"chiba-earthwork") prepare_chiba_earthwork();
             if (const auto start = terrain_heightfield.suggested_start(); start.available) {
                 camera.center_x = start.world_x;
@@ -14710,7 +14462,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 player_ui.speed=ui::SimulationSpeed::Paused;
             }
         };
-        if(const auto test_output=argument_value(L"--new-world-create-test-output=");!test_output.empty()) {
+        if(const auto test_output=launch_arguments.value(L"--new-world-create-test-output=");!test_output.empty()) {
             const std::filesystem::path output(test_output);
             if(!output.is_absolute() || std::filesystem::exists(output/"RESULTS.json"))
                 throw std::runtime_error("new world test requires fresh absolute output");
@@ -14721,17 +14473,36 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 require(select_pending_terrain_preset(app::new_world::presets[i].id),"direct preset rejected");
                 require(pending_terrain_preset_index()==i,"direct preset selected wrong map");
             }
+            const auto test_terrain=launch_arguments.value(L"--new-world-create-test-terrain=");
+            const bool natural_test=test_terrain==L"natural";
+            require(test_terrain.empty() || natural_test,"unknown new world test terrain");
+            if (natural_test) {
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                require(interactive_window_mode && !automated_startup,
+                    "natural new world test requires interactive presentation");
+                require(select_pending_terrain_preset("NaturalTerrainV1"),"natural terrain preset rejected");
+                pending_terrain_config.seed=0x4D4554524F504C58ULL;
+                natural_new_world_test_output=output;
+#else
+                throw std::runtime_error("natural new world test requires Web UI support");
+#endif
+            }
             const auto state_before=persistence::authoritative_state_hash(capture_city_state().world);
             const auto session_before=game_session.state_hash();
-            app::new_world::Request request{"native-create-1","","Flat","Normal","Empty",false};
+            app::new_world::Request request{"native-create-1","",natural_test?"NaturalTerrainV1":"Flat","Normal","Empty",false};
             create_new_world(request);
             require(new_world_creation.status().error==app::new_world::Error::InvalidName &&
                 persistence::authoritative_state_hash(capture_city_state().world)==state_before &&
                 game_session.state_hash()==session_before,"invalid name reset or mutated current world");
             request.city_name="川瀬UI検証";
+            natural_test_started=std::chrono::steady_clock::now();
             create_new_world(request);
+            natural_test_setup_finished=std::chrono::steady_clock::now();
             require(new_world_creation.status().state=="success" && game_session.rules().city_name==request.city_name &&
-                terrain_heightfield.config().fixture==terrain::TerrainFixture::Flat,"named creation failed");
+                terrain_heightfield.config().fixture==(natural_test?terrain::TerrainFixture::Natural:terrain::TerrainFixture::Flat),"named creation failed");
+            if (natural_test) {
+                require(startup_loading_active && !window.input_enabled(),"natural world bypassed presentation gate");
+            } else {
             const auto id=game_session.rules().city_id;
             const auto named_hash=persistence::authoritative_state_hash(capture_city_state().world);
             create_new_world(request);
@@ -14747,6 +14518,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 <<json_escape(game_session.rules().city_name)<<"\",\"cityId\":\""<<id
                 <<"\",\"invalidRequestPreservedWorld\":true,\"duplicatePreservedWorld\":true,\"presetCount\":9}\n";
             result.close();renderer.shutdown();core::shutdown_logging();return 0;
+            }
         }
         const auto load_save_id = [&](std::string_view save_id) {
             (void)poll_background_autosave(true);
@@ -15909,7 +15681,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             renderer.shutdown(); core::shutdown_logging(); return 0;
         }
         if (save_self_test) {
-            if (const auto source = argument_value(L"--save-self-test-source="); !source.empty()) {
+            if (const auto source = launch_arguments.value(L"--save-self-test-source="); !source.empty()) {
                 shipping::CitySaveState input{};
                 std::string input_error;
                 if (!shipping::load_city(std::filesystem::path(source), input, &input_error)) {
@@ -16079,7 +15851,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 core::log_format(core::LogLevel::Error, "City soak restore failed: {}", error);
                 renderer.shutdown(); core::shutdown_logging(); return 5;
             }
-            const auto months_text = argument_value(L"--city-soak-months=");
+            const auto months_text = launch_arguments.value(L"--city-soak-months=");
             const auto months = months_text.empty() ? 6ULL : std::clamp(std::stoull(months_text), 1ULL, 24ULL);
             const auto period = static_cast<std::uint64_t>(game::realtime_ticks_per_city_month);
             city_soak_end = (utility_tick / period + months) * period;
@@ -16088,7 +15860,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 for (const auto& service : rail_state.services)
                     (void)rail_network.set_service_state(service.id, rail::RailOperatingState::Suspended);
             }
-            const auto sets = argument_value(L"--city-soak-trainsets=");
+            const auto sets = launch_arguments.value(L"--city-soak-trainsets=");
             if (!sets.empty()) {
                 const auto count = static_cast<std::uint32_t>(std::clamp(std::stoul(sets), 1UL, 8UL));
                 const auto copy = rail_network.capture_persistent_state();
@@ -16303,6 +16075,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 PerfInfoView info_view = PerfInfoView::Other;
                 bool info_view_valid = false;
                 double overlay_gpu_ms = 0.0, gpu_ms = 0.0;
+                double render_scale = 1.0;
+                std::uint32_t render_scale_changes = 0;
                 double simulation_ms = 0.0;
                 double web_snapshot_ms = 0.0, native_ui_ms = 0.0;
                 double render_call_ms = 0.0, frame_cap_ms = 0.0;
@@ -16400,13 +16174,38 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::array<double, 5> gpu_shadow_near_detail_ms{};
             std::uint64_t shadow_static_redraw_cascades = 0;
             std::uint64_t shadow_live_refresh_cascades = 0;
+            std::uint64_t static_shadow_bind_enabled_frames = 0, visible_water_gate_enabled_frames = 0;
+            std::uint64_t specialized_terrain_enabled_frames = 0, specialized_terrain_selected_frames = 0;
+            std::uint64_t perspective_temporal_enabled_frames = 0, perspective_temporal_selected_frames = 0;
+            std::uint64_t normal_composite_selected_frames = 0, ground_air_lut_selected_frames = 0;
+            std::uint64_t cloud_volume_lut_selected_frames = 0;
+            std::uint64_t virtual_material_selected_frames = 0, virtual_material_fill_count = 0;
+            std::uint64_t virtual_material_invalidations = 0, virtual_material_cached_triangles = 0;
+            std::uint64_t virtual_material_fallback_triangles = 0, virtual_material_bytes_peak = 0;
+            std::uint64_t terrain_material_cache_enabled_frames = 0, terrain_material_cache_hit_frames = 0;
+            std::uint64_t terrain_material_cache_fill_frames = 0, terrain_material_cache_invalidated_frames = 0;
+            std::uint64_t terrain_material_cache_bytes_peak = 0;
+            std::uint64_t water_predication_enabled_frames = 0, water_predication_issued_frames = 0;
+            std::uint64_t water_predication_result_valid_frames = 0, water_predication_result_visible_frames = 0;
+            std::uint64_t water_occlusion_query_draws = 0;
+            std::uint64_t continuous_water_cull_enabled_frames = 0;
+            std::uint64_t continuous_water_source_indices = 0, continuous_water_visible_indices = 0;
+            std::uint64_t shadow_dynamic_caster_cascades = 0, shadow_static_bind_cascades = 0;
+            std::uint64_t water_visible_page_candidates = 0, water_scene_copy_passes = 0, water_empty_passes_skipped = 0;
+            std::array<std::array<std::uint64_t, 6>, 3> shadow_invalidation_counts{};
             std::array<double, 4> gpu_scene_detail_ms{};
             std::array<double, 3> gpu_glass_detail_ms{};
             std::array<double, 2> gpu_ground_detail_ms{};
+            std::array<double, 2> gpu_transport_split_ms{};
             std::array<double, 2> gpu_early_building_detail_ms{};
             std::array<double, 3> gpu_early_building_color_detail_ms{};
             std::array<double, 4> gpu_post_detail_ms{};
             std::array<std::uint64_t, 4> gpu_budget_tier_frames{};
+            double render_scale_sum = 0.0;
+            double render_scale_minimum = 1.0;
+            std::uint64_t render_scale_reduced_frames = 0;
+            std::uint64_t render_scale_changes = 0;
+            std::uint64_t dynamic_resolution_active_frames = 0;
             double fps = 0.0;
             double cpu_ms = 0.0;
             double gpu_ms = 0.0;
@@ -16433,6 +16232,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             double sim_outcomes_finance_ms = 0.0;
             double sim_session_ms = 0.0;
             double draw_calls = 0.0;
+            double api_draw_calls = 0.0;
+            std::uint64_t glass_range_cull_active_frames = 0;
+            double glass_range_candidates = 0.0, glass_range_culled = 0.0, glass_range_conservative = 0.0;
+            double shadow_depth_copy_commands = 0.0;
+            double shadow_raster_copy_slices = 0.0;
+            std::size_t api_draw_mismatch_frames = 0;
+            std::array<double, metroplex::graphics::dx12::Dx12Renderer::draw_pass_count> api_draw_passes{};
             double instance_draws = 0.0;
             double triangles = 0.0;
             double upload_bytes = 0.0;
@@ -16462,7 +16268,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             game_active = true; player_ui.screen = ui::UiScreen::City;
             player_ui.speed = ui::SimulationSpeed::One;
         }
-        if (const auto export_path = argument_value(L"--play-city-save=");
+        if (const auto export_path = launch_arguments.value(L"--play-city-save=");
             !export_path.empty()) {
             if (!playable_city_fixture)
                 throw std::runtime_error("play-city-save requires play-city");
@@ -16601,19 +16407,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // product preset. Unspecified fields keep that loaded preset;
             // ordinary load/save and capture sequences retain their old path.
             if (playable_city_capture && city_capture_sequence.empty() && (
-                    !argument_value(L"--capture-x=").empty() ||
-                    !argument_value(L"--capture-z=").empty() ||
-                    !argument_value(L"--capture-height=").empty() ||
-                    !argument_value(L"--capture-yaw=").empty() ||
-                    !argument_value(L"--capture-pitch=").empty() ||
-                    !argument_value(L"--capture-fov=").empty() ||
-                    !argument_value(L"--capture-target-height=").empty() ||
-                    !argument_value(L"--capture-eye-x=").empty() ||
-                    !argument_value(L"--capture-eye-y=").empty() ||
-                    !argument_value(L"--capture-eye-z=").empty())) {
+                    !launch_arguments.value(L"--capture-x=").empty() ||
+                    !launch_arguments.value(L"--capture-z=").empty() ||
+                    !launch_arguments.value(L"--capture-height=").empty() ||
+                    !launch_arguments.value(L"--capture-yaw=").empty() ||
+                    !launch_arguments.value(L"--capture-pitch=").empty() ||
+                    !launch_arguments.value(L"--capture-fov=").empty() ||
+                    !launch_arguments.value(L"--capture-target-height=").empty() ||
+                    !launch_arguments.value(L"--capture-eye-x=").empty() ||
+                    !launch_arguments.value(L"--capture-eye-y=").empty() ||
+                    !launch_arguments.value(L"--capture-eye-z=").empty())) {
             const auto photo_value = [&](const wchar_t* key, double& value,
                                          double minimum, double maximum) {
-                const auto text = argument_value(key);
+                const auto text = launch_arguments.value(key);
                 if (text.empty()) return;
                 const auto parsed = std::stod(text);
                 if (!std::isfinite(parsed) || parsed < minimum || parsed > maximum)
@@ -16630,12 +16436,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 1.3962634015954636);
             photo_value(L"--capture-target-height=", camera.target_height, -100.0, 1000.0);
                 camera.distance = std::max(8.0, camera.world_height * 1.8);
-                if (!argument_value(L"--capture-pitch=").empty())
+                if (!launch_arguments.value(L"--capture-pitch=").empty())
                     camera.allow_horizon = true;
             const std::array<std::wstring, 3U> eye_text{
-                argument_value(L"--capture-eye-x="),
-                argument_value(L"--capture-eye-y="),
-                argument_value(L"--capture-eye-z=")};
+                launch_arguments.value(L"--capture-eye-x="),
+                launch_arguments.value(L"--capture-eye-y="),
+                launch_arguments.value(L"--capture-eye-z=")};
             const auto supplied = std::count_if(eye_text.begin(), eye_text.end(),
                 [](const auto& text) { return !text.empty(); });
             if (supplied != 0) {
@@ -16662,7 +16468,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             start_new_game();
             const auto camera_adjustment = [&](const wchar_t* key, double minimum,
                                                double maximum, double fallback) {
-                const auto value = argument_value(key);
+                const auto value = launch_arguments.value(key);
                 if (value.empty()) return fallback;
                 const double parsed = std::stod(value);
                 if (!std::isfinite(parsed) || parsed < minimum || parsed > maximum)
@@ -16890,7 +16696,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 throw std::runtime_error("experience acceptance requires a running Standard simulation");
             if (experience_course && terrain_config.fixture != terrain::TerrainFixture::Flat)
                 throw std::runtime_error("experience course currently requires flat terrain");
-            const auto difficulty = argument_value(L"--experience-difficulty=");
+            const auto difficulty = launch_arguments.value(L"--experience-difficulty=");
             if (!difficulty.empty() && difficulty != L"Easy" && difficulty != L"Normal" && difficulty != L"Hard")
                 throw std::runtime_error("unknown experience difficulty");
             pending_game_difficulty = difficulty == L"Easy" ? game::Difficulty::Easy :
@@ -16930,7 +16736,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_fixed_speed == 2U ? ui::SimulationSpeed::Two :
                 ui::SimulationSpeed::One;
         }
-        const auto perf_info_argument=argument_value(L"--perf-info-view=");
+        const auto perf_info_argument=launch_arguments.value(L"--perf-info-view=");
         const bool perf_info_requested=!perf_info_argument.empty();
         const bool perf_info_cycle=perf_info_argument==L"cycle";
         std::string perf_info_requested_name="unspecified";
@@ -17255,7 +17061,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::optional<double> wind_hdr_fixture_target_height;
         if (perf_ui_soak) {
             const auto camera_argument = [&](const wchar_t* name, double& destination) {
-                const auto value = argument_value(name);
+                const auto value = launch_arguments.value(name);
                 if (value.empty()) return false;
                 destination = std::stod(value);
                 if (!std::isfinite(destination)) throw std::runtime_error("nonfinite performance camera pose");
@@ -17314,7 +17120,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             (void)camera_argument(L"--perf-camera-yaw=", camera.yaw);
             if (camera_argument(L"--perf-camera-pitch=", camera.pitch)) camera.allow_horizon = true;
             if (camera_argument(L"--perf-camera-fov=", camera.vertical_fov)) camera.allow_horizon = true;
-            if (const auto value = argument_value(L"--perf-camera-height="); !value.empty()) {
+            if (const auto value = launch_arguments.value(L"--perf-camera-height="); !value.empty()) {
                 camera.world_height = std::stod(value);
                 if (!std::isfinite(camera.world_height) || camera.world_height < 2 ||
                     camera.world_height > camera_maximum_world_height())
@@ -17341,6 +17147,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (!frame_timer.handle && perf_cap_60)
             throw std::runtime_error("high resolution frame timer unavailable");
         const bool perf_still_camera = perf_ui_soak && arguments.find(L"--perf-still-camera") != std::wstring::npos;
+        const bool perf_time_based_camera = launch_arguments.has_exact_flag(L"--perf-time-based-camera");
+        if (perf_time_based_camera && (!perf_ui_soak || perf_scenario != L"pan" || perf_still_camera ||
+            launch_arguments.has_exact_flag(L"--perf-static-scene") || launch_arguments.has_exact_flag(L"--perf-wide-pan") ||
+            launch_arguments.has_exact_flag(L"--perf-city-loop") || launch_arguments.has_exact_flag(L"--perf-pitch-sweep") ||
+            launch_arguments.has_exact_flag(L"--perf-zoom-sweep")))
+            throw std::runtime_error("perf-time-based-camera requires perf-ui-soak pan without other camera modes");
+        std::optional<std::chrono::steady_clock::time_point> perf_time_pan_started;
+        double perf_time_pan_origin_x = 0.0;
         const bool perf_pointer_sweep = perf_ui_soak && arguments.find(L"--perf-pointer-sweep") != std::wstring::npos;
         bool perf_pointer_sweep_started = false;
         const bool vegetation_stop_probe = perf_ui_soak &&
@@ -17350,6 +17164,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool perf_require_ready_scene = perf_ui_soak &&
             (arguments.find(L"--perf-require-ready-scene") != std::wstring::npos ||
                 perf_building_lifecycle_test || vegetation_stop_probe);
+        const bool perf_require_ready_building_details = launch_arguments.has_exact_flag(L"--perf-require-ready-building-details");
+        if (perf_require_ready_building_details && (!perf_ui_soak || !perf_require_ready_scene))
+            throw std::runtime_error("perf-require-ready-building-details requires perf-ui-soak and perf-require-ready-scene");
+        struct PerfDetailSnapshot { std::size_t ready = 0, wanted = 0; bool worker_idle = false; };
+        PerfDetailSnapshot perf_ready_detail, perf_capture_detail;
         std::optional<std::uint64_t> perf_ready_scene_frame;
         struct BuildingLifecycleProbe {
             struct Site {
@@ -17384,7 +17203,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 "terrain-transition-probe owns camera motion and capture cadence");
         const bool perf_wide_pan = perf_ui_soak && arguments.find(L"--perf-wide-pan") != std::wstring::npos;
         double perf_pan_speed = 60.0;
-        if (const auto value = argument_value(L"--perf-pan-speed="); !value.empty()) {
+        if (const auto value = launch_arguments.value(L"--perf-pan-speed="); !value.empty()) {
             perf_pan_speed = std::stod(value);
             if (!std::isfinite(perf_pan_speed) || perf_pan_speed < 1.0 || perf_pan_speed > 10000.0)
                 throw std::runtime_error("perf-pan-speed must be between 1 and 10000");
@@ -17510,6 +17329,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::optional<std::array<double,6>> web_construction_catalog_key;
         std::string cached_web_direct_catalog, cached_web_construction_catalog;
         std::uint64_t web_construction_catalog_revision=0, web_construction_catalog_sent=0;
+        std::uint64_t web_snapshot_bridge_generation=0;
+        std::uint64_t web_snapshot_full_bytes=0, web_snapshot_posted_bytes=0;
+        std::uint64_t web_snapshot_full_posts=0, web_snapshot_delta_posts=0;
+        app::SnapshotTransportCache web_snapshot_transport;
         std::string web_direct_selection_sent;
 
         enum class UiScreenshotStage : std::uint8_t {
@@ -19021,7 +18844,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto type = message.string("type");
                 if (!type) continue;
                 if (*type == "ready") {
-                    web_ui.mark_document_ready();
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
                     if(rml_construction) {
                         rml_construction_style_ready=false;
@@ -19029,6 +18851,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
 #endif
                     web_construction_catalog_sent=0;
+                    web_save_catalog_revision_sent=0;
+                    ++web_snapshot_bridge_generation;
                     if (native_glass_surfaces_enabled || native_glass_toolbar_opt_in || native_glass_benchmark || native_glass_ui_capture) {
                         ++native_glass_epoch; native_glass_dom_serial = 0U; native_glass_nonce = 0U; native_glass_highest_begin_nonce=0U;
                         native_glass_toolbar = {};
@@ -19563,6 +19387,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (*type == "utilityFacility") {
                     const auto kind = message.string("kind").value_or("Power");
+                    if (facility_preview_self_test)
+                        core::log_format(core::LogLevel::Info, "Facility test native receipt: kind={}", kind);
                     clear_player_views();
                     utility_facility_mode = kind == "Water" ? ui::UtilityFacilityKind::WaterPlant :
                         kind == "Sewage" ? ui::UtilityFacilityKind::SewagePlant :
@@ -19649,54 +19475,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     page_upload_required=preview_upload_required=true;
                     continue;
                 }
-                if (*type == "photoMode") {
-                    photo_mode=message.boolean("enabled").value_or(false);
-                    continue;
-                }
-                if (*type == "photoFocus") {
-                    photo_cursor_uv = {static_cast<float>(*message.number("u")),
-                        static_cast<float>(*message.number("v"))};
-                    continue;
-                }
-                if (*type == "photoSettings") {
-                    photo_autofocus = *message.boolean("autofocus");
-                    photo_manual_depth = static_cast<float>(*message.number("depth"));
-                    photo_sharp_range = static_cast<float>(*message.number("range"));
-                    photo_blur = static_cast<float>(*message.number("blur"));
-                    photo_grade = static_cast<float>(*message.number("grade"));
-                    continue;
-                }
-                if (*type == "photoTime") {
-                    const auto hour = static_cast<float>(*message.number("minutes") / 60.0);
-                    solar_clock.hour = hour;
-                    if (*message.boolean("running")) forced_time_of_day.reset();
-                    else forced_time_of_day = hour;
-                    continue;
-                }
-                if (*type == "photoWeather") {
-                    weather_state = *message.string("weather") == "Rain" ?
-                        graphics::WeatherState::Rain : graphics::WeatherState::Clear;
-                    renderer.set_weather(weather_state);
-                    continue;
-                }
-                if (*type == "photoDetail") {
-                    camera.high_resolution = *message.boolean("enabled");
-                    continue;
-                }
-                if (*type == "photoCamera") {
-                    if (!photo_mode || train_cab_view) continue;
-                    const auto key = *message.string("key");
-                    const auto value = *message.number("value");
-                    constexpr double radians_per_degree = 0.017453292519943295;
-                    camera.allow_horizon = true;
-                    if (key == "fov") camera.vertical_fov = value * radians_per_degree;
-                    else if (key == "yaw") camera.yaw = value * radians_per_degree;
-                    else if (key == "pitch") camera.pitch = value * radians_per_degree;
-                    else if (key == "height") camera.world_height = value;
-                    graphics::sanitize_camera(camera,2.0,camera_maximum_world_height());
-                    camera_velocity_x = camera_velocity_z = camera_zoom_velocity = 0.0;
-                    player_ui.overview_active = false;
-                    page_upload_required = preview_upload_required = true;
+                const auto photo_effects = app::dispatch_photo_command(message, {
+                    photo_mode, train_cab_view, photo_autofocus, photo_cursor_uv,
+                    photo_manual_depth, photo_sharp_range, photo_blur, photo_grade,
+                    solar_clock.hour, forced_time_of_day, weather_state, camera,
+                });
+                if (photo_effects.handled) {
+                    if (photo_effects.weather_changed) renderer.set_weather(weather_state);
+                    if (photo_effects.camera_changed) {
+                        graphics::sanitize_camera(camera, 2.0, camera_maximum_world_height());
+                        camera_velocity_x = camera_velocity_z = camera_zoom_velocity = 0.0;
+                        player_ui.overview_active = false;
+                        page_upload_required = preview_upload_required = true;
+                    }
                     continue;
                 }
                 if (*type == "directConstruction") {
@@ -21435,6 +21226,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (ui_screenshot_view == L"photo" && !web_ui.exercise_photo_controls_for_test(0))
             throw std::runtime_error("Photo settings screenshot requires Web UI");
         const auto city_startup_test_started = std::chrono::steady_clock::now();
+        unsigned city_startup_progress_checkpoint = 0U;
+        unsigned city_startup_slow_frame_diagnostics = 0U;
         bool city_startup_test_passed = false;
         std::optional<bool> city_startup_hud_check;
         bool city_startup_check_requested = false;
@@ -21466,6 +21259,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             arguments.find(L"--perf-sync-road-activity") == std::wstring::npos &&
             arguments.find(L"--perf-uncached-road-activity") == std::wstring::npos;
         PerfAccumulator::FramePhases frame_phases{};
+        bool perf_detail_evaluated = false;
         double runtime_perf_seconds = 0.0, runtime_perf_worst_ms = 0.0;
         double runtime_perf_gpu_ms = 0.0;
         std::uint64_t runtime_perf_frames = 0U;
@@ -21549,7 +21343,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 // Experience-course inputs own the camera. The background soak
                 // orbit otherwise moves the picking ray between move and click.
-                if (construction_cycle_complete && !experience_course) {
+                // A time-based pan owns the entire camera pose. The generic
+                // soak orbit must not add a hidden zoom or sideways motion.
+                if (perf_time_based_camera) camera = soak_camera_origin;
+                if (construction_cycle_complete && !experience_course && !perf_time_based_camera) {
                     camera.center_x = soak_camera_origin.center_x + 40 * std::sin(elapsed * .05);
                     camera.center_y = soak_camera_origin.center_y + 40 * std::cos(elapsed * .05);
                     camera.world_height = soak_camera_origin.world_height * (1 + .3 * std::sin(elapsed * .03));
@@ -21696,6 +21493,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // previous_render_metrics aggregate (not a synchronous GPU wait).
             previous_frame_phases.gpu_ms=previous_render_metrics.gpu_frame_ms;
             previous_frame_phases.overlay_gpu_ms=previous_render_metrics.overlay_gpu_ms;
+            previous_frame_phases.render_scale=previous_render_metrics.render_scale;
+            previous_frame_phases.render_scale_changes=previous_render_metrics.render_scale_changes;
             previous_frame_phases.resource_creation_ms = previous_render_metrics.resource_creation_ms;
             previous_frame_phases.rail_upload_ms = previous_render_metrics.rail_upload_ms;
             previous_frame_phases.rail_train_upload_ms = previous_render_metrics.rail_train_upload_ms;
@@ -21705,7 +21504,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             previous_frame_phases.compact_actor_update_ms = previous_render_metrics.compact_actor_update_ms;
             previous_frame_phases.input_frame_wait_ms = previous_render_metrics.input_frame_wait_ms;
             previous_frame_phases.input_to_submit_ms = previous_render_metrics.input_to_submit_ms;
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+            if(city_startup_self_test && raw_frame_delta>.5 && city_startup_slow_frame_diagnostics<32U) {
+                ++city_startup_slow_frame_diagnostics;
+                const auto& p=previous_frame_phases;
+                const auto& m=previous_render_metrics;
+                core::log_format(core::LogLevel::Info,
+                    "Shinkyo slow frame: frame={} tick={} wall_ms={:.3f} prefix={:.3f} pump={:.3f} simulation={:.3f} pre={:.3f} post={:.3f} draw_prepare={:.3f} render_call={:.3f} cap={:.3f} prewarm={:.3f} overview={:.3f} road_lod_request={:.3f}",
+                    renderer.frame_serial(),utility_tick,raw_frame_delta*1000.,p.loop_prefix_ms,p.pump_ms,p.simulation_ms,
+                    p.pre_sim_ms,p.post_sim_ms,p.prepare_draw_ms,p.render_call_ms,p.frame_cap_ms,
+                    p.render_prewarm_ms,p.overview_prepare_ms,p.road_lod_request_ms);
+                core::log_format(core::LogLevel::Info,
+                    "Shinkyo slow producers: frame={} activity={:.3f} terrain_stream={:.3f} water_stream={:.3f} terrain_upload={:.3f} water_upload={:.3f} vegetation={:.3f} vegetation_install={:.3f} rail_build={:.3f} rail_append={:.3f} rail_set={:.3f} rail_train={:.3f} detail={:.3f} advisor={:.3f} hud={:.3f} web_snapshot={:.3f} native_ui={:.3f} commands={:.3f} road_pick={:.3f} road_snap={:.3f} camera_constraint={:.3f}",
+                    renderer.frame_serial(),p.road_activity_ms,p.terrain_stream_cpu_ms,p.water_stream_cpu_ms,
+                    p.terrain_upload_ms,p.water_upload_ms,p.vegetation_request_ms,p.vegetation_install_ms,
+                    p.rail_build_ms,p.rail_append_ms,p.rail_set_ms,p.rail_train_ms,p.building_detail_stage_ms,
+                    p.advisor_cpu_ms,p.hud_model_ms,p.web_snapshot_ms,p.native_ui_ms,p.commands_ms,
+                    p.road_pick_ms,p.road_snap_ms,p.camera_constraint_ms);
+                core::log_format(core::LogLevel::Info,
+                    "Shinkyo slow renderer: frame={} wait={:.3f} allocation={:.3f} reclaim={:.3f} close={:.3f} execute={:.3f} present={:.3f} signal={:.3f} cpu_setup={:.3f} cpu_shadow={:.3f} cpu_ground={:.3f} cpu_buildings={:.3f} cpu_water={:.3f} cpu_finish={:.3f}",
+                    renderer.frame_serial(),m.wait_for_frame_ms,m.resource_creation_ms,m.resource_pool_reclaim_ms,
+                    m.command_list_close_ms,m.execute_command_lists_ms,m.present_ms,m.queue_signal_ms,
+                    p.renderer_cpu_ms[0],p.renderer_cpu_ms[1],p.renderer_cpu_ms[2],
+                    p.renderer_cpu_ms[3],p.renderer_cpu_ms[4],p.renderer_cpu_ms[5]);
+            }
+#endif
             frame_phases = {};
+            perf_detail_evaluated = false;
             // Keep evidence from the player's actual camera/save. Isolated
             // benchmarks cannot establish the cause of an unrecorded 22 FPS view.
             if (game_active && shipping_settings.performance_overlay &&
@@ -21971,9 +21796,45 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (city_startup_self_test) {
                 if (!web_ui_enabled || web_ui.status() == platform::windows::WebView2Host::Status::Failed)
                     throw std::runtime_error("Shinkyo startup regression: Web UI fell back");
-                if (frame_time - city_startup_test_started > std::chrono::seconds{45})
+                const auto startup_elapsed=std::chrono::duration<double>(frame_time-city_startup_test_started).count();
+                const auto log_construction_timings=[&] {
+                    const auto& tiles=renderer.authored_tile_metrics();
+                    core::log_format(core::LogLevel::Info,
+                        "Shinkyo construction progress: elapsed_s={:.3f} cursor={}/{} frame={} transferred={} stage_cpu_ms={:.3f} dictionary_ms={:.3f} classification_ms={:.3f} allocation_ms={:.3f} queue_ms={:.3f} decode_ms={:.3f}",
+                        startup_elapsed,construction_update?construction_update->upload_cursor:0U,
+                        construction_update?construction_update->uploads.size():0U,renderer.frame_serial(),tiles.transferred,
+                        tiles.stage_cpu_ms,tiles.dictionary_build_ms,tiles.classification_ms,tiles.allocation_ms,tiles.queue_ms,
+                        construction_update?construction_update->decode_ms:0.);
+                };
+                if(city_startup_progress_checkpoint<3U &&
+                    startup_elapsed>=10.*(city_startup_progress_checkpoint+1U)) {
+                    ++city_startup_progress_checkpoint;
+                    log_construction_timings();
+                }
+                if (frame_time - city_startup_test_started > std::chrono::seconds{45}) {
+                    log_construction_timings();
+                    const auto& tiles=renderer.authored_tile_metrics();
+                    const auto& resources=renderer.frame_metrics();
+                    core::log_format(core::LogLevel::Error,
+                        "Shinkyo readiness diagnostic: ready={} update={} prepared={} cursor={}/{} frame={} transferred={} requested={} resident={} staging={} pending={} in_flight={} live={} pooled={} creations={}",
+                        construction_scene_ready,static_cast<bool>(construction_update),
+                        construction_update&&construction_update->prepared,
+                        construction_update?construction_update->upload_cursor:0U,
+                        construction_update?construction_update->uploads.size():0U,
+                        renderer.frame_serial(),tiles.transferred,tiles.requested,tiles.resident_bytes,tiles.staging_bytes,
+                        resources.pending_upload_bytes,resources.in_flight_upload_bytes,resources.live_default_bytes,
+                        resources.pooled_default_bytes,resources.resource_creations);
+                    if(construction_update&&construction_update->upload_cursor<construction_update->uploads.size()) {
+                        const auto& [key,tile]=construction_update->uploads[construction_update->upload_cursor];
+                        core::log_format(core::LogLevel::Error,
+                            "Shinkyo stalled tile: key={} revision={} vertices={} indices={} tags={} decoded={} prepared={} loading={}",
+                            key,tile->revision,tile->vertex_count(),tile->index_count(),tile->surface_tags.size(),
+                            static_cast<bool>(construction_update->decoded_upload),
+                            static_cast<bool>(construction_update->prepared_upload),construction_update->loading);
+                    }
                     throw std::runtime_error("Shinkyo startup regression timed out");
-                if (web_ui.ready() && !city_startup_check_requested) {
+                }
+                if (web_ui.hud_ready() && !city_startup_check_requested) {
                     city_startup_check_requested = true;
                     if (!web_ui.check_hud_for_test(false, [&](bool result) { city_startup_hud_check = result; }))
                         throw std::runtime_error("Shinkyo HUD validation could not start");
@@ -22388,36 +22249,115 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 // bulldozer is now a direct demolition tool, so open any
                 // Build category before selecting the Other tab below.
                 constexpr std::array facility_category_selectors{88U,88U,89U,89U,88U,88U,91U,91U};
-                if (web_ui.ready() && frame_time >= facility_test_next) {
-                    const auto exercise = [&](std::uint32_t selector) {
-                        if (!web_ui.exercise_test_construction_control(selector))
+                // Exercise the surface that actually owns construction input.
+                // Retained mode hides the legacy toolbar; clicking those DOM
+                // selectors would never open the shipped native tray.
+                const auto retained_click = [&](std::string_view target) {
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                    if (rml_construction) {
+                        const auto layout = rml_construction->inspect_layout();
+                        const auto control = std::find_if(layout.begin(), layout.end(), [&](const auto& element) {
+                            return (element.id == target || element.label == target) && element.visible &&
+                                element.width > 0 && element.height > 0;
+                        });
+                        if (control == layout.end()) return false;
+                        const int x = static_cast<int>(control->x + control->width * .5F);
+                        const int y = static_cast<int>(control->y + control->height * .5F);
+                        if (control->id.starts_with("item-")) {
+                            const auto list = std::find_if(layout.begin(), layout.end(), [](const auto& element) {
+                                return element.id == "items" && element.visible;
+                            });
+                            if (list != layout.end() && (y <= list->y || y >= list->y + list->height ||
+                                    control->center_hit != "button:" + control->id)) {
+                                // Outer bounds include scrollbar space. Scroll
+                                // until the requested button itself wins the
+                                // actual center hit test, not a clipping slider.
+                                const int scroll_x = static_cast<int>(list->x + list->width * .5F);
+                                const int scroll_y = static_cast<int>(list->y + list->height * .5F);
+                                (void)rml_construction->pointer("move", 0U, scroll_x, scroll_y);
+                                const float delta = y >= list->y + list->height * .5F ? -1.F : 1.F;
+                                if (!rml_construction->wheel(delta, scroll_x, scroll_y))
+                                    throw std::runtime_error("facility retained item list is not scrollable/hittable");
+                                core::log_format(core::LogLevel::Info,
+                                    "Facility retained scroll: case={} item={} center_y={} clip_top={} clip_bottom={} hit={} delta={}",
+                                    facility_test_case, control->id, y, list->y, list->y + list->height, control->center_hit, delta);
+                                return false; // Next rendered layout owns the new tile position.
+                            }
+                        }
+                        if (control->center_hit != "button:" + control->id) return false;
+                        if (x < 0 || y < 0 || x >= static_cast<int>(window.width()) || y >= static_cast<int>(window.height()))
+                            throw std::runtime_error("facility retained control is outside the viewport");
+                        const bool down = rml_construction->pointer("down", 0U, x, y);
+                        const bool up = rml_construction->pointer("up", 0U, x, y);
+                        core::log_format(core::LogLevel::Info,
+                            "Facility retained click: case={} stage={} id={} label={} point=({}, {}) down={} up={}",
+                            facility_test_case, facility_test_stage, control->id, control->label, x, y, down, up);
+                        return down && up;
+                    }
+#else
+                    (void)target;
+#endif
+                    return false;
+                };
+                bool retained_facility_test = false;
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                retained_facility_test = rml_construction != nullptr;
+#endif
+                constexpr std::array retained_facility_items{"火力発電所", "太陽光発電", "給水施設", "下水処理場",
+                    "埋立地", "ごみ発電施設", "ポケットパーク", "駅前広場"};
+                if (web_ui.hud_ready() && frame_time >= facility_test_next) {
+                    const auto exercise = [&](std::uint32_t selector, std::string_view retained_target) {
+                        if (retained_facility_test) {
+                            // Layout becomes actionable on its first rendered
+                            // frame, after the HUD has published its dock bounds.
+                            if (!retained_click(retained_target)) return false;
+                        } else if (!web_ui.exercise_test_construction_control(selector))
                             throw std::runtime_error("facility Web UI selector request failed");
                         // Measure settling from ExecuteScript submission rather
                         // than the timestamp sampled before first-frame uploads.
                         facility_test_next = std::chrono::steady_clock::now() +
                             std::chrono::milliseconds{250};
                         ++facility_test_stage;
+                        return true;
                     };
                     if (facility_test_stage == 0U) {
-                        exercise(facility_category_selectors[facility_test_case]);
-                        facility_test_category_primed = true;
+                        if (exercise(facility_category_selectors[facility_test_case],
+                            facility_test_case >= 6U ? "地価" : "供給"))
+                            facility_test_category_primed = true;
                     } else if (facility_test_stage == 1U) {
                         if (facility_test_category_primed) {
                             // Opening the tray and choosing its category are
                             // distinct player actions. Waste needs the visible
                             // Other tab after entering through the Power bar.
-                            exercise(facility_test_case == 4U || facility_test_case == 5U ?
-                                92U : facility_category_selectors[facility_test_case]);
-                            --facility_test_stage;
-                            facility_test_category_primed = false;
+                            if (exercise(facility_test_case == 4U || facility_test_case == 5U ?
+                                    92U : facility_category_selectors[facility_test_case],
+                                    facility_test_case >= 6U ? "公園" : facility_test_case >= 4U ? "ごみ" :
+                                    facility_test_case >= 2U ? "上下水道" : "電気")) {
+                                --facility_test_stage;
+                                facility_test_category_primed = false;
+                            }
                         } else {
                             facility_test_build = facility_preview_builds;
-                            exercise(facility_selectors[facility_test_case]);
+                            if (exercise(facility_selectors[facility_test_case], retained_facility_items[facility_test_case])) {
+                                // A real retained click leaves its pointer over
+                                // the tray. Move back to the world before asking
+                                // for the placement ghost, as a player does.
+                                const int x = static_cast<int>(window.width() / 2U);
+                                const int y = static_cast<int>(window.height() / 2U);
+                                window.inject_mouse_move(x, y);
+#if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                                if (rml_construction) (void)rml_construction->pointer("move", 0U, x, y);
+#endif
+                            }
                         }
                     } else if (facility_test_stage == 2U) {
                         if (utility_facility_mode != facility_cases[facility_test_case] ||
                             facility_preview_builds <= facility_test_build)
-                            throw std::runtime_error("facility selection did not produce its preview");
+                            throw std::runtime_error(std::format(
+                                "facility selection did not produce its preview: case={} expected={} actual={} builds={} previous={} retained={}",
+                                facility_test_case, static_cast<unsigned>(facility_cases[facility_test_case]),
+                                utility_facility_mode ? static_cast<int>(*utility_facility_mode) : -1,
+                                facility_preview_builds, facility_test_build, retained_facility_test));
                         const auto expected_mode=!utility_facility_gameplay_spec(facility_cases[facility_test_case]).utility_network ? UtilityMode::Road :
                             facility_cases[facility_test_case]==ui::UtilityFacilityKind::WaterPlant ? UtilityMode::Water :
                             facility_cases[facility_test_case]==ui::UtilityFacilityKind::SewagePlant ? UtilityMode::Sewage : UtilityMode::Power;
@@ -22444,7 +22384,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             // Run Escape through the Web document so its visible tray
                             // closes and the validated native key bridge cancels the
                             // authoritative placement in the same player action.
-                            if (!web_ui.exercise_escape_key_for_test())
+                            if (!(retained_facility_test ? retained_click("close") :
+                                    web_ui.exercise_escape_key_for_test()))
                                 throw std::runtime_error("facility Web UI Escape request failed");
                             facility_test_next = frame_time + std::chrono::milliseconds{250};
                             ++facility_test_stage;
@@ -23877,7 +23818,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 // Frame 12 can arrive at a different elapsed time as workers
                 // and GPU setup vary, which made otherwise identical fixed
                 // city views hash differently once vegetation began swaying.
-                renderer.set_animation_time((playable_city_capture || native_glass_benchmark) ? 0.0 : benchmark_elapsed);
+                renderer.set_animation_time((playable_city_capture || native_glass_benchmark || perf_frozen_animation) ? 0.0 : benchmark_elapsed);
                 renderer.set_smoke_animation_time(static_cast<double>(utility_tick)*.05);
                 benchmark_frame_scenario_time = benchmark_game_started && benchmark_camera_start_seconds >= 0.0 ?
                     benchmark_elapsed - benchmark_camera_start_seconds -
@@ -25341,7 +25282,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (!perf_capture_path.empty() && rendered_frames >= perf_warmup_frames &&
                     (perf_scenario == L"pan" || perf_scenario == L"dense" ||
                      perf_scenario == L"city50k" || perf_scenario == L"city50k-burst" || perf_scenario == L"shinkyo")) {
-                    camera.center_x += 0.12;
+                    if (perf_time_based_camera) {
+                        const bool pan_measurement_ready = perf_require_ready_scene ?
+                            (perf_ready_scene_frame && rendered_frames >= *perf_ready_scene_frame + perf_warmup_frames) :
+                            rendered_frames >= static_cast<std::uint64_t>(std::max(1U, perf_warmup_frames));
+                        if (pan_measurement_ready) {
+                            if (!perf_time_pan_started) {
+                                perf_time_pan_started = frame_time;
+                                perf_time_pan_origin_x = camera.center_x;
+                            }
+                            camera.center_x = perf_time_pan_origin_x + 7.2 *
+                                std::chrono::duration<double>(frame_time-*perf_time_pan_started).count();
+                        }
+                    } else camera.center_x += 0.12;
                 }
                 if (!perf_capture_path.empty() && rendered_frames >= perf_warmup_frames &&
                     perf_scenario == L"terrain-edit" &&
@@ -28940,9 +28893,36 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         rail_vertical_slice.static_visual_revision(), metro_edit_generation,
                         news_session_revision, station_pedestrian_corridor_revision,
                         landscape_cache_misses, parcel_ground_generation};
-                    if (!near_grass_mesh_active || tile_x != near_grass_tile_x ||
-                        tile_z != near_grass_tile_z || content_key != near_grass_content_key) {
-                        const auto grass_started = std::chrono::steady_clock::now();
+                    if (auto ready = near_grass_worker.poll()) {
+                        auto completed = std::move(*ready);
+                        near_grass_worker_max_ms = std::max(near_grass_worker_max_ms, completed.generation_ms);
+                        if (completed.matches(tile_x, tile_z, content_key)) {
+                            renderer.set_near_grass_mesh(completed.grass.mesh);
+                            near_grass_vertex_count = completed.grass.mesh.vertices.size();
+                            near_grass_metrics = completed.metrics;
+                            near_grass_tile_x = completed.x;
+                            near_grass_tile_z = completed.z;
+                            near_grass_content_key = completed.key;
+                            near_grass_mesh_active = true;
+                            const auto now = std::chrono::steady_clock::now();
+                            if (now >= near_grass_log_after) {
+                                core::log_format(core::LogLevel::Info,
+                                    "Near grass: tufts {} vertices {} candidates {} road reject {} occupied reject {} paving reject {} terrain reject {} water reject {} budget {} generation {:.3f} ms",
+                                    near_grass_metrics.tufts,near_grass_vertex_count,
+                                    near_grass_metrics.candidates,near_grass_metrics.road_rejected,
+                                    near_grass_metrics.parcel_rejected,near_grass_metrics.additional_rejected,
+                                    near_grass_metrics.terrain_rejected,near_grass_metrics.water_rejected,
+                                    near_grass_metrics.budget_limited,completed.generation_ms);
+                                near_grass_log_after = now + std::chrono::seconds(5);
+                            }
+                        } else ++near_grass_discarded;
+                    }
+                    // At most one job is active. While it runs, the latest
+                    // camera/content state replaces all intermediate requests;
+                    // the old mesh stays visible until a matching result arrives.
+                    if (!near_grass_worker.busy() && (!near_grass_mesh_active || tile_x != near_grass_tile_x ||
+                        tile_z != near_grass_tile_z || content_key != near_grass_content_key)) {
+                        const auto grass_snapshot_started = std::chrono::steady_clock::now();
                         graphics::NearGrassRequest request;
                         request.focus = {(static_cast<double>(tile_x) + .5) * near_grass_snap,
                             (static_cast<double>(tile_z) + .5) * near_grass_snap};
@@ -28986,10 +28966,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         for (const auto& binding : corridor_runtime.bindings())
                             if (binding.runtime) custom_grass_widths.emplace(binding.segment_id,
                                 binding.runtime->total_width*.5);
-                        request.road_half_width = [&](transport::RoadSegmentId id) {
-                            const auto found = custom_grass_widths.find(id);
-                            return found == custom_grass_widths.end() ? 0.0 : found->second;
-                        };
                         // Managed public underlays and decorative open spaces
                         // can be paved without a simulation building/parcel.
                         // Index their actual ground triangles once per landscape
@@ -29015,37 +28991,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             if (const auto boundary=parcel_ground_boundaries.find(parcel->id);
                                 boundary!=parcel_ground_boundaries.end()) local_surfaces.reserve_polygon(boundary->second);
                         }
-                        request.additional_exclusion = [&](double x,double z) {
-                            return local_surfaces.contains(x,z);
-                        };
-                        const auto grass = graphics::build_near_grass(terrain_heightfield,road_source,
-                            occupied_ground,terrain_heightfield.config().seed,request,&near_grass_metrics);
-                        renderer.set_near_grass_mesh(grass.mesh);
-                        near_grass_vertex_count = grass.mesh.vertices.size();
-                        near_grass_tile_x = tile_x;
-                        near_grass_tile_z = tile_z;
-                        near_grass_content_key = content_key;
-                        near_grass_mesh_active = true;
-                        // Bounded logging also makes native capture/soak runs
-                        // prove that ordinary gameplay published real tufts.
-                        const auto grass_finished = std::chrono::steady_clock::now();
-                        if (grass_finished >= near_grass_log_after) {
-                            core::log_format(core::LogLevel::Info,
-                                "Near grass: tufts {} vertices {} candidates {} road reject {} occupied reject {} paving reject {} terrain reject {} water reject {} budget {} generation {:.3f} ms",
-                                near_grass_metrics.tufts,near_grass_vertex_count,
-                                near_grass_metrics.candidates,near_grass_metrics.road_rejected,
-                                near_grass_metrics.parcel_rejected,near_grass_metrics.additional_rejected,
-                                near_grass_metrics.terrain_rejected,
-                                near_grass_metrics.water_rejected,near_grass_metrics.budget_limited,
-                                std::chrono::duration<double,std::milli>(grass_finished-grass_started).count());
-                            near_grass_log_after = grass_finished + std::chrono::seconds(5);
-                        }
+                        graphics::NearGrassJob job;
+                        job.terrain = terrain_heightfield.render_world_snapshot();
+                        job.roads = std::make_shared<const transport::RoadNetworkSource>(road_source);
+                        job.occupied = std::move(occupied_ground);
+                        job.request = std::move(request);
+                        job.surfaces = std::move(local_surfaces);
+                        job.road_widths = std::move(custom_grass_widths);
+                        job.seed = terrain_heightfield.config().seed;
+                        job.x = tile_x; job.z = tile_z; job.key = content_key;
+                        near_grass_worker.submit(std::move(job));
+                        ++near_grass_submitted;
+                        near_grass_snapshot_max_ms = std::max(near_grass_snapshot_max_ms,
+                            std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-grass_snapshot_started).count());
                     }
-                } else if (near_grass_mesh_active) {
-                    renderer.set_near_grass_mesh({});
-                    near_grass_mesh_active = false;
-                    near_grass_metrics = {};
-                    near_grass_vertex_count = 0U;
+                } else {
+                    if (auto ready = near_grass_worker.poll()) {
+                        const auto& completed = *ready;
+                        near_grass_worker_max_ms = std::max(near_grass_worker_max_ms, completed.generation_ms);
+                        ++near_grass_discarded;
+                    }
+                    if (near_grass_mesh_active) {
+                        renderer.set_near_grass_mesh({});
+                        near_grass_mesh_active = false;
+                        near_grass_metrics = {};
+                        near_grass_vertex_count = 0U;
+                    }
                 }
                 const auto rail_render_lod = visual_road_lod_for_camera(
                     camera.world_height);
@@ -30387,6 +30358,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     (last_web_ui_snapshot == std::chrono::steady_clock::time_point::min() ||
                     std::chrono::duration<double>(frame_time - last_web_ui_snapshot).count() >= 0.10)) {
                     const auto web_snapshot_started = std::chrono::steady_clock::now();
+                    // Diagnostics are opt-in; disabled builds perform no extra clock reads.
+                    static const bool ui_timing_enabled = [] {
+                        wchar_t value[3]{};
+                        return GetEnvironmentVariableW(L"METROPLEX_DIAGNOSTIC_UI_TIMINGS", value, 3) == 1 && value[0] == L'1';
+                    }();
+                    std::array<double, 15> ui_timing_ms{};
+                    auto ui_timing_last = web_snapshot_started;
+                    const auto ui_timing_mark = [&](std::size_t phase) {
+                        if (ui_timing_enabled) {
+                            const auto now = std::chrono::steady_clock::now();
+                            ui_timing_ms[phase] += std::chrono::duration<double, std::milli>(now - ui_timing_last).count();
+                            ui_timing_last = now;
+                        }
+                    };
                     const auto* new_world_terrain_preview =
                         player_ui.screen == ui::UiScreen::NewGameSetup ?
                             pending_terrain_preview() : nullptr;
@@ -31061,6 +31046,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                         return "都市";
                     };
+                    ui_timing_mark(0); // snapshot preparation and model
                     std::ostringstream web_city_feed_json;
                     web_city_feed_json << '[';
                     bool web_feed_first = true;
@@ -31118,9 +31104,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             {}, {}, item.related_issue_key, &item);
                     }
                     web_city_feed_json << ']';
+                    ui_timing_mark(1); // feed
                     static std::uint64_t web_history_revision=0;
+                    static std::uint64_t web_history_session=0;
+                    static bool web_history_valid=false;
                     static std::string cached_web_history_json;
-                    if (web_history_revision!=city_history.revision()) {
+                    if (!web_history_valid || web_history_session!=news_session_revision ||
+                        web_history_revision!=city_history.revision()) {
                         const auto append_history_series = [&](std::ostringstream& output,
                             ui::HistoryMetric metric, double scale = 1.0) {
                             const auto series = city_history.series(metric);
@@ -31302,7 +31292,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         web_history_json << "]}";
                         cached_web_history_json=web_history_json.str();
                         web_history_revision=city_history.revision();
+                        web_history_session=news_session_revision;
+                        web_history_valid=true;
                     }
+                    ui_timing_mark(2); // history
                     const auto web_disaster_costs = disaster_repair_costs();
                     std::ostringstream web_epidemics;
                     web_epidemics << '[';
@@ -31610,6 +31603,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto web_save_catalog_revision = save_manager.catalog_revision();
                     const bool include_web_save_catalog = web_save_catalog_visible &&
                         web_save_catalog_revision_sent != web_save_catalog_revision;
+                    ui_timing_mark(3); // inspection inputs
                     const building::ParcelRecord* web_hover_parcel = nullptr;
                     // Parcel hover is only consumed by parcel-based data views.
                     // Do not ray-test the entire city for an invisible tooltip
@@ -31748,6 +31742,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             }
                         }
                     }
+                    ui_timing_mark(4); // hover
                     std::uint32_t web_unlock_mask=0;
                     for (unsigned i=0;i<static_cast<unsigned>(game::UnlockId::Count);++i)
                         if (game_session.is_unlocked(static_cast<game::UnlockId>(i))) web_unlock_mask|=1U<<i;
@@ -31926,7 +31921,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         cached_web_direct_catalog=direct_catalog.str();
                         cached_web_construction_catalog=construction_catalog.str();
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
+                        ui_timing_mark(5); // catalog build
                         if(rml_construction)rml_construction->set_catalog(std::move(rml_quotes));
+                        ui_timing_mark(6); // Rml catalog setter
 #endif
                         web_construction_catalog_key=web_catalog_key;
                     }
@@ -31946,6 +31943,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const double web_placement_rotation = prop_mode ? prop_rotation : utility_facility_mode ?
                         utility_facility_rotation : web_rail_station_active || web_rail_depot_active ?
                             rail_placement_rotation : civic_placement_rotation;
+                    ui_timing_mark(5); // catalog and post-catalog setup
                     std::ostringstream problem_json;
                     problem_json << '[';
                     if (player_ui.screen == ui::UiScreen::City && !photo_mode && !train_cab_view) {
@@ -31976,6 +31974,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     }
                     problem_json << ']';
+                    ui_timing_mark(7); // markers
                     snapshot << "{\"type\":\"snapshot\",\"protocolVersion\":1"
                         << ",\"terrainVisualization\":{\"mode\":\"" <<
                             (terrain_visualization_mode==graphics::TerrainVisualizationMode::Contours?"Contours":
@@ -32022,48 +32021,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             game_session.difficulty_config().construction_cost_multiplier
                         << ",\"maintenanceCostMultiplier\":" <<
                             game_session.difficulty_config().maintenance_cost_multiplier
-                        << ",\"population\":" << hud.population
-                        << ",\"uiScreen\":\"" << web_ui_screen_name(player_ui.screen) << "\""
-                        << ",\"mainMenu\":" << (player_ui.screen == ui::UiScreen::MainMenu ? "true" : "false")
-                        << ",\"savedGameAvailable\":" << (player_ui.saved_game_available ? "true" : "false")
-                        << ",\"loadStatus\":{\"revision\":" << load_status_revision
-                        << ",\"state\":\"" << json_escape(load_status_state)
-                        << "\",\"message\":\"" << json_escape(load_status_message)
-                        << "\",\"detail\":\"" << json_escape(load_status_detail) << "\"}"
-                        << ",\"saveStatus\":{\"revision\":" << save_status_revision
-                        << ",\"state\":\"" << json_escape(save_status_state)
-                        << "\",\"message\":\"" << json_escape(save_status_message)
-                        << "\",\"detail\":\"" << json_escape(save_status_detail) << "\"}"
-                        << ",\"resetStatus\":{\"revision\":" << reset_status_revision
-                        << ",\"state\":\"" << json_escape(reset_status_state)
-                        << "\",\"message\":\"" << json_escape(reset_status_message)
-                        << "\",\"detail\":\"" << json_escape(reset_status_detail) << "\"}"
-                        << ",\"saveCatalogRevision\":" << web_save_catalog_revision;
-                    if (include_web_save_catalog) {
-                        const auto& save_catalog = save_manager.catalog();
-                        snapshot << ",\"saveEntries\":[";
-                        for (std::size_t index = 0U; index < save_catalog.size(); ++index) {
-                            const auto& entry = save_catalog[index];
-                            const auto& save = entry.summary;
-                            if (index != 0U) snapshot << ',';
-                            snapshot << "{\"id\":\"" << json_escape(entry.id) << "\""
-                                << ",\"cityId\":\"" << json_escape(entry.city_id) << "\""
-                                << ",\"kind\":\""
-                                << (entry.kind == shipping::CitySaveKind::Manual ? "manual" : "autosave")
-                                << "\",\"generation\":" << entry.generation
-                                << ",\"importedLegacy\":" << (entry.imported_legacy ? "true" : "false")
-                                << ",\"recoveredBackup\":" << (save.recovered_backup ? "true" : "false")
-                                << ",\"cityName\":\"" << json_escape(save.city_name) << "\""
-                                << ",\"population\":" << save.population
-                                << ",\"year\":" << save.year
-                                << ",\"month\":" << static_cast<unsigned int>(save.month)
-                                << ",\"roads\":" << save.road_count
-                                << ",\"buildings\":" << save.building_count
-                                << ",\"modifiedUnixSeconds\":" << save.modified_unix_seconds
-                                << '}';
-                        }
-                        snapshot << ']';
-                    }
+                        << ",\"population\":" << hud.population;
+                    app::append_save_library_snapshot(snapshot, {
+                        .screen = player_ui.screen,
+                        .saved_game_available = player_ui.saved_game_available,
+                        .load = {load_status_revision, load_status_state, load_status_message, load_status_detail},
+                        .save = {save_status_revision, save_status_state, save_status_message, save_status_detail},
+                        .reset = {reset_status_revision, reset_status_state, reset_status_message, reset_status_detail},
+                        .catalog_revision = web_save_catalog_revision,
+                        .include_catalog = include_web_save_catalog,
+                        .entries = include_web_save_catalog ? std::span<const shipping::CitySaveCatalogEntry>{save_manager.catalog()} :
+                            std::span<const shipping::CitySaveCatalogEntry>{},
+                    });
                     snapshot << ",\"newWorld\":{\"active\":"
                         << (player_ui.screen == ui::UiScreen::NewGameSetup ? "true" : "false");
 
@@ -32506,11 +32475,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             << "\",\"idle\":" << (idle ? "true" : "false")
                             << ",\"locked\":" << (locked ? "true" : "false") << '}';
                     }
-                    snapshot << ']'
-                        << ",\"history\":" << cached_web_history_json
-                        << ",\"finance\":" << web_finance_json.str()
+                    snapshot << ']';
+                    const auto history_field_begin = static_cast<std::size_t>(snapshot.tellp());
+                    snapshot << ",\"history\":" << cached_web_history_json;
+                    const auto history_field_end = static_cast<std::size_t>(snapshot.tellp());
+                    snapshot << ",\"finance\":" << web_finance_json.str()
                         << ",\"development\":" << web_development_json.str()
-                        << ",\"cityFeed\":" << web_city_feed_json.str()
+                        ;
+                    const auto web_feed_value = web_city_feed_json.str();
+                    const auto feed_field_begin = static_cast<std::size_t>(snapshot.tellp());
+                    snapshot << ",\"cityFeed\":" << web_feed_value;
+                    const auto feed_field_end = static_cast<std::size_t>(snapshot.tellp());
+                    snapshot
                         << ",\"cityFeedSession\":" << news_session_revision
                         << ",\"dayPhase\":\"" << graphics::day_phase_name_ja(clock.phase) << "\""
                         << ",\"upgrade\":{\"active\":" << (road_upgrade_mode || rail_upgrade_mode ? "true" : "false")
@@ -32762,14 +32738,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"checklistFlags\":" << tutorial_snapshot.checklist_flags
                         << ",\"highlight\":\"" << web_tutorial_highlight(tutorial_snapshot.highlight)
                         << "\"}";
+                    ui_timing_mark(8); // snapshot formatting
                     snapshot << city_systems->snapshot_json(utility_world,visual_development.units());
+                    ui_timing_mark(9); // city systems
                     append_road_builder_snapshot(snapshot);
                     append_asset_builder_snapshot(snapshot);
+                    ui_timing_mark(10); // builder snapshots
                     snapshot << '}';
+                    const auto full_snapshot = snapshot.str();
+                    ui_timing_mark(11); // materialize JSON
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
-                    if(rml_construction)rml_construction->set_snapshot(snapshot.str());
+                    if(rml_construction)rml_construction->set_snapshot(full_snapshot);
 #endif
-                    if (web_ui.post_json(snapshot.str())) {
+                    ui_timing_mark(12); // Rml snapshot setter
+                    auto transport_packet = web_snapshot_transport.prepare(full_snapshot,
+                        {history_field_begin, history_field_end}, {feed_field_begin, feed_field_end},
+                        cached_web_history_json, web_feed_value, web_snapshot_bridge_generation, news_session_revision);
+                    ui_timing_mark(13); // transport prepare
+                    if (web_ui.post_json(transport_packet.json)) {
+                        web_snapshot_full_bytes += full_snapshot.size();
+                        web_snapshot_posted_bytes += transport_packet.json.size();
+                        if (transport_packet.is_delta) ++web_snapshot_delta_posts;
+                        else ++web_snapshot_full_posts;
+                        web_snapshot_transport.commit(std::move(transport_packet));
                         last_web_ui_snapshot = frame_time;
                         if (include_web_construction_catalog) {
                             web_construction_catalog_sent=web_construction_catalog_revision;
@@ -32777,16 +32768,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                         if (include_web_save_catalog)
                             web_save_catalog_revision_sent = web_save_catalog_revision;
-                    }
+                    } else web_snapshot_transport.invalidate();
+                    ui_timing_mark(14); // post and commit
                     frame_phases.web_snapshot_ms += std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - web_snapshot_started).count();
+                    if (ui_timing_enabled) {
+                        core::log_format(core::LogLevel::Info,
+                            "UI snapshot timing ms: model={:.3f} feed={:.3f} history={:.3f} inspection={:.3f} hover={:.3f} catalog={:.3f} rml_catalog={:.3f} markers={:.3f} format={:.3f} city_systems={:.3f} builders={:.3f} materialize={:.3f} rml_snapshot={:.3f} transport={:.3f} post={:.3f}",
+                            ui_timing_ms[0], ui_timing_ms[1], ui_timing_ms[2], ui_timing_ms[3],
+                            ui_timing_ms[4], ui_timing_ms[5], ui_timing_ms[6], ui_timing_ms[7],
+                            ui_timing_ms[8], ui_timing_ms[9], ui_timing_ms[10], ui_timing_ms[11],
+                            ui_timing_ms[12], ui_timing_ms[13], ui_timing_ms[14]);
+                    }
                 }
 #endif
                 prepare_draw_started = std::chrono::steady_clock::now();
                 const auto clock = forced_time_of_day ? graphics::simulation_time_at_hour(*forced_time_of_day) :
                     graphics::simulation_time_at_hour(static_cast<float>(solar_clock.hour));
                 renderer.set_time_of_day(clock.hour);
-                renderer.set_environment_year_phase((static_cast<float>(game_session.calendar().month - 1U) +
+                renderer.set_environment_year_phase(forced_year_phase ? *forced_year_phase :
+                    (static_cast<float>(game_session.calendar().month - 1U) +
                     static_cast<float>(game_session.month_progress())) / 12.0F);
                 const bool information_view_active =
                     ((player_ui.category == ui::BuildCategory::Data ||
@@ -33121,6 +33122,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     }
                     frame_phases.building_detail_wanted = wanted.size();
+                    perf_detail_evaluated = true;
                     frame_phases.building_detail_stage_ms = std::chrono::duration<double,std::milli>(
                         std::chrono::steady_clock::now()-detail_started).count();
                 }
@@ -33205,7 +33207,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             std::erase_if(candidate.modules, [&](const auto& module) { return module.id != module_id; });
                             graphics::station_module_geometry::append(ghost, candidate,
                                 rail_network.station_heading_radians(candidate.id),
-                                graphics::rail_station_information_formation_elevation(
+                                rail::station_formation_elevation(
                                     rail_network, candidate, &terrain_heightfield),
                                 graphics::CorridorRenderLod::Medium,
                                 [](auto&&...) {});
@@ -33969,11 +33971,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     (!perf_require_ready_scene || (!construction_update && !construction_recheck &&
                         !pending_native_body_proof && !building_upload_required && !authored_building_upload_required)) &&
                     rendered_frames >= (perf_require_ready_scene ?
-                        perf_ready_scene_frame.value_or(0U) + 30U : perf_warmup_frames + 30U) &&
+                        perf_ready_scene_frame.value_or(0U) + perf_scene_capture_delay :
+                        perf_warmup_frames + perf_scene_capture_delay) &&
                     arguments.find(L"--perf-scene-capture") != std::wstring::npos) {
                     perf_scene_capture_requested = renderer.request_frame_capture(
                         perf_capture_path.string() +
                         (arguments.find(L"--perf-scene-png") != std::wstring::npos ? ".scene.png" : ".scene.bmp"));
+                    if (perf_scene_capture_requested && perf_require_ready_building_details) {
+                        perf_capture_detail = {frame_phases.building_detail_ready, frame_phases.building_detail_wanted,
+                            !building_detail_worker.busy() && !pending_building_detail};
+                        core::log_format(core::LogLevel::Info, "Performance capture building details: ready={} wanted={} worker_idle={}",
+                            perf_capture_detail.ready, perf_capture_detail.wanted, perf_capture_detail.worker_idle);
+                    }
                 }
                 if (terrain_transition_probe_state &&
                     terrain_transition_capture_index <
@@ -34148,7 +34157,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         std::scoped_lock lock(terrain_generation_mutex);
                         generation_idle = terrain_pages_in_flight.empty() && completed_terrain_pages.empty();
                     }
-                    const bool terrain_ready = generation_idle &&
+                    const bool terrain_ready = generation_idle && !near_grass_worker.busy() &&
                         !terrain_cache.pages().empty() && !terrain_cache.has_pending_layout() &&
                         terrain_render_in_flight.empty() && !terrain_upload_required &&
                         renderer.staged_terrain_page_count() == 0U &&
@@ -34552,8 +34561,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-render_call_started).count());
                     const bool interface_ready =
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
-                        !web_ui_enabled || web_ui.ready() ||
-                        web_ui.status() == platform::windows::WebView2Host::Status::Failed;
+                        natural_new_world_test_output ? (web_ui_enabled && web_ui.ready() && web_ui.hud_ready()) :
+                        (!web_ui_enabled || web_ui.ready() ||
+                        web_ui.status() == platform::windows::WebView2Host::Status::Failed);
 #else
                         true;
 #endif
@@ -34571,12 +34581,80 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (presentation == app::CityPresentationGate::Result::Ready) {
                         // Submit and finish the first complete scene before any
                         // game controls become visible or accept input.
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                        const auto first_complete_at = std::chrono::steady_clock::now();
+                        if (natural_new_world_test_output) {
+                            if (!web_ui_enabled || !web_ui.ready() || !web_ui.hud_ready())
+                                throw std::runtime_error("natural new world test requires ready Web UI");
+                            if (!scene_ready || !interface_ready || window.input_enabled())
+                                throw std::runtime_error("natural new world presentation barrier was bypassed");
+                        }
+#endif
                         renderer.wait_idle();
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                        const auto gpu_complete_at = std::chrono::steady_clock::now();
+#endif
                         startup_stage(1.0F, L"準備ができました", L"Ready");
                         window.show();
                         startup_loading.finish();
                         startup_loading_active = false;
                         window.set_input_enabled(true);
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                        const auto interface_input_at = std::chrono::steady_clock::now();
+                        if (natural_new_world_test_output) {
+                            if (!window.input_enabled() || !IsWindowVisible(window.native_handle()))
+                                throw std::runtime_error("natural new world did not expose input and window");
+                            if (utility_world.total_population() != 0U ||
+                                terrain_heightfield.config().fixture != terrain::TerrainFixture::Natural ||
+                                terrain_heightfield.config().seed != 0x4D4554524F504C58ULL)
+                                throw std::runtime_error("natural new world is not the expected empty seeded city");
+                            const auto save_path = *natural_new_world_test_output / "named-city.mplxsave";
+                            if (std::filesystem::exists(save_path))
+                                throw std::runtime_error("natural new world test save already exists");
+                            auto saved_city = std::make_unique<shipping::CitySaveState>(capture_city_state());
+                            const auto world_hash = persistence::authoritative_state_hash(saved_city->world);
+                            std::string save_error;
+                            if (!shipping::save_city(save_path, *saved_city, {}, &save_error))
+                                throw std::runtime_error("natural new world save failed: " + save_error);
+                            auto restored_city = std::make_unique<shipping::CitySaveState>();
+                            if (!shipping::load_city(save_path, *restored_city, &save_error))
+                                throw std::runtime_error("natural new world load failed: " + save_error);
+                            const auto restored_population = std::accumulate(restored_city->world.world.chunks.begin(),
+                                restored_city->world.world.chunks.end(), std::uint64_t{0},
+                                [](std::uint64_t count, const auto& chunk) { return count + chunk.aggregate.population; });
+                            if (restored_population != 0U || restored_city->world.terrain.config.fixture != terrain::TerrainFixture::Natural ||
+                                restored_city->world.terrain.config.seed != terrain_heightfield.config().seed ||
+                                restored_city->session.rules.city_id != saved_city->session.rules.city_id ||
+                                persistence::authoritative_state_hash(restored_city->world) != world_hash)
+                                throw std::runtime_error("natural new world roundtrip mismatch");
+                            const auto ms=[](auto a,auto b) {
+                                return std::chrono::duration<double,std::milli>(b-a).count();
+                            };
+                            std::ofstream result(*natural_new_world_test_output/"RESULTS.json");
+                            if (!result) throw std::runtime_error("natural new world test output unavailable");
+                            result << "{\"status\":\"NATURAL_CREATE_PRESENTATION_PASS\",\"seed\":"
+                                << terrain_heightfield.config().seed
+                                << ",\"recipe_ms\":" << natural_test_recipe_ms
+                                << ",\"application_setup_ms\":" <<
+                                    ms(natural_test_started,natural_test_setup_finished)-natural_test_recipe_ms
+                                << ",\"first_complete_ms\":" << ms(natural_test_setup_finished,first_complete_at)
+                                << ",\"gpu_wait_ms\":" << ms(first_complete_at,gpu_complete_at)
+                                << ",\"interface_input_ms\":" << ms(gpu_complete_at,interface_input_at)
+                                << ",\"sceneReady\":true,\"interfaceReady\":true,\"inputEnabled\":true"
+                                << ",\"population\":" << restored_population
+                                << ",\"terrainGenerator\":" << restored_city->world.terrain.config.generator_version
+                                << ",\"worldHash\":" << world_hash
+                                << ",\"save\":\"named-city.mplxsave\",\"saveRoundtrip\":true}\n";
+                            result.close();
+                            if (!result) throw std::runtime_error("natural new world test output write failed");
+                            core::log_format(core::LogLevel::Info,
+                                "Natural New Game phases: recipe={:.3f} ms setup={:.3f} ms first_complete={:.3f} ms gpu_wait={:.3f} ms interface_input={:.3f} ms",
+                                natural_test_recipe_ms,ms(natural_test_started,natural_test_setup_finished)-natural_test_recipe_ms,
+                                ms(natural_test_setup_finished,first_complete_at),ms(first_complete_at,gpu_complete_at),
+                                ms(gpu_complete_at,interface_input_at));
+                            break;
+                        }
+#endif
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
                         if (!deferred_web_ui_warning.empty()) {
                             MessageBoxW(window.native_handle(), deferred_web_ui_warning.c_str(),
@@ -35600,7 +35678,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         terrain_vegetation_worker.metrics().queued == 0U &&
                         renderer.vegetation_visibility_metrics().pending_tiles == 0U &&
                         renderer.vegetation_visibility_metrics().scene_installs != 0U);
-                const bool local_actors_ready = !graphics::metro_draw_local_roads(local_activity_band) ||
+                // A genuinely empty New Game has no actor-producing network;
+                // waiting for a non-empty publication can never complete.
+                const bool empty_activity_network = road_source.segments().empty() &&
+                    rail_network.edges().empty() && rail_network.stations().empty() &&
+                    rail_network.depots().empty();
+                const bool local_actors_ready = empty_activity_network ||
+                    !graphics::metro_draw_local_roads(local_activity_band) ||
                     vegetation_stop_probe ||
                     (graphics::road_activity_visibility_for_camera(camera.world_height).individual <= .001 ?
                         road_activity_worker.metrics().completed != 0U :
@@ -35616,8 +35700,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     (metro_overview_hash != 0U && graphics::metro_overview_covers_footprint(
                         metro_overview.bounds, graphics::metro_camera_ground_footprint(
                             camera, window.width(), window.height(), camera.target_height)));
-                if (local_trees_ready && local_actors_ready && local_road_detail_ready && overview_ready)
+                const bool optional_detail_requested = perf_require_ready_building_details && growable_detail_focus.enabled && !playable_city_capture &&
+                    renderer.preview_building_detail_draw_intent(camera, window.width(), window.height()).may_request_optional();
+                const bool detail_worker_idle = !building_detail_worker.busy() && !pending_building_detail;
+                const bool detail_ready = !perf_require_ready_building_details || !optional_detail_requested ||
+                    (perf_detail_evaluated && frame_phases.building_detail_ready == frame_phases.building_detail_wanted &&
+                        detail_worker_idle && !construction_update && !construction_recheck && !pending_native_body_proof &&
+                        !authored_building_upload_required && !building_upload_required);
+                if (local_trees_ready && local_actors_ready && local_road_detail_ready && overview_ready && detail_ready) {
                     perf_ready_scene_frame = rendered_frames;
+                    if (perf_require_ready_building_details) {
+                        perf_ready_detail = {frame_phases.building_detail_ready, frame_phases.building_detail_wanted, detail_worker_idle};
+                        core::log_format(core::LogLevel::Info, "Performance ready building details: requested={} evaluated={} ready={} wanted={} worker_idle={}",
+                            optional_detail_requested, perf_detail_evaluated, perf_ready_detail.ready, perf_ready_detail.wanted, detail_worker_idle);
+                    }
+                }
                 else if (rendered_frames % 600U == 0U)
                     core::log(core::LogLevel::Info, std::format(
                         "Performance readiness gates: trees={} actors={} roads={} overview={} height={:.1f} local_band={} stable_band={} road_lod={} visual_band={} bounds=[{:.1f},{:.1f},{:.1f},{:.1f}]",
@@ -35667,6 +35764,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_accumulator.gpu_ms += metrics.gpu_frame_ms;
                 ++perf_accumulator.gpu_budget_tier_frames[
                     std::min<std::size_t>(renderer.gpu_budget_status().tier, 3U)];
+                perf_accumulator.render_scale_sum += metrics.render_scale;
+                perf_accumulator.render_scale_minimum =
+                    std::min<double>(perf_accumulator.render_scale_minimum, metrics.render_scale);
+                perf_accumulator.render_scale_reduced_frames += metrics.render_scale < 1.0F;
+                perf_accumulator.render_scale_changes += metrics.render_scale_changes;
+                perf_accumulator.dynamic_resolution_active_frames += metrics.dynamic_resolution_active;
                 perf_accumulator.overlay_gpu_ms += metrics.overlay_gpu_ms;
                 ++perf_accumulator.info_view_frames[static_cast<std::size_t>(previous_frame_phases.info_view)];
                 perf_accumulator.info_view_validated &= previous_frame_phases.info_view_valid;
@@ -35683,6 +35786,46 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     perf_accumulator.gpu_shadow_near_detail_ms[phase] += metrics.gpu_shadow_near_detail_ms[phase];
                 perf_accumulator.shadow_static_redraw_cascades += metrics.shadow_static_redraw_cascades;
                 perf_accumulator.shadow_live_refresh_cascades += metrics.shadow_live_refresh_cascades;
+                perf_accumulator.static_shadow_bind_enabled_frames += metrics.static_shadow_bind_enabled;
+                perf_accumulator.specialized_terrain_enabled_frames += metrics.specialized_terrain_enabled;
+                perf_accumulator.specialized_terrain_selected_frames += metrics.specialized_terrain_selected;
+                perf_accumulator.perspective_temporal_enabled_frames += metrics.perspective_temporal_enabled;
+                perf_accumulator.perspective_temporal_selected_frames += metrics.perspective_temporal_selected;
+                perf_accumulator.normal_composite_selected_frames += metrics.normal_composite_selected;
+                perf_accumulator.ground_air_lut_selected_frames += metrics.ground_air_lut_selected;
+                perf_accumulator.cloud_volume_lut_selected_frames += metrics.cloud_volume_lut_selected;
+                perf_accumulator.virtual_material_selected_frames += metrics.virtual_material_selected;
+                perf_accumulator.virtual_material_fill_count += metrics.virtual_material_fill_count;
+                perf_accumulator.virtual_material_invalidations += metrics.virtual_material_invalidations;
+                perf_accumulator.virtual_material_cached_triangles += metrics.virtual_material_cached_triangles;
+                perf_accumulator.virtual_material_fallback_triangles += metrics.virtual_material_fallback_triangles;
+                perf_accumulator.virtual_material_bytes_peak = std::max(
+                    perf_accumulator.virtual_material_bytes_peak, metrics.virtual_material_bytes);
+                perf_accumulator.terrain_material_cache_enabled_frames += metrics.terrain_material_cache_enabled;
+                perf_accumulator.terrain_material_cache_hit_frames += metrics.terrain_material_cache_hit;
+                perf_accumulator.terrain_material_cache_fill_frames += metrics.terrain_material_cache_fill;
+                perf_accumulator.terrain_material_cache_invalidated_frames += metrics.terrain_material_cache_invalidated;
+                perf_accumulator.terrain_material_cache_bytes_peak = std::max(
+                    perf_accumulator.terrain_material_cache_bytes_peak, metrics.terrain_material_cache_bytes);
+                perf_accumulator.water_predication_enabled_frames += metrics.water_predication_enabled;
+                perf_accumulator.water_predication_issued_frames += metrics.water_predication_issued;
+                perf_accumulator.water_predication_result_valid_frames += metrics.water_predication_result_valid;
+                perf_accumulator.water_predication_result_visible_frames +=
+                    metrics.water_predication_result_valid && metrics.water_predication_result_visible;
+                perf_accumulator.water_occlusion_query_draws += metrics.water_occlusion_query_draws;
+                perf_accumulator.continuous_water_cull_enabled_frames += metrics.continuous_water_cull_enabled;
+                perf_accumulator.continuous_water_source_indices += metrics.continuous_water_source_indices;
+                perf_accumulator.continuous_water_visible_indices += metrics.continuous_water_visible_indices;
+                perf_accumulator.visible_water_gate_enabled_frames += metrics.visible_water_gate_enabled;
+                perf_accumulator.shadow_dynamic_caster_cascades += metrics.shadow_dynamic_caster_cascades;
+                perf_accumulator.shadow_static_bind_cascades += metrics.shadow_static_bind_cascades;
+                perf_accumulator.water_visible_page_candidates += metrics.water_visible_page_candidates;
+                perf_accumulator.water_scene_copy_passes += metrics.water_scene_copy_passes;
+                perf_accumulator.water_empty_passes_skipped += metrics.water_empty_passes_skipped;
+                for (std::size_t cascade = 0; cascade < 3; ++cascade)
+                    for (std::size_t reason = 0; reason < 6; ++reason)
+                        if (metrics.shadow_invalidation_reasons[cascade] & (1U << reason))
+                            ++perf_accumulator.shadow_invalidation_counts[cascade][reason];
                 for (std::size_t phase = 0; phase < 4; ++phase) {
                     perf_accumulator.gpu_scene_detail_ms[phase] += metrics.gpu_scene_detail_ms[phase];
                     perf_accumulator.gpu_post_detail_ms[phase] += metrics.gpu_post_detail_ms[phase];
@@ -35691,6 +35834,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     perf_accumulator.gpu_glass_detail_ms[phase] += metrics.gpu_glass_detail_ms[phase];
                 for (std::size_t phase = 0; phase < 2; ++phase)
                     perf_accumulator.gpu_ground_detail_ms[phase] += metrics.gpu_ground_detail_ms[phase];
+                for (std::size_t phase = 0; phase < metrics.gpu_transport_split_ms.size(); ++phase)
+                    perf_accumulator.gpu_transport_split_ms[phase] += metrics.gpu_transport_split_ms[phase];
                 for (std::size_t phase = 0; phase < 2; ++phase)
                     perf_accumulator.gpu_early_building_detail_ms[phase] +=
                         metrics.gpu_early_building_detail_ms[phase];
@@ -35721,6 +35866,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_accumulator.sim_outcomes_finance_ms += previous_simulation_diagnostics.outcomes_finance_ms;
                 perf_accumulator.sim_session_ms += previous_simulation_diagnostics.session_ms;
                 perf_accumulator.draw_calls += static_cast<double>(metrics.draw_calls);
+                perf_accumulator.api_draw_calls += static_cast<double>(metrics.api_draw_calls);
+                perf_accumulator.glass_range_cull_active_frames += metrics.glass_range_cull_active;
+                perf_accumulator.glass_range_candidates += static_cast<double>(metrics.glass_range_candidates);
+                perf_accumulator.glass_range_culled += static_cast<double>(metrics.glass_range_culled);
+                perf_accumulator.glass_range_conservative += static_cast<double>(metrics.glass_range_conservative);
+                perf_accumulator.shadow_depth_copy_commands += static_cast<double>(metrics.shadow_depth_copy_commands);
+                perf_accumulator.shadow_raster_copy_slices += static_cast<double>(metrics.shadow_raster_copy_slices);
+                std::size_t api_draw_sum = 0;
+                for (const auto count : metrics.api_draw_passes) api_draw_sum += count;
+                if (api_draw_sum != metrics.api_draw_calls) ++perf_accumulator.api_draw_mismatch_frames;
+                for (std::size_t i = 0; i < metrics.api_draw_passes.size(); ++i)
+                    perf_accumulator.api_draw_passes[i] += static_cast<double>(metrics.api_draw_passes[i]);
                 perf_accumulator.instance_draws += static_cast<double>(metrics.instance_draws);
                 perf_accumulator.triangles += static_cast<double>(metrics.triangles);
                 perf_accumulator.upload_bytes += static_cast<double>(metrics.last_upload_bytes);
@@ -35833,7 +35990,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto frame_statistics = app::performance_statistics(perf_accumulator.frame_times_ms);
                     std::ofstream frame_csv(perf_capture_path.string() + ".frames.csv", std::ios::trunc);
                     frame_csv.precision(17);
-                    frame_csv << "frame_ms,speed,simulation_ms,web_snapshot_ms,native_ui_ms,render_call_ms,frame_cap_ms,other_ms,overview_prepare_ms,render_prewarm_ms,pump_ms,pre_sim_ms,post_sim_ms,prepare_draw_ms,road_activity_ms,simulation_steps,transport_wait,camera_pitch,camera_world_height,rail_build_ms,rail_append_ms,rail_set_ms,rail_train_ms,rail_bounds_width,rail_bounds_depth,rail_worker_ms,rail_coverage_miss,building_detail_worker_ms,building_detail_stage_ms,building_detail_ready,building_detail_wanted,overview_snapshot_ms,overview_drain_ms,overview_install_ms,terrain_upload_ms,water_upload_ms,terrain_stream_cpu_ms,water_stream_cpu_ms,vegetation_population_ms,vegetation_request_ms,vegetation_poll_ms,vegetation_install_ms,traffic_stats_ms,advisor_cpu_ms,hud_model_ms,road_lod_request_ms,train_generic_ms,train_authored_ms,train_publish_ms,renderer_setup_ms,renderer_shadow_ms,renderer_ground_ms,renderer_buildings_ms,renderer_water_ms,renderer_finish_ms,loop_prefix_ms,frame_tail_ms,capacity_inputs_ms,civic_demand_ms,civic_access_ms,civic_allocation_ms,civic_statistics_ms,goods_tick_ms,goods_publish_ms,goods_statistics_ms,goods_road_colour_ms,info_view,overlay_gpu_ms,gpu_ms,resource_creation_ms,rail_upload_ms,rail_train_upload_ms,resource_creations,resource_pool_reclaim_ms,actor_template_upload_ms,compact_actor_update_ms,input_frame_wait_ms,input_to_submit_ms,sample_index,absolute_tick_begin,absolute_tick_end,sample_rendered_frame,planned_ticks,batch_budget_ms,batch_stop_reason\n";
+                    frame_csv << "frame_ms,speed,simulation_ms,web_snapshot_ms,native_ui_ms,render_call_ms,frame_cap_ms,other_ms,overview_prepare_ms,render_prewarm_ms,pump_ms,pre_sim_ms,post_sim_ms,prepare_draw_ms,road_activity_ms,simulation_steps,transport_wait,camera_pitch,camera_world_height,rail_build_ms,rail_append_ms,rail_set_ms,rail_train_ms,rail_bounds_width,rail_bounds_depth,rail_worker_ms,rail_coverage_miss,building_detail_worker_ms,building_detail_stage_ms,building_detail_ready,building_detail_wanted,overview_snapshot_ms,overview_drain_ms,overview_install_ms,terrain_upload_ms,water_upload_ms,terrain_stream_cpu_ms,water_stream_cpu_ms,vegetation_population_ms,vegetation_request_ms,vegetation_poll_ms,vegetation_install_ms,traffic_stats_ms,advisor_cpu_ms,hud_model_ms,road_lod_request_ms,train_generic_ms,train_authored_ms,train_publish_ms,renderer_setup_ms,renderer_shadow_ms,renderer_ground_ms,renderer_buildings_ms,renderer_water_ms,renderer_finish_ms,loop_prefix_ms,frame_tail_ms,capacity_inputs_ms,civic_demand_ms,civic_access_ms,civic_allocation_ms,civic_statistics_ms,goods_tick_ms,goods_publish_ms,goods_statistics_ms,goods_road_colour_ms,info_view,overlay_gpu_ms,gpu_ms,resource_creation_ms,rail_upload_ms,rail_train_upload_ms,resource_creations,resource_pool_reclaim_ms,actor_template_upload_ms,compact_actor_update_ms,input_frame_wait_ms,input_to_submit_ms,sample_index,absolute_tick_begin,absolute_tick_end,sample_rendered_frame,planned_ticks,batch_budget_ms,batch_stop_reason,render_scale,render_scale_changes\n";
                     double web_sum = 0.0, render_sum = 0.0, cap_sum = 0.0, native_sum = 0.0, other_sum = 0.0;
                     double overview_sum = 0.0, prewarm_sum = 0.0;
                     for (std::size_t i = 0; i < perf_accumulator.frame_times_ms.size(); ++i) {
@@ -35884,7 +36041,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             << ',' << phases.input_frame_wait_ms << ',' << phases.input_to_submit_ms
                             << ',' << i << ',' << phases.diagnostic_tick_begin << ',' << phases.diagnostic_tick_end
                             << ',' << phases.diagnostic_rendered_frame << ',' << phases.diagnostic_planned_steps
-                            << ',' << phases.diagnostic_batch_budget_ms << ',' << phases.diagnostic_stop_reason << '\n';
+                            << ',' << phases.diagnostic_batch_budget_ms << ',' << phases.diagnostic_stop_reason
+                            << ',' << phases.render_scale << ',' << phases.render_scale_changes << '\n';
                     }
                     if (!frame_csv || !out) throw std::runtime_error("cannot write performance results");
                     out.precision(12);
@@ -36033,10 +36191,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nlandscape_overview_draws=" << renderer.frame_metrics().overview_terrain_draws
                         << "\ncamera_x=" << camera.center_x << "\ncamera_z=" << camera.center_y
                         << "\ncamera_height=" << camera.world_height << "\ncamera_pitch=" << camera.pitch
-                        << "\ncamera_yaw=" << camera.yaw << "\nperf_cap_60=" << perf_cap_60
+                        << "\ncamera_yaw=" << camera.yaw << "\ncamera_fov=" << camera.vertical_fov
+                        << "\ncamera_target_height=" << camera.target_height
+                        << "\ncamera_eye_x=" << camera.eye_position()[0]
+                        << "\ncamera_eye_y=" << camera.eye_position()[1]
+                        << "\ncamera_eye_z=" << camera.eye_position()[2]
+                        << "\nperf_cap_60=" << perf_cap_60
                         << "\nterrain_generator=" << terrain_heightfield.config().generator_version
                         << "\nterrain_fixture=" << static_cast<int>(terrain_heightfield.config().fixture)
                         << "\nterrain_seed=" << terrain_heightfield.config().seed
+                        << "\nactual_population=" << utility_world.total_population()
+                        << "\nactual_city_active=" << game_active
+                        << "\nweather=" << graphics::weather_state_name(weather_state)
                         << "\nphoto_mode=" << photo_mode << "\nphoto_blur=" << (photo_mode ? photo_blur : 0.0F)
                         << "\nphoto_grade=" << (photo_mode ? photo_grade : 0.0F)
                         << "\ng0_sequence_frames=" << g0_sequence_index
@@ -36107,6 +36273,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nperf_zoom_sweep=" << (arguments.find(L"--perf-zoom-sweep") != std::wstring::npos)
                         << "\nperf_wide_pan=" << perf_wide_pan
                         << "\nperf_pan_speed=" << perf_pan_speed
+                        << "\nperf_frozen_animation=" << perf_frozen_animation
+                        << "\nperf_time_based_camera=" << perf_time_based_camera
+                        << "\nperf_time_based_pan_speed=" << (perf_time_based_camera ? 7.2 : 0.0)
+                        << "\nperf_time_based_pan_origin_x=" << perf_time_pan_origin_x
                         << "\nroad_activity_async_coalesced=" << actor_async.coalesced
                         << "\nroad_activity_async_queued=" << actor_async.queued
                         << "\nroad_activity_async_running=" << actor_async.running
@@ -36167,8 +36337,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nmeasurement_end_tick=" << (perf_accumulator.frame_phases.empty() ? 0U : perf_accumulator.frame_phases.back().diagnostic_tick_end)
                         << "\nmeasurement_first_rendered_frame=" << (perf_accumulator.frame_phases.empty() ? 0U : perf_accumulator.frame_phases.front().diagnostic_rendered_frame)
                         << "\nwarmup_frames=" << perf_warmup_frames
+                        << "\nperf_scene_capture_delay=" << perf_scene_capture_delay
                         << "\nperf_require_ready_scene=" << perf_require_ready_scene
                         << "\nperf_ready_scene_frame=" << perf_ready_scene_frame.value_or(0U)
+                        << "\nperf_require_ready_building_details=" << perf_require_ready_building_details
+                        << "\nperf_ready_building_detail_ready=" << perf_ready_detail.ready
+                        << "\nperf_ready_building_detail_wanted=" << perf_ready_detail.wanted
+                        << "\nperf_ready_building_detail_worker_idle=" << perf_ready_detail.worker_idle
+                        << "\nperf_capture_building_detail_ready=" << perf_capture_detail.ready
+                        << "\nperf_capture_building_detail_wanted=" << perf_capture_detail.wanted
+                        << "\nperf_capture_building_detail_worker_idle=" << perf_capture_detail.worker_idle
                         << "\nwall_seconds=" << perf_accumulator.wall_seconds
                         << "\nsimulation_ticks=" << perf_accumulator.simulation_ticks
                         << "\nsimulation_seconds=" << perf_accumulator.simulation_ticks *
@@ -36229,6 +36407,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\ngpu_budget_tier_1_frames=" << perf_accumulator.gpu_budget_tier_frames[1]
                         << "\ngpu_budget_tier_2_frames=" << perf_accumulator.gpu_budget_tier_frames[2]
                         << "\ngpu_budget_tier_3_frames=" << perf_accumulator.gpu_budget_tier_frames[3]
+                        << "\ndynamic_resolution_target_ms=" << visual_tuning.get(graphics::VisualTuningId::DynamicResolutionTargetMs)
+                        << "\ndynamic_resolution_active_frames=" << perf_accumulator.dynamic_resolution_active_frames
+                        << "\nrender_scale_mean=" << perf_accumulator.render_scale_sum / n
+                        << "\nrender_scale_minimum=" << perf_accumulator.render_scale_minimum
+                        << "\nrender_scale_reduced_frames=" << perf_accumulator.render_scale_reduced_frames
+                        << "\nrender_scale_changes=" << perf_accumulator.render_scale_changes
                         << "\ngpu_budget_final_detail_scale=" << renderer.gpu_budget_status().detail_scale
                         << "\ngpu_budget_final_material_scale=" << renderer.gpu_budget_status().material_scale
                         << "\ngpu_budget_final_post_scale=" << renderer.gpu_budget_status().post_scale
@@ -36246,6 +36430,41 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             static_cast<double>(perf_accumulator.shadow_static_redraw_cascades) / n
                         << "\nshadow_live_refresh_cascades_per_frame=" <<
                             static_cast<double>(perf_accumulator.shadow_live_refresh_cascades) / n
+                        << "\nstatic_shadow_bind_enabled=" << (perf_accumulator.static_shadow_bind_enabled_frames == perf_accumulator.samples)
+                        << "\nvisible_water_gate_enabled=" << (perf_accumulator.visible_water_gate_enabled_frames == perf_accumulator.samples)
+                        << "\nstatic_shadow_bind_enabled_frames=" << perf_accumulator.static_shadow_bind_enabled_frames
+                        << "\nspecialized_terrain_enabled_frames=" << perf_accumulator.specialized_terrain_enabled_frames
+                        << "\nspecialized_terrain_selected_frames=" << perf_accumulator.specialized_terrain_selected_frames
+                        << "\nperspective_temporal_enabled_frames=" << perf_accumulator.perspective_temporal_enabled_frames
+                        << "\nperspective_temporal_selected_frames=" << perf_accumulator.perspective_temporal_selected_frames
+                        << "\nnormal_composite_selected_frames=" << perf_accumulator.normal_composite_selected_frames
+                        << "\nground_air_lut_selected_frames=" << perf_accumulator.ground_air_lut_selected_frames
+                        << "\ncloud_volume_lut_selected_frames=" << perf_accumulator.cloud_volume_lut_selected_frames
+                        << "\nvirtual_material_selected_frames=" << perf_accumulator.virtual_material_selected_frames
+                        << "\nvirtual_material_fill_count=" << perf_accumulator.virtual_material_fill_count
+                        << "\nvirtual_material_invalidations=" << perf_accumulator.virtual_material_invalidations
+                        << "\nvirtual_material_cached_triangles=" << perf_accumulator.virtual_material_cached_triangles
+                        << "\nvirtual_material_fallback_triangles=" << perf_accumulator.virtual_material_fallback_triangles
+                        << "\nvirtual_material_bytes_peak=" << perf_accumulator.virtual_material_bytes_peak
+                        << "\nterrain_material_cache_enabled_frames=" << perf_accumulator.terrain_material_cache_enabled_frames
+                        << "\nterrain_material_cache_hit_frames=" << perf_accumulator.terrain_material_cache_hit_frames
+                        << "\nterrain_material_cache_fill_frames=" << perf_accumulator.terrain_material_cache_fill_frames
+                        << "\nterrain_material_cache_invalidated_frames=" << perf_accumulator.terrain_material_cache_invalidated_frames
+                        << "\nterrain_material_cache_bytes_peak=" << perf_accumulator.terrain_material_cache_bytes_peak
+                        << "\nwater_predication_enabled_frames=" << perf_accumulator.water_predication_enabled_frames
+                        << "\nwater_predication_issued_frames=" << perf_accumulator.water_predication_issued_frames
+                        << "\nwater_predication_result_valid_frames=" << perf_accumulator.water_predication_result_valid_frames
+                        << "\nwater_predication_result_visible_frames=" << perf_accumulator.water_predication_result_visible_frames
+                        << "\nwater_occlusion_query_draws=" << perf_accumulator.water_occlusion_query_draws
+                        << "\ncontinuous_water_cull_enabled_frames=" << perf_accumulator.continuous_water_cull_enabled_frames
+                        << "\ncontinuous_water_source_indices=" << perf_accumulator.continuous_water_source_indices
+                        << "\ncontinuous_water_visible_indices=" << perf_accumulator.continuous_water_visible_indices
+                        << "\nvisible_water_gate_enabled_frames=" << perf_accumulator.visible_water_gate_enabled_frames
+                        << "\nshadow_dynamic_caster_cascades=" << perf_accumulator.shadow_dynamic_caster_cascades
+                        << "\nshadow_static_bind_cascades=" << perf_accumulator.shadow_static_bind_cascades
+                        << "\nwater_visible_page_candidates=" << perf_accumulator.water_visible_page_candidates
+                        << "\nwater_scene_copy_passes=" << perf_accumulator.water_scene_copy_passes
+                        << "\nwater_empty_passes_skipped=" << perf_accumulator.water_empty_passes_skipped
                         << "\ngpu_terrain_roads_ms=" << perf_accumulator.gpu_phase_ms[1] / n
                         << "\ngpu_buildings_ms=" << perf_accumulator.gpu_phase_ms[2] / n
                         << "\ngpu_water_ms=" << perf_accumulator.gpu_phase_ms[3] / n
@@ -36259,6 +36478,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\ngpu_early_building_wind_ms=" << perf_accumulator.gpu_early_building_color_detail_ms[2] / n
                         << "\ngpu_terrain_detail_ms=" << perf_accumulator.gpu_ground_detail_ms[0] / n
                         << "\ngpu_roads_transport_ms=" << perf_accumulator.gpu_ground_detail_ms[1] / n
+                        << "\ngpu_transport_opaque_ms=" << perf_accumulator.gpu_transport_split_ms[0] / n
+                        << "\ngpu_road_pages_ms=" << perf_accumulator.gpu_transport_split_ms[1] / n
                         << "\ngpu_vegetation_ms=" << perf_accumulator.gpu_scene_detail_ms[1] / n
                         << "\ngpu_late_buildings_ms=" << perf_accumulator.gpu_scene_detail_ms[2] / n
                         << "\ngpu_glass_ms=" << perf_accumulator.gpu_scene_detail_ms[3] / n
@@ -36304,6 +36525,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nsim_visual_append_upload_ms=" << perf_accumulator.sim_visual_append_upload_ms / n
                         << "\nsim_outcomes_finance_ms=" << perf_accumulator.sim_outcomes_finance_ms / n
                         << "\nsim_session_ms=" << perf_accumulator.sim_session_ms / n
+                        << "\napi_draw_calls=" << perf_accumulator.api_draw_calls / n
+                        << "\nglass_range_cull_active_frames=" << perf_accumulator.glass_range_cull_active_frames
+                        << "\nglass_range_candidates=" << perf_accumulator.glass_range_candidates / n
+                        << "\nglass_range_culled=" << perf_accumulator.glass_range_culled / n
+                        << "\nglass_range_conservative=" << perf_accumulator.glass_range_conservative / n
+                        << "\napi_draw_mismatch_frames=" << perf_accumulator.api_draw_mismatch_frames
+                        << "\nshadow_depth_copy_commands=" << perf_accumulator.shadow_depth_copy_commands / n
+                        << "\nshadow_raster_copy_slices=" << perf_accumulator.shadow_raster_copy_slices / n
+                        << "\napi_draw_shadow_static=" << perf_accumulator.api_draw_passes[0] / n
+                        << "\napi_draw_shadow_live=" << perf_accumulator.api_draw_passes[1] / n
+                        << "\napi_draw_shadow_copy=" << perf_accumulator.api_draw_passes[2] / n
+                        << "\napi_draw_building_mesh=" << perf_accumulator.api_draw_passes[3] / n
+                        << "\napi_draw_building_tiles=" << perf_accumulator.api_draw_passes[4] / n
+                        << "\napi_draw_building_wind=" << perf_accumulator.api_draw_passes[5] / n
+                        << "\napi_draw_terrain=" << perf_accumulator.api_draw_passes[6] / n
+                        << "\napi_draw_transport_base=" << perf_accumulator.api_draw_passes[7] / n
+                        << "\napi_draw_transport_opaque=" << perf_accumulator.api_draw_passes[8] / n
+                        << "\napi_draw_transport_transparent=" << perf_accumulator.api_draw_passes[9] / n
+                        << "\napi_draw_roads=" << perf_accumulator.api_draw_passes[10] / n
+                        << "\napi_draw_vegetation=" << perf_accumulator.api_draw_passes[11] / n
+                        << "\napi_draw_details=" << perf_accumulator.api_draw_passes[12] / n
+                        << "\napi_draw_instances=" << perf_accumulator.api_draw_passes[13] / n
+                        << "\napi_draw_glass=" << perf_accumulator.api_draw_passes[14] / n
+                        << "\napi_draw_water=" << perf_accumulator.api_draw_passes[15] / n
+                        << "\napi_draw_post=" << perf_accumulator.api_draw_passes[16] / n
+                        << "\napi_draw_ui=" << perf_accumulator.api_draw_passes[17] / n
+                        << "\napi_draw_other=" << perf_accumulator.api_draw_passes[18] / n
                         << "\ndraw_calls=" << perf_accumulator.draw_calls / n
                         << "\ninstance_draws=" << perf_accumulator.instance_draws / n
                         << "\ntriangles=" << perf_accumulator.triangles / n
@@ -36318,6 +36566,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nvisible_building_pages=" << perf_accumulator.building_pages / n
                         << "\nused_buffer_bytes=" << perf_accumulator.used_bytes / n
                         << "\nallocated_buffer_bytes=" << perf_accumulator.allocated_bytes / n << "\n";
+                    out << "near_grass_submitted=" << near_grass_submitted
+                        << "\nnear_grass_discarded=" << near_grass_discarded
+                        << "\nnear_grass_snapshot_max_ms=" << near_grass_snapshot_max_ms
+                        << "\nnear_grass_worker_max_ms=" << near_grass_worker_max_ms << '\n';
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                    out << "web_snapshot_full_bytes=" << web_snapshot_full_bytes
+                        << "\nweb_snapshot_posted_bytes=" << web_snapshot_posted_bytes
+                        << "\nweb_snapshot_full_posts=" << web_snapshot_full_posts
+                        << "\nweb_snapshot_delta_posts=" << web_snapshot_delta_posts << '\n';
+#endif
+                    constexpr std::array<std::string_view, 6> shadow_reason_names{
+                        "cold", "configuration", "light", "static_geometry", "foliage", "buildings"};
+                    for (std::size_t cascade = 0; cascade < 3; ++cascade)
+                        for (std::size_t reason = 0; reason < shadow_reason_names.size(); ++reason)
+                            out << "shadow_cascade_" << cascade << "_" << shadow_reason_names[reason]
+                                << "_frames=" << perf_accumulator.shadow_invalidation_counts[cascade][reason] << '\n';
                     if (perf_ui_soak) {
                         out << "autosave_requests=" << background_autosave_requests
                             << "\nautosave_successes=" << background_autosave_successes

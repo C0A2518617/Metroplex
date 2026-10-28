@@ -5,6 +5,7 @@
 #include "engine/graphics/corridor_render.h"
 #include "engine/transport/road_geometry.h"
 #include "engine/transport/road_network.h"
+#include "engine/transport/road_pedestrian_access.h"
 
 namespace metroplex::terrain { class TerrainHeightfield; }
 namespace metroplex::transport { struct RoadEditResult; }
@@ -298,18 +299,10 @@ struct RoadSegmentCutbacks {
     std::optional<RoadSegmentEndpointCutback> to;
 };
 
-// Presentation-only vehicle access. The centre is the world-space property
-// entrance; projecting it onto its road determines the side and station.
-// Width measures the clear vehicle opening along the road, in metres.
-struct RoadDrivewayAccess {
-    transport::RoadSegmentId segment_id = 0;
-    transport::RoadGeometryPoint center{};
-    double width = 0.0;
-    friend bool operator==(const RoadDrivewayAccess& a, const RoadDrivewayAccess& b) {
-        return a.segment_id == b.segment_id && a.center.x == b.center.x &&
-            a.center.y == b.center.y && a.width == b.width;
-    }
-};
+using transport::RoadDrivewayAccess;
+using transport::RoadPedestrianObstacle;
+using transport::RoadPedestrianRamp;
+using transport::RoadPedestrianObstacles;
 
 enum class RoadJunctionControl : std::uint8_t {
     Uncontrolled,
@@ -563,23 +556,6 @@ struct RoadDebugColor {
     std::span<const RoadDrivewayAccess> driveway_accesses = {});
 
 // Physical furniture bounds extracted from the actual Near producer triangles.
-// Kept separate from mesh/GPU ABI, world persistence and camera-dependent LOD.
-struct RoadPedestrianObstacle {
-    std::array<double,3> minimum{}, maximum{}; // World AABB: broad-phase/evidence only.
-    // Tight projected minimum-area rectangle of this component's actual
-    // vertices. Preserve long thin fences at arbitrary road rotations.
-    double center_x=0., center_z=0., width=0., depth=0., rotation=0.;
-};
-struct RoadPedestrianRamp {
-    double first_station_metres = 0., last_station_metres = 0., side = 0.;
-};
-struct RoadPedestrianObstacles {
-    bool complete = false, cache_hit = false;
-    double minimum_station_metres = 0., maximum_station_metres = 0.;
-    std::size_t source_vertices = 0U;
-    std::vector<RoadPedestrianObstacle> obstacles;
-    std::vector<RoadPedestrianRamp> driveway_ramps;
-};
 // Bounded metadata-only cache; a cold request uses the same supported prop
 // producer and native junction cutbacks as RoadRenderPageCache. Oversized or
 // invalid input returns complete=false, never an unsafe empty-obstacle answer.
@@ -593,6 +569,11 @@ struct RoadPedestrianObstacles {
     const terrain::TerrainHeightfield*,
     std::span<const transport::RoadSegmentCorridorBinding> bindings = {},
     std::span<const RoadDrivewayAccess> driveway_accesses = {});
+
+// Bind the actual bounded mesh-derived obstacle producer at composition.
+[[nodiscard]] inline transport::RoadPedestrianAccessQuery road_pedestrian_access_query() noexcept {
+    return {query_road_pedestrian_obstacles,road_surface_render_offset,road_sidewalk_render_height};
+}
 
 class RoadRenderCache {
 public:

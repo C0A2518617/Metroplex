@@ -11,6 +11,16 @@ using namespace metroplex::graphics;
 namespace {
 void require(bool ok,const char* message) {if(!ok) throw std::runtime_error(message);}
 void check_resident_shader_ownership() {
+    // Truth table: Near can blend only to Mid; Mid can blend to either
+    // neighbour; Far must always retain its independent outer-distance fade.
+    constexpr bool transitions[3][8]{
+        {false,false,false,true,false,false,false,true},
+        {false,false,false,true,false,false,true,true},
+        {true,true,true,true,true,true,true,true}};
+    for(unsigned lod=0U;lod<3U;++lod)for(unsigned mask=0U;mask<8U;++mask)
+        require(vegetation_has_lod_transition((lod+1U)|(mask<<8U))==transitions[lod][mask],
+            "transition fast path changed a potential cutout");
+
     const auto check_distance=[](float squared) {
         const double distance=std::sqrt(static_cast<double>(squared));
         for(std::uint32_t mask=0U;mask<256U;++mask) {

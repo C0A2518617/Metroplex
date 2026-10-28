@@ -72,6 +72,25 @@ CTest名とラベルは `CMakeLists.txt`、UIのコマンドは `workplace/ui/pa
 
 画像評価は [tools/visual_review/README.md](../tools/visual_review/README.md)を参照。外部APIを用いる主観レビューとCTestを分け、静止画撮影のFPSを通常プレイの性能値にしない。
 
+### 性能改善を比較する
+
+`build.bat`はpresetとキャッシュが同じなら明示configureを省く。CMake入力・資産一覧の変更はNinjaの再生成に任せ、preset/cache変更時は改めてconfigureする。シェーダーは出力と再帰include単位で追跡し、欠落した配置先も復旧する。ビルド識別情報は小さな翻訳単位に閉じ込め、コミット情報だけの変更でアプリ本体を再コンパイルしない。
+
+保存と自然地形のCPU計測ツールは既定ビルドに含めない。明示的に構築し、新規の絶対出力ディレクトリを指定する。保存元はコピーして検証し、往復後のワールド・セッション・メタデータを照合する。旧形式からの移行は同一状態の往復と区別し、必要なら同じ移行済みコピーを比較する。
+
+```powershell
+cmake --build build/web-ui-release --target metroplex_performance_probe
+./build/web-ui-release/bin/metroplex_performance_probe.exe --output "$PWD/out/storage-new-run" --save "C:/path/to/copied-city.mplxsave"
+./build/web-ui-release/bin/metroplex_performance_probe.exe --output "$PWD/out/natural-new-run" --natural-only
+python3 scripts/test_natural_new_game.py --exe build/web-ui-release/bin/metroplex.exe --output "$PWD/out/natural-presentation-new-run"
+```
+
+最後の試験は自然地形の製品New Game経路を通り、シーンとHUD、GPU完了、入力許可まで確認する。人口フィクスチャの性能撮影は通常起動の表示ゲートを通らないため、HUD表示時刻を通常ユーザーの操作可能時刻に読み替えない。
+
+DX12のPSOログはキャッシュ検索・作成・総時間を分ける。キャッシュは既定OFFで、`METROPLEX_ENABLE_PIPELINE_CACHE=1`で比較用に有効化する。`METROPLEX_DISABLE_PIPELINE_CACHE=1`が優先してキャッシュ利用を止める。同じ実行ファイルでcold/warmを比較できる。キャッシュは実行プロファイル内に置き、アダプター・ドライバー・ルート署名・シェーダー・完全なPSO設定を照合し、不一致や破損は通常作成へ戻る。
+
+`METROPLEX_EXPERIMENTAL_RASTER_SHADOW_COPY=1`は、元の影サンプリングを維持した深度コピーの比較実験。既定OFFで、コピー用PSO・資産が使えない場合は従来のコピーへ戻る。受入画像と移動中の影、GPU時間を検証して採否を決める。`METROPLEX_EXPERIMENTAL_APP_PCH`も既定OFFの比較用オプション。条件を固定して効果を確認してから採否を決める。
+
 ## 実行データと復旧
 
 通常の実行データは `%LOCALAPPDATA%\Metroplex\` の `logs/`、`settings.ini`、`saves/`、資産のdraft/published。検証には隔離したプロファイルとコピー都市を使う。既存セーブを移す前にバックアップする。

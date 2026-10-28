@@ -89,7 +89,7 @@ void Dx12Renderer::draw_wind_hdr_v1(bool shadow) {
     // and same positions/material flags/texture binding. HDR is radiance only.
     command_list_->SetPipelineState(shadow ? road_shadow_pipeline_state_.Get() : wind_hdr_v1_pipeline_state_.Get());
     const auto count=static_cast<UINT>(pending_wind_hdr_v1_.legacy_geometry.indices.size());
-    command_list_->DrawIndexedInstanced(count,1U,0U,0,0U);
+    counted_draw_indexed(shadow ? DrawPass::ShadowStatic : DrawPass::BuildingWind, count,1U,0U,0,0U);
     if(shadow)++wind_hdr_v1_metrics_.shadow_draws;
     else {
         ++frame_metrics_.draw_calls;frame_metrics_.triangles+=count/3U;

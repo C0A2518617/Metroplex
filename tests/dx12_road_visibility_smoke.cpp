@@ -80,6 +80,82 @@ std::uint64_t capture(Renderer& renderer, const std::filesystem::path& path) {
     require(result && result->success, "road coverage framebuffer readback failed");
     return result->non_ui_pixel_hash;
 }
+void check_packed_traffic(Renderer& renderer,const std::filesystem::path& directory,
+    const RoadCamera& original_camera,double aspect) {
+    RoadCamera camera;
+    camera.world_height=180.;camera.distance=140.;camera.pitch=1.1;
+    renderer.set_camera(camera,MetroZoomBand::Close);
+    std::array<RoadRenderPage,3U> pages;
+    for(std::size_t i=0U;i<pages.size();++i) {
+        pages[i]=road_page({static_cast<std::int32_t>(i),20},0.F,-12.F,12.F);
+        const float center=(static_cast<float>(i)-1.F)*35.F;
+        for(auto& vertex:pages[i].mesh.vertices) {
+            vertex.position[0]=center+vertex.position[0]/700.F*12.F;
+            vertex.road_coordinates[0]=vertex.position[0];
+        }
+        pages[i].bounds={center-12.,-12.,center+12.,12.};
+        require(MeshVisibilityFrustum(camera_root_constants(camera,aspect)).visible(
+            mesh_vertex_bounds(pages[i].mesh.vertices)),"traffic fixture page is outside the view");
+    }
+    const std::array<const RoadRenderPage*,3U> views{&pages[0],&pages[1],&pages[2]};
+    const std::array<const RoadRenderPage*,3U> reordered{&pages[2],&pages[0],&pages[1]};
+    renderer.reset_road_lod(CorridorRenderLod::Near);
+    renderer.update_road_pages(views);frame(renderer);
+    const auto plain=capture(renderer,directory/"traffic-plain.png");
+    require(renderer.frame_metrics().visible_pages==3U,"traffic fixture does not render all three pages");
+    // Queue a complete initial arena and two edits before the first draw. The
+    // second edit has an unchanged middle-page gap; neither earlier copies nor
+    // that page's red attribute may be cancelled or replaced with zero.
+    renderer.reset_road_lod(CorridorRenderLod::Near);
+    renderer.update_road_pages(views);
+    for(auto& page:pages) {++page.traffic_revision;page.traffic_values.assign(4U,5U);}
+    const auto traffic_only=[&](std::size_t expected_bytes,std::size_t maximum_staging) {
+        renderer.begin_resource_uploads();
+        renderer.update_road_pages(reordered);
+        const auto& metrics=renderer.frame_metrics();
+        require(metrics.rebuild_count==0U && metrics.resource_creations==metrics.resource_creations_staging,
+            "packed traffic-only edit rebuilt or allocated geometry");
+        require(metrics.last_upload_bytes==expected_bytes && metrics.resource_creations_staging<=maximum_staging,
+            "packed traffic-only edit uploaded geometry or allocated staging per page");
+    };
+    traffic_only(12U,1U); // Sorted adjacent offsets coalesce despite input order.
+    ++pages[0].traffic_revision;pages[0].traffic_values.assign(4U,2U);
+    ++pages[2].traffic_revision;pages[2].traffic_values.assign(4U,4U);
+    traffic_only(8U,2U); // Skip the middle page rather than filling its gap.
+    renderer.render_frame();
+    const auto packed=capture(renderer,directory/"traffic-packed.png");
+    require(packed!=plain,"traffic-only packed update did not change real framebuffer pixels");
+    bool ready=false;
+    for(unsigned attempt=0U;attempt<64U&&!ready;++attempt) {
+        renderer.begin_resource_uploads();
+        ready=renderer.stage_road_lod(CorridorRenderLod::Far,reordered,64U);
+        renderer.render_frame();
+    }
+    require(ready&&renderer.activate_staged_road_lod(CorridorRenderLod::Far),"traffic LOD did not finish staging");
+    require(capture(renderer,directory/"traffic-far.png")==packed,"traffic changed on staged LOD activation");
+    require(renderer.activate_staged_road_lod(CorridorRenderLod::Near),"updated packed traffic LOD was not cached");
+    require(capture(renderer,directory/"traffic-cached.png")==packed,"cached LOD lost active traffic updates");
+    // A length change cannot fit the old packed slice, even without a geometry
+    // revision bump. Preserve the ordinary per-page override path and pixels.
+    pages[1].mesh.vertices.push_back(pages[1].mesh.vertices.front());
+    pages[1].mesh.structural_values.push_back(0U);
+    pages[1].structural_values.push_back(0U);
+    pages[1].traffic_values.push_back(5U);++pages[1].traffic_revision;
+    renderer.begin_resource_uploads();renderer.update_road_pages(reordered);
+    require(renderer.frame_metrics().rebuild_count==1U &&
+        renderer.frame_metrics().last_upload_bytes==5U*sizeof(RoadRenderVertex)+6U*sizeof(std::uint32_t)+5U,
+        "changed traffic slice size did not use the full per-page geometry fallback");
+    renderer.render_frame();
+    require(capture(renderer,directory/"traffic-grown.png")==packed,"size fallback changed unused-vertex pixels");
+    // Independent per-page geometry publication is the reference for every
+    // changed and unchanged traffic slice, including the middle-page gap.
+    for(auto& page:pages)++page.geometry_revision;
+    renderer.update_road_pages(reordered);frame(renderer);
+    require(capture(renderer,directory/"traffic-reference.png")==packed,
+        "packed traffic bytes differ from independent per-page reference pixels");
+    renderer.update_road_pages({});frame(renderer);
+    renderer.set_camera(original_camera,MetroZoomBand::Close);
+}
 }
 
 int main() {
@@ -151,9 +227,11 @@ int main() {
         const std::array<const RoadRenderPage*,3U> narrow_views{
             &narrow_pages[0],&narrow_pages[1],&narrow_pages[2]};
         const auto transition=[&](CorridorRenderLod lod,
-            std::span<const RoadRenderPage* const> target,std::uint64_t previous_pixels) {
+            std::span<const RoadRenderPage* const> target,std::uint64_t previous_pixels,
+            bool cold_metadata=false) {
             bool ready=false;
             unsigned frames=0;
+            std::size_t metadata_pages=0U;
             for(;frames<256U&&!ready;++frames) {
                 renderer.begin_resource_uploads();
                 std::size_t uploaded=0;
@@ -161,6 +239,12 @@ int main() {
                 ready=renderer.stage_road_lod(lod,target,64U,&uploaded,&rejected);
                 require(!rejected,"small packed road LOD unexpectedly exceeded residency budget");
                 require(uploaded<=64U,"packed road upload exceeded its per-frame budget");
+                // Each fixture page is larger than64bytes. A cold pass can
+                // visit at most one new page; later pages must wait for their
+                // actual upload turn, rather than scanning every mesh eagerly.
+                require(renderer.frame_metrics().road_prewarm_metadata_pages<=1U,
+                    "road prewarm scanned cold pages after exhausting its byte/resource budget");
+                metadata_pages+=renderer.frame_metrics().road_prewarm_metadata_pages;
                 if(!ready)
                     require(!renderer.activate_staged_road_lod(lod),
                         "incomplete road LOD was allowed to replace the visible geometry");
@@ -171,12 +255,14 @@ int main() {
                         "unfinished LOD staging changed visible road geometry");
             }
             require(ready,"packed road LOD never completed");
+            if(cold_metadata)require(metadata_pages==target.size(),
+                "completed cold road LOD skipped page metadata");
             require(renderer.activate_staged_road_lod(lod),"packed road LOD activation failed");
             frame(renderer);
             check_draws(renderer,empty_triangles);
             std::cout<<"Packed road LOD "<<static_cast<unsigned>(lod)<<" staged in "<<frames<<" frames\n";
         };
-        transition(CorridorRenderLod::Far,narrow_views,road_pixels);
+        transition(CorridorRenderLod::Far,narrow_views,road_pixels,true);
         const auto narrow_pixels=capture(renderer,captures/"far_lod.png");
         require(narrow_pixels!=road_pixels,"LOD fixture did not change rendered width");
         // A saved city may reuse the previous city's page IDs and revisions.
@@ -203,13 +289,15 @@ int main() {
             "return from Far lost packed Near geometry");
         renderer.release_other_staged_road_lods(CorridorRenderLod::Near);
         for(unsigned i=0;i<4U;++i)frame(renderer);
-        transition(CorridorRenderLod::Far,narrow_views,road_pixels);
+        transition(CorridorRenderLod::Far,narrow_views,road_pixels,true);
         require(capture(renderer,captures/"far_rebuilt.png")==narrow_pixels,
             "evicted LOD did not rebuild the same image");
         renderer.invalidate_staged_road_lod_traffic(CorridorRenderLod::Near);
         transition(CorridorRenderLod::Near,page_views,narrow_pixels);
         require(capture(renderer,captures/"near_traffic_refreshed.png")==road_pixels,
             "traffic invalidation damaged packed geometry");
+
+        check_packed_traffic(renderer,captures,original_camera,aspect);
 
         renderer.begin_resource_uploads();
         renderer.update_road_pages({});

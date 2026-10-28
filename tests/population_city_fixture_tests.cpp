@@ -547,9 +547,9 @@ int main() {
         // Roofs follow the level-boarding platform and the rendered formation,
         // not a fixed world-space height above zero terrain.
         const double canopy_elevation =
-            metroplex::graphics::rail_station_information_formation_elevation(
+            metroplex::rail::station_formation_elevation(
                 network100, central100, &city_ground) +
-            metroplex::graphics::rail_station_boarding_surface_height(central100.layout) - .08 + 3.35;
+            metroplex::rail::rail_station_boarding_surface_height(central100.layout) - .08 + 3.35;
         for (const auto lod : {metroplex::graphics::CorridorRenderLod::Near,
                 metroplex::graphics::CorridorRenderLod::Medium,
                 metroplex::graphics::CorridorRenderLod::Far}) {

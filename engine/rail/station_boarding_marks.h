@@ -6,7 +6,7 @@
 #include <array>
 #include <cmath>
 
-namespace metroplex::graphics {
+namespace metroplex::rail {
 
 // Number from the leading end in the indicated station-local direction.
 // A shuttle reverses here, so permanent paint carries both arrowed identities.
@@ -106,4 +106,4 @@ struct StationBoardingMarks {
     return result;
 }
 
-} // namespace metroplex::graphics
+} // namespace metroplex::rail

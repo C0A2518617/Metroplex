@@ -178,7 +178,7 @@ void passenger_sightline_cases() {
             const geometry::MeshProbe probe(source,station,angle);
             for(const auto& anchor:anchors) {
                 const double base=anchor.elevation-station.elevation;
-                const double deck=graphics::rail_station_boarding_height;
+                const double deck=rail::rail_station_boarding_height;
                 const double pole=rail::rail_station_platform_offset(station.layout,anchor.platform,station.platforms);
                 const double side=pole<0.?-1.:1.;
                 geometry::context="departure reading zone length="+std::to_string(length)+
@@ -215,7 +215,7 @@ void passenger_sightline_cases() {
                 geometry::require(body.low[2]>=pole-rail::rail_station_platform_half_width(station.layout)+.40-.002&&
                     body.high[2]<=pole+rail::rail_station_platform_half_width(station.layout)-.40+.002,
                     "actual departure housing lacks 0.40 m margin inside each platform edge");
-                geometry::require(body.low[0]>graphics::local_station_access::roof_well_last+.30,
+                geometry::require(body.low[0]>rail::local_station_access::roof_well_last+.30,
                     "departure housing remains beside the stairwell/sign silhouette");
                 for(const auto index:probe.candidates(body))if(!own[index])
                     geometry::require(!probe.triangles[index].intersects(body),
@@ -445,7 +445,7 @@ void legacy_track_cases() {
 void directional_mark_cases() {
     for(double length:{65.,165.,205.,245.,305.}) {
         Fixture f(length);
-        const auto marks=graphics::station_boarding_marks(f.network,f.network.stations().front(),0U);
+        const auto marks=rail::station_boarding_marks(f.network,f.network.stations().front(),0U);
         require(marks.valid&&marks.car_count==3U,"platform capacity fabricated formation count");
         for(unsigned car=0;car<3U;++car)for(unsigned door=0;door<4U;++door) {
             const auto& mark=marks.doors[car*4U+door];
@@ -460,7 +460,7 @@ void directional_mark_cases() {
         auto other=state.services.front();other.id=state.next_service_id++;other.line_id=other.id;
         other.vehicle_asset={assets::make_test_asset_uuid(20U),1U};state.services.push_back(other);
         require(f.network.restore_persistent_state(state),"mixed formation edit");
-        require(!graphics::station_boarding_marks(f.network,f.network.stations().front(),0U).valid,
+        require(!rail::station_boarding_marks(f.network,f.network.stations().front(),0U).valid,
             "mixed unknown authored doors numbered");
     }
 }

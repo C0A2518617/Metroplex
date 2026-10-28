@@ -7,6 +7,8 @@
 #include <numbers>
 #include <string_view>
 
+#include "engine/graphics/seasonal_environment.h"
+
 namespace metroplex::graphics {
 
 inline constexpr std::uint64_t simulation_ticks_per_hour = 600U;
@@ -89,7 +91,8 @@ struct SolarClock {
         static_cast<std::uint8_t>(total_minutes % 60U), day_phase(hour)};
 }
 
-[[nodiscard]] inline SolarLighting evaluate_solar_lighting(float hour) noexcept {
+[[nodiscard]] inline SolarLighting evaluate_solar_lighting(float hour,
+    const SeasonalEnvironment& season = SeasonalEnvironment{}) noexcept {
     hour = wrap_hour(hour);
     const float solar_phase = (hour - 6.0F) * std::numbers::pi_v<float> / 12.0F;
     const float elevation_wave = std::sin(solar_phase);
@@ -101,7 +104,10 @@ struct SolarClock {
     // sunlight so blue hour is not indistinguishable from midnight.
     const float daylight = smoothstep(-0.28F, 0.65F, elevation_wave);
     const float direct_sun = smoothstep(-0.015F, 0.12F, elevation_wave);
-    const float visible_elevation = std::clamp(elevation_wave * 0.88F, 0.035F, 0.92F);
+    // Season sets the noon height (low winter sun, long shadows); dawn and
+    // dusk timing stay on the gameplay clock. The default reproduces .88.
+    const float visible_elevation = std::clamp(elevation_wave * season.noon_elevation, 0.035F,
+        std::max(0.92F, season.noon_elevation));
     const float horizontal = std::sqrt(std::max(0.0F, 1.0F - visible_elevation * visible_elevation));
     constexpr float noon_azimuth = -2.4468544F;
     const float azimuth = noon_azimuth + (hour - 12.0F) * std::numbers::pi_v<float> / 12.0F;
@@ -136,6 +142,10 @@ struct SolarClock {
         result.ambient_color[index] += twilight * twilight_fill[index];
         result.sky_color[index] = night_sky[index] +
             (day_sky[index] - night_sky[index]) * daylight;
+    }
+    for (std::size_t index = 0U; index < 3U; ++index) {
+        result.sun_color[index] *= season.sun_tint[index];
+        result.ambient_color[index] *= season.ambient_tint[index];
     }
     result.sky_color[0] += twilight * 0.16F;
     result.sky_color[1] += twilight * 0.055F;

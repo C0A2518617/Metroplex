@@ -81,7 +81,7 @@ void check_station(const graphics::RoadRenderMesh& mesh,const rail::RailStation&
     const bool civic=rail::rail_station_has_civic_concourse(station);
     const bool local=station.layout==rail::RailStationLayout::LocalThreeCar;
     const double half_width=rail::rail_station_platform_half_width(station.layout);
-    const double deck=graphics::rail_station_boarding_surface_height(station.layout);
+    const double deck=rail::rail_station_boarding_surface_height(station.layout);
     const double canopy=std::min(length-4.,length*(civic?.72:.62));
     const bool paid_local=local && !civic && station.elevation_mode==rail::RailElevationMode::Surface &&
         !station.document_revision.bound();
@@ -339,7 +339,7 @@ void compatibility_cases(const terrain::TerrainHeightfield& terrain) {
             const auto spec=rail::rail_station_spec(station);
             const auto site=rail::rail_station_site_layout(station,.63);
             const double half_width=rail::rail_station_platform_half_width(layout);
-            const double deck=graphics::rail_station_boarding_surface_height(layout);
+            const double deck=rail::rail_station_boarding_surface_height(layout);
             const double canopy=std::min(length-4.,length*.62);
             const unsigned bays=std::max(2U,static_cast<unsigned>(std::ceil(canopy/9.)));
             for(auto lod:{graphics::CorridorRenderLod::Near,graphics::CorridorRenderLod::Medium,graphics::CorridorRenderLod::Far}) {

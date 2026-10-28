@@ -7,7 +7,8 @@ const source = fs.readFileSync(path.join(__dirname, '../workplace/runtime.js'), 
 const elements = [];
 function element() {
   const classes = new Set();
-  const e = {style:{}, attributes:{}, children:[], hidden:false,
+  const e = {style:{setProperty(name,value){this[name]=value;}}, offsetHeight:38,
+    attributes:{}, children:[], hidden:false,
     classList:{toggle(name, enabled){if(enabled) classes.add(name);else classes.delete(name);},
       contains(name){return classes.has(name);}},
     appendChild(child){this.children.push(child);},
@@ -19,8 +20,14 @@ function element() {
 let clock = 0, hudHidden = false, locale = 'ja-JP';
 const messages = [];
 const status = element(), testButton = element();
-const context = vm.createContext({Map,Set,Number,currentLocale:()=>locale,performance:{now:()=>clock},
-  document:{body:element(), createElement:element, documentElement:{classList:{contains:()=>hudHidden}},
+const body = element(), observers = [];
+class ResizeObserver {
+  constructor(callback){this.callback=callback;observers.push(this);}
+  observe(target){this.target=target;}
+  notify(){this.callback([{target:this.target}],this);}
+}
+const context = vm.createContext({ResizeObserver,Map,Set,Number,currentLocale:()=>locale,performance:{now:()=>clock},
+  document:{body, createElement:element, documentElement:{classList:{contains:()=>hudHidden}},
     getElementById:id=>id==='audioTestButton'?testButton:status},
   window:{chrome:{webview:{postMessage:m=>messages.push(m)}}}});
 vm.runInContext(source.slice(source.indexOf('  const problemLayer ='),
@@ -29,14 +36,27 @@ const update = state => {context.state=state;vm.runInContext('updateBuildingProb
 const marker = {id:1,generation:2,x:.5,y:.4,kind:2,count:1,text:'電力不足'};
 const state = {cityActive:true,externalConnected:false,audioReady:true,buildingProblems:[marker]};
 update(state);
-assert.equal(vm.runInContext('connectionHint.textContent',context),'外部接続待ち · まず道路を建設');
+assert.equal(vm.runInContext('connectionHint.textContent',context),'外部接続待ち · 道路を建設');
 assert.equal(vm.runInContext("connectionHint.classList.contains('disconnected')",context),true);
-assert.equal(vm.runInContext('connectionHint.style.top',context),'50px');
+// Layout now consumes the measured hint height through CSS, rather than
+// an inline position tied to one historical HUD arrangement.
+assert.equal(observers.length,1);
+assert.equal(observers[0].target,vm.runInContext('connectionHint',context));
+observers[0].notify();
+assert.equal(body.style['--mp-hud-hint-h'],'38px');
+observers[0].target.offsetHeight=62; observers[0].notify();
+assert.equal(body.style['--mp-hud-hint-h'],'62px');
+const hudCss=fs.readFileSync(path.join(__dirname,'../workplace/ui/src/styles/hud.css'),'utf8');
+assert(hudCss.includes('var(--mp-hud-hint-h, 42px)'), 'HUD layout reserves the measured hint height');
+vm.runInContext('connectionHint.onclick()',context);
+assert.equal(messages.pop().name,'DataTransportation');
 update({...state,externalConnected:true});
-assert.equal(vm.runInContext('connectionHint.textContent',context),'外部接続あり · 移住には空き住宅が必要');
+assert.equal(vm.runInContext('connectionHint.textContent',context),'外部接続あり');
+assert(vm.runInContext('connectionHint.title',context).includes('空き住宅・雇用・サービス'));
 assert.equal(vm.runInContext("connectionHint.classList.contains('disconnected')",context),false);
 locale='en-US'; update({...state,externalConnected:true});
-assert.equal(vm.runInContext('connectionHint.textContent',context),'City connected · Vacant homes welcome new residents');
+assert.equal(vm.runInContext('connectionHint.textContent',context),'City connected');
+assert(vm.runInContext('connectionHint.title',context).includes('vacant homes, jobs and services'));
 assert(vm.runInContext("connectionHint.attributes['aria-label']",context).includes('first active road'));
 assert(vm.runInContext("connectionHint.attributes['aria-label']",context).includes('Click to inspect transport'));
 locale='ja-JP'; update(state);

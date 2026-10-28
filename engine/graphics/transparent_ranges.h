@@ -37,9 +37,21 @@ std::vector<MeshVisibilityRange> transparent_mesh_ranges(const RoadRenderMesh& m
             range.minimum.fill(std::numeric_limits<float>::infinity());
             range.maximum.fill(-std::numeric_limits<float>::infinity());
             ranges.push_back(range);
+            ranges.back().glass_cull_safe = true;
             previous_normal=n;previous_plane=plane;
         }
         auto& range=ranges.back();range.count+=3;
+        for(unsigned corner=0;corner<3;++corner) {
+            const auto& vertex=mesh.vertices[indices[first+corner]];
+            const auto material=vertex.asset_material;
+            // basic.hlsl moves wires, fire, smoke, grass and foliage. Reject
+            // broadly even where their other predicates would currently fail.
+            if ((material & (1U<<27U)) != 0U || material==0x57495245U ||
+                material==0x534d4b45U || (material>=0x46495210U && material<=0x46495212U))
+                range.glass_cull_safe=false;
+            for (float value : vertex.position)
+                if (!std::isfinite(value)) range.glass_cull_safe=false;
+        }
         for(unsigned corner=0;corner<3;++corner) for(unsigned axis=0;axis<3;++axis) {
             const float value=mesh.vertices[indices[first+corner]].position[axis];
             range.minimum[axis]=std::min(range.minimum[axis],value);

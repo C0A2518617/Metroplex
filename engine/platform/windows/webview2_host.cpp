@@ -55,6 +55,7 @@ struct WebView2Host::Impl {
     bool visible = true;
     bool owns_com_apartment = false;
     bool closing = false;
+    bool hud_mounted = false;
     bool preview_capture_pending = false;
     std::filesystem::path preview_capture_path;
     ComPtr<IStream> preview_capture_stream;
@@ -140,8 +141,8 @@ struct WebView2Host::Impl {
 
         EventRegistrationToken navigation_starting_token{};
         const auto navigation_starting = Callback<ICoreWebView2NavigationStartingEventHandler>(
-            [](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
-                if (args == nullptr) return S_OK;
+            [this](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
+                if (closing || args == nullptr) return S_OK;
                 wchar_t* uri = nullptr;
                 if (FAILED(args->get_Uri(&uri)) || uri == nullptr) return S_OK;
                 const std::wstring_view value(uri);
@@ -151,6 +152,10 @@ struct WebView2Host::Impl {
                     args->put_Cancel(TRUE);
                     core::log(core::LogLevel::Warning,
                         "Web UI blocked navigation outside metroplex.local");
+                } else {
+                    status = WebView2Host::Status::Starting;
+                    hud_mounted = false;
+                    started_at = std::chrono::steady_clock::now();
                 }
                 return S_OK;
             });
@@ -234,6 +239,8 @@ struct WebView2Host::Impl {
                     status = WebView2Host::Status::Ready;
                     error.clear();
                 }
+                if (validation.type == "hudReady" && status == WebView2Host::Status::Ready)
+                    hud_mounted = true;
                 if (on_message) on_message(std::move(*validation.command));
                 return S_OK;
             });
@@ -810,10 +817,19 @@ bool WebView2Host::simulation_priority_for_test(unsigned stage, std::function<vo
     if(!ready()||!impl_->webview)return false;
     const auto script=stage==0U?
         LR"((()=>{document.dispatchEvent(new KeyboardEvent('keydown',{key:'F5',keyCode:116,bubbles:true}));document.dispatchEvent(new KeyboardEvent('keydown',{key:'F5',keyCode:116,repeat:true,bubbles:true}));document.dispatchEvent(new KeyboardEvent('keyup',{key:'F5',keyCode:116,bubbles:true}));return true;})())":stage==1U?
-        LR"((()=>{const s=document.getElementById('simulationPriorityScreen');if(!s?.classList.contains('active'))return false;const b=s.querySelector('button'),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))&&[...document.querySelectorAll('[data-demand-value]')].some(e=>Number(e.textContent)>0);})())":
+        LR"((()=>{const s=document.getElementById('simulationPriorityScreen');const active=!!s?.classList.contains('active');const b=s?.querySelector('button'),r=b?.getBoundingClientRect();const hit=!!b&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));const demand=[...document.querySelectorAll('#metroplexHudRoot .mp-hud-demand .mp-demand i')].map(e=>parseFloat(e.style.height));return active&&hit&&demand.some(value=>value>0)||'invalid:'+JSON.stringify({active,hit,demand});})())":
         LR"((()=>{document.querySelector('#simulationPriorityScreen button').click();return true;})())";
-    const auto handler=Callback<ICoreWebView2ExecuteScriptCompletedHandler>([completed](HRESULT result,LPCWSTR json)->HRESULT {
-        completed(SUCCEEDED(result)&&json&&std::wstring_view(json)==L"true");return S_OK;
+    const auto handler=Callback<ICoreWebView2ExecuteScriptCompletedHandler>([stage, completed](HRESULT result,LPCWSTR json)->HRESULT {
+        const bool passed = SUCCEEDED(result) && json && std::wstring_view(json) == L"true";
+        if (!passed) {
+            std::string diagnostic = result_text(result);
+            if (json) {
+                diagnostic.clear();
+                for (const auto character : std::wstring_view(json)) diagnostic += character < 128 ? static_cast<char>(character) : '?';
+            }
+            core::log_format(core::LogLevel::Warning, "Simulation priority validation stage {}: {}", stage, diagnostic);
+        }
+        completed(passed);return S_OK;
     });
     return SUCCEEDED(impl_->webview->ExecuteScript(script,handler.Get()));
 }
@@ -982,6 +998,7 @@ bool WebView2Host::exercise_photo_controls_for_test(std::uint32_t stage) noexcep
 }
 
 bool WebView2Host::ready() const noexcept { return impl_->status == Status::Ready; }
+bool WebView2Host::hud_ready() const noexcept { return ready() && impl_->hud_mounted; }
 WebView2Host::Status WebView2Host::status() const noexcept { return impl_->status; }
 bool WebView2Host::visible() const noexcept { return impl_->visible; }
 std::string_view WebView2Host::error() const noexcept { return impl_->error; }

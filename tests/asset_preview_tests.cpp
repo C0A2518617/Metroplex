@@ -22,6 +22,7 @@
 #include "engine/graphics/growable_building_mesh.h"
 #include "engine/graphics/japanese_signs.h"
 #include "engine/graphics/street_lighting.h"
+#include "shader_source_contract.h"
 
 #include <iostream>
 #include <chrono>
@@ -2667,6 +2668,19 @@ int main(int argc,char** argv) {
             std::string::npos &&
         postShader.find("max(0.0f,centerDepth-80.0f)*.00014f")==std::string::npos);
     const auto terrainShader=read_text(source_root/"shaders"/"terrain.hlsl");
+    // The optional normal specialization must not shift the b2 ABI. Its
+    // constant alias is introduced only after the unchanged declaration.
+    CHECK(terrainShader.find("    uint debugMode;")<terrainShader.find("#define debugMode 0U") &&
+        terrainShader.find("#if defined(METROPLEX_SPECIALIZED_NORMAL_TERRAIN)")!=std::string::npos);
+
+    // Zero-contribution weather fields may be elided, but no positive blend
+    // weight or derivative-dependent material sampling may be discarded.
+    const auto weatherGate=terrainShader.find("[branch] if (rockReveal > 0.0f || soilReveal > 0.0f || dryTurf > 0.0f)");
+    const auto weatherField=terrainShader.find("const float weather18 = terrain_hash01");
+    const auto weatherLastBlend=terrainShader.find("color = lerp(color, drySoilColor, dryTurf)");
+    CHECK(weatherGate!=std::string::npos && weatherGate<weatherField && weatherField<weatherLastBlend &&
+        terrainShader.find("const float dryTurf =")<weatherGate);
+
     // Source contract only: river-close and H1100 captures still own visual
     // acceptance. Generated non-seamless RGB must use three interior patches;
     // its relative detail may modulate, but never replace, macro ecology.
@@ -2931,8 +2945,14 @@ int main(int argc,char** argv) {
     const auto cinematicShader=read_text(source_root/"shaders"/"cinematic.hlsli");
     const auto populationFixtureSource=read_text(
         source_root/"engine"/"app"/"population_city_fixture.cpp");
+    // 3cb07945 deliberately reduced broad-sky mixing to 34% while raising
+    // the grazing response. Preserve that appearance choice, independent of
+    // source formatting; the reflected environment must retain 66% at max.
+    const auto glazingBroadSkyMix=metroplex::test_shader_contract::scalar_after(
+        cinematicShader,"smoothstep(.18f,.72f,r)*");
+    CHECK(glazingBroadSkyMix && std::abs(*glazingBroadSkyMix-.34F)<1.0e-6F);
+    CHECK(std::abs((1.0F-*glazingBroadSkyMix)-.66F)<1.0e-6F);
     CHECK(cinematicShader.find("float3 cinemaArchitecturalGlazing")!=std::string::npos &&
-        cinematicShader.find("smoothstep(.18f,.72f,r)*.38f")!=std::string::npos &&
         buildingShader.find("cinemaArchitecturalGlazing(reflected")!=std::string::npos &&
         buildingShader.find("buildingTextures.SampleBias(buildingSampler")!=std::string::npos &&
         buildingShader.find("input.surface == SurfaceWall ? lerp(0.44f, wallFloor")!=
@@ -3019,6 +3039,12 @@ int main(int argc,char** argv) {
         buildingShader.substr(attachmentBegin,attachmentEnd-attachmentBegin).find(
             "28U")==std::string::npos);
     const auto rendererSource = read_text(source_root/"engine"/"graphics"/"dx12"/"dx12_renderer.cpp");
+    const auto opaqueTimestampBegin=rendererSource.find("const auto draw_opaque_buildings =");
+    const auto opaqueEmptyQueries=rendererSource.find("} else if(opaque_buildings_first_) {",opaqueTimestampBegin);
+    CHECK(opaqueTimestampBegin!=std::string::npos && opaqueEmptyQueries!=std::string::npos &&
+        rendererSource.find("timestamp_start+28U",opaqueEmptyQueries)!=std::string::npos &&
+        rendererSource.find("timestamp_start+29U",opaqueEmptyQueries)!=std::string::npos);
+
     // Every fixture must preserve resident earthwork ownership at Block.
     // A Japan-only Close gate lets the uncut overview bury constructed roads.
     const auto terrainGateBegin=rendererSource.find("const bool draw_detailed_terrain =");
@@ -3151,9 +3177,20 @@ int main(int argc,char** argv) {
     const auto buildingColorPass=rendererSource.find(
         "building_pipeline_state_.Get()");
     CHECK(materialConstantsBind!=std::string::npos &&
-        buildingColorPass!=std::string::npos && materialConstantsBind<buildingColorPass &&
-        rendererSource.find("SetGraphicsRoot32BitConstants(3, 10, &constants, 0)")!=
-            std::string::npos);
+        buildingColorPass!=std::string::npos && materialConstantsBind<buildingColorPass);
+    // Terrain visualization added a scalar at the end of b2 (9016e363).
+    // Compare the actual shader layout, root capacity and upload count rather
+    // than freezing the former ten-DWORD layout in a renderer source string.
+    const auto terrainWords=metroplex::test_shader_contract::scalar_cbuffer_words(
+        terrainShader,"TerrainMaterialConstants");
+    const auto rootWords=metroplex::test_shader_contract::scalar_after(
+        rendererSource,"parameters[3].Constants.Num32BitValues=");
+    const auto uploadedWords=metroplex::test_shader_contract::scalar_after(
+        rendererSource,"SetGraphicsRoot32BitConstants(3,");
+    CHECK(terrainWords && rootWords && uploadedWords &&
+        *terrainWords==*rootWords && *rootWords==*uploadedWords);
+    CHECK(metroplex::test_shader_contract::tokens(terrainShader).find(
+        "uintterrainVisualizationMode;")!=std::string::npos);
     CHECK(rendererSource.find("set_riparian_dressing_mesh")!=std::string::npos &&
         rendererSource.find("buffer(riparian_vertex_buffer_)")!=std::string::npos &&
         rendererSource.find("zoom_band <= MetroZoomBand::Block && riparian_vertex_buffer_")!=
@@ -3322,6 +3359,17 @@ int main(int argc,char** argv) {
         shader.substr(transparentEntry,shader.find('}',transparentEntry)-transparentEntry).find("shadeSurface(input)")!=std::string::npos);
     const auto shadowPassBegin = rendererSource.find(
         "if (draw_local_roads && road_shadow_pipeline_state_)");
+    // The post-process breakdown starts after water and preview rendering, at
+    // the same marker as the aggregate post phase. Marker 10 starts water.
+    const auto waterStart=rendererSource.find("timestamp_start + 10U");
+    const auto postStart=rendererSource.find("timestamp_start + 12U",waterStart);
+    const auto postBarrier=rendererSource.find("D3D12_RESOURCE_BARRIER post_barriers",postStart);
+    const auto aoEnd=rendererSource.find("timestamp_start+22U",postBarrier);
+    CHECK(waterStart!=std::string::npos && postStart!=std::string::npos &&
+        postBarrier!=std::string::npos && aoEnd!=std::string::npos &&
+        waterStart<postStart && postStart<postBarrier && postBarrier<aoEnd &&
+        rendererSource.find("post_markers{12U,22U,23U,24U,25U}")!=std::string::npos &&
+        rendererSource.find("values[12]-values[11]")!=std::string::npos);
     const auto shadowPassEnd = rendererSource.find(
         "std::swap(to_depth.Transition.StateBefore", shadowPassBegin);
     const auto dynamicShadowPassBegin=rendererSource.find(

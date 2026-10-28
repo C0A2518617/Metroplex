@@ -1,4 +1,6 @@
 #include "engine/app/visual_inspector.h"
+#include "engine/graphics/dynamic_resolution.h"
+#include "engine/graphics/day_night.h"
 #include "engine/app/reference_capture.h"
 #include "engine/ui/web_message_contract.h"
 #include "shaders/parcel_material.h"
@@ -145,6 +147,58 @@ int main() {
         for (unsigned frame = 0; frame < 300U; ++frame) budget.observe(2.0F, 10.0F);
         require(budget.status(tuning).tier == 1U,
             "GPU budget did not recover after sustained headroom");
+        {
+            // Seasonal clear-weather climate: the default season reproduces
+            // the historic fixed sun exactly; winter is low/clear/cool, summer
+            // high/humid/warm, and weekly quantization is idempotent.
+            const auto fixed=graphics::evaluate_solar_lighting(12.0F);
+            const auto neutral=graphics::evaluate_solar_lighting(12.0F,graphics::SeasonalEnvironment{});
+            require(fixed.direction==neutral.direction && fixed.sun_color==neutral.sun_color &&
+                fixed.ambient_color==neutral.ambient_color,"default season changed the fixed sun");
+            const auto winter=graphics::seasonal_environment(.04F);
+            const auto summer=graphics::seasonal_environment(.55F);
+            require(winter.noon_elevation<.6F && summer.noon_elevation>.95F,
+                "noon elevation does not follow 35N declination");
+            require(winter.haze_scale<summer.haze_scale && winter.humidity<.1F && summer.humidity>.85F,
+                "winter air is not clearer than humid summer air");
+            require(winter.ambient_tint[2]>summer.ambient_tint[2] && summer.sun_tint[2]<winter.sun_tint[2],
+                "winter fill is not cooler / summer sun not warmer");
+            const auto w=graphics::evaluate_solar_lighting(12.0F,winter);
+            const auto u=graphics::evaluate_solar_lighting(12.0F,summer);
+            require(w.direction[1]<u.direction[1] && w.daylight==u.daylight,
+                "season changed daylight timing instead of sun height");
+            const float q=graphics::quantized_year_phase(.3333F);
+            require(graphics::quantized_year_phase(q)==q && graphics::quantized_year_phase(1.25F)==.25F,
+                "year phase quantization is not stable");
+        }
+        {
+            graphics::DynamicResolutionController resolution;
+            const auto feed = [&](unsigned frames, float ms, float target, float maximum = 1.F) {
+                unsigned changes = 0U;
+                for (unsigned frame = 0; frame < frames; ++frame)
+                    changes += resolution.observe(ms, target, .7F, maximum);
+                return changes;
+            };
+            require(feed(19U, 30.F, 15.5F) == 0U && resolution.scale() == 1.F,
+                "dynamic resolution reacted to a short spike");
+            require(feed(1U, 30.F, 15.5F) == 1U && resolution.scale() >= .7F &&
+                resolution.scale() < .75F, "sustained overload did not jump to the estimated scale");
+            require(feed(graphics::DynamicResolutionController::settle_frames, 1.F, 15.5F) == 0U,
+                "resize settling frames changed the scale");
+            require(feed(400U, 30.F, 15.5F) == 0U && resolution.scale() >= .7F,
+                "dynamic resolution fell below its minimum");
+            require(feed(graphics::DynamicResolutionController::under_frames - 1U, 9.F, 15.5F) == 0U,
+                "dynamic resolution recovered without sustained headroom");
+            require(feed(40U, 9.F, 15.5F) == 1U && resolution.scale() > .7F &&
+                resolution.scale() <= .75F + 1.e-4F, "dynamic resolution did not recover one step");
+            require(feed(1000U, 14.F, 15.5F) == 0U, "steady load inside the band changed the scale");
+            feed(1U, std::numeric_limits<float>::quiet_NaN(), 15.5F);
+            require(feed(1U, 9.F, 0.F) == 1U && resolution.scale() == 1.F,
+                "a zero target did not restore the maximum scale");
+            require(feed(1U, 9.F, 0.F, .8F) == 1U && resolution.scale() == .8F &&
+                feed(1000U, 1.F, 15.5F, .8F) == 0U && resolution.scale() == .8F,
+                "maximum render scale was not honored");
+        }
         require(tuning.set("gpuNearRadiusLimit", .5F) &&
             tuning.set("gpuMaterialQualityLimit", .5F) &&
             tuning.set("gpuPostQualityLimit", .5F) &&

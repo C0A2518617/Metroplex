@@ -1,5 +1,6 @@
+#include "engine/graphics/road_render.h"
 #include "engine/rail/station_pedestrian_routes.h"
-#include "engine/graphics/rail_station_boarding_marks.h"
+#include "engine/rail/station_boarding_marks.h"
 #include "station_geometry_probe.h"
 #include "station_pedestrian_test_fixture.h"
 
@@ -116,7 +117,7 @@ void sidewalk_triangles() {
             rail::rail_station_elevator_slot).success(),"sidewalk lift fixture");
         fixture.connect_sidewalk(gap);
         const auto& station=fixture.network.stations().front();
-        const auto routes=rail::make_station_pedestrian_routes(station,angle,station.elevation,
+        const auto routes=rail::make_station_pedestrian_routes(graphics::road_pedestrian_access_query(),station,angle,station.elevation,
             &fixture.roads,&fixture.terrain,{}, {},&fixture.network);
         require(routes.sidewalk.connected(),"physical sidewalk fixture disconnected");
         auto combined=graphics::build_rail_mesh(fixture.network,0,&fixture.terrain,&fixture.bounds);

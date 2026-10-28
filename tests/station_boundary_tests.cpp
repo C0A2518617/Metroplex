@@ -128,7 +128,7 @@ Counts check_geometry(const graphics::RoadRenderMesh& mesh,
         !rail::rail_station_has_civic_concourse(station);
     const auto spec = rail::rail_station_layout_spec(station.layout);
     const auto site = rail::rail_station_site_layout(station, heading);
-    const double deck = graphics::rail_station_boarding_surface_height(station.layout);
+    const double deck = rail::rail_station_boarding_surface_height(station.layout);
     const double half_width = rail::rail_station_platform_half_width(station.layout);
     const double half_length = spec.platform_length * .5;
     const double hall_side = (station.id & 1U) ? 1.0 : -1.0;

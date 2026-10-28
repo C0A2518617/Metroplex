@@ -49,7 +49,7 @@ void boarding_case(rail::RailStationLayout layout,double angle,graphics::Corrido
         if(surface==graphics::rail_station_wood_surface)++wood;
     }
     require(deck>=16,"solid decks missing");
-    require(std::abs(top-graphics::rail_station_boarding_height)<1e-4,"deck top not boarding datum");
+    require(std::abs(top-rail::rail_station_boarding_height)<1e-4,"deck top not boarding datum");
     require(bottom<=.015,"deck foundation floats above formation surface");
     if(lod==graphics::CorridorRenderLod::Near) {
         if(layout==rail::RailStationLayout::LocalThreeCar)
@@ -90,7 +90,7 @@ void passengers_and_doors() {
     double low=1e9;unsigned count=0;
     for(const auto& v:passengers.vertices)if(v.asset_material&graphics::rail_station_passenger_marker){low=std::min(low,double(v.position[1]));++count;}
     require(count>0,"no real-demand passengers");
-    require(low>=graphics::rail_station_boarding_height-.001&&low<graphics::rail_station_boarding_height+.10,"passengers not standing on platform");
+    require(low>=rail::rail_station_boarding_height-.001&&low<rail::rail_station_boarding_height+.10,"passengers not standing on platform");
     rail::TrainDocument train{"Test",{},1,0};
     rail::TrainCar car;car.asset={assets::make_test_asset_uuid(42),1};car.motor=true;car.length=19.35;train.cars.push_back(car);
     const auto vehicle=graphics::build_commuter_train_visual(train,std::array<graphics::RailPresetPlacement,1>{{{0,-2.2,0,0}}});
@@ -99,11 +99,11 @@ void passengers_and_doors() {
         const double x=std::abs(v.position[0]),z=std::abs(v.position[2]+2.2);
         if(x>5.7&&x<7.2&&std::abs(z-1.474)<1e-4)sill=std::min(sill,double(v.position[1]));
     }
-    require(std::abs(sill-graphics::rail_station_boarding_height)<1e-4,"actual door threshold not level with platform");
+    require(std::abs(sill-rail::rail_station_boarding_height)<1e-4,"actual door threshold not level with platform");
     rail::RailVehicleState dwell;dwell.status=rail::RailVehicleStatus::Dwelling;dwell.dwelling_station_id=id;dwell.dwell_remaining_seconds=15;
     rail::RailVehiclePose pose;pose.valid=true;pose.dwelling=true;pose.z=-2.2;
     graphics::RoadRenderMesh exchange;graphics::append_rail_platform_exchange(exchange,n,dwell,pose,19.35,20);
-    for(const auto& v:exchange.vertices)require(v.position[1]>=graphics::rail_station_boarding_height-.01,"exchange passenger below boarding surface");
+    for(const auto& v:exchange.vertices)require(v.position[1]>=rail::rail_station_boarding_height-.01,"exchange passenger below boarding surface");
 }
 }
 int main(){try{

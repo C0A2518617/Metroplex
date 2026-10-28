@@ -32,7 +32,7 @@ int main(){
     const auto closed=graphics::build_commuter_train_visual(train,placements);
     placements[0].door_open=1;placements[0].door_side=1;
     const auto open=graphics::build_commuter_train_visual(train,placements);
-    constexpr double datum=graphics::rail_train_contact_height;
+    constexpr double datum=rail::rail_train_contact_height;
     for(const auto* mesh:{&closed,&open}){
         check(mesh->vertices.size()==mesh->structural_values.size(),"semantic stream");
         check(mesh->indices.size()%3==0,"complete triangles");

@@ -21,25 +21,39 @@ namespace metroplex::graphics {
 #define ATM_EXP exp
 #endif
 
+// Both scattering layers traverse the same clipped ray. Prepare its endpoints
+// and in-atmosphere distance once, preserving the original multiplication order.
+struct AtmosphereHeightSegment {
+    float start;
+    float end;
+    float distanceInAir;
+};
+ATM_INLINE AtmosphereHeightSegment atmosphere_height_segment(float distanceMetres,
+    float eyeHeight,float surfaceHeight) {
+    AtmosphereHeightSegment segment;
+    segment.start=ATM_CLAMP(eyeHeight,-100.0f,12000.0f);
+    segment.end=ATM_CLAMP(surfaceHeight,-100.0f,12000.0f);
+    const float fullHeightSpan=ATM_ABS(surfaceHeight-eyeHeight);
+    // Empty space above the 12 km atmosphere cannot add optical depth.
+    const float airFraction=fullHeightSpan>0.001f ?
+        ATM_CLAMP(ATM_ABS(segment.end-segment.start)/fullHeightSpan,0.0f,1.0f):1.0f;
+    segment.distanceInAir=ATM_MAX(distanceMetres,0.0f)*airFraction;
+    return segment;
+}
+ATM_INLINE float atmosphere_segment_optical_length(AtmosphereHeightSegment segment,
+    float scaleHeight) {
+    const float scale=ATM_MAX(scaleHeight,1.0f);
+    const float delta=ATM_ABS(segment.end-segment.start)/scale;
+    // The symmetric form avoids cancellation/overflow when looking down.
+    const float averageDensity=delta<0.001f ?
+        ATM_EXP(-(segment.start+segment.end)*0.5f/scale):
+        ATM_EXP(-ATM_MIN(segment.start,segment.end)/scale)*(1.0f-ATM_EXP(-delta))/delta;
+    return segment.distanceInAir*averageDensity;
+}
 ATM_INLINE float atmosphere_height_optical_length(float distanceMetres,
-    float eyeHeight, float surfaceHeight, float scaleHeight) {
-    const float scale = ATM_MAX(scaleHeight, 1.0f);
-    const float start = ATM_CLAMP(eyeHeight, -100.0f, 12000.0f);
-    const float end = ATM_CLAMP(surfaceHeight, -100.0f, 12000.0f);
-    const float delta = ATM_ABS(end - start) / scale;
-    // The symmetric form avoids cancellation/overflow when looking down
-    // from altitude and gives the same air column with endpoints reversed.
-    const float averageDensity = delta < 0.001f ?
-        ATM_EXP(-(start + end) * 0.5f / scale) :
-        ATM_EXP(-ATM_MIN(start, end) / scale) * (1.0f - ATM_EXP(-delta)) / delta;
-    // At map scale the eye can be hundreds of kilometres above the terrain.
-    // Only the segment inside the 12 km atmosphere contributes optical depth.
-    // Using the entire camera-to-ground ray after clamping its endpoints would
-    // make a national view opaque blue regardless of the actual terrain.
-    const float fullHeightSpan = ATM_ABS(surfaceHeight - eyeHeight);
-    const float airFraction = fullHeightSpan > 0.001f ?
-        ATM_CLAMP(ATM_ABS(end - start) / fullHeightSpan, 0.0f, 1.0f) : 1.0f;
-    return ATM_MAX(distanceMetres, 0.0f) * airFraction * averageDensity;
+    float eyeHeight,float surfaceHeight,float scaleHeight) {
+    return atmosphere_segment_optical_length(
+        atmosphere_height_segment(distanceMetres,eyeHeight,surfaceHeight),scaleHeight);
 }
 
 struct AtmosphereOpticalDepth {
@@ -56,10 +70,9 @@ ATM_INLINE AtmosphereOpticalDepth atmosphere_optical_depth(float distanceMetres,
     // Rain increases the low layer without painting nearby roofs with fog.
     // Keep remote ridgelines separated even on a clear day; most of the
     // added air is molecular and therefore does not obscure nearby streets.
-    result.molecular = atmosphere_height_optical_length(distanceMetres,
-        eyeHeight, surfaceHeight, 8000.0f) * (0.000010f + air * 0.000007f);
-    result.aerosol = atmosphere_height_optical_length(distanceMetres,
-        eyeHeight, surfaceHeight, 420.0f + wet * 380.0f) *
+    const AtmosphereHeightSegment segment=atmosphere_height_segment(distanceMetres,eyeHeight,surfaceHeight);
+    result.molecular = atmosphere_segment_optical_length(segment,8000.0f) * (0.000010f + air * 0.000007f);
+    result.aerosol = atmosphere_segment_optical_length(segment,420.0f + wet * 380.0f) *
         (0.000029f + air * 0.000027f + wet * 0.000190f);
     return result;
 }

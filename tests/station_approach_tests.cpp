@@ -272,7 +272,7 @@ void cache_and_geometry_cases() {
         const auto& station=geometry.network.stations().front();
         const auto local=graphics::rail_station_approach_anchor(station,0U);
         const auto large=graphics::rail_station_information_anchor(station,0U);
-        require(local.valid&&!graphics::local_station_access::in_roof_well(local.along,.60),"indicator in stair well");
+        require(local.valid&&!rail::local_station_access::in_roof_well(local.along,.60),"indicator in stair well");
         require(std::abs(local.along-graphics::rail_station_local_hanging_guide_along(station))>local.width*.5+.139,"indicator intersects transverse guide");
         require(std::abs(local.along-large.along)>(local.width+large.width)*.5+.39,"two boards intersect");
         std::array<std::size_t,3U> sizes{};unsigned ordinal=0U;

@@ -97,6 +97,9 @@ function HudBody({ snapshot }: { snapshot: HudSnapshot }) {
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     measure();
+    // This is a presentation acknowledgement, after the first authoritative
+    // snapshot committed the HUD and its bound controls to the document.
+    sendCommand("hudReady");
     return () => observer.disconnect();
   }, []);
   const english = useEnglishUi();

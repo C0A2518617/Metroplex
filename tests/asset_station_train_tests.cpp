@@ -2022,7 +2022,7 @@ int main() {
                 static_cast<double>(aligned.position[1]));
     }
     CHECK(alignedDisplayVertices > 0U);
-    CHECK(std::abs(alignedWheelBottom - graphics::rail_train_contact_height) < 0.004);
+    CHECK(std::abs(alignedWheelBottom - rail::rail_train_contact_height) < 0.004);
     graphics::RoadRenderMesh cabTrainMesh;
     app::RailVerticalSliceMeshMetrics cabTrainMetrics;
     const auto cabPose = verticalSlice.train_poses().front();

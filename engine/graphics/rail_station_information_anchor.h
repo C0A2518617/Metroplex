@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/graphics/rail_station_local_access.h"
+#include "engine/rail/station_local_access.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -13,7 +13,7 @@ struct RailStationInformationLocalAnchor {
     double along = 0.0;
     double lateral = 0.0;
     double width = 0.0;
-    double roof_base_height = local_station_access::hall_floor - .08;
+    double roof_base_height = rail::local_station_access::hall_floor - .08;
 };
 
 // Grounded civic nameboards need the same clear inter-column bays as the
@@ -62,8 +62,8 @@ struct RailStationInformationLocalAnchor {
     const double canopy = std::min(length - 4.0, length * .62);
     std::vector<double> breaks;
     for (const auto span : std::array<std::array<double,2>,2>{{
-            {-canopy*.5,local_station_access::roof_well_first},
-            {local_station_access::roof_well_last,canopy*.5}}}) {
+            {-canopy*.5,rail::local_station_access::roof_well_first},
+            {rail::local_station_access::roof_well_last,canopy*.5}}}) {
         const double first=std::max(-canopy*.5,span[0]);
         const double last=std::min(canopy*.5,span[1]);
         if(last<=first)continue;
@@ -84,8 +84,8 @@ struct RailStationInformationLocalAnchor {
     const double canopy=std::min(length-4.,length*.62);
     auto breaks=rail_station_information_roof_posts(station);
     breaks.push_back(-canopy*.5);breaks.push_back(canopy*.5);
-    breaks.push_back(local_station_access::roof_well_first);
-    breaks.push_back(local_station_access::roof_well_last);
+    breaks.push_back(rail::local_station_access::roof_well_first);
+    breaks.push_back(rail::local_station_access::roof_well_last);
     std::sort(breaks.begin(),breaks.end());
     return breaks;
 }
@@ -93,7 +93,7 @@ struct RailStationInformationLocalAnchor {
 [[nodiscard]] inline RailStationInformationLocalAnchor rail_station_information_anchor(
     const rail::RailStation& station, unsigned platform) {
     RailStationInformationLocalAnchor result{};
-    if (!local_station_access::enabled(station) || platform >= station.platforms) return result;
+    if (!rail::local_station_access::enabled(station) || platform >= station.platforms) return result;
     const auto posts=rail_station_information_roof_posts(station);
     // Use the first complete inter-column bay beyond the stair opening.
     // The old roof-edge position visually merged with the stair header and
@@ -101,7 +101,7 @@ struct RailStationInformationLocalAnchor {
     // standing reading area on both sides, independent of the stair route.
     for(std::size_t bay=1;bay<posts.size();++bay) {
         const double a=posts[bay-1],b=posts[bay];
-        if(a<local_station_access::roof_well_last || b-a<6.40)continue;
+        if(a<rail::local_station_access::roof_well_last || b-a<6.40)continue;
         result.valid=true;
         result.along=(a+b)*.5;
         result.width=1.60;

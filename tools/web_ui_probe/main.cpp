@@ -1,5 +1,5 @@
 #include "engine/core/log.h"
-#include "engine/graphics/dx12/dx12_renderer.h"
+#include "tools/web_ui_probe/hud_presenter.h"
 #include "engine/ui/player_ui.h"
 #include "engine/platform/windows/webview2_host.h"
 #include "engine/platform/windows/win32_window.h"
@@ -93,7 +93,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int command) {
 
     const bool hud_test = command_line != nullptr &&
         std::wstring_view(command_line).find(L"--hud-self-test") != std::wstring_view::npos;
-    graphics::dx12::Dx12Renderer renderer;
+    tools::HudPresenter renderer;
     platform::windows::WebView2Host web_ui;
     platform::windows::Win32Window window;
     if (!window.create(L"Metroplex Web UI Probe", 1600U, 900U,
@@ -132,7 +132,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int command) {
     }
     if (hud_test) {
         renderer.initialize(window.native_handle(), window.width(), window.height());
-        renderer.set_vsync(false);
     }
     if (!web_ui.initialize(window.native_handle(), document, user_data, true,
         [&](ui::ValidatedWebCommand message) {
@@ -167,6 +166,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int command) {
                     !web_ui.set_hud_hidden(false)) return 6;
                 hud_started = true;
                 next_action = now + std::chrono::milliseconds{200};
+            }
+            // The bridge accepts snapshots before the React HUD is committed.
+            // Begin F2 interaction only after that first presentation is ready.
+            if (!web_ui.hud_ready()) {
+                renderer.render_frame();
+                std::this_thread::sleep_for(std::chrono::milliseconds{10});
+                continue;
             }
             if (window.consume_key(VK_F2)) {
                 player_ui.toggle_hud_visibility();

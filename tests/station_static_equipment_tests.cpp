@@ -55,7 +55,7 @@ void add(rail::RailNetwork& n,const terrain::TerrainHeightfield& t,double length
     require(n.add_station(24,16,name,t,2U,rail::RailElevationMode::Surface,{},layout,angle,length)==id,
         "fixture station add");
 }
-bool within(const equipment::Item& item,double u,double y,double v) {
+bool within(const rail::station_static_equipment::Item& item,double u,double y,double v) {
     const double c=std::cos(item.rotation),s=std::sin(item.rotation),a=u-item.along,b=v-item.lateral;
     return std::abs(a*c+b*s)<=item.length*.5+.002&&std::abs(-a*s+b*c)<=item.depth*.5+.002&&
         y>=item.bottom-.002&&y<=item.top+.002;
@@ -64,24 +64,24 @@ void layout_cases(const terrain::TerrainHeightfield& t) {
     for(const double length:{65.,165.,205.,245.,305.})for(unsigned parity:{1U,2U})
         for(const double angle:{0.,.63,std::numbers::pi*.5}) {
         rail::RailNetwork n;add(n,t,length,angle,parity);
-        const auto& station=n.stations().front();const auto items=equipment::layout(station);
+        const auto& station=n.stations().front();const auto items=rail::station_static_equipment::layout(station);
         const double canopy=std::min(length-4.,length*.62),side=parity==1?1.:-1.;
-        const auto posts=equipment::canopy_posts(canopy);
+        const auto posts=rail::station_static_equipment::canopy_posts(canopy);
         std::array<unsigned,5> kinds{};
         for(const auto& item:items) {
             ++kinds[static_cast<unsigned>(item.kind)];
             require(item.length>0&&item.depth>0&&item.top>item.bottom,"invalid equipment envelope");
-            if(item.kind==equipment::Kind::ExitSign)
+            if(item.kind==rail::station_static_equipment::Kind::ExitSign)
                 require(item.exit_along==1.&&item.exit_lateral==0.&&item.bottom>=3.49,
                     "exit sign does not follow authored outbound route/headroom");
-            if(item.kind==equipment::Kind::TicketMachine)
+            if(item.kind==rail::station_static_equipment::Kind::TicketMachine)
                 require(std::abs(item.lateral)+item.depth*.5<=7.62+.001,
                     "ticket machine enters full 1.2m hall aisle");
-            if(item.kind==equipment::Kind::VendingMachine)
+            if(item.kind==rail::station_static_equipment::Kind::VendingMachine)
                 require(item.platform==(side>0?1:0)&&item.queue_clearance&&
                     std::abs(item.lateral)+item.depth*.5<6.53,
                     "vending machine does not fit rear fence/equipment bay");
-            if(item.kind==equipment::Kind::VerticalNameplate) {
+            if(item.kind==rail::station_static_equipment::Kind::VerticalNameplate) {
                 require(std::any_of(posts.begin(),posts.end(),[&](double p){return std::abs(p-item.along)<.001;}),
                     "nameplate floats away from an actual canopy post");
                 for(std::size_t camera=0;camera<posts.size();camera+=8)
@@ -111,13 +111,13 @@ void layout_cases(const terrain::TerrainHeightfield& t) {
                 }
                 if(((v.road_flags>>graphics::road_render_surface_shift)&255U)==18U) {
                     const auto item=std::find_if(items.begin(),items.end(),[&](const auto& entry) {
-                        return within(entry,u,y,z) && (entry.kind==equipment::Kind::VendingMachine ||
-                            entry.kind==equipment::Kind::PosterFrame);
+                        return within(entry,u,y,z) && (entry.kind==rail::station_static_equipment::Kind::VendingMachine ||
+                            entry.kind==rail::station_static_equipment::Kind::PosterFrame);
                     });
                     require(item!=items.end(),"printed panel lacks owning equipment");
                     const double local_u=(u-item->along)*std::cos(item->rotation)+
                         (z-item->lateral)*std::sin(item->rotation);
-                    const bool vending=item->kind==equipment::Kind::VendingMachine;
+                    const bool vending=item->kind==rail::station_static_equipment::Kind::VendingMachine;
                     if(vending) {
                         const double local_v=-(u-item->along)*std::sin(item->rotation)+
                             (z-item->lateral)*std::cos(item->rotation);
@@ -161,7 +161,7 @@ void layout_cases(const terrain::TerrainHeightfield& t) {
                 for(unsigned platform=0;platform<station.platforms;++platform) {
                     const auto anchor=graphics::rail_station_approach_anchor(station,platform);
                     if(!anchor.valid)continue;
-                    const double base=graphics::rail_station_boarding_height-.08;
+                    const double base=rail::rail_station_boarding_height-.08;
                     const station_geometry_test::Box body{{anchor.along-graphics::station_approach_body_depth*.5,
                         base+graphics::station_approach_body_bottom,anchor.lateral-graphics::station_approach_body_width*.5},
                         {anchor.along+graphics::station_approach_body_depth*.5,base+graphics::station_approach_body_top,
@@ -206,7 +206,7 @@ void names_and_rename(const terrain::TerrainHeightfield& t) {
         auto saved=n.capture_persistent_state();saved.stations.front().name=name;
         require(n.restore_persistent_state(saved),"rename restore");
         const auto before=n.state_hash();const auto& station=n.stations().front();
-        const auto items=equipment::layout(station);
+        const auto items=rail::station_static_equipment::layout(station);
         const auto mesh=graphics::build_rail_mesh(n,0,&t);
         require(n.state_hash()==before,"static equipment mutated Save16 state");
         const auto geometry=static_structure(mesh);
@@ -239,12 +239,12 @@ void existing_central_machine_contract(const terrain::TerrainHeightfield& t) {
     // Original two machines: each 3 primary boxes +4 detail boxes; one sign.
     // Legacy coarse ticket text has separate extrusion boxes as before.
     require(machine_body==16&&nontext>=120,"shared helper changed Central machine shell count");
-    const auto items=equipment::layout(n.stations().front());
+    const auto items=rail::station_static_equipment::layout(n.stations().front());
     require(items.size()==7,"Central shared equipment density changed");
-    require(std::none_of(items.begin(),items.end(),[](const auto& item){return item.kind==equipment::Kind::TicketMachine;}),
+    require(std::none_of(items.begin(),items.end(),[](const auto& item){return item.kind==rail::station_static_equipment::Kind::TicketMachine;}),
         "Central duplicates existing ticket machines");
     auto unsupported=n.stations().front();unsupported.elevation_mode=rail::RailElevationMode::Elevated;
-    require(equipment::layout(unsupported).empty(),"surface equipment leaked into elevated Central");
+    require(rail::station_static_equipment::layout(unsupported).empty(),"surface equipment leaked into elevated Central");
 }
 }
 int main() {try {

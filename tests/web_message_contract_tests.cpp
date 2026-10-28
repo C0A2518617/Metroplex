@@ -1,5 +1,6 @@
 #include "engine/ui/web_message_contract.h"
-#include "engine/app/new_world_setup.h"
+#include "engine/game/new_world_request_contract.h"
+#include "engine/graphics/visual_tuning_schema.h"
 #include "engine/app/station_extension_ui.h"
 #include <limits>
 
@@ -67,9 +68,40 @@ int run_glass_v2_contract_tests() {
 
 
 int main() {
+    using metroplex::ui::validate_web_message;
+    for(const auto mode:{"KeepEndpoints","FollowTerrain"})
+        CHECK(validate_web_message("{\"type\":\"roadHeightMode\",\"mode\":\""+std::string(mode)+"\"}").accepted);
+    for(const auto json:{
+        R"({"type":"roadHeightMode"})",R"({"type":"roadHeightMode","mode":"Unknown"})",
+        R"({"type":"roadHeightMode","mode":1})",R"({"type":"roadHeightMode","mode":"KeepEndpoints","extra":true})",
+        R"({"type":"roadHeightMode","mode":"KeepEndpoints","mode":"FollowTerrain"})"})
+        CHECK(!validate_web_message(json).accepted);
+    for(const auto json:{
+        R"({"type":"infoOverlayOpacity","value":0.25,"commit":false})",
+        R"({"type":"infoOverlayOpacity","value":1.5,"commit":true})",
+        R"({"type":"infoOverlayOpacity","value":0.75,"commit":false,"protocolVersion":1,"requestId":2})",
+        R"({"type":"ready"})",R"({"type":"hudReady"})"})
+        CHECK(validate_web_message(json).accepted);
+    for(const auto json:{
+        R"({"type":"infoOverlayOpacity","value":0.24,"commit":false})",
+        R"({"type":"infoOverlayOpacity","value":1.51,"commit":true})",
+        R"({"type":"infoOverlayOpacity","value":"1","commit":false})",
+        R"({"type":"infoOverlayOpacity","value":1,"commit":0})",
+        R"({"type":"infoOverlayOpacity","value":1})",
+        R"({"type":"infoOverlayOpacity","commit":true})",
+        R"({"type":"infoOverlayOpacity","value":1,"commit":true,"extra":1})",
+        R"({"type":"hudReady","extra":true})",
+        R"({"type":"hudReady","protocolVersion":2})",
+        R"({"type":"hudReady","type":"ready"})"})
+        CHECK(!validate_web_message(json).accepted);
     for(const auto mode:{"None","Contours","Heatmap"}) CHECK(metroplex::ui::validate_web_message("{\"type\":\"terrainVisualization\",\"mode\":\""+std::string(mode)+"\"}").accepted);
     for(const auto json:{R"({"type":"terrainVisualization","mode":"SceneDepth"})",R"({"type":"terrainVisualization","mode":1})",R"({"type":"terrainVisualization"})",R"({"type":"terrainVisualization","mode":"None","mode":"Heatmap"})",R"({"type":"terrainVisualization","mode":"None","extra":true})"}) CHECK(!metroplex::ui::validate_web_message(json).accepted);
-    for(const auto& preset:metroplex::app::new_world::presets) {
+    for(const auto& descriptor:metroplex::graphics::visual_tuning_descriptors()) {
+        CHECK(validate_web_message("{\"type\":\"visualTuning\",\"key\":\""+
+            std::string(descriptor.key)+"\",\"value\":0}").accepted);
+    }
+    CHECK(!validate_web_message(R"({"type":"visualTuning","key":"not-a-tuning-key","value":0})").accepted);
+    for(const auto& preset:metroplex::game::new_world_request::presets) {
         CHECK(metroplex::ui::validate_web_message("{\"type\":\"newWorldPreset\",\"presetId\":\""+std::string(preset.id)+"\"}").accepted);
     }
     const std::string natural_create=R"({"type":"newWorldCreate","requestId":"city-1","cityName":"自然市🌆","presetId":"NaturalTerrainV1","difficulty":"Normal","startPreset":"Empty","tutorialEnabled":true})";

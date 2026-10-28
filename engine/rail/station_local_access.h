@@ -2,7 +2,7 @@
 
 #include "engine/rail/rail_network.h"
 
-namespace metroplex::graphics::local_station_access {
+namespace metroplex::rail::local_station_access {
 
 // Formation-relative, station-local metres. The paid route changes neither
 // the 75 x 22 m minimum civil reservation nor the independent platform length.
@@ -36,4 +36,4 @@ inline constexpr double tread = .30;
     return u + radius > roof_well_first && u - radius < roof_well_last;
 }
 
-} // namespace metroplex::graphics::local_station_access
+} // namespace metroplex::rail::local_station_access

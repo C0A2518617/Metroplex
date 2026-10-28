@@ -21,6 +21,8 @@
 
 namespace metroplex::graphics {
 
+namespace virtual_material_cache { struct TerrainRanges; }
+
 inline constexpr std::uint8_t water_traffic_ocean = 20;
 inline constexpr std::uint8_t water_traffic_lake = 22;
 inline constexpr std::uint8_t water_traffic_river = 23;
@@ -71,6 +73,18 @@ struct TerrainRenderPage {
     std::uint32_t visual_step = 1;
     std::uint32_t tile_size = 1;
     bool contains_edited_terrain = false;
+    // Optional worker-produced proof; its identity travels with the page.
+    std::shared_ptr<const virtual_material_cache::TerrainRanges> virtual_ranges;
+    terrain::TerrainPageCoord virtual_ranges_owner{};
+    std::uint64_t virtual_ranges_source_version = 0;
+    std::uint64_t virtual_ranges_geometry_version = 0;
+    std::uint64_t virtual_ranges_visual_version = 0;
+    [[nodiscard]] bool has_current_virtual_ranges() const noexcept {
+        return virtual_ranges && virtual_ranges_owner == id &&
+            virtual_ranges_source_version == source_version &&
+            virtual_ranges_geometry_version == geometry_version &&
+            virtual_ranges_visual_version == visual_version;
+    }
 };
 
 struct TerrainRenderMetrics {
@@ -184,6 +198,7 @@ struct TerrainRenderAsyncRequest {
     std::shared_ptr<const terrain::HydrologySnapshot> hydrology;
     std::shared_ptr<const terrain::WaterGeographySnapshot> water;
     std::vector<TerrainRenderCutout> cutouts;
+    bool prepare_virtual_ranges = false;
 };
 
 struct TerrainRenderAsyncResult {

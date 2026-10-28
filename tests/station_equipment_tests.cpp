@@ -100,7 +100,7 @@ DetailCounts check_geometry(const graphics::RoadRenderMesh& mesh,
     graphics::RoadRenderMesh approach_reference;
     if(paid_local)for(unsigned platform=0;platform<station.platforms;++platform)
         graphics::append_station_approach_housing({approach_reference,station.x,
-            station.elevation+(graphics::rail_station_boarding_height-.08),station.z,heading},
+            station.elevation+(rail::rail_station_boarding_height-.08),station.z,heading},
             station,platform,lod);
     const std::size_t approach_per_platform=lod==graphics::CorridorRenderLod::Near?152U:
         lod==graphics::CorridorRenderLod::Medium?56U:0U;
@@ -158,7 +158,7 @@ DetailCounts check_geometry(const graphics::RoadRenderMesh& mesh,
         // in civic three-car fixtures. Close fittings and suspended signs
         // must not bridge it just because they clear the running tracks.
         if (rail::rail_station_has_civic_concourse(station) && high[0] > -8.899 &&
-            low[0] < 2.599 && high[1] > graphics::rail_station_boarding_surface_height(station.layout) + .001 && low[1] < 5.739) {
+            low[0] < 2.599 && high[1] > rail::rail_station_boarding_surface_height(station.layout) + .001 && low[1] < 5.739) {
             for (unsigned platform = 0; platform < spec.platforms; ++platform) {
                 const double offset = rail::rail_station_platform_offset(station.layout, platform);
                 require(!(high[2] > offset - .849 && low[2] < offset + .849),
@@ -166,10 +166,10 @@ DetailCounts check_geometry(const graphics::RoadRenderMesh& mesh,
             }
         }
         if (paid_local && high[0] > -17.599 && low[0] < -5.601 &&
-            high[1] > graphics::rail_station_boarding_surface_height(station.layout) + .001 && low[1] < 8.319) {
+            high[1] > rail::rail_station_boarding_surface_height(station.layout) + .001 && low[1] < 8.319) {
             for (double side : {-1., 1.}) {
                 const double stair = side * 5.87;
-                const double deck=graphics::rail_station_boarding_surface_height(station.layout);
+                const double deck=rail::rail_station_boarding_surface_height(station.layout);
                 const double first_riser=(6.12-deck)/28.;
                 // Only the supported header over the bottom step may enter
                 // this formerly all-height exclusion. Its underside retains
@@ -185,7 +185,7 @@ DetailCounts check_geometry(const graphics::RoadRenderMesh& mesh,
         }
         // Suspended display bodies must occupy a clear bay: a knee brace
         // through a readable face is a geometry defect, even off the tracks.
-        const double deck=graphics::rail_station_boarding_surface_height(station.layout)-.08;
+        const double deck=rail::rail_station_boarding_surface_height(station.layout)-.08;
         if ((mesh.vertices[indices[0]].asset_material & graphics::rail_station_sign_structure_marker) &&
             low[1]>=deck+2.349 && high[1]<=deck+3.001) {
             for(unsigned platform=0;platform<spec.platforms;++platform) {
@@ -212,7 +212,7 @@ DetailCounts check_geometry(const graphics::RoadRenderMesh& mesh,
         const bool modern=station.layout!=rail::RailStationLayout::LegacyCompact;
         const double board_along=civic?graphics::rail_station_civic_nameboard_along(station):
             (station.layout==rail::RailStationLayout::LocalThreeCar?std::max(9.35,canopy*.18):canopy*.18);
-        const double base=graphics::rail_station_boarding_surface_height(station.layout)-.08;
+        const double base=rail::rail_station_boarding_surface_height(station.layout)-.08;
         for(unsigned platform=0;platform<spec.platforms;++platform) {
             const double offset=rail::rail_station_platform_offset(station.layout,platform);
             const double board_offset=rail::rail_station_platform_half_width(station.layout)<=1.5?.75:1.;
@@ -265,9 +265,9 @@ DetailCounts check_geometry(const graphics::RoadRenderMesh& mesh,
         // the actual six-metre modules separately from fixed hall equipment.
         equipment_budget+=spec.platforms*static_cast<std::size_t>(std::ceil(spec.platform_length/6.))*384U;
     }
-    const auto new_layout=graphics::station_static_equipment::layout(station);
+    const auto new_layout=rail::station_static_equipment::layout(station);
     const auto nameplates=static_cast<std::size_t>(std::count_if(new_layout.begin(),new_layout.end(),[](const auto& item) {
-        return item.kind==graphics::station_static_equipment::Kind::VerticalNameplate;
+        return item.kind==rail::station_static_equipment::Kind::VerticalNameplate;
     }));
     // 1,906 reused vending vertices plus ticket/poster/EXIT shells; each pillar
     // adds at most112 non-text band/plate vertices. Font runs remain independent.

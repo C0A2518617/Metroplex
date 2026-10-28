@@ -26,6 +26,121 @@ describe("snapshot catalog retention", () => {
     expect(merged.constructionCatalog).toBe(next.constructionCatalog);
     expect(merged.directConstruction).toBe(next.directConstruction);
   });
+
+  it("shares unchanged full-snapshot domains and replaces changed or omitted domains", () => {
+    const old = { type: "snapshot", history: { dates: ["2026/01"], population: [42] },
+      cityFeed: [{ id: "news-1", headline: "Old" }] } as unknown as PlayerSnapshot;
+    const same = JSON.parse(JSON.stringify(old)) as PlayerSnapshot;
+    const retained = retainSnapshotCatalogs(old, same);
+    expect(retained.history).toBe(old.history);
+    expect(retained.cityFeed).toBe(old.cityFeed);
+    const changed = { ...same, cityFeed: [{ id: "news-1", headline: "New" }] } as unknown as PlayerSnapshot;
+    expect(retainSnapshotCatalogs(old, changed).cityFeed).toBe(changed.cityFeed);
+    expect(retainSnapshotCatalogs(old, { type: "snapshot" } as PlayerSnapshot).history).toBe(old.history);
+    const empty = { type:"snapshot", cityFeed:[], history:{dates:[],population:[]} } as unknown as PlayerSnapshot;
+    expect(retainSnapshotCatalogs(old, empty).cityFeed).toBe(empty.cityFeed);
+    const changedCity = { type:"snapshot", cityFeedSession:2 } as PlayerSnapshot;
+    expect(retainSnapshotCatalogs({ ...old, cityFeedSession:1 }, changedCity).history).toBeUndefined();
+  });
+});
+
+describe("incoming snapshot boundary", () => {
+  it("rejects deltas without matching complete domains and requests a full snapshot", async () => {
+    vi.resetModules();
+    let receive: ((event:{data:unknown})=>void) | undefined;
+    const postMessage=vi.fn();
+    vi.stubGlobal("window",{chrome:{webview:{postMessage,addEventListener:(_type:string,listener:typeof receive)=>{receive=listener;}}}});
+    const bridge=await import("./webViewBridge");
+    bridge.startWebViewBridge();
+    receive!({data:{type:"snapshot",protocolVersion:1,snapshotDelta:true,cityFeedSession:7,population:99}});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()).toBeNull();
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({type:"ready"}));
+    receive!({data:{type:"snapshot",protocolVersion:1,cityFeedSession:7,history:{dates:[]}}});
+    const incomplete=bridge.authoritativeSnapshotStore.getSnapshot();
+    receive!({data:{type:"snapshot",protocolVersion:1,snapshotDelta:true,cityFeedSession:7}});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()).toBe(incomplete);
+    receive!({data:{type:"snapshot",protocolVersion:1,cityFeedSession:7,snapshotRevision:1,history:{dates:[]},cityFeed:[]}});
+    const baseline=bridge.authoritativeSnapshotStore.getSnapshot();
+    receive!({data:{type:"snapshot",protocolVersion:1,snapshotDelta:true,cityFeedSession:8,population:100}});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()).toBe(baseline);
+    receive!({data:{type:"snapshot",protocolVersion:1,snapshotRevision:2,snapshotBaseRevision:1,snapshotDelta:true,cityFeedSession:7,population:101,snapshotRetainedFields:["history","cityFeed"]}});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.population).toBe(101);
+    receive!({data:{type:"snapshot",protocolVersion:1,snapshotDelta:"yes",cityFeedSession:7}});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.population).toBe(101);
+  });
+  it("restores only explicitly retained fields and rejects unsafe deltas", async () => {
+    vi.resetModules();
+    let receive: ((event:{data:unknown})=>void) | undefined;
+    const postMessage=vi.fn();
+    vi.stubGlobal("window",{chrome:{webview:{postMessage,addEventListener:(_type:string,listener:typeof receive)=>{receive=listener;}}}});
+    const bridge=await import("./webViewBridge");
+    bridge.startWebViewBridge();
+    const envelope={type:"snapshot",protocolVersion:1,cityFeedSession:7};
+    const partial=(revision:number, retained:unknown, extra:Record<string,unknown>={}) =>
+      ({...envelope,snapshotDelta:true,snapshotRevision:revision,snapshotBaseRevision:revision-1,snapshotRetainedFields:retained,...extra});
+    receive!({data:partial(1,["demand"])});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()).toBeNull();
+    receive!({data:{...envelope,snapshotRevision:1,demand:{values:[1]},cityFeed:[],selectedTrain:null,population:3}});
+    const full=bridge.authoritativeSnapshotStore.getSnapshot()!;
+    receive!({data:partial(2,["demand","cityFeed","selectedTrain"],{population:4})});
+    const retained=bridge.authoritativeSnapshotStore.getSnapshot()!;
+    expect(retained.demand).toBe(full.demand);
+    expect(retained.cityFeed).toBe(full.cityFeed);
+    expect(retained.selectedTrain).toBeNull();
+    receive!({data:partial(3,["cityFeed"],{demand:{values:[]},selectedTrain:null})});
+    const changed=bridge.authoritativeSnapshotStore.getSnapshot()!;
+    expect(changed.demand).toEqual({values:[]});
+    expect(changed.population).toBeUndefined();
+    for (const bad of [partial(4,["missing"]),partial(4,["cityFeed","cityFeed"]),
+      partial(4,["__proto__"]),partial(4,["constructor"]),partial(4,["prototype"]),
+      partial(4,["type"]),partial(4,["snapshotBaseRevision"]),partial(4,["cityFeed"],{cityFeed:[]}),partial(4,"cityFeed"),
+      {...partial(4,[]),cityFeedSession:8}, {...partial(4,[]),snapshotRevision:undefined}]) {
+      receive!({data:bad});
+      expect(bridge.authoritativeSnapshotStore.getSnapshot()).toBe(changed);
+    }
+    receive!({data:partial(5,["cityFeed"])}); // dropped revision 4
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()).toBe(changed);
+    receive!({data:partial(4,["cityFeed"])}); // retry from the committed base
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.snapshotRevision).toBe(4);
+    receive!({data:partial(4,["cityFeed"])}); // reordered duplicate
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.snapshotRevision).toBe(4);
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({type:"ready"}));
+  });
+  it("preserves the previous authoritative store when nested input is malformed", async () => {
+    vi.resetModules();
+    let receive: ((event:{data:unknown})=>void) | undefined;
+    vi.stubGlobal("window",{chrome:{webview:{addEventListener:(_type:string,listener:typeof receive)=>{receive=listener;}}}});
+    const bridge=await import("./webViewBridge");
+    bridge.startWebViewBridge();
+    const good={type:"snapshot",protocolVersion:1,population:120,
+      constructionCatalog:{revision:1,items:[{id:"road.local",available:true}]}};
+    receive!({data:good});
+    const previous=bridge.authoritativeSnapshotStore.getSnapshot();
+    expect(previous?.population).toBe(120);
+    for (const bad of [
+      {type:"snapshot",protocolVersion:2,population:999},
+      {type:"snapshot",protocolVersion:1,constructionCatalog:{items:[null]}},
+      {type:"snapshot",protocolVersion:1,selectedTrain:{stops:"not an array"}},
+      {type:"snapshot",protocolVersion:1,directConstruction:{selectedId:"house",items:[{id:"house",name:"House"}]}},
+      {type:"snapshot",protocolVersion:1,cityFeed:[{id:"news-1",metrics:{}}]},
+    ]) {
+      receive!({data:bad});
+      expect(bridge.authoritativeSnapshotStore.getSnapshot()).toBe(previous);
+    }
+    receive!({data:{type:"snapshot",protocolVersion:1,population:121}});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.population).toBe(121);
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.constructionCatalog).toBe(previous?.constructionCatalog);
+    receive!({data:{type:"snapshot",protocolVersion:1,cityFeedSession:7,
+      history:{dates:["2026/01"],population:[100]},cityFeed:[{id:"news-1"}]}});
+    const domains=bridge.authoritativeSnapshotStore.getSnapshot();
+    receive!({data:{type:"snapshot",protocolVersion:1,cityFeedSession:7}});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.history).toBe(domains?.history);
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.cityFeed).toBe(domains?.cityFeed);
+    receive!({data:{type:"snapshot",protocolVersion:1,cityFeedSession:7,
+      history:{dates:[],population:[]},cityFeed:[]}});
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.cityFeed).toEqual([]);
+    expect(bridge.authoritativeSnapshotStore.getSnapshot()?.history).toEqual({dates:[],population:[]});
+  });
 });
 
 describe("WebView command bridge", () => {
@@ -54,5 +169,12 @@ describe("WebView command bridge", () => {
       type: "roadElevation",
       height: 6,
     }));
+  });
+
+  it("does not post reserved envelope overrides even from untyped callers", () => {
+    const untypedSend=sendCommand as (type:string,payload:Record<string,unknown>)=>void;
+    for (const field of ["type","protocolVersion","requestId"])
+      expect(()=>untypedSend("roadElevation",{height:6,[field]:"override"})).toThrow(TypeError);
+    expect(postMessage).not.toHaveBeenCalled();
   });
 });

@@ -131,6 +131,8 @@ def main() -> int:
                                legacy_css, asset_builder_css, modular_app,
                                modular_css))
         native_app = (root / "engine/app/main.cpp").read_text(encoding="utf-8")
+        native_ui_mapping = (root / "engine/app/web_ui_mapping.cpp").read_text(encoding="utf-8")
+        save_library_snapshot = (root / "engine/app/save_library_snapshot.cpp").read_text(encoding="utf-8")
         finance_model = (root / "engine/finance/municipal_finance.cpp").read_text(encoding="utf-8")
         corridor_definition = (root / "engine/corridor/corridor_definition.h").read_text(encoding="utf-8")
         native_renderer = (root / "engine/graphics/dx12/dx12_renderer.cpp").read_text(encoding="utf-8")
@@ -296,8 +298,8 @@ def main() -> int:
                   'window.MetroplexUI?.closeFeature()' in legacy_app,
                   "legacy construction navigation is not routed through the feature registry")
     check.require('CloseContext' in modular_app and 'action: "back"' in modular_app and
-                  'if (name == "CloseContext") return CloseContext;' in native_app and
-                  'if (name == "ZoneClear") return ZoneClear;' in native_app and
+                  'if (name == "CloseContext") return CloseContext;' in native_ui_mapping and
+                  'if (name == "ZoneClear") return ZoneClear;' in native_ui_mapping and
                   'if (action == "back")' in native_app and
                   'if (control == CloseContext)' in native_app,
                   "construction cancel, zone erase, or rail stop undo is not connected to an authoritative native control")
@@ -342,8 +344,13 @@ def main() -> int:
                       'data-system-control="SettingsBack"',
                       'data-system-control="DemoContinueToFull"')) and
                   'window.applySystemScreens?.(state)' in runtime and
+                  re.search(r'app::append_save_library_snapshot\(snapshot,\s*\{\s*\.screen\s*=\s*player_ui\.screen', native_app) is not None and
+                  all(token in save_library_snapshot for token in (
+                      r'\"uiScreen\":', 'screen_name(state.screen)',
+                      'case NewGameSetup: return "NewGameSetup";',
+                      'case Settings: return "Settings";',
+                      'case DemoEnding: return "DemoEnding";')) and
                   all(token in native_app for token in (
-                      'web_ui_screen_name(player_ui.screen)',
                       r'\"newWorld\"', r'\"settings\"', r'\"demoEnding\"',
                       'MountainBasin', 'LakesideBasin',
                       'renderer.set_player_ui_mesh({})')) and
@@ -397,7 +404,7 @@ def main() -> int:
                       'DataDevelopment', 'DataLandValue', 'DataTransportation', 'DataRail',
                       'DataFreight', 'DataPower', 'DataWater', 'DataSewage',
                       'DataCivic', 'DataEconomy', 'DataAirPollution', 'DataNoise', 'DataWaterPollution')) and
-                  all(f'if (name == "{name}")' in native_app for name in (
+                  all(f'if (name == "{name}")' in native_ui_mapping for name in (
                       'DataDevelopment', 'DataLandValue', 'DataTransportation', 'DataRail',
                       'DataFreight', 'DataPower', 'DataWater', 'DataSewage',
                       'DataCivic', 'DataEconomy', 'DataAirPollution', 'DataNoise', 'DataWaterPollution')) and
@@ -448,8 +455,8 @@ def main() -> int:
                       'id="cameraBtn"', 'id="hudControlStaging"', '中心へ')) and
                   all(token in runtime for token in (
                       "#cameraBtn", "name: 'CityCenter'")) and
+                  'if (name == "CityCenter") return CityCenter;' in native_ui_mapping and
                   all(token in native_app for token in (
-                      'if (name == "CityCenter") return CityCenter;',
                       'if (control == CityCenter)', 'terrain_heightfield.suggested_start()',
                       'camera.target_height = static_cast<double>(terrain_heightfield.sample_render_height(')),
                   "return-to-city-center control is not wired to the terrain start location")

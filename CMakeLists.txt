@@ -150,8 +150,6 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/rail_station_information.cpp
     engine/graphics/storefront_pedestrians.cpp
     engine/graphics/station_pedestrian_render.cpp
-    engine/rail/station_pedestrian_routes.cpp
-    engine/rail/station_pedestrian_runtime.cpp
     engine/graphics/road_visuals.cpp
     engine/graphics/civic_facility_render.cpp
     engine/graphics/first4_baseline_civic.cpp
@@ -256,6 +254,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/ui/font.cpp
     engine/ui/text_input.cpp
     engine/ui/production_ui.cpp
+    engine/statistics/history.cpp
     engine/ui/data_visualization.cpp
     engine/ui/inspection.cpp
     engine/ui/management_ui.cpp
@@ -276,7 +275,16 @@ set(METROPLEX_ENGINE_SOURCES
     engine/ui/menu.cpp
 )
 
+# This object target compiles the simulation with only its domain headers;
+# obstacle geometry is supplied through the transport-owned query contract.
+add_library(metroplex_station_pedestrian_simulation OBJECT
+    engine/rail/station_pedestrian_routes.cpp
+    engine/rail/station_pedestrian_runtime.cpp)
+target_include_directories(metroplex_station_pedestrian_simulation PRIVATE "${PROJECT_SOURCE_DIR}")
+target_compile_features(metroplex_station_pedestrian_simulation PRIVATE cxx_std_20)
+
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
+target_link_libraries(metroplex_engine PRIVATE metroplex_station_pedestrian_simulation)
 target_link_libraries(metroplex_engine PUBLIC metroplex_ui_contracts metroplex_profiling)
 foreach(city_system_test IN ITEMS city_network_systems city_systems_save city_systems_runtime telecommunications telecom_facility telecom_power regional_gameplay regional_tax rail_modal_demand parcel_planning parcel_administrative_utility)
     add_executable(metroplex_${city_system_test}_tests tests/${city_system_test}_tests.cpp)
@@ -416,9 +424,14 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     )
 endif()
 
-add_executable(metroplex engine/app/main.cpp)
+# Keep the expensive entry-point compilation independent of runtime staging.
+# The executable still depends on all required runtime assets before it links.
+option(METROPLEX_EXPERIMENTAL_APP_PCH "Experiment with a stable standard-library PCH for the app entry point" OFF)
+add_library(metroplex_main_object OBJECT engine/app/main.cpp)
+add_executable(metroplex $<TARGET_OBJECTS:metroplex_main_object> engine/app/build_identity.cpp engine/app/web_ui_mapping.cpp engine/app/fixed_renderer_fixture.cpp engine/graphics/near_grass_worker.cpp)
 if(METROPLEX_ENABLE_RMLUI_CONSTRUCTION)
     target_link_libraries(metroplex PRIVATE metroplex_rmlui_construction)
+    target_link_libraries(metroplex_main_object PRIVATE metroplex_rmlui_construction)
     add_dependencies(metroplex metroplex_rmlui_construction_assets)
 endif()
 include(cmake/MetroplexSteam.cmake)
@@ -429,15 +442,15 @@ else()
 endif()
 add_custom_target(metroplex_build_identity
     COMMAND "${CMAKE_COMMAND}" "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}"
-        "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity.h"
+        "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity_generated.h"
         "-DEDITION=${METROPLEX_BUILD_EDITION}"
         "-DSTEAM=${METROPLEX_ENABLE_STEAM}"
         "-DWEB_UI=${METROPLEX_ENABLE_WEB_UI}"
         "-DCONFIGURATION=$<CONFIG>"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/scripts/write_build_identity.cmake"
-    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity.h")
+    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity_generated.h")
 target_link_libraries(metroplex PRIVATE metroplex_steam)
-target_link_libraries(metroplex PRIVATE metroplex_engine)
+target_link_libraries(metroplex PRIVATE metroplex_engine metroplex_app_contracts)
 if(WIN32)
     target_sources(metroplex PRIVATE engine/platform/windows/metroplex.manifest)
     target_link_libraries(metroplex PRIVATE metroplex_dx12)
@@ -446,6 +459,8 @@ endif()
 if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     target_link_libraries(metroplex PRIVATE metroplex_web_ui)
     target_compile_definitions(metroplex PRIVATE METROPLEX_WEB_UI_AVAILABLE=1)
+    target_compile_definitions(metroplex_main_object PRIVATE METROPLEX_WEB_UI_AVAILABLE=1)
+    target_link_libraries(metroplex_main_object PRIVATE metroplex_web_ui)
     add_custom_command(TARGET metroplex POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory
             "$<TARGET_FILE_DIR:metroplex>/web_ui"
@@ -465,7 +480,23 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     )
 endif()
 
-add_executable(metroplex_render_benchmark engine/app/main.cpp)
+add_library(metroplex_benchmark_main_object OBJECT engine/app/main.cpp)
+add_executable(metroplex_render_benchmark $<TARGET_OBJECTS:metroplex_benchmark_main_object> engine/app/build_identity.cpp engine/app/web_ui_mapping.cpp engine/app/fixed_renderer_fixture.cpp engine/graphics/near_grass_worker.cpp)
+foreach(main_object IN ITEMS metroplex_main_object metroplex_benchmark_main_object)
+    target_link_libraries(${main_object} PRIVATE metroplex_engine metroplex_app_contracts)
+    if(WIN32)
+        target_link_libraries(${main_object} PRIVATE metroplex_dx12)
+    endif()
+    if(MSVC)
+        target_compile_options(${main_object} PRIVATE /bigobj)
+    endif()
+    if(METROPLEX_EXPERIMENTAL_APP_PCH)
+        target_precompile_headers(${main_object} PRIVATE
+            <algorithm> <array> <chrono> <cstdint> <filesystem> <memory>
+            <optional> <span> <string> <string_view> <unordered_map> <vector>)
+    endif()
+endforeach()
+target_compile_definitions(metroplex_benchmark_main_object PRIVATE METROPLEX_RENDER_BENCHMARK=1)
 target_link_libraries(metroplex_render_benchmark PRIVATE metroplex_steam)
 foreach(identity_target IN ITEMS metroplex metroplex_render_benchmark)
     if(MSVC)
@@ -483,12 +514,16 @@ foreach(identity_target IN ITEMS metroplex metroplex_render_benchmark)
 endforeach()
 
 target_compile_definitions(metroplex_render_benchmark PRIVATE METROPLEX_RENDER_BENCHMARK=1)
-target_link_libraries(metroplex_render_benchmark PRIVATE metroplex_engine)
+target_link_libraries(metroplex_render_benchmark PRIVATE metroplex_engine metroplex_app_contracts)
 if(WIN32)
     target_sources(metroplex_render_benchmark PRIVATE engine/platform/windows/metroplex.manifest)
     target_link_libraries(metroplex_render_benchmark PRIVATE metroplex_dx12)
     set_target_properties(metroplex_render_benchmark PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
+
+# Explicit developer probe, excluded from product and default builds.
+add_executable(metroplex_performance_probe EXCLUDE_FROM_ALL tools/performance_probe.cpp)
+target_link_libraries(metroplex_performance_probe PRIVATE metroplex_engine)
 
 add_executable(metroplex_performance_statistics_tests tests/performance_statistics_tests.cpp)
 add_executable(metroplex_environment_tests tests/environment_tests.cpp)
@@ -992,62 +1027,8 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     add_custom_target(metroplex_web_ui_icon_assets
         DEPENDS "${METROPLEX_WEB_UI_ICON_PNG}" "${METROPLEX_WEB_UI_ICON_METADATA}")
 
-    find_program(METROPLEX_NPM_EXECUTABLE NAMES npm.cmd npm REQUIRED)
-    get_filename_component(METROPLEX_NPM_DIRECTORY "${METROPLEX_NPM_EXECUTABLE}" DIRECTORY)
-    # npm scripts may invoke npm/node again; retain the discovered toolchain
-    # even when CMake was launched from a shell without it on PATH.
-    set(METROPLEX_NPM_COMMAND ${CMAKE_COMMAND} -E env --modify
-        "PATH=path_list_prepend:${METROPLEX_NPM_DIRECTORY}" -- "${METROPLEX_NPM_EXECUTABLE}")
-    set(METROPLEX_WEB_UI_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/workplace/ui")
-    set(METROPLEX_WEB_UI_BUNDLE_DIR "${CMAKE_BINARY_DIR}/generated/web_ui/app")
-    set(METROPLEX_WEB_UI_NPM_STAMP "${CMAKE_BINARY_DIR}/generated/web_ui/npm.stamp")
-    set(METROPLEX_WEB_UI_CHECK_STAMP "${CMAKE_BINARY_DIR}/generated/web_ui/check.stamp")
-    option(METROPLEX_WEB_UI_RUN_TESTS "Run complete Vitest suite during UI builds" ON)
-    if(METROPLEX_WEB_UI_RUN_TESTS)
-        set(METROPLEX_WEB_UI_CHECK_COMMAND check)
-    else()
-        set(METROPLEX_WEB_UI_CHECK_COMMAND check:types)
-    endif()
-    set(METROPLEX_WEB_UI_BUNDLE_JS "${METROPLEX_WEB_UI_BUNDLE_DIR}/metroplex-ui.js")
-    set(METROPLEX_WEB_UI_BUNDLE_CSS "${METROPLEX_WEB_UI_BUNDLE_DIR}/metroplex-ui.css")
-    file(GLOB_RECURSE METROPLEX_WEB_UI_SOURCES CONFIGURE_DEPENDS
-        "${METROPLEX_WEB_UI_SOURCE_DIR}/src/*.ts"
-        "${METROPLEX_WEB_UI_SOURCE_DIR}/src/*.tsx"
-        "${METROPLEX_WEB_UI_SOURCE_DIR}/src/*.css")
-    add_custom_command(
-        OUTPUT "${METROPLEX_WEB_UI_NPM_STAMP}"
-        COMMAND ${METROPLEX_NPM_COMMAND} ci --ignore-scripts --no-audit --no-fund
-        COMMAND ${CMAKE_COMMAND} -E touch "${METROPLEX_WEB_UI_NPM_STAMP}"
-        WORKING_DIRECTORY "${METROPLEX_WEB_UI_SOURCE_DIR}"
-        DEPENDS
-            "${METROPLEX_WEB_UI_SOURCE_DIR}/package.json"
-            "${METROPLEX_WEB_UI_SOURCE_DIR}/package-lock.json"
-        COMMENT "Installing locked Metroplex Web UI build dependencies"
-        VERBATIM
-    )
-    add_custom_command(
-        OUTPUT "${METROPLEX_WEB_UI_CHECK_STAMP}"
-        COMMAND ${METROPLEX_NPM_COMMAND} run ${METROPLEX_WEB_UI_CHECK_COMMAND}
-        COMMAND ${CMAKE_COMMAND} -E touch "${METROPLEX_WEB_UI_CHECK_STAMP}"
-        WORKING_DIRECTORY "${METROPLEX_WEB_UI_SOURCE_DIR}"
-        DEPENDS "${METROPLEX_WEB_UI_NPM_STAMP}" ${METROPLEX_WEB_UI_SOURCES}
-            "${METROPLEX_WEB_UI_SOURCE_DIR}/tsconfig.json"
-            "${METROPLEX_WEB_UI_SOURCE_DIR}/vite.config.ts"
-        COMMENT "Type-checking and testing the modular Metroplex Web UI"
-        VERBATIM
-    )
-    add_custom_command(
-        OUTPUT "${METROPLEX_WEB_UI_BUNDLE_JS}" "${METROPLEX_WEB_UI_BUNDLE_CSS}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${METROPLEX_WEB_UI_BUNDLE_DIR}"
-        COMMAND ${METROPLEX_NPM_COMMAND} run build -- --outDir "${METROPLEX_WEB_UI_BUNDLE_DIR}"
-        WORKING_DIRECTORY "${METROPLEX_WEB_UI_SOURCE_DIR}"
-        DEPENDS "${METROPLEX_WEB_UI_CHECK_STAMP}" ${METROPLEX_WEB_UI_SOURCES}
-            "${METROPLEX_WEB_UI_SOURCE_DIR}/vite.config.ts"
-        COMMENT "Bundling the modular Metroplex Web UI"
-        VERBATIM
-    )
-    add_custom_target(metroplex_web_ui_bundle
-        DEPENDS "${METROPLEX_WEB_UI_BUNDLE_JS}" "${METROPLEX_WEB_UI_BUNDLE_CSS}")
+    include(cmake/MetroplexWebUi.cmake)
+    metroplex_add_web_ui_bundle()
     metroplex_stage_group(metroplex_web_ui_runtime_files web)
     add_dependencies(metroplex_web_ui_runtime_files metroplex_web_ui_icon_assets metroplex_web_ui_bundle)
 
@@ -1478,8 +1459,10 @@ if(BUILD_TESTING)
             RUN_SERIAL TRUE TIMEOUT 120 LABELS "dx12;smoke;information;regression")
         add_test(NAME metroplex_dx12_actor_instances_smoke
             COMMAND $<TARGET_FILE:metroplex_dx12_actor_instances_smoke>)
+        # Two complete renderers can require cold driver PSO compilation.
+        # This is a bounded functional test, not a startup latency budget.
         set_tests_properties(metroplex_dx12_actor_instances_smoke PROPERTIES
-            TIMEOUT 30 RUN_SERIAL TRUE LABELS "dx12;smoke;actors;instancing")
+            TIMEOUT 180 RUN_SERIAL TRUE LABELS "dx12;smoke;actors;instancing")
         add_test(NAME metroplex_playable_city_night_capture
             COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/verify_playable_city_night_capture.py"
                 --executable $<TARGET_FILE:metroplex>
@@ -1886,3 +1869,57 @@ if(METROPLEX_ACTOR_ADDRESS_SANITIZER)
         COMPILE_DEFINITIONS "_DISABLE_VECTOR_ANNOTATION;_DISABLE_STRING_ANNOTATION")
     target_link_options(metroplex_engine INTERFACE /INCREMENTAL:NO /DEBUG)
 endif()
+
+if(BUILD_TESTING)
+    add_executable(metroplex_near_grass_worker_tests
+        tests/near_grass_worker_tests.cpp engine/graphics/near_grass_worker.cpp)
+    target_link_libraries(metroplex_near_grass_worker_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_near_grass_worker_tests COMMAND metroplex_near_grass_worker_tests)
+    set_tests_properties(metroplex_near_grass_worker_tests
+        PROPERTIES TIMEOUT 30 LABELS "cpu;graphics;regression")
+    add_test(NAME metroplex_preset_fingerprint_tests
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/preset_fingerprint_tests.py")
+    set_tests_properties(metroplex_preset_fingerprint_tests
+        PROPERTIES TIMEOUT 30 LABELS "cpu;build-system;regression")
+    if(WIN32)
+        add_executable(metroplex_dx12_pipeline_cache_tests tests/dx12_pipeline_cache_tests.cpp)
+        target_include_directories(metroplex_dx12_pipeline_cache_tests PRIVATE "${CMAKE_SOURCE_DIR}")
+        add_test(NAME metroplex_dx12_pipeline_cache_tests COMMAND metroplex_dx12_pipeline_cache_tests)
+        set_tests_properties(metroplex_dx12_pipeline_cache_tests
+            PROPERTIES TIMEOUT 30 LABELS "cpu;graphics;regression")
+    endif()
+    add_test(NAME metroplex_dev_log_summary_tests
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/dev_log_summary_tests.py")
+    add_test(NAME metroplex_test_plan_tests
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/test_plan_tests.py")
+    add_test(NAME metroplex_benchmark_memory_tests
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/benchmark_memory_tests.py")
+    set_tests_properties(metroplex_dev_log_summary_tests metroplex_test_plan_tests metroplex_benchmark_memory_tests
+        PROPERTIES TIMEOUT 30 LABELS "cpu;build-system;regression")
+    add_test(NAME metroplex_test_metadata_tests
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/test_test_metadata.py" --cmake "${CMAKE_COMMAND}")
+    set_tests_properties(metroplex_test_metadata_tests
+        PROPERTIES TIMEOUT 60 LABELS "cpu;build-system;regression")
+    if(CMAKE_GENERATOR STREQUAL "Ninja")
+        add_test(NAME metroplex_web_ui_dependencies_tests
+            COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/test_web_ui_dependencies.py"
+                --cmake "${CMAKE_COMMAND}" --ninja "${CMAKE_MAKE_PROGRAM}")
+        set_tests_properties(metroplex_web_ui_dependencies_tests
+            PROPERTIES TIMEOUT 180 LABELS "cpu;build-system;regression")
+    endif()
+endif()
+
+# Review execution metadata after every root-directory test registration.
+if(BUILD_TESTING)
+    add_test(NAME metroplex_rail_dependency_tests
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/rail_dependency_tests.py")
+    set_tests_properties(metroplex_rail_dependency_tests PROPERTIES
+        TIMEOUT 10 LABELS "cpu;build-system;regression")
+    add_executable(metroplex_history_statistics_tests tests/history_statistics_tests.cpp)
+    target_link_libraries(metroplex_history_statistics_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_history_statistics_tests COMMAND metroplex_history_statistics_tests)
+    set_tests_properties(metroplex_history_statistics_tests PROPERTIES
+        TIMEOUT 30 LABELS "cpu;save;statistics;regression")
+endif()
+
+include(cmake/MetroplexTestMetadata.cmake)

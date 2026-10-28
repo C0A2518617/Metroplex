@@ -27,6 +27,7 @@ void append_local_static_equipment(RoadRenderMesh& mesh,const rail::RailStation&
     double heading,double elevation,CorridorRenderLod lod) {
     if(lod==CorridorRenderLod::Far)return;
     using namespace station_static_equipment;
+    using namespace rail::station_static_equipment;
     const double c=std::cos(heading),s=std::sin(heading);
     const float dark[]{.035F,.050F,.052F,1},pale[]{.92F,.93F,.88F,1};
     const station_photo::Color steel{.37F,.41F,.40F,1},white{.92F,.93F,.88F,1},

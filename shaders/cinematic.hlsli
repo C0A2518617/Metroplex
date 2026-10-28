@@ -218,15 +218,23 @@ float3 cinemaWaterNormal(float2 xz,float seconds,float waveDetail,uint quality,f
     // Filter gradient noise before its shortest features cross a pixel.
     const uint octaveCount=quality==0U?4U:quality==1U?5U:quality==2U?6U:7U;
     float frequency=.018f, amplitude=.025f;
+    // Wind sea (FFT-like at noise cost): each octave is a wave train whose
+    // crests stretch across one prevailing wind, spread +-35 degrees, and
+    // travel at a damped deep-water phase speed sqrt(g/k). Short octaves
+    // spread wider, as in a directional spectrum, so no single axis repeats.
+    const float windAngle=.62f;
     [loop] for(uint octave=0;octave<octaveCount;++octave) {
         const float attenuation=1-smoothstep(.10f,.34f,worldFootprint*frequency);
         if (attenuation<=.001f) break;
-        const float angle=float(octave)*.721f;
+        const float spread=lerp(.42f,.78f,float(octave)/6.0f);
+        const float angle=windAngle+sin(float(octave)*2.39996f)*spread;
         const float c=cos(angle), sn=sin(angle);
         const float2 rotated=float2(c*xz.x-sn*xz.y,sn*xz.x+c*xz.y);
-        const float2 q=rotated*frequency+float2(.009f,-.006f)*seconds*
-            pow(1.18f,float(octave))+float(octave)*17.3f;
-        const float2 g=waterGradientNoiseDerivative(q).yz;
+        const float crestLength=lerp(.40f,.70f,float(octave)/6.0f);
+        const float phaseSpeed=sqrt(9.81f/(6.2831853f*frequency))*.30f;
+        const float2 q=float2(rotated.x*frequency-phaseSpeed*frequency*seconds,
+            rotated.y*frequency*crestLength)+float(octave)*17.3f;
+        const float2 g=waterGradientNoiseDerivative(q).yz*float2(1.0f,crestLength);
         slope+=float2(c*g.x+sn*g.y,-sn*g.x+c*g.y)*amplitude*attenuation*
             lerp(.30f,1.0f,openWater);
         frequency*=2.05f;
@@ -325,7 +333,8 @@ float cumulusDensity(float3 p,float2 wind,float amount,float wet,float distanceT
 }
 
 float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night,float2 xz,
-    float seconds,float wet,float cloudAmount,uint quality,float3 cloudRay,float3 eye,float blur) {
+    float seconds,float wet,float cloudAmount,uint quality,float3 cloudRay,float3 eye,float blur,
+    float importance) {
     // Match the post-process sky's horizon and celestial bodies. This bounded
     // cloud estimate is stable for both resident and overview water meshes.
     const float twilight=smoothstep(.002f,.12f,day)*
@@ -344,18 +353,27 @@ float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night,float2 xz,
     float coverage=cloud.x*lerp(.035f,.11f,bank)*(1-blur*.65f);
     sky=lerp(sky,cinemaCloudColor(day,twilight,morning)*cloud.y,coverage);
     // Bounded integration of the visible sky's kilometre-scale cumulus field.
-    if(cloudRay.y>.012f && eye.y<4400 && cloudAmount>.001f) {
+    // The march dominates water cost. Its result reaches the pixel only
+    // through the Fresnel reflection weight (importance): looking down at
+    // water a few percent at most, so spend samples where it is visible.
+    // Fade the cloud mass to zero instead of switching sample counts, so the
+    // cut-off cannot appear as a mottled band.
+    const float cloudVisibility=smoothstep(.035f,.09f,importance);
+    // Six samples broke reflected cumulus into cut-out blobs; keep 16 where
+    // the reflection is visible and skip the march where it cannot be seen.
+    const uint cloudSamples=cloudVisibility>0.0f ? 16U : 0U;
+    if(cloudSamples>0U && cloudRay.y>.012f && eye.y<4400 && cloudAmount>.001f) {
         const float begin=max(0.0f,(1100-eye.y)/cloudRay.y);
         const float end=min(40000.0f,(4400-eye.y)/cloudRay.y);
-        const float stepLength=max(0.0f,end-begin)/16.0f;
+        const float stepLength=max(0.0f,end-begin)/float(cloudSamples);
         float transmittance=1;
-        [loop] for(uint sampleIndex=0;sampleIndex<16U;++sampleIndex) {
+        [loop] for(uint sampleIndex=0;sampleIndex<cloudSamples;++sampleIndex) {
             const float travel=begin+(float(sampleIndex)+.5f)*stepLength;
             const float density=cumulusDensity(eye+cloudRay*travel,
                 float2(1.3f,.4f)*seconds,cloudAmount,wet,travel,350.0f+blur*700.0f);
             transmittance*=exp(-density*stepLength*.002f);
         }
-        const float mass=(1-transmittance)*lerp(.48f,.18f,blur);
+        const float mass=(1-transmittance)*lerp(.48f,.18f,blur)*cloudVisibility;
         sky=lerp(sky,cinemaCloudColor(day,twilight,morning)*.85f,mass);
         coverage=saturate(coverage+mass);
     }
@@ -365,10 +383,16 @@ float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night,float2 xz,
 // Shared physical-scale water shading across all LODs, raster only.
 float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
     float day,float night,float seconds,float depth,float waveDetail,
-    float wet,float cloudAmount,uint quality,uint waterKind,float3 eye,float3 sceneBed,float sceneWeight) {
+    float wet,float cloudAmount,uint quality,uint waterKind,float3 eye,float3 sceneBed,float sceneWeight,
+    float humidity,float3 baseNormal) {
     depth=depth<0 ? 4.0f : max(depth,0);
     const float openWater=waterKind==1U?1.0f:waterKind==3U?0.0f:.45f;
-    float3 n=cinemaWaterNormal(xz,seconds,waveDetail*(1.0f+wet*.18f),quality,openWater);
+    // A caller that already evaluated the wave field at waveDetail passes it
+    // (y>0); scaling its slope by the wet factor is exactly the same normal.
+    const float wetDetail=1.0f+wet*.18f;
+    float3 n=baseNormal.y>0.0f ?
+        normalize(float3(baseNormal.x*wetDetail,baseNormal.y,baseNormal.z*wetDetail)) :
+        cinemaWaterNormal(xz,seconds,waveDetail*wetDetail,quality,openWater);
     n=normalize(lerp(float3(0,1,0),n,smoothstep(.025f,1.2f,depth)));
     float nv=max(.025f,saturate(dot(n,view)));
     float fresnel=.0204f+.9796f*pow(1-nv,5);
@@ -385,9 +409,19 @@ float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
     const float3 cloudRay=normalize(float3(flatRay.xz*travel+displacement,
         max(1.0f,1365-eye.y)).xzy);
     const float3 reflected=cinemaWaterSky(reflectedDirection,sun,day,night,xz,
-        seconds,wet,cloudAmount,quality,cloudRay,eye,blur);
+        seconds,wet,cloudAmount,quality,cloudRay,eye,blur,fresnel*smoothstep(0.0f,.25f,depth));
     const float deepBlend=1.0f-exp(-depth*.10f);
-    float3 body=lerp(float3(.014f,.070f,.065f),float3(.009f,.035f,.064f),
+    // Japanese waters: open sea is a deep navy-blue, bays and lakes a greener
+    // grey-blue, rivers carry silt. Humid summer water is greener and more
+    // turbid; dry winter water is clearer and bluer.
+    const float season=saturate(humidity);
+    float3 shallowTint=waterKind==1U ? float3(.014f,.070f,.080f) :
+        waterKind==3U ? float3(.036f,.056f,.040f) : float3(.016f,.064f,.058f);
+    float3 deepTint=waterKind==1U ? float3(.006f,.027f,.064f) :
+        waterKind==3U ? float3(.022f,.040f,.036f) : float3(.009f,.034f,.052f);
+    shallowTint*=lerp(float3(.88f,.98f,1.10f),float3(1.08f,1.08f,.90f),season);
+    deepTint*=lerp(float3(.90f,.96f,1.08f),float3(1.05f,1.10f,.92f),season);
+    float3 body=lerp(shallowTint,deepTint,
         deepBlend*lerp(.28f,1.0f,openWater))*(.20f+day*.92f+night*.10f);
     float grain=0.0f;
     [branch] if (quality>0U && footprint<1.5f && depth<4.0f)
@@ -398,7 +432,7 @@ float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
     bed=lerp(bed,sceneBed,saturate(sceneWeight));
     const float opticalPath=depth/max(.20f,abs(view.y));
     float3 transmission=exp(-opticalPath*lerp(float3(.90f,.48f,.36f),
-        float3(.72f,.35f,.26f),openWater));
+        float3(.72f,.35f,.26f),openWater)*lerp(.80f,1.18f,season)*(waterKind==3U?1.6f:1.0f));
     body=lerp(body,bed,transmission);
     const float suspendedLight=(1.0f-exp(-depth*1.1f))*exp(-depth*.48f);
     body+=float3(.004f,.009f,.008f)*suspendedLight*day;
