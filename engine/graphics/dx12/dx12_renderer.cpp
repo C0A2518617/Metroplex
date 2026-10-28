@@ -9746,6 +9746,7 @@ void Dx12Renderer::render_frame() {
         }
     }
     bool atlas_active=false;
+    bool noise_prefix_eligible=false;
     D3D12_GPU_DESCRIPTOR_HANDLE atlas_table{};
     std::unordered_map<const virtual_material_cache::TerrainRange*,int> atlas_levels;
     std::uint64_t atlas_cached_triangles=0,atlas_fallback_triangles=0,atlas_union_ranges=0;
@@ -9796,6 +9797,14 @@ void Dx12Renderer::render_frame() {
             }
             atlas.material_key=std::move(atlas_material_key);
         }
+        // Keep prefix generation independent of the atlas planning shortcut.
+        noise_prefix_eligible=material_cache_action==TerrainMaterialCachePolicy::Action::Fallback;
+        // Every level has texel >= base/interior and bake_stretch >= 1.
+        // If even level zero exceeds the strict .18m material-fade bound,
+        // no owner/range can pass virtual_material_projection's bake proof.
+        // Base and material invalidations above still run; geometry keys and
+        // seam ownership are revalidated before use when planning resumes.
+        if(selected_base/double(virtual_material_atlas::Layout::interior)<=.18) {
         const auto geometry_key=[&](virtual_material_atlas::Tile tile) {
             const double metres=atlas.plan.metres(tile.level),gutter=metres/8.;
             const double x0=tile.x*metres-gutter,z0=tile.z*metres-gutter,x1=x0+metres+2*gutter,z1=z0+metres+2*gutter;
@@ -10105,14 +10114,15 @@ void Dx12Renderer::render_frame() {
             ++atlas_level_assigned[slot.tile.level];if(slot.ready)++atlas_level_ready[slot.tile.level];
         }
         mark_atlas_cpu(3);
+        } else mark_atlas_cpu(0);
     } catch(const std::exception& error) {
         command_list_->OMSetRenderTargets(1,&scene_rtv,FALSE,&dsv);
         command_list_->RSSetViewports(1,&viewport);command_list_->RSSetScissorRects(1,&scissor);
         command_list_->OMSetStencilRef(1U);bind_terrain_constants(0U);
-        virtual_material_enabled_=false;atlas_active=false;
+        virtual_material_enabled_=false;atlas_active=false;noise_prefix_eligible=false;
         core::log_format(core::LogLevel::Warning,"Virtual resident unavailable; original retained: {}",error.what());
     }
-    if(atlas_active && virtual_atlas_->small_noise && virtual_atlas_->small_noise->enabled &&
+    if(noise_prefix_eligible && virtual_atlas_->small_noise && virtual_atlas_->small_noise->enabled &&
         virtual_atlas_->small_noise->generate)try {
         auto& noise=*virtual_atlas_->small_noise;
         if(!noise.targets[0])noise.create(device_.Get());
