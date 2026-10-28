@@ -9,6 +9,7 @@
 #include "engine/graphics/rhi/rhi.h"
 #include "engine/graphics/upload_delta.h"
 #include "engine/graphics/mesh_visibility.h"
+#include "engine/graphics/dynamic_resolution.h"
 #include "engine/graphics/visual_tuning.h"
 #include "engine/graphics/information_view.h"
 #include "engine/graphics/fallback_building_mesh.h"
@@ -686,6 +687,9 @@ public:
 
     struct FrameMetrics {
         bool glass_range_cull_active = false;
+        bool dynamic_resolution_active = false;
+        float render_scale = 1.0F;
+        std::uint32_t render_scale_changes = 0;
         std::size_t glass_range_candidates = 0, glass_range_culled = 0, glass_range_conservative = 0;
         std::size_t api_draw_calls = 0;
         std::size_t shadow_depth_copy_commands = 0;
@@ -1431,6 +1435,8 @@ private:
     bool full_authored_uploads_ = false;
     bool authored_culling_ = true;
     bool glass_range_cull_ = false;
+    bool dynamic_resolution_enabled_ = true;
+    bool dynamic_shadow_cascade_limit_ = true;
     std::vector<MeshVisibilityRange> authored_visibility_ranges_;
     std::vector<MeshVisibilityRange> authored_smoke_ranges_;
     SpatialMeshCache authored_spatial_cache_;
@@ -1677,6 +1683,7 @@ private:
     double draw_distance_scale_ = 1.0;
     VisualTuningValues visual_tuning_{};
     VisualGpuBudgetController gpu_budget_controller_{};
+    DynamicResolutionController dynamic_resolution_{};
     std::uint32_t visual_quality_ = 1U;
     bool cinematic_ = false;
     bool cinematic_lens_ = false;

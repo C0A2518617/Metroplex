@@ -32,7 +32,7 @@ enum class VisualTuningId : std::size_t {
     TsunamiBandWidth, MidDetailDensity, NightAmbient,
     ColorContrast, ColorSaturation, ColorTemperature, ColorVignette, ColorGrain,
     BloomThreshold, BloomKnee, BloomRadius,
-    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, Count
+    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, DynamicResolutionTargetMs, Count
 };
 
 struct VisualTuningDescriptor {
@@ -143,6 +143,7 @@ inline constexpr std::array<VisualTuningDescriptor,
     {VisualTuningId::TerrainDetailBudget, "terrainDetailBudget", "performance", "Terrain detail budget", .25F, 1.F, .05F, .75F},
     {VisualTuningId::PostDetailBudget, "postDetailBudget", "performance", "Post detail budget", .25F, 1.F, .05F, .75F},
     {VisualTuningId::ShadowResolution, "shadowResolution", "performance", "Shadow map resolution ratio", .25F, 1.F, .25F, 1.F},
+    {VisualTuningId::DynamicResolutionTargetMs, "dynamicResolutionTargetMs", "performance", "Adaptive 3D scale GPU target ms (0=off)", 0.F, 33.F, .5F, 15.5F},
 }};
 
 [[nodiscard]] constexpr std::span<const VisualTuningDescriptor> visual_tuning_descriptors() noexcept {

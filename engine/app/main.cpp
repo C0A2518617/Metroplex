@@ -16069,6 +16069,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 PerfInfoView info_view = PerfInfoView::Other;
                 bool info_view_valid = false;
                 double overlay_gpu_ms = 0.0, gpu_ms = 0.0;
+                double render_scale = 1.0;
+                std::uint32_t render_scale_changes = 0;
                 double simulation_ms = 0.0;
                 double web_snapshot_ms = 0.0, native_ui_ms = 0.0;
                 double render_call_ms = 0.0, frame_cap_ms = 0.0;
@@ -16192,6 +16194,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::array<double, 3> gpu_early_building_color_detail_ms{};
             std::array<double, 4> gpu_post_detail_ms{};
             std::array<std::uint64_t, 4> gpu_budget_tier_frames{};
+            double render_scale_sum = 0.0;
+            double render_scale_minimum = 1.0;
+            std::uint64_t render_scale_reduced_frames = 0;
+            std::uint64_t render_scale_changes = 0;
+            std::uint64_t dynamic_resolution_active_frames = 0;
             double fps = 0.0;
             double cpu_ms = 0.0;
             double gpu_ms = 0.0;
@@ -21478,6 +21485,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // previous_render_metrics aggregate (not a synchronous GPU wait).
             previous_frame_phases.gpu_ms=previous_render_metrics.gpu_frame_ms;
             previous_frame_phases.overlay_gpu_ms=previous_render_metrics.overlay_gpu_ms;
+            previous_frame_phases.render_scale=previous_render_metrics.render_scale;
+            previous_frame_phases.render_scale_changes=previous_render_metrics.render_scale_changes;
             previous_frame_phases.resource_creation_ms = previous_render_metrics.resource_creation_ms;
             previous_frame_phases.rail_upload_ms = previous_render_metrics.rail_upload_ms;
             previous_frame_phases.rail_train_upload_ms = previous_render_metrics.rail_train_upload_ms;
@@ -35746,6 +35755,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_accumulator.gpu_ms += metrics.gpu_frame_ms;
                 ++perf_accumulator.gpu_budget_tier_frames[
                     std::min<std::size_t>(renderer.gpu_budget_status().tier, 3U)];
+                perf_accumulator.render_scale_sum += metrics.render_scale;
+                perf_accumulator.render_scale_minimum =
+                    std::min<double>(perf_accumulator.render_scale_minimum, metrics.render_scale);
+                perf_accumulator.render_scale_reduced_frames += metrics.render_scale < 1.0F;
+                perf_accumulator.render_scale_changes += metrics.render_scale_changes;
+                perf_accumulator.dynamic_resolution_active_frames += metrics.dynamic_resolution_active;
                 perf_accumulator.overlay_gpu_ms += metrics.overlay_gpu_ms;
                 ++perf_accumulator.info_view_frames[static_cast<std::size_t>(previous_frame_phases.info_view)];
                 perf_accumulator.info_view_validated &= previous_frame_phases.info_view_valid;
@@ -35963,7 +35978,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto frame_statistics = app::performance_statistics(perf_accumulator.frame_times_ms);
                     std::ofstream frame_csv(perf_capture_path.string() + ".frames.csv", std::ios::trunc);
                     frame_csv.precision(17);
-                    frame_csv << "frame_ms,speed,simulation_ms,web_snapshot_ms,native_ui_ms,render_call_ms,frame_cap_ms,other_ms,overview_prepare_ms,render_prewarm_ms,pump_ms,pre_sim_ms,post_sim_ms,prepare_draw_ms,road_activity_ms,simulation_steps,transport_wait,camera_pitch,camera_world_height,rail_build_ms,rail_append_ms,rail_set_ms,rail_train_ms,rail_bounds_width,rail_bounds_depth,rail_worker_ms,rail_coverage_miss,building_detail_worker_ms,building_detail_stage_ms,building_detail_ready,building_detail_wanted,overview_snapshot_ms,overview_drain_ms,overview_install_ms,terrain_upload_ms,water_upload_ms,terrain_stream_cpu_ms,water_stream_cpu_ms,vegetation_population_ms,vegetation_request_ms,vegetation_poll_ms,vegetation_install_ms,traffic_stats_ms,advisor_cpu_ms,hud_model_ms,road_lod_request_ms,train_generic_ms,train_authored_ms,train_publish_ms,renderer_setup_ms,renderer_shadow_ms,renderer_ground_ms,renderer_buildings_ms,renderer_water_ms,renderer_finish_ms,loop_prefix_ms,frame_tail_ms,capacity_inputs_ms,civic_demand_ms,civic_access_ms,civic_allocation_ms,civic_statistics_ms,goods_tick_ms,goods_publish_ms,goods_statistics_ms,goods_road_colour_ms,info_view,overlay_gpu_ms,gpu_ms,resource_creation_ms,rail_upload_ms,rail_train_upload_ms,resource_creations,resource_pool_reclaim_ms,actor_template_upload_ms,compact_actor_update_ms,input_frame_wait_ms,input_to_submit_ms,sample_index,absolute_tick_begin,absolute_tick_end,sample_rendered_frame,planned_ticks,batch_budget_ms,batch_stop_reason\n";
+                    frame_csv << "frame_ms,speed,simulation_ms,web_snapshot_ms,native_ui_ms,render_call_ms,frame_cap_ms,other_ms,overview_prepare_ms,render_prewarm_ms,pump_ms,pre_sim_ms,post_sim_ms,prepare_draw_ms,road_activity_ms,simulation_steps,transport_wait,camera_pitch,camera_world_height,rail_build_ms,rail_append_ms,rail_set_ms,rail_train_ms,rail_bounds_width,rail_bounds_depth,rail_worker_ms,rail_coverage_miss,building_detail_worker_ms,building_detail_stage_ms,building_detail_ready,building_detail_wanted,overview_snapshot_ms,overview_drain_ms,overview_install_ms,terrain_upload_ms,water_upload_ms,terrain_stream_cpu_ms,water_stream_cpu_ms,vegetation_population_ms,vegetation_request_ms,vegetation_poll_ms,vegetation_install_ms,traffic_stats_ms,advisor_cpu_ms,hud_model_ms,road_lod_request_ms,train_generic_ms,train_authored_ms,train_publish_ms,renderer_setup_ms,renderer_shadow_ms,renderer_ground_ms,renderer_buildings_ms,renderer_water_ms,renderer_finish_ms,loop_prefix_ms,frame_tail_ms,capacity_inputs_ms,civic_demand_ms,civic_access_ms,civic_allocation_ms,civic_statistics_ms,goods_tick_ms,goods_publish_ms,goods_statistics_ms,goods_road_colour_ms,info_view,overlay_gpu_ms,gpu_ms,resource_creation_ms,rail_upload_ms,rail_train_upload_ms,resource_creations,resource_pool_reclaim_ms,actor_template_upload_ms,compact_actor_update_ms,input_frame_wait_ms,input_to_submit_ms,sample_index,absolute_tick_begin,absolute_tick_end,sample_rendered_frame,planned_ticks,batch_budget_ms,batch_stop_reason,render_scale,render_scale_changes\n";
                     double web_sum = 0.0, render_sum = 0.0, cap_sum = 0.0, native_sum = 0.0, other_sum = 0.0;
                     double overview_sum = 0.0, prewarm_sum = 0.0;
                     for (std::size_t i = 0; i < perf_accumulator.frame_times_ms.size(); ++i) {
@@ -36014,7 +36029,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             << ',' << phases.input_frame_wait_ms << ',' << phases.input_to_submit_ms
                             << ',' << i << ',' << phases.diagnostic_tick_begin << ',' << phases.diagnostic_tick_end
                             << ',' << phases.diagnostic_rendered_frame << ',' << phases.diagnostic_planned_steps
-                            << ',' << phases.diagnostic_batch_budget_ms << ',' << phases.diagnostic_stop_reason << '\n';
+                            << ',' << phases.diagnostic_batch_budget_ms << ',' << phases.diagnostic_stop_reason
+                            << ',' << phases.render_scale << ',' << phases.render_scale_changes << '\n';
                     }
                     if (!frame_csv || !out) throw std::runtime_error("cannot write performance results");
                     out.precision(12);
@@ -36379,6 +36395,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\ngpu_budget_tier_1_frames=" << perf_accumulator.gpu_budget_tier_frames[1]
                         << "\ngpu_budget_tier_2_frames=" << perf_accumulator.gpu_budget_tier_frames[2]
                         << "\ngpu_budget_tier_3_frames=" << perf_accumulator.gpu_budget_tier_frames[3]
+                        << "\ndynamic_resolution_target_ms=" << visual_tuning.get(graphics::VisualTuningId::DynamicResolutionTargetMs)
+                        << "\ndynamic_resolution_active_frames=" << perf_accumulator.dynamic_resolution_active_frames
+                        << "\nrender_scale_mean=" << perf_accumulator.render_scale_sum / n
+                        << "\nrender_scale_minimum=" << perf_accumulator.render_scale_minimum
+                        << "\nrender_scale_reduced_frames=" << perf_accumulator.render_scale_reduced_frames
+                        << "\nrender_scale_changes=" << perf_accumulator.render_scale_changes
                         << "\ngpu_budget_final_detail_scale=" << renderer.gpu_budget_status().detail_scale
                         << "\ngpu_budget_final_material_scale=" << renderer.gpu_budget_status().material_scale
                         << "\ngpu_budget_final_post_scale=" << renderer.gpu_budget_status().post_scale

@@ -45,6 +45,20 @@ inline bool coarse_shadow_snap_allowed(unsigned map_resolution,
     return map_resolution % snap_resolution == 0U && far_resolution % snap_resolution == 0U;
 }
 
+// Moving casters (vehicles, trains, pedestrians) are copied over the cached
+// static depth and redrawn in every live cascade each frame. Where one texel
+// exceeds max_texel_metres a car-sized caster covers only a few filtered
+// texels; that cascade keeps its cached static depth instead. The receiver
+// blend band between cascades fades these shadows out rather than popping.
+inline constexpr double dynamic_shadow_max_texel_metres = .6;
+inline bool dynamic_shadow_cascade_allowed(bool limit_enabled, double cascade_world_height,
+    unsigned resolution, double max_texel_metres = dynamic_shadow_max_texel_metres) noexcept {
+    if (!limit_enabled) return true;
+    if (resolution == 0U || !(cascade_world_height > 0.0) || !std::isfinite(cascade_world_height))
+        return true;
+    return cascade_world_height / resolution <= max_texel_metres;
+}
+
 // Nested light-space cascades, selected by receiver coverage rather than a
 // camera-height switch. The small map keeps curb/pole contact, the other two
 // retain district silhouettes. No simulation/residency radius is changed.

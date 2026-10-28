@@ -1364,6 +1364,18 @@ int main() {
         if(initial[0].target_height==next[0].target_height)return 128;
         if(std::abs(next[0].target_height-view.target_height)>step*.5+1.e-9)return 129;
     }
+    {
+        // Standard view (145 m): near/mid cascades keep moving casters, the
+        // 1.35 m-texel outer cascade does not; disabling restores all three.
+        RoadCamera view{};view.world_height=145;
+        const auto cascades=sun_shadow_cameras(view,{.6F,.8F,0.F},2048U,3.0);
+        const unsigned resolutions[3]{2048U,1024U,1024U};
+        for(unsigned c=0;c<3;++c)
+            if(dynamic_shadow_cascade_allowed(true,cascades[c].world_height,resolutions[c])!=(c<2U) ||
+                !dynamic_shadow_cascade_allowed(false,cascades[c].world_height,resolutions[c]))return 286;
+        if(!dynamic_shadow_cascade_allowed(true,std::numeric_limits<double>::quiet_NaN(),1024U) ||
+            !dynamic_shadow_cascade_allowed(true,600.0,0U))return 287;
+    }
     // Verify phase on actual near/far viewport grids across XY and height
     // cell boundaries; arbitrary far ratios must expose fractional shifts.
     for(unsigned step:{16U,32U}) {

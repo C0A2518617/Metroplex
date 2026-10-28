@@ -1470,6 +1470,9 @@ int main() {
         // shadow-copy reuse. Photo mode must recover full-resolution targets.
         renderer.set_visual_quality(1U);
         auto gpu_tuning=renderer.visual_tuning();
+        // Manual scale only; GPU-time feedback may already hold this slow
+        // smoke below native and would mask the restoration check.
+        (void)gpu_tuning.set(VisualTuningId::DynamicResolutionTargetMs,0.F);
         (void)gpu_tuning.set(VisualTuningId::RenderScale,.75F);
         renderer.set_visual_tuning(gpu_tuning);frame(renderer);
         const auto reduced=renderer.scene_extent();
@@ -1500,15 +1503,17 @@ int main() {
 
         // A real dynamic caster must leave direct binding, refresh every active
         // merged slice, then reuse those slices while its pose stays unchanged.
+        // Coarse outer slices only receive the static copy (no moving casters).
         // Removing it must return to static-only rendering with no stale actor.
         const auto without_train=capture(renderer,directory/"shadow-static-only.bmp");
         renderer.set_rail_train_mesh(box(0,12,28,{.7F,.3F,.1F}));
         const auto before_dynamic_copies=renderer.live_shadow_copies();
         frame(renderer);
         const auto dynamic_cascades=renderer.frame_metrics().shadow_dynamic_caster_cascades;
-        require(dynamic_cascades>0U && renderer.frame_metrics().shadow_static_bind_cascades==0U &&
-            renderer.frame_metrics().shadow_live_refresh_cascades==dynamic_cascades &&
-            renderer.live_shadow_copies()==before_dynamic_copies+dynamic_cascades,
+        const auto refreshed_cascades=renderer.frame_metrics().shadow_live_refresh_cascades;
+        require(dynamic_cascades>0U && refreshed_cascades>=dynamic_cascades &&
+            renderer.frame_metrics().shadow_static_bind_cascades==0U &&
+            renderer.live_shadow_copies()==before_dynamic_copies+refreshed_cascades,
             "dynamic caster did not restore all merged shadow slices");
         const auto dynamic_copies=renderer.live_shadow_copies();
         const auto dynamic_reuses=renderer.live_shadow_reuses();
@@ -1520,7 +1525,7 @@ int main() {
         frame(renderer);
         require(renderer.frame_metrics().shadow_dynamic_caster_cascades==0U,
             "removed train retained dynamic shadow ownership");
-        if(static_direct)require(renderer.frame_metrics().shadow_static_bind_cascades==dynamic_cascades &&
+        if(static_direct)require(renderer.frame_metrics().shadow_static_bind_cascades==refreshed_cascades &&
             renderer.frame_metrics().shadow_live_refresh_cascades==0U &&
             renderer.live_shadow_copies()==dynamic_copies,
             "removing the last dynamic caster did not restore direct static shadows");

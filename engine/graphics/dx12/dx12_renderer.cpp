@@ -558,6 +558,18 @@ void Dx12Renderer::create_shadow_resources() {
     glass_range_cull_=!(glass_cull_length==1U && glass_cull_value[0]==L'0');
     core::log_format(core::LogLevel::Info,"Glass range culling default=ON (explicit 0 disables): {}",
         glass_range_cull_);
+    std::array<wchar_t,3> dynamic_shadow_value{};
+    const auto dynamic_shadow_length=GetEnvironmentVariableW(L"METROPLEX_DYNAMIC_SHADOW_CASCADE_LIMIT",
+        dynamic_shadow_value.data(),static_cast<DWORD>(dynamic_shadow_value.size()));
+    dynamic_shadow_cascade_limit_=!(dynamic_shadow_length==1U && dynamic_shadow_value[0]==L'0');
+    core::log_format(core::LogLevel::Info,"Dynamic shadow cascade limit default=ON (explicit 0 disables): {}",
+        dynamic_shadow_cascade_limit_);
+    std::array<wchar_t,3> dynamic_resolution_value{};
+    const auto dynamic_resolution_length=GetEnvironmentVariableW(L"METROPLEX_DYNAMIC_RESOLUTION",
+        dynamic_resolution_value.data(),static_cast<DWORD>(dynamic_resolution_value.size()));
+    dynamic_resolution_enabled_=!(dynamic_resolution_length==1U && dynamic_resolution_value[0]==L'0');
+    core::log_format(core::LogLevel::Info,"Dynamic 3D resolution default=ON (explicit 0 disables): {}",
+        dynamic_resolution_enabled_);
     static_assert(shadow_cascade_count_ == sun_shadow_cascade_count);
     std::array<wchar_t,3> raster_value{};
     const auto raster_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_RASTER_SHADOW_COPY",
@@ -7156,6 +7168,14 @@ void Dx12Renderer::read_gpu_timestamp(std::uint32_t frame) {
         temporal_history_valid_ = false;
         vegetation_visibility_dirty_ = true;
     }
+    {
+        // Resolution-only feedback; a zero target restores the maximum scale.
+        const auto tuning = effective_visual_tuning();
+        const bool photo = cinematic_ || photo_effects_[1] > 0.F;
+        (void)dynamic_resolution_.observe(static_cast<float>(frame_metrics_.gpu_frame_ms),
+            dynamic_resolution_enabled_ && !photo ? tuning.get(VisualTuningId::DynamicResolutionTargetMs) : 0.F,
+            tuning.get(VisualTuningId::DynamicResolutionMinimum), tuning.get(VisualTuningId::RenderScale));
+    }
     frame_metrics_.overlay_gpu_ms = values[12] >= values[11] ?
         static_cast<double>(values[12]-values[11])*1000.0/static_cast<double>(timestamp_frequency_) : 0.0;
     frame_metrics_.ui_gpu_ms = values[3] >= values[2] ?
@@ -9049,6 +9069,8 @@ void Dx12Renderer::render_frame() {
         timestamp_start + 30U);
     std::array<std::uint8_t,shadow_cascade_count_> dynamic_shadow_routes{};
     for(UINT cascade=0;cascade<active_cascades;++cascade) {
+        if(!cinematic_ && !dynamic_shadow_cascade_allowed(dynamic_shadow_cascade_limit_,
+            cascade_cameras[cascade].world_height,shadow_cascade_resolution(cascade)))continue;
         if(draw_local_roads&&!pending_rail_train_.indices.empty())dynamic_shadow_routes[cascade]|=1U;
         if(draw_local_roads&&!road_actors_.pending.indices.empty())dynamic_shadow_routes[cascade]|=2U;
         if(draw_local_roads&&std::any_of(road_actor_instance_templates_.begin(),road_actor_instance_templates_.end(),
@@ -9077,7 +9099,8 @@ void Dx12Renderer::render_frame() {
             instanced_casters?road_actor_instance_revision_:0U,
             baked_casters?std::bit_cast<std::uint32_t>(road_actors_.interpolation):0U,
             instanced_casters?std::bit_cast<std::uint32_t>(road_actor_instance_interpolation_):0U};
-        for(const auto& value:road_actor_instance_templates_) {
+        // Counts only describe drawn casters; a limited cascade draws none.
+        if(instanced_casters) for(const auto& value:road_actor_instance_templates_) {
             key.push_back(value.visible_counts[frame_index_][cascade+1U]);
             key.push_back(value.visible_counts[frame_index_][cascade+1U]&&value.packed_geometry ? value.packed_geometry->revision() : 0U);
         }
@@ -9184,6 +9207,9 @@ void Dx12Renderer::render_frame() {
             static_cast<float>(camera_.center_y));
         for(UINT cascade=0;cascade<active_cascades;++cascade) {
             if(!refresh_live_shadow[cascade])continue;
+            // A static-only refresh (no routes) must not leave moving casters
+            // behind: its key omits them, so later frames would reuse them.
+            if(dynamic_shadow_routes[cascade]==0U)continue;
             const D3D12_VIEWPORT cascade_viewport{0,0,float(shadow_cascade_resolution(cascade)),float(shadow_cascade_resolution(cascade)),0,1};
             const D3D12_RECT cascade_scissor{0,0,LONG(shadow_cascade_resolution(cascade)),LONG(shadow_cascade_resolution(cascade))};
             command_list_->RSSetViewports(1,&cascade_viewport);command_list_->RSSetScissorRects(1,&cascade_scissor);
@@ -12053,9 +12079,15 @@ void Dx12Renderer::rebuild_rail_ranges() {
 
 void Dx12Renderer::update_scene_resolution() {
     const auto tuning = effective_visual_tuning();
-    const auto scale = gpu_render_scale(tuning.get(VisualTuningId::RenderScale),
+    const bool photo = cinematic_ || photo_effects_[1]>0.F;
+    auto scale = gpu_render_scale(tuning.get(VisualTuningId::RenderScale),
         tuning.get(VisualTuningId::DynamicResolutionMinimum),gpu_budget_status().tier,
-        tuning.get(VisualTuningId::GpuTimeBudgetMs)>0.F,cinematic_ || photo_effects_[1]>0.F);
+        tuning.get(VisualTuningId::GpuTimeBudgetMs)>0.F,photo);
+    frame_metrics_.dynamic_resolution_active = dynamic_resolution_enabled_ && !photo &&
+        tuning.get(VisualTuningId::DynamicResolutionTargetMs)>0.F;
+    if(frame_metrics_.dynamic_resolution_active)scale=std::min(scale,dynamic_resolution_.scale());
+    frame_metrics_.render_scale = scale;
+    frame_metrics_.render_scale_changes = 0U;
     const rhi::Extent2D desired{std::max(1U,static_cast<unsigned>(std::lround(extent_.width*scale))),
         std::max(1U,static_cast<unsigned>(std::lround(extent_.height*scale)))};
     if(desired.width==scene_extent_.width && desired.height==scene_extent_.height)return;
@@ -12067,6 +12099,7 @@ void Dx12Renderer::update_scene_resolution() {
     depth_buffer_.Reset();dsv_heap_.Reset();
     scene_extent_=desired;
     create_depth_buffer();create_post_process_resources();
+    frame_metrics_.render_scale_changes = 1U;
     vegetation_visibility_dirty_=true;
     core::log_format(core::LogLevel::Info,"3D render resolution: {}x{} output={}x{} scale={}",
         desired.width,desired.height,extent_.width,extent_.height,scale);
