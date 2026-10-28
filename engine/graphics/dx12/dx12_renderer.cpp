@@ -1970,8 +1970,12 @@ void Dx12Renderer::create_terrain_pipeline() {
     auto& terrain_blend = pipeline_description.BlendState.RenderTarget[0];
     terrain_blend.BlendEnable = TRUE;
     terrain_blend.LogicOpEnable = FALSE;
-    terrain_blend.SrcBlend = D3D12_BLEND_SRC_ALPHA;
-    terrain_blend.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+    // Terrain radiance is opaque. Its alpha is 1, or 2.5 to tag terrain-owned
+    // water for the post-process reflection. Source-alpha blending turned that
+    // tag into 2.5*src-1.5*dst, painting resident lake/sea ground pure black
+    // wherever a brighter overview had already been drawn beneath it.
+    terrain_blend.SrcBlend = D3D12_BLEND_ONE;
+    terrain_blend.DestBlend = D3D12_BLEND_ZERO;
     terrain_blend.BlendOp = D3D12_BLEND_OP_ADD;
     terrain_blend.SrcBlendAlpha = D3D12_BLEND_ONE;
     terrain_blend.DestBlendAlpha = D3D12_BLEND_ZERO;
@@ -2047,9 +2051,8 @@ void Dx12Renderer::create_terrain_pipeline() {
     stencil.StencilWriteMask = 2U;
     stencil.FrontFace.StencilFunc = D3D12_COMPARISON_FUNC_NOT_EQUAL;
     stencil.BackFace = stencil.FrontFace;
-    // Water is opaque radiance; alpha carries its post-process reflection tag.
-    pipeline_description.BlendState.RenderTarget[0].SrcBlend = D3D12_BLEND_ONE;
-    pipeline_description.BlendState.RenderTarget[0].DestBlend = D3D12_BLEND_ZERO;
+    // Water is opaque radiance; alpha carries its post-process reflection tag
+    // (the shared terrain blend above is already ONE/ZERO for the same reason).
     throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),
         &pipeline_description, IID_PPV_ARGS(&terrain_water_pipeline_state_)),
         "CreateGraphicsPipelineState(landscape water coverage)");
