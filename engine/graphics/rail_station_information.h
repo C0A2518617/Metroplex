@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine/graphics/rail_render.h"
-#include "engine/graphics/rail_station_boarding_marks.h"
+#include "engine/rail/station_boarding_marks.h"
 #include "engine/graphics/rail_station_approach_indicator.h"
 
 #include <array>
@@ -69,7 +69,7 @@ struct RailStationApproachIndicator {
 
 struct RailStationInformationBoard {
     RailStationInformationAnchor anchor;
-    StationBoardingMarks boarding_marks;
+    rail::StationBoardingMarks boarding_marks;
     RailStationApproachIndicator approach;
     RailStationInformationStatus status = RailStationInformationStatus::NoService;
     std::string line_name, direction, status_label;
@@ -90,8 +90,7 @@ struct RailStationInformationSnapshot {
 [[nodiscard]] RailStationInformationSnapshot build_rail_station_information(
     const rail::RailNetwork&, std::span<const rail::RailVehicleRuntime* const>,
     std::span<const RailStationInformationAnchor>, std::uint64_t simulation_tick = 0U);
-[[nodiscard]] double rail_station_information_formation_elevation(
-    const rail::RailNetwork&, const rail::RailStation&, const terrain::TerrainHeightfield*);
+
 [[nodiscard]] std::vector<RailStationInformationAnchor> rail_station_information_anchors(
     const rail::RailNetwork&, const terrain::TerrainHeightfield* = nullptr,
     const RoadRenderBounds* = nullptr, CorridorRenderLod = CorridorRenderLod::Near);

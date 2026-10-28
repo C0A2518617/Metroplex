@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/graphics/dx12/dx12_pipeline_cache.h"
 #include "engine/graphics/building_detail_publication.h"
 #include "engine/graphics/overlay_pass_ranges.h"
 #include "engine/graphics/empty_overlay_retention.h"
@@ -19,6 +20,8 @@
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/static_instances.h"
 #include "engine/graphics/terrain_render.h"
+#include "engine/graphics/terrain_material_cache.h"
+#include "engine/graphics/virtual_material_range_types.h"
 #include "engine/graphics/terrain_visualization.h"
 #include "engine/graphics/terrain_vegetation.h"
 #include "engine/graphics/vegetation_visibility.h"
@@ -52,6 +55,7 @@
 #include <array>
 
 namespace metroplex::graphics::dx12 {
+struct VirtualMaterialAtlasResources;
 
 class Dx12Buffer final : public rhi::Buffer {
 public:
@@ -142,7 +146,7 @@ public:
     static constexpr std::uint32_t frame_count = 2;
     static constexpr std::uint32_t timestamps_per_frame = 40;
 
-    Dx12Renderer() = default;
+    Dx12Renderer();
     ~Dx12Renderer() override;
 
     Dx12Renderer(const Dx12Renderer&) = delete;
@@ -477,6 +481,10 @@ public:
     void set_actor_vertex_fast_path(bool enabled) noexcept { actor_vertex_fast_path_ = enabled; }
     // Diagnostic A/B policy. Set before publishing the first actor templates.
     void set_actor_storage_policy(bool compact_indices, bool device_local);
+    // Explicit residency boundary for diagnostic A/B scenes. Waits for the GPU
+    // and releases compact templates/arenas while retaining device/pipelines.
+    // Publishing an empty scene still retains residency for ordinary play.
+    void clear_actor_instance_residency();
     void set_full_authored_uploads(bool enabled) noexcept { full_authored_uploads_ = enabled; }
     struct AuthoredUploadMetrics { std::uint64_t requested = 0, transferred = 0, updates = 0, spatial_reused = 0, spatial_rebuilt = 0; double spatial_ms = 0; std::uint64_t shadow_reused = 0, shadow_rendered = 0; };
     [[nodiscard]] const AuthoredUploadMetrics& authored_upload_metrics() const { return authored_upload_metrics_; }
@@ -614,6 +622,7 @@ public:
     [[nodiscard]] WeatherState weather() const noexcept { return weather_; }
     void begin_resource_uploads() noexcept {
         frame_metrics_.last_upload_bytes = 0U;
+        frame_metrics_.road_prewarm_metadata_pages = 0U;
         frame_metrics_.terrain_upload_pages = 0U;
         frame_metrics_.terrain_upload_bytes = 0U;
         frame_metrics_.resource_creations = 0U;
@@ -688,6 +697,8 @@ public:
         std::size_t instances = 0;
         std::size_t rebuild_count = 0;
         std::size_t visible_pages = 0;
+        // Cold page metadata actually visited by incremental LOD staging.
+        std::size_t road_prewarm_metadata_pages = 0;
         std::size_t visible_terrain_pages = 0;
         std::size_t overview_terrain_draws = 0;
         std::size_t detailed_terrain_draws = 0;
@@ -764,7 +775,39 @@ public:
         // First cascade: ground, roads/rail, foliage, authored, fallback/detail.
         std::array<double, 5> gpu_shadow_near_detail_ms{};
         std::uint32_t shadow_static_redraw_cascades = 0;
+        std::array<std::uint32_t,3> shadow_invalidation_reasons{};
         std::uint32_t shadow_live_refresh_cascades = 0;
+        bool static_shadow_bind_enabled = false;
+        bool visible_water_gate_enabled = false;
+        bool specialized_terrain_enabled = false;
+        bool terrain_material_cache_enabled = false;
+        bool terrain_material_cache_hit = false;
+        bool terrain_material_cache_fill = false;
+        bool terrain_material_cache_invalidated = false;
+        std::uint64_t terrain_material_cache_bytes = 0;
+        bool specialized_terrain_selected = false;
+        bool perspective_temporal_enabled = false;
+        bool perspective_temporal_selected = false;
+        bool normal_composite_selected = false;
+        bool ground_air_lut_selected = false;
+        bool cloud_volume_lut_selected = false;
+        bool virtual_material_selected = false;
+        std::uint32_t virtual_material_fill_count = 0, virtual_material_invalidations = 0;
+        std::uint64_t virtual_material_cached_triangles = 0, virtual_material_fallback_triangles = 0;
+        std::uint64_t virtual_material_bytes = 0;
+        bool water_predication_enabled = false;
+        bool water_predication_issued = false;
+        // Delayed result from the fence-completed slot, like GPU timestamps.
+        bool water_predication_result_valid = false;
+        bool water_predication_result_visible = false;
+        std::uint32_t water_occlusion_query_draws = 0;
+        bool continuous_water_cull_enabled = false;
+        std::uint64_t continuous_water_source_indices = 0, continuous_water_visible_indices = 0;
+        std::uint32_t shadow_dynamic_caster_cascades = 0;
+        std::uint32_t shadow_static_bind_cascades = 0;
+        std::uint32_t water_visible_page_candidates = 0;
+        std::uint32_t water_scene_copy_passes = 0;
+        std::uint32_t water_empty_passes_skipped = 0;
         // Opaque authored, vegetation, detail/instances, and clear glazing.
         std::array<double, 4> gpu_scene_detail_ms{};
         // Transparent transport actors, parked panes, authored building panes.
@@ -897,6 +940,8 @@ private:
     D3D12_GPU_DESCRIPTOR_HANDLE descriptor_table_start(ID3D12DescriptorHeap* source);
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> frame_descriptor_heaps_[frame_count];
     std::unordered_map<ID3D12DescriptorHeap*, UINT> frame_descriptor_offsets_;
+    std::unordered_map<ID3D12DescriptorHeap*, UINT> frame_static_shadow_descriptor_offsets_;
+    bool frame_static_shadow_source_ = false;
     UINT frame_descriptor_cursor_ = 0;
 
     void update_resource_pool_metrics() noexcept;
@@ -928,6 +973,7 @@ private:
 
     Microsoft::WRL::ComPtr<IDXGIFactory7> factory_;
     Microsoft::WRL::ComPtr<ID3D12Device> device_;
+    Dx12PipelineCache pipeline_cache_;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> command_queue_;
     Microsoft::WRL::ComPtr<IDXGISwapChain3> swapchain_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> rtv_heap_;
@@ -965,8 +1011,32 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> preview_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> water_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> water_coverage_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> water_query_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12QueryHeap> water_query_heap_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> water_predicate_buffers_[frame_count];
+    Microsoft::WRL::ComPtr<ID3D12Resource> water_query_readback_;
+    std::array<bool,frame_count> water_query_pending_{};
+    bool water_query_last_visible_=false;
+    bool water_query_every_frame_=false;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> overview_overlay_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_pipeline_state_;
+    std::unordered_map<ID3D12PipelineState*,Microsoft::WRL::ComPtr<ID3D12PipelineState>> terrain_normal_pipelines_;
+    struct TerrainMaterialPipelines {
+        Microsoft::WRL::ComPtr<ID3D12PipelineState> read, write;
+    };
+    std::unordered_map<ID3D12PipelineState*,TerrainMaterialPipelines> terrain_material_pipelines_;
+    std::array<Microsoft::WRL::ComPtr<ID3D12Resource>,3> terrain_material_targets_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> terrain_material_srv_heap_,terrain_material_rtv_heap_;
+    rhi::Extent2D terrain_material_extent_{};
+    TerrainMaterialCachePolicy terrain_material_cache_policy_;
+    bool terrain_material_cache_enabled_=false;
+    bool virtual_material_enabled_=false;
+    std::unique_ptr<VirtualMaterialAtlasResources> virtual_atlas_;
+    struct VirtualMaterialPipelines {Microsoft::WRL::ComPtr<ID3D12PipelineState> bake,read;};
+    std::unordered_map<ID3D12PipelineState*,VirtualMaterialPipelines> virtual_material_pipelines_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> virtual_material_mip_pipeline_;
+    bool ensure_terrain_material_cache();
+    void release_terrain_material_cache();
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_overview_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_fallback_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_water_pipeline_state_;
@@ -974,6 +1044,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> building_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> building_depth_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_shadow_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> shadow_depth_copy_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_shadow_culled_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_fallback_shadow_pipeline_state_;
@@ -1015,9 +1086,21 @@ private:
     Microsoft::WRL::ComPtr<ID3D12RootSignature> post_process_root_signature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> ssao_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> temporal_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> temporal_perspective_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> bloom_extract_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> bloom_downsample_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> tone_map_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> tone_map_normal_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> ground_air_lut_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> tone_map_ground_air_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> ground_air_lut_target_;
+    bool experimental_ground_air_lut_ = true;
+    bool experimental_cloud_volume_lut_ = true;
+    unsigned cloud_volume_scale_ = 4U, cloud_volume_width_ = 0U, cloud_volume_height_ = 0U;
+    Microsoft::WRL::ComPtr<ID3D12Resource> cloud_volume_lut_target_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> cloud_volume_lut_pipeline_, tone_map_cloud_pipeline_,
+        tone_map_normal_cloud_pipeline_, tone_map_ground_air_cloud_pipeline_, photo_prepare_cloud_pipeline_;
+    bool experimental_normal_composite_ = true;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> photo_prepare_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> photo_bokeh_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> post_process_rtv_heap_;
@@ -1093,6 +1176,7 @@ private:
     std::array<bool, 3U> staged_road_lod_ready_{};
     CorridorRenderLod active_road_lod_ = CorridorRenderLod::Near;
     struct GpuTerrainPage {
+        virtual_material_cache::TerrainRanges virtual_ranges;
         bool contains_edited_terrain = false;
         std::unique_ptr<Dx12Buffer> vertices;
         std::unique_ptr<Dx12Buffer> indices;
@@ -1121,6 +1205,7 @@ private:
     };
     std::unordered_map<terrain::TerrainPageCoord, GpuWaterPage, terrain::TerrainPageCoordHash> water_pages_;
     struct GpuMetroOverview {
+        virtual_material_cache::TerrainRanges virtual_ranges;
         std::unique_ptr<Dx12Buffer> terrain_vertices;
         std::unique_ptr<Dx12Buffer> terrain_indices;
         std::unique_ptr<Dx12Buffer> terrain_visual;
@@ -1131,6 +1216,7 @@ private:
         std::unique_ptr<Dx12Buffer> surface_water_indices;
         std::unique_ptr<Dx12Buffer> surface_water_traffic;
         std::uint32_t surface_water_index_count = 0;
+        std::vector<MeshVisibilityRange> surface_water_ranges;
         RoadRenderBounds bounds{};
         RoadRenderBounds detail_ready_bounds{1.0,1.0,-1.0,-1.0};
         bool detail_pages_unrestricted = false;
@@ -1157,6 +1243,19 @@ private:
     GpuMetroOverview staged_metro_overview_;
     struct GpuInstanceBatch {
         std::unique_ptr<Dx12Buffer> instances;
+        // Initial publication shares one immutable allocation. Dirty updates
+        // migrate only their batch to its own independently retired buffer.
+        Dx12Buffer* initial_arena = nullptr;
+        std::size_t initial_offset = 0U;
+        [[nodiscard]] Dx12Buffer* instance_buffer() const noexcept {
+            return instances ? instances.get() : initial_arena;
+        }
+        [[nodiscard]] D3D12_VERTEX_BUFFER_VIEW instance_view() const {
+            auto view=instance_buffer()->vertex_buffer_view(sizeof(BuildingGpuInstance));
+            view.BufferLocation+=instances ? 0U : initial_offset;
+            view.SizeInBytes=static_cast<UINT>(used_bytes);
+            return view;
+        }
         std::vector<MeshVisibilityRange> visibility_ranges;
         RoadRenderBounds bounds{};
         std::size_t used_bytes = 0;
@@ -1164,6 +1263,7 @@ private:
         std::uint64_t content_hash = 0;
     };
     std::unordered_map<StaticInstanceBatchKey, GpuInstanceBatch, StaticInstanceBatchKeyHash> instance_batches_;
+    std::unique_ptr<Dx12Buffer> initial_building_instance_arena_;
     struct BuildingPageStamp {
         std::array<std::uint64_t, 4> hashes{};
         std::vector<StaticInstanceBatchKey> keys;
@@ -1317,6 +1417,13 @@ private:
     bool stable_authored_indices_ = true;
     bool full_spatial_rebuilds_ = false;
     bool shadow_cache_enabled_ = true;
+    bool experimental_raster_shadow_copy_ = false;
+    bool experimental_static_shadow_bind_ = true;
+    bool experimental_visible_water_ = true;
+    bool experimental_water_range_cull_ = false;
+    bool experimental_specialized_terrain_ = true;
+    bool experimental_water_predication_ = true;
+    bool experimental_perspective_temporal_ = true;
     bool overlay_pass_range_bypass_ = false;
     bool opaque_buildings_first_ = true;
     bool local_lamp_tiling_ = true;
@@ -1326,6 +1433,7 @@ private:
     std::size_t vehicle_headlight_count_ = 0U;
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_cache_keys_;
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_key_scratch_;
+    std::array<std::array<std::size_t,5>,shadow_cascade_count_> shadow_key_segment_ends_{};
     std::uint64_t authored_visibility_revision_ = 0;
     Microsoft::WRL::ComPtr<ID3D12Resource> road_texture_array_;
     Microsoft::WRL::ComPtr<ID3D12Resource> road_normal_map_;

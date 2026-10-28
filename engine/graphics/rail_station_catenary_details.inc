@@ -84,7 +84,7 @@ bool station_catenary_photo_details(RoadRenderMesh& mesh,const rail::RailStation
     double heading,double elevation,CorridorRenderLod lod,double mast_offset,
     double gantry_span,unsigned gantries) {
     using namespace station_catenary_detail;
-    if(!local_station_access::enabled(station) || lod==CorridorRenderLod::Far ||
+    if(!rail::local_station_access::enabled(station) || lod==CorridorRenderLod::Far ||
         gantries<2U || gantries>8U || !(gantry_span>0.) || !(mast_offset>0.))return false;
     const bool fine=lod==CorridorRenderLod::Near;
     const float steel[]{.30F,.33F,.34F,1.F};
@@ -118,7 +118,7 @@ bool station_catenary_photo_details(RoadRenderMesh& mesh,const rail::RailStation
         // conservative bridge-and-stair roof well, including member thickness.
         // All five supported station lengths clear this test on the existing
         // gantry grid; this fallback also keeps a future grid edit safe.
-        const bool tall=!local_station_access::in_roof_well(u,portal_half_depth+.035);
+        const bool tall=!rail::local_station_access::in_roof_well(u,portal_half_depth+.035);
         if(tall) {
             for(double side:{-1.,1.}) {
                 box(u,side*mast_offset,5.28,.14,.14,portal_peak-5.28,steel);

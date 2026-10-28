@@ -18,6 +18,7 @@ MetroplexはWindows向けの都市建設シミュレーション。C++20 / Direc
 | `engine/app/` | 起動、都市フィクスチャ、製品ループ、システムの接続 |
 | `engine/game/` | セッション、モード、進行、チュートリアル |
 | `engine/world/`・各シミュレーションモジュール | 都市状態、経済、建物、交通、公共サービス |
+| `engine/statistics/` | 保存される統計履歴と表示に依存しない系列データ |
 | `engine/graphics/` | 描画用データ、LOD、可視性。`dx12/`がGPUバックエンド |
 | `engine/platform/windows/` | Win32、WebView2、Windowsの入出力 |
 | `engine/persistence/`・`engine/shipping/` | ワールド保存、都市コンテナ、配布用診断 |

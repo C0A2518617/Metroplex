@@ -33,6 +33,7 @@ public:
     // Fixed visual captures still pump window messages, but must not accept
     // camera/gameplay input from the user's keyboard or mouse.
     void set_input_enabled(bool enabled) noexcept;
+    [[nodiscard]] bool input_enabled() const noexcept { return input_enabled_; }
     bool set_fullscreen(bool fullscreen) noexcept;
     [[nodiscard]] bool fullscreen() const noexcept { return fullscreen_; }
     [[nodiscard]] bool consume_left_click() noexcept;

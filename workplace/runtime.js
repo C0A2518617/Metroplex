@@ -1384,13 +1384,8 @@ window.enrichCityArticle = (source, locale) => {
     send({ type: 'control', name: 'Rail' });
     send({ type: 'control', name: rapid ? 'RailServiceRapid' : 'RailService' });
   };
-  // Module scripts register their snapshot listeners before DOMContentLoaded.
-  // The first catalog delta must not arrive before that listener exists.
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => send({ type: 'ready' }), { once: true });
-  } else {
-    send({ type: 'ready' });
-  }
+  // The modular entry point publishes readiness after its bridge and React
+  // roots are installed. DOMContentLoaded alone can hide a failed module load.
   const controlMap = {
     direct: 'InspectTool', select: 'InspectTool', roads: 'Roads', zones: 'Zoning', build: 'InspectTool', transit: 'Rail', props: 'Props',
     districts: 'MunicipalitiesScreen', demolish: 'Demolition',
@@ -2870,8 +2865,9 @@ window.enrichCityArticle = (source, locale) => {
     const output = document.getElementById('audioOutputStatus');
     if (output) output.textContent = state.audioReady ? '音声出力：準備完了（無音なら音量・出力先を確認）' : '音声出力を初期化できません';
   };
+  let retainedSnapshotDomains = null;
   window.chrome.webview.addEventListener('message', event => {
-    const state = event.data;
+    let state = event.data;
     if (state?.type === 'cityCamera') { updateMarkerCamera(state); return; }
     if (state?.type === 'citizenPolicyPreview') {
       window.applyCitizenPolicyPreview?.(state);
@@ -2887,6 +2883,41 @@ window.enrichCityArticle = (source, locale) => {
       return;
     }
     if (!state || state.type !== 'snapshot') return;
+    if (state.snapshotDelta === true) {
+      const fields = state.snapshotRetainedFields;
+      const sameCity = retainedSnapshotDomains && state.cityFeedSession != null &&
+        retainedSnapshotDomains.cityFeedSession === state.cityFeedSession;
+      if (!Object.hasOwn(state,'snapshotRetainedFields')) {
+        if (!sameCity || (state.history === undefined && retainedSnapshotDomains.history === undefined) ||
+            (state.cityFeed === undefined && retainedSnapshotDomains.cityFeed === undefined)) {
+          send({type:'ready',protocolVersion:1}); return;
+        }
+        state = { ...state,
+          history: state.history === undefined ? retainedSnapshotDomains.history : state.history,
+          cityFeed: state.cityFeed === undefined ? retainedSnapshotDomains.cityFeed : state.cityFeed };
+      } else {
+        const reserved = new Set(['__proto__','constructor','prototype','type','protocolVersion',
+          'cityFeedSession','snapshotRevision','snapshotBaseRevision','snapshotDelta','snapshotRetainedFields']);
+        const seen = new Set();
+        const valid = sameCity && state.protocolVersion === 1 && Array.isArray(fields) &&
+          Number.isSafeInteger(state.snapshotBaseRevision) && state.snapshotBaseRevision > 0 &&
+          Number.isSafeInteger(state.snapshotRevision) && state.snapshotRevision === state.snapshotBaseRevision + 1 &&
+          retainedSnapshotDomains.snapshotRevision === state.snapshotBaseRevision &&
+          fields.every(field => {
+            if (typeof field !== 'string' || reserved.has(field) || seen.has(field) ||
+                Object.hasOwn(state,field) || !Object.hasOwn(retainedSnapshotDomains,field)) return false;
+            seen.add(field); return true;
+          });
+        if (!valid) { send({type:'ready',protocolVersion:1}); return; }
+        state = { ...state };
+        for (const field of fields) state[field] = retainedSnapshotDomains[field];
+      }
+    } else if (retainedSnapshotDomains && retainedSnapshotDomains.cityFeedSession === state.cityFeedSession) {
+      state = { ...state,
+        history: state.history === undefined ? retainedSnapshotDomains.history : state.history,
+        cityFeed: state.cityFeed === undefined ? retainedSnapshotDomains.cityFeed : state.cityFeed };
+    }
+    retainedSnapshotDomains = state;
     window.MetroplexHud?.updateSnapshot(state);
     document.body.classList.toggle('store-capture', state.capturePresentation === true);
     const nativeLanguage = state.settings?.language;

@@ -8,6 +8,7 @@
 | 環境準備・ビルド・試験・撮影 | [開発手順](DEVELOPER_PLAYBOOK.md) |
 | 道路・区画・人口・経済・鉄道の規則 | [ゲーム仕様](01_GAME_DESIGN.md) |
 | システムの責務・描画・保存互換性 | [技術構成](02_TECHNICAL.md) |
+| 軽量化手法・実測効果・失敗例・残る性能課題 | [軽量化の記録](PERFORMANCE_OPTIMIZATION.md) |
 | 資産・材質・音声・制作と検証 | [コンテンツと描画](03_CONTENT_VISUAL.md) |
 | パッケージ作成・出荷前の残件 | [リリース](04_RELEASE.md) |
 | 記録済みのストア説明と公開要件 | [Steamworks記録](05_STEAMWORKS.md) |

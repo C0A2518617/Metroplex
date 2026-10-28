@@ -1,3 +1,4 @@
+#include "engine/graphics/road_render.h"
 #include "engine/rail/station_pedestrian_runtime.h"
 #include "engine/graphics/rail_station_information.h"
 #include "engine/graphics/station_pedestrian_render.h"
@@ -40,15 +41,15 @@ int main(){try {
     transport::RoadSourceSegment road{};road.id=1;road.from_node=1;road.to_node=2;road.profile=transport::RoadProfile::Local;
     require(roads.add_segment(road),"sidewalk");
     rail::StationPedestrianRuntimeConfig config{};config.maximum_agents_per_station=48;config.maximum_agents=48;
-    rail::StationPedestrianRuntime people(config);
+    rail::StationPedestrianRuntime people(graphics::road_pedestrian_access_query(),config);
     people.synchronize(network,roads,terrain);
     for(const auto& status:people.station_status())if(status.station_id==a)std::cout<<"support="<<int(status.support)<<'\n';
     require(people.supports_station(a),"Central connected route not supported");
     transport::RoadNetworkSource front_roads;from.position={-80,39.0};to.position={80,39.0};
     require(front_roads.add_node(from)&&front_roads.add_node(to)&&front_roads.add_segment(road),"front sidewalk");
-    rail::StationPedestrianRuntime front_people(config);front_people.synchronize(network,front_roads,terrain);
+    rail::StationPedestrianRuntime front_people(graphics::road_pedestrian_access_query(),config);front_people.synchronize(network,front_roads,terrain);
     require(front_people.supports_station(a),"main entrance is not connected");
-    const auto front_routes=rail::make_station_pedestrian_routes(network.stations().front(),0,0,&front_roads,&terrain,{}, {},&network);
+    const auto front_routes=rail::make_station_pedestrian_routes(graphics::road_pedestrian_access_query(),network.stations().front(),0,0,&front_roads,&terrain,{}, {},&network);
     require(front_routes.sidewalk.connected()&&front_routes.definition.nodes[front_routes.sidewalk.entrance_node].position.z>0,"front road uses opposite entrance");
     const auto anchors=graphics::rail_station_information_anchors(network);
     require(anchors.size()==8,"two Central stations need eight track boards");

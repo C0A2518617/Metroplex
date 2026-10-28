@@ -61,7 +61,9 @@ std::uint64_t capture(Renderer& renderer, const std::filesystem::path& path) {
     require(renderer.request_frame_capture(path), "base tile capture request failed");
     frame(renderer);
     const auto result = renderer.take_frame_capture_result();
-    require(result && result->success, "base tile framebuffer readback failed");
+    require(result.has_value(), "base tile framebuffer readback returned no result");
+    if (!result->success)
+        throw std::runtime_error("base tile framebuffer readback failed: " + result->error);
     return result->non_ui_pixel_hash;
 }
 void stage(Renderer& renderer, std::uint64_t key, std::uint64_t revision,
@@ -89,12 +91,25 @@ RoadRenderMesh dictionary_fixture(RoadRenderMesh mesh) {
     while(mesh.vertices.size()<2048U)mesh.vertices.push_back(original[mesh.vertices.size()%original.size()]);
     return mesh;
 }
-void stage_detail(Renderer& renderer, std::uint64_t key, const RoadRenderMesh& mesh, std::uint64_t city_epoch = 7) {
+void stage_detail(Renderer& renderer, std::uint64_t key, const RoadRenderMesh& mesh, std::uint64_t city_epoch) {
     for (int attempt = 0; attempt < 100; ++attempt) {
         if (renderer.stage_building_detail(key,mesh,city_epoch)) return;
         frame(renderer);
     }
     throw std::runtime_error("detail tile staging made no bounded progress");
+}
+void stage_partial_detail(Renderer& renderer, std::uint64_t key, const RoadRenderMesh& mesh,
+    std::uint64_t city_epoch, const char* completed_message, const char* progress_message) {
+    // Resource allocation and byte submission are separate bounded stages.
+    // Stop before rendering the first queued byte so cancellation below still
+    // exercises a live, unsubmitted copy into the replacement destination.
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        const auto uploaded = renderer.frame_metrics().last_upload_bytes;
+        require(!renderer.stage_building_detail(key,mesh,city_epoch,1),completed_message);
+        if (renderer.frame_metrics().last_upload_bytes > uploaded) return;
+        frame(renderer);
+    }
+    throw std::runtime_error(progress_message);
 }
 void render_issue_regressions(Renderer& renderer,const std::filesystem::path& directory) {
     renderer.clear_authored_building_tiles();
@@ -303,17 +318,40 @@ void temporal_issue_regressions(metroplex::platform::windows::Win32Window& windo
 void terrain_update_regressions(metroplex::platform::windows::Win32Window& window,
     const std::filesystem::path& directory) {
     using namespace metroplex;
-    Renderer renderer;
-    renderer.initialize(window.native_handle(),window.width(),window.height());
-    auto queue=validation_queue(renderer);
-    renderer.set_vsync(false);renderer.set_visual_quality(0);
-    renderer.set_time_of_day(12);renderer.set_animation_time(0);
-    renderer.set_exact_flat_terrain(true);
-    renderer.set_terrain_material(terrain::TerrainFixture::Flat,1U,-10.F);
+    // This fixture compares the exact screen cache against a cold native
+    // reference. Keep other material accelerators from changing that baseline.
+    struct ScopedMaterialOff {
+        const wchar_t* name;std::vector<wchar_t> saved;bool present;
+        explicit ScopedMaterialOff(const wchar_t* n):name(n) {
+            const DWORD size=GetEnvironmentVariableW(name,nullptr,0);
+            present=size!=0;saved.resize(size);
+            if(present)require(GetEnvironmentVariableW(name,saved.data(),size)==size-1U,
+                "cannot read terrain fixture environment");
+            require(SetEnvironmentVariableW(name,L"0")!=0,"cannot disable terrain fixture accelerator");
+        }
+        ~ScopedMaterialOff(){SetEnvironmentVariableW(name,present?saved.data():nullptr);}
+    } vt_off(L"METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL"),
+      noise_off(L"METROPLEX_EXPERIMENTAL_SMALL_NOISE_PREFIX");
+    const auto cache_flag_length = GetEnvironmentVariableW(
+        L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE", nullptr, 0U);
+    std::vector<wchar_t> cache_flag(cache_flag_length);
+    if (cache_flag_length != 0U)
+        require(GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE",
+            cache_flag.data(), cache_flag_length) == cache_flag_length-1U,
+            "cannot read terrain cache flag");
+    const bool explicitly_disabled = cache_flag_length == 2U && cache_flag[0] == L'0';
+    const bool test_cache = !explicitly_disabled;
     RoadCamera camera;
     camera.projection=CameraProjection::Orthographic;
-    camera.world_height=140;camera.distance=150;camera.pitch=1.4;
-    renderer.set_camera(camera,MetroZoomBand::Close);
+    camera.world_height=140;camera.distance=150;camera.pitch=.65;
+    const auto configure=[&](Renderer& target) {
+        target.set_vsync(false);target.set_visual_quality(0);
+        target.set_time_of_day(12);target.set_animation_time(0);
+        target.set_deterministic_capture(true);
+        target.set_exact_flat_terrain(true);
+        target.set_terrain_material(terrain::TerrainFixture::Flat,1U,-10.F);
+        target.set_camera(camera,MetroZoomBand::Close);
+    };
     const auto make_page=[](int id,float x) {
         TerrainRenderPage page;
         page.id={id,0};page.bounds={x-30,-40,x+30,40};
@@ -331,9 +369,112 @@ void terrain_update_regressions(metroplex::platform::windows::Win32Window& windo
     };
     std::array<TerrainRenderPage,2U> pages{make_page(0,-30),make_page(1,30)};
     const std::array<const TerrainRenderPage*,2U> views{&pages[0],&pages[1]};
+    // Capture the original shader in a separate renderer with the feature
+    // explicitly disabled. The environment is read at renderer initialization.
+    std::uint64_t uncached_reference=0;
+    if (test_cache) {
+        require(SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE", L"0") != 0,
+            "cannot disable terrain cache for baseline");
+        Renderer reference;
+        reference.initialize(window.native_handle(),window.width(),window.height());
+        configure(reference);
+        require(reference.update_terrain_pages(views),"reference terrain install failed");
+        uncached_reference=capture(reference,directory/"terrain-cache-reference.png");
+        require(!reference.frame_metrics().terrain_material_cache_enabled,
+            "reference renderer unexpectedly enabled terrain cache");
+        reference.shutdown();
+        // Restore the original override, including a missing or longer value.
+        // The reference renderer was initialized with an explicit zero only.
+        require(SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE",
+            cache_flag_length == 0U ? nullptr : cache_flag.data()) != 0,
+            "cannot restore terrain cache flag");
+    }
+    Renderer renderer;
+    renderer.initialize(window.native_handle(),window.width(),window.height());
+    auto queue=validation_queue(renderer);
+    configure(renderer);
     require(renderer.update_terrain_pages(views),"initial terrain install failed");
     const auto initial=capture(renderer,directory/"terrain-initial.png");
     require(renderer.frame_metrics().visible_terrain_pages==2U,"terrain fixture is not visible");
+    if (explicitly_disabled) {
+        require(!renderer.frame_metrics().terrain_material_cache_enabled &&
+            !renderer.frame_metrics().terrain_material_cache_fill &&
+            !renderer.frame_metrics().terrain_material_cache_hit &&
+            renderer.frame_metrics().terrain_material_cache_bytes==0U,
+            "explicitly disabled terrain cache was used");
+    }
+    if (test_cache) {
+        require(renderer.frame_metrics().terrain_material_cache_enabled &&
+            !renderer.frame_metrics().terrain_material_cache_hit &&
+            !renderer.frame_metrics().terrain_material_cache_fill,
+            "first terrain frame should use uncached fallback");
+        require(initial==uncached_reference,"uncached terrain baseline differs");
+        const auto filled=capture(renderer,directory/"terrain-cache-fill.png");
+        require(renderer.frame_metrics().terrain_material_cache_fill &&
+            !renderer.frame_metrics().terrain_material_cache_hit &&
+            renderer.frame_metrics().terrain_material_cache_bytes>0,
+            "stable terrain did not fill the material cache");
+        require(filled==uncached_reference,"terrain cache fill changed the image");
+        const auto hit=capture(renderer,directory/"terrain-cache-hit.png");
+        require(renderer.frame_metrics().terrain_material_cache_hit &&
+            !renderer.frame_metrics().terrain_material_cache_fill,
+            "stable terrain did not reuse the material cache");
+        require(hit==uncached_reference,"terrain cache hit changed the image");
+
+        // These modes are ineligible; their own stable image must survive
+        // repeated fallback frames, and returning to normal must refill.
+        renderer.set_visual_quality(3U);
+        const auto cinema=capture(renderer,directory/"terrain-cache-cinema.png");
+        require(!renderer.frame_metrics().terrain_material_cache_hit &&
+            !renderer.frame_metrics().terrain_material_cache_fill,
+            "cinematic terrain unexpectedly used the cache");
+        require(capture(renderer,directory/"terrain-cache-cinema-repeat.png")==cinema &&
+            !renderer.frame_metrics().terrain_material_cache_hit &&
+            !renderer.frame_metrics().terrain_material_cache_fill,
+            "cinematic fallback changed on repeat");
+        renderer.set_visual_quality(0U);
+        (void)capture(renderer,directory/"terrain-cache-normal-return.png");
+        (void)capture(renderer,directory/"terrain-cache-normal-refill.png");
+        require(capture(renderer,directory/"terrain-cache-normal-hit.png")==initial &&
+            renderer.frame_metrics().terrain_material_cache_hit,
+            "normal terrain did not recover after cinematic mode");
+        renderer.set_terrain_visualization(TerrainVisualizationMode::Contours);
+        const auto contours=capture(renderer,directory/"terrain-cache-contours.png");
+        require(!renderer.frame_metrics().terrain_material_cache_hit &&
+            !renderer.frame_metrics().terrain_material_cache_fill,
+            "terrain visualization unexpectedly used the cache");
+        require(capture(renderer,directory/"terrain-cache-contours-repeat.png")==contours &&
+            !renderer.frame_metrics().terrain_material_cache_hit &&
+            !renderer.frame_metrics().terrain_material_cache_fill,
+            "terrain visualization fallback changed on repeat");
+        renderer.set_terrain_visualization(TerrainVisualizationMode::None);
+        (void)capture(renderer,directory/"terrain-cache-visualization-return.png");
+        (void)capture(renderer,directory/"terrain-cache-visualization-refill.png");
+        require(capture(renderer,directory/"terrain-cache-visualization-hit.png")==initial &&
+            renderer.frame_metrics().terrain_material_cache_hit,
+            "normal terrain did not recover after visualization");
+
+        camera.center_x+=4.0;
+        renderer.set_camera(camera,MetroZoomBand::Close);
+        const auto moved=capture(renderer,directory/"terrain-cache-moved.png");
+        require(renderer.frame_metrics().terrain_material_cache_invalidated &&
+            !renderer.frame_metrics().terrain_material_cache_hit &&
+            !renderer.frame_metrics().terrain_material_cache_fill,
+            "camera move did not invalidate and fall back");
+        require(capture(renderer,directory/"terrain-cache-moved-fill.png")==moved &&
+            renderer.frame_metrics().terrain_material_cache_fill,
+            "camera move did not refill the cache");
+        require(capture(renderer,directory/"terrain-cache-moved-hit.png")==moved &&
+            renderer.frame_metrics().terrain_material_cache_hit,
+            "camera move cache reuse changed the image");
+        camera.center_x-=4.0;
+        renderer.set_camera(camera,MetroZoomBand::Close);
+        (void)capture(renderer,directory/"terrain-cache-return.png");
+        (void)capture(renderer,directory/"terrain-cache-return-fill.png");
+        require(capture(renderer,directory/"terrain-cache-return-hit.png")==initial &&
+            renderer.frame_metrics().terrain_material_cache_hit,
+            "return camera did not restore cached image");
+    }
     const auto initial_used=renderer.frame_metrics().used_buffer_bytes;
     auto changed=pages;
     for(auto& page:changed) {
@@ -355,6 +496,50 @@ void terrain_update_regressions(metroplex::platform::windows::Win32Window& windo
         "second visual terrain page uploaded geometry");
     const auto updated=capture(renderer,directory/"terrain-updated.png");
     require(updated!=initial,"new terrain visual values did not reach the framebuffer");
+    if (test_cache) {
+        require(renderer.frame_metrics().terrain_material_cache_invalidated &&
+            !renderer.frame_metrics().terrain_material_cache_hit &&
+            !renderer.frame_metrics().terrain_material_cache_fill,
+            "terrain buffer update did not invalidate cache");
+        require(capture(renderer,directory/"terrain-cache-updated-fill.png")==updated &&
+            renderer.frame_metrics().terrain_material_cache_fill,
+            "updated terrain did not refill cache");
+        require(capture(renderer,directory/"terrain-cache-updated-hit.png")==updated &&
+            renderer.frame_metrics().terrain_material_cache_hit,
+            "updated terrain cache changed image");
+        // Resize the actual client as well as the swap chain: capture reads
+        // back the presented window, whose extent must match the back buffer.
+        RECT original_window{};
+        require(GetWindowRect(window.native_handle(), &original_window) != 0,
+            "cannot read window bounds for resize test");
+        const auto original_width=window.width(), original_height=window.height();
+        require(SetWindowPos(window.native_handle(), nullptr, 0, 0,
+            original_window.right-original_window.left+16,
+            original_window.bottom-original_window.top+16,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) != 0,
+            "cannot resize test window");
+        require(window.width()==original_width+16U && window.height()==original_height+16U,
+            "test window client did not resize");
+        renderer.resize(window.width(),window.height());
+        const auto resized=capture(renderer,directory/"terrain-cache-resized.png");
+        require(!renderer.frame_metrics().terrain_material_cache_hit &&
+            !renderer.frame_metrics().terrain_material_cache_fill,
+            "resize reused stale cache");
+        require(capture(renderer,directory/"terrain-cache-resized-fill.png")==resized &&
+            renderer.frame_metrics().terrain_material_cache_fill,
+            "resized terrain did not refill cache");
+        require(capture(renderer,directory/"terrain-cache-resized-hit.png")==resized &&
+            renderer.frame_metrics().terrain_material_cache_hit,
+            "resized terrain cache changed image");
+        require(SetWindowPos(window.native_handle(), nullptr, 0, 0,
+            original_window.right-original_window.left,
+            original_window.bottom-original_window.top,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) != 0,
+            "cannot restore test window");
+        require(window.width()==original_width && window.height()==original_height,
+            "test window client did not restore");
+        renderer.resize(window.width(),window.height());
+    }
 
     // Cancelling a staged visual replacement must leave the active geometry
     // and visual buffers intact, even after staging has submitted to the GPU.
@@ -379,6 +564,17 @@ void terrain_update_regressions(metroplex::platform::windows::Win32Window& windo
         "changed terrain geometry was incorrectly retained");
     const auto raised=capture(renderer,directory/"terrain-raised.png");
     require(raised!=updated,"terrain shape edit did not reach the framebuffer");
+    if (test_cache) {
+        require(!renderer.frame_metrics().terrain_material_cache_hit &&
+            !renderer.frame_metrics().terrain_material_cache_fill,
+            "terrain geometry update reused cached material");
+        require(capture(renderer,directory/"terrain-cache-raised-fill.png")==raised &&
+            renderer.frame_metrics().terrain_material_cache_fill,
+            "terrain geometry update did not refill cache");
+        require(capture(renderer,directory/"terrain-cache-raised-hit.png")==raised &&
+            renderer.frame_metrics().terrain_material_cache_hit,
+            "terrain geometry cache changed image");
+    }
     ++changed[0].source_version;++changed[0].visual_version;
     changed[0].visual_values=pages[0].visual_values;
     require(renderer.update_terrain_pages(changed_views) && renderer.frame_metrics().terrain_upload_bytes==4U,
@@ -411,6 +607,361 @@ void terrain_update_regressions(metroplex::platform::windows::Win32Window& windo
     validate_gpu_messages(queue.Get());
 }
 
+void cloud_volume_gpu_regressions(metroplex::platform::windows::Win32Window& window,
+    const std::filesystem::path& directory) {
+    struct ScopedEnv {
+        const wchar_t* name; std::vector<wchar_t> saved; bool present;
+        ScopedEnv(const wchar_t* n,const wchar_t* value):name(n) {
+            const DWORD size=GetEnvironmentVariableW(name,nullptr,0);
+            present=size!=0; saved.resize(size);
+            if(present)require(GetEnvironmentVariableW(name,saved.data(),size)==size-1U,"cannot read cloud test environment");
+            require(SetEnvironmentVariableW(name,value)!=0,"cannot set cloud test environment");
+        }
+        ~ScopedEnv(){SetEnvironmentVariableW(name,present?saved.data():nullptr);}
+    } enabled(L"METROPLEX_EXPERIMENTAL_CLOUD_VOLUME_LUT",L"0"),
+      scale(L"METROPLEX_CLOUD_VOLUME_SCALE",L"4");
+    const auto setup=[&](Renderer& renderer) {
+        renderer.initialize(window.native_handle(),window.width(),window.height());
+        renderer.set_vsync(false);renderer.set_visual_quality(0);renderer.set_time_of_day(12);
+        renderer.set_animation_time(0);renderer.set_deterministic_capture(true);
+        RoadCamera camera;camera.world_height=145;camera.pitch=1.4;
+        renderer.set_camera(camera,MetroZoomBand::Close);
+    };
+    Renderer fallback;setup(fallback);auto fallback_queue=validation_queue(fallback);
+    (void)capture(fallback,directory/"cloud-volume-fallback.png");
+    require(!fallback.frame_metrics().cloud_volume_lut_selected,"disabled cloud LUT was selected");
+    fallback.shutdown();validate_gpu_messages(fallback_queue.Get());
+    require(SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_CLOUD_VOLUME_LUT",L"1")!=0,
+        "cannot enable cloud LUT");
+    Renderer renderer;setup(renderer);auto queue=validation_queue(renderer);
+    (void)capture(renderer,directory/"cloud-volume-quarter.png");
+    require(renderer.frame_metrics().cloud_volume_lut_selected,"cloud LUT was not selected on sky view");
+    renderer.set_visual_quality(3U);renderer.set_photo_effects({100.F,1.F,0.F});
+    (void)capture(renderer,directory/"cloud-volume-cinema-dof.png");
+    require(renderer.frame_metrics().cloud_volume_lut_selected && renderer.photo_target_bytes()>0,
+        "cloud LUT was not selected with cinematic depth of field");
+    renderer.set_photo_effects({0,0,0});renderer.set_visual_quality(0U);
+    RECT original{};require(GetWindowRect(window.native_handle(),&original)!=0,"cannot read cloud test window bounds");
+    const auto width=window.width(),height=window.height();
+    require(SetWindowPos(window.native_handle(),nullptr,0,0,original.right-original.left+17,
+        original.bottom-original.top+15,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)!=0,"cannot resize cloud test window");
+    require(window.width()==width+17U && window.height()==height+15U,"cloud test client did not resize");
+    require(SetEnvironmentVariableW(L"METROPLEX_CLOUD_VOLUME_SCALE",L"2")!=0,"cannot select half cloud LUT");
+    renderer.resize(window.width(),window.height());
+    (void)capture(renderer,directory/"cloud-volume-half-resized.png");
+    require(renderer.frame_metrics().cloud_volume_lut_selected,"cloud LUT did not recover after resize");
+    require(SetWindowPos(window.native_handle(),nullptr,0,0,original.right-original.left,
+        original.bottom-original.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)!=0,"cannot restore cloud test window");
+    renderer.resize(window.width(),window.height());
+    frame(renderer);require(renderer.frame_metrics().cloud_volume_lut_selected,"cloud LUT did not recover after restoring size");
+    renderer.shutdown();validate_gpu_messages(queue.Get());
+}
+
+void virtual_material_gpu_regressions(metroplex::platform::windows::Win32Window& window,
+    const std::filesystem::path& directory) {
+    using namespace metroplex;
+    // Preserve the caller's environment even on a failed assertion.
+    struct ScopedEnv {
+        const wchar_t* name; std::vector<wchar_t> saved; bool present;
+        ScopedEnv(const wchar_t* n,const wchar_t* value):name(n) {
+            const DWORD size=GetEnvironmentVariableW(name,nullptr,0);
+            present=size!=0; saved.resize(size);
+            if(present) require(GetEnvironmentVariableW(name,saved.data(),size)==size-1U,"cannot read test environment");
+            require(SetEnvironmentVariableW(name,value)!=0,"cannot set test environment");
+        }
+        ~ScopedEnv(){SetEnvironmentVariableW(name,present?saved.data():nullptr);}
+    } virtual_on(L"METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL",L"1"),
+      screen_off(L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE",L"0"),
+      noise_off(L"METROPLEX_EXPERIMENTAL_SMALL_NOISE_PREFIX",L"0");
+    Renderer renderer;
+    renderer.initialize(window.native_handle(),window.width(),window.height());
+    auto queue=validation_queue(renderer);
+    renderer.set_vsync(false);renderer.set_visual_quality(0);
+    renderer.set_time_of_day(12);renderer.set_animation_time(0);
+    renderer.set_deterministic_capture(true);renderer.set_exact_flat_terrain(true);
+    renderer.set_terrain_material(terrain::TerrainFixture::Flat,1U,-10.F);
+    RoadCamera camera;camera.projection=CameraProjection::Orthographic;
+    camera.center_x=4;camera.center_y=4;camera.world_height=8;camera.distance=150;camera.pitch=.65;
+    renderer.set_camera(camera,MetroZoomBand::Close);
+    TerrainRenderPage page;page.id={0,0};page.bounds={-20,-20,28,28};
+    page.source_version=page.geometry_version=page.visual_version=1;
+    // 48 cells per row: 32-triangle ranges in the middle third have no
+    // mesh outer boundary in their filter-support box.
+    constexpr unsigned cells=48,side=cells+1;
+    page.mesh.vertices.resize(side*side);
+    for(unsigned z=0;z<side;++z)for(unsigned x=0;x<side;++x) {
+        auto& vertex=page.mesh.vertices[z*side+x];
+        vertex.position[0]=float(x)-20.F;vertex.position[2]=float(z)-20.F;
+        vertex.water_depth=-2.F;
+    }
+    for(unsigned z=0;z<cells;++z)for(unsigned x=0;x<cells;++x) {
+        const auto a=z*side+x,b=a+1,c=a+side,d=c+1;
+        page.mesh.indices.insert(page.mesh.indices.end(),{a,c,b,b,c,d});
+    }
+    page.visual_values.assign(page.mesh.vertices.size(),terrain::pack_terrain_visual_land_cover(terrain::TerrainLandCover::Grassland,.5F));
+    const std::array<const TerrainRenderPage*,1> views{&page};
+    require(renderer.update_terrain_pages(views),"virtual material terrain install failed");
+    const auto wait_selected=[&](const char* message) {
+        bool filled=false;
+        for(unsigned i=0;i<96;++i) {
+            frame(renderer);
+            filled |= renderer.frame_metrics().virtual_material_fill_count>0;
+            if(renderer.frame_metrics().virtual_material_selected) {
+                require(renderer.frame_metrics().virtual_material_cached_triangles>0 &&
+                    renderer.frame_metrics().virtual_material_bytes>0,"virtual material selected without resident triangles");
+                return filled;
+            }
+        }
+        throw std::runtime_error(message);
+    };
+    require(wait_selected("virtual material did not select a resident range"),
+        "virtual material selected without filling a tile");
+    (void)capture(renderer,directory/"virtual-material-initial.png");
+    require(renderer.frame_metrics().virtual_material_selected &&
+        renderer.frame_metrics().virtual_material_fallback_triangles>0,
+        "outer boundary did not fall back alongside eligible interior");
+    // Zoom within the eligible close range still changes material inputs.
+    // Both transitions must invalidate old slots and refill.
+    const auto original_camera_height=camera.world_height;
+    camera.world_height=6;renderer.set_camera(camera,MetroZoomBand::Close);
+    frame(renderer);
+    require(renderer.frame_metrics().virtual_material_invalidations>0,
+        "zoom-in did not invalidate the previous atlas scale");
+    bool zoom_in_filled=renderer.frame_metrics().virtual_material_fill_count>0;
+    if(!renderer.frame_metrics().virtual_material_selected)
+        zoom_in_filled |= wait_selected("virtual material did not recover after zoom-in");
+    require(zoom_in_filled,"zoom-in selected without filling the new atlas scale");
+    camera.world_height=original_camera_height;renderer.set_camera(camera,MetroZoomBand::Close);
+    frame(renderer);
+    require(renderer.frame_metrics().virtual_material_invalidations>0,
+        "zoom-out did not invalidate the previous atlas scale");
+    bool zoom_out_filled=renderer.frame_metrics().virtual_material_fill_count>0;
+    if(!renderer.frame_metrics().virtual_material_selected)
+        zoom_out_filled |= wait_selected("virtual material did not recover after zoom-out");
+    require(zoom_out_filled,"zoom-out selected without filling the restored atlas scale");
+
+    // Exercise a non-origin page table and the deliberate distant fallback.
+    const auto original_page=page;const auto original_camera=camera;
+    std::array<TerrainRenderPage,2> translated_pages;
+    std::array<RoadCamera,2> translated_cameras;
+    const std::array<double,2> translated_heights{8.,1800.};
+    for(unsigned fixture=0;fixture<2;++fixture) {
+        page=original_page;const float scale=fixture==0?1.F:8.F;
+        for(auto& vertex:page.mesh.vertices) {
+            vertex.position[0]=1000.F+(vertex.position[0]-4.F)*scale;
+            vertex.position[2]=-1000.F+(vertex.position[2]-4.F)*scale;
+        }
+        const float half=24.F*scale;
+        page.bounds={1000.F-half,-1000.F-half,1000.F+half,-1000.F+half};
+        page.source_version=page.geometry_version=10U+fixture;
+        camera.center_x=1000.;camera.center_y=-1000.;camera.world_height=translated_heights[fixture];
+        renderer.set_camera(camera,MetroZoomBand::Close);
+        require(renderer.update_terrain_pages(views),"translated terrain install failed");
+        if(fixture==0)(void)wait_selected("translated virtual material never selected");
+        else frame(renderer);
+        (void)capture(renderer,directory/(fixture==0?"virtual-translated-near.png":"virtual-translated-far.png"));
+        if(fixture==0)require(renderer.frame_metrics().virtual_material_selected && renderer.frame_metrics().virtual_material_cached_triangles>0,
+            "translated near capture did not use virtual material");
+        else require(!renderer.frame_metrics().virtual_material_selected && renderer.frame_metrics().virtual_material_cached_triangles==0 &&
+            renderer.frame_metrics().virtual_material_fallback_triangles>0,"translated far capture did not fall back");
+        translated_pages[fixture]=page;translated_cameras[fixture]=camera;
+    }
+    page=original_page;page.source_version=page.geometry_version=20U;
+    camera=original_camera;renderer.set_camera(camera,MetroZoomBand::Close);
+    require(renderer.update_terrain_pages(views),"translated terrain fixture did not restore");
+    (void)wait_selected("virtual material did not recover after translated fixtures");
+
+    camera.center_x+=2;renderer.set_camera(camera,MetroZoomBand::Close);
+    (void)wait_selected("virtual material did not recover after camera movement");
+    (void)capture(renderer,directory/"virtual-material-moved.png");
+    ++page.source_version;++page.geometry_version;
+    for(auto& v:page.mesh.vertices)v.position[1]=1.F;
+    require(renderer.update_terrain_pages(views),"virtual material geometry edit failed");
+    frame(renderer);
+    require(renderer.frame_metrics().virtual_material_invalidations>0,
+        "virtual material retained stale geometry tiles");
+    (void)wait_selected("virtual material did not recover after geometry edit");
+    RECT original{};
+    require(GetWindowRect(window.native_handle(),&original)!=0,"cannot read virtual test window bounds");
+    const auto original_width=window.width(),original_height=window.height();
+    require(SetWindowPos(window.native_handle(),nullptr,0,0,
+        original.right-original.left+16,original.bottom-original.top+16,
+        SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)!=0,"cannot resize virtual test window");
+    require(window.width()==original_width+16U && window.height()==original_height+16U,
+        "virtual test client did not resize");
+    renderer.resize(window.width(),window.height());
+    (void)wait_selected("virtual material did not recover after resize");
+    (void)capture(renderer,directory/"virtual-material-resized.png");
+    require(SetWindowPos(window.native_handle(),nullptr,0,0,
+        original.right-original.left,original.bottom-original.top,
+        SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)!=0,"cannot restore virtual test window");
+    require(window.width()==original_width && window.height()==original_height,
+        "virtual test client did not restore");
+    renderer.resize(window.width(),window.height());
+    renderer.set_visual_quality(3U);
+    frame(renderer);
+    require(!renderer.frame_metrics().virtual_material_selected &&
+        renderer.frame_metrics().virtual_material_fill_count==0,
+        "cinematic terrain unexpectedly used virtual material");
+    renderer.set_visual_quality(0U);
+    (void)wait_selected("virtual material did not recover after cinematic fallback");
+    // Remove one interior grid cell after proving the original mesh selected
+    // VT. A changed geometry revision must invalidate old published tiles.
+    const auto prior_indices=page.mesh.indices.size();
+    const std::size_t hole_first=(24U*cells+24U)*6U;
+    require(hole_first+6U<=prior_indices,"hole fixture index outside grid");
+    page.mesh.indices.erase(page.mesh.indices.begin()+hole_first,page.mesh.indices.begin()+hole_first+6U);
+    require(page.mesh.indices.size()+6U==prior_indices,"hole fixture did not remove one cell");
+    ++page.source_version;++page.geometry_version;
+    require(renderer.update_terrain_pages(views),"virtual hole terrain update failed");
+    const auto hole_hash=capture(renderer,directory/"virtual-material-hole.png");
+    require(renderer.frame_metrics().virtual_material_invalidations>0 &&
+        !renderer.frame_metrics().virtual_material_selected &&
+        renderer.frame_metrics().virtual_material_cached_triangles==0 &&
+        renderer.frame_metrics().virtual_material_fallback_triangles>0,
+        "hole did not invalidate VT and fall back to native terrain");
+    renderer.shutdown();validate_gpu_messages(queue.Get());
+    require(SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL",L"0")!=0,
+        "cannot disable virtual material for hole baseline");
+    // Compare translated captures to an independent native-material renderer.
+    // Count near-black resident pixels only where native was clearly lit; this
+    // catches missing page-table reads without demanding exact VT material.
+    for(unsigned fixture=0;fixture<2;++fixture) {
+        Renderer native;native.initialize(window.native_handle(),window.width(),window.height());
+        auto native_queue=validation_queue(native);
+        native.set_vsync(false);native.set_visual_quality(0);native.set_time_of_day(12);native.set_animation_time(0);
+        native.set_deterministic_capture(true);native.set_exact_flat_terrain(true);
+        native.set_terrain_material(terrain::TerrainFixture::Flat,1U,-10.F);
+        native.set_camera(translated_cameras[fixture],MetroZoomBand::Close);
+        const std::array<const TerrainRenderPage*,1> translated_view{&translated_pages[fixture]};
+        require(native.update_terrain_pages(translated_view),"translated native terrain install failed");
+        const auto reference_path=directory/(fixture==0?"virtual-translated-near-native.png":"virtual-translated-far-native.png");
+        (void)capture(native,reference_path);
+        native.shutdown();validate_gpu_messages(native_queue.Get());
+        const auto resident=png_pixels(directory/(fixture==0?"virtual-translated-near.png":"virtual-translated-far.png"));
+        const auto baseline=png_pixels(reference_path);
+        require(resident.size()==baseline.size(),"translated images have different dimensions");
+        std::size_t suspect=0;
+        for(std::size_t i=0;i+3<resident.size();i+=4) {
+            const unsigned native_light=unsigned(baseline[i])+baseline[i+1]+baseline[i+2];
+            const unsigned resident_light=unsigned(resident[i])+resident[i+1]+resident[i+2];
+            if(native_light>=96U && resident_light<=6U)++suspect;
+        }
+        require(suspect<=8U,"translated virtual material produced unexpected black pixels");
+    }
+    Renderer hole_reference;hole_reference.initialize(window.native_handle(),window.width(),window.height());
+    auto hole_queue=validation_queue(hole_reference);
+    hole_reference.set_vsync(false);hole_reference.set_visual_quality(0);
+    hole_reference.set_time_of_day(12);hole_reference.set_animation_time(0);
+    hole_reference.set_deterministic_capture(true);hole_reference.set_exact_flat_terrain(true);
+    hole_reference.set_terrain_material(terrain::TerrainFixture::Flat,1U,-10.F);
+    hole_reference.set_camera(camera,MetroZoomBand::Close);
+    require(hole_reference.update_terrain_pages(views),"hole reference terrain install failed");
+    require(capture(hole_reference,directory/"virtual-material-hole-reference.png")==hole_hash,
+        "virtual material hole fallback changed native pixels");
+    hole_reference.shutdown();validate_gpu_messages(hole_queue.Get());
+    require(SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL",L"1")!=0,
+        "cannot restore virtual material for prewarm");
+    // Restore the removed cell in its original index order for prewarming.
+    const auto hx=24U,hz=24U,ha=hz*side+hx,hb=ha+1,hc=ha+side,hd=hc+1;
+    page.mesh.indices.insert(page.mesh.indices.begin()+hole_first,{ha,hc,hb,hb,hc,hd});
+    require(page.mesh.indices.size()==prior_indices,"prewarm fixture did not restore the grid");
+
+    // Compare a fixed-camera screen-cache hit against an independent renderer
+    // with VT disabled, then verify VT prewarms only on screen reuse.
+    for(auto& vertex:page.mesh.vertices) {
+        vertex.position[0]+=60.F;vertex.position[2]+=60.F;
+        vertex.position[1]=0.F;
+    }
+    page.bounds={40,40,88,88};++page.source_version;++page.geometry_version;
+    camera.center_x=64;camera.center_y=64;
+    require(SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE",L"1")!=0 &&
+        SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL",L"0")!=0,
+        "cannot configure virtual prewarm baseline");
+    const auto configure_prewarm=[&](Renderer& target) {
+        target.set_vsync(false);target.set_visual_quality(0);target.set_time_of_day(12);
+        target.set_animation_time(0);target.set_deterministic_capture(true);
+        target.set_exact_flat_terrain(true);
+        target.set_terrain_material(terrain::TerrainFixture::Flat,1U,-10.F);
+        target.set_camera(camera,MetroZoomBand::Close);
+        require(target.update_terrain_pages(views),"virtual prewarm terrain install failed");
+    };
+    Renderer reference;reference.initialize(window.native_handle(),window.width(),window.height());
+    configure_prewarm(reference);
+    (void)capture(reference,directory/"virtual-prewarm-reference-fallback.png");
+    (void)capture(reference,directory/"virtual-prewarm-reference-fill.png");
+    const auto reference_hash=capture(reference,directory/"virtual-prewarm-reference-hit.png");
+    require(reference.frame_metrics().terrain_material_cache_hit,"virtual prewarm baseline did not hit screen cache");
+    reference.shutdown();
+    require(SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL",L"1")!=0,
+        "cannot enable virtual prewarm");
+    Renderer warm;warm.initialize(window.native_handle(),window.width(),window.height());
+    auto warm_queue=validation_queue(warm);configure_prewarm(warm);
+    (void)capture(warm,directory/"virtual-prewarm-first.png");
+    (void)capture(warm,directory/"virtual-prewarm-fill.png");
+    require(warm.frame_metrics().terrain_material_cache_fill && warm.frame_metrics().virtual_material_fill_count==0,
+        "screen-cache fill unexpectedly generated virtual tiles");
+    bool reuse_fill=false;
+    for(unsigned i=0;i<96;++i) {
+        const auto hash=capture(warm,directory/"virtual-prewarm-hit.png");
+        const auto& metrics=warm.frame_metrics();
+        require(metrics.terrain_material_cache_hit && metrics.virtual_material_cached_triangles==0,
+            "screen-cache reuse drew virtual material");
+        require(hash==reference_hash,"virtual prewarming changed screen-cache image");
+        if(metrics.virtual_material_fill_count>0) reuse_fill=true;
+        else if(reuse_fill) break;
+    }
+    require(reuse_fill,"virtual material did not prewarm on screen-cache reuse");
+    camera.center_x+=.1;warm.set_camera(camera,MetroZoomBand::Close);
+    (void)capture(warm,directory/"virtual-prewarm-first-pan.png");
+    require(!warm.frame_metrics().terrain_material_cache_hit && warm.frame_metrics().virtual_material_selected &&
+        warm.frame_metrics().virtual_material_cached_triangles>0,
+        "first pan did not use prewarmed virtual material");
+    warm.shutdown();validate_gpu_messages(warm_queue.Get());
+
+    // The optional noise approximation is a separate contract from exact
+    // hole fallback. Use a holed mesh so every pixel takes native material,
+    // eliminating atlas approximation from the noise-only comparison.
+    page.mesh.indices.erase(page.mesh.indices.begin()+hole_first,page.mesh.indices.begin()+hole_first+6U);
+    ++page.source_version;++page.geometry_version;
+    require(SetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE",L"0")!=0,
+        "cannot disable screen cache for noise lifecycle");
+    Renderer noise_reference;noise_reference.initialize(window.native_handle(),window.width(),window.height());
+    auto noise_reference_queue=validation_queue(noise_reference);configure_prewarm(noise_reference);
+    const auto noise_reference_path=directory/"small-noise-reference.png";
+    const auto analytic_hash=capture(noise_reference,noise_reference_path);
+    noise_reference.set_terrain_material(terrain::TerrainFixture::Flat,2U,-10.F);
+    const auto analytic_seed2=capture(noise_reference,directory/"small-noise-seed2-reference.png");
+    noise_reference.shutdown();validate_gpu_messages(noise_reference_queue.Get());
+    ScopedEnv noise_on(L"METROPLEX_EXPERIMENTAL_SMALL_NOISE_PREFIX",L"1");
+    Renderer noise;noise.initialize(window.native_handle(),window.width(),window.height());
+    auto noise_queue=validation_queue(noise);configure_prewarm(noise);
+    require(capture(noise,directory/"small-noise-partial.png")==analytic_hash,
+        "partially generated noise changed analytic material");
+    for(unsigned i=0;i<6;++i)frame(noise);
+    const auto ready_path=directory/"small-noise-ready.png";
+    const auto ready_hash=capture(noise,ready_path);
+    require(!noise.frame_metrics().virtual_material_selected && ready_hash!=analytic_hash,
+        "noise lifecycle fixture did not isolate an active noise approximation");
+    const auto analytic_pixels=png_pixels(noise_reference_path),noise_pixels=png_pixels(ready_path);
+    require(analytic_pixels.size()==noise_pixels.size(),"noise image dimensions changed");
+    unsigned max_noise_error=0;std::uint64_t total_noise_error=0;
+    for(std::size_t i=0;i<analytic_pixels.size();++i)if(i%4U!=3U) {
+        const auto error=static_cast<unsigned>(std::abs(int(analytic_pixels[i])-int(noise_pixels[i])));
+        max_noise_error=std::max(max_noise_error,error);total_noise_error+=error;
+    }
+    const double mean_noise_error=double(total_noise_error)/(double(analytic_pixels.size())*.75);
+    std::cout<<"Small noise image max="<<max_noise_error<<" mean="<<mean_noise_error<<'\n';
+    // A diagnostic acceptance gate, not a proof of quality for all scenes.
+    require(max_noise_error<=8U && mean_noise_error<=.25,
+        "small noise approximation exceeded the fixture image error budget");
+    noise.set_terrain_material(terrain::TerrainFixture::Flat,2U,-10.F);
+    require(capture(noise,directory/"small-noise-seed2-partial.png")==analytic_seed2,
+        "noise seed change sampled stale or partially generated values");
+    for(unsigned i=0;i<8;++i)frame(noise);
+    (void)capture(noise,directory/"small-noise-seed2-ready.png");
+    noise.shutdown();validate_gpu_messages(noise_queue.Get());
+}
 }
 
 int main() {
@@ -516,8 +1067,8 @@ int main() {
         require(!renderer.stage_building_detail(10,old_mesh,7),"detail uploaded before body publication");
         renderer.publish_building_detail_body(7);
         renderer.select_building_details(detail_keys);
-        stage_detail(renderer,10,old_mesh);
-        stage_detail(renderer,20,distant);
+        stage_detail(renderer,10,old_mesh,7);
+        stage_detail(renderer,20,distant,7);
         require(capture(renderer,directory / "old_facade.bmp") != new_pixels,
             "old detail fixture did not produce visible stale facade geometry");
         const std::array<std::uint64_t,3> discard_keys{10U,10U,9999U};
@@ -529,32 +1080,21 @@ int main() {
 
         // Also discard an active facade with a partially queued replacement.
         // Its unsubmitted upload must be cancelled before its destination dies.
-        stage_detail(renderer,10,old_mesh);
+        stage_detail(renderer,10,old_mesh,7);
         frame(renderer);
         renderer.refresh_building_details();
         require(capture(renderer,directory / "partial_facade_refresh.bmp") != new_pixels,
             "ordinary refresh hid the previous complete facade");
-        bool queued_partial = false;
-        for (int attempt = 0; attempt < 100; ++attempt) {
-            const auto uploaded = renderer.frame_metrics().last_upload_bytes;
-            require(!renderer.stage_building_detail(10,new_mesh,7,1),
-                "one-byte detail replacement completed unexpectedly");
-            if (renderer.frame_metrics().last_upload_bytes > uploaded) {
-                queued_partial = true;
-                break;
-            }
-            frame(renderer);
-        }
-        require(queued_partial,"detail replacement failed to queue a partial upload");
+        stage_partial_detail(renderer,10,new_mesh,7,
+            "one-byte detail replacement completed unexpectedly",
+            "detail replacement failed to queue a partial upload");
         renderer.discard_building_details(discard_keys);
         require(capture(renderer,directory / "discarded_pending_facade.bmp") == new_pixels,
             "discarding current and pending details left geometry or shadows");
-        stage_detail(renderer,10,old_mesh);
+        stage_detail(renderer,10,old_mesh,7);
         frame(renderer);
         renderer.refresh_building_details();
-        const auto before_switch_upload = renderer.frame_metrics().last_upload_bytes;
-        require(!renderer.stage_building_detail(10,new_mesh,7,1),"partial city-switch fixture completed");
-        require(renderer.frame_metrics().last_upload_bytes > before_switch_upload,
+        stage_partial_detail(renderer,10,new_mesh,7,"partial city-switch fixture completed",
             "city-switch fixture did not queue a partial upload");
         renderer.begin_building_detail_city(8);
         require(!renderer.has_building_detail(10) && !renderer.has_building_detail(20),
@@ -678,7 +1218,7 @@ int main() {
         require(commit(renderer,{{9000,1}}),"wide tile commit failed");
         const std::array<std::uint64_t,1> wide_detail{9001};
         renderer.select_building_details(wide_detail);
-        stage_detail(renderer,9001,wide);
+        stage_detail(renderer,9001,wide,8);
         for(const auto quality:{0U,1U,2U})for(const auto yaw:{0.0,.7}) {
             renderer.set_visual_quality(quality);
             camera.yaw=yaw;renderer.set_camera(camera,MetroZoomBand::Close);
@@ -843,14 +1383,63 @@ int main() {
         (void)gpu_tuning.set(VisualTuningId::RenderScale,1.F);
         renderer.set_visual_tuning(gpu_tuning);frame(renderer);
         require(renderer.scene_extent().width>reduced.width,"native scene resolution did not restore");
+        const auto static_direct=renderer.frame_metrics().static_shadow_bind_enabled;
+        const auto copies=renderer.live_shadow_copies();
         const auto reuses=renderer.live_shadow_reuses();
+        for(unsigned i=0;i<4;++i) {
+            frame(renderer);
+            require(renderer.frame_metrics().shadow_dynamic_caster_cascades==0U,
+                "static shadow fixture unexpectedly contains dynamic casters");
+            require(renderer.frame_metrics().shadow_live_refresh_cascades==0U &&
+                renderer.live_shadow_copies()==copies,"unchanged shadow slices were recopied");
+            if(static_direct)require(renderer.frame_metrics().shadow_static_bind_cascades>0U,
+                "caster-free frame did not bind the static shadow map");
+            else require(renderer.frame_metrics().shadow_static_bind_cascades==0U,
+                "disabled direct shadow binding remained active");
+        }
+        if(static_direct)require(renderer.live_shadow_reuses()==reuses,
+            "static direct binding incorrectly counted a live-map reuse");
+        else require(renderer.live_shadow_reuses()>reuses,
+            "legacy merged shadow path did not reuse unchanged slices");
+
+        // A real dynamic caster must leave direct binding, refresh every active
+        // merged slice, then reuse those slices while its pose stays unchanged.
+        // Removing it must return to static-only rendering with no stale actor.
+        const auto without_train=capture(renderer,directory/"shadow-static-only.bmp");
+        renderer.set_rail_train_mesh(box(0,12,28,{.7F,.3F,.1F}));
+        const auto before_dynamic_copies=renderer.live_shadow_copies();
+        frame(renderer);
+        const auto dynamic_cascades=renderer.frame_metrics().shadow_dynamic_caster_cascades;
+        require(dynamic_cascades>0U && renderer.frame_metrics().shadow_static_bind_cascades==0U &&
+            renderer.frame_metrics().shadow_live_refresh_cascades==dynamic_cascades &&
+            renderer.live_shadow_copies()==before_dynamic_copies+dynamic_cascades,
+            "dynamic caster did not restore all merged shadow slices");
+        const auto dynamic_copies=renderer.live_shadow_copies();
+        const auto dynamic_reuses=renderer.live_shadow_reuses();
         for(unsigned i=0;i<4;++i)frame(renderer);
-        require(renderer.live_shadow_reuses()>reuses,"unchanged live shadow slices were recopied");
+        require(renderer.live_shadow_copies()==dynamic_copies &&
+            renderer.live_shadow_reuses()>dynamic_reuses,
+            "unchanged dynamic fallback shadow slices were not reused");
+        renderer.set_rail_train_mesh(RoadRenderMesh{});
+        frame(renderer);
+        require(renderer.frame_metrics().shadow_dynamic_caster_cascades==0U,
+            "removed train retained dynamic shadow ownership");
+        if(static_direct)require(renderer.frame_metrics().shadow_static_bind_cascades==dynamic_cascades &&
+            renderer.frame_metrics().shadow_live_refresh_cascades==0U &&
+            renderer.live_shadow_copies()==dynamic_copies,
+            "removing the last dynamic caster did not restore direct static shadows");
+        else require(renderer.frame_metrics().shadow_static_bind_cascades==0U &&
+            renderer.frame_metrics().shadow_live_refresh_cascades==dynamic_cascades,
+            "legacy merged shadows retained the removed dynamic caster");
+        require(capture(renderer,directory/"shadow-static-restored.bmp")==without_train,
+            "dynamic-to-static transition changed the original framebuffer");
         render_issue_regressions(renderer,directory);
         renderer.shutdown();
         validate_gpu_messages(queue.Get());
         temporal_issue_regressions(window,directory);
         terrain_update_regressions(window,directory);
+        virtual_material_gpu_regressions(window,directory);
+        cloud_volume_gpu_regressions(window,directory);
         window.destroy();
         std::cout << "Authored base tile transaction, pixels, shadows, residency and retirement passed\n";
         return 0;

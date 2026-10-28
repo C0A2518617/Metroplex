@@ -138,7 +138,8 @@ export function ZonesTray({ close }: FeatureProps) {
     const selection = defaultZoneSelection(nextCategory);
     setCategory(nextCategory); setSelectedId(selection.id); setDetailsExpanded(false);
     sendControl(selection.command.control);
-    sendCommand("zoneStyle", { density:selection.command.density });
+    if (selection.command.density !== null)
+      sendCommand("zoneStyle", { density:selection.command.density });
   };
   const select = (item: CompactItem) => {
     const index = Number(item.id.split(".").at(-1)) || 0;

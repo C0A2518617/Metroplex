@@ -8,7 +8,7 @@
 using namespace metroplex;
 using namespace metroplex::station_geometry_test;
 namespace {
-constexpr double deck=graphics::rail_station_boarding_height;
+constexpr double deck=rail::rail_station_boarding_height;
 constexpr double rise=(6.12-deck)/28.;
 struct Primitive {Box bounds;std::vector<Point> points;};
 std::vector<Primitive> primitives(const graphics::RoadRenderMesh&mesh,const rail::RailStation&s,double angle){

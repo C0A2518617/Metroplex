@@ -13,6 +13,9 @@ Texture2D<float4> bloomQuarter : register(t6);
 Texture2D<float4> photoPrepared : register(t7); // lit HDR + signed CoC in 1080p pixels
 Texture2D<float4> photoFar : register(t8);
 Texture2D<uint2> temporalReactiveStencil : register(t10);
+#ifdef METROPLEX_GROUND_AIR_LUT
+Texture2D<float4> groundAirLut : register(t11);
+#endif
 Texture2D<float4> photoNear : register(t9); // premultiplied foreground coverage
 SamplerState linearClamp : register(s0);
 
@@ -76,7 +79,16 @@ cbuffer PostProcessConstants : register(b0) {
     float4 vehicleHeadlightControl;
 };
 
+// The normal composite variant is selected only when these bound constants
+// match. Keep the cbuffer declaration unchanged for the shared ABI.
+#ifdef METROPLEX_NORMAL_COMPOSITE
+#define photoFocusDepth 0.0f
+#define photoBlurStrength 0.0f
+#define photoGradeStrength 0.0f
+bool cinemaEnabled() { return false; }
+#else
 bool cinemaEnabled() { return atmosphericWeatherPacked >= 4.0f; }
+#endif
 float weatherWetness() { return fmod(floor(atmosphericWeatherPacked * .5f + .0001f),2.0f); }
 uint postQualityTier() {
     return visualTuning1.y >= .90f ? 0U :
@@ -207,7 +219,26 @@ float2 postCloudLayer(float3 ray,float3 eye,float3 sun,float seconds,
     return float2(coverage,shade);
 }
 
-float3 atmosphericSky(float3 ray,bool visibleSky) {
+#ifdef METROPLEX_CLOUD_VOLUME_LUT
+Texture2D<float4> cloudVolumeLut : register(t12);
+#endif
+// The optional output contains combined pre-celestial sky radiance and coverage.
+// Celestial radiance remains full-resolution; analytic layers are reconstructed.
+float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
+    bool sampleCloudLut,out float4 cloudVolume) {
+    cloudVolume=0.0f;
+#ifdef METROPLEX_CLOUD_VOLUME_LUT
+    if(sampleCloudLut) {
+        // This isolated variant caches the combined pre-celestial sky.
+        // Sun/moon disks and rain response still evaluate at output resolution.
+        const float4 cachedSky=cloudVolumeLut.SampleLevel(linearClamp,screenUv,0.0f);
+        const float3 color=cachedSky.rgb+atmosphere_celestial_radiance(ray,
+            skySunDirection.xyz,daylight,nightFactor,cachedSky.a);
+        const float3 rainySky=lerp(float3(0.03f,0.05f,0.072f),
+            float3(0.245f,0.285f,0.315f),daylight);
+        return lerp(color,rainySky,weatherWetness()*.45f);
+    }
+#endif
     float elevation = max(0.0f, ray.y);
     float twilight = smoothstep(.002f,.12f,daylight) *
         (1.0f-smoothstep(.45f,.90f,daylight));
@@ -249,17 +280,43 @@ float3 atmosphericSky(float3 ray,bool visibleSky) {
     // cloud ray. Constant call-site flags let DXC remove the volume integrator
     // entirely from the terrain/building fog path.
     if(visibleSky) {
-        const float4 clusters=cumulusClusters(atmosphereEye.xyz,ray,skySunDirection.xyz,
-            cinematicCamera.z,visualTuning0.y,weatherWetness(),visualTuning0.w,
-            cloudColor,color);
-        color=lerp(color,clusters.rgb,clusters.a);
-        coverage=saturate(analyticCoverage*lerp(.035f,.11f,bank)+clusters.a);
+
+        {
+            const float4 clusters=cumulusClusters(atmosphereEye.xyz,ray,skySunDirection.xyz,
+                cinematicCamera.z,visualTuning0.y,weatherWetness(),visualTuning0.w,
+                cloudColor,color);
+            cloudVolume=float4(clusters.rgb*clusters.a,clusters.a);
+            color=lerp(color,clusters.rgb,clusters.a);
+            coverage=saturate(analyticCoverage*lerp(.035f,.11f,bank)+clusters.a);
+        }
     } else coverage=analyticCoverage*lerp(.035f,.11f,bank);
+    cloudVolume=float4(color,coverage);
     color += atmosphere_celestial_radiance(ray,skySunDirection.xyz,daylight,
         nightFactor,coverage);
     float3 rainySky = lerp(float3(0.03f,0.05f,0.072f),
         float3(0.245f,0.285f,0.315f), daylight);
     return lerp(color,rainySky,weatherWetness()*.45f);
+}
+
+float3 atmosphericSky(float3 ray,bool visibleSky) {
+    float4 unusedVolume;
+    return atmosphericSkyEvaluate(ray,visibleSky,float2(0.0f,0.0f),false,unusedVolume);
+}
+float4 cloudVolumeLutPS(FullscreenOutput input) : SV_TARGET {
+    float4 volume;
+    atmosphericSkyEvaluate(skyRay(input.uv),true,input.uv,false,volume);
+    return volume;
+}
+#ifdef METROPLEX_CLOUD_VOLUME_LUT
+float3 visibleSkyFromCloudLut(float3 ray,float2 uv) {
+    float4 unusedVolume;
+    return atmosphericSkyEvaluate(ray,true,uv,true,unusedVolume);
+}
+#endif
+
+float4 groundAirLutPS(FullscreenOutput input) : SV_TARGET {
+    const float3 ray=skyRay(input.uv);
+    return float4(atmosphericSky(normalize(float3(ray.x,.035f,ray.z)),false),1.0f);
 }
 
 float atmosphericStrengthValue() { return fmod(atmosphericWeatherPacked, 2.0f); }
@@ -272,14 +329,22 @@ FullscreenOutput mainVS(uint vertexId : SV_VertexID) {
     return output;
 }
 
+// Only the specialized temporal PS defines this; its caller must select it
+// exclusively for the perspective camera encoding (cinematicCamera.w < 2).
+#ifdef METROPLEX_PERSPECTIVE_POST
+#define POST_ORTHOGRAPHIC false
+#else
+#define POST_ORTHOGRAPHIC (cinematicCamera.w >= 2.0f)
+#endif
+
 float linearViewDepth(float depth) {
-    return cinematicCamera.w>=2.0f ? depth*projectionA+projectionB :
+    return POST_ORTHOGRAPHIC ? depth*projectionA+projectionB :
         projectionB / max(1.0e-5f, projectionA-depth);
 }
 float3 reconstructViewPosition(float2 uv, float depth) {
     float z=linearViewDepth(depth);
     float2 xy=float2(uv.x*2-1,1-uv.y*2);
-    float scale=cinematicCamera.w>=2.0f ? cameraWorldHeight*.5f : z*tanHalfFov;
+    float scale=POST_ORTHOGRAPHIC ? cameraWorldHeight*.5f : z*tanHalfFov;
     return float3(xy*float2(scale*aspectRatio,scale),z);
 }
 // Bilinear depth invents surfaces between foreground and background.
@@ -413,7 +478,7 @@ float resolvedAmbientOcclusion(float2 uv,float depth) {
     float microFade=1-smoothstep(180,800,p.z);
     if(microFade<=0) return broad;
     float radius=.75;
-    float projected=cinematicCamera.w>=2 ? radius/cameraWorldHeight :
+    float projected=POST_ORTHOGRAPHIC ? radius/cameraWorldHeight :
         radius/max(p.z,.25)/(2*tanHalfFov);
     projected=min(projected,inverseFullResolution.y*9);
     static const float2 directions[8]={
@@ -535,7 +600,7 @@ float4 temporalResolvePS(FullscreenOutput input) : SV_TARGET {
     const float previousDepth = exp2(oldSample.a)-1.0f;
     // Clip W is linear view depth in perspective. Orthographic reprojection
     // has W=1; its clip Z uses the saved previous affine depth mapping.
-    const float expectedDepth = cinematicCamera.w>=2.0f ?
+    const float expectedDepth = POST_ORTHOGRAPHIC ?
         (previousClip.z / max(abs(previousClip.w),1.e-5f))*detailResponse.z+detailResponse.w : previousClip.w;
     const float tolerance = max(.04f, abs(expectedDepth)*.004f);
     if (abs(previousDepth-expectedDepth)>tolerance) return float4(current,encodedDepth);
@@ -826,6 +891,9 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
     float3 p=reconstructViewPosition(uv,depth);
     if(hdrScene.SampleLevel(linearClamp,uv,0).a>=2.0f)
         return waterScreenReflection(uv,p,color);
+    // In ordinary daytime neither headlights, lamps nor window spill can
+    // contribute. Keep the water path above and skip receiver derivatives.
+    [branch] if (!cinemaEnabled() && nightFactor<=.001f) return color;
     if (p.z>2500.0f) return color;
     // Derivatives at silhouette discontinuities are rejected below.
     float3 n=normalize(cross(ddx(p),ddy(p))+1.e-8f);
@@ -1071,7 +1139,11 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
     if (sceneDepthValue >= 0.999999f) {
         const float4 scene = hdrScene.SampleLevel(linearClamp,input.uv,0);
         const float coverage = saturate(scene.a);
+#ifdef METROPLEX_CLOUD_VOLUME_LUT
+        const float3 sky = visibleSkyFromCloudLut(skyRay(input.uv),input.uv);
+#else
         const float3 sky = atmosphericSky(skyRay(input.uv),true);
+#endif
         // No-depth-write smoke/flames must survive sky replacement. The HDR
         // alpha channel starts at zero and tracks source-over coverage here;
         // opaque material alpha/reflection metadata is unchanged elsewhere.
@@ -1118,7 +1190,11 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
         const float sunCos=saturate(dot(viewRay,skySunDirection.xyz));
         const float facingSun=pow(sunCos,6.5f);
         const float broadMie=pow(sunCos,1.8f);
+#ifdef METROPLEX_GROUND_AIR_LUT
+        const float3 horizonAir=groundAirLut.SampleLevel(linearClamp,input.uv,0).rgb;
+#else
         const float3 horizonAir=atmosphericSky(normalize(float3(viewRay.x,.035f,viewRay.z)),false);
+#endif
         const float3 molecularAir=lerp(float3(.12f,.235f,.40f),horizonAir,.52f);
         const float3 aerosolAir=lerp(float3(.31f,.355f,.39f),
             float3(.62f,.46f,.28f),saturate(broadMie*.36f+facingSun*.56f)*daylight);

@@ -1,5 +1,5 @@
 #include "engine/graphics/rail_render.h"
-#include "engine/graphics/rail_station_boarding_marks.h"
+#include "engine/rail/station_boarding_marks.h"
 #include "engine/graphics/rail_station_static_equipment.h"
 #include "shaders/station_lighting.h"
 
@@ -138,7 +138,7 @@ struct Probe {
 
 void verify_material_locations(const Probe&p,const rail::RailStation&s,double heading,graphics::CorridorRenderLod lod){
     const auto site=rail::rail_station_site_layout(s,heading);const auto spec=rail::rail_station_spec(s);
-    const double deck=graphics::rail_station_boarding_surface_height(s.layout),half=rail::rail_station_platform_half_width(s.layout);
+    const double deck=rail::rail_station_boarding_surface_height(s.layout),half=rail::rail_station_platform_half_width(s.layout);
     for(std::size_t i=0;i<p.mesh.vertices.size();++i){const auto&v=p.mesh.vertices[i];if(p.mesh.structural_values[i]!=graphics::rail_station_visual_code)continue;
         const unsigned surface=(v.road_flags>>graphics::road_render_surface_shift)&255U;if(surface<12||surface>16)continue;
         require(v.road_profile==0&&!(v.road_flags&0x80008000U)&&!(v.asset_material&0x40000000U),"photo finish routed as authored/actor material");
@@ -190,7 +190,7 @@ void verify_material_locations(const Probe&p,const rail::RailStation&s,double he
 
 void verify_terminal_supports(const Probe&p,const rail::RailStation&s,graphics::CorridorRenderLod lod){
     if(lod==graphics::CorridorRenderLod::Far)return;
-    const auto spec=rail::rail_station_spec(s);const double deck=graphics::rail_station_boarding_surface_height(s.layout);
+    const auto spec=rail::rail_station_spec(s);const double deck=rail::rail_station_boarding_surface_height(s.layout);
     const double half=rail::rail_station_platform_half_width(s.layout);const auto marker=graphics::rail_station_boarding_deck_marker;
     for(unsigned platform=0;platform<spec.platforms;++platform){const double offset=rail::rail_station_platform_offset(s.layout,platform,spec.platforms);
         for(double end:{-1.,1.}){const double bay=end*(spec.platform_length*.5-3.0);
@@ -212,7 +212,7 @@ void verify_terminal_supports(const Probe&p,const rail::RailStation&s,graphics::
 
 void verify_equipment_attachments(const Probe&p,const rail::RailStation&s,graphics::CorridorRenderLod lod){
     if(lod==graphics::CorridorRenderLod::Far)return;
-    const auto spec=rail::rail_station_spec(s);const double deck=graphics::rail_station_boarding_surface_height(s.layout);
+    const auto spec=rail::rail_station_spec(s);const double deck=rail::rail_station_boarding_surface_height(s.layout);
     const auto equipment=graphics::rail_station_equipment_marker,furniture=graphics::rail_station_platform_furniture_marker;
     unsigned wood_count=0,roof_count=0,column_clamps=0;
     if(lod==graphics::CorridorRenderLod::Near)for(const auto&[id,part]:p.components){(void)id;const auto&b=part.box;
@@ -296,9 +296,9 @@ void geometry_cases(const terrain::TerrainHeightfield&t){
         // uncontrolled platform/structural growth. Measured 305 m fixture:
         // 24,980 text + 5,570 access framing/hardware + 90,396 other triangles.
         context="length="+std::to_string(length)+" heading="+std::to_string(angle)+" side="+std::to_string(parity)+" Near budgets";
-        const auto equipment=graphics::station_static_equipment::layout(s);
+        const auto equipment=rail::station_static_equipment::layout(s);
         const auto nameplates=static_cast<std::size_t>(std::count_if(equipment.begin(),equipment.end(),[](const auto& item) {
-            return item.kind==graphics::station_static_equipment::Kind::VerticalNameplate;
+            return item.kind==rail::station_static_equipment::Kind::VerticalNameplate;
         }));
         // Keep every old budget unchanged. Only the explicitly tagged new
         // equipment enters these separately bounded categories. This fixture's
@@ -339,7 +339,7 @@ void live_boarding_mark_cases(const terrain::TerrainHeightfield&){
         std::vector<std::array<long long,6>> drainage_snapshot;
         const auto verify=[&](bool eligible,graphics::CorridorRenderLod lod){
             const auto&s=n.stations().front();const auto m=graphics::build_rail_mesh(n,0,&t,&bounds,nullptr,lod);const Probe p(m,s,0);
-            const double deck=graphics::rail_station_boarding_surface_height(s.layout),offset=rail::rail_station_platform_offset(s.layout,0),side=offset<0?-1.:1.;
+            const double deck=rail::rail_station_boarding_surface_height(s.layout),offset=rail::rail_station_platform_offset(s.layout,0),side=offset<0?-1.:1.;
             const double edge_v=offset-side*rail::rail_station_platform_half_width(s.layout);
             std::vector<double> centers,posts;std::vector<Box> grates,paint_strokes;unsigned text=0;
             for(const auto&[id,part]:p.components){(void)id;const auto&q=part.box;

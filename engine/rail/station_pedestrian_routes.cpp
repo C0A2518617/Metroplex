@@ -1,7 +1,8 @@
 #include "engine/rail/station_pedestrian_routes.h"
-#include "engine/graphics/rail_station_local_access.h"
-#include "engine/graphics/rail_station_static_equipment.h"
-#include "engine/graphics/road_render.h"
+#include "engine/rail/station_local_access.h"
+#include "engine/rail/station_static_equipment.h"
+#include "engine/transport/road_pedestrian_access.h"
+#include <optional>
 #include "engine/transport/road_corridor.h"
 #include "engine/transport/road_geometry.h"
 
@@ -321,7 +322,7 @@ StationPedestrianRouteDefinition make_surface_central_station_pedestrian_routes(
             edge(exit,gallery);edge(gallery,bridge,Kind::Bridge);
         }
     }
-    const double floor=graphics::local_station_access::hall_floor;
+    const double floor=rail::local_station_access::hall_floor;
     const double half=rail_station_spec(station).platform_length*.5;
     for(unsigned platform=0;platform<2;++platform) {
         const double v=rail_station_platform_offset(station.layout,platform);
@@ -345,8 +346,8 @@ StationPedestrianRouteDefinition make_surface_central_station_pedestrian_routes(
 
 StationPedestrianRouteDefinition make_surface_local_station_pedestrian_routes(const RailStation& station) {
     StationPedestrianRouteDefinition d;
-    if(!graphics::local_station_access::enabled(station) || station.platforms!=2U)return d;
-    using namespace graphics::local_station_access;
+    if(!rail::local_station_access::enabled(station) || station.platforms!=2U)return d;
+    using namespace rail::local_station_access;
     using NodeKind=StationPedestrianNodeKind;
     d.key="station.surface-local.pedestrian";
     d.revision=2U;
@@ -445,7 +446,7 @@ StationPedestrianRouteDefinition make_surface_local_station_pedestrian_routes(co
     // queue exclusions to the measured walking-gait reach, because a valid
     // standing slot must also have a clear transverse arrival/departure path.
     constexpr double extra_gait_clearance=.525-body_radius;
-    for(const auto& item:graphics::station_static_equipment::layout(station)) {
+    for(const auto& item:rail::station_static_equipment::layout(station)) {
         if(!item.queue_clearance)continue;
         const auto box=item.footprint();
         const double c=std::abs(std::cos(box.rotation)),s=std::abs(std::sin(box.rotation));
@@ -492,19 +493,19 @@ StationPedestrianPath resolve_station_pedestrian_path(const StationPedestrianRou
 }
 
 static void append_road_obstacles(std::vector<StationPedestrianObstacle>& target,
-    const graphics::RoadPedestrianObstacles& source) {
+    const transport::RoadPedestrianObstacles& source) {
     for(const auto& prop:source.obstacles)target.push_back({
         {prop.center_x,prop.center_z,prop.width,prop.depth,prop.rotation},
         prop.minimum[1],prop.maximum[1]});
 }
 
-static StationSidewalkConnection discover_sidewalk(const StationPedestrianRouteDefinition& d,
+static StationSidewalkConnection discover_sidewalk(const transport::RoadPedestrianAccessQuery& physical,const StationPedestrianRouteDefinition& d,
     const StationPedestrianTransform& transform,const transport::RoadNetworkSource& roads,
     const terrain::TerrainHeightfield* terrain,std::span<const transport::RoadSegmentCorridorBinding> bindings,
-    std::span<const StationPedestrianObstacle> obstacles,std::span<const graphics::RoadDrivewayAccess> driveways,
+    std::span<const StationPedestrianObstacle> obstacles,std::span<const transport::RoadDrivewayAccess> driveways,
     bool public_port_only = false, double clearance_radius = physical_body_radius) {
     StationSidewalkConnection result;
-    if((!public_port_only && !validate_station_pedestrian_routes(d)) || !finite(transform)){result.status=StationSidewalkStatus::InvalidDefinition;return result;}
+    if(!physical.valid() || (!public_port_only && !validate_station_pedestrian_routes(d)) || !finite(transform)){result.status=StationSidewalkStatus::InvalidDefinition;return result;}
     bool touching=false;
     unsigned physical_queries=0U;
     constexpr unsigned maximum_physical_queries=8U;
@@ -525,7 +526,7 @@ static StationSidewalkConnection discover_sidewalk(const StationPedestrianRouteD
             const auto line=transport::segment_centerline(*road,from->position,to->position);
             const double total=transport::polyline_length(line);if(!(total>3.))continue;
             double consumed=0.;
-            std::optional<graphics::RoadPedestrianObstacles> physical_props;
+            std::optional<transport::RoadPedestrianObstacles> physical_props;
             std::vector<StationPedestrianObstacle> physical_obstacles;
             for(std::size_t i=1;i<line.size();++i) {
                 const auto a=line[i-1],b=line[i];const double length=std::hypot(b.x-a.x,b.y-a.y);
@@ -549,8 +550,8 @@ static StationSidewalkConnection discover_sidewalk(const StationPedestrianRouteD
                         const double blend=road->linear_vertical_profile?fraction:transport::road_vertical_profile_blend(fraction);
                         y=std::lerp(road->fixed_elevation,road->fixed_elevation_end,blend);
                     }
-                    return Point{x-tz*offset,y+graphics::road_surface_render_offset+
-                        graphics::road_sidewalk_render_height(corridor->total_width),z+tx*offset};
+                    return Point{x-tz*offset,y+physical.surface_offset+
+                        physical.sidewalk_height(corridor->total_width),z+tx*offset};
                 };
                 for(const auto& band:corridor->bands) {
                     if(band.type!=corridor::CorridorElementType::Sidewalk ||
@@ -583,7 +584,7 @@ static StationSidewalkConnection discover_sidewalk(const StationPedestrianRouteD
                     if(!physical_props) {
                         if(physical_queries>=maximum_physical_queries)continue;
                         ++physical_queries;
-                        physical_props=graphics::query_road_pedestrian_obstacles(roads,*road,terrain,bindings,driveways);
+                        physical_props=physical.obstacles(roads,*road,terrain,bindings,driveways);
                         physical_obstacles.assign(obstacles.begin(),obstacles.end());
                         if(physical_props->complete)append_road_obstacles(physical_obstacles,*physical_props);
                     }
@@ -638,23 +639,23 @@ static StationSidewalkConnection discover_sidewalk(const StationPedestrianRouteD
     return result;
 }
 
-StationSidewalkConnection discover_station_sidewalk_connection(const StationPedestrianRouteDefinition& d,
+StationSidewalkConnection discover_station_sidewalk_connection(const transport::RoadPedestrianAccessQuery& physical,const StationPedestrianRouteDefinition& d,
     const StationPedestrianTransform& transform,const transport::RoadNetworkSource& roads,
     const terrain::TerrainHeightfield* terrain,std::span<const transport::RoadSegmentCorridorBinding> bindings,
     std::span<const building::ParcelFootprint> obstacles,const RailNetwork* rails,
-    std::span<const graphics::RoadDrivewayAccess> driveways) {
+    std::span<const transport::RoadDrivewayAccess> driveways) {
     double radius=32.;
     for(const auto port:d.sidewalk_ports)if(port<d.nodes.size())
         radius=std::max(radius,std::hypot(d.nodes[port].position.x,d.nodes[port].position.z)+32.);
     const auto resolved=resolve_obstacles(obstacles,rails,transform.x,transform.z,radius);
-    return discover_sidewalk(d,transform,roads,terrain,bindings,resolved,driveways);
+    return discover_sidewalk(physical,d,transform,roads,terrain,bindings,resolved,driveways);
 }
 
-StationSidewalkConnection discover_public_sidewalk_connection(const StationPedestrianNode& port,
+StationSidewalkConnection discover_public_sidewalk_connection(const transport::RoadPedestrianAccessQuery& physical,const StationPedestrianNode& port,
     const StationPedestrianTransform& transform,const transport::RoadNetworkSource& roads,
     const terrain::TerrainHeightfield* terrain,std::span<const transport::RoadSegmentCorridorBinding> bindings,
     std::span<const building::ParcelFootprint> obstacles,const RailNetwork* rails,
-    std::span<const graphics::RoadDrivewayAccess> driveways,double pedestrian_clearance_radius) {
+    std::span<const transport::RoadDrivewayAccess> driveways,double pedestrian_clearance_radius) {
     if(!std::isfinite(pedestrian_clearance_radius) || pedestrian_clearance_radius<physical_body_radius || pedestrian_clearance_radius>1. || !finite(port.position) || !finite(transform) ||
         !std::isfinite(port.outward_x) || !std::isfinite(port.outward_z) ||
         std::abs(std::hypot(port.outward_x,port.outward_z)-1.)>.001 ||
@@ -669,15 +670,19 @@ StationSidewalkConnection discover_public_sidewalk_connection(const StationPedes
     StationPedestrianRouteDefinition definition;
     definition.nodes.push_back(port);definition.sidewalk_ports.push_back(0);
     const auto resolved=resolve_obstacles(obstacles,rails,transform.x,transform.z,std::max(40.,std::hypot(port.position.x,port.position.z)+32.));
-    return discover_sidewalk(definition,transform,roads,terrain,bindings,resolved,driveways,true,pedestrian_clearance_radius);
+    return discover_sidewalk(physical,definition,transform,roads,terrain,bindings,resolved,driveways,true,pedestrian_clearance_radius);
 }
 
-StationPedestrianRoutes make_station_pedestrian_routes(const RailStation& station,double heading,
+StationPedestrianRoutes make_station_pedestrian_routes(const transport::RoadPedestrianAccessQuery& physical,const RailStation& station,double heading,
     double elevation,const transport::RoadNetworkSource* roads,const terrain::TerrainHeightfield* terrain,
     std::span<const transport::RoadSegmentCorridorBinding> bindings,
     std::span<const building::ParcelFootprint> obstacles,const RailNetwork* rails,
-    std::span<const graphics::RoadDrivewayAccess> driveways) {
+    std::span<const transport::RoadDrivewayAccess> driveways) {
     StationPedestrianRoutes result;
+    if (!physical.valid()) {
+        result.sidewalk.status = StationSidewalkStatus::InvalidDefinition;
+        return result;
+    }
     result.definition=station.layout==RailStationLayout::CentralTenCar?
         make_surface_central_station_pedestrian_routes(station):make_surface_local_station_pedestrian_routes(station);
     result.transform={station.x,station.z,elevation,heading};
@@ -688,7 +693,7 @@ StationPedestrianRoutes make_station_pedestrian_routes(const RailStation& statio
     blocked=resolve_obstacles(obstacles,rails,station.x,station.z,query_radius);
     // Shared static equipment remains physical at every render LOD. Keep exact
     // rotation and height so suspended signs do not become floor-to-sky walls.
-    for(const auto& item:graphics::station_static_equipment::layout(station)) {
+    for(const auto& item:rail::station_static_equipment::layout(station)) {
         const auto local=item.footprint();
         const auto center=station_pedestrian_world_point({local.center_x,0.,local.center_z},result.transform);
         blocked.push_back({{center.x,center.z,local.width,local.depth,heading+local.rotation},
@@ -698,7 +703,7 @@ StationPedestrianRoutes make_station_pedestrian_routes(const RailStation& statio
     // platform, stationary lift shaft, fence or another station traversable.
     for(unsigned platform=0;platform<station.platforms;++platform) {
         const auto center=station_pedestrian_world_point({0.,0.,rail_station_platform_offset(station.layout,platform)},result.transform);
-        blocked.push_back({{center.x,center.z,spec.platform_length,2.*rail_station_platform_half_width(station.layout),heading},elevation-.1,elevation+graphics::local_station_access::hall_floor});
+        blocked.push_back({{center.x,center.z,spec.platform_length,2.*rail_station_platform_half_width(station.layout),heading},elevation-.1,elevation+rail::local_station_access::hall_floor});
     }
     for(const auto& module:station.modules) {
         const auto layout=rail_station_module_layout(station,heading,module);
@@ -717,7 +722,7 @@ StationPedestrianRoutes make_station_pedestrian_routes(const RailStation& statio
         const auto layout=rail_station_site_layout(other,rails->station_heading_radians(other.id));
         for(const auto& box:layout.protected_footprints())if(near_station(box,station.x,station.z,query_radius))blocked.push_back({box});
     }
-    if(roads)result.sidewalk=discover_sidewalk(result.definition,result.transform,*roads,terrain,bindings,blocked,driveways);
+    if(roads)result.sidewalk=discover_sidewalk(physical,result.definition,result.transform,*roads,terrain,bindings,blocked,driveways);
     if(terrain && station.layout==RailStationLayout::CentralTenCar && result.sidewalk.connected()) {
         // Civic paving uses its highest nine terrain probes. If it was raised
         // above the authored landing, do not animate a flat route through the
@@ -733,7 +738,7 @@ StationPedestrianRoutes make_station_pedestrian_routes(const RailStation& statio
         if(ground-elevation>.02)result.sidewalk.status=StationSidewalkStatus::Blocked;
     }
     if(roads && result.sidewalk.connected())if(const auto* source=roads->find_segment(result.sidewalk.segment_id)) {
-        const auto props=graphics::query_road_pedestrian_obstacles(*roads,*source,terrain,bindings,driveways);
+        const auto props=physical.obstacles(*roads,*source,terrain,bindings,driveways);
         if(props.complete)append_road_obstacles(blocked,props);else result.sidewalk.status=StationSidewalkStatus::Blocked;
     }
     // Check both directed paid routes, including the OUT gate, against current

@@ -15,8 +15,20 @@ const articles = Array.from({length: 60}, (_, i) => ({id:`news-${i+1}`,
 const input = [ ...Array.from({length:30},(_,i)=>({id:`advisor-${i}`,tier:'important'})), ...articles,
   {id:'command-alert',tier:'crucial'} ];
 const recent = select(input,false,'all',24);
-assert.equal(recent.items[0].id,'command-alert');
-assert.equal(recent.items[1].id,'news-60'); // never buried behind 30 advisors
+// The shared news workspace intentionally leads with stories (407c4bc0).
+// Alerts keep their own filter; advisers must not bury the latest articles.
+assert.equal(recent.items[0].id,'news-60');
+assert.equal(recent.items[1].id,'news-59');
+const allRecent = select(input,false,'all',100);
+assert.equal(allRecent.items.findIndex(item=>item.id==='command-alert'),30);
+assert.equal(allRecent.items[31].id,'advisor-0');
+assert.deepEqual(Array.from(select(input,false,'alerts',100).items,item=>item.id),
+  ['command-alert',...Array.from({length:30},(_,i)=>`advisor-${i}`)]);
+assert(select(input,false,'news',100).items.every(item=>item.id.startsWith('news-')));
+const expired = select([{id:'news-1',archived:true,publishedTick:1},
+  ...Array.from({length:8},(_,i)=>({id:`news-${i+2}`,archived:true,publishedTick:i+2}))],false,'news',100);
+assert.equal(expired.items.length,8); // retain latest stories after notification expiry
+assert(!expired.items.some(item=>item.id==='news-1'));
 assert(recent.items.every(item=>!item.archived));
 const archive = select(input,true,'all',24);
 assert.equal(archive.total,60);

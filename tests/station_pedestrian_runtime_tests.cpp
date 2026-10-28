@@ -1,3 +1,4 @@
+#include "engine/graphics/road_render.h"
 #include "engine/rail/station_pedestrian_runtime.h"
 #include "station_pedestrian_test_fixture.h"
 
@@ -12,7 +13,7 @@ using namespace station_pedestrian_test;
 namespace {
 void invariants() {
     Fixture fixture;fixture.connect_sidewalk();
-    rail::StationPedestrianRuntime a,b;
+    rail::StationPedestrianRuntime a(graphics::road_pedestrian_access_query()),b(graphics::road_pedestrian_access_query());
     const auto original=fixture.network.capture_persistent_state();
     a.synchronize(fixture.network,fixture.roads,fixture.terrain);
     b.synchronize(fixture.network,fixture.roads,fixture.terrain);
@@ -53,7 +54,7 @@ void invariants() {
     require(a.visual_revision()==revision&&a.statistics().ticks==ticks,"paused synchronize advanced animation");
     for(std::size_t i=0;i<agents.size();++i)require(agents[i].position==a.agents()[i].position&&agents[i].id==a.agents()[i].id,"paused identity or motion changed");
     a.reset();a.synchronize(fixture.network,fixture.roads,fixture.terrain);
-    rail::StationPedestrianRuntime fresh;fresh.synchronize(fixture.network,fixture.roads,fixture.terrain);
+    rail::StationPedestrianRuntime fresh(graphics::road_pedestrian_access_query());fresh.synchronize(fixture.network,fixture.roads,fixture.terrain);
     for(unsigned i=0;i<30;++i){a.tick(fixture.network,absent);fresh.tick(fixture.network,absent);}
     require(a.agents().size()==fresh.agents().size(),"reset did not reconstruct deterministically");
     for(std::size_t i=0;i<a.agents().size();++i)require(a.agents()[i].id==fresh.agents()[i].id&&a.agents()[i].position==fresh.agents()[i].position,"save/load presentation reset leaked old state");
@@ -75,14 +76,14 @@ void generic_portal_and_margin() {
         require(fixture.runtime.restore_persistent_state(fixture.network,state),"restore bounded real dwell");
     };
     Fixture late(65,0,1,false,1,0);late.connect_sidewalk();at_remaining(late,3.5);
-    rail::StationPedestrianRuntime waiting;waiting.synchronize(late.network,late.roads,late.terrain);
+    rail::StationPedestrianRuntime waiting(graphics::road_pedestrian_access_query());waiting.synchronize(late.network,late.roads,late.terrain);
     const std::array<const rail::RailVehicleRuntime*,1> late_train{&late.runtime};
     waiting.tick(late.network,late_train);
     require(!waiting.agents().empty()&&waiting.agents().front().phase==rail::StationPedestrianPhase::DoorQueue,
         "boarding began without full path time plus closing margin");
 
     Fixture allowed(65,0,1,false,1,0);allowed.connect_sidewalk();at_remaining(allowed,4.0);
-    rail::StationPedestrianRuntime boarding;boarding.synchronize(allowed.network,allowed.roads,allowed.terrain);
+    rail::StationPedestrianRuntime boarding(graphics::road_pedestrian_access_query());boarding.synchronize(allowed.network,allowed.roads,allowed.terrain);
     const std::array<const rail::RailVehicleRuntime*,1> train{&allowed.runtime};
     double last_lateral=10.;
     for(unsigned tick=0;tick<120&&boarding.statistics().boarded==0;++tick) {
@@ -95,7 +96,7 @@ void generic_portal_and_margin() {
         "representative retired while still outside the opaque generic door portal");
 
     Fixture alight;alight.connect_sidewalk();alight.generate_demand();
-    rail::StationPedestrianRuntime exiting;exiting.synchronize(alight.network,alight.roads,alight.terrain);
+    rail::StationPedestrianRuntime exiting(graphics::road_pedestrian_access_query());exiting.synchronize(alight.network,alight.roads,alight.terrain);
     const std::array<const rail::RailVehicleRuntime*,1> alighting_train{&alight.runtime};
     bool checked=false;
     for(unsigned tick=0;tick<80&&!checked;++tick) {
@@ -109,7 +110,7 @@ void generic_portal_and_margin() {
 }
 void authored_step_pose() {
     Fixture fixture;fixture.connect_sidewalk();fixture.generate_demand();
-    rail::StationPedestrianRuntime crowd;crowd.synchronize(fixture.network,fixture.roads,fixture.terrain);
+    rail::StationPedestrianRuntime crowd(graphics::road_pedestrian_access_query());crowd.synchronize(fixture.network,fixture.roads,fixture.terrain);
     const std::array<const rail::RailVehicleRuntime*,1> train{&fixture.runtime};
     bool up=false,down=false,asymmetric=false;
     for(unsigned tick=0;tick<2400&&(!up||!down||!asymmetric);++tick) {
@@ -133,7 +134,7 @@ void authored_step_pose() {
 }
 void scoped_reconciliation() {
     Fixture fixture;fixture.connect_sidewalk();
-    rail::StationPedestrianRuntime crowd;crowd.synchronize(fixture.network,fixture.roads,fixture.terrain);
+    rail::StationPedestrianRuntime crowd(graphics::road_pedestrian_access_query());crowd.synchronize(fixture.network,fixture.roads,fixture.terrain);
     for(unsigned tick=0;tick<40;++tick)crowd.tick(fixture.network,{});
     const std::vector<rail::StationPedestrianAgent> original(crowd.agents().begin(),crowd.agents().end());
     require(!original.empty(),"reconciliation fixture has no stable people");
@@ -169,11 +170,11 @@ void limits_and_fallback() {
     config.maximum_stations=std::numeric_limits<std::size_t>::max();
     config.maximum_agents_per_station=std::numeric_limits<std::size_t>::max();
     config.walking_speed_metres_per_second=std::numeric_limits<double>::quiet_NaN();
-    rail::StationPedestrianRuntime bounded(config);
+    rail::StationPedestrianRuntime bounded(graphics::road_pedestrian_access_query(),config);
     require(bounded.config().maximum_agents==4096&&bounded.config().maximum_stations==128&&bounded.config().maximum_agents_per_station==256,"hard cap validation failed");
     require(std::isfinite(bounded.config().walking_speed_metres_per_second),"malformed speed accepted");
     Fixture fixture;
-    rail::StationPedestrianRuntime suppressed;
+    rail::StationPedestrianRuntime suppressed(graphics::road_pedestrian_access_query());
     suppressed.synchronize(fixture.network,fixture.roads,fixture.terrain);
     const auto empty_revision=suppressed.visual_revision();
     for(unsigned tick=0;tick<60;++tick)suppressed.tick(fixture.network,{});
@@ -181,7 +182,7 @@ void limits_and_fallback() {
         "stable empty presentation caused unnecessary overlay rebuilds");
     require(suppressed.agents().empty(),"default invented disconnected external arrivals");
     config={};config.allow_unconnected_waiting_fallback=true;config.maximum_agents=9;config.maximum_agents_per_station=5;
-    rail::StationPedestrianRuntime fallback(config);fallback.synchronize(fixture.network,fixture.roads,fixture.terrain);
+    rail::StationPedestrianRuntime fallback(graphics::road_pedestrian_access_query(),config);fallback.synchronize(fixture.network,fixture.roads,fixture.terrain);
     for(unsigned i=0;i<300;++i)fallback.tick(fixture.network,{});
     require(!fallback.agents().empty()&&fallback.agents().size()<=9,"explicit fallback cap failed");
     for(const auto& person:fallback.agents())require(person.fallback_waiting&&person.travelled_metres==0.&&person.phase==rail::StationPedestrianPhase::DoorQueue,"fallback invented journeys");

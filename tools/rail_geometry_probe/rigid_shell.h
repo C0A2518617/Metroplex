@@ -37,7 +37,7 @@ inline PoseRecord make_pose(const Placement& p) {
     const auto c = static_cast<float>(std::cos(p.heading));
     const auto s = static_cast<float>(std::sin(p.heading));
     return {{{c, 0, -s, static_cast<float>(p.x),
-        0, 1, 0, static_cast<float>(p.elevation + graphics::rail_train_contact_height),
+        0, 1, 0, static_cast<float>(p.elevation + rail::rail_train_contact_height),
         s, 0, c, static_cast<float>(p.z)}}};
 }
 
@@ -53,12 +53,12 @@ inline void append_source_shell(graphics::RoadRenderMesh& mesh, double length,
     std::vector<graphics::product::CommuterOpening> openings;
     for (double door : rail::commuter_door_offsets_metres)
         if (std::abs(door) + .72 < length * .5 - .28)
-            openings.push_back({door, graphics::rail_train_door_sill_height, 1.38, 2.04});
+            openings.push_back({door, rail::rail_train_door_sill_height, 1.38, 2.04});
     for (double window : {-8.10, -4.30, 0.0, 4.30, 8.10})
         if (std::abs(window) + .86 < length * .5 - .24)
             openings.push_back({window, 1.92, 1.88, .98});
     graphics::product::Builder builder{mesh, p.x,
-        p.elevation + (include_contact_height ? graphics::rail_train_contact_height : 0),
+        p.elevation + (include_contact_height ? rail::rail_train_contact_height : 0),
         p.z, p.heading, graphics::rail_train_visual_code, graphics::vehicle_material_metal};
     graphics::product::commuter_body(builder, length, openings,
         {.49F, .53F, .55F, 1}, {.40F, .43F, .44F, 1});

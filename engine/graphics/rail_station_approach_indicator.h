@@ -27,7 +27,7 @@ inline constexpr std::uint64_t station_approach_blink_ticks = 20U;
 [[nodiscard]] inline RailStationInformationLocalAnchor rail_station_approach_anchor(
     const rail::RailStation& station, unsigned platform) {
     RailStationInformationLocalAnchor result{};
-    if (!local_station_access::enabled(station) || platform >= station.platforms) return result;
+    if (!rail::local_station_access::enabled(station) || platform >= station.platforms) return result;
     const auto board=rail_station_information_anchor(station,platform);
     const auto breaks=rail_station_information_roof_bays(station);
     const double transverse_guide=rail_station_local_hanging_guide_along(station);
@@ -37,7 +37,7 @@ inline constexpr std::uint64_t station_approach_blink_ticks = 20U;
     for(std::size_t bay=1;bay<breaks.size();++bay) {
         const double a=breaks[bay-1],b=breaks[bay],middle=(a+b)*.5;
         if(middle<0. || std::abs(middle-transverse_guide)<station_approach_body_width*.5+.14 ||
-            local_station_access::in_roof_well(middle,station_approach_body_width*.5+.35)||
+            rail::local_station_access::in_roof_well(middle,station_approach_body_width*.5+.35)||
             b-a<station_approach_body_width+.70) continue;
         if(board.valid&&std::abs(middle-board.along)<(board.width+station_approach_body_width)*.5+.40) continue;
         const double score=std::abs(middle-canopy*.36);

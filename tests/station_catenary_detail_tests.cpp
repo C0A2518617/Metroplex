@@ -1,5 +1,5 @@
 #include "engine/graphics/rail_render.h"
-#include "engine/graphics/rail_station_local_access.h"
+#include "engine/rail/station_local_access.h"
 #include "station_geometry_probe.h"
 
 #include <algorithm>
@@ -137,8 +137,8 @@ void check_geometry(const graphics::RoadRenderMesh& mesh,const rail::RailStation
         if(b.high[1]>5.30+epsilon) {
             // Entire solid bounds, not its centre, must miss the protected
             // bridge/stair interval. This includes the tight 205 m preset.
-            require(!b.overlaps(0,graphics::local_station_access::roof_well_first,
-                graphics::local_station_access::roof_well_last),"tall portal intersects bridge/stair well");
+            require(!b.overlaps(0,rail::local_station_access::roof_well_first,
+                rail::local_station_access::roof_well_last),"tall portal intersects bridge/stair well");
             tall_members.push_back(&c);
         }
         if(close(b.span(0),.14) && close(b.span(2),.14) && close(b.low[1],5.28) && close(b.high[1],6.02))

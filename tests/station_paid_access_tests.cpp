@@ -23,7 +23,7 @@ using namespace station_geometry_test;
 void check_paid_route(const graphics::RoadRenderMesh&mesh,const rail::RailStation&station,double angle,graphics::CorridorRenderLod lod){
     const MeshProbe probe(mesh,station,angle);
     const double side=(station.id&1U)?1.:-1.;
-    constexpr double deck=graphics::rail_station_boarding_height;
+    constexpr double deck=rail::rail_station_boarding_height;
     constexpr double bridge=6.12;
     // The ground-to-hall approach is the sole public stair. Its final landing
     // does not enter either platform through the old rear fence opening.
@@ -178,7 +178,7 @@ void check_waiting_commuters(const graphics::RoadRenderMesh&station_mesh,const r
     require(!components.empty(),"waiting commuter geometry absent");
     for(auto&[id,box]:components){(void)id;
         for(unsigned a=0;a<3;++a){box.low[a]+=.002;box.high[a]-=.002;}
-        box.low[1]=std::max(box.low[1],graphics::rail_station_boarding_height+.04);
+        box.low[1]=std::max(box.low[1],rail::rail_station_boarding_height+.04);
         if(box.high[1]>box.low[1])probe.clear(box,"actual waiting commuter body/bag");
     }
 }

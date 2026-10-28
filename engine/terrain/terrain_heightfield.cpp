@@ -1,4 +1,5 @@
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/core/single_flight_cache.h"
 #include "engine/terrain/terrain_material.h"
 #include "engine/terrain/natural_terrain.h"
 #include "engine/terrain/new200k_region.h"
@@ -341,34 +342,31 @@ struct SharedBlueprintResources {
 SharedBlueprintResources shared_blueprint_resources(const TerrainConfig& config) {
     if (!terrain_generator_is_blueprint(config.generator_version) ||
         config.fixture != TerrainFixture::RiverValley) return {};
-    struct Entry {
-        std::uint64_t seed = 0U;
-        std::uint32_t version = 0U;
-        TerrainBlueprintPreset preset = TerrainBlueprintPreset::RiverTerrace;
-        std::weak_ptr<const TerrainBlueprint> blueprint;
-        std::weak_ptr<const TerrainBlueprintHeightCache> height_cache;
+    struct Key {
+        std::uint64_t seed;
+        std::uint32_t version;
+        TerrainBlueprintPreset preset;
+        bool operator==(const Key&) const = default;
     };
-    static std::mutex mutex;
-    static std::vector<Entry> entries;
-    std::scoped_lock lock(mutex);
-    for (auto iterator = entries.begin(); iterator != entries.end();) {
-        auto blueprint = iterator->blueprint.lock();
-        auto height_cache = iterator->height_cache.lock();
-        if (!blueprint || !height_cache) {
-            iterator = entries.erase(iterator);
-            continue;
+    struct Hash {
+        std::size_t operator()(const Key& key) const noexcept {
+            return static_cast<std::size_t>(mix(mix(key.seed, key.version),
+                static_cast<std::uint32_t>(key.preset)));
         }
-        if (iterator->seed == config.seed && iterator->version == config.generator_version &&
-            iterator->preset == config.blueprint_preset) {
-            return {std::move(blueprint), std::move(height_cache)};
-        }
-        ++iterator;
-    }
-    auto blueprint = build_blueprint(config);
-    if (!blueprint) return {};
-    auto height_cache = std::make_shared<const TerrainBlueprintHeightCache>(*blueprint);
-    entries.push_back({config.seed, config.generator_version, config.blueprint_preset, blueprint, height_cache});
-    return {std::move(blueprint), std::move(height_cache)};
+    };
+    static core::SingleFlightWeakCache<Key, SharedBlueprintResources, Hash> cache;
+    const auto shared = cache.get({config.seed, config.generator_version, config.blueprint_preset}, [&] {
+        auto blueprint = build_blueprint(config);
+        if (!blueprint) return std::shared_ptr<const SharedBlueprintResources>{};
+        auto heights = std::make_shared<const TerrainBlueprintHeightCache>(*blueprint);
+        return std::make_shared<const SharedBlueprintResources>(
+            SharedBlueprintResources{std::move(blueprint), std::move(heights)});
+    });
+    if (!shared) return {};
+    // Aliasing ownership keeps the cache's pair alive while either immutable
+    // resource is used; independent requests can reuse both without rebuilding.
+    return {std::shared_ptr<const TerrainBlueprint>(shared, shared->blueprint.get()),
+        std::shared_ptr<const TerrainBlueprintHeightCache>(shared, shared->height_cache.get())};
 }
 }
 

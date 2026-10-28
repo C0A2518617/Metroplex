@@ -91,7 +91,7 @@ void visit_train_car_boxes(const rail::RailNetwork& network,
             (bounds && (pose->x < bounds->minimum_x || pose->x > bounds->maximum_x ||
                 pose->z < bounds->minimum_y || pose->z > bounds->maximum_y))) continue;
         visitor(TrainCarBox{pose->x, pose->z,
-            elevations.formation_elevation(*pose) + graphics::rail_train_contact_height,
+            elevations.formation_elevation(*pose) + rail::rail_train_contact_height,
             pose->heading_radians, length, 3.0, 4.15});
     }
 }

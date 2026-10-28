@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/rail/station_physical_contracts.h"
 
 #include "engine/building/parcel_building.h"
 #include "engine/graphics/road_render.h"
@@ -112,18 +113,6 @@ inline constexpr std::uint32_t rail_train_tail_light_surface = 3U;
 inline constexpr std::uint32_t rail_train_display_surface = 4U;
 inline constexpr std::uint32_t rail_train_cab_glass_surface = 5U;
 inline constexpr std::uint32_t rail_train_front_glass_surface = 6U;
-// Vehicle poses use the track bed datum. Steel running surfaces sit above it.
-inline constexpr double rail_train_contact_height = .220;
-// Generic car doorway and boarding slab share one formation-relative datum.
-// Authored station recipes and LegacyCompact keep their established geometry.
-inline constexpr double rail_train_door_sill_height = 1.02;
-inline constexpr double rail_station_boarding_height =
-    rail_train_contact_height + rail_train_door_sill_height;
-[[nodiscard]] constexpr double rail_station_boarding_surface_height(
-    rail::RailStationLayout layout) noexcept {
-    return layout == rail::RailStationLayout::LegacyCompact ? .08 :
-        rail_station_boarding_height;
-}
 // Low bits are unused by the non-authored traffic=29 material path. Keep
 // these distinct from the pane variation byte (bits8..15) and actor tags.
 inline constexpr std::uint32_t rail_station_boarding_deck_marker = 1U << 0U;
@@ -308,9 +297,7 @@ struct RailPresetPlacement {
     RailVehicleRenderRig rig{};
 };
 
-struct RailDoorVisual { double opening=0.0, side=0.0; };
-[[nodiscard]] RailDoorVisual rail_door_visual(const rail::RailNetwork&,
-    const rail::RailVehicleState&, const rail::RailVehiclePose&, double dwell_duration);
+
 
 struct RailCabView {
     RoadCamera camera{};

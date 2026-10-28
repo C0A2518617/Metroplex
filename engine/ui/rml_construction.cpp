@@ -736,8 +736,14 @@ std::vector<RetainedConstructionElement> RmlConstruction::inspect_layout() const
     const auto visit=[&](auto&& self,Rml::Element* node)->void {
         if(!node->GetId().empty()) {
             const auto offset=node->GetAbsoluteOffset(Rml::BoxArea::Border);
+            auto* hit = s.context->GetElementAtPoint({offset.x + node->GetOffsetWidth() * .5F,
+                offset.y + node->GetOffsetHeight() * .5F});
+            const auto hit_description = hit ? hit->GetTagName() + ":" + hit->GetId() : "<none>";
+            while (hit && hit->GetTagName() != "button") hit = hit->GetParentNode();
             result.push_back({node->GetId(),node->GetAttribute<Rml::String>("aria-label",""),offset.x,offset.y,
-                node->GetOffsetWidth(),node->GetOffsetHeight(),s.visible && node->IsVisible(true)});
+                node->GetOffsetWidth(),node->GetOffsetHeight(),s.visible && node->IsVisible(true),
+                !node->HasAttribute("disabled") && node->GetAttribute<Rml::String>("aria-disabled","false") != "true",
+                hit ? "button:" + hit->GetId() : hit_description});
         }
         for(int i=0;i<node->GetNumChildren();++i)self(self,node->GetChild(i));
     };

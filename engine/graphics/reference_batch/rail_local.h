@@ -1,7 +1,7 @@
 #pragma once
 namespace batch_rail_local {
 inline void apply(RoadRenderMesh& mesh,std::size_t first,std::size_t end,const rail::RailStation& station,double heading,double elevation,CorridorRenderLod lod) {
-    if(!local_station_access::enabled(station) || station.layout!=rail::RailStationLayout::LocalThreeCar ||
+    if(!rail::local_station_access::enabled(station) || station.layout!=rail::RailStationLayout::LocalThreeCar ||
         station.elevation_mode!=rail::RailElevationMode::Surface || station.document_revision.bound() ||
         first>end || end>mesh.vertices.size())return;
     const double c=std::cos(heading),s=std::sin(heading),side=(station.id&1U)?1.:-1.;
@@ -9,8 +9,8 @@ inline void apply(RoadRenderMesh& mesh,std::size_t first,std::size_t end,const r
     for(std::size_t i=first;i<end;++i){
         auto& v=mesh.vertices[i];const double dx=v.position[0]-station.x,dz=v.position[2]-station.z;
         const double u=dx*c+dz*s,w=(-dx*s+dz*c)*side,h=v.position[1]-elevation;
-        if(u>=-4.81 && u<=4.81 && w>=6.94 && w<=10.86 && h>=local_station_access::hall_floor-.06 &&
-            h<=local_station_access::hall_floor+3.21 && same(v.color,.72F,.68F,.58F) &&
+        if(u>=-4.81 && u<=4.81 && w>=6.94 && w<=10.86 && h>=rail::local_station_access::hall_floor-.06 &&
+            h<=rail::local_station_access::hall_floor+3.21 && same(v.color,.72F,.68F,.58F) &&
             ((v.road_flags>>road_render_surface_shift)&255U)==rail_station_concrete_surface){
             v.color[0]=.79F;v.color[1]=.77F;v.color[2]=.70F;
         }
@@ -32,15 +32,15 @@ inline void apply(RoadRenderMesh& mesh,std::size_t first,std::size_t end,const r
         face({point(z,eave,hi),point(z,eave,lo),point(z,eave+rise,lateral),point(z,eave,hi)},plaster);
     };
     // Original flat deck is retained as the roof underlay; nothing crosses an opening.
-    cap(0,side*8.9,4.90,2.0,local_station_access::hall_floor+3.38,1.10,false);
-    cap(0,(local_station_access::bridge_first+local_station_access::bridge_last)*.5,
-        6.775,1.24,local_station_access::bridge_floor+2.69,.45,true);
-    const double low=local_station_access::hall_floor,high=low+.50;
+    cap(0,side*8.9,4.90,2.0,rail::local_station_access::hall_floor+3.38,1.10,false);
+    cap(0,(rail::local_station_access::bridge_first+rail::local_station_access::bridge_last)*.5,
+        6.775,1.24,rail::local_station_access::bridge_floor+2.69,.45,true);
+    const double low=rail::local_station_access::hall_floor,high=low+.50;
     const auto panel=[&](std::array<P,4> p){if(side<0)std::reverse(p.begin(),p.end());b.face(p,wood,rail_station_painted_metal_surface);};
     // Paint-thin wood-colour faces stay under the glazing and stop at genuine portals.
     panel({P{-4.75,low,side*10.805},P{4.75,low,side*10.805},P{4.75,high,side*10.805},P{-4.75,high,side*10.805}});
     panel({P{-4.755,low,side*7.1},P{-4.755,low,side*10.7},P{-4.755,high,side*10.7},P{-4.755,high,side*7.1}});
-    for(auto span:std::array<std::array<double,2>,2>{{{-4.75,local_station_access::paid_exit_first},{local_station_access::paid_exit_last,4.75}}})
+    for(auto span:std::array<std::array<double,2>,2>{{{-4.75,rail::local_station_access::paid_exit_first},{rail::local_station_access::paid_exit_last,4.75}}})
         panel({P{span[1],low,side*6.995},P{span[0],low,side*6.995},P{span[0],high,side*6.995},P{span[1],high,side*6.995}});
     for(auto span:std::array<std::array<double,2>,2>{{{7.0,7.5},{10.3,10.8}}})
         panel({P{4.755,low,side*span[1]},P{4.755,low,side*span[0]},P{4.755,high,side*span[0]},P{4.755,high,side*span[1]}});

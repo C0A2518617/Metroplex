@@ -6,6 +6,9 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <sstream>
+#include <cstring>
+#include <vector>
 #include <stdexcept>
 #include <string>
 
@@ -147,6 +150,53 @@ int main() {
                 !report.recovered_backup && report.diagnostic.empty(),
                 "consecutive load state and report isolation");
         }
+        // Container streaming keeps byte compatibility with the independently
+        // usable component formats, and a component cannot read its neighbour.
+        const auto streamed = temporary.path / "streamed.mplxsave";
+        shipping::CitySaveReport timing;
+        require(shipping::save_city(streamed, *city, {}, &error, &timing), "streamed city save");
+        const auto read_bytes = [](const auto& path) {
+            std::ifstream input(path, std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(input), {});
+        };
+        auto envelope = read_bytes(streamed);
+        std::uint64_t session_bytes{}, world_bytes{};
+        require(envelope.size() >= 28U, "streamed envelope header");
+        std::memcpy(&session_bytes, envelope.data()+12, sizeof(session_bytes));
+        std::memcpy(&world_bytes, envelope.data()+20, sizeof(world_bytes));
+        const auto session_file = temporary.path / "reference.session";
+        const auto world_file = temporary.path / "reference.world";
+        require(game::save_game_session(session_file, city->session, &error), "reference session save");
+        persistence::SaveReport world_report;
+        require(persistence::save_world(world_file, city->world, &world_report), "reference world save");
+        require(envelope.substr(28, session_bytes) == read_bytes(session_file), "session codec bytes changed");
+        require(envelope.substr(28+session_bytes, world_bytes) == read_bytes(world_file), "world codec bytes changed");
+        require(world_report.authoritative_hash_before == persistence::authoritative_state_hash(city->world),
+            "report hash differs from independently serialized state");
+        require(timing.file_bytes == envelope.size() && timing.total_ms >= timing.validation_ms,
+            "save phase timing misses the completed envelope");
+        auto protected_city = std::make_unique<shipping::CitySaveState>();
+        protected_city->world.simulation_tick = 777;
+        auto truncated = envelope;
+        const auto short_session = session_bytes-1;
+        const auto shifted_world = world_bytes+1;
+        std::memcpy(truncated.data()+12, &short_session, sizeof(short_session));
+        std::memcpy(truncated.data()+20, &shifted_world, sizeof(shifted_world));
+        const auto malformed = temporary.path / "bounded.mplxsave";
+        { std::ofstream output(malformed, std::ios::binary); output.write(truncated.data(), truncated.size()); }
+        require(!shipping::load_city(malformed, *protected_city, &error), "session escaped its envelope boundary");
+        require(protected_city->world.simulation_tick == 777, "failed streaming load changed the current city");
+        auto extended = envelope;
+        extended.insert(28+session_bytes, "EXT");
+        const auto extended_session = session_bytes+3;
+        std::memcpy(extended.data()+12, &extended_session, sizeof(extended_session));
+        { std::ofstream output(malformed, std::ios::binary | std::ios::trunc); output.write(extended.data(), extended.size()); }
+        require(shipping::load_city(malformed, *protected_city, &error), "session extension changed world alignment");
+        require(protected_city->world.simulation_tick == 104, "streamed world reconstruction");
+        std::cout << "city_save_bytes=" << timing.file_bytes << " total_ms=" << timing.total_ms
+            << " session_ms=" << timing.session_encode_ms << " world_ms=" << timing.world_encode_ms
+            << " flush_ms=" << timing.flush_ms << " validation_ms=" << timing.validation_ms
+            << " replacement_ms=" << timing.replacement_ms << '\n';
         return 0;
     } catch (const std::exception& exception) {
         std::cerr<<exception.what()<<'\n';

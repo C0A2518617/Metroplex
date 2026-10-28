@@ -67,7 +67,7 @@ public:
     // controls or mutate gameplay state directly.
     bool exercise_test_construction_control(std::uint32_t index) noexcept;
     bool exercise_photo_controls_for_test(std::uint32_t stage) noexcept;
-    // Completes the startup handshake after runtime.js posts {type:"ready"}.
+    // Completes the startup handshake after the modular entry posts {type:"ready"}.
     void mark_document_ready() noexcept;
     // Advances the startup watchdog. A stalled navigation/JS load becomes a
     // recoverable Failed state instead of hiding the native UI forever.
@@ -75,6 +75,8 @@ public:
     void close() noexcept;
 
     [[nodiscard]] bool ready() const noexcept;
+    // True only after a native snapshot has committed the React HUD.
+    [[nodiscard]] bool hud_ready() const noexcept;
     [[nodiscard]] Status status() const noexcept;
     [[nodiscard]] bool visible() const noexcept;
     [[nodiscard]] std::string_view error() const noexcept;

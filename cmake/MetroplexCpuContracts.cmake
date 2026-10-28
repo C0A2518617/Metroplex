@@ -6,6 +6,17 @@ add_library(metroplex_ui_contracts STATIC engine/ui/web_message_contract.cpp)
 target_include_directories(metroplex_ui_contracts PUBLIC "${PROJECT_SOURCE_DIR}")
 target_compile_features(metroplex_ui_contracts PUBLIC cxx_std_20)
 
+# Application policies and snapshot formatting are pure, separately compiled
+# contracts shared by the desktop entry point and platform-free tests.
+add_library(metroplex_app_contracts STATIC
+    engine/app/launch_options.cpp
+    engine/app/save_library_snapshot.cpp
+    engine/app/photo_commands.cpp
+    engine/app/snapshot_transport_cache.cpp)
+target_include_directories(metroplex_app_contracts PUBLIC "${PROJECT_SOURCE_DIR}")
+target_compile_features(metroplex_app_contracts PUBLIC cxx_std_20)
+target_link_libraries(metroplex_app_contracts PUBLIC metroplex_ui_contracts)
+
 if(NOT BUILD_TESTING)
     return()
 endif()
@@ -17,6 +28,16 @@ function(metroplex_add_cpu_test name)
     add_test(NAME ${name} COMMAND ${name})
     set_tests_properties(${name} PROPERTIES TIMEOUT 30 LABELS "cpu;regression")
 endfunction()
+
+metroplex_add_cpu_test(metroplex_snapshot_transport_cache_tests tests/snapshot_transport_cache_tests.cpp)
+target_link_libraries(metroplex_snapshot_transport_cache_tests PRIVATE metroplex_app_contracts)
+
+metroplex_add_cpu_test(metroplex_photo_commands_tests tests/photo_commands_tests.cpp)
+target_link_libraries(metroplex_photo_commands_tests PRIVATE metroplex_app_contracts)
+metroplex_add_cpu_test(metroplex_app_launch_options_tests tests/app_launch_options_tests.cpp)
+target_link_libraries(metroplex_app_launch_options_tests PRIVATE metroplex_app_contracts)
+metroplex_add_cpu_test(metroplex_save_library_snapshot_tests tests/save_library_snapshot_tests.cpp)
+target_link_libraries(metroplex_save_library_snapshot_tests PRIVATE metroplex_app_contracts)
 
 metroplex_add_cpu_test(metroplex_web_message_contract_tests tests/web_message_contract_tests.cpp)
 target_link_libraries(metroplex_web_message_contract_tests PRIVATE metroplex_ui_contracts)
@@ -37,6 +58,8 @@ set_tests_properties(metroplex_weather_transition_tests PROPERTIES
     TIMEOUT 10 LABELS "environment;weather;cpu;regression")
 
 find_package(Threads REQUIRED)
+metroplex_add_cpu_test(metroplex_single_flight_cache_tests tests/single_flight_cache_tests.cpp)
+target_link_libraries(metroplex_single_flight_cache_tests PRIVATE Threads::Threads)
 metroplex_add_cpu_test(metroplex_profiling_cpu_probe tests/profiling_cpu_probe.cpp)
 target_link_libraries(metroplex_profiling_cpu_probe PRIVATE metroplex_profiling Threads::Threads)
 # Capture/export tools are optional developer tools. Never fetch/build the Tracy

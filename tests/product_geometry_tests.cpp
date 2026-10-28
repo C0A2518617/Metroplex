@@ -887,7 +887,7 @@ int main() {
         rail::RailVehiclePose pose; pose.valid=true;pose.dwelling=true;pose.z=-1.75;
         for(const auto pair : {std::array<double,2>{20,0},{19.4,.5},{18,1},{.6,.5},{0,0}}) {
             state.dwell_remaining_seconds=pair[0];
-            const auto door=graphics::rail_door_visual(network,state,pose,20);
+            const auto door=rail::rail_door_state(network,state,pose,20);
             require(std::abs(door.opening-pair[1])<1e-9,"door opening/dwell/closing curve");
             require(std::abs(door.side)==1,"single platform side");
         }
@@ -902,7 +902,7 @@ int main() {
                 exchange.vertices.size()*sizeof(graphics::RoadRenderVertex))==0,"paused exchange stable");
         for(const auto status : {rail::RailVehicleStatus::Running,rail::RailVehicleStatus::SignalHeld}) {
             state.status=status;
-            require(graphics::rail_door_visual(network,state,pose,20).opening==0,"moving/held doors closed");
+            require(rail::rail_door_state(network,state,pose,20).opening==0,"moving/held doors closed");
             graphics::RoadRenderMesh empty;
             graphics::append_rail_platform_exchange(empty,network,state,pose,19.35,20);
             require(empty.vertices.empty(),"no exchange away from dwell");

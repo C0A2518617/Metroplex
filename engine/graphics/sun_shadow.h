@@ -4,17 +4,54 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <span>
 
 namespace metroplex::graphics {
 
 inline constexpr std::size_t sun_shadow_cascade_count = 3;
+
+// Exact, segmented dependency comparison for diagnostics. Segment lengths may
+// change during publication: compare corresponding segments, never shifted
+// offsets in the complete key. Bits 1..5 denote config, light, static geometry,
+// foliage and buildings; bit 0 denotes an empty cache or disabled reuse.
+inline std::uint32_t sun_shadow_dependency_changes(
+    std::span<const std::uint64_t> previous, const std::array<std::size_t,5>& previous_ends,
+    std::span<const std::uint64_t> current, const std::array<std::size_t,5>& current_ends,
+    bool enabled) noexcept {
+    if (!enabled || previous.empty() || previous_ends.back()!=previous.size() ||
+        current_ends.back()!=current.size()) return 1U;
+    std::uint32_t changes=0U;
+    std::size_t previous_start=0U,current_start=0U;
+    for(std::size_t segment=0U;segment<current_ends.size();++segment) {
+        const auto previous_end=previous_ends[segment],current_end=current_ends[segment];
+        if(previous_end<previous_start || previous_end>previous.size() ||
+            current_end<current_start || current_end>current.size()) return 1U;
+        if(!std::equal(previous.begin()+previous_start,previous.begin()+previous_end,
+            current.begin()+current_start,current.begin()+current_end)) changes|=2U<<segment;
+        previous_start=previous_end;current_start=current_end;
+    }
+    return changes;
+}
+
+
+// A coarse cell moves actual texels by N/R. Preserve integer phase for
+// both near and far viewports; cinematic requires separate quality validation.
+inline bool coarse_shadow_snap_allowed(unsigned map_resolution,
+    unsigned far_resolution, bool cinematic, unsigned texel_step = 16U) noexcept {
+    if ((texel_step != 16U && texel_step != 32U) || cinematic || map_resolution == 0U || far_resolution == 0U ||
+        far_resolution > map_resolution) return false;
+    const unsigned snap_resolution = std::max(32U, map_resolution / texel_step);
+    return map_resolution % snap_resolution == 0U && far_resolution % snap_resolution == 0U;
+}
 
 // Nested light-space cascades, selected by receiver coverage rather than a
 // camera-height switch. The small map keeps curb/pole contact, the other two
 // retain district silhouettes. No simulation/residency radius is changed.
 inline std::array<RoadCamera, sun_shadow_cascade_count> sun_shadow_cameras(
     const RoadCamera& view, const std::array<float, 3>& sun,
-    unsigned resolution = 2048, double spread = 3.0) noexcept {
+    unsigned resolution = 2048, double spread = 3.0,
+    bool quantize_target_height = false) noexcept {
     std::array<RoadCamera, sun_shadow_cascade_count> result{};
     const double height = std::isfinite(view.world_height) ?
         std::max(1.0, view.world_height) : 80.0;
@@ -29,6 +66,13 @@ inline std::array<RoadCamera, sun_shadow_cascade_count> sun_shadow_cameras(
         camera.center_y = std::isfinite(view.center_y) ? view.center_y : 0;
         camera.target_height = std::isfinite(view.target_height) ? view.target_height : 0;
         camera.world_height = span * factors[index];
+        // Diagnostic grid; effective resolution is not the actual map size.
+        // Quantization changes coverage and requires visual validation.
+        if (quantize_target_height && resolution > 0U) {
+            const double height_step = camera.world_height / resolution;
+            const double rounded = std::round(camera.target_height / height_step) * height_step;
+            if (std::isfinite(rounded)) camera.target_height = rounded;
+        }
         camera.distance = camera.world_height * 1.5;
         camera.projection = CameraProjection::Orthographic;
         camera.allow_horizon = true;

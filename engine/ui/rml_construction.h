@@ -31,6 +31,9 @@ struct RetainedConstructionElement {
     std::string id, label;
     float x=0,y=0,width=0,height=0;
     bool visible=false;
+    // Read-only input diagnostics distinguish clipping/overlap from locks.
+    bool enabled=true;
+    std::string center_hit;
 };
 // RmlUi owns the retained document, layout, hit testing and transitions. Its
 // mesh and glass bounds are consumed together by the game's DX12 render frame.

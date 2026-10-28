@@ -1,6 +1,6 @@
 #include "engine/ui/web_message_contract.h"
-#include "engine/app/new_world_setup.h"
-#include "engine/graphics/visual_tuning.h"
+#include "engine/game/new_world_request_contract.h"
+#include "engine/graphics/visual_tuning_schema.h"
 
 #include <algorithm>
 #include <charconv>
@@ -188,7 +188,7 @@ bool one_of(std::string_view value, std::initializer_list<std::string_view> valu
 }
 
 std::string_view allowed_keys(std::string_view type) noexcept {
-    if (type == "ready" || type == "clearSelection" || type == "screenshot" ||
+    if (type == "ready" || type == "hudReady" || type == "clearSelection" || type == "screenshot" ||
         type == "toggleUi" || type == "tutorialDismissed" || type == "tutorialResume" ||
         type == "deleteAllSaves") return "type";
     if (type == "constructionExerciseDiagnostic") return "type index found disabled activeFeature";
@@ -239,6 +239,8 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "zoningDepth") return "type depth";
     if (type == "railTrackConfig") return "type tracks elevation height";
     if (type == "roadElevation") return "type height";
+    if (type == "roadHeightMode") return "type mode";
+    if (type == "infoOverlayOpacity") return "type value commit";
     if (type == "roadGridSpacing") return "type spacing";
     if (type == "terrainTool") return "type mode";
     if (type == "terrainSettings") return "type radius strength falloff";
@@ -349,6 +351,8 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "newWorldCreate") return "requestId cityName presetId difficulty startPreset tutorialEnabled";
         if (type == "zoningDepth") return "depth";
         if (type == "roadElevation") return "height";
+        if (type == "roadHeightMode") return "mode";
+        if (type == "infoOverlayOpacity") return "value commit";
         if (type == "roadGridSpacing") return "spacing";
         if (type == "audioSettings") return "channel value";
         if (type == "musicPlayer") return "action";
@@ -456,10 +460,10 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "newGameGuide") valid = bool_is("enabled");
     else if (type == "terrainVisualization") valid = string_is("mode", {"None","Contours","Heatmap"});
     else if (type == "newWorldPreset" || type == "newWorldCreate") {
-        valid = string_field("presetId") && app::new_world::preset_index(find_field(fields,"presetId")->string_value).has_value();
+        valid = string_field("presetId") && game::new_world_request::preset_index(find_field(fields,"presetId")->string_value).has_value();
         if(type == "newWorldCreate") valid = valid &&
-            string_field("requestId") && app::new_world::valid_request_id(find_field(fields,"requestId")->string_value) &&
-            string_field("cityName") && app::new_world::valid_name(find_field(fields,"cityName")->string_value) &&
+            string_field("requestId") && game::new_world_request::valid_request_id(find_field(fields,"requestId")->string_value) &&
+            string_field("cityName") && game::new_world_request::valid_name(find_field(fields,"cityName")->string_value) &&
             string_is("difficulty", {"Easy","Normal","Hard"}) &&
             string_is("startPreset", {"Empty","RailReady"}) && bool_is("tutorialEnabled");
     }
@@ -550,6 +554,8 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
             (!find_field(fields, "elevation") || string_is("elevation", {"Surface", "Elevated", "Underground"}));
     }
     else if (type == "roadElevation") valid = number_is("height", -12.0, 30.0);
+    else if (type == "roadHeightMode") valid = string_is("mode", {"KeepEndpoints", "FollowTerrain"});
+    else if (type == "infoOverlayOpacity") valid = number_is("value", .25, 1.5) && bool_is("commit");
     else if (type == "roadGridSpacing") valid = number_is("spacing", 4.0, 512.0);
     else if (type == "terrainTool") valid = string_is("mode", {"Raise", "Lower", "Level", "Smooth", "Slope", "None"});
     else if (type == "terrainSettings") valid = number_is("radius", 1.0, 64.0) && number_is("strength", 0.05, 1.0) && string_is("falloff", {"Smooth", "Linear", "Constant"});
