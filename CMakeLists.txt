@@ -1459,8 +1459,10 @@ if(BUILD_TESTING)
             RUN_SERIAL TRUE TIMEOUT 120 LABELS "dx12;smoke;information;regression")
         add_test(NAME metroplex_dx12_actor_instances_smoke
             COMMAND $<TARGET_FILE:metroplex_dx12_actor_instances_smoke>)
+        # Two complete renderers can require cold driver PSO compilation.
+        # This is a bounded functional test, not a startup latency budget.
         set_tests_properties(metroplex_dx12_actor_instances_smoke PROPERTIES
-            TIMEOUT 30 RUN_SERIAL TRUE LABELS "dx12;smoke;actors;instancing")
+            TIMEOUT 180 RUN_SERIAL TRUE LABELS "dx12;smoke;actors;instancing")
         add_test(NAME metroplex_playable_city_night_capture
             COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/verify_playable_city_night_capture.py"
                 --executable $<TARGET_FILE:metroplex>
