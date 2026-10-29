@@ -3065,7 +3065,7 @@ int main(int argc,char** argv) {
     // Source wiring only; captures still own density, transition and shadow QA.
     CHECK(shader.find("PixelInput foliageInstancedVS")!=std::string::npos &&
         shader.find("INSTANCE_POSITION")!=std::string::npos &&
-        rendererSource.find("DrawIndexedInstanced(foliage_prototype_index_counts_")!=
+        rendererSource.find("counted_draw_indexed(DrawPass::Vegetation, foliage_prototype_index_counts_")!=
             std::string::npos &&
         rendererSource.find("foliage_instance_shadow_pipeline_state_")!=std::string::npos &&
         shaderBuild.find("foliage_instanced_vs.cso")!=std::string::npos &&

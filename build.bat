@@ -8,7 +8,7 @@ set "ACTION=%~1"
 if "%ACTION%"=="" set "ACTION=build"
 if /i "%ACTION%"=="play" set "ACTION=run"
 
-if /i not "%ACTION%"=="verify-release" if /i not "%ACTION%"=="certify-lod" if /i not "%ACTION%"=="build" if /i not "%ACTION%"=="test" if /i not "%ACTION%"=="run" if /i not "%ACTION%"=="clean" if /i not "%ACTION%"=="rebuild" goto :usage
+if /i not "%ACTION%"=="verify-release" if /i not "%ACTION%"=="certify-lod" if /i not "%ACTION%"=="build" if /i not "%ACTION%"=="test" if /i not "%ACTION%"=="test-fast" if /i not "%ACTION%"=="test-related" if /i not "%ACTION%"=="run" if /i not "%ACTION%"=="clean" if /i not "%ACTION%"=="rebuild" goto :usage
 
 where cmake >nul 2>nul
 if errorlevel 1 (
@@ -50,6 +50,8 @@ rem acceptance matrix are explicit operations; runtime proof checks still reject
 rem a certificate invalidated by a newly linked executable or shader.
 set "BUILD_TARGETS=--target metroplex"
 if /i "%ACTION%"=="test" set "BUILD_TARGETS="
+if /i "%ACTION%"=="test-fast" set "BUILD_TARGETS="
+if /i "%ACTION%"=="test-related" set "BUILD_TARGETS="
 if /i "%ACTION%"=="verify-release" set "BUILD_TARGETS="
 if /i "%ACTION%"=="certify-lod" set "BUILD_TARGETS=--target metroplex metroplex_lod_bake_probe"
 echo [Metroplex] Building %ACTION% targets...
@@ -65,11 +67,29 @@ if errorlevel 1 exit /b !errorlevel!
 
 if /i "%ACTION%"=="verify-release" goto :full_tests
 if /i "%ACTION%"=="test" goto :full_tests
+if /i "%ACTION%"=="test-fast" goto :tier_tests
+if /i "%ACTION%"=="test-related" goto :tier_tests
 
 if /i "%ACTION%"=="run" goto :run_game
 
 echo [Metroplex] web-ui-release product build passed.
 exit /b 0
+
+:tier_tests
+rem Edit-loop subsets chosen by scripts\test_plan.py; `test` stays the gate.
+set "TIER=fast"
+set "TIER_MATCH="
+if /i "%ACTION%"=="test-related" (
+  set "TIER=related"
+  if "%~2"=="" (
+    echo [ERROR] test-related needs a name/label pattern, e.g. build.bat test-related terrain
+    exit /b 1
+  )
+  set "TIER_MATCH=--match %~2"
+)
+for /f "delims=" %%C in ('where ctest') do if not defined CTEST_EXE set "CTEST_EXE=%%C"
+python3 scripts\run_test_tier.py !TIER! --build-dir build\web-ui-release --ctest "!CTEST_EXE!" !TIER_MATCH!
+exit /b !errorlevel!
 
 :full_tests
 (
@@ -141,6 +161,8 @@ exit /b %errorlevel%
 echo Usage: build.bat [build^|test^|certify-lod^|verify-release^|run^|clean^|rebuild] [new200k^|50000^|200000^|1000000^|10000000]
 echo   build          Configure, build the product, and verify Web UI ^(default^)
 echo   test           Build all targets, verify Web UI, and run every CTest
+echo   test-fast      Build all targets and run the fast CPU tier ^(edit loop^)
+echo   test-related P Build all targets and run fast/unclassified tests matching P
 echo   certify-lod    Build the product/probe and certify LOD ^(cached by content^)
 echo   verify-release Full build, every CTest, LOD certification and BC7 checks
 echo   run            Build and launch the normal game
