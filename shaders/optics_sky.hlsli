@@ -42,7 +42,7 @@ float3 skyOptics(float3 ray, float3 sun, float day, float night, float coverage,
         const float moonAngle = degrees(acos(clamp(dot(ray, moon), -1.0f, 1.0f)));
         const float ringT = saturate((sunAngle - 1.4f) / 4.2f);
         const float ring = exp(-pow((sunAngle - 3.2f) / 1.6f, 2.0f));
-        result += opticsSpectrum(ringT) * ring * thinCloud * day * .22f;
+        result += opticsSpectrum(ringT) * ring * thinCloud * day * .40f;
         const float moonRing = exp(-pow((moonAngle - 2.6f) / 1.3f, 2.0f));
         result += opticsSpectrum(saturate((moonAngle - 1.2f) / 3.4f)) * moonRing *
             thinCloud * saturate(night) * .05f;
@@ -86,7 +86,7 @@ float3 skyOptics(float3 ray, float3 sun, float day, float night, float coverage,
         const float halo = exp(-pow((sunAngle - 22.2f) / .9f, 2.0f)) +
             .35f * exp(-pow((sunAngle - 23.4f) / 2.6f, 2.0f));
         result += lerp(float3(1.0f, .55f, .35f), float3(.85f, .92f, 1.0f), haloT) *
-            halo * veil * ice * .45f;
+            halo * veil * ice * .80f;
         // Parhelia sit at the halo's elevation, moving out as the sun climbs.
         [branch] if (sunElevation < 32.0f) {
             const float offset = 22.0f / max(.4f, cos(radians(sunElevation)));

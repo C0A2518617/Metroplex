@@ -50,23 +50,33 @@ float3 applyScreenOptics(float2 uv, float2 pixel, float depth, float3 color) {
     // taps into smooth shafts. Pixels
     // whose radial falloff is negligible skip the march entirely.
     const float2 sunOffset = (uv - sunUv) * float2(aspect, 1.0f);
-    const float radial = exp(-length(sunOffset) * 2.1f);
-    [branch] if (nearScreen > .001f && radial > .03f) {
+    const float radial = exp(-length(sunOffset) * 2.0f);
+    [branch] if (nearScreen > .001f && radial > .06f) {
         const float2 toSun = sunUv - uv;
         const float dither = frac(52.9829189f * frac(dot(pixel, float2(.06711056f, .00583715f))));
         float shafts = 0.0f, weight = 0.0f, decay = 1.0f;
-        [unroll] for (int i = 0; i < 6; ++i) {
-            const float t = (float(i) + dither) / 6.0f;
+        [unroll] for (int i = 0; i < 5; ++i) {
+            const float t = (float(i) + dither) / 5.0f;
             shafts += opticsSkyMask(uv + toSun * t * .85f) * decay;
             weight += decay;
             decay *= .90f;
         }
         shafts /= weight;
         const float lowSun = 1.0f - smoothstep(.08f, .55f, skySunDirection.y);
-        const float strength = (.10f + .22f * lowSun) * daylight * nearScreen *
+        // Cloud-gap rays: cumulus is not in the depth buffer, so a low sun
+        // gets a stable angular fan of shafts (fixed per sun azimuth, so it
+        // does not swim with the camera). Strongest over sky and distance.
+        const float angle = atan2(sunOffset.y, sunOffset.x);
+        const float seedAngle = atan2(skySunDirection.z, skySunDirection.x);
+        const float fan = saturate(.55f * sin(angle * 17.0f + seedAngle * 3.0f) +
+            .35f * sin(angle * 29.0f - seedAngle * 5.0f) + .25f * sin(angle * 7.0f + 1.3f) + .05f);
+        const float fanMask = (1.0f - smoothstep(.10f, .45f, skySunDirection.y)) *
+            (depth >= .999999f ? 1.0f : .45f);
+        const float rays = max(shafts, fan * fan * fanMask * .85f);
+        const float strength = (.16f + .34f * lowSun) * daylight * nearScreen *
             (1.0f - weatherWetness() * .7f) * (.6f + .4f * saturate(atmosphereEye.w));
         // Only the lit part of the air glows; shadowed foreground stays.
-        color += opticsSunColor() * shafts * radial * strength;
+        color += opticsSunColor() * rays * radial * strength;
     }
 
     // Night lamp corona: the band between the broad and tight bloom scales is
@@ -79,7 +89,7 @@ float3 applyScreenOptics(float2 uv, float2 pixel, float depth, float3 color) {
         const float ring = max(0.0f, broadL - tightL * .55f);
         const float hue = saturate(tightL / max(broadL, 1.0e-4f));
         const float3 tint = lerp(float3(1.0f, .72f, .48f), float3(.62f, .78f, 1.0f), hue);
-        color += tint * ring * saturate(nightFactor) * .10f * (1.0f + atmosphereEye.w * .6f);
+        color += tint * ring * saturate(nightFactor) * .18f * (1.0f + atmosphereEye.w * .6f);
     }
 
     const bool lensMode = cinemaEnabled() || photoGradeStrength > 0.0f || photoBlurStrength > 0.0f;
@@ -113,7 +123,7 @@ float3 applyScreenOptics(float2 uv, float2 pixel, float depth, float3 color) {
             const float angle = atan2(d.y, d.x);
             const float star = pow(abs(cos(angle * 3.0f)), 140.0f) * exp(-length(d) * 9.0f) +
                 exp(-length(d) * 40.0f) * .6f;
-            color += (flare * .045f + opticsSunColor() * star * .55f) * visible;
+            color += (flare * .11f + opticsSunColor() * star * .55f) * visible;
         }
     }
 
@@ -139,8 +149,8 @@ float3 applyScreenOptics(float2 uv, float2 pixel, float depth, float3 color) {
                 bloomQuarter.SampleLevel(linearClamp, uv - offset, 0.0f).rgb) * exp(-float(s) * .32f);
         }
         const float n = saturate(nightFactor);
-        color += star * .020f * n + dot(streak, float3(.2126f, .7152f, .0722f)) *
-            float3(.35f, .55f, 1.0f) * .012f * n;
+        color += star * .06f * n + dot(streak, float3(.2126f, .7152f, .0722f)) *
+            float3(.35f, .55f, 1.0f) * .035f * n;
     }
     return color;
 }
