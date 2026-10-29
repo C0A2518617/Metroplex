@@ -717,6 +717,19 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         saturate(terrainPatch36 * .68f + hollow * .32f));
     grass *= 0.94f + terrainPatch78 * .07f +
         terrainPatch12 * .03f;
+    // Meadow mosaic from the existing world-anchored fields (no new samples):
+    // lush dark swards, paler dry/mown stretches and darker tussocks give
+    // open lowland 10-160 m structure that survives once albedo texels
+    // average away. Wet banks favour lush cover; uplands keep the regional hue.
+    const float meadowWeight = 1.0f - highland * .5f;
+    const float lushSward = smoothstep(.40f, .78f, terrainPatch36 * .55f +
+        macro_noise * .30f + bankMoisture * .30f);
+    const float dryStretch = smoothstep(.52f, .82f, terrainPatch78 * .55f +
+        far_macro * .45f) * (1.0f - lushSward);
+    const float tussock = smoothstep(.50f, 1.0f, terrainPatch12);
+    grass *= lerp(1.0f.xxx, float3(.78f, .92f, .74f), lushSward * .75f * meadowWeight);
+    grass *= lerp(1.0f.xxx, float3(1.17f, 1.10f, .84f), dryStretch * .65f * meadowWeight);
+    grass *= 1.0f - tussock * .05f * meadowWeight;
     const float screeMidWeight = soil_f * slopeWeather *
         (0.32f + hollow * .38f + (1.0f - geologyPatch) * .24f);
 
