@@ -755,22 +755,23 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // layers so cliffs read as geology from city distance. Bands fade before
     // they become sub-pixel to avoid moire.
     {
-        const float strataCoord = input.worldPosition.y / 7.0f +
-            (terrainPatch78 - .5f) * 1.6f + (macro_noise - .5f) * 2.5f;
+        const float strataCoord = input.worldPosition.y / 11.0f +
+            (terrainPatch78 - .5f) * 2.2f + (macro_noise - .5f) * 3.5f +
+            (far_macro - .5f) * 4.0f;
         const float strataFade = 1.0f - smoothstep(.25f, .60f, fwidth(strataCoord));
-        const float strataFace = rock_f * smoothstep(32.0f, 52.0f, slope_deg) * strataFade;
+        const float strataFace = rock_f * smoothstep(40.0f, 58.0f, slope_deg) * strataFade;
         [branch] if (strataFace > .001f) {
             const float layer = floor(strataCoord);
             const float band = strataCoord - layer;
             const float pickA = hash_corner(int(layer), 17, seed ^ 0x53545241U);
             const float pickB = hash_corner(int(layer) + 1, 17, seed ^ 0x53545241U);
-            const float3 tints[4] = {float3(1.20f, 1.02f, .78f), float3(.86f, .92f, 1.02f),
-                float3(.70f, .68f, .66f), float3(1.16f, 1.11f, 1.00f)};
+            const float3 tints[4] = {float3(1.12f, 1.02f, .86f), float3(.93f, .96f, 1.01f),
+                float3(.82f, .80f, .78f), float3(1.07f, 1.05f, .99f)};
             const float3 tintA = tints[min(3U, uint(pickA * 4.0f))];
             const float3 tintB = tints[min(3U, uint(pickB * 4.0f))];
             float3 strata = lerp(tintA, tintB, smoothstep(.80f, 1.0f, band));
-            strata *= 1.0f - .22f * smoothstep(.90f, .99f, band);
-            color = lerp(color, color * strata, strataFace * .85f);
+            strata *= 1.0f - .12f * smoothstep(.92f, .99f, band);
+            color = lerp(color, color * strata, strataFace * .55f);
         }
     }
     const float luma = dot(color, float3(0.30f, 0.59f, 0.11f));

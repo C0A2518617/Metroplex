@@ -138,11 +138,7 @@ std::shared_ptr<const TerrainBlueprint> build_blueprint(const TerrainConfig& con
     TerrainBlueprintConfig blueprint_config{};
     blueprint_config.seed = config.seed;
     blueprint_config.preset = config.blueprint_preset;
-    blueprint_config.blueprint_version = config.generator_version >= terrain_generator_expansive_blueprint_version ? 6U :
-        config.generator_version >= terrain_generator_erosion_blueprint_version ? 5U :
-        config.generator_version == terrain_generator_confluence_blueprint_version ? 4U :
-        config.generator_version == terrain_generator_alpine_blueprint_version ? 3U :
-        config.generator_version == terrain_generator_landform_blueprint_version ? 2U : 1U;
+    blueprint_config.blueprint_version = terrain_blueprint_recipe_version(config.generator_version);
     return std::make_shared<const TerrainBlueprint>(TerrainBlueprint::generate(blueprint_config));
 }
 
@@ -214,9 +210,23 @@ float clamp_blueprint_height(const TerrainBlueprint& blueprint, double world_x,
         if (expansive) {
             const auto biome = expansive_biome(canonical_x, canonical_z,
                 blueprint.config().seed);
-            const double mountain = biome.mountain *
+            double mountain = biome.mountain *
                 (290.0 + 170.0 * std::abs(biome.detail));
-            const double ridge = biome.mountain * biome.detail * 72.0;
+            double ridge = biome.mountain * biome.detail * 72.0;
+            if (blueprint.config().blueprint_version >= 7U) {
+                // Outer ranges: warped ridged crests up to ~1.5 km, so the
+                // horizon carries snow-capped, branching ridgelines.
+                const auto seed = blueprint.config().seed;
+                const double wx = terrain_gradient_noise(seed ^ 0x4F57524BULL,
+                    canonical_x, canonical_z, 5'200.0) * 1'100.0;
+                const double wz = terrain_gradient_noise(seed ^ 0x4F57524CULL,
+                    canonical_x, canonical_z, 5'200.0) * 1'100.0;
+                const double crest = terrain_ridged_noise(seed ^ 0x4F5249444745ULL,
+                    canonical_x + wx, canonical_z + wz, 4'800.0, 9U);
+                // Low green valley floors, crests reaching the snowline.
+                mountain = biome.mountain * (110.0 + 1'650.0 * std::pow(crest, 1.7));
+                ridge = 0.0;
+            }
             value += smoothstep(0.0, 4'096.0, outside_distance) *
                 (mountain + ridge);
         }
@@ -240,11 +250,7 @@ const TerrainBlueprint* cached_blueprint(const TerrainConfig& config) noexcept {
             TerrainBlueprintConfig blueprint_config{};
             blueprint_config.seed = config.seed;
             blueprint_config.preset = config.blueprint_preset;
-            blueprint_config.blueprint_version = config.generator_version >= terrain_generator_expansive_blueprint_version ? 6U :
-                config.generator_version >= terrain_generator_erosion_blueprint_version ? 5U :
-                config.generator_version == terrain_generator_confluence_blueprint_version ? 4U :
-                config.generator_version == terrain_generator_alpine_blueprint_version ? 3U :
-                config.generator_version == terrain_generator_landform_blueprint_version ? 2U : 1U;
+            blueprint_config.blueprint_version = terrain_blueprint_recipe_version(config.generator_version);
             cache.blueprint = TerrainBlueprint::generate(blueprint_config);
             cache.seed = config.seed;
             cache.preset = config.blueprint_preset;
@@ -518,7 +524,7 @@ float procedural_height(const TerrainConfig& config, double world_x, double worl
         const auto* blueprint = cached_blueprint(config);
         return blueprint == nullptr ? 0.0F : clamp_blueprint_height(*blueprint,
             world_x, world_z,
-            config.generator_version == terrain_generator_expansive_blueprint_version);
+            terrain_generator_is_expansive(config.generator_version));
     }
     if (config.fixture == TerrainFixture::Flat) return 0.0f;
     const double p0 = seed_phase(config.seed, 0U);
@@ -736,7 +742,7 @@ float TerrainHeightfield::sample_generated_height(double world_x, double world_z
         return clamp_blueprint_height(*blueprint_,
             static_cast<double>(sample_x) * config_.sample_spacing,
             static_cast<double>(sample_z) * config_.sample_spacing,
-            config_.generator_version == terrain_generator_expansive_blueprint_version);
+            terrain_generator_is_expansive(config_.generator_version));
     }
     return generated_height(sample_x, sample_z);
 }
@@ -806,7 +812,7 @@ TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
     const double canonical_x = world_x + origin.x;
     const double canonical_z = world_z + origin.z;
     if (!blueprint_contains_authored_point(*blueprint_, canonical_x, canonical_z)) {
-        if (config_.generator_version != terrain_generator_expansive_blueprint_version)
+        if (!terrain_generator_is_expansive(config_.generator_version))
             return {};
         const double half = blueprint_authored_half_extent(*blueprint_);
         const double dx = canonical_x - std::clamp(canonical_x, -half, half);
@@ -876,7 +882,7 @@ TerrainOverviewSurfaceSample TerrainHeightfield::sample_overview_surface(
     }
     if (blueprint_ != nullptr) {
         result.height = clamp_blueprint_height(*blueprint_, world_x, world_z,
-            config_.generator_version == terrain_generator_expansive_blueprint_version);
+            terrain_generator_is_expansive(config_.generator_version));
         return result;
     }
     result.height = sample_render_height(world_x, world_z);
@@ -1006,7 +1012,7 @@ float TerrainHeightfield::generated_height(std::int64_t sample_x, std::int64_t s
         // the coarse height cache deliberately declines interpolation. Keep a
         // small per-thread cache of only immutable generated samples; resident
         // and edited heights are still selected before this function.
-        if (config_.generator_version == terrain_generator_expansive_blueprint_version) {
+        if (terrain_generator_is_expansive(config_.generator_version)) {
             struct Entry {
                 std::int64_t x = 0, z = 0;
                 std::uint64_t seed = 0, spacing = 0;
@@ -1027,7 +1033,7 @@ float TerrainHeightfield::generated_height(std::int64_t sample_x, std::int64_t s
             return height;
         }
         return clamp_blueprint_height(*blueprint_, x, z,
-            config_.generator_version == terrain_generator_expansive_blueprint_version);
+            terrain_generator_is_expansive(config_.generator_version));
     }
     return procedural_height(config_, x, z);
 }

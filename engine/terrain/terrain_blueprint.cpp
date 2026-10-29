@@ -298,6 +298,14 @@ double value_noise(std::uint64_t seed, double x, double z, double cell) noexcept
     return ab + (cd - ab) * tz;
 }
 
+double quintic(double t) noexcept { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
+
+double gradient_dot(std::uint64_t seed, std::int64_t ix, std::int64_t iz,
+    double dx, double dz) noexcept {
+    const double angle = (lattice_noise(seed, ix, iz) + 1.0) * std::numbers::pi;
+    return std::cos(angle) * dx + std::sin(angle) * dz;
+}
+
 double distance_to_polyline(const std::vector<TerrainSplinePoint>& spline,
     TerrainPoint point) noexcept {
     return closest_point(spline, point).absolute_distance;
@@ -398,6 +406,49 @@ bool finite_spline(const std::vector<TerrainSplinePoint>& spline) noexcept {
 
 } // namespace
 
+double terrain_gradient_noise(std::uint64_t seed, double x, double z, double cell) noexcept {
+    const double gx = x / cell;
+    const double gz = z / cell;
+    const auto ix = static_cast<std::int64_t>(std::floor(gx));
+    const auto iz = static_cast<std::int64_t>(std::floor(gz));
+    const double fx = gx - static_cast<double>(ix);
+    const double fz = gz - static_cast<double>(iz);
+    const double tx = quintic(fx);
+    const double tz = quintic(fz);
+    const double a = gradient_dot(seed, ix, iz, fx, fz);
+    const double b = gradient_dot(seed, ix + 1, iz, fx - 1.0, fz);
+    const double c = gradient_dot(seed, ix, iz + 1, fx, fz - 1.0);
+    const double d = gradient_dot(seed, ix + 1, iz + 1, fx - 1.0, fz - 1.0);
+    const double ab = a + (b - a) * tx;
+    const double cd = c + (d - c) * tx;
+    return std::clamp((ab + (cd - ab) * tz) * 1.41421356, -1.0, 1.0);
+}
+
+double terrain_ridged_noise(std::uint64_t seed, double x, double z,
+    double largest_cell, std::uint32_t octaves) noexcept {
+    double sum = 0.0;
+    double norm = 0.0;
+    double weight = 1.0;
+    double amplitude = 1.0;
+    double cell = largest_cell;
+    for (std::uint32_t octave = 0U; octave < octaves; ++octave) {
+        // Rotate each octave so lattice axes never align across scales.
+        const double angle = 0.61 * static_cast<double>(octave + 1U);
+        const double rx = x * std::cos(angle) - z * std::sin(angle);
+        const double rz = x * std::sin(angle) + z * std::cos(angle);
+        double ridge = 1.0 - std::abs(terrain_gradient_noise(seed + octave * 0x9E37ULL, rx, rz, cell));
+        ridge *= ridge;
+        ridge *= weight;
+        weight = std::clamp(ridge * 2.0, 0.0, 1.0);
+        sum += ridge * amplitude;
+        norm += amplitude;
+        amplitude *= 0.5;
+        cell *= 0.5;
+    }
+    // Unclamped: saturating here flattened every high crest into a plateau.
+    return norm > 0.0 ? std::max(0.0, sum / norm) : 0.0;
+}
+
 TerrainMacroCoord terrain_macro_coord(double world_x, double world_z,
     double macro_region_size) noexcept {
     if (!std::isfinite(world_x) || !std::isfinite(world_z) ||
@@ -457,7 +508,7 @@ std::uint64_t terrain_macro_boundary_seed(std::uint64_t world_seed,
 }
 
 TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
-    if (config.blueprint_version < 1U || config.blueprint_version > 6U) throw std::invalid_argument("unsupported terrain blueprint version");
+    if (config.blueprint_version < 1U || config.blueprint_version > 7U) throw std::invalid_argument("unsupported terrain blueprint version");
     if (config.preset != TerrainBlueprintPreset::RiverTerrace &&
         config.preset != TerrainBlueprintPreset::MountainBasin &&
         config.preset != TerrainBlueprintPreset::LakesideBasin) {
@@ -571,6 +622,10 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
                 if (config.blueprint_version >= 3U &&
                     config.preset == TerrainBlueprintPreset::MountainBasin)
                     mountain.summit_height *= 1.30;
+                // V7 exaggerates vertical relief: basin massifs reach a
+                // seasonal snowline and river-terrace hills become real peaks.
+                if (config.blueprint_version >= 7U)
+                    mountain.summit_height *= high_mountain_basin ? 1.35 : 1.80;
                 mountain.shoulder_height = high_mountain_basin ?
                     180.0 + unit(config.seed, 620U + ordinal) * 120.0 :
                     70.0 + unit(config.seed, 620U + ordinal) * 45.0;
@@ -963,7 +1018,7 @@ bool TerrainBlueprint::validate(std::string* error) const {
         if (error != nullptr) *error = message;
         return false;
     };
-    if (config_.blueprint_version < 1U || config_.blueprint_version > 6U) return fail("unsupported blueprint version");
+    if (config_.blueprint_version < 1U || config_.blueprint_version > 7U) return fail("unsupported blueprint version");
     if (config_.preset != TerrainBlueprintPreset::RiverTerrace &&
         config_.preset != TerrainBlueprintPreset::MountainBasin &&
         config_.preset != TerrainBlueprintPreset::LakesideBasin) {
@@ -1289,6 +1344,53 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
             local_x / mountain.major_radius);
         const double phase = unit(config_.seed ^ mountain.id, 0x53505552ULL) *
             2.0 * std::numbers::pi;
+        if (config_.blueprint_version >= 7U) {
+            // V7: a domain-warped ridged multifractal replaces the elliptical
+            // cone and its angular sine facets / radial drainage, which read
+            // as a regular fan of grooves. Crests branch irregularly, valleys
+            // converge, and selected massifs step into mesa terraces whose
+            // risers expose rock strata. The ellipse remains the footprint so
+            // rivers, basins and the start site keep their authored layout.
+            const std::uint64_t mseed = config_.seed ^ mountain.id;
+            const double warp_x = terrain_gradient_noise(mseed ^ 0x5741525058ULL,
+                world_x, world_z, 1'400.0) * 420.0;
+            const double warp_z = terrain_gradient_noise(mseed ^ 0x574152505AULL,
+                world_x, world_z, 1'400.0) * 420.0;
+            const double crest = terrain_ridged_noise(mseed ^ 0x5249444745ULL,
+                world_x + warp_x, world_z + warp_z, 1'250.0, 8U);
+            // A noisy outline keeps the massif from reading as an ellipse.
+            const double outline = q + 0.16 * terrain_gradient_noise(
+                mseed ^ 0x4F55544CULL, world_x, world_z, 1'700.0);
+            const double envelope = std::pow(1.0 - smoothstep(0.0, 1.32,
+                std::max(0.0, outline)), 0.85);
+            const double core = std::min(1.35, envelope * (0.30 + 1.25 * crest));
+            double relief = mountain.shoulder_height * envelope +
+                (mountain.summit_height - mountain.shoulder_height) *
+                    std::pow(core, 1.55);
+            const double mesa = smoothstep(0.10, 0.45, terrain_gradient_noise(
+                mseed ^ 0x4D455341ULL, world_x, world_z, 2'600.0));
+            if (mesa > 0.0) {
+                // Broad caprock benches and short, steep risers.
+                constexpr double riser = 64.0;
+                const double level = relief / riser;
+                const double floor_level = std::floor(level);
+                const double stepped = (floor_level +
+                    smoothstep(0.72, 0.96, level - floor_level)) * riser;
+                relief = std::lerp(relief, stepped,
+                    mesa * 0.85 * smoothstep(60.0, 180.0, relief));
+            }
+            const double v7_target = water + relief;
+            const double valley = (1.0 - crest) * envelope;
+            mountain_target = std::max(mountain_target, v7_target);
+            if (v7_target > height && q < 1.25) {
+                result.moisture = std::max(result.moisture,
+                    std::clamp(0.30 + valley * 0.55, 0.0, 1.0));
+                result.landform = TerrainLandform::Mountain;
+                result.land_cover = valley > 0.46 ? TerrainLandCover::SparseForest :
+                    (relief > 260.0 ? TerrainLandCover::Rock : TerrainLandCover::Forest);
+            }
+            continue;
+        }
         double target = 0.0;
         if (config_.blueprint_version >= 2U) {
             // A displaced high crest has no flat central disk. The broad

@@ -43,6 +43,14 @@ struct TerrainMacroBoundaryKey {
     friend bool operator==(const TerrainMacroBoundaryKey&, const TerrainMacroBoundaryKey&) = default;
 };
 
+// Seamless gradient noise in [-1, 1] and a Musgrave ridged multifractal in
+// [0, 1] (sharp crests, branching valleys) addressed purely by world
+// position, so pages may be generated in any order.
+[[nodiscard]] double terrain_gradient_noise(std::uint64_t seed, double x, double z,
+    double cell) noexcept;
+[[nodiscard]] double terrain_ridged_noise(std::uint64_t seed, double x, double z,
+    double largest_cell, std::uint32_t octaves) noexcept;
+
 [[nodiscard]] TerrainMacroCoord terrain_macro_coord(
     double world_x, double world_z, double macro_region_size) noexcept;
 [[nodiscard]] TerrainMacroBoundaryKey terrain_macro_boundary_key(
