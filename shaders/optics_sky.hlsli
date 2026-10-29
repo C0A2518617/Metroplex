@@ -14,8 +14,13 @@ float3 opticsSpectrum(float t) {
     return saturate(1.5f - abs(4.0f * saturate(t) - float3(3.3f, 2.1f, 0.9f)));
 }
 
+// One ice-crystal event window every 15 min of real time, ~35% on. A plain
+// step (no fade) keeps consecutive frames identical within a window.
+float opticsIceEvent(float seconds) {
+    return step(opticsHash(floor(seconds / 900.0f) + 3.0f), .35f);
+}
 
-float3 skyOptics(float3 ray, float3 sun, float day, float night, float coverage, float amount,
+float3 skyOptics(float3 ray, float3 sun, float day, float night, float coverage,
     float wet, float seconds, float humidity) {
     float3 result = 0.0f;
     const float sunCos = dot(ray, sun);
@@ -71,9 +76,7 @@ float3 skyOptics(float3 ray, float3 sun, float day, float night, float coverage,
     }
 
     // Ice-crystal displays in event windows: 22 deg halo, parhelia, pillar.
-    // Ice displays need a cirrostratus regime from the shared cloud field.
-    const float ice = smoothstep(.45f, .80f, cloudRegime(amount, wet, seconds).cirrus) *
-        (1.0f - wet) * day * (1.0f - humidity * .5f);
+    const float ice = opticsIceEvent(seconds) * (1.0f - wet) * day * (1.0f - humidity * .5f);
     [branch] if (ice > .001f) {
         // The event itself implies a faint cirrostratus veil carrying the
         // crystals; thicker cumulus in front still hides the display.

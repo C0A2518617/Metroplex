@@ -390,8 +390,10 @@ float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night,float2 xz,
             const float3 p=eye+cloudRay*travel;
             const float column=cloudColumn(p.xz,seconds,reflectedRegime);
             if(column<.01f) continue;
+            // Reflected clouds are blurred by waves: body shape only, no
+            // billow/erosion octaves.
             const float density=cumulusDensityC(p,column,seconds,reflectedRegime,
-                travel,350.0f+blur*700.0f);
+                travel,700.0f);
             transmittance*=exp(-density*stepLength*.002f);
         }
         const float mass=(1-transmittance)*lerp(.48f,.18f,blur)*cloudVisibility;

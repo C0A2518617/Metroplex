@@ -116,8 +116,7 @@ float3 atmosphere_celestial_radiance(float3 ray,float3 sun,float day,
     // Multi-lobe solar aureole: broad warm atmospheric halo + tight corona + disk
     float3 radiance=float3(1.0f,.68f,.34f)*pow(sunDot,14.0f)*day*.16f;
     radiance+=float3(1.0f,.74f,.42f)*pow(sunDot,72.0f)*day*.38f;
-    // A hot HDR disc; screen glare supplies the bloom the sky never gets.
-    radiance+=float3(9.0f,7.0f,4.6f)*sunDisk*day*visibility;
+    radiance+=float3(3.1f,2.1f,1.15f)*sunDisk*day*visibility;
     if (night>.01f) {
         const float3 moon=atmosphere_moon_direction(sun);
         // Tangent-plane coordinates alone also match the antipodal ray.

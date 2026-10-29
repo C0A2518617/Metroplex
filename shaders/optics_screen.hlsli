@@ -45,7 +45,7 @@ float opticsSkyCloudOcclusion(float2 uv, CloudRegime r) {
     const float3 ray = skyRay(uv);
     if (ray.y <= .01f || atmosphereEye.y >= 1850.0f) return 1.0f;
     const float travel = (1850.0f - atmosphereEye.y) / ray.y;
-    const float c = cloudColumn(atmosphereEye.xz + ray.xz * min(travel, 40000.0f), cinematicCamera.z, r);
+    const float c = cloudColumnCoarse(atmosphereEye.xz + ray.xz * min(travel, 40000.0f), cinematicCamera.z, r);
     return exp(-c * 3.5f);
 }
 

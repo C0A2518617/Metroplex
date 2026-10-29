@@ -169,7 +169,7 @@ float sampleSunCascade(float3 clip, uint cascade, float3 normal) {
     return visibility/16;
 }
 
-float directionalShadowFactorCsm(float3 position, float3 normal) {
+float directionalShadowFactor(float3 position, float3 normal) {
     if (shadowEnabled < .5) return 1;
     [unroll] for (uint cascade=0;cascade<3;++cascade) {
         if (cascade >= uint(cascadeSpans.w)) break;
@@ -193,16 +193,4 @@ float directionalShadowFactorCsm(float3 position, float3 normal) {
         return lerp(1,visibility,shadowStrength);
     }
     return 1;
-}
-
-#include "cloud_field.hlsli"
-// Every opaque receiver: cascaded sun shadow times the shared cloud field,
-// so cloud shadows drift across the city in step with the visible sky.
-float directionalShadowFactor(float3 position, float3 normal) {
-    const float csm = directionalShadowFactorCsm(position, normal);
-    // The GPU budget drops ground cloud shadows at its lowest environment tier.
-    if (vegetationTuning.z < 1.0f) return csm;
-    const float wet = fmod(floor(informationWeatherPacked * .5f + .0001f), 2.0f);
-    const CloudRegime regime = cloudRegime(vegetationTuning.w, wet, waterTuning.w);
-    return csm * lerp(1.0f, cloudSunTransmittance(position, sunDirection, waterTuning.w, regime), .93f);
 }

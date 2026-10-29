@@ -94,4 +94,13 @@ float cloudSunTransmittance(float3 position, float3 sun, float seconds, CloudReg
     const float thickness = (.5f + r.depth / 1600.0f) * (1.0f + r.stratus);
     return exp(-c * 4.5f * thickness);
 }
+// Ground shadows: the same column as the visible cumulus, so shadows have
+// the cells' kilometre-scale shapes (the coarse column is ~6 km blobs).
+float cloudSunTransmittanceFine(float3 position, float3 sun, float seconds, CloudRegime r) {
+    if (sun.y < .02f) return 1.0f;
+    const float travel = max(0.0f, 1850.0f - position.y) / sun.y;
+    const float c = cloudColumn(position.xz + sun.xz * min(travel, 30000.0f), seconds, r);
+    const float thickness = (.5f + r.depth / 1600.0f) * (1.0f + r.stratus);
+    return exp(-c * 4.5f * thickness);
+}
 #endif

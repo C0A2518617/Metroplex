@@ -134,14 +134,18 @@ float4 cumulusClusters(float3 eye,float3 ray,float3 sun,float seconds,
     float end=min(34000.0f,(4400.0f-eye.y)/ray.y);
     if(begin>=end) return 0.0f.xxxx;
     const uint tier=postQualityTier();
-    const uint count=tier==0U?256U:tier==1U?208U:160U;
-    const float detailStep=tier==0U?75.0f:tier==1U?95.0f:125.0f;
+    const uint count=tier==0U?96U:tier==1U?80U:64U;
+    const float detailStep=tier==0U?150.0f:tier==1U?180.0f:220.0f;
     const float cosTheta=dot(ray,sun);
     const float phase=lerp(cloudPhaseHG(cosTheta,.62f),cloudPhaseHG(cosTheta,-.22f),.28f);
     const float sunHeight=smoothstep(-.02f,.30f,sun.y);
     const float3 sunTint=lerp(float3(1.0f,.56f,.30f),float3(1.0f,.95f,.88f),sunHeight)*
         smoothstep(-.05f,.05f,sun.y);
-    float travel=begin;
+    // Coarse steps band into horizontal slices; a static per-ray offset
+    // within one step turns the bands into fine grain (stable in captures).
+    const float rayDither=frac(52.9829189f*frac(dot(ray.xy*4096.0f+ray.zx*2731.0f,
+        float2(.06711056f,.00583715f))));
+    float travel=begin+rayDither*detailStep;
     float transmittance=1.0f;
     float3 scattering=0.0f;
     float lastSkip=0.0f;
@@ -157,7 +161,7 @@ float4 cumulusClusters(float3 eye,float3 ray,float3 sun,float seconds,
         if(column<.01f) {
             // Field features grow on screen with distance: so can the skip,
             // except while re-entering a cell found by the previous skip.
-            lastSkip=travel<fineUntil ? detailStep : max(detailStep,280.0f+travel*.045f);
+            lastSkip=travel<fineUntil ? detailStep : max(detailStep,420.0f+travel*.07f);
             travel+=lastSkip;
             continue;
         }
@@ -1186,6 +1190,22 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
             float3(1.06f, 0.96f, 0.86f), bloomNight);
         color += (tightBloom * lerp(0.046f, 0.088f, bloomNight) +
             broadBloom * lerp(0.078f, 0.142f, bloomNight)) * bloomTint * visualTuning0.x;
+    }
+    // Cloud shadows: one evaluation of the shared field per visible pixel
+    // here, instead of in every scene pass (and every overdrawn fragment).
+    // It scales the sunlit share of the lit colour; ambient stays.
+    [branch] if (sceneDepthValue < 0.999999f && daylight > .02f && skySunDirection.y > .02f &&
+        visualTuning0.y + weatherWetness() > .001f) {
+        const CloudRegime shadowRegime = cloudRegime(visualTuning0.y, weatherWetness(), cinematicCamera.z);
+        [branch] if (shadowRegime.cumulus + shadowRegime.stratus > .005f) {
+            const float4 clip = float4(input.uv.x * 2 - 1, 1 - input.uv.y * 2, sceneDepthValue, 1);
+            float4 world = float4(dot(currentInverseRow0, clip), dot(currentInverseRow1, clip),
+                dot(currentInverseRow2, clip), dot(currentInverseRow3, clip));
+            world /= world.w;
+            const float3 absolute = float3(world.x + cinematicCamera.x, world.y, world.z + cinematicCamera.y);
+            const float sunT = cloudSunTransmittanceFine(absolute, skySunDirection.xyz, cinematicCamera.z, shadowRegime);
+            color *= lerp(1.0f, sunT, .62f * saturate(daylight * 1.5f));
+        }
     }
     const float centerDepth = linearViewDepth(sceneDepthValue);
     const float atmosphericStrength = atmosphericStrengthValue();
