@@ -3803,6 +3803,18 @@ float4 shadeSurface(PixelInput input) {
             albedo*=float3(1.0f+warm*.085f,1.0f-warm*.045f,
                 1.0f-warm*.105f)*
                 (1.0f+(pigment-.5f)*.16f*vegetationTuning.x);
+            // Koyo: in the autumn window about 40% of crowns turn maple red,
+            // 30% ginkgo/zelkova yellow-orange and the rest stay evergreen.
+            // Luminance is kept so canopy value structure survives.
+            {
+                const float autumnColour=saturate(seasonalGround.y*1.1f);
+                const float species=float(hash_u32(treeSeed^0x4b4f594fU)&65535U)/65535.0f;
+                const float leafLuma=dot(albedo,float3(.2126f,.7152f,.0722f));
+                const float3 koyo=species<.40f ? leafLuma*float3(3.20f,.75f,.35f) :
+                    (species<.70f ? leafLuma*float3(2.40f,1.90f,.35f) : albedo);
+                const float onset=saturate(autumnColour*(.65f+pigment*.70f));
+                albedo=lerp(albedo,koyo,onset);
+            }
             if(opaqueForestProxy) {
                 const float canopyDistance=length(input.cameraRelativePosition-
                     cameraEyeRelative);
