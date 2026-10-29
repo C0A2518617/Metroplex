@@ -33,8 +33,14 @@ cbuffer SceneLightConstants : register(b3) {
 float3 applySeasonalTurf(float3 color, float grass) {
     const float g = saturate(grass);
     const float luma = dot(color, float3(.2126f, .7152f, .0722f));
-    color = lerp(color, luma * float3(1.36f, 1.09f, .80f), saturate(seasonalGround.x) * g * .66f);
-    color = lerp(color, luma * float3(1.40f, 1.20f, .52f), saturate(seasonalGround.y) * g * .38f);
+    // Seasonal hue shifts keep part of the texture's own chroma so mown,
+    // lush and dry patches stay distinguishable instead of one straw colour.
+    const float3 chroma = color - luma;
+    color = lerp(color, luma * float3(1.36f, 1.09f, .80f) + chroma * .45f,
+        saturate(seasonalGround.x) * g * .66f);
+    // Late-October lowland turf in Japan is still mostly green: a light tint.
+    color = lerp(color, luma * float3(1.40f, 1.20f, .52f) + chroma * .55f,
+        saturate(seasonalGround.y) * g * .18f);
     color = lerp(color, color * float3(.90f, 1.05f, .84f), saturate(seasonalGround.z) * g * .45f);
     return color;
 }

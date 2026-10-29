@@ -11366,9 +11366,46 @@ void Dx12Renderer::render_frame() {
     post_constants[10] = information_view_strength_ < .001F && visual_quality_ != 0U ?
         (visual_quality_ == 2U ? .95F : .65F) * ao_distance_fade *
         visual_tuning_.get(VisualTuningId::ContactStrength) : 0.0F;
+    {
+        // Eye adaptation without a luminance read-back: the view direction
+        // predicts the frame key. Bright sky or a sun in view stops down by
+        // up to ~0.35 EV; a ground-filled night view opens up by ~0.25 EV.
+        // Real-time smoothing (tau 1.2 s) in interactive frames only. Every
+        // captured frame uses the converged value, so tests and screenshots
+        // never depend on wall-clock time between renders.
+        double target = 1.0;
+        if (camera_.projection == CameraProjection::Perspective) {
+            const auto eye = camera_.eye_position();
+            const double fx = camera_.center_x - eye[0];
+            const double fy = camera_.target_height - eye[1];
+            const double fz = camera_.center_y - eye[2];
+            const double length = std::max(1.0e-6, std::sqrt(fx * fx + fy * fy + fz * fz));
+            const double fov = std::max(0.1, camera_.vertical_fov);
+            const double sky = std::clamp((std::asin(std::clamp(fy / length, -1.0, 1.0)) +
+                fov * 0.5) / fov, 0.0, 1.0);
+            const auto& sun = solar_lighting.direction;
+            const double sun_align = std::pow(std::max(0.0, (fx * sun[0] + fy * sun[1] +
+                fz * sun[2]) / length), 6.0);
+            target = 1.0 - 0.16 * sky * solar_lighting.daylight -
+                0.18 * sun_align * solar_lighting.daylight +
+                0.18 * solar_lighting.night * (1.0 - sky);
+        }
+        target = std::clamp(target, 0.78, 1.20);
+        const auto now = std::chrono::steady_clock::now();
+        if (!exposure_adaptation_started_ || capture_path) {
+            exposure_adaptation_ = static_cast<float>(target);
+        } else {
+            const double dt = std::clamp(std::chrono::duration<double>(
+                now - exposure_adaptation_time_).count(), 0.0, 0.5);
+            exposure_adaptation_ += static_cast<float>((target - exposure_adaptation_) *
+                (1.0 - std::exp(-dt / 1.2)));
+        }
+        exposure_adaptation_started_ = true;
+        exposure_adaptation_time_ = now;
+    }
     post_constants[11] = solar_lighting.exposure *
         (visual_quality_ == 2U ? 1.04F : 1.0F) * presentation_exposure_ *
-        visual_tuning_.get(VisualTuningId::Exposure);
+        visual_tuning_.get(VisualTuningId::Exposure) * exposure_adaptation_;
     post_constants[12] = solar_lighting.night;
     post_constants[13] = solar_lighting.daylight;
     post_constants[14] = visual_quality_ == 2U ?

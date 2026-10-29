@@ -1708,6 +1708,10 @@ private:
     bool cinematic_lens_ = false;
     float time_of_day_hours_ = 8.0F;
     float presentation_exposure_ = 1.0F;
+    // Eye adaptation: smoothed exposure multiplier (see the post constants).
+    float exposure_adaptation_ = 1.0F;
+    std::chrono::steady_clock::time_point exposure_adaptation_time_{};
+    bool exposure_adaptation_started_ = false;
     std::array<float,3> photo_effects_{};
     std::array<float,2> photo_cursor_{0.5F,0.5F};
     bool photo_autofocus_ = false;

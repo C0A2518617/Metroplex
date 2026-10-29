@@ -121,11 +121,13 @@ struct SolarClock {
         std::array<float, 3>{1.0F, 0.70F, 0.46F} :
         std::array<float, 3>{1.0F, 0.47F, 0.24F};
     const std::array<float, 3> noon{1.0F, 0.98F, 0.94F};
-    // Moonlit nights still need enough hemispheric fill to preserve low-poly
+    // Moonlit nights still need enough hemispheric fill to preserve building
     // silhouettes.  Window and street-light emission supplies the local
     // contrast; ambient light must not reduce the city to a black cut-out.
     const std::array<float, 3> night_ambient{0.120F, 0.135F, 0.170F};
-    const std::array<float, 3> day_ambient{0.30F, 0.36F, 0.44F};
+    // Daylight fill is kept below the old flat 0.30/0.36/0.44 so SSAO and
+    // the direct sun, not a uniform lift, define facade relief.
+    const std::array<float, 3> day_ambient{0.255F, 0.305F, 0.375F};
     const std::array<float, 3> night_sky{0.025F, 0.040F, 0.085F};
     const std::array<float, 3> day_sky{0.15F, 0.22F, 0.32F};
     for (std::size_t index = 0U; index < 3U; ++index) {
@@ -135,7 +137,7 @@ struct SolarClock {
             (0.60F + daylight * 0.40F) * direct_sun;
         result.ambient_color[index] = night_ambient[index] +
             (day_ambient[index] - night_ambient[index]) * daylight;
-        // Broad cool skylight keeps low-poly city masses legible at golden
+        // Broad cool skylight keeps city masses legible at golden
         // hour; direct sunlight still supplies warm faces and long shadows.
         // This smooth envelope leaves noon and deep night unchanged.
         constexpr std::array<float, 3> twilight_fill{0.045F, 0.070F, 0.105F};

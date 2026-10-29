@@ -48,8 +48,24 @@ inline constexpr std::uint32_t terrain_generator_new200k_version = 16U;
 // Opt-in NaturalTerrainV1 recipe. Never reinterpret this version after shipping;
 // future geography changes require a new version, preserving saved worlds.
 inline constexpr std::uint32_t terrain_generator_natural_version = 17U;
+// Expansive atlas with ridged, domain-warped mountains, mesa terraces and
+// ridged outer ranges (Blueprint v7). V13 worlds keep their exact surface.
+inline constexpr std::uint32_t terrain_generator_dramatic_blueprint_version = 18U;
 inline constexpr std::uint32_t terrain_generator_max_supported_version =
-    terrain_generator_natural_version;
+    terrain_generator_dramatic_blueprint_version;
+[[nodiscard]] inline bool terrain_generator_is_expansive(std::uint32_t version) noexcept {
+    return version == terrain_generator_expansive_blueprint_version ||
+        version == terrain_generator_dramatic_blueprint_version;
+}
+// Blueprint recipe revision for a blueprint generator version.
+[[nodiscard]] inline std::uint32_t terrain_blueprint_recipe_version(std::uint32_t version) noexcept {
+    return version == terrain_generator_dramatic_blueprint_version ? 7U :
+        version == terrain_generator_expansive_blueprint_version ? 6U :
+        version == terrain_generator_erosion_blueprint_version ? 5U :
+        version == terrain_generator_confluence_blueprint_version ? 4U :
+        version == terrain_generator_alpine_blueprint_version ? 3U :
+        version == terrain_generator_landform_blueprint_version ? 2U : 1U;
+}
 [[nodiscard]] inline bool terrain_fixture_is_japan(TerrainFixture fixture) noexcept {
     return fixture == TerrainFixture::Japan || fixture == TerrainFixture::JapanFull;
 }
@@ -57,7 +73,7 @@ inline constexpr std::uint32_t terrain_generator_max_supported_version =
     return version == terrain_generator_alpine_blueprint_version ||
         version == terrain_generator_confluence_blueprint_version ||
         version == terrain_generator_erosion_blueprint_version ||
-        version == terrain_generator_expansive_blueprint_version;
+        terrain_generator_is_expansive(version);
 }
 [[nodiscard]] inline bool terrain_generator_is_blueprint(std::uint32_t version) noexcept {
     return version == terrain_generator_blueprint_version ||

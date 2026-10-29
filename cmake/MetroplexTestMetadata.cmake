@@ -30,6 +30,7 @@ if(TEST metroplex_actor_geometry_monitor_tests)
         LABELS cpu performance)
 endif()
 
+include("${CMAKE_CURRENT_LIST_DIR}/MetroplexTestTimeouts.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/MetroplexTestRequirements.cmake")
 
 # A review aid for this directory's registrations, not a test selector or an

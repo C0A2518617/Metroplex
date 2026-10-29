@@ -50,7 +50,8 @@ struct SeasonalEnvironment {
     result.humidity = smooth_summer;
     result.haze_scale = .45F + 2.15F * smooth_summer;
     const float winter = .5F + .5F * std::cos(2.0F * pi * (year_phase - .04F));
-    const float dormant = std::clamp((winter - .45F) / .5F, 0.0F, 1.0F);
+    // Lowland turf browns from mid-November; late October stays green.
+    const float dormant = std::clamp((winter - .55F) / .40F, 0.0F, 1.0F);
     result.dormancy = dormant * dormant * (3.0F - 2.0F * dormant);
     // Autumn adds a short golden window around late October.
     const float autumn_offset = (year_phase - .80F) / .07F;

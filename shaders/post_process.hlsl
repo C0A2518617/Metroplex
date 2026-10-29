@@ -22,6 +22,7 @@ SamplerState linearClamp : register(s0);
 #include "display_transfer.h"
 #include "atmosphere.h"
 #include "cinematic.hlsli"
+#include "optics_sky.hlsli"
 
 cbuffer PostProcessConstants : register(b0) {
     float2 inverseFullResolution;
@@ -116,69 +117,87 @@ float3 skyRay(float2 uv) {
 // Conservative empty-space distance for the two noisy density envelopes. The
 // 1.48 expansion contains the maximum billow displacement, so skipped intervals
 // cannot contain wisps. Cell-edge clamping also covers neighbouring clusters.
-float cumulusEmptyDistance(float3 p,float2 wind,float amount,float wet) {
-    const float cellSize=7200.0f;
-    float2 field=p.xz+wind;
-    int2 cell=int2(floor(field/cellSize));
-    float2 local=field-(float2(cell)+.5f)*cellSize;
-    float boundary=min(3600.0f-abs(local.x),3600.0f-abs(local.y));
-    float seed=cloudCorner(cell+int2(37,91));
-    float gate=smoothstep(seed-.07f,seed+.07f,min(.88f,amount*.65f+wet*.22f));
-    if(gate<.001f) return max(0.0f,boundary);
-    float2 offset=float2(cloudCorner(cell+13),cloudCorner(cell-29))-.5f;
-    local-=offset*650.0f;
-    float height=1050.0f+seed*950.0f;
-    float3 q=float3(local.x,p.y-1500.0f,local.y);
-    float d=(length(q/float3(1950.0f,height,1600.0f))-1.48f)*min(height,1600.0f);
-    float3 tower=q-float3(offset.x*1100.0f,650.0f+seed*550.0f,offset.y*900.0f);
-    d=min(d,(length(tower/float3(1250.0f,height*.72f,1100.0f))-1.48f)*
-        min(height*.72f,1100.0f));
-    return max(0.0f,min(d,boundary));
+float cloudPhaseHG(float cosTheta,float g) {
+    const float g2=g*g;
+    return (1.0f-g2)/pow(max(1.0e-4f,1.0f+g2-2.0f*g*cosTheta),1.5f);
 }
+// Volumetric cumulus over the shared cloud field (cloud_field.hlsli).
+// Lighting: dual-lobe Henyey-Greenstein phase (bright silver edges toward
+// the sun, softer back-lit faces), Beer-powder dark edges facing the sun,
+// three-octave multiple scattering, and sky/ground ambient by height.
 float4 cumulusClusters(float3 eye,float3 ray,float3 sun,float seconds,
     float amount,float wet,float depth,float3 litColor,float3 skyColor) {
-    if(ray.y<=.012f || amount<=.001f || eye.y>=4400.0f) return 0.0f.xxxx;
+    if(ray.y<=.012f || amount+wet<=.001f || eye.y>=4400.0f) return 0.0f.xxxx;
+    const CloudRegime regime=cloudRegime(amount,wet,seconds);
+    if(regime.cumulus+regime.stratus<.005f) return 0.0f.xxxx;
     float begin=max(0.0f,(1100.0f-eye.y)/ray.y);
-    float end=min(40000.0f,(4400.0f-eye.y)/ray.y);
+    float end=min(34000.0f,(4400.0f-eye.y)/ray.y);
     if(begin>=end) return 0.0f.xxxx;
     const uint tier=postQualityTier();
-    const uint count=tier==0U?256U:tier==1U?208U:160U;
-    const float detailStep=tier==0U?75.0f:tier==1U?95.0f:125.0f;
-    float2 wind=float2(1.3f,.4f)*seconds;
-    float travel=begin;
+    const uint count=tier==0U?96U:tier==1U?80U:64U;
+    const float detailStep=tier==0U?150.0f:tier==1U?180.0f:220.0f;
+    const float cosTheta=dot(ray,sun);
+    const float phase=lerp(cloudPhaseHG(cosTheta,.62f),cloudPhaseHG(cosTheta,-.22f),.28f);
+    const float sunHeight=smoothstep(-.02f,.30f,sun.y);
+    const float3 sunTint=lerp(float3(1.0f,.56f,.30f),float3(1.0f,.95f,.88f),sunHeight)*
+        smoothstep(-.05f,.05f,sun.y);
+    // Coarse steps band into horizontal slices; a static per-ray offset
+    // within one step turns the bands into fine grain (stable in captures).
+    const float rayDither=frac(52.9829189f*frac(dot(ray.xy*4096.0f+ray.zx*2731.0f,
+        float2(.06711056f,.00583715f))));
+    float travel=begin+rayDither*detailStep;
     float transmittance=1.0f;
     float3 scattering=0.0f;
+    float lastSkip=0.0f;
+    float fineUntil=-1.0f;
     [loop] for(uint i=0U;i<count;++i) {
         if(travel>=end) break;
-        float emptyDistance=cumulusEmptyDistance(eye+ray*travel,wind,amount,wet);
-        if(emptyDistance>detailStep) {
-            travel+=max(detailStep,min(1500.0f,emptyDistance*.9f));
-            continue;
-        }
-        // Fixed physical spacing inside clouds avoids undersampling a 150 m
-        // erosion octave even on shallow horizon rays. No screen-space jitter.
+        // One column lookup per step: it is the empty-space test, the
+        // density envelope and the light-depth proxy.
         float stepSize=min(detailStep,end-travel);
         float distanceToEye=travel+stepSize*.5f;
-        travel+=stepSize;
         float3 p=eye+ray*distanceToEye;
-        float density=cumulusDensity(p,wind,amount,wet,distanceToEye);
+        const float column=cloudColumn(p.xz,seconds,regime);
+        if(column<.01f) {
+            // Field features grow on screen with distance: so can the skip,
+            // except while re-entering a cell found by the previous skip.
+            lastSkip=travel<fineUntil ? detailStep : max(detailStep,420.0f+travel*.07f);
+            travel+=lastSkip;
+            continue;
+        }
+        if(lastSkip>detailStep) {
+            // A long skip landed inside a cell: back up and enter it at the
+            // fine step, or the entry depth bands into visible slices.
+            fineUntil=travel;
+            travel=max(begin,travel-lastSkip*.85f);
+            lastSkip=0.0f;
+            continue;
+        }
+        lastSkip=0.0f;
+        travel+=stepSize;
+        float density=cumulusDensityC(p,column,seconds,regime,distanceToEye);
         if(density<.002f) continue;
-        // Two increasingly spaced light probes approximate optical depth through
-        // neighbouring billows. Every cluster shares the scene's physical sun.
-        float shadow=cumulusDensity(p+sun*280.0f,wind,amount,wet,distanceToEye)*.95f+
-            cumulusDensity(p+sun*850.0f,wind,amount,wet,distanceToEye)*1.45f;
-        float sunAccess=exp(-shadow);
-        float altitude=saturate((p.y-1100.0f)/2600.0f);
-        float light=saturate(sunAccess*.90f+altitude*.13f);
-        float3 tint=lerp(litColor*float3(.46f,.57f,.73f),
-            litColor*float3(1.15f,1.10f,1.02f),light);
-        float forward=pow(saturate(dot(ray,sun)),6.0f);
-        tint+=litColor*forward*sunAccess*.16f;
+        // Light depth toward the sun: the remaining column above this point,
+        // lengthened for a low sun. No extra density evaluations.
+        const float above=saturate(1.0f-cumulusHeightFraction(p.y,column,regime));
+        const float lightDepth=column*(.6f+above*2.6f)/max(.25f,sun.y+.15f)*
+            (1.0f+regime.stratus);
+        // Multiple scattering: progressively weaker, wider, less absorbed.
+        float direct=0.0f;
+        [unroll] for(uint o=0U;o<3U;++o) {
+            const float a=pow(.5f,float(o)), b=pow(.42f,float(o));
+            direct+=a*exp(-lightDepth*b)*lerp(1.0f,phase,pow(.55f,float(o)));
+        }
+        const float powder=1.0f-exp(-density*6.0f-lightDepth*.6f);
+        const float altitude=saturate((p.y-1100.0f)/2600.0f);
+        const float3 ambient=lerp(litColor*float3(.30f,.34f,.40f),
+            litColor*float3(.62f,.70f,.82f),altitude);
+        float3 tint=ambient+litColor*sunTint*direct*lerp(.55f,1.0f,powder)*.62f;
         tint=lerp(litColor,tint,saturate(depth));
-        float haze=1.0f-exp(-distanceToEye*.000025f);
+        const float haze=1.0f-exp(-distanceToEye*.000025f);
         tint=lerp(tint,skyColor,haze*.72f);
-        density*=1.0f-smoothstep(28000.0f,40000.0f,distanceToEye);
-        float alpha=1.0f-exp(-density*stepSize*.0060f);
+        density*=1.0f-smoothstep(24000.0f,34000.0f,distanceToEye);
+        const float alpha=1.0f-exp(-density*stepSize*.0060f);
         scattering+=tint*alpha*transmittance;
         transmittance*=1.0f-alpha;
         if(transmittance<.025f) break;
@@ -236,7 +255,9 @@ float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
             skySunDirection.xyz,daylight,nightFactor,cachedSky.a);
         const float3 rainySky=lerp(float3(0.03f,0.05f,0.072f),
             float3(0.245f,0.285f,0.315f),daylight);
-        return lerp(color,rainySky,weatherWetness()*.45f);
+        return max(0.0f,lerp(color,rainySky,weatherWetness()*.45f)+
+            (visibleSky ? skyOptics(ray,skySunDirection.xyz,daylight,nightFactor,cachedSky.a,visualTuning0.y,
+                weatherWetness(),cinematicCamera.z,atmosphereEye.w) : 0.0f));
     }
 #endif
     float elevation = max(0.0f, ray.y);
@@ -272,8 +293,11 @@ float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
         const float streak=cloudNoise(float2(highUv.x*.72f+highUv.y*.21f,
             highUv.y*6.1f-highUv.x*.92f)+float2(41.7f,-13.2f));
         const float upperGate=cloudNoise(highUv*.46f+91.0f);
-        const float cirrus=smoothstep(.57f,.77f,streak)*smoothstep(.45f,.70f,upperGate)*
-            smoothstep(.12f,.40f,elevation)*.18f*visualTuning0.y*(1.0f-weatherWetness()*.8f);
+        // The weather regime thickens the deck into a cirrostratus veil.
+        const float cirrusRegime=cloudRegime(visualTuning0.y,weatherWetness(),cinematicCamera.z).cirrus;
+        const float cirrus=lerp(smoothstep(.57f,.77f,streak)*smoothstep(.45f,.70f,upperGate),
+            .55f+.45f*streak,smoothstep(.55f,.9f,cirrusRegime))*
+            smoothstep(.12f,.40f,elevation)*lerp(.06f,.30f,cirrusRegime)*(1.0f-weatherWetness()*.8f);
         color=lerp(color,cloudColor*1.05f,cirrus);
     }
     // Surface aerial perspective needs an air colour, not a second visible
@@ -295,7 +319,11 @@ float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
         nightFactor,coverage);
     float3 rainySky = lerp(float3(0.03f,0.05f,0.072f),
         float3(0.245f,0.285f,0.315f), daylight);
-    return lerp(color,rainySky,weatherWetness()*.45f);
+    color=lerp(color,rainySky,weatherWetness()*.45f);
+    // Rainbow, halos, parhelia, pillar, corona, iridescence, silver lining.
+    if(visibleSky) color=max(0.0f,color+skyOptics(ray,skySunDirection.xyz,daylight,
+        nightFactor,coverage,visualTuning0.y,weatherWetness(),cinematicCamera.z,atmosphereEye.w));
+    return color;
 }
 
 float3 atmosphericSky(float3 ray,bool visibleSky) {
@@ -1131,6 +1159,8 @@ float3 cinemaLens(float2 uv,float depth,float3 color) {
     return max(0.0f,color+(blurred/weight-center)*.65f);
 }
 
+#include "optics_screen.hlsli"
+
 float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
     float3 color = fxaaScene(input.uv);
     const float sceneDepthValue = sceneDepth.SampleLevel(linearClamp, input.uv, 0.0f);
@@ -1160,6 +1190,22 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
             float3(1.06f, 0.96f, 0.86f), bloomNight);
         color += (tightBloom * lerp(0.046f, 0.088f, bloomNight) +
             broadBloom * lerp(0.078f, 0.142f, bloomNight)) * bloomTint * visualTuning0.x;
+    }
+    // Cloud shadows: one evaluation of the shared field per visible pixel
+    // here, instead of in every scene pass (and every overdrawn fragment).
+    // It scales the sunlit share of the lit colour; ambient stays.
+    [branch] if (sceneDepthValue < 0.999999f && daylight > .02f && skySunDirection.y > .02f &&
+        visualTuning0.y + weatherWetness() > .001f) {
+        const CloudRegime shadowRegime = cloudRegime(visualTuning0.y, weatherWetness(), cinematicCamera.z);
+        [branch] if (shadowRegime.cumulus + shadowRegime.stratus > .005f) {
+            const float4 clip = float4(input.uv.x * 2 - 1, 1 - input.uv.y * 2, sceneDepthValue, 1);
+            float4 world = float4(dot(currentInverseRow0, clip), dot(currentInverseRow1, clip),
+                dot(currentInverseRow2, clip), dot(currentInverseRow3, clip));
+            world /= world.w;
+            const float3 absolute = float3(world.x + cinematicCamera.x, world.y, world.z + cinematicCamera.y);
+            const float sunT = cloudSunTransmittanceFine(absolute, skySunDirection.xyz, cinematicCamera.z, shadowRegime);
+            color *= lerp(1.0f, sunT, .62f * saturate(daylight * 1.5f));
+        }
     }
     const float centerDepth = linearViewDepth(sceneDepthValue);
     const float atmosphericStrength = atmosphericStrengthValue();
@@ -1212,7 +1258,7 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
             rainyAir,rainWetness*.78f);
         color=color*transmission+activeAir*(1.0f-transmission);
     }
-    return color;
+    return applyScreenOptics(input.uv,input.position.xy,sceneDepthValue,color);
 }
 
 float resolvedPhotoFocus() {
@@ -1281,7 +1327,10 @@ PhotoLayers photoBokehPS(FullscreenOutput input) {
     // horizontal/vertical box blur. Half-resolution evaluation bounds the cost.
     [loop] for (uint i = 0; i < 128; ++i) {
         const float angle = float(i) * 2.39996323f;
-        const float distance = maxRadius * sqrt((float(i) + .5f) / 128.0f);
+        // Six-blade aperture: map the disk onto a soft-cornered hexagon.
+        const float sector = fmod(angle, 1.04719755f) - .52359878f;
+        const float blade = lerp(1.0f, .8660254f / cos(sector), .85f);
+        const float distance = maxRadius * sqrt((float(i) + .5f) / 128.0f) * blade;
         const float2 uv = input.uv + float2(cos(angle), sin(angle)) * distance * pixelSize;
         const float4 tap = photoPrepared.SampleLevel(linearClamp, uv, 0);
         // Far layers may mix across depth discontinuities. Only focused/near
