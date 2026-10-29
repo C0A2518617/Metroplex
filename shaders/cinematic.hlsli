@@ -257,6 +257,7 @@ float3 cinemaWaterNormal(float2 xz,float seconds,float waveDetail,uint quality,f
     }
     return normalize(float3(-slope.x*waveDetail,1,-slope.y*waveDetail));
 }
+#include "cloud_field.hlsli"
 // World-space cloud field shared by visible sky and reflected water. A small
 // number of analytic samples gives Low a moving deck too, with no ray march.
 float cloudCorner(int2 p) {
@@ -314,37 +315,38 @@ float cloudNoise3(float3 p) {
     return lerp(cloudNoise(p.xz+float2(37.1f,19.7f)*y),
         cloudNoise(p.xz+float2(37.1f,19.7f)*(y+1.0f)),f);
 }
-float cumulusDensity(float3 p,float2 wind,float amount,float wet,float distanceToEye,float filterWidth=0.0f) {
-    const float cellSize=7200.0f;
-    float2 field=p.xz+wind;
-    int2 cell=int2(floor(field/cellSize));
-    float seed=cloudCorner(cell+int2(37,91));
-    float gate=smoothstep(seed-.07f,seed+.07f,min(.88f,amount*.65f+wet*.22f));
-    if(gate<.001f || p.y<1100.0f || p.y>4400.0f) return 0.0f;
-    float2 local=field-(float2(cell)+.5f)*cellSize;
-    float2 offset=float2(cloudCorner(cell+13),cloudCorner(cell-29))-.5f;
-    local-=offset*650.0f;
-    float height=1050.0f+seed*950.0f;
-    float3 q=float3(local.x,p.y-1500.0f,local.y);
-    float envelope=1.0f-length(q/float3(1950.0f,height,1600.0f));
-    float3 tower=q-float3(offset.x*1100.0f,650.0f+seed*550.0f,offset.y*900.0f);
-    envelope=max(envelope,1.0f-length(tower/float3(1250.0f,height*.72f,1100.0f)));
-    if(envelope<-.48f) return 0.0f;
-    // Kilometre bodies, 500 m billows and 150 m wisps coexist. Noise modifies
-    // density and silhouettes, not just the colour of an opaque sphere shell.
-    float billow=cloudNoise3(float3(field.x,p.y,field.y)/530.0f);
-    float erosion=cloudNoise3(float3(field.x,p.y,field.y)/165.0f+19.3f);
-    // Reflected cones integrate unresolved billows/erosion to their mean.
-    // The visible sky passes zero and retains its original density field.
+// Cumulus density on the shared cloud field: the column density sets where
+// cells grow and how tall they are; billows and erosion shape the edges.
+// Cell height fraction for a column; also used as a cheap light-depth proxy.
+float cumulusHeightFraction(float y,float c,CloudRegime r) {
+    const float top=1150.0f+260.0f+c*lerp(r.depth,520.0f,r.stratus*.7f);
+    return (y-1150.0f)/max(1.0f,top-1150.0f);
+}
+float cumulusDensityC(float3 p,float c,float seconds,CloudRegime r,float distanceToEye,float filterWidth=0.0f) {
+    if(c<.01f || p.y<1100.0f || p.y>4400.0f) return 0.0f;
+    const float h=cumulusHeightFraction(p.y,c,r);
+    if(h<0.0f || h>1.2f) return 0.0f;
+    // Flat condensation base, rounded cauliflower top.
+    const float profile=saturate(h*7.0f)*saturate((1.0f-h)*2.3f+.12f);
+    const float2 field=p.xz+cloudWind(seconds);
+    // Kilometre bodies, 500 m billows and 150 m wisps coexist. Reflected
+    // cones integrate unresolved billows/erosion to their mean.
+    // Filtered (reflection) cones skip octaves they would average to .5.
+    float billow=filterWidth>=700.0f ? .5f : cloudNoise3(float3(field.x,p.y,field.y)/530.0f);
+    float erosion=filterWidth>=200.0f ? .5f : cloudNoise3(float3(field.x,p.y,field.y)/165.0f+19.3f);
     billow=lerp(billow,.5f,smoothstep(100,700,filterWidth));
     erosion=lerp(erosion,.5f,smoothstep(30,200,filterWidth));
-    float detailFade=1.0f-smoothstep(9000.0f,30000.0f,distanceToEye);
-    float density=saturate((envelope+(billow-.5f)*.95f-
-        (1.0f-erosion)*.23f*detailFade)*3.3f);
-    // A soft condensation band keeps a common base without a polygon cut face.
-    density*=smoothstep(1100.0f,1360.0f,p.y)*
-        (1.0f-smoothstep(3950.0f,4400.0f,p.y));
-    return density*gate;
+    const float detailFade=1.0f-smoothstep(9000.0f,30000.0f,distanceToEye);
+    return saturate((c*profile*1.3f-.16f+(billow-.5f)*.80f-
+        (1.0f-erosion)*.24f*detailFade)*3.0f);
+}
+float cumulusDensityR(float3 p,float seconds,CloudRegime r,float distanceToEye,float filterWidth=0.0f) {
+    if(p.y<1100.0f || p.y>4400.0f) return 0.0f;
+    return cumulusDensityC(p,cloudColumn(p.xz,seconds,r),seconds,r,distanceToEye,filterWidth);
+}
+float cumulusDensity(float3 p,float2 wind,float amount,float wet,float distanceToEye,float filterWidth=0.0f) {
+    const float seconds=wind.x/1.3f;
+    return cumulusDensityR(p,seconds,cloudRegime(amount,wet,seconds),distanceToEye,filterWidth);
 }
 
 float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night,float2 xz,
@@ -376,16 +378,20 @@ float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night,float2 xz,
     const float cloudVisibility=smoothstep(.035f,.09f,importance);
     // Six samples broke reflected cumulus into cut-out blobs; keep 16 where
     // the reflection is visible and skip the march where it cannot be seen.
-    const uint cloudSamples=cloudVisibility>0.0f ? 16U : 0U;
+    const uint cloudSamples=cloudVisibility>0.0f ? 10U : 0U;
     if(cloudSamples>0U && cloudRay.y>.012f && eye.y<4400 && cloudAmount>.001f) {
         const float begin=max(0.0f,(1100-eye.y)/cloudRay.y);
         const float end=min(40000.0f,(4400-eye.y)/cloudRay.y);
         const float stepLength=max(0.0f,end-begin)/float(cloudSamples);
         float transmittance=1;
+        const CloudRegime reflectedRegime=cloudRegime(cloudAmount,wet,seconds);
         [loop] for(uint sampleIndex=0;sampleIndex<cloudSamples;++sampleIndex) {
             const float travel=begin+(float(sampleIndex)+.5f)*stepLength;
-            const float density=cumulusDensity(eye+cloudRay*travel,
-                float2(1.3f,.4f)*seconds,cloudAmount,wet,travel,350.0f+blur*700.0f);
+            const float3 p=eye+cloudRay*travel;
+            const float column=cloudColumn(p.xz,seconds,reflectedRegime);
+            if(column<.01f) continue;
+            const float density=cumulusDensityC(p,column,seconds,reflectedRegime,
+                travel,350.0f+blur*700.0f);
             transmittance*=exp(-density*stepLength*.002f);
         }
         const float mass=(1-transmittance)*lerp(.48f,.18f,blur)*cloudVisibility;
