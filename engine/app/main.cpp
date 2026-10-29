@@ -3412,7 +3412,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         else if (arguments.find(L"--terrain=coastal") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Coastal;
         else if (arguments.find(L"--terrain=expansive-river-terrace") != std::wstring::npos) {
             terrain_config.fixture = terrain::TerrainFixture::RiverValley;
-            terrain_config.generator_version = terrain::terrain_generator_expansive_blueprint_version;
+            terrain_config.generator_version = terrain::terrain_generator_dramatic_blueprint_version;
             terrain_config.blueprint_preset = terrain::TerrainBlueprintPreset::RiverTerrace;
         }
         else if (arguments.find(L"--terrain=lakeside-basin") != std::wstring::npos) {
@@ -5888,7 +5888,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     terrain::terrain_generator_japan_dem_version :
                 pending_terrain_config.fixture == terrain::TerrainFixture::JapanFull ?
                     terrain::terrain_generator_japan_full_version :
-                    terrain::terrain_generator_expansive_blueprint_version;
+                    terrain::terrain_generator_dramatic_blueprint_version;
             pending_terrain_config.blueprint_preset =
                 arguments.find(L"--terrain=lakeside-basin") != std::wstring::npos ?
                     terrain::TerrainBlueprintPreset::LakesideBasin :

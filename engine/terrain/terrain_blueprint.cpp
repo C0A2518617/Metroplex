@@ -2,6 +2,7 @@
 #include "engine/terrain/terrain_geomorphology.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <limits>
@@ -433,9 +434,17 @@ double terrain_ridged_noise(std::uint64_t seed, double x, double z,
     double cell = largest_cell;
     for (std::uint32_t octave = 0U; octave < octaves; ++octave) {
         // Rotate each octave so lattice axes never align across scales.
-        const double angle = 0.61 * static_cast<double>(octave + 1U);
-        const double rx = x * std::cos(angle) - z * std::sin(angle);
-        const double rz = x * std::sin(angle) + z * std::cos(angle);
+        // The rotations are tabulated once: identical values, no trig per sample.
+        static const auto rotations = [] {
+            std::array<std::pair<double, double>, 16> table{};
+            for (std::size_t i = 0; i < table.size(); ++i)
+                table[i] = {std::cos(0.61 * static_cast<double>(i + 1U)),
+                    std::sin(0.61 * static_cast<double>(i + 1U))};
+            return table;
+        }();
+        const auto [cosine, sine] = rotations[octave & 15U];
+        const double rx = x * cosine - z * sine;
+        const double rz = x * sine + z * cosine;
         double ridge = 1.0 - std::abs(terrain_gradient_noise(seed + octave * 0x9E37ULL, rx, rz, cell));
         ridge *= ridge;
         ridge *= weight;
