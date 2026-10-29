@@ -74,7 +74,11 @@ exit /b 0
 :full_tests
 (
   echo [Metroplex] Running the complete web-ui-release CTest suite...
-  ctest --test-dir build\web-ui-release -C Release --output-on-failure
+  rem Tests run in parallel; DX12, startup and save-transfer tests are
+  rem RUN_SERIAL in CMake and still execute alone. 6 jobs were measured on a
+  rem 12-core / 14 GB machine; set CTEST_PARALLEL_LEVEL to override.
+  if not defined CTEST_PARALLEL_LEVEL set "CTEST_PARALLEL_LEVEL=6"
+  ctest --test-dir build\web-ui-release -C Release --output-on-failure -j !CTEST_PARALLEL_LEVEL!
   if errorlevel 1 exit /b !errorlevel!
 )
 if /i not "%ACTION%"=="verify-release" exit /b 0
