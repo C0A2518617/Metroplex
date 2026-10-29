@@ -87,6 +87,21 @@ float3 cinemaDirect(float3 albedo,float3 n,float3 v,float3 l,float roughness,flo
     float specular=distribution*visibility*fresnel/max(4*nv*nl,.001f);
     return ((1-fresnel)*albedo/3.14159265f+min(specular,12.0f))*nl;
 }
+// Specular-only GGX for the standard (non-cinematic) presets. Their diffuse
+// is albedo*E without 1/pi, so the lobe is scaled by pi to share that
+// irradiance unit. Bounded at 1 because those paths are display-range.
+float cinemaSpecularLobe(float3 n,float3 v,float3 l,float roughness,float f0) {
+    float3 h=normalize(v+l+1.e-6f);
+    float nl=saturate(dot(n,l)), nv=max(.04f,saturate(dot(n,v)));
+    float nh=saturate(dot(n,h)), vh=saturate(dot(v,h));
+    float a=max(.06f,roughness*roughness), a2=a*a;
+    float denom=nh*nh*(a2-1.0f)+1.0f;
+    float distribution=a2/max(3.14159265f*denom*denom,1.e-5f);
+    float k=(roughness+1.0f)*(roughness+1.0f)*.125f;
+    float visibility=(nv/(nv*(1-k)+k))*(nl/(nl*(1-k)+k));
+    float fresnel=f0+(1-f0)*pow(1-vh,5);
+    return min(distribution*visibility*fresnel/max(4*nv*nl,.001f)*nl*3.14159265f,1.0f);
+}
 // Bare steel/zinc only, not painted sheet metal or arbitrary reflectivity.
 // Conductors have coloured specular and no diffuse lobe. The environment is
 // deliberately broad analytic sky/ground illumination, not scene reflection.

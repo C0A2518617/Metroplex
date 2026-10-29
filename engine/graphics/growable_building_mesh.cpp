@@ -600,7 +600,10 @@ bool append_local_cylinder(RoadRenderMesh& mesh, const building::ParcelRecord& p
     float center_x, float center_y, float center_z, float radius, float height,
     std::uint32_t segments, const std::array<float, 4>& color,
     std::uint32_t material, std::uint32_t asset_metadata = 0U) {
-    segments = std::clamp(segments, 6U, 10U);
+    // Keep the chord near 0.3 m so larger tanks and columns read round; tiny
+    // props keep the caller's minimum.
+    segments = std::clamp(std::max(segments, static_cast<std::uint32_t>(
+        std::ceil(6.2831853F * radius / 0.30F))), 6U, 24U);
     const auto vertex_count = static_cast<std::size_t>(segments) * 2U + 2U;
     const auto index_count = static_cast<std::size_t>(segments) * 12U;
     if (mesh.vertices.size() + vertex_count > maximum_vertices ||
@@ -1495,20 +1498,20 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
                 front_z - 0.10F, 0.16F, std::clamp(roof_height * 0.62F,
                 2.8F, 8.0F), 0.22F, service_metal, service_material);
         }
-        // A few vertical curtain-wall mullions give offices a deliberate
-        // structural rhythm. They sit over the upper glazing only, stay below
-        // the roofline, and are capped at three strips to preserve the low-poly
-        // budget on large fixtures.
+        // Vertical curtain-wall mullions give offices a structural rhythm at a
+        // real ~1.8 m module. They sit over the upper glazing only and stay
+        // below the roofline; each strip is one box (12 vertices).
         if (density != assets::GrowableBuildingDensity::Low &&
             building_width > 5.0F && roof_height > 7.0F) {
-            const auto mullion_count = density == assets::GrowableBuildingDensity::High ?
-                3U : 2U;
+            const auto mullion_span = std::min(building_width * 0.62F,
+                building_width - 0.80F);
+            const auto mullion_count = std::clamp(static_cast<std::uint32_t>(
+                std::lround(mullion_span / 1.8F)) + 1U, 2U,
+                density == assets::GrowableBuildingDensity::High ? 12U : 8U);
             const auto mullion_height = std::min(roof_height - 3.35F,
                 std::max(3.5F, roof_height * 0.58F));
             const auto mullion_width = std::clamp(building_width * 0.018F,
                 0.08F, 0.16F);
-            const auto mullion_span = std::min(building_width * 0.62F,
-                building_width - 0.80F);
             const auto mullion_z = building_depth * 0.5F + 0.17F;
             const std::array<float, 4> mullion_color{0.17F,0.24F,0.29F,1.0F};
             const auto mullion_material = authored_material_flags(0.24F, 0.38F);

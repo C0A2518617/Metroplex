@@ -2955,7 +2955,7 @@ int main(int argc,char** argv) {
     CHECK(cinematicShader.find("float3 cinemaArchitecturalGlazing")!=std::string::npos &&
         buildingShader.find("cinemaArchitecturalGlazing(reflected")!=std::string::npos &&
         buildingShader.find("buildingTextures.SampleBias(buildingSampler")!=std::string::npos &&
-        buildingShader.find("input.surface == SurfaceWall ? lerp(0.44f, wallFloor")!=
+        buildingShader.find("input.surface == SurfaceWall ? lerp(0.95f, wallFloor")!=
             std::string::npos &&
         buildingShader.find("#include \"scene_lighting.hlsli\"")!=std::string::npos &&
         shader.find("#include \"scene_lighting.hlsli\"")!=std::string::npos &&
@@ -2989,7 +2989,7 @@ int main(int argc,char** argv) {
         std::string::npos &&
         shader.find("smoothstep(260.0f,1200.0f,cameraWorldHeight)")!=
             std::string::npos &&
-        shader.find("lerp(0.68f, 0.08f, aerialWindowStabilization)")!=
+        shader.find("lerp(0.90f, 0.08f, aerialWindowStabilization)")!=
             std::string::npos);
     // Source routing contract only. Captures still own perceived brightness
     // and scale: paved lots and the station forecourt must enter the same

@@ -59,7 +59,7 @@ inline void polygon(Builder b,std::span<const Point> points,Color color,Point ou
         else b.mesh.indices.insert(b.mesh.indices.end(),{first,first+i+1,first+i});
     }
 }
-inline void rod(Builder b,Color color,Point a,Point c,double radius,unsigned sides=6) {
+inline void rod(Builder b,Color color,Point a,Point c,double radius,unsigned sides=8) {
     const auto axis=unit(sub(c,a));
     const auto u=unit(cross(axis,std::abs(axis[1])<.9?Point{0,1,0}:Point{1,0,0}));
     const auto v=cross(axis,u);
@@ -74,7 +74,7 @@ inline void rod(Builder b,Color color,Point a,Point c,double radius,unsigned sid
         b.mesh.indices.insert(b.mesh.indices.end(),{p,q,p+sides,q,q+sides,p+sides});
     }
 }
-inline void polyline(Builder b,Color color,std::span<const Point> points,double radius,unsigned sides=5) {
+inline void polyline(Builder b,Color color,std::span<const Point> points,double radius,unsigned sides=8) {
     for(unsigned i=1;i<points.size();++i)rod(b,color,points[i-1],points[i],radius,sides);
 }
 struct Palette {

@@ -307,7 +307,9 @@ void append_authored_cylinder(RoadRenderMesh& mesh, double x, double z,
     double bottom, double height, std::uint32_t segments, Color color,
     std::uint32_t material, std::uint32_t asset_metadata = 0U) {
     if (radius <= 0.0 || height <= 0.0) return;
-    segments = std::clamp(segments, 6U, 12U);
+    // ~0.3 m chord: large civic columns and tanks read round up close.
+    segments = std::clamp(std::max(segments, static_cast<std::uint32_t>(
+        std::ceil(6.28318530717958647692 * radius / 0.30))), 6U, 24U);
     constexpr double tau = 6.28318530717958647692;
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::uint32_t level = 0U; level < 2U; ++level) {

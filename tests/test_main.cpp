@@ -2632,7 +2632,9 @@ void terrain_edit_tests() {
         // its count bounded separately rather than loosening every band.
         CHECK(mesh.utility_pole_count<=100U);
         CHECK(mesh.utility_wire_span_count<=99U);
-        const auto index_limit=point_limit*64U*3U+mesh.utility_pole_count*36U;
+        // Near poles are 12-sided and transformers 14-sided (was 8/10): up to
+        // 96 more indices per pole, bounded by the pole count above.
+        const auto index_limit=point_limit*64U*3U+mesh.utility_pole_count*(36U+96U);
         if(mesh.indices.size()>index_limit)
             std::cerr<<"long-road budget lod="<<static_cast<unsigned>(lod)
                 <<" vertices="<<mesh.vertices.size()<<" indices="<<mesh.indices.size()
@@ -15773,10 +15775,11 @@ void visual_audio_tests() {
     const auto dawn = graphics::evaluate_solar_lighting(5.5F);
     const auto morning = graphics::evaluate_solar_lighting(8.0F);
     const auto sunset = graphics::evaluate_solar_lighting(17.3F);
-    // Cool shadow fill preserves the city masses without bleaching midday.
+    // Cool shadow fill preserves the city masses without bleaching midday;
+    // daylight fill stays below the old flat .36 so SSAO/direct sun model relief.
     CHECK(sunset.ambient_color[2] > sunset.ambient_color[0] + .08F);
-    CHECK(sunset.ambient_color[1] > .26F);
-    CHECK(std::abs(noon.ambient_color[1] - .36F) < 1.0e-5F);
+    CHECK(sunset.ambient_color[1] > .24F);
+    CHECK(std::abs(noon.ambient_color[1] - .305F) < 1.0e-5F);
     CHECK(dawn.daylight > night.daylight && dawn.daylight < morning.daylight);
     CHECK(!dawn.casts_shadows && dawn.sun_color[0] == 0.0F);
     CHECK(morning.sun_color[1] / morning.sun_color[0] >

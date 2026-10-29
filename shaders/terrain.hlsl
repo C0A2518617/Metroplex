@@ -93,7 +93,7 @@ bool cinemaEnabled() {
 
 float3 sceneAmbientColor() {
     return lerp(float3(0.120f, 0.135f, 0.170f) * nightAmbientScale(),
-        float3(0.30f, 0.36f, 0.44f), daylight) * sceneIndirectScale();
+        float3(0.255f, 0.305f, 0.375f), daylight) * sceneIndirectScale();
 }
 
 float3 metroFogColor() {
@@ -469,14 +469,13 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float soil_f=0, rock_f=0, shore_f=0, slope_deg=0, macro_noise=0, curvature=0;
 #else
     const float fieldBlend=applyTerrainMaterialField(input);
-    float3 vertex_n = normalize(input.worldNormal);
-    if (vertex_n.y < 0.0f) vertex_n = -vertex_n;
-    float3 dpdx = ddx(input.worldPosition);
-    float3 dpdy = ddy(input.worldPosition);
-    float3 deriv_n = normalize(cross(dpdx, dpdy));
-    if (deriv_n.y < 0.0f) deriv_n = -deriv_n;
+    // Smooth macro vertex normals only. The former screen-derivative facet
+    // blend exposed every mesh triangle as a flat low-poly face up close.
+    float3 normal = normalize(input.worldNormal);
+    if (normal.y < 0.0f) normal = -normal;
+    const float3 dpdx = ddx(input.worldPosition);
+    const float3 dpdy = ddy(input.worldPosition);
     const float lod = material_lod(cameraWorldHeight);
-    float3 normal = normalize(lerp(vertex_n, deriv_n, 0.35f * (1.0f - lod) * (1.0f-fieldBlend)));
     const float3 diagnostic_normal = normal;
     // Both representations now carry geographic macro normals. Keep their
     // physical slope: fading normals toward +Y with zoom erased mountain
@@ -1142,17 +1141,24 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         moonColor * moonNdotl * 0.24f +
         sunColor * (ndotl * 0.86f * shadow * daylight);
     // A restrained broad highlight gives rock and wet soil a readable value
-    // response without another texture sample or a new render pass.
-    const float specular_power = lerp(54.0f, 9.0f, saturate(surface_roughness));
-    const float terrainSpec = pow(saturate(dot(reflect(-sun, normal), normalize(float3(0.0f, 1.0f, 0.0f)))), specular_power);
-    const float moonSpec = pow(saturate(dot(reflect(-moonDirection, normal),
-        normalize(float3(0.0f, 1.0f, 0.0f)))), 20.0f);
+    // response without another texture sample or a new render pass. b2
+    // clipMinX/clipMinZ/clipMaxX carry the exact camera-relative eye (see the
+    // water path below); the former fixed +Y view ignored the camera.
+    const bool perspectiveView = dot(cameraRow3.xyz, cameraRow3.xyz) > 0.5f;
+    const float3 eyeRelative = float3(clipMinX, clipMinZ, clipMaxX);
+    const float3 fragmentRelative = float3(input.worldPosition.x - cameraOriginXZ.x,
+        input.worldPosition.y, input.worldPosition.z - cameraOriginXZ.y);
+    const float3 viewToEye = perspectiveView ?
+        normalize(eyeRelative - fragmentRelative) : -normalize(cameraRow2.xyz);
+    const float terrainSpec = cinemaSpecularLobe(normal, viewToEye, sun,
+        saturate(surface_roughness), .04f);
+    const float moonSpec = cinemaSpecularLobe(normal, viewToEye, moonDirection,
+        saturate(surface_roughness), .04f);
     const float wetness = weatherWetness();
     float3 lit = saturate(color * lighting + grassSubsurface * sunColor +
-        terrainSpec * (0.012f + (1.0f - surface_roughness) * 0.085f + highland * 0.015f) * sunColor * daylight +
-        moonSpec * (0.014f + highland * 0.018f) * moonColor);
+        terrainSpec * 0.86f * (1.0f + highland * 0.35f) * shadow * sunColor * daylight +
+        moonSpec * 0.24f * (1.0f + highland * 0.35f) * moonColor);
     if (cinemaEnabled()) {
-        const float3 viewToEye = -normalize(cameraRow2.xyz);
         lit=color*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()+
             cinemaDirect(color,normal,viewToEye,sun,
                 lerp(surface_roughness,.76f,wetness),.035f)*sunColor*3.65f*(1-wetness*.68f)*shadow*daylight+

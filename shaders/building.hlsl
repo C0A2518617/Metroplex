@@ -193,8 +193,8 @@ float buildingSurfaceRoughness(uint surface,uint slice,uint flags,float material
 
 float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPosition,
     float3 geometricNormal,float roughness,float materialLuma) {
-    // A cheap directional/hemisphere baseline keeps low-poly silhouettes readable
-    // without a per-building shadow caster or an expensive global illumination pass.
+    // Directional/hemisphere diffuse with a GGX specular lobe shared with the
+    // cinematic path; no per-building shadow caster or global illumination.
     const float3 lightDirection = normalize(sunDirection);
     const float3 pseudoNormal = normalize(geometricNormal);
     float3 relativeWorld=worldPosition;
@@ -208,9 +208,10 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     const float3 moonDirection = normalize(float3(-lightDirection.x, max(0.32f, lightDirection.y), -lightDirection.z));
     const float moonDiffuse = saturate(dot(normalize(pseudoNormal), moonDirection));
     const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
-    const float broadSpec = pow(saturate(dot(reflect(-lightDirection, pseudoNormal), viewToEye)), lerp(48.0f,8.0f,roughness));
-    const float moonSpec = pow(saturate(dot(reflect(-moonDirection, normalize(pseudoNormal)),
-        viewToEye)), lerp(48.0f,8.0f,roughness));
+    const float broadSpec = cinemaSpecularLobe(pseudoNormal, viewToEye, lightDirection,
+        roughness, .04f);
+    const float moonSpec = cinemaSpecularLobe(pseudoNormal, viewToEye, moonDirection,
+        roughness, .04f);
     if (cinemaEnabled()) {
         float wet=weatherWetness();
         // Perspective glazing needs the ray from this fragment to the real
@@ -241,8 +242,8 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
         return result;
     }
     float3 lit=saturate(color * (lighting + moonColor * moonDiffuse * 0.34f) +
-        broadSpec * (1.0f - roughness) * 0.075f * sunColor * daylight * shadow +
-        moonSpec * (1.0f - roughness) * 0.055f * moonColor);
+        broadSpec * 0.72f * sunColor * daylight * shadow +
+        moonSpec * 0.34f * moonColor);
     if(surface==SurfaceWindow)
         lit+=cinemaArchitecturalGlazing(reflect(-viewToEye,pseudoNormal),lightDirection,
             sunColor,daylight,weatherWetness(),roughness,dot(pseudoNormal,viewToEye));
@@ -291,21 +292,23 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const uint slice = textureSlice(input.surface, input.assetId, input.visualFlags);
     const float textureFootprint = max(length(ddx(input.uv)), length(ddy(input.uv)));
     const float stabilization = smoothstep(0.025f, 0.18f, textureFootprint);
-    const float lodBias = lerp(0.80f, 2.10f,
+    // Near texels keep their native mip; only minified facades are biased.
+    const float lodBias = lerp(0.15f, 2.10f,
         stabilization);
     const float4 detailedColor = buildingTextures.SampleBias(buildingSampler,
         float3(input.uv, (float)slice), lodBias);
     const float broadBias = input.surface == SurfaceWindow ? 2.4f : 1.8f;
     const float4 broadColor = buildingTextures.SampleBias(buildingSampler,
         float3(input.uv, (float)slice), lodBias + broadBias);
-    // Wall photography contains excellent large forms but too much sub-pixel
-    // detail for low-poly city scale. Roofs/foundations retain their original
-    // sampling; facade and window surfaces blend toward a stable mip average.
+    // Wall photography carries sub-pixel detail that crawls once a facade is
+    // minified, so distant facades blend toward a stable mip average. Up close
+    // the texel footprint is small and the full photographic detail is kept.
+    // Roofs/foundations retain their original sampling.
     const float aerialStabilization=smoothstep(260.0f,1800.0f,cameraWorldHeight);
     const float windowFloor=lerp(.20f,.10f,aerialStabilization);
     const float wallFloor=lerp(.20f,.14f,aerialStabilization);
-    const float wallDetail = input.surface == SurfaceWindow ? lerp(0.42f, windowFloor, stabilization) :
-        (input.surface == SurfaceWall ? lerp(0.44f, wallFloor, stabilization) : 1.0f);
+    const float wallDetail = input.surface == SurfaceWindow ? lerp(0.92f, windowFloor, stabilization) :
+        (input.surface == SurfaceWall ? lerp(0.95f, wallFloor, stabilization) : 1.0f);
     float4 color = float4(lerp(broadColor.rgb, detailedColor.rgb, wallDetail),
         detailedColor.a);
     const float decalDistance = length(input.worldPosition.xz - cameraOriginXZ);
