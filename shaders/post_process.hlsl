@@ -22,6 +22,7 @@ SamplerState linearClamp : register(s0);
 #include "display_transfer.h"
 #include "atmosphere.h"
 #include "cinematic.hlsli"
+#include "optics_sky.hlsli"
 
 cbuffer PostProcessConstants : register(b0) {
     float2 inverseFullResolution;
@@ -236,7 +237,9 @@ float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
             skySunDirection.xyz,daylight,nightFactor,cachedSky.a);
         const float3 rainySky=lerp(float3(0.03f,0.05f,0.072f),
             float3(0.245f,0.285f,0.315f),daylight);
-        return lerp(color,rainySky,weatherWetness()*.45f);
+        return max(0.0f,lerp(color,rainySky,weatherWetness()*.45f)+
+            (visibleSky ? skyOptics(ray,skySunDirection.xyz,daylight,nightFactor,cachedSky.a,
+                weatherWetness(),cinematicCamera.z,atmosphereEye.w) : 0.0f));
     }
 #endif
     float elevation = max(0.0f, ray.y);
@@ -295,7 +298,11 @@ float3 atmosphericSkyEvaluate(float3 ray,bool visibleSky,float2 screenUv,
         nightFactor,coverage);
     float3 rainySky = lerp(float3(0.03f,0.05f,0.072f),
         float3(0.245f,0.285f,0.315f), daylight);
-    return lerp(color,rainySky,weatherWetness()*.45f);
+    color=lerp(color,rainySky,weatherWetness()*.45f);
+    // Rainbow, halos, parhelia, pillar, corona, iridescence, silver lining.
+    if(visibleSky) color=max(0.0f,color+skyOptics(ray,skySunDirection.xyz,daylight,
+        nightFactor,coverage,weatherWetness(),cinematicCamera.z,atmosphereEye.w));
+    return color;
 }
 
 float3 atmosphericSky(float3 ray,bool visibleSky) {
@@ -1131,6 +1138,8 @@ float3 cinemaLens(float2 uv,float depth,float3 color) {
     return max(0.0f,color+(blurred/weight-center)*.65f);
 }
 
+#include "optics_screen.hlsli"
+
 float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
     float3 color = fxaaScene(input.uv);
     const float sceneDepthValue = sceneDepth.SampleLevel(linearClamp, input.uv, 0.0f);
@@ -1212,7 +1221,7 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
             rainyAir,rainWetness*.78f);
         color=color*transmission+activeAir*(1.0f-transmission);
     }
-    return color;
+    return applyScreenOptics(input.uv,input.position.xy,sceneDepthValue,color);
 }
 
 float resolvedPhotoFocus() {
@@ -1281,7 +1290,10 @@ PhotoLayers photoBokehPS(FullscreenOutput input) {
     // horizontal/vertical box blur. Half-resolution evaluation bounds the cost.
     [loop] for (uint i = 0; i < 128; ++i) {
         const float angle = float(i) * 2.39996323f;
-        const float distance = maxRadius * sqrt((float(i) + .5f) / 128.0f);
+        // Six-blade aperture: map the disk onto a soft-cornered hexagon.
+        const float sector = fmod(angle, 1.04719755f) - .52359878f;
+        const float blade = lerp(1.0f, .8660254f / cos(sector), .85f);
+        const float distance = maxRadius * sqrt((float(i) + .5f) / 128.0f) * blade;
         const float2 uv = input.uv + float2(cos(angle), sin(angle)) * distance * pixelSize;
         const float4 tap = photoPrepared.SampleLevel(linearClamp, uv, 0);
         // Far layers may mix across depth discontinuities. Only focused/near

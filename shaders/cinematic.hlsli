@@ -475,6 +475,20 @@ float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
     float geometry=nv/(nv*(1-k)+k)*nl/(nl*(1-k)+k);
     float f=.0204f+.9796f*pow(1-saturate(dot(view,h)),5);
     float solar=min(3.0f,d*geometry*f/max(4*nv,.001f))*.85f;
+    // Sun glitter: world-anchored wavelet facets about a pixel wide, each
+    // re-tilting a few times a second. A facet that mirrors the sun flashes.
+    // Bounded per facet, so the glitter path never becomes a solid stripe.
+    {
+        const float facet=max(.30f,footprint*1.6f);
+        const float2 cell=floor(xz/facet);
+        const float slot=floor(seconds*6.0f+frac(sin(dot(cell,float2(7.13f,3.71f)))*91.7f)*6.0f);
+        const float h1=frac(sin(dot(cell,float2(12.9898f,78.233f))+slot*.7311f)*43758.5453f);
+        const float h2=frac(sin(dot(cell,float2(39.3468f,11.135f))+slot*1.3731f)*24634.6345f);
+        const float3 tilted=normalize(n+float3(h1-.5f,0.0f,h2-.5f)*.42f);
+        const float mirror=dot(reflect(-view,tilted),sun);
+        solar+=smoothstep(.9972f,.9994f,mirror)*step(.45f,frac(h1*7.31f+h2))*
+            lerp(.9f,2.2f,openWater)*(1.0f-wet)*smoothstep(.01f,.08f,sun.y);
+    }
     // Very restrained foam only where actual shallow water meets a bank.
     // It fades in metres and by footprint; it cannot paint a map-wide stripe.
     float shoreFoam=0.0f;
