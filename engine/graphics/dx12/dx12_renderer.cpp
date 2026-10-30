@@ -49,6 +49,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <initializer_list>
 #include <iterator>
 #include <limits>
@@ -1611,6 +1612,23 @@ void Dx12Renderer::create_graphics_pipeline() {
     throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&foliage_shadow_description,
         IID_PPV_ARGS(&foliage_instance_shadow_pipeline_state_)),
         "CreateGraphicsPipelineState(instanced foliage shadow)");
+    const auto billboard_shader=read_binary_file(shader_directory/"foliage_billboard_vs.cso");
+    std::vector<D3D12_INPUT_ELEMENT_DESC> billboard_elements(std::begin(foliage_instance_elements),
+        std::end(foliage_instance_elements));
+    billboard_elements.push_back({"INSTANCE_CROWN",0,DXGI_FORMAT_R32G32B32A32_FLOAT,3,0,
+        D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,1});
+    billboard_elements.push_back({"INSTANCE_TINT",0,DXGI_FORMAT_R32G32B32A32_FLOAT,3,16,
+        D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,1});
+    auto billboard_description=foliage_description;
+    billboard_description.InputLayout={billboard_elements.data(),static_cast<UINT>(billboard_elements.size())};
+    billboard_description.VS={billboard_shader.data(),billboard_shader.size()};
+    throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&billboard_description,
+        IID_PPV_ARGS(&foliage_billboard_pipeline_state_)),"CreateGraphicsPipelineState(foliage silhouette)");
+    auto billboard_shadow_description=foliage_shadow_description;
+    billboard_shadow_description.InputLayout=billboard_description.InputLayout;
+    billboard_shadow_description.VS=billboard_description.VS;
+    throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&billboard_shadow_description,
+        IID_PPV_ARGS(&foliage_billboard_shadow_pipeline_state_)),"CreateGraphicsPipelineState(foliage silhouette shadow)");
     auto water_description = pipeline_description;
     water_description.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
     auto& water_blend = water_description.BlendState.RenderTarget[0];
@@ -5137,6 +5155,7 @@ void Dx12Renderer::clear_resident_vegetation() {
     for (auto& [key,tile] : resident_vegetation_tiles_) {
         (void)key;
         retire_default_buffer(tile.buffer);
+        retire_default_buffer(tile.billboard_profiles);
     }
     resident_vegetation_tiles_.clear();
     vegetation_retained_tiles_.clear();
@@ -5189,6 +5208,7 @@ void Dx12Renderer::stage_resident_vegetation() {
         for(auto it=resident_vegetation_tiles_.begin();it!=resident_vegetation_tiles_.end() && retired<32U;) {
             if(vegetation_retained_tiles_.contains(it->first)) {++it;continue;}
             retire_default_buffer(it->second.buffer);
+            retire_default_buffer(it->second.billboard_profiles);
             it=resident_vegetation_tiles_.erase(it);
             ++retired;
         }
@@ -5212,7 +5232,7 @@ void Dx12Renderer::stage_resident_vegetation() {
         }
         const auto bytes=std::as_bytes(std::span<const TerrainVegetationInstance>(data->packed_instances));
         if (!bytes.empty()) {
-            if(uploaded!=0U && (uploaded+bytes.size()>byte_budget || allocations>=allocation_budget ||
+            if(uploaded!=0U && (uploaded+bytes.size()*2U>byte_budget || allocations+2U>allocation_budget ||
                 std::chrono::steady_clock::now()-started>=std::chrono::milliseconds(2))) {
                 budget_exhausted=true;
                 break;
@@ -5225,8 +5245,25 @@ void Dx12Renderer::stage_resident_vegetation() {
             const auto capacity=align_up(bytes.size(),4096U);
             replace_default_buffer(tile.buffer,capacity,capacity*2U);
             queue_default_upload(*tile.buffer,bytes,0U,false);
-            uploaded+=bytes.size();
-            ++allocations;
+            // Immutable source-derived profiles share the canonical instance
+            // ordering. Camera movement never repacks or uploads this stream.
+            static const auto profiles=[] {
+                std::array<ForestBillboardProfile,forest_species.size()> result{};
+                for(unsigned i=0;i<result.size();++i) result[i]=forest_billboard_profile(i);
+                return result;
+            }();
+            std::vector<ForestBillboardProfile> packed_profiles;
+            packed_profiles.reserve(data->packed_instances.size());
+            for(const auto& instance:data->packed_instances) {
+                const auto species=((instance.land_cover&terrain_vegetation_species_mask)>>
+                    terrain_vegetation_species_shift)%forest_species.size();
+                packed_profiles.push_back(profiles[species]);
+            }
+            const auto profile_bytes=std::as_bytes(std::span<const ForestBillboardProfile>(packed_profiles));
+            replace_default_buffer(tile.billboard_profiles,align_up(profile_bytes.size(),4096U));
+            queue_default_upload(*tile.billboard_profiles,profile_bytes,0U,false);
+            uploaded+=bytes.size()+profile_bytes.size();
+            allocations+=2U;
         }
         tile.uploaded_mask=15U;
         if (tile.uploaded_mask == 15U) {
@@ -5278,6 +5315,7 @@ void Dx12Renderer::stage_resident_vegetation() {
     for (auto it=resident_vegetation_tiles_.begin();it!=resident_vegetation_tiles_.end() && retired<32U;) {
         if(vegetation_retained_tiles_.contains(it->first)) {++it;continue;}
         retire_default_buffer(it->second.buffer);
+        retire_default_buffer(it->second.billboard_profiles);
         it=resident_vegetation_tiles_.erase(it);
         ++retired;
     }
@@ -5350,16 +5388,19 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
     metrics.selected_shadow_triangles = {};
     const auto append=[&](auto& draws,const ResidentVegetationTile& tile,std::uint32_t variant,
         const VegetationVisibilityChunk& chunk,std::uint32_t geometry_lod,std::uint32_t tiny_weight=0U) {
+        const auto first=static_cast<std::uint32_t>(chunk.first)+
+            (geometry_lod==4U?tile.offsets[variant]:0U);
+        if(geometry_lod==4U) variant=0U; // One plane/profile stream spans all species.
         if (!draws.empty()) {
             auto& previous=draws.back();
             if(previous.tile==&tile && previous.variant==variant && previous.geometry_lod==geometry_lod &&
                 previous.tiny_weight==tiny_weight &&
-                previous.first+previous.count==chunk.first) {
+                previous.first+previous.count==first) {
                 previous.count+=static_cast<std::uint32_t>(chunk.count);
                 return;
             }
         }
-        draws.push_back(VegetationDraw{&tile,variant,static_cast<std::uint32_t>(chunk.first),
+        draws.push_back(VegetationDraw{&tile,variant,first,
             static_cast<std::uint32_t>(chunk.count),geometry_lod,tiny_weight});
     };
     struct TileKey {
@@ -5388,7 +5429,9 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
         }
     }
     std::size_t drawn_tiles=0U, drawn_instances=0U;
-    const auto eye=camera_.eye_position();
+    const double pixel_quality=visual_tuning_.get(VisualTuningId::DetailRadius)*
+        visual_tuning_.get(VisualTuningId::VegetationDetail)*
+        (.25/visual_tuning_.get(VisualTuningId::DetailPixelThreshold));
     const auto visit=[&](const std::shared_ptr<const PreparedVegetationTile>& prepared) {
         const auto found=resident_vegetation_tiles_.find(prepared.get());
         if(found==resident_vegetation_tiles_.end() || found->second.uploaded_mask!=15U) return;
@@ -5398,21 +5441,17 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
         for(std::uint32_t variant=0U;variant<vegetation_prototype_count;++variant) {
             for(const auto& chunk:prepared->chunks[variant]) {
                 metrics.examined_instances+=chunk.count;
-                const bool stand_replaced=prepared->lod==2U &&
-                    vegetation_stand_chunk_replaced(chunk,camera_.center_x,camera_.center_y,stand_lod_scale);
-                if(!stand_replaced && camera_frustum.visible(chunk.bounds)) {
-                    if(prepared->lod==2U && variant<forest_species.size()) {
-                        const double pixels=vegetation_chunk_tree_pixels(chunk,eye[0],eye[2],
-                            scene_extent_.height,camera_.vertical_fov,camera_.world_height,
-                            camera_.projection==CameraProjection::Perspective);
-                        // Source-fitted Tiny crowns stay below one pixel of
-                        // equivalent-diameter error through nine pixels. Keep
-                        // enlarged natural trees out of costly leaf-card draws
-                        // once their silhouette is this small on screen.
-                        const auto weight=static_cast<std::uint32_t>(std::lround(
-                            std::clamp((9.0-pixels)/3.0,0.0,1.0)*255.0));
-                        if(weight<255U) append(vegetation_color_draws_,tile,variant,chunk,2U,weight);
-                        if(weight>0U) append(vegetation_color_draws_,tile,variant,chunk,3U,weight);
+                const bool colour_owner=vegetation_chunk_has_colour_owner(chunk,prepared->lod,
+                    camera_.center_x,camera_.center_y,stand_lod_scale,variant==vegetation_stand_variant);
+                if(colour_owner && camera_frustum.visible(chunk.bounds)) {
+                    if(variant<forest_species.size()) {
+                        const auto selection=vegetation_screen_lod(
+                            vegetation_chunk_projected_pixels(chunk,camera_,scene_extent_.height)*pixel_quality,
+                            prepared->lod);
+                        if(selection.plane_weight<255U) append(vegetation_color_draws_,tile,variant,chunk,
+                            selection.geometry_lod,selection.plane_weight);
+                        if(selection.plane_weight>0U) append(vegetation_color_draws_,tile,variant,chunk,
+                            4U,selection.plane_weight);
                     } else append(vegetation_color_draws_,tile,variant,chunk,prepared->lod);
                     metrics.visible_instances+=chunk.count;
                     ++metrics.bulk_chunks;
@@ -5420,11 +5459,16 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
                 if(shadow_active && prepared->lod<2U && chunk.has_shadow_owner)
                     for(std::size_t cascade=0U;cascade<cascade_count;++cascade)
                         if(shadow_frusta[cascade].visible(chunk.bounds)) {
-                            const auto lod = forest_shadow_geometry_lod(cascade_cameras[cascade].world_height,
+                            auto lod = forest_shadow_geometry_lod(cascade_cameras[cascade].world_height,
                                 shadow_cascade_resolution(cascade),chunk.maximum_scale);
+                            const double shadow_pixels=std::hypot(terrain_vegetation_culling_radius*2.0,10.5)*
+                                chunk.maximum_scale*shadow_cascade_resolution(cascade)/
+                                std::max(1.0,cascade_cameras[cascade].world_height);
+                            if(shadow_pixels<12.0 && variant<forest_species.size()) lod=4U;
                             append(vegetation_shadow_draws_[cascade],tile,variant,chunk,
                                 lod);
-                            const auto indices = lod == 0U ? foliage_prototype_index_counts_[variant] :
+                            const auto indices = lod==4U?foliage_billboard_index_count_:
+                                lod == 0U ? foliage_prototype_index_counts_[variant] :
                                 forest_lod_index_counts_[lod-1U][variant];
                             metrics.selected_shadow_triangles[cascade] += indices / 3U * chunk.count;
                         }
@@ -5437,6 +5481,30 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
     if (staging_vegetation_scene_)
         for (std::size_t index=0U;index<vegetation_staging_cursor_;++index)
             visit(staging_vegetation_scene_->tiles[index]);
+    const auto batch=[](auto& draws) {
+        std::sort(draws.begin(),draws.end(),[](const auto& a,const auto& b) {
+            if(a.geometry_lod!=b.geometry_lod) return a.geometry_lod<b.geometry_lod;
+            if(a.tile!=b.tile) return std::less<const ResidentVegetationTile*>{}(a.tile,b.tile);
+            if(a.variant!=b.variant) return a.variant<b.variant;
+            if(a.tiny_weight!=b.tiny_weight) return a.tiny_weight<b.tiny_weight;
+            return a.first<b.first;
+        });
+        std::size_t count=0U;
+        for(const auto draw:draws) {
+            if(count!=0U) {
+                auto& previous=draws[count-1U];
+                if(previous.tile==draw.tile && previous.variant==draw.variant &&
+                    previous.geometry_lod==draw.geometry_lod && previous.tiny_weight==draw.tiny_weight &&
+                    previous.first+previous.count==draw.first) {
+                    previous.count+=draw.count;continue;
+                }
+            }
+            draws[count++]=draw;
+        }
+        draws.resize(count);
+    };
+    batch(vegetation_color_draws_);
+    for(auto& draws:vegetation_shadow_draws_) batch(draws);
     metrics.resident_tiles=drawn_tiles;
     metrics.resident_instances=drawn_instances;
     const auto elapsed=std::chrono::duration<double,std::milli>(
@@ -5452,39 +5520,55 @@ void Dx12Renderer::draw_resident_vegetation(std::span<const VegetationDraw> draw
     // authored vegetation and the compatibility path on their existing policy.
     command_list_->SetGraphicsRoot32BitConstant(3U,shadow?0x56454753U:0x56454743U,5U);
     command_list_->SetGraphicsRoot32BitConstant(3U,0U,4U);
+    ID3D12PipelineState* current_pipeline=nullptr;
     for(const auto& draw:draws) {
         const auto lod=draw.geometry_lod;
         const auto variant=draw.variant;
-        const auto transition=!shadow && variant<forest_species.size() && lod>=2U && draw.tiny_weight>0U ?
-            ((lod==3U ? 4U : 2U) | (draw.tiny_weight<<8U)) : 0U;
+        const bool billboard=lod==4U;
+        auto* pipeline=billboard ? (shadow?foliage_billboard_shadow_pipeline_state_.Get():foliage_billboard_pipeline_state_.Get()) :
+            (shadow?foliage_instance_shadow_pipeline_state_.Get():foliage_instance_pipeline_state_.Get());
+        if(current_pipeline!=pipeline) {command_list_->SetPipelineState(pipeline);current_pipeline=pipeline;}
+        const auto transition=!shadow && variant<forest_species.size() && draw.tiny_weight>0U ?
+            ((billboard ? 4U : 2U) | (draw.tiny_weight<<8U)) : 0U;
         command_list_->SetGraphicsRoot32BitConstant(3U,transition,4U);
-        const auto& vertices=lod==0U?foliage_prototype_vertex_buffers_[variant]:
+        const auto& vertices=billboard?foliage_billboard_vertices_:lod==0U?foliage_prototype_vertex_buffers_[variant]:
             forest_lod_vertex_buffers_[lod-1U][variant];
-        const auto& indices=lod==0U?foliage_prototype_index_buffers_[variant]:
+        const auto& indices=billboard?foliage_billboard_indices_:lod==0U?foliage_prototype_index_buffers_[variant]:
             forest_lod_index_buffers_[lod-1U][variant];
-        const auto& traffic=lod==0U?foliage_prototype_traffic_buffers_[variant]:
+        const auto& traffic=billboard?foliage_billboard_traffic_:lod==0U?foliage_prototype_traffic_buffers_[variant]:
             forest_lod_traffic_buffers_[lod-1U][variant];
-        const auto index_count=lod==0U?foliage_prototype_index_counts_[variant]:
+        const auto index_count=billboard?foliage_billboard_index_count_:lod==0U?foliage_prototype_index_counts_[variant]:
             forest_lod_index_counts_[lod-1U][variant];
         if(!vertices || !indices || !traffic || !draw.tile->buffer || !draw.count) continue;
         auto instance_view=draw.tile->buffer->vertex_buffer_view(sizeof(TerrainVegetationInstance));
-        instance_view.BufferLocation+=draw.tile->offsets[variant]*sizeof(TerrainVegetationInstance);
-        instance_view.SizeInBytes=static_cast<UINT>(draw.tile->data->instances[variant].size()*sizeof(TerrainVegetationInstance));
+        if(!billboard) {
+            instance_view.BufferLocation+=draw.tile->offsets[variant]*sizeof(TerrainVegetationInstance);
+            instance_view.SizeInBytes=static_cast<UINT>(draw.tile->data->instances[variant].size()*sizeof(TerrainVegetationInstance));
+        }
         const D3D12_VERTEX_BUFFER_VIEW views[]{
             vertices->vertex_buffer_view(sizeof(RoadRenderVertex)),
             traffic->vertex_buffer_view(sizeof(std::uint8_t)),instance_view};
         const auto index_view=indices->index_buffer_view();
         command_list_->IASetVertexBuffers(0U,3U,views);
+        if(billboard) {
+            const auto profile_view=draw.tile->billboard_profiles->vertex_buffer_view(sizeof(ForestBillboardProfile));
+            command_list_->IASetVertexBuffers(3U,1U,&profile_view);
+        }
         command_list_->IASetIndexBuffer(&index_view);
         counted_draw_indexed(shadow ? DrawPass::ShadowStatic : DrawPass::Vegetation, index_count,draw.count,0U,0,draw.first);
         if(!shadow) {
             ++frame_metrics_.draw_calls;
             frame_metrics_.vegetation_color_instances+=draw.count;
+            if(billboard) {
+                frame_metrics_.vegetation_billboard_instances+=draw.count;
+                ++frame_metrics_.vegetation_billboard_draws;
+            }
             frame_metrics_.triangles+=static_cast<std::size_t>(index_count)*draw.count/3U;
         }
     }
     command_list_->SetGraphicsRoot32BitConstant(3U,0U,4U);
     command_list_->SetGraphicsRoot32BitConstant(3U,0U,5U);
+    command_list_->SetPipelineState(shadow?foliage_instance_shadow_pipeline_state_.Get():foliage_instance_pipeline_state_.Get());
 }
 
 void Dx12Renderer::set_terrain_vegetation_tiles(
@@ -5549,6 +5633,19 @@ void Dx12Renderer::set_terrain_vegetation_tiles(
                 align_up(bytes.size(), 4096U));
         queue_default_upload(*foliage_shadow_instance_buffers_[variant], bytes, 0U, false);
         frame_metrics_.last_upload_bytes += bytes.size();
+    }
+    if(!foliage_billboard_vertices_) {
+        const auto prototype=build_terrain_tree_billboard_prototype();
+        const auto vertices=std::as_bytes(std::span<const RoadRenderVertex>(prototype.vertices));
+        const auto indices=std::as_bytes(std::span<const std::uint32_t>(prototype.indices));
+        const auto traffic=std::as_bytes(std::span<const std::uint8_t>(prototype.structural_values));
+        replace_default_buffer(foliage_billboard_vertices_,align_up(vertices.size(),4096U));
+        replace_default_buffer(foliage_billboard_indices_,align_up(indices.size(),4096U));
+        replace_default_buffer(foliage_billboard_traffic_,align_up(traffic.size(),4096U));
+        queue_default_upload(*foliage_billboard_vertices_,vertices,0U,false);
+        queue_default_upload(*foliage_billboard_indices_,indices,0U,false);
+        queue_default_upload(*foliage_billboard_traffic_,traffic,0U,false);
+        foliage_billboard_index_count_=static_cast<std::uint32_t>(prototype.indices.size());
     }
     for (std::size_t lod_index = 0U; lod_index < 3U; ++lod_index)
     for (std::size_t variant = 0U; variant < vegetation_prototype_count; ++variant) {
@@ -8861,18 +8958,20 @@ void Dx12Renderer::render_frame() {
             const auto count_offset=shadow_key.size();shadow_key.push_back(0U);
             for(const auto& draw:vegetation_shadow_draws_[cascade]) {
                 const auto lod=draw.geometry_lod,variant=draw.variant;
-                const auto& vertices=lod==0U?foliage_prototype_vertex_buffers_[variant]:
+                const bool billboard=lod==4U;
+                const auto& vertices=billboard?foliage_billboard_vertices_:lod==0U?foliage_prototype_vertex_buffers_[variant]:
                     forest_lod_vertex_buffers_[lod-1U][variant];
-                const auto& indices=lod==0U?foliage_prototype_index_buffers_[variant]:
+                const auto& indices=billboard?foliage_billboard_indices_:lod==0U?foliage_prototype_index_buffers_[variant]:
                     forest_lod_index_buffers_[lod-1U][variant];
-                const auto& traffic=lod==0U?foliage_prototype_traffic_buffers_[variant]:
+                const auto& traffic=billboard?foliage_billboard_traffic_:lod==0U?foliage_prototype_traffic_buffers_[variant]:
                     forest_lod_traffic_buffers_[lod-1U][variant];
                 if(!vertices || !indices || !traffic || !draw.tile->buffer || !draw.count)continue;
                 ++shadow_key[count_offset];
                 buffer(vertices);buffer(indices);buffer(traffic);buffer(draw.tile->buffer);
-                shadow_key.push_back(draw.tile->offsets[variant]);
+                if(billboard) buffer(draw.tile->billboard_profiles);
+                shadow_key.push_back(billboard?0U:draw.tile->offsets[variant]);
                 shadow_key.push_back(draw.first);shadow_key.push_back(draw.count);
-                shadow_key.push_back(lod==0U?foliage_prototype_index_counts_[variant]:
+                shadow_key.push_back(billboard?foliage_billboard_index_count_:lod==0U?foliage_prototype_index_counts_[variant]:
                     forest_lod_index_counts_[lod-1U][variant]);
             }
         }
@@ -9692,6 +9791,8 @@ void Dx12Renderer::render_frame() {
     frame_metrics_.scene_draw_calls = 0U;
     frame_metrics_.scene_triangles = 0U;
     frame_metrics_.vegetation_color_instances = 0U;
+    frame_metrics_.vegetation_billboard_instances = 0U;
+    frame_metrics_.vegetation_billboard_draws = 0U;
     frame_metrics_.instances = 0U;
     frame_metrics_.visible_pages = 0U;
     frame_metrics_.visible_terrain_pages = 0U;
@@ -12782,6 +12883,10 @@ void Dx12Renderer::shutdown() noexcept {
     building_depth_pipeline_state_.Reset();
     foliage_instance_pipeline_state_.Reset();
     foliage_instance_shadow_pipeline_state_.Reset();
+    foliage_billboard_pipeline_state_.Reset();
+    foliage_billboard_shadow_pipeline_state_.Reset();
+    foliage_billboard_vertices_.reset();foliage_billboard_indices_.reset();foliage_billboard_traffic_.reset();
+    foliage_billboard_index_count_=0U;
     building_shadow_pipeline_state_.Reset();
     ui_pipeline_state_.Reset();
     ssao_pipeline_state_.Reset();

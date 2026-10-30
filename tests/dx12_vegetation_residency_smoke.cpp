@@ -1,4 +1,5 @@
 #include "engine/graphics/dx12/dx12_renderer.h"
+#include "engine/graphics/forest_lod.h"
 #include "engine/platform/windows/win32_window.h"
 
 #include <exception>
@@ -103,8 +104,8 @@ int main() {
         require(installed.resident_instances==24U&&installed.resident_tiles==6U&&
             installed.pending_tiles==0U,"initial resident scene lost instances or tiles");
         require(installed.tile_uploads-before.tile_uploads==6U&&
-            installed.upload_bytes-before.upload_bytes==24U*sizeof(TerrainVegetationInstance),
-            "initial scene did not upload each instance exactly once");
+            installed.upload_bytes-before.upload_bytes==24U*(sizeof(TerrainVegetationInstance)+sizeof(ForestBillboardProfile)),
+            "initial scene did not upload each immutable source/profile exactly once");
         require(renderer.frame_metrics().scene_triangles>empty_triangles,
             "resident foliage did not submit colour geometry");
         const auto original_pixels=capture(renderer,captures/"original.bmp");
@@ -136,7 +137,7 @@ int main() {
         installed=renderer.vegetation_visibility_metrics();
         require(installed.tile_reuses-before.tile_reuses==5U&&installed.tile_uploads-before.tile_uploads==1U,
             "one changed tile did not reuse the five unchanged GPU tiles");
-        require(installed.upload_bytes-before.upload_bytes==4U*sizeof(TerrainVegetationInstance),
+        require(installed.upload_bytes-before.upload_bytes==4U*(sizeof(TerrainVegetationInstance)+sizeof(ForestBillboardProfile)),
             "tile edit uploaded unrelated resident instances");
 
         auto expanded_source=fixture(24U);
@@ -403,6 +404,57 @@ int main() {
         renderer.set_visual_quality(2U);frame(renderer);
         require(renderer.vegetation_visibility_metrics().selected_shadow_triangles[1]==74U,
             "leaving Cinematic retained full-resolution shadow geometry");
+        // All three source rings are resident, but only Near owns this view.
+        // At a few pixels its four species must use ONE eight-triangle instance
+        // draw: rejected source rings and full prototypes cannot reach the GPU.
+        renderer.set_visual_quality(0U);
+        camera.projection=CameraProjection::Orthographic;camera.world_height=800.;camera.distance=800.;
+        camera.pitch=1.2;camera.target_height=0.;
+        renderer.set_camera(camera,MetroZoomBand::Close);
+        renderer.set_terrain_vegetation_scene(nullptr);frame(renderer);
+        const auto plane_empty=capture(renderer,captures/"plane_empty.bmp");
+        before=renderer.vegetation_visibility_metrics();
+        renderer.set_terrain_vegetation_scene(prepare_vegetation_render_scene(fixture(1U)));
+        install(renderer,before.scene_installs);
+        require(renderer.frame_metrics().vegetation_billboard_instances==4U &&
+            renderer.frame_metrics().vegetation_color_instances==4U &&
+            renderer.frame_metrics().vegetation_billboard_draws==1U &&
+            renderer.frame_metrics().api_draw_passes[static_cast<std::size_t>(Renderer::DrawPass::Vegetation)]==1U &&
+            renderer.frame_metrics().scene_detail_triangles[1]==32U,
+            "small crowns submitted full geometry, duplicate rings or separate species draws");
+        const auto plane_pixels=capture(renderer,captures/"plane_four_species.bmp");
+        require(plane_pixels!=plane_empty && capture(renderer,captures/"plane_repeat.bmp")==plane_pixels,
+            "single-colour silhouettes lost coverage or stable stationary pixels");
+        before=renderer.vegetation_visibility_metrics();
+        camera.yaw=.4;renderer.set_camera(camera,MetroZoomBand::Close);frame(renderer);
+        require(renderer.vegetation_visibility_metrics().upload_bytes==before.upload_bytes &&
+            renderer.frame_metrics().vegetation_billboard_instances==4U,
+            "camera-facing silhouettes repacked immutable source data");
+        std::size_t source_triangles=0U;
+        for(unsigned variant=0U;variant<4U;++variant)
+            source_triangles+=build_terrain_tree_prototype(variant).indices.size()/3U;
+        // About 22px: readable leaf cards must keep their original coverage,
+        // instead of being filled by an opaque Mid/Far envelope.
+        camera.world_height=80.;camera.distance=80.;renderer.set_camera(camera,MetroZoomBand::Close);frame(renderer);
+        require(renderer.frame_metrics().vegetation_billboard_instances==0U &&
+            renderer.frame_metrics().vegetation_color_instances==4U &&
+            renderer.frame_metrics().scene_detail_triangles[1]==source_triangles,
+            "readable Near crowns were replaced by an opaque coarser envelope");
+        // About 10px: a Near-only owner also needs the complementary source
+        // and plane transition. Both ranges are submitted, without extra rings.
+        camera.world_height=176.4;camera.distance=176.4;renderer.set_camera(camera,MetroZoomBand::Close);frame(renderer);
+        require(renderer.frame_metrics().vegetation_billboard_instances==4U &&
+            renderer.frame_metrics().vegetation_color_instances==8U &&
+            renderer.frame_metrics().vegetation_billboard_draws==1U &&
+            renderer.frame_metrics().scene_detail_triangles[1]==source_triangles+32U,
+            "Near owner did not retain its source during the silhouette transition");
+        const auto transition_pixels=capture(renderer,captures/"plane_transition.bmp");
+        require(capture(renderer,captures/"plane_transition_repeat.bmp")==transition_pixels,
+            "silhouette transition changed stationary pixels");
+        camera.world_height=45.;camera.distance=45.;renderer.set_camera(camera,MetroZoomBand::Close);frame(renderer);
+        require(renderer.frame_metrics().vegetation_billboard_instances==0U &&
+            renderer.frame_metrics().scene_detail_triangles[1]==source_triangles,
+            "zooming in failed to restore crown geometry");
         renderer.shutdown();
         window.destroy();
         std::cout<<"Resident vegetation GPU uploads, movement, staging, cancellation and pixels passed\n";

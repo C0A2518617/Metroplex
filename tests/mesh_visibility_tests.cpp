@@ -294,6 +294,22 @@ int main() {
         if(union_supports(chain_views,chain_graph,0,{.5,.2,64.5,.8},0).valid)return 234;
     }
     {
+        // Power-of-two bucket selection is used by the Windows standard
+        // library. A large aligned flat grid must not collapse to one bucket.
+        // Check distribution, not elapsed time, so this regression is stable.
+        using namespace virtual_material_cache::coverage_detail;
+        std::vector<unsigned> buckets(65536U);
+        const auto bits=[](float value) { return std::bit_cast<std::uint32_t>(value); };
+        for(unsigned z=0;z<128U;++z)for(unsigned x=0;x<128U;++x) {
+            const EdgeKey edge{{bits(float(x*32U)),0U,bits(float(z*32U))},
+                {bits(float((x+1U)*32U)),0U,bits(float((z+1U)*32U))}};
+            ++buckets[EdgeHash{}(edge)&65535U];
+        }
+        if(*std::max_element(buckets.begin(),buckets.end())>16U ||
+            std::count_if(buckets.begin(),buckets.end(),[](unsigned n){return n!=0U;})<8192U)
+            return 228;
+    }
+    {
         using namespace virtual_material_cache;
         std::vector<TerrainRenderVertex> a(4),b(4);
         const std::array<std::array<float,2>,4> xy{{{0,0},{0,1},{1,0},{1,1}}};

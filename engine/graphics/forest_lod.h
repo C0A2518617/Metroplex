@@ -212,6 +212,66 @@ inline RoadRenderMesh build_terrain_tree_far_prototype(unsigned variant) {
 
 // A source-fitted, smooth opaque crown for trees smaller than a few pixels.
 // Root position and identity stay in the ordinary instance stream.
+struct ForestBillboardProfile {
+    // xyz: crown half extents, w: root-relative crown centre height.
+    std::array<float,4> extent{};
+    // rgb: leaf-area-weighted mean colour, w: source taper.
+    std::array<float,4> tint{};
+};
+static_assert(sizeof(ForestBillboardProfile)==32U);
+
+inline ForestBillboardProfile forest_billboard_profile(unsigned variant) {
+    const auto source=forest_lod_detail::canonical_tree(variant);
+    std::array<double,3> low{1e30,1e30,1e30},high{-1e30,-1e30,-1e30},color{};
+    double area_sum=0.0;
+    for(std::size_t i=0;i+3U<source.vertices.size();) {
+        if((source.vertices[i].asset_material&(1U<<26U))==0U) {++i;continue;}
+        const auto& a=source.vertices[i];const auto& b=source.vertices[i+1U];
+        const auto& c=source.vertices[i+2U];const auto& d=source.vertices[i+3U];
+        const auto area=[](const auto& p,const auto& q,const auto& r) {
+            const double ux=q.position[0]-p.position[0],uy=q.position[1]-p.position[1],uz=q.position[2]-p.position[2];
+            const double vx=r.position[0]-p.position[0],vy=r.position[1]-p.position[1],vz=r.position[2]-p.position[2];
+            return .5*std::hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx);
+        };
+        const double weight=area(a,b,c)+area(a,c,d);area_sum+=weight;
+        for(unsigned j=0;j<4U;++j) for(unsigned axis=0;axis<3U;++axis) {
+            const auto& vertex=source.vertices[i+j];
+            low[axis]=std::min(low[axis],static_cast<double>(vertex.position[axis]));
+            high[axis]=std::max(high[axis],static_cast<double>(vertex.position[axis]));
+            color[axis]+=vertex.color[axis]*weight*.25;
+        }
+        i+=4U;
+    }
+    ForestBillboardProfile result;
+    if(area_sum<=0.0) return result;
+    for(unsigned axis=0;axis<3U;++axis) {
+        result.extent[axis]=static_cast<float>((high[axis]-low[axis])*.5);
+        result.tint[axis]=static_cast<float>(color[axis]/area_sum*.89);
+    }
+    result.extent[3]=static_cast<float>((high[1]+low[1])*.5);
+    result.tint[3]=forest_species[variant%forest_tree_lod_variants].taper;
+    return result;
+}
+
+// One opaque, single-colour outline: no alpha atlas or duplicate back faces.
+// A centre fan carries the fitted front-surface depth, so terrain cannot bury
+// a crown merely because its former flat carrier sat at the crown centre.
+inline RoadRenderMesh build_terrain_tree_billboard_prototype() {
+    RoadRenderMesh result;
+    constexpr std::array<std::array<float,2>,8> outline{{
+        {0,1},{.72F,.65F},{1,.15F},{.80F,-.65F},
+        {0,-1},{-.80F,-.65F},{-1,.15F},{-.72F,.65F}}};
+    for(const auto& point:outline) {
+        forest_lod_detail::vertex(result,point[0],point[1],0,0,1,0,1.0F);
+        result.vertices.back().asset_material|=forest_leaf_proxy_material_marker;
+    }
+    forest_lod_detail::vertex(result,0,0,0,0,1,0,1.0F);
+    result.vertices.back().asset_material|=forest_leaf_proxy_material_marker;
+    for(std::uint32_t i=0;i<outline.size();++i)
+        result.indices.insert(result.indices.end(),{8U,i,(i+1U)%8U});
+    return result;
+}
+
 inline RoadRenderMesh build_terrain_tree_tiny_prototype(unsigned variant) {
     const auto source=forest_lod_detail::canonical_tree(variant);
     std::array<double,3> low{1e30,1e30,1e30},high{-1e30,-1e30,-1e30},color{};

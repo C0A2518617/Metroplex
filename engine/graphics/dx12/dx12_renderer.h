@@ -719,6 +719,8 @@ public:
         std::size_t scene_draw_calls = 0;
         std::size_t scene_triangles = 0;
         std::size_t vegetation_color_instances = 0;
+        std::size_t vegetation_billboard_instances = 0;
+        std::size_t vegetation_billboard_draws = 0;
         std::size_t instances = 0;
         std::size_t rebuild_count = 0;
         std::size_t visible_pages = 0;
@@ -1040,6 +1042,8 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> photo_glass_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_instance_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_instance_shadow_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_billboard_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_billboard_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> opaque_overlay_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> opaque_overlay_shadow_pipeline_state_;
@@ -1381,6 +1385,7 @@ private:
     struct ResidentVegetationTile {
         std::shared_ptr<const PreparedVegetationTile> data;
         std::unique_ptr<Dx12Buffer> buffer;
+        std::unique_ptr<Dx12Buffer> billboard_profiles;
         std::array<std::uint32_t,vegetation_prototype_count> offsets{};
         std::uint8_t uploaded_mask = 0U;
     };
@@ -1401,6 +1406,8 @@ private:
     bool pv_overview_overlay_ = false;
     std::vector<VegetationDraw> vegetation_color_draws_;
     std::array<std::vector<VegetationDraw>,3U> vegetation_shadow_draws_;
+    std::unique_ptr<Dx12Buffer> foliage_billboard_vertices_,foliage_billboard_indices_,foliage_billboard_traffic_;
+    std::uint32_t foliage_billboard_index_count_=0U;
     void clear_resident_vegetation();
     void stage_resident_vegetation();
     void update_resident_vegetation_visibility();

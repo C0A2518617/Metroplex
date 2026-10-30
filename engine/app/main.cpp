@@ -16072,11 +16072,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             "none","economy","land-value","power","water","sewage","air","other"};
         constexpr std::array<std::string_view,8> perf_info_count_names{
             "none","economy","land_value","power","water","sewage","air","other"};
-        constexpr std::array<std::string_view,13> perf_material_names{
+        constexpr std::array<std::string_view,15> perf_material_names{
             "resident_building_textures", "building_texture_bytes", "material_pool_bytes",
             "material_pool_retired_bytes", "material_pool_staging_bytes", "material_pool_upload_bytes",
             "material_pool_budget_bytes", "material_pool_evictions", "material_pool_fallbacks",
-            "material_pool_resident", "material_pool_requested", "material_pool_pending", "material_pool_failed"};
+            "material_pool_resident", "material_pool_requested", "material_pool_pending", "material_pool_failed",
+            "vegetation_billboard_instances", "vegetation_billboard_draws"};
+        constexpr std::array<std::string_view,4> perf_resident_phase_names{
+            "resident_landscape_snapshot_ms", "resident_landscape_get_ms",
+            "resident_landscape_upload_ms", "resident_landscape_surface_ms"};
         struct PerfAccumulator {
             struct FramePhases {
                 PerfInfoView info_view = PerfInfoView::Other;
@@ -16084,7 +16088,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 double overlay_gpu_ms = 0.0, gpu_ms = 0.0;
                 double render_scale = 1.0;
                 std::uint32_t render_scale_changes = 0;
-                std::array<std::uint64_t,13> material_metrics{};
+                std::array<std::uint64_t,15> material_metrics{};
+                // Sub-phases of overview_prepare_ms, not additional frame time.
+                std::array<double,4> resident_landscape_ms{};
                 double simulation_ms = 0.0;
                 double web_snapshot_ms = 0.0, native_ui_ms = 0.0;
                 double render_call_ms = 0.0, frame_cap_ms = 0.0;
@@ -16214,7 +16220,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::uint64_t render_scale_reduced_frames = 0;
             std::uint64_t render_scale_changes = 0;
             std::uint64_t dynamic_resolution_active_frames = 0;
-            std::array<std::uint64_t,13> material_first{}, material_last{}, material_peak{};
+            std::array<std::uint64_t,15> material_first{}, material_last{}, material_peak{};
+            std::array<std::uint64_t,2> billboard_totals{};
+            std::array<double,4> resident_phase_sum{}, resident_phase_peak{};
             std::uint64_t material_upload_bytes_total = 0;
             double fps = 0.0;
             double cpu_ms = 0.0;
@@ -21520,7 +21528,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 previous_render_metrics.material_pool_budget_bytes, previous_render_metrics.material_pool_evictions,
                 previous_render_metrics.material_pool_fallbacks, previous_render_metrics.material_pool_resident,
                 previous_render_metrics.material_pool_requested, previous_render_metrics.material_pool_pending,
-                previous_render_metrics.material_pool_failed};
+                previous_render_metrics.material_pool_failed,
+                previous_render_metrics.vegetation_billboard_instances, previous_render_metrics.vegetation_billboard_draws};
             previous_frame_phases.resource_creation_ms = previous_render_metrics.resource_creation_ms;
             previous_frame_phases.rail_upload_ms = previous_render_metrics.rail_upload_ms;
             previous_frame_phases.rail_train_upload_ms = previous_render_metrics.rail_train_upload_ms;
@@ -25683,7 +25692,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto publish_landscape = [&](ResidentLandscapeResult&& ready) {
                         if (ready.epoch != resident_landscape_epoch ||
                             ready.terrain_revision != landscape_revision) return;
+                        const auto upload_started = std::chrono::steady_clock::now();
                         renderer.update_metro_ground_fallback(ready.mesh);
+                        frame_phases.resident_landscape_ms[2] += std::chrono::duration<double,std::milli>(
+                            std::chrono::steady_clock::now()-upload_started).count();
+                        const auto surface_started = std::chrono::steady_clock::now();
                         metro_ground_fallback_hash = ready.mesh.content_hash;
                         metro_ground_fallback = std::move(ready.mesh);
                         resident_landscape_focus = ready.focus;
@@ -25691,10 +25704,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (ready.surface.triangle_count() == 0U)
                             ready.surface.activate(metro_ground_fallback);
                         coarse_ground_surface = std::move(ready.surface);
+                        frame_phases.resident_landscape_ms[3] += std::chrono::duration<double,std::milli>(
+                            std::chrono::steady_clock::now()-surface_started).count();
+                    };
+                    const auto capture_resident_snapshot = [&] {
+                        const auto started = std::chrono::steady_clock::now();
+                        auto snapshot = terrain_heightfield.render_world_snapshot();
+                        frame_phases.resident_landscape_ms[0] += std::chrono::duration<double,std::milli>(
+                            std::chrono::steady_clock::now()-started).count();
+                        return snapshot;
                     };
                     if (resident_landscape_pending.valid() &&
-                        resident_landscape_pending.wait_for(std::chrono::seconds{0}) == std::future_status::ready)
-                        publish_landscape(resident_landscape_pending.get());
+                        resident_landscape_pending.wait_for(std::chrono::seconds{0}) == std::future_status::ready) {
+                        const auto started = std::chrono::steady_clock::now();
+                        auto ready = resident_landscape_pending.get();
+                        frame_phases.resident_landscape_ms[1] += std::chrono::duration<double,std::milli>(
+                            std::chrono::steady_clock::now()-started).count();
+                        publish_landscape(std::move(ready));
+                    }
                     const transport::RoadWorldPosition focus{
                         std::round(camera.center_x / 512.0) * 512.0,
                         std::round(camera.center_y / 512.0) * 512.0};
@@ -25708,7 +25735,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         // same worker as hot updates to prime its bounded
                         // focus-independent physical sample cache.
                         auto initial = std::make_shared<std::packaged_task<graphics::MetroOverviewMesh()>>(
-                            [snapshot = terrain_heightfield.render_world_snapshot(), landscape_bounds, coarse_center, focus] {
+                            [snapshot = capture_resident_snapshot(), landscape_bounds, coarse_center, focus] {
                                 auto base = (terrain::terrain_generator_is_blueprint(snapshot->config().generator_version) ||
                                     snapshot->config().generator_version==terrain::terrain_generator_new200k_version ||
                                     snapshot->config().fixture==terrain::TerrainFixture::Natural) ?
@@ -25734,7 +25761,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             landscape_revision != resident_landscape_terrain_revision ||
                             !graphics::metro_overview_covers_footprint(metro_ground_fallback.bounds, ground_footprint))) {
                         auto task = std::make_shared<std::packaged_task<ResidentLandscapeResult()>>(
-                            [snapshot = terrain_heightfield.render_world_snapshot(), landscape_bounds, coarse_center,
+                            [snapshot = capture_resident_snapshot(), landscape_bounds, coarse_center,
                                 focus, epoch = resident_landscape_epoch, landscape_revision] {
                                 auto base = (terrain::terrain_generator_is_blueprint(snapshot->config().generator_version) ||
                                     snapshot->config().generator_version==terrain::terrain_generator_new200k_version ||
@@ -25905,6 +25932,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     frame_phases.overview_prepare_ms += std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - overview_prepare_started).count();
                     frame_phases.overview_snapshot_ms=metro_snapshot_frame_ms;
+                    if (*std::max_element(frame_phases.resident_landscape_ms.begin(),
+                        frame_phases.resident_landscape_ms.end()) > 50.0)
+                        core::log_format(core::LogLevel::Info,
+                            "Resident landscape foreground: frame={} camera=({:.2f},{:.2f}) snapshot_ms={:.3f} get_ms={:.3f} upload_ms={:.3f} surface_ms={:.3f}",
+                            rendered_frames, camera.center_x, camera.center_y,
+                            frame_phases.resident_landscape_ms[0], frame_phases.resident_landscape_ms[1],
+                            frame_phases.resident_landscape_ms[2], frame_phases.resident_landscape_ms[3]);
                 }
                 const auto water_stream_started = std::chrono::steady_clock::now();
                 if (!water_stream_pending.empty() && !hydrology_debug &&
@@ -35837,6 +35871,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 for (std::size_t i=0; i<material_sample.size(); ++i)
                     perf_accumulator.material_peak[i] = std::max(perf_accumulator.material_peak[i], material_sample[i]);
                 perf_accumulator.material_upload_bytes_total += metrics.material_pool_upload_bytes;
+                for (std::size_t i=0; i<2; ++i) perf_accumulator.billboard_totals[i] += material_sample[13+i];
+                for (std::size_t i=0; i<perf_resident_phase_names.size(); ++i) {
+                    perf_accumulator.resident_phase_sum[i] += previous_frame_phases.resident_landscape_ms[i];
+                    perf_accumulator.resident_phase_peak[i] = std::max(perf_accumulator.resident_phase_peak[i],
+                        previous_frame_phases.resident_landscape_ms[i]);
+                }
                 perf_accumulator.overlay_gpu_ms += metrics.overlay_gpu_ms;
                 ++perf_accumulator.info_view_frames[static_cast<std::size_t>(previous_frame_phases.info_view)];
                 perf_accumulator.info_view_validated &= previous_frame_phases.info_view_valid;
@@ -36059,6 +36099,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     frame_csv.precision(17);
                     frame_csv << "frame_ms,speed,simulation_ms,web_snapshot_ms,native_ui_ms,render_call_ms,frame_cap_ms,other_ms,overview_prepare_ms,render_prewarm_ms,pump_ms,pre_sim_ms,post_sim_ms,prepare_draw_ms,road_activity_ms,simulation_steps,transport_wait,camera_pitch,camera_world_height,rail_build_ms,rail_append_ms,rail_set_ms,rail_train_ms,rail_bounds_width,rail_bounds_depth,rail_worker_ms,rail_coverage_miss,building_detail_worker_ms,building_detail_stage_ms,building_detail_ready,building_detail_wanted,overview_snapshot_ms,overview_drain_ms,overview_install_ms,terrain_upload_ms,water_upload_ms,terrain_stream_cpu_ms,water_stream_cpu_ms,vegetation_population_ms,vegetation_request_ms,vegetation_poll_ms,vegetation_install_ms,traffic_stats_ms,advisor_cpu_ms,hud_model_ms,road_lod_request_ms,train_generic_ms,train_authored_ms,train_publish_ms,renderer_setup_ms,renderer_shadow_ms,renderer_ground_ms,renderer_buildings_ms,renderer_water_ms,renderer_finish_ms,loop_prefix_ms,frame_tail_ms,capacity_inputs_ms,civic_demand_ms,civic_access_ms,civic_allocation_ms,civic_statistics_ms,goods_tick_ms,goods_publish_ms,goods_statistics_ms,goods_road_colour_ms,info_view,overlay_gpu_ms,gpu_ms,resource_creation_ms,rail_upload_ms,rail_train_upload_ms,resource_creations,resource_pool_reclaim_ms,actor_template_upload_ms,compact_actor_update_ms,input_frame_wait_ms,input_to_submit_ms,sample_index,absolute_tick_begin,absolute_tick_end,sample_rendered_frame,planned_ticks,batch_budget_ms,batch_stop_reason,render_scale,render_scale_changes";
                     for (const auto name : perf_material_names) frame_csv << ',' << name;
+                    for (const auto name : perf_resident_phase_names) frame_csv << ',' << name;
                     frame_csv << '\n';
                     double web_sum = 0.0, render_sum = 0.0, cap_sum = 0.0, native_sum = 0.0, other_sum = 0.0;
                     double overview_sum = 0.0, prewarm_sum = 0.0;
@@ -36113,6 +36154,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             << ',' << phases.diagnostic_batch_budget_ms << ',' << phases.diagnostic_stop_reason
                             << ',' << phases.render_scale << ',' << phases.render_scale_changes;
                         for (const auto value : phases.material_metrics) frame_csv << ',' << value;
+                        for (const auto value : phases.resident_landscape_ms) frame_csv << ',' << value;
                         frame_csv << '\n';
                     }
                     if (!frame_csv || !out) throw std::runtime_error("cannot write performance results");
@@ -36122,6 +36164,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             << perf_material_names[i] << "_peak=" << perf_accumulator.material_peak[i] << '\n';
                     }
                     out << "material_pool_upload_bytes_total=" << perf_accumulator.material_upload_bytes_total << '\n';
+                    for (std::size_t i=0; i<2; ++i)
+                        out << perf_material_names[13+i] << '=' << perf_accumulator.billboard_totals[i] / n << '\n';
+                    for (std::size_t i=0; i<perf_resident_phase_names.size(); ++i)
+                        out << perf_resident_phase_names[i] << "_mean=" << perf_accumulator.resident_phase_sum[i] / n << '\n'
+                            << perf_resident_phase_names[i] << "_max=" << perf_accumulator.resident_phase_peak[i] << '\n';
                     // These are cumulative runtime counters. Expose the first
                     // sample too; subtract it from last, never sum the counter.
                     out << "material_pool_evictions_first=" << perf_accumulator.material_first[7] << '\n'

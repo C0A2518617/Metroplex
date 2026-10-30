@@ -1,6 +1,7 @@
 #include "engine/graphics/forest_lod.h"
 #include "engine/graphics/terrain_vegetation.h"
 #include "shaders/vegetation_lod.h"
+#include "shaders/vegetation_billboard.h"
 #include <cstring>
 #include <iostream>
 #include <limits>
@@ -241,7 +242,8 @@ void check_proxy_transfer(const RoadRenderMesh& source,const RoadRenderMesh& pro
             "retained Mid atlas cards unchanged");
     }
 }
-double tree_projection(const RoadRenderMesh& mesh,double pitch) {
+double tree_projection(const RoadRenderMesh& mesh,double pitch,
+    double terrain_slope=0.,double terrain_bias=-1.e9) {
     constexpr unsigned grid=64;
     std::array<double,grid*grid> uncovered;uncovered.fill(1);
     const auto raster=[&](const RoadRenderVertex& a,const RoadRenderVertex& b,const RoadRenderVertex& c,
@@ -256,9 +258,21 @@ double tree_projection(const RoadRenderMesh& mesh,double pitch) {
             const auto edge=[&](const auto& e,const auto& f){return sign*((f[0]-e[0])*(y-e[1])-(f[1]-e[1])*(x-e[0]))>=0;};
             return edge(u,v)&&edge(v,w)&&edge(w,u);
         };
+        const auto above=[&](double x,double y,const auto& u,const auto& v,const auto& w,
+            const RoadRenderVertex& va,const RoadRenderVertex& vb,const RoadRenderVertex& vc) {
+            if(terrain_bias<=-1.e8)return true;
+            const double area=(v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0]);
+            const double wb=((x-u[0])*(w[1]-u[1])-(y-u[1])*(w[0]-u[0]))/area;
+            const double wc=((v[0]-u[0])*(y-u[1])-(v[1]-u[1])*(x-u[0]))/area;
+            const double wa=1-wb-wc;
+            const double height=wa*va.position[1]+wb*vb.position[1]+wc*vc.position[1];
+            const double z=wa*va.position[2]+wb*vb.position[2]+wc*vc.position[2];
+            return height>=terrain_slope*z+terrain_bias;
+        };
         for(unsigned iy=0;iy<grid;++iy) for(unsigned ix=0;ix<grid;++ix) {
             const double x=-4+(ix+.5)*8/grid,y=-4+(iy+.5)*15/grid;
-            if(in(x,y,p,q,r)||(d&&in(x,y,p,r,s))) uncovered[iy*grid+ix]*=alpha?.65:0;
+            if((in(x,y,p,q,r)&&above(x,y,p,q,r,a,b,c)) ||
+                (d&&in(x,y,p,r,s)&&above(x,y,p,r,s,a,c,*d))) uncovered[iy*grid+ix]*=alpha?.65:0;
         }
     };
     for(std::size_t i=0;i<mesh.vertices.size();) {
@@ -273,6 +287,40 @@ double tree_projection(const RoadRenderMesh& mesh,double pitch) {
     }
     double area=0;for(double p:uncovered) area+=1-p;
     return area*120/(grid*grid);
+}
+void check_billboard_terrain_occlusion() {
+    // Japanese maple, rooted at zero. This fixed sloping terrain approximation
+    // covers its centre carrier but leaves real source leaves in front of it.
+    const auto source=build_terrain_tree_prototype(2U),tiny=build_terrain_tree_tiny_prototype(2U);
+    const auto profile=forest_billboard_profile(2U);
+    for(double degrees:{20.,35.,60.}) {
+        const double pitch=degrees*3.141592653589793/180.,si=std::sin(pitch),co=std::cos(pitch);
+        auto flat=build_terrain_tree_billboard_prototype(),front=flat;
+        const double vertical=std::hypot(profile.extent[1]*co,profile.extent[2]*si);
+        for(std::size_t i=0;i<flat.vertices.size();++i) {
+            auto& p=flat.vertices[i];auto& q=front.vertices[i];
+            const double x=p.position[0]*profile.extent[0];
+            const double y=p.position[1]*vertical*co,z=-p.position[1]*vertical*si;
+            const double a=si*si/(profile.extent[1]*profile.extent[1])+co*co/(profile.extent[2]*profile.extent[2]);
+            const double b=y*si/(profile.extent[1]*profile.extent[1])+z*co/(profile.extent[2]*profile.extent[2]);
+            const double c=x*x/(profile.extent[0]*profile.extent[0])+y*y/(profile.extent[1]*profile.extent[1])+
+                z*z/(profile.extent[2]*profile.extent[2])-1.;
+            const double depth=vegetation_billboard_front_depth(static_cast<float>(a),static_cast<float>(b),static_cast<float>(c));
+            p.position[0]=q.position[0]=static_cast<float>(x);
+            p.position[1]=static_cast<float>(profile.extent[3]+y);p.position[2]=static_cast<float>(z);
+            q.position[1]=static_cast<float>(profile.extent[3]+y+si*depth);q.position[2]=static_cast<float>(z+co*depth);
+        }
+        require(std::abs(tree_projection(flat,pitch)-tree_projection(front,pitch))<.1,
+            "front-depth correction expanded unobstructed canopy coverage");
+        for(double slope:{-1.2,-.6}) {
+            const double original=tree_projection(source,pitch,slope,6.);
+            const double old_carrier=tree_projection(flat,pitch,slope,6.);
+            const double corrected=tree_projection(front,pitch,slope,6.);
+            const double old_volume=tree_projection(tiny,pitch,slope,6.);
+            require(original>.5 && old_carrier<.1 && corrected>original*.5 && corrected<=old_volume*1.3,
+                "front fan failed a visible sloped-terrain source or inflated its canopy coverage");
+        }
+    }
 }
 void check(const RoadRenderMesh& mesh,ForestLodBounds bounds,unsigned count,bool far) {
     const auto stride=far?forest_tree_far_vertices:forest_tree_mid_vertices;
@@ -314,6 +362,7 @@ int main() {
     try {
         check_resident_shader_ownership();
         check_shadow_geometry_lod();
+        check_billboard_terrain_occlusion();
         using metroplex::terrain::TerrainLandCover;
         using metroplex::terrain::TerrainLandform;
         const auto density=[](TerrainLandCover cover,double patch) {
@@ -368,10 +417,24 @@ int main() {
         }
         require(waterside>ordinary*2U,"riparian species do not respond to habitat");
         bool projection_continuity=true;
+        const auto billboard=build_terrain_tree_billboard_prototype();
+        require(billboard.vertices.size()==9U && billboard.indices.size()==24U,
+            "single-colour outline exceeded eight opaque triangles");
+        for(const auto& vertex:billboard.vertices)
+            require(vertex.position[2]==0.0F && (vertex.asset_material&(1U<<26U))==0U &&
+                (vertex.asset_material&forest_leaf_proxy_material_marker)!=0U,
+                "silhouette unexpectedly depends on leaf alpha or 3D crown geometry");
         for(unsigned variant=0;variant<forest_tree_lod_variants;++variant) {
             const auto source=forest_lod_detail::canonical_tree(variant);
             const auto mid=build_terrain_tree_mid_prototype(variant),far=build_terrain_tree_far_prototype(variant);
             const auto tiny=build_terrain_tree_tiny_prototype(variant);
+            const auto profile=forest_billboard_profile(variant);
+            require(profile.extent[1]>0.0F && profile.extent[3]-profile.extent[1]>=0.0F &&
+                profile.extent[3]+profile.extent[1]<=10.501F,
+                "silhouette profile detached from source roots or height");
+            for(unsigned axis=0U;axis<3U;++axis)
+                require(std::abs(profile.tint[axis]-tiny.vertices[0].color[axis]*.89F)<1e-6F,
+                    "single-colour plane lost the source leaf-area-weighted colour");
             for(const auto* mesh:{&source,&mid,&far,&tiny}) for(const auto& vertex:mesh->vertices) {
                 const bool is_crown=(vertex.asset_material&0x0c000000U)==0x0c000000U ||
                     (vertex.asset_material&0x0e000000U)==0x0a000000U;
@@ -408,6 +471,55 @@ int main() {
                 const double pitch=degrees*3.141592653589793/180;
                 const double n=tree_projection(source,pitch),m=tree_projection(mid,pitch),f=tree_projection(far,pitch);
                 const auto t=tree_projection(tiny,pitch);
+                double plane_area=0.;
+                for(std::size_t i=0;i<billboard.indices.size();i+=3U) {
+                    std::array<std::array<double,2>,3> points{};
+                    for(unsigned j=0;j<3U;++j) {
+                        const auto& v=billboard.vertices[billboard.indices[i+j]];
+                        points[j]={v.position[0]*(1.-profile.tint[3]*.22*std::max(0.F,v.position[1])),v.position[1]};
+                    }
+                    plane_area+=.5*std::abs((points[1][0]-points[0][0])*(points[2][1]-points[0][1])-
+                        (points[1][1]-points[0][1])*(points[2][0]-points[0][0]));
+                }
+                plane_area*=profile.extent[0]*std::hypot(profile.extent[1]*std::cos(pitch),profile.extent[2]*std::sin(pitch));
+                // A fully transferred plane is at most eight pixels high.
+                // Bound coverage against independently rasterized source cards,
+                // including the overhead crown footprint, not triangle count.
+                require(plane_area/n>.35 && plane_area/n<3.2 &&
+                    std::abs(std::sqrt(plane_area)-std::sqrt(n))*8.0/10.5<=1.5,
+                    "silhouette projected area diverged from source coverage");
+                // Front depth preserves projection while keeping the carrier
+                // on the source ellipsoid, rather than floating the whole tree.
+                const double co=std::cos(pitch),si=std::sin(pitch);
+                const double vertical=std::hypot(profile.extent[1]*co,profile.extent[2]*si);
+                for(const auto& uv:std::array<std::array<double,2>,3>{{{0,0},{.4,.2},{-.3,-.4}}}) {
+                    const std::array<double,3> p{uv[0]*profile.extent[0],uv[1]*vertical*co,-uv[1]*vertical*si};
+                    const std::array<double,3> ray{0,si,co};
+                    double a=0,b=0,c=-1;
+                    for(unsigned axis=0;axis<3U;++axis) {
+                        const double inv=1.0/(profile.extent[axis]*profile.extent[axis]);
+                        a+=ray[axis]*ray[axis]*inv;b+=p[axis]*ray[axis]*inv;c+=p[axis]*p[axis]*inv;
+                    }
+                    const double depth=vegetation_billboard_front_depth(static_cast<float>(a),
+                        static_cast<float>(b),static_cast<float>(c));
+                    double surface=0;
+                    std::array<double,3> front{};
+                    for(unsigned axis=0;axis<3U;++axis) {
+                        front[axis]=p[axis]+ray[axis]*depth;
+                        surface+=front[axis]*front[axis]/(profile.extent[axis]*profile.extent[axis]);
+                    }
+                    require(std::abs(surface-1.0)<2e-5 &&
+                        std::abs((front[1]*co-front[2]*si)-(p[1]*co-p[2]*si))<1e-8,
+                        "billboard front depth left source surface or changed screen coverage");
+                    if(uv[0]==0 && uv[1]==0) for(double slope:{-1.2,-.6,0.}) {
+                        // Put the sampled terrain between the centre plane and
+                        // its real front. A flat carrier vanishes, but the new
+                        // fan must retain the same above-terrain source point.
+                        const double bias=(front[1]-slope*front[2])*.5;
+                        require(bias>0. && p[1]-slope*p[2]<bias && front[1]-slope*front[2]>bias,
+                            "sloped terrain buried a visible source crown at its centre plane");
+                    }
+                }
                 // At <=9 px a full crown contributes only a handful of samples;
                 // keep an independently bounded source-area approximation.
                 require(t/n>.35 && t/n<2.8,"tiny crown projected coverage diverged from source");

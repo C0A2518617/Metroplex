@@ -21,6 +21,7 @@
 #include "minamo_lighting.hlsli"
 #include "retail_surface_wear.h"
 #include "vegetation_lod.h"
+#include "vegetation_billboard.h"
 #include "vegetation_terrain_normal.h"
 #include "information_view.hlsli"
 
@@ -898,6 +899,58 @@ PixelInput foliageInstancedVS(VertexInput input, FoliageInstanceInput instance) 
     return output;
 }
 
+struct FoliageBillboardInput {
+    float4 extent : INSTANCE_CROWN;
+    float4 tint : INSTANCE_TINT;
+};
+
+PixelInput foliageBillboardVS(VertexInput input,FoliageInstanceInput instance,
+    FoliageBillboardInput crown) {
+    const float3 right=normalize(cameraRow0.xyz),up=normalize(cameraRow1.xyz);
+    const float heightScale=vegetation_height_scale(instance.landCover);
+    const float widthScale=vegetation_broaden_crown(instance.landCover,input.assetMaterial)?1.25f:1.0f;
+    const float sine=sin(instance.yaw),cosine=cos(instance.yaw);
+    const float3 extent=crown.extent.xyz*float3(widthScale,heightScale,widthScale);
+    // Project the fitted ellipsoid, including its horizontal area in an
+    // overhead view. This is a facing outline, not a vertically fixed card.
+    const float3 localRight=float3(right.x*cosine+right.z*sine,right.y,-right.x*sine+right.z*cosine);
+    const float3 localUp=float3(up.x*cosine+up.z*sine,up.y,-up.x*sine+up.z*cosine);
+    const float horizontal=length(localRight*extent),vertical=length(localUp*extent);
+    float2 outline=input.position.xy;
+    outline.x*=1.0f-crown.tint.w*.22f*saturate(outline.y);
+    float3 offset=right*(outline.x*horizontal)+up*(outline.y*vertical);
+    // A centre-depth plane can disappear behind the coarse terrain while the
+    // source crown's front surface remains visible. Keep the exact outline,
+    // but give its centre fan the fitted ellipsoid's front depth. Perspective
+    // correction follows the pixel's eye ray, preserving its screen position.
+    float3 toEye=-normalize(cameraRow2.xyz);
+    if(clipPad==vegetation_resident_colour_marker && dot(cameraRow3.xyz,cameraRow3.xyz)>.5f) {
+        const float3 worldPoint=instance.translation+
+            (offset+float3(0,crown.extent.w*heightScale,0))*instance.scale;
+        toEye=normalize(float3(cameraOriginXZ.x,0,cameraOriginXZ.y)+cameraEyeRelative-worldPoint);
+    }
+    const float3 localOffset=float3(offset.x*cosine+offset.z*sine,offset.y,-offset.x*sine+offset.z*cosine);
+    const float3 localRay=float3(toEye.x*cosine+toEye.z*sine,toEye.y,-toEye.x*sine+toEye.z*cosine);
+    const float3 p=localOffset/max(extent,1e-5f.xxx),v=localRay/max(extent,1e-5f.xxx);
+    const float frontDepth=vegetation_billboard_front_depth(dot(v,v),dot(p,v),dot(p,p)-1.0f);
+    offset+=toEye*frontDepth;
+    // Gradient of the fitted world-scaled ellipsoid. Extent already includes
+    // crown width and scrub height, so applying the common inverse transpose
+    // again would distort this normal. Rotate its local gradient only once.
+    const float3 localNormal=(localOffset+localRay*frontDepth)/max(extent*extent,1e-10f.xxx);
+    const float3 worldNormal=normalize(float3(localNormal.x*cosine-localNormal.z*sine,
+        localNormal.y,localNormal.x*sine+localNormal.z*cosine));
+    // Undo the common foliage instance transform here; it preserves exact
+    // source identity, growth, tint, terrain normal, dither and shadow owner.
+    offset.xz=float2(offset.x*cosine+offset.z*sine,-offset.x*sine+offset.z*cosine)/widthScale;
+    offset.y=offset.y/heightScale+crown.extent.w;
+    input.position=offset;
+    input.vertexColor=float4(crown.tint.rgb,1.0f);
+    PixelInput output=foliageInstancedVS(input,instance);
+    output.foliageNormal=worldNormal;
+    return output;
+}
+
 float3 surfaceNormal(PixelInput input) {
     if(input.vegetationData.x==0x42414b45U && (input.vegetationData.y&0x00800000U)!=0U)
         return input.foliageNormal;
@@ -1537,7 +1590,7 @@ void clipFoliageLodTransition(PixelInput input, float2 viewOriginXZ) {
     // Full resident shadow crowns have no colour transition. Avoid distance,
     // smoothstep and dither hash work when none of the later clips can run.
     [branch] if (!vegetation_has_lod_transition(input.vegetationData.y) &&
-        (input.vegetationData.y & (3U<<11U))==0U) return;
+        (input.vegetationData.y & ((3U<<11U)|(3U<<14U)))==0U) return;
     const float rawDistanceXZ = length(input.worldPosition.xz - viewOriginXZ);
     const float distanceXZ = rawDistanceXZ /
         max(decalTuning.z, .01f);

@@ -63,6 +63,7 @@ $required = @(
     'licenses\Open-JTalk-Dictionary-COPYING.txt',
     'shaders\basic_vs.cso',
     'shaders\foliage_instanced_vs.cso',
+    'shaders\foliage_billboard_vs.cso',
     'shaders\foliage_transition_ps.cso',
     'shaders\basic_ps.cso',
     'shaders\authored_opaque_ps.cso',

@@ -27,8 +27,16 @@ namespace coverage_detail {
 using Point=std::array<std::uint32_t,3>;
 struct EdgeKey {Point a,b;bool operator==(const EdgeKey&) const = default;};
 struct EdgeHash {std::size_t operator()(const EdgeKey& k) const noexcept {
-    std::size_t h=1469598103934665603ULL;for(auto v:k.a)h=(h^v)*1099511628211ULL;
-    for(auto v:k.b)h=(h^v)*1099511628211ULL;return h;
+    std::uint64_t h=1469598103934665603ULL;for(auto v:k.a)h=(h^v)*1099511628211ULL;
+    for(auto v:k.b)h=(h^v)*1099511628211ULL;
+    // Aligned FP32 terrain coordinates share many zero low bits. FNV alone
+    // preserves those bits, putting entire grids in one MSVC hash bucket and
+    // making coverage construction quadratic. Mix high bits into the bucket
+    // bits as well; edge identity and the coverage proof remain unchanged.
+    h^=h>>30U;h*=0xbf58476d1ce4e5b9ULL;
+    h^=h>>27U;h*=0x94d049bb133111ebULL;
+    h^=h>>31U;
+    return static_cast<std::size_t>(h);
 }};
 struct EdgeState {unsigned count=0;int orientation=0;};
 struct AxisEdge {double lo,hi,ylo,yhi;int direction;};

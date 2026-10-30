@@ -49,6 +49,61 @@ void require_same(const std::vector<TerrainVegetationInstance>& expected,
 int main() {
     try {
         {
+            // Conservative range selection may overdraw a boundary, but must
+            // never reject any shader-selected source, including partial readiness.
+            for(unsigned mask=1U;mask<8U;++mask) for(unsigned lod=0U;lod<3U;++lod)
+            for(double scale:{.5,1.0,2.0}) for(double center:{0.,650.,800.,950.,2200.,2600.,3000.,12128.}) {
+                std::array<TerrainVegetationInstance,5> trees{};
+                for(unsigned i=0;i<trees.size();++i) {
+                    trees[i].position[0]=static_cast<float>(center*scale+(static_cast<int>(i)-2)*16.0);
+                    trees[i].position[2]=static_cast<float>(i)*3.0F;
+                    trees[i].land_cover=5U|(lod<<8U)|(mask<<16U);
+                }
+                const auto chunk=vegetation_visibility_chunks(trees,4.85,10.5,trees.size()).front();
+                const bool range=vegetation_chunk_has_colour_owner(chunk,lod,0.,0.,scale);
+                for(const auto& tree:trees) {
+                    const float distance2=tree.position[0]*tree.position[0]+tree.position[2]*tree.position[2];
+                    require(range || !vegetation_resident_instance_selected(vegetation_resident_colour_marker,
+                        distance2,tree.land_cover,static_cast<float>(scale)),
+                        "CPU draw rejection removed a ready shader-selected tree");
+                }
+            }
+            TerrainVegetationInstance tree{};tree.position[0]=4000;tree.land_cover=5U|(7U<<16U);
+            auto chunk=vegetation_visibility_chunks(std::span(&tree,1),4.85,10.5).front();
+            require(!vegetation_chunk_has_colour_owner(chunk,0U,0.,0.,1.),
+                "distant duplicate Near prototype still reaches the GPU");
+            chunk.readiness_masks=1U<<1U;
+            require(vegetation_chunk_has_colour_owner(chunk,0U,0.,0.,1.),
+                "only-ready Near source lost its distant representation");
+            RoadCamera overhead{};overhead.center_x=4000.;overhead.center_y=0.;
+            overhead.target_height=0.;overhead.pitch=1.5;overhead.world_height=4000.;overhead.distance=4000.;
+            overhead.projection=CameraProjection::Perspective;
+            const double pixels=vegetation_chunk_projected_pixels(chunk,overhead,1080U);
+            require(pixels<12.0 && vegetation_chunk_projected_pixels(chunk,overhead,2160U)>pixels*1.99,
+                "overhead pixel LOD ignored altitude or framebuffer resolution");
+            overhead.vertical_fov*=.5;
+            require(vegetation_chunk_projected_pixels(chunk,overhead,1080U)>pixels,
+                "pixel LOD ignored the camera lens");
+            for(unsigned lod=0U;lod<3U;++lod) {
+                for(double size:{100.,64.,40.,24.,16.,12.,std::numeric_limits<double>::infinity()}) {
+                    const auto selected=vegetation_screen_lod(size,lod);
+                    require(selected.geometry_lod==lod && selected.plane_weight==0U,
+                        "readable crown changed its existing source geometry or coverage");
+                }
+                unsigned previous_weight=0U;
+                for(double size:{12.,11.,10.,9.,8.,6.}) {
+                    const auto selected=vegetation_screen_lod(size,lod);
+                    require(selected.geometry_lod==lod && selected.plane_weight>=previous_weight,
+                        "small-crown transition changed its source or reversed with distance");
+                    previous_weight=selected.plane_weight;
+                }
+                require(vegetation_screen_lod(10.,lod).plane_weight>0U &&
+                    vegetation_screen_lod(10.,lod).plane_weight<255U &&
+                    vegetation_screen_lod(8.,lod).plane_weight==255U,
+                    "small crowns failed to transfer coverage to the silhouette");
+            }
+        }
+        {
             std::array<TerrainVegetationInstance,7U> trees{};
             for(std::size_t i=0;i<trees.size();++i) {
                 trees[i].position[0]=5000.0F+static_cast<float>(i);

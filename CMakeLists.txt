@@ -1955,6 +1955,10 @@ if(BUILD_TESTING)
         COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/material_scale_baseline_tests.py")
     set_tests_properties(metroplex_material_scale_baseline_tests PROPERTIES
         TIMEOUT 30 LABELS "cpu;graphics;benchmark;regression")
+    add_test(NAME metroplex_vegetation_lod_compare_tests
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/vegetation_lod_compare_tests.py")
+    set_tests_properties(metroplex_vegetation_lod_compare_tests PROPERTIES
+        TIMEOUT 30 LABELS "cpu;graphics;benchmark;regression")
     add_test(NAME metroplex_texture_manifest_tests
         COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/texture_manifest_tests.py")
     set_tests_properties(metroplex_texture_manifest_tests PROPERTIES
