@@ -1,6 +1,6 @@
 # Metroplex Support
 
-製品版は `VERSION`（現在 `0.1.0`）。遊び方の仕様は `docs/01_GAME_DESIGN.md`。セーブ形式は `docs/02_TECHNICAL.md`。
+製品版は `VERSION`（現在 `0.1.0`）。遊び方の仕様は `docs/01_ゲーム仕様.md`。セーブ形式は `docs/02_技術構成.md`。
 
 ## 不具合を報告する前に
 

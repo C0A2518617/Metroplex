@@ -26,7 +26,7 @@ ctest --test-dir build/web-ui-release -C Release -R '^metroplex_weather_transiti
 ```
 
 Use the mandatory `web-ui-release` configuration with `BUILD_TESTING=ON`; see
-[development instructions](DEVELOPER_PLAYBOOK.md). Tests cover analytic response values,
+[development instructions](../03_開発手順.md). Tests cover analytic response values,
 constant-target timestep subdivision, pause/continuity, residual wetness after
 rain, eventual drying, invalid-input atomicity and extreme intervals.
 

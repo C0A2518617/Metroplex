@@ -351,8 +351,8 @@ build/linux-review/bin/metroplex_tests --persistence-only
 
 | 候補 | 本体との対応と残る役割 |
 |---|---|
-| `docs/industrial-medium-2026-10-09.md` / `industrial-heavy-2026-10-09.md` | 本体の工業建物に反映済みの設計根拠。`industrial_medium.cpp` / `industrial_heavy.cpp`、現行・旧版の計20 asset projectがprovenanceとして参照。正式docsの入口も保持を明記。単純削除しない。 |
-| `docs/ui/glass-ui-review-2026-10-23.md` | Glass既定化・dock・自治体ブラシは実装あり。都市ネットワーク全画面modalの統合、都市ツール配置、CSS/icon統合など未完提案も混在。削除・大規模UI改修へ自動展開しない。 |
+| `docs/records/industrial-medium-2026-10-09.md` / `industrial-heavy-2026-10-09.md` | 本体の工業建物に反映済みの設計根拠。`industrial_medium.cpp` / `industrial_heavy.cpp`、現行・旧版の計20 asset projectがprovenanceとして参照。正式docsの入口も保持を明記。単純削除しない。 |
+| `docs/records/glass-ui-review-2026-10-23.md` | Glass既定化・dock・自治体ブラシは実装あり。都市ネットワーク全画面modalの統合、都市ツール配置、CSS/icon統合など未完提案も混在。削除・大規模UI改修へ自動展開しない。 |
 | `references/docs_archive/workshop_polish_20261009.md` | repair-workshopの制作・旧revision互換に対応。`scripts/review_workshop_polish.py`のsource receipt入力でもあり、単純削除しない。 |
 | `references/docs_archive/NEW200K_20261001.md` / `NEW200K_DENSE_20261001.md` | 本体のNew200K fixtureと起動・試験経路は存在する。当時の比較・改善候補を含む過去記録で、現在の合格/未解決をそのまま表さない。今回の移管対象から除外。 |
 

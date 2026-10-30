@@ -49,7 +49,7 @@ figure{margin:0}img{width:100%;height:auto}a{color:#93ceff}td,th{padding:8px 18p
                 if (output / src).exists():
                     parts.append(f'<figure><a href="{src}"><img loading="lazy" src="{src}" alt="{title} {name} {label}"></a><figcaption>{label}</figcaption></figure>')
             parts.append('</div>')
-    parts.append('<p>追加BC7画像は住宅＋自転車で約2 MiB。詳しい条件と制限は docs/02_TECHNICAL.md を参照。</p></html>')
+    parts.append('<p>追加BC7画像は住宅＋自転車で約2 MiB。詳しい条件と制限は docs/02_技術構成.md を参照。</p></html>')
     (output / 'report.html').write_text('\n'.join(parts), encoding='utf-8')
 
 

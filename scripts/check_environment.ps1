@@ -74,5 +74,5 @@ $results += [PSCustomObject]@{ Tool = 'nsight-systems'; Status = $(if ($nsightSy
 
 $results | Format-Table -AutoSize
 if (($results | Where-Object Status -eq 'MISSING').Count -gt 0) {
-    Write-Warning 'Some optional or required tools are missing. See README.md and docs/DEVELOPER_PLAYBOOK.md for installation guidance.'
+    Write-Warning 'Some optional or required tools are missing. See README.md and docs/README.md for installation guidance.'
 }

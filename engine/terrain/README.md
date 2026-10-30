@@ -1,6 +1,6 @@
 # Terrain
 
-Satellite notes for `engine/terrain`. Product overview: `docs/02_TECHNICAL.md`, visuals: `docs/03_CONTENT_VISUAL.md`.
+Satellite notes for `engine/terrain`. Product overview: `docs/02_技術構成.md`, visuals: `docs/04_コンテンツ制作.md`.
 
 `TerrainHeightfield` is the authoritative prototype terrain state. It owns sparse resident pages addressed by signed integer `TerrainPageCoord`; page coordinates are deliberately independent from simulation chunks and rendering pages.
 

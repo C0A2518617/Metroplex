@@ -1,6 +1,6 @@
 # Corridor
 
-Satellite for `engine/corridor`. Player-facing roads: `docs/01_GAME_DESIGN.md`. Mesh LOD: `CorridorRenderLod` in `docs/02_TECHNICAL.md`.
+Satellite for `engine/corridor`. Player-facing roads: `docs/01_ゲーム仕様.md`. Mesh LOD: `CorridorRenderLod` in `docs/02_技術構成.md`.
 
 Phase 1 introduced the asset-to-runtime boundary without changing placed-road
 or save representation:

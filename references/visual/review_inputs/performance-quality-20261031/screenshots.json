@@ -1,0 +1,182 @@
+{
+  "quality-center-day": {
+    "image": "city-center-day.png",
+    "sha256": "09806ff81c75705a1db8531b1dfb6fed70ac6314a0b4af265fc0fcad864a4c4f",
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "render_scale_mean": 1.0,
+    "build_commit": "92705b187f11d7fe002d3b17eccbdc568ea24fae",
+    "requested": {
+      "city": "200000",
+      "city_source": null,
+      "city_source_sha256": null,
+      "terrain": "flat",
+      "seed": 14379188959709500445,
+      "scenario": "static",
+      "weather": "clear",
+      "hour": "10",
+      "camera_height": "145",
+      "camera": "still",
+      "time_based_camera": false,
+      "freeze_animation": true,
+      "fixed_ui": true,
+      "ui_preview_capture": false,
+      "simulation": "paused",
+      "speed": null,
+      "quality": "isolated profile default or tuning; see actual graphics field",
+      "profile": ".\\out\\visual_review\\performance-quality-20261031\\quality-center-day\\profile"
+    }
+  },
+  "quality-city-day": {
+    "image": "city-edge-day.png",
+    "sha256": "9490020bf1818dcf6fd8c9989bb1d5247803d5edcdfcc43e620fa49ca916e564",
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "render_scale_mean": 1.0,
+    "build_commit": "92705b187f11d7fe002d3b17eccbdc568ea24fae",
+    "requested": {
+      "city": "200000",
+      "city_source": null,
+      "city_source_sha256": null,
+      "terrain": "flat",
+      "seed": 14379188959709500445,
+      "scenario": "static",
+      "weather": "clear",
+      "hour": "10",
+      "camera_height": "145",
+      "camera": "still",
+      "time_based_camera": false,
+      "freeze_animation": true,
+      "fixed_ui": true,
+      "ui_preview_capture": false,
+      "simulation": "paused",
+      "speed": null,
+      "quality": "isolated profile default or tuning; see actual graphics field",
+      "profile": ".\\out\\visual_review\\performance-quality-20261031\\quality-city-day\\profile"
+    }
+  },
+  "quality-city-far": {
+    "image": "city-far.png",
+    "sha256": "064d346668646ad3536572c644c598a06a9584f8e7c840d299c726adcd06a10d",
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "render_scale_mean": 1.0,
+    "build_commit": "92705b187f11d7fe002d3b17eccbdc568ea24fae",
+    "requested": {
+      "city": "200000",
+      "city_source": null,
+      "city_source_sha256": null,
+      "terrain": "flat",
+      "seed": 14379188959709500445,
+      "scenario": "static",
+      "weather": "clear",
+      "hour": "10",
+      "camera_height": "600",
+      "camera": "still",
+      "time_based_camera": false,
+      "freeze_animation": true,
+      "fixed_ui": true,
+      "ui_preview_capture": false,
+      "simulation": "paused",
+      "speed": null,
+      "quality": "isolated profile default or tuning; see actual graphics field",
+      "profile": ".\\out\\visual_review\\performance-quality-20261031\\quality-city-far\\profile"
+    }
+  },
+  "quality-city-near": {
+    "image": "city-near.png",
+    "sha256": "3e3e5911a76fbfd63a993dd880c749b5c69ef47739108723a589c04a654a2ee0",
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "render_scale_mean": 1.0,
+    "build_commit": "92705b187f11d7fe002d3b17eccbdc568ea24fae",
+    "requested": {
+      "city": "200000",
+      "city_source": null,
+      "city_source_sha256": null,
+      "terrain": "flat",
+      "seed": 14379188959709500445,
+      "scenario": "static",
+      "weather": "clear",
+      "hour": "10",
+      "camera_height": "30",
+      "camera": "still",
+      "time_based_camera": false,
+      "freeze_animation": true,
+      "fixed_ui": true,
+      "ui_preview_capture": false,
+      "simulation": "paused",
+      "speed": null,
+      "quality": "isolated profile default or tuning; see actual graphics field",
+      "profile": ".\\out\\visual_review\\performance-quality-20261031\\quality-city-near\\profile"
+    }
+  },
+  "quality-city-night": {
+    "image": "city-edge-night.png",
+    "sha256": "7e77f72409f05cbe6456f084d9c9a15682c34bd7792ee85f7e49b4c71dd5a8f0",
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "render_scale_mean": 1.0,
+    "build_commit": "92705b187f11d7fe002d3b17eccbdc568ea24fae",
+    "requested": {
+      "city": "200000",
+      "city_source": null,
+      "city_source_sha256": null,
+      "terrain": "flat",
+      "seed": 14379188959709500445,
+      "scenario": "static",
+      "weather": "clear",
+      "hour": "22",
+      "camera_height": "145",
+      "camera": "still",
+      "time_based_camera": false,
+      "freeze_animation": true,
+      "fixed_ui": true,
+      "ui_preview_capture": false,
+      "simulation": "paused",
+      "speed": null,
+      "quality": "isolated profile default or tuning; see actual graphics field",
+      "profile": ".\\out\\visual_review\\performance-quality-20261031\\quality-city-night\\profile"
+    }
+  },
+  "quality-coast-day": {
+    "image": "water-day.png",
+    "sha256": "29116204a46b69cea2714aed425934a74fd71a2008654d037dc5ffc53c97bd2c",
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "render_scale_mean": 1.0,
+    "build_commit": "92705b187f11d7fe002d3b17eccbdc568ea24fae",
+    "requested": {
+      "city": null,
+      "city_source": ".\\out\\water-black\\user-autosave.mplxsave",
+      "city_source_sha256": "e2cf323013e6ea9aaac8901bb52ea0d5c0cf961fbfc0a00f179b7dcd31ea0815",
+      "terrain": "saved",
+      "seed": null,
+      "scenario": "static",
+      "weather": "clear",
+      "hour": "10",
+      "camera_height": "145",
+      "camera": "still",
+      "time_based_camera": false,
+      "freeze_animation": true,
+      "fixed_ui": true,
+      "ui_preview_capture": false,
+      "simulation": "paused",
+      "speed": null,
+      "quality": "isolated profile default or tuning; see actual graphics field",
+      "profile": ".\\out\\visual_review\\performance-quality-20261031\\quality-coast-day\\profile"
+    }
+  }
+}

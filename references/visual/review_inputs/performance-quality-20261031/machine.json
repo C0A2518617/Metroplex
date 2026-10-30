@@ -1,0 +1,24 @@
+{
+  "cpu": "AMD Ryzen 5 7530U with Radeon Graphics         ",
+  "gpu": [
+    {
+      "Name": "Virtual Display Driver",
+      "DriverVersion": "11.30.4.434"
+    },
+    {
+      "Name": "AMD Radeon (TM) Graphics",
+      "DriverVersion": "31.0.21914.9003"
+    }
+  ],
+  "memory": [
+    {
+      "Capacity": 8589934592,
+      "Speed": 3200
+    },
+    {
+      "Capacity": 8589934592,
+      "Speed": 3200
+    }
+  ],
+  "os_usable_bytes": 14861852672
+}

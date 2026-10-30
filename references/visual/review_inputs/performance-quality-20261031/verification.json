@@ -1,0 +1,11 @@
+{
+  "performance_runs": 7,
+  "moving_outer_repeats": 3,
+  "reviewed_native_pngs": 6,
+  "exe_and_shader_identity": "UNCHANGED",
+  "input_save": "UNCHANGED",
+  "document_links_checked": 52,
+  "document_links": "PASS",
+  "fps_from_frames_matches_report": "PASS",
+  "screenshot_fps_excluded": true
+}

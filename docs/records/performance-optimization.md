@@ -1,5 +1,7 @@
 # 軽量化手法と計測結果
 
+2026-10-31整理: 本文は各日付・実行物・PC・都市・視点の範囲で読む。末尾に10月29日の季節・水面変更も含む。現在の課題と次の測定は [06 現状と課題](../06_現状と課題.md)、実行手順は [03 開発手順](../03_開発手順.md) を参照する。
+
 更新日: 2026-10-28。先行改修の確認基準は `2ece4f50`、その描画計測は `a6bc3f9b`。この2点の差はactorスモークテストの時間上限だけで、描画コードと計測対象シェーダーは同じ。`e27875d6` を起点とした人口別の追加計測と今回の改修は、末尾の「人口別の基準計測と第1弾の改修」に記録する。
 
 採用した手法、その利用条件、実測効果、再導入を避ける失敗例をまとめる。実装の正本はコード、製品の受入状態はロードマップに置く。記録した速度は下記の条件での観測値であり、全環境・全都市での保証ではない。**移動中を含む安定60 FPSは未達。**
@@ -80,7 +82,7 @@
 - シェーダーは出力・include依存ごとにコンパイルと配置を追跡する。UIシェーダーの変更で全シェーダーを作り直さず、実行時配置の欠落は復旧する。
 - 動作は変更対象・欠落復旧・最終ハッシュで確認する。変更後の単発所要時間だけから、クリーンビルドの改善率を作らない。
 
-実装: [build.bat](../build.bat)、[preset照合](../scripts/preset_fingerprint.py)、[ビルド識別情報](../engine/app/build_identity.cpp)、[シェーダー生成規則](../cmake/MetroplexShaders.cmake)。
+実装: [build.bat](../../build.bat)、[preset照合](../../scripts/preset_fingerprint.py)、[ビルド識別情報](../../engine/app/build_identity.cpp)、[シェーダー生成規則](../../cmake/MetroplexShaders.cmake)。
 
 ### 保存・読込の中間コピーを減らす
 
@@ -88,13 +90,13 @@
 
 同じ移行済みデータで前後を比較し、移行結果のバイト一致と往復一致を確認した。保存形式の破損検出や互換性検査を省いた結果ではない。
 
-実装: [都市保存](../engine/shipping/city_save.cpp)、[ゲーム状態保存](../engine/game/game_session_save.cpp)、[ワールド保存](../engine/persistence/world_save.cpp)、[境界付き入力](../engine/core/bounded_input_stream.h)。
+実装: [都市保存](../../engine/shipping/city_save.cpp)、[ゲーム状態保存](../../engine/game/game_session_save.cpp)、[ワールド保存](../../engine/persistence/world_save.cpp)、[境界付き入力](../../engine/core/bounded_input_stream.h)。
 
 ### 地形レシピをキー単位で共有する
 
 同じキーの生成要求をsingle-flightでまとめ、異なるseedまで同じロックで直列化しない。不変の生成結果を共有し、非同期準備の古い要求を採用しない。並列処理の改善を、単一レシピや画面表示までの改善と読み替えない。
 
-実装: [single-flight](../engine/core/single_flight_cache.h)、[自然地形](../engine/terrain/natural_terrain.cpp)、[高さ場](../engine/terrain/terrain_heightfield.cpp)。
+実装: [single-flight](../../engine/core/single_flight_cache.h)、[自然地形](../../engine/terrain/natural_terrain.cpp)、[高さ場](../../engine/terrain/terrain_heightfield.cpp)。
 
 ### UIの未変更データを保持する
 
@@ -102,7 +104,7 @@
 
 保持項目は明示し、現在の項目と保持項目の重複、欠落、予約名、都市・リビジョンの不一致を検査する。前回オブジェクトを無条件にmergeすると、削除した項目まで残るため避ける。再読込・都市切替・連鎖切れでは全量を再送し、建設・保存カタログも復旧させる。
 
-実装: [送信キャッシュ](../engine/app/snapshot_transport_cache.cpp)、[WebView bridge](../workplace/ui/src/bridge/webViewBridge.ts)、[従来runtime](../workplace/runtime.js)。
+実装: [送信キャッシュ](../../engine/app/snapshot_transport_cache.cpp)、[WebView bridge](../../workplace/ui/src/bridge/webViewBridge.ts)、[従来runtime](../../workplace/runtime.js)。
 
 ### バッファ・転送・空の描画を減らす
 
@@ -118,7 +120,7 @@
 
 影の再利用可能な条件では互換性のあるtexel gridへスナップし、カメラ移動による無駄な更新を抑える。動的casterと不一致時の更新は残す。
 
-これらの描画実装は [DX12 renderer](../engine/graphics/dx12/dx12_renderer.cpp)、[基本シェーダー](../shaders/basic.hlsl)、[ポスト処理](../shaders/post_process.hlsl) を参照する。
+これらの描画実装は [DX12 renderer](../../engine/graphics/dx12/dx12_renderer.cpp)、[基本シェーダー](../../shaders/basic.hlsl)、[ポスト処理](../../shaders/post_process.hlsl) を参照する。
 
 ### 地形材質を条件付きで再利用する
 
@@ -132,7 +134,7 @@
 - `base / interior > .18` なら最小levelから不適格なので、不要なatlas計画を省く。材質・baseの無効化と、再接近時の所有者・形状検証は維持する。
 - 16 MiBのsmall-noise prefixはready・seed・原点を確認し、未完成を参照しない。常駐完成材質とは別の近似である。
 
-実装: [画面材質キャッシュ](../engine/graphics/terrain_material_cache.h)、[常駐atlas](../engine/graphics/virtual_material_atlas.h)、[投影条件](../engine/graphics/virtual_material_projection.h)、[境界検証](../engine/graphics/virtual_material_seam_graph.h)、[材質](../shaders/terrain.hlsl)。
+実装: [画面材質キャッシュ](../../engine/graphics/terrain_material_cache.h)、[常駐atlas](../../engine/graphics/virtual_material_atlas.h)、[投影条件](../../engine/graphics/virtual_material_projection.h)、[境界検証](../../engine/graphics/virtual_material_seam_graph.h)、[材質](../../shaders/terrain.hlsl)。
 
 ### 同じフレームの大気・雲計算を共有する
 
@@ -142,7 +144,7 @@
 
 雲の有効性は雨天、昼夜、夕方、雲層内、雲より上、DOF、奇数サイズへのresize、欠落シェーダーで確認した。静止比較だけで全移動時の見え方を証明したとは扱わない。
 
-実装: [renderer](../engine/graphics/dx12/dx12_renderer.cpp)、[ポスト処理](../shaders/post_process.hlsl)、[雲の密度関数](../shaders/cinematic.hlsli)、[GPU回帰](../tests/dx12_authored_tiles_smoke.cpp)。
+実装: [renderer](../../engine/graphics/dx12/dx12_renderer.cpp)、[ポスト処理](../../shaders/post_process.hlsl)、[雲の密度関数](../../shaders/cinematic.hlsli)、[GPU回帰](../../tests/dx12_authored_tiles_smoke.cpp)。
 
 ## 不採用・既定化していない手法
 
@@ -173,7 +175,7 @@
 7. カメラの `world_height` は表示範囲（縦方向）の尺度で、eyeの高度ではない。雲層内・上空の試験は実際の `camera_eye_y` を検査する。
 8. 準備待ちを黙って外して合格にしない。対応範囲外のカメラでは範囲の問題を記録し、妥当な別構図で目的の試験を成立させる。
 
-性能計測の入口は [benchmark_memory.py](../scripts/benchmark_memory.py)。製品ビルドと試験のコマンドは [開発手順](DEVELOPER_PLAYBOOK.md) を使う。
+性能計測の入口は [benchmark_memory.py](../../scripts/benchmark_memory.py)。製品ビルドと試験のコマンドは [開発手順](../03_開発手順.md) を使う。
 
 基準実装では全336 CTestを直列実行し335件成功、actorスモーク1件が初期PSO生成中に30秒でtimeoutした。単独再実行は約12秒で成功。2つのrendererを初期化する機能試験の上限を180秒へ調整し、CTest再実行は1.47秒で成功した。全336件が単一実行で成功したという記録ではなく、起動が高速化した証拠でもない。
 
@@ -375,7 +377,7 @@ FPSの中央値は順に約14.3%／12.8%／12.1%／10.1%改善した。等速移
 
 ### 変更内容
 
-- 既存の段階式GPU予算（`gpuTimeBudgetMs`）は、Low以外で無効だった。また、材質・後処理・影カスケードも同時に下げる設計である。これとは別に、3D描画の解像度だけを動かす [DynamicResolutionController](../engine/graphics/dynamic_resolution.h) を追加した。
+- 既存の段階式GPU予算（`gpuTimeBudgetMs`）は、Low以外で無効だった。また、材質・後処理・影カスケードも同時に下げる設計である。これとは別に、3D描画の解像度だけを動かす [DynamicResolutionController](../../engine/graphics/dynamic_resolution.h) を追加した。
 - 目標は新しい設定 `dynamicResolutionTargetMs`（既定15.5 ms、0で無効）。範囲は既存の `dynamicResolutionMinimum`（既定0.7）から `renderScale`（既定1.0）まで。
 - 超過時：GPU時間のEMAが目標の1.03倍を20サンプル続けて超えたら、画素数比例の推定で0.05刻みへ一度に下げる。
 - 回復時：1段上げても目標の0.92倍未満と推定される状態が150サンプル続いたら、1段だけ上げる。
@@ -416,7 +418,7 @@ SHA-256 `0cfc3b7b1cd538bce73f34c178844f969819444f6743b34e1ca688902e3b9776`。環
 ### 変更内容
 
 - 車・電車・歩行者の影は、従来すべての有効カスケードに毎フレーム描いていた。そのたびに、静的影の深度コピー（2048²のスライス全面）と再描画が発生する。
-- 新しい規則：1 texelの大きさ（カスケードの縦幅 ÷ 解像度）が0.6 mを超えるカスケードでは、動く物体を描かない（[sun_shadow.h](../engine/graphics/sun_shadow.h) の `dynamic_shadow_cascade_allowed`）。標準視点（高さ145）では各カスケードが約0.075、0.45、1.35 mなので、外側の1枚が対象になる。車（幅約1.7 m）は、そこでは1〜3 texelにしかならない。
+- 新しい規則：1 texelの大きさ（カスケードの縦幅 ÷ 解像度）が0.6 mを超えるカスケードでは、動く物体を描かない（[sun_shadow.h](../../engine/graphics/sun_shadow.h) の `dynamic_shadow_cascade_allowed`）。標準視点（高さ145）では各カスケードが約0.075、0.45、1.35 mなので、外側の1枚が対象になる。車（幅約1.7 m）は、そこでは1〜3 texelにしかならない。
 - 除外したカスケードは、静的影のキャッシュをそのまま使う。カスケード境界の受け側ブレンド帯で、車の影は途切れずに薄れる。cinematicでは従来どおり全カスケードに描く。`METROPLEX_DYNAMIC_SHADOW_CASCADE_LIMIT=0` で比較用に無効化できる。
 - 修正1：静的影だけが更新されたフレームで、経路のないカスケードに動く物体を描かないようにした。描くとキャッシュキーに含まれないため、古い影が残る。
 - 修正2：そのカスケードのinstance数を、キャッシュキーから外した。台数が変わるたびに再コピーされるのを防ぐ。

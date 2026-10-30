@@ -387,7 +387,7 @@
 
 - **Priority:** P0 / **Impact:** Critical / **Effort:** M / **Risk:** Low / **Area:** Store, Localization, Scope / **Dependencies:** T35,T45
 - **問題・見え方:** [外部確認] ストアは29 UI言語、広域相互作用、地区比較、AssetBuilder、local/expressを訴求する。現行UIは日本語/英語中心で、今回も英語警告混在を観察。全29言語の完成は未確認。未到達の機能を購入理由にすると期待を外す。
-- **変更・対象:** `workplace/localization.js`、native strings、settings locale、`docs/04_RELEASE.md`、公開ストア最終稿。機能/言語ごとにGUI経路・save・画像・翻訳coverageを紐付ける。実証できない言語/機能の約束は公開範囲から外すか完成させる。1950開始の暦を年代別asset変化と混同しない。
+- **変更・対象:** `workplace/localization.js`、native strings、settings locale、`docs/05_リリース.md`、公開ストア最終稿。機能/言語ごとにGUI経路・save・画像・翻訳coverageを紐付ける。実証できない言語/機能の約束は公開範囲から外すか完成させる。1950開始の暦を年代別asset変化と混同しない。
 - **Acceptance Criteria:** 掲載言語でmenu→建設→鉄道→危機→save/load→Demo終了を欠落なしで操作可能。全訴求に通常プレイか明示した探索presetの根拠がある。最低CPU/GPU/OSと都市規模を実測で記載する。
 - **検証:** ストアとbuildの差分表、掲載全locale smoke、主要locale実操作。公開操作は最終稿と証拠を揃えた後のリリース工程で行う。[公開ページ](https://store.steampowered.com/app/5143900/)（2026-09-27確認）。
 
@@ -427,7 +427,7 @@
 
 - **Priority:** P2 / **Impact:** Medium / **Effort:** S / **Risk:** Low / **Area:** Documentation, Diagnostics, Build / **Dependencies:** T01,T02,T35,T39
 - **問題・見え方:** [コード/doc] worldは24、BuildingSaveは5だがREADME/SUPPORTや技術表に23/4が残る。shadow記述も古い。build presetは2targetだけ、build.batは全targetで入口に差がある。
-- **変更・対象:** `docs/00_PROJECT.md`～`04_RELEASE.md`、`SUPPORT.md`、`CMakePresets.json`、`scripts/build.py`、build identity。version/editionを生成またはlintし、正式WebUI build/fast test/GPU test/人間外部ゲートを区別。診断copyに都市規模・実効速度・保存成否を載せる。
+- **変更・対象:** [主要文書](docs/README.md)、`SUPPORT.md`、`CMakePresets.json`、`scripts/build.py`、build identity。version/editionを生成またはlintし、正式WebUI build/fast test/GPU test/人間外部ゲートを区別。診断copyに都市規模・実効速度・保存成否を載せる。
 - **Acceptance Criteria:** supportとsourceが一致、stale EXEでPASSを出さない。1回の問い合わせでbuild/spec/scaleが分かる。古い完成ログを現行契約に戻さない。
 - **検証:** 正式入口でidentity更新、文書の定数照合、診断copy。総合testは進行ログ/適切なtimeoutを付けるが、テスト分割自体を発売前の大工事にしない。
 
@@ -601,7 +601,7 @@ PC: Windows 11 Pro、Ryzen 9 3900X（12C/24T）、RTX 3080、driver `32.0.16.200
 | 空地/工業/郊外/中心街 | 現有assetで差を作れるが、共通の緑地面と反復格子が用途を弱める。工場yard、郊外の庭、駅前舗装と密度を接続 | T21,T22,T25 |
 | 地形/川/水/植生/遠景 | 地形blueprint、水際clipping、forest LOD等あり。平坦fixtureの見栄えだけでは既定Japanを保証しない | T20,T27,T37 |
 | Sky/Atmosphere/Weather | 空/雲・volumetric表現、晴雨、濡れ/霞の経路がある。天候の品揃え拡張より地理/昼夜/音との一致を検証 | T27–T29,T32 |
-| Shadow/SSAO/TAA | 実装は2048²の3 cascades（Lowは2）、半解像度SSAO、quality2のTAA。`docs/02_TECHNICAL.md`の単一shadow/カスケードなしは古い | T28,T36,T51 |
+| Shadow/SSAO/TAA | 実装は2048²の3 cascades（Lowは2）、半解像度SSAO、quality2のTAA。`docs/02_技術構成.md`の単一shadow/カスケードなしは古い | T28,T36,T51 |
 | Bloom/Tone mapping/Color grading | HDRからpost、multiscale bloom、tone map、photo grade/DOFあり。白飛び/halo/過暗、通常とphotoの設定漏れを判断 | T28–T30 |
 | Night/Window lighting | 用途別スケジュールと点灯/消灯差は視認できる。全窓追加点灯ではなく、駅前/住宅/商業の光の分布と深さを整える | T29 |
 | LOD/Streaming/Camera | band、overview、prewarm、async/段階upload、photo/cabあり。往復の穴/停止/資源増を検証し、普通のGUIから使える構図を作る | T30,T35–T38 |
@@ -670,6 +670,6 @@ audio inventoryはSFX11、rail17、ambient25の計53WAV、約69.83MiBを確認�
 | save | `engine/shipping/city_save.cpp`、`save_manager.cpp`、`engine/persistence/world_save.*`、`building_save.*`、`load_memory_budget.h` |
 | 配布/Steam | `scripts/package_release.ps1`、`validate_package.ps1`、`release_candidate.ps1`、`cmake/MetroplexSteam.cmake`、`engine/shipping/` |
 | 検証/性能 | `tests/`、`scripts/run_ui_soak.ps1`、`summarize_ui_soak.py`、`run_render_benchmark.ps1`、`engine/app/performance_statistics.h` |
-| 仕様/公開契約 | `docs/00_PROJECT.md`〜`docs/04_RELEASE.md`、`SUPPORT.md`。実装と違えばT51で訂正し、文書の「完了」を証拠にしない |
+| 仕様/公開契約 | `docs/00_概要.md`〜`docs/05_リリース.md`、`SUPPORT.md`。実装と違えばT51で訂正し、文書の「完了」を証拠にしない |
 
 実装開始時はT番号を作業の単位にし、完了記録へ **変更前再現・変更箇所・Acceptance Criteria結果・build identity・テスト/画像/saveの場所・残る制限**を残す。内容の異なるTを「UI改善」等の大きな1件へ潰さない。逆に、同じ原因を複数Tで別実装してはならない。最初の作業はT01で回帰基準を直すこと、その後はT02–T08の出荷と意味の整合を優先する。

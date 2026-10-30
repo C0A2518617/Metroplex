@@ -1,6 +1,6 @@
 # Metroplex 建物制作：実装リファレンス
 
-> 再利用するAPI・制作例を引き継いだ資料。寸法・件数・APIの記述は下記の参照日時点のものを含む。変更前に現行コードと照合する。開発全体の入口は [docs一覧](README.md)。
+> 再利用するAPI・制作例を引き継いだ資料。寸法・件数・APIの記述は下記の参照日時点のものを含む。変更前に現行コードと照合する。開発全体の入口は [docs一覧](../README.md)。
 
 参照日 **2026-10-08**、ソース基準 [`4590b27`](https://github.com/C0A2518617/Metroplex/commit/4590b272c2292128e14c5503200f0004d8c01610)。
 これは旧 `make_building.md` の検証済み住宅・小物API、寸法、サンプル、検証履歴を引き継ぐ資料。
@@ -17,29 +17,29 @@
 
 |判断する契約|現行ソースと確認箇所|
 |---|---|
-|編集データ・材質・配色|[`asset_builder.h`](../engine/assets/asset_builder.h) の `AssetDocument` / `AssetMaterialSlot` / `AssetAppearanceVariant`、[`asset_builder.cpp`](../engine/assets/asset_builder.cpp) の `validate()` / `select_asset_appearance()`|
-|公開・互換解決|[`published_asset_catalog.h`](../engine/assets/published_asset_catalog.h)、[`growable_buildings.cpp`](../engine/assets/growable_buildings.cpp) の `GrowableBuildingCatalog::resolve()`。編集revision 0と公開revisionを区別する|
-|写真建物の完成敷地|[`photo_building_sites.h`](../engine/assets/photo_building_sites.h) の `indices` / `footprints` / `owns_lot()` と [`photo_detached_lot.h`](../engine/graphics/photo_detached_lot.h)。1/37/38/43と82/83を同じ敷地契約で扱う|
-|配色解決済みLOD|[`growable_building_mesh.cpp`](../engine/graphics/growable_building_mesh.cpp) の `build_growable_building_mesh()` / `appearance_far`。`UnderConstruction` を完成Farより先に判別する|
-|固定した直接配置seed|[`direct_construction.h`](../engine/building/direct_construction.h) の `direct_building_variation_seed()`、[`main.cpp`](../engine/app/main.cpp) のプレビュー接続、[`direct_construction_tests.cpp`](../tests/direct_construction_tests.cpp)|
-|駅の設備・案内・歩行|[`rail_station_information_anchor.h`](../engine/graphics/rail_station_information_anchor.h) の `rail_station_information_anchor()`、[駅設備](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/STATION_EQUIPMENT_PROTOTYPE.md)、[駅歩行](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/STATION_PEDESTRIAN_PROTOTYPE.md)。住宅用growableへ一律に登録するものではない|
+|編集データ・材質・配色|[`asset_builder.h`](../../engine/assets/asset_builder.h) の `AssetDocument` / `AssetMaterialSlot` / `AssetAppearanceVariant`、[`asset_builder.cpp`](../../engine/assets/asset_builder.cpp) の `validate()` / `select_asset_appearance()`|
+|公開・互換解決|[`published_asset_catalog.h`](../../engine/assets/published_asset_catalog.h)、[`growable_buildings.cpp`](../../engine/assets/growable_buildings.cpp) の `GrowableBuildingCatalog::resolve()`。編集revision 0と公開revisionを区別する|
+|写真建物の完成敷地|[`photo_building_sites.h`](../../engine/assets/photo_building_sites.h) の `indices` / `footprints` / `owns_lot()` と [`photo_detached_lot.h`](../../engine/graphics/photo_detached_lot.h)。1/37/38/43と82/83を同じ敷地契約で扱う|
+|配色解決済みLOD|[`growable_building_mesh.cpp`](../../engine/graphics/growable_building_mesh.cpp) の `build_growable_building_mesh()` / `appearance_far`。`UnderConstruction` を完成Farより先に判別する|
+|固定した直接配置seed|[`direct_construction.h`](../../engine/building/direct_construction.h) の `direct_building_variation_seed()`、[`main.cpp`](../../engine/app/main.cpp) のプレビュー接続、[`direct_construction_tests.cpp`](../../tests/direct_construction_tests.cpp)|
+|駅の設備・案内・歩行|[`rail_station_information_anchor.h`](../../engine/graphics/rail_station_information_anchor.h) の `rail_station_information_anchor()`、[駅設備](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/STATION_EQUIPMENT_PROTOTYPE.md)、[駅歩行](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/STATION_PEDESTRIAN_PROTOTYPE.md)。住宅用growableへ一律に登録するものではない|
 
 基準SHAのカタログは84件。本文の82件・84件は制作時点の記録であり、現在件数ではない。
-件数と登録内容の正本は [`growable_buildings.cpp`](../engine/assets/growable_buildings.cpp)。
+件数と登録内容の正本は [`growable_buildings.cpp`](../../engine/assets/growable_buildings.cpp)。
 
 
-対象は C++20 の現行 Metroplex。ビルドの正本は [00_PROJECT.md](00_PROJECT.md)、資産形式は [03_CONTENT_VISUAL.md](03_CONTENT_VISUAL.md)。このガイドは住宅を一棟ずつ制作・検証するための手順で、全住宅への一括適用は行わない。
+対象は C++20 の現行 Metroplex。ビルドの正本は [概要](../00_概要.md)、資産形式は [コンテンツ制作](../04_コンテンツ制作.md)。このガイドは住宅を一棟ずつ制作・検証するための手順で、全住宅への一括適用は行わない。
 
 ## 実装の分担
 
 |場所|責務|
 |---|---|
-|[`residential_props.h`](../engine/graphics/residential_props.h)|10種類の `Kind`、共通 `bounds`、`Builder`、形状生成、1個の `append`|
-|[`townhouse_household.h`](../engine/graphics/townhouse_household.h)|house44専用の世帯選択、敷地・開口・支持条件を前提にした配置、`Placement`、`plan`、一括 `append`|
-|[`townhouse_lot.h`](../engine/graphics/townhouse_lot.h)|house44のアプローチ、物置、駐車枠、境界、地表、家財の呼び出し|
-|[`parcel_life_dressing.cpp`](../engine/graphics/parcel_life_dressing.cpp)|生存状態、予算、既存の区画小物、キャッシュ|
-|[`japanese_home_life.h`](../engine/assets/japanese_home_life.h)|AssetDocumentへ追加する既存住宅の生活意匠。共通小物APIとは別系統|
-|[`parcel_prop_details.h`](../engine/graphics/parcel_prop_details.h)|従来の区画／単独配置小物の生成器。住宅小物APIとは別系統|
+|[`residential_props.h`](../../engine/graphics/residential_props.h)|10種類の `Kind`、共通 `bounds`、`Builder`、形状生成、1個の `append`|
+|[`townhouse_household.h`](../../engine/graphics/townhouse_household.h)|house44専用の世帯選択、敷地・開口・支持条件を前提にした配置、`Placement`、`plan`、一括 `append`|
+|[`townhouse_lot.h`](../../engine/graphics/townhouse_lot.h)|house44のアプローチ、物置、駐車枠、境界、地表、家財の呼び出し|
+|[`parcel_life_dressing.cpp`](../../engine/graphics/parcel_life_dressing.cpp)|生存状態、予算、既存の区画小物、キャッシュ|
+|[`japanese_home_life.h`](../../engine/assets/japanese_home_life.h)|AssetDocumentへ追加する既存住宅の生活意匠。共通小物APIとは別系統|
+|[`parcel_prop_details.h`](../../engine/graphics/parcel_prop_details.h)|従来の区画／単独配置小物の生成器。住宅小物APIとは別系統|
 
 共通APIは特定の建物ID、house44の4.6×7.4 mという条件、区画コンテキストを参照しない。どこに何を置くか、実際に支持できるかは呼び出す建物側が決める。`bounds()` は元のhouse44で検証済みの保守的な外形であり、形状の各頂点にぴったり接する最小境界箱ではない。
 
@@ -101,7 +101,7 @@ APIは支持、境界、数値の有限性、予算を自動検査しない。�
 
 ## 別住宅で実行するサンプル
 
-[`examples/residential_props/courtyard_home.h`](../examples/residential_props/courtyard_home.h) は6×5 mの平屋、玄関、窓、屋根、デッキをAssetDocumentで作り、予約済み9×9 mの平坦地へ8種類の小物を配置する。形状はすべて共通 `append` から生成し、小物の幾何はコピーしない。じょうろには小物自身の90度回転も使う。
+[`examples/residential_props/courtyard_home.h`](../../examples/residential_props/courtyard_home.h) は6×5 mの平屋、玄関、窓、屋根、デッキをAssetDocumentで作り、予約済み9×9 mの平坦地へ8種類の小物を配置する。形状はすべて共通 `append` から生成し、小物の幾何はコピーしない。じょうろには小物自身の90度回転も使う。
 
 - `document()` は建物本体。house44のUUIDやplannerを使わない。
 - `layout` はこの平屋専用の配置。玄関前のX=[-.65,.65]を空け、右壁X=3に物干しと蛇口を取り付ける。
@@ -125,7 +125,7 @@ APIは支持、境界、数値の有限性、予算を自動検査しない。�
 - Waterの家側とリール側の高さ差は絶対値 **100 mm以下**。超えた場合は蛇口とリールの組全体を省略する。
 - samplerなしの場合は `ground_y` を平坦地の基準高として使う。`Placement::lo/hi` は建物ローカルの配置境界であり、絶対Yへ変換する際は `anchor` を足す。Waterの分離支持高には上記の拡張境界が必要。
 
-house44の通路、窓、給湯器、室外機、物置の戸前、駐車・搬出経路は [`townhouse_lot_review.cpp`](../tools/townhouse_lot_review.cpp) で検証する。サンプリング点の間にある極小の段差まで保証する連続衝突判定ではない。
+house44の通路、窓、給湯器、室外機、物置の戸前、駐車・搬出経路は [`townhouse_lot_review.cpp`](../../tools/townhouse_lot_review.cpp) で検証する。サンプリング点の間にある極小の段差まで保証する連続衝突判定ではない。
 
 ## 材質、LOD、予算、キャッシュ
 
@@ -144,7 +144,7 @@ house44の通路、窓、給湯器、室外機、物置の戸前、駐車・搬�
 3. `GrowableBuildingCatalog::select()` が用途・密度・敷地・seedから選択し、bindingのrevision/scale/offsetを保存する。`fitted_building_occupancy_footprint()` で実際の建物の中心と向きを得る。敷地中心と建物中心は同じとは限らない。
 4. その建物だけの小物plannerを設け、地形、入口、開口、設備、余白を検証して共有APIを呼ぶ。小物はAssetDocumentのobjectとして自動保存されるものではないため、カタログへ本体を登録するだけでは追加されない。
 5. 現行の通常描画は `async_parcel_dressing.cpp` と `engine/app/main.cpp` の同期経路が `ParcelLifeDressingContext` を構成する。両方から同じ建物別planを使い、支持高は実際のgrounding結果から渡す。house44の `owns_townhouse_lot()` フラグを他棟へ流用しない。
-6. 直接建設の正本は [`direct_construction.h`](../engine/building/direct_construction.h)。`direct_building_spec()` が公開済みBuildingメタデータを読み、`direct_building_key()` はUUID:revision、`commit_direct_building()` が配置検証と課金成功後にworldを確定する。UI側に費用や建設可否の別計算を作らない。
+6. 直接建設の正本は [`direct_construction.h`](../../engine/building/direct_construction.h)。`direct_building_spec()` が公開済みBuildingメタデータを読み、`direct_building_key()` はUUID:revision、`commit_direct_building()` が配置検証と課金成功後にworldを確定する。UI側に費用や建設可否の別計算を作らない。
 
 一般の直接建設は最小10×12 mの敷地を取り、本体をscale1で配置する。house44は8.2×8.2 m、offset=(-1.15,.4)、保存seed45の完成敷地を持つ。この特例とWindows／日本語化修正は維持する。別住宅の固定小物を出すには上記の建物別描画接続が必要で、共通API追加だけで直接建設の全建物を変えない。
 
@@ -190,9 +190,9 @@ Windowsの受け入れ構成は **web-ui-release**。リポジトリ直下で全
 ctest --test-dir build/web-ui-release -C Release --output-on-failure -R 'metroplex_(residential_props_tests|townhouse_lot_review|townhouse_theme_review|parcel_life_dressing_tests|direct_construction_tests)$'
 ```
 
-小物の単体形状と属性、建物回転、支持面、原寸、境界、LOD、配置後の保存往復を対象にする。非同期の敷地生成を変更した場合は `metroplex_parcel_dressing_worker_tests` 等も確認する。全体検証の入口は `./build.bat test`。詳しくは [開発手順](DEVELOPER_PLAYBOOK.md)。
+小物の単体形状と属性、建物回転、支持面、原寸、境界、LOD、配置後の保存往復を対象にする。非同期の敷地生成を変更した場合は `metroplex_parcel_dressing_worker_tests` 等も確認する。全体検証の入口は `./build.bat test`。詳しくは [開発手順](../03_開発手順.md)。
 
-旧実装との頂点比較には [`scripts/verify_residential_props_equivalence.py`](../scripts/verify_residential_props_equivalence.py) と [`tests/residential_props_equivalence.cpp`](../tests/residential_props_equivalence.cpp) がある。ローカルGit履歴に指定の旧コミットとGCC/Clang系のC++20コンパイラが必要。使用時のコマンドは `python3 scripts/verify_residential_props_equivalence.py --cxx g++`。これは限定したCPU同値性検査で、Windows/MSVC・DX12・WebView2の受け入れを代替しない。
+旧実装との頂点比較には [`scripts/verify_residential_props_equivalence.py`](../../scripts/verify_residential_props_equivalence.py) と [`tests/residential_props_equivalence.cpp`](../../tests/residential_props_equivalence.cpp) がある。ローカルGit履歴に指定の旧コミットとGCC/Clang系のC++20コンパイラが必要。使用時のコマンドは `python3 scripts/verify_residential_props_equivalence.py --cxx g++`。これは限定したCPU同値性検査で、Windows/MSVC・DX12・WebView2の受け入れを代替しない。
 
 資産を読む試験にはGit LFSの実ファイルが必要。旧作業の件数・成功率を今回の結果へ転記しない。画像・メッシュ・ログは `out/` に保存する。
 

@@ -37,4 +37,4 @@ Reproducible separate captures: `scripts/capture_model_quality.ps1 -Kinds projec
 for all twelve sources; `-Kinds utility` for the seven procedural facility kinds.
 The adopted sources use `utility-solar`, `utility-wind`, and
 `utility-wind-large` deterministic game-render capture modes.
-配置可能な施設は `docs/01_GAME_DESIGN.md`。オーサ対ライブの境界は `docs/03_CONTENT_VISUAL.md`。
+配置可能な施設は `docs/01_ゲーム仕様.md`。オーサ対ライブの境界は `docs/04_コンテンツ制作.md`。

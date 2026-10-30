@@ -35,8 +35,8 @@
 この試作の六系統等重みは、その棟の当時の仕様であり、全市向けの配色規則ではない。
 
 根拠: [テーマ資料](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/townhouse_semantic_themes.md)、
-[`two_tone_house_refinement.h`](../engine/assets/two_tone_house_refinement.h)、
-[`townhouse_theme_review.cpp`](../tools/townhouse_theme_review.cpp)、
+[`two_tone_house_refinement.h`](../../engine/assets/two_tone_house_refinement.h)、
+[`townhouse_theme_review.cpp`](../../tools/townhouse_theme_review.cpp)、
 修正 [`b4cbb06`](https://github.com/C0A2518617/Metroplex/commit/b4cbb06)。
 
 <a id="townhouse-lot"></a>
@@ -55,8 +55,8 @@
 別の棟へhouse44のID・offset・seedを流用せず、適切な完成敷地の契約を作る。
 
 根拠: [完成敷地の仕様](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/direct-construction.md#finished-two-tone-townhouse-property)、
-[`direct_construction.h`](../engine/building/direct_construction.h)、
-[`direct_construction_tests.cpp`](../tests/direct_construction_tests.cpp)、
+[`direct_construction.h`](../../engine/building/direct_construction.h)、
+[`direct_construction_tests.cpp`](../../tests/direct_construction_tests.cpp)、
 [`b5fd4d4`](https://github.com/C0A2518617/Metroplex/commit/b5fd4d40ddf2d9d7ca78c8800e90c4d5084f408d)。
 
 <a id="anchors"></a>
@@ -74,8 +74,8 @@ house44の固定剛体配置は平坦さ1 mmなどの保守的な判定を持ち
 これらはこのplannerの制限であり、全地形の連続衝突保証でも全建物の施工基準でもない。
 
 根拠: [支持高修正記録](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/visual-reviews/townhouse-lots-2026-10-07/HOUSEHOLDS.md#terrain-anchor-correction)、
-[`townhouse_household.h`](../engine/graphics/townhouse_household.h) の `plan()`、
-[`townhouse_lot_review.cpp`](../tools/townhouse_lot_review.cpp)、
+[`townhouse_household.h`](../../engine/graphics/townhouse_household.h) の `plan()`、
+[`townhouse_lot_review.cpp`](../../tools/townhouse_lot_review.cpp)、
 [`4a58f22`](https://github.com/C0A2518617/Metroplex/commit/4a58f22fc6c0fbbef3e26731e2f07c6b6263e934)。
 
 <a id="piloti"></a>
@@ -101,8 +101,8 @@ house44の固定剛体配置は平坦さ1 mmなどの保守的な判定を持ち
 日本一般の塀の高さ制限、メーカーの排気・保守寸法を認証する値ではない。
 
 根拠: [81の設計と検証](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/piloti_house.md)、[寸法検証記録](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/visual-reviews/piloti-house-2026-10-08/validation-summary.json)、
-[`piloti_house.h`](../engine/assets/piloti_house.h)、[`piloti_house_review.cpp`](../tools/piloti_house_review.cpp) の `inspect_stair_headroom()`、
-[`growable_building_mesh.cpp`](../engine/graphics/growable_building_mesh.cpp) のFar分岐、
+[`piloti_house.h`](../../engine/assets/piloti_house.h)、[`piloti_house_review.cpp`](../../tools/piloti_house_review.cpp) の `inspect_stair_headroom()`、
+[`growable_building_mesh.cpp`](../../engine/graphics/growable_building_mesh.cpp) のFar分岐、
 [`9fa79ef`](https://github.com/C0A2518617/Metroplex/commit/9fa79ef091982a8a79e4023bc3bd4b3e4b8a2cf6)、
 [`2e7cea8`](https://github.com/C0A2518617/Metroplex/commit/2e7cea8046b64e3c5fd823bc7afd8a0ccb542361)。
 
@@ -130,8 +130,8 @@ UUIDとslotを維持し、過去の4棟×2版を別の解決テーブルへ残�
 保存済み建物を最新へ自動更新しない方針では、旧景観が残ることも仕様として説明する。
 
 根拠: [4棟の設計資料](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/photo_detached_houses.md)、[実画像と検証](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/visual-reviews/photo-detached-2026-10-08/README.md)、
-[`growable_buildings.cpp`](../engine/assets/growable_buildings.cpp) の `GrowableBuildingCatalog::resolve()`、
-[`photo_detached_review.cpp`](../tools/photo_detached_review.cpp)、
+[`growable_buildings.cpp`](../../engine/assets/growable_buildings.cpp) の `GrowableBuildingCatalog::resolve()`、
+[`photo_detached_review.cpp`](../../tools/photo_detached_review.cpp)、
 [`4ecc94b`](https://github.com/C0A2518617/Metroplex/commit/4ecc94b)、
 [`5e0f2e7`](https://github.com/C0A2518617/Metroplex/commit/5e0f2e7)。
 
@@ -144,15 +144,15 @@ UUIDとslotを維持し、過去の4棟×2版を別の解決テーブルへ残�
 
 直接配置はカード選択時の非ゼロseedを固定する。プレビュー中に自然成長で次の建物IDが変わっても、確定後の配色は変えない。
 支払失敗では配置も次のIDも消費せず、保存復元・undo/redoも同じseedを保つ。
-検証は [`direct_construction_tests.cpp`](../tests/direct_construction_tests.cpp) の途中成長・支払拒否・固定seedの比較にある。
+検証は [`direct_construction_tests.cpp`](../../tests/direct_construction_tests.cpp) の途中成長・支払拒否・固定seedの比較にある。
 
 **Farだけ色が戻る症状:** 43の天窓curbは、簡略化時に旧素材番号を固定していた。
 Nearでは解決済みの屋根色、Farでは古い色となった。
 `distant_document()` が元のcurbの `face_materials` を引き継ぐように直し、全配色のNear/Far素材slot・頂点色・フラグを検査した。
 主要屋根材の一致をFarにも要求し、見た目だけを近づけた別slotで代用しない。
 
-根拠: [配色資料](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/photo_detached_palettes.md)、[`photo_detached_palettes.h`](../engine/assets/photo_detached_palettes.h)、
-[`photo_house_43.h`](../engine/assets/photo_house_43.h)、[`photo_palette_review.cpp`](../tools/photo_palette_review.cpp)、
+根拠: [配色資料](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/photo_detached_palettes.md)、[`photo_detached_palettes.h`](../../engine/assets/photo_detached_palettes.h)、
+[`photo_house_43.h`](../../engine/assets/photo_house_43.h)、[`photo_palette_review.cpp`](../../tools/photo_palette_review.cpp)、
 [`5f80259`](https://github.com/C0A2518617/Metroplex/commit/5f80259)、
 [`6b07324`](https://github.com/C0A2518617/Metroplex/commit/6b07324a2301afc9d8e2c90f3526b3180f45e4e5)。
 
@@ -180,8 +180,8 @@ Near/Compact/Farを同時に直し、軒と主要窓の印象が同じ建物へ�
 配列にも展開後のinstance上限とgeometry費用がある。
 
 根拠: [2棟の設計資料](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/older_neighborhood_buildings.md)、[画像・mesh照合記録](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/visual-reviews/older-neighborhood-2026-10-08/README.md)、
-[`older_neighborhood.cpp`](../engine/assets/older_neighborhood.cpp)、[`asset_preview.cpp`](../engine/graphics/asset_preview.cpp)、
-[`older_neighborhood_review.cpp`](../tools/older_neighborhood_review.cpp)、
+[`older_neighborhood.cpp`](../../engine/assets/older_neighborhood.cpp)、[`asset_preview.cpp`](../../engine/graphics/asset_preview.cpp)、
+[`older_neighborhood_review.cpp`](../../tools/older_neighborhood_review.cpp)、
 [`0f92908`](https://github.com/C0A2518617/Metroplex/commit/0f92908062b3029a91da2ddda830175a7be7a7ad)、
 [`4590b27`](https://github.com/C0A2518617/Metroplex/commit/4590b272c2292128e14c5503200f0004d8c01610)。
 
@@ -206,11 +206,11 @@ Near/Compact/Farを同時に直し、軒と主要窓の印象が同じ建物へ�
 住宅へ転用できるのは「実経路と表示を共通座標で検査する」原則であり、駅の寸法や有料領域をそのまま使うことではない。
 
 根拠: [駅モジュール](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/STATION_MODULE_PROTOTYPE.md)、[駅設備](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/STATION_EQUIPMENT_PROTOTYPE.md)、[歩行](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/STATION_PEDESTRIAN_PROTOTYPE.md)、
-[`rail_station_information_anchor.h`](../engine/graphics/rail_station_information_anchor.h)、
-[`station_information_tests.cpp`](../tests/station_information_tests.cpp)、
-[`station_equipment_tests.cpp`](../tests/station_equipment_tests.cpp)、
-[`station_paid_access_tests.cpp`](../tests/station_paid_access_tests.cpp)、
-[`station_polish_geometry_tests.cpp`](../tests/station_polish_geometry_tests.cpp)。
+[`rail_station_information_anchor.h`](../../engine/graphics/rail_station_information_anchor.h)、
+[`station_information_tests.cpp`](../../tests/station_information_tests.cpp)、
+[`station_equipment_tests.cpp`](../../tests/station_equipment_tests.cpp)、
+[`station_paid_access_tests.cpp`](../../tests/station_paid_access_tests.cpp)、
+[`station_polish_geometry_tests.cpp`](../../tests/station_polish_geometry_tests.cpp)。
 
 <a id="large-facility"></a>
 ## 大型施設：看板を増やす前に建物の用途を変える
@@ -223,9 +223,9 @@ Near/Compact/Farを同時に直し、軒と主要窓の印象が同じ建物へ�
 夜は執務室の部屋点灯、公共ロビーの連続した室内表現、看板・庇照明を分ける。
 柵や天窓へ無条件に部屋点灯模様を付けない。外観用の展示商品や室内形状は、歩行可能な店内や店舗営業機能の追加ではない。
 
-根拠: [大型施設の制作記録（2026-09-26）](../references/production_guides/JAPANESE_LARGE_FACILITIES.md)、
-[`department_store.h`](../engine/assets/department_store.h)、[`japan_large_facilities.h`](../engine/assets/japan_large_facilities.h)、
-[`facility_advertising.h`](../engine/assets/facility_advertising.h)。
+根拠: [大型施設の制作記録（2026-09-26）](../../references/production_guides/JAPANESE_LARGE_FACILITIES.md)、
+[`department_store.h`](../../engine/assets/department_store.h)、[`japan_large_facilities.h`](../../engine/assets/japan_large_facilities.h)、
+[`facility_advertising.h`](../../engine/assets/facility_advertising.h)。
 当時の資料にはWindows撮影・buildの記録があるが、ローカル `out/` の全画像をこの文書作業で再確認したわけではない。
 その検証履歴や同一revision更新の方針を、現在の新規資産の受け入れ結果・保存互換性方針へ一般化しない。
 
@@ -269,8 +269,8 @@ Near/Compact/Farを同時に直し、軒と主要窓の印象が同じ建物へ�
 を必ず全方向のオルソ画像で照合しなければならない。
 
 根拠: [Slot 2 & 36 制作記録](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/photo_houses_colonnade_and_louver.md)、
-[`engine/assets/photo_house_2.cpp`](../engine/assets/photo_house_2.cpp)、
-[`engine/assets/photo_house_2.h`](../engine/assets/photo_house_2.h)、
+[`engine/assets/photo_house_2.cpp`](../../engine/assets/photo_house_2.cpp)、
+[`engine/assets/photo_house_2.h`](../../engine/assets/photo_house_2.h)、
 `out/visual-reviews/villa-cycles/colonnade-wave-villa-review.jpg`（過去のローカル出力）、
 `out/visual-reviews/villa-dx12/`（過去のローカル出力）。
 
