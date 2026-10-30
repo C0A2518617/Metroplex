@@ -507,6 +507,7 @@ bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& sourc
             vertex.road_profile = 0U;
             vertex.road_flags = 0U;
             vertex.asset_material = data_overlay_material_marker;
+            vertex.authored_texture_id = 0U;
         } else if((vertex.asset_material&0x0c000000U)==0x0c000000U && (vertex.asset_material&(1U<<29U))!=0U && vertex.road_profile==0U){
             // Shared landscape leaf cards retain their mask/normal metadata;
             // building window schedules must not overwrite those packed bits.
@@ -515,7 +516,7 @@ bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& sourc
             // reusable catalogue. Resolve it once per building, never per
             // vertex/face. Dedicated identities and office/wayfinding signs
             // have distinct IDs and deliberately remain untouched.
-            if (((vertex.road_flags>>24U)&0x7fU)==46U &&
+            if (authored_texture_index(vertex)==46U &&
                 !(retail_profile(vertex.road_profile,vertex.asset_material) && (vertex.asset_material&4U)!=0U)) {
                 vertex.road_flags=(vertex.road_flags&~(0x7fU<<24U))|
                     ((generic_storefront_texture&0x7fU)<<24U);

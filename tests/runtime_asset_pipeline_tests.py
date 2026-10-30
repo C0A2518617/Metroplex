@@ -59,13 +59,13 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises(OSError): bc7.validate_dds(path, 4, 4, 3)
 
     def test_every_building_and_road_slice_required(self):
-        self.put('assets/textures/buildings/textures.manifest', b'texture|1|one|one.png\n')
+        self.put('assets/textures/buildings/textures.manifest', b'texture|1|one|one.png|BaseColor|Metroplex|test|project\n')
         self.put('assets/textures/bc7/buildings/0.dds', dds(512,10))
         for index in range(24): self.put(f'assets/textures/bc7/roads/{index}.dds', dds(1024,11))
         self.assertEqual(bc7.verify(self.root), ([],25))
         (self.root/'assets/textures/bc7/roads/23.dds').unlink()
         self.assertEqual(len(bc7.verify(self.root)[0]), 1)
-        self.put('assets/textures/buildings/textures.manifest', b'texture|1|one|one.png\ntexture|1|duplicate|two.png\n')
+        self.put('assets/textures/buildings/textures.manifest', b'texture|1|one|one.png|BaseColor|Metroplex|test|project\ntexture|1|duplicate|two.png|BaseColor|Metroplex|test|project\n')
         with self.assertRaises(ValueError): bc7.verify(self.root)
 
     def test_inventory_contains_ui_and_excludes_synthesis_runtime(self):
@@ -93,7 +93,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_converter_repairs_corrupt_cache_even_with_matching_source_stamp(self):
         converter=self.put('texconv.exe')
-        self.put('assets_source/textures/buildings/textures.manifest',b'texture|1|one|one.png\n')
+        self.put('assets_source/textures/buildings/textures.manifest',b'texture|1|one|one.png|BaseColor|Metroplex|test|project\n')
         self.put('assets_source/textures/buildings/one.png')
         names=[f'road{i}.png' for i in range(24)]
         for name in names:self.put('assets_source/textures/roads/'+name)

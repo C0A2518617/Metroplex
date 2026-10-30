@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "recipe": "material-scale-three-scenes-v1",
+  "width": 1920,
+  "height": 1080,
+  "hour": 13.5,
+  "month": 7,
+  "weather": "clear",
+  "graphics": 1,
+  "warmup_frames": 120,
+  "capture_seconds": 5,
+  "motion_seconds": 15,
+  "tuning": {"renderScale": 1, "dynamicResolutionMinimum": 1, "dynamicResolutionTargetMs": 0},
+  "notes": [
+    "Generated fixtures only. No player save files are loaded or overwritten.",
+    "Camera x/z are ground target coordinates in metres; height is view span, not eye altitude; angles are radians.",
+    "Capture FPS is not play-performance evidence. Motion runs omit screenshots and UI readback.",
+    "Pan is 7.2 m/s from measurement start. Synchronized zoom is a 12-second logarithmic near/far/near loop over 0.2x to 4x the normal span."
+  ],
+  "scenes": [
+    {"id":"residential", "label":"住宅街", "fixture":["--play-city=new200k","--flat-terrain","--seed=200000"], "camera":{"x":765,"z":578,"target_height":0,"yaw":0.46,"pitch":0.9,"fov":0.7330382858376184}, "bands":{"near":30,"normal":150,"far":600}},
+    {"id":"station", "label":"駅周辺", "fixture":["--play-city=new200k","--flat-terrain","--seed=200000"], "camera":{"x":640,"z":652,"target_height":0,"yaw":-0.08,"pitch":0.86,"fov":0.7330382858376184}, "bands":{"near":40,"normal":200,"far":800}},
+    {"id":"shore", "label":"湖岸", "fixture":["--terrain=lakeside-basin","--seed=1000","--perf-shore-camera"], "camera":{"x":0,"z":0,"yaw":-0.8,"pitch":1.23,"fov":0.7330382858376184}, "bands":{"near":48,"normal":240,"far":960}, "anchor":"First authored lake shore; resolved x/z/target height are recorded from the executable. Generator changes require a new baseline."}
+  ]
+}

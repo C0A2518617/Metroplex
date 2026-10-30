@@ -11,9 +11,10 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         ((input.roadFlags&0x80000000U)!=0U||ground);
     const float3 normal=!authored&&(input.assetMaterial&0x08000000U)!=0U?
         normalize(input.foliageNormal):surfaceNormal(input);
-    const bool extended=(input.assetMaterial&0x40800080U)==0x00800080U;
-    const uint textureId=authored?(((input.roadFlags>>24U)&127U)|(extended?128U:0U)):0U;
-    const bool window=textureId>=15U&&textureId<=22U;
+    const bool explicitTexture=authored&&input.authoredTextureId!=0U;
+    const uint textureId=authored?decode_authored_texture_id(input.roadFlags,
+        input.assetMaterial,input.authoredTextureId):0U;
+    const bool window=!explicitTexture&&textureId>=15U&&textureId<=22U;
     const float roughness=float((input.roadFlags>>8U)&255U)/255.0f;
     const float reflectivity=float(input.roadFlags&255U)/255.0f;
     const float emission=authored?float((input.roadFlags>>16U)&255U)/255.0f:0.0f;
@@ -30,16 +31,19 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         albedo=base;
         if(family!=0U&&slice<roadTextureSliceCount) {
             const float scale=family==41U?3.0f:family==1U?4.2f:family==3U?3.4f:2.7f;
-            const float3 tex=roadTextures.SampleBias(roadTextureSampler,
+            const float3 tex=sampleMaterialTextureBias(
                 float3(input.worldPosition.xz/scale,float(slice)),.72f).rgb;
             albedo=base*lerp(1.0f.xxx,.52f+tex*1.18f,family==41U?.84f:.58f);
         }
         const float broad=water_hash01(input.worldPosition.xz,seedLo^seedHi^family,19.0f);
         albedo*=.94f+broad*.12f;
-    } else if(textureId>0U&&textureId<=roadTextureSliceCount) {
+    } else if(textureId>0U&&(explicitTexture||textureId<=roadTextureSliceCount)) {
         const uint dark=window?textureId-((textureId&1U)==0U?1U:0U):textureId;
-        float4 tex=textureId==121U?propImpostorAtlas.Sample(roadTextureSampler,
-            float3(input.roadCoordinates,0.0f)):roadTextures.SampleBias(roadTextureSampler,
+        float4 tex;
+        if(explicitTexture) tex=sampleAuthoredTextureBindingBias(input.authoredTextureBinding,
+            input.roadCoordinates,(input.assetMaterial&1U)!=0U?.90f:1.5f);
+        else tex=textureId==121U?propImpostorAtlas.Sample(roadTextureSampler,
+            float3(input.roadCoordinates,0.0f)):sampleMaterialTextureBias(
             float3(input.roadCoordinates,float(dark-1U)),window?3.0f:1.5f);
         if((input.assetMaterial&1U)!=0U)
             clip(tex.a-float((input.assetMaterial>>8U)&255U)/255.0f);
@@ -50,7 +54,7 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         }
         // Night sources remain independent from their dark daytime atlas.
         if(window&&nightFactor>.001f&&dark<roadTextureSliceCount)
-            emissionColor=roadTextures.SampleBias(roadTextureSampler,
+            emissionColor=sampleMaterialTextureBias(
                 float3(input.roadCoordinates,float(dark)),3.0f).rgb*3.0f;
     }
     if(analyticPane) albedo=lerp(float3(.042f,.052f,.061f),albedo*.38f,.55f);
@@ -83,8 +87,8 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
         // FarBase retains broad facades instead of individual window quads.
         // Carry their integrated occupied-room light just as the full shader
         // does, so lowering geometric detail does not extinguish a district.
-        const bool carrier=window||textureId==3U||textureId==6U||
-            (textureId>=23U&&textureId<=28U)||(textureId>=31U&&textureId<=45U);
+        const bool carrier=!explicitTexture&&(window||textureId==3U||textureId==6U||
+            (textureId>=23U&&textureId<=28U)||(textureId>=31U&&textureId<=45U));
         if(authored&&carrier) {
             const float farFacade=1-smoothstep(.48f,.84f,abs(normal.y));
             const float farDensity=(input.assetMaterial&(1U<<22U))!=0U?

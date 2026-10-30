@@ -159,7 +159,7 @@ Mesh bake(const Mesh& source,Mesh low,const Textures& textures,unsigned slot,con
         for(int j=0;j<3;++j){auto vertex=low.vertices[low.indices[t+j]];const auto p=uv_pixel(point(vertex),b,face);
             vertex.road_coordinates[0]=float((p[0]+.5)/size);vertex.road_coordinates[1]=float((p[1]+.5)/size);
             std::fill(std::begin(vertex.color),std::end(vertex.color),1.F);vertex.road_profile=0;
-            vertex.road_flags=0x8000df05U|((slot&127U)<<24U);vertex.asset_material=0x00800080U|1U|(89U<<8U);
+            vertex.road_flags=0x8000df05U|((slot&127U)<<24U);vertex.asset_material=0x00800080U|1U|(89U<<8U);vertex.authored_texture_id=0U;
             result.indices.push_back(static_cast<uint32_t>(result.vertices.size()));result.vertices.push_back(vertex);result.structural_values.push_back(254);
         }
     }
@@ -226,7 +226,7 @@ Mesh cage_bake(const Mesh& source,const Mesh& low,const Textures& textures,unsig
                 for(int k=0;k<3;++k){maps[0].p[offset+k]=encoded(color[k]*tex[k]);maps[1].p[offset+k]=encoded(normal[k]*.5+.5);maps[2].p[offset+k]=encoded(color[k]*tex[k]*((hit[0]->road_flags>>16U)&255U)/255.);}
                 for(auto& im:maps)im.p[offset+3]=static_cast<unsigned char>(std::lround(std::clamp(color[3]*tex[3],0.,1.)*255));
             }
-            for(int j=0;j<3;++j){auto vertex=low.vertices[low.indices[t+j]];const auto uv=project(point(vertex));vertex.road_coordinates[0]=float(uv[0]/size);vertex.road_coordinates[1]=float(uv[1]/size);std::fill(std::begin(vertex.color),std::end(vertex.color),1.F);vertex.road_profile=0;vertex.road_flags=0x8000df05U|((slot&127U)<<24U);vertex.asset_material=0x00800080U|1U|(89U<<8U);
+            for(int j=0;j<3;++j){auto vertex=low.vertices[low.indices[t+j]];const auto uv=project(point(vertex));vertex.road_coordinates[0]=float(uv[0]/size);vertex.road_coordinates[1]=float(uv[1]/size);std::fill(std::begin(vertex.color),std::end(vertex.color),1.F);vertex.road_profile=0;vertex.road_flags=0x8000df05U|((slot&127U)<<24U);vertex.asset_material=0x00800080U|1U|(89U<<8U);vertex.authored_texture_id=0U;
                 std::array<unsigned char,sizeof(vertex)> key{};std::memcpy(key.data(),&vertex,sizeof(vertex));const auto [it,added]=welded.emplace(key,static_cast<uint32_t>(result.vertices.size()));if(added){result.vertices.push_back(vertex);result.structural_values.push_back(254);}result.indices.push_back(it->second);}
         }
         // Pad colour AND coverage within each chart; geometry owns the boundary.

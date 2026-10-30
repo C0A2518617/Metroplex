@@ -39,7 +39,7 @@ bool read_mesh(const std::filesystem::path& file,RoadRenderMesh& mesh,bool exact
         for(float x:v.position)if(!std::isfinite(x)||std::abs(x)>4)return false;
         for(float x:v.road_coordinates)if(!std::isfinite(x)||x<0||x>1)return false;
         for(float x:v.color)if(!std::isfinite(x))return false;
-        if(v.road_profile!=0 || v.road_flags!=(exact?0x8000df05U:0x8000df05U|(52U<<24U)) || v.asset_material!=(exact?0U:0x00800080U|1U|(89U<<8U)))return false;
+        if(v.road_profile!=0 || v.authored_texture_id!=0U || v.road_flags!=(exact?0x8000df05U:0x8000df05U|(52U<<24U)) || v.asset_material!=(exact?0U:0x00800080U|1U|(89U<<8U)))return false;
     }
     return true;
 }
@@ -82,7 +82,15 @@ void append_certified_bicycle_lod(RoadRenderMesh& mesh,std::size_t first_vertex,
     std::size_t first_index,std::array<double,3> origin,double yaw){
     const auto data=installed.load();if(!std::isfinite(yaw)||first_index>=mesh.indices.size()||first_vertex>=mesh.vertices.size())return;
     for(double x:origin)if(!std::isfinite(x))return;
-    if(data && !data->exterior.empty()) {
+    if(!data)return;
+    // Both projected and exact-exterior certificates cover only the original
+    // opaque, untextured bicycle. Material edits can expose previously hidden
+    // faces and must retain the complete source geometry.
+    for(std::size_t i=first_vertex;i<mesh.vertices.size();++i){const auto& v=mesh.vertices[i];
+        if(v.road_profile||v.asset_material||v.authored_texture_id||
+            v.road_flags!=0x8000df05U||v.color[3]!=1.F)return;
+    }
+    if(!data->exterior.empty()) {
         // Copy the already transformed ORIGINAL vertices. Rotating a cached
         // float mesh again would introduce a second rounding and break exact
         // equality for placed houses, especially far from the world origin.
@@ -95,10 +103,6 @@ void append_certified_bicycle_lod(RoadRenderMesh& mesh,std::size_t first_vertex,
         mesh.indices.resize(first_index);
         for(auto i:data->mesh.indices)mesh.indices.push_back(static_cast<std::uint32_t>(first_vertex)+i);
         return;
-    }
-    if(!data)return;
-    for(std::size_t i=first_vertex;i<mesh.vertices.size();++i){const auto& v=mesh.vertices[i];
-        if(v.road_profile||v.asset_material||v.road_flags!=0x8000df05U)return;
     }
     const auto angle=std::fmod(std::fmod(yaw,6.283185307179586)+6.283185307179586,6.283185307179586);
     const auto packed_yaw=static_cast<unsigned>(std::lround(angle*(65535./6.283185307179586)))&65535U;

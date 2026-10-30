@@ -129,7 +129,7 @@ template<class T> void hash_vector(std::uint64_t& value, const std::vector<T>& d
 std::uint64_t mesh_hash(const Mesh& mesh) {
     // RoadRenderVertex has no padding; hash every submitted attribute, not
     // just positions. Counters are listed rather than hashing struct padding.
-    static_assert(sizeof(graphics::RoadRenderVertex) == 48);
+    static_assert(sizeof(graphics::RoadRenderVertex) == 52);
     std::uint64_t value = 1469598103934665603ULL;
     hash_vector(value, mesh.vertices); hash_vector(value, mesh.indices);
     hash_vector(value, mesh.structural_values);

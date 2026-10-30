@@ -31,6 +31,7 @@ struct VertexInput {
     uint roadProfile : ROAD_PROFILE;
     uint roadFlags : ROAD_FLAGS;
     uint assetMaterial : ASSET_MATERIAL;
+    uint authoredTextureId : AUTHORED_TEXTURE_ID;
 #if METROPLEX_WIND_HDR_V1
     float emissionHdrV1 : EMISSION_HDR_V1;
 #endif
@@ -83,6 +84,8 @@ struct PixelInput {
     float3 cameraRelativePosition : TEXCOORD7;
     float3 foliageNormal : TEXCOORD8;
     nointerpolation uint2 vegetationData : TEXCOORD9;
+    nointerpolation uint authoredTextureId : TEXCOORD14;
+    nointerpolation uint2 authoredTextureBinding : TEXCOORD15;
     nointerpolation float4 retailCircuits : TEXCOORD10; // Per-primitive work/sales/emission/state.
     float3 retailLowIrradiance : TEXCOORD11; // Low uses vertex lighting; High/Photo retain per-pixel falloff.
     float4 canopyLighting : TEXCOORD13; // world terrain normal; interpolated cloud visibility
@@ -101,7 +104,7 @@ cbuffer CameraConstants : register(b0) {
     float waterLevel;
 };
 
-cbuffer RoadTextureConstants : register(b1) { uint roadTextureSliceCount; };
+cbuffer RoadTextureConstants : register(b1) { uint roadTextureSliceCountRaw; };
 Texture2DArray roadTextures : register(t0);
 Texture2DArray propImpostorAtlas : register(t8);
 Texture2DArray japaneseRoadSignAtlas : register(t9);
@@ -109,6 +112,11 @@ Texture2D<float4> roadNormalMap : register(t7);
 Texture2D<float4> opaqueScene : register(t2);
 Texture2D<float> opaqueDepth : register(t3);
 SamplerState roadTextureSampler : register(s0);
+#define AUTHORED_LEGACY_TEXTURE roadTextures
+#define AUTHORED_TEXTURE_SAMPLER roadTextureSampler
+#define AUTHORED_TEXTURE_COUNT_RAW roadTextureSliceCountRaw
+#include "authored_texture_pool.hlsli"
+#define roadTextureSliceCount (roadTextureSliceCountRaw & authored_texture_count_mask)
 SamplerComparisonState shadowSampler : register(s1);
 
 cbuffer TerrainMaterialConstants : register(b2) {
@@ -535,6 +543,9 @@ PixelInput main(VertexInput input) {
     if(is_station_fixture_bounce(input.traffic,input.roadProfile,input.roadFlags,input.assetMaterial))
         output.color.a=1.0f;
     output.assetMaterial = input.assetMaterial;
+    output.authoredTextureId = input.authoredTextureId;
+    output.authoredTextureBinding = input.authoredTextureId != 0U ?
+        authoredTextureBinding(input.authoredTextureId) : uint2(0U,0U);
     float2 oct=input.roadCoordinates;
     if(input.traffic==254U && input.roadProfile==0U &&
         (input.assetMaterial&0x0c000000U)==0x0c000000U &&
@@ -608,6 +619,7 @@ struct TileDictionaryAttribute {
     uint roadProfile;
     uint roadFlags;
     uint assetMaterial;
+    uint authoredTextureId;
 };
 ByteAddressBuffer tileAttributes : register(t10);
 struct TileDictionaryInput {
@@ -620,11 +632,11 @@ PixelInput tileDictionaryVS(TileDictionaryInput packed) {
     uint3 attribute=tileAttributes.Load3((packed.attribute&0x00ffffffU)*12U);
     uint styleOffset=attribute.z*4U;
     uint4 color=tileAttributes.Load4(styleOffset);
-    uint3 material=tileAttributes.Load3(styleOffset+16U);
+    uint4 material=tileAttributes.Load4(styleOffset+16U);
     VertexInput input=(VertexInput)0;
     input.position=packed.position;input.vertexColor=asfloat(color);
     input.roadCoordinates=asfloat(attribute.xy);input.roadProfile=material.x;
-    input.roadFlags=material.y;input.assetMaterial=material.z;
+    input.roadFlags=material.y;input.assetMaterial=material.z;input.authoredTextureId=material.w;
     input.traffic=packed.attribute>>24U;
     return main(input);
 }
@@ -646,9 +658,9 @@ PixelInput tileSharedShapeVS(uint vertex : SV_VertexID) {
     uint3 attribute=tileAttributes.Load3(offsets.z+(packedAttribute&0x00ffffffU)*12U);
     uint style=offsets.z+attribute.z*4U;
     input.vertexColor=asfloat(tileAttributes.Load4(style));
-    uint3 material=tileAttributes.Load3(style+16U);
+    uint4 material=tileAttributes.Load4(style+16U);
     input.roadCoordinates=asfloat(attribute.xy);input.roadProfile=material.x;
-    input.roadFlags=material.y;input.assetMaterial=material.z;input.traffic=packedAttribute>>24U;
+    input.roadFlags=material.y;input.assetMaterial=material.z;input.authoredTextureId=material.w;input.traffic=packedAttribute>>24U;
     return main(input);
 }
 
@@ -670,6 +682,9 @@ PixelInput stockActorVertex(VertexInput input) {
     output.roadFlags=input.roadFlags;
     output.materialTint=input.vertexColor;
     output.assetMaterial=input.assetMaterial;
+    output.authoredTextureId=input.authoredTextureId;
+    output.authoredTextureBinding=input.authoredTextureId!=0U ?
+        authoredTextureBinding(input.authoredTextureId) : uint2(0U,0U);
     const float2 oct=input.roadCoordinates;
     float3 normal=float3(oct.x,1-abs(oct.x)-abs(oct.y),oct.y);
     if(normal.y<0)normal.xz=(1-abs(normal.zx))*float2(oct.x<0?-1:1,oct.y<0?-1:1);
@@ -964,7 +979,7 @@ float3 roadMaterial(PixelInput input) {
         asphalt *= 1.0f + detailFade * (asphaltGrain * 0.19f + asphaltPatch * 0.25f);
     }
     if (roadTextureSliceCount >= 3U && detailFade > 0.0f) {
-        const float3 asphaltTexture = roadTextures.Sample(roadTextureSampler,
+        const float3 asphaltTexture = sampleMaterialTexture(
             float3(input.worldPosition.xz / 3.6f, 0.0f)).rgb;
         const float textureLuma = dot(asphaltTexture, float3(0.299f, 0.587f, 0.114f));
         // Preserve the authored road-class value while borrowing aggregate,
@@ -978,13 +993,13 @@ float3 roadMaterial(PixelInput input) {
     [branch] if (roadTextureSliceCount >= 22U && detailFade > .001f &&
         !junction && input.traffic == 0U) {
         const float2 repairUv = input.worldPosition.xz / 17.0f;
-        const float3 repairTex = roadTextures.SampleBias(roadTextureSampler,
+        const float3 repairTex = sampleMaterialTextureBias(
             float3(repairUv, 19.0f), .45f).rgb;
         const float repairLuma = dot(repairTex, float3(.2126f, .7152f, .0722f));
         const float repair = saturate((.18f - repairLuma) * 5.0f);
         const float2 wheelUv = float2(lateral * .5f + .5f,
             longitudinal / 25.0f);
-        const float3 wheelTex = roadTextures.SampleBias(roadTextureSampler,
+        const float3 wheelTex = sampleMaterialTextureBias(
             float3(wheelUv, 20.0f), .55f).rgb;
         const float wheelLuma = dot(wheelTex, float3(.2126f, .7152f, .0722f));
         const float wheel = saturate((.19f - wheelLuma) * 4.0f);
@@ -1064,7 +1079,7 @@ float3 roadMaterial(PixelInput input) {
                 const float2 pavementUv=input.worldPosition.xz/2.4f;
                 const float pavementBias=lerp(.45f,2.3f,
                     smoothstep(.10f,.65f,pavingFootprint));
-                const float3 pavement=roadTextures.SampleBias(roadTextureSampler,
+                const float3 pavement=sampleMaterialTextureBias(
                     float3(pavementUv,4.0f),pavementBias).rgb;
                 const float pavementLuma=dot(pavement,float3(.2126f,.7152f,.0722f));
                 bandColor*=lerp(1.0f,.72f+pavementLuma*.74f,detailFade*.38f);
@@ -1078,7 +1093,7 @@ float3 roadMaterial(PixelInput input) {
         else if (elementType == 4U && surfaceType == 0U) {
             bandColor = asphalt * (0.76f + asphaltPatch * 0.08f * detailFade); // Shoulder
             if (roadTextureSliceCount >= 3U && detailFade > 0.0f) {
-                const float3 dirtTexture = roadTextures.Sample(roadTextureSampler,
+                const float3 dirtTexture = sampleMaterialTexture(
                     float3(input.worldPosition.xz / 2.8f, 1.0f)).rgb;
                 bandColor = lerp(bandColor, dirtTexture * 0.43f, detailFade * 0.22f);
             }
@@ -1106,7 +1121,7 @@ float3 roadMaterial(PixelInput input) {
             bandColor = float3(0.31f, 0.235f, 0.15f) *
                 (1.0f + detailFade * (soilFine * 0.20f + soilPatch * 0.24f));
             if (roadTextureSliceCount >= 3U && detailFade > 0.0f) {
-                const float3 dirtTexture = roadTextures.Sample(roadTextureSampler,
+                const float3 dirtTexture = sampleMaterialTexture(
                     float3(input.worldPosition.xz / 2.4f, 1.0f)).rgb;
                 bandColor = lerp(bandColor, dirtTexture * float3(0.66f, 0.56f, 0.42f),
                     detailFade * 0.34f);
@@ -1207,14 +1222,14 @@ float3 roadMaterial(PixelInput input) {
                 (crosswalk ? float3(0.70f, 0.71f, 0.68f) :
                 (stopLine ? float3(0.76f, 0.77f, 0.74f) : float3(0.82f, 0.83f, 0.80f)));
             if (!yellowMarking && roadTextureSliceCount >= 3U && detailFade > 0.0f) {
-                const float3 paintTexture = roadTextures.Sample(roadTextureSampler,
+                const float3 paintTexture = sampleMaterialTexture(
                     float3(input.worldPosition.xz / 0.75f, 2.0f)).rgb;
                 const float paintLuma = dot(paintTexture, float3(0.299f, 0.587f, 0.114f));
                 markingColor *= lerp(1.0f, 0.72f + paintLuma * 0.34f, detailFade * 0.55f);
             }
             if (roadTextureSliceCount >= 22U && detailFade > .001f) {
                 const float2 chipUv = input.worldPosition.xz / 1.8f;
-                const float3 chipTex = roadTextures.SampleBias(roadTextureSampler,
+                const float3 chipTex = sampleMaterialTextureBias(
                     float3(chipUv, 21.0f), .5f).rgb;
                 const float chipLuma = dot(chipTex, float3(.2126f, .7152f, .0722f));
                 const float lostPaint = smoothstep(.28f, .58f, chipLuma);
@@ -1459,7 +1474,7 @@ float3 vegetationLeafRepresentativeColor() {
     // recovers the alpha-weighted visible colour even when transparent source
     // pixels contain non-black RGB; ordinary texture slices keep normal mips.
     // SampleLevel clamps 20 to the terminal mip for either texture-array size.
-    const float4 atlasMean=roadTextures.SampleLevel(roadTextureSampler,
+    const float4 atlasMean=sampleMaterialTextureLevel(
         float3(.5f,.5f,vegetationLeafSlice()),20.0f);
     return saturate(atlasMean.rgb/max(atlasMean.a,.015f));
 }
@@ -1471,7 +1486,7 @@ float leafSprayMask(PixelInput input) {
     const float2 p=input.roadCoordinates;
     if(vegetationTexturesAvailable()) {
         const float2 uv=p*.5f+.5f;
-        const float alpha=roadTextures.SampleBias(roadTextureSampler,
+        const float alpha=sampleMaterialTextureBias(
             float3(uv,vegetationLeafSlice()),.35f).a;
         // A modest derivative allowance preserves thin serrated edges through
         // the generated mip chain without expanding the opaque card border.
@@ -1689,8 +1704,8 @@ void prepareBakedLod(inout PixelInput input, bool aerial) {
         const float3 uv=float3(input.roadCoordinates,179.0f);
         // Each small chart owns its geometry coverage. Sampling level zero
         // avoids another chart leaking through a coarse shared atlas mip.
-        const float3 base=roadTextures.SampleLevel(roadTextureSampler,uv,0).rgb;
-        float3 normal=roadTextures.SampleLevel(roadTextureSampler,uv+float3(0,0,1),0).rgb*2-1;
+        const float3 base=sampleMaterialTextureLevel(uv,0).rgb;
+        float3 normal=sampleMaterialTextureLevel(uv+float3(0,0,1),0).rgb*2-1;
         const float angle=float(profile&65535U)*(6.28318530718f/65535.0f);
         const float2 n=normal.xz;
         normal.xz=float2(n.x*cos(angle)-n.y*sin(angle),n.x*sin(angle)+n.y*cos(angle));
@@ -1736,6 +1751,12 @@ void foliageDepthPS(PixelInput input) {
             float3(input.roadCoordinates, 0.0f)).a;
         const float cutoff = float((input.assetMaterial >> 8U) & 0xffU) / 255.0f;
         clip(alpha - cutoff);
+    }
+    if (input.authoredTextureId!=0U && input.traffic==254U &&
+        input.roadProfile==0U && (input.assetMaterial&1U)!=0U) {
+        const float alpha=sampleAuthoredTextureBindingBias(input.authoredTextureBinding,
+            input.roadCoordinates,.90f).a;
+        clip(alpha-float((input.assetMaterial>>8U)&255U)/255.0f);
     }
     if(leafSpray(input)) clip(leafSprayMask(input));
 }
@@ -1975,7 +1996,7 @@ float4 shadeSurface(PixelInput input) {
         input.worldPosition.z >= clipMinZ && input.worldPosition.z <= clipMaxZ) discard;
     if (input.roadProfile != 0U && roadTextureSliceCount >= 19U &&
         ((input.roadFlags >> 8U) & 0xffU) == 19U) {
-        const float4 paint = roadTextures.SampleBias(roadTextureSampler,
+        const float4 paint = sampleMaterialTextureBias(
             float3(input.roadCoordinates, 17.0f), .3f);
         clip(paint.a - .18f);
         const float3 whitePaint = paint.rgb * lerp(.19f, .82f, daylight);
@@ -1996,7 +2017,7 @@ float4 shadeSurface(PixelInput input) {
         const uint digit = min(input.assetMaterial, 9U);
         const float2 glyphUv = float2((float(digit % 5U) + input.roadCoordinates.x) / 5.0f,
             (float(digit / 5U) + input.roadCoordinates.y) / 2.0f);
-        const float4 ink = roadTextures.SampleBias(roadTextureSampler,
+        const float4 ink = sampleMaterialTextureBias(
             float3(glyphUv, 18.0f), .2f);
         clip(ink.a - .18f);
         clip(1.0f - dot(ink.rgb, float3(.2126f,.7152f,.0722f)) - .18f);
@@ -2008,7 +2029,7 @@ float4 shadeSurface(PixelInput input) {
         const uint digit = min(input.assetMaterial, 9U);
         const float2 glyphUv = float2((float(digit % 5U) + input.roadCoordinates.x) / 5.0f,
             (float(digit / 5U) + input.roadCoordinates.y) / 2.0f);
-        const float4 ink = roadTextures.SampleBias(roadTextureSampler,
+        const float4 ink = sampleMaterialTextureBias(
             float3(glyphUv, 18.0f), .2f);
         clip(ink.a - .18f);
         clip(1.0f - dot(ink.rgb, float3(.2126f,.7152f,.0722f)) - .18f);
@@ -2043,7 +2064,7 @@ float4 shadeSurface(PixelInput input) {
         const float sampleFade = detailFade * (1.0f - smoothstep(0.18f, 0.55f, footprint));
         const float slice = stationSurface == 4U ? 7.0f :
             (stationSurface == 3U ? 6.0f : (stationSurface == 2U ? 4.0f : 3.0f));
-        const float3 stationTexture = roadTextures.Sample(roadTextureSampler,
+        const float3 stationTexture = sampleMaterialTexture(
             float3(materialUv, slice)).rgb;
         const float3 materialValue = tactileSurface ?
             (0.82f + stationTexture * 0.38f) : (0.72f + stationTexture * 0.55f);
@@ -2068,7 +2089,7 @@ float4 shadeSurface(PixelInput input) {
     // UVs are attached to the panel instead of projected from world position.
     if(input.traffic == 29U && input.roadProfile == 0U &&
         stationSurface == 18U && roadTextureSliceCount > 23U) {
-        const float3 albedo=roadTextures.Sample(roadTextureSampler,
+        const float3 albedo=sampleMaterialTexture(
             float3(input.roadCoordinates,23.0f)).rgb;
         lit *= albedo;
     }
@@ -2145,7 +2166,7 @@ float4 shadeSurface(PixelInput input) {
             const float groundFootprint = max(length(ddx(groundUv)), length(ddy(groundUv)));
             const float groundSampleFade =
                 1.0f - smoothstep(0.16f, 0.70f, groundFootprint);
-            const float3 groundTexture = roadTextures.SampleBias(roadTextureSampler,
+            const float3 groundTexture = sampleMaterialTextureBias(
                 float3(groundUv, float(sampledGroundSlice)), .62f).rgb;
             const float textureBlend = encodedGroundTexture == 41U ? .88f :
                 (encodedGroundTexture <= 3U ? .64f : .58f);
@@ -2306,18 +2327,19 @@ float4 shadeSurface(PixelInput input) {
         // Bit 7 is otherwise a window seed; bit 30 distinguishes clear glazing.
         const bool extendedRoomTexture=(input.assetMaterial&(1U<<23U))!=0U &&
             (input.assetMaterial&(1U<<7U))!=0U && (input.assetMaterial&(1U<<30U))==0U;
-        const uint encodedTexture = ((input.roadFlags >> 24U) & 0x7fU) |
-            (extendedRoomTexture?128U:0U);
+        const bool explicitTexture=input.authoredTextureId!=0U;
+        const uint encodedTexture = explicitTexture ? input.authoredTextureId :
+            ((input.roadFlags >> 24U) & 0x7fU) | (extendedRoomTexture?128U:0U);
         const bool storefrontGlazing=encodedTexture==0U&&
             (input.assetMaterial&(1U<<23U))!=0U;
         const uint storefrontFamily=(input.assetMaterial>>24U)&3U;
         // Grocery rev2 owns exactly two appended slices. Family3 produce is
         // opaque local imagery and MUST NOT enter the room day/night branch.
-        const bool groceryProduce=encodedTexture==144U &&
+        const bool groceryProduce=!explicitTexture && encodedTexture==144U &&
             (input.assetMaterial&(1U<<23U))!=0U && storefrontFamily==3U && roadTextureSliceCount>=144U;
-        const bool groceryInterior=encodedTexture==145U &&
+        const bool groceryInterior=!explicitTexture && encodedTexture==145U &&
             (input.assetMaterial&(1U<<23U))!=0U && storefrontFamily<=1U && roadTextureSliceCount>=145U;
-        const bool photographicInterior=(encodedTexture>=127U && encodedTexture<=143U &&
+        const bool photographicInterior=(!explicitTexture && encodedTexture>=127U && encodedTexture<=143U &&
             (input.assetMaterial&(1U<<23U))!=0U && storefrontFamily<=2U && roadTextureSliceCount>=encodedTexture) || groceryInterior;
         const bool photographicPane=photographicInterior && storefrontFamily<2U && !groceryInterior;
         const bool architecturalLighting=encodedTexture==0U && !parcelGroundSurface &&
@@ -2365,22 +2387,22 @@ float4 shadeSurface(PixelInput input) {
         // Parcel ground was already sampled above from its assetMaterial id.
         // Never multiply a second roadFlags texture over that result.
         if (!photographicInterior && !parcelGroundSurface && input.traffic == 254U && encodedTexture != 0U &&
-            !groceryProduce && (encodedTexture <= roadTextureSliceCount || encodedTexture == 121U)) {
+            !groceryProduce && (explicitTexture || encodedTexture <= roadTextureSliceCount || encodedTexture == 121U)) {
             // Source materials are often photographic.  A positive LOD bias
             // keeps their micro-detail from turning into crawling pixel noise
             // on deliberately simple low-poly utility geometry.
-            const bool windowGraphic = encodedTexture >= 15U && encodedTexture <= 22U;
+            const bool windowGraphic = !explicitTexture && encodedTexture >= 15U && encodedTexture <= 22U;
             // 74-77 are storefront interiors, not signs. Commercial signs
             // continue at 78 after that deliberately separate range.
-            const bool signGraphic = (encodedTexture >= 46U && encodedTexture <= 53U) ||
+            const bool signGraphic = !explicitTexture && ((encodedTexture >= 46U && encodedTexture <= 53U) ||
                 (encodedTexture >= 58U && encodedTexture <= 73U) ||
                 (encodedTexture >= 78U && encodedTexture <= 87U) ||
-                (encodedTexture >= 96U && encodedTexture <= 115U) || encodedTexture == 120U || (encodedTexture>=146U && encodedTexture!=150U);
-            const bool propImpostor = encodedTexture == 121U;
+                (encodedTexture >= 96U && encodedTexture <= 115U) || encodedTexture == 120U || (encodedTexture>=146U && encodedTexture!=150U));
+            const bool propImpostor = !explicitTexture && encodedTexture == 121U;
             const bool citySurfaceTexture = encodedTexture >= 31U && encodedTexture <= 39U;
             // Reusable architectural surfaces need visible joints/grain close
             // to the camera. Derivative-based fading preserves distant stability.
-            const bool architecturalTexture = encodedTexture == 3U || encodedTexture == 6U ||
+            const bool architecturalTexture = explicitTexture || encodedTexture == 3U || encodedTexture == 6U ||
                 (encodedTexture >= 23U && encodedTexture <= 28U) ||
                 (encodedTexture >= 40U && encodedTexture <= 45U) ||
                 (encodedTexture >= 88U && encodedTexture <= 91U) || encodedTexture == 94U ||
@@ -2406,14 +2428,19 @@ float4 shadeSurface(PixelInput input) {
                 (citySurfaceTexture ? lerp(0.40f, 3.15f, windowStabilization) :
                 lerp(0.50f, 3.25f, windowStabilization))));
             float4 detailedTexture, broadTexture;
-            if (propImpostor) {
+            if (explicitTexture) {
+                detailedTexture=sampleAuthoredTextureBindingBias(input.authoredTextureBinding,
+                    input.roadCoordinates,lodBias);
+                broadTexture=sampleAuthoredTextureBindingBias(input.authoredTextureBinding,
+                    input.roadCoordinates,lodBias+1.85f);
+            } else if (propImpostor) {
                 detailedTexture = propImpostorAtlas.SampleBias(roadTextureSampler,
                     float3(input.roadCoordinates, 0.0f), 0.0f);
                 broadTexture = detailedTexture;
             } else {
-                detailedTexture = roadTextures.SampleBias(roadTextureSampler,
+                detailedTexture = sampleMaterialTextureBias(
                     float3(input.roadCoordinates, float(darkWindowTexture - 1U)), lodBias);
-                broadTexture = roadTextures.SampleBias(roadTextureSampler,
+                broadTexture = sampleMaterialTextureBias(
                     float3(input.roadCoordinates, float(darkWindowTexture - 1U)),
                     lodBias + (windowGraphic ? 2.35f : 1.85f));
             }
@@ -2441,7 +2468,7 @@ float4 shadeSurface(PixelInput input) {
                 // frames and curtains remain fixed to the facade.
                 const float2 interiorUv=floor(input.roadCoordinates)+
                     clamp(frac(input.roadCoordinates)+roomParallax,.002f,.998f);
-                const float3 emissiveTexture = roadTextures.SampleBias(roadTextureSampler,
+                const float3 emissiveTexture = sampleMaterialTextureBias(
                     float3(interiorUv, float(lightWindowTexture - 1U)), lodBias).rgb;
                 const float emissiveLuminance = dot(emissiveTexture,
                     float3(0.2126f, 0.7152f, 0.0722f));
@@ -2522,7 +2549,7 @@ float4 shadeSurface(PixelInput input) {
             const float2 uv=(tile+localUv)/grid;
             const float footprint=max(length(ddx(uv)),length(ddy(uv)));
             const float lod=clamp(log2(max(footprint*512.0f,1.0f)),0.0f,2.0f);
-            assetAlbedo=roadTextures.SampleLevel(roadTextureSampler,
+            assetAlbedo=sampleMaterialTextureLevel(
                 float3(uv,float(encodedTexture-1U)),lod).rgb*input.color.rgb;
         }
         if(photographicInterior) {
@@ -2559,9 +2586,9 @@ float4 shadeSurface(PixelInput input) {
             const float inset=max(groceryInterior?.03f:.008f,exp2(roomLod)/256.0f);
             roomUv=clamp(roomUv,inset,1-inset);
             const float column=storefrontFamily==0U?0.0f:.5f;
-            const float3 dayRoom=roadTextures.SampleLevel(roadTextureSampler,
+            const float3 dayRoom=sampleMaterialTextureLevel(
                 float3(roomUv*.5f+float2(column,0),float(encodedTexture-1U)),roomLod).rgb;
-            const float3 nightRoom=roadTextures.SampleLevel(roadTextureSampler,
+            const float3 nightRoom=sampleMaterialTextureLevel(
                 float3(roomUv*.5f+float2(column,.5f),float(encodedTexture-1U)),roomLod).rgb;
             const float roomNight=smoothstep(.08f,.70f,nightFactor);
             photographicRoom=lerp(dayRoom,nightRoom,roomNight);
@@ -2611,7 +2638,7 @@ float4 shadeSurface(PixelInput input) {
                     input.worldPosition.y*1.25f);
                 const float footprint=max(length(ddx(barkUv)),length(ddy(barkUv)));
                 const float barkFade=1.0f-smoothstep(.16f,.62f,footprint);
-                const float3 barkTexture=roadTextures.SampleBias(roadTextureSampler,
+                const float3 barkTexture=sampleMaterialTextureBias(
                     float3(barkUv,vegetationBarkSlice()),.65f).rgb;
                 const float barkLuma=dot(barkTexture,float3(.2126f,.7152f,.0722f));
                 assetAlbedo*=lerp(1.0f.xxx,.50f+barkTexture*1.42f,barkFade*.88f);
@@ -2652,8 +2679,7 @@ float4 shadeSurface(PixelInput input) {
                 // The building array is an sRGB SRV: SampleGrad returns linear
                 // RGB. Do not decode gamma again. Explicit gradients preserve
                 // stable mips after the aspect-preserving cover transform.
-                const float3 rasterInterior=roadTextures.SampleGrad(
-                    roadTextureSampler,float3(interiorUv,73.0f+storefrontFamily),
+                const float3 rasterInterior=sampleMaterialTextureGrad(float3(interiorUv,73.0f+storefrontFamily),
                     ddx(interiorUv),ddy(interiorUv)).rgb;
                 const float roomLuma=dot(rasterInterior,float3(.2126f,.7152f,.0722f));
                 interior=float4(rasterInterior,
@@ -3842,7 +3868,7 @@ float4 shadeSurface(PixelInput input) {
             // emissive noise, and the same analytic mask still owns coverage.
             if(leafSpray(input)&&vegetationTexturesAvailable()) {
                 const float2 leafUv=input.roadCoordinates*.5f+.5f;
-                const float4 leafTexture=roadTextures.SampleBias(roadTextureSampler,
+                const float4 leafTexture=sampleMaterialTextureBias(
                     float3(leafUv,vegetationLeafSlice()),.35f);
                 // Vertex colour remains a crown-level tint/occlusion term;
                 // the atlas supplies real leaf colour, veins and imperfections.
@@ -3867,10 +3893,10 @@ float4 shadeSurface(PixelInput input) {
                 // with transparent texels filled by its representative colour.
                 float3 leafColor;
                 if(roadTextureSliceCount>=92U) {
-                    leafColor=roadTextures.SampleBias(roadTextureSampler,
+                    leafColor=sampleMaterialTextureBias(
                         float3(hedgeUv,91.0f),hedgeLod).rgb;
                 } else {
-                    const float4 leafTexture=roadTextures.SampleBias(roadTextureSampler,
+                    const float4 leafTexture=sampleMaterialTextureBias(
                         float3(hedgeUv,vegetationLeafSlice()),hedgeLod);
                     const float coverage=smoothstep(.06f,.34f,leafTexture.a);
                     leafColor=lerp(vegetationLeafRepresentativeColor(),

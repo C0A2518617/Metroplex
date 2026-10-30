@@ -90,11 +90,16 @@ def exercise(cmake: str, ninja: str, tests: bool) -> None:
         for name in ("icons.png", "icons.js"):
             (source / name).write_text("icon fixture", encoding="utf-8")
         fake = root / "fake_npm.py"
-        fake.write_text('''import pathlib, sys
+        fake.write_text('''import json, pathlib, sys, time, uuid
 root = pathlib.Path(__file__).parent
 args = sys.argv[1:]
 action = args[1] if args[0] == "run" else args[0]
-with (root / "calls").open("a") as log: log.write(action + "\\n")
+# Separate records avoid competing append offsets in parallel Windows processes.
+calls = root / "calls"
+calls.mkdir(exist_ok=True)
+record = {"action": action, "started_ns": time.monotonic_ns()}
+with (calls / (uuid.uuid4().hex + ".json")).open("x", encoding="utf-8") as log:
+    json.dump(record, log)
 if (root / "fail").exists(): sys.exit(1)
 if action == "build":
     out = pathlib.Path(args[args.index("--outDir") + 1])
@@ -125,10 +130,12 @@ add_dependencies(staged_web metroplex_web_ui_bundle)
         check = "check" if tests else "check:types"
 
         def expect(expected: list[str], *, success: bool = True) -> None:
-            before = calls.read_text().splitlines() if calls.exists() else []
+            before = set(calls.glob("*.json"))
             result = run(command, ok=success)
-            after = calls.read_text().splitlines()
-            actual = after[len(before):]
+            records = [json.loads(path.read_text(encoding="utf-8"))
+                       for path in set(calls.glob("*.json")) - before]
+            records.sort(key=lambda record: record["started_ns"])
+            actual = [record["action"] for record in records]
             # Checking and bundling both depend on npm installation, but are
             # independent of each other and may finish in either Ninja order.
             # Preserve exact command counts and the required install barrier.

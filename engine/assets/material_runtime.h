@@ -30,6 +30,8 @@ struct TextureDefinition {
     std::filesystem::path source_path;
     TextureUsage usage = TextureUsage::BaseColor;
     AssetProvenance provenance;
+    // Optional ninth manifest field; existing eight-field artwork remains 512px.
+    std::uint32_t resident_dimension = 512;
     std::uint32_t width = 0;
     std::uint32_t height = 0;
     std::uint64_t source_bytes = 0;

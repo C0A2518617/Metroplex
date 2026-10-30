@@ -1,0 +1,45 @@
+# 素材テクスチャの登録と常駐
+
+建物・Asset Builder用の素材は `assets_source/textures/buildings/textures.manifest` に登録する。画像ファイルの枚数とGPUへ常駐する枚数は分離する。新しい画像を登録するだけでは建物の配置規則は変わらないため、AssetDocumentのmaterial.textureから登録名を参照する。
+
+## IDと画像サイズ
+
+既存のID 1〜176は描画側にも意味を持つため変更・再利用しない。177〜182は既存LOD認証ツールの実験用予約域なので、通常の追加素材は183以上の未使用IDを使う。名前とIDは素材の改版で維持し、別の素材への使い回しを避ける。IDの飛び番やmanifest行の並べ替えは許される。GPU描画へ渡すIDは32bit符号なし整数で、0は「追加素材なし」。永続registryの64bit IDのうち32bitを超えるものはAsset BuilderのGPU橋渡しで拒否する。
+
+2000件以上を扱うのはゲーム全体の素材registryである。1つのAssetDocumentに定義できるmaterial slotは従来どおり最大256件で、各slotからregistryの任意の素材名を参照する。今回、文書・保存形式のslot上限は変更していない。
+
+従来の8列形式は512pxのまま使える。末尾の任意の9列目で512または1024を指定できる。
+
+```text
+texture|2001|rough_beige_wall|rough_beige_wall.png|BaseColor|Metroplex|authored|project-generated|512
+texture|2002|shop_light|shop_light.png|Emissive|Metroplex|authored|project-generated|1024
+```
+
+BC7コンパイラと検証器はID順に画像を扱い、指定サイズの完全なmip列を作る。DDSファイル名はビルド内の順序番号であり、保存データの素材IDではない。元のPNG/JPEGは局所フォールバック用として配布資産に残す。
+
+## 常駐の仕組み
+
+既存176枚は512px BC7の共有配列へ固定常駐する。認証済みLODの専用画像が存在する場合だけ、その予約末尾を維持する。追加素材は公開中・準備中の建物タイル、activeな詳細タイル、プレビュー等の読み込み済みメッシュから参照IDを集め、必要なものを追加配列へ読み込む。現段階の要求はメッシュ単位であり、画面外の公開タイルも要求に含まれる。ピクセル単位の可視性や個々のdrawのfrustum判定との一致は保証しない。GPUの参照表はIDと物理的な配列／スライスを分ける。配列の再確保やスライスの再利用で素材IDは変わらない。
+
+追加配列はBaseColor/Emissive、512/1024px、BC7/RGBA8の組み合わせで分かれる。要求がある配列だけ作り、容量を段階的に増やす。現在要求されていない素材はLRUで再利用でき、現在要求されている素材同士を予算不足のために交互に追い出すことはしない。予算に収まらない素材は中間灰色の代替表示で待つ。
+
+ディスク読み出し・PNG/JPEGのデコード・mip作成は最大2件の非同期処理で準備する。描画フレームは完了済みの処理だけ受け取り、転送を制限する。配列の差し替え、参照表、アップロードバッファはフレームのfenceに合わせて保持する。ロード完了や退避でalpha maskが変わる場合に備え、静的影のキャッシュも無効化する。
+
+BC7が欠損・破損している場合は、その画像の元ファイルだけをRGBA8配列へ読み込む。建物の共有配列全体をRGBA8へ切り替えない。元画像も読めなければ代替表示を維持する。道路専用24枚の配列はこの仕組みの対象外で、従来のロード経路を使う。
+
+## 予算と計測
+
+`METROPLEX_TEXTURE_POOL_BUDGET_MB` で追加配列の予算を指定できる。既定は128MiB、指定可能値は1〜4096。これは既存の固定配列、影、地形、ジオメトリ等を含むゲーム全体のVRAM予算ではない。
+
+追加配列の実確保量は `GetResourceAllocationInfo` で確認する。容量拡張で旧配列と新配列が重なる間は、現在の配列とfence待ちの旧配列の合計を追加予算の2倍までに制限し、超える更新は後のフレームへ保留する。uploadヒープは別計測で、素材の実常駐・旧配列・staging・転送量・要求数・待機数・失敗数・eviction数をFrameMetricsへ出す。`material_pool_upload_bytes` は、そのフレームにCPUからGPUへ送る新画像のmip payload量であり、配列の拡張・縮小に伴うGPU内コピーやrow-pitchのpaddingは含まない。`material_pool_staging_bytes` はfence待ちuploadバッファの容量を表し、非同期デコード中・完了待ち画像のCPU RAMや参照表は含まない。
+
+この段階は**素材単位の常駐管理**である。各画像は全mipをまとめてロードする。カメラ距離に応じたmip単位のストリーミング、Sampler Feedback、タイル単位の仮想テクスチャ、Normal/ORMマップの追加配列への接続は実装していない。Normal/ORM登録はsRGBの色配列へ混入させず、追加描画では拒否する。Emissive分類は色テクスチャの用途分類であり、それだけで建物の発光強度や照明の設定を置き換えない。追加素材の接続対象は通常の建物・Asset Builderプレビュー等で、独自の材質契約を持つ駅・線路shaderへの汎用素材追加は対象外。
+
+## 検証
+
+`metroplex_texture_pool_cache_tests` は予算、LRU、必要素材の保護、2500個のIDの入れ替えを確認する。`metroplex_dx12_texture_pool_smoke` は隔離したruntimeで既存176枚に2500個の飛び番IDを追加し、2001→2002→2001の実GPU描画、少予算での退避・再ロード、既存BC7一枚の局所フォールバックを確認する。画像は2枚を共用するため量産素材を必要としない。
+
+
+汎用の `tools/scripts/building_capture_export.cpp` は頂点の13列目に32bit素材IDを出力する。`capture_building.py` とMac building viewerは新13列と旧12列を読める。追加素材の画像確認にはこの汎用export経路または本番GPU captureを使う。固定builtin用の `tools/*_review.cpp` / `scripts/review_*.py` には旧12列・packed素材番号専用の経路が残っており、新IDを使う素材の確認には対応していない。従来のbuiltinは新ID属性が0なので既存レビューを継続できる。
+
+レンダー頂点は48byteから52byteになった。旧形式の派生 `bicycle.mesh` と対応するLOD証明は、頂点stride・mesh hash・実行ファイル／shader hashの検査で失効し、通常描画は元形状へ戻る。保存済みAssetDocumentや公開revisionの文書形式は変わらない。新しい実行ファイルでLODを認証して配布する場合は、52byte形式で派生meshを再生成して再認証する。旧証明をそのまま引き継ぐことはできない。

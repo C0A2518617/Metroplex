@@ -10,11 +10,11 @@ namespace metroplex::graphics {
 // attribute is shared only when all its original bits match.
 struct TileDictionaryVertex { float position[3]; std::uint32_t attribute; };
 struct TileDictionaryAttribute {
-    std::array<std::uint32_t,9> words{};
+    std::array<std::uint32_t,10> words{};
     bool operator==(const TileDictionaryAttribute&) const = default;
 };
-static_assert(sizeof(RoadRenderVertex)==48 && sizeof(TileDictionaryVertex)==16 &&
-    sizeof(TileDictionaryAttribute)==36);
+static_assert(sizeof(RoadRenderVertex)==52 && sizeof(TileDictionaryVertex)==16 &&
+    sizeof(TileDictionaryAttribute)==40);
 struct TileDictionaryAttributeHash {
     std::size_t operator()(const TileDictionaryAttribute& value) const noexcept {
         std::uint64_t hash=1469598103934665603ULL;
@@ -33,7 +33,7 @@ struct TileVertexDictionary {
 inline TileVertexDictionary build_tile_vertex_dictionary(std::span<const RoadRenderVertex> source) {
     TileVertexDictionary result;result.vertices.reserve(source.size());
     // Slots refer to the insertion-ordered attributes, avoiding a separately
-    // allocated hash node (and a duplicate 36-byte key) for every attribute.
+    // allocated hash node (and a duplicate 40-byte key) for every attribute.
     // Grow with unique attributes rather than the source vertex count.
     std::vector<std::uint32_t> entries(16U,UINT32_MAX);
     const auto hash_attribute=[](const TileDictionaryAttribute& attribute) {

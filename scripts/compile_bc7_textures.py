@@ -13,6 +13,7 @@ import tempfile
 import urllib.request
 
 from verify_bc7_textures import validate_dds
+from texture_manifest import read_texture_manifest
 
 URL = 'https://github.com/microsoft/DirectXTex/releases/download/may2026/texconv.exe'
 SHA256 = 'dcfdec10244e02cf5037fba089c55fb7e1326b1c8181742d77d15fa5cb5eef06'
@@ -29,10 +30,9 @@ def compile_textures(root, output, converter):
     if hashlib.sha256(converter.read_bytes()).hexdigest() != SHA256:
         raise RuntimeError('texconv must be the pinned May 2026 release')
     textures = root / 'assets_source/textures'
-    definitions = [line.split('|') for line in
-                   (textures / 'buildings/textures.manifest').read_text(encoding='utf-8-sig').splitlines()
-                   if line.startswith('texture|') and line.split('|')[1] != '0']
-    buildings = [textures / 'buildings' / row[3] for row in sorted(definitions, key=lambda row: int(row[1]))]
+    definitions = read_texture_manifest(textures / 'buildings/textures.manifest')
+    buildings = [textures / 'buildings' / row[3] for _, row, _ in definitions]
+    building_dimensions = [dimension for _, _, dimension in definitions]
     source = (root / 'engine/graphics/dx12/dx12_renderer.cpp').read_text(encoding='utf-8')
     array = source.split('const std::array<std::filesystem::path, 24> paths{', 1)[1].split('};', 1)[0]
     roads = [textures / 'roads' / name for name in re.findall(r'texture_root / "([^"]+)"', array)]
@@ -51,6 +51,7 @@ def compile_textures(root, output, converter):
             target = output / group
             target.mkdir(parents=True, exist_ok=True)
             for index, source in enumerate(sources):
+                width = building_dimensions[index] if group == "buildings" else 1024
                 source = source or transparent
                 digest = hashlib.sha256(source.read_bytes() + f'bc7-v1:{width}:{SHA256}'.encode()).hexdigest()
                 destination = target / f'{index}.dds'

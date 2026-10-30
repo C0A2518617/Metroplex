@@ -1,4 +1,5 @@
 #include "engine/app/performance_statistics.h"
+#include "engine/app/performance_scene_readiness.h"
 #include <cmath>
 #include "engine/game/simulation_clock.h"
 #include "engine/ui/player_ui.h"
@@ -44,5 +45,27 @@ int main() {
     if (meter.ready()) return 18;
     meter.update(14, 100240, 10, .05); // honest catch-up, no artificial 100% cap
     if (meter.effective()!=12 || meter.percent()!=120) return 19;
+    metroplex::graphics::AsyncRoadActivityMetrics worker;
+    metroplex::graphics::RoadActivityMetrics activity;
+    using metroplex::app::performance_empty_actor_view_ready;
+    if (performance_empty_actor_view_ready(worker, activity, 0, false, 0)) return 20;
+    worker.completed = 1;
+    worker.published_tick = 42;
+    if (!performance_empty_actor_view_ready(worker, activity, 0, false, 42)) return 21;
+    if (performance_empty_actor_view_ready(worker, activity, 0, false, 43) ||
+        performance_empty_actor_view_ready(worker, activity, 0, true, 42) ||
+        performance_empty_actor_view_ready(worker, activity, 1, false, 42)) return 22;
+    worker.running = 1;
+    if (performance_empty_actor_view_ready(worker, activity, 0, false, 42)) return 23;
+    worker.running = 0; worker.queued = 1;
+    if (performance_empty_actor_view_ready(worker, activity, 0, false, 42)) return 24;
+    worker.queued = 0; activity.considered_segments = 1;
+    if (performance_empty_actor_view_ready(worker, activity, 0, false, 42)) return 25;
+    activity.considered_segments = 0; activity.candidate_vehicle_count = 1;
+    if (performance_empty_actor_view_ready(worker, activity, 0, false, 42)) return 26;
+    activity.candidate_vehicle_count = 0; activity.resident_local_actor_count = 1;
+    if (performance_empty_actor_view_ready(worker, activity, 0, false, 42)) return 27;
+    activity.resident_local_actor_count = 0; worker.last_vertices = 3;
+    if (performance_empty_actor_view_ready(worker, activity, 0, false, 42)) return 28;
     return 0;
 }

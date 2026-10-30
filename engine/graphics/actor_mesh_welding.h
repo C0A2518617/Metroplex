@@ -3,7 +3,7 @@
 
 namespace metroplex::graphics {
 // Stock actor templates do not address vertices by ID. Reuse the bit-exact
-// tile welder, then expand its dictionary back to the existing 48-byte ABI.
+// tile welder, then expand its dictionary back to the shared render vertex ABI.
 // Triangle order, semantic tags, UV seams and normal/material splits survive.
 inline bool weld_actor_mesh_vertices(RoadRenderMesh& mesh) {
     if (mesh.vertices.empty() || mesh.structural_values.size()!=mesh.vertices.size() ||

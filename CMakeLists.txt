@@ -336,6 +336,7 @@ if(WIN32)
         engine/platform/windows/startup_loading_window.cpp
         engine/platform/windows/xaudio2_backend.cpp
         engine/graphics/dx12/dx12_renderer.cpp
+        engine/graphics/dx12/texture_pool_runtime.cpp
     )
     target_include_directories(metroplex_dx12 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(metroplex_dx12 PUBLIC metroplex_engine d3d12 dxgi dxguid windowscodecs ole32 imm32 xaudio2)
@@ -1091,6 +1092,7 @@ if(WIN32)
             "${CMAKE_SOURCE_DIR}/engine/graphics/road_art_contract.h"
             "${CMAKE_SOURCE_DIR}/scripts/compile_bc7_textures.py"
             "${CMAKE_SOURCE_DIR}/scripts/verify_bc7_textures.py"
+            "${CMAKE_SOURCE_DIR}/scripts/texture_manifest.py"
         VERBATIM)
     add_custom_target(metroplex_bc7_textures DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/bc7-compiled.stamp")
     add_dependencies(metroplex_bc7_textures metroplex_runtime_assets)
@@ -1431,7 +1433,7 @@ if(BUILD_TESTING)
             TIMEOUT 40 RUN_SERIAL TRUE LABELS "utilities;new-game;save;regression;dx12"
             ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/utility_distribution_profile")
         set_tests_properties(metroplex_city_live_restore_roundtrip PROPERTIES
-            DEPENDS metroplex_standard_acceptance_normal_create TIMEOUT 30
+            DEPENDS metroplex_standard_acceptance_normal_create TIMEOUT 180 RUN_SERIAL TRUE
             ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/city_live_restore_profile"
             LABELS "save;regression;dx12;live-restore")
         add_test(NAME metroplex_placed_asset_live_restore
@@ -1449,7 +1451,10 @@ if(BUILD_TESTING)
         set_tests_properties(metroplex_fatal_diagnostic PROPERTIES
             TIMEOUT 45 RUN_SERIAL TRUE LABELS "dx12;failure;shipping;save")
         add_test(NAME metroplex_dx12_smoke COMMAND $<TARGET_FILE:metroplex> --smoke-test --flat-terrain)
-        set_tests_properties(metroplex_dx12_smoke PROPERTIES TIMEOUT 60 LABELS "dx12;smoke")
+        # A shader/root-signature change can trigger about 52 s of cold driver
+        # PSO compilation on the acceptance iGPU. Keep functional checks bounded
+        # while avoiding contention between independent renderer processes.
+        set_tests_properties(metroplex_dx12_smoke PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE LABELS "dx12;smoke")
         add_test(NAME metroplex_dx12_vegetation_residency_smoke
             COMMAND $<TARGET_FILE:metroplex_dx12_vegetation_residency_smoke>)
         set_tests_properties(metroplex_dx12_vegetation_residency_smoke PROPERTIES
@@ -1476,7 +1481,7 @@ if(BUILD_TESTING)
                 --executable $<TARGET_FILE:metroplex>
                 --output-dir "${CMAKE_CURRENT_BINARY_DIR}/night_capture_test")
         set_tests_properties(metroplex_playable_city_night_capture PROPERTIES
-            TIMEOUT 60 LABELS "dx12;visual;city;determinism")
+            TIMEOUT 180 RUN_SERIAL TRUE LABELS "dx12;visual;city;determinism")
         add_test(NAME metroplex_tamagawa_100k_capture
             COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/verify_tamagawa_100k.py"
                 --executable $<TARGET_FILE:metroplex>
@@ -1928,6 +1933,46 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_history_statistics_tests COMMAND metroplex_history_statistics_tests)
     set_tests_properties(metroplex_history_statistics_tests PROPERTIES
         TIMEOUT 30 LABELS "cpu;save;statistics;regression")
+endif()
+
+if(BUILD_TESTING)
+    add_executable(metroplex_authored_texture_encoding_tests tests/authored_texture_encoding_tests.cpp)
+    target_include_directories(metroplex_authored_texture_encoding_tests PRIVATE "${CMAKE_SOURCE_DIR}")
+    add_test(NAME metroplex_authored_texture_encoding_tests COMMAND metroplex_authored_texture_encoding_tests)
+    set_tests_properties(metroplex_authored_texture_encoding_tests PROPERTIES
+        TIMEOUT 30 LABELS "cpu;graphics;materials;regression")
+    add_executable(metroplex_texture_pool_cache_tests tests/texture_pool_cache_tests.cpp)
+    target_include_directories(metroplex_texture_pool_cache_tests PRIVATE "${CMAKE_SOURCE_DIR}")
+    add_test(NAME metroplex_texture_pool_cache_tests COMMAND metroplex_texture_pool_cache_tests)
+    set_tests_properties(metroplex_texture_pool_cache_tests PROPERTIES
+        TIMEOUT 30 LABELS "cpu;graphics;materials;regression")
+    add_executable(metroplex_authored_texture_transport_tests tests/authored_texture_transport_tests.cpp)
+    target_link_libraries(metroplex_authored_texture_transport_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_authored_texture_transport_tests COMMAND metroplex_authored_texture_transport_tests)
+    set_tests_properties(metroplex_authored_texture_transport_tests PROPERTIES
+        TIMEOUT 60 LABELS "cpu;graphics;materials;regression")
+    add_test(NAME metroplex_material_scale_baseline_tests
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/material_scale_baseline_tests.py")
+    set_tests_properties(metroplex_material_scale_baseline_tests PROPERTIES
+        TIMEOUT 30 LABELS "cpu;graphics;benchmark;regression")
+    add_test(NAME metroplex_texture_manifest_tests
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/texture_manifest_tests.py")
+    set_tests_properties(metroplex_texture_manifest_tests PROPERTIES
+        TIMEOUT 30 LABELS "cpu;graphics;materials;regression")
+    add_test(NAME metroplex_authored_texture_capture_tests
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/authored_texture_capture_tests.py")
+    set_tests_properties(metroplex_authored_texture_capture_tests PROPERTIES
+        TIMEOUT 30 LABELS "cpu;graphics;materials;regression")
+    if(WIN32)
+        add_executable(metroplex_dx12_texture_pool_smoke tests/dx12_texture_pool_smoke.cpp)
+        target_link_libraries(metroplex_dx12_texture_pool_smoke PRIVATE metroplex_dx12)
+        add_dependencies(metroplex_dx12_texture_pool_smoke metroplex_runtime_shaders metroplex_bc7_textures)
+        add_test(NAME metroplex_dx12_texture_pool_smoke
+            COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/run_texture_pool_smoke.py"
+                --exe $<TARGET_FILE:metroplex_dx12_texture_pool_smoke>)
+        set_tests_properties(metroplex_dx12_texture_pool_smoke PROPERTIES
+            RUN_SERIAL TRUE TIMEOUT 120 LABELS "gpu;graphics;materials;regression")
+    endif()
 endif()
 
 include(cmake/MetroplexTestMetadata.cmake)

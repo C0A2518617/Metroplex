@@ -10,7 +10,9 @@ HIGH_BIT_MARKER = 1 << 7
 CLEAR_MARKER = 1 << 30
 
 
-def decode_texture_index(flags, asset):
+def decode_texture_index(flags, asset, explicit_id=0):
+    if explicit_id:
+        return explicit_id
     extended = bool(asset & PHOTO_MARKER and asset & HIGH_BIT_MARKER and not asset & CLEAR_MARKER)
     return ((flags >> 24) & 127) | (128 if extended else 0)
 

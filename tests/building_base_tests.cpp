@@ -474,6 +474,7 @@ int main(int argc,char** argv) {
             auto& v=packed.mesh.vertices[i];v.position[0]=static_cast<float>(i%17);
             v.position[1]=std::bit_cast<float>(std::uint32_t{0x80000000U});
             v.color[0]=.123456789F;v.road_profile=0xA1234567U;v.asset_material=0x87654321U;
+            v.authored_texture_id=2000U+static_cast<std::uint32_t>(i%3);
             packed.mesh.indices.push_back(static_cast<std::uint32_t>(i));
             packed.mesh.structural_values.push_back(static_cast<std::uint8_t>(i%251));
         }
@@ -491,12 +492,14 @@ int main(int argc,char** argv) {
         seams[1]=seams[0];seams[1].color[0]=std::bit_cast<float>(std::uint32_t{0x80000000U});
         seams[2]=seams[0];seams[2].road_coordinates[0]=std::bit_cast<float>(std::uint32_t{0x7FC00042U});
         seams[3]=seams[0];seams[3].asset_material^=1U;
+        seams[4]=seams[0];seams[4].authored_texture_id^=1U;
         const auto seam_dictionary=graphics::build_tile_vertex_dictionary(seams);
         require(seam_dictionary.vertices[0].attribute!=seam_dictionary.vertices[1].attribute &&
             seam_dictionary.vertices[0].attribute!=seam_dictionary.vertices[2].attribute &&
-            seam_dictionary.vertices[0].attribute!=seam_dictionary.vertices[3].attribute,
+            seam_dictionary.vertices[0].attribute!=seam_dictionary.vertices[3].attribute &&
+            seam_dictionary.vertices[0].attribute!=seam_dictionary.vertices[4].attribute,
             "GPU dictionary merged distinct material or bit-pattern seams");
-        for(std::size_t i=0;i<4;++i) {
+        for(std::size_t i=0;i<5;++i) {
             const auto decoded=graphics::decode_tile_dictionary_vertex(seam_dictionary,i);
             require(std::memcmp(&decoded,&seams[i],sizeof(decoded))==0,"dictionary seam changed");
         }

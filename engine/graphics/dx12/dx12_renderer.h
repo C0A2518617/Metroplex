@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/graphics/dx12/dx12_pipeline_cache.h"
+#include "engine/graphics/dx12/texture_pool_runtime.h"
 #include "engine/graphics/building_detail_publication.h"
 #include "engine/graphics/overlay_pass_ranges.h"
 #include "engine/graphics/empty_overlay_retention.h"
@@ -749,6 +750,10 @@ public:
         std::size_t visible_attachments = 0;
         std::size_t resident_building_textures = 0;
         std::size_t building_texture_bytes = 0;
+        std::uint64_t material_pool_bytes = 0, material_pool_retired_bytes = 0;
+        std::uint64_t material_pool_staging_bytes = 0, material_pool_upload_bytes = 0;
+        std::uint64_t material_pool_budget_bytes = 0, material_pool_evictions = 0, material_pool_fallbacks = 0;
+        std::uint32_t material_pool_resident = 0, material_pool_requested = 0, material_pool_pending = 0, material_pool_failed = 0;
         std::size_t building_instance_bytes = 0;
         std::size_t allocated_buffer_bytes = 0;
         std::size_t used_buffer_bytes = 0;
@@ -1322,6 +1327,14 @@ private:
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> building_texture_heap_;
     std::uint32_t building_texture_slices_ = 0;
     std::size_t building_texture_bytes_ = 0;
+    std::unique_ptr<TexturePoolRuntime> texture_pool_runtime_;
+    std::uint64_t texture_pool_generation_ = 0;
+    std::vector<std::uint32_t> authored_texture_requests_, preview_texture_requests_, props_texture_requests_;
+    std::uint64_t preview_texture_request_revision_ = UINT64_MAX, props_texture_request_revision_ = UINT64_MAX;
+    [[nodiscard]] std::uint32_t building_texture_binding_count() const noexcept {
+        return building_texture_slices_ | 0x80000000U |
+            (texture_pool_runtime_ && texture_pool_runtime_->redirects_legacy() ? 0x40000000U : 0U);
+    }
     std::unique_ptr<Dx12Buffer> authored_building_vertex_buffer_;
     std::unique_ptr<Dx12Buffer> authored_building_index_buffer_;
     std::unique_ptr<Dx12Buffer> authored_glass_index_buffer_;
@@ -1399,6 +1412,7 @@ private:
     std::unique_ptr<Dx12Buffer> near_grass_vertex_buffer_, near_grass_index_buffer_, near_grass_traffic_buffer_;
     std::uint32_t near_grass_index_count_ = 0U;
     struct AuthoredBuildingTileGpu {
+        std::vector<std::uint32_t> texture_ids, next_texture_ids;
         std::array<std::unique_ptr<Dx12Buffer>, 4> buffers, next_buffers;
         std::array<std::size_t, 4> progress{}, sizes{};
         std::array<std::size_t, 4> offsets{}, next_offsets{}, used_sizes{};
@@ -1426,6 +1440,7 @@ private:
     std::size_t authored_tile_frame_bytes_ = 0;
     double authored_tile_frame_ms_ = 0;
     struct BuildingDetailGpu {
+        std::vector<std::uint32_t> texture_ids, next_texture_ids;
         std::unique_ptr<Dx12Buffer> vertices, indices, traffic;
         std::unique_ptr<Dx12Buffer> next_vertices, next_indices, next_traffic;
         std::array<std::size_t,3> progress{};

@@ -133,7 +133,7 @@ bool TextureRegistry::load_manifest(const std::filesystem::path& manifest, std::
     TextureRegistry candidate; std::string line; std::size_t line_number = 0;
     while (std::getline(stream, line)) {
         ++line_number; if (line.empty() || line[0] == '#') continue; const auto fields = split(line, '|');
-        if (fields.size() != 8U || fields[0] != "texture") return fail(error, "invalid texture manifest line " + std::to_string(line_number));
+        if ((fields.size() != 8U && fields.size() != 9U) || fields[0] != "texture") return fail(error, "invalid texture manifest line " + std::to_string(line_number));
         TextureDefinition value{}; if (!number(fields[1], value.id)) return fail(error, "invalid texture id at line " + std::to_string(line_number));
         const auto usage = texture_usage(fields[4]); if (!usage) return fail(error, "invalid texture usage at line " + std::to_string(line_number));
         const std::filesystem::path source_reference{fields[3]};
@@ -149,6 +149,9 @@ bool TextureRegistry::load_manifest(const std::filesystem::path& manifest, std::
         if (path_error || relative.empty() || relative.is_absolute() ||
             std::ranges::any_of(relative, [](const auto& component) { return component == ".."; }))
             return fail(error, "texture path escapes the permitted asset root at line " + std::to_string(line_number));
+        if (fields.size() == 9U && (!number(fields[8], value.resident_dimension) ||
+            (value.resident_dimension != 512U && value.resident_dimension != 1024U)))
+            return fail(error, "texture resident dimension must be 512 or 1024 at line " + std::to_string(line_number));
         value.name = fields[2]; value.source_path = source_path; value.usage = *usage; value.provenance = {fields[5], fields[6], fields[7]};
         if (!candidate.register_texture(std::move(value), error)) return false;
     }

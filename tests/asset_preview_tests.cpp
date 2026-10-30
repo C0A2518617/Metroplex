@@ -69,7 +69,8 @@ bool same_render_mesh(const RoadRenderMesh& a,const RoadRenderMesh& b) {
         if(!std::equal(std::begin(x.position),std::end(x.position),std::begin(y.position)) ||
             !std::equal(std::begin(x.color),std::end(x.color),std::begin(y.color)) ||
             !std::equal(std::begin(x.road_coordinates),std::end(x.road_coordinates),std::begin(y.road_coordinates)) ||
-            x.road_profile!=y.road_profile || x.road_flags!=y.road_flags || x.asset_material!=y.asset_material)return false;
+            x.road_profile!=y.road_profile || x.road_flags!=y.road_flags || x.asset_material!=y.asset_material ||
+            x.authored_texture_id!=y.authored_texture_id)return false;
     }
     return true;
 }
@@ -2619,7 +2620,7 @@ int main(int argc,char** argv) {
     CHECK(growableMeshSource.find(
             "use==assets::GrowableBuildingUse::Commercial")!=std::string::npos &&
         growableMeshSource.find(
-            "((vertex.road_flags>>24U)&0x7fU)==46U")!=std::string::npos);
+            "authored_texture_index(vertex)==46U")!=std::string::npos);
     const auto shader=read_text(source_root/"shaders"/"basic.hlsl");
     CHECK(shader.find("(encodedTexture >= 96U && encodedTexture <= 115U)") != std::string::npos);
     const auto storefrontShaderBegin=shader.find("float4 storefrontInterior(");
@@ -2652,7 +2653,7 @@ int main(int argc,char** argv) {
             std::string::npos &&
         shader.find("if(roadTextureSliceCount>=77U)")!=std::string::npos &&
         shader.find("float3(interiorUv,73.0f+storefrontFamily)")!=std::string::npos &&
-        shader.find("SampleGrad(")!=std::string::npos &&
+        shader.find("sampleMaterialTextureGrad(")!=std::string::npos &&
         shader.find("reflectedLight*=.88f*(1.0f-paneFresnel)")!=std::string::npos &&
         shader.find("diagnosticGlazingRadiance*=.16f+.62f*paneFresnel")!=
             std::string::npos &&
@@ -2956,7 +2957,7 @@ int main(int argc,char** argv) {
     CHECK(std::abs((1.0F-*glazingBroadSkyMix)-.66F)<1.0e-6F);
     CHECK(cinematicShader.find("float3 cinemaArchitecturalGlazing")!=std::string::npos &&
         buildingShader.find("cinemaArchitecturalGlazing(reflected")!=std::string::npos &&
-        buildingShader.find("buildingTextures.SampleBias(buildingSampler")!=std::string::npos &&
+        buildingShader.find("sampleMaterialTextureBias(")!=std::string::npos &&
         buildingShader.find("input.surface == SurfaceWall ? lerp(0.95f, wallFloor")!=
             std::string::npos &&
         buildingShader.find("#include \"scene_lighting.hlsli\"")!=std::string::npos &&
@@ -3041,6 +3042,7 @@ int main(int argc,char** argv) {
         buildingShader.substr(attachmentBegin,attachmentEnd-attachmentBegin).find(
             "28U")==std::string::npos);
     const auto rendererSource = read_text(source_root/"engine"/"graphics"/"dx12"/"dx12_renderer.cpp");
+    const auto texturePoolSource = read_text(source_root/"engine"/"graphics"/"dx12"/"texture_pool_runtime.cpp");
     const auto opaqueTimestampBegin=rendererSource.find("const auto draw_opaque_buildings =");
     const auto opaqueEmptyQueries=rendererSource.find("} else if(opaque_buildings_first_) {",opaqueTimestampBegin);
     CHECK(opaqueTimestampBegin!=std::string::npos && opaqueEmptyQueries!=std::string::npos &&
@@ -3318,9 +3320,14 @@ int main(int argc,char** argv) {
             std::string::npos &&
         rendererSource.find("texture_root / \"foliage_broadleaf_spray_02.png\", texture_root / \"bark_zelkova_01.png\"")!=
             std::string::npos &&
-        rendererSource.find("texture.id==56U")!=std::string::npos &&
-        rendererSource.find("slice==13U")!=std::string::npos &&
+        rendererSource.find("if (slice==13U && chain.back().size()==4U)")!=std::string::npos &&
         rendererSource.find("alpha_weighted_terminal_mip(")!=std::string::npos);
+    // The building fallback now decodes through the bounded material pool;
+    // both heaps must retain the leaf atlas's alpha-weighted terminal colour.
+    CHECK(texturePoolSource.find("if (id == 56U && image.mips.back().size() == 4U)")!=
+            std::string::npos &&
+        texturePoolSource.find("alpha_weighted_terminal_mip(image.mips.front())")!=
+            std::string::npos);
     CHECK(textureManifest.find("texture|56|foliage_broadleaf_spray_02|../roads/foliage_broadleaf_spray_02.png|BaseColor")!=
             std::string::npos &&
         textureManifest.find("texture|57|bark_zelkova_01|../roads/bark_zelkova_01.png|BaseColor")!=
@@ -3385,7 +3392,7 @@ int main(int argc,char** argv) {
         rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
             "building_texture_heap_") != std::string::npos &&
         rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
-            "building_texture_slices_") != std::string::npos &&
+            "building_texture_binding_count()") != std::string::npos &&
         rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
             "shadow_key.push_back(draw_local_roads && !pending_rail_.indices.empty() ? rail_revision_ : 0U)") !=
             std::string::npos &&

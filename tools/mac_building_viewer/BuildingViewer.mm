@@ -148,7 +148,7 @@ struct RawVertex {
     simd_float4 color{};
     std::uint32_t profile=0, flags=0;
     simd_float2 uv{};
-    std::uint32_t asset=0;
+    std::uint32_t asset=0, authored_texture_id=0;
 };
 struct Camera { simd_float3 eye{}, target{}; float fov=.7330383F, near_clip=.1F; };
 struct LoadedScene {
@@ -161,6 +161,7 @@ struct LoadedScene {
 };
 
 static std::uint32_t texture_index(const RawVertex& v) {
+    if(v.authored_texture_id!=0U)return v.authored_texture_id;
     auto low=(v.flags>>24U)&127U;
     const bool extended=(v.asset&(1U<<23U)) && (v.asset&(1U<<7U)) && !(v.asset&(1U<<30U));
     return low|(extended?128U:0U);
@@ -214,14 +215,34 @@ static LoadedScene load_scene(const fs::path& asset_dir,const std::string& lod) 
     if(!input)throw std::runtime_error("missing LOD mesh: "+(asset_dir/("shop-"+lod+".mesh")).string());
     std::size_t vertex_count=0,index_count=0;if(!(input>>vertex_count>>index_count)||index_count%3)throw std::runtime_error("invalid mesh header");
     std::vector<RawVertex> raw(vertex_count);
-    for(auto& v:raw){float px,py,pz,cr,cg,cb,ca,u,w;if(!(input>>px>>py>>pz>>cr>>cg>>cb>>ca>>v.profile>>v.flags>>u>>w>>v.asset))throw std::runtime_error("truncated mesh vertices");v.position={-px,py,pz};v.color={cr,cg,cb,ca};v.uv={u,w};}
+    std::string row;std::getline(input,row);
+    for(auto& v:raw){
+        if(!std::getline(input,row))throw std::runtime_error("truncated mesh vertices");
+        std::istringstream values(row);float px,py,pz,cr,cg,cb,ca,u,w;
+        if(!(values>>px>>py>>pz>>cr>>cg>>cb>>ca>>v.profile>>v.flags>>u>>w>>v.asset))
+            throw std::runtime_error("invalid mesh vertex");
+        values>>std::ws;
+        if(!values.eof() && !(values>>v.authored_texture_id))
+            throw std::runtime_error("invalid stable texture ID");
+        std::string trailing;if(values>>trailing)throw std::runtime_error("unexpected mesh vertex data");
+        v.position={-px,py,pz};v.color={cr,cg,cb,ca};v.uv={u,w};
+    }
     std::vector<std::uint32_t> indices(index_count);for(auto& i:indices)if(!(input>>i)||i>=raw.size())throw std::runtime_error("invalid mesh index");
     fs::path manifest_path([contract[@"texture_manifest"] UTF8String]);if(manifest_path.is_relative())manifest_path=asset_dir/manifest_path;std::ifstream manifest(manifest_path);if(!manifest)throw std::runtime_error("missing texture manifest: "+manifest_path.string());
-    std::vector<std::string> names;for(std::string line;std::getline(manifest,line);)if(line.starts_with("texture|")){std::vector<std::string> p;std::stringstream s(line);for(std::string x;std::getline(s,x,'|');)p.push_back(x);if(p.size()>3)names.push_back(p[3]);}
+    std::map<std::uint32_t,std::string> names;
+    for(std::string line;std::getline(manifest,line);)if(line.starts_with("texture|")){
+        std::vector<std::string> fields;std::stringstream stream(line);
+        for(std::string value;std::getline(stream,value,'|');)fields.push_back(value);
+        if(fields.size()<=3)throw std::runtime_error("invalid texture manifest entry");
+        std::size_t consumed=0;const auto id=std::stoull(fields[1],&consumed);
+        if(consumed!=fields[1].size() || id==0 || id>UINT32_MAX ||
+            !names.emplace(static_cast<std::uint32_t>(id),fields[3]).second)
+            throw std::runtime_error("invalid or duplicate stable texture ID");
+    }
     std::set<std::uint32_t> used;for(const auto& v:raw)if(auto t=texture_index(v))used.insert(t);
     std::map<std::uint32_t,std::uint32_t> slices;scene.texture_paths.push_back("");
     fs::path source_root([contract[@"texture_source_root"] UTF8String]);if(source_root.is_relative())source_root=asset_dir/source_root;
-    for(auto original:used){if(original>names.size())throw std::runtime_error("texture slice outside manifest");const auto& name=names[original-1];auto path=asset_dir/"texture-cache"/name;if(!fs::exists(path))path=source_root/name;if(!fs::exists(path))throw std::runtime_error("missing texture: "+path.string());std::ifstream f(path,std::ios::binary);std::string first(64,'\0');f.read(first.data(),64);if(first.starts_with("version https://git-lfs"))throw std::runtime_error("texture is an LFS pointer: "+path.string());slices[original]=(std::uint32_t)scene.texture_paths.size();scene.texture_paths.push_back(path.string());}
+    for(auto original:used){if(!names.contains(original))throw std::runtime_error("texture ID outside manifest");const auto& name=names.at(original);auto path=asset_dir/"texture-cache"/name;if(!fs::exists(path))path=source_root/name;if(!fs::exists(path))throw std::runtime_error("missing texture: "+path.string());std::ifstream f(path,std::ios::binary);std::string first(64,'\0');f.read(first.data(),64);if(first.starts_with("version https://git-lfs"))throw std::runtime_error("texture is an LFS pointer: "+path.string());slices[original]=(std::uint32_t)scene.texture_paths.size();scene.texture_paths.push_back(path.string());}
     bool first=true;
     for(std::size_t t=0;t<indices.size();t+=3){const auto& a=raw[indices[t]];if(!visible(a))continue;const auto& b=raw[indices[t+1]];const auto& c=raw[indices[t+2]];auto n=-simd_normalize(simd_cross(b.position-a.position,c.position-a.position));if(!std::isfinite(n.x))n={0,1,0};const bool glass=(a.asset&0x40000080U)==0x40000080U;auto& destination=glass?scene.transparent_vertices:scene.vertices;for(const auto index:{indices[t],indices[t+1],indices[t+2]}){const auto& v=raw[index];GPUVertex out;out.position={v.position.x,v.position.y,v.position.z,1};out.normal={n.x,n.y,n.z,0};out.color=v.color;out.color.w=1.F;out.uv={v.uv.x,1.F-v.uv.y};auto original=texture_index(v);out.texture_slice=original?slices.at(original):0;out.emission=glass?0.F:emission(v);out.alpha=glass?std::clamp(v.color.w,.08F,.28F):1.F;out.alpha_cutoff=(original&&(v.asset&1U)&&!glass)?float((v.asset>>8U)&255U)/255.F:-1.F;out.reflectivity=float(v.flags&255U)/255.F;out.roughness=float((v.flags>>8U)&255U)/255.F;destination.push_back(out);if(first){scene.bounds_min=scene.bounds_max=v.position;first=false;}else{scene.bounds_min=simd_min(scene.bounds_min,v.position);scene.bounds_max=simd_max(scene.bounds_max,v.position);}}}
     NSData* camera_data=[NSData dataWithContentsOfFile:@((asset_dir/"cameras.json").string().c_str())];NSError* error=nil;NSArray* cameras=[NSJSONSerialization JSONObjectWithData:camera_data options:0 error:&error];if(error||![cameras isKindOfClass:[NSArray class]])throw std::runtime_error("invalid cameras.json");bool has_front=false,has_oblique=false;for(NSDictionary* c in cameras){NSString* name=c[@"name"];if([name isEqualToString:@"front"]){scene.front=camera_from_record(c);has_front=true;}if([name isEqualToString:@"near"]){scene.oblique=camera_from_record(c);has_oblique=true;}}if(!has_front||!has_oblique)throw std::runtime_error("cameras.json must contain front and near cameras");

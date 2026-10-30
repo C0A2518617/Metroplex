@@ -23,21 +23,21 @@ inline bool pack_tile_surface_tags(TileVertexDictionary& dictionary,
     return true;
 }
 struct TileStyleHash {
-    std::size_t operator()(const std::array<std::uint32_t,7>& words) const noexcept {
+    std::size_t operator()(const std::array<std::uint32_t,8>& words) const noexcept {
         std::uint64_t hash=1469598103934665603ULL;
         for (auto word:words) hash=(hash^word)*1099511628211ULL;
         return static_cast<std::size_t>(hash);
     }
 };
 // Attribute records store exact UV bits and a word offset into a shared
-// colour/material palette. The GPU reconstructs the original nine words.
+// colour/material palette. The GPU reconstructs the original ten words.
 inline std::vector<std::uint32_t> pack_tile_attributes(std::span<const TileDictionaryAttribute> attributes) {
     std::vector<std::uint32_t> words(attributes.size()*3U);
-    std::unordered_map<std::array<std::uint32_t,7>,std::uint32_t,TileStyleHash> styles;
+    std::unordered_map<std::array<std::uint32_t,8>,std::uint32_t,TileStyleHash> styles;
     styles.reserve(std::min<std::size_t>(attributes.size(),4096U));
     for (std::size_t i=0;i<attributes.size();++i) {
         const auto& a=attributes[i].words;
-        const std::array style{a[0],a[1],a[2],a[3],a[6],a[7],a[8]};
+        const std::array style{a[0],a[1],a[2],a[3],a[6],a[7],a[8],a[9]};
         if (words.size()>UINT32_MAX/sizeof(std::uint32_t)-style.size())
             throw std::overflow_error("tile attribute palette exceeds GPU address range");
         const auto [entry,inserted]=styles.try_emplace(style,static_cast<std::uint32_t>(words.size()));
@@ -51,7 +51,7 @@ inline TileDictionaryAttribute decode_packed_tile_attribute(const std::vector<st
     const auto style=words.at(index*3U+2U);
     for (std::size_t i=0;i<4U;++i) result.words[i]=words.at(style+i);
     result.words[4]=words.at(index*3U);result.words[5]=words.at(index*3U+1U);
-    for (std::size_t i=0;i<3U;++i) result.words[6U+i]=words.at(style+4U+i);
+    for (std::size_t i=0;i<4U;++i) result.words[6U+i]=words.at(style+4U+i);
     return result;
 }
 // Storage-only welding. Equality includes every original float/material bit

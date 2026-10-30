@@ -15,7 +15,7 @@ namespace metroplex::graphics {
 inline std::vector<std::uint32_t> exterior_bicycle_indices(const RoadRenderMesh& mesh) {
     if(mesh.indices.size()%3 || mesh.vertices.empty())return mesh.indices;
     for(const auto& v:mesh.vertices) {
-        if(v.road_profile || v.asset_material || v.road_flags!=0x8000df05U || v.color[3]!=1)return mesh.indices;
+        if(v.road_profile || v.asset_material || v.authored_texture_id || v.road_flags!=0x8000df05U || v.color[3]!=1)return mesh.indices;
         for(float p:v.position)if(!std::isfinite(p))return mesh.indices;
     }
     std::vector<std::uint32_t> parents(mesh.vertices.size());std::iota(parents.begin(),parents.end(),0U);

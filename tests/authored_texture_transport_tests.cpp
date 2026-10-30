@@ -1,0 +1,186 @@
+#include "engine/graphics/asset_preview.h"
+#include "engine/assets/grocery_hybrid_materials.h"
+#include "engine/graphics/tile_mesh_compaction.h"
+#include "engine/graphics/staged_building_geometry.h"
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+
+namespace {
+using namespace metroplex;
+void require(bool value,const std::string& message) {
+    if(!value) throw std::runtime_error(message);
+}
+struct TemporaryDirectory {
+    std::filesystem::path path=std::filesystem::temp_directory_path()/
+        ("metroplex-texture-transport-"+std::to_string(
+            std::chrono::steady_clock::now().time_since_epoch().count()));
+    TemporaryDirectory() { std::filesystem::create_directories(path/"textures/buildings"); }
+    ~TemporaryDirectory() { std::error_code ignored;std::filesystem::remove_all(path,ignored); }
+};
+assets::AssetDocument document(std::uint64_t texture,bool photograph=false) {
+    assets::AssetDocument result;
+    result.id=assets::make_test_asset_uuid(71);result.name="stable material transport";
+    result.materials.push_back({photograph?"Commercial photograph: fixture":"Facade",
+        "t"+std::to_string(texture),.17F,.63F,.2F});
+    result.materials[0].alpha_mode=assets::AssetAlphaMode::Mask;
+    result.materials[0].alpha_cutoff=.42F;result.materials[0].double_sided=true;
+    assets::AssetObject object;
+    object.id=1;object.name="fixture";object.kind=assets::AssetObjectKind::Box;
+    object.dimensions={4,6,8};object.position={0,3,0};result.objects.push_back(object);
+    return result;
+}
+void write_manifest(const std::filesystem::path& root,bool reversed) {
+    std::ofstream manifest(root/"textures/buildings/textures.manifest");
+    for(unsigned n=1;n<=2000;++n) {
+        const auto id=reversed?2001-n:n;
+        auto name="t"+std::to_string(id);
+        if(id==assets::grocery_hybrid::produce_encoded_texture)name=assets::grocery_hybrid::produce_texture;
+        if(id==assets::grocery_hybrid::interior_encoded_texture)name=assets::grocery_hybrid::interior_texture;
+        manifest<<"texture|"<<id<<'|'<<name<<"|wall.png|BaseColor|test|generated|project\n";
+    }
+    for(const auto id:{std::uint64_t{UINT32_MAX},std::uint64_t{UINT32_MAX}+1U})
+        manifest<<"texture|"<<id<<"|t"<<id<<"|wall.png|BaseColor|test|generated|project\n";
+}
+graphics::RoadRenderMesh build(const std::filesystem::path& root,const assets::AssetDocument& doc) {
+    graphics::RoadRenderMesh result;std::string error;
+    require(graphics::build_asset_preview_mesh(root,doc,result,&error),error);
+    require(!result.vertices.empty(),"empty material transport fixture");return result;
+}
+void check_mesh(const graphics::RoadRenderMesh& mesh,std::uint32_t id,bool legacyPhoto=false) {
+    for(const auto& vertex:mesh.vertices) {
+        require(graphics::authored_texture_index(vertex)==id,"stable manifest ID changed");
+        require((vertex.asset_material&3U)==3U && ((vertex.asset_material>>8U)&255U)==107U,
+            "texture identity overwrote alpha, sidedness or cutoff");
+        require((vertex.road_flags&0x00ffffffU)==(43U|(161U<<8U)|(51U<<16U)),
+            "texture identity overwrote physical material response");
+        if(id<=127U || legacyPhoto)
+            require(vertex.authored_texture_id==0U,"legacy packed material bytes changed");
+        else require(vertex.authored_texture_id==id && (vertex.road_flags&0x7f000000U)==0U,
+            "extended identity aliases a legacy texture family");
+    }
+}
+}
+
+int main() try {
+    using namespace metroplex;
+    TemporaryDirectory temporary;
+    std::ofstream(temporary.path/"textures/buildings/wall.png")<<"fixture source";
+    write_manifest(temporary.path,false);
+    std::vector<graphics::RoadRenderMesh> originals;
+    constexpr std::array<std::uint32_t,9> ids{1,126,127,177,183,255,256,2000,UINT32_MAX};
+    for(const auto id:ids) {
+        auto mesh=build(temporary.path,document(id));check_mesh(mesh,id);originals.push_back(mesh);
+        graphics::transform_asset_preview_mesh(mesh,50,4,-20,.7);
+        check_mesh(mesh,id);
+        std::vector<std::uint8_t> tags(mesh.vertices.size(),254U);
+        const auto compact=graphics::compact_tile_mesh(mesh,tags);
+        for(std::size_t n=0;n<compact.dictionary.attributes.size();++n)
+            require(graphics::decode_packed_tile_attribute(compact.attribute_words,n)==
+                compact.dictionary.attributes[n],"GPU dictionary dropped stable texture ID");
+        for(std::size_t n=0;n<compact.dictionary.vertices.size();++n)
+            require(graphics::authored_texture_index(graphics::decode_tile_dictionary_vertex(
+                compact.dictionary,n))==id,"compacted vertex changed stable texture ID");
+        graphics::flatten_optional_props(mesh);check_mesh(mesh,id);
+    }
+    const auto check_legacy_families=[&] {
+        for(const auto id:{128U,143U,146U,176U}) {
+            // Accepted commercial mask families keep their original packed
+            // bytes; generic surfaces cannot reuse those reserved meanings.
+            check_mesh(build(temporary.path,document(id,true)),id,true);
+            graphics::RoadRenderMesh rejected;std::string error;
+            require(!graphics::build_asset_preview_mesh(temporary.path,document(id),rejected,&error) &&
+                error.find("legacy building photographic material contract")!=std::string::npos,
+                "reserved legacy texture accepted an unrelated material family");
+        }
+        auto repeating=document(176);
+        repeating.materials[0].name="Commercial repeating texture: fixture";
+        repeating.materials[0].alpha_mode=assets::AssetAlphaMode::Opaque;
+        const auto opaque=build(temporary.path,repeating);
+        require(graphics::authored_texture_index(opaque.vertices.front())==176U &&
+            opaque.vertices.front().authored_texture_id==0U,
+            "legacy opaque repeating family changed its packed identity");
+        repeating.materials[0].alpha_mode=assets::AssetAlphaMode::Mask;
+        graphics::RoadRenderMesh rejected;std::string error;
+        require(!graphics::build_asset_preview_mesh(temporary.path,repeating,rejected,&error) &&
+            error.find("legacy building photographic material contract")!=std::string::npos,
+            "legacy repeating family accepted an unsupported alpha mode");
+    };
+    check_legacy_families();
+    // 144/145 are reserved photographic contracts, never generic surfaces.
+    // Widening transport must not make invalid legacy materials renderable.
+    for(const auto id:{144U,145U}) {
+        auto reserved=document(id);
+        reserved.materials[0]=id==144U ? assets::grocery_hybrid::produce_material(0) :
+            assets::grocery_hybrid::interior_material(false);
+        const auto valid=build(temporary.path,reserved);
+        for(const auto& vertex:valid.vertices)
+            require(graphics::authored_texture_index(vertex)==id && vertex.authored_texture_id==0U,
+                "reserved grocery texture lost its legacy material route");
+        for(unsigned violation=0;violation<4;++violation) {
+            auto invalid=reserved;
+            if(violation==0)invalid.materials[0].alpha_mode=assets::AssetAlphaMode::Mask;
+            if(violation==1)invalid.materials[0].name="Unrecognized grocery family";
+            if(violation==2)invalid.materials[0].base_color[3]=.5F;
+            if(violation==3)invalid.materials[0].name="Commercial photograph: unrelated family";
+            graphics::RoadRenderMesh rejected;std::string error;
+            require(!graphics::build_asset_preview_mesh(temporary.path,invalid,rejected,&error) &&
+                error.find("grocery photographic material contract")!=std::string::npos,
+                "generic transport bypassed reserved grocery material validation");
+        }
+    }
+    {
+        graphics::RoadRenderMesh seams;
+        auto vertex=originals.back().vertices.front();
+        for(const auto id:{256U,2000U,256U}) {
+            vertex.authored_texture_id=id;seams.vertices.push_back(vertex);
+        }
+        seams.indices={0,1,2};
+        const std::array<std::uint8_t,3> tags{254,254,254};
+        const auto compact=graphics::compact_tile_mesh(seams,tags);
+        require(compact.dictionary.vertices.size()==2U,
+            "welding merged different material identities at coincident vertices");
+        require(graphics::authored_texture_index(graphics::decode_tile_dictionary_vertex(
+            compact.dictionary,compact.indices16[0]))==256U &&
+            graphics::authored_texture_index(graphics::decode_tile_dictionary_vertex(
+            compact.dictionary,compact.indices16[1]))==2000U,
+            "material seam changed after GPU palette compaction");
+    }
+    write_manifest(temporary.path,true);
+    check_legacy_families();
+    for(std::size_t n=0;n<ids.size();++n) {
+        const auto reordered=build(temporary.path,document(ids[n]));
+        require(reordered.indices==originals[n].indices && reordered.vertices.size()==originals[n].vertices.size() &&
+            std::memcmp(reordered.vertices.data(),originals[n].vertices.data(),
+                reordered.vertices.size()*sizeof(graphics::RoadRenderVertex))==0,
+            "manifest row order changed material identity/mesh");
+    }
+    auto persisted=document(2000);std::string error;
+    require(assets::save_document(temporary.path/"fixture.asset",persisted,&error),error);
+    assets::AssetDocument restored;
+    require(assets::load_document(temporary.path/"fixture.asset",restored,&error),error);
+    require(assets::deterministic_hash(restored)==assets::deterministic_hash(persisted),
+        "render transport changed persisted asset schema");
+    check_mesh(build(temporary.path,restored),2000);
+    // Triangle primitive path must carry the same field as quad primitives.
+    auto cylinder=document(2000);cylinder.objects.front().kind=assets::AssetObjectKind::Cylinder;
+    check_mesh(build(temporary.path,cylinder),2000);
+    // OBJ import is a separate production path from the procedural object builder.
+    std::filesystem::create_directories(temporary.path/"models");
+    std::ofstream(temporary.path/"models/fixture.obj")<<"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
+    auto imported=document(2000);imported.objects.clear();imported.mesh_path="models/fixture.obj";
+    check_mesh(build(temporary.path,imported),2000);
+    graphics::RoadRenderMesh rejected;
+    require(!graphics::build_asset_preview_mesh(temporary.path,document(std::uint64_t{UINT32_MAX}+1U),
+        rejected,&error) && error.find("32-bit")!=std::string::npos,
+        "64-bit manifest ID silently truncated to GPU uint32");
+    std::cout<<"authored texture transport: stable IDs, legacy flags, save and GPU dictionary passed\n";
+    return 0;
+} catch(const std::exception& error) {
+    std::cerr<<error.what()<<'\n';return 1;
+}

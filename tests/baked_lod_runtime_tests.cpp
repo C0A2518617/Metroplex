@@ -49,7 +49,7 @@ int main(){
         candidate.indices={0,1,2};
         for(auto& v:candidate.vertices){v.road_profile=0;v.road_flags=0x8000df05U|(52U<<24U);v.asset_material=0x00800080U|1U|(89U<<8U);}
         const auto vb=bytes(candidate.vertices),ib=bytes(candidate.indices);
-        std::vector<std::uint32_t> header{0x31444f4cU,3,3,48};auto file=bytes(header);
+        std::vector<std::uint32_t> header{0x31444f4cU,3,3,sizeof(graphics::RoadRenderVertex)};auto file=bytes(header);
         file.insert(file.end(),vb.begin(),vb.end());file.insert(file.end(),ib.begin(),ib.end());
         write(root/"assets/lod/bicycle.mesh",file);
         const std::vector<fs::path> dependencies{"shaders/basic_vs.cso","shaders/aerial_authored_ps.cso","shaders/authored_opaque_ps.cso",
@@ -62,6 +62,25 @@ int main(){
             for(std::size_t i=0;i<dependencies.size();++i)proof<<' '<<hash({'t','e','s','t'});
         }
         require(graphics::initialize_baked_residential_lods(root/"assets"));
+        // Derived binary meshes may be regenerated; a pre-extension vertex
+        // layout must fail closed rather than reinterpret old 48-byte records.
+        auto old_layout=file;
+        const std::uint32_t old_stride=48U;
+        std::memcpy(old_layout.data()+3U*sizeof(std::uint32_t),&old_stride,sizeof(old_stride));
+        write(root/"assets/lod/bicycle.mesh",old_layout);
+        require(!graphics::initialize_baked_residential_lods(root/"assets"));
+        write(root/"assets/lod/bicycle.mesh",file);
+        require(graphics::initialize_baked_residential_lods(root/"assets"));
+        // This certificate covers the old untextured bicycle only. An authored
+        // texture identity must retain its source mesh and never alias that LOD.
+        auto textured=original;
+        for(auto& vertex:textured.vertices)vertex.authored_texture_id=2000U;
+        const auto textured_before=textured;
+        graphics::append_certified_bicycle_lod(textured,0,0,{0,0,0},0);
+        require(textured.indices==textured_before.indices &&
+            textured.vertices.size()==textured_before.vertices.size() &&
+            std::memcmp(textured.vertices.data(),textured_before.vertices.data(),
+                textured.vertices.size()*sizeof(graphics::RoadRenderVertex))==0);
         source=original;graphics::append_certified_bicycle_lod(source,0,0,{10,20,30},.7);
         require(source.vertices.size()==original.vertices.size()+3);
         require((source.vertices.back().road_profile&0xff800000U)==0xe7800000U);
@@ -76,7 +95,7 @@ int main(){
         require(!exterior.empty() && exterior.size()<original.indices.size());
         const auto exact=graphics::compact_exterior_bicycle(original,exterior);
         const auto exact_vertices=bytes(exact.vertices),exact_indices=bytes(exact.indices);
-        header={0x31444f4cU,static_cast<std::uint32_t>(exact.vertices.size()),static_cast<std::uint32_t>(exact.indices.size()),48};
+        header={0x31444f4cU,static_cast<std::uint32_t>(exact.vertices.size()),static_cast<std::uint32_t>(exact.indices.size()),sizeof(graphics::RoadRenderVertex)};
         file=bytes(header);file.insert(file.end(),exact_vertices.begin(),exact_vertices.end());file.insert(file.end(),exact_indices.begin(),exact_indices.end());
         write(root/"assets/lod/bicycle.mesh",file);
         {
@@ -85,6 +104,21 @@ int main(){
             for(const auto& dependency:dependencies)if(dependency.extension()!=".dds")proof<<' '<<hash({'t','e','s','t'});
         }
         require(graphics::initialize_baked_residential_lods(root/"assets"));
+        // Version 3's exact-exterior fast path must honor the same material
+        // eligibility as projected LODs, even when source vertex counts match.
+        for(unsigned change=0;change<3;++change) {
+            auto modified=original;
+            if(change==0)modified.vertices.back().authored_texture_id=2000U;
+            if(change==1)modified.vertices.back().asset_material=1U;
+            if(change==2)modified.vertices.back().color[3]=.5F;
+            const auto unchanged=modified;
+            graphics::append_certified_bicycle_lod(modified,0,0,{0,0,0},0);
+            require(modified.indices==unchanged.indices &&
+                modified.structural_values==unchanged.structural_values &&
+                modified.vertices.size()==unchanged.vertices.size() &&
+                std::memcmp(modified.vertices.data(),unchanged.vertices.data(),
+                    modified.vertices.size()*sizeof(graphics::RoadRenderVertex))==0);
+        }
         source=original;
         for(auto& v:source.vertices){v.position[0]+=123456.F;v.position[2]-=345678.F;}
         const auto transformed=source;

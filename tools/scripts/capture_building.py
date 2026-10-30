@@ -134,7 +134,11 @@ def build_exporter_with_clang(build_directory: Path) -> Path:
     def compile_one(source: Path) -> tuple[Path, str | None]:
         digest = hashlib.sha256(str(source.relative_to(REPOSITORY)).encode()).hexdigest()[:12]
         object_path = objects / f"{source.stem}-{digest}.o"
-        dependencies = [source, REPOSITORY / "CMakeLists.txt"]
+        # Every render consumer must be rebuilt together when vertex transport
+        # changes. Mixing old 48-byte objects with the new stride corrupts meshes.
+        dependencies = [source, REPOSITORY / "CMakeLists.txt",
+                        REPOSITORY / "engine/graphics/road_render.h",
+                        REPOSITORY / "shaders/authored_texture_encoding.h"]
         if object_path.is_file() and object_path.stat().st_mtime >= max(path.stat().st_mtime for path in dependencies):
             return object_path, None
         result = subprocess.run(
@@ -180,7 +184,9 @@ def build_exporter_with_clang(build_directory: Path) -> Path:
 def ensure_exporter(cmake: Path | None, build_directory: Path, no_build: bool) -> Path:
     exporter = build_directory / "bin" / "metroplex_building_capture_export"
     exporter_inputs = [REPOSITORY / "tools/scripts/building_capture_export.cpp",
-                       REPOSITORY / "CMakeLists.txt"]
+                       REPOSITORY / "CMakeLists.txt",
+                       REPOSITORY / "engine/graphics/road_render.h",
+                       REPOSITORY / "shaders/authored_texture_encoding.h"]
     current = (exporter.is_file() and os.access(exporter, os.X_OK)
                and exporter.stat().st_mtime >= max(path.stat().st_mtime for path in exporter_inputs))
     if current:
@@ -216,12 +222,12 @@ def referenced_textures(mesh_paths: list[Path]) -> set[int]:
             vertex_count = int(header[0])
             for _ in range(vertex_count):
                 row = stream.readline().split()
-                if len(row) != 12:
+                if len(row) not in (12, 13):
                     raise CaptureError(f"invalid production mesh vertex in {mesh_path}")
                 flags, material = int(row[8]), int(row[11])
                 texture = (flags >> 24) & 127
                 extended = bool(material & (1 << 23) and material & (1 << 7) and not material & (1 << 30))
-                texture |= 128 if extended else 0
+                texture = int(row[12]) if len(row) == 13 and int(row[12]) else texture | (128 if extended else 0)
                 if texture:
                     indices.add(texture)
     return indices
@@ -231,16 +237,22 @@ def validate_textures(mesh_paths: list[Path], texture_cache: Path) -> list[dict[
     manifest = REPOSITORY / "assets_source/textures/buildings/textures.manifest"
     if not manifest.is_file():
         raise CaptureError(f"texture manifest is missing: {manifest}")
-    textures = [
-        line.split("|")[3]
-        for line in manifest.read_text(encoding="utf-8").splitlines()
-        if line.startswith("texture|") and len(line.split("|")) > 3
-    ]
+    textures = {}
+    for line in manifest.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("texture|"):
+            continue
+        fields = line.split("|")
+        if len(fields) <= 3:
+            raise CaptureError("invalid production texture manifest entry")
+        identity = int(fields[1])
+        if not 0 < identity <= 0xffffffff or identity in textures:
+            raise CaptureError(f"invalid or duplicate production texture ID {identity}")
+        textures[identity] = fields[3]
     verified: list[dict[str, object]] = []
     for index in sorted(referenced_textures(mesh_paths)):
-        if index > len(textures):
-            raise CaptureError(f"production mesh references texture slice {index}, but the manifest has only {len(textures)}")
-        path = REPOSITORY / "assets_source/textures/buildings" / textures[index - 1]
+        if index not in textures:
+            raise CaptureError(f"production mesh references unknown texture ID {index}")
+        path = REPOSITORY / "assets_source/textures/buildings" / textures[index]
         if not path.is_file():
             raise CaptureError(f"required production texture is missing: {path}")
         data = path.read_bytes()
@@ -259,11 +271,12 @@ def validate_textures(mesh_paths: list[Path], texture_cache: Path) -> list[dict[
                 )
             render_path = lfs_object
             data = render_path.read_bytes()
-        cached_path = texture_cache / textures[index - 1]
+        cached_path = texture_cache / textures[index]
         cached_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(render_path, cached_path)
         verified.append({
-            "slice": index,
+            "slice": index,  # Retained metadata key for existing review consumers.
+            "texture_id": index,
             "path": str(path.relative_to(REPOSITORY)),
             "sha256": hashlib.sha256(data).hexdigest(),
             "bytes": len(data),

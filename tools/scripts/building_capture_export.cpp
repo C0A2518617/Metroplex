@@ -37,7 +37,7 @@ bool write_mesh(const std::filesystem::path& path,
         for (const float value : vertex.color) output << value << ' ';
         output << vertex.road_profile << ' ' << vertex.road_flags << ' '
                << vertex.road_coordinates[0] << ' ' << vertex.road_coordinates[1]
-               << ' ' << vertex.asset_material << '\n';
+               << ' ' << vertex.asset_material << ' ' << vertex.authored_texture_id << '\n';
     }
     for (const auto index : mesh.indices) output << index << ' ';
     output << '\n';

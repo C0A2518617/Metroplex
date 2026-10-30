@@ -58,7 +58,7 @@ inline void legacy_flatten_optional_props(RoadRenderMesh& mesh) {
             const auto f=plane(i);const auto& best=faces[root(mesh.indices[i])];
             const auto component=root(mesh.indices[i]);
             const auto& source_vertex=mesh.vertices[mesh.indices[i]];
-            if(((source_vertex.road_flags>>24U)&127U)==0U && std::abs(best.normal[1])<.8F) {
+            if(authored_texture_index(source_vertex)==0U && std::abs(best.normal[1])<.8F) {
                 if(emitted[component])continue;
                 emitted[component]=true;
                 const float nx=best.normal[0],nz=best.normal[2],norm=std::hypot(nx,nz);
@@ -77,6 +77,7 @@ inline void legacy_flatten_optional_props(RoadRenderMesh& mesh) {
                     v.position[2]=tz*u+nz*best.offset/(norm*norm);
                     v.asset_material=(v.asset_material&~((1U<<6U)|0xff00U))|1U|(128U<<8U);
                     v.road_flags=(v.road_flags&0x80ffffffU)|(121U<<24U);
+                    v.authored_texture_id=0U;
                     v.road_coordinates[0]=(static_cast<float>(motif%2U)+(right?.96875F:.03125F))*.5F;
                     v.road_coordinates[1]=(static_cast<float>(motif/2U)+(top?.03125F:.96875F))*.5F;
                     result.vertices.push_back(v);result.structural_values.push_back(254U);
@@ -105,8 +106,7 @@ inline void legacy_flatten_optional_props(RoadRenderMesh& mesh) {
 // be merged. Position, UV, colour and all material words remain bit-identical;
 // unlike generic cards this keeps side/top silhouettes and lighting intact.
 inline void flatten_optional_props(RoadRenderMesh& mesh) {
-    static_assert(sizeof(RoadRenderVertex)==48);
-    std::map<std::array<unsigned char,49>,std::uint32_t> vertices;
+    std::map<std::array<unsigned char,sizeof(RoadRenderVertex)+1U>,std::uint32_t> vertices;
     RoadRenderMesh result;
     result.vertices.reserve(mesh.vertices.size());result.indices.reserve(mesh.indices.size());
     result.structural_values.reserve(mesh.vertices.size());
@@ -115,12 +115,12 @@ inline void flatten_optional_props(RoadRenderMesh& mesh) {
         if(old>=mesh.vertices.size())return;
         auto& next=remap[old];
         if(next==UINT32_MAX) {
-            std::array<unsigned char,49> key{};
+            std::array<unsigned char,sizeof(RoadRenderVertex)+1U> key{};
             std::memcpy(key.data(),&mesh.vertices[old],sizeof(RoadRenderVertex));
-            key[48]=old<mesh.structural_values.size()?mesh.structural_values[old]:254;
+            key[sizeof(RoadRenderVertex)]=old<mesh.structural_values.size()?mesh.structural_values[old]:254;
             const auto [found,added]=vertices.emplace(key,static_cast<std::uint32_t>(result.vertices.size()));
             next=found->second;
-            if(added){result.vertices.push_back(mesh.vertices[old]);result.structural_values.push_back(key[48]);}
+            if(added){result.vertices.push_back(mesh.vertices[old]);result.structural_values.push_back(key[sizeof(RoadRenderVertex)]);}
         }
         result.indices.push_back(next);
     }

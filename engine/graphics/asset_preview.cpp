@@ -20,6 +20,7 @@
 #include <cmath>
 #include <fstream>
 #include <map>
+#include <limits>
 #include <optional>
 #include <sstream>
 #include <string_view>
@@ -180,7 +181,6 @@ bool resolve_texture_slots(const std::filesystem::path& root,
     for (std::size_t material_index=0;material_index<document.materials.size();++material_index) {
         const auto& requested=document.materials[material_index].texture;
         if (requested.empty()) continue;
-        std::uint32_t slice=0;
         bool found=false;
         for (const auto& texture:registry.definitions()) {
             if (texture.id==assets::fallback_texture_id) continue;
@@ -193,24 +193,39 @@ bool resolve_texture_slots(const std::filesystem::path& root,
                     if (error != nullptr) *error="missing texture: "+requested;
                     return false;
                 }
-                if (slice>=255U || (slice>=127U && !photographic_interior_family(document.materials[material_index]) &&
-                    !assets::grocery_hybrid::photographic(document.materials[material_index]) &&
-                    !commercial_photograph(document.materials[material_index]) &&
-                    !commercial_repeating_texture(document.materials[material_index]))) {
-                    fail(error,"building texture slice limit exceeded");return false;
+                if (texture.id>std::numeric_limits<std::uint32_t>::max()) {
+                    fail(error,"building texture ID exceeds the 32-bit render range");return false;
                 }
                 const auto& grocery_material=document.materials[material_index];
-                if((assets::grocery_hybrid::produce_cell(grocery_material) &&
-                    slice+1U!=assets::grocery_hybrid::produce_encoded_texture) ||
-                   (assets::grocery_hybrid::interior_column(grocery_material) &&
-                    slice+1U!=assets::grocery_hybrid::interior_encoded_texture)) {
-                    fail(error,"grocery photographic texture slice contract mismatch");return false;
+                // These two legacy IDs select dedicated UV crops/day-night
+                // shading. Their opaque, named-family contract is independent
+                // of the old seven-bit packing limit and must remain explicit.
+                const bool produce_atlas=texture.id==assets::grocery_hybrid::produce_encoded_texture ||
+                    texture.name==assets::grocery_hybrid::produce_texture ||
+                    requested==assets::grocery_hybrid::produce_texture;
+                const bool interior_atlas=texture.id==assets::grocery_hybrid::interior_encoded_texture ||
+                    texture.name==assets::grocery_hybrid::interior_texture ||
+                    requested==assets::grocery_hybrid::interior_texture;
+                if((produce_atlas && (texture.id!=assets::grocery_hybrid::produce_encoded_texture ||
+                    !assets::grocery_hybrid::produce_cell(grocery_material))) ||
+                   (interior_atlas && (texture.id!=assets::grocery_hybrid::interior_encoded_texture ||
+                    !assets::grocery_hybrid::interior_column(grocery_material)))) {
+                    fail(error,"grocery photographic material contract mismatch");return false;
                 }
-                slots[material_index]=slice+1U;
+                // IDs 128..176 retain the pre-extension authoring contract.
+                // New generic materials use their stable IDs beyond that
+                // reserved range, independently of manifest row ordering.
+                if(texture.id>=128U && texture.id<=authored_texture_legacy_count &&
+                    !photographic_interior_family(grocery_material) &&
+                    !assets::grocery_hybrid::photographic(grocery_material) &&
+                    !commercial_photograph(grocery_material) &&
+                    !commercial_repeating_texture(grocery_material)) {
+                    fail(error,"legacy building photographic material contract mismatch");return false;
+                }
+                slots[material_index]=static_cast<std::uint32_t>(texture.id);
                 found=true;
                 break;
             }
-            ++slice;
         }
         if (!found) {
             if (document.objects.empty()) continue;
@@ -230,12 +245,14 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     }
     const auto* material=material_index<document.materials.size()?&document.materials[material_index]:nullptr;
     const auto encoded=material_index<texture_slots.size()?texture_slots[material_index]:0U;
-    const auto flags=material_flags(material,encoded);
+    auto flags=material_flags(material,encoded);
     auto asset_flags=asset_material_flags(material,
         document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
         (document.provenance.starts_with("Metroplex grocery merchandising v5;") ||
          document.provenance.starts_with("Metroplex grocery market finish v6;")));
-    if(encoded>127U)asset_flags|=photographic_texture_high_bit_marker;
+    const auto explicit_texture=authored_texture_needs_explicit_id(encoded,asset_flags)?encoded:0U;
+    if(explicit_texture!=0U)flags&=0x80ffffffU;
+    else if(encoded>127U)asset_flags|=photographic_texture_high_bit_marker;
     if (encoded >= 15U && encoded <= 22U) {
         // Window quads reset UVs to zero. Give each authored opening a stable
         // identity instead of synchronizing every room on the same facade.
@@ -309,7 +326,7 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         const auto point=document_transform(local[corner],document);
         const auto color=material==nullptr?std::array<float,4>{0.75F,0.78F,0.82F,1.0F}:material->base_color;
         mesh.vertices.push_back({{point.x,point.y,point.z},{color[0],color[1],color[2],color[3]},
-            {uv[corner][0],uv[corner][1]},surface_wear==0U?0U:0x30000000U|(surface_wear<<23U),flags,asset_flags});
+            {uv[corner][0],uv[corner][1]},surface_wear==0U?0U:0x30000000U|(surface_wear<<23U),flags,asset_flags,explicit_texture});
     }
     mesh.indices.insert(mesh.indices.end(),{base,base+1U,base+2U,base,base+2U,base+3U});
     return true;
@@ -564,18 +581,21 @@ bool append_triangle(RoadRenderMesh& mesh, const assets::AssetDocument& document
         fail(error,"preview geometry limit exceeded"); return false;
     }
     const auto& material=document.materials[material_index];
-    const auto flags=material_flags(&material,texture_slots[material_index]);
+    auto flags=material_flags(&material,texture_slots[material_index]);
     auto asset_flags=asset_material_flags(&material,
         document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
         (document.provenance.starts_with("Metroplex grocery merchandising v5;") ||
          document.provenance.starts_with("Metroplex grocery market finish v6;")));
-    if(texture_slots[material_index]>127U)asset_flags|=photographic_texture_high_bit_marker;
+    const auto encoded=texture_slots[material_index];
+    const auto explicit_texture=authored_texture_needs_explicit_id(encoded,asset_flags)?encoded:0U;
+    if(explicit_texture!=0U)flags&=0x80ffffffU;
+    else if(encoded>127U)asset_flags|=photographic_texture_high_bit_marker;
     const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::size_t corner=0;corner<3U;++corner) {
         const auto point=document_transform(points[corner],document);
         mesh.vertices.push_back({{point.x,point.y,point.z},
             {material.base_color[0],material.base_color[1],material.base_color[2],material.base_color[3]},
-            {uv[corner].u,uv[corner].v},0U,flags,asset_flags});
+            {uv[corner].u,uv[corner].v},0U,flags,asset_flags,explicit_texture});
     }
     mesh.indices.insert(mesh.indices.end(),{base,base+1U,base+2U});
     return true;
@@ -859,12 +879,14 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
         const auto lettering_material=face_materials[std::size_t(&face-faces.data())];
         const auto* material=document.materials.empty()?nullptr:&document.materials[lettering_material];
         const auto encoded=texture_slots.size()>lettering_material?texture_slots[lettering_material]:0U;
-        const auto flags=material_flags(material,encoded);
+        auto flags=material_flags(material,encoded);
         auto asset_flags=asset_material_flags(material,
             document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
             (document.provenance.starts_with("Metroplex grocery merchandising v5;") ||
              document.provenance.starts_with("Metroplex grocery market finish v6;")));
-        if(encoded>127U)asset_flags|=photographic_texture_high_bit_marker;
+        const auto explicit_texture=authored_texture_needs_explicit_id(encoded,asset_flags)?encoded:0U;
+        if(explicit_texture!=0U)flags&=0x80ffffffU;
+        else if(encoded>127U)asset_flags|=photographic_texture_high_bit_marker;
         if (mesh.vertices.size()+3U>limits.max_vertices || mesh.indices.size()+3U>limits.max_indices) {
             fail(error,"preview geometry limit exceeded"); return false;
         }
@@ -899,7 +921,7 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
                 assets::daily_shops::owns_lot(document)?assets::daily_shops::schedule(document):0U;
             const auto letter_profile=low_reference?0x10000000U|(7U<<23U)|(letter_schedule<<26U):0U;
             mesh.vertices.push_back({{point.x,point.y,point.z},{color[0],color[1],color[2],color[3]},
-                {uv.u,1.0F-uv.v},letter_profile,flags,asset_flags|(low_reference?architectural_lighting_material_marker:0U)});
+                {uv.u,1.0F-uv.v},letter_profile,flags,asset_flags|(low_reference?architectural_lighting_material_marker:0U),explicit_texture});
             mesh.indices.push_back(vertex_index);
             if(indexed_lettering)lettering_vertices.emplace(key,vertex_index);
         }

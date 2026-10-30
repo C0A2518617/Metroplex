@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 import struct
+from texture_manifest import read_texture_manifest
 
 
 def validate_dds(path, width, height, mip_count):
@@ -32,19 +33,17 @@ def validate_dds(path, width, height, mip_count):
 
 def verify(runtime):
     manifest = runtime / 'assets/textures/buildings/textures.manifest'
-    ids = sorted(int(row.split('|')[1]) for row in manifest.read_text(encoding='utf-8-sig').splitlines()
-                 if row.startswith('texture|') and row.split('|')[1] != '0')
-    if not ids or ids != list(range(1, len(ids) + 1)):
-        raise ValueError('building texture IDs must be contiguous and unique from 1')
+    definitions = read_texture_manifest(manifest)
     failures = []
-    for group, count, width, mips in [('buildings', len(ids), 512, 10), ('roads', 24, 1024, 11)]:
-        for index in range(count):
+    groups = [('buildings', [dimension for _, _, dimension in definitions]), ('roads', [1024] * 24)]
+    for group, dimensions in groups:
+        for index, width in enumerate(dimensions):
             path = runtime / f'assets/textures/bc7/{group}/{index}.dds'
             try:
-                validate_dds(path, width, width, mips)
+                validate_dds(path, width, width, width.bit_length())
             except (OSError, ValueError) as error:
                 failures.append(f'{path}: {error}')
-    return failures, len(ids) + 24
+    return failures, len(definitions) + 24
 
 
 def main():

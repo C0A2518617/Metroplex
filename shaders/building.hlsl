@@ -32,10 +32,15 @@ cbuffer CameraConstants : register(b0) {
     float waterLevel;
 };
 
-cbuffer BuildingTextureConstants : register(b1) { uint textureSliceCount; };
+cbuffer BuildingTextureConstants : register(b1) { uint textureSliceCountRaw; };
 Texture2DArray buildingTextures : register(t0);
 Texture2D<float4> buildingNormalMap : register(t7);
 SamplerState buildingSampler : register(s0);
+#define AUTHORED_LEGACY_TEXTURE buildingTextures
+#define AUTHORED_TEXTURE_SAMPLER buildingSampler
+#define AUTHORED_TEXTURE_COUNT_RAW textureSliceCountRaw
+#include "authored_texture_pool.hlsli"
+#define textureSliceCount (textureSliceCountRaw & authored_texture_count_mask)
 SamplerComparisonState shadowSampler : register(s1);
 
 cbuffer TerrainMaterialConstants : register(b2) {
@@ -295,10 +300,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // Near texels keep their native mip; only minified facades are biased.
     const float lodBias = lerp(0.15f, 2.10f,
         stabilization);
-    const float4 detailedColor = buildingTextures.SampleBias(buildingSampler,
+    const float4 detailedColor = sampleMaterialTextureBias(
         float3(input.uv, (float)slice), lodBias);
     const float broadBias = input.surface == SurfaceWindow ? 2.4f : 1.8f;
-    const float4 broadColor = buildingTextures.SampleBias(buildingSampler,
+    const float4 broadColor = sampleMaterialTextureBias(
         float3(input.uv, (float)slice), lodBias + broadBias);
     // Wall photography carries sub-pixel detail that crawls once a facade is
     // minified, so distant facades blend toward a stable mip average. Up close

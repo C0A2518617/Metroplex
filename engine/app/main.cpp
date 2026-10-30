@@ -25,6 +25,7 @@
 #include "engine/game/simulation_batch_budget.h"
 #include "engine/simulation/population_demography.h"
 #include "engine/app/performance_statistics.h"
+#include "engine/app/performance_scene_readiness.h"
 #include "engine/app/diagnostic_city_input.h"
 #include "engine/app/service_snapshot.h"
 #include "engine/core/log.h"
@@ -3058,6 +3059,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 launch_arguments.has_exact_flag(L"--capture-deterministic") ||
                 launch_arguments.has_exact_flag(L"--perf-wide-pan") || launch_arguments.has_exact_flag(L"--perf-city-loop") ||
                 launch_arguments.has_exact_flag(L"--perf-pitch-sweep") || launch_arguments.has_exact_flag(L"--perf-zoom-sweep") ||
+                launch_arguments.has_exact_flag(L"--perf-time-based-zoom") ||
                 launch_arguments.has_exact_flag(L"--perf-pointer-sweep") || launch_arguments.has_exact_flag(L"--perf-cap-60") ||
                 launch_arguments.has_exact_flag(L"--perf-lod-sequence") ||
                 arguments.find(L"--perf-scene-capture") != std::wstring::npos ||
@@ -16070,6 +16072,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             "none","economy","land-value","power","water","sewage","air","other"};
         constexpr std::array<std::string_view,8> perf_info_count_names{
             "none","economy","land_value","power","water","sewage","air","other"};
+        constexpr std::array<std::string_view,13> perf_material_names{
+            "resident_building_textures", "building_texture_bytes", "material_pool_bytes",
+            "material_pool_retired_bytes", "material_pool_staging_bytes", "material_pool_upload_bytes",
+            "material_pool_budget_bytes", "material_pool_evictions", "material_pool_fallbacks",
+            "material_pool_resident", "material_pool_requested", "material_pool_pending", "material_pool_failed"};
         struct PerfAccumulator {
             struct FramePhases {
                 PerfInfoView info_view = PerfInfoView::Other;
@@ -16077,6 +16084,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 double overlay_gpu_ms = 0.0, gpu_ms = 0.0;
                 double render_scale = 1.0;
                 std::uint32_t render_scale_changes = 0;
+                std::array<std::uint64_t,13> material_metrics{};
                 double simulation_ms = 0.0;
                 double web_snapshot_ms = 0.0, native_ui_ms = 0.0;
                 double render_call_ms = 0.0, frame_cap_ms = 0.0;
@@ -16206,6 +16214,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::uint64_t render_scale_reduced_frames = 0;
             std::uint64_t render_scale_changes = 0;
             std::uint64_t dynamic_resolution_active_frames = 0;
+            std::array<std::uint64_t,13> material_first{}, material_last{}, material_peak{};
+            std::uint64_t material_upload_bytes_total = 0;
             double fps = 0.0;
             double cpu_ms = 0.0;
             double gpu_ms = 0.0;
@@ -17148,12 +17158,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             throw std::runtime_error("high resolution frame timer unavailable");
         const bool perf_still_camera = perf_ui_soak && arguments.find(L"--perf-still-camera") != std::wstring::npos;
         const bool perf_time_based_camera = launch_arguments.has_exact_flag(L"--perf-time-based-camera");
+        const bool perf_time_based_zoom = launch_arguments.has_exact_flag(L"--perf-time-based-zoom");
+        if (perf_time_based_zoom && (!perf_ui_soak || perf_scenario != L"static" || !perf_still_camera ||
+            perf_time_based_camera || launch_arguments.has_exact_flag(L"--perf-zoom-sweep") ||
+            launch_arguments.has_exact_flag(L"--perf-pitch-sweep") || launch_arguments.has_exact_flag(L"--perf-wide-pan") ||
+            launch_arguments.has_exact_flag(L"--perf-city-loop") || launch_arguments.has_exact_flag(L"--perf-lod-sequence")))
+            throw std::runtime_error("perf-time-based-zoom requires perf-ui-soak static and perf-still-camera without other camera modes");
         if (perf_time_based_camera && (!perf_ui_soak || perf_scenario != L"pan" || perf_still_camera ||
             launch_arguments.has_exact_flag(L"--perf-static-scene") || launch_arguments.has_exact_flag(L"--perf-wide-pan") ||
             launch_arguments.has_exact_flag(L"--perf-city-loop") || launch_arguments.has_exact_flag(L"--perf-pitch-sweep") ||
             launch_arguments.has_exact_flag(L"--perf-zoom-sweep")))
             throw std::runtime_error("perf-time-based-camera requires perf-ui-soak pan without other camera modes");
         std::optional<std::chrono::steady_clock::time_point> perf_time_pan_started;
+        std::optional<std::chrono::steady_clock::time_point> perf_time_zoom_started;
         double perf_time_pan_origin_x = 0.0;
         const bool perf_pointer_sweep = perf_ui_soak && arguments.find(L"--perf-pointer-sweep") != std::wstring::npos;
         bool perf_pointer_sweep_started = false;
@@ -21238,6 +21255,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool city_news_release_requested=false;
         unsigned priority_test_stage=0;
         std::optional<bool> priority_test_ui;
+        bool priority_test_snapshot_posted = false;
         std::chrono::steady_clock::time_point priority_test_next{};
         std::uint64_t priority_test_frame=0,priority_test_tick=0;
         const auto startup_initial_population=utility_world.total_population();
@@ -21343,10 +21361,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 // Experience-course inputs own the camera. The background soak
                 // orbit otherwise moves the picking ray between move and click.
-                // A time-based pan owns the entire camera pose. The generic
+                // Time-based motion owns the entire camera pose. The generic
                 // soak orbit must not add a hidden zoom or sideways motion.
-                if (perf_time_based_camera) camera = soak_camera_origin;
-                if (construction_cycle_complete && !experience_course && !perf_time_based_camera) {
+                if (perf_time_based_camera || perf_time_based_zoom) camera = soak_camera_origin;
+                if (construction_cycle_complete && !experience_course && !perf_time_based_camera && !perf_time_based_zoom) {
                     camera.center_x = soak_camera_origin.center_x + 40 * std::sin(elapsed * .05);
                     camera.center_y = soak_camera_origin.center_y + 40 * std::cos(elapsed * .05);
                     camera.world_height = soak_camera_origin.world_height * (1 + .3 * std::sin(elapsed * .03));
@@ -21495,6 +21513,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             previous_frame_phases.overlay_gpu_ms=previous_render_metrics.overlay_gpu_ms;
             previous_frame_phases.render_scale=previous_render_metrics.render_scale;
             previous_frame_phases.render_scale_changes=previous_render_metrics.render_scale_changes;
+            previous_frame_phases.material_metrics = {
+                previous_render_metrics.resident_building_textures, previous_render_metrics.building_texture_bytes,
+                previous_render_metrics.material_pool_bytes, previous_render_metrics.material_pool_retired_bytes,
+                previous_render_metrics.material_pool_staging_bytes, previous_render_metrics.material_pool_upload_bytes,
+                previous_render_metrics.material_pool_budget_bytes, previous_render_metrics.material_pool_evictions,
+                previous_render_metrics.material_pool_fallbacks, previous_render_metrics.material_pool_resident,
+                previous_render_metrics.material_pool_requested, previous_render_metrics.material_pool_pending,
+                previous_render_metrics.material_pool_failed};
             previous_frame_phases.resource_creation_ms = previous_render_metrics.resource_creation_ms;
             previous_frame_phases.rail_upload_ms = previous_render_metrics.rail_upload_ms;
             previous_frame_phases.rail_train_upload_ms = previous_render_metrics.rail_train_upload_ms;
@@ -21888,7 +21914,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         priority_test_next=frame_time+std::chrono::milliseconds{600};
                     };
                     if(priority_test_stage==0U) {exercise_priority(0);priority_test_stage=1;}
-                    else if(priority_test_stage==1U && simulation_priority_mode && frame_time>=priority_test_next && priority_test_ui.value_or(false)) {
+                    else if(priority_test_stage==1U && simulation_priority_mode && priority_test_snapshot_posted &&
+                            frame_time>=priority_test_next && priority_test_ui.value_or(false)) {
                         if(!simulation_priority_mode || player_ui.speed!=ui::SimulationSpeed::Paused)
                             throw std::runtime_error("F5 repeated key or paused-state regression");
                         priority_test_frame=renderer.frame_serial();priority_test_tick=utility_tick;
@@ -25278,6 +25305,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     camera.yaw = blend(1.55, .20);
                     camera.pitch = blend(1.49, 1.10);
                     camera.target_height = blend(3.0, 75.0);
+                }
+                if (perf_time_based_zoom) {
+                    camera.world_height = soak_camera_origin.world_height * .2;
+                    camera.distance = soak_camera_origin.distance * .2;
+                    const bool measurement_ready = perf_require_ready_scene ?
+                        (perf_ready_scene_frame && rendered_frames >= *perf_ready_scene_frame + perf_warmup_frames) :
+                        rendered_frames >= static_cast<std::uint64_t>(std::max(1U, perf_warmup_frames));
+                    if (measurement_ready) {
+                        if (!perf_time_zoom_started) perf_time_zoom_started = frame_time;
+                        const double seconds = std::chrono::duration<double>(frame_time-*perf_time_zoom_started).count();
+                        // Twelve-second near/far/near loop, independent of frame rate and startup time.
+                        const double phase = .5 - .5 * std::cos(seconds * (2.0 * std::numbers::pi / 12.0));
+                        const double scale = std::exp(std::log(.2) + phase * std::log(20.0));
+                        camera.world_height = soak_camera_origin.world_height * scale;
+                        camera.distance = soak_camera_origin.distance * scale;
+                    }
                 }
                 if (!perf_capture_path.empty() && rendered_frames >= perf_warmup_frames &&
                     (perf_scenario == L"pan" || perf_scenario == L"dense" ||
@@ -32762,6 +32805,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         else ++web_snapshot_full_posts;
                         web_snapshot_transport.commit(std::move(transport_packet));
                         last_web_ui_snapshot = frame_time;
+                        if (city_startup_self_test && priority_test_stage == 1U &&
+                            simulation_priority_mode && !priority_test_snapshot_posted) {
+                            // Start the existing browser settle interval only
+                            // after F5 is applied and its state has been posted.
+                            // Slow frames before that point are not UI wait time.
+                            priority_test_snapshot_posted = true;
+                            priority_test_next = std::chrono::steady_clock::now() + std::chrono::milliseconds{600};
+                        }
                         if (include_web_construction_catalog) {
                             web_construction_catalog_sent=web_construction_catalog_revision;
                             web_direct_selection_sent=direct_building_selection;
@@ -35683,7 +35734,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const bool empty_activity_network = road_source.segments().empty() &&
                     rail_network.edges().empty() && rail_network.stations().empty() &&
                     rail_network.depots().empty();
+                // Natural maps may retain distant transport stubs while this
+                // completed local view has no traffic origins or actors.
+                const bool empty_actor_view_ready = app::performance_empty_actor_view_ready(
+                    road_activity_worker.metrics(), reported_road_activity,
+                    inspectable_road_actors.actor_count, road_activity_worker.needs_request(), utility_tick);
                 const bool local_actors_ready = empty_activity_network ||
+                    empty_actor_view_ready ||
                     !graphics::metro_draw_local_roads(local_activity_band) ||
                     vegetation_stop_probe ||
                     (graphics::road_activity_visibility_for_camera(camera.world_height).individual <= .001 ?
@@ -35730,10 +35787,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto& resident = renderer.vegetation_visibility_metrics();
                 const auto& actors = road_activity_worker.metrics();
                 core::log(core::LogLevel::Info, std::format(
-                    "Performance scene readiness: vegetation completed={} running={} queued={} installs={} pending={}; actors completed={} expired={} worker_ms={:.2f}",
+                    "Performance scene readiness: vegetation completed={} running={} queued={} installs={} pending={}; actors completed={} expired={} worker_ms={:.2f} publications={} running={} queued={} needs_request={} published_tick={} current_tick={} considered={} candidates={} instances={}",
                     vegetation.completed, vegetation.running, vegetation.queued,
                     resident.scene_installs, resident.pending_tiles, actors.actor_completed,
-                    actors.expired, actors.worker_ms));
+                    actors.expired, actors.worker_ms, actors.completed, actors.running, actors.queued,
+                    road_activity_worker.needs_request(), actors.published_tick, utility_tick,
+                    reported_road_activity.considered_segments,
+                    reported_road_activity.candidate_vehicle_count + reported_road_activity.candidate_pedestrian_count,
+                    inspectable_road_actors.actor_count));
             }
             const auto measured_after = perf_require_ready_scene ?
                 perf_ready_scene_frame.value_or(std::numeric_limits<std::uint64_t>::max()-perf_warmup_frames) +
@@ -35770,6 +35831,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_accumulator.render_scale_reduced_frames += metrics.render_scale < 1.0F;
                 perf_accumulator.render_scale_changes += metrics.render_scale_changes;
                 perf_accumulator.dynamic_resolution_active_frames += metrics.dynamic_resolution_active;
+                const auto& material_sample = previous_frame_phases.material_metrics;
+                if (perf_accumulator.samples == 0U) perf_accumulator.material_first = material_sample;
+                perf_accumulator.material_last = material_sample;
+                for (std::size_t i=0; i<material_sample.size(); ++i)
+                    perf_accumulator.material_peak[i] = std::max(perf_accumulator.material_peak[i], material_sample[i]);
+                perf_accumulator.material_upload_bytes_total += metrics.material_pool_upload_bytes;
                 perf_accumulator.overlay_gpu_ms += metrics.overlay_gpu_ms;
                 ++perf_accumulator.info_view_frames[static_cast<std::size_t>(previous_frame_phases.info_view)];
                 perf_accumulator.info_view_validated &= previous_frame_phases.info_view_valid;
@@ -35990,7 +36057,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto frame_statistics = app::performance_statistics(perf_accumulator.frame_times_ms);
                     std::ofstream frame_csv(perf_capture_path.string() + ".frames.csv", std::ios::trunc);
                     frame_csv.precision(17);
-                    frame_csv << "frame_ms,speed,simulation_ms,web_snapshot_ms,native_ui_ms,render_call_ms,frame_cap_ms,other_ms,overview_prepare_ms,render_prewarm_ms,pump_ms,pre_sim_ms,post_sim_ms,prepare_draw_ms,road_activity_ms,simulation_steps,transport_wait,camera_pitch,camera_world_height,rail_build_ms,rail_append_ms,rail_set_ms,rail_train_ms,rail_bounds_width,rail_bounds_depth,rail_worker_ms,rail_coverage_miss,building_detail_worker_ms,building_detail_stage_ms,building_detail_ready,building_detail_wanted,overview_snapshot_ms,overview_drain_ms,overview_install_ms,terrain_upload_ms,water_upload_ms,terrain_stream_cpu_ms,water_stream_cpu_ms,vegetation_population_ms,vegetation_request_ms,vegetation_poll_ms,vegetation_install_ms,traffic_stats_ms,advisor_cpu_ms,hud_model_ms,road_lod_request_ms,train_generic_ms,train_authored_ms,train_publish_ms,renderer_setup_ms,renderer_shadow_ms,renderer_ground_ms,renderer_buildings_ms,renderer_water_ms,renderer_finish_ms,loop_prefix_ms,frame_tail_ms,capacity_inputs_ms,civic_demand_ms,civic_access_ms,civic_allocation_ms,civic_statistics_ms,goods_tick_ms,goods_publish_ms,goods_statistics_ms,goods_road_colour_ms,info_view,overlay_gpu_ms,gpu_ms,resource_creation_ms,rail_upload_ms,rail_train_upload_ms,resource_creations,resource_pool_reclaim_ms,actor_template_upload_ms,compact_actor_update_ms,input_frame_wait_ms,input_to_submit_ms,sample_index,absolute_tick_begin,absolute_tick_end,sample_rendered_frame,planned_ticks,batch_budget_ms,batch_stop_reason,render_scale,render_scale_changes\n";
+                    frame_csv << "frame_ms,speed,simulation_ms,web_snapshot_ms,native_ui_ms,render_call_ms,frame_cap_ms,other_ms,overview_prepare_ms,render_prewarm_ms,pump_ms,pre_sim_ms,post_sim_ms,prepare_draw_ms,road_activity_ms,simulation_steps,transport_wait,camera_pitch,camera_world_height,rail_build_ms,rail_append_ms,rail_set_ms,rail_train_ms,rail_bounds_width,rail_bounds_depth,rail_worker_ms,rail_coverage_miss,building_detail_worker_ms,building_detail_stage_ms,building_detail_ready,building_detail_wanted,overview_snapshot_ms,overview_drain_ms,overview_install_ms,terrain_upload_ms,water_upload_ms,terrain_stream_cpu_ms,water_stream_cpu_ms,vegetation_population_ms,vegetation_request_ms,vegetation_poll_ms,vegetation_install_ms,traffic_stats_ms,advisor_cpu_ms,hud_model_ms,road_lod_request_ms,train_generic_ms,train_authored_ms,train_publish_ms,renderer_setup_ms,renderer_shadow_ms,renderer_ground_ms,renderer_buildings_ms,renderer_water_ms,renderer_finish_ms,loop_prefix_ms,frame_tail_ms,capacity_inputs_ms,civic_demand_ms,civic_access_ms,civic_allocation_ms,civic_statistics_ms,goods_tick_ms,goods_publish_ms,goods_statistics_ms,goods_road_colour_ms,info_view,overlay_gpu_ms,gpu_ms,resource_creation_ms,rail_upload_ms,rail_train_upload_ms,resource_creations,resource_pool_reclaim_ms,actor_template_upload_ms,compact_actor_update_ms,input_frame_wait_ms,input_to_submit_ms,sample_index,absolute_tick_begin,absolute_tick_end,sample_rendered_frame,planned_ticks,batch_budget_ms,batch_stop_reason,render_scale,render_scale_changes";
+                    for (const auto name : perf_material_names) frame_csv << ',' << name;
+                    frame_csv << '\n';
                     double web_sum = 0.0, render_sum = 0.0, cap_sum = 0.0, native_sum = 0.0, other_sum = 0.0;
                     double overview_sum = 0.0, prewarm_sum = 0.0;
                     for (std::size_t i = 0; i < perf_accumulator.frame_times_ms.size(); ++i) {
@@ -36042,10 +36111,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             << ',' << i << ',' << phases.diagnostic_tick_begin << ',' << phases.diagnostic_tick_end
                             << ',' << phases.diagnostic_rendered_frame << ',' << phases.diagnostic_planned_steps
                             << ',' << phases.diagnostic_batch_budget_ms << ',' << phases.diagnostic_stop_reason
-                            << ',' << phases.render_scale << ',' << phases.render_scale_changes << '\n';
+                            << ',' << phases.render_scale << ',' << phases.render_scale_changes;
+                        for (const auto value : phases.material_metrics) frame_csv << ',' << value;
+                        frame_csv << '\n';
                     }
                     if (!frame_csv || !out) throw std::runtime_error("cannot write performance results");
                     out.precision(12);
+                    for (std::size_t i=0; i<perf_material_names.size(); ++i) {
+                        out << perf_material_names[i] << "_last=" << perf_accumulator.material_last[i] << '\n'
+                            << perf_material_names[i] << "_peak=" << perf_accumulator.material_peak[i] << '\n';
+                    }
+                    out << "material_pool_upload_bytes_total=" << perf_accumulator.material_upload_bytes_total << '\n';
+                    // These are cumulative runtime counters. Expose the first
+                    // sample too; subtract it from last, never sum the counter.
+                    out << "material_pool_evictions_first=" << perf_accumulator.material_first[7] << '\n'
+                        << "material_pool_fallbacks_first=" << perf_accumulator.material_first[8] << '\n';
                     // One-time, post-load reference location for repeatable water-side
                     // visual comparisons. Never scan waterways in the frame loop.
                     if (arguments.find(L"--g0-water-reference") != std::wstring::npos) {
@@ -36275,6 +36355,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nperf_pan_speed=" << perf_pan_speed
                         << "\nperf_frozen_animation=" << perf_frozen_animation
                         << "\nperf_time_based_camera=" << perf_time_based_camera
+                        << "\nperf_time_based_zoom=" << perf_time_based_zoom
+                        << "\nperf_time_based_zoom_period_seconds=" << (perf_time_based_zoom ? 12.0 : 0.0)
                         << "\nperf_time_based_pan_speed=" << (perf_time_based_camera ? 7.2 : 0.0)
                         << "\nperf_time_based_pan_origin_x=" << perf_time_pan_origin_x
                         << "\nroad_activity_async_coalesced=" << actor_async.coalesced

@@ -1,5 +1,6 @@
 #pragma once
 #include "shaders/parcel_material.h"
+#include "shaders/authored_texture_encoding.h"
 #include "engine/graphics/city_detail_tuning.h"
 
 #include "engine/graphics/corridor_render.h"
@@ -34,6 +35,9 @@ struct RoadRenderVertex {
     // Asset Builder-only alpha-test metadata. Keeping it separate avoids
     // stealing bits from the mature road/material flag contracts.
     std::uint32_t asset_material = 0;
+    // Render-only stable manifest ID. Zero retains the legacy packed texture
+    // contract; nonzero IDs never borrow alpha, glazing or lighting bits.
+    std::uint32_t authored_texture_id = 0;
 };
 
 // Preview/data meshes use this otherwise-unused asset-material bit to remain
@@ -57,11 +61,8 @@ inline constexpr std::uint32_t storefront_glazing_family_mask = 3U <<
 // window hashes also use bit 7 but never bit 23; clear glazing has bit 30.
 inline constexpr std::uint32_t photographic_texture_high_bit_marker=1U<<7U;
 inline constexpr std::uint32_t authored_texture_index(const RoadRenderVertex& vertex) noexcept {
-    const auto low=(vertex.road_flags>>24U)&127U;
-    const bool extended=(vertex.asset_material&storefront_glazing_material_marker)!=0U &&
-        (vertex.asset_material&photographic_texture_high_bit_marker)!=0U &&
-        (vertex.asset_material&(1U<<30U))==0U;
-    return low|(extended?128U:0U);
+    return decode_authored_texture_id(vertex.road_flags,vertex.asset_material,
+        vertex.authored_texture_id);
 }
 // Standalone bit 25 (without storefront bit 23) retains reference-house local
 // coordinates in road_profile with top bits 11; the cafe uses 10. VS clears
