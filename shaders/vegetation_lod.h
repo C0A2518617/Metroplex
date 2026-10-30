@@ -17,6 +17,20 @@ static const VegetationLodWord vegetation_resident_colour_marker = 0x56454743U;
 static const VegetationLodWord vegetation_resident_shadow_marker = 0x56454753U;
 static const float vegetation_resident_maximum_distance_squared = 12128.0f * 12128.0f;
 
+// Nine 6-bit half-metre stand root offsets span the two instance ID words.
+// Shared with CPU tests, including the crown that crosses the 32-bit boundary.
+VEGETATION_LOD_FUNCTION VegetationLodWord vegetation_stand_height_units(
+    VegetationLodWord low, VegetationLodWord high, VegetationLodWord crown) {
+    if(crown>=9U) return 0U;
+    const VegetationLodWord offset=crown*6U;
+    if(offset<32U) {
+        VegetationLodWord value=low>>offset;
+        if(offset>26U) value|=high<<(32U-offset);
+        return value&63U;
+    }
+    return (high>>(offset-32U))&63U;
+}
+
 VEGETATION_LOD_FUNCTION bool vegetation_shadow_instance_selected(VegetationLodWord landCover) {
     const VegetationLodWord lod = (landCover >> 8U) & 3U;
     const VegetationLodWord ready = (landCover >> 16U) & 3U;
@@ -59,6 +73,9 @@ VEGETATION_LOD_FUNCTION bool vegetation_resident_instance_selected(
     const VegetationLodWord lod = (landCover >> 8U) & 3U;
     const VegetationLodWord readyMask = (landCover >> 16U) & 7U;
     const float safeScale = lodScale > 0.0f ? lodScale : 1.0f;
+    const float scaledDistanceSquared=distanceSquared/(safeScale*safeScale);
+    if ((landCover & (1U<<20U)) != 0U && scaledDistanceSquared < 2936.0f*2936.0f) return false;
+    if ((landCover & (1U<<19U)) != 0U && scaledDistanceSquared > 3440.0f*3440.0f) return false;
     return distanceSquared <= vegetation_resident_maximum_distance_squared &&
         (vegetation_ready_draw_mask_squared(distanceSquared / (safeScale * safeScale),
             readyMask) & (1U << lod)) != 0U;
@@ -67,6 +84,14 @@ VEGETATION_LOD_FUNCTION bool vegetation_resident_instance_selected(
 VEGETATION_LOD_FUNCTION bool vegetation_resident_instance_selected(
     VegetationLodWord marker, float distanceSquared, VegetationLodWord landCover) {
     return vegetation_resident_instance_selected(marker,distanceSquared,landCover,1.0f);
+}
+
+// Start after the Mid/Far overlap so the stand never races a Mid owner.
+VEGETATION_LOD_FUNCTION float vegetation_stand_transition(float distance) {
+    if(distance<=3000.0f) return 0.0f;
+    if(distance>=3400.0f) return 1.0f;
+    const float t=(distance-3000.0f)/400.0f;
+    return t*t*(3.0f-2.0f*t);
 }
 
 // Near/Mid without an adjacent ready representation can never discard in
@@ -84,7 +109,9 @@ VEGETATION_LOD_FUNCTION VegetationLodWord vegetation_lod_transition_data(
     // complete, including when its shadow-only prototype is a coarser LOD.
     const VegetationLodWord readyMask = marker == vegetation_resident_shadow_marker ?
         0U : ((landCover >> 16U) & 7U);
-    return (1U + ((landCover >> 8U) & 3U)) | (readyMask << 8U);
+    return (1U + ((landCover >> 8U) & 3U)) | (readyMask << 8U) |
+        (marker == vegetation_resident_colour_marker ?
+            (((landCover >> 8U) & (3U << 11U)) | (1U << 13U)) : 0U);
 }
 
 #undef VEGETATION_LOD_FUNCTION

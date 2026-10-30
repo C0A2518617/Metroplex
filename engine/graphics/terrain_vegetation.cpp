@@ -46,43 +46,11 @@ double vegetation_noise(std::uint64_t seed, double x, double z, double scale) no
 double projected_lod_density(terrain::TerrainLandCover cover,
     TerrainVegetationLod lod, double moisture, double patch,
     terrain::TerrainLandform landform) noexcept {
-    // LOD is geometry only. Every level represents the same canonical 9 m
+    // LOD is geometry only. Every level represents the same canonical 8 m
     // world-cell tree, so ecology acceptance must not change with distance.
     // Keeping the parameter makes that contract explicit at the call site.
     (void)lod;
-    double near_density = 0.0;
-    switch (cover) {
-    case terrain::TerrainLandCover::Water: return 0.0;
-    case terrain::TerrainLandCover::Wetland: near_density = 0.025 + moisture * 0.035; break;
-    case terrain::TerrainLandCover::OpenLand: near_density = 0.002; break;
-    case terrain::TerrainLandCover::Grassland: near_density = 0.008; break;
-    case terrain::TerrainLandCover::RiparianForest: near_density = 0.78; break;
-    case terrain::TerrainLandCover::Forest: near_density = 0.94; break;
-    case terrain::TerrainLandCover::SparseForest: near_density = 0.42; break;
-    case terrain::TerrainLandCover::Rock: near_density = 0.001; break;
-    }
-    // The authored biome defines where woodland is possible. World-space
-    // noise then gives it dense grove interiors, feathered edges and clearings;
-    // geometry LOD never changes either the placement or acceptance test.
-    const bool woodland = cover == terrain::TerrainLandCover::Forest ||
-        cover == terrain::TerrainLandCover::SparseForest ||
-        cover == terrain::TerrainLandCover::RiparianForest;
-    if (woodland) {
-        // Keep the seeded grove pattern, but let the authored drainage and
-        // landform determine how much of it survives. This ties clearings and
-        // thin ridgeline woods to the same geography as the terrain material.
-        const double wetness = smooth_unit((moisture - 0.16) / 0.64);
-        const double landform_factor = landform == terrain::TerrainLandform::Ridge ? 0.70 :
-            landform == terrain::TerrainLandform::Mountain ? 0.80 :
-            landform == terrain::TerrainLandform::TerraceScarp ? 0.76 : 1.0;
-        // Broad patches own the trees; the grassland between them is allowed
-        // to be genuinely open instead of a uniform peppering of silhouettes.
-        const double grove = smooth_unit((patch + (wetness - 0.5) * 0.12 - 0.35) / 0.23);
-        near_density *= grove * (0.72 + 0.28 * wetness) * landform_factor;
-    } else {
-        near_density *= 0.75 + patch * 0.50;
-    }
-    return std::clamp(near_density, 0.0, 0.98);
+    return forest_site_density(cover, moisture, patch, landform);
 }
 
 void tree(RoadRenderMesh& mesh, double x, double y, double z,
@@ -161,9 +129,43 @@ RoadRenderMesh build_terrain_tree_specimen(std::uint64_t seed) {
 
 RoadRenderMesh build_terrain_tree_prototype(unsigned variant) {
     RoadRenderMesh mesh;
-    append_broadleaf_tree(mesh, 0.0, 0.0, 0.0, 10.5, 3.85,
-        0x7A31D5E9ULL ^ variant, variant & 3U,
-        {0.090F, 0.285F, 0.085F, 1.0F}, {0.125F, 0.370F, 0.110F, 1.0F});
+    variant %= static_cast<unsigned>(forest_species.size());
+    const auto& species = forest_species[variant];
+    append_broadleaf_tree(mesh, 0.0, 0.0, 0.0, 10.5 * species.height,
+        3.85 * species.width, 0x7A31D5E9ULL ^ variant,
+        species.architecture, species.lower, species.upper);
+    // Conifers narrow toward their leader, while retaining the shared wood and
+    // leaf-card topology needed to derive the same tree at lower detail.
+    if (species.taper > 0.0F) {
+        // Leaf quads must stay planar parallelograms: varying taper at each
+        // corner distorts the alpha card and its area-weighted LOD colour.
+        for (std::size_t i = 0; i < mesh.vertices.size();) {
+            const bool leaf = (mesh.vertices[i].asset_material & (1U << 26U)) != 0U;
+            const std::size_t count = leaf ? 4U : 1U;
+            float height = 0.0F, outer_radius = 0.0F;
+            for (std::size_t j = 0; j < count; ++j) {
+                const auto& v = mesh.vertices[i + j];
+                height += v.position[1];
+                outer_radius = std::max(outer_radius, std::hypot(v.position[0], v.position[2]));
+            }
+            const float t = std::clamp(height / (static_cast<float>(count) * 10.5F * species.height), 0.0F, 1.0F);
+            float factor = 1.0F + species.taper * (0.60F - t);
+            if (outer_radius * factor > 3.85F) factor = 3.85F / outer_radius;
+            const float center_y = height / static_cast<float>(count);
+            if (leaf) for (std::size_t j = 0; j < count; ++j) {
+                const float dy = mesh.vertices[i + j].position[1] - center_y;
+                if (dy > 0.0F) factor = std::min(factor, (10.5F * species.height - center_y) / dy);
+                else if (dy < 0.0F) factor = std::min(factor, -center_y / dy);
+            }
+            for (std::size_t j = 0; j < count; ++j) {
+                auto& v = mesh.vertices[i + j];
+                v.position[0] *= factor;
+                v.position[2] *= factor;
+                if (leaf) v.position[1] = center_y + (v.position[1] - center_y) * factor;
+            }
+            i += count;
+        }
+    }
     return mesh;
 }
 
@@ -214,7 +216,7 @@ std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(
     // Every LOD starts from the same world-cell population. Different cell
     // sizes made the overlap bands unrelated plantations and exposed three
     // regular grids during a transition.
-    constexpr double cell = 9.0;
+    constexpr double cell = 8.0;
     std::vector<TerrainVegetationTileId> tile_ids;
     const std::size_t tile_limit = std::min(request.maximum_resident_tiles,
         request.maximum_instances);
@@ -346,14 +348,32 @@ std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(
                     const double local_patch = vegetation_noise(seed ^ 0x574F4F4432000000ULL,
                         x + 113.0, z - 71.0, 270.0);
                     const double patch = broad_patch * 0.64 + local_patch * 0.36;
-                    const double density = projected_lod_density(cover, request.lod,
+                    // A sheltered bank does not form an identical-width
+                    // clearing around an entire lake. Modulate the fade in
+                    // world space while keeping its first eight metres empty.
+                    double shoreline = 1.0;
+                    if (authored.available && !authored.water &&
+                        authored.water_kind == terrain::TerrainWaterKind::Lake) {
+                        const double shore_width = 0.70 + 0.60 *
+                            vegetation_noise(seed ^ 0x53484F52454C494EULL,x,z,340.0);
+                        const double shore_distance = 8.0 +
+                            (authored.river_bank_distance - 8.0) * shore_width;
+                        shoreline = forest_lake_shore_factor(authored.water_kind, shore_distance);
+                    }
+                    // Dense forest retains closed cores but has broad natural
+                    // openings with an empty centre and a short transition.
+                    // Broad probabilistic thinning would turn closed crowns
+                    // back into isolated dots. All canonical LODs share this.
+                    const double clearing = cover == terrain::TerrainLandCover::Forest ?
+                        smooth_unit((patch - 0.20) / 0.12) : 1.0;
+                    const double density = shoreline * clearing * projected_lod_density(cover, request.lod,
                         authored.available ? authored.moisture : 0.5, patch,
                         authored.available ? authored.landform : terrain::TerrainLandform::Foothill);
                     if (unit(random) > density) { ++local.biome_rejected; continue; }
                     const auto gradient = terrain.sample_gradient(x, z);
-                    double slope = 0.0;
+                    double dx = 0.0, dz = 0.0;
                     if (gradient) {
-                        slope = std::hypot(gradient.dx, gradient.dz);
+                        dx = gradient.dx; dz = gradient.dz;
                     } else {
                         // Streaming can temporarily make the detailed gradient
                         // unavailable. Never reinterpret that as flat land:
@@ -366,10 +386,11 @@ std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(
                         if (!left.available || !right.available || !back.available || !front.available) {
                             ++local.slope_rejected; continue;
                         }
-                        const double dx=(right.terrain_height-left.terrain_height)/(2.0*authored_step);
-                        const double dz=(front.terrain_height-back.terrain_height)/(2.0*authored_step);
-                        slope=std::hypot(dx,dz);
+                        dx=(right.terrain_height-left.terrain_height)/(2.0*authored_step);
+                        dz=(front.terrain_height-back.terrain_height)/(2.0*authored_step);
                     }
+                    if (!std::isfinite(dx) || !std::isfinite(dz)) { ++local.slope_rejected; continue; }
+                    const double slope=std::hypot(dx,dz);
                     const double y = terrain.sample_render_height(x, z);
                     const bool water_margin = authored.available ?
                         y <= authored.water_surface + 1.1 &&
@@ -387,11 +408,28 @@ std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(
                     const double forest_scale = cover == terrain::TerrainLandCover::Forest ? 1.08 :
                         cover == terrain::TerrainLandCover::RiparianForest ? 1.04 : 1.0;
                     instance.scale = static_cast<float>(
-                        (2.5 + unit(random >> 31U) * 2.0) / 3.5 * forest_scale);
+                        (2.5 + unit(random >> 31U) * 2.0) / 3.5 * forest_scale *
+                        (0.80 + 0.20 * shoreline) * forest_interior_growth(cover,shoreline));
                     instance.yaw = static_cast<float>(unit(random >> 43U) * 6.283185307179586);
-                    instance.land_cover = static_cast<std::uint32_t>(authored.available ?
-                        authored.land_cover : terrain::TerrainLandCover::SparseForest) |
-                        (static_cast<std::uint32_t>(request.lod) << 8U);
+                    // Broad smooth fields produce recognizable mixed stands,
+                    // with per-tree associates rather than uniform monoculture.
+                    const double primary = vegetation_noise(seed ^ 0x5354414E44310000ULL, x, z, 1400.0) * 0.65 +
+                        vegetation_noise(seed ^ 0x5354414E44320000ULL, x, z, 430.0) * 0.35;
+                    const double secondary = vegetation_noise(seed ^ 0x5354414E44330000ULL, x, z, 700.0);
+                    const bool lake_bank = authored.available && !authored.water &&
+                        authored.water_kind == terrain::TerrainWaterKind::Lake && authored.river_bank_distance < 90.0;
+                    const auto species = forest_species_for_stand(unit(random ^ 0x4D454D424552ULL),
+                        primary, secondary, unit(random ^ 0x53504543494553ULL),
+                        lake_bank ? std::max(0.75, authored.moisture) : (authored.available ? authored.moisture : 0.5),
+                        authored.available ? authored.landform : terrain::TerrainLandform::Foothill,
+                        lake_bank ? terrain::TerrainLandCover::RiparianForest : cover);
+                    instance.land_cover = static_cast<std::uint32_t>(cover) |
+                        (static_cast<std::uint32_t>(request.lod) << 8U) |
+                        (species << terrain_vegetation_species_shift) |
+                        (forest_interior_growth(cover,shoreline)>=1.5 ? terrain_vegetation_full_growth_bit : 0U) |
+                        (vegetation_terrain_normal_pack(static_cast<float>(-dx/std::sqrt(1.0+slope*slope)),
+                            static_cast<float>(-dz/std::sqrt(1.0+slope*slope))) <<
+                            vegetation_terrain_normal_source_shift);
                     // XORing signed cell products made (x,z) and (-x,-z)
                     // aliases. Hash each signed coordinate independently and
                     // retain all 64 bits for identity, LOD and variant choice.
@@ -583,7 +621,7 @@ std::vector<TerrainVegetationTile> TerrainVegetationCanonicalCache::select_lod(
         for (auto instance : found->second.instances) {
             const double distance=std::hypot(instance.position[0]-cx,instance.position[2]-cz);
             if (distance < request.minimum_distance || distance >= request.maximum_distance) continue;
-            instance.land_cover=(instance.land_cover&255U)|
+            instance.land_cover=(instance.land_cover & ~(3U << 8U))|
                 (static_cast<std::uint32_t>(request.lod)<<8U);
             view.instances.push_back(instance);
             if (--remaining==0U) break;

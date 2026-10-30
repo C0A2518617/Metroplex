@@ -1,13 +1,57 @@
 #include "engine/graphics/terrain_render.h"
+#include "engine/graphics/lake_reflection.h"
 #include "engine/terrain/hachiyo_region.h"
 #include "engine/terrain/terrain_edit.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <iostream>
+#include <limits>
 
 int main() {
     using namespace metroplex;
+    {
+        graphics::TerrainRenderMesh mesh;
+        std::vector<std::uint8_t> visual;
+        const auto triangle=[&](float x,float z,float height,float width,
+            std::uint8_t kind,float depth,float delta=0.0F) {
+            const auto first=static_cast<std::uint32_t>(mesh.vertices.size());
+            for(const auto& p:std::array<std::array<float,3>,3>{{
+                {{x,height,z}},{{x+width,height,z}},{{x,height+delta,z+width}}}}) {
+                graphics::TerrainRenderVertex v{};
+                std::copy(p.begin(),p.end(),v.position);v.water_depth=depth;
+                mesh.vertices.push_back(v);visual.push_back(static_cast<std::uint8_t>(kind<<6U));
+            }
+            mesh.indices.insert(mesh.indices.end(),{first,first+1U,first+2U});
+        };
+        // A large earlier terrain triangle is outside the appended water range.
+        triangle(-100,0,99.0F,200.0F,2U,1.0F);
+        const auto begin=mesh.indices.size();
+        triangle(0,0,123.023F,30.0F,2U,1.0F);
+        triangle(30,0,123.023F,10.0F,2U,1.0F); // same plane accumulates
+        triangle(100,0,123.043F,25.0F,2U,1.0F); // close but distinct lake
+        triangle(300,0,40.0F,100.0F,1U,1.0F); // ocean
+        triangle(500,0,50.0F,100.0F,3U,1.0F); // river
+        triangle(700,0,60.0F,100.0F,2U,-1.0F); // dry
+        triangle(900,0,70.0F,100.0F,2U,1.0F,.1F); // non-planar
+        triangle(1100,0,std::numeric_limits<float>::quiet_NaN(),100.0F,2U,1.0F);
+        triangle(1200,0,80.0F,0.0F,2U,1.0F); // degenerate
+        mesh.indices.insert(mesh.indices.end(),{0xffffffffU,0U,1U});
+        const auto lake=graphics::lake_reflection_plane(mesh,visual,begin);
+        if(!lake.valid || std::abs(lake.height-123.023F)>.00001F ||
+            std::abs(lake.area-500.0)>0.001 || lake.bounds.minimum_x!=0.0 ||
+            lake.bounds.maximum_x!=40.0 || lake.bounds.minimum_y!=0.0 ||
+            lake.bounds.maximum_y!=30.0) return 50;
+        if(graphics::lake_reflection_plane(mesh,visual,mesh.indices.size()).valid ||
+            graphics::lake_reflection_plane(mesh,std::span<const std::uint8_t>{},begin).valid)
+            return 51;
+        graphics::TerrainRenderMesh small;
+        small.vertices.assign(mesh.vertices.begin()+3,mesh.vertices.begin()+6);
+        small.vertices[1].position[0]=10.0F;small.vertices[2].position[2]=10.0F;
+        small.indices={0,1,2};
+        const std::array<std::uint8_t,3> lake_visual{128U,128U,128U};
+        if(graphics::lake_reflection_plane(small,lake_visual,0).valid) return 52;
+    }
     // The same RiverValley sample must not become wet just by switching LOD
     // thresholds or entering the resident hydrology window.
     for (int step = -20; step <= 40; ++step) {

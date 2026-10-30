@@ -55,7 +55,7 @@ void equal(const graphics::TerrainVegetationResult& a, const graphics::TerrainVe
         });
         require(found!=scene.tiles.end(),"tile identity missing");
         const auto& x=**found;
-        for(std::size_t variant=0U;variant<4U;++variant) {
+        for(std::size_t variant=0U;variant<graphics::forest_species.size();++variant) {
             require(x.instances[variant].size()==y->instances[variant].size(),"tile population changed");
             std::unordered_map<std::uint64_t,graphics::TerrainVegetationInstance> by_id;
             for(const auto& instance:x.instances[variant])
@@ -77,14 +77,14 @@ void equal(const graphics::TerrainVegetationResult& a, const graphics::TerrainVe
     for(const auto& tile:scene.tiles) {
         require(keys.insert({tile->id.x,tile->id.z,static_cast<std::int32_t>(tile->lod)}).second,
             "duplicate tile/LOD in prepared scene");
-        for(const auto& variant:tile->instances) for(const auto& instance:variant) {
+        for(std::size_t variant=0U;variant<graphics::forest_species.size();++variant) for(const auto& instance:tile->instances[variant]) {
             readiness[instance.stable_id]|=1U<<tile->lod;
             ++actual_count;
         }
     }
     require(actual_count==scene.instance_count,"prepared instance accounting changed");
-    for(const auto& tile:scene.tiles) for(const auto& variant:tile->instances)
-        for(const auto& instance:variant)
+    for(const auto& tile:scene.tiles) for(std::size_t variant=0U;variant<graphics::forest_species.size();++variant)
+        for(const auto& instance:tile->instances[variant])
             require(((instance.land_cover&graphics::terrain_vegetation_ready_mask_bits)>>
                 graphics::terrain_vegetation_ready_mask_shift)==readiness.at(instance.stable_id),
                 "prepared readiness metadata is not exact");
@@ -106,8 +106,235 @@ int main() {
             cache.invalidate(config.seed, terrain.render_content_hash(), 1);
             return graphics::build_terrain_vegetation_view(cache, terrain, roads, input);
         };
+        {
+            using terrain::TerrainLandCover;
+            using terrain::TerrainLandform;
+            using terrain::TerrainWaterKind;
+            const auto dominant=graphics::forest_species_for_site(.35,.55,
+                TerrainLandform::Foothill,TerrainLandCover::Forest);
+            unsigned dominant_count=0U;
+            for(unsigned i=0U;i<100U;++i) {
+                const double member=(i+.5)/100.0;
+                const auto species=graphics::forest_species_for_stand(member,.35,.75,
+                    (i+.5)/100.0,.55,TerrainLandform::Foothill,TerrainLandCover::Forest);
+                require(species==graphics::forest_species_for_stand(member,.35,.75,
+                    (i+.5)/100.0,.55,TerrainLandform::Foothill,TerrainLandCover::Forest),
+                    "stand composition changed on repeat");
+                dominant_count+=species==dominant;
+            }
+            require(dominant_count>=67U && dominant_count<100U,
+                "stand lost its dominant species or mixed associates");
+            require(graphics::forest_lake_shore_factor(TerrainWaterKind::Lake,8.0)==0.0 &&
+                graphics::forest_lake_shore_factor(TerrainWaterKind::Lake,32.0)>.0 &&
+                graphics::forest_lake_shore_factor(TerrainWaterKind::Lake,32.0)<1.0 &&
+                graphics::forest_lake_shore_factor(TerrainWaterKind::Lake,56.0)==1.0 &&
+                graphics::forest_lake_shore_factor(TerrainWaterKind::None,0.0)==1.0,
+                "lake transition changed open-water edge or unrelated terrain");
+            require(graphics::forest_interior_growth(TerrainLandCover::Forest,0.0)==1.0 &&
+                graphics::forest_interior_growth(TerrainLandCover::Forest,.5)==1.25 &&
+                graphics::forest_interior_growth(TerrainLandCover::SparseForest,1.0)==1.5 &&
+                graphics::forest_interior_growth(TerrainLandCover::RiparianForest,1.0)==1.0 &&
+                graphics::forest_interior_growth(TerrainLandCover::Grassland,1.0)==1.0,
+                "interior growth changed shore, riparian, or open-land policy");
+        }
         const auto expected = reference(view);
         require(expected.instances > 100, "vacuous empty reference");
+        {
+            graphics::TerrainVegetationTile dense; dense.id={0,0};
+            for(unsigned z=0;z<4;++z) for(unsigned x=0;x<4;++x) {
+                graphics::TerrainVegetationInstance tree;
+                tree.position[0]=4.0F+8.0F*static_cast<float>(x);tree.position[2]=4.0F+8.0F*static_cast<float>(z);
+                tree.position[1]=static_cast<float>((x+z)%2);tree.stable_id=1+x+4*z;
+                tree.land_cover=(2U<<8U)|((x+4*z)<<graphics::terrain_vegetation_species_shift);
+                dense.instances.push_back(tree);
+            }
+            dense.instances[5].position[0]=15.0F;dense.instances[5].position[2]=15.0F;
+            auto scene=graphics::prepare_vegetation_render_scene(std::span(&dense,1));
+            const auto& tile=*scene->tiles.front();
+            require(tile.instances[graphics::vegetation_stand_variant].size()==1U,
+                "dense complete cell did not create one stand");
+            require((tile.instances[graphics::vegetation_stand_variant].front().land_cover &
+                graphics::vegetation_stand_bridge_bit)!=0U,
+                "dense level stand lost its supported canopy bridge");
+            std::size_t members=0;
+            for(std::size_t species=0;species<graphics::forest_species.size();++species)
+                for(const auto& tree:tile.instances[species]) {
+                    require((tree.land_cover & graphics::vegetation_stand_member_bit)!=0U,
+                        "stand lost source member");++members;
+                }
+            require(members==16U && scene->instance_count==16U,"stand removed canonical trees");
+            require(graphics::prepare_vegetation_render_scene(std::span(&dense,1),scene)==scene,
+                "unchanged stand tile did not reuse its resident payload");
+            // Ground-normal metadata does not touch either source identity or
+            // the nine existing six-bit root heights in a stand ID.
+            const auto normal=graphics::vegetation_terrain_normal_pack(.30F,-.20F);
+            require(graphics::vegetation_terrain_normal_valid(normal) &&
+                std::abs(graphics::vegetation_terrain_normal_x(normal)-.30F)<.08F &&
+                std::abs(graphics::vegetation_terrain_normal_z(normal)+.20F)<.08F &&
+                !graphics::vegetation_terrain_normal_valid(0U),"ground-normal packing");
+            auto normals=dense;
+            for(auto& tree:normals.instances)
+                tree.land_cover|=normal<<graphics::vegetation_terrain_normal_source_shift;
+            const auto normal_scene=graphics::prepare_vegetation_render_scene(std::span(&normals,1));
+            const auto& normal_proxy=normal_scene->tiles.front()->instances[graphics::vegetation_stand_variant].front();
+            const auto& plain_proxy=tile.instances[graphics::vegetation_stand_variant].front();
+            constexpr std::uint64_t root_mask=(1ULL<<54U)-1ULL;
+            require((normal_proxy.stable_id&root_mask)==(plain_proxy.stable_id&root_mask),
+                "stand ground normal overwrote root heights");
+            const auto stand_normal=static_cast<std::uint32_t>(normal_proxy.stable_id>>54U)&
+                graphics::vegetation_terrain_normal_mask;
+            require(stand_normal==normal && !graphics::vegetation_terrain_normal_valid(
+                static_cast<std::uint32_t>(plain_proxy.stable_id>>54U)),"stand normal lost or invented");
+            for(std::size_t variant=0;variant<graphics::forest_species.size();++variant)
+                for(const auto& tree:normal_scene->tiles.front()->instances[variant]) {
+                    require(tree.stable_id>=1U && tree.stable_id<=16U &&
+                        ((tree.land_cover>>graphics::vegetation_terrain_normal_source_shift)&
+                            graphics::vegetation_terrain_normal_mask)==normal,
+                        "source ground normal changed identity or packing");
+                }
+            auto full_growth=dense;
+            for(auto& tree:full_growth.instances) tree.land_cover|=graphics::terrain_vegetation_full_growth_bit;
+            auto full_scene=graphics::prepare_vegetation_render_scene(std::span(&full_growth,1));
+            const auto& grown_proxy=full_scene->tiles.front()->instances[graphics::vegetation_stand_variant].front();
+            require((grown_proxy.land_cover & graphics::terrain_vegetation_full_growth_bit)!=0U,
+                "fully grown interior cell lost its proxy growth flag");
+            auto mixed=full_growth;mixed.instances.front().land_cover&=~graphics::terrain_vegetation_full_growth_bit;
+            auto mixed_scene=graphics::prepare_vegetation_render_scene(std::span(&mixed,1));
+            const auto& mixed_proxy=mixed_scene->tiles.front()->instances[graphics::vegetation_stand_variant].front();
+            require((mixed_proxy.land_cover & graphics::terrain_vegetation_full_growth_bit)==0U,
+                "mixed or shoreline cell incorrectly enlarged its proxy");
+            require(grown_proxy.stable_id==mixed_proxy.stable_id && grown_proxy.position[1]==mixed_proxy.position[1],
+                "proxy growth changed packed roots or the stand base");
+            // A supported grove that occupies only one part of a 32 m cell
+            // should aggregate without painting the empty half. An isolated
+            // tree in the same cell must remain a full source record.
+            graphics::TerrainVegetationTile partial;partial.id={0,0};
+            for(unsigned z=0;z<3U;++z) for(unsigned x=0;x<4U;++x) {
+                graphics::TerrainVegetationInstance tree;
+                tree.position[0]=4.0F+3.0F*static_cast<float>(x);
+                tree.position[2]=4.0F+3.0F*static_cast<float>(z);
+                tree.scale=1.5F;tree.stable_id=1000U+x+4U*z;
+                tree.land_cover=5U|(2U<<8U)|(8U<<graphics::terrain_vegetation_species_shift)|
+                    graphics::terrain_vegetation_full_growth_bit;
+                partial.instances.push_back(tree);
+            }
+            auto isolated=partial.instances.front();isolated.position[0]=28.0F;
+            isolated.position[2]=28.0F;isolated.stable_id=2000U;partial.instances.push_back(isolated);
+            const auto partial_scene=graphics::prepare_vegetation_render_scene(std::span(&partial,1));
+            const auto& partial_tile=*partial_scene->tiles.front();
+            const auto& partial_stands=partial_tile.instances[graphics::vegetation_stand_variant];
+            require(partial_stands.size()==1U,"connected partial grove failed to aggregate");
+            const auto active=partial_stands.front().land_cover>>graphics::vegetation_stand_crown_mask_shift;
+            require(active!=0U && active!=0x1ffU && (active&(1U<<8U))==0U,
+                "partial grove painted an unsupported empty corner");
+            require((partial_stands.front().land_cover & graphics::vegetation_stand_bridge_bit)==0U,
+                "partial grove gained an unsupported central blanket");
+            for(unsigned crown=0U;crown<9U;++crown) if((active&(1U<<crown))!=0U) {
+                const float x=partial_stands.front().position[0]+
+                    static_cast<float>(static_cast<int>(crown%3U)-1)*10.0F;
+                const float z=partial_stands.front().position[2]+
+                    static_cast<float>(static_cast<int>(crown/3U)-1)*10.0F;
+                bool supported=false;
+                for(const auto& tree:partial.instances) {
+                    if(tree.stable_id==isolated.stable_id) continue;
+                    const float dx=tree.position[0]-x,dz=tree.position[2]-z;
+                    supported=supported || dx*dx+dz*dz<=25.0F;
+                }
+                require(supported,"partial stand activated a crown without a source root");
+            }
+            std::size_t grouped=0U;bool isolated_fallback=false;
+            for(std::size_t species=0;species<graphics::forest_species.size();++species)
+                for(const auto& tree:partial_tile.instances[species]) {
+                    const bool member=(tree.land_cover & graphics::vegetation_stand_member_bit)!=0U;
+                    grouped+=member?1U:0U;
+                    if(member) {
+                        bool represented=false;
+                        for(unsigned crown=0U;crown<9U;++crown) if((active&(1U<<crown))!=0U) {
+                            const float x=partial_stands.front().position[0]+
+                                static_cast<float>(static_cast<int>(crown%3U)-1)*10.0F;
+                            const float z=partial_stands.front().position[2]+
+                                static_cast<float>(static_cast<int>(crown/3U)-1)*10.0F;
+                            const float dx=tree.position[0]-x,dz=tree.position[2]-z;
+                            represented=represented || dx*dx+dz*dz<=25.0F;
+                        }
+                        require(represented,"partial stand removed a tree without a supporting crown");
+                    }
+                    if(tree.stable_id==isolated.stable_id) isolated_fallback=!member;
+                }
+            require(grouped>=8U && 60U<grouped*10U && isolated_fallback &&
+                partial_scene->instance_count==partial.instances.size(),
+                "partial stand thinned sources or absorbed an isolated tree");
+            auto shore_partial=partial;
+            shore_partial.instances.front().land_cover&=~graphics::terrain_vegetation_full_growth_bit;
+            const auto shore_scene=graphics::prepare_vegetation_render_scene(std::span(&shore_partial,1));
+            require(shore_scene->tiles.front()->instances[graphics::vegetation_stand_variant].empty(),
+                "partial stand crossed a mixed shoreline or smaller-tree cell");
+            auto slope=dense;
+            for(std::size_t i=0;i<slope.instances.size();++i)
+                slope.instances[i].position[1]=static_cast<float>((i%4U)*3U+(i/4U)*2U)+.13F+
+                    static_cast<float>(i%3U)*.12F;
+            const auto sloped_scene=graphics::prepare_vegetation_render_scene(std::span(&slope,1));
+            const auto& stands=sloped_scene->tiles.front()->instances[graphics::vegetation_stand_variant];
+            require(stands.size()==1U,"supported sloped forest did not aggregate");
+            const auto& proxy=stands.front();
+            require((proxy.land_cover & graphics::vegetation_stand_bridge_bit)==0U,
+                "steep stand gained an unsupported flat canopy bridge");
+            for(unsigned crown=0U;crown<9U;++crown) {
+                const float x=proxy.position[0]+static_cast<float>(static_cast<int>(crown%3U)-1)*10.0F;
+                const float z=proxy.position[2]+static_cast<float>(static_cast<int>(crown/3U)-1)*10.0F;
+                const graphics::TerrainVegetationInstance* nearest=nullptr;
+                float nearest_distance=1e30F;
+                for(const auto& tree:slope.instances) {
+                    const float dx=tree.position[0]-x,dz=tree.position[2]-z;
+                    const float distance=dx*dx+dz*dz;
+                    if(distance<nearest_distance || (distance==nearest_distance &&
+                        (!nearest || tree.stable_id<nearest->stable_id))) {
+                        nearest=&tree;nearest_distance=distance;
+                    }
+                }
+                const auto low=static_cast<std::uint32_t>(proxy.stable_id);
+                const auto high=static_cast<std::uint32_t>(proxy.stable_id>>32U);
+                const auto bits=graphics::vegetation_stand_height_units(low,high,crown);
+                require(bits==((proxy.stable_id>>(crown*6U))&63U),
+                    "shared crown-height decoder lost packed bits");
+                require(nearest && std::abs(proxy.position[1]+static_cast<float>(bits)*.5F-nearest->position[1])<=.251F,
+                    "stand crown height failed nearest-root quantization");
+            }
+            for(std::size_t species=0;species<graphics::forest_species.size();++species)
+                for(const auto& tree:sloped_scene->tiles.front()->instances[species]) {
+                    const auto source=std::find_if(slope.instances.begin(),slope.instances.end(),
+                        [&](const auto& original){return original.stable_id==tree.stable_id;});
+                    require(source!=slope.instances.end() &&
+                        (tree.land_cover & graphics::terrain_vegetation_ready_mask_bits)==
+                            (4U<<graphics::terrain_vegetation_ready_mask_shift),
+                        "stand preparation changed source identity or readiness");
+                }
+            auto boundary=dense;boundary.instances.back().position[1]=28.0F;
+            const auto at_limit=graphics::prepare_vegetation_render_scene(std::span(&boundary,1));
+            require(at_limit->tiles.front()->instances[graphics::vegetation_stand_variant].size()==1U,
+                "supported 28 m stand rejected");
+            boundary.instances.back().position[1]=28.1F;
+            const auto over_limit=graphics::prepare_vegetation_render_scene(std::span(&boundary,1));
+            require(over_limit->tiles.front()->instances[graphics::vegetation_stand_variant].empty(),
+                "stand exceeded packed relief bound");
+            auto hole=dense;
+            std::erase_if(hole.instances,[](const auto& tree) {
+                return tree.position[0]>10.0F && tree.position[0]<22.0F;
+            });
+            // Retain enough trees in each quadrant so rejection depends on
+            // the unsupported 12 m corridor, not just a low total count.
+            for(unsigned i=0;i<4;++i) {
+                auto extra=hole.instances[i];extra.stable_id+=100U;
+                hole.instances.push_back(extra);
+            }
+            auto open=graphics::prepare_vegetation_render_scene(std::span(&hole,1));
+            require(open->tiles.front()->instances[graphics::vegetation_stand_variant].empty(),
+                "stand filled a road or water corridor");
+            dense.instances.back().position[1]=40.0F;
+            auto steep=graphics::prepare_vegetation_render_scene(std::span(&dense,1));
+            require(steep->tiles.front()->instances[graphics::vegetation_stand_variant].empty(),
+                "steep cell replaced source silhouettes");
+        }
         {
             // Partial LOD populations must encode per-tree availability, not
             // simply the set of LOD layers present in the surrounding tile.
@@ -116,8 +343,8 @@ int main() {
             for(std::uint64_t id=1U;id<=12U;++id) {
                 graphics::TerrainVegetationInstance tree;
                 tree.stable_id=id;tree.position[0]=static_cast<float>(id)*4.0F;
-                tree.land_cover=2U<<8U;raw[0].instances.push_back(tree);
-                if(id<=5U) { tree.land_cover=0U;raw[1].instances.push_back(tree); }
+                tree.land_cover=(2U<<8U)|(static_cast<std::uint32_t>(id%graphics::forest_species.size())<<graphics::terrain_vegetation_species_shift);raw[0].instances.push_back(tree);
+                if(id<=5U) { tree.land_cover&=~(3U<<8U);raw[1].instances.push_back(tree); }
             }
             graphics::TerrainVegetationInstance distant;
             distant.stable_id=101U;distant.position[0]=700.0F;distant.land_cover=2U<<8U;
@@ -129,7 +356,7 @@ int main() {
             require(repeated==initial,"identical scene handle not retained");
             for(std::size_t i=0U;i<initial->tiles.size();++i)
                 require(initial->tiles[i]==repeated->tiles[i],"unchanged tile payload not shared");
-            for(const auto& tile:initial->tiles) for(std::size_t variant=0U;variant<4U;++variant) {
+            for(const auto& tile:initial->tiles) for(std::size_t variant=0U;variant<graphics::forest_species.size();++variant) {
                 std::size_t covered=0U;
                 for(const auto& chunk:tile->chunks[variant]) {
                     require(chunk.first==covered&&chunk.count>0U,"invalid prepared spatial chunks");
@@ -137,6 +364,9 @@ int main() {
                 }
                 require(covered==tile->instances[variant].size(),"chunk indexing lost trees");
                 for(const auto& tree:tile->instances[variant]) {
+                    require(((tree.land_cover & graphics::terrain_vegetation_species_mask) >>
+                        graphics::terrain_vegetation_species_shift)==variant,
+                        "tree was grouped under the wrong shared species prototype");
                     const auto mask=(tree.land_cover&graphics::terrain_vegetation_ready_mask_bits)>>
                         graphics::terrain_vegetation_ready_mask_shift;
                     require(mask==(tree.stable_id<=5U?5U:4U),"partial LOD readiness misencoded");
@@ -456,7 +686,9 @@ int main() {
                         "flat authored parks or farmland duplicated");
                     require(!terrain::hachiyo_buildable_land(tree.position[0],tree.position[2]),
                         "authored building terrace invaded by forest");
-                    tree.land_cover &= 0xffU;
+                    tree.land_cover &= 255U | graphics::terrain_vegetation_species_mask |
+                        (graphics::vegetation_terrain_normal_mask << graphics::vegetation_terrain_normal_source_shift) |
+                        graphics::terrain_vegetation_full_growth_bit;
                     const auto [it,inserted]=records.emplace(tree.stable_id,tree);
                     if(!inserted) require(std::memcmp(&it->second,&tree,sizeof(tree))==0,
                         "overlapping LODs disagree on canonical tree");

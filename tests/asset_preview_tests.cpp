@@ -2730,8 +2730,8 @@ int main(int argc,char** argv) {
         CHECK(std::abs(interpolated_woodland(4U,2U,t)-(1.0-t))<1.0e-12);
         CHECK(std::abs(interpolated_woodland(3U,5U,t)-1.0)<1.0e-12);
     }
-    // Both quality paths preserve one-hot forest membership near the ground
-    // and soften the dark floor at district height. Keep this source contract
+    // Both quality paths preserve one-hot forest membership at all heights.
+    // Distant forest must not revert to bright meadow. Keep this source contract
     // scoped to each branch so a change in prose cannot invalidate it.
     const auto cinematicWoodlandBegin=terrainShader.find("if (cinemaEnabled()) {");
     const auto normalWoodlandBegin=terrainShader.find(
@@ -2751,13 +2751,15 @@ int main(int argc,char** argv) {
             normalWoodlandEnd-normalWoodlandBegin) : std::string{};
     CHECK(terrainShader.find("const float lod = material_lod(cameraWorldHeight);")!=
             std::string::npos &&
-        cinematicWoodland.find("woodlandMembership * grass_f *\n            lerp(1.0f, .08f, lod)")!=
+        cinematicWoodland.find("woodlandMembership * grass_f;")!=
             std::string::npos &&
+        cinematicWoodland.find("lerp(1.0f, .08f, lod)")==std::string::npos &&
         cinematicWoodland.find("color = lerp(color, woodlandFloor, woodlandWeight * .90f);")!=
             std::string::npos);
     CHECK(normalWoodland.find("woodlandFloorAlbedo(normalizedWoodland,")!=std::string::npos &&
-        normalWoodland.find("woodlandMembership *\n            saturate(1.0f - rock_f - shore_f) * lerp(1.0f, .08f, lod)")!=
+        normalWoodland.find("woodlandMembership *\n            saturate(1.0f - rock_f - shore_f);")!=
             std::string::npos &&
+        normalWoodland.find("lerp(1.0f, .08f, lod)")==std::string::npos &&
         normalWoodland.find("color = lerp(color, woodlandFloor, woodlandWeight);")!=std::string::npos &&
         normalWoodland.find("roadTextureSliceCount >= 17U")!=std::string::npos);
     const auto temporalBegin=postShader.find(
@@ -3226,7 +3228,7 @@ int main(int argc,char** argv) {
         terrainVegetationHeader.find("{1900.0,12128.0,12128.0,2500U,std::numeric_limits<std::size_t>::max()}")!=
             std::string::npos);
     CHECK(vegetationWorkerSource.find("cache.select_lod")!=std::string::npos &&
-        rendererSource.find("instance.stable_id & 3U")!=std::string::npos &&
+        rendererSource.find("terrain_vegetation_species_mask")!=std::string::npos &&
         rendererSource.find("build_terrain_tree_mid_prototype")!=std::string::npos &&
         rendererSource.find("build_terrain_tree_far_prototype")!=std::string::npos);
     CHECK(rendererSource.find("update_terrain_vegetation_visibility")!=std::string::npos &&
@@ -3234,7 +3236,7 @@ int main(int argc,char** argv) {
         rendererSource.find("MeshVisibilityFrustum frustum(camera_constants)")!=std::string::npos &&
         rendererSource.find("append_visible_vegetation_instances(source[variant],chunks[variant],frustum")!=
             std::string::npos &&
-        rendererSource.find("forest_tree_lod_bounds.radius,")!=std::string::npos &&
+        rendererSource.find("terrain_vegetation_culling_radius,")!=std::string::npos &&
         rendererSource.find("vegetation_visibility_chunks(")!=std::string::npos &&
         mainSource.find("renderer.update_terrain_vegetation_visibility()")!=
             std::string::npos);
@@ -3348,7 +3350,7 @@ int main(int argc,char** argv) {
     const auto opaqueEntry=shader.find("float4 mainPS(PixelInput input) : SV_TARGET");
     const auto transparentEntry=shader.find("float4 transparentOverlayPS(PixelInput input) : SV_TARGET");
     constexpr std::string_view sharedLeafClip=
-        "clip(leafSprayMask(input.roadCoordinates))";
+        "clip(leafSprayMask(input))";
     CHECK(depthBegin!=std::string::npos && colorBegin!=std::string::npos && depthBegin<colorBegin &&
         opaqueEntry!=std::string::npos && colorBegin<opaqueEntry &&
         shader.substr(depthBegin,colorBegin-depthBegin).find(sharedLeafClip)!=std::string::npos &&

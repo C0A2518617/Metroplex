@@ -48,6 +48,33 @@ void require_same(const std::vector<TerrainVegetationInstance>& expected,
 
 int main() {
     try {
+        {
+            std::array<TerrainVegetationInstance,7U> trees{};
+            for(std::size_t i=0;i<trees.size();++i) {
+                trees[i].position[0]=5000.0F+static_cast<float>(i);
+                trees[i].land_cover=i<3U?(1U<<19U):0U;
+            }
+            const auto chunks=vegetation_visibility_chunks(trees,4.85,10.5,64U);
+            require(chunks.size()==2U && chunks[0].count==3U && chunks[1].count==4U &&
+                chunks[0].all_stand_members && !chunks[1].all_stand_members,
+                "small mixed species range failed to split stand members from fallback");
+            require(vegetation_chunk_tree_pixels(chunks[0],0.0,0.0,1080U,.733,1000.0,true)<6.0 &&
+                vegetation_chunk_tree_pixels(chunks[0],4900.0,0.0,1080U,.733,1000.0,true)>6.0 &&
+                vegetation_chunk_tree_pixels(chunks[0],0.0,0.0,1080U,.733,1000.0,false)>6.0,
+                "tiny tier did not honor projection and conservative nearest distance");
+            auto boundary=chunks[0];
+            boundary.center_minimum={3440.0F,0.0F};boundary.center_maximum=boundary.center_minimum;
+            require(!vegetation_stand_chunk_replaced(boundary,0.0,0.0,1.0),
+                "stand members culled at inclusive handoff boundary");
+            boundary.center_minimum[0]=3441.0F;boundary.center_maximum=boundary.center_minimum;
+            require(vegetation_stand_chunk_replaced(boundary,0.0,0.0,1.0) &&
+                !vegetation_stand_chunk_replaced(boundary,0.0,0.0,2.0),
+                "stand member culling lost its distance scale");
+            require(vegetation_stand_chunk_replaced(chunks[0],0.0,0.0,1.0) &&
+                !vegetation_stand_chunk_replaced(chunks[1],0.0,0.0,1.0) &&
+                !vegetation_stand_chunk_replaced(chunks[0],0.0,0.0,2.0),
+                "distant stand member range did not honor readiness or scale");
+        }
         using namespace metroplex::graphics;
         std::vector<TerrainVegetationInstance> instances;
         instances.reserve(8192U);

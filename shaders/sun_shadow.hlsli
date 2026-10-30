@@ -19,7 +19,7 @@ cbuffer SceneLightConstants : register(b3) {
     float4 nightDensity1; // mixed use, near/far emission density, night ambient scale
     float4 disasterWaveGeometry; // centre x/z, front radius, front width
     float4 disasterWaveEffects; // strength, phase, explosion centre x/z
-    float4 disasterExplosion; // radius, strength, phase, reserved
+    float4 disasterExplosion; // radius, strength, phase, cached water sky enabled
     float4 vegetationTuning; // tree colour, far blend, environment quality 0..3, cloud coverage
     float4 lightingResponse; // indirect sky, solar penumbra, glass reflection/transmission
     float4 materialResponse; // opaque grain, specular AA, disk shadow filter, reserved

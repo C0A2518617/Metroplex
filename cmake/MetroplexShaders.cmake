@@ -63,6 +63,7 @@ function(metroplex_add_shader_targets)
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/minamo_lighting.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/retail_surface_wear.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vegetation_lod.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vegetation_terrain_normal.h"
             VERBATIM)
         add_custom_target(metroplex_foliage_shaders DEPENDS "${SHADER_OUTPUT_DIR}/foliage_depth_ps.cso")
         foreach(PHOTO_PASS IN ITEMS prepare bokeh)
@@ -109,6 +110,7 @@ function(metroplex_add_shader_targets)
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/station_material.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/station_lighting.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reference_house_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reference_cafe_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reference_workshop_lighting.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/industrial_interior_lighting.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/combustion_effects.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/road_actor_layout.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vegetation_terrain_normal.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/junction_signal_phase.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/maintenance_cover_material.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vehicle_material.h"
@@ -278,6 +280,18 @@ function(metroplex_add_shader_targets)
                 -Fo "${SHADER_OUTPUT_DIR}/temporal_perspective_ps.cso"
             DEPENDS ${temporal_perspective_inputs} VERBATIM)
         metroplex_shader_inputs(normal_composite_inputs "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl")
+        foreach(stage IN ITEMS vs ps)
+            if(stage STREQUAL "vs")
+                set(lake_entry lakeReflectionVS)
+            else()
+                set(lake_entry lakeReflectionPS)
+            endif()
+            add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/lake_reflection_${stage}.cso"
+                COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ${stage}_6_0 -E ${lake_entry}
+                    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
+                    -Fo "${SHADER_OUTPUT_DIR}/lake_reflection_${stage}.cso"
+                DEPENDS ${normal_composite_inputs} VERBATIM)
+        endforeach()
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/tone_map_normal_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0
                 -D METROPLEX_NORMAL_COMPOSITE=1 -E toneMapPS
@@ -457,6 +471,8 @@ function(metroplex_add_shader_targets)
         # Missing or stale runtime copies are repaired without unconditional copies.
         set(runtime_shader_outputs)
         foreach(shader IN ITEMS
+            lake_reflection_vs.cso
+            lake_reflection_ps.cso
             cloud_volume_lut_ps.cso
             tone_map_cloud_ps.cso
             tone_map_normal_cloud_ps.cso

@@ -128,7 +128,13 @@ add_dependencies(staged_web metroplex_web_ui_bundle)
             before = calls.read_text().splitlines() if calls.exists() else []
             result = run(command, ok=success)
             after = calls.read_text().splitlines()
-            assert after[len(before):] == expected, (tests, expected, after[len(before):], result.stdout)
+            actual = after[len(before):]
+            # Checking and bundling both depend on npm installation, but are
+            # independent of each other and may finish in either Ninja order.
+            # Preserve exact command counts and the required install barrier.
+            assert sorted(actual) == sorted(expected), (tests, expected, actual, result.stdout)
+            if "ci" in expected:
+                assert actual[0] == "ci", (tests, actual, result.stdout)
             assert (result.returncode == 0) == success, result.stdout
 
         def change(relative: str) -> None:

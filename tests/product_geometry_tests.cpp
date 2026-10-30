@@ -957,7 +957,8 @@ int main() {
             require(std::memcmp(tree.position,lod_tree->position,sizeof(tree.position))==0 &&
                 tree.scale==lod_tree->scale && tree.yaw==lod_tree->yaw,
                 "forest LOD preserves world transform");
-            require((tree.land_cover&255U)==(lod_tree->land_cover&255U),
+            require((tree.land_cover & (255U | graphics::terrain_vegetation_species_mask)) ==
+                (lod_tree->land_cover & (255U | graphics::terrain_vegetation_species_mask)),
                 "forest LOD preserves ecology");
         }
         auto invalid_tree_request=tree_request;

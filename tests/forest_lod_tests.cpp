@@ -11,6 +11,14 @@ using namespace metroplex::graphics;
 namespace {
 void require(bool ok,const char* message) {if(!ok) throw std::runtime_error(message);}
 void check_resident_shader_ownership() {
+    for(unsigned crown=0U;crown<9U;++crown) for(std::uint64_t value=0U;value<64U;++value) {
+        const auto packed=value<<(crown*6U);
+        require(vegetation_stand_height_units(static_cast<std::uint32_t>(packed),
+            static_cast<std::uint32_t>(packed>>32U),crown)==value,
+            "stand height decoder failed a packed crown slot");
+    }
+    require(vegetation_stand_height_units(0xffffffffU,0xffffffffU,9U)==0U,
+        "stand height decoder accepted an invalid crown");
     // Truth table: Near can blend only to Mid; Mid can blend to either
     // neighbour; Far must always retain its independent outer-distance fade.
     constexpr bool transitions[3][8]{
@@ -29,7 +37,7 @@ void check_resident_shader_ownership() {
             require(vegetation_ready_draw_mask_squared(squared,mask)==expected,
                 "resident shader ownership differs from CPU ready-only fallback");
             for(std::uint32_t lod=0U;lod<4U;++lod) {
-                const auto cover=5U|(lod<<8U)|(mask<<16U);
+                const auto cover=5U|(lod<<8U)|((mask&0xe7U)<<16U);
                 const bool selected=distance<=terrain_vegetation_lod_rings.back().resident_maximum&&
                     (expected&(1U<<lod))!=0U;
                 require(vegetation_resident_instance_selected(vegetation_resident_colour_marker,
@@ -48,9 +56,10 @@ void check_resident_shader_ownership() {
                     "resident shadow gained colour dither gaps or changed caster LOD");
                 const auto colour_data=vegetation_lod_transition_data(
                     vegetation_resident_colour_marker,cover);
-                require((colour_data&255U)==lod+1U&&(colour_data>>8U)==(mask&7U),
+                require((colour_data&255U)==lod+1U&&((colour_data>>8U)&7U)==(mask&7U) &&
+                    (colour_data&(1U<<13U))!=0U,
                     "resident colour transition lost readiness metadata");
-                require(vegetation_lod_transition_data(0U,cover)==colour_data,
+                require(vegetation_lod_transition_data(0U,cover)==(colour_data&~(1U<<13U)),
                     "shadow policy changed nonresident transition metadata");
             }
         }
@@ -65,6 +74,37 @@ void check_resident_shader_ownership() {
     }
     for(float distance=0.0F;distance<=13000.0F;distance+=17.25F)
         check_distance(distance*distance);
+    constexpr unsigned member=(2U<<8U)|(4U<<16U)|(1U<<19U);
+    constexpr unsigned proxy=(2U<<8U)|(4U<<16U)|(1U<<20U);
+    require(vegetation_resident_instance_selected(vegetation_resident_colour_marker,3200.0F*3200.0F,member) &&
+        vegetation_resident_instance_selected(vegetation_resident_colour_marker,3200.0F*3200.0F,proxy),
+        "stand transition must retain both ready representations");
+    require(!vegetation_resident_instance_selected(vegetation_resident_colour_marker,2935.0F*2935.0F,proxy) &&
+        vegetation_resident_instance_selected(vegetation_resident_colour_marker,2936.0F*2936.0F,proxy) &&
+        vegetation_resident_instance_selected(vegetation_resident_colour_marker,3440.0F*3440.0F,member) &&
+        !vegetation_resident_instance_selected(vegetation_resident_colour_marker,3441.0F*3441.0F,member) &&
+        vegetation_resident_instance_selected(vegetation_resident_colour_marker,3441.0F*3441.0F,proxy),
+        "stand transition did not bound distant source work");
+    require(vegetation_stand_transition(2999.0F)==0.0F &&
+        vegetation_stand_transition(3000.0F)==0.0F &&
+        vegetation_stand_transition(3200.0F)==.5F &&
+        vegetation_stand_transition(3400.0F)==1.0F,
+        "stand transition overlaps the Mid/Far fade or changed its handoff");
+    for(const float distance:{2936.0F,3000.0F,3200.0F,3400.0F,3440.0F}) {
+        const auto ready=vegetation_ready_draw_mask_squared(distance*distance,6U);
+        require((ready&4U)!=0U,"stand pair selected without ready Far geometry");
+        if(distance<=3000.0F)
+            require(vegetation_stand_transition(distance)==0.0F,
+                "stand obscured an active Mid/Far transition");
+        const float blend=vegetation_stand_transition(distance);
+        for(const float threshold:{.01F,.25F,.5F,.75F,.99F}) {
+            const bool draw_proxy=threshold<blend,draw_source=threshold>=blend;
+            require(draw_proxy!=draw_source,"stand/source dither lost complementary ownership");
+        }
+    }
+    const unsigned fallback_mid=(1U<<8U)|(2U<<16U);
+    require(vegetation_resident_instance_selected(vegetation_resident_colour_marker,
+        3200.0F*3200.0F,fallback_mid),"missing Far lost its ready Mid fallback");
 }
 void check_shadow_geometry_lod() {
     // Exercise all readiness combinations as complete publications, including
@@ -249,9 +289,71 @@ int main() {
     try {
         check_resident_shader_ownership();
         check_shadow_geometry_lod();
-        for(unsigned variant=0;variant<4;++variant) {
+        using metroplex::terrain::TerrainLandCover;
+        using metroplex::terrain::TerrainLandform;
+        const auto density=[](TerrainLandCover cover,double patch) {
+            return forest_site_density(cover,.55,patch,TerrainLandform::Foothill);
+        };
+        require(density(TerrainLandCover::Forest,.5)>.80 &&
+            density(TerrainLandCover::SparseForest,.25)<.15 &&
+            density(TerrainLandCover::SparseForest,.70)>.90,
+            "forest interiors and sparse woodland mosaic lost their distinct coverage");
+        require(density(TerrainLandCover::Water,.9)==0 &&
+            density(TerrainLandCover::OpenLand,.9)<.01 &&
+            density(TerrainLandCover::Grassland,.9)<.02,
+            "woodland density leaked into water or open habitats");
+        static_assert(forest_species.size()==20U);
+        static_assert((terrain_vegetation_species_mask & ((3U<<8U) | terrain_vegetation_ready_mask_bits))==0U);
+        std::array<unsigned,20> selected{};
+        for(unsigned sample=0;sample<20000U;++sample) {
+            const double draw=(sample+.5)/20000.0;
+            const auto id=forest_species_for_site(draw,.55,metroplex::terrain::TerrainLandform::Foothill,
+                metroplex::terrain::TerrainLandCover::Forest);
+            require(id<selected.size(),"ecology returned invalid species");
+            require(id==forest_species_for_site(draw,.55,metroplex::terrain::TerrainLandform::Foothill,
+                metroplex::terrain::TerrainLandCover::Forest),"species selection is not deterministic");
+            ++selected[id];
+        }
+        for(unsigned id=0;id<selected.size();++id) {
+            require(selected[id]>0U,"species cannot occur in a mixed forest");
+            const auto tree=build_terrain_tree_prototype(id);
+            require(tree.vertices.size()==broadleaf_tree_vertices,"species changed source topology");
+            for(const auto& vertex:tree.vertices)
+                require(std::hypot(vertex.position[0],vertex.position[2])<=3.851 &&
+                    vertex.position[1]>=-0.001 && vertex.position[1]<=10.501,
+                    "species escaped renderer culling bounds");
+            for(unsigned previous=0;previous<id;++previous) {
+                const auto other=build_terrain_tree_prototype(previous);
+                bool different=false;
+                for(std::size_t n=0;n<tree.vertices.size();++n) {
+                    if(std::memcmp(tree.vertices[n].position,other.vertices[n].position,
+                        sizeof(tree.vertices[n].position))!=0) {different=true;break;}
+                }
+                require(different,"species have identical geometry");
+            }
+        }
+        unsigned waterside=0,ordinary=0;
+        for(unsigned sample=0;sample<10000U;++sample) {
+            const double draw=(sample+.5)/10000.0;
+            const auto wet=forest_species_for_site(draw,.9,metroplex::terrain::TerrainLandform::Foothill,
+                metroplex::terrain::TerrainLandCover::RiparianForest);
+            const auto dry=forest_species_for_site(draw,.3,metroplex::terrain::TerrainLandform::Foothill,
+                metroplex::terrain::TerrainLandCover::Forest);
+            waterside+=(wet==16U || wet==17U);ordinary+=(dry==16U || dry==17U);
+        }
+        require(waterside>ordinary*2U,"riparian species do not respond to habitat");
+        bool projection_continuity=true;
+        for(unsigned variant=0;variant<forest_tree_lod_variants;++variant) {
             const auto source=forest_lod_detail::canonical_tree(variant);
             const auto mid=build_terrain_tree_mid_prototype(variant),far=build_terrain_tree_far_prototype(variant);
+            const auto tiny=build_terrain_tree_tiny_prototype(variant);
+            require(tiny.vertices.size()==10U && tiny.indices.size()/3U==16U,
+                "tiny crown exceeded its bounded geometry");
+            for(const auto& vertex:tiny.vertices)
+                require(std::hypot(vertex.position[0],vertex.position[2])<=terrain_vegetation_culling_radius &&
+                    vertex.position[1]>=0.0F && vertex.position[1]<=forest_tree_lod_bounds.height &&
+                    (vertex.asset_material & forest_leaf_proxy_material_marker)!=0U,
+                    "tiny crown escaped source bounds or lost its material");
             check_proxy_transfer(source,mid,false);check_proxy_transfer(source,far,true);
             require(source.vertices.size()==broadleaf_tree_vertices,"approved Near remains unchanged");
             require(mid.vertices.size()==forest_tree_mid_vertices && mid.indices.size()/3==forest_tree_mid_triangles,"Mid budget");
@@ -259,8 +361,36 @@ int main() {
             for(double degrees:{25.,50.,80.}) {
                 const double pitch=degrees*3.141592653589793/180;
                 const double n=tree_projection(source,pitch),m=tree_projection(mid,pitch),f=tree_projection(far,pitch);
-                std::cout<<"Tree "<<variant<<" pitch "<<degrees<<" Near/Mid/Far "<<n<<'/'<<m<<'/'<<f<<'\n';
-                require(n>1 && m/n>.65 && m/n<1.40 && f/n>.65 && f/n<1.40,"multi-pitch projected crown continuity");
+                const auto t=tree_projection(tiny,pitch);
+                // At <=9 px a full crown contributes only a handful of samples;
+                // keep an independently bounded source-area approximation.
+                require(t/n>.35 && t/n<2.8,"tiny crown projected coverage diverged from source");
+                const double pixel_error=std::abs(std::sqrt(t)-std::sqrt(n))*9.0/10.5;
+                require(pixel_error<=1.0,"tiny crown exceeds one pixel equivalent diameter error at nine pixels");
+                std::cout<<"Tree "<<variant<<" pitch "<<degrees<<" Near/Mid/Far/Tiny "<<n<<'/'<<m<<'/'<<f<<'/'<<t<<'\n';
+                projection_continuity=projection_continuity && n>1 && m/n>.65 && m/n<1.40 && f/n>.65 && f/n<1.40;
+            }
+        }
+        require(projection_continuity,"multi-pitch projected crown continuity");
+        {
+            const auto stand=build_terrain_forest_stand_prototype();
+            require(stand.vertices.size()==60U && stand.indices.size()/3U==80U,
+                "stand mesh did not bound its geometry");
+            for(std::size_t index=0;index<stand.vertices.size();++index) {
+                const auto& vertex=stand.vertices[index];
+                require(std::hypot(vertex.position[0],vertex.position[2])<=24.0 &&
+                    vertex.position[1]>=0.0 && vertex.position[1]<=16.0,
+                    "stand mesh escaped its culling bounds");
+                require(stand.structural_values[index]==index/6U &&
+                    (vertex.asset_material & forest_leaf_proxy_material_marker)!=0U,
+                    "stand crown index or opaque foliage material lost");
+                const auto crown=stand.structural_values[index];
+                const double cx=crown==9U?0.0:(static_cast<int>(crown%3U)-1)*10.0;
+                const double cz=crown==9U?0.0:(static_cast<int>(crown/3U)-1)*10.0;
+                const double grown_x=cx+(vertex.position[0]-cx)*1.5;
+                const double grown_z=cz+(vertex.position[2]-cz)*1.5;
+                require(std::hypot(grown_x,grown_z)<=24.0 && vertex.position[1]*1.5+28.0<=48.0,
+                    "grown stand or its maximum root offset escaped culling bounds");
             }
         }
         for(bool far:{false,true})for(unsigned variant=0;variant<3;++variant)for(std::uint64_t seed=0;seed<64;++seed) {

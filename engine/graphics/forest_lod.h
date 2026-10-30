@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/terrain_vegetation.h"
 #include "engine/graphics/broadleaf_tree.h"
 #include <algorithm>
 #include <array>
@@ -59,12 +60,12 @@ inline unsigned forest_shadow_geometry_lod(double cascade_span,unsigned resoluti
     double maximum_scale) noexcept {
     if(!std::isfinite(cascade_span) || cascade_span<=0.0 || resolution==0U ||
         !std::isfinite(maximum_scale)) return 0U;
-    const double diameter=std::hypot(forest_tree_lod_bounds.radius*2.0,
+    const double diameter=std::hypot(terrain_vegetation_culling_radius*2.0,
         forest_tree_lod_bounds.height)*std::abs(maximum_scale);
     const double pixels=diameter*resolution/cascade_span;
     return pixels>=96.0?0U:(pixels>=24.0?1U:2U);
 }
-inline constexpr unsigned forest_tree_lod_variants=4U;
+inline constexpr unsigned forest_tree_lod_variants=static_cast<unsigned>(forest_species.size());
 // Legacy opaque proxy marker retained for interpreting old cached meshes.
 // Newly generated Mid/Far crowns use Near's alpha-masked leaf atlas instead.
 inline constexpr std::uint32_t forest_leaf_proxy_material_marker=1U<<25U;
@@ -72,11 +73,7 @@ inline constexpr std::size_t forest_tree_mid_vertices=225U,forest_tree_mid_trian
 inline constexpr std::size_t forest_tree_far_vertices=75U,forest_tree_far_triangles=74U;
 namespace forest_lod_detail {
 inline RoadRenderMesh canonical_tree(unsigned variant) {
-    variant&=3U;
-    RoadRenderMesh source;
-    append_broadleaf_tree(source,0,0,0,10.5,3.85,0x7A31D5E9ULL^variant,variant,
-        {.090F,.285F,.085F,1},{.125F,.370F,.110F,1});
-    return source;
+    return build_terrain_tree_prototype(variant % forest_tree_lod_variants);
 }
 inline RoadRenderMesh individual_tree(unsigned variant,bool distant) {
     const auto source=canonical_tree(variant);
@@ -113,6 +110,11 @@ inline RoadRenderMesh individual_tree(unsigned variant,bool distant) {
         }
     }
     const unsigned groups=distant?6U:12U,cards_per_group=distant?22U:11U;
+    // A box enclosing an inclined conifer cluster includes substantial empty
+    // space above the taper. Reduce its proxy cards in proportion to the
+    // source profile taper; broadleaf profiles retain their original fit.
+    const double taper=forest_species[variant % forest_tree_lod_variants].taper;
+    const double cluster_extent=(distant?.50:.46)*(1.0-(distant?.22:.12)*taper);
     for(unsigned group=0;group<groups;++group) {
         std::array<double,3> low{100,100,100},high{-100,-100,-100},center{};
         std::array<double,3> color{},normal{};
@@ -173,7 +175,7 @@ inline RoadRenderMesh individual_tree(unsigned variant,bool distant) {
                 const std::array<double,3> offset{u*c-v*s*incline,v*vertical,u*s+v*c*incline};
                 RoadRenderVertex leaf{};
                 for(unsigned axis=0;axis<3;++axis) {
-                    leaf.position[axis]=static_cast<float>(center[axis]+offset[axis]*(high[axis]-low[axis])*(distant?.50:.46));
+                    leaf.position[axis]=static_cast<float>(center[axis]+offset[axis]*(high[axis]-low[axis])*cluster_extent);
                     leaf.color[axis]=static_cast<float>(color[axis]);
                 }
                 leaf.color[3]=1;leaf.asset_material=material;
@@ -202,10 +204,110 @@ inline RoadRenderMesh individual_tree(unsigned variant,bool distant) {
 }
 }
 inline RoadRenderMesh build_terrain_tree_mid_prototype(unsigned variant) {
-    return forest_lod_detail::individual_tree(variant&3U,false);
+    return forest_lod_detail::individual_tree(variant % forest_tree_lod_variants,false);
 }
 inline RoadRenderMesh build_terrain_tree_far_prototype(unsigned variant) {
-    return forest_lod_detail::individual_tree(variant&3U,true);
+    return forest_lod_detail::individual_tree(variant % forest_tree_lod_variants,true);
+}
+
+// A source-fitted, smooth opaque crown for trees smaller than a few pixels.
+// Root position and identity stay in the ordinary instance stream.
+inline RoadRenderMesh build_terrain_tree_tiny_prototype(unsigned variant) {
+    const auto source=forest_lod_detail::canonical_tree(variant);
+    std::array<double,3> low{1e30,1e30,1e30},high{-1e30,-1e30,-1e30},color{};
+    double total_area=0.0;
+    for(std::size_t i=0;i+3U<source.vertices.size();) {
+        if((source.vertices[i].asset_material&(1U<<26U))==0U) {++i;continue;}
+        const auto& a=source.vertices[i];const auto& b=source.vertices[i+1U];
+        const auto& c=source.vertices[i+2U];const auto& d=source.vertices[i+3U];
+        const auto area=[](const auto& p,const auto& q,const auto& r) {
+            const double ux=q.position[0]-p.position[0],uy=q.position[1]-p.position[1],uz=q.position[2]-p.position[2];
+            const double vx=r.position[0]-p.position[0],vy=r.position[1]-p.position[1],vz=r.position[2]-p.position[2];
+            return .5*std::hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx);
+        };
+        const double weight=area(a,b,c)+area(a,c,d);total_area+=weight;
+        for(unsigned j=0;j<4U;++j) for(unsigned axis=0;axis<3U;++axis) {
+            const auto& vertex=source.vertices[i+j];
+            low[axis]=std::min(low[axis],static_cast<double>(vertex.position[axis]));
+            high[axis]=std::max(high[axis],static_cast<double>(vertex.position[axis]));
+            color[axis]+=vertex.color[axis]*weight*.25;
+        }
+        i+=4U;
+    }
+    RoadRenderMesh result;
+    if(total_area<=0.0) return result;
+    // Two four-point rings keep the source-fitted horizontal extents while
+    // filling the pointed octahedron's missing shoulders at subpixel size.
+    // Narrow tapered crowns retain a shorter shoulder, derived from the same
+    // species profile used by the source and its Mid/Far reductions.
+    const double ring_height=.35*(1.0-.50*forest_species[variant % forest_tree_lod_variants].taper);
+    const std::array<std::array<double,3>,10> directions{{
+        {{0,1,0}},{{0,-1,0}},
+        {{1,ring_height,0}},{{0,ring_height,1}},{{-1,ring_height,0}},{{0,ring_height,-1}},
+        {{1,-ring_height,0}},{{0,-ring_height,1}},{{-1,-ring_height,0}},{{0,-ring_height,-1}}}};
+    constexpr std::array<std::uint32_t,48> triangles{{
+        0,3,2, 0,4,3, 0,5,4, 0,2,5,
+        1,6,7, 1,7,8, 1,8,9, 1,9,6,
+        2,3,7, 2,7,6, 3,4,8, 3,8,7,
+        4,5,9, 4,9,8, 5,2,6, 5,6,9}};
+    for(const auto& point:directions) {
+        // Inverse extent gives the smooth normal of the fitted ellipsoid.
+        const double nx=point[0]/std::max(1e-6,high[0]-low[0]);
+        const double ny=point[1]/std::max(1e-6,high[1]-low[1]);
+        const double nz=point[2]/std::max(1e-6,high[2]-low[2]);
+        forest_lod_detail::vertex(result,
+            (low[0]+high[0]+point[0]*(high[0]-low[0]))*.5,
+            (low[1]+high[1]+point[1]*(high[1]-low[1]))*.5,
+            (low[2]+high[2]+point[2]*(high[2]-low[2]))*.5,
+            nx,ny,nz,1.0F);
+        auto& vertex=result.vertices.back();
+        vertex.asset_material|=forest_leaf_proxy_material_marker;
+        const double crown_shade=.78+.22*std::clamp((point[1]+1.0)*.5,0.0,1.0);
+        for(unsigned axis=0;axis<3U;++axis)
+            vertex.color[axis]=static_cast<float>(color[axis]/total_area*crown_shade);
+    }
+    result.indices.assign(triangles.begin(),triangles.end());
+    return result;
+}
+
+// A shared bounded canopy for a dense 32 m stand. It is used only where the
+// worker retained a matching full set of source trees in the same resident tile.
+inline RoadRenderMesh build_terrain_forest_stand_prototype() {
+    RoadRenderMesh result;
+    // Smooth vertex normals make each bounded octahedral lobe read as an
+    // individual subpixel crown without running leaf-card alpha shading.
+    constexpr std::array<std::array<double,3>,6> directions{{
+        {{0,1,0}},{{0,-1,0}},{{1,0,0}},{{0,0,1}},{{-1,0,0}},{{0,0,-1}}}};
+    constexpr std::array<std::uint32_t,24> indices{{
+        0,3,2, 0,4,3, 0,5,4, 0,2,5,
+        1,2,3, 1,3,4, 1,4,5, 1,5,2}};
+    for(unsigned crown=0U;crown<9U;++crown) {
+        const double x=(static_cast<int>(crown%3U)-1)*10.0;
+        const double z=(static_cast<int>(crown/3U)-1)*10.0;
+        const auto base=static_cast<std::uint32_t>(result.vertices.size());
+        const float shade=.91F+.022F*static_cast<float>(crown);
+        for(const auto& direction:directions) {
+            const float crown_shade=shade*(.78F+.22F*static_cast<float>((direction[1]+1.0)*.5));
+            forest_lod_detail::vertex(result,x+direction[0]*5.4,7.0+direction[1]*4.5,
+                z+direction[2]*5.4,direction[0],direction[1],direction[2],crown_shade);
+            result.vertices.back().asset_material|=forest_leaf_proxy_material_marker;
+            result.structural_values.back()=static_cast<std::uint8_t>(crown);
+        }
+        for(auto index:indices) result.indices.push_back(base+index);
+    }
+    // A low central lobe connects supported crowns in a level dense stand.
+    // Traffic index 9 maps to the central root and is culled in the vertex
+    // shader unless the prepared cell sets its explicit bridge flag.
+    const auto base=static_cast<std::uint32_t>(result.vertices.size());
+    for(const auto& direction:directions) {
+        const float shade=.70F+.18F*static_cast<float>((direction[1]+1.0)*.5);
+        forest_lod_detail::vertex(result,direction[0]*11.0,6.0+direction[1]*3.0,
+            direction[2]*11.0,direction[0],direction[1],direction[2],shade);
+        result.vertices.back().asset_material|=forest_leaf_proxy_material_marker;
+        result.structural_values.back()=9U;
+    }
+    for(auto index:indices) result.indices.push_back(base+index);
+    return result;
 }
 
 namespace forest_lod_detail {

@@ -1,5 +1,8 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
+rem MSVC /showIncludes and Ninja must use the same encoding, including when
+rem dev_check.py starts this batch without inheriting the caller's console.
+chcp 65001 >nul
 
 cd /d "%~dp0"
 if errorlevel 1 exit /b 1

@@ -8,6 +8,9 @@ endif()
 project(Metroplex VERSION "${METROPLEX_PRODUCT_VERSION}" LANGUAGES CXX)
 
 if(MSVC)
+    # Apply before vendor subdirectories too: /showIncludes uses UTF-8 with
+    # this option, matching the single dependency prefix in Ninja's rules.
+    add_compile_options(/utf-8)
     # Release packages must run on a clean Windows 11 installation without a
     # separately installed Visual C++ Redistributable.
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -48,11 +51,15 @@ if(MSVC)
     add_compile_options(/W4 /WX /permissive- /EHsc /Zc:__cplusplus /utf-8)
     add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
     add_link_options(/WX)
+    string(HEX "${CMAKE_CL_SHOWINCLUDES_PREFIX}" metroplex_include_prefix_hex)
     if(CMAKE_GENERATOR MATCHES "Ninja" AND
-        CMAKE_CL_SHOWINCLUDES_PREFIX MATCHES "^繝")
+        (CMAKE_CL_SHOWINCLUDES_PREFIX MATCHES "^繝" OR
+         metroplex_include_prefix_hex MATCHES "^838183823a"))
         # Some Japanese MSVC installations report this UTF-8 prefix to CMake
         # through an ANSI conversion, leaving mojibake in rules.ninja. Correct
-        # only that broken detection so Ninja can track header dependencies.
+        # that detection or a cached CP932 prefix: build.bat uses UTF-8 even
+        # when started without the caller's console. Otherwise a successful
+        # compile can record zero headers and silently reuse an old class ABI.
         set(CMAKE_CL_SHOWINCLUDES_PREFIX "メモ: インクルード ファイル: ")
     endif()
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")

@@ -21,6 +21,7 @@
 #include "minamo_lighting.hlsli"
 #include "retail_surface_wear.h"
 #include "vegetation_lod.h"
+#include "vegetation_terrain_normal.h"
 #include "information_view.hlsli"
 
 struct VertexInput {
@@ -84,6 +85,7 @@ struct PixelInput {
     nointerpolation uint2 vegetationData : TEXCOORD9;
     nointerpolation float4 retailCircuits : TEXCOORD10; // Per-primitive work/sales/emission/state.
     float3 retailLowIrradiance : TEXCOORD11; // Low uses vertex lighting; High/Photo retain per-pixel falloff.
+    float4 canopyLighting : TEXCOORD13; // world terrain normal; interpolated cloud visibility
 #if METROPLEX_WIND_HDR_V1
     nointerpolation float emissionHdrV1 : TEXCOORD12;
 #endif
@@ -321,6 +323,7 @@ float fireNoise(float2 p) {
 
 PixelInput main(VertexInput input) {
     PixelInput output;
+    output.canopyLighting=float4(0.0f,0.0f,0.0f,-1.0f);
     const bool stableBicycle=input.traffic==254U && input.roadProfile==0xe5000000U;
     if(stableBicycle)input.roadProfile=0U;
     const uint bakedProfile = input.traffic==254U &&
@@ -792,23 +795,79 @@ PixelInput foliageInstancedVS(VertexInput input, FoliageInstanceInput instance) 
             return rejected;
         }
     }
+    const bool standProxy=(instance.landCover & (1U<<20U))!=0U;
+    if(standProxy) {
+        // The stand mesh carries crown indices in its otherwise uniform
+        // traffic stream. Decode nine 6-bit half-metre root heights from the
+        // instance ID, then restore the ordinary foliage material semantic.
+        const bool unsupportedCrown=input.traffic<9U &&
+            ((instance.landCover>>(23U+input.traffic))&1U)==0U;
+        if(unsupportedCrown || (input.traffic==9U && (instance.landCover & (1U<<21U))==0U)) {
+            PixelInput rejected=(PixelInput)0;
+            rejected.position=float4(0.0f,0.0f,-1.0f,1.0f);
+            return rejected;
+        }
+        const uint rootIndex=input.traffic==9U ? 4U : input.traffic;
+        if((instance.landCover & (1U<<22U))!=0U) {
+            // Enlarge each crown about its own grid center, not the stand
+            // origin. Root-height offsets are decoded only after this step.
+            const float2 crownCenter=input.traffic==9U ? 0.0f.xx :
+                float2(float(int(input.traffic%3U)-1),float(int(input.traffic/3U)-1))*10.0f;
+            input.position.xz=crownCenter+(input.position.xz-crownCenter)*1.5f;
+            input.position.y*=1.5f;
+        }
+        input.position.y+=float(vegetation_stand_height_units(
+            instance.stableId.x,instance.stableId.y,rootIndex))*.5f;
+        input.traffic=254U;
+    }
     const float sine = sin(instance.yaw), cosine = cos(instance.yaw);
-    const float2 local = input.position.xz * instance.scale;
+    const uint vegetationCover = instance.landCover & 255U;
+    // Broaden foliage in forest groves. Keep rooted wood, riparian edges
+    // and the already-scaled stand prototype at their authored width.
+    const bool broadenCrown = (vegetationCover == 5U || vegetationCover == 6U) &&
+        (instance.landCover & (1U<<20U)) == 0U &&
+        ((input.assetMaterial & (1U<<26U)) != 0U || (clipEnabled & 4U)!=0U);
+    const float2 local = input.position.xz * instance.scale * (broadenCrown ? 1.25f : 1.0f);
     input.position.xz = float2(local.x * cosine - local.y * sine,
         local.x * sine + local.y * cosine) + instance.translation.xz;
     input.position.y = input.position.y * instance.scale + instance.translation.y;
-    const float randomTint = 0.94f + float(instance.stableId.x & 255U) * (0.10f / 255.0f);
-    const uint vegetationCover = instance.landCover & 255U;
+    float randomTint=standProxy ? 1.0f :
+        0.94f+float(instance.stableId.x & 255U)*(0.10f/255.0f);
+    if(!standProxy && clipPad==vegetation_resident_colour_marker) {
+        const float normalizedDistance=length(instance.translation.xz-cameraOriginXZ)/max(decalTuning.z,.01f);
+        randomTint=lerp(randomTint,1.0f,smoothstep(600.0f,2200.0f,normalizedDistance)*.8f);
+    }
     const float3 coverTint = vegetationCover == 5U ? float3(.72f,.82f,.74f) :
         (vegetationCover == 4U ? float3(.88f,1.04f,.92f) :
         (vegetationCover == 6U ? float3(1.08f,1.02f,.86f) : 1.0f.xxx));
     input.vertexColor.rgb *= randomTint * coverTint;
     PixelInput output = main(input);
+    if(clipPad==vegetation_resident_colour_marker) {
+        // The 9-bit field describes the sampled world terrain, not the tree's
+        // local orientation. Stands use the represented roots' mean normal.
+        const uint normalWord=standProxy ?
+            ((instance.stableId.y>>vegetation_terrain_normal_stand_high_shift)&vegetation_terrain_normal_mask) :
+            ((instance.landCover>>vegetation_terrain_normal_source_shift)&vegetation_terrain_normal_mask);
+        if(vegetation_terrain_normal_valid(normalWord)) {
+            const float nx=vegetation_terrain_normal_x(normalWord);
+            const float nz=vegetation_terrain_normal_z(normalWord);
+            const float3 terrainNormal=float3(nx,sqrt(max(0.0f,1.0f-nx*nx-nz*nz)),nz);
+            output.canopyLighting.xyz=terrainNormal*rsqrt(max(dot(terrainNormal,terrainNormal),1e-8f));
+        }
+        // Cloud field is broad compared with a crown. Interpolate visibility
+        // from world-space vertices rather than repeating the field per pixel.
+        output.canopyLighting.w=cinemaCloudShadow(output.worldPosition,normalize(sunDirection),
+            waterTuning.w,vegetationTuning.w,weatherWetness());
+    }
     // Zero denotes ordinary non-instanced geometry. Store LOD+1 so the shared
     // colour/shadow transition can distinguish a Near instance from roads and
     // authored meshes that also use foliageDepthPS.
     output.vegetationData = uint2(instance.stableId.x,
         vegetation_lod_transition_data(clipPad, instance.landCover));
+    if(clipPad==vegetation_resident_colour_marker && (clipEnabled & 6U)!=0U) {
+        output.vegetationData.y|=(clipEnabled & 4U)!=0U ? (1U<<15U) : (1U<<14U);
+        output.vegetationData.y|=((clipEnabled>>8U)&255U)<<16U;
+    }
     const float2 normalXZ = output.foliageNormal.xz;
     output.foliageNormal.xz = float2(normalXZ.x * cosine - normalXZ.y * sine,
         normalXZ.x * sine + normalXZ.y * cosine);
@@ -1399,14 +1458,26 @@ bool leafSpray(PixelInput input) {
     return input.traffic==254U && input.roadProfile==0U &&
         (input.assetMaterial&0x0c000000U)==0x0c000000U;
 }
-float leafSprayMask(float2 p) {
+float leafSprayMask(PixelInput input) {
+    const float2 p=input.roadCoordinates;
     if(vegetationTexturesAvailable()) {
         const float2 uv=p*.5f+.5f;
         const float alpha=roadTextures.SampleBias(roadTextureSampler,
             float3(uv,vegetationLeafSlice()),.35f).a;
         // A modest derivative allowance preserves thin serrated edges through
         // the generated mip chain without expanding the opaque card border.
-        const float cutoff=max(.08f,.34f-fwidth(alpha)*.55f);
+        float cutoff=max(.08f,.34f-fwidth(alpha)*.55f);
+        // Far crown cards shrink to a handful of pixels. Their leaf atlas has
+        // ~.345 mean alpha, almost exactly the near-card .34 cutoff: ordinary
+        // mip filtering then makes whole distant crowns flicker or disappear.
+        // Restore filtered coverage only for the Far tree LOD; leave authored,
+        // Near/Mid and shadow-only cards on their existing source silhouette.
+        if ((input.vegetationData.y & (1U<<13U))!=0U &&
+            (input.vegetationData.y & 255U)==3U) {
+            const float footprint=max(length(ddx(p)),length(ddy(p)));
+            const float minification=smoothstep(.18f,.80f,footprint);
+            cutoff=lerp(cutoff,min(cutoff,.14f),minification);
+        }
         return alpha-cutoff;
     }
     // A card represents one leafy terminal spray, not seven oversized leaves.
@@ -1441,7 +1512,8 @@ void clipFoliageLodTransition(PixelInput input, float2 viewOriginXZ) {
             (input.vegetationData.x == 0x494e4455U || input.vegetationData.x == 0x5245544cU))) return;
     // Full resident shadow crowns have no colour transition. Avoid distance,
     // smoothstep and dither hash work when none of the later clips can run.
-    [branch] if (!vegetation_has_lod_transition(input.vegetationData.y)) return;
+    [branch] if (!vegetation_has_lod_transition(input.vegetationData.y) &&
+        (input.vegetationData.y & (3U<<11U))==0U) return;
     const float rawDistanceXZ = length(input.worldPosition.xz - viewOriginXZ);
     const float distanceXZ = rawDistanceXZ /
         max(decalTuning.z, .01f);
@@ -1454,6 +1526,23 @@ void clipFoliageLodTransition(PixelInput input, float2 viewOriginXZ) {
     const uint ditherHash = hash_u32(asuint(cell.x) ^ hash_u32(asuint(cell.y)) ^
         input.vegetationData.x);
     const float threshold = (float(ditherHash & 65535U) + 0.5f) / 65536.0f;
+    const uint standFlags=input.vegetationData.y & (3U<<11U);
+    if(standFlags!=0U) {
+        // Source and stand use the same world-space pattern, independent of
+        // tree identity, so coverage transfers only to an uploaded stand.
+        const float standThreshold=(float(hash_u32(asuint(cell.x) ^ hash_u32(asuint(cell.y))) & 65535U)+.5f)/65536.0f;
+        const float standFade=vegetation_stand_transition(distanceXZ);
+        clip((standFlags & (1U<<12U))!=0U ?
+            (standThreshold<standFade?1.0f:-1.0f) :
+            (standThreshold>=standFade?1.0f:-1.0f));
+    }
+    const uint tinyFlags=input.vegetationData.y & (3U<<14U);
+    if(tinyFlags!=0U) {
+        const float tinyBlend=float((input.vegetationData.y>>16U)&255U)/255.0f;
+        clip((tinyFlags & (1U<<15U))!=0U ?
+            (threshold<tinyBlend?1.0f:-1.0f) :
+            (threshold>=tinyBlend?1.0f:-1.0f));
+    }
     // Complementary dither is safe only when both adjacent representations
     // are ready. Otherwise CPU visibility supplied one fallback that must not
     // be clipped merely because an async neighbour is absent.
@@ -1639,7 +1728,7 @@ void foliageDepthPS(PixelInput input) {
         const float cutoff = float((input.assetMaterial >> 8U) & 0xffU) / 255.0f;
         clip(alpha - cutoff);
     }
-    if(leafSpray(input)) clip(leafSprayMask(input.roadCoordinates));
+    if(leafSpray(input)) clip(leafSprayMask(input));
 }
 void opaqueOverlayDepthPS(PixelInput input) {
     // The dynamic transport stream mixes opaque vehicles/pedestrians with
@@ -1870,7 +1959,7 @@ float4 shadeSurface(PixelInput input) {
         clip(alpha-.002f);
         return float4(5.5f,1.45f,.12f,alpha);
     }
-    if(leafSpray(input)) clip(leafSprayMask(input.roadCoordinates));
+    if(leafSpray(input)) clip(leafSprayMask(input));
     if(input.assetMaterial==0x534d4b45U) return shadePlume(input,true);
     if ((clipEnabled & 1U) != 0U &&
         input.worldPosition.x >= clipMinX && input.worldPosition.x <= clipMaxX &&
@@ -2106,6 +2195,7 @@ float4 shadeSurface(PixelInput input) {
         }
     }
     const bool waterSurface = input.traffic == 20 || input.traffic == 22 || input.traffic == 23;
+    float cachedSkyContribution=0.0f;
     if (waterSurface) {
         const float2 xz = input.worldPosition.xz;
         const float3 sun = normalize(sunDirection);
@@ -2132,12 +2222,18 @@ float4 shadeSurface(PixelInput input) {
             water_bed_position(refractedUv,refractedDepth,refractedPosition) &&
             refractedPosition.y<=input.worldPosition.y;
         const float3 bed=load_opaque_scene(validRefraction?refractedUv:uv).rgb;
-        lit=cinemaWater(xz,view,sun,sunColor,daylight,
+        const float cacheWeight=cinemaWaterSkyCacheProjection(
+            reflect(-view,float3(0,1,0)),cameraRow0,cameraRow1,cameraRow3,
+            disasterExplosion.w).z;
+        const float4 waterResult=cinemaWaterAndCache(xz,view,sun,sunColor,daylight,
             nightFactor,waterAnimationTime,depth,waterTuning.x,
             weatherWetness(),vegetationTuning.w,uint(vegetationTuning.z),
             input.traffic==20U?1U:input.traffic==23U?3U:2U,
-            input.worldPosition,bed,validBed?1.0f:0.0f);
+            input.worldPosition,bed,validBed?1.0f:0.0f,cacheWeight);
+        lit=waterResult.rgb;
         const float waveCrest = disasterWaveCrest(xz);
+        cachedSkyContribution=waterResult.a*(1.0f-waveCrest*.20f)*
+            (1.0f-saturate(waveCrest*.72f));
         lit = lerp(lit * (1.0f - waveCrest * 0.20f),
             float3(0.64f, 0.79f, 0.84f), saturate(waveCrest * 0.72f));
     }
@@ -3705,8 +3801,6 @@ float4 shadeSurface(PixelInput input) {
         if ((input.assetMaterial & 0x08000000U) != 0U)
             n=normalize(input.foliageNormal);
         float3 albedo=input.color.rgb;
-        const bool foliage=leafSpray(input)||
-            (albedo.g>albedo.r*1.35f&&albedo.g>albedo.b*1.4f);
         // Exact 27..25 marker 101: near atlas cards can naturally set bit25
         // through their packed normal, but also carry bit26. Requiring bit26
         // clear prevents their UVs from being mistaken for proxy oct normals.
@@ -3714,6 +3808,13 @@ float4 shadeSurface(PixelInput input) {
             (input.assetMaterial&0x0e000000U)==0x0a000000U;
         const bool authoredHedge=input.traffic==254U&&input.roadProfile==0U&&
             (input.assetMaterial&0x2e000000U)==0x2a000000U;
+        const bool foliage=leafSpray(input)||opaqueForestProxy||
+            (albedo.g>albedo.r*1.35f&&albedo.g>albedo.b*1.4f);
+        const float canopyDistance=foliage ? length(input.cameraRelativePosition-cameraEyeRelative) : 0.0f;
+        // Only resident color foliage carries bit 13; authored plants and
+        // shadow-only draws retain their existing material response.
+        const bool residentCrown=foliage && (input.vegetationData.y & (1U<<13U))!=0U;
+        const float crownDepth=residentCrown ? smoothstep(450.0f,1800.0f,canopyDistance) : 0.0f;
         if(foliage) {
             // Card-local leaf-scale mottling survives vertex interpolation but
             // fades naturally with derivatives. It is albedo variation, never
@@ -3766,10 +3867,10 @@ float4 shadeSurface(PixelInput input) {
                     .65f+input.color.rgb*1.25f);
                 // Subpixel crowns lose most internal leaf highlights. Keep
                 // their average canopy colour legible at district distance.
-                const float canopyDistance=length(input.cameraRelativePosition-
-                    cameraEyeRelative);
-                albedo*=1.0f+0.40f*smoothstep(900.0f,2800.0f,
-                    canopyDistance);
+                // Tiny crowns and stands use the source leaf albedo directly;
+                // the old aerial brightness boost made them lime green.
+                if(!residentCrown && (input.vegetationData.y & ((1U<<12U)|(1U<<15U)))==0U)
+                    albedo*=1.0f+0.40f*smoothstep(900.0f,2800.0f,canopyDistance);
             } else {
                 const float footprint=max(length(ddx(input.roadCoordinates)),
                     length(ddy(input.roadCoordinates)));
@@ -3785,37 +3886,59 @@ float4 shadeSurface(PixelInput input) {
                 hash_u32(asuint(floor(input.worldPosition.x * .19f)) ^
                     asuint(floor(input.worldPosition.z * .19f)));
             const float pigment=float(hash_u32(treeSeed^0x4c454146U)&65535U)/65535.0f;
-            const float warm=(2.0f*pigment-1.0f)*vegetationTuning.x;
+            const float pigmentStrength=vegetationTuning.x*(1.0f-.8f*crownDepth);
+            const float warm=(2.0f*pigment-1.0f)*pigmentStrength;
             albedo*=float3(1.0f+warm*.085f,1.0f-warm*.045f,
                 1.0f-warm*.105f)*
-                (1.0f+(pigment-.5f)*.16f*vegetationTuning.x);
+                (1.0f+(pigment-.5f)*.16f*pigmentStrength);
             if(opaqueForestProxy) {
-                const float canopyDistance=length(input.cameraRelativePosition-
-                    cameraEyeRelative);
                 const float terrainBlend=saturate(vegetationTuning.y*.32f)*
                     smoothstep(550.0f,1900.0f,canopyDistance);
                 albedo=lerp(albedo,float3(.10f,.17f,.095f),terrainBlend);
             }
             albedo=lerp(albedo,albedo*float3(1.02f,.93f,.89f),.22f);
         }
+        // Distant, resident crowns lose their internal leaf layers to pixel
+        // filtering. Retain a soft underside occlusion and reduce the ambient
+        // and transmission lift as those layers merge into a canopy mass.
+        const float crownHemisphere=saturate(n.y*.5f+.5f);
+        albedo*=lerp(1.0f,.72f+.28f*crownHemisphere,crownDepth);
         float shadow=directionalShadowFactor(input.worldPosition,n);
         if(foliage) {
-            const float canopyDistance=length(input.cameraRelativePosition-
-                cameraEyeRelative);
             // Soften internal crown self-shadowing so tree undersides retain
             // translucent canopy depth instead of collapsing to black blobs.
             shadow=lerp(shadow,1.0f,0.28f+0.30f*
-                smoothstep(250.0f,1600.0f,canopyDistance));
+                smoothstep(250.0f,1600.0f,canopyDistance)*(1.0f-.65f*crownDepth));
         }
-        const float3 foliageNormal = foliage ? normalize(lerp(n, float3(0.0f, 1.0f, 0.0f), 0.28f)) : n;
-        lit=albedo*cinemaAmbient(foliageNormal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*(foliage ? 1.18f : 1.0f);
+        float3 canopyNormal=n;
+        const float macroLength2=dot(input.canopyLighting.xyz,input.canopyLighting.xyz);
+        if(residentCrown && macroLength2>.25f) {
+            const float3 terrainNormal=input.canopyLighting.xyz*rsqrt(macroLength2);
+            // Preserve near leaves and their hemisphere occlusion while distant
+            // direct light follows the actual terrain-facing canopy envelope.
+            const float3 mixedNormal=lerp(n,terrainNormal,.72f*crownDepth);
+            const float mixedLength2=dot(mixedNormal,mixedNormal);
+            canopyNormal=mixedLength2>1e-6f ? mixedNormal*rsqrt(mixedLength2) : terrainNormal;
+        }
+        const float3 foliageNormal = foliage ? normalize(lerp(canopyNormal, float3(0.0f, 1.0f, 0.0f), 0.28f)) : n;
+        // Cloud visibility attenuates solar light independently of the local
+        // crown shadow softening. Skylight and moonlight remain available.
+        const float cloudSun=residentCrown && input.canopyLighting.w>=0.0f ?
+            saturate(input.canopyLighting.w) : cinemaCloudShadow(input.worldPosition,normalize(sunDirection),
+                waterTuning.w,vegetationTuning.w,wetness);
+        // Filtering a distribution of leaf normals into one canopy normal
+        // must retain its mean projected area, rather than aligning every leaf
+        // with that normal and increasing the absorbed/returned solar energy.
+        const float canopySolarArea=1.0f-.38f*crownDepth;
+        lit=albedo*cinemaAmbient(foliageNormal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*(foliage ? 1.18f-.42f*crownDepth : 1.0f);
         if (cinemaEnabled()) {
-            const float leafRoughness=foliage ? .64f : .85f;
-            lit+=cinemaDirect(albedo,n,-normalize(cameraRow2.xyz),normalize(sunDirection),leafRoughness,.028f)*
-                sunColor*3.5f*(1-wetness*.68f)*daylight*shadow;
+            const float leafRoughness=foliage ? lerp(.64f,.90f,crownDepth) : .85f;
+            const float leafF0=foliage ? lerp(.028f,.012f,crownDepth) : .028f;
+            lit+=cinemaDirect(albedo,canopyNormal,-normalize(cameraRow2.xyz),normalize(sunDirection),leafRoughness,leafF0)*
+                sunColor*3.5f*(1-wetness*.68f)*daylight*shadow*cloudSun*canopySolarArea;
         } else {
             // Day/night response is correctness, not a Cinematic-only effect.
-            lit+=albedo*sunColor*saturate(dot(n,normalize(sunDirection)))*daylight*shadow;
+            lit+=albedo*sunColor*saturate(dot(canopyNormal,normalize(sunDirection)))*daylight*shadow*cloudSun*canopySolarArea;
         }
         if(foliage) {
             // Thin-leaf transmission + view-dependent forward scattering (SSS)
@@ -3823,11 +3946,11 @@ float4 shadeSurface(PixelInput input) {
             const float3 sunDir=normalize(sunDirection);
             const float3 viewToFrag=normalize(input.cameraRelativePosition-cameraEyeRelative);
             const float backScatter=pow(saturate(dot(viewToFrag,sunDir)),2.4f);
-            const float normalTransmission=pow(saturate(dot(-n,sunDir)),1.30f);
-            const float sunWrap=pow(saturate(dot(n,sunDir)*0.55f+0.45f),1.6f);
+            const float normalTransmission=pow(saturate(dot(-canopyNormal,sunDir)),1.30f);
+            const float sunWrap=pow(saturate(dot(canopyNormal,sunDir)*0.55f+0.45f),1.6f);
             const float sss=normalTransmission*0.42f+backScatter*0.48f+sunWrap*0.28f;
             lit+=albedo*sunColor*float3(1.14f,.96f,.42f)*daylight*
-                sss*(0.30f+0.70f*shadow)*0.48f;
+                sss*(0.30f+0.70f*shadow)*0.48f*(1.0f-.72f*crownDepth)*cloudSun*canopySolarArea;
         }
     }
     const bool dataOverlay =
@@ -3890,7 +4013,8 @@ float4 shadeSurface(PixelInput input) {
             lit = lerp(lit, float3(.34f, .48f, .51f), saturate(spray * .42f));
         }
     }
-    return float4(lit,waterSurface && debugMode==0U ? 2.5f :
+    return float4(lit,waterSurface && debugMode==0U ?
+        (disasterExplosion.w>.5f ? 2.0f+cachedSkyContribution : 2.5f) :
         (reflectionGuide > 0.0f ? 1.0f+reflectionGuide : input.color.a));
 }
 

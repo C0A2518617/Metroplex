@@ -2,7 +2,7 @@ param(
     [string]$OutputRoot = 'out/terrain-quality',
     [UInt64]$Seed = 1000,
     [ValidateSet('mountain-close','mountain-whole','mountain-composed','mountain-hero','city-view','forest-cliff','shore','hachiyo-hills','outer-biome','new-world-start','new-world-user',
-        'lake-day-reflection','lake-sunset','lake-moon','slope-soil-rock')]
+        'lake-day-reflection','lake-sky-review','lake-sunset','lake-moon','slope-soil-rock')]
     [string[]]$Views = @('mountain-close','mountain-whole','city-view','forest-cliff','shore'),
     [ValidateSet('normal','cinematic')][string[]]$Modes = @('normal','cinematic'),
     [ValidateSet('none','albedo','material','normal','rock','representation','shadow','surface-components')]
@@ -14,6 +14,7 @@ param(
     [ValidateRange(60,1800)][int]$TimeoutSeconds = 600
 )
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $output = [IO.Path]::GetFullPath($(if ([IO.Path]::IsPathRooted($OutputRoot)) { $OutputRoot } else { Join-Path $root $OutputRoot }))
 if (Test-Path -LiteralPath $output) { throw 'Use a fresh output directory; prior captures are never overwritten.' }
@@ -37,6 +38,8 @@ $jobs = @{
     # A high pitch is a low look angle (pi/2 is horizontal): sky and water
     # share the frame. LakeCenter places the target above the first lake.
     'lake-day-reflection' = @{ Terrain='lakeside-basin'; X=0; Z=0; Height=220; Pitch=1.44; Yaw=-2.054; Fov=0.733; LakeCenter=$true; RecommendedHour=13.5 }
+    # Fixed north-east composition used for the original cloud/forest review.
+    'lake-sky-review' = @{ Terrain='lakeside-basin'; X=0; Z=0; Height=220; Pitch=1.55; Yaw=0.9; Fov=0.733; LakeCenter=$true; RecommendedHour=13.5 }
     'lake-sunset' = @{ Terrain='lakeside-basin'; X=0; Z=0; Height=220; Pitch=1.49; Yaw=-1.007; Fov=0.733; LakeCenter=$true; RecommendedHour=17.5 }
     'lake-moon' = @{ Terrain='lakeside-basin'; X=0; Z=0; Height=220; Pitch=1.53; Yaw=-2.970; Fov=0.733; LakeCenter=$true; RecommendedHour=22.0 }
     'slope-soil-rock' = @{ Terrain='mountain-basin'; X=-3000; Z=5200; Target=450; Height=170; Pitch=1.03; Yaw=-0.55; Fov=0.680; RecommendedHour=13.5 }
@@ -121,10 +124,15 @@ foreach ($view in $Views) {
                     throw "Unexpected BMP dimensions: $bmp"
                 }
             } finally { $stream.Dispose() }
+            $png = Join-Path $folder 'scene.png'
+            $bitmap = [Drawing.Bitmap]::new($bmp)
+            try { $bitmap.Save($png, [Drawing.Imaging.ImageFormat]::Png) }
+            finally { $bitmap.Dispose() }
             $manifest.captures += [ordered]@{
                 view=$view; mode=$mode; debug=$debug; terrain=$job.Terrain; play_city=$job.PlayCity
                 recommended_hour=$job.RecommendedHour
                 image=$bmp; sha256=(Get-FileHash -LiteralPath $bmp -Algorithm SHA256).Hash.ToLowerInvariant()
+                preview_png=$png; preview_sha256=(Get-FileHash -LiteralPath $png -Algorithm SHA256).Hash.ToLowerInvariant()
                 peak_working_set_bytes=$peakWorkingSetBytes
                 arguments=$args
             }

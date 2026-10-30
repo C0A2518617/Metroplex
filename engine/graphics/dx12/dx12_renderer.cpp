@@ -625,7 +625,7 @@ void Dx12Renderer::create_shadow_resources() {
 void Dx12Renderer::create_post_process_resources() {
     D3D12_DESCRIPTOR_HEAP_DESC rtv_heap_description{};
     rtv_heap_description.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-    rtv_heap_description.NumDescriptors = 11U;
+    rtv_heap_description.NumDescriptors = 12U;
     throw_if_failed(device_->CreateDescriptorHeap(&rtv_heap_description,
         IID_PPV_ARGS(&post_process_rtv_heap_)), "CreateDescriptorHeap(post-process RTV)");
     post_process_rtv_descriptor_size_ = device_->GetDescriptorHandleIncrementSize(
@@ -633,7 +633,7 @@ void Dx12Renderer::create_post_process_resources() {
 
     D3D12_DESCRIPTOR_HEAP_DESC srv_heap_description{};
     srv_heap_description.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-    srv_heap_description.NumDescriptors = 13U;
+    srv_heap_description.NumDescriptors = 14U;
     srv_heap_description.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
     for (auto& heap : post_process_srv_heaps_) {
         throw_if_failed(device_->CreateDescriptorHeap(&srv_heap_description,
@@ -675,6 +675,45 @@ void Dx12Renderer::create_post_process_resources() {
     const auto ao_height = std::max(1U, (scene_extent_.height + 1U) / 2U);
     create_target(ssao_format, ao_width, ao_height, ao_clear, ssao_target_,
         "CreateCommittedResource(half-resolution SSAO target)");
+    // A depth-tested reprojection of visible opaque land, independent of the
+    // original camera's water ray-march range. Holes retain the sky fallback.
+    try {
+        constexpr float reflection_clear[]{0,0,0,0};
+        create_target(scene_color_format,ao_width,ao_height,reflection_clear,
+            lake_reflection_target_,"CreateCommittedResource(lake reflection)");
+        D3D12_DESCRIPTOR_HEAP_DESC lake_dsv{};
+        lake_dsv.Type=D3D12_DESCRIPTOR_HEAP_TYPE_DSV;lake_dsv.NumDescriptors=1U;
+        throw_if_failed(device_->CreateDescriptorHeap(&lake_dsv,IID_PPV_ARGS(&lake_reflection_dsv_heap_)),
+            "CreateDescriptorHeap(lake reflection depth)");
+        D3D12_RESOURCE_DESC lake_depth{};
+        lake_depth.Dimension=D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+        lake_depth.Width=ao_width;lake_depth.Height=ao_height;lake_depth.DepthOrArraySize=1U;
+        lake_depth.MipLevels=1U;lake_depth.Format=DXGI_FORMAT_D32_FLOAT;
+        lake_depth.SampleDesc.Count=1U;lake_depth.Flags=D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+        D3D12_CLEAR_VALUE depth_clear{};depth_clear.Format=DXGI_FORMAT_D32_FLOAT;
+        depth_clear.DepthStencil.Depth=1.0F;
+        throw_if_failed(device_->CreateCommittedResource(&heap_properties,D3D12_HEAP_FLAG_NONE,
+            &lake_depth,D3D12_RESOURCE_STATE_DEPTH_WRITE,&depth_clear,IID_PPV_ARGS(&lake_reflection_depth_)),
+            "CreateCommittedResource(lake reflection depth)");
+        device_->CreateDepthStencilView(lake_reflection_depth_.Get(),nullptr,
+            lake_reflection_dsv_heap_->GetCPUDescriptorHandleForHeapStart());
+        lake_reflection_grid_step_=2U*std::max(1U,(std::max(scene_extent_.width,scene_extent_.height)+1919U)/1920U);
+        const auto columns=(scene_extent_.width-1U+lake_reflection_grid_step_-1U)/lake_reflection_grid_step_+1U;
+        const auto rows=(scene_extent_.height-1U+lake_reflection_grid_step_-1U)/lake_reflection_grid_step_+1U;
+        std::vector<std::uint32_t> indices;
+        indices.reserve(static_cast<std::size_t>(columns-1U)*(rows-1U)*6U);
+        for(std::uint32_t y=0;y+1U<rows;++y)for(std::uint32_t x=0;x+1U<columns;++x) {
+            const auto a=y*columns+x,b=a+1U,c=a+columns,d=c+1U;
+            indices.insert(indices.end(),{a,b,c,c,b,d});
+        }
+        lake_reflection_index_count_=static_cast<std::uint32_t>(indices.size());
+        if(!indices.empty())lake_reflection_grid_=std::make_unique<Dx12Buffer>(device_.Get(),
+            rhi::BufferDesc{indices.size()*sizeof(std::uint32_t),true},std::as_bytes(std::span(indices)));
+    } catch(const std::exception& error) {
+        lake_reflection_target_.Reset();lake_reflection_depth_.Reset();lake_reflection_dsv_heap_.Reset();
+        lake_reflection_grid_.reset();lake_reflection_index_count_=0U;
+        core::log_format(core::LogLevel::Warning,"Lake reflection unavailable; retaining sky: {}",error.what());
+    }
     for (auto& target : temporal_targets_) {
         create_target(scene_color_format, scene_extent_.width, scene_extent_.height, scene_clear,
             target, "CreateCommittedResource(temporal scene target)");
@@ -747,6 +786,11 @@ void Dx12Renderer::create_post_process_resources() {
         cloud_rtv.ptr+=static_cast<SIZE_T>(10U)*post_process_rtv_descriptor_size_;
         device_->CreateRenderTargetView(cloud_volume_lut_target_.Get(),nullptr,cloud_rtv);
     }
+    if(lake_reflection_target_) {
+        auto lake_rtv=post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
+        lake_rtv.ptr+=static_cast<SIZE_T>(11U)*post_process_rtv_descriptor_size_;
+        device_->CreateRenderTargetView(lake_reflection_target_.Get(),nullptr,lake_rtv);
+    }
 
     const auto write_srv = [&](ID3D12Resource* resource, DXGI_FORMAT format,
         D3D12_CPU_DESCRIPTOR_HANDLE& descriptor) {
@@ -774,6 +818,7 @@ void Dx12Renderer::create_post_process_resources() {
         write_srv(depth_buffer_.Get(), DXGI_FORMAT_X32_TYPELESS_G8X24_UINT, srv);
         write_srv(ground_air_lut_target_.Get(), scene_color_format, srv);
         write_srv(cloud_volume_lut_target_.Get(), scene_color_format, srv);
+        write_srv(lake_reflection_target_.Get(), scene_color_format, srv);
     }
     temporal_history_valid_ = false;
     write_scene_sampling_descriptors();
@@ -1019,19 +1064,19 @@ void Dx12Renderer::create_post_process_pipeline() {
 
     D3D12_DESCRIPTOR_RANGE texture_range{};
     texture_range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-    texture_range.NumDescriptors = 13U;
+    texture_range.NumDescriptors = 14U;
     texture_range.BaseShaderRegister = 0U;
     texture_range.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
     D3D12_ROOT_PARAMETER parameters[2]{};
     parameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     parameters[0].DescriptorTable.NumDescriptorRanges = 1U;
     parameters[0].DescriptorTable.pDescriptorRanges = &texture_range;
-    parameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    parameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     // A frame-local CBV leaves room for lens controls without exceeding the
     // 64 DWORD root signature limit. Each swapchain slot is fence-protected.
     parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
     parameters[1].Descriptor.ShaderRegister = 0U;
-    parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     D3D12_STATIC_SAMPLER_DESC sampler{};
     sampler.Filter = D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT;
     sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
@@ -1067,6 +1112,22 @@ void Dx12Renderer::create_post_process_pipeline() {
     description.NumRenderTargets = 1U;
     description.RTVFormats[0] = ssao_format;
     description.SampleDesc.Count = 1U;
+    lake_reflection_pipeline_.Reset();
+    try {
+        const auto lake_vs=read_binary_file(shader_directory/"lake_reflection_vs.cso");
+        const auto lake_ps=read_binary_file(shader_directory/"lake_reflection_ps.cso");
+        auto lake_description=description;
+        lake_description.VS={lake_vs.data(),lake_vs.size()};lake_description.PS={lake_ps.data(),lake_ps.size()};
+        lake_description.RTVFormats[0]=scene_color_format;
+        lake_description.DSVFormat=DXGI_FORMAT_D32_FLOAT;
+        lake_description.DepthStencilState.DepthEnable=TRUE;
+        lake_description.DepthStencilState.DepthWriteMask=D3D12_DEPTH_WRITE_MASK_ALL;
+        lake_description.DepthStencilState.DepthFunc=D3D12_COMPARISON_FUNC_LESS;
+        throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&lake_description,
+            IID_PPV_ARGS(&lake_reflection_pipeline_)),"CreateGraphicsPipelineState(lake reflection)");
+    } catch(const std::exception& error) {
+        core::log_format(core::LogLevel::Warning,"Lake reflection pipeline unavailable: {}",error.what());
+    }
     throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&description,
         IID_PPV_ARGS(&ssao_pipeline_state_)), "CreateGraphicsPipelineState(SSAO)");
     description.PS = {temporal_shader.data(), temporal_shader.size()};
@@ -5121,7 +5182,7 @@ void Dx12Renderer::stage_resident_vegetation() {
                 break;
             }
             std::size_t count=0U;
-            for(std::size_t variant=0U;variant<4U;++variant) {
+            for(std::size_t variant=0U;variant<vegetation_prototype_count;++variant) {
                 tile.offsets[variant]=static_cast<std::uint32_t>(count);
                 count+=data->instances[variant].size();
             }
@@ -5154,6 +5215,14 @@ void Dx12Renderer::stage_resident_vegetation() {
         ++metrics.scene_installs;
         metrics.resident_tiles = active_vegetation_scene_->tiles.size();
         metrics.resident_instances = active_vegetation_scene_->instance_count;
+        std::size_t stand_count=0U,stand_members=0U;
+        for(const auto& prepared:active_vegetation_scene_->tiles) {
+            stand_count+=prepared->instances[vegetation_stand_variant].size();
+            stand_members+=prepared->stand_member_count;
+        }
+        core::log_format(core::LogLevel::Info,
+            "Vegetation stands ready={} paired_source_trees={} scene_source_trees={}",
+            stand_count,stand_members,active_vegetation_scene_->instance_count);
         vegetation_visibility_dirty_ = vegetation_shadow_visibility_dirty_ = true;
         vegetation_color_draws_.clear();
         for (auto& draws : vegetation_shadow_draws_) draws.clear();
@@ -5209,13 +5278,16 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
     const auto constants = camera_root_constants(camera_,aspect,false);
     const auto solar_hour = std::round(wrap_hour(time_of_day_hours_)*10.0)/10.0;
     const auto light = evaluate_solar_lighting(static_cast<float>(solar_hour));
-    std::array<std::uint32_t,24U> key{};
+    std::array<std::uint32_t,26U> key{};
     for (std::size_t i=0U;i<20U;++i) key[i]=std::bit_cast<std::uint32_t>(constants[i]);
     for (std::size_t i=0U;i<3U;++i) key[20U+i]=std::bit_cast<std::uint32_t>(light.direction[i]);
     const bool coarse_shadow_snap = gpu_budget_status().material_scale < .5F;
     key[23U]=visual_quality_ ^ std::bit_cast<std::uint32_t>(
         visual_tuning_.get(VisualTuningId::ShadowDistance)) ^
         (coarse_shadow_snap ? 0x80000000U : 0U);
+    const float stand_lod_scale=vegetation_lod_scale_for_camera(camera_,scene_extent_.height,visual_tuning_);
+    key[24U]=std::bit_cast<std::uint32_t>(stand_lod_scale);
+    key[25U]=scene_extent_.height;
     if (!vegetation_visibility_dirty_ && key==vegetation_visibility_key_) return;
     const auto started=std::chrono::steady_clock::now();
     vegetation_visibility_key_=key;
@@ -5241,17 +5313,18 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
     auto& metrics=vegetation_visibility_metrics_;
     metrics.selected_shadow_triangles = {};
     const auto append=[&](auto& draws,const ResidentVegetationTile& tile,std::uint32_t variant,
-        const VegetationVisibilityChunk& chunk,std::uint32_t geometry_lod) {
+        const VegetationVisibilityChunk& chunk,std::uint32_t geometry_lod,std::uint32_t tiny_weight=0U) {
         if (!draws.empty()) {
             auto& previous=draws.back();
             if(previous.tile==&tile && previous.variant==variant && previous.geometry_lod==geometry_lod &&
+                previous.tiny_weight==tiny_weight &&
                 previous.first+previous.count==chunk.first) {
                 previous.count+=static_cast<std::uint32_t>(chunk.count);
                 return;
             }
         }
         draws.push_back(VegetationDraw{&tile,variant,static_cast<std::uint32_t>(chunk.first),
-            static_cast<std::uint32_t>(chunk.count),geometry_lod});
+            static_cast<std::uint32_t>(chunk.count),geometry_lod,tiny_weight});
     };
     struct TileKey {
         TerrainVegetationTileId id{};
@@ -5279,17 +5352,32 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
         }
     }
     std::size_t drawn_tiles=0U, drawn_instances=0U;
+    const auto eye=camera_.eye_position();
     const auto visit=[&](const std::shared_ptr<const PreparedVegetationTile>& prepared) {
         const auto found=resident_vegetation_tiles_.find(prepared.get());
         if(found==resident_vegetation_tiles_.end() || found->second.uploaded_mask!=15U) return;
         ++drawn_tiles;
         drawn_instances+=prepared->packed_instances.size();
         const auto& tile=found->second;
-        for(std::uint32_t variant=0U;variant<4U;++variant) {
+        for(std::uint32_t variant=0U;variant<vegetation_prototype_count;++variant) {
             for(const auto& chunk:prepared->chunks[variant]) {
                 metrics.examined_instances+=chunk.count;
-                if(camera_frustum.visible(chunk.bounds)) {
-                    append(vegetation_color_draws_,tile,variant,chunk,prepared->lod);
+                const bool stand_replaced=prepared->lod==2U &&
+                    vegetation_stand_chunk_replaced(chunk,camera_.center_x,camera_.center_y,stand_lod_scale);
+                if(!stand_replaced && camera_frustum.visible(chunk.bounds)) {
+                    if(prepared->lod==2U && variant<forest_species.size()) {
+                        const double pixels=vegetation_chunk_tree_pixels(chunk,eye[0],eye[2],
+                            scene_extent_.height,camera_.vertical_fov,camera_.world_height,
+                            camera_.projection==CameraProjection::Perspective);
+                        // Source-fitted Tiny crowns stay below one pixel of
+                        // equivalent-diameter error through nine pixels. Keep
+                        // enlarged natural trees out of costly leaf-card draws
+                        // once their silhouette is this small on screen.
+                        const auto weight=static_cast<std::uint32_t>(std::lround(
+                            std::clamp((9.0-pixels)/3.0,0.0,1.0)*255.0));
+                        if(weight<255U) append(vegetation_color_draws_,tile,variant,chunk,2U,weight);
+                        if(weight>0U) append(vegetation_color_draws_,tile,variant,chunk,3U,weight);
+                    } else append(vegetation_color_draws_,tile,variant,chunk,prepared->lod);
                     metrics.visible_instances+=chunk.count;
                     ++metrics.bulk_chunks;
                 } else ++metrics.rejected_chunks;
@@ -5331,6 +5419,9 @@ void Dx12Renderer::draw_resident_vegetation(std::span<const VegetationDraw> draw
     for(const auto& draw:draws) {
         const auto lod=draw.geometry_lod;
         const auto variant=draw.variant;
+        const auto transition=!shadow && variant<forest_species.size() && lod>=2U && draw.tiny_weight>0U ?
+            ((lod==3U ? 4U : 2U) | (draw.tiny_weight<<8U)) : 0U;
+        command_list_->SetGraphicsRoot32BitConstant(3U,transition,4U);
         const auto& vertices=lod==0U?foliage_prototype_vertex_buffers_[variant]:
             forest_lod_vertex_buffers_[lod-1U][variant];
         const auto& indices=lod==0U?foliage_prototype_index_buffers_[variant]:
@@ -5371,11 +5462,11 @@ void Dx12Renderer::set_terrain_vegetation_tiles(
     for (const auto& tile : tiles) for (const auto& instance : tile.instances) {
         const auto lod = (instance.land_cover >> 8U) & 3U;
         if (lod == 0U) foliage_world_instances_[static_cast<std::size_t>(
-            instance.stable_id & 3U)].push_back(instance);
+            ((instance.land_cover & terrain_vegetation_species_mask) >> terrain_vegetation_species_shift) % forest_species.size())].push_back(instance);
         else if (lod <= 2U) forest_lod_world_instances_[lod - 1U][
-            static_cast<std::size_t>(instance.stable_id & 3U)].push_back(instance);
+            static_cast<std::size_t>(((instance.land_cover & terrain_vegetation_species_mask) >> terrain_vegetation_species_shift) % forest_species.size())].push_back(instance);
     }
-    for(std::size_t variant=0U;variant<4U;++variant) {
+    for(std::size_t variant=0U;variant<vegetation_prototype_count;++variant) {
         auto& ready=vegetation_ready_lods_[variant];
         ready.clear();
         ready.reserve(foliage_world_instances_[variant].size()+
@@ -5386,13 +5477,13 @@ void Dx12Renderer::set_terrain_vegetation_tiles(
             for(const auto& instance:forest_lod_world_instances_[lod][variant])
                 ready[instance.stable_id]|=static_cast<std::uint8_t>(1U<<(lod+1U));
         foliage_visibility_chunks_[variant]=vegetation_visibility_chunks(
-            foliage_world_instances_[variant],3.85,10.5);
+            foliage_world_instances_[variant],terrain_vegetation_culling_radius,10.5);
         for(std::size_t lod=0U;lod<2U;++lod)
             forest_lod_visibility_chunks_[lod][variant]=vegetation_visibility_chunks(
-                forest_lod_world_instances_[lod][variant],forest_tree_lod_bounds.radius,
+                forest_lod_world_instances_[lod][variant],terrain_vegetation_culling_radius,
                 forest_tree_lod_bounds.height);
     }
-    for (std::size_t variant = 0U; variant < 4U; ++variant) {
+    for (std::size_t variant = 0U; variant < vegetation_prototype_count; ++variant) {
         if (!foliage_prototype_vertex_buffers_[variant]) {
             const auto prototype = build_terrain_tree_prototype(static_cast<unsigned>(variant));
             const auto vertex_bytes = std::as_bytes(std::span<const RoadRenderVertex>(prototype.vertices));
@@ -5423,15 +5514,18 @@ void Dx12Renderer::set_terrain_vegetation_tiles(
         queue_default_upload(*foliage_shadow_instance_buffers_[variant], bytes, 0U, false);
         frame_metrics_.last_upload_bytes += bytes.size();
     }
-    for (std::size_t lod_index = 0U; lod_index < 2U; ++lod_index)
-    for (std::size_t variant = 0U; variant < 4U; ++variant) {
+    for (std::size_t lod_index = 0U; lod_index < 3U; ++lod_index)
+    for (std::size_t variant = 0U; variant < vegetation_prototype_count; ++variant) {
         if (!forest_lod_vertex_buffers_[lod_index][variant]) {
             const auto prototype = lod_index == 0U ?
                 build_terrain_tree_mid_prototype(static_cast<unsigned>(variant)) :
-                build_terrain_tree_far_prototype(static_cast<unsigned>(variant));
+                (variant==vegetation_stand_variant ? build_terrain_forest_stand_prototype() :
+                 lod_index==2U ? build_terrain_tree_tiny_prototype(static_cast<unsigned>(variant)) :
+                 build_terrain_tree_far_prototype(static_cast<unsigned>(variant)));
             const auto vb = std::as_bytes(std::span<const RoadRenderVertex>(prototype.vertices));
             const auto ib = std::as_bytes(std::span<const std::uint32_t>(prototype.indices));
-            const std::vector<std::uint8_t> traffic(prototype.vertices.size(), 254U);
+            const std::vector<std::uint8_t> traffic = variant==vegetation_stand_variant && lod_index==1U ?
+                prototype.structural_values : std::vector<std::uint8_t>(prototype.vertices.size(),254U);
             const auto tb = std::as_bytes(std::span<const std::uint8_t>(traffic));
             replace_default_buffer(forest_lod_vertex_buffers_[lod_index][variant], align_up(vb.size(),4096U));
             replace_default_buffer(forest_lod_index_buffers_[lod_index][variant], align_up(ib.size(),4096U));
@@ -5441,7 +5535,8 @@ void Dx12Renderer::set_terrain_vegetation_tiles(
             queue_default_upload(*forest_lod_traffic_buffers_[lod_index][variant],tb,0U,false);
             forest_lod_index_counts_[lod_index][variant]=static_cast<std::uint32_t>(prototype.indices.size());
         }
-        forest_lod_instance_counts_[lod_index][variant]=0U;
+        if(lod_index<forest_lod_instance_counts_.size())
+            forest_lod_instance_counts_[lod_index][variant]=0U;
     }
     vegetation_visibility_dirty_ = true;
     vegetation_shadow_visibility_dirty_ = true;
@@ -5460,7 +5555,7 @@ void Dx12Renderer::update_terrain_vegetation_visibility() {
     const float vegetation_shadow_sun_x=shadow_lighting.direction[0];
     const float vegetation_shadow_sun_y=shadow_lighting.direction[1];
     const float vegetation_shadow_sun_z=shadow_lighting.direction[2];
-    std::array<std::uint32_t,24U> key{};
+    std::array<std::uint32_t,26U> key{};
     for (std::size_t index = 0U; index < 20U; ++index)
         key[index] = std::bit_cast<std::uint32_t>(camera_constants[index]);
     key[20U]=std::bit_cast<std::uint32_t>(vegetation_shadow_sun_x);
@@ -5488,7 +5583,7 @@ void Dx12Renderer::update_terrain_vegetation_visibility() {
         extent_.height, effective_visual_tuning());
     const auto upload = [&](const auto& source,const auto& chunks,auto& retained,
         auto& buffers,auto& counts,std::size_t lod) {
-        const double radius=lod==0U?3.85:forest_tree_lod_bounds.radius;
+        const double radius=terrain_vegetation_culling_radius;
         const double height=lod==0U?10.5:forest_tree_lod_bounds.height;
         for (std::size_t variant = 0U; variant < source.size(); ++variant) {
             const auto selection_started=std::chrono::steady_clock::now();
@@ -5568,7 +5663,7 @@ void Dx12Renderer::update_terrain_vegetation_visibility() {
     if(rebuild_shadow) {
         vegetation_shadow_visibility_key_=shadow_key;
         vegetation_shadow_visibility_dirty_=false;
-        for(std::size_t variant=0U;variant<4U;++variant) {
+        for(std::size_t variant=0U;variant<vegetation_prototype_count;++variant) {
             auto& visible=forest_mid_shadow_visible_instances_[variant];
             VegetationVisibilityStats stats{};
             if(mid_shadow_active) {
@@ -5576,7 +5671,7 @@ void Dx12Renderer::update_terrain_vegetation_visibility() {
                 stats=append_visible_vegetation_instances(forest_lod_world_instances_[0U][variant],
                     forest_lod_visibility_chunks_[0U][variant],light_frustum,
                     light_camera.center_x,light_camera.center_y,0.0,
-                    std::numeric_limits<double>::max(),forest_tree_lod_bounds.radius,
+                    std::numeric_limits<double>::max(),terrain_vegetation_culling_radius,
                     forest_tree_lod_bounds.height,visible);
                 selection_ms+=std::chrono::duration<double,std::milli>(
                     std::chrono::steady_clock::now()-selection_started).count();
@@ -6565,6 +6660,7 @@ bool Dx12Renderer::stage_metro_overview(
     slot.used_bytes = 0U;
     for (const auto& source : sources) slot.used_bytes += source.size();
     slot.content_hash = overview.content_hash;
+    slot.reflection_lake=lake_reflection_plane(overview.terrain,overview.terrain_visual,slot.water_index_begin);
     slot.staging_traffic.clear();
     ++frame_metrics_.rebuild_count;
     return true;
@@ -6652,6 +6748,7 @@ void Dx12Renderer::upload_metro_overview(
             overview.terrain.indices,overview.terrain_visual,slot.water_index_begin,proof_count);
     }
     slot.used_bytes = terrain_vertex_bytes.size_bytes() + terrain_index_bytes.size_bytes() + terrain_visual_bytes.size_bytes();
+    slot.reflection_lake=lake_reflection_plane(overview.terrain,overview.terrain_visual,slot.water_index_begin);
 
     // One continuous surface supplies optical depth to the reflection pass.
     // Resident ground pages may arrive independently without changing water
@@ -6728,6 +6825,8 @@ void Dx12Renderer::release_render_targets() noexcept {
 void Dx12Renderer::release_post_process_resources() noexcept {
     release_native_glass_resources();
     hdr_scene_target_.Reset();
+    lake_reflection_target_.Reset();lake_reflection_depth_.Reset();lake_reflection_dsv_heap_.Reset();
+    lake_reflection_grid_.reset();lake_reflection_index_count_=0U;
     water_scene_copy_.Reset();
     water_depth_copy_.Reset();
     ssao_target_.Reset();
@@ -8434,6 +8533,13 @@ void Dx12Renderer::render_frame() {
     light_constants[125] = cinematic_ ? 0.F : effective_tuning.get(VisualTuningId::DistantShadowFilter);
     light_constants[126] = cinematic_ ? 1.F : effective_tuning.get(VisualTuningId::TerrainDetailBudget);
     light_constants[127] = static_cast<float>(extent_.height); // display pixels, not dynamic render extent
+    const bool cached_water_sky=experimental_cloud_volume_lut_ && cloud_volume_lut_target_ &&
+        cloud_volume_lut_pipeline_ && tone_map_cloud_pipeline_ && tone_map_normal_cloud_pipeline_ &&
+        tone_map_ground_air_cloud_pipeline_ && photo_prepare_cloud_pipeline_ && visual_quality_!=0U &&
+        camera_.projection==CameraProjection::Perspective && !underground_view_ &&
+        terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None && information_view_strength_<.001F &&
+        photo_effects_[0]>=0.0F;
+    light_constants[111]=cached_water_sky?1.0F:0.0F; // formerly reserved disasterExplosion.w
     auto& light_buffer = light_constant_buffers_[frame_index_];
     if (!light_buffer) light_buffer = std::make_unique<Dx12Buffer>(device_.Get(),
         rhi::BufferDesc{512U, true}, std::span<const std::byte>{});
@@ -8630,7 +8736,7 @@ void Dx12Renderer::render_frame() {
                 static_cast<float>(camera_.center_x)));
             shadow_key.push_back(std::bit_cast<std::uint32_t>(
                 static_cast<float>(camera_.center_y)));
-            for (std::size_t variant = 0U; variant < 4U; ++variant) {
+            for (std::size_t variant = 0U; variant < vegetation_prototype_count; ++variant) {
                 buffer(foliage_prototype_vertex_buffers_[variant]);
                 buffer(foliage_prototype_index_buffers_[variant]);
                 buffer(foliage_prototype_traffic_buffers_[variant]);
@@ -8891,7 +8997,7 @@ void Dx12Renderer::render_frame() {
                     descriptor_table_start(building_texture_heap_.Get()));
                 command_list_->SetGraphicsRoot32BitConstant(2U, building_texture_slices_, 0U);
             }
-            for (std::size_t variant = 0U; variant < 4U; ++variant) {
+            for (std::size_t variant = 0U; variant < vegetation_prototype_count; ++variant) {
                 if (!foliage_shadow_instance_buffers_[variant] ||
                     foliage_shadow_instance_counts_[variant] == 0U ||
                     !foliage_prototype_vertex_buffers_[variant] ||
@@ -8908,7 +9014,7 @@ void Dx12Renderer::render_frame() {
                 command_list_->DrawIndexedInstanced(foliage_prototype_index_counts_[variant],
                     foliage_shadow_instance_counts_[variant], 0U, 0, 0U);
             }
-            for(std::size_t variant=0U;variant<4U;++variant) {
+            for(std::size_t variant=0U;variant<vegetation_prototype_count;++variant) {
                 if(!forest_mid_shadow_instance_buffers_[variant] ||
                     forest_mid_shadow_instance_counts_[variant]==0U ||
                     !forest_lod_vertex_buffers_[0U][variant] ||
@@ -10639,7 +10745,7 @@ void Dx12Renderer::render_frame() {
                 descriptor_table_start(building_texture_heap_.Get()));
             command_list_->SetGraphicsRoot32BitConstant(2U, building_texture_slices_, 0U);
         }
-        for (std::size_t variant = 0U; variant < 4U; ++variant) {
+        for (std::size_t variant = 0U; variant < vegetation_prototype_count; ++variant) {
             if (!foliage_instance_buffers_[variant] || foliage_instance_counts_[variant] == 0U ||
                 !foliage_prototype_vertex_buffers_[variant] ||
                 !foliage_prototype_index_buffers_[variant] ||
@@ -11119,7 +11225,7 @@ void Dx12Renderer::render_frame() {
         camera_.projection == previous_temporal_camera_.projection;
     const bool use_temporal_history = !(capture_path && deterministic_capture_) && visual_quality_ == 2U && inverse_valid &&
         temporal_history_valid_ && camera_history_compatible;
-    std::array<float, 1140U> post_constants{};
+    std::array<float, 1164U> post_constants{};
     constexpr std::size_t post_cbv_bytes=(sizeof(post_constants)+255U)&~std::size_t{255U};
     post_constants[0] = 1.0F / static_cast<float>(scene_extent_.width);
     post_constants[1] = 1.0F / static_cast<float>(scene_extent_.height);
@@ -11380,10 +11486,29 @@ void Dx12Renderer::render_frame() {
         visual_tuning_.get(VisualTuningId::AtmosphereStrength) * atmosphere_band_gain,
         weather_, cinematic_ && information_view_strength_ < 0.001F);
     auto& post_buffer = post_constant_buffers_[frame_index_];
+    const auto& lake=metro_overview_.reflection_lake.valid ? metro_overview_.reflection_lake :
+        metro_ground_fallback_.reflection_lake;
+    const bool lake_reflection_ready=lake.valid && lake_reflection_pipeline_ && lake_reflection_target_ &&
+        lake_reflection_depth_ && lake_reflection_grid_ && lake_reflection_index_count_>0U && inverse_valid &&
+        !underground_view_ && camera_.projection==CameraProjection::Perspective &&
+        camera_.eye_position()[1]>static_cast<double>(lake.height)+.5 && photo_effects_[0]>=0.0F &&
+        terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None && information_view_strength_<.001F &&
+        visual_quality_!=0U && visual_tuning_.get(VisualTuningId::WaterReflection)>.001F;
+    post_constants[1140]=lake.height;post_constants[1141]=lake_reflection_ready?1.0F:0.0F;
+    post_constants[355]=cached_water_sky?1.0F:0.0F; // visualTuning2.w, reserved cache protocol
+    post_constants[1142]=static_cast<float>(lake_reflection_grid_step_);
+    post_constants[1143]=static_cast<float>((scene_extent_.width-1U+lake_reflection_grid_step_-1U)/lake_reflection_grid_step_+1U);
+    post_constants[1144]=static_cast<float>(lake.bounds.minimum_x-camera_.center_x);
+    post_constants[1145]=static_cast<float>(lake.bounds.minimum_y-camera_.center_y);
+    post_constants[1146]=static_cast<float>(lake.bounds.maximum_x-camera_.center_x);
+    post_constants[1147]=static_cast<float>(lake.bounds.maximum_y-camera_.center_y);
+    std::copy(current_clip_rows.begin(),current_clip_rows.end(),post_constants.begin()+1148U);
     if (!post_buffer) post_buffer = std::make_unique<Dx12Buffer>(device_.Get(),
         rhi::BufferDesc{post_cbv_bytes, true}, std::span<const std::byte>{});
     post_buffer->update(std::as_bytes(std::span(post_constants)));
     if (capture_path) {
+        core::log_format(core::LogLevel::Info,"Lake planar reprojection ready={} height={} area={} indices={} sky_cache={}",
+            lake_reflection_ready,lake.height,lake.area,lake_reflection_index_count_,cached_water_sky);
         core::log_format(core::LogLevel::Info,"GPU work reduction: scene={}x{} shadow_far={} live_copies={} live_reuses={} rail_ranges={} terrain_budget={} post_budget={}",
             scene_extent_.width,scene_extent_.height,light_constants[124],live_shadow_copies_,live_shadow_reuses_,
             rail_ranges_.size(),light_constants[126],post_constants[349]);
@@ -11520,7 +11645,39 @@ void Dx12Renderer::render_frame() {
         ++frame_metrics_.triangles;
     }
 
+    // Reprojection belongs to composition, not bloom. Keep the existing
+    // timestamp partition useful when comparing reflection cost.
     command_list_->EndQuery(timestamp_query_heap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,timestamp_start+24U);
+    if(lake_reflection_ready) {
+        D3D12_RESOURCE_BARRIER lake_barriers[3]{};
+        const auto vertex_and_pixel=static_cast<D3D12_RESOURCE_STATES>(
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE|D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        for(auto& barrier:lake_barriers)barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        lake_barriers[0].Transition={hdr_scene_target_.Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,vertex_and_pixel};
+        lake_barriers[1].Transition={depth_buffer_.Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,vertex_and_pixel};
+        lake_barriers[2].Transition={lake_reflection_target_.Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_RENDER_TARGET};
+        command_list_->ResourceBarrier(3U,lake_barriers);
+        auto lake_rtv=post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
+        lake_rtv.ptr+=static_cast<SIZE_T>(11U)*post_process_rtv_descriptor_size_;
+        const auto lake_dsv=lake_reflection_dsv_heap_->GetCPUDescriptorHandleForHeapStart();
+        constexpr float clear_lake[]{0,0,0,0};
+        command_list_->ClearRenderTargetView(lake_rtv,clear_lake,0U,nullptr);
+        command_list_->ClearDepthStencilView(lake_dsv,D3D12_CLEAR_FLAG_DEPTH,1.0F,0U,0U,nullptr);
+        command_list_->OMSetRenderTargets(1U,&lake_rtv,FALSE,&lake_dsv);
+        command_list_->RSSetViewports(1U,&ao_viewport);
+        command_list_->RSSetScissorRects(1U,&ao_scissor);
+        command_list_->SetPipelineState(lake_reflection_pipeline_.Get());
+        const auto lake_indices=lake_reflection_grid_->index_buffer_view();
+        command_list_->IASetIndexBuffer(&lake_indices);
+        command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        command_list_->DrawIndexedInstanced(lake_reflection_index_count_,1U,0U,0,0U);
+        ++frame_metrics_.draw_calls;frame_metrics_.triangles+=lake_reflection_index_count_/3U;
+        for(auto& barrier:lake_barriers)std::swap(barrier.Transition.StateBefore,barrier.Transition.StateAfter);
+        command_list_->ResourceBarrier(3U,lake_barriers);
+    }
     D3D12_RESOURCE_BARRIER composite_barriers[2]{};
     composite_barriers[0].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
     composite_barriers[0].Transition.pResource = render_targets_[frame_index_].Get();
@@ -12286,6 +12443,7 @@ void Dx12Renderer::shutdown() noexcept {
     bloom_extract_pipeline_state_.Reset();
     bloom_downsample_pipeline_state_.Reset();
     tone_map_pipeline_state_.Reset();
+    lake_reflection_pipeline_.Reset();
     tone_map_normal_pipeline_state_.Reset();
     experimental_normal_composite_=false;
     ground_air_lut_pipeline_state_.Reset(); tone_map_ground_air_pipeline_state_.Reset();

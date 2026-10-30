@@ -317,13 +317,12 @@ float3 land_cover_soil(float cover) {
 // interpolating ordinal land-cover codes would invent forest on field/rock
 // boundaries. These broad variations remain stable after leaf detail fades.
 float3 woodlandFloorAlbedo(float3 normalizedWoodland, float2 worldXZ) {
-    // These are sunlit surface colours. Canopy darkness comes from actual
-    // tree shadows, not a second baked green shadow in the terrain albedo.
-    // Litter mixes with living undergrowth; a bare brown litter mean alone
-    // made distant wooded hills read as exposed soil when crowns became small.
-    const float3 riparianFloor = float3(.175f, .245f, .115f);
-    const float3 denseForestFloor = float3(.190f, .255f, .115f);
-    const float3 sparseForestFloor = float3(.215f, .285f, .135f);
+    // Litter and low undergrowth retain their material identity even when
+    // individual crowns become subpixel. Bright meadow between tiny crowns
+    // previously made the entire forest look like a stippled bare hillside.
+    const float3 riparianFloor = float3(.090f, .145f, .065f);
+    const float3 denseForestFloor = float3(.080f, .120f, .055f);
+    const float3 sparseForestFloor = float3(.145f, .195f, .090f);
     float3 woodlandFloor = riparianFloor * normalizedWoodland.x +
         denseForestFloor * normalizedWoodland.y +
         sparseForestFloor * normalizedWoodland.z;
@@ -682,7 +681,9 @@ float4 mainPS(PixelInput input) : SV_TARGET {
 #else
     const float shore_grain=terrain_hash01(input.worldPosition.xz,seed^0x42454143U,9.0f);
 #endif
-    const float shore_fraction=.66f+.24f*shore_patch+.10f*shore_grain;
+    // Deposits follow a broad geographic field as well as local grain; this
+    // avoids a perfectly uniform band at a fixed height along an entire lake.
+    const float shore_fraction=.36f+.38f*far_macro+.18f*shore_patch+.08f*shore_grain;
     const float shore_distance=input.shoreDistance>=0 ?
         max(input.shoreDistance/max(1.0f,water_type==3U?22.0f:shore_width),water_type!=0U?1.0f-shore_packed:0.0f) :
         1.0f-shore_packed;
@@ -881,17 +882,16 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         // Fully replace the grass component. Retaining 8% of the legacy
         // vertex land-cover palette exposed each residency rectangle.
         color=lerp(color,meadow,grass_f);
-        // Close woodland retains its forest floor. At map height, individual
-        // crowns and their shadows supply the forest mass; retaining a full
-        // binary floor colour exposed straight authored region boundaries.
+        // Woodland is a world-space material, including when crowns become
+        // subpixel. Keep its continuous membership instead of fading it to
+        // bright meadow according to camera height.
         // Categories are ordinal only in storage. Interpolating their numeric
         // codes made grass-to-rock triangles pass through imaginary woodland.
         // The VS instead emits one-hot ecological membership: only a genuine
         // woodland endpoint can contribute woodland inside this triangle.
         const float woodlandMembership = saturate(input.woodlandWeights.x +
             input.woodlandWeights.y + input.woodlandWeights.z);
-        const float woodlandWeight = woodlandMembership * grass_f *
-            lerp(1.0f, .08f, lod);
+        const float woodlandWeight = woodlandMembership * grass_f;
         const float3 normalizedWoodland = input.woodlandWeights /
             max(woodlandMembership, 1.0e-5f);
         float3 woodlandFloor = woodlandFloorAlbedo(normalizedWoodland,
@@ -989,13 +989,13 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     color*=1-dampShore*.35f;
     surface_roughness=lerp(surface_roughness,.38f,dampShore);
     if (!cinemaEnabled()) {
-        // Normal quality retains forest litter up close. At district height
-        // the ground approaches meadow while crowns retain woodland identity,
-        // avoiding a dark land-cover stripe below sparse aerial foliage.
+        // The same ecological floor is retained at every camera height and
+        // quality. Rock and the sampled bank remain exposed; woodland cannot
+        // spread into a clearing that has no one-hot forest membership.
         const float woodlandMembership = saturate(input.woodlandWeights.x +
             input.woodlandWeights.y + input.woodlandWeights.z);
         const float woodlandWeight = woodlandMembership *
-            saturate(1.0f - rock_f - shore_f) * lerp(1.0f, .08f, lod);
+            saturate(1.0f - rock_f - shore_f);
         [branch] if (woodlandWeight > 0.0f) {
             const float3 normalizedWoodland = input.woodlandWeights /
                 max(woodlandMembership, 1.0e-5f);
@@ -1131,15 +1131,23 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float ndotl = saturate(dot(normal, sun));
     const float hemi = saturate(normal.y * 0.5f + 0.5f);
     const float shadow = shadowFactor(input.worldPosition, normal);
+    const float cloudSun=cinemaCloudShadow(input.worldPosition,sun,
+        waterTuning.w,vegetationTuning.w,weatherWetness());
     const float3 moonDirection = normalize(float3(-sun.x, max(0.32f, sun.y), -sun.z));
     const float moonNdotl = saturate(dot(normal, moonDirection));
     const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
     const float grassWrap = pow(saturate(dot(normal, sun) * 0.55f + 0.45f), 1.8f);
     const float3 grassSubsurface = color * float3(1.16f, 0.98f, 0.44f) *
-        grassWrap * grass_f * (0.22f + 0.48f * shadow) * daylight * 0.24f;
-    const float3 lighting = sceneAmbientColor() * (0.86f + hemi * 0.42f) +
+        grassWrap * grass_f * (0.22f + 0.48f * shadow) * daylight * 0.24f * cloudSun;
+    // Terrain-facing ambient response preserves geographic slope relief even
+    // when indirect skylight dominates. It follows the actual sun and normal,
+    // stays neutral on level ground and does not change the terrain geometry.
+    const float slopeRelief=smoothstep(.06f,.48f,length(normal.xz));
+    const float sheltered=1.0f-saturate(ndotl*1.35f);
+    const float terrainAmbientVisibility=1.0f-.30f*slopeRelief*sheltered*daylight;
+    const float3 lighting = sceneAmbientColor() * (0.86f + hemi * 0.42f) * terrainAmbientVisibility +
         moonColor * moonNdotl * 0.24f +
-        sunColor * (ndotl * 0.86f * shadow * daylight);
+        sunColor * (ndotl * 0.86f * shadow * daylight * cloudSun);
     // A restrained broad highlight gives rock and wet soil a readable value
     // response without another texture sample or a new render pass.
     const float specular_power = lerp(54.0f, 9.0f, saturate(surface_roughness));
@@ -1148,13 +1156,13 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         normalize(float3(0.0f, 1.0f, 0.0f)))), 20.0f);
     const float wetness = weatherWetness();
     float3 lit = saturate(color * lighting + grassSubsurface * sunColor +
-        terrainSpec * (0.012f + (1.0f - surface_roughness) * 0.085f + highland * 0.015f) * sunColor * daylight +
+        terrainSpec * (0.012f + (1.0f - surface_roughness) * 0.085f + highland * 0.015f) * sunColor * daylight * cloudSun +
         moonSpec * (0.014f + highland * 0.018f) * moonColor);
     if (cinemaEnabled()) {
         const float3 viewToEye = -normalize(cameraRow2.xyz);
-        lit=color*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()+
+        lit=color*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*terrainAmbientVisibility+
             cinemaDirect(color,normal,viewToEye,sun,
-                lerp(surface_roughness,.76f,wetness),.035f)*sunColor*3.65f*(1-wetness*.68f)*shadow*daylight+
+                lerp(surface_roughness,.76f,wetness),.035f)*sunColor*3.65f*(1-wetness*.68f)*shadow*daylight*cloudSun+
             grassSubsurface*sunColor*1.35f+
             color*moonColor*moonNdotl*.22f;
     }
@@ -1167,6 +1175,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const bool on_water = input.waterDepth > -1.5f && water_type != 0 &&
         (japan_ocean || shore_packed >= 0.78f || national_lod > 0.0f);
 #endif
+    float cachedSkyContribution=0.0f;
     if (!on_water && national_lod < 1.0f) {
         // Damp soil and rock respond most on upward faces. Keep the highlight
         // broad and bounded so wet terrain reads as wet rather than metallic.
@@ -1215,10 +1224,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float3 overviewView = perspective ? normalize(
                 terrainEyeRelative - terrainPositionRelative) :
                 -normalize(cameraRow2.xyz);
-            lit=cinemaWater(input.worldPosition.xz,overviewView,
+            const float cacheWeight=cinemaWaterSkyCacheProjection(
+                reflect(-overviewView,float3(0,1,0)),cameraRow0,cameraRow1,cameraRow3,
+                disasterExplosion.w).z;
+            const float4 waterResult=cinemaWaterAndCache(input.worldPosition.xz,overviewView,
                 sun,sunColor,daylight,nightFactor,clipMaxZ,input.waterDepth,
                 waterTuning.x,weatherWetness(),vegetationTuning.w,
-                uint(vegetationTuning.z),water_type,input.worldPosition,0.0f.xxx,0.0f);
+                uint(vegetationTuning.z),water_type,input.worldPosition,0.0f.xxx,0.0f,cacheWeight);
+            lit=waterResult.rgb;
+            cachedSkyContribution=waterResult.a;
         }
         if (national_lod < .001f && (fixture == 5U || fixture == 6U))
             lit = max(lit, float3(0.035f, 0.085f, 0.155f));
@@ -1376,7 +1390,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // screen-space reflection pass turns this broad surface into solid blue.
     return float4(debug,debugMode==0U && on_water && national_lod<.001f &&
         fixture != 5U && fixture != 6U ?
-        2.5f : 1.0f);
+        (disasterExplosion.w>.5f ? 2.0f+cachedSkyContribution : 2.5f) : 1.0f);
 }
 
 #if defined(METROPLEX_TERRAIN_MATERIAL_WRITE)

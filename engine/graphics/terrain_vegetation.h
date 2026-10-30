@@ -1,6 +1,8 @@
 #pragma once
 
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/forest_species.h"
+#include "shaders/vegetation_terrain_normal.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_network_source.h"
 
@@ -96,6 +98,18 @@ struct TerrainVegetationTileId {
     std::int32_t z = 0;
     friend bool operator==(const TerrainVegetationTileId&, const TerrainVegetationTileId&) = default;
 };
+
+// Forest-cover leaf crowns expand 1.25x in the instanced vertex shader;
+// culling and shadow selection must include the expanded source footprint.
+inline constexpr double terrain_vegetation_culling_radius=4.85;
+// Fully grown forest-interior sources permit a correspondingly enlarged
+// stand proxy; shoreline and mixed cells retain the smaller stand.
+inline constexpr std::uint32_t terrain_vegetation_full_growth_bit=1U<<22U;
+inline double forest_interior_growth(terrain::TerrainLandCover cover,double shoreline) noexcept {
+    if(cover!=terrain::TerrainLandCover::Forest && cover!=terrain::TerrainLandCover::SparseForest)
+        return 1.0;
+    return 1.0+.5*std::clamp(shoreline,0.0,1.0);
+}
 
 struct TerrainVegetationInstance {
     float position[3]{};

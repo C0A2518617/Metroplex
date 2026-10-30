@@ -8,6 +8,7 @@ Texture2D<float> sceneDepth : register(t1);
 Texture2D<float4> ambientOcclusion : register(t2); // visibility, depth, view normal XY
 Texture2D<float4> temporalHistory : register(t3);
 Texture2D<float4> temporalCurrent : register(t4);
+Texture2D<float4> lakeReflection : register(t13);
 Texture2D<float4> bloomHalf : register(t5);
 Texture2D<float4> bloomQuarter : register(t6);
 Texture2D<float4> photoPrepared : register(t7); // lit HDR + signed CoC in 1080p pixels
@@ -77,7 +78,74 @@ cbuffer PostProcessConstants : register(b0) {
     float4 vehicleHeadlightDirectionOuter[32];
     float4 vehicleHeadlightColorInner[32];
     float4 vehicleHeadlightControl;
+    float4 lakeReflectionPlane; // actual mesh height, ready, source grid step, grid columns
+    float4 lakeReflectionBounds; // camera-relative water body min/max XZ
+    float4 currentClipRow0;
+    float4 currentClipRow1;
+    float4 currentClipRow2;
+    float4 currentClipRow3;
 };
+
+float4 lakeClip(float3 p) {
+    const float4 v=float4(p,1);
+    return float4(dot(currentClipRow0,v),dot(currentClipRow1,v),
+        dot(currentClipRow2,v),dot(currentClipRow3,v));
+}
+float3 lakeSourceWorld(float2 uv,float depth) {
+    const float4 clip=float4(uv.x*2-1,1-uv.y*2,depth,1);
+    const float4 p=float4(dot(currentInverseRow0,clip),dot(currentInverseRow1,clip),
+        dot(currentInverseRow2,clip),dot(currentInverseRow3,clip));
+    return p.xyz/p.w;
+}
+struct LakeReflectionOutput {
+    float4 position : SV_POSITION;
+    float3 sourceWorld : TEXCOORD0;
+    float valid : TEXCOORD1;
+};
+float3 sceneAtmosphere(float3 color,float2 uv,float3 world,float3 viewRay,float pathLength,float eyeHeight);
+LakeReflectionOutput lakeReflectionVS(uint vertexId : SV_VertexID) {
+    LakeReflectionOutput output=(LakeReflectionOutput)0;
+    output.position=float4(0,0,-1,1);
+    const uint columns=(uint)lakeReflectionPlane.w;
+    const uint2 extent=(uint2)round(1.0f/inverseFullResolution);
+    const uint2 pixel=min(uint2(vertexId%columns,vertexId/columns)*(uint)lakeReflectionPlane.z,extent-1U);
+    const float depth=sceneDepth.Load(int3(pixel,0));
+    const float alpha=hdrScene.Load(int3(pixel,0)).a;
+    if(depth>=.999999f || alpha<.8f || alpha>=2.0f) return output;
+    const float2 uv=(float2(pixel)+.5f)*inverseFullResolution;
+    const float3 source=lakeSourceWorld(uv,depth);
+    if(source.y<=lakeReflectionPlane.x+.25f) return output;
+    float3 mirrored=source;mirrored.y=2.0f*lakeReflectionPlane.x-source.y;
+    const float4 clip=lakeClip(mirrored);
+    if(clip.w<=.01f) return output;
+    output.position=clip;output.sourceWorld=source;output.valid=1.0f;
+    return output;
+}
+float4 lakeReflectionPS(LakeReflectionOutput input) : SV_TARGET {
+    clip(input.valid-.9999f);
+    const float4 sourceClip=lakeClip(input.sourceWorld);
+    const float2 uv=float2(.5f+.5f*sourceClip.x/sourceClip.w,.5f-.5f*sourceClip.y/sourceClip.w);
+    clip(min(min(uv.x,uv.y),min(1-uv.x,1-uv.y)));
+    const int2 extent=(int2)round(1.0f/inverseFullResolution);
+    const int2 pixel=clamp(int2(uv*extent),0,extent-1);
+    const float depth=sceneDepth.Load(int3(pixel,0));
+    const float alpha=hdrScene.Load(int3(pixel,0)).a;
+    clip(.999999f-depth);clip(alpha-.8f);clip(1.999f-alpha);
+    const float3 actual=lakeSourceWorld((float2(pixel)+.5f)*inverseFullResolution,depth);
+    // Disallow triangles stretched across water, sky or a depth silhouette.
+    const float tolerance=max(2.0f,length(ddx(input.sourceWorld))+length(ddy(input.sourceWorld)));
+    clip(tolerance-length(actual-input.sourceWorld));
+    // Use the same point sample as depth/material validation. Bilinear scene
+    // colour can otherwise borrow a bright water/sky texel across the bank.
+    float3 radiance=hdrScene.Load(int3(pixel,0)).rgb;
+    const float3 eye=atmosphereEye.xyz-float3(cinematicCamera.x,0,cinematicCamera.y);
+    // Match the source surface's aerial perspective. Composition of this
+    // already attenuated radiance happens after the receiver's own atmosphere.
+    radiance=sceneAtmosphere(radiance,uv,actual,normalize(actual-eye),length(actual-eye),eye.y);
+    const float sourceBorder=min(min(uv.x,1.0f-uv.x),min(uv.y,1.0f-uv.y));
+    const float visibility=smoothstep(.002f,.025f,sourceBorder);
+    return float4(radiance*visibility,visibility);
+}
 
 // The normal composite variant is selected only when these bound constants
 // match. Keep the cbuffer declaration unchanged for the shared ABI.
@@ -111,30 +179,6 @@ float3 skyRay(float2 uv) {
     return normalize(q.xyz / q.w - p.xyz / p.w);
 }
 
-// A continuous world-space density field: cell bounds only partition empty
-// space. The ray never drops a cloud because a projected candidate cell changed.
-// Conservative empty-space distance for the two noisy density envelopes. The
-// 1.48 expansion contains the maximum billow displacement, so skipped intervals
-// cannot contain wisps. Cell-edge clamping also covers neighbouring clusters.
-float cumulusEmptyDistance(float3 p,float2 wind,float amount,float wet) {
-    const float cellSize=7200.0f;
-    float2 field=p.xz+wind;
-    int2 cell=int2(floor(field/cellSize));
-    float2 local=field-(float2(cell)+.5f)*cellSize;
-    float boundary=min(3600.0f-abs(local.x),3600.0f-abs(local.y));
-    float seed=cloudCorner(cell+int2(37,91));
-    float gate=smoothstep(seed-.07f,seed+.07f,min(.88f,amount*.65f+wet*.22f));
-    if(gate<.001f) return max(0.0f,boundary);
-    float2 offset=float2(cloudCorner(cell+13),cloudCorner(cell-29))-.5f;
-    local-=offset*650.0f;
-    float height=1050.0f+seed*950.0f;
-    float3 q=float3(local.x,p.y-1500.0f,local.y);
-    float d=(length(q/float3(1950.0f,height,1600.0f))-1.48f)*min(height,1600.0f);
-    float3 tower=q-float3(offset.x*1100.0f,650.0f+seed*550.0f,offset.y*900.0f);
-    d=min(d,(length(tower/float3(1250.0f,height*.72f,1100.0f))-1.48f)*
-        min(height*.72f,1100.0f));
-    return max(0.0f,min(d,boundary));
-}
 float4 cumulusClusters(float3 eye,float3 ray,float3 sun,float seconds,
     float amount,float wet,float depth,float3 litColor,float3 skyColor) {
     if(ray.y<=.012f || amount<=.001f || eye.y>=4400.0f) return 0.0f.xxxx;
@@ -142,8 +186,8 @@ float4 cumulusClusters(float3 eye,float3 ray,float3 sun,float seconds,
     float end=min(40000.0f,(4400.0f-eye.y)/ray.y);
     if(begin>=end) return 0.0f.xxxx;
     const uint tier=postQualityTier();
-    const uint count=tier==0U?256U:tier==1U?208U:160U;
-    const float detailStep=tier==0U?75.0f:tier==1U?95.0f:125.0f;
+    const uint count=tier==0U?512U:tier==1U?416U:320U;
+    const float detailStep=tier==0U?37.5f:tier==1U?47.5f:62.5f;
     float2 wind=float2(1.3f,.4f)*seconds;
     float travel=begin;
     float transmittance=1.0f;
@@ -152,11 +196,15 @@ float4 cumulusClusters(float3 eye,float3 ray,float3 sun,float seconds,
         if(travel>=end) break;
         float emptyDistance=cumulusEmptyDistance(eye+ray*travel,wind,amount,wet);
         if(emptyDistance>detailStep) {
-            travel+=max(detailStep,min(1500.0f,emptyDistance*.9f));
+            // Advance only by whole detail steps: adjacent rays retain the
+            // same integration phase even when their skip lengths differ.
+            const float skipSteps=max(1.0f,floor(min(1500.0f,
+                emptyDistance*.9f)/detailStep));
+            travel+=skipSteps*detailStep;
             continue;
         }
-        // Fixed physical spacing inside clouds avoids undersampling a 150 m
-        // erosion octave even on shallow horizon rays. No screen-space jitter.
+        // Resolve the 150 m erosion octave with four samples on High. Two
+        // samples caused visible integration bands on a cloud's thin rim.
         float stepSize=min(detailStep,end-travel);
         float distanceToEye=travel+stepSize*.5f;
         travel+=stepSize;
@@ -165,12 +213,12 @@ float4 cumulusClusters(float3 eye,float3 ray,float3 sun,float seconds,
         if(density<.002f) continue;
         // Two increasingly spaced light probes approximate optical depth through
         // neighbouring billows. Every cluster shares the scene's physical sun.
-        float shadow=cumulusDensity(p+sun*280.0f,wind,amount,wet,distanceToEye)*.95f+
-            cumulusDensity(p+sun*850.0f,wind,amount,wet,distanceToEye)*1.45f;
+        float shadow=cumulusDensity(p+sun*280.0f,wind,amount,wet,distanceToEye)*1.15f+
+            cumulusDensity(p+sun*850.0f,wind,amount,wet,distanceToEye)*1.75f;
         float sunAccess=exp(-shadow);
         float altitude=saturate((p.y-1100.0f)/2600.0f);
         float light=saturate(sunAccess*.90f+altitude*.13f);
-        float3 tint=lerp(litColor*float3(.46f,.57f,.73f),
+        float3 tint=lerp(litColor*float3(.36f,.46f,.62f),
             litColor*float3(1.15f,1.10f,1.02f),light);
         float forward=pow(saturate(dot(ray,sun)),6.0f);
         tint+=litColor*forward*sunAccess*.16f;
@@ -178,7 +226,7 @@ float4 cumulusClusters(float3 eye,float3 ray,float3 sun,float seconds,
         float haze=1.0f-exp(-distanceToEye*.000025f);
         tint=lerp(tint,skyColor,haze*.72f);
         density*=1.0f-smoothstep(28000.0f,40000.0f,distanceToEye);
-        float alpha=1.0f-exp(-density*stepSize*.0060f);
+        float alpha=1.0f-exp(-density*stepSize*.0048f);
         scattering+=tint*alpha*transmittance;
         transmittance*=1.0f-alpha;
         if(transmittance<.025f) break;
@@ -750,7 +798,53 @@ float localLampOcclusionVisibility(float maximumOcclusion,float continuousSuppor
 // the final depth buffer so both resident and overview water can reflect the
 // same visible hills, trees and buildings. The material shader remains the
 // stable sky/bed fallback for off-screen or occluded rays.
+float3 waterPlanarReflection(float2 uv,float3 baseColor,out float confidence) {
+    confidence=0;
+    if(lakeReflectionPlane.y<.5f || visualTuning0.z<=.001f) return baseColor;
+    const float depth=sceneDepth.SampleLevel(linearClamp,uv,0);
+    const float3 receiver=lakeSourceWorld(uv,depth);
+    if(abs(receiver.y-lakeReflectionPlane.x)>.75f ||
+        any(receiver.xz<lakeReflectionBounds.xy) || any(receiver.xz>lakeReflectionBounds.zw)) return baseColor;
+    const float2 texel=inverseFullResolution*2.0f;
+    const float3 ripple=waterGradientNoiseDerivative((receiver.xz+cinematicCamera.xy)*.035f+
+        float2(.021f,-.013f)*cinematicCamera.z);
+    const float2 reflectionUv=uv+ripple.yz*inverseFullResolution*(2.0f*visualTuning1.x);
+    float4 reflection=0;
+    // Source geometry needs contiguous support. A lone reflected leaf/depth
+    // crossing cannot turn into the detached black dots of a sparse ray hit.
+    [unroll]for(int y=-1;y<=1;++y)[unroll]for(int x=-1;x<=1;++x) {
+        const float weight=(x==0?2.0f:1.0f)*(y==0?2.0f:1.0f);
+        reflection+=lakeReflection.SampleLevel(linearClamp,reflectionUv+texel*float2(x,y)*1.25f,0)*weight;
+    }
+    reflection/=16.0f;
+    confidence=smoothstep(.30f,.85f,reflection.a);
+    const float fresnel=.0204f+.9796f*pow(1.0f-saturate(abs(skyRay(uv).y)),5.0f);
+    const float3 radiance=reflection.rgb/max(reflection.a,.001f);
+    return lerp(baseColor,radiance,saturate(fresnel*confidence*visualTuning0.z));
+}
+float3 waterCachedSky(float2 uv,float3 baseColor) {
+#ifdef METROPLEX_CLOUD_VOLUME_LUT
+    if(visualTuning2.w>.5f) {
+        const float coefficient=saturate(hdrScene.SampleLevel(linearClamp,uv,0).a-2.0f);
+        if(coefficient>.0001f) {
+            const float3 reflected=reflect(skyRay(uv),float3(0,1,0));
+            const float3 cache=cinemaWaterSkyCacheProjection(reflected,currentClipRow0,
+                currentClipRow1,currentClipRow3,1.0f);
+            if(cache.z>0.0f) {
+                const float3 receiver=lakeSourceWorld(uv,sceneDepth.SampleLevel(linearClamp,uv,0));
+                const float3 ripple=waterGradientNoiseDerivative((receiver.xz+cinematicCamera.xy)*.035f+
+                    float2(.021f,-.013f)*cinematicCamera.z);
+                const float2 sampleUv=clamp(cache.xy+ripple.yz*inverseFullResolution*
+                    (2.0f*visualTuning1.x),.001f.xx,.999f.xx);
+                baseColor+=visibleSkyFromCloudLut(reflected,sampleUv)*coefficient;
+            }
+        }
+    }
+#endif
+    return baseColor;
+}
 float3 waterScreenReflection(float2 uv,float3 p,float3 baseColor) {
+    baseColor=waterCachedSky(uv,baseColor);
     // The receiver fade below is exactly zero beyond 420 m. Reject before
     // marching so large distant lakes/oceans use only their analytic fallback.
     if (visualTuning0.z <= .001f || postQualityTier() >= 3U || p.z>=420.0f)
@@ -1131,6 +1225,47 @@ float3 cinemaLens(float2 uv,float depth,float3 color) {
     return max(0.0f,color+(blurred/weight-center)*.65f);
 }
 
+float3 sceneAtmosphere(float3 color,float2 uv,float3 world,float3 viewRay,float pathLength,float eyeHeight) {
+    const float atmosphericStrength=atmosphericStrengthValue();
+    const float rainWetness=weatherWetness();
+    if(!cinemaEnabled() && atmosphericStrength<=0.0f && rainWetness<=0.0f) return color;
+    const AtmosphereOpticalDepth air=atmosphere_optical_depth(
+        pathLength,eyeHeight,world.y,atmosphericStrength,rainWetness);
+    // Low aerosol and high molecular layers separate valleys from ridges.
+    // Channel-dependent transmission gently cools the distance while
+    // preserving near-surface chroma and silhouettes. No city-edge mask
+    // or screen-Y curtain may hide real geography.
+    const float valleyMist=exp(-max(0.0f,world.y)/140.0f)*
+        smoothstep(180.0f,1800.0f,pathLength)*0.18f*(0.4f+0.6f*atmosphericStrength);
+    const float horizonVeil=smoothstep(650.0f,2800.0f,pathLength)*
+        exp2(-max(0.0f,abs(viewRay.y))*14.0f)*0.82f*(0.4f+0.6f*atmosphericStrength);
+    const float3 opticalDepth=air.molecular*1.16f*float3(.64f,1.0f,1.58f)+
+        air.aerosol*1.32f+(valleyMist+horizonVeil)*float3(.85f,.96f,1.08f);
+    const float3 transmission=exp(-opticalDepth);
+    const float sunCos=saturate(dot(viewRay,skySunDirection.xyz));
+    const float facingSun=pow(sunCos,6.5f);
+    const float broadMie=pow(sunCos,1.8f);
+#ifdef METROPLEX_GROUND_AIR_LUT
+    const float3 horizonAir=groundAirLut.SampleLevel(linearClamp,uv,0).rgb;
+#else
+    const float3 horizonAir=atmosphericSky(normalize(float3(viewRay.x,.035f,viewRay.z)),false);
+#endif
+    const float3 molecularAir=lerp(float3(.12f,.235f,.40f),horizonAir,.52f);
+    const float3 aerosolAir=lerp(float3(.31f,.355f,.39f),
+        float3(.62f,.46f,.28f),saturate(broadMie*.36f+facingSun*.56f)*daylight);
+    const float aerosolShare=(air.aerosol*1.32f+valleyMist+horizonVeil)/
+        max(air.molecular*1.16f+air.aerosol*1.32f+valleyMist+horizonVeil,1.e-6f);
+    const float3 clearAir=lerp(molecularAir,aerosolAir,aerosolShare*.68f);
+    const float3 distantHorizonBlend=lerp(clearAir,horizonAir,
+        smoothstep(750.0f,2500.0f,pathLength)*0.68f);
+    const float3 rainyAir=lerp(float3(.040f,.055f,.075f),
+        float3(.235f,.275f,.305f),daylight);
+    const float3 activeAir=lerp(lerp(float3(.014f,.025f,.054f),distantHorizonBlend,daylight),
+        rainyAir,rainWetness*.78f);
+    color=color*transmission+activeAir*(1.0f-transmission);
+    return color;
+}
+
 float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
     float3 color = fxaaScene(input.uv);
     const float sceneDepthValue = sceneDepth.SampleLevel(linearClamp, input.uv, 0.0f);
@@ -1174,40 +1309,11 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
         world/=world.w;
         const float3 viewRay=skyRay(input.uv);
         const float eyeHeight=world.y-viewRay.y*pathLength;
-        const AtmosphereOpticalDepth air=atmosphere_optical_depth(
-            pathLength,eyeHeight,world.y,atmosphericStrength,rainWetness);
-        // Low aerosol and high molecular layers separate valleys from ridges.
-        // Channel-dependent transmission gently cools the distance while
-        // preserving near-surface chroma and silhouettes. No city-edge mask
-        // or screen-Y curtain may hide real geography.
-        const float valleyMist=exp(-max(0.0f,world.y)/140.0f)*
-            smoothstep(180.0f,1800.0f,pathLength)*0.18f*(0.4f+0.6f*atmosphericStrength);
-        const float horizonVeil=smoothstep(650.0f,2800.0f,pathLength)*
-            exp2(-max(0.0f,abs(viewRay.y))*14.0f)*0.82f*(0.4f+0.6f*atmosphericStrength);
-        const float3 opticalDepth=air.molecular*1.16f*float3(.64f,1.0f,1.58f)+
-            air.aerosol*1.32f+(valleyMist+horizonVeil)*float3(.85f,.96f,1.08f);
-        const float3 transmission=exp(-opticalDepth);
-        const float sunCos=saturate(dot(viewRay,skySunDirection.xyz));
-        const float facingSun=pow(sunCos,6.5f);
-        const float broadMie=pow(sunCos,1.8f);
-#ifdef METROPLEX_GROUND_AIR_LUT
-        const float3 horizonAir=groundAirLut.SampleLevel(linearClamp,input.uv,0).rgb;
-#else
-        const float3 horizonAir=atmosphericSky(normalize(float3(viewRay.x,.035f,viewRay.z)),false);
-#endif
-        const float3 molecularAir=lerp(float3(.12f,.235f,.40f),horizonAir,.52f);
-        const float3 aerosolAir=lerp(float3(.31f,.355f,.39f),
-            float3(.62f,.46f,.28f),saturate(broadMie*.36f+facingSun*.56f)*daylight);
-        const float aerosolShare=(air.aerosol*1.32f+valleyMist+horizonVeil)/
-            max(air.molecular*1.16f+air.aerosol*1.32f+valleyMist+horizonVeil,1.e-6f);
-        const float3 clearAir=lerp(molecularAir,aerosolAir,aerosolShare*.68f);
-        const float3 distantHorizonBlend=lerp(clearAir,horizonAir,
-            smoothstep(750.0f,2500.0f,pathLength)*0.68f);
-        const float3 rainyAir=lerp(float3(.040f,.055f,.075f),
-            float3(.235f,.275f,.305f),daylight);
-        const float3 activeAir=lerp(lerp(float3(.014f,.025f,.054f),distantHorizonBlend,daylight),
-            rainyAir,rainWetness*.78f);
-        color=color*transmission+activeAir*(1.0f-transmission);
+        color=sceneAtmosphere(color,input.uv,world.xyz,viewRay,pathLength,eyeHeight);
+    }
+    if(sceneDepthValue<.999999f && hdrScene.SampleLevel(linearClamp,input.uv,0).a>=2.0f) {
+        float planarConfidence;
+        color=waterPlanarReflection(input.uv,color,planarConfidence);
     }
     return color;
 }

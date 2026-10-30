@@ -2,7 +2,7 @@
 // mipmapped albedo; avoid room parallax, procedural relief and multi-lobe sky
 // integration once their features occupy less than a pixel.
 float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
-    if(leafSpray(input)) clip(leafSprayMask(input.roadCoordinates));
+    if(leafSpray(input)) clip(leafSprayMask(input));
     const float3 sun=normalize(sunDirection);
     const float3 view=dot(cameraRow3.xyz,cameraRow3.xyz)<1.e-10f?
         -normalize(cameraRow2.xyz):normalize(cameraEyeRelative-input.cameraRelativePosition);

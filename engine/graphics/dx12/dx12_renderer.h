@@ -20,6 +20,7 @@
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/static_instances.h"
 #include "engine/graphics/terrain_render.h"
+#include "engine/graphics/lake_reflection.h"
 #include "engine/graphics/terrain_material_cache.h"
 #include "engine/graphics/virtual_material_range_types.h"
 #include "engine/graphics/terrain_visualization.h"
@@ -1084,6 +1085,11 @@ private:
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> native_glass_rtv_heap_,native_glass_srv_heap_;
     Microsoft::WRL::ComPtr<ID3D12Resource> native_glass_tone_target_,native_glass_blur_target_;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> post_process_root_signature_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> lake_reflection_pipeline_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> lake_reflection_target_,lake_reflection_depth_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> lake_reflection_dsv_heap_;
+    std::unique_ptr<Dx12Buffer> lake_reflection_grid_;
+    std::uint32_t lake_reflection_index_count_=0U,lake_reflection_grid_step_=2U;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> ssao_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> temporal_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> temporal_perspective_pipeline_state_;
@@ -1222,6 +1228,7 @@ private:
         bool detail_pages_unrestricted = false;
         std::uint32_t terrain_index_count = 0;
         std::uint32_t water_index_begin = 0;
+        LakeReflectionPlane reflection_lake{};
         float depth_separation = 0.0F;
         std::uint32_t overlay_index_count = 0;
         BuildingProxyRange structure_proxy;
@@ -1288,35 +1295,35 @@ private:
     std::uint32_t authored_glass_index_count_ = 0U;
     std::vector<MeshVisibilityRange> authored_glass_ranges_;
     std::size_t authored_building_used_bytes_ = 0U;
-    std::array<std::unique_ptr<Dx12Buffer>, 4U> foliage_prototype_vertex_buffers_{};
-    std::array<std::unique_ptr<Dx12Buffer>, 4U> foliage_prototype_index_buffers_{};
-    std::array<std::unique_ptr<Dx12Buffer>, 4U> foliage_prototype_traffic_buffers_{};
-    std::array<std::unique_ptr<Dx12Buffer>, 4U> foliage_instance_buffers_{};
-    std::array<std::unique_ptr<Dx12Buffer>, 4U> foliage_shadow_instance_buffers_{};
-    std::array<std::uint32_t, 4U> foliage_prototype_index_counts_{};
-    std::array<std::uint32_t, 4U> foliage_instance_counts_{};
-    std::array<std::uint32_t, 4U> foliage_shadow_instance_counts_{};
-    std::array<std::array<std::unique_ptr<Dx12Buffer>, 4U>, 2U> forest_lod_vertex_buffers_{};
-    std::array<std::array<std::unique_ptr<Dx12Buffer>, 4U>, 2U> forest_lod_index_buffers_{};
-    std::array<std::array<std::unique_ptr<Dx12Buffer>, 4U>, 2U> forest_lod_traffic_buffers_{};
-    std::array<std::array<std::unique_ptr<Dx12Buffer>, 4U>, 2U> forest_lod_instance_buffers_{};
-    std::array<std::array<std::uint32_t, 4U>, 2U> forest_lod_index_counts_{};
-    std::array<std::array<std::uint32_t, 4U>, 2U> forest_lod_instance_counts_{};
-    std::array<std::unique_ptr<Dx12Buffer>, 4U> forest_mid_shadow_instance_buffers_{};
-    std::array<std::uint32_t, 4U> forest_mid_shadow_instance_counts_{};
-    std::array<std::vector<TerrainVegetationInstance>, 4U> foliage_world_instances_{};
-    std::array<std::array<std::vector<TerrainVegetationInstance>, 4U>, 2U>
+    std::array<std::unique_ptr<Dx12Buffer>, vegetation_prototype_count> foliage_prototype_vertex_buffers_{};
+    std::array<std::unique_ptr<Dx12Buffer>, vegetation_prototype_count> foliage_prototype_index_buffers_{};
+    std::array<std::unique_ptr<Dx12Buffer>, vegetation_prototype_count> foliage_prototype_traffic_buffers_{};
+    std::array<std::unique_ptr<Dx12Buffer>, vegetation_prototype_count> foliage_instance_buffers_{};
+    std::array<std::unique_ptr<Dx12Buffer>, vegetation_prototype_count> foliage_shadow_instance_buffers_{};
+    std::array<std::uint32_t, vegetation_prototype_count> foliage_prototype_index_counts_{};
+    std::array<std::uint32_t, vegetation_prototype_count> foliage_instance_counts_{};
+    std::array<std::uint32_t, vegetation_prototype_count> foliage_shadow_instance_counts_{};
+    std::array<std::array<std::unique_ptr<Dx12Buffer>, vegetation_prototype_count>, 3U> forest_lod_vertex_buffers_{};
+    std::array<std::array<std::unique_ptr<Dx12Buffer>, vegetation_prototype_count>, 3U> forest_lod_index_buffers_{};
+    std::array<std::array<std::unique_ptr<Dx12Buffer>, vegetation_prototype_count>, 3U> forest_lod_traffic_buffers_{};
+    std::array<std::array<std::unique_ptr<Dx12Buffer>, vegetation_prototype_count>, 2U> forest_lod_instance_buffers_{};
+    std::array<std::array<std::uint32_t, vegetation_prototype_count>, 3U> forest_lod_index_counts_{};
+    std::array<std::array<std::uint32_t, vegetation_prototype_count>, 2U> forest_lod_instance_counts_{};
+    std::array<std::unique_ptr<Dx12Buffer>, vegetation_prototype_count> forest_mid_shadow_instance_buffers_{};
+    std::array<std::uint32_t, vegetation_prototype_count> forest_mid_shadow_instance_counts_{};
+    std::array<std::vector<TerrainVegetationInstance>, vegetation_prototype_count> foliage_world_instances_{};
+    std::array<std::array<std::vector<TerrainVegetationInstance>, vegetation_prototype_count>, 2U>
         forest_lod_world_instances_{};
-    std::array<std::unordered_map<std::uint64_t,std::uint8_t>,4U>
+    std::array<std::unordered_map<std::uint64_t,std::uint8_t>,vegetation_prototype_count>
         vegetation_ready_lods_{};
-    std::array<std::vector<VegetationVisibilityChunk>,4U> foliage_visibility_chunks_{};
-    std::array<std::array<std::vector<VegetationVisibilityChunk>,4U>,2U>
+    std::array<std::vector<VegetationVisibilityChunk>,vegetation_prototype_count> foliage_visibility_chunks_{};
+    std::array<std::array<std::vector<VegetationVisibilityChunk>,vegetation_prototype_count>,2U>
         forest_lod_visibility_chunks_{};
-    std::array<std::vector<TerrainVegetationInstance>,4U> foliage_visible_instances_{};
-    std::array<std::array<std::vector<TerrainVegetationInstance>,4U>,2U>
+    std::array<std::vector<TerrainVegetationInstance>,vegetation_prototype_count> foliage_visible_instances_{};
+    std::array<std::array<std::vector<TerrainVegetationInstance>,vegetation_prototype_count>,2U>
         forest_lod_visible_instances_{};
-    std::array<std::vector<TerrainVegetationInstance>,4U> forest_mid_shadow_visible_instances_{};
-    std::array<std::uint32_t,24U> vegetation_visibility_key_{};
+    std::array<std::vector<TerrainVegetationInstance>,vegetation_prototype_count> forest_mid_shadow_visible_instances_{};
+    std::array<std::uint32_t,26U> vegetation_visibility_key_{};
     std::array<std::uint32_t,21U> vegetation_shadow_visibility_key_{};
     bool vegetation_visibility_dirty_ = true;
     bool vegetation_shadow_visibility_dirty_ = true;
@@ -1326,13 +1333,13 @@ private:
     struct ResidentVegetationTile {
         std::shared_ptr<const PreparedVegetationTile> data;
         std::unique_ptr<Dx12Buffer> buffer;
-        std::array<std::uint32_t,4U> offsets{};
+        std::array<std::uint32_t,vegetation_prototype_count> offsets{};
         std::uint8_t uploaded_mask = 0U;
     };
     struct VegetationDraw {
         const ResidentVegetationTile* tile = nullptr;
         std::uint32_t variant = 0U, first = 0U, count = 0U;
-        std::uint32_t geometry_lod = 0U;
+        std::uint32_t geometry_lod = 0U, tiny_weight = 0U;
     };
     std::unordered_map<const PreparedVegetationTile*,ResidentVegetationTile>
         resident_vegetation_tiles_;

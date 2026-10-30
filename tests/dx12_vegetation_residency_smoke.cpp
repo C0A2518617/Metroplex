@@ -33,7 +33,7 @@ std::vector<TerrainVegetationTile> fixture(std::size_t coordinates) {
                 static_cast<float>(coordinate/4U)*3.0F;
             instance.scale=.7F;
             instance.yaw=static_cast<float>(variant)*.3F;
-            instance.land_cover=5U|(lod<<8U);
+            instance.land_cover=5U|(lod<<8U)|(variant<<terrain_vegetation_species_shift);
             instance.stable_id=1000U+coordinate*4U+variant;
             tile.instances.push_back(instance);
         }
@@ -367,14 +367,15 @@ int main() {
         require(capture(renderer,captures/"grove_ready_repeat.bmp")==ready_grove,
             "ready grove waited for a delayed coverage reveal");
 
-        // One unit-scale tree covers about 23 texels in the 1024px middle
+        // A .9-scale tree with the broadened crown's conservative bound covers
+        // about 23 texels in the 1024px middle
         // cascade, but 46 texels at 2048px. The renderer must use the coarse
         // 74-triangle crown at half resolution and the 228-triangle crown at
         // full resolution, including settings changes with a stationary view.
         TerrainVegetationTile shadow_tree;
         shadow_tree.id={0,0};
         TerrainVegetationInstance unit_tree{};
-        unit_tree.scale=1.F;unit_tree.land_cover=5U;unit_tree.stable_id=99999U;
+        unit_tree.scale=.9F;unit_tree.land_cover=5U;unit_tree.stable_id=99999U;
         shadow_tree.instances.push_back(unit_tree);
         const std::array<TerrainVegetationTile,1U> shadow_scene{shadow_tree};
         camera.center_x=0;camera.center_y=0;camera.target_height=0;

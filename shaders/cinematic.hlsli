@@ -217,7 +217,9 @@ float3 cinemaWaterNormal(float2 xz,float seconds,float waveDetail,uint quality,f
     // Continuous metric bands; every quality tier keeps swell and wind waves.
     // Filter gradient noise before its shortest features cross a pixel.
     const uint octaveCount=quality==0U?4U:quality==1U?5U:quality==2U?6U:7U;
-    float frequency=.018f, amplitude=.025f;
+    // The first, broad octave also controls the energy of smaller wind waves.
+    // Reuse its value so patchiness costs no additional noise evaluations.
+    float frequency=.0045f, amplitude=.012f, windPatch=1.0f;
     [loop] for(uint octave=0;octave<octaveCount;++octave) {
         const float attenuation=1-smoothstep(.10f,.34f,worldFootprint*frequency);
         if (attenuation<=.001f) break;
@@ -226,11 +228,14 @@ float3 cinemaWaterNormal(float2 xz,float seconds,float waveDetail,uint quality,f
         const float2 rotated=float2(c*xz.x-sn*xz.y,sn*xz.x+c*xz.y);
         const float2 q=rotated*frequency+float2(.009f,-.006f)*seconds*
             pow(1.18f,float(octave))+float(octave)*17.3f;
-        const float2 g=waterGradientNoiseDerivative(q).yz;
-        slope+=float2(c*g.x+sn*g.y,-sn*g.x+c*g.y)*amplitude*attenuation*
-            lerp(.30f,1.0f,openWater);
-        frequency*=2.05f;
-        amplitude*=.72f;
+        const float3 noiseSample=waterGradientNoiseDerivative(q);
+        if(octave==0U)
+            windPatch=lerp(1.0f,lerp(.45f,1.50f,smoothstep(-.18f,.18f,noiseSample.x)),attenuation);
+        const float patchWeight=octave==0U ? 1.0f : windPatch;
+        slope+=float2(c*noiseSample.y+sn*noiseSample.z,-sn*noiseSample.y+c*noiseSample.z)*
+            amplitude*attenuation*patchWeight*lerp(.30f,1.0f,openWater);
+        if(octave==0U) { frequency=.018f; amplitude=.025f; }
+        else { frequency*=2.05f; amplitude*=.72f; }
     }
     return normalize(float3(-slope.x*waveDetail,1,-slope.y*waveDetail));
 }
@@ -309,23 +314,69 @@ float cumulusDensity(float3 p,float2 wind,float amount,float wet,float distanceT
     if(envelope<-.48f) return 0.0f;
     // Kilometre bodies, 500 m billows and 150 m wisps coexist. Noise modifies
     // density and silhouettes, not just the colour of an opaque sphere shell.
-    float billow=cloudNoise3(float3(field.x,p.y,field.y)/530.0f);
-    float erosion=cloudNoise3(float3(field.x,p.y,field.y)/165.0f+19.3f);
-    // Reflected cones integrate unresolved billows/erosion to their mean.
-    // The visible sky passes zero and retains its original density field.
-    billow=lerp(billow,.5f,smoothstep(100,700,filterWidth));
-    erosion=lerp(erosion,.5f,smoothstep(30,200,filterWidth));
+    // Avoid evaluating octaves that have converged fully to their mean.
+    // The visible sky passes zero and retains the original density field.
+    float billow=.5f, erosion=.5f;
+    [branch] if(filterWidth<700.0f)
+        billow=lerp(cloudNoise3(float3(field.x,p.y,field.y)/530.0f),
+            .5f,smoothstep(100,700,filterWidth));
+    [branch] if(filterWidth<200.0f)
+        erosion=lerp(cloudNoise3(float3(field.x,p.y,field.y)/165.0f+19.3f),
+            .5f,smoothstep(30,200,filterWidth));
     float detailFade=1.0f-smoothstep(9000.0f,30000.0f,distanceToEye);
+    // Stretch existing billow values to separate lobes without expanding the
+    // conservative envelope or evaluating another octave. Erosion gives the
+    // small-scale wisps more separation from the denser cloud body.
+    billow=smoothstep(.10f,.90f,billow);
     float density=saturate((envelope+(billow-.5f)*.95f-
-        (1.0f-erosion)*.23f*detailFade)*3.3f);
+        (1.0f-erosion)*.32f*detailFade)*3.1f);
     // A soft condensation band keeps a common base without a polygon cut face.
     density*=smoothstep(1100.0f,1360.0f,p.y)*
         (1.0f-smoothstep(3950.0f,4400.0f,p.y));
     return density*gate;
 }
 
+// Approximate direct-sun visibility through the same drifting cloud field.
+// One coarse cloud-column sample skips both fine noise octaves; callers can
+// multiply direct light by the result while keeping ambient illumination.
+float cinemaCloudShadow(float3 worldPosition,float3 sun,float seconds,float amount,float wet) {
+    if(amount<=.001f || sun.y<=.06f || worldPosition.y>=4200.0f) return 1.0f;
+    const float sampleHeight=max(2300.0f,worldPosition.y+150.0f);
+    const float distanceToCloud=(sampleHeight-worldPosition.y)/max(.06f,sun.y);
+    const float3 samplePosition=worldPosition+sun*distanceToCloud;
+    const float density=cumulusDensity(samplePosition,float2(1.3f,.4f)*seconds,
+        amount,wet,distanceToCloud,700.0f);
+    const float solarFade=smoothstep(.06f,.18f,sun.y);
+    return lerp(1.0f,exp(-density*1.20f),solarFade);
+}
+
+// A continuous world-space density field: cell bounds only partition empty
+// space. The ray never drops a cloud because a projected candidate cell changed.
+// Conservative empty-space distance for the two noisy density envelopes. The
+// 1.48 expansion contains the maximum billow displacement, so skipped intervals
+// cannot contain wisps. Cell-edge clamping also covers neighbouring clusters.
+float cumulusEmptyDistance(float3 p,float2 wind,float amount,float wet) {
+    const float cellSize=7200.0f;
+    float2 field=p.xz+wind;
+    int2 cell=int2(floor(field/cellSize));
+    float2 local=field-(float2(cell)+.5f)*cellSize;
+    float boundary=min(3600.0f-abs(local.x),3600.0f-abs(local.y));
+    float seed=cloudCorner(cell+int2(37,91));
+    float gate=smoothstep(seed-.07f,seed+.07f,min(.88f,amount*.65f+wet*.22f));
+    if(gate<.001f) return max(0.0f,boundary);
+    float2 offset=float2(cloudCorner(cell+13),cloudCorner(cell-29))-.5f;
+    local-=offset*650.0f;
+    float height=1050.0f+seed*950.0f;
+    float3 q=float3(local.x,p.y-1500.0f,local.y);
+    float d=(length(q/float3(1950.0f,height,1600.0f))-1.48f)*min(height,1600.0f);
+    float3 tower=q-float3(offset.x*1100.0f,650.0f+seed*550.0f,offset.y*900.0f);
+    d=min(d,(length(tower/float3(1250.0f,height*.72f,1100.0f))-1.48f)*
+        min(height*.72f,1100.0f));
+    return max(0.0f,min(d,boundary));
+}
+
 float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night,float2 xz,
-    float seconds,float wet,float cloudAmount,uint quality,float3 cloudRay,float3 eye,float blur) {
+    float seconds,float wet,float cloudAmount,uint quality,float3 cloudRay,float3 eye,float blur,float importance) {
     // Match the post-process sky's horizon and celestial bodies. This bounded
     // cloud estimate is stable for both resident and overview water meshes.
     const float twilight=smoothstep(.002f,.12f,day)*
@@ -343,49 +394,107 @@ float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night,float2 xz,
         (1-smoothstep(.075f,.20f,cloudRay.y));
     float coverage=cloud.x*lerp(.035f,.11f,bank)*(1-blur*.65f);
     sky=lerp(sky,cinemaCloudColor(day,twilight,morning)*cloud.y,coverage);
-    // Bounded integration of the visible sky's kilometre-scale cumulus field.
-    if(cloudRay.y>.012f && eye.y<4400 && cloudAmount>.001f) {
+    // Integrate the shared volume with bounded physical steps and a low-cost
+    // lighting approximation. Empty-space skips keep horizon rays bounded.
+    if(cloudRay.y>max(.012f,(1100.0f-eye.y)/40000.0f) &&
+        eye.y<4400 && cloudAmount>.001f && importance>.001f) {
         const float begin=max(0.0f,(1100-eye.y)/cloudRay.y);
         const float end=min(40000.0f,(4400-eye.y)/cloudRay.y);
-        const float stepLength=max(0.0f,end-begin)/16.0f;
-        float transmittance=1;
-        [loop] for(uint sampleIndex=0;sampleIndex<16U;++sampleIndex) {
-            const float travel=begin+(float(sampleIndex)+.5f)*stepLength;
-            const float density=cumulusDensity(eye+cloudRay*travel,
-                float2(1.3f,.4f)*seconds,cloudAmount,wet,travel,350.0f+blur*700.0f);
-            transmittance*=exp(-density*stepLength*.002f);
+        const float detailStep=300.0f;
+        float travel=begin;
+        const float2 wind=float2(1.3f,.4f)*seconds;
+        const float3 litColor=cinemaCloudColor(day,twilight,morning);
+        float transmittance=1.0f;
+        float3 scattering=0.0f;
+        [loop] for(uint sampleIndex=0;sampleIndex<32U;++sampleIndex) {
+            if(travel>=end) break;
+            const float emptyDistance=cumulusEmptyDistance(eye+cloudRay*travel,
+                wind,cloudAmount,wet);
+            if(emptyDistance>detailStep) {
+                // Keep empty skips on the same integration lattice. Without
+                // this, small changes in ray direction shift every subsequent
+                // density sample and produce coherent reflected contours.
+                const float skipSteps=max(1.0f,floor(min(3000.0f,
+                    emptyDistance*.9f)/detailStep));
+                travel+=skipSteps*detailStep;
+                continue;
+            }
+            const float stepLength=min(detailStep,end-travel);
+            const float sampleTravel=travel+stepLength*.5f;
+            travel+=stepLength;
+            const float3 p=eye+cloudRay*sampleTravel;
+            // Filter unresolved erosion and widen the footprint with water
+            // roughness, while retaining some kilometre-scale billow detail.
+            const float filterWidth=clamp(250.0f+blur*280.0f,250.0f,650.0f);
+            float density=cumulusDensity(p,wind,cloudAmount,wet,sampleTravel,filterWidth);
+            if(density<.002f) continue;
+            const float altitude=saturate((p.y-1100.0f)/2600.0f);
+            // Approximate the sunward optical path from the local density and
+            // remaining column height; avoid two more field probes per sample.
+            const float shadow=density*lerp(2.1f,.55f,altitude)*
+                lerp(1.4f,1.0f,saturate(sun.y));
+            const float sunAccess=exp(-shadow);
+            const float light=saturate(sunAccess*.90f+altitude*.13f);
+            float3 tint=lerp(litColor*float3(.36f,.46f,.62f),
+                litColor*float3(1.15f,1.10f,1.02f),light);
+            tint+=litColor*pow(saturate(dot(cloudRay,sun)),6.0f)*sunAccess*.16f;
+            const float haze=1.0f-exp(-sampleTravel*.000025f);
+            tint=lerp(tint,sky,haze*.72f);
+            density*=1.0f-smoothstep(28000.0f,40000.0f,sampleTravel);
+            const float alpha=1.0f-exp(-density*stepLength*.0048f);
+            scattering+=tint*alpha*transmittance;
+            transmittance*=1.0f-alpha;
+            if(transmittance<.025f) break;
         }
-        const float mass=(1-transmittance)*lerp(.48f,.18f,blur);
-        sky=lerp(sky,cinemaCloudColor(day,twilight,morning)*.85f,mass);
-        coverage=saturate(coverage+mass);
+        sky=lerp(sky,sky*transmittance+scattering,importance);
+        coverage=saturate(coverage+(1.0f-transmittance)*(1.0f-coverage)*importance);
     }
     sky+=atmosphere_celestial_radiance(ray,sun,day,night,coverage);
     return lerp(sky,lerp(float3(.025f,.040f,.061f),float3(.29f,.33f,.37f),day),wet*.45f);
 }
+// Project a world direction at infinity into the current perspective sky.
+// The border fade makes the cached and analytic paths meet continuously.
+float3 cinemaWaterSkyCacheProjection(float3 reflectedRay,float4 row0,float4 row1,
+    float4 row3,float enabled) {
+    const float w=dot(row3.xyz,reflectedRay);
+    if(enabled<=0.0f || w<=.001f) return 0.0f.xxx;
+    const float2 uv=float2(.5f+.5f*dot(row0.xyz,reflectedRay)/w,
+        .5f-.5f*dot(row1.xyz,reflectedRay)/w);
+    if(any(uv<=0.0f)||any(uv>=1.0f)) return float3(uv,0.0f);
+    const float border=min(min(uv.x,1.0f-uv.x),min(uv.y,1.0f-uv.y));
+    return float3(uv,smoothstep(.01f,.05f,border)*saturate(enabled));
+}
 // Shared physical-scale water shading across all LODs, raster only.
-float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
+float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     float day,float night,float seconds,float depth,float waveDetail,
-    float wet,float cloudAmount,uint quality,uint waterKind,float3 eye,float3 sceneBed,float sceneWeight) {
+    float wet,float cloudAmount,uint quality,uint waterKind,float3 eye,float3 sceneBed,float sceneWeight,
+    float cachedSkyWeight=0.0f) {
     depth=depth<0 ? 4.0f : max(depth,0);
     const float openWater=waterKind==1U?1.0f:waterKind==3U?0.0f:.45f;
     float3 n=cinemaWaterNormal(xz,seconds,waveDetail*(1.0f+wet*.18f),quality,openWater);
     n=normalize(lerp(float3(0,1,0),n,smoothstep(.025f,1.2f,depth)));
-    float nv=max(.025f,saturate(dot(n,view)));
-    float fresnel=.0204f+.9796f*pow(1-nv,5);
-    const float variance=dot(ddx(n),ddx(n))+dot(ddy(n),ddy(n));
     const float footprint=max(length(ddx(xz)),length(ddy(xz)));
+    const float variance=dot(ddx(n),ddx(n))+dot(ddy(n),ddy(n));
+    // Distant pixels cover many metres of water. Converge their specular
+    // normal to the footprint mean instead of magnifying a single slope into
+    // full-width bright/dark Fresnel bands. Near resolved waves are unchanged.
+    const float normalResolution=1.0f-smoothstep(2.0f,25.0f,footprint);
+    const float3 reflectionNormal=normalize(lerp(float3(0,1,0),n,
+        normalResolution*(1.0f-saturate(cachedSkyWeight))));
+    float nv=max(.025f,saturate(dot(n,view)));
+    const float reflectionNv=max(.025f,saturate(dot(reflectionNormal,view)));
+    float fresnel=.0204f+.9796f*pow(1-reflectionNv,5);
+    const float flatNv=max(.025f,saturate(view.y));
+    const float flatFresnel=.0204f+.9796f*pow(1-flatNv,5);
     const float blur=saturate(variance*18+smoothstep(2.0f,80.0f,footprint)*.65f);
-    float3 reflectedDirection=reflect(-view,n);
-    // Project the flat mirror from the surface point: it is on the camera's
-    // reflected sight line, including in orthographic views. Perturb the hit
-    // in metres, never the near-horizontal plane-intersection denominator.
-    const float3 flatRay=reflect(-view,float3(0,1,0));
-    const float travel=max(0.0f,1365-eye.y)/max(.035f,flatRay.y);
-    const float2 displacement=n.xz*min(80.0f,20.0f+footprint);
-    const float3 cloudRay=normalize(float3(flatRay.xz*travel+displacement,
-        max(1.0f,1365-eye.y)).xzy);
+    float3 reflectedDirection=reflect(-view,reflectionNormal);
+    // Keep the cloud volume on the flat mirror ray. Wave-driven offsets of
+    // the sampled volume produce coherent contour ribbons over distant water;
+    // the normal still controls Fresnel response and the solar reflection.
+    const float3 cloudRay=reflect(-view,float3(0,1,0));
     const float3 reflected=cinemaWaterSky(reflectedDirection,sun,day,night,xz,
-        seconds,wet,cloudAmount,quality,cloudRay,eye,blur);
+        seconds,wet,cloudAmount,quality,cloudRay,eye,blur,
+        cachedSkyWeight>=.999f ? 0.0f : smoothstep(.035f,.09f,flatFresnel));
     const float deepBlend=1.0f-exp(-depth*.10f);
     float3 body=lerp(float3(.014f,.070f,.065f),float3(.009f,.035f,.064f),
         deepBlend*lerp(.28f,1.0f,openWater))*(.20f+day*.92f+night*.10f);
@@ -437,10 +546,19 @@ float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
     const float edge=smoothstep(0.0f,.25f,depth);
     const float riverResolution=waterKind==3U ?
         lerp(1.0f,saturate(depth*4/max(footprint,.001f)),smoothstep(2,20,footprint)) : 1.0f;
-    float3 water=lerp(body,reflected,fresnel*edge*riverResolution)+
+    float3 water=lerp(body,reflected*(1.0f-saturate(cachedSkyWeight)),
+        fresnel*edge*riverResolution)+
         sunTint*solar*day*(1-wet*.68f)*edge*riverResolution+
         float3(.64f,.73f,.74f)*shoreFoam*(day+.05f*night);
-    return lerp(lerp(bed,sceneBed,sceneWeight),water,edge);
+    return float4(lerp(lerp(bed,sceneBed,sceneWeight),water,edge),
+        fresnel*edge*edge*riverResolution*saturate(cachedSkyWeight));
+}
+float3 cinemaWater(float2 xz,float3 view,float3 sun,float3 sunTint,
+    float day,float night,float seconds,float depth,float waveDetail,
+    float wet,float cloudAmount,uint quality,uint waterKind,float3 eye,float3 sceneBed,
+    float sceneWeight,float cachedSkyWeight=0.0f) {
+    return cinemaWaterAndCache(xz,view,sun,sunTint,day,night,seconds,depth,waveDetail,
+        wet,cloudAmount,quality,waterKind,eye,sceneBed,sceneWeight,cachedSkyWeight).rgb;
 }
 float cinemaShadowRadius(Texture2D<float> shadowMap,float2 uv,float receiver,float texel) {
     float sum=0.0f, count=0.0f;
