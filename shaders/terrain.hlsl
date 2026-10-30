@@ -93,7 +93,7 @@ bool cinemaEnabled() {
 
 float3 sceneAmbientColor() {
     return lerp(float3(0.120f, 0.135f, 0.170f) * nightAmbientScale(),
-        float3(0.30f, 0.36f, 0.44f), daylight) * sceneIndirectScale();
+        float3(0.255f, 0.305f, 0.375f), daylight) * sceneIndirectScale();
 }
 
 float3 metroFogColor() {
@@ -427,15 +427,18 @@ float4 mainPS(PixelInput input) : SV_TARGET {
 #elif defined(METROPLEX_VIRTUAL_PACKED_NORMAL)
     materialNormal.xyz=materialNormal.xyz*2.0f-1.0f;
 #endif
-#if !defined(METROPLEX_RESIDENT_PROVEN_DRY)
-    applyTerrainMaterialField(input);
-#endif
 #else
     const int3 pixel = int3(int2(input.position.xy), 0);
     const float4 materialColor = terrainCachedColor.Load(pixel);
     const float4 materialNormal = terrainCachedNormal.Load(pixel);
     const uint2 materialAux = terrainCachedAux.Load(pixel);
 #endif
+    // Cached material colour/normal do not include the field-adjusted
+    // curvature and woodland membership used by live ambient lighting.
+    // Reconstruct those semantics on every read route, including certified
+    // dry virtual tiles, using the exact same field blend as the fill pass.
+    // The field-normal result is unused here; lighting keeps the cached normal.
+    applyTerrainMaterialField(input);
     float3 color = materialColor.rgb;
     float surface_roughness = materialColor.a;
     float3 normal = materialNormal.xyz;
@@ -468,14 +471,13 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float soil_f=0, rock_f=0, shore_f=0, slope_deg=0, macro_noise=0, curvature=0;
 #else
     const float fieldBlend=applyTerrainMaterialField(input);
-    float3 vertex_n = normalize(input.worldNormal);
-    if (vertex_n.y < 0.0f) vertex_n = -vertex_n;
-    float3 dpdx = ddx(input.worldPosition);
-    float3 dpdy = ddy(input.worldPosition);
-    float3 deriv_n = normalize(cross(dpdx, dpdy));
-    if (deriv_n.y < 0.0f) deriv_n = -deriv_n;
+    // Smooth macro vertex normals only. The former screen-derivative facet
+    // blend exposed every mesh triangle as a flat low-poly face up close.
+    float3 normal = normalize(input.worldNormal);
+    if (normal.y < 0.0f) normal = -normal;
+    const float3 dpdx = ddx(input.worldPosition);
+    const float3 dpdy = ddy(input.worldPosition);
     const float lod = material_lod(cameraWorldHeight);
-    float3 normal = normalize(lerp(vertex_n, deriv_n, 0.35f * (1.0f - lod) * (1.0f-fieldBlend)));
     const float3 diagnostic_normal = normal;
     // Both representations now carry geographic macro normals. Keep their
     // physical slope: fading normals toward +Y with zoom erased mountain
@@ -549,7 +551,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float lake_width = 8.0f;
     float river_width = 4.5f;
     float lowland_darken = 0.08f;
-    float highland_desat = 0.22f;
+    float highland_desat = 0.10f;
     float highland_rock = 0.18f;
     float macro_strength = 0.08f;
     float medium_strength = 0.05f;
@@ -572,7 +574,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         rock_full = 36.0f;
         soil_start = 8.0f;
         soil_full = 22.0f;
-        highland_desat = 0.34f;
+        highland_desat = 0.16f;
         highland_rock = 0.32f;
         macro_strength = 0.10f;
     } else if (fixture == 1) {
@@ -667,6 +669,16 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         smoothstep(.48f, .78f, geologyPatch) *
         smoothstep(12.0f, 33.0f, slope_deg) * .48f);
     soil_f = min(soil_f, 1.0f - rock_f);
+    // Treeline: above a wandering ~760 m band, upland turf thins to alpine
+    // sward and moderate slopes open into bare rock, so summits read as
+    // mountains from city distance rather than as tall green hills.
+    const float treeline = 760.0f + (far_macro - .5f) * 220.0f;
+    const float alpine = smoothstep(treeline - 90.0f, treeline + 140.0f, altitude);
+    rock_f = saturate(rock_f + alpine * smoothstep(14.0f, 30.0f, slope_deg) *
+        .55f * (1.0f - rock_f));
+    soil_f = min(soil_f, 1.0f - rock_f);
+    grass = lerp(grass, float3(.29f, .28f, .17f) * (.90f + terrainPatch36 * .20f),
+        alpine * .70f);
     const float shore_width = water_type == 1 ? ocean_width : (water_type == 3 ? river_width : lake_width);
     // Proximity includes height above the actual local water surface, including
     // elevated lakes. Low global altitude alone must never create sand. Keep
@@ -719,6 +731,19 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         saturate(terrainPatch36 * .68f + hollow * .32f));
     grass *= 0.94f + terrainPatch78 * .07f +
         terrainPatch12 * .03f;
+    // Meadow mosaic from the existing world-anchored fields (no new samples):
+    // lush dark swards, paler dry/mown stretches and darker tussocks give
+    // open lowland 10-160 m structure that survives once albedo texels
+    // average away. Wet banks favour lush cover; uplands keep the regional hue.
+    const float meadowWeight = 1.0f - highland * .5f;
+    const float lushSward = smoothstep(.40f, .78f, terrainPatch36 * .55f +
+        macro_noise * .30f + bankMoisture * .30f);
+    const float dryStretch = smoothstep(.52f, .82f, terrainPatch78 * .55f +
+        far_macro * .45f) * (1.0f - lushSward);
+    const float tussock = smoothstep(.50f, 1.0f, terrainPatch12);
+    grass *= lerp(1.0f.xxx, float3(.78f, .92f, .74f), lushSward * .75f * meadowWeight);
+    grass *= lerp(1.0f.xxx, float3(1.17f, 1.10f, .84f), dryStretch * .65f * meadowWeight);
+    grass *= 1.0f - tussock * .05f * meadowWeight;
     const float screeMidWeight = soil_f * slopeWeather *
         (0.32f + hollow * .38f + (1.0f - geologyPatch) * .24f);
 
@@ -729,6 +754,30 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     color = lerp(color, shore_col, shore_f);
     color = lerp(color, wet, shore_f * (water_type == 3 ? 0.65f : 0.45f));
     color *= 1.0f - (1.0f - smoothstep(0.5f, 4.0f, altitude)) * lowland_darken;
+    // Sedimentary strata on steep rock faces: world-height bands, warped by
+    // the existing macro fields, alternate ochre / blue-grey / dark / cream
+    // layers so cliffs read as geology from city distance. Bands fade before
+    // they become sub-pixel to avoid moire.
+    {
+        const float strataCoord = input.worldPosition.y / 11.0f +
+            (terrainPatch78 - .5f) * 2.2f + (macro_noise - .5f) * 3.5f +
+            (far_macro - .5f) * 4.0f;
+        const float strataFade = 1.0f - smoothstep(.25f, .60f, fwidth(strataCoord));
+        const float strataFace = rock_f * smoothstep(40.0f, 58.0f, slope_deg) * strataFade;
+        [branch] if (strataFace > .001f) {
+            const float layer = floor(strataCoord);
+            const float band = strataCoord - layer;
+            const float pickA = hash_corner(int(layer), 17, seed ^ 0x53545241U);
+            const float pickB = hash_corner(int(layer) + 1, 17, seed ^ 0x53545241U);
+            const float3 tints[4] = {float3(1.12f, 1.02f, .86f), float3(.93f, .96f, 1.01f),
+                float3(.82f, .80f, .78f), float3(1.07f, 1.05f, .99f)};
+            const float3 tintA = tints[min(3U, uint(pickA * 4.0f))];
+            const float3 tintB = tints[min(3U, uint(pickB * 4.0f))];
+            float3 strata = lerp(tintA, tintB, smoothstep(.80f, 1.0f, band));
+            strata *= 1.0f - .12f * smoothstep(.92f, .99f, band);
+            color = lerp(color, color * strata, strataFace * .55f);
+        }
+    }
     const float luma = dot(color, float3(0.30f, 0.59f, 0.11f));
     color = lerp(color, luma.xxx, highland * highland_desat);
     const float detail = 1.0f - lod;
@@ -1127,6 +1176,23 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     terrainMaterialAux=uint2(terrain_aux_pack(asuint(highland),water_type,0U),
         terrain_aux_pack(asuint(shore_packed),water_type,1U));
 #endif
+    if (debugMode == 0U) color = applySeasonalTurf(color, grass_f);
+    // Seasonal snow cover (presentation only, after the material cache): the
+    // snowline falls from ~1500 m in summer to ~600 m in deep winter, and
+    // already caps the highest peaks by late October. Gentle and north-facing
+    // slopes hold snow; faces steeper than ~45 degrees shed it.
+    if (debugMode == 0U) {
+        const float winterness = saturate(seasonalGround.x + seasonalGround.y * .45f);
+        const float snowline = 1500.0f - 900.0f * winterness;
+        const float snowSlope = degrees(acos(saturate(normal.y)));
+        const float snowHold = 1.0f - smoothstep(38.0f, 56.0f, snowSlope);
+        const float northFacing = dot(normal.xz, float2(0.0f, 1.0f));
+        const float snowEdge = terrain_hash01(input.worldPosition.xz, seed ^ 0x534e4f57U, 160.0f);
+        const float snowAmount = smoothstep(snowline - 110.0f, snowline + 110.0f,
+            altitude + (snowEdge - .5f) * 110.0f + northFacing * 90.0f) * snowHold;
+        color = lerp(color, float3(.86f, .88f, .92f), snowAmount);
+        surface_roughness = lerp(surface_roughness, .55f, snowAmount);
+    }
     const float3 sun = normalize(sunDirection);
     const float ndotl = saturate(dot(normal, sun));
     const float hemi = saturate(normal.y * 0.5f + 0.5f);
@@ -1144,22 +1210,41 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // stays neutral on level ground and does not change the terrain geometry.
     const float slopeRelief=smoothstep(.06f,.48f,length(normal.xz));
     const float sheltered=1.0f-saturate(ndotl*1.35f);
-    const float terrainAmbientVisibility=1.0f-.30f*slopeRelief*sheltered*daylight;
+    // Geographic curvature comes from the authored heightfield (below .5 is
+    // a hollow). Combine it with the physical slope to retain connected valley
+    // shade in both bare terrain and forest floor, without darkening flat land.
+    const float valleyHollow=saturate((.50f-saturate(input.materialAux.y))*2.4f);
+    // Woodland membership is interpolated from actual authored forest
+    // classes, not a height or distance stripe. Only the grass/floor share is
+    // sheltered; exposed rock and the sampled shore keep their own lighting.
+    const float forestMembership=saturate(input.woodlandWeights.x+
+        input.woodlandWeights.y+input.woodlandWeights.z);
+    const float forestFloorShelter=forestMembership*smoothstep(.15f,.70f,grass_f)*
+        (1.0f-saturate(shore_packed));
+    const float terrainAmbientVisibility=(1.0f-.30f*slopeRelief*sheltered*daylight)*
+        (1.0f-.24f*valleyHollow*slopeRelief)*(1.0f-.32f*forestFloorShelter);
     const float3 lighting = sceneAmbientColor() * (0.86f + hemi * 0.42f) * terrainAmbientVisibility +
         moonColor * moonNdotl * 0.24f +
         sunColor * (ndotl * 0.86f * shadow * daylight * cloudSun);
     // A restrained broad highlight gives rock and wet soil a readable value
-    // response without another texture sample or a new render pass.
-    const float specular_power = lerp(54.0f, 9.0f, saturate(surface_roughness));
-    const float terrainSpec = pow(saturate(dot(reflect(-sun, normal), normalize(float3(0.0f, 1.0f, 0.0f)))), specular_power);
-    const float moonSpec = pow(saturate(dot(reflect(-moonDirection, normal),
-        normalize(float3(0.0f, 1.0f, 0.0f)))), 20.0f);
+    // response without another texture sample or a new render pass. b2
+    // clipMinX/clipMinZ/clipMaxX carry the exact camera-relative eye (see the
+    // water path below); the former fixed +Y view ignored the camera.
+    const bool perspectiveView = dot(cameraRow3.xyz, cameraRow3.xyz) > 0.5f;
+    const float3 eyeRelative = float3(clipMinX, clipMinZ, clipMaxX);
+    const float3 fragmentRelative = float3(input.worldPosition.x - cameraOriginXZ.x,
+        input.worldPosition.y, input.worldPosition.z - cameraOriginXZ.y);
+    const float3 viewToEye = perspectiveView ?
+        normalize(eyeRelative - fragmentRelative) : -normalize(cameraRow2.xyz);
+    const float terrainSpec = cinemaSpecularLobe(normal, viewToEye, sun,
+        saturate(surface_roughness), .04f);
+    const float moonSpec = cinemaSpecularLobe(normal, viewToEye, moonDirection,
+        saturate(surface_roughness), .04f);
     const float wetness = weatherWetness();
     float3 lit = saturate(color * lighting + grassSubsurface * sunColor +
-        terrainSpec * (0.012f + (1.0f - surface_roughness) * 0.085f + highland * 0.015f) * sunColor * daylight * cloudSun +
-        moonSpec * (0.014f + highland * 0.018f) * moonColor);
+        terrainSpec * 0.86f * (1.0f + highland * 0.35f) * shadow * sunColor * daylight * cloudSun +
+        moonSpec * 0.24f * (1.0f + highland * 0.35f) * moonColor);
     if (cinemaEnabled()) {
-        const float3 viewToEye = -normalize(cameraRow2.xyz);
         lit=color*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*terrainAmbientVisibility+
             cinemaDirect(color,normal,viewToEye,sun,
                 lerp(surface_roughness,.76f,wetness),.035f)*sunColor*3.65f*(1-wetness*.68f)*shadow*daylight*cloudSun+
@@ -1230,7 +1315,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float4 waterResult=cinemaWaterAndCache(input.worldPosition.xz,overviewView,
                 sun,sunColor,daylight,nightFactor,clipMaxZ,input.waterDepth,
                 waterTuning.x,weatherWetness(),vegetationTuning.w,
-                uint(vegetationTuning.z),water_type,input.worldPosition,0.0f.xxx,0.0f,cacheWeight);
+                uint(vegetationTuning.z),water_type,input.worldPosition,0.0f.xxx,0.0f,
+                cinemaEnabled() ? .5f : seasonalGround.z,0.0f.xxx,cacheWeight);
             lit=waterResult.rgb;
             cachedSkyContribution=waterResult.a;
         }

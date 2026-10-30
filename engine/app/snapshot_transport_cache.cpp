@@ -1,4 +1,5 @@
 #include "engine/app/snapshot_transport_cache.h"
+#include <array>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -8,6 +9,25 @@
 namespace metroplex::app {
 namespace {
 using Field = SnapshotTransportField;
+// Most snapshot objects have only a handful of fields. Avoid constructing a
+// hash table for each one while retaining bounded lookup for larger objects.
+class UniqueNames {
+public:
+    bool insert(std::string name) {
+        if (large_) return names_.insert(std::move(name)).second;
+        for (std::size_t i = 0; i < count_; ++i) if (small_[i] == name) return false;
+        if (count_ < small_.size()) { small_[count_++] = std::move(name); return true; }
+        names_.reserve(32U);
+        for (auto& existing : small_) names_.insert(std::move(existing));
+        large_ = true;
+        return names_.insert(std::move(name)).second;
+    }
+private:
+    std::array<std::string, 16> small_;
+    std::size_t count_ = 0;
+    std::unordered_set<std::string> names_;
+    bool large_ = false;
+};
 // Strict, bounded JSON syntax scan. Only offsets into the owned full snapshot
 // are retained; values are neither parsed into a DOM nor reserialized.
 class Scanner {
@@ -79,8 +99,8 @@ private:
         if(text_[position_]=='"')return string();
         if(take('{')) {
             space();if(take('}'))return true;
-            std::unordered_set<std::string> names;
-            do {space();std::string name;if(!string(&name) || !names.insert(std::move(name)).second)return false;space();if(!take(':'))return false;space();if(!value(depth+1))return false;space();if(take('}'))return true;}while(take(','));
+            UniqueNames names;
+            do {space();std::string name;if(!string(&name) || !names.insert(std::move(name)))return false;space();if(!take(':'))return false;space();if(!value(depth+1))return false;space();if(take('}'))return true;}while(take(','));
             return false;
         }
         if(take('[')) {

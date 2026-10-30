@@ -11,6 +11,31 @@ using namespace metroplex::graphics;
 namespace {
 void require(bool ok,const char* message) {if(!ok) throw std::runtime_error(message);}
 void check_resident_shader_ownership() {
+    static_assert(terrain_vegetation_lake_scrub_bit==vegetation_lake_scrub_marker);
+    const unsigned scrub=2U|vegetation_lake_scrub_marker;
+    require(vegetation_lake_scrub(scrub) && vegetation_height_scale(scrub)==.35F &&
+        vegetation_broaden_crown(scrub,0x0c000000U) &&
+        vegetation_broaden_crown(scrub,0x0a000000U) &&
+        !vegetation_broaden_crown(scrub,0U),
+        "scrub did not widen crowns while preserving wood footprint");
+    require(vegetation_height_scale(2U)==1.0F &&
+        !vegetation_lake_scrub(scrub|(1U<<20U)) &&
+        vegetation_height_scale(scrub|(1U<<20U))==1.0F &&
+        !vegetation_broaden_crown(scrub|(1U<<20U),0x0a000000U),
+        "ordinary vegetation or stand was transformed as scrub");
+    for(unsigned cover:{5U,6U}) {
+        require(vegetation_broaden_crown(cover,0x0c000000U) &&
+            vegetation_broaden_crown(cover,0x0e000000U) &&
+            vegetation_broaden_crown(cover,0x0a000000U),
+            "forest atlas or opaque crown missed runtime width scale");
+        require(!vegetation_broaden_crown(cover,0U) &&
+            !vegetation_broaden_crown(cover,0x02000000U) &&
+            !vegetation_broaden_crown(cover|(1U<<20U),0x0a000000U),
+            "wood, incomplete marker or stand proxy received tree width scale");
+    }
+    require(!vegetation_broaden_crown(4U,0x0c000000U) &&
+        !vegetation_broaden_crown(4U,0x0a000000U),
+        "riparian crown received forest width scale");
     for(unsigned crown=0U;crown<9U;++crown) for(std::uint64_t value=0U;value<64U;++value) {
         const auto packed=value<<(crown*6U);
         require(vegetation_stand_height_units(static_cast<std::uint32_t>(packed),
@@ -347,6 +372,27 @@ int main() {
             const auto source=forest_lod_detail::canonical_tree(variant);
             const auto mid=build_terrain_tree_mid_prototype(variant),far=build_terrain_tree_far_prototype(variant);
             const auto tiny=build_terrain_tree_tiny_prototype(variant);
+            for(const auto* mesh:{&source,&mid,&far,&tiny}) for(const auto& vertex:mesh->vertices) {
+                const bool is_crown=(vertex.asset_material&0x0c000000U)==0x0c000000U ||
+                    (vertex.asset_material&0x0e000000U)==0x0a000000U;
+                require(vegetation_broaden_crown(5U,vertex.asset_material)==is_crown &&
+                    vegetation_broaden_crown(6U,vertex.asset_material)==is_crown,
+                    "Near/Mid/Far/Tiny runtime crown width mismatch");
+                if(vertex.road_flags==0x8000dc0aU)
+                    require(!vegetation_broaden_crown(5U,vertex.asset_material),
+                        "root or scaffold was widened");
+                const unsigned scrub=2U|vegetation_lake_scrub_marker;
+                require(vegetation_broaden_crown(scrub,vertex.asset_material)==is_crown,
+                    "Near/Mid/Far/Tiny scrub crown width mismatch");
+                const double horizontal=is_crown?1.25:1.0;
+                constexpr double instance_scale=1.05,root_height=17.0;
+                const double radius=std::hypot(vertex.position[0],vertex.position[2])*horizontal*instance_scale;
+                const double height=root_height+vertex.position[1]*instance_scale*vegetation_height_scale(scrub);
+                require(radius<=terrain_vegetation_culling_radius*instance_scale+.0001 &&
+                    height>=root_height-.0001 &&
+                    height<=root_height+forest_tree_lod_bounds.height*instance_scale*.35+.0001,
+                    "scrub transform escaped its conservative source bounds");
+            }
             require(tiny.vertices.size()==10U && tiny.indices.size()/3U==16U,
                 "tiny crown exceeded its bounded geometry");
             for(const auto& vertex:tiny.vertices)
@@ -374,14 +420,38 @@ int main() {
         require(projection_continuity,"multi-pitch projected crown continuity");
         {
             const auto stand=build_terrain_forest_stand_prototype();
-            require(stand.vertices.size()==60U && stand.indices.size()/3U==80U,
+            require(stand.vertices.size()==100U && stand.indices.size()/3U==160U,
                 "stand mesh did not bound its geometry");
+            // Compare one centered lobe against the previous six-vertex
+            // octahedron: the new shoulders must add silhouette coverage.
+            RoadRenderMesh rounded,previous;
+            for(std::size_t i=0;i<10U;++i) {
+                auto v=stand.vertices[i];v.position[0]+=10.0F;v.position[2]+=10.0F;
+                rounded.vertices.push_back(v);rounded.structural_values.push_back(254U);
+            }
+            rounded.indices.assign(stand.indices.begin(),stand.indices.begin()+48);
+            constexpr std::array<std::array<double,3>,6> axes{{
+                {{0,1,0}},{{0,-1,0}},{{1,0,0}},{{0,0,1}},{{-1,0,0}},{{0,0,-1}}}};
+            for(const auto& axis:axes)
+                forest_lod_detail::vertex(previous,axis[0]*5.4,7.0+axis[1]*4.5,
+                    axis[2]*5.4,axis[0],axis[1],axis[2],1.0F);
+            previous.indices={0,3,2,0,4,3,0,5,4,0,2,5,
+                1,2,3,1,3,4,1,4,5,1,5,2};
+            for(double degrees:{25.0,50.0,80.0}) {
+                const auto pitch=degrees*3.141592653589793/180.0;
+                const double old_coverage=tree_projection(previous,pitch);
+                const double new_coverage=tree_projection(rounded,pitch);
+                require(new_coverage>=old_coverage*.98,
+                    "rounded stand lobe lost its prior silhouette");
+                if(degrees==25.0) require(new_coverage>old_coverage*1.10,
+                    "rounded stand shoulders did not add canopy coverage");
+            }
             for(std::size_t index=0;index<stand.vertices.size();++index) {
                 const auto& vertex=stand.vertices[index];
                 require(std::hypot(vertex.position[0],vertex.position[2])<=24.0 &&
                     vertex.position[1]>=0.0 && vertex.position[1]<=16.0,
                     "stand mesh escaped its culling bounds");
-                require(stand.structural_values[index]==index/6U &&
+                require(stand.structural_values[index]==index/10U &&
                     (vertex.asset_material & forest_leaf_proxy_material_marker)!=0U,
                     "stand crown index or opaque foliage material lost");
                 const auto crown=stand.structural_values[index];

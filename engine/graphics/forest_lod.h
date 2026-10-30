@@ -274,22 +274,29 @@ inline RoadRenderMesh build_terrain_tree_tiny_prototype(unsigned variant) {
 // worker retained a matching full set of source trees in the same resident tile.
 inline RoadRenderMesh build_terrain_forest_stand_prototype() {
     RoadRenderMesh result;
-    // Smooth vertex normals make each bounded octahedral lobe read as an
-    // individual subpixel crown without running leaf-card alpha shading.
-    constexpr std::array<std::array<double,3>,6> directions{{
-        {{0,1,0}},{{0,-1,0}},{{1,0,0}},{{0,0,1}},{{-1,0,0}},{{0,0,-1}}}};
-    constexpr std::array<std::uint32_t,24> indices{{
+    // Two shoulder rings fill the gaps left by a pointed octahedron while
+    // retaining the exact horizontal/vertical support and 32 m stand bounds.
+    // All vertices of each lobe retain that root's traffic/index semantic.
+    constexpr double shoulder=.35;
+    constexpr std::array<std::array<double,3>,10> directions{{
+        {{0,1,0}},{{0,-1,0}},
+        {{1,shoulder,0}},{{0,shoulder,1}},{{-1,shoulder,0}},{{0,shoulder,-1}},
+        {{1,-shoulder,0}},{{0,-shoulder,1}},{{-1,-shoulder,0}},{{0,-shoulder,-1}}}};
+    constexpr std::array<std::uint32_t,48> indices{{
         0,3,2, 0,4,3, 0,5,4, 0,2,5,
-        1,2,3, 1,3,4, 1,4,5, 1,5,2}};
+        1,6,7, 1,7,8, 1,8,9, 1,9,6,
+        2,3,7, 2,7,6, 3,4,8, 3,8,7,
+        4,5,9, 4,9,8, 5,2,6, 5,6,9}};
     for(unsigned crown=0U;crown<9U;++crown) {
         const double x=(static_cast<int>(crown%3U)-1)*10.0;
         const double z=(static_cast<int>(crown/3U)-1)*10.0;
         const auto base=static_cast<std::uint32_t>(result.vertices.size());
         const float shade=.91F+.022F*static_cast<float>(crown);
         for(const auto& direction:directions) {
-            const float crown_shade=shade*(.78F+.22F*static_cast<float>((direction[1]+1.0)*.5));
+            const float crown_shade=shade*(.66F+.34F*static_cast<float>((direction[1]+1.0)*.5));
             forest_lod_detail::vertex(result,x+direction[0]*5.4,7.0+direction[1]*4.5,
-                z+direction[2]*5.4,direction[0],direction[1],direction[2],crown_shade);
+                z+direction[2]*5.4,direction[0]/5.4,direction[1]/4.5,
+                direction[2]/5.4,crown_shade);
             result.vertices.back().asset_material|=forest_leaf_proxy_material_marker;
             result.structural_values.back()=static_cast<std::uint8_t>(crown);
         }
@@ -300,9 +307,10 @@ inline RoadRenderMesh build_terrain_forest_stand_prototype() {
     // shader unless the prepared cell sets its explicit bridge flag.
     const auto base=static_cast<std::uint32_t>(result.vertices.size());
     for(const auto& direction:directions) {
-        const float shade=.70F+.18F*static_cast<float>((direction[1]+1.0)*.5);
+        const float shade=.58F+.20F*static_cast<float>((direction[1]+1.0)*.5);
         forest_lod_detail::vertex(result,direction[0]*11.0,6.0+direction[1]*3.0,
-            direction[2]*11.0,direction[0],direction[1],direction[2],shade);
+            direction[2]*11.0,direction[0]/11.0,direction[1]/3.0,
+            direction[2]/11.0,shade);
         result.vertices.back().asset_material|=forest_leaf_proxy_material_marker;
         result.structural_values.back()=9U;
     }

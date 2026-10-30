@@ -52,7 +52,7 @@ $manifest = [ordered]@{
     executable_sha256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
     shader_sha256 = @{}
     seed = $Seed; hour = $Hour; height_scale = $HeightScale
-    warmup_frames = $WarmupFrames; seconds = $Seconds; captures = @()
+    warmup_frames = $WarmupFrames; seconds = $Seconds; dynamic_resolution = $false; captures = @()
 }
 Get-ChildItem -LiteralPath (Join-Path $root 'build/web-ui-release/bin/shaders') -Filter '*.cso' | ForEach-Object {
     $manifest.shader_sha256[$_.Name] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -83,12 +83,19 @@ foreach ($view in $Views) {
             if ($mode -eq 'cinematic') { $args += '--cinematic' }
             if ($debug -ne 'none') { $args += "--terrain-debug=$debug" }
             $oldLocal = $env:LOCALAPPDATA
+            $oldDynamicResolution = $env:METROPLEX_DYNAMIC_RESOLUTION
             try {
                 $env:LOCALAPPDATA = $profile
+                # Quality comparisons keep the full scene at the requested
+                # resolution, independent of the normal-play GPU controller.
+                $env:METROPLEX_DYNAMIC_RESOLUTION = '0'
                 $process = Start-Process -FilePath $exe -ArgumentList $args -WorkingDirectory $root `
                     -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $folder 'stdout.log') `
                     -RedirectStandardError (Join-Path $folder 'stderr.log')
-            } finally { $env:LOCALAPPDATA = $oldLocal }
+            } finally {
+                $env:LOCALAPPDATA = $oldLocal
+                $env:METROPLEX_DYNAMIC_RESOLUTION = $oldDynamicResolution
+            }
             $null = $process.Handle
             $peakWorkingSetBytes = [long]0
             $captureTimer = [Diagnostics.Stopwatch]::StartNew()
@@ -102,6 +109,9 @@ foreach ($view in $Views) {
             }
             if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $bmp -PathType Leaf)) {
                 throw "Capture failed: $stem (exit $($process.ExitCode)); see $folder/stderr.log"
+            }
+            if (Select-String -LiteralPath $report -Pattern '^dynamic_resolution_active_frames=[1-9][0-9]*$' -Quiet) {
+                throw "Dynamic resolution was active during the quality capture: $stem"
             }
             if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $manifest.executable_sha256) {
                 throw "Executable changed during capture: $stem"

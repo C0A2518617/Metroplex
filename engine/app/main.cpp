@@ -2189,6 +2189,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (const auto value = launch_arguments.value(L"--time-of-day="); !value.empty()) {
             forced_time_of_day = graphics::wrap_hour(std::stof(value));
         }
+        // Presentation-only calendar month (1-12, mid-month) for captures.
+        std::optional<float> forced_year_phase;
+        if (const auto value = launch_arguments.value(L"--month="); !value.empty()) {
+            const auto month = std::clamp(std::stoi(value), 1, 12);
+            forced_year_phase = (static_cast<float>(month) - .5F) / 12.0F;
+        }
         graphics::WeatherState weather_state = graphics::WeatherState::Clear;
         if (const auto value = launch_arguments.value(L"--weather="); !value.empty()) {
             if (value == L"rain" || value == L"wet")
@@ -3406,7 +3412,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         else if (arguments.find(L"--terrain=coastal") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Coastal;
         else if (arguments.find(L"--terrain=expansive-river-terrace") != std::wstring::npos) {
             terrain_config.fixture = terrain::TerrainFixture::RiverValley;
-            terrain_config.generator_version = terrain::terrain_generator_expansive_blueprint_version;
+            terrain_config.generator_version = terrain::terrain_generator_dramatic_blueprint_version;
             terrain_config.blueprint_preset = terrain::TerrainBlueprintPreset::RiverTerrace;
         }
         else if (arguments.find(L"--terrain=lakeside-basin") != std::wstring::npos) {
@@ -5882,7 +5888,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     terrain::terrain_generator_japan_dem_version :
                 pending_terrain_config.fixture == terrain::TerrainFixture::JapanFull ?
                     terrain::terrain_generator_japan_full_version :
-                    terrain::terrain_generator_expansive_blueprint_version;
+                    terrain::terrain_generator_dramatic_blueprint_version;
             pending_terrain_config.blueprint_preset =
                 arguments.find(L"--terrain=lakeside-basin") != std::wstring::npos ?
                     terrain::TerrainBlueprintPreset::LakesideBasin :
@@ -9545,6 +9551,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 request.tile = ticket.id;
                 request.render_step = ticket.render_step;
                 request.tile_size = ticket.tile_size;
+                request.prepare_virtual_ranges = renderer.virtual_material_enabled();
                 try {
                     const auto snapshot_started = std::chrono::steady_clock::now();
                     request.terrain = terrain_heightfield.render_snapshot(
@@ -12724,13 +12731,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             bool first_asset = true;
             for (const auto& [asset_id, definition] : latest_assets) {
                 (void)asset_id;
-                const auto compiled = corridor::compile_corridor_definition(*definition);
+                // The registry already compiled this exact asset revision when it
+                // was added. Reuse that result instead of rebuilding its geometry
+                // for every UI snapshot; retain the original fallback if absent.
+                const auto* runtime = corridor_runtime.registry().find_runtime(
+                    definition->asset_id, definition->revision);
+                const auto fallback = runtime == nullptr ?
+                    std::optional{corridor::compile_corridor_definition(*definition)} : std::nullopt;
                 if (!first_asset) snapshot << ',';
                 first_asset = false;
                 snapshot << "{\"key\":\"" << corridor_asset_key({definition->asset_id, definition->revision})
                     << "\",\"name\":\"" << json_escape(definition->name)
                     << "\",\"revision\":" << definition->revision
-                    << ",\"width\":" << (compiled.success() ? compiled.runtime.total_width : 0.0) << '}';
+                    << ",\"width\":" << (runtime != nullptr ? runtime->total_width :
+                        fallback->success() ? fallback->runtime.total_width : 0.0) << '}';
             }
             snapshot << "],\"draft\":";
             const auto* draft = road_builder_editor.draft();
@@ -16061,6 +16075,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 PerfInfoView info_view = PerfInfoView::Other;
                 bool info_view_valid = false;
                 double overlay_gpu_ms = 0.0, gpu_ms = 0.0;
+                double render_scale = 1.0;
+                std::uint32_t render_scale_changes = 0;
                 double simulation_ms = 0.0;
                 double web_snapshot_ms = 0.0, native_ui_ms = 0.0;
                 double render_call_ms = 0.0, frame_cap_ms = 0.0;
@@ -16180,10 +16196,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::array<double, 4> gpu_scene_detail_ms{};
             std::array<double, 3> gpu_glass_detail_ms{};
             std::array<double, 2> gpu_ground_detail_ms{};
+            std::array<double, 2> gpu_transport_split_ms{};
             std::array<double, 2> gpu_early_building_detail_ms{};
             std::array<double, 3> gpu_early_building_color_detail_ms{};
             std::array<double, 4> gpu_post_detail_ms{};
             std::array<std::uint64_t, 4> gpu_budget_tier_frames{};
+            double render_scale_sum = 0.0;
+            double render_scale_minimum = 1.0;
+            std::uint64_t render_scale_reduced_frames = 0;
+            std::uint64_t render_scale_changes = 0;
+            std::uint64_t dynamic_resolution_active_frames = 0;
             double fps = 0.0;
             double cpu_ms = 0.0;
             double gpu_ms = 0.0;
@@ -16210,6 +16232,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             double sim_outcomes_finance_ms = 0.0;
             double sim_session_ms = 0.0;
             double draw_calls = 0.0;
+            double api_draw_calls = 0.0;
+            std::uint64_t glass_range_cull_active_frames = 0;
+            double glass_range_candidates = 0.0, glass_range_culled = 0.0, glass_range_conservative = 0.0;
+            double shadow_depth_copy_commands = 0.0;
+            double shadow_raster_copy_slices = 0.0;
+            std::size_t api_draw_mismatch_frames = 0;
+            std::array<double, metroplex::graphics::dx12::Dx12Renderer::draw_pass_count> api_draw_passes{};
             double instance_draws = 0.0;
             double triangles = 0.0;
             double upload_bytes = 0.0;
@@ -17135,6 +17164,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool perf_require_ready_scene = perf_ui_soak &&
             (arguments.find(L"--perf-require-ready-scene") != std::wstring::npos ||
                 perf_building_lifecycle_test || vegetation_stop_probe);
+        const bool perf_require_ready_building_details = launch_arguments.has_exact_flag(L"--perf-require-ready-building-details");
+        if (perf_require_ready_building_details && (!perf_ui_soak || !perf_require_ready_scene))
+            throw std::runtime_error("perf-require-ready-building-details requires perf-ui-soak and perf-require-ready-scene");
+        struct PerfDetailSnapshot { std::size_t ready = 0, wanted = 0; bool worker_idle = false; };
+        PerfDetailSnapshot perf_ready_detail, perf_capture_detail;
         std::optional<std::uint64_t> perf_ready_scene_frame;
         struct BuildingLifecycleProbe {
             struct Site {
@@ -21225,6 +21259,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             arguments.find(L"--perf-sync-road-activity") == std::wstring::npos &&
             arguments.find(L"--perf-uncached-road-activity") == std::wstring::npos;
         PerfAccumulator::FramePhases frame_phases{};
+        bool perf_detail_evaluated = false;
         double runtime_perf_seconds = 0.0, runtime_perf_worst_ms = 0.0;
         double runtime_perf_gpu_ms = 0.0;
         std::uint64_t runtime_perf_frames = 0U;
@@ -21458,6 +21493,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // previous_render_metrics aggregate (not a synchronous GPU wait).
             previous_frame_phases.gpu_ms=previous_render_metrics.gpu_frame_ms;
             previous_frame_phases.overlay_gpu_ms=previous_render_metrics.overlay_gpu_ms;
+            previous_frame_phases.render_scale=previous_render_metrics.render_scale;
+            previous_frame_phases.render_scale_changes=previous_render_metrics.render_scale_changes;
             previous_frame_phases.resource_creation_ms = previous_render_metrics.resource_creation_ms;
             previous_frame_phases.rail_upload_ms = previous_render_metrics.rail_upload_ms;
             previous_frame_phases.rail_train_upload_ms = previous_render_metrics.rail_train_upload_ms;
@@ -21493,6 +21530,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
 #endif
             frame_phases = {};
+            perf_detail_evaluated = false;
             // Keep evidence from the player's actual camera/save. Isolated
             // benchmarks cannot establish the cause of an unrecorded 22 FPS view.
             if (game_active && shipping_settings.performance_overlay &&
@@ -32748,7 +32786,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto clock = forced_time_of_day ? graphics::simulation_time_at_hour(*forced_time_of_day) :
                     graphics::simulation_time_at_hour(static_cast<float>(solar_clock.hour));
                 renderer.set_time_of_day(clock.hour);
-                renderer.set_environment_year_phase((static_cast<float>(game_session.calendar().month - 1U) +
+                renderer.set_environment_year_phase(forced_year_phase ? *forced_year_phase :
+                    (static_cast<float>(game_session.calendar().month - 1U) +
                     static_cast<float>(game_session.month_progress())) / 12.0F);
                 const bool information_view_active =
                     ((player_ui.category == ui::BuildCategory::Data ||
@@ -33083,6 +33122,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     }
                     frame_phases.building_detail_wanted = wanted.size();
+                    perf_detail_evaluated = true;
                     frame_phases.building_detail_stage_ms = std::chrono::duration<double,std::milli>(
                         std::chrono::steady_clock::now()-detail_started).count();
                 }
@@ -33937,6 +33977,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     perf_scene_capture_requested = renderer.request_frame_capture(
                         perf_capture_path.string() +
                         (arguments.find(L"--perf-scene-png") != std::wstring::npos ? ".scene.png" : ".scene.bmp"));
+                    if (perf_scene_capture_requested && perf_require_ready_building_details) {
+                        perf_capture_detail = {frame_phases.building_detail_ready, frame_phases.building_detail_wanted,
+                            !building_detail_worker.busy() && !pending_building_detail};
+                        core::log_format(core::LogLevel::Info, "Performance capture building details: ready={} wanted={} worker_idle={}",
+                            perf_capture_detail.ready, perf_capture_detail.wanted, perf_capture_detail.worker_idle);
+                    }
                 }
                 if (terrain_transition_probe_state &&
                     terrain_transition_capture_index <
@@ -35654,8 +35700,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     (metro_overview_hash != 0U && graphics::metro_overview_covers_footprint(
                         metro_overview.bounds, graphics::metro_camera_ground_footprint(
                             camera, window.width(), window.height(), camera.target_height)));
-                if (local_trees_ready && local_actors_ready && local_road_detail_ready && overview_ready)
+                const bool optional_detail_requested = perf_require_ready_building_details && growable_detail_focus.enabled && !playable_city_capture &&
+                    renderer.preview_building_detail_draw_intent(camera, window.width(), window.height()).may_request_optional();
+                const bool detail_worker_idle = !building_detail_worker.busy() && !pending_building_detail;
+                const bool detail_ready = !perf_require_ready_building_details || !optional_detail_requested ||
+                    (perf_detail_evaluated && frame_phases.building_detail_ready == frame_phases.building_detail_wanted &&
+                        detail_worker_idle && !construction_update && !construction_recheck && !pending_native_body_proof &&
+                        !authored_building_upload_required && !building_upload_required);
+                if (local_trees_ready && local_actors_ready && local_road_detail_ready && overview_ready && detail_ready) {
                     perf_ready_scene_frame = rendered_frames;
+                    if (perf_require_ready_building_details) {
+                        perf_ready_detail = {frame_phases.building_detail_ready, frame_phases.building_detail_wanted, detail_worker_idle};
+                        core::log_format(core::LogLevel::Info, "Performance ready building details: requested={} evaluated={} ready={} wanted={} worker_idle={}",
+                            optional_detail_requested, perf_detail_evaluated, perf_ready_detail.ready, perf_ready_detail.wanted, detail_worker_idle);
+                    }
+                }
                 else if (rendered_frames % 600U == 0U)
                     core::log(core::LogLevel::Info, std::format(
                         "Performance readiness gates: trees={} actors={} roads={} overview={} height={:.1f} local_band={} stable_band={} road_lod={} visual_band={} bounds=[{:.1f},{:.1f},{:.1f},{:.1f}]",
@@ -35705,6 +35764,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_accumulator.gpu_ms += metrics.gpu_frame_ms;
                 ++perf_accumulator.gpu_budget_tier_frames[
                     std::min<std::size_t>(renderer.gpu_budget_status().tier, 3U)];
+                perf_accumulator.render_scale_sum += metrics.render_scale;
+                perf_accumulator.render_scale_minimum =
+                    std::min<double>(perf_accumulator.render_scale_minimum, metrics.render_scale);
+                perf_accumulator.render_scale_reduced_frames += metrics.render_scale < 1.0F;
+                perf_accumulator.render_scale_changes += metrics.render_scale_changes;
+                perf_accumulator.dynamic_resolution_active_frames += metrics.dynamic_resolution_active;
                 perf_accumulator.overlay_gpu_ms += metrics.overlay_gpu_ms;
                 ++perf_accumulator.info_view_frames[static_cast<std::size_t>(previous_frame_phases.info_view)];
                 perf_accumulator.info_view_validated &= previous_frame_phases.info_view_valid;
@@ -35769,6 +35834,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     perf_accumulator.gpu_glass_detail_ms[phase] += metrics.gpu_glass_detail_ms[phase];
                 for (std::size_t phase = 0; phase < 2; ++phase)
                     perf_accumulator.gpu_ground_detail_ms[phase] += metrics.gpu_ground_detail_ms[phase];
+                for (std::size_t phase = 0; phase < metrics.gpu_transport_split_ms.size(); ++phase)
+                    perf_accumulator.gpu_transport_split_ms[phase] += metrics.gpu_transport_split_ms[phase];
                 for (std::size_t phase = 0; phase < 2; ++phase)
                     perf_accumulator.gpu_early_building_detail_ms[phase] +=
                         metrics.gpu_early_building_detail_ms[phase];
@@ -35799,6 +35866,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_accumulator.sim_outcomes_finance_ms += previous_simulation_diagnostics.outcomes_finance_ms;
                 perf_accumulator.sim_session_ms += previous_simulation_diagnostics.session_ms;
                 perf_accumulator.draw_calls += static_cast<double>(metrics.draw_calls);
+                perf_accumulator.api_draw_calls += static_cast<double>(metrics.api_draw_calls);
+                perf_accumulator.glass_range_cull_active_frames += metrics.glass_range_cull_active;
+                perf_accumulator.glass_range_candidates += static_cast<double>(metrics.glass_range_candidates);
+                perf_accumulator.glass_range_culled += static_cast<double>(metrics.glass_range_culled);
+                perf_accumulator.glass_range_conservative += static_cast<double>(metrics.glass_range_conservative);
+                perf_accumulator.shadow_depth_copy_commands += static_cast<double>(metrics.shadow_depth_copy_commands);
+                perf_accumulator.shadow_raster_copy_slices += static_cast<double>(metrics.shadow_raster_copy_slices);
+                std::size_t api_draw_sum = 0;
+                for (const auto count : metrics.api_draw_passes) api_draw_sum += count;
+                if (api_draw_sum != metrics.api_draw_calls) ++perf_accumulator.api_draw_mismatch_frames;
+                for (std::size_t i = 0; i < metrics.api_draw_passes.size(); ++i)
+                    perf_accumulator.api_draw_passes[i] += static_cast<double>(metrics.api_draw_passes[i]);
                 perf_accumulator.instance_draws += static_cast<double>(metrics.instance_draws);
                 perf_accumulator.triangles += static_cast<double>(metrics.triangles);
                 perf_accumulator.upload_bytes += static_cast<double>(metrics.last_upload_bytes);
@@ -35911,7 +35990,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto frame_statistics = app::performance_statistics(perf_accumulator.frame_times_ms);
                     std::ofstream frame_csv(perf_capture_path.string() + ".frames.csv", std::ios::trunc);
                     frame_csv.precision(17);
-                    frame_csv << "frame_ms,speed,simulation_ms,web_snapshot_ms,native_ui_ms,render_call_ms,frame_cap_ms,other_ms,overview_prepare_ms,render_prewarm_ms,pump_ms,pre_sim_ms,post_sim_ms,prepare_draw_ms,road_activity_ms,simulation_steps,transport_wait,camera_pitch,camera_world_height,rail_build_ms,rail_append_ms,rail_set_ms,rail_train_ms,rail_bounds_width,rail_bounds_depth,rail_worker_ms,rail_coverage_miss,building_detail_worker_ms,building_detail_stage_ms,building_detail_ready,building_detail_wanted,overview_snapshot_ms,overview_drain_ms,overview_install_ms,terrain_upload_ms,water_upload_ms,terrain_stream_cpu_ms,water_stream_cpu_ms,vegetation_population_ms,vegetation_request_ms,vegetation_poll_ms,vegetation_install_ms,traffic_stats_ms,advisor_cpu_ms,hud_model_ms,road_lod_request_ms,train_generic_ms,train_authored_ms,train_publish_ms,renderer_setup_ms,renderer_shadow_ms,renderer_ground_ms,renderer_buildings_ms,renderer_water_ms,renderer_finish_ms,loop_prefix_ms,frame_tail_ms,capacity_inputs_ms,civic_demand_ms,civic_access_ms,civic_allocation_ms,civic_statistics_ms,goods_tick_ms,goods_publish_ms,goods_statistics_ms,goods_road_colour_ms,info_view,overlay_gpu_ms,gpu_ms,resource_creation_ms,rail_upload_ms,rail_train_upload_ms,resource_creations,resource_pool_reclaim_ms,actor_template_upload_ms,compact_actor_update_ms,input_frame_wait_ms,input_to_submit_ms,sample_index,absolute_tick_begin,absolute_tick_end,sample_rendered_frame,planned_ticks,batch_budget_ms,batch_stop_reason\n";
+                    frame_csv << "frame_ms,speed,simulation_ms,web_snapshot_ms,native_ui_ms,render_call_ms,frame_cap_ms,other_ms,overview_prepare_ms,render_prewarm_ms,pump_ms,pre_sim_ms,post_sim_ms,prepare_draw_ms,road_activity_ms,simulation_steps,transport_wait,camera_pitch,camera_world_height,rail_build_ms,rail_append_ms,rail_set_ms,rail_train_ms,rail_bounds_width,rail_bounds_depth,rail_worker_ms,rail_coverage_miss,building_detail_worker_ms,building_detail_stage_ms,building_detail_ready,building_detail_wanted,overview_snapshot_ms,overview_drain_ms,overview_install_ms,terrain_upload_ms,water_upload_ms,terrain_stream_cpu_ms,water_stream_cpu_ms,vegetation_population_ms,vegetation_request_ms,vegetation_poll_ms,vegetation_install_ms,traffic_stats_ms,advisor_cpu_ms,hud_model_ms,road_lod_request_ms,train_generic_ms,train_authored_ms,train_publish_ms,renderer_setup_ms,renderer_shadow_ms,renderer_ground_ms,renderer_buildings_ms,renderer_water_ms,renderer_finish_ms,loop_prefix_ms,frame_tail_ms,capacity_inputs_ms,civic_demand_ms,civic_access_ms,civic_allocation_ms,civic_statistics_ms,goods_tick_ms,goods_publish_ms,goods_statistics_ms,goods_road_colour_ms,info_view,overlay_gpu_ms,gpu_ms,resource_creation_ms,rail_upload_ms,rail_train_upload_ms,resource_creations,resource_pool_reclaim_ms,actor_template_upload_ms,compact_actor_update_ms,input_frame_wait_ms,input_to_submit_ms,sample_index,absolute_tick_begin,absolute_tick_end,sample_rendered_frame,planned_ticks,batch_budget_ms,batch_stop_reason,render_scale,render_scale_changes\n";
                     double web_sum = 0.0, render_sum = 0.0, cap_sum = 0.0, native_sum = 0.0, other_sum = 0.0;
                     double overview_sum = 0.0, prewarm_sum = 0.0;
                     for (std::size_t i = 0; i < perf_accumulator.frame_times_ms.size(); ++i) {
@@ -35962,7 +36041,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             << ',' << phases.input_frame_wait_ms << ',' << phases.input_to_submit_ms
                             << ',' << i << ',' << phases.diagnostic_tick_begin << ',' << phases.diagnostic_tick_end
                             << ',' << phases.diagnostic_rendered_frame << ',' << phases.diagnostic_planned_steps
-                            << ',' << phases.diagnostic_batch_budget_ms << ',' << phases.diagnostic_stop_reason << '\n';
+                            << ',' << phases.diagnostic_batch_budget_ms << ',' << phases.diagnostic_stop_reason
+                            << ',' << phases.render_scale << ',' << phases.render_scale_changes << '\n';
                     }
                     if (!frame_csv || !out) throw std::runtime_error("cannot write performance results");
                     out.precision(12);
@@ -36260,6 +36340,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nperf_scene_capture_delay=" << perf_scene_capture_delay
                         << "\nperf_require_ready_scene=" << perf_require_ready_scene
                         << "\nperf_ready_scene_frame=" << perf_ready_scene_frame.value_or(0U)
+                        << "\nperf_require_ready_building_details=" << perf_require_ready_building_details
+                        << "\nperf_ready_building_detail_ready=" << perf_ready_detail.ready
+                        << "\nperf_ready_building_detail_wanted=" << perf_ready_detail.wanted
+                        << "\nperf_ready_building_detail_worker_idle=" << perf_ready_detail.worker_idle
+                        << "\nperf_capture_building_detail_ready=" << perf_capture_detail.ready
+                        << "\nperf_capture_building_detail_wanted=" << perf_capture_detail.wanted
+                        << "\nperf_capture_building_detail_worker_idle=" << perf_capture_detail.worker_idle
                         << "\nwall_seconds=" << perf_accumulator.wall_seconds
                         << "\nsimulation_ticks=" << perf_accumulator.simulation_ticks
                         << "\nsimulation_seconds=" << perf_accumulator.simulation_ticks *
@@ -36320,6 +36407,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\ngpu_budget_tier_1_frames=" << perf_accumulator.gpu_budget_tier_frames[1]
                         << "\ngpu_budget_tier_2_frames=" << perf_accumulator.gpu_budget_tier_frames[2]
                         << "\ngpu_budget_tier_3_frames=" << perf_accumulator.gpu_budget_tier_frames[3]
+                        << "\ndynamic_resolution_target_ms=" << visual_tuning.get(graphics::VisualTuningId::DynamicResolutionTargetMs)
+                        << "\ndynamic_resolution_active_frames=" << perf_accumulator.dynamic_resolution_active_frames
+                        << "\nrender_scale_mean=" << perf_accumulator.render_scale_sum / n
+                        << "\nrender_scale_minimum=" << perf_accumulator.render_scale_minimum
+                        << "\nrender_scale_reduced_frames=" << perf_accumulator.render_scale_reduced_frames
+                        << "\nrender_scale_changes=" << perf_accumulator.render_scale_changes
                         << "\ngpu_budget_final_detail_scale=" << renderer.gpu_budget_status().detail_scale
                         << "\ngpu_budget_final_material_scale=" << renderer.gpu_budget_status().material_scale
                         << "\ngpu_budget_final_post_scale=" << renderer.gpu_budget_status().post_scale
@@ -36385,6 +36478,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\ngpu_early_building_wind_ms=" << perf_accumulator.gpu_early_building_color_detail_ms[2] / n
                         << "\ngpu_terrain_detail_ms=" << perf_accumulator.gpu_ground_detail_ms[0] / n
                         << "\ngpu_roads_transport_ms=" << perf_accumulator.gpu_ground_detail_ms[1] / n
+                        << "\ngpu_transport_opaque_ms=" << perf_accumulator.gpu_transport_split_ms[0] / n
+                        << "\ngpu_road_pages_ms=" << perf_accumulator.gpu_transport_split_ms[1] / n
                         << "\ngpu_vegetation_ms=" << perf_accumulator.gpu_scene_detail_ms[1] / n
                         << "\ngpu_late_buildings_ms=" << perf_accumulator.gpu_scene_detail_ms[2] / n
                         << "\ngpu_glass_ms=" << perf_accumulator.gpu_scene_detail_ms[3] / n
@@ -36430,6 +36525,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nsim_visual_append_upload_ms=" << perf_accumulator.sim_visual_append_upload_ms / n
                         << "\nsim_outcomes_finance_ms=" << perf_accumulator.sim_outcomes_finance_ms / n
                         << "\nsim_session_ms=" << perf_accumulator.sim_session_ms / n
+                        << "\napi_draw_calls=" << perf_accumulator.api_draw_calls / n
+                        << "\nglass_range_cull_active_frames=" << perf_accumulator.glass_range_cull_active_frames
+                        << "\nglass_range_candidates=" << perf_accumulator.glass_range_candidates / n
+                        << "\nglass_range_culled=" << perf_accumulator.glass_range_culled / n
+                        << "\nglass_range_conservative=" << perf_accumulator.glass_range_conservative / n
+                        << "\napi_draw_mismatch_frames=" << perf_accumulator.api_draw_mismatch_frames
+                        << "\nshadow_depth_copy_commands=" << perf_accumulator.shadow_depth_copy_commands / n
+                        << "\nshadow_raster_copy_slices=" << perf_accumulator.shadow_raster_copy_slices / n
+                        << "\napi_draw_shadow_static=" << perf_accumulator.api_draw_passes[0] / n
+                        << "\napi_draw_shadow_live=" << perf_accumulator.api_draw_passes[1] / n
+                        << "\napi_draw_shadow_copy=" << perf_accumulator.api_draw_passes[2] / n
+                        << "\napi_draw_building_mesh=" << perf_accumulator.api_draw_passes[3] / n
+                        << "\napi_draw_building_tiles=" << perf_accumulator.api_draw_passes[4] / n
+                        << "\napi_draw_building_wind=" << perf_accumulator.api_draw_passes[5] / n
+                        << "\napi_draw_terrain=" << perf_accumulator.api_draw_passes[6] / n
+                        << "\napi_draw_transport_base=" << perf_accumulator.api_draw_passes[7] / n
+                        << "\napi_draw_transport_opaque=" << perf_accumulator.api_draw_passes[8] / n
+                        << "\napi_draw_transport_transparent=" << perf_accumulator.api_draw_passes[9] / n
+                        << "\napi_draw_roads=" << perf_accumulator.api_draw_passes[10] / n
+                        << "\napi_draw_vegetation=" << perf_accumulator.api_draw_passes[11] / n
+                        << "\napi_draw_details=" << perf_accumulator.api_draw_passes[12] / n
+                        << "\napi_draw_instances=" << perf_accumulator.api_draw_passes[13] / n
+                        << "\napi_draw_glass=" << perf_accumulator.api_draw_passes[14] / n
+                        << "\napi_draw_water=" << perf_accumulator.api_draw_passes[15] / n
+                        << "\napi_draw_post=" << perf_accumulator.api_draw_passes[16] / n
+                        << "\napi_draw_ui=" << perf_accumulator.api_draw_passes[17] / n
+                        << "\napi_draw_other=" << perf_accumulator.api_draw_passes[18] / n
                         << "\ndraw_calls=" << perf_accumulator.draw_calls / n
                         << "\ninstance_draws=" << perf_accumulator.instance_draws / n
                         << "\ntriangles=" << perf_accumulator.triangles / n

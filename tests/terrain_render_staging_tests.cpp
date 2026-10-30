@@ -1,4 +1,5 @@
 #include "engine/graphics/terrain_render.h"
+#include "engine/graphics/virtual_material_ranges.h"
 #include "engine/graphics/terrain_shadow_coverage.h"
 #include "engine/graphics/terrain_material_field.h"
 #include "engine/graphics/prewarm_budget.h"
@@ -12,6 +13,7 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -58,6 +60,33 @@ bool same_page(const TerrainRenderPage& a, const TerrainRenderPage& b) {
                 av.normal[component] != bv.normal[component]) return false;
         }
         if (av.water_depth != bv.water_depth || av.shore_distance != bv.shore_distance) return false;
+    }
+    return true;
+}
+
+bool same_ranges(const metroplex::graphics::virtual_material_cache::TerrainRanges& a,
+    const metroplex::graphics::virtual_material_cache::TerrainRanges& b) {
+    if (a.valid != b.valid || a.field_dry != b.field_dry || a.field_hash != b.field_hash ||
+        a.ranges.size() != b.ranges.size() || bool(a.coverage) != bool(b.coverage)) return false;
+    if (a.coverage) {
+        const auto& x=*a.coverage; const auto& y=*b.coverage;
+        if (x.valid!=y.valid || x.seams_valid!=y.seams_valid ||
+            std::tie(x.bounds.min_x,x.bounds.min_z,x.bounds.max_x,x.bounds.max_z)!=
+            std::tie(y.bounds.min_x,y.bounds.min_z,y.bounds.max_x,y.bounds.max_z) ||
+            x.seams!=y.seams || x.boundary.size()!=y.boundary.size()) return false;
+        for (std::size_t i=0;i<x.boundary.size();++i) {
+            const auto& p=x.boundary[i]; const auto& q=y.boundary[i];
+            if (std::tie(p.x0,p.z0,p.x1,p.z1)!=std::tie(q.x0,q.z0,q.x1,q.z1)) return false;
+        }
+    }
+    for (std::size_t i=0;i<a.ranges.size();++i) {
+        const auto& x=a.ranges[i]; const auto& y=b.ranges[i];
+        if (std::tie(x.first,x.count,x.bounds.min_x,x.bounds.min_z,x.bounds.max_x,x.bounds.max_z,
+            x.may_water,x.min_y,x.max_y,x.max_abs_slope_x,x.max_abs_slope_z,x.material_safe,
+            x.slope_x_min,x.slope_x_max,x.slope_z_min,x.slope_z_max,x.plane_d_min,x.plane_d_max,x.mesh_dry)!=
+            std::tie(y.first,y.count,y.bounds.min_x,y.bounds.min_z,y.bounds.max_x,y.bounds.max_z,
+            y.may_water,y.min_y,y.max_y,y.max_abs_slope_x,y.max_abs_slope_z,y.material_safe,
+            y.slope_x_min,y.slope_x_max,y.slope_z_min,y.slope_z_max,y.plane_d_min,y.plane_d_max,y.mesh_dry)) return false;
     }
     return true;
 }
@@ -238,12 +267,58 @@ int main() {
     async_request.tile = {0, 0};
     async_request.render_step = 4U;
     async_request.tile_size = 4U;
+    async_request.prepare_virtual_ranges = true;
     async_request.terrain = std::move(render_snapshot);
     CHECK(render_worker.submit(std::move(async_request)));
     const auto async_result = render_worker.wait_for_result(std::chrono::seconds(10));
     CHECK(async_result.has_value() && async_result->request_id == 17U &&
         async_result->epoch == 9U && async_result->error.empty() && async_result->page.has_value());
     CHECK(same_page(*async_result->page, *old_page));
+    CHECK(async_result->page->has_current_virtual_ranges());
+    const auto sync_ranges = metroplex::graphics::virtual_material_cache::build_ranges(
+        async_result->page->mesh.vertices, async_result->page->mesh.indices, async_result->page->visual_values,
+        static_cast<std::uint32_t>(async_result->page->mesh.indices.size()));
+    CHECK(same_ranges(*async_result->page->virtual_ranges, sync_ranges));
+    TerrainRenderPageCache proof_cache;
+    const auto proof_tickets = proof_cache.plan_async(field, nullptr, 4U, 4U, 9U, nullptr, {}, 8U);
+    CHECK(proof_tickets.size() == 1U);
+    CHECK(proof_cache.accept_async(proof_tickets.front(), *async_result->page));
+    CHECK(find_page(proof_cache, {0, 0})->has_current_virtual_ranges());
+    CHECK(proof_cache.metrics().cpu_bytes > old_page->mesh.vertices.capacity() * sizeof(metroplex::graphics::TerrainRenderVertex) +
+        old_page->mesh.indices.capacity() * sizeof(std::uint32_t) + old_page->visual_values.capacity());
+    const auto proof_geometry = find_page(proof_cache, {0, 0})->geometry_version;
+    const auto proof_visual = find_page(proof_cache, {0, 0})->visual_version;
+    const auto proof_hydrology = metroplex::terrain::HydrologySnapshot::build(field);
+    (void)proof_cache.synchronize(field, &proof_hydrology, 4U, 4U, 0U);
+    const auto* visual_updated = find_page(proof_cache, {0, 0});
+    CHECK(visual_updated && visual_updated->geometry_version == proof_geometry &&
+        visual_updated->visual_version != proof_visual && !visual_updated->virtual_ranges &&
+        !visual_updated->has_current_virtual_ranges());
+    CHECK(metroplex::graphics::virtual_material_cache::build_ranges(visual_updated->mesh.vertices,
+        visual_updated->mesh.indices, visual_updated->visual_values,
+        static_cast<std::uint32_t>(visual_updated->mesh.indices.size())).valid == sync_ranges.valid);
+    metroplex::graphics::TerrainRenderAsyncRequest disabled_request{};
+    disabled_request.request_id = 19U;
+    disabled_request.epoch = 9U;
+    disabled_request.tile = {0, 0};
+    disabled_request.render_step = 4U;
+    disabled_request.tile_size = 4U;
+    disabled_request.terrain = field.render_snapshot({0, 0}, 4U, 1U, 4U);
+    CHECK(render_worker.submit(std::move(disabled_request)));
+    const auto disabled_result = render_worker.wait_for_result(std::chrono::seconds(10));
+    CHECK(disabled_result && disabled_result->page && !disabled_result->page->virtual_ranges);
+    auto mismatched_proof = *async_result->page;
+    ++mismatched_proof.visual_version;
+    CHECK(!mismatched_proof.has_current_virtual_ranges());
+    mismatched_proof = *async_result->page;
+    ++mismatched_proof.geometry_version;
+    CHECK(!mismatched_proof.has_current_virtual_ranges());
+    mismatched_proof = *async_result->page;
+    ++mismatched_proof.source_version;
+    CHECK(!mismatched_proof.has_current_virtual_ranges());
+    mismatched_proof = *async_result->page;
+    ++mismatched_proof.id.x;
+    CHECK(!mismatched_proof.has_current_virtual_ranges());
     metroplex::graphics::TerrainRenderAsyncRequest invalid_async{};
     CHECK(!render_worker.submit(std::move(invalid_async)));
     render_worker.cancel_before_epoch(10U);

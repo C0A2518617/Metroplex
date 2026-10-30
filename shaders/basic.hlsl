@@ -324,6 +324,10 @@ float fireNoise(float2 p) {
 PixelInput main(VertexInput input) {
     PixelInput output;
     output.canopyLighting=float4(0.0f,0.0f,0.0f,-1.0f);
+    // The exact grass marker avoids treating packed tree leaf normals as turf.
+    if (input.traffic==254U && input.roadProfile==0U &&
+        (input.assetMaterial & 0xffff0000U)==0x08040000U)
+        input.vertexColor.rgb = applySeasonalTurf(input.vertexColor.rgb, 1.0f);
     const bool stableBicycle=input.traffic==254U && input.roadProfile==0xe5000000U;
     if(stableBicycle)input.roadProfile=0U;
     const uint bakedProfile = input.traffic==254U &&
@@ -822,15 +826,14 @@ PixelInput foliageInstancedVS(VertexInput input, FoliageInstanceInput instance) 
     }
     const float sine = sin(instance.yaw), cosine = cos(instance.yaw);
     const uint vegetationCover = instance.landCover & 255U;
-    // Broaden foliage in forest groves. Keep rooted wood, riparian edges
-    // and the already-scaled stand prototype at their authored width.
-    const bool broadenCrown = (vegetationCover == 5U || vegetationCover == 6U) &&
-        (instance.landCover & (1U<<20U)) == 0U &&
-        ((input.assetMaterial & (1U<<26U)) != 0U || (clipEnabled & 4U)!=0U);
+    // Broaden foliage in forest groves and lake-edge scrub. Keep rooted wood,
+    // ordinary riparian trees and the stand prototype at their authored width.
+    const bool broadenCrown=vegetation_broaden_crown(instance.landCover,input.assetMaterial);
     const float2 local = input.position.xz * instance.scale * (broadenCrown ? 1.25f : 1.0f);
     input.position.xz = float2(local.x * cosine - local.y * sine,
         local.x * sine + local.y * cosine) + instance.translation.xz;
-    input.position.y = input.position.y * instance.scale + instance.translation.y;
+    const float heightScale=vegetation_height_scale(instance.landCover);
+    input.position.y = input.position.y * instance.scale * heightScale + instance.translation.y;
     float randomTint=standProxy ? 1.0f :
         0.94f+float(instance.stableId.x & 255U)*(0.10f/255.0f);
     if(!standProxy && clipPad==vegetation_resident_colour_marker) {
@@ -867,6 +870,12 @@ PixelInput foliageInstancedVS(VertexInput input, FoliageInstanceInput instance) 
     if(clipPad==vegetation_resident_colour_marker && (clipEnabled & 6U)!=0U) {
         output.vegetationData.y|=(clipEnabled & 4U)!=0U ? (1U<<15U) : (1U<<14U);
         output.vegetationData.y|=((clipEnabled>>8U)&255U)<<16U;
+    }
+    if(heightScale<1.0f) {
+        // Normals use the inverse transpose of the non-uniform local scale.
+        const float inverseWidth=broadenCrown ? .8f : 1.0f;
+        output.foliageNormal=normalize(float3(output.foliageNormal.x*inverseWidth,
+            output.foliageNormal.y/heightScale,output.foliageNormal.z*inverseWidth));
     }
     const float2 normalXZ = output.foliageNormal.xz;
     output.foliageNormal.xz = float2(normalXZ.x * cosine - normalXZ.y * sine,
@@ -2208,8 +2217,16 @@ float4 shadeSurface(PixelInput input) {
         float3 bedPosition;
         const bool validBed=water_bed_position(uv,sceneDepth,bedPosition) &&
             sceneDepth>=input.position.z;
-        const float depth=validBed ? max(0.0f,input.worldPosition.y-bedPosition.y) :
+        const float bedDepth=validBed ? max(0.0f,input.worldPosition.y-bedPosition.y) :
             max(0.0f,input.roadCoordinates.x);
+        // Sea-level fallback surface (roadCoordinates.y=1): coarse landscape
+        // beds are not trusted for shallows. Resident pages keep their true
+        // shallows near the camera and converge on the same floor with
+        // distance, so the page/fallback boundary cannot show as a square.
+        const float viewDistance=length(cameraEyeRelative-input.cameraRelativePosition);
+        const float shallowFloor=input.roadCoordinates.y>.5f ? 3.0f :
+            3.0f*smoothstep(400.0f,1200.0f,viewDistance);
+        const float depth=max(bedDepth,shallowFloor);
         const float3 n=cinemaWaterNormal(xz,waterAnimationTime,waterTuning.x,
             uint(vegetationTuning.z),input.traffic==20U?1.0f:.3f);
         const float2 refractedUv=clamp(uv+n.xz*min(depth,3.0f)*.002f,
@@ -2229,7 +2246,9 @@ float4 shadeSurface(PixelInput input) {
             nightFactor,waterAnimationTime,depth,waterTuning.x,
             weatherWetness(),vegetationTuning.w,uint(vegetationTuning.z),
             input.traffic==20U?1U:input.traffic==23U?3U:2U,
-            input.worldPosition,bed,validBed?1.0f:0.0f,cacheWeight);
+            input.worldPosition,bed,validBed?1.0f:0.0f,
+            cinemaEnabled() ? .5f : seasonalGround.z,
+            input.traffic==20U ? n : 0.0f.xxx,cacheWeight);
         lit=waterResult.rgb;
         const float waveCrest = disasterWaveCrest(xz);
         cachedSkyContribution=waterResult.a*(1.0f-waveCrest*.20f)*
@@ -2381,9 +2400,10 @@ float4 shadeSurface(PixelInput input) {
             const float aerialWindowStabilization=max(windowStabilization,
                 smoothstep(260.0f,1200.0f,cameraWorldHeight));
             const float lodBias = (signGraphic || propImpostor) ? 0.0f : (input.assetMaterial & 1U) != 0U ? 0.90f :
-                (windowGraphic ? lerp(1.35f, 3.20f, aerialWindowStabilization) :
+                (windowGraphic ? lerp(0.60f, 3.20f, aerialWindowStabilization) :
                 (architecturalTexture ? lerp(0.25f, 2.50f, windowStabilization) :
-                (citySurfaceTexture ? lerp(0.75f, 3.15f, windowStabilization) : 3.25f)));
+                (citySurfaceTexture ? lerp(0.40f, 3.15f, windowStabilization) :
+                lerp(0.50f, 3.25f, windowStabilization))));
             float4 detailedTexture, broadTexture;
             if (propImpostor) {
                 detailedTexture = propImpostorAtlas.SampleBias(roadTextureSampler,
@@ -2397,16 +2417,15 @@ float4 shadeSurface(PixelInput input) {
                     lodBias + (windowGraphic ? 2.35f : 1.85f));
             }
             const bool maskedGraphic = (input.assetMaterial & 1U) != 0U;
-            // Most legacy photographic surfaces remain averaged because their
-            // high-frequency grain crawls on simple utility geometry.  The
-            // curated city-surface range is deliberately authored for broad
-            // roof/facade recognition, so retain restrained detail near the
-            // camera and let mip bias collapse it smoothly in the distance.
+            // Photographic grain crawls once minified, so every family fades
+            // to its broad mip with the texel footprint. Near the camera the
+            // real material detail is kept instead of a flat averaged colour.
             const float detailAmount = (signGraphic || propImpostor) ? 1.0f : windowGraphic ?
-                lerp(0.68f, 0.08f, aerialWindowStabilization) :
+                lerp(0.90f, 0.08f, aerialWindowStabilization) :
                 (maskedGraphic ? 0.38f :
                 (architecturalTexture ? lerp(0.90f, 0.10f, windowStabilization) :
-                (citySurfaceTexture ? lerp(0.65f, 0.12f, windowStabilization) : 0.0f)));
+                (citySurfaceTexture ? lerp(0.85f, 0.12f, windowStabilization) :
+                lerp(0.75f, 0.0f, windowStabilization))));
             const float4 assetTexture = float4(
                 lerp(broadTexture.rgb, detailedTexture.rgb, detailAmount), detailedTexture.a);
             if (windowGraphic)
@@ -2744,15 +2763,15 @@ float4 shadeSurface(PixelInput input) {
             moonColor * moonNdotl * 0.36f +
             sunColor * (ndotl * 1.10f * daylight * shadow);
         // The clip matrix's depth axis supplies the viewing direction for the
-        // low-poly directional environment approximation (also orthographic).
+        // directional environment approximation (also orthographic).
         // Use the fragment-to-eye ray in perspective. The former camera-forward
         // constant was exact only at screen centre and misdirected reflections
         // on the tall facade edges that dominate the hero view.
         const float3 viewToEye = normalize(cameraEyeRelative-input.cameraRelativePosition);
-        const float specular = pow(saturate(dot(reflect(-normalize(sunDirection), normal), viewToEye)),
-            lerp(8.0f, 48.0f, 1.0f - roughness));
-        const float moonSpecular = pow(saturate(dot(reflect(-moonDirection, normal),
-            viewToEye)), lerp(8.0f, 48.0f, 1.0f - roughness));
+        const float specular = cinemaSpecularLobe(normal, viewToEye,
+            normalize(sunDirection), roughness, .04f);
+        const float moonSpecular = cinemaSpecularLobe(normal, viewToEye,
+            moonDirection, roughness, .04f);
 
         if(referenceHouse && assetWindowGraphic) {
             // Diffused room light behind broad fabric folds; no repeated bulb
@@ -2847,8 +2866,8 @@ float4 shadeSurface(PixelInput input) {
             emissionTint=1.0f.xxx;
         }
         float3 reflectedLight = saturate(assetAlbedo * lighting +
-            specular * reflectivity * 0.12f * sunColor * daylight * shadow +
-            moonSpecular * reflectivity * 0.10f * moonColor);
+            specular * reflectivity * 1.10f * sunColor * daylight * shadow +
+            moonSpecular * reflectivity * 0.36f * moonColor);
         if (!assetWindowGraphic && !analyticPane)
             reflectedLight+=cinemaSurfaceEnvironment(normal,viewToEye,normalize(sunDirection),
                 sunColor,daylight,wetness,roughness,lerp(.035f,.07f,reflectivity));
@@ -3297,14 +3316,13 @@ float4 shadeSurface(PixelInput input) {
         if (photoStationFinish) roughness = stationFinish.roughness;
         if(input.traffic==29U && (stationSurface==3U || stationSurface==4U)) roughness=.79f;
         roughness = lerp(roughness, max(roadPerson ? .70f : .20f, roughness * 0.48f), wetness);
-        const float railSpec = pow(saturate(dot(reflect(-normalize(sunDirection), normal),
-            railView)), lerp(10.0f, 36.0f, 1.0f - roughness));
-        const float railMoonSpec = pow(saturate(dot(reflect(-moonDirection, normal),
-            railView)), lerp(10.0f, 36.0f, 1.0f - roughness));
+        const float railSpec = cinemaSpecularLobe(normal, railView,
+            normalize(sunDirection), roughness, .04f);
+        const float railMoonSpec = cinemaSpecularLobe(normal, railView,
+            moonDirection, roughness, .04f);
         lit *= 1.0f - wetness * 0.14f;
-        lit = saturate(lit + railSpec * (1.0f - roughness) *
-            lerp(0.07f, 0.18f, wetness) * sunColor * daylight +
-            railMoonSpec * (1.0f - roughness) * 0.035f * moonColor);
+        lit = saturate(lit + railSpec * lerp(1.0f, 1.6f, wetness) * sunColor * daylight +
+            railMoonSpec * 0.36f * moonColor);
         if (runningSteel) {
             // Only the polished head is bare steel. Rusted web/foot and
             // concrete retain diffuse lighting. Reflections follow the eye.
@@ -3709,13 +3727,15 @@ float4 shadeSurface(PixelInput input) {
             (elementType == 1U ? 0.90f : (elementType == 2U ? 0.88f : 0.92f));
         roughness = clamp(lerp(roughness, max(0.24f, roughness * 0.44f), wetness) *
             materialTuning.x, .12f, .96f);
-        const float roadSpec = pow(saturate(dot(reflect(-normalize(sunDirection), normal), float3(0.0f, 1.0f, 0.0f))), 8.0f + roughness * 20.0f);
-        const float roadMoonSpec = pow(saturate(dot(reflect(-moonDirection, normal),
-            float3(0.0f, 1.0f, 0.0f))), 8.0f + roughness * 20.0f);
+        // Exact fragment-to-eye ray; the former fixed +Y view ignored the camera.
+        const float3 roadView = normalize(cameraEyeRelative - input.cameraRelativePosition);
+        const float roadSpec = cinemaSpecularLobe(normal, roadView,
+            normalize(sunDirection), roughness, .04f);
+        const float roadMoonSpec = cinemaSpecularLobe(normal, roadView,
+            moonDirection, roughness, .04f);
         lit *= 1.0f - wetness * (elementType <= 2U ? 0.18f : 0.08f);
-        lit = saturate(lit + roadSpec * (1.0f - roughness) *
-            lerp(0.055f, 0.20f, wetness) * sunColor * daylight +
-            roadMoonSpec * (1.0f - roughness) * 0.028f * moonColor);
+        lit = saturate(lit + roadSpec * lerp(1.0f, 1.8f, wetness) * sunColor * daylight +
+            roadMoonSpec * 0.36f * moonColor);
         const uint roadFurnitureMask = (1U << 26U) | (1U << 27U) | (1U << 28U) |
             (1U << 29U) | (1U << 30U) | (1U << 31U);
         const bool ordinaryRoadMaterial = input.roadProfile != 0U && input.traffic == 0U &&
@@ -3891,6 +3911,18 @@ float4 shadeSurface(PixelInput input) {
             albedo*=float3(1.0f+warm*.085f,1.0f-warm*.045f,
                 1.0f-warm*.105f)*
                 (1.0f+(pigment-.5f)*.16f*pigmentStrength);
+            // Koyo: in the autumn window about 40% of crowns turn maple red,
+            // 30% ginkgo/zelkova yellow-orange and the rest stay evergreen.
+            // Luminance is kept so canopy value structure survives.
+            {
+                const float autumnColour=saturate(seasonalGround.y*1.1f);
+                const float species=float(hash_u32(treeSeed^0x4b4f594fU)&65535U)/65535.0f;
+                const float leafLuma=dot(albedo,float3(.2126f,.7152f,.0722f));
+                const float3 koyo=species<.40f ? leafLuma*float3(3.20f,.75f,.35f) :
+                    (species<.70f ? leafLuma*float3(2.40f,1.90f,.35f) : albedo);
+                const float onset=saturate(autumnColour*(.65f+pigment*.70f));
+                albedo=lerp(albedo,koyo,onset);
+            }
             if(opaqueForestProxy) {
                 const float terrainBlend=saturate(vegetationTuning.y*.32f)*
                     smoothstep(550.0f,1900.0f,canopyDistance);
@@ -3902,7 +3934,7 @@ float4 shadeSurface(PixelInput input) {
         // filtering. Retain a soft underside occlusion and reduce the ambient
         // and transmission lift as those layers merge into a canopy mass.
         const float crownHemisphere=saturate(n.y*.5f+.5f);
-        albedo*=lerp(1.0f,.72f+.28f*crownHemisphere,crownDepth);
+        albedo*=lerp(1.0f,.64f+.36f*crownHemisphere,crownDepth);
         float shadow=directionalShadowFactor(input.worldPosition,n);
         if(foliage) {
             // Soften internal crown self-shadowing so tree undersides retain

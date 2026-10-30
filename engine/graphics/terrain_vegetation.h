@@ -105,10 +105,26 @@ inline constexpr double terrain_vegetation_culling_radius=4.85;
 // Fully grown forest-interior sources permit a correspondingly enlarged
 // stand proxy; shoreline and mixed cells retain the smaller stand.
 inline constexpr std::uint32_t terrain_vegetation_full_growth_bit=1U<<22U;
+// Shore shrubs retain individual source identity and never enter stand proxies.
+inline constexpr std::uint32_t terrain_vegetation_lake_scrub_bit=1U<<15U;
 inline double forest_interior_growth(terrain::TerrainLandCover cover,double shoreline) noexcept {
     if(cover!=terrain::TerrainLandCover::Forest && cover!=terrain::TerrainLandCover::SparseForest)
         return 1.0;
     return 1.0+.5*std::clamp(shoreline,0.0,1.0);
+}
+
+// Only dry, explicitly authored lake banks can grow shoreline scrub. The
+// smooth band preserves the open water margin and merges into the inland edge.
+inline double terrain_vegetation_lake_scrub(const terrain::TerrainAuthoredSurfaceSample& sample) noexcept {
+    if(!sample.available || sample.water || sample.water_kind != terrain::TerrainWaterKind::Lake ||
+        (sample.land_cover != terrain::TerrainLandCover::OpenLand &&
+         sample.land_cover != terrain::TerrainLandCover::Wetland) ||
+        !std::isfinite(sample.river_bank_distance)) return 0.0;
+    const auto smooth=[](double value) {
+        const double t=std::clamp(value,0.0,1.0);return t*t*(3.0-2.0*t);
+    };
+    return smooth((sample.river_bank_distance-8.0)/20.0) *
+        (1.0-smooth((sample.river_bank_distance-65.0)/25.0));
 }
 
 struct TerrainVegetationInstance {

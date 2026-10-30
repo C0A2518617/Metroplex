@@ -17,6 +17,29 @@ static const VegetationLodWord vegetation_resident_colour_marker = 0x56454743U;
 static const VegetationLodWord vegetation_resident_shadow_marker = 0x56454753U;
 static const float vegetation_resident_maximum_distance_squared = 12128.0f * 12128.0f;
 
+static const VegetationLodWord vegetation_lake_scrub_marker=1U<<15U;
+
+// Scrub is a presentation-only source record. Preserve its root while using
+// one vertical transform at every geometric LOD; stands are never scrub.
+VEGETATION_LOD_FUNCTION bool vegetation_lake_scrub(VegetationLodWord landCover) {
+    return (landCover&vegetation_lake_scrub_marker)!=0U && (landCover&(1U<<20U))==0U;
+}
+VEGETATION_LOD_FUNCTION float vegetation_height_scale(VegetationLodWord landCover) {
+    return vegetation_lake_scrub(landCover) ? .35f : 1.0f;
+}
+
+// Forest/sparse and lake scrub crowns share a horizontal 1.25x scale.
+// Recognize atlas foliage and the exact opaque foliage-normal marker; wood,
+// ordinary riparian vegetation and stand proxies retain their source footprint.
+VEGETATION_LOD_FUNCTION bool vegetation_broaden_crown(
+    VegetationLodWord landCover,VegetationLodWord material) {
+    const VegetationLodWord cover=landCover&255U;
+    const bool atlas=(material&0x0c000000U)==0x0c000000U;
+    const bool opaque=(material&0x0e000000U)==0x0a000000U;
+    return (cover==5U || cover==6U || vegetation_lake_scrub(landCover)) &&
+        (landCover&(1U<<20U))==0U && (atlas||opaque);
+}
+
 // Nine 6-bit half-metre stand root offsets span the two instance ID words.
 // Shared with CPU tests, including the crown that crosses the 32-bit boundary.
 VEGETATION_LOD_FUNCTION VegetationLodWord vegetation_stand_height_units(

@@ -14,6 +14,7 @@
 #include "engine/graphics/contiguous_mesh_visibility.h"
 #include "engine/graphics/continuous_water_visibility.h"
 #include "engine/graphics/mesh_visibility.h"
+#include "engine/graphics/transparent_ranges.h"
 #include "engine/graphics/metro_view.h"
 #include "engine/graphics/photo_effects.h"
 #include "engine/graphics/sun_shadow.h"
@@ -898,6 +899,48 @@ int main() {
         mesh_range_visible(box(0,0,-2,.5f), identity) ||
         !mesh_range_visible(box(0,0,-2,.5f), identity, false) ||
         !mesh_range_visible(box(-2,-2,-2,4), identity)) return 1;
+    // Independent homogeneous clip-plane oracle: if a finite triangle's
+    // enclosing range is rejected, all three vertices must lie outside the
+    // same actual clip plane. Exercise both projections and translated origins.
+    {
+        std::mt19937 rng(81723);
+        std::uniform_real_distribution<float> d(-500.F,500.F);
+        for(auto projection:{CameraProjection::Perspective,CameraProjection::Orthographic}) {
+            RoadCamera view; view.projection=projection; view.center_x=100000; view.center_y=-200000;
+            view.world_height=145; view.distance=220; view.pitch=.72; view.yaw=.4;
+            const auto c=camera_root_constants(view,16.0/9.0);
+            const MeshVisibilityFrustum frustum(c);
+            for(int n=0;n<4000;++n) {
+                MeshVisibilityRange bounds;
+                bounds.minimum.fill(std::numeric_limits<float>::infinity());
+                bounds.maximum.fill(-std::numeric_limits<float>::infinity());
+                std::array<std::array<double,4>,3> clips{};
+                for(auto& clip:clips) {
+                    const std::array<float,3> p{static_cast<float>(view.center_x)+d(rng),d(rng),
+                        static_cast<float>(view.center_y)+d(rng)};
+                    for(unsigned a=0;a<3;++a) { bounds.minimum[a]=std::min(bounds.minimum[a],p[a]); bounds.maximum[a]=std::max(bounds.maximum[a],p[a]); }
+                    const std::array<double,4> rel{double(p[0])-c[16],p[1],double(p[2])-c[17],1};
+                    for(unsigned row=0;row<4;++row) for(unsigned col=0;col<4;++col) clip[row]+=double(c[row*4+col])*rel[col];
+                }
+                if(!frustum.visible(bounds)) {
+                    bool outside=false;
+                    for(unsigned plane=0;plane<6;++plane) {
+                        bool all=true;
+                        for(const auto& q:clips) {
+                            const double v=plane==0?q[3]+q[0]:plane==1?q[3]-q[0]:plane==2?q[3]+q[1]:plane==3?q[3]-q[1]:plane==4?q[2]:q[3]-q[2];
+                            all &= v<0;
+                        }
+                        outside |= all;
+                    }
+                    if(!outside)return 185;
+                }
+            }
+        }
+        // The 0.1m margin keeps a just-outside range and invalid coordinates.
+        if(!mesh_range_visible(box(1.05F,0,.5F,0),identity))return 186;
+        auto invalid=box(0,0,.5F,0);invalid.minimum[0]=invalid.maximum[0]=std::numeric_limits<float>::quiet_NaN();
+        if(!mesh_range_visible(invalid,identity))return 187;
+    }
     // A near-cascade static dependency must not invalidate the two unchanged
     // outer slices. Shrinking the active quality tier discards inactive keys,
     // while disabling caching forces every active slice to redraw.
@@ -1321,6 +1364,18 @@ int main() {
         if(initial[0].target_height==next[0].target_height)return 128;
         if(std::abs(next[0].target_height-view.target_height)>step*.5+1.e-9)return 129;
     }
+    {
+        // Standard view (145 m): near/mid cascades keep moving casters, the
+        // 1.35 m-texel outer cascade does not; disabling restores all three.
+        RoadCamera view{};view.world_height=145;
+        const auto cascades=sun_shadow_cameras(view,{.6F,.8F,0.F},2048U,3.0);
+        const unsigned resolutions[3]{2048U,1024U,1024U};
+        for(unsigned c=0;c<3;++c)
+            if(dynamic_shadow_cascade_allowed(true,cascades[c].world_height,resolutions[c])!=(c<2U) ||
+                !dynamic_shadow_cascade_allowed(false,cascades[c].world_height,resolutions[c]))return 286;
+        if(!dynamic_shadow_cascade_allowed(true,std::numeric_limits<double>::quiet_NaN(),1024U) ||
+            !dynamic_shadow_cascade_allowed(true,600.0,0U))return 287;
+    }
     // Verify phase on actual near/far viewport grids across XY and height
     // cell boundaries; arbitrary far ratios must expose fractional shifts.
     for(unsigned step:{16U,32U}) {
@@ -1388,4 +1443,22 @@ int main() {
     authored.vertices[6].asset_material=industrial_smoke_marker;
     const auto with_marker=authored_surface_tags(authored,industrial_smoke_marker,&marker_present);
     if(!marker_present || with_marker!=std::vector<std::uint8_t>(8,254))return 42;
+    {
+        RoadRenderMesh pane;
+        pane.vertices.resize(3);
+        pane.vertices[0].position[0]=0; pane.vertices[0].position[1]=0;
+        pane.vertices[1].position[0]=1; pane.vertices[1].position[1]=0;
+        pane.vertices[2].position[0]=0; pane.vertices[2].position[1]=1;
+        pane.indices={0,1,2};
+        const auto pane_ranges=[&] { return transparent_mesh_ranges(pane,pane.indices,[](auto){return true;}); };
+        if(pane_ranges().size()!=1 || !pane_ranges()[0].glass_cull_safe)return 182;
+        for(auto material : {0x08000000U,0x57495245U,0x534d4b45U,0x46495210U,0x46495211U,0x46495212U}) {
+            pane.vertices[1].asset_material=material;
+            if(pane_ranges().empty() || pane_ranges()[0].glass_cull_safe)return 183;
+        }
+        pane.vertices[1].asset_material=0;
+        // An invalid vertex must never result in a range marked safe.
+        pane.vertices[1].position[0]=std::numeric_limits<float>::infinity();
+        for(const auto& range:pane_ranges()) if(range.glass_cull_safe)return 184;
+    }
 }

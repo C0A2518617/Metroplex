@@ -7,6 +7,8 @@
 #include <numbers>
 #include <string_view>
 
+#include "engine/graphics/seasonal_environment.h"
+
 namespace metroplex::graphics {
 
 inline constexpr std::uint64_t simulation_ticks_per_hour = 600U;
@@ -89,7 +91,8 @@ struct SolarClock {
         static_cast<std::uint8_t>(total_minutes % 60U), day_phase(hour)};
 }
 
-[[nodiscard]] inline SolarLighting evaluate_solar_lighting(float hour) noexcept {
+[[nodiscard]] inline SolarLighting evaluate_solar_lighting(float hour,
+    const SeasonalEnvironment& season = SeasonalEnvironment{}) noexcept {
     hour = wrap_hour(hour);
     const float solar_phase = (hour - 6.0F) * std::numbers::pi_v<float> / 12.0F;
     const float elevation_wave = std::sin(solar_phase);
@@ -101,7 +104,10 @@ struct SolarClock {
     // sunlight so blue hour is not indistinguishable from midnight.
     const float daylight = smoothstep(-0.28F, 0.65F, elevation_wave);
     const float direct_sun = smoothstep(-0.015F, 0.12F, elevation_wave);
-    const float visible_elevation = std::clamp(elevation_wave * 0.88F, 0.035F, 0.92F);
+    // Season sets the noon height (low winter sun, long shadows); dawn and
+    // dusk timing stay on the gameplay clock. The default reproduces .88.
+    const float visible_elevation = std::clamp(elevation_wave * season.noon_elevation, 0.035F,
+        std::max(0.92F, season.noon_elevation));
     const float horizontal = std::sqrt(std::max(0.0F, 1.0F - visible_elevation * visible_elevation));
     constexpr float noon_azimuth = -2.4468544F;
     const float azimuth = noon_azimuth + (hour - 12.0F) * std::numbers::pi_v<float> / 12.0F;
@@ -115,11 +121,13 @@ struct SolarClock {
         std::array<float, 3>{1.0F, 0.70F, 0.46F} :
         std::array<float, 3>{1.0F, 0.47F, 0.24F};
     const std::array<float, 3> noon{1.0F, 0.98F, 0.94F};
-    // Moonlit nights still need enough hemispheric fill to preserve low-poly
+    // Moonlit nights still need enough hemispheric fill to preserve building
     // silhouettes.  Window and street-light emission supplies the local
     // contrast; ambient light must not reduce the city to a black cut-out.
     const std::array<float, 3> night_ambient{0.120F, 0.135F, 0.170F};
-    const std::array<float, 3> day_ambient{0.30F, 0.36F, 0.44F};
+    // Daylight fill is kept below the old flat 0.30/0.36/0.44 so SSAO and
+    // the direct sun, not a uniform lift, define facade relief.
+    const std::array<float, 3> day_ambient{0.255F, 0.305F, 0.375F};
     const std::array<float, 3> night_sky{0.025F, 0.040F, 0.085F};
     const std::array<float, 3> day_sky{0.15F, 0.22F, 0.32F};
     for (std::size_t index = 0U; index < 3U; ++index) {
@@ -129,13 +137,17 @@ struct SolarClock {
             (0.60F + daylight * 0.40F) * direct_sun;
         result.ambient_color[index] = night_ambient[index] +
             (day_ambient[index] - night_ambient[index]) * daylight;
-        // Broad cool skylight keeps low-poly city masses legible at golden
+        // Broad cool skylight keeps city masses legible at golden
         // hour; direct sunlight still supplies warm faces and long shadows.
         // This smooth envelope leaves noon and deep night unchanged.
         constexpr std::array<float, 3> twilight_fill{0.045F, 0.070F, 0.105F};
         result.ambient_color[index] += twilight * twilight_fill[index];
         result.sky_color[index] = night_sky[index] +
             (day_sky[index] - night_sky[index]) * daylight;
+    }
+    for (std::size_t index = 0U; index < 3U; ++index) {
+        result.sun_color[index] *= season.sun_tint[index];
+        result.ambient_color[index] *= season.ambient_tint[index];
     }
     result.sky_color[0] += twilight * 0.16F;
     result.sky_color[1] += twilight * 0.055F;

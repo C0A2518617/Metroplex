@@ -18,13 +18,22 @@ python3 --version
 
 ```powershell
 ./build.bat build
+./build.bat test-fast
+./build.bat test-related terrain
 ./build.bat test
 ./build.bat run
 ./build.bat run new200k
 ./build.bat run 50000
 ```
 
-`build` / `run` / `rebuild` は製品ターゲットと必要な資産だけを構築し、Web UIを検証する。`test` は全ターゲットと全CTestを実行する。GPUによるLOD認証は `build.bat certify-lod`、出荷前の全回帰＋LOD認証＋BC7検証は `build.bat verify-release`。認証の失敗・未完了は後者を失敗させる。完全な画質評価で候補が不合格になった場合は、正しい元形状フォールバックを出荷できる。
+`build` / `run` / `rebuild` は製品ターゲットと必要な資産だけを構築し、Web UIを検証する。`test` は全ターゲットと全CTestを実行する（既定6並列、`CTEST_PARALLEL_LEVEL`で変更。DX12・起動・セーブ受け渡しは`RUN_SERIAL`で単独実行。12コア/14GBで約17分）。
+
+編集中の確認は `test-fast` / `test-related <パターン>` を使う。どちらも [test_plan.py](../scripts/test_plan.py) の分類で試験を選び、[run_test_tier.py](../scripts/run_test_tier.py) がその試験が起動する実行ファイル（とフィクスチャ準備）だけを構築して実行する。全ターゲット構築とWeb UI検証は行わない。
+
+- `test-fast`：`cpu`ラベルかつTIMEOUT 30秒以下の試験（現在161件、無変更時約1分）。
+- `test-related <パターン>`：名前・ラベルが正規表現に一致するfast/未分類の試験。slowは実行せず件数だけ表示する。例：`terrain`は11件、共通ヘッダ変更直後でも約3.5分。
+- TIMEOUT未設定だった試験の上限は [MetroplexTestTimeouts.cmake](../cmake/MetroplexTestTimeouts.cmake) に実測から設定している。新しい試験はTIMEOUTとラベルを登録時に付けないとfastに入らない。
+- コミット前・区切りでは必ず `test` を通す。tierはその代わりにならない。GPUによるLOD認証は `build.bat certify-lod`、出荷前の全回帰＋LOD認証＋BC7検証は `build.bat verify-release`。認証の失敗・未完了は後者を失敗させる。完全な画質評価で候補が不合格になった場合は、正しい元形状フォールバックを出荷できる。
 
 LODの判定条件・撮影行列は変更していない。実行ファイル・シェーダ・評価器などが変わると既存証明は実行時に無効となり、元形状を使う。配布スクリプトも現在の評価結果と配布対象のハッシュを読み取り照合するため、日常ビルドだけでは出荷確認を代替できない。
 

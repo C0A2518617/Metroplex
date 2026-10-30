@@ -52,7 +52,7 @@ inline bool select_terrain_preset(terrain::TerrainConfig& config,std::string_vie
         config.generator_version=terrain_generator_current_version;
     } else {
         config.fixture=TerrainFixture::RiverValley;
-        config.generator_version=terrain_generator_expansive_blueprint_version;
+        config.generator_version=terrain_generator_dramatic_blueprint_version;
         config.blueprint_preset=value==8?TerrainBlueprintPreset::LakesideBasin:
             value==7?TerrainBlueprintPreset::MountainBasin:TerrainBlueprintPreset::RiverTerrace;
     }

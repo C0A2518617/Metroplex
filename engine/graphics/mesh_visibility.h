@@ -31,6 +31,8 @@ struct MeshVisibilityRange {
     // Zero keeps mixed/structural geometry. Nonzero means EVERY vertex uses
     // the optional-prop fade contract and can be rejected before rasterization.
     float optional_fade_end = 0;
+    // Set only by the glass range builder after checking every referenced vertex.
+    bool glass_cull_safe = false;
 };
 
 struct SpatialMeshRanges {

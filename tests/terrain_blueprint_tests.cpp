@@ -510,7 +510,12 @@ void compatibility_boundary_tests() {
     CHECK(terrain_generator_current_version == 3U);
     CHECK(terrain_generator_new200k_version == 16U);
     CHECK(terrain_generator_natural_version == 17U);
-    CHECK(terrain_generator_max_supported_version == terrain_generator_natural_version);
+    CHECK(terrain_generator_dramatic_blueprint_version == 18U);
+    CHECK(terrain_generator_max_supported_version == terrain_generator_dramatic_blueprint_version);
+    CHECK(terrain_generator_is_blueprint(18U) && terrain_generator_is_expansive(18U) &&
+        terrain_generator_is_expansive(13U) && !terrain_generator_is_expansive(12U));
+    CHECK(terrain_blueprint_recipe_version(18U) == 7U && terrain_blueprint_recipe_version(13U) == 6U &&
+        terrain_blueprint_recipe_version(12U) == 5U && terrain_blueprint_recipe_version(6U) == 1U);
     CHECK(terrain_generator_alpine_blueprint_version == 9U);
     CHECK(terrain_generator_alpine_hachiyo_version == 10U);
     CHECK(terrain_generator_confluence_blueprint_version == 11U);
@@ -957,6 +962,41 @@ void terrace_shadow_continuity_tests() {
     }
 }
 
+void dramatic_world_tests() {
+    using namespace metroplex::terrain;
+    // V18 keeps the buildable start and the V13 river layout, but replaces
+    // the elliptical fan mountains and smooth outer biome with ridged ranges.
+    TerrainConfig config{};
+    config.fixture = TerrainFixture::RiverValley;
+    config.seed = 1701U;
+    config.generator_version = terrain_generator_dramatic_blueprint_version;
+    TerrainHeightfield dramatic(config);
+    TerrainHeightfield repeat(config);
+    config.generator_version = terrain_generator_expansive_blueprint_version;
+    TerrainHeightfield expansive(config);
+    CHECK(dramatic.sample_generated_height(0.0, 0.0) ==
+        expansive.sample_generated_height(0.0, 0.0));
+    float dramatic_peak = -1.0e9F, expansive_peak = -1.0e9F;
+    for (int z = -40; z <= 40; ++z) for (int x = -40; x <= 40; ++x) {
+        const double wx = x * 800.0, wz = z * 800.0;
+        const float a = dramatic.sample_generated_height(wx, wz);
+        CHECK(std::isfinite(a) && a == repeat.sample_generated_height(wx, wz));
+        dramatic_peak = std::max(dramatic_peak, a);
+        expansive_peak = std::max(expansive_peak, expansive.sample_generated_height(wx, wz));
+    }
+    CHECK(dramatic_peak > expansive_peak + 200.0F);
+    // Ridged crests stay continuous: no metre-step seams between samples.
+    for (int i = 0; i < 2'000; ++i) {
+        const double wx = 30'000.0 + i * 2.0;
+        CHECK(std::abs(dramatic.sample_generated_height(wx, 9'000.0) -
+            dramatic.sample_generated_height(wx + 1.0, 9'000.0)) < 6.0F);
+    }
+    CHECK(terrain_gradient_noise(7U, 12.5, -3.25, 100.0) ==
+        terrain_gradient_noise(7U, 12.5, -3.25, 100.0));
+    const double ridged = terrain_ridged_noise(7U, 1'234.0, -567.0, 1'000.0, 8U);
+    CHECK(ridged >= 0.0 && ridged <= 1.0);
+}
+
 void expansive_world_tests() {
     using namespace metroplex::terrain;
     TerrainConfig config{};
@@ -1400,6 +1440,7 @@ int main() {
     macro_addressing_tests();
     compatibility_boundary_tests();
     expansive_world_tests();
+    dramatic_world_tests();
     world_preview_tests();
     heightfield_v6_tests();
     connected_drainage_tests();

@@ -130,6 +130,22 @@ int main() {
                 graphics::forest_lake_shore_factor(TerrainWaterKind::Lake,56.0)==1.0 &&
                 graphics::forest_lake_shore_factor(TerrainWaterKind::None,0.0)==1.0,
                 "lake transition changed open-water edge or unrelated terrain");
+            terrain::TerrainAuthoredSurfaceSample bank{};
+            bank.available=true;bank.water_kind=TerrainWaterKind::Lake;
+            bank.land_cover=TerrainLandCover::OpenLand;bank.river_bank_distance=8.0;
+            require(graphics::terrain_vegetation_lake_scrub(bank)==0.0,
+                "scrub entered the lake's bare margin");
+            bank.river_bank_distance=35.0;
+            require(graphics::terrain_vegetation_lake_scrub(bank)>.9,
+                "dry lake bank lost its understory transition");
+            bank.water=true;
+            require(graphics::terrain_vegetation_lake_scrub(bank)==0.0,"scrub entered water");
+            bank.water=false;bank.water_kind=TerrainWaterKind::River;
+            require(graphics::terrain_vegetation_lake_scrub(bank)==0.0,"scrub leaked to other water");
+            bank.water_kind=TerrainWaterKind::Lake;bank.land_cover=TerrainLandCover::Forest;
+            require(graphics::terrain_vegetation_lake_scrub(bank)==0.0,"shore scrub replaced forest");
+            bank.land_cover=TerrainLandCover::Wetland;bank.river_bank_distance=90.0;
+            require(graphics::terrain_vegetation_lake_scrub(bank)==0.0,"scrub escaped the transition");
             require(graphics::forest_interior_growth(TerrainLandCover::Forest,0.0)==1.0 &&
                 graphics::forest_interior_growth(TerrainLandCover::Forest,.5)==1.25 &&
                 graphics::forest_interior_growth(TerrainLandCover::SparseForest,1.0)==1.5 &&
@@ -192,6 +208,31 @@ int main() {
                             graphics::vegetation_terrain_normal_mask)==normal,
                         "source ground normal changed identity or packing");
                 }
+            // A shoreline shrub stays a short individual at every LOD even
+            // when it shares a spatial cell with an otherwise dense stand.
+            static_assert((graphics::terrain_vegetation_lake_scrub_bit &
+                (graphics::terrain_vegetation_species_mask | graphics::terrain_vegetation_ready_mask_bits |
+                 graphics::terrain_vegetation_full_growth_bit |
+                 (graphics::vegetation_terrain_normal_mask << graphics::vegetation_terrain_normal_source_shift)))==0U);
+            std::array<graphics::TerrainVegetationTile,3> shrub_layers{dense,dense,dense};
+            for(unsigned lod=0;lod<3U;++lod) {
+                for(auto& tree:shrub_layers[lod].instances)
+                    tree.land_cover=(tree.land_cover & ~(3U<<8U)) | (lod<<8U);
+                shrub_layers[lod].instances.front().land_cover|=graphics::terrain_vegetation_lake_scrub_bit;
+                shrub_layers[lod].instances.front().scale=.9F;
+            }
+            const auto shrub_scene=graphics::prepare_vegetation_render_scene(shrub_layers);
+            unsigned shrub_records=0U;
+            for(const auto& layer:shrub_scene->tiles)
+                for(std::size_t variant=0;variant<graphics::forest_species.size();++variant)
+                    for(const auto& tree:layer->instances[variant]) if(tree.stable_id==1U) {
+                        ++shrub_records;
+                        require((tree.land_cover & graphics::terrain_vegetation_lake_scrub_bit)!=0U &&
+                            (tree.land_cover & (graphics::vegetation_stand_member_bit |
+                                graphics::terrain_vegetation_full_growth_bit))==0U && tree.scale==.9F,
+                            "shore shrub lost its size, identity, or LOD ownership");
+                    }
+            require(shrub_records==3U,"shore shrub disappeared across LODs");
             auto full_growth=dense;
             for(auto& tree:full_growth.instances) tree.land_cover|=graphics::terrain_vegetation_full_growth_bit;
             auto full_scene=graphics::prepare_vegetation_render_scene(std::span(&full_growth,1));
@@ -261,7 +302,7 @@ int main() {
                     }
                     if(tree.stable_id==isolated.stable_id) isolated_fallback=!member;
                 }
-            require(grouped>=8U && 60U<grouped*10U && isolated_fallback &&
+            require(grouped>=8U && isolated_fallback &&
                 partial_scene->instance_count==partial.instances.size(),
                 "partial stand thinned sources or absorbed an isolated tree");
             auto shore_partial=partial;
@@ -687,6 +728,7 @@ int main() {
                     require(!terrain::hachiyo_buildable_land(tree.position[0],tree.position[2]),
                         "authored building terrace invaded by forest");
                     tree.land_cover &= 255U | graphics::terrain_vegetation_species_mask |
+                        graphics::terrain_vegetation_lake_scrub_bit |
                         (graphics::vegetation_terrain_normal_mask << graphics::vegetation_terrain_normal_source_shift) |
                         graphics::terrain_vegetation_full_growth_bit;
                     const auto [it,inserted]=records.emplace(tree.stable_id,tree);

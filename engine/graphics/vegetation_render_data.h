@@ -165,6 +165,8 @@ prepare_vegetation_render_scene(std::span<const TerrainVegetationTile> tiles,
                 return vegetation_render_detail::morton_cell(tree,source->id) & ~3U;
             };
             if(lod==2U) for(const auto& tree:source->instances) {
+                // Low shore shrubs must never be replaced by tree-height lobes.
+                if((tree.land_cover & terrain_vegetation_lake_scrub_bit)!=0U) continue;
                 auto& stand=stands[stand_key(tree)]; ++stand.count;
                 stand.trees.push_back(&tree);
                 stand.full_growth=stand.full_growth &&
@@ -284,6 +286,7 @@ prepare_vegetation_render_scene(std::span<const TerrainVegetationTile> tiles,
                 else std::sort(stand.partial_members.begin(),stand.partial_members.end());
             }
             const auto eligible=[&](const TerrainVegetationInstance& tree) {
+                if((tree.land_cover & terrain_vegetation_lake_scrub_bit)!=0U) return false;
                 const auto found=stands.find(stand_key(tree));
                 if(found==stands.end()) return false;
                 const auto& stand=found->second;

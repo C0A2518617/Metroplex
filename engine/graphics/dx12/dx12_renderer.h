@@ -9,6 +9,7 @@
 #include "engine/graphics/rhi/rhi.h"
 #include "engine/graphics/upload_delta.h"
 #include "engine/graphics/mesh_visibility.h"
+#include "engine/graphics/dynamic_resolution.h"
 #include "engine/graphics/visual_tuning.h"
 #include "engine/graphics/information_view.h"
 #include "engine/graphics/fallback_building_mesh.h"
@@ -28,6 +29,7 @@
 #include "engine/graphics/vegetation_visibility.h"
 #include "engine/graphics/vegetation_render_data.h"
 #include "engine/graphics/weather_visual.h"
+#include "engine/graphics/seasonal_environment.h"
 #include "engine/graphics/smart_color_filter.h"
 #include "engine/graphics/building_visual_event.h"
 #include "engine/terrain/terrain_material.h"
@@ -145,7 +147,7 @@ struct NativeGlassSnapshot {
 class Dx12Renderer final : public rhi::RenderDevice {
 public:
     static constexpr std::uint32_t frame_count = 2;
-    static constexpr std::uint32_t timestamps_per_frame = 40;
+    static constexpr std::uint32_t timestamps_per_frame = 41;
 
     Dx12Renderer();
     ~Dx12Renderer() override;
@@ -289,6 +291,7 @@ public:
         std::size_t maximum_updates = 0);
     [[nodiscard]] std::size_t active_terrain_page_count() const noexcept { return terrain_pages_.size(); }
     [[nodiscard]] std::size_t staged_terrain_page_count() const noexcept { return staged_terrain_pages_.size(); }
+    [[nodiscard]] bool virtual_material_enabled() const noexcept { return virtual_material_enabled_; }
     void update_water_pages(std::span<const WaterRenderPage* const> pages);
     void update_building_pages(
         std::span<const BuildingVisualPage> pages,
@@ -454,6 +457,7 @@ public:
         terrain_debug_mode_ = debug;
         terrain_owns_water_surface_ = terrain::terrain_generator_is_hachiyo(generator_version) ||
             terrain::terrain_fixture_is_japan(fixture);
+        terrain_generator_version_ = generator_version;
     }
     void set_vsync(bool enabled) noexcept { vsync_ = enabled; }
     [[nodiscard]] rhi::Extent2D scene_extent() const noexcept { return scene_extent_; }
@@ -479,6 +483,7 @@ public:
     void set_stable_authored_indices(bool enabled) noexcept { stable_authored_indices_ = enabled; }
     void set_full_spatial_rebuilds(bool enabled) noexcept { full_spatial_rebuilds_ = enabled; }
     void set_authored_culling(bool enabled) noexcept { authored_culling_ = enabled; }
+    void set_glass_range_cull(bool enabled) noexcept { glass_range_cull_ = enabled; }
     void set_actor_vertex_fast_path(bool enabled) noexcept { actor_vertex_fast_path_ = enabled; }
     // Diagnostic A/B policy. Set before publishing the first actor templates.
     void set_actor_storage_policy(bool compact_indices, bool device_local);
@@ -581,6 +586,12 @@ public:
     void set_time_of_day(float hour) noexcept {
         time_of_day_hours_ = std::isfinite(hour) ? hour : 8.0F;
     }
+    // Clear-weather climate for the presentation calendar (weekly steps keep
+    // the sun matrix stable). METROPLEX_SEASONAL_LIGHT=0 restores the fixed sun.
+    [[nodiscard]] SeasonalEnvironment visual_season() const noexcept {
+        return seasonal_light_ ? seasonal_environment(quantized_year_phase(environment_year_phase_)) :
+            SeasonalEnvironment{};
+    }
     void set_environment_year_phase(float phase) noexcept {
         environment_year_phase_ = std::isfinite(phase) ? phase - std::floor(phase) : .25F;
     }
@@ -680,7 +691,19 @@ public:
     void simulate_device_failure_for_test() const;
     [[nodiscard]] std::string_view backend_name() const noexcept override { return "DirectX 12"; }
 
+    enum class DrawPass : std::size_t { ShadowStatic, ShadowLive, ShadowCopy, BuildingMesh, BuildingTiles, BuildingWind, Terrain, TransportBase, TransportOpaque, TransportTransparent, Roads, Vegetation, Details, Instances, Glass, Water, Post, Ui, Other, Count };
+    static constexpr std::size_t draw_pass_count = static_cast<std::size_t>(DrawPass::Count);
+
     struct FrameMetrics {
+        bool glass_range_cull_active = false;
+        bool dynamic_resolution_active = false;
+        float render_scale = 1.0F;
+        std::uint32_t render_scale_changes = 0;
+        std::size_t glass_range_candidates = 0, glass_range_culled = 0, glass_range_conservative = 0;
+        std::size_t api_draw_calls = 0;
+        std::size_t shadow_depth_copy_commands = 0;
+        std::size_t shadow_raster_copy_slices = 0;
+        std::array<std::size_t, draw_pass_count> api_draw_passes{};
         double cpu_submission_ms = 0.0;
         double gpu_frame_ms = 0.0;
         // Same direct-queue timestamps. The inter-frame gap also includes any
@@ -815,6 +838,8 @@ public:
         std::array<double, 3> gpu_glass_detail_ms{};
         // Ground/terrain work after early buildings, then road/transport work.
         std::array<double, 2> gpu_ground_detail_ms{};
+        // Split of gpu_ground_detail_ms[1]: opaque transport, then road pages.
+        std::array<double, 2> gpu_transport_split_ms{};
         // Authored building colour, then fallback instance depth preparation.
         std::array<double, 2> gpu_early_building_detail_ms{};
         // Authored mesh, authored tiles, then wind geometry within the colour pass.
@@ -899,6 +924,16 @@ public:
     [[nodiscard]] std::uint64_t adapter_dedicated_video_memory() const noexcept { return adapter_dedicated_video_memory_; }
 
 private:
+    void counted_draw_indexed(DrawPass pass, UINT indices, UINT instances, UINT first, INT base, UINT first_instance) {
+        ++frame_metrics_.api_draw_calls;
+        ++frame_metrics_.api_draw_passes[static_cast<std::size_t>(pass)];
+        command_list_->DrawIndexedInstanced(indices, instances, first, base, first_instance);
+    }
+    void counted_draw(DrawPass pass, UINT vertices, UINT instances, UINT first, UINT first_instance) {
+        ++frame_metrics_.api_draw_calls;
+        ++frame_metrics_.api_draw_passes[static_cast<std::size_t>(pass)];
+        command_list_->DrawInstanced(vertices, instances, first, first_instance);
+    }
     enum class ResourceCategory : std::uint8_t { Terrain, Water, Staging, Ui, Screenshot, Other };
     friend class Dx12Buffer;
     void create_device();
@@ -1417,6 +1452,11 @@ private:
     AuthoredUploadMetrics authored_upload_metrics_;
     bool full_authored_uploads_ = false;
     bool authored_culling_ = true;
+    bool glass_range_cull_ = false;
+    bool dynamic_resolution_enabled_ = true;
+    bool dynamic_shadow_cascade_limit_ = true;
+    bool partial_shadow_copy_ = true;
+    bool actor_glass_slice_ = true;
     std::vector<MeshVisibilityRange> authored_visibility_ranges_;
     std::vector<MeshVisibilityRange> authored_smoke_ranges_;
     SpatialMeshCache authored_spatial_cache_;
@@ -1482,6 +1522,7 @@ private:
     std::uint8_t preview_pass_mask_ = 0;
     WeatherState weather_ = WeatherState::Clear;
     float environment_year_phase_ = .25F;
+    bool seasonal_light_ = true;
     SmartColorFilterMode smart_color_filter_mode_ = SmartColorFilterMode::Standard;
     float water_animation_time_ = 0.0F;
     float smoke_animation_time_ = 0.0F;
@@ -1564,6 +1605,11 @@ private:
         std::uint32_t index_stride = sizeof(std::uint32_t);
         float bounds_radius = 0.25F;
         bool has_transparent_geometry = true;
+        // Second index list in the same batch: only triangles that can pass
+        // trueOverlayTransparency for an opaque-tint instance, original order.
+        bool glass_slice = false;
+        std::uint64_t glass_index_offset = 0U;
+        std::uint32_t glass_index_count = 0U;
         bool stock_vertex_compatible = false;
         float maximum_source_alpha = 0.0F;
     };
@@ -1663,11 +1709,16 @@ private:
     double draw_distance_scale_ = 1.0;
     VisualTuningValues visual_tuning_{};
     VisualGpuBudgetController gpu_budget_controller_{};
+    DynamicResolutionController dynamic_resolution_{};
     std::uint32_t visual_quality_ = 1U;
     bool cinematic_ = false;
     bool cinematic_lens_ = false;
     float time_of_day_hours_ = 8.0F;
     float presentation_exposure_ = 1.0F;
+    // Eye adaptation: smoothed exposure multiplier (see the post constants).
+    float exposure_adaptation_ = 1.0F;
+    std::chrono::steady_clock::time_point exposure_adaptation_time_{};
+    bool exposure_adaptation_started_ = false;
     std::array<float,3> photo_effects_{};
     std::array<float,2> photo_cursor_{0.5F,0.5F};
     bool photo_autofocus_ = false;
@@ -1686,6 +1737,17 @@ private:
     std::uint64_t terrain_seed_ = 0;
     float terrain_water_level_ = 0.0F;
     bool terrain_owns_water_surface_ = false;
+    std::uint32_t terrain_generator_version_ = terrain::terrain_generator_current_version;
+    // Standing-water fixtures define every height <= water_level as water.
+    // Resident water pages exist only near the camera and the landscape
+    // fallback samples 2.7 km cells, so a sea-level surface beneath the pages
+    // keeps the sea continuous at every distance (METROPLEX_SEA_PLANE=0 off).
+    bool sea_plane_enabled_ = true;
+    std::unique_ptr<Dx12Buffer> sea_plane_vertices_, sea_plane_indices_, sea_plane_traffic_;
+    std::uint32_t sea_plane_index_count_ = 0U;
+    float sea_plane_level_ = std::numeric_limits<float>::quiet_NaN();
+    terrain::TerrainFixture sea_plane_fixture_ = terrain::TerrainFixture::Flat;
+    void ensure_sea_plane();
     terrain::TerrainMaterialDebugMode terrain_debug_mode_ = terrain::TerrainMaterialDebugMode::None;
     TerrainVisualizationMode terrain_visualization_mode_ = TerrainVisualizationMode::None;
     FrameMetrics frame_metrics_{};

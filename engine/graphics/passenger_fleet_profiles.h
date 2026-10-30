@@ -128,7 +128,7 @@ inline void polygon(Builder b,std::span<const Point> p,Color color,Point outward
         else b.mesh.indices.insert(b.mesh.indices.end(),{first,c,a});
     }
 }
-inline void tube(Builder b,std::span<const Point> path,double radius,Color color,unsigned sides=5) {
+inline void tube(Builder b,std::span<const Point> path,double radius,Color color,unsigned sides=8) {
     if(path.size()<2)return;
     const auto first=static_cast<std::uint32_t>(b.mesh.vertices.size());
     Point previous{};

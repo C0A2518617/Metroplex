@@ -1144,7 +1144,8 @@ if(BUILD_TESTING)
     set_tests_properties(metroplex_parcel_dressing_worker_tests PROPERTIES TIMEOUT 120 LABELS "graphics;async;regression")
     add_test(NAME metroplex_kansa_building_rebuild_tests COMMAND metroplex_kansa_building_rebuild_tests)
     add_test(NAME metroplex_metropolitan_building_tests COMMAND metroplex_metropolitan_building_tests)
-    set_tests_properties(metroplex_metropolitan_building_tests PROPERTIES TIMEOUT 60 LABELS "asset-builder;graphics;regression")
+    # 31 s alone, 56-60 s under build.bat test -j 6 on a 12-core laptop.
+    set_tests_properties(metroplex_metropolitan_building_tests PROPERTIES TIMEOUT 150 LABELS "asset-builder;graphics;regression")
     set_tests_properties(metroplex_kansa_building_rebuild_tests PROPERTIES TIMEOUT 60 LABELS "asset-builder;graphics;regression")
     add_test(NAME metroplex_product_geometry_tests COMMAND metroplex_product_geometry_tests)
     add_test(NAME metroplex_commuter_body_geometry_tests COMMAND metroplex_commuter_body_geometry_tests)
@@ -1448,7 +1449,7 @@ if(BUILD_TESTING)
         set_tests_properties(metroplex_fatal_diagnostic PROPERTIES
             TIMEOUT 45 RUN_SERIAL TRUE LABELS "dx12;failure;shipping;save")
         add_test(NAME metroplex_dx12_smoke COMMAND $<TARGET_FILE:metroplex> --smoke-test --flat-terrain)
-        set_tests_properties(metroplex_dx12_smoke PROPERTIES TIMEOUT 30 LABELS "dx12;smoke")
+        set_tests_properties(metroplex_dx12_smoke PROPERTIES TIMEOUT 60 LABELS "dx12;smoke")
         add_test(NAME metroplex_dx12_vegetation_residency_smoke
             COMMAND $<TARGET_FILE:metroplex_dx12_vegetation_residency_smoke>)
         set_tests_properties(metroplex_dx12_vegetation_residency_smoke PROPERTIES

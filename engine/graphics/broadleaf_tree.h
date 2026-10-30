@@ -180,10 +180,12 @@ inline void append_broadleaf_tree(RoadRenderMesh& mesh, double x, double y,
             const double angle=spray*2.39996323+random(salt)*tau;
             const double mass=(terminal==0 ? .96 : terminal==1 ? 1.04 : terminal==2 ? .86 : .76)*
                 (.88+random(90+cluster)*.22);
-            // A few branchlets follow the branch inward; the rest retain dense
-            // terminal masses. This closes the rear void without filling every
-            // crotch or spending additional cards on a uniform foliage shell.
-            const double inward=species==0 ? 0 : spray<3 ? .24 : 0;
+            // Reuse five of the existing terminal sprays as intermediate
+            // branch layers. Two sit deeper toward the scaffold and three
+            // retain a shallower offset; the other six remain at the tip.
+            // This builds real overlapping foliage behind the silhouette,
+            // without new cards, detached masses or a filled-in branch crotch.
+            const double inward=species==0 ? 0 : spray<2 ? .38 : spray<5 ? .20 : 0;
             const double px=std::lerp(cx,junction[0],inward)+std::cos(angle)*radius*.08*mass;
             const double pz=std::lerp(cz,junction[2],inward)+std::sin(angle)*radius*.08*mass;
             const double vertical_spread=species==0 ? .024 : species==2 ? .075 : .14;
@@ -201,7 +203,7 @@ inline void append_broadleaf_tree(RoadRenderMesh& mesh, double x, double y,
             const double desired_extent=radius*(.25+random(salt+4)*.060)*taper*mass;
             // Entire cards, not just their centres, must stay in the caller's
             // circular planting envelope, including the broad spreading type.
-            const double card_aspect=species==0 ? .28 : .68;
+            const double card_aspect=species==0 ? .34 : .68;
             const double extent=std::min({desired_extent,
                 std::max(radius*.02,radius-std::hypot(px-x,pz-z))/std::sqrt(1.0+card_aspect*card_aspect),
                 std::max(height*.002,std::min(py-y,y+height-py))/

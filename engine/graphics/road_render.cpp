@@ -317,7 +317,7 @@ void append_vertical_cylinder(RoadRenderMesh& mesh, double center_x, double base
     std::uint32_t special_flag, corridor::CorridorElementType element_type,
     std::uint32_t sides = 8U, double top_radius_ratio = 1.0) {
     if (radius <= epsilon || height <= epsilon) return;
-    sides = std::clamp(sides, 6U, 12U);
+    sides = std::clamp(sides, 6U, 20U);
     const auto flags = static_cast<std::uint32_t>(RoadRenderCorridorBand) | special_flag |
         (static_cast<std::uint32_t>(element_type) << road_render_element_shift) |
         (static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete) << road_render_surface_shift);
@@ -2394,7 +2394,7 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
         // middle of ordinary junction approaches.
 
         // Utility poles are a high-value Japanese residential cue. They are
-        // round, low-poly and appear consistently on local/collector segments;
+        // round (12-sided at Near) and appear on local/collector segments;
         // arterials and expressways remain visually open. Medium retains the
         // supported cable silhouette, using fewer curve segments and fittings.
         const bool utility_candidate = presentation.metre_scale &&
@@ -2594,7 +2594,7 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
                 auto first_hardware = mesh.vertices.size();
                 append_vertical_cylinder(mesh, position.x, base_height, position.y,
                     scale * 0.17, pole_height, profile_code, RoadRenderRoadsideProp,
-                    corridor::CorridorElementType::Separator, near_poles ? 8U : 6U, 0.60);
+                    corridor::CorridorElementType::Separator, near_poles ? 12U : 6U, 0.60);
                 paint_hardware(first_hardware, .58F, .57F, .53F);
                 ++mesh.utility_pole_count;
                 if (near_poles) {
@@ -2725,7 +2725,7 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
                 first_hardware = mesh.vertices.size();
                 append_vertical_cylinder(mesh, transformer_position.x, transformer_y, transformer_position.y,
                     scale * .28, scale * .80, profile_code, RoadRenderRoadsideProp,
-                    corridor::CorridorElementType::Separator, near_poles ? 10U : 6U);
+                    corridor::CorridorElementType::Separator, near_poles ? 14U : 6U);
                 paint_hardware(first_hardware, .49F, .55F, .54F);
                 if (near_poles) {
                     first_hardware = mesh.vertices.size();

@@ -55,7 +55,7 @@ inline void rounded_box(Builder b,Color color,Point center,Point half,double rad
         },outward);
     }
 }
-inline void tube(Builder b,std::span<const Point> path,double radius,Color color,unsigned sides=5){
+inline void tube(Builder b,std::span<const Point> path,double radius,Color color,unsigned sides=8){
     if(path.size()<2)return;
     const auto first=static_cast<std::uint32_t>(b.mesh.vertices.size());Point previous{};
     for(std::size_t i=0;i<path.size();++i){

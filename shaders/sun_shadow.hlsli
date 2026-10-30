@@ -1,4 +1,4 @@
-// Shared ABI with Dx12Renderer's 128-float, per-frame light CBV. All opaque
+// Shared ABI with Dx12Renderer's 132-float, per-frame light CBV. All opaque
 // receivers (including fallback buildings) use the same bias/filter/blend.
 Texture2DArray<float> directionalShadow : register(t1);
 cbuffer SceneLightConstants : register(b3) {
@@ -24,7 +24,26 @@ cbuffer SceneLightConstants : register(b3) {
     float4 lightingResponse; // indirect sky, solar penumbra, glass reflection/transmission
     float4 materialResponse; // opaque grain, specular AA, disk shadow filter, reserved
     float4 gpuWorkTuning; // far shadow resolution, distant PCF, terrain detail, output height
+    float4 seasonalGround; // turf dormancy, autumn, humidity, reserved (presentation only)
 };
+
+// Seasonal turf, applied after any cached terrain material so the season can
+// move without rebuilding tiles. Luminance-preserving: winter grass becomes
+// dormant straw, autumn gains a golden cast, humid summer deepens the green.
+float3 applySeasonalTurf(float3 color, float grass) {
+    const float g = saturate(grass);
+    const float luma = dot(color, float3(.2126f, .7152f, .0722f));
+    // Seasonal hue shifts keep part of the texture's own chroma so mown,
+    // lush and dry patches stay distinguishable instead of one straw colour.
+    const float3 chroma = color - luma;
+    color = lerp(color, luma * float3(1.36f, 1.09f, .80f) + chroma * .45f,
+        saturate(seasonalGround.x) * g * .66f);
+    // Late-October lowland turf in Japan is still mostly green: a light tint.
+    color = lerp(color, luma * float3(1.40f, 1.20f, .52f) + chroma * .55f,
+        saturate(seasonalGround.y) * g * .18f);
+    color = lerp(color, color * float3(.90f, 1.05f, .84f), saturate(seasonalGround.z) * g * .45f);
+    return color;
+}
 
 float disasterWaveCrest(float2 worldXZ) {
     if (disasterWaveEffects.x <= 0.0f || disasterWaveGeometry.z <= 0.0f)

@@ -1014,6 +1014,12 @@ MetroOverviewMesh build_metro_overview(
         ? 0.0F : metro_overview_depth_separation_m;
     result.depth_separation = depth_separation;
     const double water_level = config.water_level;
+    // Ridged V18 ranges carry crests far finer than a 100-250 m backdrop cell;
+    // point sampling them aliases into triangle sawtooth on every ridge. Those
+    // mountain cells use a five-tap filtered height instead (plains, water and
+    // authored banks keep the exact single sample).
+    const bool filter_ridges = config.generator_version ==
+        terrain::terrain_generator_dramatic_blueprint_version;
     for (std::uint32_t z = 0; z < result.resolution; ++z) {
         for (std::uint32_t x = 0; x < result.resolution; ++x) {
             const double world_x = origin_x + static_cast<double>(x) * spacing;
@@ -1022,6 +1028,16 @@ MetroOverviewMesh build_metro_overview(
             const auto surface = heightfield.sample_landscape_surface(world_x, world_z);
             heights[index] = surface.height;
             authored_samples[index] = surface.authored;
+            if (filter_ridges && (!surface.authored.available ||
+                    surface.authored.landform == terrain::TerrainLandform::Mountain) &&
+                surface.height > static_cast<float>(water_level) + 40.0F) {
+                const double tap = spacing * 0.32;
+                float sum = surface.height * 0.40F;
+                for (const auto [dx, dz] : {std::pair{tap, tap}, std::pair{-tap, tap},
+                        std::pair{tap, -tap}, std::pair{-tap, -tap}})
+                    sum += heightfield.sample_landscape_surface(world_x + dx, world_z + dz).height * 0.15F;
+                heights[index] = sum;
+            }
         }
     }
 
