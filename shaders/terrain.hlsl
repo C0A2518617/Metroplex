@@ -3,6 +3,7 @@
 #endif
 #include "information_view.hlsli"
 #include "terrain_material_cache_layout.h"
+#include "woodland_ecology.h"
 #include "../engine/graphics/terrain_visualization.h"
 struct VertexInput {
     float3 position : POSITION;
@@ -312,6 +313,33 @@ float3 land_cover_soil(float cover) {
     return lerp(sparse, rockGround, saturate(cover - 5.0f));
 }
 
+// Metric ecological patches remain visible after photographic grass averages
+// into its mip mean. Warp both axes before the smaller fields so a flat plain
+// has irregular wet hollows, straw-coloured swards and occasional bare turf,
+// rather than a second rectangular land-cover grid. Shared by both presets.
+float3 landscapeMeadowTint(float2 worldXZ, float dryness, float bankMoisture, uint seed) {
+    const float2 warp = float2(
+        terrain_hash01(worldXZ, seed ^ 0x4d435231U, 310.0f),
+        terrain_hash01(worldXZ + float2(73.0f, -139.0f), seed ^ 0x4d435232U, 270.0f));
+    const float2 domain = worldXZ + (warp - .5f) * 120.0f;
+    const float region = terrain_hash01(domain, seed ^ 0x4d435233U, 175.0f);
+    const float sward = terrain_hash01(domain + float2(41.0f, -63.0f), seed ^ 0x4d435234U, 47.0f);
+    const float turf = terrain_hash01(domain, seed ^ 0x4d435235U, 13.0f);
+    const float damp = smoothstep(.36f, .64f, region * .72f + sward * .28f + bankMoisture * .12f);
+    const float straw = smoothstep(.44f, .65f, (1.0f - region) * .65f + sward * .35f + dryness * .10f);
+    float3 tint = lerp(float3(.92f, .96f, .86f), float3(.46f, .72f, .52f), damp * .91f);
+    tint = lerp(tint, float3(1.33f, 1.13f, .66f), straw * .86f);
+    const float worn = smoothstep(.64f, .85f, turf * .65f + sward * .35f) *
+        (.08f + dryness * .24f) * (1.0f - damp);
+    tint = lerp(tint, float3(1.10f, .87f, .67f), worn);
+    // A shallow view compresses even broad meadow patches into thin horizon
+    // stripes. Use the larger metric derivative to filter that anisotropic
+    // footprint while retaining the full patch contrast on nearby ground.
+    const float metricPixel = max(length(ddx(worldXZ)), length(ddy(worldXZ)));
+    const float macroBlend = 1.0f - smoothstep(4.0f, 24.0f, metricPixel);
+    return lerp(1.0f.xxx, tint * (.78f + sward * .38f), macroBlend);
+}
+
 // Ecological colour is a world-space property, independent of camera/mesh
 // LOD and quality. Only one-hot woodland endpoints may contribute here;
 // interpolating ordinal land-cover codes would invent forest on field/rock
@@ -320,23 +348,42 @@ float3 woodlandFloorAlbedo(float3 normalizedWoodland, float2 worldXZ) {
     // Litter and low undergrowth retain their material identity even when
     // individual crowns become subpixel. Bright meadow between tiny crowns
     // previously made the entire forest look like a stippled bare hillside.
-    const float3 riparianFloor = float3(.090f, .145f, .065f);
-    const float3 denseForestFloor = float3(.080f, .120f, .055f);
-    const float3 sparseForestFloor = float3(.145f, .195f, .090f);
+    const float3 riparianFloor = float3(.064f, .100f, .046f);
+    const float3 denseForestFloor = float3(.055f, .078f, .034f);
+    const float3 sparseForestFloor = float3(.112f, .151f, .068f);
     float3 woodlandFloor = riparianFloor * normalizedWoodland.x +
         denseForestFloor * normalizedWoodland.y +
         sparseForestFloor * normalizedWoodland.z;
-    const float woodlandBroad = cinemaNoise(worldXZ / 74.0f +
+    const float2 floorDomain = worldXZ + float2(
+        cinemaNoise(worldXZ / 181.0f + 19.0f),
+        cinemaNoise(worldXZ / 157.0f - 37.0f)) * 44.0f;
+    const float woodlandBroad = cinemaNoise(floorDomain / 74.0f +
         float2(29.0f, -17.0f));
-    const float woodlandRegion = cinemaNoise(worldXZ / 230.0f +
+    const float woodlandRegion = cinemaNoise(floorDomain / 230.0f +
         float2(-11.0f, 37.0f));
-    const float woodlandGap = cinemaNoise(worldXZ / 24.0f +
+    const float woodlandGap = cinemaNoise(floorDomain / 24.0f +
         float2(13.0f, -29.0f));
-    woodlandFloor *= .88f + woodlandBroad * .10f +
-        woodlandRegion * .06f + woodlandGap * .08f;
-    woodlandFloor*=lerp(float3(.86f,.97f,.94f),float3(1.20f,1.11f,.88f),
-        smoothstep(.24f,.76f,woodlandRegion*.65f+woodlandBroad*.35f));
+    // Mossy hollows and warm litter beds make connected material masses;
+    // finer litter comes from the source texture only while it is resolved.
+    woodlandFloor *= .68f + woodlandBroad * .30f +
+        woodlandRegion * .16f + woodlandGap * .18f;
+    woodlandFloor *= lerp(float3(.66f, .90f, .78f), float3(1.38f, 1.08f, .72f),
+        smoothstep(.27f, .71f, woodlandRegion * .58f + woodlandBroad * .42f));
+    const float litterBed = smoothstep(.47f, .77f, woodlandGap * .65f + woodlandBroad * .35f);
+    woodlandFloor = lerp(woodlandFloor, float3(.091f, .071f, .039f) *
+        (.72f + woodlandBroad * .38f), litterBed * .38f);
     return woodlandFloor;
+}
+
+float woodlandSurfaceCover(float3 worldPosition, uint seed) {
+    const float canopy = woodland_canopy(worldPosition.x, worldPosition.z, seed);
+    const float footprint = max(length(ddx(worldPosition)), length(ddy(worldPosition)));
+    // Small sunlit gaps converge to their ecological area mean as their
+    // rims become only a few pixels wide. Otherwise a distant continuous
+    // woodland becomes a repeating field of bright meadow polka dots.
+    // Keep this identical for material fill/read and live ambient lighting.
+    const float gapFade = smoothstep(1.5f, 6.0f, footprint);
+    return .18f + .82f * lerp(canopy, .89f, gapFade);
 }
 
 PixelInput main(VertexInput input) {
@@ -439,6 +486,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // dry virtual tiles, using the exact same field blend as the fill pass.
     // The field-normal result is unused here; lighting keeps the cached normal.
     applyTerrainMaterialField(input);
+    input.woodlandWeights *= woodlandSurfaceCover(input.worldPosition, seedLo ^ seedHi);
     float3 color = materialColor.rgb;
     float surface_roughness = materialColor.a;
     float3 normal = materialNormal.xyz;
@@ -471,6 +519,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float soil_f=0, rock_f=0, shore_f=0, slope_deg=0, macro_noise=0, curvature=0;
 #else
     const float fieldBlend=applyTerrainMaterialField(input);
+    input.woodlandWeights *= woodlandSurfaceCover(input.worldPosition, seedLo ^ seedHi);
     // Smooth macro vertex normals only. The former screen-derivative facet
     // blend exposed every mesh triangle as a flat low-poly face up close.
     float3 normal = normalize(input.worldNormal);
@@ -548,7 +597,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float soil_start = 12.0f;
     float soil_full = 28.0f;
     float ocean_width = 14.0f;
-    float lake_width = 8.0f;
+    float lake_width = 16.0f;
     float river_width = 4.5f;
     float lowland_darken = 0.08f;
     float highland_desat = 0.10f;
@@ -558,7 +607,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     if (fixture == 3 || fixture == 5 || fixture == 6 || fixture == 7) {
         grass = float3(0.27f, 0.345f, 0.19f);
         ocean_width = 22.0f;
-        lake_width = 10.0f;
+        lake_width = 20.0f;
         lowland_darken = 0.14f;
         rock_start = 26.0f;
         rock_full = 48.0f;
@@ -679,6 +728,19 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     soil_f = min(soil_f, 1.0f - rock_f);
     grass = lerp(grass, float3(.29f, .28f, .17f) * (.90f + terrainPatch36 * .20f),
         alpine * .70f);
+    // Lowland soil is normally covered by turf, moss and litter even on a
+    // moderately sloping bank. The slope-only mineral masks above exposed a
+    // continuous grey hillside beneath an otherwise living forest. Preserve
+    // geology on true cliffs, high mountains and explicitly authored rock;
+    // a canopy opening changes the vegetation above, not the soil substrate.
+    const float ecologicalFloor = saturate(dot(input.woodlandWeights, 1.0f.xxx));
+    const float authoredRock = authored_cover ? smoothstep(5.45f, 6.0f, land_cover) : 0.0f;
+    const float livingSlope = (1.0f - smoothstep(30.0f, 48.0f, slope_deg)) *
+        (1.0f - smoothstep(320.0f, 760.0f, altitude)) * (1.0f - authoredRock);
+    const float groundRetention = livingSlope *
+        (.80f + .15f * max(ecologicalFloor, bankMoisture));
+    rock_f *= 1.0f - groundRetention * .96f;
+    soil_f *= 1.0f - groundRetention * .89f;
     const float shore_width = water_type == 1 ? ocean_width : (water_type == 3 ? river_width : lake_width);
     // Proximity includes height above the actual local water surface, including
     // elevated lakes. Low global altitude alone must never create sand. Keep
@@ -696,8 +758,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // Deposits follow a broad geographic field as well as local grain; this
     // avoids a perfectly uniform band at a fixed height along an entire lake.
     const float shore_fraction=.36f+.38f*far_macro+.18f*shore_patch+.08f*shore_grain;
+    // Actual authored lake distance owns the width. The packed 3-bit proximity
+    // saturates after a few metres and otherwise clips every gravel patch to
+    // the same hard line, even when the ecological bank varies continuously.
+    const float effectiveShoreWidth = shore_width *
+        (water_type == 2U ? .60f + shore_patch * 1.05f : 1.0f);
     const float shore_distance=input.shoreDistance>=0 ?
-        max(input.shoreDistance/max(1.0f,water_type==3U?22.0f:shore_width),water_type!=0U?1.0f-shore_packed:0.0f) :
+        max(input.shoreDistance/max(1.0f,water_type==3U?22.0f:effectiveShoreWidth),
+            water_type!=0U && water_type!=2U?1.0f-shore_packed:0.0f) :
         1.0f-shore_packed;
     const float shore_slope=1.0f-smoothstep(water_type==3U?10.0f:12.0f,
         water_type==3U?25.0f:28.0f,slope_deg);
@@ -744,6 +812,9 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     grass *= lerp(1.0f.xxx, float3(.78f, .92f, .74f), lushSward * .75f * meadowWeight);
     grass *= lerp(1.0f.xxx, float3(1.17f, 1.10f, .84f), dryStretch * .65f * meadowWeight);
     grass *= 1.0f - tussock * .05f * meadowWeight;
+    const float3 meadowTint = landscapeMeadowTint(input.worldPosition.xz,
+        regionalDryness, bankMoisture, seed);
+    grass *= meadowTint;
     const float screeMidWeight = soil_f * slopeWeather *
         (0.32f + hollow * .38f + (1.0f - geologyPatch) * .24f);
 
@@ -928,6 +999,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             (.80f+macro_noise*.35f),uplandMeadow*(.18f+regionalDryness*.32f));
         meadow *= .82f + terrainPatch78 * .22f +
             terrainPatch12 * .10f;
+        meadow *= meadowTint;
         // Fully replace the grass component. Retaining 8% of the legacy
         // vertex land-cover palette exposed each residency rectangle.
         color=lerp(color,meadow,grass_f);
@@ -1038,6 +1110,30 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     color*=1-dampShore*.35f;
     surface_roughness=lerp(surface_roughness,.38f,dampShore);
     if (!cinemaEnabled()) {
+        // Gravel and damp organic silt are lake-bank materials in ordinary
+        // play too. A wide, broken dry apron meets the meadow; only the first
+        // metre remains dark and wet. Distance is geographic, never altitude.
+        [branch] if (shore_f > .001f) {
+            const float bankDistance = input.shoreDistance >= 0.0f ?
+                input.shoreDistance : (1.0f - shore_packed) * shore_width;
+            const float bankPatch = terrain_hash01(input.worldPosition.xz,
+                seed ^ 0x42414e4bU, 27.0f);
+            const float wetBank = 1.0f - smoothstep(.35f, 2.8f, bankDistance);
+            const float dryBank = smoothstep(1.1f, 9.0f, bankDistance);
+            float3 bank = lerp(float3(.075f, .092f, .073f),
+                lerp(float3(.191f, .184f, .145f), float3(.307f, .277f, .208f), bankPatch), dryBank);
+            const float bankFootprint = max(length(dpdx), length(dpdy));
+            const float gravelFade = 1.0f - smoothstep(.18f, 1.6f, bankFootprint);
+            [branch] if (roadTextureSliceCount >= 13U && gravelFade > .001f) {
+                const float3 gravelPhoto = sampleTerrainInteriorPatches(
+                    input.worldPosition.xz, dpdx.xz, dpdy.xz, 1.2f, 12.0f,
+                    seed ^ 0x414c4c55U).rgb;
+                bank *= lerp(1.0f.xxx, clamp(gravelPhoto /
+                    float3(.1782f, .1544f, .1264f), .52f.xxx, 1.58f.xxx), gravelFade * .65f);
+            }
+            color = lerp(color, bank * (1.0f - wetBank * .12f), shore_f);
+            surface_roughness = lerp(surface_roughness, lerp(.43f, .79f, dryBank), shore_f);
+        }
         // The same ecological floor is retained at every camera height and
         // quality. Rock and the sampled bank remain exposed; woodland cannot
         // spread into a clearing that has no one-hot forest membership.
@@ -1202,9 +1298,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float3 moonDirection = normalize(float3(-sun.x, max(0.32f, sun.y), -sun.z));
     const float moonNdotl = saturate(dot(normal, moonDirection));
     const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
+    const float forestMembership=saturate(input.woodlandWeights.x+
+        input.woodlandWeights.y+input.woodlandWeights.z);
     const float grassWrap = pow(saturate(dot(normal, sun) * 0.55f + 0.45f), 1.8f);
     const float3 grassSubsurface = color * float3(1.16f, 0.98f, 0.44f) *
-        grassWrap * grass_f * (0.22f + 0.48f * shadow) * daylight * 0.24f * cloudSun;
+        grassWrap * grass_f * (0.22f + 0.48f * shadow) * daylight * 0.24f * cloudSun *
+        (1.0f - forestMembership * .88f);
     // Terrain-facing ambient response preserves geographic slope relief even
     // when indirect skylight dominates. It follows the actual sun and normal,
     // stays neutral on level ground and does not change the terrain geometry.
@@ -1217,12 +1316,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // Woodland membership is interpolated from actual authored forest
     // classes, not a height or distance stripe. Only the grass/floor share is
     // sheltered; exposed rock and the sampled shore keep their own lighting.
-    const float forestMembership=saturate(input.woodlandWeights.x+
-        input.woodlandWeights.y+input.woodlandWeights.z);
     const float forestFloorShelter=forestMembership*smoothstep(.15f,.70f,grass_f)*
         (1.0f-saturate(shore_packed));
     const float terrainAmbientVisibility=(1.0f-.30f*slopeRelief*sheltered*daylight)*
-        (1.0f-.24f*valleyHollow*slopeRelief)*(1.0f-.32f*forestFloorShelter);
+        (1.0f-.24f*valleyHollow*slopeRelief)*(1.0f-.48f*forestFloorShelter);
     const float3 lighting = sceneAmbientColor() * (0.86f + hemi * 0.42f) * terrainAmbientVisibility +
         moonColor * moonNdotl * 0.24f +
         sunColor * (ndotl * 0.86f * shadow * daylight * cloudSun);

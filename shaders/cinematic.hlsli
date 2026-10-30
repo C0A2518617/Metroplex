@@ -229,30 +229,49 @@ float waterGradientNoise(float2 p) { return waterGradientNoiseDerivative(p).x; }
 float3 cinemaWaterNormal(float2 xz,float seconds,float waveDetail,uint quality,float openWater) {
     float2 slope=0;
     const float worldFootprint=max(length(ddx(xz)),length(ddy(xz)));
+    // Bend the wave trains over a broad, slowly moving wind field. Without
+    // this the gradient-noise cells remain visible as a crosshatched lattice
+    // in the foreground, even when individual octaves have different angles.
+    const float warpFrequency=.0067f;
+    const float warpMetres=14.0f;
+    const float2 warpUv=xz*warpFrequency+float2(.0011f,-.0007f)*seconds;
+    const float3 warpX=waterGradientNoiseDerivative(warpUv+float2(11.7f,37.2f));
+    const float3 warpZ=waterGradientNoiseDerivative(warpUv+float2(-29.4f,5.9f));
+    const float2 wavePosition=xz+float2(warpX.x,warpZ.x)*warpMetres;
+    const float2 warpDx=float2(1.0f,0.0f)+
+        float2(warpX.y,warpZ.y)*(warpFrequency*warpMetres);
+    const float2 warpDz=float2(0.0f,1.0f)+
+        float2(warpX.z,warpZ.z)*(warpFrequency*warpMetres);
     // Continuous metric bands; every quality tier keeps swell and wind waves.
     // Filter gradient noise before its shortest features cross a pixel.
     const uint octaveCount=quality==0U?4U:quality==1U?5U:quality==2U?6U:7U;
     float frequency=.018f, amplitude=.025f;
-    // Wind sea (FFT-like at noise cost): each octave is a wave train whose
-    // crests stretch across one prevailing wind, spread +-35 degrees, and
-    // travel at a damped deep-water phase speed sqrt(g/k). Short octaves
-    // spread wider, as in a directional spectrum, so no single axis repeats.
+    // A directional spectrum keeps long wind waves aligned while shorter
+    // ripples cross them. Noncommensurate frequencies and independent phase
+    // offsets prevent the octaves reinforcing one repeating grid.
     const float windAngle=.62f;
     [loop] for(uint octave=0;octave<octaveCount;++octave) {
         const float attenuation=1-smoothstep(.10f,.34f,worldFootprint*frequency);
         if (attenuation<=.001f) break;
-        const float spread=lerp(.42f,.78f,float(octave)/6.0f);
-        const float angle=windAngle+sin(float(octave)*2.39996f)*spread;
+        const float spread=lerp(.45f,1.12f,float(octave)/6.0f);
+        const float angle=windAngle+sin(float(octave)*2.39996f+.43f)*spread;
         const float c=cos(angle), sn=sin(angle);
-        const float2 rotated=float2(c*xz.x-sn*xz.y,sn*xz.x+c*xz.y);
-        const float crestLength=lerp(.40f,.70f,float(octave)/6.0f);
+        const float2 rotated=float2(c*wavePosition.x-sn*wavePosition.y,
+            sn*wavePosition.x+c*wavePosition.y);
+        const float crestLength=lerp(.28f,.63f,float(octave)/6.0f);
         const float phaseSpeed=sqrt(9.81f/(6.2831853f*frequency))*.30f;
         const float2 q=float2(rotated.x*frequency-phaseSpeed*frequency*seconds,
-            rotated.y*frequency*crestLength)+float(octave)*17.3f;
+            rotated.y*frequency*crestLength)+float2(17.31f,31.73f)*float(octave);
         const float2 g=waterGradientNoiseDerivative(q).yz*float2(1.0f,crestLength);
-        slope+=float2(c*g.x+sn*g.y,-sn*g.x+c*g.y)*amplitude*attenuation*
-            lerp(.30f,1.0f,openWater);
-        frequency*=2.05f;
+        const float2 worldGradient=float2(c*g.x+sn*g.y,-sn*g.x+c*g.y);
+        // Apply the warp Jacobian so normals follow the same continuous
+        // field through its compressed and expanded wave groups.
+        // Sheltered inland water carries broad ripples, with much less short
+        // chop than open sea. Keep that falloff continuous through the bands.
+        const float inlandChop=lerp(1.0f,.56f,saturate(float(octave)/5.0f));
+        const float exposure=lerp(.30f,1.0f,openWater)*lerp(inlandChop,1.0f,openWater);
+        slope+=float2(dot(worldGradient,warpDx),dot(worldGradient,warpDz))*amplitude*attenuation*exposure;
+        frequency*=octave%2U==0U?2.17f:1.93f;
         amplitude*=.72f;
     }
     return normalize(float3(-slope.x*waveDetail,1,-slope.y*waveDetail));
@@ -466,7 +485,7 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     // turbid; dry winter water is clearer and bluer.
     const float season=saturate(humidity);
     float3 shallowTint=waterKind==1U ? float3(.014f,.070f,.080f) :
-        waterKind==3U ? float3(.036f,.056f,.040f) : float3(.016f,.064f,.058f);
+        waterKind==3U ? float3(.036f,.056f,.040f) : float3(.022f,.071f,.062f);
     float3 deepTint=waterKind==1U ? float3(.006f,.027f,.064f) :
         waterKind==3U ? float3(.022f,.040f,.036f) : float3(.009f,.034f,.052f);
     shallowTint*=lerp(float3(.88f,.98f,1.10f),float3(1.08f,1.08f,.90f),season);
@@ -485,13 +504,18 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
         float3(.72f,.35f,.26f),openWater)*lerp(.80f,1.18f,season)*(waterKind==3U?1.6f:1.0f));
     body=lerp(body,bed,transmission);
     const float suspendedLight=(1.0f-exp(-depth*1.1f))*exp(-depth*.48f);
-    body+=float3(.004f,.009f,.008f)*suspendedLight*day;
+    // A little diffuse suspended light keeps a dark organic lake bed from
+    // becoming a black ribbon. It vanishes at the dry edge and in deep water,
+    // so the true bed and the Fresnel reflection still define the shoreline.
+    const float3 shallowScatter=waterKind==2U ?
+        float3(.013f,.026f,.019f) : float3(.004f,.009f,.008f);
+    body+=shallowScatter*suspendedLight*day;
     // The bottom remains readable in the first few metres, then gives way
-    // continuously to the deeper green body. Small moving light filaments
-    // appear only over the shallow bed and fade before their footprint aliases
-    // at distant LODs; they do not change the physical shoreline geometry.
+    // continuously to the deeper green body. Clear coastal water can resolve
+    // caustics; over a turbid lake they looked like a drawing of noise contours
+    // over the entire foreground. Inland water keeps the diffuse scatter above.
     const float shoal=1.0f-smoothstep(.35f,3.2f,depth);
-    [branch] if (quality>0U && shoal>0.0f && footprint<1.8f && day>.02f) {
+    [branch] if (waterKind==1U && quality>0U && shoal>0.0f && footprint<1.8f && day>.02f) {
         const float2 causticUv=xz*.57f+float2(.017f,-.023f)*seconds;
         const float warp=waterGradientNoise(causticUv*.37f+17.0f)*.22f;
         const float filament=1.0f-smoothstep(.025f,.12f,
@@ -509,20 +533,25 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     float k=alpha*.5f;
     float geometry=nv/(nv*(1-k)+k)*nl/(nl*(1-k)+k);
     float f=.0204f+.9796f*pow(1-saturate(dot(view,h)),5);
-    float solar=min(3.0f,d*geometry*f/max(4*nv,.001f))*.85f;
-    // Sun glitter: world-anchored wavelet facets about a pixel wide, each
-    // re-tilting a few times a second. A facet that mirrors the sun flashes.
-    // Bounded per facet, so the glitter path never becomes a solid stripe.
-    {
-        const float facet=max(.30f,footprint*1.6f);
-        const float2 cell=floor(xz/facet);
-        const float slot=floor(seconds*6.0f+frac(sin(dot(cell,float2(7.13f,3.71f)))*91.7f)*6.0f);
-        const float h1=frac(sin(dot(cell,float2(12.9898f,78.233f))+slot*.7311f)*43758.5453f);
-        const float h2=frac(sin(dot(cell,float2(39.3468f,11.135f))+slot*1.3731f)*24634.6345f);
-        const float3 tilted=normalize(n+float3(h1-.5f,0.0f,h2-.5f)*.42f);
+    float solar=min(3.0f,d*geometry*f/max(4*nv,.001f))*1.02f;
+    // Resolved short waves catch the sun in moving, irregular flecks. The
+    // old screen-sized square cells exposed a second grid and changed identity
+    // whenever the camera moved. This field stays anchored in world metres;
+    // unresolved wave energy remains in the variance-filtered GGX lobe above.
+    const float glitterResolution=1.0f-smoothstep(.18f,1.4f,footprint);
+    [branch] if (glitterResolution>.001f && sun.y>.01f && day>.01f) {
+        const float3 shortWaveA=waterGradientNoiseDerivative(
+            xz*.73f+float2(-.31f,.17f)*seconds);
+        const float2 crossUv=float2(.7986f*xz.x-.6018f*xz.y,
+            .6018f*xz.x+.7986f*xz.y)*1.31f+float2(.23f,.34f)*seconds;
+        const float3 shortWaveB=waterGradientNoiseDerivative(crossUv+19.7f);
+        const float2 crossSlope=float2(.7986f*shortWaveB.y+.6018f*shortWaveB.z,
+            -.6018f*shortWaveB.y+.7986f*shortWaveB.z);
+        const float2 microSlope=(shortWaveA.yz+crossSlope*.62f)*.15f;
+        const float3 tilted=normalize(n+float3(microSlope.x,0.0f,microSlope.y));
         const float mirror=dot(reflect(-view,tilted),sun);
-        solar+=smoothstep(.9972f,.9994f,mirror)*step(.45f,frac(h1*7.31f+h2))*
-            lerp(.9f,2.2f,openWater)*(1.0f-wet)*smoothstep(.01f,.08f,sun.y);
+        solar+=smoothstep(.9972f,.9995f,mirror)*glitterResolution*
+            lerp(.8f,1.8f,openWater)*(1.0f-wet)*smoothstep(.01f,.08f,sun.y);
     }
     // Very restrained foam only where actual shallow water meets a bank.
     // It fades in metres and by footprint; it cannot paint a map-wide stripe.

@@ -2227,8 +2227,9 @@ float4 shadeSurface(PixelInput input) {
         const float shallowFloor=input.roadCoordinates.y>.5f ? 3.0f :
             3.0f*smoothstep(400.0f,1200.0f,viewDistance);
         const float depth=max(bedDepth,shallowFloor);
+        const float openWater=input.traffic==20U?1.0f:input.traffic==23U?0.0f:.45f;
         const float3 n=cinemaWaterNormal(xz,waterAnimationTime,waterTuning.x,
-            uint(vegetationTuning.z),input.traffic==20U?1.0f:.3f);
+            uint(vegetationTuning.z),openWater);
         const float2 refractedUv=clamp(uv+n.xz*min(depth,3.0f)*.002f,
             .5f/dimensions,1-.5f/dimensions);
         float3 refractedPosition;
@@ -2248,7 +2249,7 @@ float4 shadeSurface(PixelInput input) {
             input.traffic==20U?1U:input.traffic==23U?3U:2U,
             input.worldPosition,bed,validBed?1.0f:0.0f,
             cinemaEnabled() ? .5f : seasonalGround.z,
-            input.traffic==20U ? n : 0.0f.xxx,cacheWeight);
+            n,cacheWeight);
         lit=waterResult.rgb;
         const float waveCrest = disasterWaveCrest(xz);
         cachedSkyContribution=waterResult.a*(1.0f-waveCrest*.20f)*

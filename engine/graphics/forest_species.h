@@ -40,6 +40,21 @@ inline constexpr std::array<ForestSpecies,20> forest_species{{
 inline constexpr std::uint32_t terrain_vegetation_species_shift=10U;
 inline constexpr std::uint32_t terrain_vegetation_species_mask=31U<<terrain_vegetation_species_shift;
 
+inline bool forest_woodland_cover(terrain::TerrainLandCover cover) noexcept {
+    return cover == terrain::TerrainLandCover::Forest ||
+        cover == terrain::TerrainLandCover::SparseForest ||
+        cover == terrain::TerrainLandCover::RiparianForest;
+}
+
+// Mixed ages retain a closed upper canopy while adding real rooted saplings.
+// The draw belongs to a world tree, never to its current camera or LOD.
+inline double forest_age_scale(double draw) noexcept {
+    draw=std::clamp(draw,0.0,1.0);
+    if(draw<.15) return .30 + draw/.15*.30;
+    if(draw<.32) return .60 + (draw-.15)/.17*.35;
+    return .95 + (draw-.32)/.68*.39;
+}
+
 // Coverage is evaluated before placement exclusions, and is independent of
 // camera and LOD. Sparse woodland contains dense patches and open clearings.
 inline double forest_site_density(terrain::TerrainLandCover cover, double moisture,

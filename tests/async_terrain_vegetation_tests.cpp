@@ -1,5 +1,6 @@
 #include "engine/graphics/async_terrain_vegetation.h"
 #include "engine/terrain/hachiyo_region.h"
+#include "shaders/woodland_ecology.h"
 #include <chrono>
 #include <cstring>
 #include <iostream>
@@ -156,6 +157,28 @@ int main() {
         const auto expected = reference(view);
         require(expected.instances > 100, "vacuous empty reference");
         {
+            // Validate the emitted world, including ecological acceptance and
+            // species height; a helper's lottery alone cannot establish this.
+            std::size_t short_trees=0U,canopy_trees=0U,total_trees=0U;
+            double shortest=1000.0,tallest=0.0;
+            for(const auto& tile:expected.tiles) for(const auto& tree:tile.instances) {
+                const auto species=(tree.land_cover & graphics::terrain_vegetation_species_mask)>>
+                    graphics::terrain_vegetation_species_shift;
+                const double height=10.5*graphics::forest_species[species].height*tree.scale;
+                require(std::isfinite(height) && height>0.0,"placement emitted invalid tree height");
+                const auto cover=static_cast<terrain::TerrainLandCover>(tree.land_cover & 255U);
+                if(graphics::forest_woodland_cover(cover))
+                    require(graphics::woodland_canopy(tree.position[0],tree.position[2],
+                        static_cast<std::uint32_t>(config.seed)^static_cast<std::uint32_t>(config.seed>>32U))>0.0F,
+                        "tree occupies a sunlit clearing in the shared ground material");
+                shortest=std::min(shortest,height);tallest=std::max(tallest,height);
+                short_trees+=height<7.0;canopy_trees+=height>12.0;++total_trees;
+            }
+            require(short_trees>total_trees/100U && canopy_trees>total_trees/10U &&
+                shortest<6.0 && tallest>17.0 && tallest>shortest*3.0,
+                "actual woodland placement lost young trees or the varied upper canopy");
+        }
+        {
             graphics::TerrainVegetationTile dense; dense.id={0,0};
             for(unsigned z=0;z<4;++z) for(unsigned x=0;x<4;++x) {
                 graphics::TerrainVegetationInstance tree;
@@ -181,6 +204,46 @@ int main() {
             require(members==16U && scene->instance_count==16U,"stand removed canonical trees");
             require(graphics::prepare_vegetation_render_scene(std::span(&dense,1),scene)==scene,
                 "unchanged stand tile did not reuse its resident payload");
+            auto sapling_cell=dense;
+            for(auto& tree:sapling_cell.instances) tree.scale=.55F;
+            const auto sapling_scene=graphics::prepare_vegetation_render_scene(std::span(&sapling_cell,1));
+            require(sapling_scene->tiles.front()->instances[graphics::vegetation_stand_variant].empty(),
+                "rooted saplings turned into mature distant canopy");
+            std::size_t sapling_count=0U;
+            for(std::size_t species=0U;species<graphics::forest_species.size();++species)
+                for(const auto& tree:sapling_scene->tiles.front()->instances[species]) {
+                    require(tree.scale==.55F && (tree.land_cover & graphics::vegetation_stand_member_bit)==0U,
+                        "sapling height or individual fallback changed");
+                    ++sapling_count;
+                }
+            require(sapling_count==dense.instances.size(),"sapling fallback lost canonical trees");
+            auto layered=dense;
+            for(std::size_t i=0U;i<layered.instances.size();++i)
+                layered.instances[i].scale=i%2U==0U?1.0F:1.8F;
+            const auto layered_scene=graphics::prepare_vegetation_render_scene(std::span(&layered,1));
+            require(layered_scene->tiles.front()->instances[graphics::vegetation_stand_variant].empty(),
+                "mixed-height woodland flattened into a fixed-height stand");
+            for(const bool growth:{false,true}) {
+                auto tall=dense;
+                for(std::size_t i=0U;i<tall.instances.size();++i) {
+                    tall.instances[i].scale=2.0F+.3F*static_cast<float>(i)/15.0F;
+                    if(growth) tall.instances[i].land_cover|=graphics::terrain_vegetation_full_growth_bit;
+                }
+                const auto tall_scene=graphics::prepare_vegetation_render_scene(std::span(&tall,1));
+                require(tall_scene->tiles.front()->instances[graphics::vegetation_stand_variant].empty(),
+                    "uniform tall grove shrank into a shorter distant stand");
+                std::size_t preserved=0U;
+                for(std::size_t species=0U;species<graphics::forest_species.size();++species)
+                    for(const auto& tree:tall_scene->tiles.front()->instances[species]) {
+                        const auto original=std::find_if(tall.instances.begin(),tall.instances.end(),
+                            [&](const auto& source){return source.stable_id==tree.stable_id;});
+                        require(original!=tall.instances.end() && tree.scale==original->scale &&
+                            (tree.land_cover & graphics::vegetation_stand_member_bit)==0U,
+                            "tall individual fallback changed its source height or identity");
+                        ++preserved;
+                    }
+                require(preserved==tall.instances.size(),"tall grove fallback lost trees");
+            }
             // Ground-normal metadata does not touch either source identity or
             // the nine existing six-bit root heights in a stand ID.
             const auto normal=graphics::vegetation_terrain_normal_pack(.30F,-.20F);
@@ -234,18 +297,17 @@ int main() {
                     }
             require(shrub_records==3U,"shore shrub disappeared across LODs");
             auto full_growth=dense;
-            for(auto& tree:full_growth.instances) tree.land_cover|=graphics::terrain_vegetation_full_growth_bit;
+            for(auto& tree:full_growth.instances) {
+                tree.scale=1.5F;tree.land_cover|=graphics::terrain_vegetation_full_growth_bit;
+            }
             auto full_scene=graphics::prepare_vegetation_render_scene(std::span(&full_growth,1));
             const auto& grown_proxy=full_scene->tiles.front()->instances[graphics::vegetation_stand_variant].front();
             require((grown_proxy.land_cover & graphics::terrain_vegetation_full_growth_bit)!=0U,
                 "fully grown interior cell lost its proxy growth flag");
             auto mixed=full_growth;mixed.instances.front().land_cover&=~graphics::terrain_vegetation_full_growth_bit;
             auto mixed_scene=graphics::prepare_vegetation_render_scene(std::span(&mixed,1));
-            const auto& mixed_proxy=mixed_scene->tiles.front()->instances[graphics::vegetation_stand_variant].front();
-            require((mixed_proxy.land_cover & graphics::terrain_vegetation_full_growth_bit)==0U,
-                "mixed or shoreline cell incorrectly enlarged its proxy");
-            require(grown_proxy.stable_id==mixed_proxy.stable_id && grown_proxy.position[1]==mixed_proxy.position[1],
-                "proxy growth changed packed roots or the stand base");
+            require(mixed_scene->tiles.front()->instances[graphics::vegetation_stand_variant].empty(),
+                "mixed growth flags shrank 1.5x trees into a 1x proxy");
             // A supported grove that occupies only one part of a 32 m cell
             // should aggregate without painting the empty half. An isolated
             // tree in the same cell must remain a full source record.

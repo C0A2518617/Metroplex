@@ -33,6 +33,7 @@ function(metroplex_add_shader_targets)
                 -Fo "${SHADER_OUTPUT_DIR}/terrain_shadow_ps.cso"
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_material_field.hlsli"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/woodland_ecology.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/engine/graphics/terrain_visualization.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/atmosphere.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_lighting.hlsli"

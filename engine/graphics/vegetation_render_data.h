@@ -158,6 +158,7 @@ prepare_vegetation_render_scene(std::span<const TerrainVegetationTile> tiles,
                 std::vector<std::uint64_t> partial_members;
                 std::uint32_t crown_mask=0U;
                 float low=1e30F,high=-1e30F;
+                float minimum_scale=1e30F,maximum_scale=0.0F;
                 Stand() { nearest2.fill(1e30F);root_id.fill(std::numeric_limits<std::uint64_t>::max()); }
             };
             std::map<std::uint32_t,Stand> stands;
@@ -165,10 +166,13 @@ prepare_vegetation_render_scene(std::span<const TerrainVegetationTile> tiles,
                 return vegetation_render_detail::morton_cell(tree,source->id) & ~3U;
             };
             if(lod==2U) for(const auto& tree:source->instances) {
-                // Low shore shrubs must never be replaced by tree-height lobes.
-                if((tree.land_cover & terrain_vegetation_lake_scrub_bit)!=0U) continue;
+                // Saplings and low shore shrubs must retain their real height
+                // instead of being replaced by mature tree-height lobes.
+                if((tree.land_cover & terrain_vegetation_lake_scrub_bit)!=0U || tree.scale<1.0F) continue;
                 auto& stand=stands[stand_key(tree)]; ++stand.count;
                 stand.trees.push_back(&tree);
+                stand.minimum_scale=std::min(stand.minimum_scale,tree.scale);
+                stand.maximum_scale=std::max(stand.maximum_scale,tree.scale);
                 stand.full_growth=stand.full_growth &&
                     (tree.land_cover & terrain_vegetation_full_growth_bit)!=0U;
                 const float local_x=tree.position[0]-(static_cast<float>(source->id.x)*512.0F);
@@ -203,6 +207,13 @@ prepare_vegetation_render_scene(std::span<const TerrainVegetationTile> tiles,
             // a supported partial stand only from overlapping interior crowns;
             // unassigned source trees stay in the ordinary Far/Tiny stream.
             for(auto& [cell_key,stand]:stands) {
+                // Fixed-height stands represent only a narrow band around
+                // their actual 1x/1.5x shader transform. A uniform grove of
+                // tall trees is no more replaceable than a layered age mix.
+                const float proxy_scale=stand.full_growth?1.5F:1.0F;
+                if(stand.maximum_scale>stand.minimum_scale*1.35F ||
+                    stand.minimum_scale<proxy_scale*.80F ||
+                    stand.maximum_scale>proxy_scale*1.20F) continue;
                 stand.full_stand=dense(stand);
                 if(stand.full_stand) { stand.crown_mask=0x1ffU;continue; }
                 // Cap the quadratic adjacency search on pathological compressed
@@ -286,7 +297,7 @@ prepare_vegetation_render_scene(std::span<const TerrainVegetationTile> tiles,
                 else std::sort(stand.partial_members.begin(),stand.partial_members.end());
             }
             const auto eligible=[&](const TerrainVegetationInstance& tree) {
-                if((tree.land_cover & terrain_vegetation_lake_scrub_bit)!=0U) return false;
+                if((tree.land_cover & terrain_vegetation_lake_scrub_bit)!=0U || tree.scale<1.0F) return false;
                 const auto found=stands.find(stand_key(tree));
                 if(found==stands.end()) return false;
                 const auto& stand=found->second;

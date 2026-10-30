@@ -1,6 +1,7 @@
 #include "engine/graphics/terrain_vegetation.h"
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/forest_lod.h"
+#include "shaders/woodland_ecology.h"
 
 #include "engine/transport/road_geometry.h"
 
@@ -352,6 +353,25 @@ std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(
                     const double local_patch = vegetation_noise(seed ^ 0x574F4F4432000000ULL,
                         x + 113.0, z - 71.0, 270.0);
                     const double patch = broad_patch * 0.64 + local_patch * 0.36;
+                    const bool woodland = forest_woodland_cover(cover);
+                    // Sample the real ecological edge, including small gaps.
+                    // A band of young trees outside and shorter crowns inside
+                    // prevents the categorical cover boundary becoming a wall.
+                    double neighboring_woodland = woodland ? 1.0 : 0.0;
+                    if (authored.available && !authored.water &&
+                        (woodland || cover == terrain::TerrainLandCover::OpenLand ||
+                            cover == terrain::TerrainLandCover::Grassland)) {
+                        unsigned wooded = 0U;
+                        constexpr std::array<std::array<double,2>,4> offsets{{
+                            {{-32.0,0.0}},{{32.0,0.0}},{{0.0,-32.0}},{{0.0,32.0}}}};
+                        for (const auto& offset : offsets) {
+                            const auto neighbor = terrain.sample_authored_surface(x+offset[0],z+offset[1]);
+                            wooded += neighbor.available && !neighbor.water &&
+                                forest_woodland_cover(neighbor.land_cover);
+                        }
+                        neighboring_woodland = wooded * .25;
+                    }
+                    const bool woodland_fringe = !woodland && neighboring_woodland > 0.0;
                     // A sheltered bank does not form an identical-width
                     // clearing around an entire lake. Modulate the fade in
                     // world space while keeping its first eight metres empty.
@@ -368,9 +388,18 @@ std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(
                     // openings with an empty centre and a short transition.
                     // Broad probabilistic thinning would turn closed crowns
                     // back into isolated dots. All canonical LODs share this.
-                    const double clearing = cover == terrain::TerrainLandCover::Forest ?
-                        smooth_unit((patch - 0.20) / 0.12) : 1.0;
-                    const double edge_fit = terrain_vegetation_lake_scrub(authored);
+                    const auto ecology_seed = static_cast<std::uint32_t>(terrain.config().seed) ^
+                        static_cast<std::uint32_t>(terrain.config().seed >> 32U);
+                    const double clearing = woodland ?
+                        woodland_canopy(static_cast<float>(x), static_cast<float>(z), ecology_seed) : 1.0;
+                    auto scrub_sample = authored;
+                    if (authored.available && authored.water_kind == terrain::TerrainWaterKind::Lake) {
+                        const double bank_width = .58 + 1.10 * vegetation_noise(
+                            seed ^ 0x5343525542574944ULL,x,z,145.0);
+                        scrub_sample.river_bank_distance = 8.0 +
+                            (authored.river_bank_distance - 8.0) * bank_width;
+                    }
+                    const double edge_fit = terrain_vegetation_lake_scrub(scrub_sample);
                     const bool lake_edge = edge_fit > 0.0;
                     const double base_density = projected_lod_density(cover, request.lod,
                         authored.available ? authored.moisture : 0.5, patch,
@@ -379,11 +408,15 @@ std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(
                     // than introducing a second unbounded prop population.
                     // Coherent patches form connected low shrub groups while
                     // the shore-distance envelope keeps the water margin open.
-                    const double scrub_patch = lake_edge ? vegetation_noise(
-                        seed ^ 0x5343525542504154ULL, x, z, 90.0) : 0.0;
+                    const double scrub_patch = vegetation_noise(
+                        seed ^ 0x5343525542504154ULL, x, z, 48.0);
+                    const double scrub_grove = smooth_unit((scrub_patch-.34)/.27);
+                    const double fringe_density = woodland_fringe ?
+                        .26 * neighboring_woodland * scrub_grove : 0.0;
                     const double density = shoreline * clearing *
-                        std::max(base_density, (0.45 + 0.30 * scrub_patch) * edge_fit);
-                    if (unit(random) > density) { ++local.biome_rejected; continue; }
+                        std::max({base_density * (woodland ? .52+.48*neighboring_woodland : 1.0),
+                            .88 * scrub_grove * edge_fit, fringe_density});
+                    if (density <= 0.0 || unit(random) > density) { ++local.biome_rejected; continue; }
                     const auto gradient = terrain.sample_gradient(x, z);
                     double dx = 0.0, dz = 0.0;
                     if (gradient) {
@@ -421,9 +454,15 @@ std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(
                     instance.position[2] = static_cast<float>(z);
                     const double forest_scale = cover == terrain::TerrainLandCover::Forest ? 1.08 :
                         cover == terrain::TerrainLandCover::RiparianForest ? 1.04 : 1.0;
-                    const double size = lake_edge ? 0.75 + 0.30 * unit(random ^ 0x534852554253495AULL) :
-                        (2.5 + unit(random >> 31U) * 2.0) / 3.5 * forest_scale *
-                        (0.80 + 0.20 * shoreline) * forest_interior_growth(cover,shoreline);
+                    const double age = forest_age_scale(unit(random ^ 0x414745434F484F52ULL));
+                    const double stand_vigour = .83 + .32 * vegetation_noise(
+                        seed ^ 0x5354414E44414745ULL,x,z,180.0);
+                    const double edge_maturity = woodland ?
+                        (.53+.47*neighboring_woodland)*(.62+.38*clearing) : 1.0;
+                    const double size = lake_edge ? .48 + .72 * unit(random ^ 0x534852554253495AULL) :
+                        woodland_fringe ? .28 + .42 * unit(random ^ 0x4652494E47454147ULL) :
+                        age * stand_vigour * forest_scale * edge_maturity *
+                        (0.65 + 0.35 * shoreline) * forest_interior_growth(cover,shoreline);
                     instance.scale = static_cast<float>(size);
                     instance.yaw = static_cast<float>(unit(random >> 43U) * 6.283185307179586);
                     // Broad smooth fields produce recognizable mixed stands,
@@ -444,7 +483,8 @@ std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(
                         (static_cast<std::uint32_t>(request.lod) << 8U) |
                         (species << terrain_vegetation_species_shift) |
                         (lake_edge ? terrain_vegetation_lake_scrub_bit : 0U) |
-                        (forest_interior_growth(cover,shoreline)>=1.5 ? terrain_vegetation_full_growth_bit : 0U) |
+                        (forest_interior_growth(cover,shoreline)>=1.5 && size>=1.25 &&
+                            neighboring_woodland>=.99 && clearing>=.99 ? terrain_vegetation_full_growth_bit : 0U) |
                         (vegetation_terrain_normal_pack(static_cast<float>(-dx/std::sqrt(1.0+slope*slope)),
                             static_cast<float>(-dz/std::sqrt(1.0+slope*slope))) <<
                             vegetation_terrain_normal_source_shift);
