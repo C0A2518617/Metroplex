@@ -4,10 +4,10 @@
 
 ## PCとクラウドのGitHub同期
 
-リポジトリ直下の `cloud_upload.bat` と `cloud_download.bat` で、現在のブランチとその upstream を同期する。GitHub認証が済んでいることが前提。
+リポジトリ直下の `cloud_upload.bat` と `cloud_download.bat` で、GitHubと同期する。GitHub認証が済んでいることが前提。
 
 - `cloud_upload.bat`: 変更一覧を表示して確認後、作業ツリーの変更をすべてコミットし、upstreamへpushする。変更がない場合も、既存のローカルコミットをpushする。
-- `cloud_download.bat`: 作業ツリーがクリーンな場合にupstreamをpullし、ローカルだけのコミットがあればその上へrebaseする。未コミット変更がある場合は停止する。変更が競合した場合はrebaseが止まるので、競合を解決して `git rebase --continue`、または `git rebase --abort` を実行する。
+- `cloud_download.bat`: 最新のブランチ一覧を取得し、番号または名前で選んだブランチへ切り替えてupstreamをpullする。Enterのみなら現在のブランチを選ぶ。`cloud_download.bat master` のように引数で直接指定もできる。リモートにしかないブランチは追跡ブランチを作成する。同名のブランチが複数のリモートにある場合は `origin/ブランチ名` のように指定する。ローカルだけのコミットがあればrebaseする。未コミット変更がある場合は切り替え前に停止する。変更が競合した場合はrebaseが止まるので、競合を解決して `git rebase --continue`、または `git rebase --abort` を実行する。
 
 両方とも現在のブランチを表示する。クラウド側でも同じGitHubブランチを開いて作業する。pushが拒否された場合は、ダウンロードしてローカルコミットをupstreamの後ろへrebaseしてから再度アップロードする。強制pushや自動マージは行わない。
 
