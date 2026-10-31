@@ -111,3 +111,8 @@ python3 scripts/terrain_review_diagnostics.py --reset
 
 The publishing run appends actual CPU/shader outcomes below. These checks do
 not launch the Windows game or establish visual acceptance.
+
+Run 41187181972 (Ubuntu 24.04):
+- CPU contracts: success
+- DXC variant compilation: success
+- Windows product build and visual acceptance: not run.

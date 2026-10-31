@@ -163,8 +163,12 @@ inline void append_broadleaf_tree(RoadRenderMesh& mesh, double x, double y,
         constexpr std::array<std::array<double,4>,4> branch_height{{
             {{.85,.47,.66,.66}},{{.89,.64,.78,.51}},
             {{.76,.62,.70,.60}},{{.84,.52,.69,.60}}}};
-        const double tier=branch_height[species][terminal]+(random(20+scaffold)-.5)*
-            (species==0 ? .020 : species==3 ? .17 : .075)+(terminal==3 ? (1-maturity)*.04 : 0);
+        // Pine tiers remain, but irregular scaffold heights and thicker sprays
+        // break forest-wide horizontal shelves without adding leaf cards.
+        const double scaffold_lift=species==0 ? (random(1500+scaffold)-.5)*.10 : 0.0;
+        const double tier=std::clamp(branch_height[species][terminal]+(random(20+scaffold)-.5)*
+            (species==0 ? .10 : species==3 ? .17 : .075)+scaffold_lift+
+            (terminal==3 ? (1-maturity)*.04 : 0),.36,.94);
         const double cy=y+height*tier;
         const std::array<double,3> junction{
             x+lean_x*.8+std::cos(axis)*radius*.22,
@@ -185,16 +189,16 @@ inline void append_broadleaf_tree(RoadRenderMesh& mesh, double x, double y,
             // retain a shallower offset; the other six remain at the tip.
             // This builds real overlapping foliage behind the silhouette,
             // without new cards, detached masses or a filled-in branch crotch.
-            const double inward=species==0 ? 0 : spray<2 ? .38 : spray<5 ? .20 : 0;
+            const double inward=species==0 ? (spray<2 ? .18 : spray<5 ? .08 : 0) : spray<2 ? .38 : spray<5 ? .20 : 0;
             const double px=std::lerp(cx,junction[0],inward)+std::cos(angle)*radius*.08*mass;
             const double pz=std::lerp(cz,junction[2],inward)+std::sin(angle)*radius*.08*mass;
-            const double vertical_spread=species==0 ? .024 : species==2 ? .075 : .14;
+            const double vertical_spread=species==0 ? .085 : species==2 ? .075 : .14;
             const double py=std::lerp(cy,junction[1],inward)+(random(salt+1)-.5)*height*vertical_spread*mass;
             // Rolled terminal branchlet cards cover street and aerial views.
-            const double tilt=(random(salt+2)-.5)*(species==0 ? .30 : 2.5);
+            const double tilt=(random(salt+2)-.5)*(species==0 ? 1.05 : 2.5);
             // Pine sprays lie in horizontal branch pads; a few upright cards
             // retain street-view coverage within each shallow tier.
-            const double roll=species==0 ? (spray%4==0 ? tau*.25 : (random(salt+3)-.5)*.30) : random(salt+3)*tau;
+            const double roll=species==0 ? (spray%4==0 ? tau*.25 : (random(salt+3)-.5)*.90) : random(salt+3)*tau;
             const double ux=std::cos(angle)*std::cos(tilt);
             const double uy=std::sin(tilt), uz=std::sin(angle)*std::cos(tilt);
             const double vx=-std::sin(angle)*std::cos(roll)-uy*std::cos(angle)*std::sin(roll);
@@ -203,7 +207,7 @@ inline void append_broadleaf_tree(RoadRenderMesh& mesh, double x, double y,
             const double desired_extent=radius*(.25+random(salt+4)*.060)*taper*mass;
             // Entire cards, not just their centres, must stay in the caller's
             // circular planting envelope, including the broad spreading type.
-            const double card_aspect=species==0 ? .34 : .68;
+            const double card_aspect=species==0 ? .48 : .68;
             const double extent=std::min({desired_extent,
                 std::max(radius*.02,radius-std::hypot(px-x,pz-z))/std::sqrt(1.0+card_aspect*card_aspect),
                 std::max(height*.002,std::min(py-y,y+height-py))/
@@ -219,10 +223,11 @@ inline void append_broadleaf_tree(RoadRenderMesh& mesh, double x, double y,
             for(const auto& q:std::array<std::array<double,2>,4>{{{{-1,-1}},{{1,-1}},{{1,1}},{{-1,1}}}}) {
                 auto color=lower;
                 const float tone=static_cast<float>(.14+(tier-.5)*.8+random(salt+5)*.30);
-                const float occlusion=static_cast<float>(terminal==0 ? .72 : .83+random(salt+6)*.13);
+                const float occlusion=static_cast<float>(species==0 ? .88+random(salt+6)*.12 :
+                    terminal==0 ? .72 : .83+random(salt+6)*.13);
                 for(unsigned c=0;c<3;++c) color[c]=std::lerp(lower[c],upper[c],tone)*occlusion;
                 if(species==0) {
-                    color[0]*=.70F;color[1]*=.80F;color[2]*=.90F;
+                    color[0]*=.86F;color[1]*=.93F;color[2]*=.96F;
                 } else if(species==1) {
                     color[0]*=.80F;color[1]*=.94F;color[2]*=.92F;
                 } else if(species==2) {

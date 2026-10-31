@@ -1,3 +1,4 @@
+#include "terrain_review_options.hlsli"
 // Raster-only helpers. World-space distances are metres.
 #include "atmosphere.h"
 float cinemaNoise(float2 p) {
@@ -435,6 +436,9 @@ float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night,float2 xz,
 // The border fade makes the cached and analytic paths meet continuously.
 float3 cinemaWaterSkyCacheProjection(float3 reflectedRay,float4 row0,float4 row1,
     float4 row3,float enabled) {
+#if METROPLEX_WATER_DIAGNOSTIC != 0
+    return 0.0f.xxx;
+#endif
     const float w=dot(row3.xyz,reflectedRay);
     if(enabled<=0.0f || w<=.001f) return 0.0f.xxx;
     const float2 uv=float2(.5f+.5f*dot(row0.xyz,reflectedRay)/w,
@@ -448,6 +452,12 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     float day,float night,float seconds,float depth,float waveDetail,
     float wet,float cloudAmount,uint quality,uint waterKind,float3 eye,float3 sceneBed,float sceneWeight,
     float humidity,float3 baseNormal,float cachedSkyWeight=0.0f) {
+#if METROPLEX_WATER_DIAGNOSTIC == 1
+    return float4(.08f,.18f,.25f,0.0f);
+#elif METROPLEX_WATER_DIAGNOSTIC == 2
+    const float diagnosticDepth=saturate(max(depth,0.0f)/8.0f);
+    return float4(diagnosticDepth,1.0f-diagnosticDepth,.15f,0.0f);
+#endif
     depth=depth<0 ? 4.0f : max(depth,0);
     const float openWater=waterKind==1U?1.0f:waterKind==3U?0.0f:.45f;
     // A caller that already evaluated the wave field at waveDetail passes it
@@ -457,6 +467,9 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
         normalize(float3(baseNormal.x*wetDetail,baseNormal.y,baseNormal.z*wetDetail)) :
         cinemaWaterNormal(xz,seconds,waveDetail*wetDetail,quality,openWater);
     n=normalize(lerp(float3(0,1,0),n,smoothstep(.025f,1.2f,depth)));
+#if METROPLEX_WATER_DIAGNOSTIC == 4
+    n=float3(0,1,0);
+#endif
     const float footprint=max(length(ddx(xz)),length(ddy(xz)));
     const float variance=dot(ddx(n),ddx(n))+dot(ddy(n),ddy(n));
     // Distant pixels cover many metres of water. Converge their specular
@@ -567,11 +580,15 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     const float edge=smoothstep(0.0f,.25f,depth);
     const float riverResolution=waterKind==3U ?
         lerp(1.0f,saturate(depth*4/max(footprint,.001f)),smoothstep(2,20,footprint)) : 1.0f;
+#if METROPLEX_WATER_DIAGNOSTIC == 3
+    fresnel=0.0f; solar=0.0f; cachedSkyWeight=0.0f;
+#endif
     float3 water=lerp(body,reflected*(1.0f-saturate(cachedSkyWeight)),
         fresnel*edge*riverResolution)+
         sunTint*solar*day*(1-wet*.68f)*edge*riverResolution+
         float3(.64f,.73f,.74f)*shoreFoam*(day+.05f*night);
-    return float4(lerp(lerp(bed,sceneBed,sceneWeight),water,edge),
+    // bed already contains sceneBed at sceneWeight; do not blend twice.
+    return float4(lerp(bed,water,edge),
         fresnel*edge*edge*riverResolution*saturate(cachedSkyWeight));
 }
 float3 cinemaWater(float2 xz,float3 view,float3 sun,float3 sunTint,

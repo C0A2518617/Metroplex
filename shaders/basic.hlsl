@@ -2373,6 +2373,9 @@ float4 shadeSurface(PixelInput input) {
             input.worldPosition,bed,validBed?1.0f:0.0f,
             cinemaEnabled() ? .5f : seasonalGround.z,
             n,cacheWeight);
+#if METROPLEX_WATER_DIAGNOSTIC != 0
+        return float4(waterResult.rgb,1.0f);
+#endif
         lit=waterResult.rgb;
         const float waveCrest = disasterWaveCrest(xz);
         cachedSkyContribution=waterResult.a*(1.0f-waveCrest*.20f)*

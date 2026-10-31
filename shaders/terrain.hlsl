@@ -23,6 +23,9 @@ struct PixelInput {
     // Interpolated membership, not an interpolated ordinal category.
     // x/y/z are riparian/dense/sparse woodland respectively.
     float3 woodlandWeights : TEXCOORD5;
+    // x/y/z/w = dry/ocean/lake/river membership. VirtualBakeVS also calls
+    // main(), so native and cached paths carry the same semantics.
+    float4 waterKindWeights : TEXCOORD6;
 };
 
 #include "terrain_material_field.hlsli"
@@ -348,9 +351,9 @@ float3 woodlandFloorAlbedo(float3 normalizedWoodland, float2 worldXZ) {
     // Litter and low undergrowth retain their material identity even when
     // individual crowns become subpixel. Bright meadow between tiny crowns
     // previously made the entire forest look like a stippled bare hillside.
-    const float3 riparianFloor = float3(.064f, .100f, .046f);
-    const float3 denseForestFloor = float3(.055f, .078f, .034f);
-    const float3 sparseForestFloor = float3(.112f, .151f, .068f);
+    const float3 riparianFloor = float3(.090f, .125f, .065f);
+    const float3 denseForestFloor = float3(.085f, .110f, .060f);
+    const float3 sparseForestFloor = float3(.125f, .160f, .080f);
     float3 woodlandFloor = riparianFloor * normalizedWoodland.x +
         denseForestFloor * normalizedWoodland.y +
         sparseForestFloor * normalizedWoodland.z;
@@ -391,6 +394,7 @@ PixelInput main(VertexInput input) {
     output.waterDepth = input.waterDepth;
     output.shoreDistance = input.shoreDistance;
     const uint type_bits = (input.visual >> 6) & 3;
+    output.waterKindWeights = terrainSurfaceWaterWeights(type_bits);
     const float proximity = float((input.visual >> 3) & 7) / 7.0f;
     const float curvature = float(input.visual & 7) / 7.0f;
     const bool near_water = type_bits != 0;
@@ -503,7 +507,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const uint water_type=0U;
 #else
     const float shore_packed=saturate(input.materialAux.x);
-    const uint water_type=input.materialAux.z>0.0f ? uint(input.materialAux.z+.5f):0U;
+    const uint water_type=terrainSurfaceWaterKind(input.waterKindWeights);
 #endif
 #else
     const float highland = asfloat(terrain_aux_magnitude(materialAux.x));
@@ -578,8 +582,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float shore_packed = saturate(input.materialAux.x);
     const float curvature = saturate(input.materialAux.y);
     const float material_curvature = lerp(curvature, 0.5f, lod * 0.5f);
-    const uint water_type = input.materialAux.z > 0.0f ?
-        uint(input.materialAux.z + 0.5f) : 0U;
+    const uint water_type = terrainSurfaceWaterKind(input.waterKindWeights);
     // Do not round this value: interpolation across the coarse overview mesh
     // is the land-cover transition filter. Integer classification here made
     // city-scale terraces look like nested low-resolution polygons.
@@ -854,6 +857,9 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     color = lerp(color, luma.xxx, highland * highland_desat);
     const float detail = 1.0f - lod;
     float surface_roughness = 0.90f;
+    // Provisional, weak albedo-correlated relief, not an authored height map.
+    // Evaluate derivatives after both branches to avoid divergent gradients.
+    float shoreRelief = 0.0f;
     if (!cinemaEnabled() && roadTextureSliceCount >= 13U) {
         // The footprint describes projected source texels. Camera altitude
         // alone must not erase a nearby mountain face from an aerial camera.
@@ -908,7 +914,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         }
         [branch] if (shore_f > 0.0f) {
             const float3 shoreTex = sampleTerrainInteriorPatches(
-                input.worldPosition.xz, dpdx.xz, dpdy.xz, 1.2f, 12.0f,
+                input.worldPosition.xz, dpdx.xz, dpdy.xz, terrain_surface_shore_patch_metres, 12.0f,
                 seed ^ 0x414c4c55U).rgb;
             materialRelative += shore_f * shoreTex /
                 float3(.1782f, .1544f, .1264f);
@@ -952,15 +958,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         float fine=cinemaNoise(input.worldPosition.xz/2.7f);
         float footprint=max(length(ddx(input.worldPosition.xz)),length(ddy(input.worldPosition.xz)));
         float fineFade=1.0f-smoothstep(.8f,5.0f,footprint);
-        // One dominant generated material owns the three texture taps. This
-        // bounds the cinematic terrain path to three samples even across the
-        // grass/shore transition; the minority class keeps its macro colour.
-        const bool dominantMineral = max(rock_f,soil_f) > max(grass_f,shore_f);
-        const bool sampleMeadowPhoto = fineFade > .001f &&
-            roadTextureSliceCount >= 13U && !dominantMineral &&
-            grass_f >= shore_f && grass_f > 0.05f;
-        const bool sampleAlluviumPhoto = roadTextureSliceCount >= 13U && !dominantMineral &&
-            shore_f > grass_f && shore_f > 0.05f;
+        // A 50% dominant-class switch abruptly changed visible detail.
+        // Only smoothly vanishing contributions may skip texture samples.
+        const float meadowPhotoWeight=terrain_surface_photo_weight(grass_f);
+        const float alluviumPhotoWeight=terrain_surface_photo_weight(shore_f);
+        const float mineralPhotoWeight=terrain_surface_photo_weight(soil_f+rock_f);
+        const bool sampleMeadowPhoto = fineFade > 0.0f &&
+            roadTextureSliceCount >= 13U && meadowPhotoWeight > 0.0f;
+        const bool sampleAlluviumPhoto = fineFade > 0.0f &&
+            roadTextureSliceCount >= 13U && alluviumPhotoWeight > 0.0f;
         const float3 macroMeadow=cinemaMeadow(input.worldPosition.xz,
             regionalDryness);
         float3 meadow=macroMeadow;
@@ -980,7 +986,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float3 meadowRelative = clamp(meadowPhoto /
                 float3(.151850f, .152097f, .060331f), 0.48f.xxx, 1.62f.xxx);
             meadow = macroMeadow * lerp(1.0f.xxx, meadowRelative,
-                0.58f * fineFade);
+                0.58f * fineFade * meadowPhotoWeight);
         }
         if (fineFade > .001f && roadTextureSliceCount >= 17U &&
             grass_f > .05f && regionalDryness > .12f) {
@@ -1045,19 +1051,25 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         mineral = lerp(mineral, float3(.235f,.220f,.196f)*
             (.83f+terrainPatch36*.36f),
             screeMidWeight*.55f);
-        [branch] if (fineFade > .001f && dominantMineral &&
+        [branch] if (fineFade > 0.0f && mineralPhotoWeight > 0.0f &&
             roadTextureSliceCount>=13U) {
-            const bool useRock = mineralRock >= .5f;
-            const float3 mineralPhoto = useRock ?
-                sampleTerrainTriplanar(input.worldPosition, dpdx, dpdy, normal,
-                    1.8f, 11.0f, seed ^ 0x524f434bU) :
-                sampleTerrainInteriorPatches(input.worldPosition.xz,
-                    dpdx.xz, dpdy.xz, .90f, 10.0f, seed ^ 0x534f494cU).rgb;
-            const float3 materialMean = useRock ?
-                float3(.2166f, .1816f, .1447f) :
-                float3(.1881f, .1495f, .1141f);
-            mineral *= lerp(1.0f.xxx, clamp(mineralPhoto / materialMean,
-                .65f.xxx, 1.35f.xxx), .64f * fineFade);
+            const float rockPhotoWeight=terrain_surface_photo_weight(mineralRock);
+            const float soilPhotoWeight=terrain_surface_photo_weight(1.0f-mineralRock);
+            float3 rockRelative=1.0f.xxx, soilRelative=1.0f.xxx;
+            [branch] if (rockPhotoWeight > 0.0f) {
+                const float3 photo=sampleTerrainTriplanar(input.worldPosition,
+                    dpdx,dpdy,normal,1.8f,11.0f,seed^0x524f434bU);
+                rockRelative=lerp(1.0f.xxx,clamp(photo/
+                    float3(.2166f,.1816f,.1447f),.65f.xxx,1.35f.xxx),rockPhotoWeight);
+            }
+            [branch] if (soilPhotoWeight > 0.0f) {
+                const float3 photo=sampleTerrainInteriorPatches(input.worldPosition.xz,
+                    dpdx.xz,dpdy.xz,.90f,10.0f,seed^0x534f494cU).rgb;
+                soilRelative=lerp(1.0f.xxx,clamp(photo/
+                    float3(.1881f,.1495f,.1141f),.65f.xxx,1.35f.xxx),soilPhotoWeight);
+            }
+            mineral *= lerp(1.0f.xxx,lerp(soilRelative,rockRelative,mineralRock),
+                .64f*fineFade*mineralPhotoWeight);
             const float screeAmount = saturate((1.0f - mineralRock) *
                 smoothstep(20.0f, 42.0f, slope_deg) *
                 (0.42f + material_curvature * .30f));
@@ -1084,25 +1096,27 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float dryBank = smoothstep(1.1f, 7.5f, bankDistance);
         float3 bank=lerp(float3(.115f,.125f,.105f),
             float3(.285f,.255f,.185f),dryBank);
-        if(water_type==1U) bank=lerp(float3(.19f,.17f,.13f),
+        if(water_type==1U) bank=lerp(float3(.25f,.225f,.175f),
             float3(.48f,.405f,.285f),dryBank);
         bank*=1.0f+(fine-.5f)*lerp(.08f,.16f,dryBank);
         bank*=1.0f+(gravel-.5f)*.18f*gravelFade*dryBank;
         if (sampleAlluviumPhoto) {
             const float3 alluvium = sampleTerrainInteriorPatches(
-                input.worldPosition.xz, dpdx.xz, dpdy.xz, 5.0f, 12.0f,
+                input.worldPosition.xz, dpdx.xz, dpdy.xz, terrain_surface_shore_patch_metres, 12.0f,
                 seed ^ 0x414c4c55U).rgb;
             const float3 alluviumRelative=clamp(alluvium /
                 float3(.178f,.154f,.126f),.52f.xxx,1.58f.xxx);
             bank *= lerp(1.0f.xxx,alluviumRelative,
-                lerp(.26f,.64f,dryBank));
+                lerp(.26f,.64f,dryBank)*fineFade*alluviumPhotoWeight);
+            shoreRelief=dot(alluviumRelative-1.0f.xxx,float3(.2126f,.7152f,.0722f))*
+                fineFade*alluviumPhotoWeight;
 
         }
         // Replace the shore component so the earlier pale class colour cannot
         // survive as one continuous white ribbon. Wet inner silt stays dark;
         // gravel colour/detail grows continuously toward the dry outer bank.
         color=lerp(color,bank,shore_f);
-        color*=1.0f-shore_f*wetBank*.12f;
+        // Wet reflectance is in bank; one shared damp multiplier follows.
         surface_roughness=lerp(surface_roughness,
             lerp(.48f,.68f,dryBank),shore_f);
         color*=.97f+medium*.06f;
@@ -1110,7 +1124,6 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     }
     const float dampShore=input.shoreDistance>=0 ?
         (1-smoothstep(.35f,2.5f,input.shoreDistance)) : 0.0f;
-    color*=1-dampShore*.35f;
     surface_roughness=lerp(surface_roughness,.38f,dampShore);
     if (!cinemaEnabled()) {
         // Gravel and damp organic silt are lake-bank materials in ordinary
@@ -1125,18 +1138,22 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float dryBank = smoothstep(1.1f, 9.0f, bankDistance);
             float3 bank = lerp(float3(.075f, .092f, .073f),
                 lerp(float3(.191f, .184f, .145f), float3(.307f, .277f, .208f), bankPatch), dryBank);
-            if(water_type==1U) bank=lerp(float3(.19f,.17f,.13f),
+            if(water_type==1U) bank=lerp(float3(.25f,.225f,.175f),
                 lerp(float3(.42f,.355f,.25f),float3(.50f,.43f,.31f),bankPatch),dryBank);
             const float bankFootprint = max(length(dpdx), length(dpdy));
             const float gravelFade = 1.0f - smoothstep(.18f, 1.6f, bankFootprint);
             [branch] if (roadTextureSliceCount >= 13U && gravelFade > .001f) {
                 const float3 gravelPhoto = sampleTerrainInteriorPatches(
-                    input.worldPosition.xz, dpdx.xz, dpdy.xz, 1.2f, 12.0f,
+                    input.worldPosition.xz, dpdx.xz, dpdy.xz, terrain_surface_shore_patch_metres, 12.0f,
                     seed ^ 0x414c4c55U).rgb;
-                bank *= lerp(1.0f.xxx, clamp(gravelPhoto /
-                    float3(.1782f, .1544f, .1264f), .52f.xxx, 1.58f.xxx), gravelFade * .65f);
+                const float3 relativeGravel=clamp(gravelPhoto /
+                    float3(.1782f,.1544f,.1264f),.52f.xxx,1.58f.xxx);
+                const float shoreDetailWeight=terrain_surface_photo_weight(shore_f);
+                bank *= lerp(1.0f.xxx,relativeGravel,gravelFade*.65f*shoreDetailWeight);
+                shoreRelief=dot(relativeGravel-1.0f.xxx,float3(.2126f,.7152f,.0722f))*
+                    gravelFade*shoreDetailWeight;
             }
-            color = lerp(color, bank * (1.0f - wetBank * .12f), shore_f);
+            color = lerp(color, bank, shore_f);
             surface_roughness = lerp(surface_roughness, lerp(.43f, .79f, dryBank), shore_f);
         }
         // The same ecological floor is retained at every camera height and
@@ -1172,6 +1189,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 woodlandWeight);
         }
     }
+    // Apply once, after ordinary/cinematic material replacements.
+    color*=terrain_surface_shore_darkening(dampShore);
+    normal=cinemaBump(normal,input.worldPosition,shoreRelief,
+        terrain_surface_shore_relief_metres*shore_f);
     const float midFootprint = max(length(dpdx), length(dpdy));
     const float photoRetain = 1.0f - smoothstep(.30f, 2.0f,
         midFootprint);
@@ -1323,8 +1344,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // sheltered; exposed rock and the sampled shore keep their own lighting.
     const float forestFloorShelter=forestMembership*smoothstep(.15f,.70f,grass_f)*
         (1.0f-saturate(shore_packed));
+    const float forestVisibility = METROPLEX_FOREST_SHELTER != 0 ?
+        terrain_surface_forest_visibility(forestFloorShelter) : 1.0f;
     const float terrainAmbientVisibility=(1.0f-.30f*slopeRelief*sheltered*daylight)*
-        (1.0f-.24f*valleyHollow*slopeRelief)*(1.0f-.48f*forestFloorShelter);
+        (1.0f-.24f*valleyHollow*slopeRelief)*forestVisibility;
     const float3 lighting = sceneAmbientColor() * (0.86f + hemi * 0.42f) * terrainAmbientVisibility +
         moonColor * moonNdotl * 0.24f +
         sunColor * (ndotl * 0.86f * shadow * daylight * cloudSun);
@@ -1419,6 +1442,9 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 waterTuning.x,weatherWetness(),vegetationTuning.w,
                 uint(vegetationTuning.z),water_type,input.worldPosition,0.0f.xxx,0.0f,
                 cinemaEnabled() ? .5f : seasonalGround.z,0.0f.xxx,cacheWeight);
+#if METROPLEX_WATER_DIAGNOSTIC != 0
+        return float4(waterResult.rgb,1.0f);
+#endif
             lit=waterResult.rgb;
             cachedSkyContribution=waterResult.a;
         }

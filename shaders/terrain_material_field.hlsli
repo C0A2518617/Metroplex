@@ -1,4 +1,13 @@
+#include "terrain_surface_contract.h"
 ByteAddressBuffer terrainMaterialField : register(t6);
+
+float4 terrainSurfaceWaterWeights(uint kind) {
+    return float4(kind==0U ? 1.0f : 0.0f, kind==1U ? 1.0f : 0.0f,
+        kind==2U ? 1.0f : 0.0f, kind==3U ? 1.0f : 0.0f);
+}
+uint terrainSurfaceWaterKind(float4 weights) {
+    return terrain_surface_water_kind(weights.x,weights.y,weights.z,weights.w);
+}
 
 void decodeTerrainField(uint3 data, out float3 material, out float3 woodland,
     out float3 normal, out float bank) {
@@ -29,6 +38,7 @@ float applyTerrainMaterialField(inout PixelInput input) {
     const float2 f=grid-float2(cell);
     float3 material=0.0f.xxx,woodland=0.0f.xxx,normal=0.0f.xxx;
     float bank=0.0f, curvature=0.0f, validWeight=0.0f;
+    float4 waterKinds=0.0f.xxxx;
     [unroll] for (uint z=0U;z<2U;++z) [unroll] for (uint x=0U;x<2U;++x) {
         const float weight=(x==0U?1.0f-f.x:f.x)*(z==0U?1.0f-f.y:f.y);
         const uint address=(8U+((cell.y+z)*columns+cell.x+x)*3U)*4U;
@@ -38,6 +48,7 @@ float applyTerrainMaterialField(inout PixelInput input) {
         const float valid=(data.x&0x100U)!=0U?1.0f:0.0f;
         const float coverWeight=weight*valid;
         material+=m*coverWeight;
+        waterKinds+=terrainSurfaceWaterWeights((data.x>>6U)&3U)*coverWeight;
         woodland+=w*coverWeight;
         bank+=b*coverWeight;
         validWeight+=coverWeight;
@@ -51,6 +62,9 @@ float applyTerrainMaterialField(inout PixelInput input) {
     const float coverBlend=blend*validWeight;
     if (validWeight>0.0f) {
         const float inverseValid=1.0f/validWeight;
+        // Continuous membership, discrete winner: Ocean + River never makes Lake.
+        input.waterKindWeights=lerp(input.waterKindWeights,
+            waterKinds*inverseValid,coverBlend);
         input.materialAux.xz=lerp(input.materialAux.xz,
             material.xz*inverseValid,coverBlend);
         input.woodlandWeights=lerp(input.woodlandWeights,

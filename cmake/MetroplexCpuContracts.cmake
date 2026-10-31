@@ -77,3 +77,6 @@ if(METROPLEX_ENABLE_TRACY AND METROPLEX_TRACY_CAPTURE_EXECUTABLE AND METROPLEX_T
     set_tests_properties(metroplex_profiling_cpu_capture PROPERTIES
         TIMEOUT 60 RUN_SERIAL TRUE LABELS "cpu;profiling;integration")
 endif()
+
+# Actual shared material rules and fixed-budget foliage generator.
+metroplex_add_cpu_test(metroplex_terrain_review_tests tests/terrain_review_tests.cpp)

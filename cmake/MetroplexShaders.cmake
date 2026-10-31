@@ -36,7 +36,7 @@ function(metroplex_add_shader_targets)
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/woodland_ecology.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/engine/graphics/terrain_visualization.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/atmosphere.h"
-                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_lighting.hlsli"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_surface_contract.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_review_options.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_lighting.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sun_shadow.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shadow_filter.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/information_view.hlsli"
@@ -52,7 +52,7 @@ function(metroplex_add_shader_targets)
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/junction_signal_phase.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/maintenance_cover_material.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/atmosphere.h"
-                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_lighting.hlsli"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_surface_contract.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_review_options.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_lighting.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sun_shadow.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shadow_filter.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/information_view.hlsli"
@@ -78,7 +78,7 @@ function(metroplex_add_shader_targets)
                     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
                     -Fo "${SHADER_OUTPUT_DIR}/photo_${PHOTO_PASS}_ps.cso"
                 DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vehicle_headlights.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_lighting.hlsli"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_surface_contract.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_review_options.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_lighting.hlsli"
                     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/display_transfer.h"
                     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/atmosphere.h"
                 VERBATIM)
@@ -123,7 +123,7 @@ function(metroplex_add_shader_targets)
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/retail_surface_wear.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sun_shadow.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shadow_filter.h"
-                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_lighting.hlsli"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_surface_contract.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_review_options.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_lighting.hlsli"
             VERBATIM)
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/tile_dictionary_vs.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T vs_6_0 -E tileDictionaryVS
