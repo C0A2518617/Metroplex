@@ -26,7 +26,16 @@ jobs:
           lfs: false
       - name: Apply reviewed source patch
         id: apply
-        run: python3 scripts/apply_terrain_review.py
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path=Path('scripts/apply_terrain_review.py').resolve()
+          source=path.read_text(encoding='utf-8')
+          old="for path in ('CMakeLists.txt','cmake/MetroplexShaders.cmake'):"
+          assert source.count(old)==1
+          source=source.replace(old,"for path in ('cmake/MetroplexShaders.cmake',):")
+          exec(compile(source,str(path),'exec'),{'__file__':str(path),'__name__':'__main__'})
+          PY
       - name: CPU contracts
         id: cpu
         continue-on-error: true
