@@ -5,7 +5,8 @@ import argparse
 from pathlib import Path
 import re
 
-MODES = {"full": 0, "flat": 1, "depth": 2, "no-reflections": 3, "flat-normal": 4}
+MODES = {"full": 0, "flat": 1, "depth": 2, "no-reflections": 3, "flat-normal": 4,
+         "flat-no-clouds": 5, "flat-no-sun": 6, "no-foam": 7}
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -23,7 +24,7 @@ def main() -> None:
     if args.forest_shelter is not None:
         updates["METROPLEX_FOREST_SHELTER"] = int(args.forest_shelter == "on")
     for name, value in updates.items():
-        text, count = re.subn(rf"(?m)^#define {name} [0-4]$", f"#define {name} {value}", text)
+        text, count = re.subn(rf"(?m)^#define {name} [0-7]$", f"#define {name} {value}", text)
         if count != 1:
             raise SystemExit(f"Expected one {name} definition; found {count}. No file written.")
     if updates:

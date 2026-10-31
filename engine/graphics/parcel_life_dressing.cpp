@@ -3,6 +3,7 @@
 #include "engine/graphics/piloti_lot.h"
 #include "engine/graphics/photo_detached_lot.h"
 #include "engine/graphics/broadleaf_tree.h"
+#include "engine/graphics/coastal_props.h"
 #include "engine/graphics/japanese_signs.h"
 #include "engine/graphics/road_activity.h"
 #include "engine/graphics/liftback_palette.h"
@@ -2241,6 +2242,59 @@ RoadRenderMesh build_placed_prop_mesh(const world::PlacedProp& prop,
         append_detailed_flower_planter(detail,2.4,1.2,true);
         break;
     }
+    case world::PropKind::Driftwood: {
+        // Use the same weathered, branching geometry as natural beach
+        // dressing. A fixed seed keeps the placement preview identical.
+        append_coastal_driftwood(mesh,prop.x,ground_y-.015F,prop.z,
+            0x4452494654574f4fULL,prop.rotation,true);
+        break;
+    }
+    case world::PropKind::SandFence:
+        for(float x : {-1.3F,0.F,1.3F}) box(x,0,0,.10F,1.0F,.10F,wood);
+        for(int i=0;i<15;++i) box(-1.26F+i*.18F,.06F,0,.075F,.73F,.055F,wood);
+        for(float y : {.27F,.65F}) box(0,y,.045F,2.7F,.035F,.025F,fence);
+        break;
+    case world::PropKind::BeachSign:
+        box(0,0,0,.10F,1.55F,.10F,wood);
+        box(0,1.15F,0,1.05F,.62F,.08F,white);
+        box(0,1.30F,.05F,.86F,.13F,.02F,blue);
+        box(0,1.18F,.05F,.60F,.035F,.02F,charcoal);
+        break;
+    case world::PropKind::Tetrapod: {
+        DetailPropBuilder detail{mesh,parcel,0,ground_y,0,0};
+        box(0,0,0,.8F,.13F,.8F,concrete);
+        detail.ellipsoid({0,.65,0},{.40,.40,.40},concrete,10,5);
+        detail.rod({0,.55,0},{0,1.62,0},.27,concrete,10);
+        for(int i=0;i<3;++i) {
+            const double a=2*pi*i/3;
+            detail.rod({0,.55,0},{1.05*std::cos(a),.27,1.05*std::sin(a)},.25,concrete,10);
+        }
+        break;
+    }
+    case world::PropKind::FishingBoat: {
+        DetailPropBuilder detail{mesh,parcel,0,ground_y,0,0};
+        constexpr std::array<double,7> xs{-1.7,-1.2,-.6,0,.6,1.2,1.7};
+        constexpr std::array<double,7> widths{.08,.36,.50,.54,.50,.36,.08};
+        const auto bottom=[](double x) {return .03+.22*std::pow(std::abs(x)/1.7,2);};
+        const auto top=[](double x) {return .48+.13*std::pow(std::abs(x)/1.7,2);};
+        box(0,0,0,1.8F,.035F,.25F,wood); // grounded keel
+        for(unsigned i=0;i+1<xs.size();++i) {
+            const double a=xs[i],b=xs[i+1],wa=widths[i],wb=widths[i+1];
+            for(int side:{-1,1}) {
+                detail.quad({a,bottom(a),side*wa*.45},{b,bottom(b),side*wb*.45},
+                    {b,top(b),side*wb},{a,top(a),side*wa},white,true);
+                detail.rod({a,top(a),side*wa},{b,top(b),side*wb},.035,blue,6);
+            }
+            detail.quad({a,bottom(a),-wa*.45},{a,bottom(a),wa*.45},
+                {b,bottom(b),wb*.45},{b,bottom(b),-wb*.45},wood,true);
+        }
+        for(float x : {-.55F,.45F}) box(x,.40F,0,.18F,.08F,.90F,wood);
+        break;
+    }
+    case world::PropKind::Boardwalk:
+        for(float z : {-.43F,.43F}) box(0,0,z,3.F,.12F,.10F,wood);
+        for(int i=0;i<14;++i) box(-1.4F+i*.215F,.12F,0,.19F,.055F,1.0F,wood);
+        break;
     }
     // Preserve explicit actor tags: their packed normals and materials are
     // decoded by the actor branch. Ordinary props use authored colour code 254.

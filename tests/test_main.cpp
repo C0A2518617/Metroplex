@@ -11631,7 +11631,10 @@ void persistence_tests() {
     state.rail.services.front().color_b = 0.8;
     state.placed_props = {{1,world::PropKind::VendingMachine,10,20,.75},
         {2,world::PropKind::Tree,14,20,0}, {3,world::PropKind::Bench,18,20,-1.5},
-        {4,world::PropKind::RecyclingBins,22,20,1.0}, {5,world::PropKind::FlowerBed,26,20,0}};
+        {4,world::PropKind::RecyclingBins,22,20,1.0}, {5,world::PropKind::FlowerBed,26,20,0},
+        {6,world::PropKind::Driftwood,30,20,0}, {7,world::PropKind::SandFence,34,20,.5},
+        {8,world::PropKind::BeachSign,38,20,0}, {9,world::PropKind::Tetrapod,42,20,0},
+        {10,world::PropKind::FishingBoat,46,20,-.5}, {11,world::PropKind::Boardwalk,50,20,0}};
     state.placed_assets.push_back({{{{1U, 2U, 3U, 4U}}, 2U}, 15.5, -32.25});
     state.has_city_systems = true;
     const auto city_chunks=state.world.chunks.size();
@@ -11743,11 +11746,13 @@ void persistence_tests() {
     CHECK(loaded.has_municipal_territory && loaded.municipal_territory.cell_size == 32.0 &&
         loaded.municipal_territory.cells == state.municipal_territory.cells);
 
-    CHECK(loaded.placed_props.size()==5 && world::valid_props(loaded.placed_props));
+    CHECK(loaded.placed_props.size()==11 && world::valid_props(loaded.placed_props));
     CHECK(loaded.placed_assets.size() == 1U);
     CHECK(loaded.placed_assets[0].revision.revision == 2U && loaded.placed_assets[0].x == 15.5 && loaded.placed_assets[0].z == -32.25);
     CHECK(loaded.placed_props[0].kind==world::PropKind::VendingMachine &&
         loaded.placed_props[0].x==10 && loaded.placed_props[0].z==20 && loaded.placed_props[0].rotation==.75);
+    CHECK(loaded.placed_props[6].kind==world::PropKind::SandFence && loaded.placed_props[6].rotation==.5 &&
+        loaded.placed_props[10].kind==world::PropKind::Boardwalk);
     CHECK(loaded.terrain.config.generator_version == terrain::terrain_generator_legacy_version);
     auto blueprint_state = state;
     terrain::TerrainConfig blueprint_config{};

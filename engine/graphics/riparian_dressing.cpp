@@ -34,7 +34,7 @@ struct Candidate {
     double height = 1.0, radius = 0.45;
     std::uint64_t random = 0U;
     bool reed = true;
-    bool driftwood = false, dune_grass = false;
+    bool driftwood = false, dune_grass = false, coastal_wrack = false;
     unsigned variant = 0U;
     std::uint64_t priority = 0U;
 };
@@ -122,20 +122,20 @@ RoadRenderMesh build_riparian_dressing_mesh(const terrain::TerrainHeightfield& t
         const auto cluster_surface = terrain.sample_authored_surface(cluster_x, cluster_z);
         if(cluster_surface.available && !cluster_surface.water &&
             cluster_surface.water_kind==terrain::TerrainWaterKind::Ocean) {
-            const double beach=terrain.config().generator_version==terrain::terrain_generator_japanese_coast_version ?
+            const double beach=terrain::terrain_generator_is_japanese_coast(terrain.config().generator_version) ?
                 terrain::japanese_coast_beach_width(terrain.config().seed,cluster_z) : 70.0;
             const double bank=cluster_surface.river_bank_distance;
             if(bank<15.0 || bank>beach+48.0) continue;
             const bool wood=bank<beach-12.0;
             if(wood && unit(cluster_random ^ 0x574F4F44ULL)>.38) continue;
-            const unsigned count=wood?1U:7U+static_cast<unsigned>(cluster_random%7U);
+            const unsigned count=wood?3U:7U+static_cast<unsigned>(cluster_random%7U);
             bool used=false;
             for(unsigned item=0;item<count;++item) {
                 const auto random=mix(cluster_random ^ (item+1U)*0x94D049BB133111EBULL);
                 const double angle=unit(random)*6.283185307179586;
-                const double reach=wood?0.0:3.5*std::sqrt(unit(random>>13U));
+                const double reach=wood && item==0U ? 0.0 : 3.5*std::sqrt(unit(random>>13U));
                 const double x=cluster_x+std::cos(angle)*reach,z=cluster_z+std::sin(angle)*reach;
-                const double radius=wood?3.2:.7;
+                const double radius=wood && item==0U?3.2:wood?1.2:.7;
                 // Retain the complete prop footprint in this request.
                 if(x-radius<clipped_min_x || x+radius>=clipped_max_x ||
                     z-radius<clipped_min_z || z+radius>=clipped_max_z ||
@@ -151,7 +151,8 @@ RoadRenderMesh build_riparian_dressing_mesh(const terrain::TerrainHeightfield& t
                 if(exclusions.building(x,z,radius)) {++local.building_rejected;continue;}
                 Candidate candidate{};
                 candidate.x=x;candidate.y=y;candidate.z=z;candidate.random=random;
-                candidate.reed=false;candidate.driftwood=wood;candidate.dune_grass=!wood;
+                candidate.reed=false;candidate.driftwood=wood && item==0U;
+                candidate.coastal_wrack=wood && item>0U;candidate.dune_grass=!wood;
                 candidate.height=.38+.36*unit(random>>17U);candidate.radius=.45+.20*unit(random>>39U);
                 candidate.priority=mix(cluster_random ^ 0xDB4F0B9175AE2165ULL);
                 candidates.push_back(candidate);used=true;
@@ -258,9 +259,10 @@ RoadRenderMesh build_riparian_dressing_mesh(const terrain::TerrainHeightfield& t
         return a.priority < b.priority;
     });
     for (const auto& candidate : candidates) {
-        if(candidate.driftwood || candidate.dune_grass) {
+        if(candidate.driftwood || candidate.dune_grass || candidate.coastal_wrack) {
             RoadRenderMesh prop;
             if(candidate.driftwood) append_coastal_driftwood(prop,candidate.x,candidate.y,candidate.z,candidate.random);
+            else if(candidate.coastal_wrack) append_coastal_wrack(prop,candidate.x,candidate.y,candidate.z,candidate.random);
             else append_coastal_grass(prop,candidate.x,candidate.y,candidate.z,
                 candidate.height,candidate.radius,candidate.random);
             if(prop.vertices.size()>vertex_budget-std::min(mesh.vertices.size(),vertex_budget)) {
@@ -280,7 +282,9 @@ RoadRenderMesh build_riparian_dressing_mesh(const terrain::TerrainHeightfield& t
             mesh.vertices.insert(mesh.vertices.end(),prop.vertices.begin(),prop.vertices.end());
             mesh.structural_values.insert(mesh.structural_values.end(),prop.structural_values.begin(),prop.structural_values.end());
             for(const auto index:prop.indices)mesh.indices.push_back(base+index);
-            if(candidate.driftwood)++local.driftwood;else ++local.dune_grass;
+            if(candidate.driftwood)++local.driftwood;
+            else if(candidate.coastal_wrack)++local.coastal_wrack;
+            else ++local.dune_grass;
             continue;
         }
         const std::size_t vertices = candidate.reed ? riparian_reed_vertices : riparian_stone_vertices;

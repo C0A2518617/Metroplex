@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -9,8 +10,22 @@
 
 namespace metroplex::world {
 // Saved IDs are append-only. Props are decorative, not service facilities.
-enum class PropKind : std::uint8_t { VendingMachine, Tree, Bench, RecyclingBins, FlowerBed };
+enum class PropKind : std::uint8_t {
+    VendingMachine, Tree, Bench, RecyclingBins, FlowerBed,
+    Driftwood, SandFence, BeachSign, Tetrapod, FishingBoat, Boardwalk
+};
 inline constexpr std::size_t maximum_placed_props = 2000;
+inline std::array<double,2> prop_footprint(PropKind kind) noexcept {
+    switch(kind) {
+    case PropKind::Driftwood: return {4.5,2.4};
+    case PropKind::SandFence: return {2.7,.2};
+    case PropKind::BeachSign: return {1.1,.2};
+    case PropKind::Tetrapod: return {2.6,2.6};
+    case PropKind::FishingBoat: return {3.4,1.1};
+    case PropKind::Boardwalk: return {3.0,1.0};
+    default: return {1.2,1.2};
+    }
+}
 struct PlacedProp {
     std::uint64_t id = 0;
     PropKind kind = PropKind::VendingMachine;
@@ -18,7 +33,7 @@ struct PlacedProp {
 };
 inline bool valid_prop(const PlacedProp& p) noexcept {
     return p.id != 0 && p.id < 9'007'199'254'740'991ULL &&
-        p.kind <= PropKind::FlowerBed && std::isfinite(p.x) && std::isfinite(p.z) &&
+        p.kind <= PropKind::Boardwalk && std::isfinite(p.x) && std::isfinite(p.z) &&
         std::abs(p.x) <= 1e7 && std::abs(p.z) <= 1e7 &&
         std::isfinite(p.rotation) && std::abs(p.rotation) <= 6.284;
 }

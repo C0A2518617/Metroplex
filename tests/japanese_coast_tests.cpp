@@ -22,8 +22,60 @@ void require(bool value,const char* message) {if(!value)throw std::runtime_error
 int main() {try {
     terrain::TerrainConfig config;
     require(app::new_world::select_terrain_preset(config,"JapaneseCoast",1000),"preset selection");
-    require(config.generator_version==terrain::terrain_generator_japanese_coast_version &&
+    require(config.generator_version==terrain::terrain_generator_japanese_coast_v20_version &&
         app::new_world::presets[app::new_world::terrain_preset_index(config)].id=="JapaneseCoast","GUI identity");
+    const auto new_config=config;
+    // The former recipe must continue to produce the same saved landscape.
+    config.generator_version=terrain::terrain_generator_japanese_coast_version;
+    require(app::new_world::terrain_preset_index(config)==10,"old coast remains recognizable");
+    require(std::abs(terrain::japanese_coast_sample(config,-1000,0).terrain_height-(-4.581767107))<1e-7 &&
+        std::abs(terrain::japanese_coast_sample(config,-720,0).terrain_height-1.546810988)<1e-7 &&
+        std::abs(terrain::japanese_coast_sample(config,-600,100).terrain_height-5.809095402)<1e-7 &&
+        std::abs(terrain::japanese_coast_sample(config,1800,1000).terrain_height-18.245698242)<1e-7,
+        "V19 heights must remain unchanged");
+    {
+        terrain::TerrainHeightfield modern(new_config);
+        for (std::uint64_t seed : {1000ULL,42ULL,987654321ULL}) {
+            auto recipe=new_config;recipe.seed=seed;
+            terrain::TerrainHeightfield varied(recipe);
+            for (int z=-4000;z<=4000;z+=97) {
+                const double shore=terrain::japanese_coast_x_for_config(recipe,z);
+                const auto sea=varied.sample_authored_surface(shore-2,z);
+                const auto land=varied.sample_authored_surface(shore+35,z);
+                require(sea.water && sea.water_kind==terrain::TerrainWaterKind::Ocean &&
+                    !land.water && std::abs(varied.sample_render_height(shore,z))<.08,
+                    "V20 continuous ocean and dry beach");
+            }
+        }
+        const double inlet_z=1800.0+280.0*std::sin(terrain::japanese_coast_phase(new_config.seed,40));
+        const double inlet=terrain::japanese_coast_x_for_config(new_config,inlet_z);
+        require(inlet-terrain::japanese_coast_x(new_config.seed,inlet_z)>200.0 &&
+            modern.sample_authored_surface(inlet-10,inlet_z).water,
+            "V20 tidal inlet is part of the ocean");
+        require(modern.sample_render_height(0,0)>4 &&
+            std::abs(modern.sample_render_height(100,0)-modern.sample_render_height(0,0))<.1,
+            "V20 starting area remains buildable");
+        terrain::TerrainHeightfield roundtrip;
+        require(roundtrip.restore_persistent_state(modern.capture_persistent_state()) &&
+            roundtrip.sample_render_height(inlet+120,inlet_z)==modern.sample_render_height(inlet+120,inlet_z),
+            "V20 saved recipe is reproducible");
+        terrain::TerrainBrush edit;edit.operation=terrain::TerrainEditOperation::Raise;
+        edit.center_x=inlet+120;edit.center_z=inlet_z;edit.radius=12;edit.strength=3;
+        require(terrain::apply_terrain_brush(modern,edit).success,"V20 remains editable");
+        const auto save_path=std::filesystem::temp_directory_path()/
+            ("metroplex-coast-v20-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".mplxsave");
+        auto saved=std::make_unique<persistence::WorldSaveState>();
+        auto loaded=std::make_unique<persistence::WorldSaveState>();
+        saved->terrain=modern.capture_persistent_state();
+        persistence::SaveError error;
+        require(persistence::save_world(save_path,*saved,nullptr,&error) &&
+            persistence::load_world(save_path,*loaded,nullptr,&error),"V20 save and load");
+        std::error_code ignored;std::filesystem::remove(save_path,ignored);
+        require(loaded->terrain.config==new_config && !loaded->terrain.edited_pages.empty() &&
+            roundtrip.restore_persistent_state(loaded->terrain) &&
+            roundtrip.sample_render_height(edit.center_x,edit.center_z)==
+                modern.sample_render_height(edit.center_x,edit.center_z),"V20 edits survive save and load");
+    }
     config.sample_spacing=2.0;
     terrain::TerrainHeightfield field(config);
     const double coast=terrain::japanese_coast_x(config.seed,0);
@@ -59,7 +111,8 @@ int main() {try {
     graphics::RiparianDressingMetrics metrics;
     const auto props=graphics::build_riparian_dressing_mesh(field,1000,request,clear,&metrics);
     const auto repeat=graphics::build_riparian_dressing_mesh(field,1000,request,clear);
-    require(metrics.driftwood>0 && metrics.dune_grass>0,"both driftwood and dune grasses are present");
+    require(metrics.driftwood>0 && metrics.dune_grass>0 && metrics.coastal_wrack>0,
+        "driftwood, dune grasses and wrack are present");
     require(props.vertices.size()<=40000 && props.indices==repeat.indices &&
         props.vertices.size()==repeat.vertices.size() && std::memcmp(props.vertices.data(),repeat.vertices.data(),
         props.vertices.size()*sizeof(graphics::RoadRenderVertex))==0,"bounded deterministic dressing");

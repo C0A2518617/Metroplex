@@ -3403,7 +3403,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             flat_terrain ? terrain::TerrainFixture::Flat : terrain::TerrainFixture::Rolling;
         if (arguments.find(L"--terrain=japanese-coast") != std::wstring::npos) {
             terrain_config.fixture = terrain::TerrainFixture::Coastal;
-            terrain_config.generator_version = terrain::terrain_generator_japanese_coast_version;
+            terrain_config.generator_version = terrain::terrain_generator_japanese_coast_v20_version;
             terrain_config.water_level = 0.0;
         }
         else if (arguments.find(L"--terrain=japan-full") != std::wstring::npos) {
@@ -3826,7 +3826,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::uint32_t generator_version = terrain::terrain_generator_current_version,
             terrain::TerrainBlueprintPreset blueprint_preset =
                 terrain::TerrainBlueprintPreset::RiverTerrace) -> std::string_view {
-            if(generator_version==terrain::terrain_generator_japanese_coast_version)
+            if(terrain::terrain_generator_is_japanese_coast(generator_version))
                 return "日本の砂浜と松林 / Japanese Coast";
             switch (fixture) {
             case terrain::TerrainFixture::Natural: return "自然地形（実験版） / Natural terrain (Experimental)";
@@ -5242,7 +5242,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     std::array<float,4>{.22F,.48F,.72F,1.0F};
                 specimen=graphics::build_parked_road_vehicle_visual(
                     static_cast<std::uint8_t>(quality_index),0,0,0,0,paint,quality_lod);
-            } else if (quality_kind==L"placed-prop" && quality_index<5) {
+            } else if (quality_kind==L"placed-prop" && quality_index<=static_cast<int>(world::PropKind::Boardwalk)) {
                 specimen=graphics::build_placed_prop_mesh({1,
                     static_cast<world::PropKind>(quality_index),0,0,0},0);
             } else if (quality_kind==L"parcel-prop" &&
@@ -14513,7 +14513,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 terrain_heightfield.config().fixture==(natural_test?terrain::TerrainFixture::Natural:
                     coast_test?terrain::TerrainFixture::Coastal:terrain::TerrainFixture::Flat),"named creation failed");
             require(!coast_test || terrain_heightfield.config().generator_version==
-                terrain::terrain_generator_japanese_coast_version,"coast creation used legacy terrain");
+                terrain::terrain_generator_japanese_coast_v20_version,"coast creation used legacy terrain");
             if (natural_test) {
                 require(startup_loading_active && !window.input_enabled(),"natural world bypassed presentation gate");
             } else {
@@ -14873,7 +14873,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (pending_terrain_config.fixture != terrain::TerrainFixture::Flat &&
                     !terrain::terrain_fixture_is_japan(pending_terrain_config.fixture) &&
                     pending_terrain_config.fixture != terrain::TerrainFixture::Natural &&
-                    pending_terrain_config.generator_version != terrain::terrain_generator_japanese_coast_version &&
+                    !terrain::terrain_generator_is_japanese_coast(pending_terrain_config.generator_version) &&
                     !terrain::terrain_generator_is_blueprint(pending_terrain_config.generator_version)) {
                     const double delta = control == NewGameWaterUp ? 1.0 : -1.0;
                     pending_terrain_config.water_level = std::clamp(pending_terrain_config.water_level + delta, -20.0, 20.0);
@@ -19598,7 +19598,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (!prop_remove) prop_mode = kind == "Tree" ? world::PropKind::Tree :
                         kind == "Bench" ? world::PropKind::Bench :
                         kind == "RecyclingBins" ? world::PropKind::RecyclingBins :
-                        kind == "FlowerBed" ? world::PropKind::FlowerBed : world::PropKind::VendingMachine;
+                        kind == "FlowerBed" ? world::PropKind::FlowerBed :
+                        kind == "Driftwood" ? world::PropKind::Driftwood :
+                        kind == "SandFence" ? world::PropKind::SandFence :
+                        kind == "BeachSign" ? world::PropKind::BeachSign :
+                        kind == "Tetrapod" ? world::PropKind::Tetrapod :
+                        kind == "FishingBoat" ? world::PropKind::FishingBoat :
+                        kind == "Boardwalk" ? world::PropKind::Boardwalk : world::PropKind::VendingMachine;
                     player_ui.screen = ui::UiScreen::City;
                     player_ui.tool = ui::PlayerTool::Props;
                     player_ui.context_panel_open = false;
@@ -24403,9 +24409,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         world::nearest_prop(placed_props, candidate.x, candidate.z, .35) ||
                         terrain_heightfield.sample_render_height(candidate.x,candidate.z) <=
                             terrain_heightfield.config().water_level) return false;
+                    const auto prop_size=world::prop_footprint(candidate.kind);
                     const auto grounding = graphics::sample_building_grounding(&terrain_heightfield,
-                        candidate.x, candidate.z, candidate.rotation, 1.2, 1.2);
+                        candidate.x, candidate.z, candidate.rotation, prop_size[0], prop_size[1]);
                     if (!grounding.valid || grounding.footprint_slope > .25) return false;
+                    if(candidate.kind>=world::PropKind::Driftwood) {
+                        const double c=std::cos(candidate.rotation),s=std::sin(candidate.rotation);
+                        for(double dx:{-.5,.5}) for(double dz:{-.5,.5}) {
+                            const double x=candidate.x+dx*prop_size[0]*c-dz*prop_size[1]*s;
+                            const double z=candidate.z+dx*prop_size[0]*s+dz*prop_size[1]*c;
+                            if(terrain_heightfield.sample_render_height(x,z)<=terrain_heightfield.config().water_level)
+                                return false;
+                        }
+                    }
                     // Allow sidewalk/backyard decoration, but not inside an
                     // authored building body. The lot itself is not an obstacle.
                     for (const auto& building : parcel_buildings.buildings()) {
@@ -24419,8 +24435,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             parcel->footprint.depth/std::max(.01F,doc->growable.footprint_depth)}));
                         const auto dx=candidate.x-parcel->footprint.center_x, dz=candidate.z-parcel->footprint.center_z;
                         const auto c=std::cos(parcel->footprint.rotation), s=std::sin(parcel->footprint.rotation);
-                        if (std::abs(dx*c+dz*s) < doc->growable.footprint_width*scale*.5+.3 &&
-                            std::abs(-dx*s+dz*c) < doc->growable.footprint_depth*scale*.5+.3) {
+                        const double prop_clearance=candidate.kind>=world::PropKind::Driftwood ?
+                            std::hypot(prop_size[0],prop_size[1])*.5 : .3;
+                        if (std::abs(dx*c+dz*s) < doc->growable.footprint_width*scale*.5+prop_clearance &&
+                            std::abs(-dx*s+dz*c) < doc->growable.footprint_depth*scale*.5+prop_clearance) {
                             return false;
                         }
                     }
@@ -25753,7 +25771,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 auto base = (terrain::terrain_generator_is_blueprint(snapshot->config().generator_version) ||
                                     snapshot->config().generator_version==terrain::terrain_generator_new200k_version ||
                                     snapshot->config().fixture==terrain::TerrainFixture::Natural ||
-                                    snapshot->config().generator_version==terrain::terrain_generator_japanese_coast_version) ?
+                                    terrain::terrain_generator_is_japanese_coast(snapshot->config().generator_version)) ?
                                     graphics::build_metro_resident_landscape(*snapshot, landscape_bounds, focus, true) :
                                     graphics::build_metro_overview(*snapshot, nullptr, nullptr,
                                         graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true);
@@ -25781,7 +25799,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 auto base = (terrain::terrain_generator_is_blueprint(snapshot->config().generator_version) ||
                                     snapshot->config().generator_version==terrain::terrain_generator_new200k_version ||
                                     snapshot->config().fixture==terrain::TerrainFixture::Natural ||
-                                    snapshot->config().generator_version==terrain::terrain_generator_japanese_coast_version) ?
+                                    terrain::terrain_generator_is_japanese_coast(snapshot->config().generator_version)) ?
                                     graphics::build_metro_resident_landscape(*snapshot, landscape_bounds, focus, true) :
                                     graphics::build_metro_overview(*snapshot, nullptr, nullptr,
                                         graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true);
@@ -32186,7 +32204,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << (pending_terrain_config.fixture != terrain::TerrainFixture::Flat &&
                             !terrain::terrain_fixture_is_japan(pending_terrain_config.fixture) &&
                             pending_terrain_config.fixture != terrain::TerrainFixture::Natural &&
-                            pending_terrain_config.generator_version != terrain::terrain_generator_japanese_coast_version &&
+                            !terrain::terrain_generator_is_japanese_coast(pending_terrain_config.generator_version) &&
                             !terrain::terrain_generator_is_blueprint(pending_terrain_config.generator_version) ? "true" : "false")
                         << ",\"tutorialEnabled\":" << (pending_tutorial_enabled ? "true" : "false")
                         << ",\"tutorialCourse\":\"" <<

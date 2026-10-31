@@ -81,6 +81,14 @@ const TERRAIN_ICON: Record<string, string> = {
   Smooth: '<path d="M3 16c4-8 7 4 11-3s5-3 7-3"/>',
   Slope: '<path d="M3 19 21 7v12z"/>',
 };
+const COAST_PROP_ICON: Record<string, string> = {
+  "prop.Driftwood": '<path d="M3 17 20 8M5 16l2 3M11 13 9 8M15 11l4 2"/>',
+  "prop.SandFence": '<path d="M3 20V5M21 20V5M7 19V7M11 19V7M15 19V7M19 19V7M2 10h20M2 16h20"/>',
+  "prop.BeachSign": '<path d="M12 20V13M5 4h14v9H5zM8 7h8M8 10h5"/>',
+  "prop.Tetrapod": '<circle cx="12" cy="12" r="2.5"/><path d="M12 10V3h3l-1 7M10 13l-6 5 2 3 6-6M14 13l6 5-2 3-6-6"/>',
+  "prop.FishingBoat": '<path d="M3 12h18l-3 6H7zM7 12V9h8l3 3M11 9V5h4v4"/>',
+  "prop.Boardwalk": '<path d="M3 7h18v10H3zM6 7v10M9 7v10M12 7v10M15 7v10M18 7v10"/>',
+};
 export const FEATURE_ICON: Record<string, string> = {
   roads: "Roads", zones: "Zoning", build: "Buildings", demolish: "Bulldozer", terrain: "Terrain",
   municipality: "District", props: "TreesNature", transit: "Rail", direct: "Buildings",
@@ -119,6 +127,7 @@ export function ItemGlyph({ feature, item }: { feature: string; item: CompactIte
     </span>;
   }
   const id = item.id;
+  if (COAST_PROP_ICON[id]) return svg(COAST_PROP_ICON[id]);
   const road: Record<string, [number, boolean, boolean]> = {
     "road.local": [2, false, false], "road.narrow": [1, false, true], "road.collector": [4, false, false],
     "road.arterial": [6, true, false], "road.highway": [4, true, false],

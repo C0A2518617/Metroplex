@@ -101,6 +101,8 @@ $required = @(
     'assets\textures\buildings\textures.manifest',
     'assets\textures\roads\terrain_meadow_lowland_03.png',
     'assets\textures\roads\terrain_shore_alluvium_02.png',
+    'assets\textures\roads\terrain_japanese_beach_sand_01.png',
+    'assets\textures\roads\foliage_black_pine_spray_01.png',
     'assets\textures\roads\terrain_rock_weathered_01.png',
     'assets\textures\roads\terrain_dry_grass_01.png',
     'assets\textures\roads\terrain_soil_hillside_01.png',

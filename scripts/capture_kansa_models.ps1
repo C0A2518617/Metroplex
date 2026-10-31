@@ -68,7 +68,8 @@ for ($i=0;$i -lt 3;$i++) { Add-Specimen 'transport/stations' 'station' $i ('stat
 for ($i=0;$i -lt 2;$i++) { Add-Specimen 'buildings/runtime_variants' 'industrial-live' $i ('industrial_live_variant_{0:D2}' -f $i) }
 $vehicleStyles=@('kei','sedan','hatchback','wagon','van','truck')
 for ($i=0;$i -lt $vehicleStyles.Count;$i++) { Add-Specimen 'vehicles/road_styles' 'vehicle-style' $i ('{0:D2}_{1}' -f $i,$vehicleStyles[$i]) }
-$placedProps=@('vending_machine','tree','bench','recycling_bins','flower_bed')
+$placedProps=@('vending_machine','tree','bench','recycling_bins','flower_bed',
+    'driftwood','sand_fence','beach_sign','tetrapod','fishing_boat','boardwalk')
 for ($i=0;$i -lt $placedProps.Count;$i++) { Add-Specimen 'props/placed' 'placed-prop' $i ('{0:D2}_{1}' -f $i,$placedProps[$i]) }
 $parcelProps=@('block_wall','mesh_fence','carport','bicycle','scooter','mailbox','garbage_net','vending_machine','banner_flag','sandwich_board','traffic_cone','bike_parking','small_bin','pallet','container','drum','yard_fence','bollard','planter','bike_rack','parked_kei','parked_sedan','parked_van','parked_truck','pedestrian','cyclist','residential_gravel','residential_driveway','paved_forecourt','industrial_yard','tree','shrub','air_conditioner','side_cycle_court')
 for ($i=0;$i -lt $parcelProps.Count;$i++) { Add-Specimen 'props/parcel_life' 'parcel-prop' $i ('{0:D2}_{1}' -f $i,$parcelProps[$i]) }

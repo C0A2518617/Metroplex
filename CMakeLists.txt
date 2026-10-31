@@ -1078,7 +1078,7 @@ if(WIN32)
     foreach(index RANGE ${METROPLEX_BC7_BUILDING_LAST})
         list(APPEND METROPLEX_BC7_OUTPUTS "${METROPLEX_STAGED_ASSET_ROOT}/textures/bc7/buildings/${index}.dds")
     endforeach()
-    foreach(index RANGE 23)
+    foreach(index RANGE 25)
         list(APPEND METROPLEX_BC7_OUTPUTS "${METROPLEX_STAGED_ASSET_ROOT}/textures/bc7/roads/${index}.dds")
     endforeach()
     add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bc7-compiled.stamp"

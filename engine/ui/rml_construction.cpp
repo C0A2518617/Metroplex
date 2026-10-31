@@ -212,8 +212,8 @@ std::vector<Group> make_groups() {
     groups[1].categories.push_back({"直接建築",{}});
     groups[1].categories.push_back({"ゾーン指定を解除",{option("zone.clear","ゾーン指定を解除","Bulldozer",control("ZoneClear"))}});
     groups[4].categories[2]={"街の装飾",{}};
-    for(const auto* kind:{"VendingMachine","Tree","Bench","RecyclingBins","FlowerBed","Remove"}) {
-        const std::map<std::string,std::string> labels{{"VendingMachine","自販機"},{"Tree","街路樹"},{"Bench","木製ベンチ"},{"RecyclingBins","分別ごみ箱"},{"FlowerBed","花壇"},{"Remove","装飾を撤去"}};
+    for(const auto* kind:{"VendingMachine","Tree","Bench","RecyclingBins","FlowerBed","Driftwood","SandFence","BeachSign","Tetrapod","FishingBoat","Boardwalk","Remove"}) {
+        const std::map<std::string,std::string> labels{{"VendingMachine","自販機"},{"Tree","街路樹"},{"Bench","木製ベンチ"},{"RecyclingBins","分別ごみ箱"},{"FlowerBed","花壇"},{"Driftwood","流木"},{"SandFence","堆砂垣"},{"BeachSign","海岸の看板"},{"Tetrapod","消波ブロック"},{"FishingBoat","小型漁船"},{"Boardwalk","木道"},{"Remove","装飾を撤去"}};
         groups[4].categories[2].items.push_back(option(("prop."+std::string(kind)).c_str(),labels.at(kind).c_str(),kind==std::string_view("Tree")?"TreesNature":kind==std::string_view("Remove")?"Bulldozer":"Buildings","{\"type\":\"propTool\",\"kind\":\""+std::string(kind)+"\"}"));
     }
     groups[5].categories.resize(1);

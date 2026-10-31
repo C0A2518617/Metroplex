@@ -4,9 +4,9 @@
 namespace metroplex::graphics {
 // Small, solid geometry uses the ordinary lit prop pass and needs no new atlas.
 inline void append_coastal_driftwood(RoadRenderMesh& mesh,double x,double y,double z,
-    std::uint64_t seed) {
+    std::uint64_t seed,double heading=0.0,bool fixed_heading=false) {
     constexpr double tau=6.28318530717958647692;
-    const double yaw=riparian_detail::random(seed,1)*tau;
+    const double yaw=fixed_heading ? heading : riparian_detail::random(seed,1)*tau+heading;
     const double length=2.0+2.5*riparian_detail::random(seed,2);
     const double radius=.075+.065*riparian_detail::random(seed,3);
     const auto limb=[&](std::array<double,3> a,std::array<double,3> b,double ra,double rb) {
@@ -59,6 +59,62 @@ inline void append_coastal_grass(RoadRenderMesh& mesh,double x,double y,double z
         v.position[1]=static_cast<float>(y+(v.position[1]-y)*height/.8);
         const float shade=.78F+static_cast<float>(riparian_detail::random(seed,i-begin))*.22F;
         v.color[0]=.30F*shade;v.color[1]=.32F*shade;v.color[2]=.14F*shade;
+    }
+    // A few low pink beach-morning-glory blossoms break up the grass clumps.
+    // They are geometry, so no new alpha texture or draw call is required.
+    if(riparian_detail::random(seed,203)>.72) {
+        constexpr double tau=6.28318530717958647692;
+        const double px=x+(riparian_detail::random(seed,204)-.5)*radius;
+        const double pz=z+(riparian_detail::random(seed,205)-.5)*radius;
+        const double r=.10+.04*riparian_detail::random(seed,206);
+        const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+        riparian_detail::vertex(mesh,px,y+.05,pz,{.72F,.54F,.38F},0,1,0);
+        for(unsigned petal=0;petal<5;++petal) {
+            const double a=tau*petal/5;
+            riparian_detail::vertex(mesh,px+std::cos(a)*r,y+.05,pz+std::sin(a)*r,
+                {.78F,.53F,.58F},0,1,0);
+        }
+        for(unsigned petal=0;petal<5;++petal)
+            mesh.indices.insert(mesh.indices.end(),{base,base+1+(petal+1)%5,base+1+petal});
+    }
+}
+// Low, broken wrack deposits and a few shell fragments; world-space identity
+// is supplied by the same stable coastal candidate as the driftwood.
+inline void append_coastal_wrack(RoadRenderMesh& mesh,double x,double y,double z,
+    std::uint64_t seed) {
+    constexpr double tau=6.28318530717958647692;
+    for(unsigned frond=0;frond<4;++frond) {
+        const double angle=tau*riparian_detail::random(seed,60+frond);
+        const double c=std::cos(angle),s=std::sin(angle);
+        const double length=.45+.60*riparian_detail::random(seed,70+frond);
+        const double width=.055+.035*riparian_detail::random(seed,80+frond);
+        const double ox=(riparian_detail::random(seed,90+frond)-.5)*.65;
+        const double oz=(riparian_detail::random(seed,100+frond)-.5)*.65;
+        const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+        for(unsigned segment=0;segment<5;++segment) {
+            const double t=segment/4.0;
+            const double bend=.09*std::sin(t*4.5+frond);
+            const double taper=.35+.65*std::sin(t*3.141592653589793);
+            for(int side:{-1,1}) {
+                const double across=bend+side*width*taper;
+                riparian_detail::vertex(mesh,x+ox+c*(t-.5)*length-s*across,
+                    y+.025,z+oz+s*(t-.5)*length+c*across,
+                    {.12F,.145F,.065F},0,1,0);
+            }
+        }
+        for(unsigned segment=0;segment<4;++segment) {
+            const auto a=base+segment*2;
+            mesh.indices.insert(mesh.indices.end(),{a,a+1,a+2,a+1,a+3,a+2});
+        }
+    }
+    for(unsigned shell=0;shell<3;++shell) {
+        const double px=x+(riparian_detail::random(seed,120+shell)-.5)*1.2;
+        const double pz=z+(riparian_detail::random(seed,130+shell)-.5)*1.2;
+        const double r=.04+.04*riparian_detail::random(seed,140+shell);
+        const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+        for(const auto& p:std::array<std::array<double,2>,3>{{{-r,-r},{r,-r},{0,r}}})
+            riparian_detail::vertex(mesh,px+p[0],y+.028,pz+p[1],{.65F,.62F,.52F},0,1,0);
+        mesh.indices.insert(mesh.indices.end(),{base,base+2,base+1});
     }
 }
 } // namespace metroplex::graphics

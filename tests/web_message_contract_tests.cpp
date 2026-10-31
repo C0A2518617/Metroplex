@@ -435,7 +435,7 @@ int main() {
     CHECK(validate_web_message(R"({"type":"photoMode","enabled":false})").accepted);
     CHECK(!validate_web_message(R"({"type":"photoMode","enabled":"true"})").accepted);
     CHECK(!validate_web_message(R"({"type":"photoMode"})").accepted);
-    for (const auto* kind : {"VendingMachine","Tree","Bench","RecyclingBins","FlowerBed","Remove"})
+    for (const auto* kind : {"VendingMachine","Tree","Bench","RecyclingBins","FlowerBed","Driftwood","SandFence","BeachSign","Tetrapod","FishingBoat","Boardwalk","Remove"})
         CHECK(validate_web_message(std::string("{\"type\":\"propTool\",\"kind\":\"")+kind+"\"}").accepted);
     CHECK(!validate_web_message(R"({"type":"propTool","kind":"Unknown"})").accepted);
     CHECK(!validate_web_message(R"({"type":"propTool"})").accepted);

@@ -2087,8 +2087,7 @@ MetroOverviewMesh build_metro_resident_landscape(
     if (!metro_bounds_valid(requested_bounds) || !std::isfinite(focus.x) ||
         !std::isfinite(focus.y)) return result;
     constexpr double root_size=2048.0;
-    const bool editable_coast=heightfield.config().generator_version==
-        terrain::terrain_generator_japanese_coast_version;
+    const bool editable_coast=terrain::terrain_generator_is_japanese_coast(heightfield.config().generator_version);
     const auto edited_coast_pages=editable_coast ? heightfield.edited_page_coords() :
         std::vector<terrain::TerrainPageCoord>{};
     const double minimum_size=editable_coast ? std::min(4.0,heightfield.config().sample_spacing) :
@@ -2152,7 +2151,7 @@ MetroOverviewMesh build_metro_resident_landscape(
         heightfield.config().generator_version) || heightfield.config().generator_version==
         terrain::terrain_generator_alpine_hachiyo_version;
     const bool natural_landscape=heightfield.config().fixture==terrain::TerrainFixture::Natural ||
-        heightfield.config().generator_version==terrain::terrain_generator_japanese_coast_version;
+        terrain::terrain_generator_is_japanese_coast(heightfield.config().generator_version);
     const bool landform_blueprint=natural_landscape || heightfield.config().generator_version==terrain::terrain_generator_new200k_version || heightfield.config().generator_version==
         terrain::terrain_generator_landform_blueprint_version ||
         terrain::terrain_generator_is_alpine_blueprint(heightfield.config().generator_version);
@@ -2546,8 +2545,7 @@ MetroOverviewMesh build_metro_resident_landscape(
     }
     result.core_vertex_count=result.terrain.vertices.size();
     result.core_index_count=result.terrain.indices.size();
-    if(include_water && heightfield.config().generator_version==
-        terrain::terrain_generator_japanese_coast_version && edited_coast_pages.empty()) {
+    if(include_water && terrain::terrain_generator_is_japanese_coast(heightfield.config().generator_version) && edited_coast_pages.empty()) {
         // The sea is one plane with a known shoreline. Do not copy every
         // underground terrain triangle into it: the water does not need
         // the seabed's terrain tessellation in the metropolitan fallback.
@@ -2557,7 +2555,7 @@ MetroOverviewMesh build_metro_resident_landscape(
         bool first=true;
         double z=result.bounds.minimum_y;
         for(;;) {
-            const double edge=std::clamp(terrain::japanese_coast_x(heightfield.config().seed,z),
+            const double edge=std::clamp(terrain::japanese_coast_x_for_config(heightfield.config(),z),
                 result.bounds.minimum_x,result.bounds.maximum_x);
             const auto base=static_cast<std::uint32_t>(result.terrain.vertices.size());
             for(const auto offset:offsets) {

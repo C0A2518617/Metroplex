@@ -398,34 +398,23 @@ float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night,float2 xz,
         (1-smoothstep(.075f,.20f,cloudRay.y));
     float coverage=cloud.x*lerp(.035f,.11f,bank)*(1-blur*.65f);
     sky=lerp(sky,cinemaCloudColor(day,twilight,morning)*cloud.y,coverage);
-    // Bounded integration of the visible sky's kilometre-scale cumulus field.
-    // The march dominates water cost. Its result reaches the pixel only
-    // through the Fresnel reflection weight (importance): looking down at
-    // water a few percent at most, so spend samples where it is visible.
-    // Fade the cloud mass to zero instead of switching sample counts, so the
-    // cut-off cannot appear as a mottled band.
+    // Integrate the same cloud-column field as the sky along a reflected ray.
+    // A sparse march through hard vertical cloud-density profiles creates
+    // broad, parallel slabs as successive depth samples enter the layer.
+    // Four softly weighted heights integrate the column continuously instead;
+    // the same world-space weather and moving wind determine the cloud shapes.
     const float cloudVisibility=smoothstep(.035f,.09f,importance);
-    // Six samples broke reflected cumulus into cut-out blobs; keep 16 where
-    // the reflection is visible and skip the march where it cannot be seen.
-    const uint cloudSamples=cloudVisibility>0.0f ? 10U : 0U;
-    if(cloudSamples>0U && cloudRay.y>.012f && eye.y<4400 && cloudAmount>.001f) {
-        const float begin=max(0.0f,(1100-eye.y)/cloudRay.y);
-        const float end=min(40000.0f,(4400-eye.y)/cloudRay.y);
-        const float stepLength=max(0.0f,end-begin)/float(cloudSamples);
-        float transmittance=1;
+    if(cloudVisibility>0.0f && cloudRay.y>.012f && eye.y<4400 && cloudAmount>.001f) {
         const CloudRegime reflectedRegime=cloudRegime(cloudAmount,wet,seconds);
-        [loop] for(uint sampleIndex=0;sampleIndex<cloudSamples;++sampleIndex) {
-            const float travel=begin+(float(sampleIndex)+.5f)*stepLength;
-            const float3 p=eye+cloudRay*travel;
-            const float column=cloudColumn(p.xz,seconds,reflectedRegime);
-            if(column<.01f) continue;
-            // Reflected clouds are blurred by waves: body shape only, no
-            // billow/erosion octaves.
-            const float density=cumulusDensityC(p,column,seconds,reflectedRegime,
-                travel,700.0f);
-            transmittance*=exp(-density*stepLength*.002f);
+        float column=0.0f;
+        [unroll] for(uint sampleIndex=0U;sampleIndex<4U;++sampleIndex) {
+            const float height=1250.0f+400.0f*float(sampleIndex);
+            const float travel=max(0.0f,height-eye.y)/cloudRay.y;
+            const float reach=1.0f-smoothstep(34000.0f,42000.0f,travel);
+            const float weight=sampleIndex==0U || sampleIndex==3U ? .15f : .35f;
+            column+=weight*reach*cloudColumn(eye.xz+cloudRay.xz*min(travel,42000.0f),seconds,reflectedRegime);
         }
-        const float mass=(1-transmittance)*lerp(.48f,.18f,blur)*cloudVisibility;
+        const float mass=(1.0f-exp(-column*2.6f))*lerp(.48f,.18f,blur)*cloudVisibility;
         sky=lerp(sky,cinemaCloudColor(day,twilight,morning)*.85f,mass);
         coverage=saturate(coverage+mass);
     }
@@ -436,7 +425,7 @@ float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night,float2 xz,
 // The border fade makes the cached and analytic paths meet continuously.
 float3 cinemaWaterSkyCacheProjection(float3 reflectedRay,float4 row0,float4 row1,
     float4 row3,float enabled) {
-#if METROPLEX_WATER_DIAGNOSTIC != 0
+#if METROPLEX_WATER_DIAGNOSTIC != 0 && METROPLEX_WATER_DIAGNOSTIC != 7
     return 0.0f.xxx;
 #endif
     const float w=dot(row3.xyz,reflectedRay);
@@ -467,7 +456,7 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
         normalize(float3(baseNormal.x*wetDetail,baseNormal.y,baseNormal.z*wetDetail)) :
         cinemaWaterNormal(xz,seconds,waveDetail*wetDetail,quality,openWater);
     n=normalize(lerp(float3(0,1,0),n,smoothstep(.025f,1.2f,depth)));
-#if METROPLEX_WATER_DIAGNOSTIC == 4
+#if METROPLEX_WATER_DIAGNOSTIC == 4 || METROPLEX_WATER_DIAGNOSTIC == 5 || METROPLEX_WATER_DIAGNOSTIC == 6
     n=float3(0,1,0);
 #endif
     const float footprint=max(length(ddx(xz)),length(ddy(xz)));
@@ -489,8 +478,11 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     // the sampled volume produce coherent contour ribbons over distant water;
     // the normal still controls Fresnel response and the solar reflection.
     const float3 cloudRay=reflect(-view,float3(0,1,0));
+    // Diagnostic 5 keeps the sky and sun but removes reflected clouds. Mode
+    // 6 keeps clouds and removes only the direct solar specular term below.
+    const float reflectedCloudAmount=METROPLEX_WATER_DIAGNOSTIC==5 ? 0.0f : cloudAmount;
     const float3 reflected=cinemaWaterSky(reflectedDirection,sun,day,night,xz,
-        seconds,wet,cloudAmount,quality,cloudRay,eye,blur,
+        seconds,wet,reflectedCloudAmount,quality,cloudRay,eye,blur,
         cachedSkyWeight>=.999f ? 0.0f : flatFresnel*smoothstep(0.0f,.25f,depth));
     const float deepBlend=1.0f-exp(-depth*.10f);
     // Japanese waters: open sea is a deep navy-blue, bays and lakes a greener
@@ -567,21 +559,28 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
         solar+=smoothstep(.9972f,.9995f,mirror)*glitterResolution*
             lerp(.8f,1.8f,openWater)*(1.0f-wet)*smoothstep(.01f,.08f,sun.y);
     }
-    // Very restrained foam only where actual shallow water meets a bank.
-    // It fades in metres and by footprint; it cannot paint a map-wide stripe.
+    // Broken, narrow swash crests, anchored to water depth and moving with the
+    // waves. A slow field interrupts the crest over tens of metres; unlike
+    // fine two-dimensional noise it does not draw lace across the wet sand.
     float shoreFoam=0.0f;
-    [branch] if (((waterKind==1U && quality>=1U) || quality>=2U) && depth<.9f && footprint<2.5f) {
-        const float wash=waterGradientNoise(xz*.46f+float2(.027f,-.018f)*seconds);
-        const float breaker=waterKind==1U ?
-            .6f+.4f*sin(depth*8.0f-seconds*1.15f+wash*3.0f) : 1.0f;
-        shoreFoam=(1.0f-smoothstep(.08f,.85f,depth))*smoothstep(-.12f,.22f,wash)*breaker*
-            (1.0f-smoothstep(.35f,2.5f,footprint))*lerp(.025f,.20f,openWater);
+    [branch] if (((waterKind==1U && quality>=1U) || quality>=2U) && depth<.30f && footprint<2.5f) {
+        const float patch=waterGradientNoise(xz*.035f+float2(.006f,-.004f)*seconds);
+        const float breaker=pow(saturate(.5f+.5f*sin(depth*16.0f-seconds*.85f+patch*1.2f)),8.0f);
+        const float shallow=smoothstep(.015f,.06f,depth)*(1.0f-smoothstep(.18f,.30f,depth));
+        const float interrupted=smoothstep(-.12f,.18f,patch);
+        shoreFoam=shallow*breaker*interrupted*(1.0f-smoothstep(.35f,2.5f,footprint))*
+            lerp(.020f,.11f,openWater);
     }
+#if METROPLEX_WATER_DIAGNOSTIC == 7
+    shoreFoam=0.0f;
+#endif
     const float edge=smoothstep(0.0f,.25f,depth);
     const float riverResolution=waterKind==3U ?
         lerp(1.0f,saturate(depth*4/max(footprint,.001f)),smoothstep(2,20,footprint)) : 1.0f;
 #if METROPLEX_WATER_DIAGNOSTIC == 3
     fresnel=0.0f; solar=0.0f; cachedSkyWeight=0.0f;
+#elif METROPLEX_WATER_DIAGNOSTIC == 6
+    solar=0.0f;
 #endif
     float3 water=lerp(body,reflected*(1.0f-saturate(cachedSkyWeight)),
         fresnel*edge*riverResolution)+

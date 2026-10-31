@@ -16,9 +16,10 @@ describe("Props and camera toolbar contract", () => {
       type: "propSettings", mode: "Single", spacing: 4.5, align: false,
     }));
   });
-  it("offers five placeable kinds and a separate removal tool", () => {
+  it("offers the coastal decorations and a separate removal tool", () => {
     expect(propCatalog.map(item => item[0])).toEqual([
-      "VendingMachine", "Tree", "Bench", "RecyclingBins", "FlowerBed", "Remove",
+      "VendingMachine", "Tree", "Bench", "RecyclingBins", "FlowerBed",
+      "Driftwood", "SandFence", "BeachSign", "Tetrapod", "FishingBoat", "Boardwalk", "Remove",
     ]);
   });
   it("keeps decoration and camera commands available in their HUD groups", () => {

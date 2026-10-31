@@ -15,6 +15,17 @@ inline double japanese_coast_x(std::uint64_t seed, double z) noexcept {
 inline double japanese_coast_beach_width(std::uint64_t seed, double z) noexcept {
     return 70.0 + 14.0 * std::sin(z / 310.0 + japanese_coast_phase(seed, 32));
 }
+// V20's broad, occasional tidal inlet is part of the same continuous ocean
+// shoreline as the beach. It is salt water, not an independent river mesh.
+inline double japanese_coast_x_for_config(const TerrainConfig& config, double z) noexcept {
+    const double legacy=japanese_coast_x(config.seed,z);
+    if (config.generator_version != terrain_generator_japanese_coast_v20_version) return legacy;
+    constexpr double period=6200.0;
+    const double centre=1800.0+280.0*std::sin(japanese_coast_phase(config.seed,40));
+    const double along=z-centre-period*std::floor((z-centre)/period+.5);
+    const double inlet=230.0*std::exp(-(along*along)/(150.0*150.0));
+    return legacy+9.0*std::sin(z/185.0+japanese_coast_phase(config.seed,12))+inlet;
+}
 inline TerrainAuthoredSurfaceSample japanese_coast_sample(
     const TerrainConfig& config, double x, double z) noexcept {
     if (!std::isfinite(x) || !std::isfinite(z)) return {};
@@ -22,7 +33,7 @@ inline TerrainAuthoredSurfaceSample japanese_coast_sample(
         const double t=std::clamp((v-a)/(b-a),0.0,1.0);
         return t*t*(3.0-2.0*t);
     };
-    const double distance=x-japanese_coast_x(config.seed,z);
+    const double distance=x-japanese_coast_x_for_config(config,z);
     const double width=japanese_coast_beach_width(config.seed,z);
     double h=0.0;
     // Match the dry beach gradient at the waterline. A slope discontinuity
@@ -40,10 +51,36 @@ inline TerrainAuthoredSurfaceSample japanese_coast_sample(
         h+=inland*(80.0+340.0*ridges*ridges);
     }
     const bool water=distance<=0.0;
-    const auto cover=water?TerrainLandCover::Water:
+    auto cover=water?TerrainLandCover::Water:
         distance<width+16.0?TerrainLandCover::OpenLand:
         distance<500.0?TerrainLandCover::Forest:
         distance<1800.0?TerrainLandCover::Grassland:TerrainLandCover::Forest;
+    if (config.generator_version == terrain_generator_japanese_coast_v20_version && !water) {
+        // Rounded foredune hummocks, with the wet shoreline and starting area
+        // kept smooth. Several scales prevent a uniform wall along the beach.
+        const double dune_envelope=ease(width*.45,width+30.0,distance)*
+            (1.0-ease(220.0,390.0,distance));
+        const double dunes=.50+.26*std::sin(z/68.0+x/87.0+japanese_coast_phase(config.seed,16))+
+            .24*std::sin(z/137.0-x/56.0+japanese_coast_phase(config.seed,32));
+        h+=3.8*dune_envelope*dunes*dunes;
+        // Leave a generous level area around the player start, then introduce
+        // quiet rolling farmland and wooded islands before the distant hills.
+        const double start_protection=ease(260.0,650.0,std::hypot(x,z));
+        const double lowland=ease(580.0,900.0,distance)*
+            (1.0-ease(1600.0,2300.0,distance))*start_protection;
+        h+=lowland*(3.2*std::sin(x/360.0+z/510.0)+
+            1.8*std::sin(z/210.0-x/480.0+japanese_coast_phase(config.seed,24)));
+        const double edge=width+35.0+20.0*std::sin(z/120.0+japanese_coast_phase(config.seed,8))+
+            11.0*std::sin(z/47.0+japanese_coast_phase(config.seed,24));
+        const double back=480.0+95.0*std::sin(z/265.0+japanese_coast_phase(config.seed,32));
+        const double islands=std::sin(x/280.0+z/480.0+japanese_coast_phase(config.seed,16))+
+            .55*std::sin(z/180.0-x/220.0+japanese_coast_phase(config.seed,40))+
+            .25*std::sin(x/95.0+z/135.0+japanese_coast_phase(config.seed,8));
+        cover=distance<edge ? TerrainLandCover::OpenLand :
+            distance<back ? TerrainLandCover::Forest :
+            distance<1800.0 ? (islands>.90 ? TerrainLandCover::Forest : TerrainLandCover::Grassland) :
+            TerrainLandCover::Forest;
+    }
     return {true,water,water || distance<600.0?TerrainWaterKind::Ocean:TerrainWaterKind::None,
         h+config.water_level,config.water_level,
         distance<width?.22:.52,distance<1800.0?TerrainLandform::Terrace:TerrainLandform::Foothill,

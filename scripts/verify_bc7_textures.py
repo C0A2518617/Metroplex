@@ -35,7 +35,7 @@ def verify(runtime):
     manifest = runtime / 'assets/textures/buildings/textures.manifest'
     definitions = read_texture_manifest(manifest)
     failures = []
-    groups = [('buildings', [dimension for _, _, dimension in definitions]), ('roads', [1024] * 24)]
+    groups = [('buildings', [dimension for _, _, dimension in definitions]), ('roads', [1024] * 26)]
     for group, dimensions in groups:
         for index, width in enumerate(dimensions):
             path = runtime / f'assets/textures/bc7/{group}/{index}.dds'
@@ -43,7 +43,7 @@ def verify(runtime):
                 validate_dds(path, width, width, width.bit_length())
             except (OSError, ValueError) as error:
                 failures.append(f'{path}: {error}')
-    return failures, len(definitions) + 24
+    return failures, len(definitions) + 26
 
 
 def main():

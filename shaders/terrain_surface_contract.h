@@ -25,6 +25,21 @@ TERRAIN_SURFACE_FN TERRAIN_SURFACE_UINT terrain_surface_water_kind(
     if (river > best) { kind = 3; }
     return kind;
 }
+// The vertex's third material component stores -(cover+1) on land and the
+// water kind on wet samples. Remove the wet contributions before decoding:
+// otherwise a beach/land triangle can invent wetland or another cover class.
+TERRAIN_SURFACE_FN float terrain_surface_dry_cover(
+    float encoded, float dry, float ocean, float lake, float river) {
+    if (dry <= 0.00001f) return 7.0f;
+    const float cover = (ocean + 2.0f * lake + 3.0f * river - encoded) / dry - 1.0f;
+    return cover < 0.0f ? 0.0f : (cover > 7.0f ? 7.0f : cover);
+}
+// Class 7 means unspecified legacy ground. Fade it out continuously, and
+// fade authored ground by its actual dry membership through water boundaries.
+TERRAIN_SURFACE_FN float terrain_surface_authored_cover_weight(float dry, float cover) {
+    const float t = terrain_surface_unit((7.0f - cover) * 2.0f);
+    return terrain_surface_unit(dry) * t * t * (3.0f - 2.0f * t);
+}
 // Samples may be skipped below one percent coverage. Their contribution
 // reaches zero with zero slope before the guard changes, not at 50%.
 TERRAIN_SURFACE_FN float terrain_surface_photo_weight(float coverage) {

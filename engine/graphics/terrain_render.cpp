@@ -172,8 +172,7 @@ terrain::TerrainAuthoredSurfaceSample authored_source_sample(
     const terrain::TerrainPage& source, std::uint32_t sample_x, std::uint32_t sample_z,
     const TerrainRenderSampleMemo& memo) {
     const auto index = static_cast<std::size_t>(sample_z) * source.resolution + sample_x;
-    if (!(source.edited && memo.heightfield.config().generator_version==
-            terrain::terrain_generator_japanese_coast_version) &&
+    if (!(source.edited && terrain::terrain_generator_is_japanese_coast(memo.heightfield.config().generator_version)) &&
         index < source.authored_flags.size() &&
         index < source.authored_bank_distances.size() &&
         index < source.authored_land_covers.size() &&
@@ -216,7 +215,7 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
         (memo.heightfield.config().fixture == terrain::TerrainFixture::Natural ||
         terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version) ||
         memo.heightfield.config().generator_version==terrain::terrain_generator_new200k_version ||
-        memo.heightfield.config().generator_version==terrain::terrain_generator_japanese_coast_version)) {
+        terrain::terrain_generator_is_japanese_coast(memo.heightfield.config().generator_version))) {
         const auto type=authored.water_kind==terrain::TerrainWaterKind::Lake ? terrain::WaterBodyType::Lake :
             authored.water_kind==terrain::TerrainWaterKind::Ocean ? terrain::WaterBodyType::Ocean : terrain::WaterBodyType::River;
         if(authored.water || authored.river_bank_distance<
@@ -386,7 +385,7 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
             if (memo.heightfield.config().fixture == terrain::TerrainFixture::Natural ||
                 terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version) ||
                 memo.heightfield.config().generator_version == terrain::terrain_generator_new200k_version ||
-                memo.heightfield.config().generator_version == terrain::terrain_generator_japanese_coast_version) {
+                terrain::terrain_generator_is_japanese_coast(memo.heightfield.config().generator_version)) {
                 // Riverbed is ground, even where its wet material uses the
                 // same packed class as water. Only the separate surface reflects.
                 dest.mesh.vertices.back().water_depth = -2.0F;

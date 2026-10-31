@@ -31,7 +31,7 @@ def main() -> None:
         jobs.append(("terrain_virtual_material.hlsl", "virtualReadPS", "ps_6_0", packed))
         jobs.append(("terrain_virtual_material.hlsl", "virtualReadPS", "ps_6_0",
                      ["METROPLEX_VIRTUAL_MATERIAL_RESIDENT=1", "METROPLEX_SPECIALIZED_NORMAL_TERRAIN=1"] + packed))
-    for mode in range(5):
+    for mode in range(8):
         for source in ("terrain.hlsl", "basic.hlsl"):
             jobs.append((source, "mainPS", "ps_6_0", [f"METROPLEX_WATER_DIAGNOSTIC={mode}"]))
     jobs.append(("terrain.hlsl", "mainPS", "ps_6_0", ["METROPLEX_FOREST_SHELTER=0"]))

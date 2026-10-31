@@ -381,8 +381,7 @@ std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(
                         authored.water_kind==terrain::TerrainWaterKind::Ocean &&
                         authored.river_bank_distance<600.0;
                     if(coastal) {
-                        const double beach=terrain.config().generator_version==
-                            terrain::terrain_generator_japanese_coast_version ?
+                        const double beach=terrain::terrain_generator_is_japanese_coast(terrain.config().generator_version) ?
                             terrain::japanese_coast_beach_width(terrain.config().seed,z) : 70.0;
                         const double edge_width=42.0+76.0*vegetation_noise(
                             seed ^ 0x434f415354454447ULL,x,z,180.0);
@@ -428,8 +427,7 @@ std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(
                     // The coastal pine belt has 12-14 m tree spacing rather
                     // than overlapping mature crowns on every 8 m candidate.
                     // This is world ecology, shared by all LODs and cameras.
-                    const double coastal_spacing=terrain.config().generator_version==
-                        terrain::terrain_generator_japanese_coast_version ? .42 : 1.0;
+                    const double coastal_spacing=terrain::terrain_generator_is_japanese_coast(terrain.config().generator_version) ? .42 : 1.0;
                     const double density = coastal_spacing * shoreline * clearing *
                         std::max({base_density * (woodland ? .52+.48*neighboring_woodland : 1.0),
                             .88 * scrub_grove * edge_fit, fringe_density});

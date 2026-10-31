@@ -923,6 +923,11 @@ PixelInput foliageInstancedVS(VertexInput input, FoliageInstanceInput instance) 
     // authored meshes that also use foliageDepthPS.
     output.vegetationData = uint2(instance.stableId.x,
         vegetation_lod_transition_data(clipPad, instance.landCover));
+    // Species IDs 0 and 7 are black/red pine. Keep this bit in both colour
+    // and shadow draws so the same needle-card silhouette owns both passes.
+    const uint treeSpecies=(instance.landCover>>10U)&31U;
+    if(!standProxy && (treeSpecies==0U || treeSpecies==7U))
+        output.vegetationData.y|=1U<<24U;
     if(clipPad==vegetation_resident_colour_marker && (clipEnabled & 6U)!=0U) {
         output.vegetationData.y|=(clipEnabled & 4U)!=0U ? (1U<<15U) : (1U<<14U);
         output.vegetationData.y|=((clipEnabled>>8U)&255U)<<16U;
@@ -1554,36 +1559,50 @@ bool vegetationCompactTextureHeap() {
     // Terrain adds forest-floor/scree after the existing leaf/bark slices.
     return roadTextureSliceCount == 15U || roadTextureSliceCount == 17U ||
         roadTextureSliceCount == 19U || roadTextureSliceCount == 22U ||
-        roadTextureSliceCount == 23U;
+        roadTextureSliceCount == 23U || roadTextureSliceCount == 24U ||
+        roadTextureSliceCount == 25U || roadTextureSliceCount == 26U;
 }
 bool vegetationTexturesAvailable() {
     return vegetationCompactTextureHeap() || roadTextureSliceCount >= 57U;
 }
 float vegetationLeafSlice() { return vegetationCompactTextureHeap() ? 13.0f : 55.0f; }
 float vegetationBarkSlice() { return vegetationCompactTextureHeap() ? 14.0f : 56.0f; }
-float3 vegetationLeafRepresentativeColor() {
+bool vegetationUsesPineCard(PixelInput input) {
+    return vegetationCompactTextureHeap() && roadTextureSliceCount>=26U &&
+        (input.vegetationData.y & (1U<<24U))!=0U;
+}
+float vegetationLeafSliceForInput(PixelInput input) {
+    return vegetationUsesPineCard(input) ? 25.0f : vegetationLeafSlice();
+}
+float3 vegetationLeafRepresentativeColor(float slice) {
     // The leaf slices' terminal mip is explicitly stored as linear-space
     // premultiplied RGB plus mean coverage. Dividing by coverage therefore
     // recovers the alpha-weighted visible colour even when transparent source
     // pixels contain non-black RGB; ordinary texture slices keep normal mips.
     // SampleLevel clamps 20 to the terminal mip for either texture-array size.
     const float4 atlasMean=sampleMaterialTextureLevel(
-        float3(.5f,.5f,vegetationLeafSlice()),20.0f);
+        float3(.5f,.5f,slice),20.0f);
     return saturate(atlasMean.rgb/max(atlasMean.a,.015f));
 }
 bool leafSpray(PixelInput input) {
     return input.traffic==254U && input.roadProfile==0U &&
         (input.assetMaterial&0x0c000000U)==0x0c000000U;
 }
-float leafSprayMask(PixelInput input) {
+float leafSprayMask(PixelInput input, out float4 leafSample) {
+    leafSample=0.0f.xxxx;
     const float2 p=input.roadCoordinates;
     if(vegetationTexturesAvailable()) {
         const float2 uv=p*.5f+.5f;
-        const float alpha=sampleMaterialTextureBias(
-            float3(uv,vegetationLeafSlice()),.35f).a;
+        const bool pine=vegetationUsesPineCard(input);
+        // Fine needle textures are highly minified in coastal stands. A
+        // slightly coarser mip improves cache locality and reduces shimmer;
+        // colour and shadow still sample the same coverage and mip.
+        leafSample=sampleMaterialTextureBias(
+            float3(uv,vegetationLeafSliceForInput(input)),pine?1.10f:.35f);
+        const float alpha=leafSample.a;
         // A modest derivative allowance preserves thin serrated edges through
         // the generated mip chain without expanding the opaque card border.
-        float cutoff=max(.08f,.34f-fwidth(alpha)*.55f);
+        float cutoff=max(.06f,(pine?.20f:.34f)-fwidth(alpha)*.55f);
         // Far crown cards shrink to a handful of pixels. Their leaf atlas has
         // ~.345 mean alpha, almost exactly the near-card .34 cutoff: ordinary
         // mip filtering then makes whole distant crowns flicker or disappear.
@@ -1618,6 +1637,10 @@ float leafSprayMask(PixelInput input) {
         shape=max(shape,min(.16f-abs(stem.x),.012f-abs(stem.y))*.08f);
     }
     return shape;
+}
+float leafSprayMask(PixelInput input) {
+    float4 ignored;
+    return leafSprayMask(input,ignored);
 }
 void clipFoliageLodTransition(PixelInput input, float2 viewOriginXZ) {
     if(input.foliageNormal.y < -16000.0f)return;
@@ -2091,7 +2114,10 @@ float4 shadeSurface(PixelInput input) {
         clip(alpha-.002f);
         return float4(5.5f,1.45f,.12f,alpha);
     }
-    if(leafSpray(input)) clip(leafSprayMask(input));
+    // Colour and alpha use the same texture read. Alpha-tested crowns cover
+    // much of the screen, so sampling the card again after clip is expensive.
+    float4 leafCardSample=0.0f.xxxx;
+    if(leafSpray(input)) clip(leafSprayMask(input,leafCardSample));
     if(input.assetMaterial==0x534d4b45U) return shadePlume(input,true);
     if ((clipEnabled & 1U) != 0U &&
         input.worldPosition.x >= clipMinX && input.worldPosition.x <= clipMaxX &&
@@ -2373,7 +2399,7 @@ float4 shadeSurface(PixelInput input) {
             input.worldPosition,bed,validBed?1.0f:0.0f,
             cinemaEnabled() ? .5f : seasonalGround.z,
             n,cacheWeight);
-#if METROPLEX_WATER_DIAGNOSTIC != 0
+#if METROPLEX_WATER_DIAGNOSTIC != 0 && METROPLEX_WATER_DIAGNOSTIC != 7
         return float4(waterResult.rgb,1.0f);
 #endif
         lit=waterResult.rgb;
@@ -3972,12 +3998,14 @@ float4 shadeSurface(PixelInput input) {
             // fades naturally with derivatives. It is albedo variation, never
             // emissive noise, and the same analytic mask still owns coverage.
             if(leafSpray(input)&&vegetationTexturesAvailable()) {
-                const float2 leafUv=input.roadCoordinates*.5f+.5f;
-                const float4 leafTexture=sampleMaterialTextureBias(
-                    float3(leafUv,vegetationLeafSlice()),.35f);
                 // Vertex colour remains a crown-level tint/occlusion term;
                 // the atlas supplies real leaf colour, veins and imperfections.
-                albedo=leafTexture.rgb*(.65f+input.color.rgb*1.25f);
+                // The needle source is much darker than the old broadleaf
+                // atlas in linear space; preserve a deep green pine without
+                // turning the whole coastal canopy nearly black.
+                const float3 pineBalance=vegetationUsesPineCard(input) ?
+                    float3(1.55f,1.55f,1.35f) : 1.0f.xxx;
+                albedo=leafCardSample.rgb*pineBalance*(.65f+input.color.rgb*1.25f);
             } else if(authoredHedge&&vegetationTexturesAvailable()) {
                 // Opaque clipped-box hedges reuse the real leaf atlas without
                 // inheriting card alpha topology. World-metre projection keeps
@@ -4004,7 +4032,7 @@ float4 shadeSurface(PixelInput input) {
                     const float4 leafTexture=sampleMaterialTextureBias(
                         float3(hedgeUv,vegetationLeafSlice()),hedgeLod);
                     const float coverage=smoothstep(.06f,.34f,leafTexture.a);
-                    leafColor=lerp(vegetationLeafRepresentativeColor(),
+                    leafColor=lerp(vegetationLeafRepresentativeColor(vegetationLeafSlice()),
                         leafTexture.rgb,coverage);
                 }
                 albedo=leafColor*(.68f+input.color.rgb*1.18f);
@@ -4015,8 +4043,9 @@ float4 shadeSurface(PixelInput input) {
                 // crown tint response as near cards, but remains opaque: bit26
                 // is deliberately absent, so coverage/shadow topology is not
                 // changed at the LOD boundary.
-                albedo=vegetationLeafRepresentativeColor()*(
+                albedo=vegetationLeafRepresentativeColor(vegetationLeafSliceForInput(input))*(
                     .65f+input.color.rgb*1.25f);
+                if(vegetationUsesPineCard(input)) albedo*=float3(1.55f,1.55f,1.35f);
                 // Subpixel crowns lose most internal leaf highlights. Keep
                 // their average canopy colour legible at district distance.
                 // Tiny crowns and stands use the source leaf albedo directly;

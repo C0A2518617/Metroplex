@@ -3131,7 +3131,7 @@ int main(int argc,char** argv) {
             std::string::npos &&
         rendererSource.find("buffer(forest_mid_shadow_instance_buffers_[variant])")!=
             std::string::npos &&
-        rendererSource.find("Every following shared")!=std::string::npos &&
+        rendererSource.find("descriptor_table_start(road_texture_heap_.Get())")!=std::string::npos &&
         rendererSource.find("Authored opaque meshes use the ordinary basic VS")!=std::string::npos);
     const auto opaqueAuthoredStart=rendererSource.find("// Authored opaque meshes use");
     const auto opaqueAuthoredDraw=rendererSource.find("if (authored_building_vertex_buffer_ && authored_building_index_buffer_",
@@ -3267,7 +3267,7 @@ int main(int argc,char** argv) {
         parcelGroundEnd!=std::string::npos ?
         shader.substr(parcelGroundBegin,parcelGroundEnd-parcelGroundBegin) :
         std::string{};
-    CHECK(rendererSource.find("std::array<std::filesystem::path, 24> paths")!=
+    CHECK(rendererSource.find("std::array<std::filesystem::path, 26> paths")!=
             std::string::npos &&
         rendererSource.find("texture_root / \"station_equipment_atlas_01.png\"")!=
             std::string::npos &&
@@ -3316,12 +3316,25 @@ int main(int argc,char** argv) {
         shader.find("const float3 interiorChroma")!=std::string::npos &&
         shader.find("windowCurtainTransmission(input.roadCoordinates, roomHash)")!=
             std::string::npos);
-    CHECK(rendererSource.find("std::array<std::filesystem::path, 24> paths")!=
+    CHECK(rendererSource.find("std::array<std::filesystem::path, 26> paths")!=
             std::string::npos &&
         rendererSource.find("texture_root / \"foliage_broadleaf_spray_02.png\", texture_root / \"bark_zelkova_01.png\"")!=
             std::string::npos &&
-        rendererSource.find("if (slice==13U && chain.back().size()==4U)")!=std::string::npos &&
+        rendererSource.find("if ((slice==13U || slice==25U) && chain.back().size()==4U)")!=std::string::npos &&
+        rendererSource.find("texture_root / \"foliage_black_pine_spray_01.png\"")!=std::string::npos &&
         rendererSource.find("alpha_weighted_terminal_mip(")!=std::string::npos);
+    // The actual instanced forest draws must bind the array that contains
+    // the pine card; staging that asset alone is not enough. Shadow and
+    // colour need the same heap so their leaf silhouettes agree.
+    const auto pineShadow=rendererSource.find("if (zoom_band <= MetroZoomBand::Block && foliage_instance_shadow_pipeline_state_)");
+    const auto pineColor=rendererSource.find("if (metro_draw_vegetation(zoom_band) && foliage_instance_pipeline_state_)");
+    CHECK(pineShadow!=std::string::npos && pineColor!=std::string::npos &&
+        rendererSource.find("descriptor_table_start(road_texture_heap_.Get())",pineShadow)<
+            rendererSource.find("for (std::size_t variant",pineShadow) &&
+        rendererSource.find("descriptor_table_start(road_texture_heap_.Get())",pineColor)<
+            rendererSource.find("for (std::size_t variant",pineColor) &&
+        shader.find("return vegetationCompactTextureHeap() && roadTextureSliceCount>=26U")!=std::string::npos &&
+        shader.find("return vegetationUsesPineCard(input) ? 25.0f : vegetationLeafSlice()")!=std::string::npos);
     // The building fallback now decodes through the bounded material pool;
     // both heaps must retain the leaf atlas's alpha-weighted terminal colour.
     CHECK(texturePoolSource.find("if (id == 56U && image.mips.back().size() == 4U)")!=
@@ -3340,9 +3353,9 @@ int main(int argc,char** argv) {
             std::string::npos &&
         shader.find("vegetationCompactTextureHeap() ? 14.0f : 56.0f")!=
             std::string::npos &&
-        shader.find("float3 vegetationLeafRepresentativeColor()")!=
+        shader.find("float3 vegetationLeafRepresentativeColor(float slice)")!=
             std::string::npos &&
-        shader.find("float3(.5f,.5f,vegetationLeafSlice()),20.0f")!=
+        shader.find("float3(.5f,.5f,slice),20.0f")!=
             std::string::npos &&
         shader.find("atlasMean.rgb/max(atlasMean.a,.015f)")!=
             std::string::npos &&
@@ -3350,7 +3363,7 @@ int main(int argc,char** argv) {
             std::string::npos &&
         shader.find("(input.assetMaterial&0x0e000000U)==0x0a000000U")!=
             std::string::npos &&
-        shader.find("vegetationLeafRepresentativeColor()*(")!=
+        shader.find("vegetationLeafRepresentativeColor(vegetationLeafSliceForInput(input))*(")!=
             std::string::npos);
     const auto depthBegin=shader.find("void foliageDepthPS(PixelInput input)");
     const auto colorBegin=shader.find("float4 shadeSurface(PixelInput input)");
@@ -3361,8 +3374,9 @@ int main(int argc,char** argv) {
     CHECK(depthBegin!=std::string::npos && colorBegin!=std::string::npos && depthBegin<colorBegin &&
         opaqueEntry!=std::string::npos && colorBegin<opaqueEntry &&
         shader.substr(depthBegin,colorBegin-depthBegin).find(sharedLeafClip)!=std::string::npos &&
-        shader.substr(colorBegin,opaqueEntry-colorBegin).find(sharedLeafClip)!=std::string::npos &&
-        shader.substr(colorBegin,opaqueEntry-colorBegin).find("float3(leafUv,vegetationLeafSlice())")!=std::string::npos);
+        shader.substr(colorBegin,opaqueEntry-colorBegin).find("clip(leafSprayMask(input,leafCardSample))")!=std::string::npos &&
+        shader.substr(colorBegin,opaqueEntry-colorBegin).find("albedo=leafCardSample.rgb*pineBalance")!=std::string::npos &&
+        shader.find("float3(uv,vegetationLeafSliceForInput(input))")!=std::string::npos);
     CHECK(transparentEntry!=std::string::npos && opaqueEntry<transparentEntry &&
         shader.substr(opaqueEntry,shader.find('}',opaqueEntry)-opaqueEntry).find("shadeSurface(input)")!=std::string::npos &&
         shader.substr(transparentEntry,shader.find('}',transparentEntry)-transparentEntry).find("shadeSurface(input)")!=std::string::npos);

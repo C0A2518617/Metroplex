@@ -529,7 +529,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "zoneStyle") valid = number_is("density", 0.0, 4.0, true);
     else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "Landfill", "WasteIncinerator", "PocketPark", "StationPlaza", "MegaSolar", "WindTurbine", "LargeWindTurbine", "NuclearPowerPlant", "RadioMast", "TelecomTower", "ServerFarm"});
     else if (type == "directConstruction") valid = string_field("id") && number_is("price", .01, 1e15);
-    else if (type == "propTool") valid = string_is("kind", {"VendingMachine", "Tree", "Bench", "RecyclingBins", "FlowerBed", "Remove"});
+    else if (type == "propTool") valid = string_is("kind", {"VendingMachine", "Tree", "Bench", "RecyclingBins", "FlowerBed", "Driftwood", "SandFence", "BeachSign", "Tetrapod", "FishingBoat", "Boardwalk", "Remove"});
     else if (type == "propSettings") valid = string_is("mode", {"Single", "Row"}) &&
         number_is("spacing", .5, 30) && bool_is("align");
     else if (type == "photoMode") valid = bool_is("enabled");

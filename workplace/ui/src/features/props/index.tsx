@@ -12,6 +12,12 @@ export const propCatalog = [
   ["Bench", "木製ベンチ", "Wooden bench", "1.8 × 0.6m"],
   ["RecyclingBins", "分別ごみ箱", "Recycling bins", "1.4 × 0.5m"],
   ["FlowerBed", "花壇", "Flower bed", "2.4 × 1.2m"],
+  ["Driftwood", "流木", "Driftwood", "4.5 × 2.4m"],
+  ["SandFence", "堆砂垣", "Sand fence", "2.7 × 0.1m"],
+  ["BeachSign", "海岸の看板", "Beach sign", "1.1 × 0.1m"],
+  ["Tetrapod", "消波ブロック", "Wave breaker", "2.6 × 2.6m"],
+  ["FishingBoat", "小型漁船", "Fishing boat", "3.4 × 1.1m"],
+  ["Boardwalk", "木道", "Boardwalk", "3.0 × 1.0m"],
   ["Remove", "Propを撤去", "Remove prop", "2.5m"],
 ] as const;
 
@@ -22,19 +28,24 @@ export function PropsTray({ close }: FeatureProps) {
   const english = useEnglishUi();
   const snapshot = useExternalStore(authoritativeSnapshotStore);
   const [selected, setSelected] = useState("");
+  const [category, setCategory] = useState("city");
   const [details, setDetails] = useState(false);
   const row = Boolean(snapshot?.propRowMode);
   const spacing = Number(snapshot?.propSpacing ?? 3);
   const align = snapshot?.propAlignRow !== false;
   const settings = (mode = row, distance = spacing, aligned = align) =>
     sendPropSettings(mode, distance, aligned);
-  const items = propCatalog.map(([kind, ja, en, footprint]) => ({
+  const coastal = new Set(["Driftwood", "SandFence", "BeachSign", "Tetrapod", "FishingBoat", "Boardwalk"]);
+  const items = propCatalog.filter(([kind]) => kind === "Remove" ||
+    (category === "coast" ? coastal.has(kind) : !coastal.has(kind))).map(([kind, ja, en, footprint]) => ({
     id: `prop.${kind}`, label: english ? en : ja, footprint,
     price: english ? "Decorative · free" : "装飾用・無料",
     summary: kind === "Remove" ? (english ? "Click a manually placed prop to remove it" : "手動配置したPropをクリックして撤去") :
       (english ? "Right-drag: rotate · Middle-drag: pan · R: 90° · Row: click start and end" : "右ドラッグ：回転・中ドラッグ：移動・R：90°回転・一列：始点と終点をクリック"),
   }));
   return <CompactConstructionTray ariaLabel="Props" title="Props" items={items}
+    categories={[{ id: "city", label: english ? "City" : "街" }, { id: "coast", label: english ? "Coast" : "海岸" }]}
+    category={category} onCategory={setCategory}
     selectedId={selected} onSelect={item => {
       setSelected(item.id); sendCommand("propTool", { kind: item.id.slice(5) });
     }} close={close} detailsExpanded={details} onToggleDetails={() => setDetails(!details)}

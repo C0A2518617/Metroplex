@@ -2712,7 +2712,7 @@ void Dx12Renderer::create_road_textures() {
     const auto texture_root = shipping::RuntimePaths::from_process().asset_root / "textures/roads";
     // Keep slice identities stable: the higher fidelity sources replace only
     // the pixels behind the established asphalt/concrete-paver slots.
-    const std::array<std::filesystem::path, 24> paths{texture_root / "asphalt_fine_japan_02.png", texture_root / "dirt.png",
+    const std::array<std::filesystem::path, 26> paths{texture_root / "asphalt_fine_japan_02.png", texture_root / "dirt.png",
         texture_root / "white_line.png", texture_root / "concrete.png",
         texture_root / "pavement_concrete_japan_02.png", texture_root / "grass.png",
         texture_root / "tenji_circle.png", texture_root / "tenji_stripe.png",
@@ -2727,7 +2727,9 @@ void Dx12Renderer::create_road_textures() {
         texture_root / "masks/asphalt_wheel_wear_01.png",
         texture_root / "masks/road_marking_chipping_01.png",
         texture_root / "japanese_road_signs_01.png",
-        texture_root / "station_equipment_atlas_01.png"};
+        texture_root / "station_equipment_atlas_01.png",
+        texture_root / "terrain_japanese_beach_sand_01.png",
+        texture_root / "foliage_black_pine_spray_01.png"};
     std::vector<std::vector<std::vector<std::byte>>> images;
     const auto load_array = [&](std::size_t count) {
         if (!count) return false;
@@ -2759,7 +2761,7 @@ void Dx12Renderer::create_road_textures() {
                 std::format("road texture decode failed for {}; using generated fallback", paths[slice].string()));
         }
         auto chain=make_mip_chain(std::move(pixels));
-        if (slice==13U && chain.back().size()==4U) {
+        if ((slice==13U || slice==25U) && chain.back().size()==4U) {
             const auto terminal=alpha_weighted_terminal_mip(
                 std::span<const std::byte>{chain.front()});
             for (std::size_t channel=0U;channel<4U;++channel)
@@ -9243,8 +9245,14 @@ void Dx12Renderer::render_frame() {
             D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 34U);
         if (zoom_band <= MetroZoomBand::Block && foliage_instance_shadow_pipeline_state_) {
             command_list_->SetPipelineState(foliage_instance_shadow_pipeline_state_.Get());
-            if (building_texture_heap_) {
-
+            // Foliage has dedicated leaf/bark slots in the compact array,
+            // including the pine card. Bind the same heap for shadow and
+            // colour so both passes resolve the identical alpha silhouette.
+            if (road_texture_heap_) {
+                command_list_->SetGraphicsRootDescriptorTable(1U,
+                    descriptor_table_start(road_texture_heap_.Get()));
+                command_list_->SetGraphicsRoot32BitConstant(2U, road_texture_slices_, 0U);
+            } else if (building_texture_heap_) {
                 command_list_->SetGraphicsRootDescriptorTable(1U,
                     descriptor_table_start(building_texture_heap_.Get()));
                 command_list_->SetGraphicsRoot32BitConstant(2U, building_texture_binding_count(), 0U);
@@ -9284,8 +9292,7 @@ void Dx12Renderer::render_frame() {
             }
             if (resident_vegetation_mode_)
                 draw_resident_vegetation(vegetation_shadow_draws_[cascade],true);
-            // Foliage uses manifest leaf/bark slices. Every following shared
-            // basic-pipeline shadow draw expects the compact road array.
+            // Following shared basic-pipeline shadow draws also use roads.
             if (road_texture_heap_) {
 
                 command_list_->SetGraphicsRootDescriptorTable(1U,
@@ -11054,8 +11061,11 @@ void Dx12Renderer::render_frame() {
     }
     if (metro_draw_vegetation(zoom_band) && foliage_instance_pipeline_state_) {
         command_list_->SetPipelineState(foliage_instance_pipeline_state_.Get());
-        if (building_texture_heap_) {
-
+        if (road_texture_heap_) {
+            command_list_->SetGraphicsRootDescriptorTable(1U,
+                descriptor_table_start(road_texture_heap_.Get()));
+            command_list_->SetGraphicsRoot32BitConstant(2U, road_texture_slices_, 0U);
+        } else if (building_texture_heap_) {
             command_list_->SetGraphicsRootDescriptorTable(1U,
                 descriptor_table_start(building_texture_heap_.Get()));
             command_list_->SetGraphicsRoot32BitConstant(2U, building_texture_binding_count(), 0U);

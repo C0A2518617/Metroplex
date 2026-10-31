@@ -1506,12 +1506,14 @@ int main(int argc, char** argv) {
     // Manual props share production material/geometry, but must have an exact
     // pivot, preserve rotation and never mutate any procedurally dressed lot.
     std::vector<metroplex::world::PlacedProp> manual;
-    for (unsigned kind=0; kind<5; ++kind) {
+    for (unsigned kind=0; kind<=static_cast<unsigned>(metroplex::world::PropKind::Boardwalk); ++kind) {
         if (!metroplex::world::place_prop(manual, static_cast<metroplex::world::PropKind>(kind),
             kind*5.0, 20, .75)) return fail(50, "manual placement failed");
         const auto mesh = build_placed_prop_mesh(manual.back(), 3.0F);
         if (mesh.vertices.empty() || mesh.indices.empty() || mesh.vertices.size() > 2500 ||
             mesh.structural_values.size()!=mesh.vertices.size()) return fail(51, "invalid manual mesh budget");
+        if (manual.back().kind==metroplex::world::PropKind::Driftwood && mesh.vertices.size()<60U)
+            return fail(51,"manual driftwood must retain its rounded branching limbs");
         for (const auto index : mesh.indices) if (index>=mesh.vertices.size()) return fail(52,"manual index out of range");
         float bottom=100;
         for (const auto& v:mesh.vertices) {

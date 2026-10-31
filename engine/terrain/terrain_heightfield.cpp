@@ -120,7 +120,7 @@ bool is_supported_terrain_config(const TerrainConfig& config) noexcept {
         config.generator_version >= terrain_generator_legacy_version &&
         config.generator_version <= terrain_generator_max_supported_version &&
         config.generator_version != 4U &&
-        (config.generator_version != terrain_generator_japanese_coast_version ||
+        (!terrain_generator_is_japanese_coast(config.generator_version) ||
             config.fixture == TerrainFixture::Coastal) &&
         valid_blueprint_preset &&
         (terrain_generator_is_blueprint(config.generator_version) ||
@@ -529,7 +529,7 @@ float procedural_height(const TerrainConfig& config, double world_x, double worl
             world_x, world_z,
             terrain_generator_is_expansive(config.generator_version));
     }
-    if (config.generator_version == terrain_generator_japanese_coast_version)
+    if (terrain_generator_is_japanese_coast(config.generator_version))
         return static_cast<float>(japanese_coast_sample(config,world_x,world_z).terrain_height);
     if (config.fixture == TerrainFixture::Flat) return 0.0f;
     const double p0 = seed_phase(config.seed, 0U);
@@ -754,7 +754,7 @@ float TerrainHeightfield::sample_generated_height(double world_x, double world_z
 
 TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
     double world_x, double world_z) const noexcept {
-    if (config_.generator_version == terrain_generator_japanese_coast_version) {
+    if (terrain_generator_is_japanese_coast(config_.generator_version)) {
         auto surface=japanese_coast_sample(config_,world_x,world_z);
         // The recipe remains immutable for saved worlds. Player edits own the
         // physical surface, including reclaimed land and excavated sea beds.
@@ -915,7 +915,7 @@ TerrainOverviewSurfaceSample TerrainHeightfield::sample_overview_surface(
 }
 
 TerrainSuggestedStart TerrainHeightfield::suggested_start() const noexcept {
-    if(config_.generator_version==terrain_generator_japanese_coast_version)
+    if(terrain_generator_is_japanese_coast(config_.generator_version))
         return {true,0.0,0.0,japanese_coast_sample(config_,0.0,0.0).terrain_height};
     if (natural_) return {natural_->stats().start_valid, 0.0, 0.0, natural_->stats().start_height};
     if (terrain_fixture_is_japan(config_.fixture)) {
@@ -1071,7 +1071,7 @@ TerrainPage TerrainHeightfield::generate_page(TerrainPageCoord coord) const {
     page.heights.resize(count);
     if (natural_ || blueprint_ != nullptr || terrain_fixture_is_japan(config_.fixture) ||
         config_.generator_version == terrain_generator_new200k_version ||
-        config_.generator_version == terrain_generator_japanese_coast_version) {
+        terrain_generator_is_japanese_coast(config_.generator_version)) {
         page.authored_bank_distances.resize(count);
         page.authored_water_surfaces.resize(count);
         page.authored_land_covers.resize(count);

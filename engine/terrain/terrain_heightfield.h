@@ -52,8 +52,14 @@ inline constexpr std::uint32_t terrain_generator_natural_version = 17U;
 // ridged outer ranges (Blueprint v7). V13 worlds keep their exact surface.
 inline constexpr std::uint32_t terrain_generator_dramatic_blueprint_version = 18U;
 inline constexpr std::uint32_t terrain_generator_japanese_coast_version = 19U;
+// V19 remains the recipe for existing saves. New coast worlds use V20.
+inline constexpr std::uint32_t terrain_generator_japanese_coast_v20_version = 20U;
 inline constexpr std::uint32_t terrain_generator_max_supported_version =
-    terrain_generator_japanese_coast_version;
+    terrain_generator_japanese_coast_v20_version;
+[[nodiscard]] inline constexpr bool terrain_generator_is_japanese_coast(std::uint32_t version) noexcept {
+    return version == terrain_generator_japanese_coast_version ||
+        version == terrain_generator_japanese_coast_v20_version;
+}
 [[nodiscard]] inline bool terrain_generator_is_expansive(std::uint32_t version) noexcept {
     return version == terrain_generator_expansive_blueprint_version ||
         version == terrain_generator_dramatic_blueprint_version;
