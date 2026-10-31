@@ -20,6 +20,7 @@ using game::new_world_request::valid_request_id;
 // Shared by the native selector and its portable tests; IDs are append-only.
 inline std::size_t terrain_preset_index(const terrain::TerrainConfig& config) {
     using namespace terrain;
+    if(config.generator_version==terrain_generator_japanese_coast_version)return 10;
     if(config.fixture==TerrainFixture::Natural)return 9;
     if(config.fixture==TerrainFixture::Japan)return 0;
     if(config.fixture==TerrainFixture::JapanFull)return 1;
@@ -42,6 +43,11 @@ inline bool select_terrain_preset(terrain::TerrainConfig& config,std::string_vie
         config.generator_version=value==0?terrain_generator_japan_dem_version:terrain_generator_japan_full_version;
         config.water_level=0.0;
         config.seed=value==0?0x4A4150414E44454DULL:0x4A4150414E46554CULL;
+    } else if(value==10) {
+        config.fixture=TerrainFixture::Coastal;
+        config.generator_version=terrain_generator_japanese_coast_version;
+        config.water_level=0.0;
+        config.seed=user_seed;
     } else if(value==9) {
         config.fixture=TerrainFixture::Natural;
         config.generator_version=terrain_generator_natural_version;

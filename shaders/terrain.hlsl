@@ -606,7 +606,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float medium_strength = 0.05f;
     if (fixture == 3 || fixture == 5 || fixture == 6 || fixture == 7) {
         grass = float3(0.27f, 0.345f, 0.19f);
-        ocean_width = 22.0f;
+        ocean_width = 100.0f;
         lake_width = 20.0f;
         lowland_darken = 0.14f;
         rock_start = 26.0f;
@@ -770,7 +770,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float shore_slope=1.0f-smoothstep(water_type==3U?10.0f:12.0f,
         water_type==3U?25.0f:28.0f,slope_deg);
     float shore_f=(input.shoreDistance>=0 || water_type!=0U) ?
-        (1.0f-smoothstep(.03f,shore_fraction,shore_distance))*shore_slope : 0.0f;
+        (1.0f-smoothstep(water_type==1U?.32f+.24f*shore_patch:.03f,
+            water_type==1U?.90f+.10f*shore_grain:shore_fraction,shore_distance))*shore_slope : 0.0f;
     const float shore_apron=(input.shoreDistance>=0 || water_type!=0U) ? .30f*
         (1.0f-smoothstep(.10f,1.0f,shore_distance))*shore_slope*
         (1.0f-shore_f)*(1.0f-rock_f) : 0.0f;
@@ -1083,6 +1084,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float dryBank = smoothstep(1.1f, 7.5f, bankDistance);
         float3 bank=lerp(float3(.115f,.125f,.105f),
             float3(.285f,.255f,.185f),dryBank);
+        if(water_type==1U) bank=lerp(float3(.19f,.17f,.13f),
+            float3(.48f,.405f,.285f),dryBank);
         bank*=1.0f+(fine-.5f)*lerp(.08f,.16f,dryBank);
         bank*=1.0f+(gravel-.5f)*.18f*gravelFade*dryBank;
         if (sampleAlluviumPhoto) {
@@ -1122,6 +1125,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float dryBank = smoothstep(1.1f, 9.0f, bankDistance);
             float3 bank = lerp(float3(.075f, .092f, .073f),
                 lerp(float3(.191f, .184f, .145f), float3(.307f, .277f, .208f), bankPatch), dryBank);
+            if(water_type==1U) bank=lerp(float3(.19f,.17f,.13f),
+                lerp(float3(.42f,.355f,.25f),float3(.50f,.43f,.31f),bankPatch),dryBank);
             const float bankFootprint = max(length(dpdx), length(dpdy));
             const float gravelFade = 1.0f - smoothstep(.18f, 1.6f, bankFootprint);
             [branch] if (roadTextureSliceCount >= 13U && gravelFade > .001f) {

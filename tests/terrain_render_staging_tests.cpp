@@ -423,23 +423,27 @@ int main() {
     TerrainHeightfield coast_field(coast_config);
     CHECK(field.render_dependency_halo_pages() == 1U); // Rolling has no shore search.
     const auto coast_halo = static_cast<std::int32_t>(coast_field.render_dependency_halo_pages());
-    CHECK(coast_halo == 7);
+    CHECK(coast_halo == 26); // 100 m ocean shore search plus the outer grid boundary.
+    // Legacy Coastal classifies negative X as ocean and positive X as lake.
+    // Keep the entire edited fixture in the ocean while testing the positive
+    // outer page boundary of the wider ocean dependency envelope.
+    const metroplex::terrain::TerrainPageCoord coast_tile{-coast_halo - 1, 0};
     for (std::int32_t z = -coast_halo; z <= coast_halo; ++z) {
         for (std::int32_t x = -coast_halo; x <= coast_halo; ++x) {
-            auto& page = coast_field.ensure_resident({x, z});
+            auto& page = coast_field.ensure_resident({coast_tile.x + x, z});
             std::fill(page.heights.begin(), page.heights.end(), 0.5F);
             page.edited = true;
             ++page.version;
-            if (x != 0 || z != 0) CHECK(coast_field.release({x, z}));
+            if (x != 0 || z != 0) CHECK(coast_field.release({coast_tile.x + x, z}));
         }
     }
-    auto& far_water = coast_field.ensure_resident({coast_halo, 0});
+    auto& far_water = coast_field.ensure_resident({coast_tile.x + coast_halo, 0});
     std::fill(far_water.heights.begin(), far_water.heights.end(), -1.F);
     ++far_water.version;
-    CHECK(coast_field.release({coast_halo, 0}));
-    const auto coast_snapshot = coast_field.render_snapshot({0, 0}, 1U, 1U);
+    CHECK(coast_field.release({coast_tile.x + coast_halo, 0}));
+    const auto coast_snapshot = coast_field.render_snapshot(coast_tile, 1U, 1U);
     CHECK(coast_snapshot->resident_pages().size() == 1U);
-    CHECK(coast_snapshot->sample_render_height(28.0, 1.0) == -1.F);
+    CHECK(coast_snapshot->sample_render_height((coast_tile.x + coast_halo) * coast_field.page_extent(), 1.0) == -1.F);
     TerrainRenderPageCache coast_live;
     (void)coast_live.synchronize(coast_field, nullptr, 1U, 1U, 0U);
     TerrainRenderPageCache coast_async;
@@ -448,13 +452,13 @@ int main() {
     const auto wet_ticket = coast_tickets.front();
     auto wet_page = build_ticket_page(coast_field, wet_ticket);
     CHECK(wet_page.geometry_version == wet_ticket.geometry_version);
-    CHECK(same_page(wet_page, *find_page(coast_live, {0, 0})));
+    CHECK(same_page(wet_page, *find_page(coast_live, coast_tile)));
     const auto wet_values = wet_page.visual_values;
     CHECK(coast_async.accept_async(wet_ticket, wet_page));
-    auto& raised_bank = coast_field.ensure_resident({coast_halo, 0});
+    auto& raised_bank = coast_field.ensure_resident({coast_tile.x + coast_halo, 0});
     std::fill(raised_bank.heights.begin(), raised_bank.heights.end(), 0.5F);
     ++raised_bank.version;
-    CHECK(coast_field.release({coast_halo, 0}));
+    CHECK(coast_field.release({coast_tile.x + coast_halo, 0}));
     coast_field.notify_render_content_changed();
     coast_tickets = coast_async.plan_async(coast_field, nullptr, 1U, 1U, 1U, nullptr, {}, 1U);
     CHECK(coast_tickets.size() == 1U);

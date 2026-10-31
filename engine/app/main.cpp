@@ -3401,7 +3401,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #endif
         terrain_config.fixture = render_benchmark ? terrain::TerrainFixture::RiverValley :
             flat_terrain ? terrain::TerrainFixture::Flat : terrain::TerrainFixture::Rolling;
-        if (arguments.find(L"--terrain=japan-full") != std::wstring::npos) {
+        if (arguments.find(L"--terrain=japanese-coast") != std::wstring::npos) {
+            terrain_config.fixture = terrain::TerrainFixture::Coastal;
+            terrain_config.generator_version = terrain::terrain_generator_japanese_coast_version;
+            terrain_config.water_level = 0.0;
+        }
+        else if (arguments.find(L"--terrain=japan-full") != std::wstring::npos) {
             terrain_config.fixture = terrain::TerrainFixture::JapanFull;
             terrain_config.generator_version = terrain::terrain_generator_japan_full_version;
             terrain_config.water_level = 0.0;
@@ -3821,6 +3826,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::uint32_t generator_version = terrain::terrain_generator_current_version,
             terrain::TerrainBlueprintPreset blueprint_preset =
                 terrain::TerrainBlueprintPreset::RiverTerrace) -> std::string_view {
+            if(generator_version==terrain::terrain_generator_japanese_coast_version)
+                return "日本の砂浜と松林 / Japanese Coast";
             switch (fixture) {
             case terrain::TerrainFixture::Natural: return "自然地形（実験版） / Natural terrain (Experimental)";
             case terrain::TerrainFixture::Flat: return "Flat";
@@ -14477,7 +14484,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             const auto test_terrain=launch_arguments.value(L"--new-world-create-test-terrain=");
             const bool natural_test=test_terrain==L"natural";
-            require(test_terrain.empty() || natural_test,"unknown new world test terrain");
+            const bool coast_test=test_terrain==L"japanese-coast";
+            require(test_terrain.empty() || natural_test || coast_test,"unknown new world test terrain");
             if (natural_test) {
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
                 require(interactive_window_mode && !automated_startup,
@@ -14491,7 +14499,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             const auto state_before=persistence::authoritative_state_hash(capture_city_state().world);
             const auto session_before=game_session.state_hash();
-            app::new_world::Request request{"native-create-1","",natural_test?"NaturalTerrainV1":"Flat","Normal","Empty",false};
+            app::new_world::Request request{"native-create-1","",natural_test?"NaturalTerrainV1":
+                coast_test?"JapaneseCoast":"Flat","Normal","Empty",false};
             create_new_world(request);
             require(new_world_creation.status().error==app::new_world::Error::InvalidName &&
                 persistence::authoritative_state_hash(capture_city_state().world)==state_before &&
@@ -14501,7 +14510,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             create_new_world(request);
             natural_test_setup_finished=std::chrono::steady_clock::now();
             require(new_world_creation.status().state=="success" && game_session.rules().city_name==request.city_name &&
-                terrain_heightfield.config().fixture==(natural_test?terrain::TerrainFixture::Natural:terrain::TerrainFixture::Flat),"named creation failed");
+                terrain_heightfield.config().fixture==(natural_test?terrain::TerrainFixture::Natural:
+                    coast_test?terrain::TerrainFixture::Coastal:terrain::TerrainFixture::Flat),"named creation failed");
+            require(!coast_test || terrain_heightfield.config().generator_version==
+                terrain::terrain_generator_japanese_coast_version,"coast creation used legacy terrain");
             if (natural_test) {
                 require(startup_loading_active && !window.input_enabled(),"natural world bypassed presentation gate");
             } else {
@@ -14518,7 +14530,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::ofstream result(output/"RESULTS.json");
             result<<"{\"status\":\"DIRECT_PRESETS_NAMED_CREATE_DUPLICATE_AND_SAVE_PASS\",\"cityName\":\""
                 <<json_escape(game_session.rules().city_name)<<"\",\"cityId\":\""<<id
-                <<"\",\"invalidRequestPreservedWorld\":true,\"duplicatePreservedWorld\":true,\"presetCount\":9}\n";
+                <<"\",\"invalidRequestPreservedWorld\":true,\"duplicatePreservedWorld\":true,\"presetCount\":"
+                <<app::new_world::presets.size()<<"}\n";
             result.close();renderer.shutdown();core::shutdown_logging();return 0;
             }
         }
@@ -14860,6 +14873,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (pending_terrain_config.fixture != terrain::TerrainFixture::Flat &&
                     !terrain::terrain_fixture_is_japan(pending_terrain_config.fixture) &&
                     pending_terrain_config.fixture != terrain::TerrainFixture::Natural &&
+                    pending_terrain_config.generator_version != terrain::terrain_generator_japanese_coast_version &&
                     !terrain::terrain_generator_is_blueprint(pending_terrain_config.generator_version)) {
                     const double delta = control == NewGameWaterUp ? 1.0 : -1.0;
                     pending_terrain_config.water_level = std::clamp(pending_terrain_config.water_level + delta, -20.0, 20.0);
@@ -25738,7 +25752,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             [snapshot = capture_resident_snapshot(), landscape_bounds, coarse_center, focus] {
                                 auto base = (terrain::terrain_generator_is_blueprint(snapshot->config().generator_version) ||
                                     snapshot->config().generator_version==terrain::terrain_generator_new200k_version ||
-                                    snapshot->config().fixture==terrain::TerrainFixture::Natural) ?
+                                    snapshot->config().fixture==terrain::TerrainFixture::Natural ||
+                                    snapshot->config().generator_version==terrain::terrain_generator_japanese_coast_version) ?
                                     graphics::build_metro_resident_landscape(*snapshot, landscape_bounds, focus, true) :
                                     graphics::build_metro_overview(*snapshot, nullptr, nullptr,
                                         graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true);
@@ -25765,7 +25780,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 focus, epoch = resident_landscape_epoch, landscape_revision] {
                                 auto base = (terrain::terrain_generator_is_blueprint(snapshot->config().generator_version) ||
                                     snapshot->config().generator_version==terrain::terrain_generator_new200k_version ||
-                                    snapshot->config().fixture==terrain::TerrainFixture::Natural) ?
+                                    snapshot->config().fixture==terrain::TerrainFixture::Natural ||
+                                    snapshot->config().generator_version==terrain::terrain_generator_japanese_coast_version) ?
                                     graphics::build_metro_resident_landscape(*snapshot, landscape_bounds, focus, true) :
                                     graphics::build_metro_overview(*snapshot, nullptr, nullptr,
                                         graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true);
@@ -28938,8 +28954,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         request, exclusions, &metrics);
                     renderer.set_riparian_dressing_mesh(mesh);
                     core::log_format(core::LogLevel::Trace,
-                        "Riparian dressing vertices {} reeds {} stones {} road reject {} parcel reject {} budget {}",
-                        mesh.vertices.size(), metrics.reeds, metrics.stones,
+                        "Shore dressing vertices {} reeds {} stones {} driftwood {} dune grass {} road reject {} parcel reject {} budget {}",
+                        mesh.vertices.size(), metrics.reeds, metrics.stones, metrics.driftwood, metrics.dune_grass,
                         metrics.road_rejected, metrics.building_rejected, metrics.budget_rejected);
                     riparian_tile_x = next_riparian_x;
                     riparian_tile_z = next_riparian_z;
@@ -32170,6 +32186,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << (pending_terrain_config.fixture != terrain::TerrainFixture::Flat &&
                             !terrain::terrain_fixture_is_japan(pending_terrain_config.fixture) &&
                             pending_terrain_config.fixture != terrain::TerrainFixture::Natural &&
+                            pending_terrain_config.generator_version != terrain::terrain_generator_japanese_coast_version &&
                             !terrain::terrain_generator_is_blueprint(pending_terrain_config.generator_version) ? "true" : "false")
                         << ",\"tutorialEnabled\":" << (pending_tutorial_enabled ? "true" : "false")
                         << ",\"tutorialCourse\":\"" <<

@@ -917,6 +917,8 @@ endforeach()
 
 add_executable(metroplex_riparian_dressing_tests tests/riparian_dressing_tests.cpp)
 target_link_libraries(metroplex_riparian_dressing_tests PRIVATE metroplex_engine)
+add_executable(metroplex_japanese_coast_tests tests/japanese_coast_tests.cpp)
+target_link_libraries(metroplex_japanese_coast_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_forest_lod_tests tests/forest_lod_tests.cpp)
 target_link_libraries(metroplex_forest_lod_tests PRIVATE metroplex_engine)
@@ -1247,6 +1249,9 @@ if(BUILD_TESTING)
     set_tests_properties(metroplex_riparian_props_tests PROPERTIES
         LABELS "terrain;graphics;geometry;determinism")
     add_test(NAME metroplex_riparian_dressing_tests COMMAND metroplex_riparian_dressing_tests)
+    add_test(NAME metroplex_japanese_coast_tests COMMAND metroplex_japanese_coast_tests)
+    set_tests_properties(metroplex_japanese_coast_tests PROPERTIES
+        TIMEOUT 30 LABELS "cpu;terrain;graphics;placement;determinism")
     set_tests_properties(metroplex_riparian_dressing_tests PROPERTIES
         LABELS "terrain;graphics;placement;determinism")
     add_test(NAME metroplex_forest_lod_tests COMMAND metroplex_forest_lod_tests)

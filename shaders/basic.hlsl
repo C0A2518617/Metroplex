@@ -801,6 +801,46 @@ PixelInput actorInterpolatedVS(VertexInput input, ActorInterpolationInput previo
     return main(input);
 }
 
+// Resident tree prototypes contain only rooted wood and foliage. Keep their
+// vertex path independent of the authored building/actor material dispatcher.
+// Projection, leaf flex and packed normals match main().
+PixelInput residentFoliageVertex(VertexInput input) {
+    PixelInput output=(PixelInput)0;
+    output.canopyLighting=float4(0,0,0,-1);
+#if METROPLEX_WIND_HDR_V1
+    output.emissionHdrV1=input.emissionHdrV1;
+#endif
+    if ((input.assetMaterial & (1U<<27U))!=0U &&
+        (input.assetMaterial & 0x30000000U)==0U) {
+        const float phase=float(input.assetMaterial & 255U)*.02464f;
+        const float flex=float((input.assetMaterial>>8U)&255U)/255.0f;
+        const float sway=sin(waterAnimationTime*1.1f+phase)*.055f+
+            sin(waterAnimationTime*2.3f+phase*1.7f)*.012f;
+        input.position.xz+=float2(1,.38f)*sway*flex*flex;
+    }
+    if(disasterShake.w>0 && disasterShake.z>0 && (input.assetMaterial & (1U<<22U))!=0U) {
+        const float radial=1-smoothstep(disasterShake.z*.35f,disasterShake.z,
+            distance(input.position.xz,disasterShake.xy));
+        const float wave=sin(disasterTuning.x*2.7f+dot(input.position.xz,float2(.071f,.047f)));
+        input.position.xz+=float2(1,.43f)*wave*radial*disasterShake.w*disasterTuning.y*.022f;
+    }
+    float3 relative=input.position;relative.xz-=cameraOriginXZ;
+    const float4 world=float4(relative,1);
+    output.position=float4(dot(cameraRow0,world),dot(cameraRow1,world),dot(cameraRow2,world),dot(cameraRow3,world));
+    output.color=input.vertexColor;output.materialTint=input.vertexColor;
+    output.worldPosition=input.position;output.cameraRelativePosition=relative;
+    output.traffic=254U;output.roadCoordinates=input.roadCoordinates;
+    output.roadFlags=input.roadFlags;output.assetMaterial=input.assetMaterial;
+    float2 oct=input.roadCoordinates;
+    if((input.assetMaterial & 0x0c000000U)==0x0c000000U &&
+        (input.assetMaterial & 0x10000000U)==0U)
+        oct=float2((input.assetMaterial>>16U)&31U,(input.assetMaterial>>21U)&31U)*(2.0f/31.0f)-1;
+    float3 n=float3(oct.x,1-abs(oct.x)-abs(oct.y),oct.y);
+    if(n.y<0)n.xz=(1-abs(n.zx))*float2(oct.x<0?-1:1,oct.y<0?-1:1);
+    output.foliageNormal=normalize(n);
+    return output;
+}
+
 PixelInput foliageInstancedVS(VertexInput input, FoliageInstanceInput instance) {
     if (clipPad == vegetation_resident_colour_marker ||
         clipPad == vegetation_resident_shadow_marker) {
@@ -860,7 +900,7 @@ PixelInput foliageInstancedVS(VertexInput input, FoliageInstanceInput instance) 
         (vegetationCover == 4U ? float3(.88f,1.04f,.92f) :
         (vegetationCover == 6U ? float3(1.08f,1.02f,.86f) : 1.0f.xxx));
     input.vertexColor.rgb *= randomTint * coverTint;
-    PixelInput output = main(input);
+    PixelInput output = residentFoliageVertex(input);
     if(clipPad==vegetation_resident_colour_marker) {
         // The 9-bit field describes the sampled world terrain, not the tree's
         // local orientation. Stands use the represented roots' mean normal.
@@ -1596,6 +1636,17 @@ void clipFoliageLodTransition(PixelInput input, float2 viewOriginXZ) {
         max(decalTuning.z, .01f);
     const uint lod = (input.vegetationData.y & 255U) - 1U;
     const uint readyMask = (input.vegetationData.y >> 8U) & 7U;
+    const uint standFlags=input.vegetationData.y & (3U<<11U);
+    const uint tinyFlags=input.vegetationData.y & (3U<<14U);
+    const uint tinyWeight=(input.vegetationData.y>>16U)&255U;
+    // Most distant crowns are complete silhouettes, outside every ownership
+    // overlap. No dither hash or smoothstep contributes to their result.
+    const bool distanceTransition=(lod<=1U && distanceXZ>=650 && distanceXZ<=950 && (readyMask&3U)==3U) ||
+        (lod>=1U && distanceXZ>=2200 && distanceXZ<=3000 && (readyMask&6U)==6U) ||
+        (lod==2U && rawDistanceXZ>10500);
+    const bool tinyTransition=tinyFlags!=0U &&
+        !((tinyFlags & (1U<<15U))!=0U && tinyWeight==255U);
+    [branch] if(standFlags==0U && !distanceTransition && !tinyTransition) return;
     const float nearToMid = smoothstep(650.0f, 950.0f, distanceXZ);
     const float midToFar = smoothstep(2200.0f, 3000.0f, distanceXZ);
     const float farToMacro = smoothstep(10500.0f, 12000.0f, rawDistanceXZ);
@@ -1603,7 +1654,6 @@ void clipFoliageLodTransition(PixelInput input, float2 viewOriginXZ) {
     const uint ditherHash = hash_u32(asuint(cell.x) ^ hash_u32(asuint(cell.y)) ^
         input.vegetationData.x);
     const float threshold = (float(ditherHash & 65535U) + 0.5f) / 65536.0f;
-    const uint standFlags=input.vegetationData.y & (3U<<11U);
     if(standFlags!=0U) {
         // Source and stand use the same world-space pattern, independent of
         // tree identity, so coverage transfers only to an uploaded stand.
@@ -1613,7 +1663,6 @@ void clipFoliageLodTransition(PixelInput input, float2 viewOriginXZ) {
             (standThreshold<standFade?1.0f:-1.0f) :
             (standThreshold>=standFade?1.0f:-1.0f));
     }
-    const uint tinyFlags=input.vegetationData.y & (3U<<14U);
     if(tinyFlags!=0U) {
         const float tinyBlend=float((input.vegetationData.y>>16U)&255U)/255.0f;
         clip((tinyFlags & (1U<<15U))!=0U ?

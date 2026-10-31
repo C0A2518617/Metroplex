@@ -1,6 +1,7 @@
 #include "engine/graphics/terrain_vegetation.h"
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/forest_lod.h"
+#include "engine/terrain/japanese_coast.h"
 #include "shaders/woodland_ecology.h"
 
 #include "engine/transport/road_geometry.h"
@@ -376,6 +377,17 @@ std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(
                     // clearing around an entire lake. Modulate the fade in
                     // world space while keeping its first eight metres empty.
                     double shoreline = 1.0;
+                    const bool coastal=authored.available && !authored.water &&
+                        authored.water_kind==terrain::TerrainWaterKind::Ocean &&
+                        authored.river_bank_distance<600.0;
+                    if(coastal) {
+                        const double beach=terrain.config().generator_version==
+                            terrain::terrain_generator_japanese_coast_version ?
+                            terrain::japanese_coast_beach_width(terrain.config().seed,z) : 70.0;
+                        const double edge_width=42.0+76.0*vegetation_noise(
+                            seed ^ 0x434f415354454447ULL,x,z,180.0);
+                        shoreline=smooth_unit((authored.river_bank_distance-beach)/edge_width);
+                    }
                     if (authored.available && !authored.water &&
                         authored.water_kind == terrain::TerrainWaterKind::Lake) {
                         const double shore_width = 0.70 + 0.60 *
@@ -413,7 +425,12 @@ std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(
                     const double scrub_grove = smooth_unit((scrub_patch-.34)/.27);
                     const double fringe_density = woodland_fringe ?
                         .26 * neighboring_woodland * scrub_grove : 0.0;
-                    const double density = shoreline * clearing *
+                    // The coastal pine belt has 12-14 m tree spacing rather
+                    // than overlapping mature crowns on every 8 m candidate.
+                    // This is world ecology, shared by all LODs and cameras.
+                    const double coastal_spacing=terrain.config().generator_version==
+                        terrain::terrain_generator_japanese_coast_version ? .42 : 1.0;
+                    const double density = coastal_spacing * shoreline * clearing *
                         std::max({base_density * (woodland ? .52+.48*neighboring_woodland : 1.0),
                             .88 * scrub_grove * edge_fit, fringe_density});
                     if (density <= 0.0 || unit(random) > density) { ++local.biome_rejected; continue; }
@@ -472,7 +489,9 @@ std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(
                     const double secondary = vegetation_noise(seed ^ 0x5354414E44330000ULL, x, z, 700.0);
                     const bool lake_bank = authored.available && !authored.water &&
                         authored.water_kind == terrain::TerrainWaterKind::Lake && authored.river_bank_distance < 90.0;
-                    const auto species = lake_edge ?
+                    const auto coastal_species_draw=unit(random ^ 0x434F41535450494EULL);
+                    const auto species = coastal ? (coastal_species_draw<.86?0U:
+                        coastal_species_draw<.96?7U:10U) : lake_edge ?
                         16U + static_cast<unsigned>(unit(random ^ 0x5348525542535043ULL) >= .5) :
                         forest_species_for_stand(unit(random ^ 0x4D454D424552ULL),
                         primary, secondary, unit(random ^ 0x53504543494553ULL),

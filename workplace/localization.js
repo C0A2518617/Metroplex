@@ -82,6 +82,8 @@
     '丘陵':"Rolling",
     '尾根':"Ridge",
     '海岸':"Coastal",
+    '日本の砂浜と松林':"Japanese Coast",
+    '流木のある砂浜・松林・平野':"Sandy beach, driftwood, pines and plains",
     '河岸段丘':"River Terrace",
     '山間盆地':"Mountain Basin",
     '湖畔盆地':"Lakeside Basin",

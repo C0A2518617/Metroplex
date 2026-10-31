@@ -30,6 +30,7 @@
 #include "engine/graphics/vehicle_headlights.h"
 #include "engine/graphics/local_lamp_tiles.h"
 #include "engine/graphics/forest_lod.h"
+#include "engine/graphics/foliage_raster_indices.h"
 #include "engine/graphics/sun_shadow.h"
 #include "engine/graphics/terrain_shadow_coverage.h"
 #include "engine/graphics/authored_surface_tags.h"
@@ -5605,7 +5606,8 @@ void Dx12Renderer::set_terrain_vegetation_tiles(
     }
     for (std::size_t variant = 0U; variant < vegetation_prototype_count; ++variant) {
         if (!foliage_prototype_vertex_buffers_[variant]) {
-            const auto prototype = build_terrain_tree_prototype(static_cast<unsigned>(variant));
+            auto prototype = build_terrain_tree_prototype(static_cast<unsigned>(variant));
+            prototype.indices=foliage_raster_indices(prototype.indices);
             const auto vertex_bytes = std::as_bytes(std::span<const RoadRenderVertex>(prototype.vertices));
             const auto index_bytes = std::as_bytes(std::span<const std::uint32_t>(prototype.indices));
             const std::vector<std::uint8_t> traffic(prototype.vertices.size(), 254U);
@@ -5650,11 +5652,12 @@ void Dx12Renderer::set_terrain_vegetation_tiles(
     for (std::size_t lod_index = 0U; lod_index < 3U; ++lod_index)
     for (std::size_t variant = 0U; variant < vegetation_prototype_count; ++variant) {
         if (!forest_lod_vertex_buffers_[lod_index][variant]) {
-            const auto prototype = lod_index == 0U ?
+            auto prototype = lod_index == 0U ?
                 build_terrain_tree_mid_prototype(static_cast<unsigned>(variant)) :
                 (variant==vegetation_stand_variant ? build_terrain_forest_stand_prototype() :
                  lod_index==2U ? build_terrain_tree_tiny_prototype(static_cast<unsigned>(variant)) :
                  build_terrain_tree_far_prototype(static_cast<unsigned>(variant)));
+            prototype.indices=foliage_raster_indices(prototype.indices);
             const auto vb = std::as_bytes(std::span<const RoadRenderVertex>(prototype.vertices));
             const auto ib = std::as_bytes(std::span<const std::uint32_t>(prototype.indices));
             const std::vector<std::uint8_t> traffic = variant==vegetation_stand_variant && lod_index==1U ?
@@ -9957,7 +9960,10 @@ void Dx12Renderer::render_frame() {
     const bool draw_resident_water = !terrain_owns_water_surface_ && !underground_view_ && water_pipeline_state_ && water_scene_copy_ &&
         resident_water_draw_candidate(experimental_visible_water_,has_continuous_water,
             draw_detailed_water,has_paged_water,has_visible_water_pages,has_legacy_water);
-    const bool sea_plane_wanted = sea_plane_enabled_ && !terrain_owns_water_surface_ && !underground_view_ &&
+    // A continuous sheet already owns the entire sea. The legacy safety plane
+    // only 3 cm below it loses depth precision at distance, producing bands.
+    const bool sea_plane_wanted = sea_plane_enabled_ && !has_continuous_water &&
+        !terrain_owns_water_surface_ && !underground_view_ &&
         water_pipeline_state_ && water_scene_copy_ && std::isfinite(terrain_water_level_) &&
         terrain::terrain_has_standing_water(terrain_fixture_) &&
         terrain_fixture_ != terrain::TerrainFixture::Natural &&

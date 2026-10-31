@@ -3,6 +3,7 @@
 #include "engine/graphics/terrain_rocks.h"
 #include "engine/graphics/hachiyo_surface_mesh.h"
 #include "engine/terrain/hachiyo_region.h"
+#include "engine/terrain/japanese_coast.h"
 #include "engine/graphics/rail_render.h"
 
 #include "engine/terrain/hydrology.h"
@@ -2086,8 +2087,12 @@ MetroOverviewMesh build_metro_resident_landscape(
     if (!metro_bounds_valid(requested_bounds) || !std::isfinite(focus.x) ||
         !std::isfinite(focus.y)) return result;
     constexpr double root_size=2048.0;
-    const double minimum_size=terrain::terrain_generator_is_alpine_blueprint(
-        heightfield.config().generator_version)?1.0:4.0;
+    const bool editable_coast=heightfield.config().generator_version==
+        terrain::terrain_generator_japanese_coast_version;
+    const auto edited_coast_pages=editable_coast ? heightfield.edited_page_coords() :
+        std::vector<terrain::TerrainPageCoord>{};
+    const double minimum_size=editable_coast ? std::min(4.0,heightfield.config().sample_spacing) :
+        terrain::terrain_generator_is_alpine_blueprint(heightfield.config().generator_version)?1.0:4.0;
     result.bounds={std::floor(requested_bounds.minimum_x/root_size)*root_size,
         std::floor(requested_bounds.minimum_y/root_size)*root_size,
         std::ceil(requested_bounds.maximum_x/root_size)*root_size,
@@ -2146,7 +2151,8 @@ MetroOverviewMesh build_metro_resident_landscape(
     const bool alpine_landscape=terrain::terrain_generator_is_alpine_blueprint(
         heightfield.config().generator_version) || heightfield.config().generator_version==
         terrain::terrain_generator_alpine_hachiyo_version;
-    const bool natural_landscape=heightfield.config().fixture==terrain::TerrainFixture::Natural;
+    const bool natural_landscape=heightfield.config().fixture==terrain::TerrainFixture::Natural ||
+        heightfield.config().generator_version==terrain::terrain_generator_japanese_coast_version;
     const bool landform_blueprint=natural_landscape || heightfield.config().generator_version==terrain::terrain_generator_new200k_version || heightfield.config().generator_version==
         terrain::terrain_generator_landform_blueprint_version ||
         terrain::terrain_generator_is_alpine_blueprint(heightfield.config().generator_version);
@@ -2160,6 +2166,13 @@ MetroOverviewMesh build_metro_resident_landscape(
         double target=root_size;
         if(focus_distance<=512.0) target=water?4.0:16.0;
         else if(focus_distance<=2048.0) target=64.0;
+        for(const auto& page:edited_coast_pages) {
+            const double extent=heightfield.page_extent();
+            const double px=page.x*extent,pz=page.z*extent;
+            if(x<px+extent && x+size>px && z<pz+extent && z+size>pz) {
+                target=minimum_size;break;
+            }
+        }
         if((japan_surface || natural_landscape) && size>64.0) {
             const bool middle_water=heightfield.sample_authored_surface(
                 x+size*.5,z+size*.5).water;
@@ -2423,7 +2436,12 @@ MetroOverviewMesh build_metro_resident_landscape(
                     0.0F,1.0F) : .5F;
             if(bank.available) result.terrain.vertices.back().shore_distance=
                 static_cast<float>(std::max(0.0,bank.river_bank_distance));
-            if(japan_surface && bank.water) {
+            if(bank.available && bank.water_kind==terrain::TerrainWaterKind::Ocean &&
+                bank.river_bank_distance<110.0) {
+                result.terrain_visual.push_back(terrain::pack_terrain_visual(true,
+                    terrain::WaterBodyType::Ocean,static_cast<float>(std::max(0.0,bank.river_bank_distance)/
+                    terrain::terrain_shore_width(heightfield.config().fixture,terrain::WaterBodyType::Ocean)),curvature));
+            } else if(japan_surface && bank.water) {
                 result.terrain_visual.push_back(terrain::pack_terrain_visual(true,
                     terrain::WaterBodyType::Ocean,0.0F,curvature));
             } else if(bank.available && bank.landform==terrain::TerrainLandform::Floodplain &&
@@ -2508,7 +2526,12 @@ MetroOverviewMesh build_metro_resident_landscape(
             const auto& bank=sampled.authored;
             if(bank.available) result.terrain.vertices.back().shore_distance=
                 static_cast<float>(std::max(0.0,bank.river_bank_distance));
-            if(japan_surface && bank.water) {
+            if(bank.available && bank.water_kind==terrain::TerrainWaterKind::Ocean &&
+                bank.river_bank_distance<110.0) {
+                result.terrain_visual.push_back(terrain::pack_terrain_visual(true,
+                    terrain::WaterBodyType::Ocean,static_cast<float>(std::max(0.0,bank.river_bank_distance)/
+                    terrain::terrain_shore_width(heightfield.config().fixture,terrain::WaterBodyType::Ocean)),.5F));
+            } else if(japan_surface && bank.water) {
                 result.terrain_visual.push_back(terrain::pack_terrain_visual(true,
                     terrain::WaterBodyType::Ocean,0.0F,.5F));
             } else if(bank.available&&bank.landform==terrain::TerrainLandform::Floodplain&&
@@ -2523,7 +2546,39 @@ MetroOverviewMesh build_metro_resident_landscape(
     }
     result.core_vertex_count=result.terrain.vertices.size();
     result.core_index_count=result.terrain.indices.size();
-    if (include_water && natural_landscape) {
+    if(include_water && heightfield.config().generator_version==
+        terrain::terrain_generator_japanese_coast_version && edited_coast_pages.empty()) {
+        // The sea is one plane with a known shoreline. Do not copy every
+        // underground terrain triangle into it: the water does not need
+        // the seabed's terrain tessellation in the metropolitan fallback.
+        result.continuous_water_surface=true;
+        constexpr std::array<double,8> offsets{0.0,1.0,4.0,16.0,64.0,256.0,2048.0,1.e9};
+        std::uint32_t previous=0;
+        bool first=true;
+        double z=result.bounds.minimum_y;
+        for(;;) {
+            const double edge=std::clamp(terrain::japanese_coast_x(heightfield.config().seed,z),
+                result.bounds.minimum_x,result.bounds.maximum_x);
+            const auto base=static_cast<std::uint32_t>(result.terrain.vertices.size());
+            for(const auto offset:offsets) {
+                const double x=std::max(result.bounds.minimum_x,edge-offset);
+                const double ground=heightfield.sample_render_height(x,z);
+                const float surface=static_cast<float>(heightfield.config().water_level+.02);
+                result.terrain.vertices.push_back({{static_cast<float>(x),surface,static_cast<float>(z)},
+                    {0.F,1.F,0.F},static_cast<float>(std::max(0.0,double(surface)-ground))});
+                result.terrain_visual.push_back(terrain::pack_terrain_visual(true,
+                    terrain::WaterBodyType::Ocean,0.F,.5F));
+            }
+            if(!first) for(std::uint32_t i=0;i+1<offsets.size();++i)
+                result.terrain.indices.insert(result.terrain.indices.end(),
+                    {previous+i,previous+i+1,base+i,previous+i+1,base+i+1,base+i});
+            first=false;previous=base;
+            if(z>=result.bounds.maximum_y)break;
+            const double distance=std::abs(z-focus.y);
+            const double step=distance<1024.0?8.0:distance<8192.0?64.0:256.0;
+            z=std::min(result.bounds.maximum_y,z+step);
+        }
+    } else if (include_water && natural_landscape) {
         // Natural V1 owns an entire drainage field, including irregular lakes
         // and ocean. Clip one water sheet against the conforming ground mesh;
         // independent ribbons would overlap at every branch and omit basins.

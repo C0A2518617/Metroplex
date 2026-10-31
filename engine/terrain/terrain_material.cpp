@@ -46,7 +46,7 @@ TerrainMaterialPreset terrain_material_preset(TerrainFixture fixture) noexcept {
     TerrainMaterialPreset preset{};
     if (fixture == TerrainFixture::Coastal || terrain_fixture_is_japan(fixture) || fixture == TerrainFixture::Natural) {
         preset.grass[0] = 0.32F; preset.grass[1] = 0.46F; preset.grass[2] = 0.22F;
-        preset.ocean_shore_width = 22.0F;
+        preset.ocean_shore_width = 100.0F;
         preset.lake_shore_width = 10.0F;
         preset.lowland_darken = 0.14F;
         preset.rock_slope_start_deg = 26.0F;
@@ -90,7 +90,7 @@ float terrain_shore_width(TerrainFixture fixture, WaterBodyType type) noexcept {
 float terrain_shore_elevation_proximity(float height, float water_level,
     WaterBodyType type) noexcept {
     if (!std::isfinite(height) || !std::isfinite(water_level)) return 1.F;
-    const float rise=type==WaterBodyType::Ocean?4.F:type==WaterBodyType::Lake?3.F:2.F;
+    const float rise=type==WaterBodyType::Ocean?6.5F:type==WaterBodyType::Lake?3.F:2.F;
     return saturate((height-water_level-.35F)/(rise-.35F));
 }
 
@@ -273,7 +273,9 @@ TerrainMaterialSample evaluate_terrain_material(const TerrainMaterialInput& inpu
     const float gentle=1.F-smoothstep(river?10.F:12.F,river?25.F:28.F,sample.slope_degrees);
     // Nearby low elevation alone does not imply a beach. Preserve the same
     // world-space footprint at every LOD, and completely reject steep cliffs.
-    sample.shore=input.near_water ? (1.F-smoothstep(.03F,width_fraction,distance))*gentle : 0.F;
+    const bool ocean=input.water_type==WaterBodyType::Ocean;
+    sample.shore=input.near_water ? (1.F-smoothstep(ocean?.32F+.24F*shore_patch:.03F,
+        ocean?.90F+.10F*shore_grain:width_fraction,distance))*gentle : 0.F;
     const float soil_apron=input.near_water ? .30F*(1.F-smoothstep(.1F,1.F,distance))*
         gentle*(1.F-sample.shore)*(1.F-sample.rock) : 0.F;
     sample.soil=std::min(1.F-sample.rock,sample.soil+soil_apron);

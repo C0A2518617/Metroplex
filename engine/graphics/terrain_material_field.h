@@ -44,6 +44,7 @@ inline std::vector<std::uint32_t> build_terrain_material_field(
         std::uint32_t visual=terrain::pack_terrain_visual_land_cover(surface.available && !surface.water ?
             surface.land_cover : terrain::TerrainLandCover::OpenLand,curvature);
         if (surface.available && (surface.water ||
+            (surface.water_kind==terrain::TerrainWaterKind::Ocean && surface.river_bank_distance<110.0) ||
             ((surface.landform==terrain::TerrainLandform::Floodplain ||
                 heightfield.config().generator_version==terrain::terrain_generator_new200k_version) &&
                 surface.river_bank_distance<36.0))) {

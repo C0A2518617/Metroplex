@@ -1,5 +1,6 @@
 #include "engine/graphics/dx12/dx12_renderer.h"
 #include "engine/graphics/forest_lod.h"
+#include "engine/graphics/foliage_raster_indices.h"
 #include "engine/platform/windows/win32_window.h"
 
 #include <exception>
@@ -371,7 +372,7 @@ int main() {
         // A .9-scale tree with the broadened crown's conservative bound covers
         // about 23 texels in the 1024px middle
         // cascade, but 46 texels at 2048px. The renderer must use the coarse
-        // 74-triangle crown at half resolution and the 228-triangle crown at
+        // 37-triangle crown at half resolution and the 132-triangle crown at
         // full resolution, including settings changes with a stationary view.
         TerrainVegetationTile shadow_tree;
         shadow_tree.id={0,0};
@@ -388,21 +389,21 @@ int main() {
         before=renderer.vegetation_visibility_metrics();
         renderer.set_terrain_vegetation_scene(prepare_vegetation_render_scene(shadow_scene));
         install(renderer,before.scene_installs);
-        require(renderer.vegetation_visibility_metrics().selected_shadow_triangles[1]==74U,
+        require(renderer.vegetation_visibility_metrics().selected_shadow_triangles[1]==37U,
             "half-resolution cascade retained full-resolution tree geometry");
         require(tuning.set(VisualTuningId::ShadowFarResolution,1.F),"cannot set full shadow resolution");
         renderer.set_visual_tuning(tuning);frame(renderer);
-        require(renderer.vegetation_visibility_metrics().selected_shadow_triangles[1]==228U,
+        require(renderer.vegetation_visibility_metrics().selected_shadow_triangles[1]==132U,
             "stationary tree did not recover detail at full shadow resolution");
         require(tuning.set(VisualTuningId::ShadowFarResolution,.5F),"cannot restore half shadow resolution");
         renderer.set_visual_tuning(tuning);renderer.set_visual_quality(2U);frame(renderer);
-        require(renderer.vegetation_visibility_metrics().selected_shadow_triangles[1]==74U,
+        require(renderer.vegetation_visibility_metrics().selected_shadow_triangles[1]==37U,
             "High quality ignored reduced far shadow resolution");
         renderer.set_visual_quality(3U);frame(renderer);
-        require(renderer.vegetation_visibility_metrics().selected_shadow_triangles[1]==228U,
+        require(renderer.vegetation_visibility_metrics().selected_shadow_triangles[1]==132U,
             "Cinematic did not invalidate the stationary vegetation shadow selection");
         renderer.set_visual_quality(2U);frame(renderer);
-        require(renderer.vegetation_visibility_metrics().selected_shadow_triangles[1]==74U,
+        require(renderer.vegetation_visibility_metrics().selected_shadow_triangles[1]==37U,
             "leaving Cinematic retained full-resolution shadow geometry");
         // All three source rings are resident, but only Near owns this view.
         // At a few pixels its four species must use ONE eight-triangle instance
@@ -432,7 +433,7 @@ int main() {
             "camera-facing silhouettes repacked immutable source data");
         std::size_t source_triangles=0U;
         for(unsigned variant=0U;variant<4U;++variant)
-            source_triangles+=build_terrain_tree_prototype(variant).indices.size()/3U;
+            source_triangles+=foliage_raster_indices(build_terrain_tree_prototype(variant).indices).size()/3U;
         // About 22px: readable leaf cards must keep their original coverage,
         // instead of being filled by an opaque Mid/Far envelope.
         camera.world_height=80.;camera.distance=80.;renderer.set_camera(camera,MetroZoomBand::Close);frame(renderer);

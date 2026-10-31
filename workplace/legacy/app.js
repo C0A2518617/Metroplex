@@ -225,7 +225,7 @@ document.addEventListener('metroplex:localechange', () => {
     renderResetConfirmation();
 });
 // BEGIN NEW WORLD WIZARD
-// These IDs match the nine native terrain presets, not renderer generator IDs.
+// These stable IDs match the native terrain presets, not renderer generator IDs.
 const newWorldMaps = [
   {id:'Japan', ja:'日本', en:'Japan', tagJa:'実地形・縮尺マップ', tagEn:'Real terrain · scaled'},
   {id:'JapanFull', ja:'日本 1:1', en:'Japan 1:1', tagJa:'実地形・実距離', tagEn:'Real terrain · full scale'},
@@ -236,7 +236,8 @@ const newWorldMaps = [
   {id:'RiverTerrace', ja:'河岸段丘', en:'River Terrace', tagJa:'川と段丘・丘陵', tagEn:'River, terraces and hills'},
   {id:'MountainBasin', ja:'山間盆地', en:'Mountain Basin', tagJa:'山に囲まれた盆地', tagEn:'A basin within mountains'},
   {id:'LakesideBasin', ja:'湖畔盆地', en:'Lakeside Basin', tagJa:'湖と湿地のある盆地', tagEn:'A basin with lake and wetlands'},
-  {id:'NaturalTerrainV1', ja:'自然地形（実験版）', en:'Natural terrain (Experimental)', tagJa:'シードから自然地形を生成', tagEn:'Seeded natural terrain'}
+  {id:'NaturalTerrainV1', ja:'自然地形（実験版）', en:'Natural terrain (Experimental)', tagJa:'シードから自然地形を生成', tagEn:'Seeded natural terrain'},
+  {id:'JapaneseCoast', ja:'日本の砂浜と松林', en:'Japanese Coast', tagJa:'流木のある砂浜・松林・平野', tagEn:'Sandy beach, driftwood, pines and plains'}
 ];
 function validateNewWorldName(value) {
   if (/[\x00-\x1f\x7f]/.test(value)) return 'city name contains a control character';
@@ -251,6 +252,7 @@ function newWorldMapId(snapshot) {
   if (Number(snapshot.terrainGenerator) === 14) return 'Japan';
   if (Number(snapshot.terrainGenerator) === 15) return 'JapanFull';
   if (Number(snapshot.terrainGenerator) === 17) return 'NaturalTerrainV1';
+  if (Number(snapshot.terrainGenerator) === 19) return 'JapaneseCoast';
   if (['Flat','Rolling','Ridge','Coastal'].includes(snapshot.terrain)) return snapshot.terrain;
   if (['RiverTerrace','MountainBasin','LakesideBasin'].includes(snapshot.blueprintPreset))
     return snapshot.blueprintPreset;
@@ -657,7 +659,10 @@ window.applySystemScreens = state => {
     Number(newWorld.terrainGenerator) <= 13;
   const mountainBasin = newWorld.blueprintPreset === 'MountainBasin';
   const lakesideBasin = newWorld.blueprintPreset === 'LakesideBasin';
-  document.getElementById('newWorldTerrainNote').textContent = Number(newWorld.terrainGenerator) === 17
+  document.getElementById('newWorldTerrainNote').textContent = Number(newWorld.terrainGenerator) === 19
+    ? uiString('日本の砂浜と松林：西側の砂浜に流木と海浜草、その背後に松林が広がります。東側の平野から都市を建設できます。',
+      'Japanese Coast: Driftwood and dune grasses line the western beach, with pines behind it. Build your city on the eastern plain.')
+    : Number(newWorld.terrainGenerator) === 17
     ? uiString('自然地形（実験版）：シードを変更して別の地形を生成できます。海面は0 mです。',
       'Natural terrain (Experimental): Change the seed to generate another landscape. Sea level is 0 m.')
     : japanFull
@@ -677,7 +682,7 @@ window.applySystemScreens = state => {
         'Mountain Basin: Safe terrace land is limited and the rim is steep; choose flat sites and use long approaches for grades.')
       : uiString('河川段丘：川沿いの氾濫原、建設しやすい段丘、起伏ある丘陵が共存します。',
         'River Terrace: Floodplain beside the river, buildable terraces, and rolling hills coexist.');
-  document.getElementById('newWorldWater').textContent = japanMap
+  document.getElementById('newWorldWater').textContent = japanMap || Number(newWorld.terrainGenerator) === 19
     ? uiString('海面 0 m', 'Sea level 0 m')
     : automaticWaterProfile
     ? uiString('自動（河川勾配）', 'Automatic river profile')

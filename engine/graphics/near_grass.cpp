@@ -1,5 +1,6 @@
 #include "engine/graphics/near_grass.h"
 #include "engine/transport/road_corridor.h"
+#include "engine/terrain/japanese_coast.h"
 
 #include <algorithm>
 #include <array>
@@ -255,6 +256,11 @@ NearGrassResult build_near_grass(const terrain::TerrainHeightfield& terrain,
         if (!std::isfinite(y)) { ++local.terrain_rejected; continue; }
         if (wet(terrain,x,z,y,request.water_clearance)) { ++local.water_rejected; continue; }
         const auto authored = terrain.sample_authored_surface(x,z);
+        if(authored.available && authored.water_kind==terrain::TerrainWaterKind::Ocean) {
+            const double beach=terrain.config().generator_version==terrain::terrain_generator_japanese_coast_version ?
+                terrain::japanese_coast_beach_width(terrain.config().seed,z) : 70.0;
+            if(authored.river_bank_distance<beach+35.0) {++local.terrain_rejected;continue;}
+        }
         if (authored.available && authored.land_cover == terrain::TerrainLandCover::Rock) {
             ++local.terrain_rejected; continue;
         }

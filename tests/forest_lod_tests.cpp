@@ -1,4 +1,5 @@
 #include "engine/graphics/forest_lod.h"
+#include "engine/graphics/foliage_raster_indices.h"
 #include "engine/graphics/terrain_vegetation.h"
 #include "shaders/vegetation_lod.h"
 #include "shaders/vegetation_billboard.h"
@@ -11,6 +12,27 @@
 using namespace metroplex::graphics;
 namespace {
 void require(bool ok,const char* message) {if(!ok) throw std::runtime_error(message);}
+void check_foliage_raster_indices() {
+    const std::vector<std::uint32_t> cards{0,1,2,0,2,3,0,2,1,0,3,2,4,5,6};
+    require(foliage_raster_indices(cards)==std::vector<std::uint32_t>{0,1,2,0,2,3,4,5,6},
+        "two-sided cards duplicated raster work or lost distinct vertex attributes");
+    for(unsigned species=0;species<forest_tree_lod_variants;++species)for(unsigned lod=0;lod<3;++lod) {
+        const auto mesh=lod==0 ? build_terrain_tree_prototype(species) :
+            lod==1 ? build_terrain_tree_mid_prototype(species) : build_terrain_tree_far_prototype(species);
+        const auto gpu=foliage_raster_indices(mesh.indices);
+        const auto geometry=[](const auto& indices) {
+            std::set<std::array<std::uint32_t,3>> faces;
+            for(std::size_t i=0;i<indices.size();i+=3) {
+                auto a=indices[i],b=indices[i+1],c=indices[i+2];
+                if(a>b)std::swap(a,b);if(b>c)std::swap(b,c);if(a>b)std::swap(a,b);
+                faces.insert({a,b,c});
+            }
+            return faces;
+        };
+        require(gpu.size()<mesh.indices.size() && geometry(gpu)==geometry(mesh.indices),
+            "GPU foliage lost a source face or failed to remove duplicate windings");
+    }
+}
 void check_resident_shader_ownership() {
     static_assert(terrain_vegetation_lake_scrub_bit==vegetation_lake_scrub_marker);
     const unsigned scrub=2U|vegetation_lake_scrub_marker;
@@ -361,6 +383,7 @@ void check(const RoadRenderMesh& mesh,ForestLodBounds bounds,unsigned count,bool
 int main() {
     try {
         check_resident_shader_ownership();
+        check_foliage_raster_indices();
         check_shadow_geometry_lod();
         check_billboard_terrain_occlusion();
         using metroplex::terrain::TerrainLandCover;

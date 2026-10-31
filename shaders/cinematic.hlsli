@@ -497,7 +497,8 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
         grain=waterGradientNoise(xz*1.73f)*.06f+waterGradientNoise(xz*.17f)*.04f;
     // A submerged meadow/silt bed reads through the first metres of water.
     // The previous uniform tan bed looked like an opaque brown overlay.
-    float3 bed=float3(.105f,.145f,.105f)*(1+grain)*(.16f+day*.80f+night*.06f);
+    float3 bed=(waterKind==1U ? float3(.24f,.205f,.145f) : float3(.105f,.145f,.105f))*
+        (1+grain)*(.16f+day*.80f+night*.06f);
     bed=lerp(bed,sceneBed,saturate(sceneWeight));
     const float opticalPath=depth/max(.20f,abs(view.y));
     float3 transmission=exp(-opticalPath*lerp(float3(.90f,.48f,.36f),
@@ -556,10 +557,12 @@ float4 cinemaWaterAndCache(float2 xz, float3 view, float3 sun, float3 sunTint,
     // Very restrained foam only where actual shallow water meets a bank.
     // It fades in metres and by footprint; it cannot paint a map-wide stripe.
     float shoreFoam=0.0f;
-    [branch] if (quality>=2U && depth<.65f && footprint<.8f) {
+    [branch] if (((waterKind==1U && quality>=1U) || quality>=2U) && depth<.9f && footprint<2.5f) {
         const float wash=waterGradientNoise(xz*.46f+float2(.027f,-.018f)*seconds);
-        shoreFoam=(1.0f-smoothstep(.08f,.60f,depth))*smoothstep(.02f,.24f,wash)*
-            (1.0f-smoothstep(.25f,.80f,footprint))*lerp(.025f,.080f,openWater);
+        const float breaker=waterKind==1U ?
+            .6f+.4f*sin(depth*8.0f-seconds*1.15f+wash*3.0f) : 1.0f;
+        shoreFoam=(1.0f-smoothstep(.08f,.85f,depth))*smoothstep(-.12f,.22f,wash)*breaker*
+            (1.0f-smoothstep(.35f,2.5f,footprint))*lerp(.025f,.20f,openWater);
     }
     const float edge=smoothstep(0.0f,.25f,depth);
     const float riverResolution=waterKind==3U ?

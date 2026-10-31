@@ -9,7 +9,12 @@ function setup(){
  const c=vm.createContext({TextEncoder});vm.runInContext(source.slice(start,end)+'\nthis.model=createNewWorldWizardModel();this.maps=newWorldMaps;this.validate=validateNewWorldName;',c);
  const m=c.model;const snapshot={active:true,presetId:'Japan',terrainGenerator:14};m.apply(snapshot,'新しい都市');return {m,snapshot,maps:c.maps,validate:c.validate};
 }
-test('Natural appends to existing native cycle order',()=>{const s=setup();assert.deepEqual(Array.from(s.maps,m=>m.id),['Japan','JapanFull','Flat','Rolling','Ridge','Coastal','RiverTerrace','MountainBasin','LakesideBasin','NaturalTerrainV1']);});
+test('Japanese coast appends to existing native cycle order',()=>{const s=setup();assert.deepEqual(Array.from(s.maps,m=>m.id),['Japan','JapanFull','Flat','Rolling','Ridge','Coastal','RiverTerrace','MountainBasin','LakesideBasin','NaturalTerrainV1','JapaneseCoast']);});
+test('Japanese coast selection survives acknowledgement and creation',()=>{
+ const {m,snapshot}=setup();assert.equal(m.selectMap('JapaneseCoast').presetId,'JapaneseCoast');
+ assert.equal(m.next(),false);m.apply({...snapshot,presetId:'JapaneseCoast',terrainGenerator:19},'ignored');
+ assert.equal(m.next(),true);m.rename('松浜市');assert.equal(m.submit().presetId,'JapaneseCoast');
+});
 test('Experimental map is labeled and acknowledged before creation',()=>{
  const {m,snapshot,maps}=setup();const natural=maps.find(map=>map.id==='NaturalTerrainV1');
  assert.equal(natural.ja,'自然地形（実験版）');assert.equal(natural.en,'Natural terrain (Experimental)');
@@ -59,8 +64,8 @@ test('Closing resets wizard presentation; request sequence survives reopen',()=>
  const {m,snapshot}=setup();m.next();const a=m.submit();m.apply({active:false},'');m.apply(snapshot,'Next city');assert.equal(m.state.step,'map');assert.equal(m.state.name,'Next city');m.next();assert.ok(m.submit().requestId>a.requestId);
 });
 test('Cancel is sent only once; settings back does not cancel or create',()=>{const {m}=setup();m.next();assert.equal(m.back(),true);assert.equal(m.cancel().name,'NewGameCancel');assert.equal(m.cancel(),null);assert.equal(m.next(),false);});
-test('HTML has two real steps, nine radio cards, and one explicit create action',()=>{
- assert.equal((html.match(/data-new-world-map="/g)||[]).length,10);assert.ok(html.includes('id="newWorldSettingsStep" hidden'));assert.equal((html.match(/id="newWorldCreate"/g)||[]).length,1);assert.ok(!html.includes('data-system-control="NewGameConfirm"'));for(const id of ['newWorldSeed','newWorldWaterDown','newWorldGuideRow','newWorldMode','newWorldDifficultyNote','newWorldPresetNote'])assert.ok(html.includes(`id="${id}"`));
+test('HTML has two real steps, eleven radio cards, and one explicit create action',()=>{
+ assert.equal((html.match(/data-new-world-map="/g)||[]).length,11);assert.ok(html.includes('id="newWorldSettingsStep" hidden'));assert.equal((html.match(/id="newWorldCreate"/g)||[]).length,1);assert.ok(!html.includes('data-system-control="NewGameConfirm"'));for(const id of ['newWorldSeed','newWorldWaterDown','newWorldGuideRow','newWorldMode','newWorldDifficultyNote','newWorldPresetNote'])assert.ok(html.includes(`id="${id}"`));
 });
 test('No old-city rename is sent and no timeout can permit a duplicate create',()=>{
  const block=source.slice(source.indexOf('// BEGIN NEW WORLD WIZARD'),source.lastIndexOf('// END NEW WORLD WIZARD'));assert.ok(!block.includes("type:'cityName'"));assert.ok(!block.includes('setTimeout'));assert.ok(block.includes('event.isComposing'));assert.ok(block.includes("event.key === 'Tab'"));assert.ok(source.includes('  renderNewWorldWizard(newWorld);'));

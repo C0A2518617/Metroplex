@@ -1,4 +1,5 @@
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/terrain/japanese_coast.h"
 #include "engine/core/single_flight_cache.h"
 #include "engine/terrain/terrain_material.h"
 #include "engine/terrain/natural_terrain.h"
@@ -119,6 +120,8 @@ bool is_supported_terrain_config(const TerrainConfig& config) noexcept {
         config.generator_version >= terrain_generator_legacy_version &&
         config.generator_version <= terrain_generator_max_supported_version &&
         config.generator_version != 4U &&
+        (config.generator_version != terrain_generator_japanese_coast_version ||
+            config.fixture == TerrainFixture::Coastal) &&
         valid_blueprint_preset &&
         (terrain_generator_is_blueprint(config.generator_version) ||
             config.blueprint_preset == TerrainBlueprintPreset::RiverTerrace) &&
@@ -526,6 +529,8 @@ float procedural_height(const TerrainConfig& config, double world_x, double worl
             world_x, world_z,
             terrain_generator_is_expansive(config.generator_version));
     }
+    if (config.generator_version == terrain_generator_japanese_coast_version)
+        return static_cast<float>(japanese_coast_sample(config,world_x,world_z).terrain_height);
     if (config.fixture == TerrainFixture::Flat) return 0.0f;
     const double p0 = seed_phase(config.seed, 0U);
     const double p1 = seed_phase(config.seed, 16U);
@@ -749,6 +754,26 @@ float TerrainHeightfield::sample_generated_height(double world_x, double world_z
 
 TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
     double world_x, double world_z) const noexcept {
+    if (config_.generator_version == terrain_generator_japanese_coast_version) {
+        auto surface=japanese_coast_sample(config_,world_x,world_z);
+        // The recipe remains immutable for saved worlds. Player edits own the
+        // physical surface, including reclaimed land and excavated sea beds.
+        const auto coord=page_coord(world_x,world_z);
+        const auto* resident=find_page(coord);
+        const auto stored=stored_pages_.find(coord);
+        if ((resident && resident->edited) ||
+            (stored!=stored_pages_.end() && stored->second.edited)) {
+            surface.terrain_height=sample_render_height(world_x,world_z);
+            surface.water=surface.terrain_height<=surface.water_surface;
+            if(surface.water) {
+                surface.water_kind=TerrainWaterKind::Ocean;
+                surface.land_cover=TerrainLandCover::Water;
+            } else if(surface.land_cover==TerrainLandCover::Water) {
+                surface.land_cover=TerrainLandCover::OpenLand;
+            }
+        }
+        return surface;
+    }
     if (natural_ && std::isfinite(world_x) && std::isfinite(world_z)) {
         const auto sample = natural_->sample(world_x, world_z);
         return {true, sample.is_water, sample.water_kind, sample.height,
@@ -890,6 +915,8 @@ TerrainOverviewSurfaceSample TerrainHeightfield::sample_overview_surface(
 }
 
 TerrainSuggestedStart TerrainHeightfield::suggested_start() const noexcept {
+    if(config_.generator_version==terrain_generator_japanese_coast_version)
+        return {true,0.0,0.0,japanese_coast_sample(config_,0.0,0.0).terrain_height};
     if (natural_) return {natural_->stats().start_valid, 0.0, 0.0, natural_->stats().start_height};
     if (terrain_fixture_is_japan(config_.fixture)) {
         const bool full = config_.fixture == TerrainFixture::JapanFull;
@@ -1043,7 +1070,8 @@ TerrainPage TerrainHeightfield::generate_page(TerrainPageCoord coord) const {
     const auto count = static_cast<std::size_t>(config_.resolution) * config_.resolution;
     page.heights.resize(count);
     if (natural_ || blueprint_ != nullptr || terrain_fixture_is_japan(config_.fixture) ||
-        config_.generator_version == terrain_generator_new200k_version) {
+        config_.generator_version == terrain_generator_new200k_version ||
+        config_.generator_version == terrain_generator_japanese_coast_version) {
         page.authored_bank_distances.resize(count);
         page.authored_water_surfaces.resize(count);
         page.authored_land_covers.resize(count);

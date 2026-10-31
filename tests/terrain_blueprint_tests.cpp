@@ -511,7 +511,7 @@ void compatibility_boundary_tests() {
     CHECK(terrain_generator_new200k_version == 16U);
     CHECK(terrain_generator_natural_version == 17U);
     CHECK(terrain_generator_dramatic_blueprint_version == 18U);
-    CHECK(terrain_generator_max_supported_version == terrain_generator_dramatic_blueprint_version);
+    CHECK(terrain_generator_max_supported_version == terrain_generator_japanese_coast_version);
     CHECK(terrain_generator_is_blueprint(18U) && terrain_generator_is_expansive(18U) &&
         terrain_generator_is_expansive(13U) && !terrain_generator_is_expansive(12U));
     CHECK(terrain_blueprint_recipe_version(18U) == 7U && terrain_blueprint_recipe_version(13U) == 6U &&

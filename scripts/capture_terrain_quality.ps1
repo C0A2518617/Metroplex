@@ -2,7 +2,7 @@ param(
     [string]$OutputRoot = 'out/terrain-quality',
     [UInt64]$Seed = 1000,
     [ValidateSet('mountain-close','mountain-whole','mountain-composed','mountain-hero','city-view','forest-cliff','shore','hachiyo-hills','outer-biome','new-world-start','new-world-user',
-        'lake-day-reflection','lake-sky-review','lake-sunset','lake-moon','slope-soil-rock')]
+        'lake-day-reflection','lake-sky-review','lake-sunset','lake-moon','slope-soil-rock','japanese-coast','japanese-coast-close')]
     [string[]]$Views = @('mountain-close','mountain-whole','city-view','forest-cliff','shore'),
     [ValidateSet('normal','cinematic')][string[]]$Modes = @('normal','cinematic'),
     [ValidateSet('none','albedo','material','normal','rock','representation','shadow','surface-components')]
@@ -21,6 +21,8 @@ if (Test-Path -LiteralPath $output) { throw 'Use a fresh output directory; prior
 $exe = Join-Path $root 'build/web-ui-release/bin/metroplex.exe'
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing web-ui-release executable: $exe" }
 $jobs = @{
+    'japanese-coast' = @{ Terrain='japanese-coast'; X=-650; Z=0; Target=2; Height=240; Pitch=1.24; Yaw=0.75; Fov=0.85 }
+    'japanese-coast-close' = @{ Terrain='japanese-coast'; X=-720; Z=0; Target=2; Height=38; Pitch=1.20; Yaw=0.6; Fov=0.85 }
     'mountain-close' = @{ Terrain='mountain-basin'; X=-3000; Z=5200; Target=450; Height=480; Pitch=1.10; Yaw=-0.55; Fov=0.733 }
     'mountain-whole' = @{ Terrain='mountain-basin'; X=-3000; Z=5200; Target=350; Height=1400; Pitch=1.42; Yaw=-0.40; Fov=0.733 }
     'mountain-composed' = @{ Terrain='mountain-basin'; X=-2500; Z=5200; Target=500; Height=1700; Pitch=1.30; Yaw=-0.40; Fov=0.733 }

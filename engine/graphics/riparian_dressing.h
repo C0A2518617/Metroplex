@@ -28,6 +28,8 @@ struct RiparianDressingMetrics {
     std::size_t clusters = 0U;
     std::size_t reeds = 0U;
     std::size_t stones = 0U;
+    std::size_t driftwood = 0U;
+    std::size_t dune_grass = 0U;
     std::size_t water_rejected = 0U;
     std::size_t shore_rejected = 0U;
     std::size_t slope_rejected = 0U;

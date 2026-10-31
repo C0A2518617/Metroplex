@@ -7,13 +7,14 @@ unsigned checks=0;
 void check(bool yes,const char* why){++checks;if(!yes)throw std::runtime_error(why);}
 Request request(){return {"create-1","川瀬市","RiverTerrace","Normal","Empty",true};}
 void tests(){
-    check(presets.size()==10,"natural map appends to nine existing maps");
+    check(presets.size()==11&&presets[10].id=="JapaneseCoast","Japanese coast appends to ten existing maps");
     check(presets.front().id=="Japan"&&presets[8].id=="LakesideBasin"&&presets[9].id=="NaturalTerrainV1","stable append-only order");
     metroplex::terrain::TerrainConfig config;
     for(const auto& preset:presets) {
         check(select_terrain_preset(config,preset.id,42),"native selection accepts stable ID");
         check(terrain_preset_index(config)==*preset_index(preset.id),"native config maps back to GUI ID");
     }
+    check(select_terrain_preset(config,"NaturalTerrainV1",42),"select natural explicitly");
     check(config.fixture==metroplex::terrain::TerrainFixture::Natural&&config.generator_version==17U&&config.seed==42&&config.water_level==0.0&&config.blueprint_preset==metroplex::terrain::TerrainBlueprintPreset::RiverTerrace,"natural native selection uses own generator and neutral blueprint");
     const auto before=config;check(!select_terrain_preset(config,"naturalterrainv1",99)&&config==before,"invalid native ID leaves configuration unchanged");
     auto natural=request();natural.preset_id="NaturalTerrainV1";Creation natural_creation;
