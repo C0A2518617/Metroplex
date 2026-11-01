@@ -39,7 +39,7 @@
                     std::hypot(request.curve->p3.x - request.curve->p2.x,
                         request.curve->p3.y - request.curve->p2.y) <=
                     transport::road_maximum_construction_length_m));
-            if (request.elevation_mode == transport::RoadElevationMode::Fixed &&
+            if (!road_follow_terrain && request.elevation_mode == transport::RoadElevationMode::Fixed &&
                 request.grade == transport::RoadGrade::AtGrade && bounded_preflight) {
                 transport::RoadNetworkSource probe;
                 (void)probe.add_node({1U, request.points.front(), {}});
@@ -89,7 +89,31 @@
                 const bool joins_elevated = std::any_of(hits.begin(), hits.end(), [](const auto& hit) {
                     return hit && hit->grade == transport::RoadGrade::GradeSeparated;
                 });
-                if (request.grade == transport::RoadGrade::GradeSeparated || joins_elevated) {
+                if (request.grade != transport::RoadGrade::GradeSeparated && joins_elevated) {
+                    // A ground road that meets a bridge stays a ground road, so it
+                    // keeps its zoning frontage; only its joined end takes the deck
+                    // height. Near ground level it simply follows the terrain.
+                    std::array<double, 2U> ground{
+                        static_cast<double>(terrain_heightfield.sample_render_height(
+                            request.points.front().x, request.points.front().y)),
+                        static_cast<double>(terrain_heightfield.sample_render_height(
+                            request.points.back().x, request.points.back().y))};
+                    auto ends = ground;
+                    for (std::size_t index = 0U; index < hits.size(); ++index) {
+                        if (hits[index]) ends[index] = hits[index]->elevation;
+                    }
+                    constexpr double level_tolerance = 0.5;
+                    request.connect_at_grade_intersections = true;
+                    if (road_follow_terrain && std::abs(ends[0] - ground[0]) <= level_tolerance &&
+                        std::abs(ends[1] - ground[1]) <= level_tolerance) {
+                        request.elevation_mode = transport::RoadElevationMode::FollowTerrain;
+                    } else {
+                        request.elevation_mode = transport::RoadElevationMode::Fixed;
+                        request.fixed_elevation = ends[0];
+                        request.fixed_elevation_end = ends[1];
+                        request.linear_vertical_profile = std::abs(ends[1] - ends[0]) > 1.0e-9;
+                    }
+                } else if (request.grade == transport::RoadGrade::GradeSeparated) {
                     std::array<double, 2U> actual_elevations{};
                     if (request.elevation_mode == transport::RoadElevationMode::Fixed) {
                         const double lift = request.grade == transport::RoadGrade::GradeSeparated ?
@@ -135,8 +159,8 @@
                 *endpoint_surface_elevation : static_cast<double>(
                     terrain_heightfield.sample_render_height(endpoint.x, endpoint.y));
             const bool zero_offset = std::abs(start_offset) <= 1.0e-9 &&
-                std::abs(road_height_offset) <= 1.0e-9 && !joins_elevated_surface;
-            if (road_follow_terrain && zero_offset) {
+                std::abs(road_height_offset) <= 1.0e-9;
+            if (road_follow_terrain && zero_offset && !joins_elevated_surface) {
                 road_tool.set_grade(transport::RoadGrade::AtGrade);
                 road_tool.set_follow_terrain();
                 return;
