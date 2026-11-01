@@ -266,16 +266,23 @@
         std::uint64_t construction_support_revision = 0;
         const auto begin_city_presentation = [&] {
             if (!interactive_window_mode || automated_startup) return;
-            if (!startup_loading_active && !startup_loading.start(window.width(), window.height(),
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+            const bool dom_loading = web_ui_enabled && web_ui.ready();
+            if (dom_loading)
+                (void)web_ui.post_json("{\"type\":\"cityLoading\",\"active\":true,\"progress\":0.72}");
+#else
+            const bool dom_loading = false;
+#endif
+            if (!dom_loading && !startup_loading_active && !startup_loading.start(window.width(), window.height(),
                     L"Metroplex", localized_wide(L"都市を準備しています", L"Preparing your city"),
-                    shipping_settings.language != "en", startup_fullscreen))
+                    shipping_settings.language != "en", startup_fullscreen,window.native_handle()))
                 throw std::runtime_error("Could not create the city loading window");
             startup_loading_active = true;
             city_presentation_gate.begin(std::chrono::steady_clock::now());
             // Rendering and bounded uploads continue while input/simulation pause.
             simulation_priority_mode = false;
             window.set_input_enabled(false);
-            window.show(SW_HIDE);
+            window.show();
             startup_stage(.72F, L"建物と地面を準備しています", L"Preparing buildings and ground");
         };
         const auto reset_construction_updates = [&] {

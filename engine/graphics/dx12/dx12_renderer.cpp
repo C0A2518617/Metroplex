@@ -5218,136 +5218,116 @@ void Dx12Renderer::set_terrain_vegetation_scene(
 }
 
 void Dx12Renderer::stage_resident_vegetation() {
-    if (!staging_vegetation_scene_ && queued_vegetation_scene_) {
-        staging_vegetation_scene_ = std::move(queued_vegetation_scene_);
-        vegetation_staging_cursor_ = 0U;
-        vegetation_retained_tiles_.clear();
-        for(const auto& tile:staging_vegetation_scene_->tiles)
-            vegetation_retained_tiles_.insert(tile.get());
-        if(active_vegetation_scene_)
-            for(const auto& tile:active_vegetation_scene_->tiles)
-                vegetation_retained_tiles_.insert(tile.get());
-    }
-    if (!staging_vegetation_scene_) {
+    const auto started=std::chrono::steady_clock::now();
+    const auto retire_some=[&] {
+        const auto retirement_started=std::chrono::steady_clock::now();
         std::size_t retired=0U;
-        for(auto it=resident_vegetation_tiles_.begin();it!=resident_vegetation_tiles_.end() && retired<32U;) {
-            if(vegetation_retained_tiles_.contains(it->first)) {++it;continue;}
+        for (auto it=resident_vegetation_tiles_.begin();it!=resident_vegetation_tiles_.end() && retired<2U;) {
+            if (vegetation_retained_tiles_.contains(it->first)) {++it;continue;}
             retire_default_buffer(it->second.buffer);
             retire_default_buffer(it->second.billboard_profiles);
+            auto data=std::move(it->second.data);
+            vegetation_release_jobs_.submit([data=std::move(data)]() mutable {data.reset();});
             it=resident_vegetation_tiles_.erase(it);
             ++retired;
+            if (std::chrono::steady_clock::now()-retirement_started>=std::chrono::microseconds(350)) break;
         }
-        return;
+    };
+    if (!staging_vegetation_scene_ && queued_vegetation_scene_) {
+        staging_vegetation_scene_=std::move(queued_vegetation_scene_);
+        vegetation_staging_cursor_=0U;
+        vegetation_retained_tiles_.clear();
+        for (const auto& tile:staging_vegetation_scene_->tiles) vegetation_retained_tiles_.insert(tile.get());
+        if (active_vegetation_scene_)
+            for (const auto& tile:active_vegetation_scene_->tiles) vegetation_retained_tiles_.insert(tile.get());
     }
-    const auto started = std::chrono::steady_clock::now();
-    constexpr std::size_t byte_budget = 8U * 1024U * 1024U;
-    constexpr std::size_t allocation_budget = 32U;
-    std::size_t uploaded = 0U, allocations = 0U;
-    bool budget_exhausted = false;
-    const auto& wanted = staging_vegetation_scene_->tiles;
-    while (vegetation_staging_cursor_ < wanted.size() && !budget_exhausted) {
-        const auto& data = wanted[vegetation_staging_cursor_];
-        auto [found,inserted] = resident_vegetation_tiles_.try_emplace(data.get());
-        auto& tile = found->second;
-        if (inserted) tile.data = data;
-        if (tile.uploaded_mask == 15U) {
+    if (!staging_vegetation_scene_) {retire_some();return;}
+    constexpr std::size_t byte_budget=512U*1024U,allocation_budget=2U;
+    std::size_t uploaded=0U,allocations=0U;
+    const auto exhausted=[&] {return allocations>=allocation_budget || uploaded>=byte_budget ||
+        std::chrono::steady_clock::now()-started>=std::chrono::microseconds(1500);};
+    const auto& wanted=staging_vegetation_scene_->tiles;
+    while (vegetation_staging_cursor_<wanted.size() && !exhausted()) {
+        const auto& data=wanted[vegetation_staging_cursor_];
+        auto [found,inserted]=resident_vegetation_tiles_.try_emplace(data.get());
+        auto& tile=found->second;
+        if (inserted) tile.data=data;
+        if (tile.uploaded_mask==15U) {
             ++vegetation_visibility_metrics_.tile_reuses;
             ++vegetation_staging_cursor_;
             continue;
         }
         const auto bytes=std::as_bytes(std::span<const TerrainVegetationInstance>(data->packed_instances));
         if (!bytes.empty()) {
-            if(uploaded!=0U && (uploaded+bytes.size()*2U>byte_budget || allocations+2U>allocation_budget ||
-                std::chrono::steady_clock::now()-started>=std::chrono::milliseconds(2))) {
-                budget_exhausted=true;
-                break;
+            if (!(tile.uploaded_mask&1U)) {
+                std::size_t offset=0U;
+                for (std::size_t variant=0;variant<vegetation_prototype_count;++variant) {
+                    tile.offsets[variant]=static_cast<std::uint32_t>(offset);
+                    offset+=data->instances[variant].size();
+                }
+                const auto capacity=std::bit_ceil(std::max<std::size_t>(4096U,bytes.size()));
+                replace_default_buffer(tile.buffer,capacity,capacity*2U);
+                queue_default_upload(*tile.buffer,bytes,0U,false);
+                tile.uploaded_mask|=1U;
+                uploaded+=bytes.size(); ++allocations;
+                if (exhausted()) break;
             }
-            std::size_t count=0U;
-            for(std::size_t variant=0U;variant<vegetation_prototype_count;++variant) {
-                tile.offsets[variant]=static_cast<std::uint32_t>(count);
-                count+=data->instances[variant].size();
+            if (!(tile.uploaded_mask&2U)) {
+                static const auto profiles=[] {
+                    std::array<ForestBillboardProfile,forest_species.size()> result{};
+                    for (unsigned i=0;i<result.size();++i) result[i]=forest_billboard_profile(i);
+                    return result;
+                }();
+                std::vector<ForestBillboardProfile> packed;
+                packed.reserve(data->packed_instances.size());
+                for (const auto& instance:data->packed_instances) {
+                    const auto species=((instance.land_cover&terrain_vegetation_species_mask)>>
+                        terrain_vegetation_species_shift)%forest_species.size();
+                    packed.push_back(profiles[species]);
+                }
+                const auto profile_bytes=std::as_bytes(std::span<const ForestBillboardProfile>(packed));
+                const auto capacity=std::bit_ceil(std::max<std::size_t>(4096U,profile_bytes.size()));
+                replace_default_buffer(tile.billboard_profiles,capacity,capacity*2U);
+                queue_default_upload(*tile.billboard_profiles,profile_bytes,0U,false);
+                tile.uploaded_mask|=2U;
+                uploaded+=profile_bytes.size(); ++allocations;
             }
-            const auto capacity=align_up(bytes.size(),4096U);
-            replace_default_buffer(tile.buffer,capacity,capacity*2U);
-            queue_default_upload(*tile.buffer,bytes,0U,false);
-            // Immutable source-derived profiles share the canonical instance
-            // ordering. Camera movement never repacks or uploads this stream.
-            static const auto profiles=[] {
-                std::array<ForestBillboardProfile,forest_species.size()> result{};
-                for(unsigned i=0;i<result.size();++i) result[i]=forest_billboard_profile(i);
-                return result;
-            }();
-            std::vector<ForestBillboardProfile> packed_profiles;
-            packed_profiles.reserve(data->packed_instances.size());
-            for(const auto& instance:data->packed_instances) {
-                const auto species=((instance.land_cover&terrain_vegetation_species_mask)>>
-                    terrain_vegetation_species_shift)%forest_species.size();
-                packed_profiles.push_back(profiles[species]);
-            }
-            const auto profile_bytes=std::as_bytes(std::span<const ForestBillboardProfile>(packed_profiles));
-            replace_default_buffer(tile.billboard_profiles,align_up(profile_bytes.size(),4096U));
-            queue_default_upload(*tile.billboard_profiles,profile_bytes,0U,false);
-            uploaded+=bytes.size()+profile_bytes.size();
-            allocations+=2U;
         }
         tile.uploaded_mask=15U;
-        if (tile.uploaded_mask == 15U) {
-            ++vegetation_visibility_metrics_.tile_uploads;
-            ++vegetation_staging_cursor_;
-            // Publish the ready tile this frame; the remaining target tiles
-            // continue to upload within the ordinary per-frame budget.
-            ++vegetation_scene_revision_;
-            vegetation_visibility_dirty_ = vegetation_shadow_visibility_dirty_ = true;
-        }
-    }
-    auto& metrics = vegetation_visibility_metrics_;
-    ++metrics.staging_frames;
-    metrics.upload_bytes += uploaded;
-    metrics.staging_max_bytes = std::max<std::uint64_t>(metrics.staging_max_bytes,uploaded);
-    frame_metrics_.last_upload_bytes += uploaded;
-    metrics.pending_tiles = wanted.size() - vegetation_staging_cursor_ +
-        (queued_vegetation_scene_ ? queued_vegetation_scene_->tiles.size() : 0U);
-    if (vegetation_staging_cursor_ == wanted.size()) {
-        active_vegetation_scene_ = std::move(staging_vegetation_scene_);
+        ++vegetation_visibility_metrics_.tile_uploads;
+        ++vegetation_staging_cursor_;
         ++vegetation_scene_revision_;
-        ++metrics.scene_installs;
-        metrics.resident_tiles = active_vegetation_scene_->tiles.size();
-        metrics.resident_instances = active_vegetation_scene_->instance_count;
-        std::size_t stand_count=0U,stand_members=0U;
-        for(const auto& prepared:active_vegetation_scene_->tiles) {
-            stand_count+=prepared->instances[vegetation_stand_variant].size();
-            stand_members+=prepared->stand_member_count;
-        }
-        core::log_format(core::LogLevel::Info,
-            "Vegetation stands ready={} paired_source_trees={} scene_source_trees={}",
-            stand_count,stand_members,active_vegetation_scene_->instance_count);
-        vegetation_visibility_dirty_ = vegetation_shadow_visibility_dirty_ = true;
+        vegetation_visibility_dirty_=vegetation_shadow_visibility_dirty_=true;
+    }
+    auto& metrics=vegetation_visibility_metrics_;
+    ++metrics.staging_frames;
+    metrics.upload_bytes+=uploaded;
+    metrics.staging_max_bytes=std::max<std::uint64_t>(metrics.staging_max_bytes,uploaded);
+    frame_metrics_.last_upload_bytes+=uploaded;
+    metrics.pending_tiles=wanted.size()-vegetation_staging_cursor_+
+        (queued_vegetation_scene_?queued_vegetation_scene_->tiles.size():0U);
+    if (vegetation_staging_cursor_==wanted.size()) {
+        auto previous=std::move(active_vegetation_scene_);
+        active_vegetation_scene_=std::move(staging_vegetation_scene_);
+        if (previous) vegetation_release_jobs_.submit([previous=std::move(previous)]() mutable {previous.reset();});
+        ++vegetation_scene_revision_; ++metrics.scene_installs;
+        metrics.resident_tiles=active_vegetation_scene_->tiles.size();
+        metrics.resident_instances=active_vegetation_scene_->instance_count;
+        vegetation_visibility_dirty_=vegetation_shadow_visibility_dirty_=true;
         vegetation_color_draws_.clear();
-        for (auto& draws : vegetation_shadow_draws_) draws.clear();
-        // The next queued view may already share tiles with this completed one.
-        // Retain those too; all other resources retire behind the GPU fence.
+        for (auto& draws:vegetation_shadow_draws_) draws.clear();
         auto& keep=vegetation_retained_tiles_;
         keep.clear();
-        keep.reserve(active_vegetation_scene_->tiles.size() +
-            (queued_vegetation_scene_ ? queued_vegetation_scene_->tiles.size() : 0U));
-        for (const auto& tile : active_vegetation_scene_->tiles) keep.insert(tile.get());
+        keep.reserve(active_vegetation_scene_->tiles.size()+
+            (queued_vegetation_scene_?queued_vegetation_scene_->tiles.size():0U));
+        for (const auto& tile:active_vegetation_scene_->tiles) keep.insert(tile.get());
         if (queued_vegetation_scene_)
-            for (const auto& tile : queued_vegetation_scene_->tiles) keep.insert(tile.get());
+            for (const auto& tile:queued_vegetation_scene_->tiles) keep.insert(tile.get());
     }
-    // Retire obsolete tiles incrementally rather than freeing an entire old
-    // forest at the atomic install boundary. Never evict the staging target.
-    std::size_t retired=0U;
-    for (auto it=resident_vegetation_tiles_.begin();it!=resident_vegetation_tiles_.end() && retired<32U;) {
-        if(vegetation_retained_tiles_.contains(it->first)) {++it;continue;}
-        retire_default_buffer(it->second.buffer);
-        retire_default_buffer(it->second.billboard_profiles);
-        it=resident_vegetation_tiles_.erase(it);
-        ++retired;
-    }
-    const auto elapsed = std::chrono::duration<double,std::milli>(
-        std::chrono::steady_clock::now()-started).count();
-    metrics.staging_ms += elapsed;
-    metrics.staging_max_ms = std::max(metrics.staging_max_ms,elapsed);
+    retire_some();
+    const auto elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
+    metrics.staging_ms+=elapsed;
+    metrics.staging_max_ms=std::max(metrics.staging_max_ms,elapsed);
 }
 
 static float vegetation_lod_scale_for_camera(const RoadCamera& camera,
@@ -5383,8 +5363,11 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
     const bool coarse_shadow_snap = gpu_budget_status().material_scale < .5F;
     key[23U]=visual_quality_ ^ std::bit_cast<std::uint32_t>(
         visual_tuning_.get(VisualTuningId::ShadowDistance)) ^
-        (coarse_shadow_snap ? 0x80000000U : 0U);
-    const float stand_lod_scale=vegetation_lod_scale_for_camera(camera_,scene_extent_.height,visual_tuning_);
+        std::bit_cast<std::uint32_t>(visual_tuning_.get(VisualTuningId::ShadowLength)) ^
+        (active_shadow_cascades() << 24U) ^ (coarse_shadow_snap ? 0x80000000U : 0U) ^
+        (presentation_moving_ ? 0x40000000U : 0U) ^
+        (presentation_photo_ ? 0x20000000U : 0U);
+    const float stand_lod_scale=vegetation_lod_scale_for_camera(camera_,scene_extent_.height,effective_visual_tuning());
     key[24U]=std::bit_cast<std::uint32_t>(stand_lod_scale);
     key[25U]=scene_extent_.height;
     if (!vegetation_visibility_dirty_ && key==vegetation_visibility_key_) return;
@@ -5400,12 +5383,13 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
         shadow_cache_snap_resolution(camera_,scene_extent_.height,shadow_map_size_,coarse_shadow_snap&&!cinematic_,
             validated_coarse_shadow),
         visual_tuning_.get(VisualTuningId::ShadowCascadeSpread),
-        validated_coarse_shadow);
+        validated_coarse_shadow,(!cinematic_ && !presentation_photo_ && !deterministic_capture_)?(presentation_moving_?2U:1U):1U,
+        active_shadow_cascades(), visual_tuning_.get(VisualTuningId::ShadowDistance), visual_tuning_.get(VisualTuningId::ShadowLength));
     const std::array<MeshVisibilityFrustum,3U> shadow_frusta{
         MeshVisibilityFrustum(camera_root_constants(cascade_cameras[0U],1.0),false),
         MeshVisibilityFrustum(camera_root_constants(cascade_cameras[1U],1.0),false),
         MeshVisibilityFrustum(camera_root_constants(cascade_cameras[2U],1.0),false)};
-    const std::size_t cascade_count=visual_quality_==0U?2U:3U;
+    const std::size_t cascade_count=active_shadow_cascades();
     const bool shadow_active=camera_.world_height<=(visual_quality_==0U?2400.0:12000.0) *
         visual_tuning_.get(VisualTuningId::ShadowDistance) &&
         metro_zoom_band(camera_.world_height,aspect)<=MetroZoomBand::Block;
@@ -5815,8 +5799,9 @@ void Dx12Renderer::update_terrain_vegetation_visibility() {
         shadow_cache_snap_resolution(camera_,scene_extent_.height,shadow_map_size_,gpu_budget_status().material_scale<.5F&&!cinematic_,
             validated_coarse_shadow),
         visual_tuning_.get(VisualTuningId::ShadowCascadeSpread),
-        validated_coarse_shadow);
-    const auto& light_camera=shadow_cameras[visual_quality_==0U?1U:2U];
+        validated_coarse_shadow,(!cinematic_ && !presentation_photo_ && !deterministic_capture_)?(presentation_moving_?2U:1U):1U,
+        active_shadow_cascades(), visual_tuning_.get(VisualTuningId::ShadowDistance), visual_tuning_.get(VisualTuningId::ShadowLength));
+    const auto& light_camera=shadow_cameras[active_shadow_cascades()-1U];
     const auto light_constants=camera_root_constants(light_camera,1.0);
     const MeshVisibilityFrustum light_frustum(light_constants);
     const auto shadow_key=vegetation_shadow_visibility_key(light_constants,mid_shadow_active);
@@ -7060,7 +7045,7 @@ void Dx12Renderer::collect_retired_default_buffers() {
     constexpr std::size_t maximum_pool_buffers = 768U;
     // Keep a few typical tile buffers for camera churn without reserving
     // another 64 MiB of shared APU memory for resources that are not in use.
-    constexpr std::size_t maximum_pool_bytes = 16U * 1024U * 1024U;
+    constexpr std::size_t maximum_pool_bytes = 64U * 1024U * 1024U;
     std::size_t pooled_bytes = 0U;
     for (const auto& item : reusable_default_buffers_) pooled_bytes += static_cast<std::size_t>(item->size_bytes());
     if (reusable_default_buffers_.size() <= maximum_pool_buffers && pooled_bytes <= maximum_pool_bytes) return;
@@ -7409,13 +7394,20 @@ void Dx12Renderer::read_gpu_timestamp(std::uint32_t frame) {
         vegetation_visibility_dirty_ = true;
     }
     {
-        // Resolution-only feedback; a zero target restores the maximum scale.
+        // Only actual GPU work controls resolution. Fixed-size shadow/UI
+        // passes must not be predicted to shrink with the scene's pixel count.
         const auto tuning = effective_visual_tuning();
-        const bool photo = cinematic_ || photo_effects_[1] > 0.F;
+        const bool photo = presentation_photo_ || photo_effects_[1] > 0.F;
+        const auto duration_ms = [&](unsigned first, unsigned last) {
+            return values[last] >= values[first] ? static_cast<float>(
+                static_cast<double>(values[last] - values[first]) * 1000.0 / timestamp_frequency_) : 0.F;
+        };
         (void)dynamic_resolution_.observe(static_cast<float>(frame_metrics_.gpu_frame_ms),
-            dynamic_resolution_enabled_ && !photo && !deterministic_capture_ ?
-                tuning.get(VisualTuningId::DynamicResolutionTargetMs) : 0.F,
-            tuning.get(VisualTuningId::DynamicResolutionMinimum), tuning.get(VisualTuningId::RenderScale));
+            dynamic_resolution_enabled_ && !photo && !deterministic_capture_ && !adaptive_loading_ ?
+                adaptive_resolution_target_ms() : 0.F,
+            tuning.get(VisualTuningId::DynamicResolutionMinimum), tuning.get(VisualTuningId::RenderScale),
+            duration_ms(4U, 5U) + duration_ms(2U, 3U),
+            static_cast<float>(frame_metrics_.gpu_frame_ms + frame_metrics_.gpu_between_frames_ms));
     }
     frame_metrics_.overlay_gpu_ms = values[12] >= values[11] ?
         static_cast<double>(values[12]-values[11])*1000.0/static_cast<double>(timestamp_frequency_) : 0.0;
@@ -7736,8 +7728,7 @@ void Dx12Renderer::render_frame() {
     frame_metrics_.api_draw_passes.fill(0);
     update_scene_resolution();
     update_photo_resources();
-    const auto desired_shadow_resolution=cinematic_||visual_tuning_.get(VisualTuningId::RenderPurpose)>=3.F?
-        2048U:static_cast<UINT>(2048.F*visual_tuning_.get(VisualTuningId::ShadowResolution));
+    const auto desired_shadow_resolution=static_cast<UINT>(2048.F*visual_tuning_.get(VisualTuningId::ShadowResolution));
     if(desired_shadow_resolution!=shadow_map_size_) {
         // A user quality change, never a per-frame adaptive resize. Drain all
         // readers before replacing either depth map or its shader descriptors.
@@ -7813,7 +7804,7 @@ void Dx12Renderer::render_frame() {
     in_flight_default_staging_[frame_index_].clear();
     constexpr std::size_t maximum_upload_pool_buffers = 512U;
     // Fence-completed staging only. Live/in-flight uploads are never trimmed.
-    constexpr std::size_t maximum_upload_pool_bytes = 16U * 1024U * 1024U;
+    constexpr std::size_t maximum_upload_pool_bytes = 32U * 1024U * 1024U;
     std::size_t pooled_upload_bytes = 0U;
     for (const auto& item : reusable_upload_buffers_) {
         pooled_upload_bytes += static_cast<std::size_t>(item->size_bytes());
@@ -8617,9 +8608,9 @@ void Dx12Renderer::render_frame() {
         validated_coarse_shadow);
     const auto cascade_cameras = sun_shadow_cameras(camera_, shadow_solar_lighting.direction,
         shadow_snap_resolution, visual_tuning_.get(VisualTuningId::ShadowCascadeSpread),
-        validated_coarse_shadow);
-    const UINT active_cascades = std::min<UINT>(visual_quality_ == 0U ? 2U :
-        shadow_cascade_count_, gpu_budget.shadow_cascades);
+        validated_coarse_shadow,(!cinematic_ && !presentation_photo_ && !deterministic_capture_)?(presentation_moving_?2U:1U):1U,
+        active_shadow_cascades(), visual_tuning_.get(VisualTuningId::ShadowDistance), visual_tuning_.get(VisualTuningId::ShadowLength));
+    const UINT active_cascades = active_shadow_cascades();
     std::array<std::array<float,20>, shadow_cascade_count_> cascade_constants{};
     for (std::size_t i=0; i<cascade_constants.size(); ++i)
         cascade_constants[i] = camera_root_constants(cascade_cameras[i], 1.0);
@@ -12706,13 +12697,13 @@ void Dx12Renderer::rebuild_rail_ranges() {
 
 void Dx12Renderer::update_scene_resolution() {
     const auto tuning = effective_visual_tuning();
-    const bool photo = cinematic_ || photo_effects_[1]>0.F;
-    auto scale = gpu_render_scale(tuning.get(VisualTuningId::RenderScale),
-        tuning.get(VisualTuningId::DynamicResolutionMinimum),gpu_budget_status().tier,
-        tuning.get(VisualTuningId::GpuTimeBudgetMs)>0.F,photo);
+    const bool photo = presentation_photo_ || photo_effects_[1]>0.F;
+    // CPU-driven detail tiers never reduce scene resolution. A single
+    // GPU-time controller owns the scale, including when quality tiers change.
+    auto scale = photo ? 1.F : tuning.get(VisualTuningId::RenderScale);
     // Deterministic sequences retain the explicitly selected manual scale;
     // only GPU-time feedback is suspended between their fixed camera shots.
-    frame_metrics_.dynamic_resolution_active = dynamic_resolution_enabled_ && !photo && !deterministic_capture_ &&
+    frame_metrics_.dynamic_resolution_active = dynamic_resolution_enabled_ && !photo && !deterministic_capture_ && !adaptive_loading_ &&
         tuning.get(VisualTuningId::DynamicResolutionTargetMs)>0.F;
     if(frame_metrics_.dynamic_resolution_active)scale=std::min(scale,dynamic_resolution_.scale());
     frame_metrics_.render_scale = scale;

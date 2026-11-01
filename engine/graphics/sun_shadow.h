@@ -65,7 +65,8 @@ inline bool dynamic_shadow_cascade_allowed(bool limit_enabled, double cascade_wo
 inline std::array<RoadCamera, sun_shadow_cascade_count> sun_shadow_cameras(
     const RoadCamera& view, const std::array<float, 3>& sun,
     unsigned resolution = 2048, double spread = 3.0,
-    bool quantize_target_height = false) noexcept {
+    bool quantize_target_height = false, unsigned far_snap_multiplier = 1U,
+    unsigned active_cascades = 3U, double distance_scale = 1.0, double length_scale = 1.0) noexcept {
     std::array<RoadCamera, sun_shadow_cascade_count> result{};
     const double height = std::isfinite(view.world_height) ?
         std::max(1.0, view.world_height) : 80.0;
@@ -73,17 +74,27 @@ inline std::array<RoadCamera, sun_shadow_cascade_count> sun_shadow_cameras(
     const double span = 96.0 * std::pow(1.125,
         std::ceil(std::log(requested / 96.0) / std::log(1.125)));
     spread = std::clamp(spread, 2.0, 4.0);
-    const double factors[3]{1.0, spread, spread * spread};
+    active_cascades = std::clamp(active_cascades, 1U, 3U);
+    // A reduced map count must retain far coverage. Keeping only the near
+    // cascade produced a small island of shadows at the camera centre.
+    const double factors[3]{active_cascades == 1U ? spread * spread : 1.0,
+        active_cascades <= 2U ? spread * spread : spread, spread * spread};
+    distance_scale = std::isfinite(distance_scale) ? std::clamp(distance_scale, .5, 2.0) : 1.0;
+    length_scale = std::isfinite(length_scale) ? std::clamp(length_scale, .5, 2.0) : 1.0;
     for (std::size_t index = 0; index < result.size(); ++index) {
         auto& camera = result[index];
+        // Far static shadows tolerate a wider light-space cell. The real map
+        // resolution is unchanged, and caster/receiver transforms stay paired.
+        const unsigned snap_resolution=std::max(1U,resolution/(index==0U || far_snap_multiplier<=1U?1U:
+            std::clamp(far_snap_multiplier,1U,4U)*(index==2U?2U:1U)));
         camera.center_x = std::isfinite(view.center_x) ? view.center_x : 0;
         camera.center_y = std::isfinite(view.center_y) ? view.center_y : 0;
         camera.target_height = std::isfinite(view.target_height) ? view.target_height : 0;
-        camera.world_height = span * factors[index];
+        camera.world_height = span * factors[index] * distance_scale;
         // Diagnostic grid; effective resolution is not the actual map size.
         // Quantization changes coverage and requires visual validation.
         if (quantize_target_height && resolution > 0U) {
-            const double height_step = camera.world_height / resolution;
+            const double height_step = camera.world_height / snap_resolution;
             const double rounded = std::round(camera.target_height / height_step) * height_step;
             if (std::isfinite(rounded)) camera.target_height = rounded;
         }
@@ -91,13 +102,16 @@ inline std::array<RoadCamera, sun_shadow_cascade_count> sun_shadow_cameras(
         camera.projection = CameraProjection::Orthographic;
         camera.allow_horizon = true;
         camera.pitch = std::acos(std::clamp(static_cast<double>(sun[1]), .035, .999));
+        if (length_scale != 1.0)
+            camera.pitch = std::atan2(std::hypot(double(sun[0]), double(sun[2])) * length_scale,
+                std::clamp(double(sun[1]), .035, .999));
         camera.yaw = std::atan2(-static_cast<double>(sun[0]), -static_cast<double>(sun[2]));
         // Snap in LIGHT space, not world XZ. A world-space grid is not aligned
         // to shadow texels except at one sun angle and crawls during a pan.
         const auto rows = camera.clip_rows(1.0);
         const double rx = rows[0], rz = rows[2], ux = rows[4], uz = rows[6];
         const double determinant = rx * uz - rz * ux;
-        const double step = 2.0 / std::max(1U, resolution);
+        const double step = 2.0 / snap_resolution;
         const double x = rx * camera.center_x + rz * camera.center_y;
         const double y = ux * camera.center_x + uz * camera.center_y - rows[7];
         const double snapped_x = std::round(x / step) * step;

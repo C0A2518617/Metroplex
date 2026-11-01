@@ -89,6 +89,7 @@ struct PixelInput {
     nointerpolation uint2 authoredTextureBinding : TEXCOORD15;
     nointerpolation float4 retailCircuits : TEXCOORD10; // Per-primitive work/sales/emission/state.
     float3 retailLowIrradiance : TEXCOORD11; // Low uses vertex lighting; High/Photo retain per-pixel falloff.
+    nointerpolation float3 canopyAnchor : TEXCOORD16;
     float4 canopyLighting : TEXCOORD13; // world terrain normal; interpolated cloud visibility
 #if METROPLEX_WIND_HDR_V1
     nointerpolation float emissionHdrV1 : TEXCOORD12;
@@ -333,6 +334,7 @@ float fireNoise(float2 p) {
 PixelInput main(VertexInput input) {
     PixelInput output;
     output.canopyLighting=float4(0.0f,0.0f,0.0f,-1.0f);
+    output.canopyAnchor=0.0f.xxx;
     // The exact grass marker avoids treating packed tree leaf normals as turf.
     if (input.traffic==254U && input.roadProfile==0U &&
         (input.assetMaterial & 0xffff0000U)==0x08040000U)
@@ -807,6 +809,7 @@ PixelInput actorInterpolatedVS(VertexInput input, ActorInterpolationInput previo
 PixelInput residentFoliageVertex(VertexInput input) {
     PixelInput output=(PixelInput)0;
     output.canopyLighting=float4(0,0,0,-1);
+    output.canopyAnchor=0.0f.xxx;
 #if METROPLEX_WIND_HDR_V1
     output.emissionHdrV1=input.emissionHdrV1;
 #endif
@@ -894,7 +897,7 @@ PixelInput foliageInstancedVS(VertexInput input, FoliageInstanceInput instance) 
         0.94f+float(instance.stableId.x & 255U)*(0.10f/255.0f);
     if(!standProxy && clipPad==vegetation_resident_colour_marker) {
         const float normalizedDistance=length(instance.translation.xz-cameraOriginXZ)/max(decalTuning.z,.01f);
-        randomTint=lerp(randomTint,1.0f,smoothstep(600.0f,2200.0f,normalizedDistance)*.8f);
+        randomTint=lerp(randomTint,1.0f,smoothstep(600.0f,2200.0f,normalizedDistance)*.25f);
     }
     const float3 coverTint = vegetationCover == 5U ? float3(.72f,.82f,.74f) :
         (vegetationCover == 4U ? float3(.88f,1.04f,.92f) :
@@ -902,6 +905,9 @@ PixelInput foliageInstancedVS(VertexInput input, FoliageInstanceInput instance) 
     input.vertexColor.rgb *= randomTint * coverTint;
     PixelInput output = residentFoliageVertex(input);
     if(clipPad==vegetation_resident_colour_marker) {
+        // One shared upper-crown receiver survives mesh/card/billboard LOD
+        // changes; internal polygon layering must not change average sunlight.
+        output.canopyAnchor=instance.translation+float3(0,11.5f*instance.scale*heightScale,0);
         // The 9-bit field describes the sampled world terrain, not the tree's
         // local orientation. Stands use the represented roots' mean normal.
         const uint normalWord=standProxy ?
@@ -3993,6 +3999,13 @@ float4 shadeSurface(PixelInput input) {
         // shadow-only draws retain their existing material response.
         const bool residentCrown=foliage && (input.vegetationData.y & (1U<<13U))!=0U;
         const float crownDepth=residentCrown ? smoothstep(450.0f,1800.0f,canopyDistance) : 0.0f;
+        const float canopyLightingBlend=residentCrown?.22f*smoothstep(150.0f,650.0f,canopyDistance):0.0f;
+        const float macroNormalLength2=dot(input.canopyLighting.xyz,input.canopyLighting.xyz);
+        const float3 sharedCanopyNormal=macroNormalLength2>.25f?
+            input.canopyLighting.xyz*rsqrt(macroNormalLength2):float3(0,1,0);
+        // Match the broad lighting envelope without replacing leaf/ellipsoid
+        // normals. Full normal replacement erased all crown volume by 180m.
+        n=normalize(lerp(n,sharedCanopyNormal,canopyLightingBlend));
         if(foliage) {
             // Card-local leaf-scale mottling survives vertex interpolation but
             // fades naturally with derivatives. It is albedo variation, never
@@ -4067,11 +4080,11 @@ float4 shadeSurface(PixelInput input) {
                 hash_u32(asuint(floor(input.worldPosition.x * .19f)) ^
                     asuint(floor(input.worldPosition.z * .19f)));
             const float pigment=float(hash_u32(treeSeed^0x4c454146U)&65535U)/65535.0f;
-            const float pigmentStrength=vegetationTuning.x*(1.0f-.8f*crownDepth);
+            const float pigmentStrength=vegetationTuning.x*(1.0f-.2f*crownDepth);
             const float warm=(2.0f*pigment-1.0f)*pigmentStrength;
-            albedo*=float3(1.0f+warm*.085f,1.0f-warm*.045f,
-                1.0f-warm*.105f)*
-                (1.0f+(pigment-.5f)*.16f*pigmentStrength);
+            albedo*=float3(1.0f+warm*.14f,1.0f-warm*.07f,
+                1.0f-warm*.16f)*
+                (1.0f+(pigment-.5f)*.24f*pigmentStrength);
             // Koyo: in the autumn window about 40% of crowns turn maple red,
             // 30% ginkgo/zelkova yellow-orange and the rest stay evergreen.
             // Luminance is kept so canopy value structure survives.
@@ -4085,7 +4098,7 @@ float4 shadeSurface(PixelInput input) {
                 albedo=lerp(albedo,koyo,onset);
             }
             if(opaqueForestProxy) {
-                const float terrainBlend=saturate(vegetationTuning.y*.32f)*
+                const float terrainBlend=saturate(vegetationTuning.y*.18f)*
                     smoothstep(550.0f,1900.0f,canopyDistance);
                 albedo=lerp(albedo,float3(.10f,.17f,.095f),terrainBlend);
             }
@@ -4096,7 +4109,8 @@ float4 shadeSurface(PixelInput input) {
         // and transmission lift as those layers merge into a canopy mass.
         const float crownHemisphere=saturate(n.y*.5f+.5f);
         albedo*=lerp(1.0f,.64f+.36f*crownHemisphere,crownDepth);
-        float shadow=directionalShadowFactor(input.worldPosition,n);
+        const float crownShadowBlend=residentCrown?.20f*smoothstep(250.0f,900.0f,canopyDistance):0.0f;
+        float shadow=directionalShadowFactor(lerp(input.worldPosition,input.canopyAnchor,crownShadowBlend),n);
         if(foliage) {
             // Soften internal crown self-shadowing so tree undersides retain
             // translucent canopy depth instead of collapsing to black blobs.
@@ -4109,7 +4123,7 @@ float4 shadeSurface(PixelInput input) {
             const float3 terrainNormal=input.canopyLighting.xyz*rsqrt(macroLength2);
             // Preserve near leaves and their hemisphere occlusion while distant
             // direct light follows the actual terrain-facing canopy envelope.
-            const float3 mixedNormal=lerp(n,terrainNormal,.72f*crownDepth);
+            const float3 mixedNormal=lerp(n,terrainNormal,.35f*crownDepth);
             const float mixedLength2=dot(mixedNormal,mixedNormal);
             canopyNormal=mixedLength2>1e-6f ? mixedNormal*rsqrt(mixedLength2) : terrainNormal;
         }

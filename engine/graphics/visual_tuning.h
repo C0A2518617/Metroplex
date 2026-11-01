@@ -58,27 +58,28 @@ private:
     const auto purpose=static_cast<unsigned>(stored.get(VisualTuningId::RenderPurpose));
     if (purpose==0U) return effective;
     const bool low=purpose==1U, photo=purpose==3U;
+    const bool enhanced=purpose==2U || purpose>=3U;
     const auto set=[&](VisualTuningId id,float value){(void)effective.set(id,value);};
     // Always overwrite expensive switches, including when leaving photo mode.
-    set(VisualTuningId::GlassSceneReflection,photo ? 1.F : 0.F);
+    set(VisualTuningId::GlassSceneReflection,enhanced ? 1.F : 0.F);
     set(VisualTuningId::GlassPhysicalTransmission,low ? 0.F : 1.F);
-    set(VisualTuningId::InteriorSkyOcclusion,low ? .55F : photo ? 1.F : .85F);
+    set(VisualTuningId::InteriorSkyOcclusion,low ? .55F : enhanced ? 1.F : .85F);
     set(VisualTuningId::GpuMaterialQualityLimit,low ? .5F : 1.F);
     set(VisualTuningId::GpuPostQualityLimit,low ? .5F : 1.F);
     set(VisualTuningId::GpuShadowCascadeLimit,low ? 1.F : 3.F);
     set(VisualTuningId::SoftShadowFilter,low ? 0.F : 1.F);
-    set(VisualTuningId::BloomLowCost,photo ? 0.F : 1.F);
+    set(VisualTuningId::BloomLowCost,enhanced ? 0.F : 1.F);
     set(VisualTuningId::MaterialMicroDetail,low ? 0.F : .5F);
     set(VisualTuningId::SpecularAntiAliasing,low ? 0.F : 1.25F);
-    set(VisualTuningId::AoRadius,photo ? 1.5F : 1.15F);
-    set(VisualTuningId::ContactStrength,photo ? 1.15F : .85F);
-    set(VisualTuningId::AoMinimumVisibility,photo ? .2F : .4F);
-    set(VisualTuningId::ShadowFarResolution,photo ? 1.F : .5F);
-    set(VisualTuningId::ShadowDetailPixels,photo ? 0.F : .5F);
-    set(VisualTuningId::DistantShadowFilter,photo ? 0.F : 1.F);
-    set(VisualTuningId::TerrainDetailBudget,photo ? 1.F : low ? .5F : .85F);
-    set(VisualTuningId::PostDetailBudget,photo ? 1.F : low ? .5F : .85F);
-    set(VisualTuningId::GpuTimeBudgetMs,low ? 33.F : 0.F);
+    set(VisualTuningId::AoRadius,enhanced ? 1.5F : 1.15F);
+    set(VisualTuningId::ContactStrength,enhanced ? 1.15F : .85F);
+    set(VisualTuningId::AoMinimumVisibility,enhanced ? .2F : .4F);
+    set(VisualTuningId::ShadowFarResolution,enhanced ? 1.F : .5F);
+    set(VisualTuningId::ShadowDetailPixels,enhanced ? 0.F : .5F);
+    set(VisualTuningId::DistantShadowFilter,enhanced ? 0.F : 1.F);
+    set(VisualTuningId::TerrainDetailBudget,enhanced ? 1.F : low ? .5F : .85F);
+    set(VisualTuningId::PostDetailBudget,enhanced ? 1.F : low ? .5F : .85F);
+    set(VisualTuningId::GpuTimeBudgetMs,photo || purpose==5U ? 0.F : 16.F);
     return effective;
 }
 
@@ -97,6 +98,20 @@ struct VisualGpuBudgetStatus {
 // longer than reduction. A zero target bypasses the controller entirely.
 class VisualGpuBudgetController {
 public:
+    // A decaying upper envelope reacts to repeated slow frames, while the
+    // ordinary GPU EMA continues to govern pixel-heavy quality settings.
+    void observe_cpu(float cpu_ms,float budget_ms) noexcept {
+        if (!(budget_ms>0.F)) {cpu_tier_=cpu_over_=cpu_under_=0U;cpu_tail_ms_=0.F;return;}
+        if (!std::isfinite(cpu_ms) || cpu_ms<=0.F || cpu_ms>250.F) return;
+        cpu_tail_ms_=std::max(std::min(cpu_ms,80.F),cpu_tail_ms_*.97F);
+        if (cpu_tail_ms_>budget_ms*1.15F) {
+            cpu_under_=0U;
+            if (++cpu_over_>=24U && cpu_tier_<2U) {++cpu_tier_;cpu_over_=0U;}
+        } else {
+            cpu_over_=0U;
+            if (++cpu_under_>=240U && cpu_tier_>0U) {--cpu_tier_;cpu_under_=0U;}
+        }
+    }
     void observe(float gpu_ms, float budget_ms) noexcept {
         if (!std::isfinite(budget_ms) || budget_ms < 0.0F) return;
         if (budget_ms != target_ms_) {
@@ -111,14 +126,14 @@ public:
         if (ema_ms_ > budget_ms * 1.10F + .25F) {
             ++over_samples_;
             under_samples_ = 0U;
-            if (over_samples_ >= 120U && tier_ < 3U) {
+            if (over_samples_ >= 45U && tier_ < 3U) {
                 ++tier_;
                 over_samples_ = 0U;
             }
         } else if (ema_ms_ < budget_ms * .72F) {
             ++under_samples_;
             over_samples_ = 0U;
-            if (under_samples_ >= 240U && tier_ > 0U) {
+            if (under_samples_ >= 360U && tier_ > 0U) {
                 --tier_;
                 under_samples_ = 0U;
             }
@@ -129,6 +144,8 @@ public:
     }
 
     void reset() noexcept {
+        cpu_tier_=cpu_over_=cpu_under_=0U;
+        cpu_tail_ms_=0.F;
         target_ms_ = 0.0F;
         ema_ms_ = 0.0F;
         tier_ = 0U;
@@ -143,7 +160,7 @@ public:
         constexpr std::array<float, 4U> material{1.0F, .85F, .65F, .45F};
         constexpr std::array<float, 4U> post{1.0F, .80F, .60F, .40F};
         constexpr std::array<std::uint32_t, 4U> cascades{3U, 3U, 2U, 1U};
-        const auto tier = tuning.get(VisualTuningId::GpuTimeBudgetMs) > 0.0F ? tier_ : 0U;
+        const auto tier = tuning.get(VisualTuningId::GpuTimeBudgetMs) > 0.0F ? std::max(tier_,cpu_tier_) : 0U;
         return {ema_ms_, tier,
             tuning.get(VisualTuningId::GpuNearRadiusLimit) * detail[tier],
             tuning.get(VisualTuningId::GpuMaterialQualityLimit) * material[tier],
@@ -153,6 +170,8 @@ public:
     }
 
 private:
+    float cpu_tail_ms_=0.F;
+    std::uint32_t cpu_tier_=0U,cpu_over_=0U,cpu_under_=0U;
     float target_ms_ = 0.0F;
     float ema_ms_ = 0.0F;
     std::uint32_t tier_ = 0U;

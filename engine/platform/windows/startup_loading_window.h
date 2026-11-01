@@ -23,7 +23,7 @@ public:
 
     bool start(std::uint32_t width, std::uint32_t height,
         std::wstring title, std::wstring city_name,
-        bool japanese, bool fullscreen = false);
+        bool japanese, bool fullscreen = false, HWND parent = nullptr);
     void set_progress(float progress, std::wstring stage, std::wstring detail = {});
     void finish() noexcept;
     void cancel() noexcept;
@@ -44,7 +44,7 @@ private:
     LRESULT handle_message(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
     void thread_main(std::uint32_t width, std::uint32_t height,
         std::wstring title, std::wstring city_name,
-        bool japanese, bool fullscreen) noexcept;
+        bool japanese, bool fullscreen, HWND parent) noexcept;
     void paint(HWND hwnd, HDC target);
     void request_cancel(HWND hwnd) noexcept;
 

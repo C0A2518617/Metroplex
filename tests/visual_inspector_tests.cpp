@@ -45,17 +45,21 @@ int main() {
             const auto original = custom;
             shipping::SettingsState settings;settings.graphics=shipping::GraphicsPreset::Medium;
             settings.vsync=false;settings.frame_rate_limit=144;
-            for(unsigned purpose=1;purpose<=3;++purpose){
+            for(unsigned purpose=0;purpose<=5;++purpose){
                 require(app::apply_visual_render_preset(purpose,settings,custom), "preset rejected");
-                require(settings.graphics==(purpose==1 ? shipping::GraphicsPreset::Low : shipping::GraphicsPreset::Cinematic), "quality/purpose pairing wrong");
+                require(settings.graphics==(purpose==1 ? shipping::GraphicsPreset::Low : purpose>=2 ? shipping::GraphicsPreset::Cinematic : shipping::GraphicsPreset::Medium), "quality/purpose pairing wrong");
                 require(custom.get(graphics::VisualTuningId::RenderPurpose)==float(purpose), "purpose not applied");
                 require(!settings.vsync && settings.frame_rate_limit==144, "preset overwrote unrelated shipping settings");
-                for(const auto& d:graphics::visual_tuning_descriptors())if(d.id!=graphics::VisualTuningId::RenderPurpose)
-                    require(custom.get(d.id)==original.get(d.id), "preset overwrote a stored detail value");
+                for(const auto& d:graphics::visual_tuning_descriptors())if(d.group=="audio" || d.group=="disaster")
+                    require(custom.get(d.id)==original.get(d.id), "preset overwrote a non-rendering preference");
+                require(custom.get(graphics::VisualTuningId::GpuShadowCascadeLimit)==3.F,
+                    "preset retained a stale one-cascade manual cap");
             }
-            require(!app::apply_visual_render_preset(0,settings,custom) && !app::apply_visual_render_preset(4,settings,custom), "invalid preset accepted");
-            require(settings.graphics==shipping::GraphicsPreset::Cinematic && custom.get(graphics::VisualTuningId::RenderPurpose)==3, "invalid preset mutated state");
-            require(custom.set("renderPurpose",0) && graphics::visual_tuning_for_purpose(custom).get(graphics::VisualTuningId::GlassSceneReflection)==1, "legacy custom controls no longer restore");
+            require(!app::apply_visual_render_preset(6,settings,custom), "invalid preset accepted");
+            require(settings.graphics==shipping::GraphicsPreset::Cinematic && custom.get(graphics::VisualTuningId::RenderPurpose)==5, "invalid preset mutated state");
+            require(custom.get(graphics::VisualTuningId::ShadowResolution)==2.F && custom.get(graphics::VisualTuningId::VegetationDetail)==2.F,
+                "Max did not increase shadows and vegetation detail");
+            require(custom.set("renderPurpose",0) && custom.set("glassSceneReflection",1) && graphics::visual_tuning_for_purpose(custom).get(graphics::VisualTuningId::GlassSceneReflection)==1, "custom controls are not editable");
             const auto json=app::visual_inspector_json(custom,1,1,"",nullptr,"Cinematic");
             require(json.find("\"graphicsPreset\":\"Cinematic\"")!=std::string::npos, "quality missing from UI acknowledgement");
         }
@@ -179,18 +183,26 @@ int main() {
                     changes += resolution.observe(ms, target, .7F, maximum);
                 return changes;
             };
-            require(feed(19U, 30.F, 15.5F) == 0U && resolution.scale() == 1.F,
+            require(feed(20U, 30.F, 15.5F) == 0U && resolution.scale() == 1.F,
                 "dynamic resolution reacted to a short spike");
-            require(feed(1U, 30.F, 15.5F) == 1U && resolution.scale() >= .7F &&
-                resolution.scale() < .75F, "sustained overload did not jump to the estimated scale");
+            float old_scale = resolution.scale();
+            unsigned drops = 0U;
+            for (unsigned frame = 0U; frame < 300U; ++frame) {
+                drops += resolution.observe(30.F, 15.5F, .7F, 1.F);
+                require(resolution.scale() >= old_scale - .1001F,
+                    "dynamic resolution lost too much quality in one transition");
+                old_scale = resolution.scale();
+            }
+            require(drops > 0U && resolution.scale() >= .7F && resolution.scale() < .75F,
+                "sustained GPU overload did not reach the bounded minimum");
             require(feed(graphics::DynamicResolutionController::settle_frames, 1.F, 15.5F) == 0U,
                 "resize settling frames changed the scale");
             require(feed(400U, 30.F, 15.5F) == 0U && resolution.scale() >= .7F,
                 "dynamic resolution fell below its minimum");
             require(feed(graphics::DynamicResolutionController::under_frames - 1U, 9.F, 15.5F) == 0U,
                 "dynamic resolution recovered without sustained headroom");
-            require(feed(40U, 9.F, 15.5F) == 1U && resolution.scale() > .7F &&
-                resolution.scale() <= .75F + 1.e-4F, "dynamic resolution did not recover one step");
+            require(feed(900U, 9.F, 15.5F) > 0U && resolution.scale() == 1.F,
+                "sustained headroom did not restore full resolution");
             require(feed(1000U, 14.F, 15.5F) == 0U, "steady load inside the band changed the scale");
             feed(1U, std::numeric_limits<float>::quiet_NaN(), 15.5F);
             require(feed(1U, 9.F, 0.F) == 1U && resolution.scale() == 1.F,
@@ -198,6 +210,19 @@ int main() {
             require(feed(1U, 9.F, 0.F, .8F) == 1U && resolution.scale() == .8F &&
                 feed(1000U, 1.F, 15.5F, .8F) == 0U && resolution.scale() == .8F,
                 "maximum render scale was not honored");
+            resolution.reset();
+            for (unsigned frame = 0U; frame < 600U; ++frame)
+                resolution.observe(30.F, 15.5F, .75F, 1.F, 25.F);
+            require(resolution.scale() == 1.F,
+                "fixed GPU costs forced an ineffective resolution reduction");
+            resolution.reset();
+            for (unsigned frame = 0U; frame < 600U; ++frame)
+                resolution.observe(frame == 300U ? 90.F : 10.F, 15.5F, .75F, 1.F, 0.F, 50.F);
+            require(resolution.scale() == 1.F,
+                "CPU/idle gaps or an isolated GPU spike reduced resolution");
+            require(std::abs(graphics::DynamicResolutionController::automatic_target_ms(60U) - 15.33333F) < .001F &&
+                graphics::DynamicResolutionController::automatic_target_ms(120U) < 8.F,
+                "automatic GPU target did not follow the FPS limit");
         }
         require(tuning.set("gpuNearRadiusLimit", .5F) &&
             tuning.set("gpuMaterialQualityLimit", .5F) &&

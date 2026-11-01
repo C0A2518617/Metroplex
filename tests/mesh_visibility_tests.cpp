@@ -1385,6 +1385,11 @@ int main() {
         // 1.35 m-texel outer cascade does not; disabling restores all three.
         RoadCamera view{};view.world_height=145;
         const auto cascades=sun_shadow_cameras(view,{.6F,.8F,0.F},2048U,3.0);
+        const auto single=sun_shadow_cameras(view,{.6F,.8F,0.F},2048U,3.0,false,1U,1U);
+        const auto pair=sun_shadow_cameras(view,{.6F,.8F,0.F},2048U,3.0,false,1U,2U);
+        const auto extended=sun_shadow_cameras(view,{.6F,.8F,0.F},2048U,3.0,false,1U,3U,2.0,2.0);
+        if(single[0].world_height!=cascades[2].world_height || pair[1].world_height!=cascades[2].world_height ||
+            extended[2].world_height!=cascades[2].world_height*2.0 || extended[0].pitch<=cascades[0].pitch)return 7001;
         const unsigned resolutions[3]{2048U,1024U,1024U};
         for(unsigned c=0;c<3;++c)
             if(dynamic_shadow_cascade_allowed(true,cascades[c].world_height,resolutions[c])!=(c<2U) ||

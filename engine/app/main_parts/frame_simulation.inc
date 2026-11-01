@@ -1765,19 +1765,24 @@
                 std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> previously_resident;
                 previously_resident.reserve(terrain_heightfield.resident_pages().size());
                 for (const auto* page : terrain_heightfield.resident_pages()) previously_resident.insert(page->coord);
-                const bool camera_busy = std::hypot(camera_velocity_x, camera_velocity_z) > 2.0 || zoom_axis_total != 0.0;
-                // Bias page creation toward the movement direction while
-                // keeping the real camera inside the residency radius. This
-                // reduces the visible-latency window. Missing pages are built
-                // by the terrain workers so camera movement never performs a
-                // full procedural generation pass on the render thread.
-                const auto camera_speed = std::hypot(camera_velocity_x, camera_velocity_z);
-                const auto lookahead_pages = camera_busy ? std::clamp<std::int32_t>(
-                    static_cast<std::int32_t>(std::ceil(camera_speed * 0.20 / terrain_heightfield.page_extent())), 1, 3) : 0;
-                const auto stream_length = static_cast<double>(lookahead_pages) * terrain_heightfield.page_extent();
-                const auto stream_scale = camera_speed > 1.0e-6 ? stream_length / camera_speed : 0.0;
-                const auto stream_center_x = camera.center_x + camera_velocity_x * stream_scale;
-                const auto stream_center_z = camera.center_y + camera_velocity_z * stream_scale;
+                // Derive prediction from the actual pose as well as input inertia:
+                // scripted pans, gamepad movement and drag navigation share this path.
+                const double scenery_dt=std::clamp(raw_frame_delta,.001,.25);
+                const double travel_x=camera.center_x-scenery_last_x,travel_z=camera.center_y-scenery_last_z;
+                const bool continuous_travel=scenery_pose_valid && std::hypot(travel_x,travel_z)<256.0;
+                const double blend=1.0-std::exp(-scenery_dt*12.0);
+                scenery_velocity_x=continuous_travel?scenery_velocity_x+(travel_x/scenery_dt-scenery_velocity_x)*blend:0.0;
+                scenery_velocity_z=continuous_travel?scenery_velocity_z+(travel_z/scenery_dt-scenery_velocity_z)*blend:0.0;
+                scenery_last_x=camera.center_x; scenery_last_z=camera.center_y;
+                scenery_pose_valid=true;
+                const auto camera_speed=std::hypot(scenery_velocity_x,scenery_velocity_z);
+                const bool camera_busy=camera_speed>2.0 || zoom_axis_total!=0.0;
+                const auto lookahead_pages=camera_busy?std::clamp<std::int32_t>(
+                    static_cast<std::int32_t>(std::ceil(camera_speed*.6/terrain_heightfield.page_extent())),1,2):0;
+                const auto stream_length=static_cast<double>(lookahead_pages)*terrain_heightfield.page_extent();
+                const auto stream_scale=camera_speed>1e-6?stream_length/camera_speed:0.0;
+                const auto stream_center_x=camera.center_x+scenery_velocity_x*stream_scale;
+                const auto stream_center_z=camera.center_y+scenery_velocity_z*stream_scale;
                 std::deque<CompletedTerrainPage> completed_pages;
                 {
                     std::scoped_lock lock(terrain_generation_mutex);
@@ -1796,12 +1801,15 @@
                     if (completed.epoch == terrain_generation_epoch) ready_pages.push_back(std::move(completed.page));
                 }
                 const auto residency = terrain_heightfield.apply_streaming_pages(
-                    stream_center_x, stream_center_z, keep_radius, ready_pages);
+                    camera.center_x, camera.center_y, keep_radius, ready_pages);
                 if (graphics::metro_draw_detailed_terrain(zoom_band)) {
                     constexpr std::size_t request_window = 48U;
                     const auto in_flight_limit = camera_busy ? 16U : 24U;
-                    const auto requests = terrain_heightfield.missing_residency_pages(
-                        stream_center_x, stream_center_z, residency_radius, request_window);
+                    auto requests = terrain_heightfield.missing_residency_pages(
+                        camera.center_x, camera.center_y, residency_radius, request_window/2U);
+                    const auto ahead=terrain_heightfield.missing_residency_pages(
+                        stream_center_x,stream_center_z,residency_radius,request_window/2U);
+                    requests.insert(requests.end(),ahead.begin(),ahead.end());
                     for (const auto coord : requests) {
                         std::uint64_t request_epoch = 0U;
                         bool submit = false;
@@ -1917,41 +1925,53 @@
                     std::chrono::steady_clock::now() - terrain_stream_started).count();
                 desired_metro_stage_hash.reset();
 #include "engine/app/main_parts/frame_metro_overview.inc"
-                const auto water_stream_started = std::chrono::steady_clock::now();
-                if (!water_stream_pending.empty() && !hydrology_debug &&
-                    graphics::metro_draw_detailed_water(zoom_band)) {
-                    const auto center = terrain_heightfield.page_coord(camera.center_x, camera.center_y);
-                    auto budget = camera_busy ? 1U : 2U;
-                    while (budget > 0U && !water_stream_pending.empty()) {
-                        auto best = water_stream_pending.begin();
-                        auto best_distance = std::numeric_limits<std::int64_t>::max();
-                        for (auto iterator = water_stream_pending.begin(); iterator != water_stream_pending.end(); ++iterator) {
-                            const auto distance = std::max(std::abs(static_cast<std::int64_t>(iterator->x) - center.x),
-                                std::abs(static_cast<std::int64_t>(iterator->z) - center.z));
-                            if (distance < best_distance) {
-                                best_distance = distance;
-                                best = iterator;
-                            }
+                const auto water_stream_started=std::chrono::steady_clock::now();
+                const bool stream_water=graphics::metro_draw_detailed_water(zoom_band) && !hydrology_debug;
+                if (auto ready=water_stream_worker.poll()) {
+                    for (auto& page:ready->pages) {
+                        if (!stream_water || ready->epoch!=terrain_generation_epoch ||
+                            !terrain_heightfield.find_page(page.id)) continue;
+                        bool current=ready->content==terrain_heightfield.render_content_hash();
+                        for (int z=-1;z<=1 && current;++z) for (int x=-1;x<=1 && current;++x) {
+                            const terrain::TerrainPageCoord coord{page.id.x+x,page.id.z+z};
+                            const auto* before=ready->terrain->find_page(coord);
+                            const auto* now=terrain_heightfield.find_page(coord);
+                            current=before && now && before->version==now->version;
                         }
-                        const auto coord = *best;
-                        water_stream_pending.erase(best);
-                        --budget;
-                        if (terrain_heightfield.find_page(coord) == nullptr) continue;
-                        std::vector<terrain::TerrainPageCoord> hydro_pages;
-                        hydro_pages.reserve(9U);
-                        for (std::int32_t dz = -1; dz <= 1; ++dz) {
-                            for (std::int32_t dx = -1; dx <= 1; ++dx) {
-                                const terrain::TerrainPageCoord neighbor{coord.x + dx, coord.z + dz};
-                                if (terrain_heightfield.find_page(neighbor) != nullptr) hydro_pages.push_back(neighbor);
-                            }
-                        }
-                        if (hydro_pages.size() != 9U) continue;
-                        water_cache.upsert_streamed(terrain_heightfield, coord, hydro_pages);
-                        water_upload_required = true;
+                        if (current) {
+                            water_cache.accept_streamed(std::move(page));
+                            water_upload_required=true;
+                        } else water_stream_pending.insert(page.id);
                     }
                 }
-                frame_phases.water_stream_cpu_ms = std::chrono::duration<double, std::milli>(
-                    std::chrono::steady_clock::now() - water_stream_started).count();
+                if (stream_water && !water_stream_worker.busy() && !water_stream_pending.empty()) {
+                    graphics::WaterStreamJob job;
+                    job.epoch=terrain_generation_epoch;
+                    job.content=terrain_heightfield.render_content_hash();
+                    const auto center=terrain_heightfield.page_coord(stream_center_x,stream_center_z);
+                    // One bounded snapshot feeds a batch; expensive hydrology and
+                    // shoreline tessellation never execute on the input thread.
+                    for (unsigned count=0;count<4 && !water_stream_pending.empty();++count) {
+                        const auto best=std::min_element(water_stream_pending.begin(),water_stream_pending.end(),
+                            [&](const auto& a,const auto& b) {
+                                const auto distance=[&](const auto& p) {return std::hypot(
+                                    static_cast<double>(p.x)-center.x,static_cast<double>(p.z)-center.z);};
+                                return distance(a)<distance(b);
+                            });
+                        const auto coord=*best;
+                        water_stream_pending.erase(best);
+                        bool halo_ready=true;
+                        for (int z=-1;z<=1;++z) for (int x=-1;x<=1;++x)
+                            halo_ready=halo_ready && terrain_heightfield.find_page({coord.x+x,coord.z+z});
+                        if (halo_ready) job.coords.push_back(coord);
+                    }
+                    if (!job.coords.empty()) {
+                        job.terrain=terrain_heightfield.render_world_snapshot();
+                        water_stream_worker.submit(std::move(job));
+                    }
+                }
+                frame_phases.water_stream_cpu_ms=std::chrono::duration<double,std::milli>(
+                    std::chrono::steady_clock::now()-water_stream_started).count();
                 if (window.consume_key(VK_DELETE) && civic_placement_mode && direct_building_selection.empty()) {
                     std::optional<civic::CivicFacilityId> nearest;
                     double nearest_distance = std::numeric_limits<double>::infinity();

@@ -34,10 +34,10 @@ class Dx12PipelineCache {
     ID3D12Device* initialized_device_=nullptr;
     static constexpr std::uint64_t maximum_file_bytes=64U*1024U*1024U;
 
-    // The driver cache is faster on the measured adapter. Local persistence is
-    // an explicit experiment, and the disable override always wins.
+    // Persist driver-specific PSOs by default; a rejected blob retries normal
+    // creation. Shader/root/adapter/driver identities invalidate old entries.
     static bool enabled_by_flags(std::wstring_view enable,std::wstring_view disable) noexcept {
-        return enable==L"1" && disable!=L"1";
+        return enable!=L"0" && disable!=L"1";
     }
 
 
@@ -191,6 +191,7 @@ public:
             output && *output && iid==__uuidof(ID3D12PipelineState)) {
             try {write(path,identity,static_cast<ID3D12PipelineState*>(*output));}catch(...) {}
         }
+        if (retry || create_finished-create_started>std::chrono::milliseconds(25))
         core::log_format(core::LogLevel::Info,
             "DX12 PSO: line={} key={} disabled={} hit={} retry={} lookup_ms={:.3f} create_ms={:.3f} total_ms={:.3f}",
             location.line(),hash(identity),disabled,!cached.empty()&&!retry,retry,

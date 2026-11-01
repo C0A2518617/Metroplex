@@ -6,6 +6,7 @@
 #include <array>
 #include <functional>
 #include <string>
+#include <utility>
 
 namespace metroplex::platform::windows {
 
@@ -27,6 +28,7 @@ public:
     [[nodiscard]] bool pump_messages();
     void set_message_diagnostics_enabled(bool enabled) noexcept { message_diagnostics_enabled_ = enabled; }
     void show(int command = SW_SHOW);
+    void set_resize_callback(ResizeCallback callback) { on_resize_=std::move(callback); }
     // Return false from the callback to keep the window open. This lets the
     // application finish or cancel a save before WM_CLOSE destroys the window.
     void set_close_request_callback(CloseRequestCallback callback);

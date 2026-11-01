@@ -177,9 +177,9 @@ int main() {
         R"({"type":"selectMunicipality","municipality":0})"})
         CHECK(!metroplex::ui::validate_web_message(message).accepted);
 
-    for (unsigned purpose=1;purpose<=3;++purpose)
+    for (unsigned purpose=0;purpose<=5;++purpose)
         CHECK(metroplex::ui::validate_web_message("{\"type\":\"visualRenderPreset\",\"purpose\":"+std::to_string(purpose)+",\"requestId\":1}").accepted);
-    for(const auto invalid : {R"({"type":"visualRenderPreset"})",R"({"type":"visualRenderPreset","purpose":0})",R"({"type":"visualRenderPreset","purpose":4})",R"({"type":"visualRenderPreset","purpose":1.5})",R"({"type":"visualRenderPreset","purpose":"1"})",R"({"type":"visualRenderPreset","purpose":1,"graphics":"High"})"})
+    for(const auto invalid : {R"({"type":"visualRenderPreset"})",R"({"type":"visualRenderPreset","purpose":-1})",R"({"type":"visualRenderPreset","purpose":6})",R"({"type":"visualRenderPreset","purpose":1.5})",R"({"type":"visualRenderPreset","purpose":"1"})",R"({"type":"visualRenderPreset","purpose":1,"graphics":"High"})"})
         CHECK(!metroplex::ui::validate_web_message(invalid).accepted);
     CHECK(metroplex::ui::validate_web_message(R"({"type":"audioTest"})").accepted);
     CHECK(metroplex::ui::validate_web_message(R"({"type":"uiLocale","language":"ja"})").accepted);

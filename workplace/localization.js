@@ -9,6 +9,8 @@
   // source phrase beside its translation lets legacy UI handlers recover the
   // semantic value even after the visible label has changed.
   const english = new Map(Object.entries({
+    '都市を準備しています':"Preparing your city",
+    '読み込み中は都市の時間が進みません。':"Simulation is paused during loading.",
     'エリア':"Area",
     'エリア・自治体':"Areas and municipalities",
     'シードから自然地形を生成':"Generate natural terrain from a seed",

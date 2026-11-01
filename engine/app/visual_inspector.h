@@ -14,13 +14,28 @@
 
 namespace metroplex::app {
 
-// The explicit preset action changes only quality and purpose. Legacy/manual
-// controls and stored custom values keep their existing independent semantics.
+// Presets replace rendering controls together, including stale manual caps.
+// Audio, disaster presentation and unrelated shipping preferences survive.
 inline bool apply_visual_render_preset(unsigned purpose, shipping::SettingsState& settings,
     graphics::VisualTuningValues& values) {
-    if (purpose < 1U || purpose > 3U) return false;
+    if (purpose > 5U) return false;
+    if (purpose != 3U) {
+        const graphics::VisualTuningValues defaults;
+        for (const auto& d : graphics::visual_tuning_descriptors())
+            if (d.group != "audio" && d.group != "disaster")
+                (void)values.set(d.id, defaults.get(d.id));
+        (void)values.set("shadowResolution", purpose == 1U ? .5F : purpose == 5U ? 2.F : purpose == 4U ? 1.5F : purpose == 2U ? 1.F : .75F);
+        (void)values.set("detailRadius", purpose == 1U ? .8F : purpose == 5U ? 2.F : purpose == 4U ? 1.5F : purpose == 2U ? 1.15F : 1.F);
+        (void)values.set("dynamicResolutionMinimum", purpose == 1U ? .7F : purpose == 5U ? 1.F : purpose == 4U ? .9F : purpose == 2U ? .85F : .75F);
+        if (purpose >= 4U) {
+            (void)values.set("drawDistance", purpose == 5U ? 1.5F : 1.25F);
+            (void)values.set("vegetationDetail", purpose == 5U ? 2.F : 1.5F);
+            (void)values.set("smallPropFadeDistance", purpose == 5U ? 1.75F : 1.25F);
+        }
+    }
     if (!values.set("renderPurpose", static_cast<float>(purpose))) return false;
-    settings.graphics = purpose == 1U ? shipping::GraphicsPreset::Low : shipping::GraphicsPreset::Cinematic;
+    settings.graphics = purpose == 1U ? shipping::GraphicsPreset::Low :
+        purpose >= 2U ? shipping::GraphicsPreset::Cinematic : shipping::GraphicsPreset::Medium;
     return true;
 }
 

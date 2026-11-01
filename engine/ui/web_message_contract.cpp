@@ -199,6 +199,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "newWorldPreset") return "type presetId";
     if (type == "newWorldCreate") return "type requestId cityName presetId difficulty startPreset tutorialEnabled";
     if (type == "audioSettings") return "type channel value";
+    if (type == "displaySettings") return "type frameRate";
     if (type == "musicPlayer") return "type action track";
     if (type == "zoneAuto") return "type preset roadside activate";
     if (type == "constructionFreeze") return "type frozen";
@@ -355,6 +356,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "infoOverlayOpacity") return "value commit";
         if (type == "roadGridSpacing") return "spacing";
         if (type == "audioSettings") return "channel value";
+        if (type == "displaySettings") return "frameRate";
         if (type == "musicPlayer") return "action";
         if (type == "zoneAuto") return "preset roadside";
         if (type == "constructionFreeze") return "frozen";
@@ -468,9 +470,10 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
             string_is("startPreset", {"Empty","RailReady"}) && bool_is("tutorialEnabled");
     }
     else if (type == "audioSettings") valid = string_is("channel", {"master", "effects", "ambient", "music"}) && number_is("value", 0.0, 1.0);
+    else if (type == "displaySettings") valid = number_is("frameRate",30.0,240.0,true);
     else if (type == "musicPlayer") valid = string_is("action", {"select", "next", "previous", "pause", "resume", "automatic"}) &&
         (find_field(fields, "action")->string_value != "select" || number_is("track", 0.0, 5.0, true));
-    else if (type == "visualRenderPreset") valid = number_is("purpose", 1.0, 3.0, true);
+    else if (type == "visualRenderPreset") valid = number_is("purpose", 0.0, 5.0, true);
     else if (type == "visualTuning") valid = string_field("key") &&
         graphics::find_visual_tuning(find_field(fields, "key")->string_value).has_value() &&
         number_is("value", -1.0e6, 1.0e6);

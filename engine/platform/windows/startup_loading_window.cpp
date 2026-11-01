@@ -65,7 +65,7 @@ void text(HDC dc, const std::wstring& value, RECT rect, HFONT face,
 StartupLoadingWindow::~StartupLoadingWindow() { finish(); }
 
 bool StartupLoadingWindow::start(std::uint32_t width, std::uint32_t height,
-    std::wstring title, std::wstring city_name, bool japanese, bool fullscreen) {
+    std::wstring title, std::wstring city_name, bool japanese, bool fullscreen, HWND parent) {
     std::unique_lock lifecycle_lock(lifecycle_mutex_);
     if (ui_thread_.joinable()) return false;
 
@@ -86,15 +86,29 @@ bool StartupLoadingWindow::start(std::uint32_t width, std::uint32_t height,
     try {
         ui_thread_ = std::thread(&StartupLoadingWindow::thread_main, this,
             std::max(640U, width), std::max(400U, height), std::move(title),
-            std::move(city_name), japanese, fullscreen);
+            std::move(city_name), japanese, fullscreen, parent);
     } catch (...) {
         return false;
     }
 
     lifecycle_lock.unlock();
     std::unique_lock ready_lock(ready_mutex_);
-    const bool signalled = ready_cv_.wait_for(ready_lock, std::chrono::seconds(4),
-        [this] { return ready_; });
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(4);
+    while (!ready_ && std::chrono::steady_clock::now()<deadline) {
+        ready_cv_.wait_for(ready_lock,std::chrono::milliseconds(10));
+        if (parent) {
+            // Cross-thread child creation may synchronously notify its parent.
+            // Keep the owning thread pumping until creation is acknowledged.
+            ready_lock.unlock();
+            MSG message{};
+            while (PeekMessageW(&message,nullptr,0,0,PM_REMOVE)) {
+                if (message.message==WM_QUIT) {cancel();break;}
+                TranslateMessage(&message);DispatchMessageW(&message);
+            }
+            ready_lock.lock();
+        }
+    }
+    const bool signalled=ready_;
     const bool succeeded = signalled && creation_succeeded_;
     ready_lock.unlock();
     if (!succeeded) finish();
@@ -131,7 +145,7 @@ void StartupLoadingWindow::finish() noexcept {
 }
 
 void StartupLoadingWindow::thread_main(std::uint32_t width, std::uint32_t height,
-    std::wstring title, std::wstring city_name, bool japanese, bool fullscreen) noexcept {
+    std::wstring title, std::wstring city_name, bool japanese, bool fullscreen, HWND parent) noexcept {
     japanese_ = japanese;
     city_name_ = std::move(city_name);
     started_tick_ = GetTickCount64();
@@ -173,19 +187,25 @@ void StartupLoadingWindow::thread_main(std::uint32_t width, std::uint32_t height
             width = static_cast<std::uint32_t>(outer_width);
             height = static_cast<std::uint32_t>(outer_height);
         }
-        window = CreateWindowExW(WS_EX_APPWINDOW, window_class_name, title.c_str(), style,
+        if (parent) {
+            RECT client{};
+            GetClientRect(parent,&client);
+            style=WS_CHILD | WS_CLIPSIBLINGS;
+            x=0; y=0; width=client.right; height=client.bottom;
+        }
+        window = CreateWindowExW(parent?WS_EX_NOPARENTNOTIFY:WS_EX_APPWINDOW, window_class_name, title.c_str(), style,
             x, y, static_cast<int>(width), static_cast<int>(height),
-            nullptr, nullptr, instance, this);
+            parent, nullptr, instance, this);
     }
 
-    {
+    const auto acknowledge_ready = [&] {
         std::lock_guard lock(ready_mutex_);
-        hwnd_.store(window, std::memory_order_release);
         creation_succeeded_ = window != nullptr;
         ready_ = true;
-    }
-    ready_cv_.notify_all();
-    if (!window) return;
+        ready_cv_.notify_all();
+    };
+    hwnd_.store(window, std::memory_order_release);
+    if (!window) { acknowledge_ready(); return; }
 
     // Render once while hidden so the compositor never has to present an
     // uninitialised client surface during the first ShowWindow transition.
@@ -198,6 +218,10 @@ void StartupLoadingWindow::thread_main(std::uint32_t width, std::uint32_t height
         return;
     }
     SetTimer(window, animation_timer, 33, nullptr);
+    // Child activation can synchronously notify the parent. Acknowledge only
+    // after it completes while start() still pumps the parent; otherwise heavy
+    // PSO creation strands the loading animation at its first paint.
+    acknowledge_ready();
     MSG message{};
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
         TranslateMessage(&message);
@@ -236,9 +260,13 @@ LRESULT StartupLoadingWindow::handle_message(HWND hwnd, UINT message,
         paint(hwnd, reinterpret_cast<HDC>(wparam));
         return 0;
     case WM_TIMER:
-        InvalidateRect(hwnd, nullptr, FALSE);
-        return 0;
     case WM_APP + 1:
+        if (const auto parent=GetParent(hwnd)) {
+            RECT client{}; GetClientRect(parent,&client);
+            RECT bounds{}; GetClientRect(hwnd,&bounds);
+            if (bounds.right != client.right || bounds.bottom != client.bottom)
+                SetWindowPos(hwnd,nullptr,0,0,client.right,client.bottom,SWP_NOACTIVATE | SWP_NOZORDER);
+        }
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     case WM_KEYDOWN:
@@ -268,6 +296,7 @@ LRESULT StartupLoadingWindow::handle_message(HWND hwnd, UINT message,
         DestroyWindow(hwnd);
         return 0;
     case WM_DPICHANGED: {
+        if (GetParent(hwnd)) { InvalidateRect(hwnd,nullptr,FALSE); return 0; }
         const RECT* suggested = reinterpret_cast<const RECT*>(lparam);
         SetWindowPos(hwnd, nullptr, suggested->left, suggested->top,
             suggested->right - suggested->left, suggested->bottom - suggested->top,
@@ -381,11 +410,10 @@ void StartupLoadingWindow::paint(HWND hwnd, HDC target) {
     const int bar_h = std::max(3, static_cast<int>(4 * scale));
     const int bar_w = w - margin * 2;
     fill(dc, {margin, bar_y, margin + bar_w, bar_y + bar_h}, RGB(27, 54, 65));
-    fill(dc, {margin, bar_y, margin + static_cast<int>(bar_w * snap.progress), bar_y + bar_h}, teal);
-    wchar_t progress[24]{};
-    swprintf_s(progress, L"%d%%", static_cast<int>(std::lround(snap.progress * 100.0F)));
-    text(dc, progress, {w - margin - static_cast<int>(80 * scale), bar_y - static_cast<int>(31 * scale),
-        w - margin, bar_y}, small_font, pale, DT_RIGHT | DT_SINGLELINE);
+    const int segment = std::max(1, bar_w / 4);
+    const double phase = (1.0 - std::cos((GetTickCount64()-started_tick_) * .0025)) * .5;
+    const int offset = static_cast<int>((bar_w-segment)*phase);
+    fill(dc, {margin+offset, bar_y, margin+offset+segment, bar_y+bar_h}, teal);
     wchar_t elapsed_text[64]{};
     swprintf_s(elapsed_text, japanese_ ? L"経過 %llu 秒" : L"Elapsed %llu s", elapsed);
     text(dc, elapsed_text, {margin, bar_y + static_cast<int>(17 * scale), w - margin,

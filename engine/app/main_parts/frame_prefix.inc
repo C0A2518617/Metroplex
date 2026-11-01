@@ -6,6 +6,8 @@
             if ((interactive_window_mode || perf_ui_soak) && !simulation_priority_mode &&
                 arguments.find(L"--perf-late-input-wait") == std::wstring::npos)
                 renderer.prepare_input_frame();
+            loop_input_wait_ms = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - started).count();
             const auto pump_started = std::chrono::steady_clock::now();
             const bool running = window.pump_messages();
             renderer.mark_input_sample();
@@ -206,6 +208,8 @@
             previous_frame_phases.loop_prefix_ms = std::chrono::duration<double, std::milli>(
                 frame_time - loop_prefix_started).count();
             previous_frame_phases.pump_ms = message_pump_ms;
+            previous_frame_phases.loop_input_wait_ms = loop_input_wait_ms;
+            previous_frame_phases.renderer_gpu_ms = previous_render_metrics.gpu_phase_ms;
             previous_frame_phases.simulation_ms = previous_simulation_ms;
             // GPU timestamps are delayed readbacks, identical to the existing
             // previous_render_metrics aggregate (not a synchronous GPU wait).
@@ -231,6 +235,12 @@
             previous_frame_phases.compact_actor_update_ms = previous_render_metrics.compact_actor_update_ms;
             previous_frame_phases.input_frame_wait_ms = previous_render_metrics.input_frame_wait_ms;
             previous_frame_phases.input_to_submit_ms = previous_render_metrics.input_to_submit_ms;
+            if (!startup_loading_active) renderer.observe_presentation_pressure(static_cast<float>(
+                previous_frame_phases.pre_sim_ms+previous_frame_phases.post_sim_ms+
+                previous_frame_phases.simulation_ms+previous_frame_phases.prepare_draw_ms+
+                previous_frame_phases.web_snapshot_ms+previous_frame_phases.native_ui_ms+
+                previous_render_metrics.cpu_submission_ms),
+                std::hypot(scenery_velocity_x,scenery_velocity_z)>2.0,photo_mode);
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
             if(city_startup_self_test && raw_frame_delta>.5 && city_startup_slow_frame_diagnostics<32U) {
                 ++city_startup_slow_frame_diagnostics;
