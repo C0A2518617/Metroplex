@@ -128,6 +128,11 @@
             std::array<double, 3> gpu_glass_detail_ms{};
             std::array<double, 2> gpu_ground_detail_ms{};
             std::array<double, 2> gpu_transport_split_ms{};
+            std::array<double, 3> gpu_vegetation_split_ms{};
+            std::array<std::uint64_t, 3> vegetation_split_triangles{};
+            std::uint64_t terrain_material_cache_early_occluder_frames = 0;
+            std::uint64_t vegetation_color_instances = 0;
+            double gpu_foliage_prepass_ms = 0.0;
             std::array<double, 2> gpu_early_building_detail_ms{};
             std::array<double, 3> gpu_early_building_color_detail_ms{};
             std::array<double, 4> gpu_post_detail_ms{};

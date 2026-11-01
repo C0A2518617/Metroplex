@@ -4230,6 +4230,22 @@ float4 foliageTransitionPS(PixelInput input) : SV_TARGET {
     return mainPS(input);
 }
 
+// Depth-only twin of foliageTransitionPS: the same cutout decisions in the same
+// order, so the colour pass shades only the frontmost leaf of each pixel.
+void foliagePrepassPS(PixelInput input) {
+    input.traffic = 254U;
+    input.roadProfile = 0U;
+    clipFoliageLodTransition(input, cameraOriginXZ);
+    prepareBakedLod(input,false);
+    clip(is_vehicle_clear_glazing(input.traffic,input.roadFlags) ? -1.0f : 1.0f);
+    clipRetailOperation(input);
+    clipSmallOptionalProp(input, cameraOriginXZ);
+    if(leafSpray(input)) clip(leafSprayMask(input));
+    if ((clipEnabled & 1U) != 0U &&
+        input.worldPosition.x >= clipMinX && input.worldPosition.x <= clipMaxX &&
+        input.worldPosition.z >= clipMinZ && input.worldPosition.z <= clipMaxZ) discard;
+}
+
 // Mixed overlay buffers are replayed through two explicit PSOs. Opaque
 // surfaces keep HDR alpha > 1 as their reflection guide without blending it
 // as opacity; genuine fades and smoke retain their physical alpha separately.

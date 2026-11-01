@@ -1607,6 +1607,23 @@ void Dx12Renderer::create_graphics_pipeline() {
     throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&foliage_description,
         IID_PPV_ARGS(&foliage_instance_pipeline_state_)),
         "CreateGraphicsPipelineState(instanced foliage)");
+    std::array<wchar_t,3> foliage_prepass_value{};
+    const auto foliage_prepass_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_FOLIAGE_PREPASS",
+        foliage_prepass_value.data(),static_cast<DWORD>(foliage_prepass_value.size()));
+    foliage_prepass_enabled_=validated_render_feature_enabled(foliage_prepass_length,foliage_prepass_value[0]);
+    const auto foliage_prepass_shader=read_binary_file(shader_directory/"foliage_prepass_ps.cso");
+    const auto create_foliage_prepass_pair=[&](const D3D12_GRAPHICS_PIPELINE_STATE_DESC& colour,std::size_t slot) {
+        auto depth=colour;
+        depth.PS={foliage_prepass_shader.data(),foliage_prepass_shader.size()};
+        for(auto& target:depth.BlendState.RenderTarget)target.RenderTargetWriteMask=0U;
+        throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&depth,
+            IID_PPV_ARGS(&foliage_prepass_pipeline_states_[slot])),"CreateGraphicsPipelineState(foliage prepass)");
+        auto shaded=colour;
+        shaded.DepthStencilState.DepthWriteMask=D3D12_DEPTH_WRITE_MASK_ZERO;
+        throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&shaded,
+            IID_PPV_ARGS(&foliage_after_prepass_pipeline_states_[slot])),"CreateGraphicsPipelineState(foliage after prepass)");
+    };
+    create_foliage_prepass_pair(foliage_description,0U);
     auto foliage_shadow_description = shadow_description;
     foliage_shadow_description.InputLayout = foliage_description.InputLayout;
     foliage_shadow_description.VS = foliage_description.VS;
@@ -1625,6 +1642,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     billboard_description.VS={billboard_shader.data(),billboard_shader.size()};
     throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&billboard_description,
         IID_PPV_ARGS(&foliage_billboard_pipeline_state_)),"CreateGraphicsPipelineState(foliage silhouette)");
+    create_foliage_prepass_pair(billboard_description,1U);
     auto billboard_shadow_description=foliage_shadow_description;
     billboard_shadow_description.InputLayout=billboard_description.InputLayout;
     billboard_shadow_description.VS=billboard_description.VS;
@@ -5518,7 +5536,7 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
     metrics.selection_ms+=elapsed;
 }
 
-void Dx12Renderer::draw_resident_vegetation(std::span<const VegetationDraw> draws,bool shadow) {
+void Dx12Renderer::draw_resident_vegetation(std::span<const VegetationDraw> draws,bool shadow,bool depth_prepass) {
     // b2 DWORD5 is otherwise padding in foliage draws. Explicit markers keep
     // authored vegetation and the compatibility path on their existing policy.
     command_list_->SetGraphicsRoot32BitConstant(3U,shadow?0x56454753U:0x56454743U,5U);
@@ -5530,6 +5548,8 @@ void Dx12Renderer::draw_resident_vegetation(std::span<const VegetationDraw> draw
         const bool billboard=lod==4U;
         auto* pipeline=billboard ? (shadow?foliage_billboard_shadow_pipeline_state_.Get():foliage_billboard_pipeline_state_.Get()) :
             (shadow?foliage_instance_shadow_pipeline_state_.Get():foliage_instance_pipeline_state_.Get());
+        if(depth_prepass)pipeline=foliage_prepass_pipeline_states_[billboard?1U:0U].Get();
+        else if(!shadow && foliage_prepass_drawn_)pipeline=foliage_after_prepass_pipeline_states_[billboard?1U:0U].Get();
         if(current_pipeline!=pipeline) {command_list_->SetPipelineState(pipeline);current_pipeline=pipeline;}
         const auto transition=!shadow && variant<forest_species.size() && draw.tiny_weight>0U ?
             ((billboard ? 4U : 2U) | (draw.tiny_weight<<8U)) : 0U;
@@ -5561,8 +5581,8 @@ void Dx12Renderer::draw_resident_vegetation(std::span<const VegetationDraw> draw
         counted_draw_indexed(shadow ? DrawPass::ShadowStatic : DrawPass::Vegetation, index_count,draw.count,0U,0,draw.first);
         if(!shadow) {
             ++frame_metrics_.draw_calls;
-            frame_metrics_.vegetation_color_instances+=draw.count;
-            if(billboard) {
+            if(!depth_prepass)frame_metrics_.vegetation_color_instances+=draw.count;
+            if(billboard && !depth_prepass) {
                 frame_metrics_.vegetation_billboard_instances+=draw.count;
                 ++frame_metrics_.vegetation_billboard_draws;
             }
@@ -7432,8 +7452,10 @@ void Dx12Renderer::read_gpu_timestamp(std::uint32_t frame) {
         frame_metrics_.gpu_glass_detail_ms[phase]=values[last]>=values[first] ?
             static_cast<double>(values[last]-values[first])*1000.0/static_cast<double>(timestamp_frequency_) : 0.0;
     }
+    frame_metrics_.gpu_foliage_prepass_ms = values[43] >= values[21] ?
+        static_cast<double>(values[43]-values[21]) * 1000.0 / static_cast<double>(timestamp_frequency_) : 0.0;
     constexpr std::array<std::array<std::size_t, 2>, 2> ground_timestamps{{
-        {{21,26}}, {{26,7}}}};
+        {{43,26}}, {{26,7}}}};
     for (std::size_t phase = 0; phase < ground_timestamps.size(); ++phase) {
         const auto [first,last] = ground_timestamps[phase];
         frame_metrics_.gpu_ground_detail_ms[phase] = values[last] >= values[first] ?
@@ -7447,6 +7469,12 @@ void Dx12Renderer::read_gpu_timestamp(std::uint32_t frame) {
         frame_metrics_.gpu_transport_split_ms[phase] = values[last] >= values[first] ?
             static_cast<double>(values[last]-values[first]) * 1000.0 /
                 static_cast<double>(timestamp_frequency_) : 0.0;
+    }
+    constexpr std::array<std::size_t,4> vegetation_split_timestamps{8U,41U,42U,18U};
+    for (std::size_t phase=0;phase<frame_metrics_.gpu_vegetation_split_ms.size();++phase) {
+        const auto first=vegetation_split_timestamps[phase],last=vegetation_split_timestamps[phase+1U];
+        frame_metrics_.gpu_vegetation_split_ms[phase]=values[last]>=values[first] ?
+            static_cast<double>(values[last]-values[first])*1000.0/static_cast<double>(timestamp_frequency_) : 0.0;
     }
     constexpr std::array<std::array<std::size_t, 2>, 2> early_building_timestamps{{
         {{20,27}}, {{27,21}}}};
@@ -9698,7 +9726,11 @@ void Dx12Renderer::render_frame() {
         }
         if(small_noise_active) {
             const auto& pipelines=virtual_atlas_->small_noise->pipelines;
-            if(const auto found=pipelines.find(generic);found!=pipelines.end())return found->second.Get();
+            // The prefix consumer is itself compiled as specialized normal terrain.
+            if(const auto found=pipelines.find(generic);found!=pipelines.end()) {
+                frame_metrics_.specialized_terrain_selected=true;
+                return found->second.Get();
+            }
         }
         if(use_specialized_terrain) {
             const auto found=terrain_normal_pipelines_.find(generic);
@@ -10050,15 +10082,25 @@ void Dx12Renderer::render_frame() {
     }
     frame_metrics_.scene_detail_triangles[0] = frame_metrics_.triangles - opaque_triangles_begin;
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 21U);
+    // Tree crowns hide much of the expensive terrain and their own leaves. Lay
+    // their depth down first so both shade only what is actually visible.
+    foliage_prepass_drawn_=foliage_prepass_enabled_ && opaque_buildings_first_ && resident_vegetation_mode_ &&
+        metro_draw_vegetation(zoom_band) && !vegetation_color_draws_.empty() && road_texture_heap_;
+    if(foliage_prepass_drawn_) {
+        draw_resident_vegetation(vegetation_color_draws_,false,true);
+        bind_terrain_constants(0U);
+    }
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 43U);
     frame_metrics_.terrain_material_cache_enabled=terrain_material_cache_enabled_;
     frame_metrics_.terrain_material_cache_hit=false;
     frame_metrics_.terrain_material_cache_fill=false;
     frame_metrics_.terrain_material_cache_invalidated=false;
     frame_metrics_.terrain_material_cache_bytes=terrain_material_targets_[0] ?
         std::uint64_t(terrain_material_extent_.width)*terrain_material_extent_.height*40U : 0U;
-    const bool material_cache_early_occluders=opaque_buildings_first_ && draw_buildings &&
+    const bool material_cache_early_occluders=foliage_prepass_drawn_ || opaque_buildings_first_ && draw_buildings &&
         (authored_building_index_count_>0U || authored_building_tiles_visible_ ||
          !instance_batches_.empty() || (wind_hdr_v1_enabled_ && !pending_wind_hdr_v1_.legacy_geometry.indices.empty()));
+    frame_metrics_.terrain_material_cache_early_occluders=material_cache_early_occluders;
     const bool material_cache_eligible=terrain_material_cache_enabled_ && terrain_material_pipelines_.size()==5U &&
         use_specialized_terrain && !underground_view_ && !material_cache_early_occluders &&
         !draw_disaster_water && !information_region_valid_ && information_view_strength_==0.0F &&
@@ -11046,6 +11088,8 @@ void Dx12Renderer::render_frame() {
         ++frame_metrics_.draw_calls;
         frame_metrics_.triangles += riparian_index_count_ / 3U;
     }
+    frame_metrics_.vegetation_split_triangles[0] = frame_metrics_.triangles - vegetation_triangles_begin;
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 41U);
     if (zoom_band <= MetroZoomBand::Block && near_grass_vertex_buffer_ &&
         near_grass_index_buffer_ && near_grass_traffic_buffer_ && near_grass_index_count_ > 0U) {
         command_list_->SetPipelineState(pipeline_state_.Get());
@@ -11059,6 +11103,9 @@ void Dx12Renderer::render_frame() {
         ++frame_metrics_.draw_calls;
         frame_metrics_.triangles += near_grass_index_count_ / 3U;
     }
+    frame_metrics_.vegetation_split_triangles[1] = frame_metrics_.triangles - vegetation_triangles_begin -
+        frame_metrics_.vegetation_split_triangles[0];
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 42U);
     if (metro_draw_vegetation(zoom_band) && foliage_instance_pipeline_state_) {
         command_list_->SetPipelineState(foliage_instance_pipeline_state_.Get());
         if (road_texture_heap_) {
@@ -11112,6 +11159,8 @@ void Dx12Renderer::render_frame() {
             draw_resident_vegetation(vegetation_color_draws_,false);
     }
     frame_metrics_.scene_detail_triangles[1] = frame_metrics_.triangles - vegetation_triangles_begin;
+    frame_metrics_.vegetation_split_triangles[2] = frame_metrics_.scene_detail_triangles[1] -
+        frame_metrics_.vegetation_split_triangles[0] - frame_metrics_.vegetation_split_triangles[1];
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 18U);
     const auto details_triangles_begin = frame_metrics_.triangles;
     if (!opaque_buildings_first_) draw_opaque_buildings();
@@ -12900,6 +12949,8 @@ void Dx12Renderer::shutdown() noexcept {
     foliage_instance_pipeline_state_.Reset();
     foliage_instance_shadow_pipeline_state_.Reset();
     foliage_billboard_pipeline_state_.Reset();
+    for(auto& pipeline:foliage_prepass_pipeline_states_)pipeline.Reset();
+    for(auto& pipeline:foliage_after_prepass_pipeline_states_)pipeline.Reset();
     foliage_billboard_shadow_pipeline_state_.Reset();
     foliage_billboard_vertices_.reset();foliage_billboard_indices_.reset();foliage_billboard_traffic_.reset();
     foliage_billboard_index_count_=0U;

@@ -148,7 +148,7 @@ struct NativeGlassSnapshot {
 class Dx12Renderer final : public rhi::RenderDevice {
 public:
     static constexpr std::uint32_t frame_count = 2;
-    static constexpr std::uint32_t timestamps_per_frame = 41;
+    static constexpr std::uint32_t timestamps_per_frame = 44;
 
     Dx12Renderer();
     ~Dx12Renderer() override;
@@ -847,6 +847,11 @@ public:
         std::array<double, 2> gpu_ground_detail_ms{};
         // Split of gpu_ground_detail_ms[1]: opaque transport, then road pages.
         std::array<double, 2> gpu_transport_split_ms{};
+        // Riparian dressing, near grass, then trees/foliage instances.
+        std::array<double, 3> gpu_vegetation_split_ms{};
+        std::array<std::size_t, 3> vegetation_split_triangles{};
+        bool terrain_material_cache_early_occluders = false;
+        double gpu_foliage_prepass_ms = 0.0;
         // Authored building colour, then fallback instance depth preparation.
         std::array<double, 2> gpu_early_building_detail_ms{};
         // Authored mesh, authored tiles, then wind geometry within the colour pass.
@@ -1043,6 +1048,11 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_instance_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_instance_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_billboard_pipeline_state_;
+    // [0] instanced prototypes, [1] silhouette planes.
+    std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,2> foliage_prepass_pipeline_states_;
+    std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,2> foliage_after_prepass_pipeline_states_;
+    bool foliage_prepass_enabled_ = true;
+    bool foliage_prepass_drawn_ = false;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_billboard_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> opaque_overlay_pipeline_state_;
@@ -1411,7 +1421,7 @@ private:
     void clear_resident_vegetation();
     void stage_resident_vegetation();
     void update_resident_vegetation_visibility();
-    void draw_resident_vegetation(std::span<const VegetationDraw> draws, bool shadow);
+    void draw_resident_vegetation(std::span<const VegetationDraw> draws, bool shadow, bool depth_prepass = false);
     std::unique_ptr<Dx12Buffer> riparian_vertex_buffer_;
     std::unique_ptr<Dx12Buffer> riparian_index_buffer_;
     std::unique_ptr<Dx12Buffer> riparian_traffic_buffer_;

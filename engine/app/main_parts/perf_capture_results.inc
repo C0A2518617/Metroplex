@@ -89,6 +89,13 @@
                     perf_accumulator.gpu_ground_detail_ms[phase] += metrics.gpu_ground_detail_ms[phase];
                 for (std::size_t phase = 0; phase < metrics.gpu_transport_split_ms.size(); ++phase)
                     perf_accumulator.gpu_transport_split_ms[phase] += metrics.gpu_transport_split_ms[phase];
+                for (std::size_t phase = 0; phase < metrics.gpu_vegetation_split_ms.size(); ++phase) {
+                    perf_accumulator.gpu_vegetation_split_ms[phase] += metrics.gpu_vegetation_split_ms[phase];
+                    perf_accumulator.vegetation_split_triangles[phase] += metrics.vegetation_split_triangles[phase];
+                }
+                perf_accumulator.terrain_material_cache_early_occluder_frames += metrics.terrain_material_cache_early_occluders;
+                perf_accumulator.vegetation_color_instances += metrics.vegetation_color_instances;
+                perf_accumulator.gpu_foliage_prepass_ms += metrics.gpu_foliage_prepass_ms;
                 for (std::size_t phase = 0; phase < 2; ++phase)
                     perf_accumulator.gpu_early_building_detail_ms[phase] +=
                         metrics.gpu_early_building_detail_ms[phase];
@@ -756,6 +763,15 @@
                         << "\ngpu_transport_opaque_ms=" << perf_accumulator.gpu_transport_split_ms[0] / n
                         << "\ngpu_road_pages_ms=" << perf_accumulator.gpu_transport_split_ms[1] / n
                         << "\ngpu_vegetation_ms=" << perf_accumulator.gpu_scene_detail_ms[1] / n
+                        << "\ngpu_foliage_prepass_ms=" << perf_accumulator.gpu_foliage_prepass_ms / n
+                        << "\ngpu_vegetation_riparian_ms=" << perf_accumulator.gpu_vegetation_split_ms[0] / n
+                        << "\ngpu_vegetation_near_grass_ms=" << perf_accumulator.gpu_vegetation_split_ms[1] / n
+                        << "\ngpu_vegetation_trees_ms=" << perf_accumulator.gpu_vegetation_split_ms[2] / n
+                        << "\nvegetation_riparian_triangles=" << perf_accumulator.vegetation_split_triangles[0] / n
+                        << "\nvegetation_near_grass_triangles=" << perf_accumulator.vegetation_split_triangles[1] / n
+                        << "\nvegetation_tree_triangles=" << perf_accumulator.vegetation_split_triangles[2] / n
+                        << "\nvegetation_color_instances_mean=" << perf_accumulator.vegetation_color_instances / n
+                        << "\nterrain_material_cache_early_occluder_frames=" << perf_accumulator.terrain_material_cache_early_occluder_frames
                         << "\ngpu_late_buildings_ms=" << perf_accumulator.gpu_scene_detail_ms[2] / n
                         << "\ngpu_glass_ms=" << perf_accumulator.gpu_scene_detail_ms[3] / n
                         << "\ngpu_glass_transport_ms=" << perf_accumulator.gpu_glass_detail_ms[0] / n
