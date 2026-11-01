@@ -42,9 +42,9 @@ struct RailAlignmentPoint {
 enum class RailElevationMode : std::uint8_t { Surface, Elevated, Underground, Bridge };
 inline constexpr double rail_track_construction_cost_per_metre(
     RailElevationMode mode) noexcept {
-    return mode == RailElevationMode::Underground ? 180.0 :
-        mode == RailElevationMode::Elevated ? 140.0 :
-        mode == RailElevationMode::Bridge ? 125.0 : 85.0;
+    return mode == RailElevationMode::Underground ? 100.0 :
+        mode == RailElevationMode::Elevated ? 50.0 :
+        mode == RailElevationMode::Bridge ? 40.0 : 25.0;
 }
 // A placed station keeps the immutable authored recipe it was built from.
 // `None` is the intentional compatibility spelling for pre-Asset-Builder

@@ -96,9 +96,9 @@ struct CorridorConstructionRules {
     // Stored as the cost of a stable reference length so existing corridor
     // assets and saves retain their economics. Player construction is charged
     // continuously per metre; graph segmentation must never affect price.
-    double capital_cost_per_reference_length = 220.0;
-    double maintenance_cost_per_segment = 3.0;
-    double maintenance_cost_per_capacity = 0.015;
+    double capital_cost_per_reference_length = 20.0;  // 30万円/m at 300,000 yen per unit
+    double maintenance_cost_per_segment = 0.2;
+    double maintenance_cost_per_capacity = 0.001;
 };
 
 inline constexpr double road_construction_reference_length_metres = 20.0;

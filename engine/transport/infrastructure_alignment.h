@@ -137,10 +137,10 @@ struct InfrastructureClearanceResult {
 
 [[nodiscard]] InfrastructureCostMetrics estimate_infrastructure_cost(
     const InfrastructureAlignment& alignment,
-    double cut_unit_cost = 8.0,
-    double fill_unit_cost = 5.0,
-    double tunnel_unit_cost_per_cubic_metre = 65.0,
-    double portal_unit_cost = 4'000.0);
+    double cut_unit_cost = 0.01,
+    double fill_unit_cost = 0.007,
+    double tunnel_unit_cost_per_cubic_metre = 0.17,
+    double portal_unit_cost = 300.0);
 
 [[nodiscard]] InfrastructureEarthworkPlan build_infrastructure_earthwork_plan(
     const InfrastructureAlignment& alignment,

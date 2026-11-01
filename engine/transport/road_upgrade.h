@@ -236,7 +236,7 @@ inline RoadUpgradePlan plan_road_upgrade(const RoadNetworkSource& roads,
         plan.preview.reason = "RoadOccupied";
         return plan;
     }
-    const auto old_price = old ? old->construction_rules.capital_cost_per_reference_length : 220.0;
+    const auto old_price = old ? old->construction_rules.capital_cost_per_reference_length : 20.0;
     const auto new_price = target->construction_rules.capital_cost_per_reference_length;
     // Charge new capacity plus resurfacing; downsizing never mints cash.
     plan.cost = corridor::road_construction_cost(plan.preview.distance,

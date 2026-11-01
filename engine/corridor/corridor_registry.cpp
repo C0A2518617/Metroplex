@@ -43,6 +43,7 @@ CorridorDefinition collector() {
     CorridorDefinition value{};
     value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Collector);
     value.name = "Collector";
+    value.construction_rules.capital_cost_per_reference_length = 27.0;
     value.elements = {
         // Collector streets retain walkable edges while staying at the
         // ten-metre city-scale threshold used by the presentation layer.
@@ -64,6 +65,7 @@ CorridorDefinition arterial() {
     CorridorDefinition value{};
     value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Arterial);
     value.name = "Arterial";
+    value.construction_rules.capital_cost_per_reference_length = 54.0;
     value.elements = {
         element(1U, CorridorElementType::Sidewalk, 3.0, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
@@ -89,6 +91,7 @@ CorridorDefinition highway() {
     CorridorDefinition value{};
     value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Highway);
     value.name = "Highway";
+    value.construction_rules.capital_cost_per_reference_length = 200.0;
     value.elements = {
         element(1U, CorridorElementType::Shoulder, 1.5, CorridorDirection::None,
             mode_mask(CorridorMode::Emergency), CorridorSurface::Asphalt, false, false, 0.0, 0.0),
@@ -157,7 +160,7 @@ CorridorDefinition japanese_one_lane() {
     value.geometry_rules.minimum_curve_radius = 5.0;
     value.visual_style.lane_visual_width = 3.0;
     value.simulation_rules.free_flow_cost = 2.0;
-    value.construction_rules.capital_cost_per_reference_length = 120.0;
+    value.construction_rules.capital_cost_per_reference_length = 12.0;
     return value;
 }
 
@@ -165,6 +168,7 @@ CorridorDefinition japanese_four_lane() {
     CorridorDefinition value{};
     value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Japanese4Lane);
     value.name = "Japanese 4-Lane Avenue";
+    value.construction_rules.capital_cost_per_reference_length = 40.0;
     value.elements = {
         element(1U, CorridorElementType::Sidewalk, 3.0, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
@@ -190,6 +194,7 @@ CorridorDefinition japanese_six_lane() {
     CorridorDefinition value{};
     value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Japanese6Lane);
     value.name = "Japanese 6-Lane Arterial";
+    value.construction_rules.capital_cost_per_reference_length = 66.0;
     value.elements = {
         element(1U, CorridorElementType::Sidewalk, 3.0, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
@@ -219,6 +224,7 @@ CorridorDefinition japanese_eight_lane() {
     CorridorDefinition value{};
     value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Japanese8Lane);
     value.name = "Japanese 8-Lane Boulevard";
+    value.construction_rules.capital_cost_per_reference_length = 100.0;
     value.elements = {
         element(1U, CorridorElementType::Sidewalk, 3.5, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
