@@ -246,7 +246,7 @@ inline ForestBillboardProfile forest_billboard_profile(unsigned variant) {
     if(area_sum<=0.0) return result;
     for(unsigned axis=0;axis<3U;++axis) {
         result.extent[axis]=static_cast<float>((high[axis]-low[axis])*.5);
-        result.tint[axis]=static_cast<float>(color[axis]/area_sum*.89);
+        result.tint[axis]=static_cast<float>(color[axis]/area_sum);
     }
     result.extent[3]=static_cast<float>((high[1]+low[1])*.5);
     result.tint[3]=forest_species[variant%forest_tree_lod_variants].taper;

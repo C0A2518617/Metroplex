@@ -41,6 +41,7 @@
                     (void)frame_visual_tuning.set(
                         graphics::VisualTuningId::GpuShadowCascadeLimit, 1.0F);
                 renderer.set_visual_tuning(frame_visual_tuning);
+                renderer.set_adaptive_resolution_context(shipping_settings.frame_rate_limit, startup_loading_active);
                 effective_visual_tuning = renderer.effective_visual_tuning();
                 (void)visual_road_lod_for_camera(camera.world_height);
                 visual_building_band = graphics::visual_detail_band_for_camera(
@@ -188,6 +189,14 @@
                         std::ceil(expanded.maximum_x / vegetation_tile_size) * vegetation_tile_size,
                         std::ceil(expanded.maximum_y / vegetation_tile_size) * vegetation_tile_size};
                 }
+                // Add a directional guard tile without moving the actual LOD
+                // origin or dropping the visible/behind-camera working set.
+                const double vegetation_lead_x=std::clamp(scenery_velocity_x*.75,-256.0,256.0);
+                const double vegetation_lead_z=std::clamp(scenery_velocity_z*.75,-256.0,256.0);
+                next_vegetation_bounds.minimum_x+=std::floor(std::min(0.0,vegetation_lead_x)/vegetation_tile_size)*vegetation_tile_size;
+                next_vegetation_bounds.maximum_x+=std::ceil(std::max(0.0,vegetation_lead_x)/vegetation_tile_size)*vegetation_tile_size;
+                next_vegetation_bounds.minimum_y+=std::floor(std::min(0.0,vegetation_lead_z)/vegetation_tile_size)*vegetation_tile_size;
+                next_vegetation_bounds.maximum_y+=std::ceil(std::max(0.0,vegetation_lead_z)/vegetation_tile_size)*vegetation_tile_size;
                 const bool vegetation_focus_changed=next_vegetation_x!=vegetation_residency_x ||
                     next_vegetation_z!=vegetation_residency_z;
                 const bool vegetation_priority_changed=
@@ -296,7 +305,10 @@
                         std::chrono::duration<double, std::milli>(
                             std::chrono::steady_clock::now() - vegetation_population_started).count();
                 if (graphics::metro_draw_vegetation(rail_zoom_band)) {
+                    const auto visibility_started = std::chrono::steady_clock::now();
                     renderer.update_terrain_vegetation_visibility();
+                    frame_phases.vegetation_visibility_ms = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - visibility_started).count();
                 }
                 const bool riparian_visible = rail_zoom_band <= graphics::MetroZoomBand::Block;
                 constexpr double riparian_snap = 256.0;
@@ -308,89 +320,66 @@
                 const auto next_riparian_roads = road_source_content_hash();
                 const auto next_riparian_buildings = authored_building_revision_valid ?
                     authored_building_revision : 0U;
-                if (riparian_visible &&
-                    (!riparian_mesh_active || next_riparian_x != riparian_tile_x ||
-                     next_riparian_z != riparian_tile_z ||
-                     next_riparian_terrain != riparian_terrain_revision ||
-                     next_riparian_roads != riparian_road_revision ||
-                     next_riparian_buildings != riparian_building_revision)) {
-                    const double center_x = (next_riparian_x + 0.5) * riparian_snap;
-                    const double center_z = (next_riparian_z + 0.5) * riparian_snap;
-                    graphics::RiparianDressingRequest request;
-                    request.bounds = {center_x - 500.0, center_z - 500.0,
-                        center_x + 500.0, center_z + 500.0};
-                    request.maximum_camera_distance = 500.0;
-                    std::vector<building::ParcelFootprint> nearby_parcels;
-                    for (const auto& parcel : parcel_buildings.parcels()) {
-                        const double radius = std::hypot(parcel.footprint.width,
-                            parcel.footprint.depth) * 0.5 + 1.0;
-                        if (parcel.footprint.center_x + radius < request.bounds.minimum_x ||
-                            parcel.footprint.center_x - radius > request.bounds.maximum_x ||
-                            parcel.footprint.center_z + radius < request.bounds.minimum_y ||
-                            parcel.footprint.center_z - radius > request.bounds.maximum_y) continue;
-                        nearby_parcels.push_back(parcel.footprint);
+                const std::array<std::uint64_t,4> riparian_key{terrain_generation_epoch,
+                    next_riparian_terrain,next_riparian_roads,next_riparian_buildings};
+                if (auto ready=riparian_worker.poll()) {
+                    frame_phases.riparian_build_ms=0.0; // Generation now runs on the worker.
+                    if (riparian_visible && ready->key==riparian_key &&
+                        ready->x==next_riparian_x && ready->z==next_riparian_z) {
+                        const auto started=std::chrono::steady_clock::now();
+                        renderer.set_riparian_dressing_mesh(*ready->mesh);
+                        frame_phases.riparian_upload_ms=std::chrono::duration<double,std::milli>(
+                            std::chrono::steady_clock::now()-started).count();
+                        riparian_tile_x=ready->x; riparian_tile_z=ready->z;
+                        riparian_terrain_revision=next_riparian_terrain;
+                        riparian_road_revision=next_riparian_roads;
+                        riparian_building_revision=next_riparian_buildings;
+                        riparian_mesh_active=true;
                     }
-                    graphics::RiparianDressingExclusions exclusions;
-                    exclusions.road = [&](double x, double z, double radius) {
-                        const double query_radius = radius + transport::road_corridor_type(
-                            transport::RoadProfile::HighCapacity).total_width * 0.5;
-                        const transport::RoadWorldPosition minimum{x - query_radius, z - query_radius};
-                        const transport::RoadWorldPosition maximum{x + query_radius, z + query_radius};
-                        for (const auto id : road_source.segments_in_bounds(minimum, maximum)) {
-                            const auto* segment = road_source.find_segment(id);
-                            if (!segment) continue;
-                            const auto* from = road_source.find_node(segment->from_node);
-                            const auto* to = road_source.find_node(segment->to_node);
-                            if (!from || !to) continue;
-                            const auto line = transport::segment_centerline(
-                                *segment, from->position, to->position);
-                            const double clearance = radius +
-                                transport::road_corridor_type(segment->profile).total_width * 0.5;
-                            for (std::size_t index = 1U; index < line.size(); ++index) {
-                                const double dx = line[index].x - line[index - 1U].x;
-                                const double dz = line[index].y - line[index - 1U].y;
-                                const double length_squared = dx * dx + dz * dz;
-                                const double t = length_squared > 1.0e-9 ? std::clamp(
-                                    ((x - line[index - 1U].x) * dx +
-                                     (z - line[index - 1U].y) * dz) / length_squared, 0.0, 1.0) : 0.0;
-                                if (std::hypot(x - (line[index - 1U].x + dx * t),
-                                        z - (line[index - 1U].y + dz * t)) <= clearance) return true;
-                            }
-                        }
-                        return false;
-                    };
-                    exclusions.building = [&](double x, double z, double radius) {
-                        const building::ParcelFootprint prop{x, z,
-                            radius * 2.0, radius * 2.0, 0.0};
-                        return std::any_of(nearby_parcels.begin(), nearby_parcels.end(),
-                            [&](const auto& parcel) {
-                                return building::parcel_footprints_overlap(parcel, prop);
-                            });
-                    };
-                    graphics::RiparianDressingMetrics metrics{};
-                    const auto mesh = graphics::build_riparian_dressing_mesh(
-                        terrain_heightfield, terrain_heightfield.config().seed,
-                        request, exclusions, &metrics);
-                    renderer.set_riparian_dressing_mesh(mesh);
-                    core::log_format(core::LogLevel::Trace,
-                        "Shore dressing vertices {} reeds {} stones {} driftwood {} dune grass {} road reject {} parcel reject {} budget {}",
-                        mesh.vertices.size(), metrics.reeds, metrics.stones, metrics.driftwood, metrics.dune_grass,
-                        metrics.road_rejected, metrics.building_rejected, metrics.budget_rejected);
-                    riparian_tile_x = next_riparian_x;
-                    riparian_tile_z = next_riparian_z;
-                    riparian_terrain_revision = next_riparian_terrain;
-                    riparian_road_revision = next_riparian_roads;
-                    riparian_building_revision = next_riparian_buildings;
-                    riparian_mesh_active = true;
-                } else if (!riparian_visible && riparian_mesh_active) {
+                }
+                const bool riparian_content_changed=next_riparian_terrain!=riparian_terrain_revision ||
+                    next_riparian_roads!=riparian_road_revision ||
+                    next_riparian_buildings!=riparian_building_revision ||
+                    riparian_prefetch_key[0]!=terrain_generation_epoch;
+                // Edits must never leave stale props inside a new road/building.
+                // Camera travel alone keeps the last complete patch visible.
+                if ((!riparian_visible || riparian_content_changed) && riparian_mesh_active) {
                     renderer.set_riparian_dressing_mesh({});
-                    riparian_mesh_active = false;
+                    riparian_mesh_active=false;
+                }
+                if (riparian_visible && !riparian_worker.busy()) {
+                    const bool missing=!riparian_mesh_active || next_riparian_x!=riparian_tile_x ||
+                        next_riparian_z!=riparian_tile_z;
+                    const auto predicted_x=static_cast<std::int32_t>(std::floor(
+                        (camera.center_x+scenery_velocity_x*.75)/riparian_snap));
+                    const auto predicted_z=static_cast<std::int32_t>(std::floor(
+                        (camera.center_y+scenery_velocity_z*.75)/riparian_snap));
+                    const auto wanted=std::pair{missing?next_riparian_x:predicted_x,
+                        missing?next_riparian_z:predicted_z};
+                    if (missing || (wanted!=std::pair{next_riparian_x,next_riparian_z} &&
+                        (!riparian_prefetched || *riparian_prefetched!=wanted || riparian_prefetch_key!=riparian_key))) {
+                        graphics::RiparianStreamJob job;
+                        job.terrain=terrain_heightfield.render_world_snapshot();
+                        job.roads=std::make_shared<const transport::RoadNetworkSource>(road_source);
+                        job.key=riparian_key; job.x=wanted.first; job.z=wanted.second;
+                        const double x=(job.x+.5)*riparian_snap,z=(job.z+.5)*riparian_snap;
+                        for (const auto& parcel:std::as_const(parcel_buildings).parcels()) {
+                            const double radius=std::hypot(parcel.footprint.width,parcel.footprint.depth)*.5+1.0;
+                            if (std::abs(parcel.footprint.center_x-x)<=500+radius &&
+                                std::abs(parcel.footprint.center_z-z)<=500+radius)
+                                job.parcels.push_back(parcel.footprint);
+                        }
+                        riparian_prefetched=wanted;
+                        riparian_prefetch_key=riparian_key;
+                        riparian_worker.submit(std::move(job));
+                    }
                 }
                 // Short grass is derived scenery local to the camera eye.
                 // Expensive city/rail footprint collection happens only when
                 // this small resident disk or physical world content changes.
-                const bool near_grass_visible = camera.world_height < 200.0 &&
+                const bool near_grass_visible = photo_mode && camera.world_height < 200.0 &&
                     rail_zoom_band <= graphics::MetroZoomBand::Block;
+                const auto near_grass_cpu_started = std::chrono::steady_clock::now();
                 if (near_grass_visible) {
                     constexpr double near_grass_snap = 16.0;
                     const auto eye = camera.eye_position();
@@ -530,6 +519,8 @@
                         near_grass_vertex_count = 0U;
                     }
                 }
+                frame_phases.near_grass_cpu_ms = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - near_grass_cpu_started).count();
                 const auto rail_render_lod = visual_road_lod_for_camera(
                     camera.world_height);
                 // Detailed rail is one upload/draw today, so build only the
@@ -2260,6 +2251,14 @@
                         window.show();
                         startup_loading.finish();
                         startup_loading_active = false;
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                        // Release the DOM overlay immediately after the same
+                        // scene/GPU barrier, without waiting for a timed snapshot.
+                        web_modal_input_capture = web_text_input_capture = web_pointer_input_capture = false;
+                        cancel_native_world_input();
+                        if (web_ui_enabled && web_ui.ready())
+                            (void)web_ui.post_json("{\"type\":\"cityLoading\",\"active\":false,\"progress\":1}");
+#endif
                         window.set_input_enabled(true);
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
                         const auto interface_input_at = std::chrono::steady_clock::now();

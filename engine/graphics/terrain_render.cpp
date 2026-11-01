@@ -1496,6 +1496,21 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
 }
 } // namespace
 
+void WaterRenderPageCache::accept_streamed(WaterRenderPage page) {
+    pages_.insert_or_assign(page.id,std::move(page));
+    publish_pages();
+    metrics_.pages=pages_.size();
+}
+
+std::vector<WaterRenderPage> WaterRenderPageCache::release_pages() {
+    std::vector<WaterRenderPage> result;
+    result.reserve(pages_.size());
+    for (auto& [id,page]:pages_) result.push_back(std::move(page));
+    pages_.clear();
+    page_views_.clear();
+    return result;
+}
+
 const WaterRenderMetrics& WaterRenderPageCache::upsert_streamed(
     const terrain::TerrainHeightfield& heightfield, terrain::TerrainPageCoord coord,
     std::span<const terrain::TerrainPageCoord> halo) {

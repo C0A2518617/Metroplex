@@ -11,11 +11,21 @@
 <link rel="stylesheet" href="styles/docks.css">
 <link rel="stylesheet" href="styles/hud-clarity.css">
 <link rel="stylesheet" href="styles/hud-workspace.css">
+<link rel="stylesheet" href="styles/options-workspace.css">
+<link rel="stylesheet" href="styles/loading-screen.css">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Metroplex</title>
 
 </head>
 <body data-ui-theme="civic95">
+<section id="cityLoadingScreen" role="status" aria-live="polite" aria-label="都市を準備しています">
+  <div class="city-loading-brand">METROPLEX</div>
+  <h1 id="cityLoadingStage">都市を準備しています</h1>
+  <p id="cityLoadingHint">読み込み中は都市の時間が進みません。</p>
+  <div id="cityLoadingProgress" role="progressbar" aria-label="読み込み"><span></span></div>
+  <output id="cityLoadingPercent" aria-live="off"></output>
+</section>
+<script src="legacy/loading-screen.js"></script>
 <script src="money.js"></script>
 <script src="legacy/material-theme.js"></script>
 <div id="metroplexCursor" aria-hidden="true"></div>
@@ -1427,6 +1437,7 @@
 <script src="legacy/glass-ui-interaction.js"></script>
 <script src="icons/glass-ui-icons.js"></script>
 <script src="legacy/visual-inspector.js"></script>
+<script src="legacy/options-workspace.js"></script>
 <script src="legacy/music-player.js"></script>
 <script src="legacy/disasters.js"></script>
 <script src="legacy/infrastructure-plans.js"></script>

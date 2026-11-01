@@ -12,6 +12,12 @@
                 double web_snapshot_ms = 0.0, native_ui_ms = 0.0;
                 double render_call_ms = 0.0, frame_cap_ms = 0.0;
                 double loop_prefix_ms = 0.0, frame_tail_ms = 0.0, capacity_inputs_ms = 0.0;
+                // The prefix belongs to the current loop entry; renderer input
+                // metrics below belong to the previous submitted frame.
+                double loop_input_wait_ms = 0.0;
+                double vegetation_visibility_ms = 0.0;
+                double riparian_build_ms = 0.0, riparian_upload_ms = 0.0, riparian_log_ms = 0.0;
+                double near_grass_cpu_ms = 0.0;
                 std::array<double, 4> civic_inner_ms{};
                 std::array<double, 4> goods_inner_ms{};
                 // Sub-timings of other_ms; not additional frame time.

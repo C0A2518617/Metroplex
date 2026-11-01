@@ -2599,13 +2599,13 @@ window.enrichCityArticle = (source, locale) => {
     if (event.target === frame) event.preventDefault();
   });
 
-  const publishInputCapture = () => {
+  const publishInputCapture = (force = false) => {
     const state = {
       modal:blockingModalOpen(), text:textEntry(document.activeElement),
       pointer:uiPointerCapture.active(),
     };
     const serialized = `${state.modal}:${state.text}:${state.pointer}`;
-    if (serialized === lastInputCapture) return;
+    if (!force && serialized === lastInputCapture) return;
     lastInputCapture = serialized;
     send({ type:'uiInputCapture', ...state });
   };
@@ -2658,6 +2658,12 @@ window.enrichCityArticle = (source, locale) => {
     publishInputCapture();
   });
   publishInputCapture();
+
+  window.addEventListener('metroplex:loadingfinished', () => {
+    uiPointerCapture.release();
+    releaseWorldInput();
+    publishInputCapture(true);
+  });
 
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented) return;
@@ -2988,7 +2994,8 @@ window.enrichCityArticle = (source, locale) => {
       }
       // END EFFECTIVE SIMULATION SPEED HUD
       if (performanceDetail) performanceDetail.textContent =
-        `CPU ${cpu.toFixed(1)} · GPU ${gpu.toFixed(1)} · SIM ${simulation.toFixed(1)} ms`;
+        `DrawCPU ${cpu.toFixed(1)}ms · GPU ${gpu.toFixed(1)}ms · SIM ${simulation.toFixed(1)}ms · Frame ${Number(performance.frameMs || 1000 / Math.max(1,fps)).toFixed(1)}ms`;
+      if (performanceDetail) performanceDetail.title = `DrawCPU = 描画コマンド提出のCPU時間（CPU全体の使用率ではありません）。GPU / SIMも処理時間です。上限待ち ${Number(performance.frameCapMs || 0).toFixed(1)}ms / GPU待ち ${Number(performance.gpuWaitMs || 0).toFixed(1)}ms。CPUとGPUは並列に動くため単純加算できません。`;
       const coord = value => Number.isFinite(Number(value)) ? Math.round(Number(value)).toLocaleString() : '—';
       if (performanceCameraPosition) performanceCameraPosition.textContent =
         `X ${coord(performance.cameraX)} / Y ${coord(performance.cameraY)} / Z ${coord(performance.cameraZ)} m`;

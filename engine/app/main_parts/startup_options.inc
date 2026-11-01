@@ -904,17 +904,28 @@
             arguments.find(L"--simulate-gpu-failure") != std::wstring::npos || city_soak || roads_zones_gate_requested;
         report_fatal_to_user = interactive_window_mode && !automated_startup &&
             !startup_ux_test && !startup_cancel_test;
+        platform::windows::Win32Window window;
         platform::windows::StartupLoadingWindow startup_loading;
         bool startup_loading_active = interactive_window_mode && !automated_startup;
+        float startup_loading_progress = 0.0F;
         app::CityPresentationGate city_presentation_gate;
+        if (startup_loading_active) {
+            if (!window.create(L"Metroplex",shipping_settings.width,shipping_settings.height,{},
+                    startup_fullscreen,startup_fullscreen)) throw std::runtime_error("Could not create Metroplex window");
+            window.set_input_enabled(false);
+            window.set_close_request_callback([&] {startup_loading.cancel();return false;});
+            window.show();
+        }
         if (startup_loading_active && !startup_loading.start(shipping_settings.width,
                 shipping_settings.height, L"Metroplex", hachiyo_city_fixture ? L"八葉 / HACHIYO · 80M" :
                     shinkyo_city_fixture ? L"新京 / SHINKYO" : localized_wide(L"都市をつくる、その前に。", L"YOUR NEXT CITY STARTS HERE"),
-                shipping_settings.language != "en", startup_fullscreen))
+                shipping_settings.language != "en", startup_fullscreen,window.native_handle()))
             throw std::runtime_error("Could not create the startup loading window");
         const auto startup_stage = [&](float progress, const wchar_t* ja, const wchar_t* en) {
+            startup_loading_progress = progress;
             if (startup_cancel_test && progress >= .38F) startup_loading.cancel();
             if (startup_loading.cancelled()) throw StartupCancelled{};
+            if (startup_loading_active && !window.pump_messages()) throw StartupCancelled{};
             if (startup_loading_active) startup_loading.set_progress(progress, localized_wide(ja, en),
                 localized_wide(L"準備が整うと自動で街に移ります。読み込み中は都市の時間が進みません。",
                     L"Your city opens when ready. Simulation is paused during loading."));
@@ -925,7 +936,6 @@
                 std::chrono::duration<double>(std::chrono::steady_clock::now()-startup_started).count());
         };
         startup_stage(.02F, L"描画エンジンを準備しています", L"Preparing graphics");
-        platform::windows::Win32Window window;
         window.set_message_diagnostics_enabled(!perf_capture_path.empty());
         graphics::dx12::Dx12Renderer renderer;
         const bool native_glass_legacy_only = launch_arguments.has_exact_flag(L"--native-glass-toolbar");
@@ -1096,7 +1106,7 @@
 #else
         const auto native_glass_ready = [&] { (void)native_glass_surfaces_enabled; return false; };
 #endif
-        if (!window.create(L"Metroplex", shipping_settings.width, shipping_settings.height, [&](std::uint32_t width, std::uint32_t height) {
+        const auto on_window_resize=[&](std::uint32_t width,std::uint32_t height) {
                 renderer.resize(width, height);
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
                 if (native_glass_surfaces_enabled || native_glass_toolbar_opt_in || native_glass_benchmark) {
@@ -1109,7 +1119,10 @@
                 }
                 web_ui.resize(width, height);
 #endif
-            }, quality_capture_resolution.has_value() || playable_city_capture || startup_fullscreen ||
+            };
+        window.set_resize_callback(on_window_resize);
+        if (!window.native_handle() && !window.create(L"Metroplex",shipping_settings.width,shipping_settings.height,
+                on_window_resize,quality_capture_resolution.has_value() || playable_city_capture || startup_fullscreen ||
                 (!perf_capture_path.empty() && playable_city_cab_demo),
                 startup_fullscreen)) {
             core::log(core::LogLevel::Fatal, "Metroplex window creation failed");
@@ -1548,6 +1561,7 @@
         std::uint64_t terrain_cutout_edit_generation = std::numeric_limits<std::uint64_t>::max();
         std::vector<graphics::TerrainRenderCutout> cached_terrain_cutouts;
         graphics::WaterRenderPageCache water_cache;
+        graphics::WaterStreamWorker water_stream_worker;
         graphics::MetroOverviewMesh metro_ground_fallback;
         std::uint64_t metro_ground_fallback_hash = 0;
         transport::RoadWorldPosition resident_landscape_focus{};

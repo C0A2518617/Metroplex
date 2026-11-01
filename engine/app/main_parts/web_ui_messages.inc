@@ -75,8 +75,16 @@
                     core::log(core::LogLevel::Info, "Web UI bridge ready");
                     continue;
                 }
-                // Only the readiness handshake is accepted until a complete
-                // city frame is resident. Queued clicks cannot mutate bootstrap state.
+                // Ownership notifications must survive loading: otherwise the
+                // modal/pointer release is dropped and stays cached in JS until Esc.
+                if (*type == "uiInputCapture") {
+                    web_modal_input_capture = message.boolean("modal").value_or(false);
+                    web_text_input_capture = message.boolean("text").value_or(false);
+                    web_pointer_input_capture = message.boolean("pointer").value_or(false);
+                    if (web_world_input_blocked()) cancel_native_world_input();
+                    continue;
+                }
+                // Gameplay commands remain blocked until the scene is resident.
                 if (startup_loading_active) continue;
                 if (*type == "nativeGlassBegin" || *type == "nativeGlassSurface" || *type == "nativeGlassCommit") {
                     if (!native_glass_surfaces_enabled || !web_ui.ready() || !web_ui.visible()) continue;
@@ -286,13 +294,6 @@
                     }
                     continue;
                 }
-                if (*type == "uiInputCapture") {
-                    web_modal_input_capture = message.boolean("modal").value_or(false);
-                    web_text_input_capture = message.boolean("text").value_or(false);
-                    web_pointer_input_capture = message.boolean("pointer").value_or(false);
-                    if (web_world_input_blocked()) cancel_native_world_input();
-                    continue;
-                }
                 if (*type == "constructionExerciseDiagnostic") {
                     core::log_format(core::LogLevel::Info,
                         "Construction UI click index={} found={} disabled={} feature={}",
@@ -497,6 +498,12 @@
                         shipping_settings.ui_volume, shipping_settings.effects_volume,
                         shipping_settings.ambient_volume, shipping_settings.music_volume,
                         shipping_settings.muted});
+                    continue;
+                }
+                if (*type == "displaySettings") {
+                    const auto rate=message.number("frameRate").value_or(60.0);
+                    if (std::isfinite(rate) && std::floor(rate)==rate && rate>=30.0 && rate<=240.0)
+                        shipping_settings.frame_rate_limit=static_cast<std::uint32_t>(rate);
                     continue;
                 }
                 if (*type == "screenshot") {
@@ -907,6 +914,13 @@
                             visual_inspector_status = "プリセット適用済み・未保存";
                         }
                     } else if (*type == "visualTuning") {
+                        // Editing a preset becomes an editable custom copy of
+                        // its effective appearance, rather than a frozen override.
+                        if (message.string("key").value_or("") != "renderPurpose" &&
+                            visual_tuning.get(graphics::VisualTuningId::RenderPurpose) != 0.F) {
+                            visual_tuning = graphics::visual_tuning_for_purpose(visual_tuning);
+                            (void)visual_tuning.set("renderPurpose", 0.F);
+                        }
                         accepted = visual_tuning.set(message.string("key").value_or(""),
                             static_cast<float>(message.number("value").value_or(0.0)));
                         if (accepted) visual_inspector_status = "適用済み・未保存";

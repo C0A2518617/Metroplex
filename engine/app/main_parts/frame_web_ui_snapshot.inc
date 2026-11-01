@@ -1618,6 +1618,8 @@
                     problem_json << ']';
                     ui_timing_mark(7); // markers
                     snapshot << "{\"type\":\"snapshot\",\"protocolVersion\":1"
+                        << ",\"loading\":{\"active\":" << (startup_loading_active ? "true" : "false")
+                        << ",\"progress\":" << startup_loading_progress << '}'
                         << ",\"terrainVisualization\":{\"mode\":\"" <<
                             (terrain_visualization_mode==graphics::TerrainVisualizationMode::Contours?"Contours":
                              terrain_visualization_mode==graphics::TerrainVisualizationMode::Heatmap?"Heatmap":"None") << "\"}"
@@ -1752,6 +1754,8 @@
                         << ",\"fullscreen\":" << (window.fullscreen() ? "true" : "false")
                         << ",\"cinematicLens\":" << (shipping_settings.cinematic_lens ? "true" : "false")
                         << ",\"frameRate\":" << shipping_settings.frame_rate_limit
+                        << ",\"renderScaleActual\":" << renderer.frame_metrics().render_scale
+                        << ",\"dynamicResolutionTargetActualMs\":" << renderer.adaptive_resolution_target_ms()
                         << ",\"performanceOverlay\":" << (shipping_settings.performance_overlay ? "true" : "false")
                         << ",\"panSpeed\":" << shipping_settings.pan_speed
                         << ",\"zoomSpeed\":" << shipping_settings.zoom_speed
@@ -1790,6 +1794,9 @@
                         << ",\"cpuMs\":" << previous_render_metrics.cpu_submission_ms
                         << ",\"gpuMs\":" << previous_render_metrics.gpu_frame_ms
                         << ",\"simulationMs\":" << previous_simulation_ms
+                        << ",\"frameMs\":" << raw_frame_delta * 1000.0
+                        << ",\"frameCapMs\":" << previous_frame_phases.frame_cap_ms
+                        << ",\"gpuWaitMs\":" << previous_render_metrics.input_frame_wait_ms
                         << ",\"effectiveSpeed\":" << simulation_speed_meter.effective()
                         << ",\"requestedSpeed\":" << simulation_speed_meter.requested()
                         << ",\"speedPercent\":" << simulation_speed_meter.percent()

@@ -260,6 +260,8 @@ struct WaterRenderMetrics {
 
 class WaterRenderPageCache {
 public:
+    void accept_streamed(WaterRenderPage page);
+    std::vector<WaterRenderPage> release_pages();
     // Camera streaming only. Hachiyo's globally authored water classification
     // does not consume drainage accumulation; other generators retain it.
     const WaterRenderMetrics& upsert_streamed(const terrain::TerrainHeightfield& heightfield,

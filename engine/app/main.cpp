@@ -169,6 +169,7 @@
 #include "engine/graphics/near_grass.h"
 #include "engine/graphics/near_grass_surface_mask.h"
 #include "engine/graphics/near_grass_worker.h"
+#include "engine/graphics/scenery_stream_worker.h"
 #include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
 #include "engine/utilities/shared_utility_node.h"
@@ -275,6 +276,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (startup_loading.cancelled()) throw StartupCancelled{};
             if (!web_ui.ready()) std::this_thread::sleep_for(std::chrono::milliseconds{2});
         }
+        // GDI child windows cannot safely overlap an already-presenting flip
+        // swapchain. Hand off to the opaque DOM loader before the first present;
+        // subsequent city loads use that same WebView without another HWND.
+        if (web_ui_enabled && web_ui.ready()) startup_loading.finish();
         if (ui_screenshot_view == L"photo" && !web_ui.exercise_photo_controls_for_test(0))
             throw std::runtime_error("Photo settings screenshot requires Web UI");
         const auto city_startup_test_started = std::chrono::steady_clock::now();
@@ -327,6 +332,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::array<double, 8> runtime_wait_profile{};
         std::uint64_t transport_async_yielded_batches = 0;
         double message_pump_ms = 0.0;
+        double loop_input_wait_ms = 0.0;
         auto post_sim_started = std::chrono::steady_clock::now();
         auto prepare_draw_started = post_sim_started;
         auto loop_prefix_started = post_sim_started;
@@ -469,7 +475,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     frame_cap_started - frame_tail_started).count();
                 const auto target_frame_time = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                     std::chrono::duration<double>{1.0 / static_cast<double>(perf_ui_soak ? 60U : shipping_settings.frame_rate_limit)});
-                const auto deadline = frame_time + target_frame_time;
+                // Include the input/GPU fence wait and message pump in this
+                // frame's budget; starting after them quietly lowers the cap.
+                const auto deadline = loop_prefix_started + target_frame_time;
                 const auto remaining = deadline - std::chrono::steady_clock::now();
                 if (remaining > std::chrono::steady_clock::duration::zero()) {
                     bool waited = false;

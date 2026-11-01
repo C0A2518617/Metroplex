@@ -15,6 +15,7 @@ param(
     [double]$CameraPitch=0.936, [double]$CameraYaw=-1.383,
     [switch]$RoadDiagnostics,
     [switch]$SceneCapture,
+    [switch]$NoUiPreview,
     [switch]$ZoningEditTest,
     [switch]$Cinematic,
     [switch]$FilmLens,
@@ -74,6 +75,7 @@ if($SynchronousActors) { $arguments+='--perf-sync-road-activity' }
 $arguments+='--perf-camera-fov='+($CameraFov*[Math]::PI/180).ToString([Globalization.CultureInfo]::InvariantCulture)
 if($RoadDiagnostics) { $arguments+='--perf-road-diagnostics' }
 if($SceneCapture) { $arguments+='--perf-scene-capture' }
+if($NoUiPreview) { $arguments+='--perf-no-ui-preview' }
 if($ZoningEditTest) { $arguments+='--perf-zoning-edit-test' }
 if($Cinematic) { $arguments+='--cinematic' }
 if($FilmLens) { $arguments+='--cinematic-lens' }
@@ -102,7 +104,7 @@ Get-ChildItem -LiteralPath (Join-Path $repo 'build/web-ui-release/bin/shaders') 
     shader_sha256=$shaderHashes
     created=(Get-Date).ToString('o'); arguments=$arguments
     fresh_terrain=$FreshTerrain; seed=$Seed; terrain_transition_probe=[bool]$TransitionProbe
-    note='Isolated profile, copied save or fresh generated terrain. Scene readback is included in timing; not a play-performance benchmark.'
+    note=$(if($SceneCapture) {'Isolated profile. Scene readback is included in timing; not a play-performance benchmark.'} else {'Isolated profile, copied save or fresh generated terrain. No scene readback. UI preview is disabled only with NoUiPreview.'})
 } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $destination 'capture.json') -Encoding utf8
 $previousLocal=$env:LOCALAPPDATA
 try {

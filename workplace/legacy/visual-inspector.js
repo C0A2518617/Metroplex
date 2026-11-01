@@ -28,6 +28,7 @@
     return requestId;
   };
   const setOpen = value => {
+    if (value && window.MetroplexOptions?.ownsVisualControls) {window.MetroplexOptions.openGraphics();return;}
     const settings = document.getElementById('systemSettingsLayer');
     if (value && settings && settings.hidden === false) { settings.hidden = true; send({type:'control',name:'SettingsBack'}); }
     open = value;
@@ -47,6 +48,7 @@
     performance:['GPU負荷と品質','GPU budget / quality'], audio:['列車音','Train audio']
   };
   function update(snapshot, inspection, budget) {
+    window.MetroplexOptions?.updateVisual(snapshot,budget);
     const budgetOutput = document.getElementById('visualGpuBudgetStatus');
     if (budgetOutput && budget?.measured) budgetOutput.textContent = language() === 'en' ?
       `GPU ${Number(budget.milliseconds).toFixed(2)} ms · quality tier ${budget.tier} · detail ${Math.round(budget.detailScale*100)}% · material ${Math.round(budget.materialScale*100)}% · post ${Math.round((budget.postScale ?? 1)*100)}% · shadows ${budget.shadowCascades}` :
@@ -80,6 +82,7 @@
       (purpose === 1 ? 'Lighter shadows and detail reduce GPU load.' : purpose === 3 ? 'Photo reflections, contact shadows and distant detail are active. Restore gameplay quality in ProCamera.' : 'Balanced city detail and lighting. Additional photo quality is available in ProCamera.') :
       (purpose === 1 ? '影と細部を軽くしてGPU負荷を抑えます。' : purpose === 3 ? '撮影用の反射・接地影・遠景品質が有効です。カメラで通常の品質へ戻せます。' : '街の細部と光を整えます。撮影時の追加品質はカメラから変更できます。');
     sequence = Math.max(sequence, Number(snapshot.requestId) || 0);
+    if (window.MetroplexOptions?.ownsVisualControls) return;
     if (lastRevision === snapshot.revision && lastRequestId === snapshot.requestId && !budget?.measured) {
       if (status) status.textContent = snapshot.status || '';
       return;
@@ -163,8 +166,7 @@
   window.addEventListener?.('metroplex:photomodeexit', restorePhotoQuality);
   document.getElementById('visualPresetStandard')?.addEventListener('click', () => {
     photoRestore = null;
-    send({type:'visualTuning',key:'renderPurpose',value:0});
-    send({type:'control',name:'SettingsGraphicsMedium'});
+    send({type:'visualRenderPreset',purpose:0});
   });
   for (const preset of presetButtons) {
     document.getElementById(preset.id)?.addEventListener('click', () => {
@@ -231,5 +233,6 @@
       list.append(row);
     }
   };
-  window.MetroplexVisualInspector = {updateTenants,isOpen:() => open, close:() => setOpen(false), update, updatePlacement};
+  window.MetroplexVisualInspector = {setTuning:(key,value)=>send({type:'visualTuning',key,value}),
+    save:()=>send({type:'visualTuningSave'}),applyPreset:purpose=>{photoRestore=null;return send({type:'visualRenderPreset',purpose});},updateTenants,isOpen:() => open, close:() => setOpen(false), update, updatePlacement};
 })();

@@ -35,6 +35,7 @@
 #include "engine/graphics/building_visual_event.h"
 #include "engine/terrain/terrain_material.h"
 #include "engine/ui/ui_mesh.h"
+#include "engine/jobs/job_system.h"
 
 #include <Windows.h>
 #include <d3d12.h>
@@ -527,6 +528,7 @@ public:
         }
         if (visual_tuning_.get(VisualTuningId::ShadowDistance) !=
             tuning.get(VisualTuningId::ShadowDistance) ||
+            visual_tuning_.get(VisualTuningId::ShadowLength) != tuning.get(VisualTuningId::ShadowLength) ||
             visual_tuning_.get(VisualTuningId::DetailPixelThreshold) !=
                 tuning.get(VisualTuningId::DetailPixelThreshold) ||
             visual_tuning_.get(VisualTuningId::DetailRadius) !=
@@ -554,7 +556,32 @@ public:
         return visual_tuning_;
     }
     [[nodiscard]] VisualGpuBudgetStatus gpu_budget_status() const noexcept {
+        if (presentation_photo_) {
+            auto photo=visual_tuning_;
+            (void)photo.set(VisualTuningId::GpuTimeBudgetMs,0.F);
+            return gpu_budget_controller_.status(photo);
+        }
         return gpu_budget_controller_.status(visual_tuning_);
+    }
+    [[nodiscard]] unsigned active_shadow_cascades() const noexcept {
+        return std::max(1U, std::min<unsigned>(visual_quality_ == 0U ? 2U : shadow_cascade_count_,
+            gpu_budget_status().shadow_cascades));
+    }
+    void observe_presentation_pressure(float cpu_ms, bool moving, bool photo) noexcept {
+        presentation_moving_=moving;
+        presentation_photo_=photo;
+        if (!photo && !deterministic_capture_ && photo_effects_[1]<=0.F)
+            gpu_budget_controller_.observe_cpu(cpu_ms,visual_tuning_.get(VisualTuningId::GpuTimeBudgetMs));
+    }
+    void set_adaptive_resolution_context(unsigned fps, bool loading) noexcept {
+        adaptive_frame_rate_limit_ = std::clamp(fps, 30U, 240U);
+        adaptive_loading_ = loading;
+    }
+    [[nodiscard]] float adaptive_resolution_target_ms() const noexcept {
+        const auto manual = visual_tuning_.get(VisualTuningId::DynamicResolutionTargetMs);
+        if (!(manual > 0.F)) return 0.F;
+        return visual_tuning_.get(VisualTuningId::DynamicResolutionAutoTarget) > .5F ?
+            DynamicResolutionController::automatic_target_ms(adaptive_frame_rate_limit_) : manual;
     }
     // CPU road/actor/building LOD callers use the same effective limits as
     // this renderer. Requested Inspector values remain separately persisted.
@@ -566,6 +593,8 @@ public:
             visual_tuning_.get(VisualTuningId::DetailPixelThreshold) / near_scale);
         (void)effective.set(VisualTuningId::DetailRadius,
             visual_tuning_.get(VisualTuningId::DetailRadius) * near_scale);
+        (void)effective.set(VisualTuningId::VegetationDetail,
+            visual_tuning_.get(VisualTuningId::VegetationDetail) * std::max(.65F,near_scale));
         (void)effective.set(VisualTuningId::MaterialBump,
             budget.material_scale < .75F ? 0.0F :
                 visual_tuning_.get(VisualTuningId::MaterialBump) * budget.material_scale);
@@ -1418,6 +1447,9 @@ private:
     std::size_t vegetation_staging_cursor_ = 0U;
     std::uint64_t vegetation_scene_revision_ = 0U;
     bool resident_vegetation_mode_ = false;
+    jobs::JobSystem vegetation_release_jobs_{1U};
+    bool presentation_moving_ = false;
+    bool presentation_photo_ = false;
     bool pv_overview_overlay_ = false;
     std::vector<VegetationDraw> vegetation_color_draws_;
     std::array<std::vector<VegetationDraw>,3U> vegetation_shadow_draws_;
@@ -1747,6 +1779,8 @@ private:
     VisualTuningValues visual_tuning_{};
     VisualGpuBudgetController gpu_budget_controller_{};
     DynamicResolutionController dynamic_resolution_{};
+    unsigned adaptive_frame_rate_limit_ = 60U;
+    bool adaptive_loading_ = false;
     std::uint32_t visual_quality_ = 1U;
     bool cinematic_ = false;
     bool cinematic_lens_ = false;

@@ -32,7 +32,7 @@ enum class VisualTuningId : std::size_t {
     TsunamiBandWidth, MidDetailDensity, NightAmbient,
     ColorContrast, ColorSaturation, ColorTemperature, ColorVignette, ColorGrain,
     BloomThreshold, BloomKnee, BloomRadius,
-    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, DynamicResolutionTargetMs, Count
+    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, DynamicResolutionTargetMs, DynamicResolutionAutoTarget, ShadowLength, Count
 };
 
 struct VisualTuningDescriptor {
@@ -93,7 +93,7 @@ inline constexpr std::array<VisualTuningDescriptor,
     {VisualTuningId::ExplosionFlash, "explosionFlash", "disaster", "爆発の閃光", 0.0F, 3.0F, .05F, 1.0F},
     {VisualTuningId::UltraNearDetailDensity, "ultraNearDetailDensity", "cityDetail", "超近景の小物密度", 0.0F, 2.0F, .05F, 1.3F},
     {VisualTuningId::NearDetailDensity, "nearDetailDensity", "cityDetail", "近景の小物密度", 0.0F, 2.0F, .05F, .7F},
-    {VisualTuningId::GpuTimeBudgetMs, "gpuTimeBudgetMs", "performance", "GPU時間予算（0=無制限）", 0.0F, 33.0F, .5F, 0.0F},
+    {VisualTuningId::GpuTimeBudgetMs, "gpuTimeBudgetMs", "performance", "GPU時間予算（0=無制限）", 0.0F, 33.0F, .5F, 16.0F},
     {VisualTuningId::GpuNearRadiusLimit, "gpuNearRadiusLimit", "performance", "近景半径の上限比", .25F, 1.0F, .05F, 1.0F},
     {VisualTuningId::GpuMaterialQualityLimit, "gpuMaterialQualityLimit", "performance", "材質品質の上限比", .25F, 1.0F, .05F, 1.0F},
     {VisualTuningId::GpuShadowCascadeLimit, "gpuShadowCascadeLimit", "performance", "影カスケードの上限", 1.0F, 3.0F, 1.0F, 3.0F},
@@ -133,17 +133,19 @@ inline constexpr std::array<VisualTuningDescriptor,
     {VisualTuningId::BloomLowCost, "bloomLowCost", "lighting", "Low budget bloom filter", 0.0F, 1.0F, 1.0F, 0.0F},
     {VisualTuningId::GlassSceneReflection, "glassSceneReflection", "material", "Clear glass scene reflection", 0.0F, 1.0F, 1.0F, 0.0F},
     {VisualTuningId::GlassPhysicalTransmission, "glassPhysicalTransmission", "material", "Clear glass absorption", 0.0F, 1.0F, 1.0F, 0.0F},
-    {VisualTuningId::RenderPurpose, "renderPurpose", "performance", "Purpose: 0 custom / 1 low PC / 2 high PC / 3 photo", 0.0F, 3.0F, 1.0F, 0.0F},
+    {VisualTuningId::RenderPurpose, "renderPurpose", "performance", "0 Mid/custom / 1 Low / 2 High / 3 photo / 4 XHigh / 5 Max", 0.0F, 5.0F, 1.0F, 0.0F},
     {VisualTuningId::InteriorSkyOcclusion, "interiorSkyOcclusion", "lighting", "Interior sky visibility", 0.0F, 1.0F, .05F, 0.0F},
     {VisualTuningId::RenderScale, "renderScale", "performance", "3D render scale", .5F, 1.F, .05F, 1.F},
-    {VisualTuningId::DynamicResolutionMinimum, "dynamicResolutionMinimum", "performance", "Adaptive 3D minimum", .5F, 1.F, .05F, .7F},
+    {VisualTuningId::DynamicResolutionMinimum, "dynamicResolutionMinimum", "performance", "Adaptive 3D minimum", .5F, 1.F, .05F, .75F},
     {VisualTuningId::ShadowFarResolution, "shadowFarResolution", "performance", "Far shadow resolution ratio", .5F, 1.F, .5F, .5F},
     {VisualTuningId::ShadowDetailPixels, "shadowDetailPixels", "performance", "Shadow detail minimum pixels", 0.F, 2.F, .25F, .5F},
     {VisualTuningId::DistantShadowFilter, "distantShadowFilter", "performance", "Reduced distant shadow filter", 0.F, 1.F, 1.F, 1.F},
     {VisualTuningId::TerrainDetailBudget, "terrainDetailBudget", "performance", "Terrain detail budget", .25F, 1.F, .05F, .75F},
     {VisualTuningId::PostDetailBudget, "postDetailBudget", "performance", "Post detail budget", .25F, 1.F, .05F, .75F},
-    {VisualTuningId::ShadowResolution, "shadowResolution", "performance", "Shadow map resolution ratio", .25F, 1.F, .25F, 1.F},
+    {VisualTuningId::ShadowResolution, "shadowResolution", "performance", "Shadow map resolution ratio", .25F, 2.F, .25F, 1.F},
     {VisualTuningId::DynamicResolutionTargetMs, "dynamicResolutionTargetMs", "performance", "Adaptive 3D scale GPU target ms (0=off)", 0.F, 33.F, .5F, 15.5F},
+    {VisualTuningId::DynamicResolutionAutoTarget, "dynamicResolutionAutoTarget", "performance", "Match adaptive GPU target to FPS limit", 0.F, 1.F, 1.F, 1.F},
+    {VisualTuningId::ShadowLength, "shadowLength", "shadow", "影の長さ倍率", .5F, 2.F, .1F, 1.F},
 }};
 
 [[nodiscard]] constexpr std::span<const VisualTuningDescriptor> visual_tuning_descriptors() noexcept {

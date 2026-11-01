@@ -259,6 +259,12 @@
         std::uint64_t riparian_terrain_revision = 0U, riparian_road_revision = 0U,
             riparian_building_revision = 0U;
         bool riparian_mesh_active = false;
+        graphics::RiparianStreamWorker riparian_worker;
+        std::optional<std::pair<std::int32_t,std::int32_t>> riparian_prefetched;
+        std::array<std::uint64_t,4> riparian_prefetch_key{};
+        double scenery_velocity_x=0.0, scenery_velocity_z=0.0;
+        double scenery_last_x=0.0, scenery_last_z=0.0;
+        bool scenery_pose_valid=false;
         std::int64_t near_grass_tile_x = std::numeric_limits<std::int64_t>::min();
         std::int64_t near_grass_tile_z = std::numeric_limits<std::int64_t>::min();
         std::array<std::uint64_t,12U> near_grass_content_key{};
