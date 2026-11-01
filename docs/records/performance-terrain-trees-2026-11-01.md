@@ -2,6 +2,15 @@
 
 人口43人の街が約29 FPSしか出なかった問題の記録。木は深度プリパス、地形は材質の焼き付けで軽くした。カメラ移動中の引っ掛かりは未解決。
 
+## 別のPCで続けるとき
+
+- **この記録の数字は Radeon 内蔵GPU（7530U相当）のもの。** 速いPCでは同じ値にならない。そのPCで前後を測り直し、差で判断する。発売時の目標環境の確認には、内蔵GPUの実機か同等の環境が要る。速いPCで軽くなっても、内蔵GPUで軽くなったとは言えない。
+- **セーブはリポジトリにない。** 人口43人の街（下記のフォルダの `city.mplxsave`、約2MB）を手で移す。無いときは別の街で測り、カメラ座標をその街に合わせる。
+- 利用者の設定（`%LOCALAPPDATA%\Metroplex\settings.ini` の上限30、`visual_inspector.ini` の6割固定）もPCごとに別。計測は隔離プロファイルなので影響しないが、実プレイの体感は変わる。
+- `out/` の撮影結果と比較画像は移らない。必要なら撮り直す。
+- 次にやることは、この記録の「次にやること」と [06 現状と課題](../06_現状と課題.md) にある。
+- 移動中の計測は速いPCでも必ず行う。CPUのスパイクはGPUが速くても残る可能性がある。
+
 ## 測り方
 
 保存都市の計測は `scripts/measure_saved_city.ps1` を使う。元のセーブは必ずコピーしてから渡す。
@@ -14,6 +23,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/measure_saved_city.p
 ```
 
 - 出力先は毎回新しい名前にする。結果は `<OutputRoot>/result.txt`。
+- 画像が要るときは `-SceneCapture`（結果は `result.txt.scene.bmp`）。カメラ移動は `-PanSpeed 60`（半径500mの円を毎秒60m）。連続ズームは `-ZoomSweep`。
 - カメラ座標は計測に使った街のもの。街が変われば道路の位置に合わせる。
 - 検証した街のセーブは `%LOCALAPPDATA%\Metroplex\saves\cities\` の下にある。人口43人の街は `bb36c53b2c70d39274b468e878f11d84`。
 - `result.txt` の `actual_population` がその街の人口と合うことを**必ず確かめる**。
