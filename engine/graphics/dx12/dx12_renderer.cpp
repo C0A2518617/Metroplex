@@ -1947,6 +1947,10 @@ void Dx12Renderer::create_terrain_pipeline() {
     const auto atlas_value_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_VIRTUAL_MATERIAL",
         atlas_value.data(),static_cast<DWORD>(atlas_value.size()));
     virtual_material_enabled_=validated_render_feature_enabled(atlas_value_length,atlas_value[0]);
+    std::array<wchar_t,3> density_value{};
+    const auto density_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_VIRTUAL_SCREEN_DENSITY",
+        density_value.data(),static_cast<DWORD>(density_value.size()));
+    virtual_material_screen_density_=validated_render_feature_enabled(density_length,density_value[0]);
     virtual_material_pipelines_.clear();virtual_material_mip_pipeline_.Reset();
     std::array<std::vector<std::byte>,5> virtual_shaders;
     if(virtual_material_enabled_)try {
@@ -10224,21 +10228,26 @@ void Dx12Renderer::render_frame() {
         if(!virtual_atlas_)virtual_atlas_=std::make_unique<VirtualMaterialAtlasResources>();
         if(!virtual_atlas_->colors[0])virtual_atlas_->create(device_.Get());
         auto& atlas=*virtual_atlas_;
-        const double selected_base=virtual_material_atlas::select_base(camera_constants[18],atlas.plan.base_metres());
+        // Doubling the tile size keeps a whole 1080p view inside the 256 slots.
+        const double selected_base=virtual_material_atlas::select_base(
+            camera_constants[18]*(virtual_material_screen_density_?2.:1.),atlas.plan.base_metres());
         if(selected_base!=atlas.plan.base_metres()) {
             for(const auto& slot:atlas.plan.slots)if(slot.ready)++atlas_invalidated;
             atlas.plan.set_base(selected_base);
         }
         std::vector<std::uint64_t> atlas_material_key{terrain_seed_,static_cast<unsigned>(terrain_fixture_),road_texture_slices_,
-            reinterpret_cast<std::uintptr_t>(road_texture_array_.Get()),terrain_material_field_hash_};
+            reinterpret_cast<std::uintptr_t>(road_texture_array_.Get()),virtual_material_screen_density_?0U:terrain_material_field_hash_};
         const auto word=[&](auto value) {if constexpr(sizeof(value)==4)atlas_material_key.push_back(std::bit_cast<std::uint32_t>(value));
             else atlas_material_key.push_back(std::bit_cast<std::uint64_t>(value));};
         word(camera_constants[19]);word(light_constants[31]);
         // Bake uses the actual native material LOD/detail parameters. A zoom
         // invalidates old material before any new-base metadata is published.
-        word(camera_constants[18]);word(light_constants[126]);word(atlas.plan.base_metres());
+        if(!virtual_material_screen_density_)word(camera_constants[18]);
+        word(light_constants[126]);word(atlas.plan.base_metres());
         for(unsigned i=72;i<80;++i)word(light_constants[i]);
-        atlas_material_key.push_back(terrain_material_field_?terrain_material_field_->revision():0);
+        // The field follows the camera; its content only changes with real edits.
+        atlas_material_key.push_back(virtual_material_screen_density_ ? terrain_content_hash_ :
+            (terrain_material_field_?terrain_material_field_->revision():0));
         if(atlas_material_key!=atlas.material_key) {
             for(unsigned i=0;i<atlas.plan.slots.size();++i) {
                 if(atlas.plan.slots[i].ready)++atlas_invalidated;
@@ -10253,10 +10262,13 @@ void Dx12Renderer::render_frame() {
         // no owner/range can pass virtual_material_projection's bake proof.
         // Base and material invalidations above still run; geometry keys and
         // seam ownership are revalidated before use when planning resumes.
-        if(selected_base/double(virtual_material_atlas::Layout::interior)<=.18) {
+        if(virtual_material_screen_density_ || selected_base/double(virtual_material_atlas::Layout::interior)<=.18) {
         const auto geometry_key=[&](virtual_material_atlas::Tile tile) {
             const double metres=atlas.plan.metres(tile.level),gutter=metres/8.;
             const double x0=tile.x*metres-gutter,z0=tile.z*metres-gutter,x1=x0+metres+2*gutter,z1=z0+metres+2*gutter;
+            // Pages stream in and out over the same ground as the camera moves;
+            // baked colour follows real edits, tracked per page just below.
+            if(virtual_material_screen_density_)return std::vector<std::uint64_t>{1U};
             std::vector<std::uint64_t> key{draw_overview,draw_detailed_terrain,has_continuous_water,landscape_ready};
             const auto buffer=[&](const std::unique_ptr<Dx12Buffer>& v){key.push_back(v?v->native_resource()->GetGPUVirtualAddress():0);key.push_back(v?v->revision():0);};
             const auto bits=[&](auto value){if constexpr(sizeof(value)==4)key.push_back(std::bit_cast<std::uint32_t>(value));else key.push_back(std::bit_cast<std::uint64_t>(value));};
@@ -10285,6 +10297,23 @@ void Dx12Renderer::render_frame() {
             };
             overview(metro_ground_fallback_);overview(metro_overview_);return key;
         };
+        if(virtual_material_screen_density_)for(const auto& [id,page]:terrain_pages_) {
+            (void)id;
+            const std::array<std::uint64_t,2> versions{page.source_version,page.visual_version};
+            const auto [known,inserted]=virtual_density_page_versions_.try_emplace(
+                std::pair{page.bounds.minimum_x,page.bounds.minimum_y},versions);
+            if(inserted || known->second==versions)continue;
+            known->second=versions;
+            for(unsigned i=0;i<atlas.plan.slots.size();++i) {
+                const auto& slot=atlas.plan.slots[i];
+                if(!slot.ready)continue;
+                const double metres=atlas.plan.metres(slot.tile.level),gutter=metres/8.;
+                const double x0=slot.tile.x*metres-gutter,z0=slot.tile.z*metres-gutter;
+                if(page.bounds.maximum_x<x0 || page.bounds.minimum_x>x0+metres+2*gutter ||
+                    page.bounds.maximum_y<z0 || page.bounds.minimum_y>z0+metres+2*gutter)continue;
+                atlas.plan.invalidate(i);++atlas_invalidated;
+            }
+        }
         for(unsigned i=0;i<atlas.plan.slots.size();++i) {
             const auto& slot=atlas.plan.slots[i];
             if(slot.ready && slot.geometry_key!=geometry_key(slot.tile)){atlas.plan.invalidate(i);++atlas_invalidated;}
@@ -10352,7 +10381,8 @@ void Dx12Renderer::render_frame() {
         const auto collect=[&](const virtual_material_cache::TerrainRanges& ranges,double source_priority) {
             const auto owner=std::find_if(material_owners.begin(),material_owners.end(),
                 [&](const MaterialOwner& item){return item.ranges==&ranges;});
-            if(!ranges.valid || !ranges.coverage || !ranges.coverage->valid || owner==material_owners.end()) {
+            if(!ranges.valid || owner==material_owners.end() ||
+                (!virtual_material_screen_density_ && (!ranges.coverage || !ranges.coverage->valid))) {
                 atlas_rejections[1]+=ranges.ranges.size();return;
             }
             for(const auto& range:ranges.ranges) {
@@ -10385,31 +10415,34 @@ void Dx12Renderer::render_frame() {
                 if(certain && (left||right||top||bottom)){++atlas_rejections[4];continue;}
                 unsigned projection_rejection=0;
                 const int level=virtual_material_cache::choose_level(eligibility,projection_frame,
-                    capture_path?&projection_rejection:nullptr,atlas.plan.base_metres());
+                    capture_path?&projection_rejection:nullptr,atlas.plan.base_metres(),virtual_material_screen_density_);
                 if(level<0){++atlas_rejections[2];if(capture_path)++atlas_projection_rejections[projection_rejection];continue;}
                 // Offscreen or undersampled ranges cannot consume this atlas.
                 // Defer seam traversal until those gates pass; preserve both
                 // original coverage proofs for every surviving range.
-                const auto base_support=virtual_material_cache::union_supports(owner_coverage,owner_neighbours,
+                using SupportProof=decltype(virtual_material_cache::union_supports(owner_coverage,owner_neighbours,
+                    owner_index,b,atlas.plan.filter_radius(0)));
+                const auto base_support=virtual_material_screen_density_ ? SupportProof{} :
+                    virtual_material_cache::union_supports(owner_coverage,owner_neighbours,
                     owner_index,b,atlas.plan.filter_radius(0));
-                if(!base_support.valid){++atlas_rejections[1];continue;}
+                if(!virtual_material_screen_density_ && !base_support.valid){++atlas_rejections[1];continue;}
                 const double metres=atlas.plan.metres(static_cast<unsigned>(level));
                 // Max anis8 support is 24 base texels; reserve 8 more for
                 // bilinear/mip/raster error. Never borrow coverage across owners.
                 const double filter_radius=atlas.plan.filter_radius(static_cast<unsigned>(level));
-                const auto support_owners=level==0 ? base_support : virtual_material_cache::union_supports(owner_coverage,owner_neighbours,
-                    owner_index,b,filter_radius);
-                if(!support_owners.valid) {++atlas_rejections[1];continue;}
+                const auto support_owners=level==0 || virtual_material_screen_density_ ? base_support :
+                    virtual_material_cache::union_supports(owner_coverage,owner_neighbours,owner_index,b,filter_radius);
+                if(!virtual_material_screen_density_ && !support_owners.valid) {++atlas_rejections[1];continue;}
                 const virtual_material_cache::BoundsXZ support{b.min_x-filter_radius,b.min_z-filter_radius,
                     b.max_x+filter_radius,b.max_z+filter_radius};
-                const bool conflicting_owner=std::any_of(material_owners.begin(),material_owners.end(),
+                const bool conflicting_owner=!virtual_material_screen_density_ && std::any_of(material_owners.begin(),material_owners.end(),
                     [&](const MaterialOwner& other) {
                         const auto other_index=static_cast<std::size_t>(&other-material_owners.data());
                         if(support_owners.contains(other_index) || other.priority>owner->priority)return false;
                         return !(other.bounds.max_x<support.min_x || other.bounds.min_x>support.max_x ||
                             other.bounds.max_z<support.min_z || other.bounds.min_z>support.max_z);
                     });
-                if(conflicting_owner){++atlas_rejections[1];continue;}
+                if(!virtual_material_screen_density_ && conflicting_owner){++atlas_rejections[1];continue;}
                 const auto x0=virtual_material_atlas::Atlas::coordinate(b.min_x,level,atlas.plan.base_metres()),x1=virtual_material_atlas::Atlas::coordinate(b.max_x,level,atlas.plan.base_metres()),
                     z0=virtual_material_atlas::Atlas::coordinate(b.min_z,level,atlas.plan.base_metres()),z1=virtual_material_atlas::Atlas::coordinate(b.max_z,level,atlas.plan.base_metres());
                 if(!x0||!x1||!z0||!z1 || !atlas.plan.in_metadata_window(b,level,camera_.center_x,camera_.center_y) ||
@@ -10438,7 +10471,7 @@ void Dx12Renderer::render_frame() {
         requests.swap(sorted_requests);
         if(capture_path)for(const auto& request:requests)++atlas_level_requests[request.tile.level];
         mark_atlas_cpu(1);
-        const auto fills=atlas.plan.plan(requests,VirtualMaterialAtlasResources::fill_budget());
+        const auto fills=atlas.plan.plan(requests,virtual_material_screen_density_?2U:VirtualMaterialAtlasResources::fill_budget());
         atlas.prepare(frame_index_,camera_.center_x,camera_.center_y);
         atlas_table=descriptor_table_start(atlas.srv[frame_index_].Get());
         mark_atlas_cpu(2);

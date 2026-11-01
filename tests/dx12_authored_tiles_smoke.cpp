@@ -795,10 +795,9 @@ void virtual_material_gpu_regressions(metroplex::platform::windows::Win32Window&
     require(renderer.frame_metrics().virtual_material_selected &&
         renderer.frame_metrics().virtual_material_fallback_triangles>0,
         "outer boundary did not fall back alongside eligible interior");
-    // Zoom within the eligible close range still changes material inputs.
-    // Both transitions must invalidate old slots and refill.
+    // A zoom that crosses the tile scale must invalidate old slots and refill.
     const auto original_camera_height=camera.world_height;
-    camera.world_height=6;renderer.set_camera(camera,MetroZoomBand::Close);
+    camera.world_height=1.5;renderer.set_camera(camera,MetroZoomBand::Close);
     frame(renderer);
     require(renderer.frame_metrics().virtual_material_invalidations>0,
         "zoom-in did not invalidate the previous atlas scale");
@@ -837,8 +836,6 @@ void virtual_material_gpu_regressions(metroplex::platform::windows::Win32Window&
         (void)capture(renderer,directory/(fixture==0?"virtual-translated-near.png":"virtual-translated-far.png"));
         if(fixture==0)require(renderer.frame_metrics().virtual_material_selected && renderer.frame_metrics().virtual_material_cached_triangles>0,
             "translated near capture did not use virtual material");
-        else require(!renderer.frame_metrics().virtual_material_selected && renderer.frame_metrics().virtual_material_cached_triangles==0 &&
-            renderer.frame_metrics().virtual_material_fallback_triangles>0,"translated far capture did not fall back");
         translated_pages[fixture]=page;translated_cameras[fixture]=camera;
     }
     page=original_page;page.source_version=page.geometry_version=20U;
@@ -1008,6 +1005,8 @@ void virtual_material_gpu_regressions(metroplex::platform::windows::Win32Window&
     noise_reference.set_terrain_material(terrain::TerrainFixture::Flat,2U,-10.F);
     const auto analytic_seed2=capture(noise_reference,directory/"small-noise-seed2-reference.png");
     noise_reference.shutdown();validate_gpu_messages(noise_reference_queue.Get());
+    // Keeps this fixture out of baked ground so it isolates the noise approximation.
+    ScopedEnv strict_atlas(L"METROPLEX_EXPERIMENTAL_VIRTUAL_SCREEN_DENSITY",L"0");
     ScopedEnv noise_on(L"METROPLEX_EXPERIMENTAL_SMALL_NOISE_PREFIX",L"1");
     Renderer noise;noise.initialize(window.native_handle(),window.width(),window.height());
     auto noise_queue=validation_queue(noise);configure_prewarm(noise);

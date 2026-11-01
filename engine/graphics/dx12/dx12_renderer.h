@@ -57,6 +57,7 @@
 #include <unordered_set>
 #include <vector>
 #include <array>
+#include <map>
 
 namespace metroplex::graphics::dx12 {
 struct VirtualMaterialAtlasResources;
@@ -471,6 +472,7 @@ public:
     [[nodiscard]] bool overlay_pass_ranges_active() const noexcept;
     // Reference switch for framebuffer equivalence tests of opaque ordering.
     void set_opaque_buildings_first(bool enabled) noexcept { opaque_buildings_first_ = enabled; }
+    void set_terrain_content_hash(std::uint64_t hash) noexcept { terrain_content_hash_ = hash; }
     // Unfiltered reference for exact local-light framebuffer comparisons.
     void set_local_lamp_tiling(bool enabled) noexcept { local_lamp_tiling_ = enabled; }
     // Reference switches used by native A/B capture checks; normal play enables both.
@@ -1052,6 +1054,9 @@ private:
     std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,2> foliage_prepass_pipeline_states_;
     std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,2> foliage_after_prepass_pipeline_states_;
     bool foliage_prepass_enabled_ = true;
+    bool virtual_material_screen_density_ = false;
+    std::uint64_t terrain_content_hash_ = 0;
+    std::map<std::pair<double,double>,std::array<std::uint64_t,2>> virtual_density_page_versions_;
     bool foliage_prepass_drawn_ = false;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_billboard_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_pipeline_state_;

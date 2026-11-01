@@ -34,6 +34,7 @@
                 if (wind_hdr_fixture_target_height)
                     camera.target_height = *wind_hdr_fixture_target_height;
                 renderer.set_camera(camera, stable_metro_band);
+                renderer.set_terrain_content_hash(terrain_heightfield.render_content_hash());
                 auto frame_visual_tuning = graphics::visual_tuning_for_purpose(visual_tuning);
                 if (reference_npc_models &&
                     arguments.find(L"--npc-fast-shadows") != std::wstring::npos)

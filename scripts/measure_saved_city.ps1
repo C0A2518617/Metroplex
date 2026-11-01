@@ -30,7 +30,8 @@ param(
     [ValidateSet('clear','rain')][string]$Weather='clear',
     [switch]$SynchronousActors,
     [ValidateRange(30,80)][double]$CameraFov=42,
-    [string]$VisualInspector
+    [string]$VisualInspector,
+    [ValidateRange(0,500)][double]$PanSpeed=0
 )
 $ErrorActionPreference='Stop'
 $repo=Split-Path $PSScriptRoot -Parent
@@ -86,6 +87,10 @@ if($TransitionProbe) { $arguments+=@('--terrain-transition-probe','--perf-shore-
 $arguments+='--g0-exposure='+$ExposureProbe.ToString([Globalization.CultureInfo]::InvariantCulture)
 $arguments+='--time-of-day='+$Hour.ToString([Globalization.CultureInfo]::InvariantCulture)
 $arguments+='--weather='+$Weather
+if($PanSpeed -gt 0) {
+    # A 500 m circle around the camera position, at PanSpeed metres per second.
+    $arguments=@($arguments | Where-Object { $_ -ne '--perf-still-camera' })+@('--perf-city-loop',('--perf-pan-speed='+$PanSpeed.ToString([Globalization.CultureInfo]::InvariantCulture)))
+}
 $exe=Join-Path $repo 'build/web-ui-release/bin/metroplex.exe'
 $shaderHashes=@{}
 Get-ChildItem -LiteralPath (Join-Path $repo 'build/web-ui-release/bin/shaders') -Filter '*.cso' | ForEach-Object {

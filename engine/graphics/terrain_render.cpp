@@ -1,5 +1,6 @@
 #include "engine/graphics/terrain_render.h"
 #include "engine/graphics/hachiyo_surface_mesh.h"
+#include "engine/graphics/terrain_triangle_order.h"
 #include "engine/graphics/virtual_material_ranges.h"
 
 #include "engine/terrain/hydrology.h"
@@ -534,6 +535,7 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
             append_clipped_triangle({b, c, d});
         }
     }
+    sort_triangles_spatially(dest.mesh.vertices,dest.mesh.indices);
 }
 
 std::uint64_t terrain_cutout_hash(std::span<const TerrainRenderCutout> cutouts,

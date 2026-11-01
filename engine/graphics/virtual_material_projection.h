@@ -27,7 +27,7 @@ inline ProjectionFrame prepare_projection(std::span<const float,20> c,unsigned w
 }
 // Conservative upper bound on projected pixels/metre over the range AABB.
 // 1.25 is an explicit artistic texel-density tolerance, not an equality claim.
-inline int choose_level(const TerrainRange& r,const ProjectionFrame& frame,unsigned* rejection=nullptr,double base_metres=16.) {
+inline int choose_level(const TerrainRange& r,const ProjectionFrame& frame,unsigned* rejection=nullptr,double base_metres=16.,bool screen_density_only=false) {
     const auto& c=frame.camera;const unsigned width=frame.width,height=frame.height;
     if(rejection)*rejection=0;
     const auto reject=[&](unsigned reason){if(rejection)*rejection=reason;return -1;};
@@ -62,6 +62,14 @@ inline int choose_level(const TerrainRange& r,const ProjectionFrame& frame,unsig
         bx=bound(4,0,r.max_abs_slope_x,maxy,height),bz=bound(4,2,r.max_abs_slope_z,maxy,height);
     const double norm=std::sqrt(ax*ax+az*az+bx*bx+bz*bz);
     if(!std::isfinite(norm)||norm<=0)return reject(3);
+    // Baked ground need not match the live material bit for bit: take the
+    // coarsest level that still resolves a pixel and let mips cover the distance.
+    if(screen_density_only) {
+        const double resolved=4./norm; // norm is a worst-case bound, about 1.5x a real pixel
+        for(int level=2;level>=0;--level)
+            if(base_metres*double(1U<<level)/256.<=resolved)return level;
+        return reject(5);
+    }
     const auto& coefficients=frame.determinant;
     const double base=coefficients[0],da=coefficients[1],db=coefficients[2],dd=coefficients[3];
     double lower=base,upper=base;

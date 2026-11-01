@@ -1,4 +1,5 @@
 #include "engine/graphics/metro_view.h"
+#include "engine/graphics/terrain_triangle_order.h"
 #include "engine/graphics/metro_structure_clusters.h"
 #include "engine/graphics/terrain_rocks.h"
 #include "engine/graphics/hachiyo_surface_mesh.h"
@@ -21,6 +22,7 @@
 #include <functional>
 #include <limits>
 #include <numbers>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -1602,6 +1604,7 @@ MetroOverviewMesh build_metro_overview(
             result.terrain.indices.insert(result.terrain.indices.end(),{a,c,b,b,c,d});
         }
     }
+    sort_triangles_spatially(result.terrain.vertices,result.terrain.indices);
     result.core_vertex_count = result.terrain.vertices.size();
     result.core_index_count = result.terrain.indices.size();
     const auto skirt_vertex_begin = result.terrain.vertices.size();
@@ -2544,6 +2547,7 @@ MetroOverviewMesh build_metro_resident_landscape(
     }
     }
     result.core_vertex_count=result.terrain.vertices.size();
+    sort_triangles_spatially(result.terrain.vertices,result.terrain.indices);
     result.core_index_count=result.terrain.indices.size();
     if(include_water && terrain::terrain_generator_is_japanese_coast(heightfield.config().generator_version) && edited_coast_pages.empty()) {
         // The sea is one plane with a known shoreline. Do not copy every
