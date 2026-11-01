@@ -49,8 +49,6 @@ function(metroplex_add_web_ui_bundle)
         "${PROJECT_SOURCE_DIR}/workplace/legacy/music-player.js"
         "${PROJECT_SOURCE_DIR}/workplace/legacy/disasters.js"
         "${PROJECT_SOURCE_DIR}/workplace/legacy/infrastructure-plans.js"
-        "${PROJECT_SOURCE_DIR}/workplace/legacy/municipal-land.js"
-        "${PROJECT_SOURCE_DIR}/workplace/legacy/industry-report.js"
         "${PROJECT_SOURCE_DIR}/workplace/legacy/city-networks.js"
         "${PROJECT_SOURCE_DIR}/workplace/legacy/regional-network.js"
         "${PROJECT_SOURCE_DIR}/workplace/legacy/asset-builder.js"

@@ -18,6 +18,11 @@ declare global {
       activeFeature(): string | null;
     };
     MetroplexBuildCategory?: string;
+    MetroplexMunicipalLand?: { update(state?: import("./hud/cityReportPanels").MunicipalLandState): void };
+    MetroplexIndustryReport?: {
+      nameFor(name: string): string;
+      update(state?: import("./hud/cityReportPanels").IndustryEconomyState): void;
+    };
     /** Legacy panels opened from the HUD (legacy/app.js). */
     MetroplexPanels?: {
       toggleCityFeed(): void;

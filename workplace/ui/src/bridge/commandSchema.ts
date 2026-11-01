@@ -19,6 +19,7 @@ export const UI_COMMAND_FIELDS = {
   undergroundView: { enabled:"boolean" },
   municipalityBrush: { active:"boolean", mode:"string?", radius:"number?", target:"number?" },
   municipalityHistory: { action:"string" },
+  municipalLand: { action:"string", id:"number", generation:"number" },
   zoneAuto: { preset:"string", roadside:"boolean", activate:"boolean?" },
   zoneStyle: { density:"number" }, zoningDepth: { depth:"number" },
   utilityFacility: { kind:"string" }, directConstruction: { id:"string", price:"number" },

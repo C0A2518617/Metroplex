@@ -13,6 +13,7 @@ import { BottomHud } from "./hud/BottomHud";
 import { InfoViewPanel } from "./hud/InfoViewPanel";
 import { installNewsWorkspace } from "./hud/newsWorkspace";
 import { installHudLayout } from "./hud/hudLayout";
+import { installCityReportPanels } from "./hud/cityReportPanels";
 
 const host = document.getElementById("metroplexFeatureRoot");
 if (!host) throw new Error("Metroplex feature host is missing");
@@ -21,6 +22,7 @@ startWebViewBridge();
 installNewsWorkspace();
 installHudLayout();
 installFeatureController();
+installCityReportPanels();
 // A bridge-ready document must already own its shipped controls. The native
 // host may send its first snapshot immediately in response to this handshake.
 const hudHost = document.getElementById("metroplexHudRoot");
