@@ -2661,6 +2661,10 @@ window.enrichCityArticle = (source, locale) => {
 
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented) return;
+    // Space pauses the game. Without this it also clicks whichever button kept
+    // focus, such as the New City button, and restarts the world.
+    if (event.key === ' ' && !blockingModalOpen() && !textEntry(event.target) &&
+        document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
     if (event.key === 'F3' && !textEntry(event.target) && !blockingModalOpen()) {
       event.preventDefault(); event.stopImmediatePropagation();
       if (!event.repeat) toggleFps();

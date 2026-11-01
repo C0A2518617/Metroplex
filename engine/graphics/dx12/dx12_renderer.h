@@ -406,6 +406,8 @@ public:
         std::size_t budget = 2U * 1024U * 1024U);
     void set_building_visual_events(std::span<const BuildingVisualEvent> events);
     void set_preview_mesh(const RoadRenderMesh& mesh);
+    // Keeps a translucent tool grid visible where coarse terrain LODs rise above it.
+    void set_preview_on_top(bool on_top) noexcept { preview_on_top_ = on_top; }
     void set_wind_hdr_v1_enabled(bool enabled);
     void set_wind_hdr_v1_diagnostics(bool enabled);
     void set_wind_hdr_v1_mesh(WindHdrV1Mesh mesh);
@@ -1054,6 +1056,8 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_instance_transparent_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_instance_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> preview_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> preview_on_top_pipeline_state_;
+    bool preview_on_top_ = false;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> water_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> water_coverage_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> water_query_pipeline_state_;

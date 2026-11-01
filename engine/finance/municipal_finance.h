@@ -55,7 +55,7 @@ struct MunicipalFinanceConfig {
     double other_operating_cost = 20.0;
     // Cost of corridor::road_construction_reference_length_metres. The
     // persisted numeric slot is retained for save compatibility.
-    double capital_cost_per_road_reference_length = 66.0;
+    double capital_cost_per_road_reference_length = 20.0;
     double capital_cost_per_civic_capacity = 2.0;
     double reserve_target = 5000.0;
     double reserve_allocation_rate = 0.10;
