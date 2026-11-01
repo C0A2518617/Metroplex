@@ -530,6 +530,10 @@ endfunction()
 
 include(cmake/MetroplexTests.cmake)
 
+# Headless New Game economy lab; see docs/developer_playbook.md.
+add_executable(metroplex_growth_lab EXCLUDE_FROM_ALL tools/growth_lab.cpp)
+target_link_libraries(metroplex_growth_lab PRIVATE metroplex_engine)
+
 # Explicit developer probe, excluded from product and default builds.
 add_executable(metroplex_performance_probe EXCLUDE_FROM_ALL tools/performance_probe.cpp)
 target_link_libraries(metroplex_performance_probe PRIVATE metroplex_engine)

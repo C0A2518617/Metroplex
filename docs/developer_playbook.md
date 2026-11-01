@@ -42,7 +42,7 @@ dev.bat sheet "out\shots\*.png" --columns 4 --output out\sheets\shots.jpg
 | やること | 触る場所 | 確認 |
 | --- | --- | --- |
 | 建物・propの形や色 | `engine/assets/`, `engine/graphics/` | `build.bat build` → `dev.bat props` |
-| ゲームルール・経済 | `engine/economy/` 等 | `test-related economy` |
+| ゲームルール・経済 | `engine/economy/` 等 | `metroplex_growth_lab`（[結果](records/growth-lab-2026-11-01.md)）→ `test-related economy` |
 | 道路・交通 | `engine/transport/` | `test-related road` |
 | 鉄道・駅 | `engine/rail/` | `test-related "rail\|station"` |
 | 地形・水 | `engine/terrain/`, `engine/water/` | `test-related terrain` → 実機 |
@@ -68,7 +68,9 @@ dev.bat sheet "out\shots\*.png" --columns 4 --output out\sheets\shots.jpg
 - テスト基盤やログ形式そのもののテスト
 - 使い捨ての比較ツールをリポジトリに残すこと
 
-新しいCPUテストは1行で足せる。`tests/foo_tests.cpp` を置いて `CMakeLists.txt` に書くと `test-fast` に入る。
+新しいCPUテストは1行で足せる。`tests/foo_tests.cpp` を置いて `test-fast` に入る。
+
+`cmake/MetroplexTests.cmake` に1行足す。
 
 ```cmake
 metroplex_add_test(foo)
@@ -88,6 +90,7 @@ metroplex_add_test(foo)
 | `shaders/` | HLSL |
 | `workplace/` | 製品HUD（Web UI） |
 | `assets_source/` | 編集する資産の元データ（音源・標識の素材もここ） |
+| `engine/app/main_parts/` | `main.cpp` の分割先（役割ごとの `.inc`。ローカル変数を共有する1関数のまま） |
 | `tests/` | 回帰テスト |
 | `scripts/` | 撮影・計測・配布などの開発スクリプト |
 | `tools/` | C++製の開発ツールとプローブ |
