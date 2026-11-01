@@ -738,6 +738,8 @@
                             // Establish real customers/workers before outside-financed
                             // business permits consume the initial private credit line.
                             input.private_investment_wait_for_residents = private_wait_for_residents;
+                            input.mortgage_available = std::any_of(visual_migration.last_destination_housing_blocked().begin(),
+                                visual_migration.last_destination_housing_blocked().end(), [](std::uint64_t waiting) { return waiting > 0U; });
                             // Full occupied homes express the next housing need. Only
                             // otherwise legal/viable housing quotes can protect funds;
                             // actual permits and migration retain their demand gates.

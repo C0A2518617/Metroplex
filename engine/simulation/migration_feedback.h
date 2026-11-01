@@ -88,6 +88,8 @@ struct MigrationTickMetrics {
     std::uint64_t external_in_population = 0;
     std::uint64_t external_out_population = 0;
     std::uint64_t external_in_blocked_population = 0;
+    double external_market_attractiveness = 0.0;
+    double external_expected_arrivals = 0.0;
     std::uint64_t internal_same_region_population = 0;
     std::uint64_t internal_cross_region_population = 0;
     double total_distance_proxy = 0.0;

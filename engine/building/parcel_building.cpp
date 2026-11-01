@@ -110,9 +110,7 @@ bool valid_building_record(const BuildingEntity& building) noexcept {
     }
     return std::abs(share - 1.0) <= 1.0e-6 &&
         (!building.external_bootstrap_financed ||
-            (building.id == 1U &&
-             building.development_level == DevelopmentDensity::Low &&
-             (building.land_use == BuildingUse::Residential ||
+            ((building.land_use == BuildingUse::Residential ||
               building.land_use == BuildingUse::Mixed) &&
              finite_nonnegative(building.construction_cost) &&
              building.construction_cost > 0.0));
@@ -1189,7 +1187,9 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
     building.construction_cost = private_building_cost_scale * building.floor_area * (1.0 + static_cast<double>(building.development_level) * 0.35) / std::max(0.25, input.construction_material_availability);
     const bool needs_external_bootstrap = private_construction_budget_enabled_ &&
         building.construction_cost > private_construction_budget_remaining_ + 1.0e-6;
-    if (needs_external_bootstrap && first_starter_home) {
+    const bool mortgage_home = input.mortgage_available &&
+        (use == BuildingUse::Residential || use == BuildingUse::Mixed);
+    if (needs_external_bootstrap && (first_starter_home || mortgage_home)) {
         // The off-map contractor imports its own materials and labor. Its
         // private credit line scales with the established lot-size ceiling,
         // so an oversized explicit parcel cannot mint unbounded resources.

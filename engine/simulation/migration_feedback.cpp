@@ -435,6 +435,8 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
         const auto expected = external_in_carry_ + static_cast<double>(regional_population_) *
             config_.external_in_migration_rate * expected_positive_advantage(
                 market_attractiveness - outside_attractiveness - config_.external_attractiveness_threshold);
+        last_metrics_.external_market_attractiveness = market_attractiveness;
+        last_metrics_.external_expected_arrivals = expected;
         auto remaining = std::min(regional_population_, static_cast<std::uint64_t>(std::floor(expected)));
         external_in_carry_ = expected - std::floor(expected);
         const auto desired_external_in = remaining;

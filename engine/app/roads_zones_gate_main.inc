@@ -59,6 +59,13 @@ const auto roads_zones_details = [&] {
         << ",\"consumption\":" << number(market.consumption)
         << ",\"labor_force\":" << number(market.labor_force)
         << ",\"employed\":" << number(market.employed) << ",\"unemployed\":" << number(market.unemployed)
+        << ",\"developer_limit\":" << number(developer.terms.principal_limit)
+        << ",\"development_attempts\":" << parcel_buildings.metrics().development_attempts
+        << ",\"development_rejections\":[" << [&]{ std::string list; for(const auto count:parcel_buildings.metrics().rejected_reasons){ if(!list.empty()) list+=","; list+=std::to_string(count);} return list; }() << "]"
+        << ",\"migration_market\":" << number(visual_migration.last_metrics().external_market_attractiveness)
+        << ",\"migration_expected\":" << number(visual_migration.last_metrics().external_expected_arrivals)
+        << ",\"migration_blocked\":" << visual_migration.last_metrics().external_in_blocked_population
+        << ",\"migration_raw\":" << number(visual_migration.states().empty() ? 0.0 : [&]{ double top=0.0; for(const auto& state:visual_migration.states()) top=std::max(top,state.raw_attractiveness); return top; }())
         << ",\"migration_in\":" << visual_migration.last_metrics().external_in_population
         << ",\"migration_out\":" << visual_migration.last_metrics().external_out_population;
     const auto array = [&](std::string_view key, const auto& values) {

@@ -259,6 +259,9 @@ struct ParcelDevelopmentInput {
     double external_bootstrap_import_index = 0.0;
     // Derived permit inputs; neither a reservation nor additional financing.
     bool private_investment_wait_for_residents = false;
+    // Households are waiting to move in, so outside banks lend to buyers. The
+    // home is paid for by that mortgage rather than the developer's credit line.
+    bool mortgage_available = false;
     bool residential_credit_priority = false;
     // Derived municipal permission, applied after physical per-road service.
     // A runtime input only; it is never persisted as utility stock.
