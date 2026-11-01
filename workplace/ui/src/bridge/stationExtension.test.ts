@@ -73,6 +73,7 @@ function inspectorRuntime() {
     } },
   };
   runInNewContext(runtimeSource, {
+    formatYen: (globalThis as unknown as { formatYen: unknown }).formatYen,
     Event, ResizeObserver: class { observe() {} disconnect() {} },
     document, window, location: { search: "?native=1" }, URLSearchParams,
     setTimeout() {}, performance: { now: () => 0 }, CustomEvent: class {},
@@ -142,7 +143,7 @@ describe("station extension inspector", () => {
     ui.click("stationExtensionApply");
     expect(ui.commands()).toHaveLength(1);
     ui.send(preview);
-    expect(ui.node("stationExtensionSummary").textContent).toContain("$4,321");
+    expect(ui.node("stationExtensionSummary").textContent).toContain("13億円");
     expect(ui.node("stationExtensionApply").disabled).toBe(false);
     ui.click("stationExtensionApply");
     ui.click("stationExtensionApply");
@@ -195,7 +196,7 @@ describe("station extension inspector", () => {
 
   it("shows native refusal reasons verbatim and blocks invalid or unaffordable previews", () => {
     const ui = previewUi();
-    const reason = "Insufficient funds: $4,321 required <engine>";
+    const reason = "Insufficient funds: 13億円 required <engine>";
     ui.send({ ...preview, valid: false, reason });
     expect(ui.node("stationExtensionReason").textContent).toBe(reason);
     expect(ui.node("stationExtensionReason").hidden).toBe(false);

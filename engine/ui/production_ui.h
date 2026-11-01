@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/ui/money_format.h"
 #include "engine/ui/player_ui.h"
 
 #include <cstdint>

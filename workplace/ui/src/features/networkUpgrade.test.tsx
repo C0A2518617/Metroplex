@@ -198,7 +198,7 @@ describe("network upgrade controls", () => {
     const markup = renderToStaticMarkup(<PlacementHint />);
     expect(markup).toContain("BLOCKED");
     expect(markup).toContain("Insufficient funds");
-    expect(markup).toContain("$1,250");
+    expect(markup).toContain("3.75億円");
     expect(markup).not.toContain("Station");
     expect(markup).not.toContain("Select end");
   });
@@ -217,6 +217,6 @@ describe("network upgrade controls", () => {
     markup = renderToStaticMarkup(<PlacementHint />);
     expect(markup).toContain("PLACE");
     expect(markup).not.toContain("UPGRADE");
-    expect(markup).toContain("$11");
+    expect(markup).toContain("330万円");
   });
 });

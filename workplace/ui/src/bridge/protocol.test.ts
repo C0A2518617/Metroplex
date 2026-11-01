@@ -18,7 +18,7 @@ describe("player UI protocol", () => {
   it("accepts representative native sections and the minimal startup frame", () => {
     expect(isPlayerSnapshot({type:"snapshot",protocolVersion:1,uiScreen:"City",cityActive:true,population:100000})).toBe(true);
     expect(isPlayerSnapshot({type:"snapshot",protocolVersion:1,
-      constructionCatalog:{revision:1,items:[{id:"road.local",feature:"roads",category:"local",available:true,price:"$10 / m"}]},
+      constructionCatalog:{revision:1,items:[{id:"road.local",feature:"roads",category:"local",available:true,price:"300万円 / m"}]},
       directConstruction:{selectedId:"house",items:[{id:"house",name:"House",use:0,price:100,width:8,depth:10}]},
       selectedTrain:{selectionToken:"train-1",serviceId:1,trainsetIndex:0,lineName:"Local",vehicleName:"Commuter",
         serviceType:"Local",speedKmh:24,dwelling:false,signalHeld:false,canDelete:true,canCabView:true,cabViewActive:false,

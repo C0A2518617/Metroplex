@@ -16,6 +16,7 @@
 
 </head>
 <body data-ui-theme="civic95">
+<script src="money.js"></script>
 <script src="legacy/material-theme.js"></script>
 <div id="metroplexCursor" aria-hidden="true"></div>
 <div id="dataHoverTooltip" class="data-hover-tooltip" hidden aria-live="polite"></div>
@@ -611,9 +612,9 @@
               <section class="tax-group">
                 <h3>所得別 生活支援</h3>
                 <p class="citizen-policy-copy">金額は1人あたり月額です。人数×金額が月額総額の参考値になります。スライダーを離すと決定値を送信します。0にしても実効額は徐々に下がります。</p>
-                <div class="citizen-row support" data-citizen-tier="0"><span>低所得</span><input type="range" min="0" max="500" step="5" value="0"><strong>$0</strong><em class="policy-effective">実効 $0</em><small class="support-cost">人数・月額総額を確認中</small></div>
-                <div class="citizen-row support" data-citizen-tier="1"><span>中所得</span><input type="range" min="0" max="500" step="5" value="0"><strong>$0</strong><em class="policy-effective">実効 $0</em><small class="support-cost">人数・月額総額を確認中</small></div>
-                <div class="citizen-row support" data-citizen-tier="2"><span>高所得</span><input type="range" min="0" max="500" step="5" value="0"><strong>$0</strong><em class="policy-effective">実効 $0</em><small class="support-cost">人数・月額総額を確認中</small></div>
+                <div class="citizen-row support" data-citizen-tier="0"><span>低所得</span><input type="range" min="0" max="500" step="5" value="0"><strong>¥0</strong><em class="policy-effective">実効 0円</em><small class="support-cost">人数・月額総額を確認中</small></div>
+                <div class="citizen-row support" data-citizen-tier="1"><span>中所得</span><input type="range" min="0" max="500" step="5" value="0"><strong>¥0</strong><em class="policy-effective">実効 0円</em><small class="support-cost">人数・月額総額を確認中</small></div>
+                <div class="citizen-row support" data-citizen-tier="2"><span>高所得</span><input type="range" min="0" max="500" step="5" value="0"><strong>¥0</strong><em class="policy-effective">実効 0円</em><small class="support-cost">人数・月額総額を確認中</small></div>
                 <div class="citizen-policy-warning" id="citizenPolicyWarning" role="status">利用料収入と給付支出は次の会計更新で反映されます。</div>
               </section>
             </div>
@@ -662,7 +663,7 @@
                 </div>
                 <div class="debt-card">
                   <h3>新規発行</h3>
-                  <div class="issue-row"><span>発行額</span><strong id="issueAmt">$1,000</strong></div>
+                  <div class="issue-row"><span>発行額</span><strong id="issueAmt">¥300M</strong></div>
                   <input type="range" id="issueRange" min="100" max="10000" value="1000" step="100">
                   <div class="issue-terms">
                     <button type="button" data-term="5">5年</button>
@@ -689,17 +690,17 @@
         <aside class="win-aside">
           <div class="vbars">
             <div class="vbar-col">
-              <div class="vbar-head"><span>収入</span><strong id="liveIncome">$0</strong></div>
+              <div class="vbar-head"><span>収入</span><strong id="liveIncome">¥0</strong></div>
               <div class="vbar-track" id="incomeStack"></div>
             </div>
             <div class="vbar-col">
-              <div class="vbar-head"><span>支出</span><strong id="liveExpense">$0</strong></div>
+              <div class="vbar-head"><span>支出</span><strong id="liveExpense">¥0</strong></div>
               <div class="vbar-track" id="expenseStack"></div>
             </div>
           </div>
           <div class="stack-net">
             <div class="k">月次経常収支</div>
-            <div class="v" id="liveNet">$0</div>
+            <div class="v" id="liveNet">¥0</div>
           </div>
           <div class="budget-tip" id="budgetTip"></div>
         </aside>
@@ -1248,7 +1249,7 @@
               <div class="system-note" id="newWorldGuideNote">道路、住宅、外部供給、着工、入居までこの都市で案内します。</div>
               <div class="system-row"><span class="system-label">ワールドシード</span><div class="system-controls"><strong class="system-value" id="newWorldSeed">—</strong><button class="system-btn" data-system-control="NewGameSeedReroll">再生成</button></div></div>
               <div class="system-row"><span class="system-label">難易度</span><div class="system-controls"><button class="system-btn" data-new-game-difficulty="Easy">Easy</button><button class="system-btn" data-new-game-difficulty="Normal">Normal</button><button class="system-btn" data-new-game-difficulty="Hard">Hard</button></div></div>
-              <div class="system-note" id="newWorldDifficultyNote">Normal：開始資金 $500,000。標準の建設費・維持費・需要・イベントです。</div>
+              <div class="system-note" id="newWorldDifficultyNote">Normal：開始資金 1,500億円。標準の建設費・維持費・需要・イベントです。</div>
               <div class="system-row"><span class="system-label">開始プラン</span><div class="system-controls"><button class="system-btn" data-new-game-preset="Empty">空の都市</button><button class="system-btn" data-new-game-preset="RailReady">鉄道準備型</button></div></div>
               <div class="system-note" id="newWorldPresetNote">空の土地からすべてを建設します。</div>
               <div class="system-row"><span class="system-label">水位</span><div class="system-controls"><button class="system-btn" id="newWorldWaterDown" data-system-control="NewGameWaterDown">−</button><strong class="system-value" id="newWorldWater">—</strong><button class="system-btn" id="newWorldWaterUp" data-system-control="NewGameWaterUp">＋</button></div></div>

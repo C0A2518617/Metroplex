@@ -12,7 +12,7 @@ export function filterDirectBuildings(items: readonly DirectBuildingItem[], quer
   const search = query.trim().toLocaleLowerCase();
   return items.filter(item => (use < 0 || item.use === use) && item.name.toLocaleLowerCase().includes(search));
 }
-const money = (price: number) => `$${price.toLocaleString(undefined, { maximumFractionDigits:2 })}`;
+const money = (price: number) => `${formatYen(price)}`;
 export function DirectConstructionTray({ close }: FeatureProps) {
   const snapshot = useExternalStore(authoritativeSnapshotStore);
   const [query, setQuery] = useState("");

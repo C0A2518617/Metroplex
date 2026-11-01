@@ -8,8 +8,8 @@ afterEach(()=>{authoritativeSnapshotStore.set(null);vi.unstubAllGlobals();});
 describe('native nuclear construction entry',()=>{
   it('offers the real nuclear type in Power and prefers native catalog metadata',()=>{
     const nuclear=buildItems('power',true,2,3,[{id:'build.nuclear',feature:'build',category:'utilities',available:true,
-      price:'$123',upkeep:'$45 / month',capacity:'6,789',footprint:'72 × 60m'}]).find(item=>item.kind==='NuclearPowerPlant')!;
-    expect(nuclear).toMatchObject({id:'build.nuclear',price:'$123',upkeep:'$45 / month',capacity:'6,789',footprint:'72 × 60m',utility:true});
+      price:'3,690万円',upkeep:'1,350万円 / month',capacity:'6,789',footprint:'72 × 60m'}]).find(item=>item.kind==='NuclearPowerPlant')!;
+    expect(nuclear).toMatchObject({id:'build.nuclear',price:'3,690万円',upkeep:'1,350万円 / month',capacity:'6,789',footprint:'72 × 60m',utility:true});
     expect(nuclear.summary).toContain('6 city-months');
     expect(buildItems('power',false,1,1).find(item=>item.kind==='NuclearPowerPlant')?.label).toBe('原子力発電所');
   });

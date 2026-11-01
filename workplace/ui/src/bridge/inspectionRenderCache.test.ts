@@ -57,6 +57,7 @@ function inspectorRuntime() {
     chrome:{webview:{postMessage() {},addEventListener:(_name:string,callback:typeof listener)=>{listener=callback;}}},
   };
   runInNewContext(runtimeSource, {
+    formatYen: (globalThis as unknown as { formatYen: unknown }).formatYen,
     Event, ResizeObserver: class { observe() {} disconnect() {} },
     document,window,location:{search:"?native=1"},URLSearchParams,
     setTimeout() {},performance:{now:()=>0},CustomEvent:class {},

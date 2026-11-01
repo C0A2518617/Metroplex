@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+require('./ui_test_money.js');
 const source = fs.readFileSync(path.join(__dirname, '../workplace/runtime.js'), 'utf8');
 const elements = [];
 function element() {
@@ -96,7 +97,7 @@ const contractState={cityActive:true,roadDistribution:true,activeDataView:'Power
   utilityImportReady:true,utilityImportFee:150,utilityImportCapacity:600};
 updateContract(contractState);
 assert.equal(vm.runInContext('utilityContract.hidden',context),false);
-assert(vm.runInContext('utilityContractStatus.textContent',context).includes('$150'));
+assert(vm.runInContext('utilityContractStatus.textContent',context).includes('4,500万円'));
 assert(vm.runInContext('utilityContractHelp.textContent',context).includes('各600'));
 vm.runInContext('utilityContractToggle.onclick()',context); assert.equal(messages.at(-1).type,'utilityImport'); assert.equal(messages.at(-1).enabled,false);
 updateContract({...contractState,utilityImportEnabled:false});

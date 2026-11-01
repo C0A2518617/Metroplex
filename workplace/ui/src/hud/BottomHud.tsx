@@ -60,13 +60,7 @@ const portrait = (character: string, state: AdviserState, animated = false) =>
   `portraits/${character}/${state}.${animated && !reducedMotion() ? "webp" : "png"}`;
 
 
-// Same notation as the classic HUD (runtime.js hudMoney): full digits below $10M.
-const money = (value: number) => {
-  const abs = Math.abs(value);
-  const text = abs < 10_000_000 ? Math.round(abs).toLocaleString("en-US")
-    : new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(abs);
-  return `${value < 0 ? "−" : ""}$${text}`;
-};
+const money = (value: number) => formatYen(value);
 const two = (value: unknown) => String(Math.max(0, Number(value) || 0)).padStart(2, "0");
 
 function openArticle(item: FeedItem, english: boolean) {

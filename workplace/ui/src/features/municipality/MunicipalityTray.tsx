@@ -38,18 +38,18 @@ export function MunicipalityTray({ close }: FeatureProps) {
 
   const items: CompactItem[] = [
     {
-      id:"municipality.paint", label:english ? "Paint territory" : "区域を塗る", price:"$0",
+      id:"municipality.paint", label:english ? "Paint territory" : "区域を塗る", price:"¥0",
       summary:english ? "Start on unpainted land to found a municipality; start inside one to extend it." :
         "空き地から塗ると新しい自治体ができ、自治体の中から塗るとその区域が広がります。",
-      upkeep:"$0", capacity:english ? `${radius}m brush` : `半径 ${radius}m`,
+      upkeep:"¥0", capacity:english ? `${radius}m brush` : `半径 ${radius}m`,
       footprint:english ? "Brush area" : "ブラシ範囲",
       condition:english ? "Right-click erases · Undo available" : "右クリックで消去・元に戻せます",
     },
     {
-      id:"municipality.erase", label:english ? "Erase territory" : "区域を消す", price:"$0",
+      id:"municipality.erase", label:english ? "Erase territory" : "区域を消す", price:"¥0",
       summary:english ? "Return painted land to the original city. An emptied municipality is dissolved." :
         "塗った区域を元の市に戻します。区域がなくなった自治体は廃止されます。",
-      upkeep:"$0", capacity:english ? `${radius}m brush` : `半径 ${radius}m`,
+      upkeep:"¥0", capacity:english ? `${radius}m brush` : `半径 ${radius}m`,
       footprint:english ? "Brush area" : "ブラシ範囲",
       condition:english ? "Undo available" : "元に戻せます",
     },

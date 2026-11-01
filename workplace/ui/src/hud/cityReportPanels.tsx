@@ -46,7 +46,7 @@ function LandRow({ land, owned }: { land: MunicipalLandParcel; owned: boolean })
   const label = isEnglish() ? (owned ? "Sell" : "Acquire") : (owned ? "売却" : "取得");
   return (
     <p>
-      {`#${land.id} · ${Number(land.area).toFixed(0)} m² · $${Number(land.value).toLocaleString(undefined, { maximumFractionDigits: 0 })} `}
+      {`#${land.id} · ${Number(land.area).toFixed(0)} m² · ${formatYen(Number(land.value))} `}
       <button
         type="button"
         disabled={!(owned ? land.canSell : land.canPurchase)}
@@ -75,7 +75,8 @@ export function IndustryRows({ state }: { state: IndustryEconomyState }) {
         const value = Number(item.values[i]) || 0;
         const total = Number(totals[i]) || 0;
         const share = total > 0 ? (value / total * 100).toFixed(1) : "0.0";
-        return <td key={i}>{`${i === 1 ? "" : "$"}${value.toLocaleString(locale(), { maximumFractionDigits: 0 })} (${share}%)`}</td>;
+        const shown = i === 1 ? value.toLocaleString(locale(), { maximumFractionDigits: 0 }) : formatYen(value);
+        return <td key={i}>{`${shown} (${share}%)`}</td>;
       })}
     </tr>
   ))}</>;
@@ -93,8 +94,8 @@ export function gpuMarketText(gpu: NonNullable<IndustryEconomyState["gpuMarket"]
   const investment = Number(gpu.investment).toLocaleString(locale(), { maximumFractionDigits: 0 });
   const price = Number(gpu.price).toFixed(2), supply = Number(gpu.supply).toFixed(0), inventory = Number(gpu.inventory).toFixed(0);
   return isEnglish() ?
-    `GPU price index ${price} · output ${supply} · inventory ${inventory} · investment $${investment}` :
-    `GPU価格指数 ${price} · 生産 ${supply} · 在庫 ${inventory} · 設備投資 $${investment}`;
+    `GPU price index ${price} · output ${supply} · inventory ${inventory} · investment ${formatYen(investment)}` :
+    `GPU価格指数 ${price} · 生産 ${supply} · 在庫 ${inventory} · 設備投資 ${formatYen(investment)}`;
 }
 
 // The native snapshot still reaches these panels through runtime.js. Their

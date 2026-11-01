@@ -23,7 +23,7 @@ describe("city report panels", () => {
       <IndustryRows state={{ totals: [100, 10, 0, 0], industries: [{ name: "Retail", values: [25, 5, 0, 0] }] }} />
     </tbody></table>);
     expect(markup).toContain("小売");
-    expect(markup).toContain("$25 (25.0%)");
+    expect(markup).toContain("750万円 (25.0%)");
     expect(markup).toContain("5 (50.0%)");
   });
 

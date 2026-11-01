@@ -10,7 +10,7 @@ describe("telecom construction", () => {
   it("offers three distinct facilities with meaningful reception and capacity descriptions", () => {
     const items = buildItems("telecom", false, 2, 3);
     expect(items.map(item => item.kind)).toEqual(["RadioMast", "TelecomTower", "ServerFarm"]);
-    expect(items[0]).toMatchObject({ label:"無線基地局", price:"$3,600", upkeep:"$54 / 月", footprint:"18 × 18m", utility:true });
+    expect(items[0]).toMatchObject({ label:"無線基地局", price:"10.8億円", upkeep:"1,620万円 / 月", footprint:"18 × 18m", utility:true });
     expect(items[0].summary).toContain("地形");
     expect(items[2].summary).toContain("混雑");
     expect(items[2].summary).toContain("併用");
@@ -18,8 +18,8 @@ describe("telecom construction", () => {
   });
   it("prefers native price and upkeep scaling", () => {
     expect(buildItems("telecom", true, 2, 3, [{ id:"build.telecomTower", feature:"build", category:"telecom",
-      available:true, price:"$123", upkeep:"$45 / month", capacity:"6,789", footprint:"32 × 28m" }])[1])
-      .toMatchObject({ price:"$123", upkeep:"$45 / month", capacity:"6,789" });
+      available:true, price:"3,690万円", upkeep:"1,350万円 / month", capacity:"6,789", footprint:"32 × 28m" }])[1])
+      .toMatchObject({ price:"3,690万円", upkeep:"1,350万円 / month", capacity:"6,789" });
   });
   it("allows a new city to place every telecom type through real native commands", () => {
     const postMessage = vi.fn(); vi.stubGlobal("location", {search:""});

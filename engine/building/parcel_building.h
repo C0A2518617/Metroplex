@@ -349,9 +349,9 @@ struct BuildingFireState {
 };
 // Authoritative permit quote/connectivity snapshot. Delivery headroom is used
 // only inside set_private_development_market and is never carried forward.
-// Balance: one private building costs this share of its floor-area based price.
-// See docs/records/growth-lab-2026-11-01.md.
-inline constexpr double private_building_cost_scale = 0.2;
+// One private building costs this share of its floor-area based price. At 1.0 a
+// starter home costs about 3,000万円 (see workplace/money.js).
+inline constexpr double private_building_cost_scale = 1.0;
 
 struct PrivateDevelopmentMarketInput {
     bool enabled = false;

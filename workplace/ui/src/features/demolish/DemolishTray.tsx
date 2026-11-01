@@ -22,7 +22,7 @@ export function DemolishTray({ close }: FeatureProps) {
   const [selectedId, setSelectedId] = useState("demolish.any");
   const [detailsExpanded, setDetailsExpanded] = useState(false);
   const categories = [{ id:"all", label:english ? "All" : "すべて" }];
-  const items: CompactItem[] = [{ id:"demolish.any", label:english ? "Universal demolish" : "汎用撤去", price:"$0", summary:english ? "Click a building, facility, road, rail track, station, depot, or zoning to remove it" : "建物・施設・道路・線路・駅・車庫・ゾーンをクリックして撤去", upkeep:english ? "Not applicable" : "対象外", capacity:english ? "One object" : "1対象", footprint:english ? "Object under cursor" : "カーソル位置の対象", condition:english ? "Protected structural parts are ignored" : "保護された内部構造は対象外" }];
+  const items: CompactItem[] = [{ id:"demolish.any", label:english ? "Universal demolish" : "汎用撤去", price:"¥0", summary:english ? "Click a building, facility, road, rail track, station, depot, or zoning to remove it" : "建物・施設・道路・線路・駅・車庫・ゾーンをクリックして撤去", upkeep:english ? "Not applicable" : "対象外", capacity:english ? "One object" : "1対象", footprint:english ? "Object under cursor" : "カーソル位置の対象", condition:english ? "Protected structural parts are ignored" : "保護された内部構造は対象外" }];
   const assist = <div className="mp-assist-bar"><span className="mp-assist-label">{english ? "MODE" : "撤去モード"}</span><span className="mp-mode-chip active">▰ {english ? "Anything" : "汎用"}</span></div>;
   const status = <>
     <strong className="mp-demolition-refund-notice">{demolitionRefundNotice(english)}</strong>

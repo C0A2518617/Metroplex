@@ -57,6 +57,7 @@ function renderStatuses(statuses: Record<string, unknown>[], locale = "ja-JP") {
   // Exercise the shipped, unbundled runtime through its actual native snapshot
   // event. The stub only supplies the two DOM surfaces relevant to this HUD.
   runInNewContext(runtimeSource, {
+    formatYen: (globalThis as unknown as { formatYen: unknown }).formatYen,
     Event, ResizeObserver: class { observe() {} disconnect() {} },
     document, window, location: { search: "?native=1" }, URLSearchParams,
     setTimeout() {}, performance:{now:()=>0}, CustomEvent: class {},

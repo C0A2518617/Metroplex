@@ -27,7 +27,7 @@ describe("authoritative direct building catalog", () => {
     expect(markup).toMatch(/data-mp-category-id="0"[\s\S]*?mp-build-zone/);
     expect(markup).toMatch(/data-mp-item-id="b:2"[^>]*aria-pressed="true"/);
     expect(markup).toContain('src="icons/build-thumbnails/Office.png"');
-    expect(markup).toContain("$1,200 · 市の資金で建設 · 敷地 20 × 25 m");
+    expect(markup).toContain("3.6億円 · 市の資金で建設 · 敷地 20 × 25 m");
     expect(markup).toMatch(/mp-build-optbar[\s\S]*建物を検索[\s\S]*道路から3m以内に配置してください/);
   });
 });

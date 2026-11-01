@@ -73,6 +73,7 @@ function moduleRuntime() {
     } },
   };
   runInNewContext(runtimeSource, {
+    formatYen: (globalThis as unknown as { formatYen: unknown }).formatYen,
     Event, ResizeObserver: class { observe() {} disconnect() {} },
     document, window, location: { search: "?native=1" }, URLSearchParams,
     setTimeout() {}, performance: { now: () => 0 }, CustomEvent: class {},
@@ -135,7 +136,7 @@ describe("station module placement inspector", () => {
     ui.send(base);
     expect(ui.node("stationModules").hidden).toBe(false);
     expect(ui.node("stationModuleSlots").children).toHaveLength(2);
-    expect(slotButton(ui, 1).textContent).toContain("Shop · Slot 1 · Empty · not reserved · $1,250");
+    expect(slotButton(ui, 1).textContent).toContain("Shop · Slot 1 · Empty · not reserved · 3.75億円");
     expect(slotButton(ui, 2).textContent).toContain("Elevator set");
     ui.send({ ...base, slots: [{ id: 37, kind: 0, occupied: false }] });
     expect(ui.node("stationModuleSlots").children).toHaveLength(1);
@@ -150,7 +151,7 @@ describe("station module placement inspector", () => {
     expect(ui.commands()).toEqual([{ type: "stationModule", action: "preview", stationId: 7, kind: 0, slotId: 1 }]);
     expect(ui.node("stationModules").attributes["aria-busy"]).toBe("true");
     ui.send(preview);
-    expect(ui.node("stationModulesSummary").textContent).toContain("$1,250");
+    expect(ui.node("stationModulesSummary").textContent).toContain("3.75億円");
     expect(ui.node("stationModuleApply").disabled).toBe(false);
     ui.click("stationModuleApply"); ui.click("stationModuleApply");
     ui.send(preview); ui.click("stationModuleApply");
@@ -183,7 +184,7 @@ describe("station module placement inspector", () => {
   it("shows native refusals and never computes affordability or sends client costs", () => {
     const ui = previewUi();
     ui.send({ ...preview, valid: false, cost: 8900, reason: "Insufficient funds <engine>", reasonCode: "InsufficientFunds" });
-    expect(ui.node("stationModulesSummary").textContent).toContain("$8,900");
+    expect(ui.node("stationModulesSummary").textContent).toContain("26.7億円");
     expect(ui.node("stationModulesReason").textContent).toBe("Insufficient funds <engine>");
     ui.click("stationModuleApply"); expect(ui.commands()).toHaveLength(1);
     for (const cost of [NaN, Infinity, -1]) {
@@ -267,7 +268,7 @@ describe("station module placement inspector", () => {
       cost: 0, valid: true, previewRevision: 13 };
     ui.send(removal); expect(removeButton(ui)).toBe(remove);
     expect(ui.node("stationModuleApply").textContent).toBe("Confirm removal");
-    expect(ui.node("stationModulesSummary").textContent).toContain("Remove: Shop · Slot 1 · Cost: $0");
+    expect(ui.node("stationModulesSummary").textContent).toContain("Remove: Shop · Slot 1 · Cost: 0円");
     ui.click("stationModuleApply"); ui.click("stationModuleApply"); ui.send(removal); ui.click("stationModuleApply");
     expect(ui.commands()).toHaveLength(2);
     ui.send({ ...base, previewRevision: 14 });

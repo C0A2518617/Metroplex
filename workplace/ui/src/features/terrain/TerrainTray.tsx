@@ -37,12 +37,12 @@ export function TerrainTray({ close }: FeatureProps) {
   }, [terrain.mode, terrain.radius, terrain.strength, terrain.falloff]);
 
   const items: CompactItem[] = modes.map(([mode, ja, en]) => ({
-    id:`terrain.${mode}`, label:english ? en : ja, price:english ? "$0 (current)" : "$0（現行）",
+    id:`terrain.${mode}`, label:english ? en : ja, price:english ? "¥0 (current)" : "0円（現行）",
     summary:english ? {
       Raise:"Raise terrain under the brush", Lower:"Lower terrain under the brush", Level:"Flatten to the initial height",
       Smooth:"Blend abrupt height differences", Slope:"Create a continuous grade",
     }[mode] : { Raise:"ブラシ範囲の地形を盛る", Lower:"ブラシ範囲の地形を削る", Level:"基準高へ平坦化", Smooth:"急な高低差を滑らかにする", Slope:"連続した勾配を作る" }[mode],
-    upkeep:"$0", capacity:english ? `${Math.round(radius)}m brush` : `半径 ${Math.round(radius)}m`, footprint:english ? "Brush area" : "ブラシ範囲",
+    upkeep:"¥0", capacity:english ? `${Math.round(radius)}m brush` : `半径 ${Math.round(radius)}m`, footprint:english ? "Brush area" : "ブラシ範囲",
     condition:english ? "Terrain edits can be undone" : "地形編集履歴からUndo可能",
   }));
   const publish = (nextRadius: number, nextStrength: number, nextFalloff: string) => sendCommand("terrainSettings", { radius:nextRadius, strength:nextStrength, falloff:nextFalloff });

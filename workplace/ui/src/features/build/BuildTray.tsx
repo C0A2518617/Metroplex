@@ -30,7 +30,7 @@ export const categoryIds = [
 
 export function buildItems(category: string, english: boolean, constructionMultiplier: number,
   maintenanceMultiplier: number, nativeCatalog?: readonly ConstructionCatalogItem[]): BuildItem[] {
-  const money = (value: number) => `$${Math.round(value).toLocaleString()}`;
+  const money = (value: number) => `${formatYen(Math.round(value))}`;
   const civic = (id:string, ja:string, en:string, kind:BuildKind, upkeep:string, footprint:string):BuildItem => {
     const native = nativeCatalog?.find(item => item.id === id);
     const nativeUpkeep = native?.upkeep?.replace("/ month", english ? "/ month" : "/ 月");
@@ -66,11 +66,11 @@ export function buildItems(category: string, english: boolean, constructionMulti
   if (category === "other") return [
     ...buildItems("waste", english, constructionMultiplier, maintenanceMultiplier, nativeCatalog),
     { id:"feature.props", label:english ? "Props & decoration" : "Props・街の装飾", feature:"props",
-      price:"$0", upkeep:"$0", capacity:english ? "Decoration tools" : "装飾ツール", footprint:"—",
+      price:"¥0", upkeep:"¥0", capacity:english ? "Decoration tools" : "装飾ツール", footprint:"—",
       condition:english ? "Choose an authored prop" : "用意された小物を選択",
       summary:english ? "Open the prop placement tray" : "小物配置トレイを開く" },
     { id:"feature.demolish", label:english ? "Demolition" : "撤去", feature:"demolish",
-      price:"$0", upkeep:"$0", capacity:english ? "One target" : "1対象", footprint:"—",
+      price:"¥0", upkeep:"¥0", capacity:english ? "One target" : "1対象", footprint:"—",
       condition:english ? "Click the object to remove" : "撤去する対象をクリック",
       summary:english ? "Open the universal demolition tool" : "汎用撤去ツールを開く" },
   ];
@@ -109,7 +109,7 @@ export function buildItems(category: string, english: boolean, constructionMulti
       price:native?.price ?? `${money(rate * constructionMultiplier)} / m`,
       summary:english ? "Nearby facilities and buildings connect automatically" :
         "範囲内の供給施設と建物を自動接続",
-      upkeep:nativeUpkeep ?? (english ? "$0.35+ / month" : "$0.35+ / 月"),
+      upkeep:nativeUpkeep ?? (english ? "¥105,000+ / month" : "10.5万円+ / 月"),
       capacity:native?.capacity ?? "10,000", footprint:native?.footprint ??
         (english ? "20–24m coverage band" : "幅20～24mの供給範囲"),
       condition:native?.condition ?? (english ?

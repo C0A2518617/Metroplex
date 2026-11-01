@@ -6,8 +6,8 @@ import { ItemGlyph } from "./constructionIcons";
 import { setFolded, trayUiStore } from "./trayUi";
 
 const items: CompactItem[] = [
-  { id: "road.local", label: "2車線", price: "$11 / m", summary: "確定前に総額を表示", upkeep: "$3+ / 月" },
-  { id: "road.narrow", label: "一方通行・生活路", price: "$11 / m", summary: "車1台分の車道" },
+  { id: "road.local", label: "2車線", price: "330万円 / m", summary: "確定前に総額を表示", upkeep: "90万円+ / 月" },
+  { id: "road.narrow", label: "一方通行・生活路", price: "330万円 / m", summary: "車1台分の車道" },
 ];
 const props = {
   ariaLabel: "道路建設", title: "道路",
@@ -27,9 +27,9 @@ describe("construction tray", () => {
     const html = renderToStaticMarkup(<CompactConstructionTray {...props} />);
     expect(html).toMatch(/data-mp-category-id="local"[^>]*aria-selected="true"[^>]*aria-label="生活道路"/);
     expect(html).toMatch(/data-mp-item-id="road.local"[^>]*aria-pressed="true"[^>]*aria-describedby="mp-tile-desc-road_local"/);
-    expect(html).toMatch(/id="mp-tile-desc-road_local"[^>]*>\$11 \/ m · \$3\+ \/ 月 · 確定前に総額を表示</);
+    expect(html).toMatch(/id="mp-tile-desc-road_local"[^>]*>330万円 \/ m · 90万円\+ \/ 月 · 確定前に総額を表示</);
     // The option bar names the selected tool and carries the tray's own aids.
-    expect(html).toMatch(/mp-build-optbar[\s\S]*2車線[\s\S]*\$11 \/ m[\s\S]*直線/);
+    expect(html).toMatch(/mp-build-optbar[\s\S]*2車線[\s\S]*330万円 \/ m[\s\S]*直線/);
     expect(html).toContain('data-glass-surface="hud-options"');
   });
 

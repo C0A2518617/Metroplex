@@ -8326,7 +8326,7 @@ void production_ui_foundation_tests() {
     CHECK(tool_mode_name(ToolMode::DataView) == "DataView");
 
     CHECK(format_compact_number(1'250.0) == "1.2K");
-    CHECK(format_money(-2'500'000.0) == "-$2.5M");
+    CHECK(format_money(-5.0) == "-150万円");
     CHECK(format_precise_number(12.345, 2U) == "12.35");
     CHECK(localize("ui.inspector") == "Inspector");
     CHECK(localize("unknown.key") == "unknown.key");
@@ -8996,7 +8996,7 @@ void advisor_news_tests() {
         (void)journal.evaluate(5,observed);
         CHECK(count("journal.month.2")==1);
         CHECK(journal.history().back().summary_ja.find("赤字")!=std::string::npos);
-        CHECK(journal.history().back().summary.find("-1,234")!=std::string::npos);
+        CHECK(journal.history().back().summary.find("-¥370M")!=std::string::npos);
         CHECK(journal.evaluate(100,observed).items.empty());
         CHECK(journal.history().size()==5); // expired articles remain readable
         for (std::uint64_t period=3;period<30;++period) {

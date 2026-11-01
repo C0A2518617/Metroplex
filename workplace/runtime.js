@@ -53,7 +53,7 @@ window.enrichCityDeskArticle = (source, locale) => {
     population:['人口','Population','n'],employed:['就業者','Employed','n'],jobs:['雇用枠','Job capacity','n'],labor:['労働力人口','Labor force','n'],
     unemployment:['失業率','Unemployment','%'],industrial:['工業活動指数','Industrial activity','%'],commercial:['商業活動指数','Commercial activity','%'],
     development:['開発圧力','Development pressure','i'],officeVacancy:['オフィス雇用枠の空き率','Office job-capacity vacancy','%'],
-    housingPrice:['住宅地価（$/m²）','Residential land ($/m²)','$m'],housingPricePreviousYear:['前年同月地価（$/m²）','Prior-year land ($/m²)','$m'],
+    housingPrice:['住宅地価（円/m²）','Residential land (¥/m²)','$m'],housingPricePreviousYear:['前年同月地価（$/m²）','Prior-year land ($/m²)','$m'],
     housingPriceYearChange:['地価の前年同月比','Land price year-on-year','signed%'],vacancy:['住宅空室率','Housing vacancy','%'],
     housingCapacity:['住宅容量（戸相当）','Housing (unit-equivalents)','n'],housingOccupied:['入居（戸相当）','Occupied (unit-equivalents)','n'],
     railLoad:['鉄道平均混雑率','Mean rail service load','%'],railLoadPreviousYear:['前年同月の混雑率','Prior-year service load','%'],
@@ -99,7 +99,7 @@ window.enrichCityDeskArticle = (source, locale) => {
     if(!Number.isFinite(f[k]))continue;
     const [ja,eng,format]=specs[k],v=f[k];
     const value=format==='%'?`${n(v*100,1)}%`:format==='signed%'?`${v>=0?'+':''}${n(v*100,1)}%`:
-      format==='index'?`${n(v*100,1)} / 100`:format==='$'?`$${n(v)}`:format==='$m'?`$${n(v,1)}/m²`:
+      format==='index'?`${n(v*100,1)} / 100`:format==='$'?`${formatYen(n(v))}`:format==='$m'?`${formatYen(n(v,1))}/m²`:
       format==='x'?`${n(v,2)}×`:format==='u'?`${n(v,1)} ${choose('モデル単位','model units')}`:n(v,format==='i'?1:0);
     item.metrics.push({label:choose(ja,eng),value});
   }
@@ -973,8 +973,8 @@ window.enrichCityArticle = (source, locale) => {
     text('stationExtensionSummary', cancelling ? inspectionCopy('プレビューを取消中…','Cancelling preview…') :
       pending ? inspectionCopy('延長プレビューを確認中…','Checking extension preview…') :
       applying ? inspectionCopy('延長を適用中…','Applying extension…') : active ? inspectionCopy(
-        `延長後：${state.cars}両・${state.targetLength} m・費用：$${Number(state.cost).toLocaleString(currentLocale())}`,
-        `Target: ${state.cars} cars · ${state.targetLength} m · Cost: $${Number(state.cost).toLocaleString(currentLocale())}`) :
+        `延長後：${state.cars}両・${state.targetLength} m・費用：${formatYen(Number(state.cost))}`,
+        `Target: ${state.cars} cars · ${state.targetLength} m · Cost: ${formatYen(Number(state.cost))}`) :
       hasLongerPreset ? inspectionCopy('両数を選ぶとプレビューを表示します。','Choose a length to preview the extension.') :
       inspectionCopy('対応する最大のホーム長です。これ以上は延長できません。','Already at the maximum supported platform length.'));
     const reason = document.getElementById('stationExtensionReason');
@@ -1188,7 +1188,7 @@ window.enrichCityArticle = (source, locale) => {
       const uniqueInstalled = slot.kind === 1 && stationModuleInstallations().some(item => item.kind === 1);
       const status = occupied ? inspectionCopy('設置済み', 'Installed') : uniqueInstalled ?
         inspectionCopy('一式設置済み', 'Set already installed') : inspectionCopy('空き・未予約', 'Empty · not reserved');
-      const price = Number.isFinite(slot.cost) && slot.cost >= 0 ? ` · $${slot.cost.toLocaleString(currentLocale())}` : '';
+      const price = Number.isFinite(slot.cost) && slot.cost >= 0 ? ` · ${formatYen(slot.cost)}` : '';
       button.textContent = `${stationModuleName(slot.kind)} · ${inspectionCopy('位置', 'Slot')} ${slot.id} · ${status}${price}`;
       button.disabled = !canPreviewStationModule(slot);
       const selected = pending ? pendingStationModule : active ? state : null;
@@ -1225,7 +1225,7 @@ window.enrichCityArticle = (source, locale) => {
       nodes.remove.title = inspectionCopy('次の確定操作でのみ設備を撤去します。', 'Equipment is removed only after the next confirmation.');
     }
     const validCost = visible && Number.isFinite(state.cost) && state.cost >= 0;
-    const costText = validCost ? `$${state.cost.toLocaleString(currentLocale())}` : inspectionCopy('費用未確認', 'Cost unavailable');
+    const costText = validCost ? `${formatYen(state.cost)}` : inspectionCopy('費用未確認', 'Cost unavailable');
     text('stationModulesSummary', cancelling ? inspectionCopy('プレビューを取消中…', 'Cancelling preview…') :
       pending ? inspectionCopy('設備プレビューを確認中…', 'Checking equipment preview…') :
       applying ? inspectionCopy('設備の変更を適用中…', 'Applying equipment change…') :
@@ -3061,7 +3061,7 @@ window.enrichCityArticle = (source, locale) => {
       const fee = Math.round(Number(state.utilityImportFee) || 0);
       const cap = Number(state.utilityImportCapacity) || 0;
       const currentFee=enabled && ready ? fee : 0;
-      utilityContractStatus.textContent = en ? `External utilities: ${enabled ? (ready ? 'active' : 'awaiting first road') : 'suspended'} · $${currentFee}/month` : `外部供給：${enabled ? (ready ? '契約中' : '最初の道路を待機') : '停止中'}・$${currentFee}/月`;
+      utilityContractStatus.textContent = en ? `External utilities: ${enabled ? (ready ? 'active' : 'awaiting first road') : 'suspended'} · ${formatYen(currentFee)}/month` : `外部供給：${enabled ? (ready ? '契約中' : '最初の道路を待機') : '停止中'}・${formatYen(currentFee)}/月`;
       utilityContractHelp.textContent = en ? `Capacity: ${cap} each. Blue outline: district. Buildings: cyan supplied / red shortage or disconnected. Connect districts with dark-blue trunks ending within 12m of local surface roads. No fee before the hub exists or while suspended.` : `電気・上水・下水 各${cap}。青い輪郭：供給地区。建物：水色＝供給中／赤＝不足・未接続。地区間は濃青の幹線で接続（端点を地上道路から12m以内へ）。接続点設置前・停止中は契約料なし。`;
       utilityContractToggle.textContent = en ? (enabled ? 'Suspend contract (may interrupt supply)' : 'Resume external contract') : (enabled ? '外部契約を停止（供給停止に注意）' : '外部契約を再開');
       utilityContractToggle.onclick = () => window.chrome.webview.postMessage({type:'utilityImport', enabled:!enabled});
@@ -3195,7 +3195,7 @@ window.enrichCityArticle = (source, locale) => {
           ` · 能力 ${Math.round(Number(railBuild.capacity)).toLocaleString(currentLocale())}${railBuild.kind === 'Depot' ? '編成' : '人'}` : '';
         const rotation = railBuild.rotationActive ?
           ` · 向き ${Math.round(Number(railBuild.rotationDegrees) || 0)}° (R / 中ドラッグ)` : '';
-        const cost = ` · 費用 $${Math.round(Number(railBuild.cost) || 0).toLocaleString(currentLocale())}`;
+        const cost = ` · 費用 ${formatYen(Math.round(Number(railBuild.cost) || 0))}`;
         const verdict = valid ? '建設可能' : '建設不可';
         construction.textContent = `${kind} · ${verdict}${anarchy} · ${phase}${snap}${curve}${approach}${guide}${grade}${rotation}${footprint}${capacity}${cost}` +
           `${railBuild.reason ? ` · ${reasons[railBuild.reason] || railBuild.reason}` : ''}`;
@@ -3213,13 +3213,13 @@ window.enrichCityArticle = (source, locale) => {
         const footprint = Number(build.footprintWidth) > 0 ?
           ` · 敷地 ${Number(build.footprintWidth).toFixed(0)}×${Number(build.footprintDepth).toFixed(0)}m` : '';
         const operating = Number(build.upkeep) > 0 ?
-          ` · 維持 $${Math.round(Number(build.upkeep)).toLocaleString(currentLocale())}/会計期` : '';
+          ` · 維持 ${formatYen(Math.round(Number(build.upkeep)))}/会計期` : '';
         const capacity = Number(build.capacity) > 0 ?
           ` · 能力 ${Math.round(Number(build.capacity)).toLocaleString(currentLocale())}` : '';
         const rotation = build.rotationActive ?
           ` · 向き ${Math.round(Number(build.rotationDegrees) || 0)}° (R / 中ドラッグ)` : '';
         const waitingForEnd = build.reason === 'SelectEnd';
-        construction.textContent = `${waitingForEnd ? '終点を選択' : build.valid ? '建設可能' : '建設不可'}${anarchy} · ${reasons[build.reason] || build.reason || '建設可能'}${gridPhase}${snap}${guide}${rotation}${footprint}${operating}${capacity}${waitingForEnd ? '' : ` · 費用 $${Math.round(Number(build.cost) || 0).toLocaleString(currentLocale())}`}`;
+        construction.textContent = `${waitingForEnd ? '終点を選択' : build.valid ? '建設可能' : '建設不可'}${anarchy} · ${reasons[build.reason] || build.reason || '建設可能'}${gridPhase}${snap}${guide}${rotation}${footprint}${operating}${capacity}${waitingForEnd ? '' : ` · 費用 ${formatYen(Math.round(Number(build.cost) || 0))}`}`;
       } else {
         construction.textContent = '';
       }
@@ -3231,8 +3231,8 @@ window.enrichCityArticle = (source, locale) => {
     if (receiptRevision > lastConstructionReceiptRevision) {
       lastConstructionReceiptRevision = receiptRevision;
       pushToast({
-        title:`${receipt.label || '建設'} −$${Math.round(Number(receipt.cost) || 0).toLocaleString(currentLocale())}`,
-        tag:`残高 $${Math.round(Number(receipt.cashAfter) || 0).toLocaleString(currentLocale())}`,
+        title:`${receipt.label || '建設'} −${formatYen(Math.round(Number(receipt.cost) || 0))}`,
+        tag:`残高 ${formatYen(Math.round(Number(receipt.cashAfter) || 0))}`,
         tier:'ok', linger:7000
       });
     }

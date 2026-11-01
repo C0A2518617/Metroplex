@@ -38,7 +38,7 @@ std::string format_scaled(double value, bool currency) {
     else if (magnitude >= 1.0e9) { display /= 1.0e9; suffix = "B"; }
     else if (magnitude >= 1.0e6) { display /= 1.0e6; suffix = "M"; }
     else if (magnitude >= 1.0e3) { display /= 1.0e3; suffix = "K"; }
-    const auto sign = currency && display < 0.0 ? "-$" : currency ? "$" : "";
+    const auto sign = currency && display < 0.0 ? "-" : "";
     display = std::abs(display);
     const auto body = suffix[0] == '\0' ? std::format("{:.0f}", display) :
         (display >= 100.0 ? std::format("{:.0f}{}", display, suffix) : std::format("{:.1f}{}", display, suffix));
@@ -213,7 +213,7 @@ std::string_view localize(std::string_view key, std::string_view locale) noexcep
 }
 
 std::string format_compact_number(double value) { return format_scaled(value, false); }
-std::string format_money(double value) { return format_scaled(value, true); }
+std::string format_money(double value) { return format_yen(value, false); }
 std::string format_precise_number(double value, unsigned decimals) {
     decimals = std::min(decimals, 6U);
     return std::vformat("{:.{}f}", std::make_format_args(value, decimals));

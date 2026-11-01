@@ -102,12 +102,12 @@ export function TransportTray({ close }: FeatureProps) {
       id === "rail.depot" ? 3600 : 0;
     if (base === 0) return fallback;
     const suffix = id.startsWith("rail.track.") ? " / m" : "";
-    return `$${Math.round(base * constructionMultiplier).toLocaleString()}${suffix}`;
+    return `${formatYen(Math.round(base * constructionMultiplier))}${suffix}`;
   };
   const trackPrice = (count: 1 | 2) => {
     const base = elevationMode === "Elevated" ? 140 :
       elevationMode === "Underground" ? 180 : 85;
-    return `$${Math.round(base * count * constructionMultiplier).toLocaleString()} / m`;
+    return `${formatYen(Math.round(base * count * constructionMultiplier))} / m`;
   };
   const items = useMemo(
     () => railUnlocked ? catalog
@@ -305,10 +305,10 @@ export function TransportTray({ close }: FeatureProps) {
             </div>
             <dl>
               <div><dt>{english ? "Riders / h" : "乗客 / 時"}</dt><dd>{Math.round(riders).toLocaleString()}</dd></div>
-              <div><dt>{english ? "Fare" : "運賃"}</dt><dd>${fare.toFixed(2)}</dd></div>
-              <div><dt>{english ? "Revenue / h" : "運賃収入 / 時"}</dt><dd>${Math.round(revenue).toLocaleString()}</dd></div>
-              <div><dt>{english ? "Train cost / h" : "列車運行費 / 時"}</dt><dd>{cost === null ? "—" : `$${Math.round(cost).toLocaleString()}`}</dd></div>
-              <div><dt>{english ? "Service margin / h" : "路線収支 / 時"}</dt><dd className={balance !== null && balance < 0 ? "negative" : ""}>{balance === null ? "—" : `${balance < 0 ? "−" : "+"}$${Math.abs(Math.round(balance)).toLocaleString()}`}</dd></div>
+              <div><dt>{english ? "Fare" : "運賃"}</dt><dd>{formatYen(fare)}</dd></div>
+              <div><dt>{english ? "Revenue / h" : "運賃収入 / 時"}</dt><dd>{formatYen(Math.round(revenue))}</dd></div>
+              <div><dt>{english ? "Train cost / h" : "列車運行費 / 時"}</dt><dd>{cost === null ? "—" : `${formatYen(Math.round(cost))}`}</dd></div>
+              <div><dt>{english ? "Service margin / h" : "路線収支 / 時"}</dt><dd className={balance !== null && balance < 0 ? "negative" : ""}>{balance === null ? "—" : `${balance < 0 ? "−" : "+"}${formatYen(Math.abs(Math.round(balance)))}`}</dd></div>
               <div><dt>{english ? "Frequency" : "運行本数"}</dt><dd>{(finite(service.frequency) ?? 0).toFixed(1)} / h</dd></div>
             </dl>
             {service.readiness && service.readiness !== "Ready" && <p className="mp-service-warning">

@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+require('./ui_test_money.js');
 const source = fs.readFileSync(path.join(__dirname, '../workplace/runtime.js'), 'utf8');
 const start = source.indexOf('// BEGIN CITY FEED MODEL');
 const end = source.indexOf('// END CITY FEED MODEL');

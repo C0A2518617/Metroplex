@@ -108,13 +108,13 @@ describe("modular construction features", () => {
   it("exposes distinct waste and place tradeoffs with authoritative prices", () => {
     expect(buildItems("waste", false, 1, 1).map(item =>
       [item.id, item.kind, item.price, item.upkeep, item.capacity])).toEqual([
-      ["build.landfill", "Landfill", "$3,500", "$55 / 月", "人口3,000人分"],
-      ["build.incinerator", "WasteIncinerator", "$9,500", "$180 / 月", "人口10,000人分＋発電100"],
+      ["build.landfill", "Landfill", "10.5億円", "1,650万円 / 月", "人口3,000人分"],
+      ["build.incinerator", "WasteIncinerator", "28.5億円", "5,400万円 / 月", "人口10,000人分＋発電100"],
     ]);
     expect(buildItems("places", false, 1, 1).map(item =>
       [item.id, item.kind, item.price, item.capacity])).toEqual([
-      ["build.park", "PocketPark", "$600", "生活環境 +18%"],
-      ["build.plaza", "StationPlaza", "$900", "旅客到達性 +12%"],
+      ["build.park", "PocketPark", "1.8億円", "生活環境 +18%"],
+      ["build.plaza", "StationPlaza", "2.7億円", "旅客到達性 +12%"],
     ]);
   });
 });

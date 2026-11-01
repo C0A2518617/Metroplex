@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
+require('./ui_test_money.js');
 const source = fs.readFileSync(path.join(__dirname, '../workplace/legacy/app.js'), 'utf8');
 const model = source.slice(source.indexOf('// BEGIN CHART TRANSFORM MODEL'), source.indexOf('// END CHART TRANSFORM MODEL'));
 const context = {};

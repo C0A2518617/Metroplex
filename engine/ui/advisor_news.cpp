@@ -1,3 +1,4 @@
+#include "engine/ui/money_format.h"
 #include "engine/ui/advisor_news.h"
 
 #include <algorithm>
@@ -870,7 +871,7 @@ void NewsFeed::journal(std::uint64_t tick, const NewsInputs& in) {
             rates(in.target_taxes,100,1)+
             (ja ? "。公共予算（消防／警察／医療／教育、%）: " : ". Service funding targets (fire/police/health/education, %): ")+rates(in.target_funding,100,0)+
             (ja ? "。医療費負担（低／中／高所得、%）: " : ". Healthcare fee targets (low/middle/high income, %): ")+rates(in.target_fees,100,0)+
-            (ja ? "。一人あたり月額給付（同順、$）: " : ". Monthly support per resident (same order, $): ")+rates(in.target_support,1,1)+
+            (ja ? "。一人あたり月額給付（同順、内部単位）: " : ". Monthly support per resident (same order, internal units): ")+rates(in.target_support,1,1)+
             (ja ? "。これは設定目標です。実効値への反映には時間がかかります。決裁印の方が、現場より足が速いようです。" :
                 ". These are targets; effective rates take time to catch up. The paperwork has a head start on the real world.");
     };
@@ -884,11 +885,11 @@ void NewsFeed::journal(std::uint64_t tick, const NewsInputs& in) {
         publish_report(tick,"journal.welcome",NewsCategory::General,
             "Hello, city. We brought a notebook.",
             "Population: "+number(static_cast<double>(in.population))+". Employment: "+number(in.employment)+
-            ". Cash: $"+number(in.cash)+". Busiest road volume/capacity: "+number(in.maximum_road_volume_capacity*100,1)+
+            ". Cash: "+format_yen(in.cash,true)+". Busiest road volume/capacity: "+number(in.maximum_road_volume_capacity*100,1)+
             "%. This is our opening snapshot, not today's growth. Even the press office cannot take credit for everything.",
             "こんにちは、街のみなさん。市政取材、始めます。",
             "人口 "+number(static_cast<double>(in.population))+"人、就業者 "+number(in.employment)+
-            "人。手元資金 $"+number(in.cash)+"、最大道路混雑率（交通量／容量） "+number(in.maximum_road_volume_capacity*100,1)+
+            "人。手元資金 "+format_yen(in.cash,false)+"、最大道路混雑率（交通量／容量） "+number(in.maximum_road_volume_capacity*100,1)+
             "%です。これは取材開始時点の概況で、今日の増加分ではありません。さすがの広報課も、全部を今日の実績にはできません。" );
         journal_initialized_=true;
     } else {
@@ -901,33 +902,33 @@ void NewsFeed::journal(std::uint64_t tick, const NewsInputs& in) {
         if (in.fiscal_period>prev.fiscal_period) {
             publish_report(tick,"journal.month."+std::to_string(in.fiscal_period),NewsCategory::Economy,
                 "City desk: the monthly numbers are in",
-                "Accounting period "+std::to_string(in.fiscal_period)+" has opened. Last month's recurring balance: $"+number(in.last_month_balance)+
-                ". Current population: "+number(static_cast<double>(in.population))+". Cash: $"+number(in.cash)+
-                ". Debt: $"+number(in.debt)+". "+(in.last_month_balance>=0?"A surplus is welcome. It is not a magic road-repair crew.":"The ledger is in the red. Redecorating the spreadsheet will not fix it."),
+                "Accounting period "+std::to_string(in.fiscal_period)+" has opened. Last month's recurring balance: "+format_yen(in.last_month_balance,true)+
+                ". Current population: "+number(static_cast<double>(in.population))+". Cash: "+format_yen(in.cash,true)+
+                ". Debt: "+format_yen(in.debt,true)+". "+(in.last_month_balance>=0?"A surplus is welcome. It is not a magic road-repair crew.":"The ledger is in the red. Redecorating the spreadsheet will not fix it."),
                 "月次市政だより。数字は今日も正直です。",
-                "会計期 "+std::to_string(in.fiscal_period)+"が始まりました。前月の経常収支は $"+number(in.last_month_balance)+
-                "。現在の人口は "+number(static_cast<double>(in.population))+"人、手元資金 $"+number(in.cash)+
-                "、債務残高 $"+number(in.debt)+"です。"+(in.last_month_balance>=0?"黒字は何より。でも帳簿だけでは道路の穴は埋まりません。":"赤字です。表計算の文字色を変えても、残念ながら解決しません。"));
+                "会計期 "+std::to_string(in.fiscal_period)+"が始まりました。前月の経常収支は "+format_yen(in.last_month_balance,false)+
+                "。現在の人口は "+number(static_cast<double>(in.population))+"人、手元資金 "+format_yen(in.cash,false)+
+                "、債務残高 "+format_yen(in.debt,false)+"です。"+(in.last_month_balance>=0?"黒字は何より。でも帳簿だけでは道路の穴は埋まりません。":"赤字です。表計算の文字色を変えても、残念ながら解決しません。"));
         }
         if (in.fiscal_period==prev.fiscal_period && in.borrowed_this_period>prev.borrowed_this_period+.01) {
-            const auto amount=number(in.borrowed_this_period-prev.borrowed_this_period);
+            const auto amount=in.borrowed_this_period-prev.borrowed_this_period;
             publish_report(tick,"journal.borrowing",NewsCategory::Finance,
                 "Borrowing recorded. Future budgets have been informed.",
-                "$"+amount+" of borrowing was recorded. Outstanding debt: $"+number(in.debt)+
+                format_yen(amount,true)+" of borrowing was recorded. Outstanding debt: "+format_yen(in.debt,true)+
                 ". Borrowing adds cash, not recurring revenue. Future budgets would like that distinction on the record.",
                 "借入を計上。未来の予算にも連絡しておきます。",
-                "$"+amount+"の借入を計上しました。債務残高は $"+number(in.debt)+
+                format_yen(amount,false)+"の借入を計上しました。債務残高は "+format_yen(in.debt,false)+
                 "。資金は増えますが、経常収入が増えたわけではありません。未来の予算担当者からも『そこは忘れないで』とのことです。" );
         }
         if (policy_pending_ && !pending) {
             publish_report(tick,"journal.policy.applied",NewsCategory::Civic,
                 "Policy settings have reached the street",
-                "Effective rates now match the targets. Current model estimates per month: healthcare fee revenue $"+number(in.fee_revenue)+
-                ", household support $"+number(in.support_expense)+", deferred visits "+number(in.avoided_visits,1)+
+                "Effective rates now match the targets. Current model estimates per month: healthcare fee revenue "+format_yen(in.fee_revenue,true)+
+                ", household support "+format_yen(in.support_expense,true)+", deferred visits "+number(in.avoided_visits,1)+
                 ". These are current estimates, not proof that this policy alone caused the outcome. Even a good headline needs that footnote.",
                 "新しい設定、現場に届きました。",
-                "実効値が設定目標に追いつきました。現在の月あたりモデル推計は、医療費収入 $"+number(in.fee_revenue)+
-                "、家計給付 $"+number(in.support_expense)+"、受診控え "+number(in.avoided_visits,1)+
+                "実効値が設定目標に追いつきました。現在の月あたりモデル推計は、医療費収入 "+format_yen(in.fee_revenue,false)+
+                "、家計給付 "+format_yen(in.support_expense,false)+"、受診控え "+number(in.avoided_visits,1)+
                 "件です。これは現時点の推計で、この政策だけの効果を証明する数字ではありません。見出しにも、たまには脚注が必要です。" );
         }
     }

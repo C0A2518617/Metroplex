@@ -409,7 +409,7 @@
                             } else {
                                 const auto spec = utility_facility_gameplay_spec(facility->kind);
                                 web_inspection.rows.push_back({"Monthly upkeep",
-                                    "$" + ui::format_compact_number(spec.upkeep *
+                                    ui::format_money(spec.upkeep *
                                         game_session.difficulty_config().maintenance_cost_multiplier)});
                                 switch (facility->kind) {
                                 case ui::UtilityFacilityKind::WaterPlant:
@@ -1332,7 +1332,7 @@
                                 const std::array phase_labels{"安定", "好況", "バブル",
                                     "調整", "暴落", "恐慌", "回復"};
                                 std::ostringstream value;
-                                value << '$' << static_cast<std::uint64_t>(std::llround(price))
+                                value << ui::format_money(price)
                                     << "/m² · " << (price_return >= 0.0 ? "+" : "")
                                     << std::fixed << std::setprecision(1) << price_return << "% · "
                                     << phase_labels[static_cast<std::size_t>(phase)];
@@ -1420,7 +1420,7 @@
                         construction_catalog << "{\"revision\":" << web_construction_catalog_revision << ",\"items\":[";
                         bool first_catalog_item = true;
                         const auto catalog_money = [](double value) {
-                            return std::format("${:.0f}", std::max(0.0, value));
+                            return ui::format_money(std::max(0.0, value));
                         };
                         const auto append_catalog_item = [&](std::string_view id,
                             std::string_view feature, std::string_view category, bool available,
@@ -1512,8 +1512,8 @@
                             catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::PocketPark).construction_cost)), direct_utility_upkeep(20.0), "+18% nearby civic quality", "18 x 18 m", "Road within 3 m; 150 m effect");
                         append_catalog_item("build.plaza", "build", "places", true,
                             catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::StationPlaza).construction_cost)), direct_utility_upkeep(12.0), "+12% passenger access", "24 x 16 m", "Road within 3 m; 120 m effect");
-                        const auto utility_line_upkeep = std::format("${:.2f}+ / month",
-                            0.35 * game_session.difficulty_config().maintenance_cost_multiplier);
+                        const auto utility_line_upkeep = std::format("{}+ / month", ui::format_money(
+                            0.35 * game_session.difficulty_config().maintenance_cost_multiplier));
                         append_catalog_item("utility.line.power", "build", "networks", true,
                             std::format("{} / m", catalog_money(scaled_construction_cost(4.0))),
                             utility_line_upkeep, "10,000", road_distribution.enabled ? "Road districts; endpoints within 12 m" : "24 m direct + building relay",
@@ -1555,9 +1555,9 @@
                             "Included in rail operations", "8 trainsets", "45 x 29 m",
                             "Place first; connect its throat afterward");
                         append_catalog_item("rail.service.local", "transport", "service", rail_available,
-                            "$0", "Train operating cost", "Initial 1 trainset", "Existing track", "Two stations and a depot required");
+                            "0円", "Train operating cost", "Initial 1 trainset", "Existing track", "Two stations and a depot required");
                         append_catalog_item("rail.service.rapid", "transport", "service",
-                            unlocked(game::UnlockId::RapidRail), "$0", "Train operating cost",
+                            unlocked(game::UnlockId::RapidRail), "0円", "Train operating cost",
                             "Initial 1 trainset", "Existing track", "Town milestone required");
                         construction_catalog << "]}";
                         cached_web_direct_catalog=direct_catalog.str();

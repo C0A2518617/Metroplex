@@ -1,6 +1,7 @@
 export {};
 
 declare global {
+  function formatYen(units: unknown): string;
   interface Window {
     chrome?: {
       webview?: {

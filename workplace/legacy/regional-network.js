@@ -208,7 +208,7 @@
       if (!(latest?.agreements || []).length) make('p',text('協定はありません。','No agreements.'),agreements);
     }
     transfers.replaceChildren();
-    for (const item of latest?.transfers || []) make('p',`${kind(item.service)} #${item.provider} → #${item.recipient}: ${Number(item.capacity).toFixed(1)} · $${Number(item.monthlyPayment).toFixed(0)}/${text('月','month')}`,transfers);
+    for (const item of latest?.transfers || []) make('p',`${kind(item.service)} #${item.provider} → #${item.recipient}: ${Number(item.capacity).toFixed(1)} · ${formatYen(Number(item.monthlyPayment))}/${text('月','month')}`,transfers);
     status.textContent = latest?.status || (!latest ? text('都市と同期中…','Synchronizing city…') : '');
   }
   window.MetroplexRegionalNetwork = {update(state) {

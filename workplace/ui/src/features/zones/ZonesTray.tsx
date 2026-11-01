@@ -122,12 +122,12 @@ export function ZonesTray({ close }: FeatureProps) {
   }, [snapshot?.zoning?.active, snapshot?.zoning?.category, snapshot?.zoning?.density, snapshot?.zoning?.depth,
     snapshot?.zoning?.paintMode, snapshot?.zoning?.erasing, snapshot?.zoning?.autoPreset, snapshot?.zoning?.roadside, initialCategory]);
   const items = useMemo<CompactItem[]>(() => zoneChoiceLabels(category, english).map((label, index) => ({
-    id:`zone.${category}.${index}`, label, price:"$0", accent:entry.colors[index],
+    id:`zone.${category}.${index}`, label, price:"¥0", accent:entry.colors[index],
     summary:english ? (index === 0 ? "Clear zoning from painted cells" :
       "Sets land use and development intensity; height still depends on parcel size, demand and viability") :
       (index === 0 ? "塗ったセルのゾーン指定を解除" :
         "用途と開発強度を指定。建物の高さは敷地・需要・採算でも変わります"),
-    upkeep:"$0", capacity:english ? "Demand based" : "需要による", footprint:english ? "Roadside grid" : "道路沿いグリッド",
+    upkeep:"¥0", capacity:english ? "Demand based" : "需要による", footprint:english ? "Roadside grid" : "道路沿いグリッド",
     condition:english ? "Road, power, water and sewage" : "道路・電力・上下水が開発条件",
   })), [category, english, entry]);
 
@@ -173,7 +173,7 @@ export function ZonesTray({ close }: FeatureProps) {
   const status = <><strong>{statusLabel}</strong>{dev && <span>{english ? "Pressure" : "開発圧力"} {percent(pressure)} · {english ? "Services" : "供給"} ⚡{percent(dev.powerService)} / 💧{percent(dev.waterService)} / ⇣{percent(dev.sewageService)}</span>}{snapshot?.unlocks?.industrial === false && <span>{industrialLockReason}</span>}</>;
 
   return <CompactConstructionTray ariaLabel={english ? "Zoning" : "ゾーニング"} title={english ? "Zoning" : "ゾーニング"}
-    categories={categories} category={smart ? "smart" : category} onCategory={selectCategory} items={smart ? ["RCIO", "RCO", "RC"].map(preset => ({ id:`auto.${preset}`, label:`${preset}-Auto`, price:"$0", summary:english ? "Automatically balances the selected land uses along roads according to demand." : "道路沿いに、需要に応じて選んだ用途を自動配分します。", accent:"#66cfae" })) : items} selectedId={smart ? `auto.${autoPreset}` : selectedId}
+    categories={categories} category={smart ? "smart" : category} onCategory={selectCategory} items={smart ? ["RCIO", "RCO", "RC"].map(preset => ({ id:`auto.${preset}`, label:`${preset}-Auto`, price:"¥0", summary:english ? "Automatically balances the selected land uses along roads according to demand." : "道路沿いに、需要に応じて選んだ用途を自動配分します。", accent:"#66cfae" })) : items} selectedId={smart ? `auto.${autoPreset}` : selectedId}
     onSelect={smart ? item => { const preset = item.id.split(".")[1]; setAutoPreset(preset); sendCommand("zoneAuto", { preset, roadside }); } : select} close={close} assist={assist} status={status} {...text}
     detailsExpanded={detailsExpanded} onToggleDetails={() => setDetailsExpanded(!detailsExpanded)} />;
 }

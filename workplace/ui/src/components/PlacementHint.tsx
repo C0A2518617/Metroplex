@@ -224,7 +224,7 @@ export function PlacementHint() {
   return <div ref={ref} className={`mp-placement-hint${view.waiting ? " waiting" : view.valid ? " valid" : " invalid"}`} role="status">
     <div className="mp-placement-verdict"><strong>{view.valid ?
       (view.waiting ? (english ? "NEXT POINT" : "次の地点") : upgrading ? (english ? "UPGRADE" : "変更可能") : (english ? "PLACE" : "配置可能")) :
-      (english ? "BLOCKED" : "配置不可")}</strong>{!view.waiting && <b>${view.cost.toLocaleString()}</b>}</div>
+      (english ? "BLOCKED" : "配置不可")}</strong>{!view.waiting && <b>{formatYen(view.cost)}</b>}</div>
     {view.remedy && <div className="mp-placement-remedy">{view.remedy}</div>}
     <div className="mp-placement-detail"><span>{view.kind}</span><span>{view.reason}</span>{view.distance > 0 && <span>{view.distance.toFixed(1)}m</span>}</div>
   </div>;

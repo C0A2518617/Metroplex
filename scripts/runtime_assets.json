@@ -81,6 +81,12 @@
     },
     {
       "group": "web",
+      "source": "workplace/money.js",
+      "destination": "web_ui/money.js",
+      "kind": "file"
+    },
+    {
+      "group": "web",
       "source": "workplace/localization.js",
       "destination": "web_ui/localization.js",
       "kind": "file"

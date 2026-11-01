@@ -145,7 +145,7 @@ void crisis_recovery_and_save_tests() {
     CHECK(GameSession::crisis_cause_name(CrisisCause::Insolvency).find(
         "Fiscal stress exceeds 80%") != std::string_view::npos);
     CHECK(GameSession::crisis_cause_name(CrisisCause::ExcessiveDebt).find(
-        "four times revenue or $1,000") != std::string_view::npos);
+        "four times revenue or 300M yen") != std::string_view::npos);
     CHECK(GameSession::crisis_cause_name(CrisisCause::PopulationLoss).find(
         "reached 25 residents") != std::string_view::npos);
     CHECK(warning.distress_ticks == 21U);

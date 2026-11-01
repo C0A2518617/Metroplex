@@ -626,12 +626,12 @@ window.applySystemScreens = state => {
     button.classList.toggle('selected', button.dataset.newGameDifficulty === (newWorld.difficulty || 'Normal')));
   const difficulty = newWorld.difficulty || 'Normal';
   const difficultyNotes = {
-    Easy:uiString('Easy：開始資金 $650,000。建設費・維持費が低く、需要と復旧に余裕があります。',
-      'Easy: Start with $650,000. Construction and upkeep cost less, with more forgiving demand and recovery.'),
-    Normal:uiString('Normal：開始資金 $500,000。標準の建設費・維持費・需要・イベントです。',
-      'Normal: Start with $500,000 and standard construction, upkeep, demand, and events.'),
-    Hard:uiString('Hard：開始資金 $400,000。建設費・維持費・金利とイベントが厳しく、需要と復旧の余裕が減ります。',
-      'Hard: Start with $400,000. Construction, upkeep, interest, and events are harsher, with less demand and recovery margin.')
+    Easy:uiString('Easy：開始資金 1,950億円。建設費・維持費が低く、需要と復旧に余裕があります。',
+      'Easy: Start with ¥195B. Construction and upkeep cost less, with more forgiving demand and recovery.'),
+    Normal:uiString('Normal：開始資金 1,500億円。標準の建設費・維持費・需要・イベントです。',
+      'Normal: Start with ¥150B and standard construction, upkeep, demand, and events.'),
+    Hard:uiString('Hard：開始資金 1,200億円。建設費・維持費・金利とイベントが厳しく、需要と復旧の余裕が減ります。',
+      'Hard: Start with ¥120B. Construction, upkeep, interest, and events are harsher, with less demand and recovery margin.')
   };
   document.getElementById('newWorldDifficultyNote').textContent = difficultyNotes[difficulty] || difficultyNotes.Normal;
   const gameMode = newWorld.mode || 'Standard';
@@ -964,8 +964,7 @@ let constructionUnlocks = {
   rail:false, highway:false, rapidRail:false
 };
 let gameTuning = { construction:1, maintenance:1 };
-const tunedMoney = (value, kind = 'construction') => '$' + Math.round(
-  value * gameTuning[kind]).toLocaleString();
+const tunedMoney = (value, kind = 'construction') => formatYen(value * gameTuning[kind]);
 window.updateGameTuning = state => {
   const next = {
     construction:Number(state?.constructionCostMultiplier) || 1,
@@ -1036,9 +1035,9 @@ function constructionItemMeta(tool, genre, label, item = {}) {
     return { implemented:true, price:`${tunedMoney(11)} / m`, upkeep:`${tunedMoney(3, 'maintenance')}+ / 月`, capacity,
       footprint:'道路幅による', condition:'勾配・建物・既存網を自動判定', summary:'確定前に延長・土工込み総額を表示' };
   }
-  if (tool === 'zones') return { implemented:true, price:'$0', upkeep:'$0', capacity:'需要による',
+  if (tool === 'zones') return { implemented:true, price:'¥0', upkeep:'¥0', capacity:'需要による',
     footprint:'道路沿いグリッド', condition:'道路・電力・上下水が開発条件', summary:'指定後、需要に応じて民間開発' };
-  if (tool === 'terrain') return { implemented:true, price:'$0（現行）', upkeep:'$0', capacity:'地形変形',
+  if (tool === 'terrain') return { implemented:true, price:'0円（現行）', upkeep:'¥0', capacity:'地形変形',
     footprint:'ブラシ範囲', condition:'地形編集履歴からUndo可能', summary:'半径と強度を指定して地形を編集' };
   if (tool === 'transit') {
     if (label === '単線') return { implemented:true, price:`${tunedMoney(85)} / m`, upkeep:'運行費へ集計', capacity:'1線', footprint:'幅 3.4m', condition:'長さ・勾配・建物を判定', summary:'2クリックで地上単線を建設' };
@@ -1047,7 +1046,7 @@ function constructionItemMeta(tool, genre, label, item = {}) {
     if (label === '地下鉄') return { implemented:true, price:`${tunedMoney(180)} / m`, upkeep:'運行費へ集計', capacity:'1線', footprint:'幅 3.4m', condition:'地下レイヤー同士を接続', summary:'地下線路を建設' };
     if (label.includes('駅')) return { implemented:true, price:tunedMoney(2400), upkeep:'運行費へ集計', capacity:'2,400人', footprint:'28 × 28m', condition:'平坦な空き地・対応レイヤー', summary:'2面2線・色付き停車ポイント付き' };
     if (label.includes('車庫')) return { implemented:true, price:tunedMoney(3600), upkeep:'運行費へ集計', capacity:'8編成', footprint:'45 × 29m', condition:'平坦な空き地へ配置後、接続口へ地上線をつなぐ', summary:'先に配置してから線路を接続する実寸車両基地' };
-    return { implemented:true, price:'$0', upkeep:'列車運行費', capacity:'初期1編成', footprint:'既存線路', condition:'接続済み2駅・車庫が必要', summary:'停車駅を順に選び開業' };
+    return { implemented:true, price:'¥0', upkeep:'列車運行費', capacity:'初期1編成', footprint:'既存線路', condition:'接続済み2駅・車庫が必要', summary:'停車駅を順に選び開業' };
   }
   if (tool === 'build' || tool === 'emergency' || tool === 'education') {
     if (label === '原子力発電所') return { implemented:true, price:tunedMoney(60000),
@@ -1067,9 +1066,9 @@ function constructionItemMeta(tool, genre, label, item = {}) {
     return { implemented:true, price:tunedMoney(5000), upkeep:'需給量で変動', capacity:'250', footprint,
       condition:'道路から3m以内・平坦な空き地', summary:'サービス網へ自動接続する大型施設' };
   }
-  if (tool === 'demolish') return { implemented:true, price:'$0', upkeep:'$0', capacity:'1対象',
+  if (tool === 'demolish') return { implemented:true, price:'¥0', upkeep:'¥0', capacity:'1対象',
     footprint:'カーソル位置の対象', condition:'撤去したい建物・施設・道路・線路・駅・車庫・ゾーンをクリック', summary:'対象を自動判別する汎用撤去' };
-  return { implemented:true, price:'$0', upkeep:'$0', capacity:'対象固有', footprint:'対象固有', condition:'対象の配置条件に従う', summary:'' };
+  return { implemented:true, price:'¥0', upkeep:'¥0', capacity:'対象固有', footprint:'対象固有', condition:'対象の配置条件に従う', summary:'' };
 }
 const assistData = {
   roads: [
@@ -1734,7 +1733,7 @@ function renderTypeEditor() {
     metaCell(t, `<strong>${t.headway > 0 ? t.headway.toFixed(1) + '分' : '—'}</strong>`)
   )).join('');
   const fares = ['<td>運賃</td>'].concat(line.types.map((t, ti) =>
-    metaCell(t, `<div class="rte-runbox"><button type="button" data-fare="-" data-ti="${ti}" data-live-act="fare-down-${t.rawId}">−</button><strong>$${Number(t.fare).toFixed(2)}</strong><button type="button" data-fare="+" data-ti="${ti}" data-live-act="fare-up-${t.rawId}">＋</button></div><small>需要と収入に反映</small>`)
+    metaCell(t, `<div class="rte-runbox"><button type="button" data-fare="-" data-ti="${ti}" data-live-act="fare-down-${t.rawId}">−</button><strong>${formatYen(Number(t.fare))}</strong><button type="button" data-fare="+" data-ti="${ti}" data-live-act="fare-up-${t.rawId}">＋</button></div><small>需要と収入に反映</small>`)
   )).join('');
   const riders = ['<td>利用者／時</td>'].concat(line.types.map(t =>
     metaCell(t, `<strong>${Math.round(t.riders).toLocaleString('en-US')}</strong><small>輸送力利用率 ${t.crowd}%</small>`)
@@ -2750,8 +2749,8 @@ function renderUtilityManagement() {
   const markup='<h3>'+text('設備と地区の現在診断','Current equipment and district diagnostics')+'</h3>'+
     '<p>'+text('地区は不足量順、施設は登録順で最大128件。旧方式の都市では地区診断は利用できません。','Up to 128 districts ordered by shortfall and 128 registered facilities. District diagnostics require road-distribution cities.')+'</p>'+
     '<h4>'+text('現在設備の維持費（月額）','Current monthly equipment costs')+'</h4>'+
-    '<p>'+costs.map((label,i)=>label+': $'+number(state.costs?.[i])).join(' / ')+'</p>'+
-    '<p>'+text('直近会計のインフラ総費用（共通配給費を含む）','Last accounted utility total (includes common distribution costs)')+': $'+number(state.accountedTotal)+'</p>'+
+    '<p>'+costs.map((label,i)=>label+': '+formatYen(state.costs?.[i])).join(' / ')+'</p>'+
+    '<p>'+text('直近会計のインフラ総費用（共通配給費を含む）','Last accounted utility total (includes common distribution costs)')+': '+formatYen(state.accountedTotal)+'</p>'+
     '<h4>'+text('地区別の供給 → クリックで問題箇所へ','District supply → click to locate')+' ('+number(state.districtCount)+')</h4>'+
     (state.districtMode?'<table><thead><tr><th>ID</th>'+kinds.map(k=>'<th>'+k+'</th>').join('')+'</tr></thead><tbody>'+
     (state.districts||[]).map(d=>'<tr><td>'+safeId(d.id)+'</td>'+kinds.map((_,k)=>{
@@ -2760,7 +2759,7 @@ function renderUtilityManagement() {
       const reason=!connected?text('未接続','Disconnected'):deficit?text('供給不足：幹線容量・供給元を確認','Shortfall: check trunk capacity / sources'):text('供給可','Supplied');
       return '<td><button data-utility-target="district" data-id="'+safeId(d.id)+'" data-network="'+k+'" class="'+(deficit||!connected?'shortage':'')+'">'+number(supplied)+' / '+number(demand)+'<br>'+reason+'</button></td>';
     }).join('')+'</tr>').join('')+'</tbody></table>':'<p>'+text('旧方式：全市グラフと施設一覧をご利用ください。','Legacy network: use citywide charts and the facility list.')+'</p>')+
-    '<h4>'+text('施設一覧','Facilities')+' ('+number(state.facilityCount)+')</h4><table><thead><tr><th>'+text('施設','Facility')+'</th><th>'+text('設備能力（上水は取水）','Equipment capacity (water: intake)')+'</th><th>'+text('実発電','Dispatched power')+'</th><th>$/'+text('月','month')+'</th></tr></thead><tbody>'+
+    '<h4>'+text('施設一覧','Facilities')+' ('+number(state.facilityCount)+')</h4><table><thead><tr><th>'+text('施設','Facility')+'</th><th>'+text('設備能力（上水は取水）','Equipment capacity (water: intake)')+'</th><th>'+text('実発電','Dispatched power')+'</th><th>'+text('円/月','¥/month')+'</th></tr></thead><tbody>'+
     (state.facilities||[]).map(f=>'<tr><td><button data-utility-target="facility" data-id="'+safeId(f.id)+'" data-network="'+Number(f.kind)+'">'+escapeHtml(uiText(f.name))+' #'+safeId(f.id)+'</button></td><td>'+number(f.capacity)+'</td><td>'+(f.kind===0||f.kind===3?number(f.generation):'—')+'</td><td>'+number(f.monthlyCost)+'</td></tr>').join('')+'</tbody></table>';
   // Preserve keyboard focus and click targets while identical snapshots arrive.
   if(report.utilityMarkup===markup)return;
@@ -3049,7 +3048,7 @@ function axisLabel(v, unit) {
   if (unit === '°C') return Math.round(v) + '°';
   if (unit === '$') {
     const absolute = Math.abs(v);
-    const amount = absolute >= 10000 ? '$' + Math.round(absolute / 1000) + 'k' : '$' + Math.round(absolute);
+    const amount = formatYen(absolute);
     return v < 0 ? '−' + amount : amount;
   }
   if (v >= 10000) return uiLocale() === 'ja-JP'
@@ -3080,7 +3079,7 @@ function formatDelta(current, baseline, unit, locale = uiLocale()) {
   const delta = current - baseline;
   const japanese = isJapaneseLocale(locale);
   if (Math.abs(delta) < 1.0e-9) {
-    const zero = unit === '$' ? '$0' : unit === '%' ?
+    const zero = unit === '$' ? '¥0' : unit === '%' ?
       (japanese ? '0ポイント' : '0 pp') : '0';
     return `${zero}${japanese ? '（変化なし）' : ' (no change)'}`;
   }
@@ -3090,7 +3089,7 @@ function formatDelta(current, baseline, unit, locale = uiLocale()) {
     return `${sign}${magnitude}${japanese ? 'ポイント' : ' pp'}`;
   }
   const magnitude = formatVal(Math.abs(delta), unit, locale)
-    .replace(/^[$−]/, unit === '$' ? '$' : '');
+    .replace(/^−/, '');
   const relative = Math.abs(baseline) > 1.0e-9
     ? `${delta >= 0 ? '+' : '−'}${Math.abs(delta / baseline * 100).toFixed(1)}%`
     : '';
@@ -3725,7 +3724,7 @@ document.querySelectorAll('.citizen-row.support input').forEach(input => {
 });
 
 function money(n) {
-  return '$' + Math.round(n).toLocaleString('en-US');
+  return formatYen(n);
 }
 let citizenPreviewSequence = 0;
 let citizenPreviewKey = '';
@@ -4288,8 +4287,8 @@ window.applyChallengeSnapshot = (challenges, progression = {}, crisis = {}, even
   };
   const milestoneCopy = {
     Settlement:[pick('集落', 'Settlement'), pick('人口1,000人または開発床面積500㎡。達成すると幹線道路・工業・公共施設・鉄道が実際に利用可能になります。', 'Reach 1,000 residents or 500 m² of developed floor area. This actually enables collectors, arterials, industry, civic services, and rail.')],
-    Town:[pick('町', 'Town'), pick('人口5,000人と月間歳入$250。達成すると高速道路と快速列車が利用可能になります。', 'Reach 5,000 residents and $250 monthly revenue. This actually enables highways and rapid rail.')],
-    City:[pick('都市', 'City'), pick('人口20,000人、月間歳入$1,000、公共サービス60%をすべて満たします。', 'Reach 20,000 residents, $1,000 monthly revenue, and 60% service coverage.')],
+    Town:[pick('町', 'Town'), pick('人口5,000人と月間歳入7,500万円。達成すると高速道路と快速列車が利用可能になります。', 'Reach 5,000 residents and ¥75M monthly revenue. This actually enables highways and rapid rail.')],
+    City:[pick('都市', 'City'), pick('人口20,000人、月間歳入3億円、公共サービス60%をすべて満たします。', 'Reach 20,000 residents, ¥300M monthly revenue, and 60% service coverage.')],
     RegionalCenter:[pick('地域中心都市', 'Regional Center'), pick('人口50,000人、鉄道利用500人/時、貨物アクセス60%をすべて満たします。', 'Reach 50,000 residents, 500 rail riders per hour, and 60% freight access.')],
     Metropolis:[pick('大都市', 'Metropolis'), pick('人口100,000人、雇用80,000人、鉄道利用2,000人/時をすべて満たします。', 'Reach 100,000 residents, 80,000 jobs, and 2,000 rail riders per hour.')]
   };
@@ -4309,7 +4308,7 @@ window.applyChallengeSnapshot = (challenges, progression = {}, crisis = {}, even
   const crisisCopy = {
     None:[pick('進行中の危機はありません。', 'There is no active crisis.'), pick('財政、サービス、移住を引き続き確認してください。', 'Continue monitoring finances, services, and migration.')],
     Insolvency:[pick('財政ストレスが80%を超え、かつ現金がマイナスまたは未払い支出があります。', 'Fiscal stress exceeds 80% while either cash is below zero or expenditure is unfunded.'), pick('財政ストレスを80%以下へ戻すか、現金を非負かつ未払い支出をゼロにしてください。', 'Either bring fiscal stress to 80% or less, or restore nonnegative cash with fully funded expenditure.')],
-    ExcessiveDebt:[pick('市債残高が「歳入の4倍」と$1,000の大きい方を超え、財政ストレスも90%を超えています。', 'Debt exceeds the greater of four times municipal revenue or $1,000, while fiscal stress also exceeds 90%.'), pick('新規借入を止め、債務を基準以下へ返済するか、財政ストレスを90%以下へ戻してください。', 'Stop new borrowing and either repay debt to the supported limit or bring fiscal stress to 90% or less.')],
+    ExcessiveDebt:[pick('市債残高が「歳入の4倍」と3億円の大きい方を超え、財政ストレスも90%を超えています。', 'Debt exceeds the greater of four times municipal revenue or ¥300M while fiscal stress also exceeds 90%.'), pick('新規借入を止め、債務を基準以下へ返済するか、財政ストレスを90%以下へ戻してください。', 'Stop new borrowing and either repay debt to the supported limit or bring fiscal stress to 90% or less.')],
     PopulationLoss:[pick('人口が一度25人以上に達した開発済み都市で、住民が0人になりました。', 'A developed city that once reached at least 25 residents has fallen to zero population.'), pick('外部接続、空き住宅、到達可能な雇用、電力・上水・下水を順に確認し、住民を呼び戻してください。', 'Check external access, vacant housing, reachable jobs, power, water, and sewage in that order, then restore population.')]
   };
   const eventCopy = {

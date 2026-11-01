@@ -1,3 +1,4 @@
+#include "engine/ui/money_format.h"
 #include "engine/ui/rml_construction.h"
 #include "engine/ui/rml_mesh_renderer.h"
 #include "engine/ui/rml_construction_state.h"
@@ -408,7 +409,7 @@ struct RmlConstruction::Impl final : Rml::EventListener {
         el("advanced")->SetProperty("visibility",options && advanced && !extra.empty()?"visible":"hidden");
         if(item) {
             const auto& g=groups[static_cast<std::size_t>(selection_group)];const auto& cat=g.categories[static_cast<std::size_t>(selection_category)];
-            const auto quote=quotes.find(item->id);const auto price=quote!=quotes.end()?quote->second.price:(zone || prop || area || terrain?"$0":"");
+            const auto quote=quotes.find(item->id);const auto price=quote!=quotes.end()?quote->second.price:(zone || prop || area || terrain?"0円":"");
             const std::string chip="<span class='chip-picture'>"+picture(*item)+"</span><span class='chip-label'><small>"+escape_markup(g.label+" / "+cat.label)+"</small><strong>"+escape_markup(item->label)+"</strong></span><span class='chip-price'>"+escape_markup(price)+"</span>";
             if(chip!=selection_markup){html("selection",chip,selection_markup);el("folded")->SetInnerRML(picture(*item));}
         }
@@ -442,7 +443,7 @@ struct RmlConstruction::Impl final : Rml::EventListener {
             if(direct_use>=0 && building.n("use")!=direct_use)continue;
             const auto key=building.s("id"),id="direct:"+key;
             const auto name=building.s("name");
-            const auto price=std::format("${:.0f}",building.n("price"));
+            const auto price=format_yen(building.n("price"));
             const auto footprint=std::format("{:.1f} × {:.1f}m",building.n("width"),building.n("depth"));
             quotes[id]={id,price,"","道路から3m以内・平坦な空き地",true,"",footprint};
             direct.push_back(option(id.c_str(),name.c_str(),"Buildings","{\"type\":\"directConstruction\",\"id\":"+json_string(key)+",\"price\":"+std::format("{:.8f}",building.n("price"))+"}"));
@@ -532,7 +533,7 @@ struct RmlConstruction::Impl final : Rml::EventListener {
                 if(!quote->second.condition.empty())text+="<span class='"+std::string(quote->second.available?"condition":"unavailable")+"'>"+escape_markup(quote_text(quote->second.condition))+"</span>";
                 if(!quote->second.capacity.empty() || !quote->second.footprint.empty())text+="<span class='condition'>"+escape_markup(quote_text(quote->second.capacity)+" · "+quote_text(quote->second.footprint))+"</span>";
             }
-            else if(item.id.starts_with("zone.") || item.id.starts_with("auto.") || item.id.starts_with("prop.") || item.id.starts_with("municipality."))text+="<span class='price'>$0</span>";
+            else if(item.id.starts_with("zone.") || item.id.starts_with("auto.") || item.id.starts_with("prop.") || item.id.starts_with("municipality."))text+="<span class='price'>0円</span>";
             if(!available(item) && item.id.starts_with("zone.industrial"))text+="<span class='unavailable'>"+escape_markup(live["unlocks"].s("industrialReason","マイルストーン達成後に利用できます"))+"</span>";
             text+="<span>"+escape_markup(item_help(item))+"</span>";
         } else if(id.starts_with("category-")) {

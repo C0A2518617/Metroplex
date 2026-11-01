@@ -15,10 +15,10 @@ describe("transport catalog", () => {
   it("overlays authoritative prices without replacing localized presentation metadata", () => {
     const resolved = resolveTransportCatalog([{
       id:"rail.track.double", feature:"transit", category:"track",
-      available:true, price:"$200 / m", capacity:"4線",
+      available:true, price:"6,000万円 / m", capacity:"4線",
     }]);
     const doubleTrack = resolved.find((item) => item.id === "rail.track.double");
-    expect(doubleTrack?.price).toBe("$200 / m");
+    expect(doubleTrack?.price).toBe("6,000万円 / m");
     expect(doubleTrack?.capacity).toBe("線路2本（レール4本）");
     expect(doubleTrack?.labelEn).toBe("Double track (2 tracks)");
   });

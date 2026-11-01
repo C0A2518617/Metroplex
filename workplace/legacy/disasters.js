@@ -97,7 +97,7 @@
       `災害 ${state.events} · 道路 ${state.roads} · 鉄道 ${state.rail} · 停電施設 ${state.power} · 瓦礫 ${state.rubble}`;
     root.querySelectorAll('[data-disaster-repair]').forEach(button => {
       const index = actions.indexOf(button.dataset.disasterRepair);
-      button.textContent = `${labels[index]} · $${Math.ceil(Number(state.costs?.[index]) || 0).toLocaleString()}`;
+      button.textContent = `${labels[index]} · ${formatYen(Math.ceil(Number(state.costs?.[index]) || 0))}`;
     });
     document.getElementById('disasterStatus').textContent = window.MetroplexI18n?.text(state.status || '') || state.status || '';
   }};

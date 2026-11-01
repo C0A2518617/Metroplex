@@ -45,7 +45,7 @@ describe("progression, crisis, and event experience contracts", () => {
     expect(app).toContain("失敗まで残り");
     expect(app).toContain("Until failure");
     expect(app).toContain("財政ストレスが80%を超え、かつ現金がマイナスまたは未払い支出");
-    expect(app).toContain("four times municipal revenue or $1,000");
+    expect(app).toContain("four times municipal revenue or ¥300M");
     expect(app).toContain("once reached at least 25 residents");
     expect(app).toContain("Check external access, vacant housing, reachable jobs");
   });
