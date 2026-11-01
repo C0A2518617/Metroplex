@@ -3374,12 +3374,12 @@ void municipal_finance_tests() {
     CHECK(finance_system.set_tax_rate(finance::RevenueCategory::ResidentialProperty, 0.10));
     const auto second = finance_system.tick(1, world, economy, housing, land_use_system, civic_system, roads);
     CHECK(second.updated);
-    CHECK(std::abs(finance_system.effective_tax_rates()[0] - 0.010) < 1.0e-12);
+    CHECK(std::abs(finance_system.effective_tax_rates()[0] - 0.014) < 1.0e-12);
     CHECK(std::abs(finance_system.revenue().categories[0] - old_revenue) < 1.0e-9);
     CHECK(finance_system.policy_transition_active());
     const auto phased_tax = finance_system.tick(2, world, economy, housing, land_use_system, civic_system, roads);
     CHECK(phased_tax.updated);
-    CHECK(std::abs(finance_system.effective_tax_rates()[0] - 0.055) < 1.0e-12);
+    CHECK(std::abs(finance_system.effective_tax_rates()[0] - 0.057) < 1.0e-12);
     CHECK(finance_system.revenue().categories[0] > old_revenue);
     CHECK(economy.firm_inputs()[0].residential_tax_burden > 0.0);
     CHECK(economy.firm_inputs()[0].commercial_tax_burden >= 0.0);
@@ -13661,8 +13661,8 @@ void game_session_tests() {
     const auto easy = GameSession::difficulty_config_for(Difficulty::Easy);
     const auto normal = GameSession::difficulty_config_for(Difficulty::Normal);
     const auto hard = GameSession::difficulty_config_for(Difficulty::Hard);
-    CHECK(easy.starting_cash == 650'000.0 && normal.starting_cash == 500'000.0 &&
-        hard.starting_cash == 400'000.0);
+    CHECK(easy.starting_cash == 43'333.0 && normal.starting_cash == 33'333.0 &&
+        hard.starting_cash == 26'667.0);
     CHECK(easy.failure_grace_period == realtime_ticks_per_city_month * 6U &&
         normal.failure_grace_period == realtime_ticks_per_city_month * 4U &&
         hard.failure_grace_period == realtime_ticks_per_city_month * 3U);

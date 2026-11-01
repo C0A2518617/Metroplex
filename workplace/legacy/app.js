@@ -626,12 +626,12 @@ window.applySystemScreens = state => {
     button.classList.toggle('selected', button.dataset.newGameDifficulty === (newWorld.difficulty || 'Normal')));
   const difficulty = newWorld.difficulty || 'Normal';
   const difficultyNotes = {
-    Easy:uiString('Easy：開始資金 1,950億円。建設費・維持費が低く、需要と復旧に余裕があります。',
-      'Easy: Start with ¥195B. Construction and upkeep cost less, with more forgiving demand and recovery.'),
-    Normal:uiString('Normal：開始資金 1,500億円。標準の建設費・維持費・需要・イベントです。',
-      'Normal: Start with ¥150B and standard construction, upkeep, demand, and events.'),
-    Hard:uiString('Hard：開始資金 1,200億円。建設費・維持費・金利とイベントが厳しく、需要と復旧の余裕が減ります。',
-      'Hard: Start with ¥120B. Construction, upkeep, interest, and events are harsher, with less demand and recovery margin.')
+    Easy:uiString('Easy：開始資金 130億円。建設費・維持費が低く、需要と復旧に余裕があります。',
+      'Easy: Start with ¥13B. Construction and upkeep cost less, with more forgiving demand and recovery.'),
+    Normal:uiString('Normal：開始資金 100億円。標準の建設費・維持費・需要・イベントです。',
+      'Normal: Start with ¥10B and standard construction, upkeep, demand, and events.'),
+    Hard:uiString('Hard：開始資金 80億円。建設費・維持費・金利とイベントが厳しく、需要と復旧の余裕が減ります。',
+      'Hard: Start with ¥8B. Construction, upkeep, interest, and events are harsher, with less demand and recovery margin.')
   };
   document.getElementById('newWorldDifficultyNote').textContent = difficultyNotes[difficulty] || difficultyNotes.Normal;
   const gameMode = newWorld.mode || 'Standard';
@@ -1733,7 +1733,7 @@ function renderTypeEditor() {
     metaCell(t, `<strong>${t.headway > 0 ? t.headway.toFixed(1) + '分' : '—'}</strong>`)
   )).join('');
   const fares = ['<td>運賃</td>'].concat(line.types.map((t, ti) =>
-    metaCell(t, `<div class="rte-runbox"><button type="button" data-fare="-" data-ti="${ti}" data-live-act="fare-down-${t.rawId}">−</button><strong>${formatYen(Number(t.fare))}</strong><button type="button" data-fare="+" data-ti="${ti}" data-live-act="fare-up-${t.rawId}">＋</button></div><small>需要と収入に反映</small>`)
+    metaCell(t, `<div class="rte-runbox"><button type="button" data-fare="-" data-ti="${ti}" data-live-act="fare-down-${t.rawId}">−</button><strong>${Math.round(Number(t.fare) * 100)}${uiString('円', ' yen')}</strong><button type="button" data-fare="+" data-ti="${ti}" data-live-act="fare-up-${t.rawId}">＋</button></div><small>需要と収入に反映</small>`)
   )).join('');
   const riders = ['<td>利用者／時</td>'].concat(line.types.map(t =>
     metaCell(t, `<strong>${Math.round(t.riders).toLocaleString('en-US')}</strong><small>輸送力利用率 ${t.crowd}%</small>`)
@@ -3699,7 +3699,7 @@ document.querySelectorAll('.maint-row input').forEach(input => {
 function citizenPolicyDraft() {
   return {
     fees:[...document.querySelectorAll('.citizen-row.fee input')].map(input => Number(input.value) / 100),
-    support:[...document.querySelectorAll('.citizen-row.support input')].map(input => Number(input.value))
+    support:[...document.querySelectorAll('.citizen-row.support input')].map(input => Number(input.value) / 300)
   };
 }
 document.querySelectorAll('.citizen-row.fee input').forEach(input => {
@@ -3714,12 +3714,12 @@ document.querySelectorAll('.citizen-row.fee input').forEach(input => {
 });
 document.querySelectorAll('.citizen-row.support input').forEach(input => {
   input.oninput = () => {
-    input.parentElement.querySelector('strong').textContent = money(Number(input.value));
+    input.parentElement.querySelector('strong').textContent = money(Number(input.value) / 300);
     renderCitizenPolicy(window.latestFinanceSnapshot, citizenPolicyDraft());
   };
   input.onchange = () => window.chrome?.webview?.postMessage({
     type:'financeCitizenPolicy', policy:'householdSupport',
-    tier:Number(input.closest('.citizen-row').dataset.citizenTier), value:Number(input.value)
+    tier:Number(input.closest('.citizen-row').dataset.citizenTier), value:Number(input.value) / 300
   });
 });
 
@@ -4031,8 +4031,8 @@ window.applyFinanceSnapshot = finance => {
     const index = Number(row.dataset.citizenTier);
     const target = Number(finance.householdSupport?.[index]);
     if (!Number.isFinite(target)) return;
-    if (preserveFinanceSlider(row, target)) return;
-    row.querySelector('input').value = target.toFixed(0);
+    if (preserveFinanceSlider(row, target * 300)) return;
+    row.querySelector('input').value = (target * 300).toFixed(0);
     row.querySelector('strong').textContent = money(target);
     const effective = Number(finance.effectiveHouseholdSupport?.[index]);
     const label = row.querySelector('.policy-effective');

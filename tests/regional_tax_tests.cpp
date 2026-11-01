@@ -65,7 +65,7 @@ int main() try {
     const auto rate_factor = [&](double rate) { return local.city.config().collection_efficiency * std::max(.10,
         1-local.city.config().high_rate_base_decay*std::pow(rate/.20,1.4)); };
     const auto bases=local.city.tax_bases();
-    const double expected=.03*bases[0].residential*rate_factor(.03)+.04*bases[1].residential*rate_factor(.04);
+    const double expected=(.03*bases[0].residential*rate_factor(.03)+.04*bases[1].residential*rate_factor(.04))/12.;
     require(near(local.city.revenue().categories[0],expected),"global policy did not combine with regional offset");
     const auto saved=local.city.capture_persistent_state();
     Fixture restored,without;

@@ -186,6 +186,7 @@
 #include "engine/ui/road_focus.h"
 #include "engine/ui/city_demand.h"
 #include "engine/ui/advisor_news.h"
+#include "engine/rail/rail_economy_calibration.h"
 #include "engine/game/game_session.h"
 #include "engine/audio/audio_runtime.h"
 #include "engine/ui/building_problems.h"

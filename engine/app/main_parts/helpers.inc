@@ -193,10 +193,10 @@ constexpr double civic_facility_base_upkeep(
     metroplex::civic::CivicServiceType service) noexcept {
     using metroplex::civic::CivicServiceType;
     switch (service) {
-    case CivicServiceType::Fire: return civic_facility_capacity * 0.70;
-    case CivicServiceType::Police: return civic_facility_capacity * 0.85;
-    case CivicServiceType::Healthcare: return civic_facility_capacity * 0.55;
-    case CivicServiceType::Education: return civic_facility_capacity * 0.60;
+    case CivicServiceType::Fire: return civic_facility_capacity * 0.14;
+    case CivicServiceType::Police: return civic_facility_capacity * 0.17;
+    case CivicServiceType::Healthcare: return civic_facility_capacity * 0.11;
+    case CivicServiceType::Education: return civic_facility_capacity * 0.12;
     }
     return 0.0;
 }

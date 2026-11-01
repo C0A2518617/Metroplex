@@ -123,9 +123,9 @@ bool GameSession::set_city_name(std::string name, std::string* error) {
 
 DifficultyConfig GameSession::difficulty_config_for(Difficulty difficulty) noexcept {
     switch (difficulty) {
-    case Difficulty::Easy: return {650'000.0, 0.85, 0.85, 1.20, 0.80, 1.20, 0.80, 0.70, 1.50, 0.85,
+    case Difficulty::Easy: return {43'333.0, 0.85, 0.85, 1.20, 0.80, 1.20, 0.80, 0.70, 1.50, 0.85,
         realtime_ticks_per_city_month * 6U};
-    case Difficulty::Hard: return {400'000.0, 1.20, 1.25, 0.85, 1.20, 0.80, 1.25, 1.35, 0.65, 1.20,
+    case Difficulty::Hard: return {26'667.0, 1.20, 1.25, 0.85, 1.20, 0.80, 1.25, 1.35, 0.65, 1.20,
         realtime_ticks_per_city_month * 3U};
     case Difficulty::Normal: return {};
     }

@@ -75,8 +75,8 @@ MunicipalFinanceSystem::MunicipalFinanceSystem(std::size_t chunk_count, Municipa
     effective_tax_rates_ = tax_rates_;
     effective_civic_funding_ = civic_funding_;
     config_.collection_efficiency = clamp01(config_.collection_efficiency, 0.94);
-    config_.income_tax_rate = std::clamp(std::isfinite(config_.income_tax_rate) ? config_.income_tax_rate : 0.006, 0.0, 0.20);
-    config_.sales_tax_rate = std::clamp(std::isfinite(config_.sales_tax_rate) ? config_.sales_tax_rate : 0.004, 0.0, 0.20);
+    config_.income_tax_rate = std::clamp(std::isfinite(config_.income_tax_rate) ? config_.income_tax_rate : 0.06, 0.0, 0.20);
+    config_.sales_tax_rate = std::clamp(std::isfinite(config_.sales_tax_rate) ? config_.sales_tax_rate : 0.01, 0.0, 0.20);
     config_.high_rate_base_decay = std::clamp(std::isfinite(config_.high_rate_base_decay) ? config_.high_rate_base_decay : 0.55, 0.0, 0.95);
     config_.burden_smoothing = clamp01(config_.burden_smoothing, 0.20);
     config_.tax_feedback_smoothing = clamp01(config_.tax_feedback_smoothing, 0.15);
@@ -656,15 +656,15 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
         // configured tax tolerance (Easy/Hard adjust this scale). Apply once,
         // before smoothing, so every downstream market sees the same burden.
         const double burden_factor = 12.0 * config_.tax_burden_scale / 0.08;
-        base.residential_burden += (std::clamp((rates[0] * base.residential + income_difference * base.income + sales_difference * nonnegative(e.household_demand)) / capacity * burden_factor, 0.0, 1.0) - base.residential_burden) * config_.burden_smoothing;
-        base.commercial_burden += (std::clamp((rates[1] * base.commercial + sales_difference * nonnegative(e.sectors[static_cast<std::size_t>(economy::Sector::Services)].sales)) / std::max(1.0, base.commercial + base.income) * burden_factor, 0.0, 1.0) - base.commercial_burden) * config_.burden_smoothing;
-        base.industrial_burden += (std::clamp(rates[2] * base.industrial / std::max(1.0, base.industrial + base.income) * burden_factor, 0.0, 1.0) - base.industrial_burden) * config_.burden_smoothing;
-        base.office_burden += (std::clamp(rates[3] * base.office / std::max(1.0, base.office + base.income) * burden_factor, 0.0, 1.0) - base.office_burden) * config_.burden_smoothing;
+        base.residential_burden += (std::clamp((rates[0] / 12.0 * base.residential + income_difference * base.income + sales_difference * nonnegative(e.household_demand)) / capacity * burden_factor, 0.0, 1.0) - base.residential_burden) * config_.burden_smoothing;
+        base.commercial_burden += (std::clamp((rates[1] / 12.0 * base.commercial + sales_difference * nonnegative(e.sectors[static_cast<std::size_t>(economy::Sector::Services)].sales)) / std::max(1.0, base.commercial + base.income) * burden_factor, 0.0, 1.0) - base.commercial_burden) * config_.burden_smoothing;
+        base.industrial_burden += (std::clamp(rates[2] / 12.0 * base.industrial / std::max(1.0, base.industrial + base.income) * burden_factor, 0.0, 1.0) - base.industrial_burden) * config_.burden_smoothing;
+        base.office_burden += (std::clamp(rates[3] / 12.0 * base.office / std::max(1.0, base.office + base.income) * burden_factor, 0.0, 1.0) - base.office_burden) * config_.burden_smoothing;
         const auto rate_factor = [&](double rate) { return config_.collection_efficiency * std::max(0.10, 1.0 - config_.high_rate_base_decay * std::pow(rate / 0.20, 1.4)); };
-        revenue_.categories[0] += rates[0] * base.residential * rate_factor(rates[0]);
-        revenue_.categories[1] += rates[1] * base.commercial * rate_factor(rates[1]);
-        revenue_.categories[2] += rates[2] * base.industrial * rate_factor(rates[2]);
-        revenue_.categories[6] += rates[3] * base.office * rate_factor(rates[3]);
+        revenue_.categories[0] += rates[0] / 12.0 * base.residential * rate_factor(rates[0]);
+        revenue_.categories[1] += rates[1] / 12.0 * base.commercial * rate_factor(rates[1]);
+        revenue_.categories[2] += rates[2] / 12.0 * base.industrial * rate_factor(rates[2]);
+        revenue_.categories[6] += rates[3] / 12.0 * base.office * rate_factor(rates[3]);
         revenue_.categories[3] += income_rate * base.income * rate_factor(income_rate);
         revenue_.categories[4] += sales_rate * base.sales * rate_factor(sales_rate);
     }

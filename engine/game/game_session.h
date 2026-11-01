@@ -60,7 +60,7 @@ enum class ProgressionTrack : std::uint8_t { Milestone, Objective, FreeBuild };
 struct DifficultyConfig {
     // Product-scale values.  This is the single source of truth used by both
     // GameSession and MunicipalFinance when a new city is created.
-    double starting_cash = 500'000.0;
+    double starting_cash = 33'333.0;  // 100億円 at 300,000 yen per unit
     double construction_cost_multiplier = 1.0;
     double maintenance_cost_multiplier = 1.0;
     double tax_tolerance = 1.0;

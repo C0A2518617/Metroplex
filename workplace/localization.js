@@ -779,7 +779,7 @@
     'ゲームモード':'Game Mode',
     'Standardは資金・解禁・都市失敗があります。Sandboxは全解禁・失敗なしですが、この通常の新規開始では選択できません。':'Standard uses money, unlocks, and city failure. Sandbox unlocks everything and disables failure, but is not selectable from this normal New Game flow.',
     '地形ごとに平地、水辺、急斜面の割合が変わり、建設しやすい場所が変わります。':'Terrain presets change the proportions of flat land, waterfront, and steep slopes, changing where construction is easiest.',
-    'Normal：開始資金 1,500億円。標準の建設費・維持費・需要・イベントです。':'Normal: Start with ¥150B and standard construction, upkeep, demand, and events.',
+    'Normal：開始資金 100億円。標準の建設費・維持費・需要・イベントです。':'Normal: Start with ¥10B and standard construction, upkeep, demand, and events.',
     '開始プラン':'Start Plan', '空の都市':'Blank City', '鉄道準備型':'Rail-Ready',
     '空の土地からすべてを建設します。':'Build everything from empty land.',
     '小さな道路、住宅ゾーン、電力・上水・下水と2か所の駅前候補を含みます。通常の資金・経済・解放条件で鉄道を目指します。':'Includes a small road, residential zones, power, water, sewage, and two station-site candidates. Reach rail under the normal economy and unlock rules.',

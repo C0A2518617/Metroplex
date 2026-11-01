@@ -24,7 +24,7 @@ struct RoadDistributionState {
     std::array<std::vector<std::uint64_t>, 3> generated_edges; // power, water, sewage
 };
 inline constexpr double starter_import_capacity = 600.0;
-inline constexpr double starter_import_monthly_fee = 150.0;
+inline constexpr double starter_import_monthly_fee = 20.0;
 
 struct RoadUtilityDistrict {
     std::uint64_t id = 0;

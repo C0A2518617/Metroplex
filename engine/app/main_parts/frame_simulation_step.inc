@@ -919,7 +919,7 @@
                             visual_economy.cycle_state().output,
                             visual_economy.cycle_state().growth);
                         visual_finance.set_rail_cash_flow(
-                            economy::monthly_from_hourly(rail_network.demand().fare_per_hour),
+                            economy::monthly_from_hourly(rail_network.demand().fare_per_hour) * rail::ledger_units_per_fare_unit,
                             economy::monthly_from_hourly(rail_network.demand().operating_per_hour));
                         refresh_regional_tax_inputs();
                         (void)visual_finance.tick(utility_tick, utility_world, visual_economy,

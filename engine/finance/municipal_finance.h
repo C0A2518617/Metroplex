@@ -39,22 +39,23 @@ struct MunicipalFinanceConfig {
     bool enabled = true;
     std::uint32_t accounting_period_ticks = 8;
     std::uint32_t annual_period_ticks = 96; // Legacy save slot; normalized to 12 months.
-    std::array<double, 4> tax_rates{0.010, 0.012, 0.010, 0.011};
-    double income_tax_rate = 0.006;
-    double sales_tax_rate = 0.004;
+    // Annual rates on assessed property value, like Japan's 1.4% property tax.
+    std::array<double, 4> tax_rates{0.014, 0.014, 0.014, 0.014};
+    double income_tax_rate = 0.06;
+    double sales_tax_rate = 0.01;
     double collection_efficiency = 0.94;
     double high_rate_base_decay = 0.55;
     double burden_smoothing = 0.20;
     std::array<double, 4> civic_funding{1.0, 1.0, 1.0, 1.0};
-    std::array<double, 4> civic_cost_per_capacity{0.70, 0.85, 0.55, 0.60};
-    double road_maintenance_per_segment = 3.0;
-    double road_maintenance_per_capacity = 0.015;
-    double utility_cost_per_chunk = 18.0;
+    std::array<double, 4> civic_cost_per_capacity{0.14, 0.17, 0.11, 0.12};
+    double road_maintenance_per_segment = 0.2;
+    double road_maintenance_per_capacity = 0.001;
+    double utility_cost_per_chunk = 2.0;
     double utility_cost_per_person = 0.015;
     double other_operating_cost = 20.0;
     // Cost of corridor::road_construction_reference_length_metres. The
     // persisted numeric slot is retained for save compatibility.
-    double capital_cost_per_road_reference_length = 220.0;
+    double capital_cost_per_road_reference_length = 66.0;
     double capital_cost_per_civic_capacity = 2.0;
     double reserve_target = 5000.0;
     double reserve_allocation_rate = 0.10;
