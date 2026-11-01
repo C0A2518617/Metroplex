@@ -37,6 +37,10 @@ dev.bat sheet "out\shots\*.png" --columns 4 --output out\sheets\shots.jpg
 
 都市全体を見るときは `dev.bat capture visual24`（8視点×3時刻）を使う。
 
+## 重さを測る
+
+推測で直さず、前後を同じ条件で測る。手順と落とし穴は [調査記録](records/performance-terrain-trees-2026-11-01.md)。`actual_population` が狙った街と合っているかを必ず確かめる。
+
 ## よくある変更の最短経路
 
 | やること | 触る場所 | 確認 |
