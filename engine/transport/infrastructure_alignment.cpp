@@ -275,8 +275,9 @@ InfrastructureClearanceResult evaluate_infrastructure_clearance(
     result.vertical_separation = std::numeric_limits<double>::infinity();
     if (!first.complete || !second.complete || first.samples.size() < 2U ||
         second.samples.size() < 2U || !std::isfinite(config.plan_tolerance) ||
-        !std::isfinite(config.minimum_vertical_separation) || config.plan_tolerance < 0.0 ||
-        config.minimum_vertical_separation < 0.0) {
+        !std::isfinite(config.minimum_vertical_separation) ||
+        !std::isfinite(config.open_air_vertical_separation) || config.plan_tolerance < 0.0 ||
+        config.minimum_vertical_separation < 0.0 || config.open_air_vertical_separation < 0.0) {
         result.clearance_satisfied = false;
         result.reason = "InvalidAlignment";
         return result;
@@ -310,7 +311,9 @@ InfrastructureClearanceResult evaluate_infrastructure_clearance(
             const auto mode_a = mode_at(first, distance_a);
             const auto mode_b = mode_at(second, distance_b);
             const auto required = mode_envelope(first.cross_section, mode_a) +
-                mode_envelope(second.cross_section, mode_b) + config.minimum_vertical_separation;
+                mode_envelope(second.cross_section, mode_b) +
+                (mode_a == InfrastructureMode::Tunnel || mode_b == InfrastructureMode::Tunnel ?
+                    config.minimum_vertical_separation : config.open_air_vertical_separation);
             if (separation < result.vertical_separation) {
                 result.vertical_separation = separation;
                 result.required_vertical_separation = required;

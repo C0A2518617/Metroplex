@@ -114,6 +114,8 @@ struct InfrastructureEarthworkPlan {
 struct InfrastructureClearanceConfig {
     double plan_tolerance = 0.05;
     double minimum_vertical_separation = 0.50;
+    // A road passing under an open deck needs Japan's 4.5 m road clearance limit.
+    double open_air_vertical_separation = 4.70;
 };
 
 struct InfrastructureClearanceResult {

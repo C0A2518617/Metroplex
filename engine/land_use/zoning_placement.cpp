@@ -173,7 +173,7 @@ double positive_remainder(double value, double divisor) noexcept {
 std::vector<ZoningRect> build_zoning_road_exclusions(const transport::RoadNetworkSource& roads) {
     std::vector<ZoningRect> result;
     for (const auto& segment : roads.segments()) {
-        if (segment.grade != transport::RoadGrade::AtGrade) continue;
+        // Bridges also claim the ground below them; nothing can be zoned under a deck.
         const auto* from = roads.find_node(segment.from_node);
         const auto* to = roads.find_node(segment.to_node);
         if (!from || !to) continue;
@@ -233,7 +233,7 @@ std::vector<ZoningRect> build_roadside_zoning_grid_impl(
     }
     for (const auto segment_id : segment_ids) {
         const auto* segment = roads.find_segment(segment_id);
-        if (segment == nullptr || segment->grade != transport::RoadGrade::AtGrade) continue;
+        if (segment == nullptr) continue;
         const auto* from = roads.find_node(segment->from_node);
         const auto* to = roads.find_node(segment->to_node);
         if (from == nullptr || to == nullptr) continue;
@@ -248,7 +248,9 @@ std::vector<ZoningRect> build_roadside_zoning_grid_impl(
             std::reverse(points.begin(), points.end());
         const auto& runtime = transport::road_corridor_type(segment->profile);
         polylines.push_back({std::move(points), segment_id, road_width(segment->profile) * 0.5,
-            runtime.supports_zoning_left || runtime.supports_zoning_right});
+            // A bridge blocks the cells beneath it but creates no street frontage.
+            segment->grade == transport::RoadGrade::AtGrade &&
+                (runtime.supports_zoning_left || runtime.supports_zoning_right)});
         auto& road = polylines.back();
         road.bounds = {road.points.front().x, road.points.front().y,
             road.points.front().x, road.points.front().y};
