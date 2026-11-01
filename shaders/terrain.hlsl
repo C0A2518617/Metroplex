@@ -188,7 +188,12 @@ float4 sampleTerrainInteriorPatches(float2 worldXZ, float2 worldDx,
     const float2 patchDx = worldDx / patchMetres;
     const float2 patchDy = worldDy / patchMetres;
     float4 result = 0.0f;
+    // Most pixels sit near one patch. Anisotropic reads are the costly part of
+    // the terrain, so leave out corners that cannot visibly change the blend.
+    weights = max(weights - .04f, 0.0f);
+    weights /= max(dot(weights, 1.0f.xxx), 1.0e-4f);
     [unroll] for (uint index = 0U; index < 3U; ++index) {
+        [branch] if (weights[index] <= 0.0f) continue;
         const float2 random = terrainPatchRandom(vertices[index], salt);
         const uint rotation = uint(floor(random.x * 4.0f)) & 3U;
         const float2 local = patchPosition - float2(vertices[index]);
@@ -330,14 +335,18 @@ float3 land_cover_soil(float cover) {
 // into its mip mean. Warp both axes before the smaller fields so a flat plain
 // has irregular wet hollows, straw-coloured swards and occasional bare turf,
 // rather than a second rectangular land-cover grid. Shared by both presets.
-float3 landscapeMeadowTint(float2 worldXZ, float dryness, float bankMoisture, uint seed) {
-    const float2 warp = float2(
-        terrain_hash01(worldXZ, seed ^ 0x4d435231U, 310.0f),
-        terrain_hash01(worldXZ + float2(73.0f, -139.0f), seed ^ 0x4d435232U, 270.0f));
+float3 landscapeMeadowTint(float2 worldXZ, float2 warp, float dryness, float bankMoisture, uint seed) {
+    // The caller's broad fields bend the domain. One read of the same fields at
+    // the bent position replaces five value noises; a grid never shows through.
     const float2 domain = worldXZ + (warp - .5f) * 120.0f;
-    const float region = terrain_hash01(domain, seed ^ 0x4d435233U, 175.0f);
-    const float sward = terrain_hash01(domain + float2(41.0f, -63.0f), seed ^ 0x4d435234U, 47.0f);
-    const float turf = terrain_hash01(domain, seed ^ 0x4d435235U, 13.0f);
+#if defined(METROPLEX_SMALL_NOISE_PREFIX)
+    float4 bentA,bentB;sampleTerrainNoisePrefix(domain,seed,bentA,bentB);
+    const float region = bentA.x, sward = bentA.w, turf = bentB.y;
+#else
+    const float region = terrain_hash01(domain, seed, 160.0f);
+    const float sward = terrain_hash01(domain + float2(31.0f, -47.0f), seed ^ 0x47454f31U, 36.0f);
+    const float turf = terrain_hash01(domain + float2(7.0f, 19.0f), seed ^ 0x47454f33U, 12.0f);
+#endif
     const float damp = smoothstep(.36f, .64f, region * .72f + sward * .28f + bankMoisture * .12f);
     const float straw = smoothstep(.44f, .65f, (1.0f - region) * .65f + sward * .35f + dryness * .10f);
     float3 tint = lerp(float3(.92f, .96f, .86f), float3(.46f, .72f, .52f), damp * .91f);
@@ -834,7 +843,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     grass *= lerp(1.0f.xxx, float3(1.17f, 1.10f, .84f), dryStretch * .65f * meadowWeight);
     grass *= 1.0f - tussock * .05f * meadowWeight;
     const float3 meadowTint = landscapeMeadowTint(input.worldPosition.xz,
-        regionalDryness, bankMoisture, seed);
+        float2(far_macro, macro_noise), regionalDryness, bankMoisture, seed);
     grass *= meadowTint;
     const float screeMidWeight = soil_f * slopeWeather *
         (0.32f + hollow * .38f + (1.0f - geologyPatch) * .24f);
@@ -881,12 +890,16 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         // The footprint describes projected source texels. Camera altitude
         // alone must not erase a nearby mountain face from an aerial camera.
         const float metresPerPixel = max(length(dpdx), length(dpdy));
-        const float textureFade = 1.0f - smoothstep(.25f, 2.4f*max(.25f,gpuWorkTuning.z),
+        // Past a metre per pixel the photos are mip averages at a low blend
+        // weight, yet they are the largest single cost of a ground pixel.
+        const float textureFade = 1.0f - smoothstep(.25f, 1.1f*max(.25f,gpuWorkTuning.z),
             metresPerPixel);
         // All texture gradients were captured before this divergent guard.
         [branch] if (textureFade > .001f) {
-        const float dryAmount = saturate(highland * .48f +
-            medium_noise * .28f);
+        // Only drier ground reads the second meadow photo; lowland noise alone
+        // stays below the threshold on roughly half of all grass pixels.
+        const float dryAmount = saturate((highland * .48f +
+            medium_noise * .28f - .16f) * 1.4f);
         const float screeAmount = saturate(soil_f *
             smoothstep(20.0f, 42.0f, slope_deg) *
             (1.0f - shore_f) * (0.42f + material_curvature * .30f));
@@ -897,7 +910,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 seed ^ 0x4d454144U).rgb;
             float3 grassRelative = meadowTex /
                 float3(.151850f, .152097f, .060331f);
-            [branch] if (dryAmount > .01f) {
+            [branch] if (dryAmount > 0.0f) {
                 const float3 dryTex = sampleTerrainInteriorPatches(
                     input.worldPosition.xz, dpdx.xz, dpdy.xz, .90f, 9.0f,
                     seed ^ 0x44525947U).rgb;
@@ -906,7 +919,11 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             }
             materialRelative += grass_f * grassRelative;
         }
-        [branch] if (soil_f > 0.0f) {
+        // Below 2% a class only adds cost: count it at its mean colour instead.
+        const float neutralWeight = (soil_f <= .02f ? soil_f : 0.0f) +
+            (rock_f <= .02f ? rock_f : 0.0f) + (shore_f <= .02f ? shore_f : 0.0f);
+        materialRelative += neutralWeight;
+        [branch] if (soil_f > .02f) {
             const float3 soilTex = sampleTerrainInteriorPatches(
                 input.worldPosition.xz, dpdx.xz, dpdy.xz, .90f, 10.0f,
                 seed ^ 0x534f494cU).rgb;
@@ -922,14 +939,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             }
             materialRelative += soil_f * soilRelative;
         }
-        [branch] if (rock_f > 0.0f) {
+        [branch] if (rock_f > .02f) {
             const float3 rockTex = sampleTerrainTriplanar(
                 input.worldPosition, dpdx, dpdy, normal, 1.8f, 11.0f,
                 seed ^ 0x524f434bU);
             materialRelative += rock_f * rockTex /
                 float3(.2166f, .1816f, .1447f);
         }
-        [branch] if (shore_f > 0.0f) {
+        [branch] if (shore_f > .02f) {
             materialRelative += shore_f * sampleTerrainShoreRelative(
                 input.worldPosition.xz,dpdx.xz,dpdy.xz,water_type,seed);
         }
@@ -1178,10 +1195,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 input.worldPosition.xz);
             const float metresPerPixel = max(length(dpdx),
                 length(dpdy));
-            const float litterFade = 1.0f - smoothstep(.25f, 2.4f,
+            const float litterFade = 1.0f - smoothstep(.25f, 1.1f,
                 metresPerPixel);
             [branch] if (roadTextureSliceCount >= 17U &&
-                litterFade > .001f) {
+                litterFade > .001f && woodlandWeight > .04f) {
                 const float3 litter = sampleTerrainInteriorPatches(
                     input.worldPosition.xz, dpdx.xz, dpdy.xz, .90f, 15.0f,
                     seed ^ 0x464f5245U).rgb;
