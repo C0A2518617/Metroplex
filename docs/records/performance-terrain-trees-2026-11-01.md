@@ -1,6 +1,6 @@
 # 小さな街の重さの調査（2026-11-01）
 
-人口43人の街が約29 FPSしか出ない問題の途中経過。次の作業は**木と地形の軽量化**。
+人口43人の街が約29 FPSしか出なかった問題の記録。木は深度プリパスで軽くした。地形は未解決。
 
 ## 測り方
 
@@ -10,10 +10,10 @@
 ./build.bat build
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/measure_saved_city.ps1 `
   -Save <コピーしたセーブ> -OutputRoot out/perf-<新しい名前> -Speed 1 -Seconds 20 -WarmupFrames 300 `
-  -CameraX -520 -CameraZ -2380 -CameraHeight 120 -SceneCapture
+  -CameraX -520 -CameraZ -2380 -CameraHeight 120
 ```
 
-- 出力先は毎回新しい名前にする。結果は `<OutputRoot>/result.txt`、画像は `result.txt.scene.bmp`。
+- 出力先は毎回新しい名前にする。結果は `<OutputRoot>/result.txt`。
 - カメラ座標は計測に使った街のもの。街が変われば道路の位置に合わせる。
 - 検証した街のセーブは `%LOCALAPPDATA%\Metroplex\saves\cities\` の下にある。人口43人の街は `bb36c53b2c70d39274b468e878f11d84`。
 - `result.txt` の `actual_population` がその街の人口と合うことを**必ず確かめる**。
@@ -23,54 +23,71 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/measure_saved_city.p
 
 - `--perf-city-source` は `--perf-ui-soak` なしでは無視され、人口1,000人の固定シーンを測る。
 - `--perf-height` は画面の縦解像度で、カメラの高さではない。カメラは `-CameraHeight`。
-- 同じ条件でも28.3〜29.3 FPSのばらつきがある。差は複数回で判断する。
+- 計測は隔離プロファイルで動くので、利用者の `visual_inspector.ini` は効かない。合わせるときは `-VisualInspector <ファイル>` を渡す。`-VisualInspector` は解像度を変えて測るときにも使う（`renderScale` と `dynamicResolutionMinimum` を同じ値にする）。
+- `-SceneCapture` は読み戻しで1フレーム約90msかかり、下位1%を悪く見せる。FPSは撮影なしで測り、画像は別に撮る。
+- 画像の比較は同条件でも差が出る（同条件2回で平均差3.0。TAAと撮影時刻の影響）。差分の数値だけで変化と判断せず、並べて目で見る。
+- `gpu_buildings_ms` は建物ではなく、木・追加の詳細・ガラスを含む区間。建物本体は `gpu_early_buildings_ms`。以前の「建物8.2ms」は大半が木の時間だった。GPU内訳は重複するので足さない。
+- 開始直後の数十フレームは遅い。
+- `METROPLEX_EXPERIMENTAL_FOLIAGE_PREPASS=0` でプリパスを切って比較できる。
 
 ## 結果
 
-条件: 人口43人、1920×1080、3D描画は7割（動的解像度）、graphics=1、上限60、Radeon内蔵GPU（7530U相当）。
+条件: 人口43人、1920×1080、graphics=1、上限60、Radeon内蔵GPU（7530U相当）、撮影なし、3回の値の範囲。
 
-| 項目 | 値 |
-|---|---:|
-| 平均FPS | 約29 |
-| 下位1%のFPS | 約17〜18 |
-| GPU合計 | 33.5ms |
-| 地形 `gpu_terrain_detail_ms` | 12.7ms |
-| 建物 `gpu_buildings_ms` | 8.2ms |
-| 木 `gpu_vegetation_ms` | 7.8ms |
-| 仕上げ `gpu_post_ms` | 4.8ms |
-| 水 `gpu_water_ms` | 2.4ms |
-| 三角形 / 描画回数 | 約194万 / 136 |
+| 3D描画7割 | プリパスなし | プリパスあり |
+|---|---:|---:|
+| 平均FPS | 28.5〜28.7 | 36.3〜36.6 |
+| 下位1%のFPS | 22.4〜22.5 | 24.8〜25.8 |
+| p99 | 43.1〜43.6ms | 36.5〜38.5ms |
+| GPU合計 | 34.2〜34.3ms | 26.5〜26.6ms |
+| 地形 | 12.6ms | 10.1ms |
+| 木（プリパス込み） | 8.0ms | 2.8ms（木2.05＋プリパス0.76） |
 
-利用者の `settings.ini` は `frame_rate_limit=30` なので、通常プレイでは30で頭打ちになる。GPUに33ms以上かかるため、上限を外すだけでは大きく伸びない。
+プリパスは高い視点でも逆効果にならない（各2回、GPU合計）。1500m: 28.6〜29.2ms → 27.3ms。4000m: 19.7〜20.0ms → 20.0〜20.2ms（誤差程度、わずかに悪い可能性あり）。
 
-## 分かっていること
+解像度別（プリパスあり、各2回）。
 
-### 地形（12.7ms）
+| 3D描画 | 平均FPS | 下位1% | p99 | GPU |
+|---|---:|---:|---:|---:|
+| 5割 | 50.6〜51.1 | 31.2〜31.7 | 30.0〜30.2ms | 18.1〜18.2ms |
+| 6割 | 42.1〜43.6 | 25.7〜28.2 | 34.1〜35.4ms | 21.7〜22.4ms |
+| 6割＋利用者の設定 | 44.6〜46.6 | 27.6〜29.7 | 32.7〜34.4ms | 20.3〜21.0ms |
+| 7割 | 36.3〜36.6 | 24.8〜25.8 | 36.5〜38.5ms | 26.5〜26.6ms |
+| 8割 | 30.3〜30.8 | 22.1〜23.5 | 41.4〜42.6ms | 31.5〜32.0ms |
+| 8.5割 | 28.6〜28.9 | 21.7〜23.5 | 40.9〜44.3ms | 33.9〜34.1ms |
+| 10割（撮影あり） | 22.8〜22.9 | 12.8〜15.3 | 48.2〜51.7ms | 43.0〜43.3ms |
 
-`shaders/terrain.hlsl` の `mainPS` は約1,150行ある。計算を使い回す仕組みが2つあるが、この計測では動いていない。
+平均30 FPSの上限は8割。下位1%まで30 FPSを満たすのはこの視点では5割のみで、60 FPSは最小の5割でも届かない。
 
-| 仕組み | 計測値 | 状態 |
-|---|---|---|
-| 特殊化シェーダー | `specialized_terrain_selected_frames=0` | 既定ON、5種のパイプラインは作成済み。選ばれない理由は未解明 |
-| 地形マテリアルキャッシュ | `terrain_material_cache_hit_frames=0` | 有効だが命中も作成も0回。条件の `material_cache_early_occluders` と `use_specialized_terrain` が候補。キーは揺らぎ込みの投影と完全一致で比較している |
-| 仮想マテリアル | `virtual_material_selected_frames=0` | 除外が多い。`sampling=29583`（うち `nearplane=26710`）、`water=2332`、`geometry=2672`、`viewport=2784` |
+## 分かったこと
 
-- 入口: `engine/graphics/dx12/dx12_renderer.cpp` の `select_terrain_pipeline`、`material_cache_eligible`、`specialized_terrain_allowed`。
-- `METROPLEX_EXPERIMENTAL_SPECIALIZED_TERRAIN=1`、`TERRAIN_MATERIAL_CACHE=1`、`NORMAL_COMPOSITE=1` を試したが数値は変わらなかった。
-- `specialized_terrain_selected` は描画の途中で false に初期化される。集計の取り方が誤っている可能性も確かめる。
+### 木
 
-### 木（7.8ms）
+- 7.8msの正体は木本体。この視点の内訳は、木 8.0ms（513本、20万三角形）、草 0.3ms（12万三角形）、河岸 0.3ms（25万三角形）。三角形数ではなくピクセル処理が重い。
+- 葉は `clip` を使うため深度の早期棄却が効かず、約2,100行の `shadeSurface` を重なった葉の分だけ実行していた。深度だけ先に描くと、木と、その下の地形の両方が見える部分しか計算しなくなる。
+- 約100万本は人口と関係なく、カメラの高さで変わる常駐レコード数。今回の視点では 2万6千本（120m）、10万5千本（1500m）、38万8千本（4000m）。100万本は利用者のログにある別の視点の値で、その視点は未確認。
+- 利用者の `visual_inspector.ini` は3D描画6割固定。品質上限（シェーダー・影）の効果は、同じ6割の比較で GPU 約1ms だけ。
 
-起動ログでは人口43人の街で約100万本を準備している（`Vegetation stands ... scene_source_trees`）。画面の木が少ないのに7.8msかかる理由は未調査。三角形の内訳も未確認。入口は `gpu_vegetation_ms`、`engine/graphics/vegetation_visibility.h`、`docs/guides/vegetation_screen_lod.md`。
+### 地形
 
-## 誤りだった見立て
+| 仕組み | 状態 |
+|---|---|
+| 特殊化シェーダー | **動いていた。** 集計の誤りだった。small noise 版も特殊化版だが数えていなかった（修正済み）。small noise を切ると地形が1.3ms増える |
+| 地形マテリアルキャッシュ | 建物を先に描く構成では対象外（全フレームで `material_cache_early_occluders`）。`set_opaque_buildings_first` は呼ばれず常に有効。キーにTAAの揺らぎを含むので、対象になっても毎フレーム外れるはず（コードを読んだ判断で未測定）。カメラ静止時しか効かないので動かす価値は低い |
+| 仮想マテリアル | 実質動かない。0.18m/pixel の条件を 0.75 に緩めても、キャッシュされたのは113万三角形のうち1,408で、GPU差は誤差程度。VRAMは約276MB確保したまま |
+| `terrainDetailBudget` | 0.75→0.5 でこの視点の時間は変わらない |
 
-- 「建物描画がGPU時間の3分の2」は固定シーンを測った結果で、この街には当てはまらない。
-- 影の負荷はこの計測の上位に入っていない。解像度512×512は画質の問題として別に扱う。
+`nearplane=26705` は1フレームの値で、カメラの背後の範囲を多く含むとみられる（未確認）。見えている範囲の除外数ではない。
+
+## 次にやること
+
+- 地形 10.1ms は約100万ピクセルの毎ピクセル処理。効くのはシェーダーを視点別に簡略化することで、質感への影響を見ながら進める。
+- 未使用の仮想マテリアルの約276MBは、内蔵GPUでは無駄が大きい。確保しない判断も検討する。
+- 仕上げ 4.8ms は1080p固定の部分を含み、5割でも減りにくい。60 FPSにはここも必要。
+- カメラ移動中の値は未測定。今回はすべて静止カメラ。
 
 ## 関連して未解決のもの
 
 - 真っ黒に見える建物（給水塔の足元の黒い四角を含む）。原因未調査。
 - 起動直後に数秒操作できない。ロード画面が別ウィンドウで画面がずれる。
 - 道路脇の茶色い帯。区画の地面の表現らしいが未確定。
-- 地形の画質が古く見える（3D描画7割の影響が大きいはず）。軽くなれば解像度を戻す。

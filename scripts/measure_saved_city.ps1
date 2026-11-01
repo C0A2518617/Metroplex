@@ -29,7 +29,8 @@ param(
     [ValidateRange(0,24)][double]$Hour=10,
     [ValidateSet('clear','rain')][string]$Weather='clear',
     [switch]$SynchronousActors,
-    [ValidateRange(30,80)][double]$CameraFov=42
+    [ValidateRange(30,80)][double]$CameraFov=42,
+    [string]$VisualInspector
 )
 $ErrorActionPreference='Stop'
 $repo=Split-Path $PSScriptRoot -Parent
@@ -43,6 +44,10 @@ $destination=[IO.Path]::GetFullPath($(if([IO.Path]::IsPathRooted($OutputRoot)) {
 if(Test-Path -LiteralPath $destination) { throw 'Use a fresh output directory' }
 $profile=Join-Path $destination 'profile'
 New-Item -ItemType Directory -Path $profile -Force | Out-Null
+if($VisualInspector) {
+    New-Item -ItemType Directory -Path (Join-Path $profile 'Metroplex') -Force | Out-Null
+    Copy-Item -LiteralPath $VisualInspector -Destination (Join-Path $profile 'Metroplex/visual_inspector.ini')
+}
 $snapshot=Join-Path $destination 'input.mplxsave'
 $sourceHash=$null
 if($source) {
