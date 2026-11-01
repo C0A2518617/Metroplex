@@ -29,7 +29,7 @@ export function RoadsTray({ close }: FeatureProps) {
   const maintenanceMultiplier = Number(snapshot?.maintenanceCostMultiplier) || 1;
   const nativeCatalog = snapshot?.constructionCatalog?.items;
   const elevation = Math.round(Number(snapshot?.roadElevation) || 0);
-  const heightMode = snapshot?.roadHeightMode ?? "KeepEndpoints";
+  const heightMode = snapshot?.roadHeightMode ?? "FollowTerrain";
   const upgrading = Boolean(snapshot?.upgrade?.active && snapshot.upgrade.kind === "Road");
 
   const categoryAvailable = (id: typeof categoryIds[number]) => id === "local" || id === "custom" ||

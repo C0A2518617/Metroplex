@@ -1802,12 +1802,6 @@ void Dx12Renderer::create_graphics_pipeline() {
     throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),
         &pipeline_description, IID_PPV_ARGS(&preview_pipeline_state_)),
         "CreateGraphicsPipelineState(alpha preview)");
-    auto on_top_description=pipeline_description;
-    on_top_description.DepthStencilState.DepthFunc=D3D12_COMPARISON_FUNC_ALWAYS;
-    on_top_description.DepthStencilState.DepthWriteMask=D3D12_DEPTH_WRITE_MASK_ZERO;
-    throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),
-        &on_top_description, IID_PPV_ARGS(&preview_on_top_pipeline_state_)),
-        "CreateGraphicsPipelineState(on-top preview)");
     auto authored_glass_description=pipeline_description;
     authored_glass_description.DepthStencilState.DepthWriteMask=D3D12_DEPTH_WRITE_MASK_ZERO;
     throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&authored_glass_description,
@@ -11515,8 +11509,7 @@ void Dx12Renderer::render_frame() {
         command_list_->IASetVertexBuffers(0, 2, vertex_views);
         command_list_->IASetIndexBuffer(&index_view);
         const std::array<ID3D12PipelineState*,2> preview_pipelines{
-            opaque_overlay_pipeline_state_.Get(),
-            preview_on_top_ ? preview_on_top_pipeline_state_.Get() : preview_pipeline_state_.Get()};
+            opaque_overlay_pipeline_state_.Get(),preview_pipeline_state_.Get()};
         for (std::size_t pass=0;pass<preview_pipelines.size();++pass) {
             if((preview_pass_mask_&(1U<<pass))==0U) continue;
             auto* overlay_pipeline=preview_pipelines[pass];
@@ -12961,7 +12954,6 @@ void Dx12Renderer::shutdown() noexcept {
     road_actor_instance_transparent_pipeline_state_.Reset();
     road_actor_instance_shadow_pipeline_state_.Reset();
     preview_pipeline_state_.Reset();
-    preview_on_top_pipeline_state_.Reset();
     terrain_normal_pipelines_.clear();
     terrain_material_pipelines_.clear();
     release_terrain_material_cache();

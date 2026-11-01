@@ -52,17 +52,17 @@ describe("road height profile controls", () => {
     vi.unstubAllGlobals();
   });
 
-  it("defaults to keeping endpoint heights and sends the terrain hugging choice", () => {
+  it("defaults to following terrain and can switch to keeping endpoint heights", () => {
     authoritativeSnapshotStore.set({ type:"snapshot" } as PlayerSnapshot);
     const buttons = roadButtons();
-    expect(button(buttons, "Follow terrain").props["aria-pressed"]).toBe(false);
+    expect(button(buttons, "Follow terrain").props["aria-pressed"]).toBe(true);
     button(buttons, "Follow terrain").props.onClick?.();
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
-      type:"roadHeightMode", mode:"FollowTerrain",
+      type:"roadHeightMode", mode:"KeepEndpoints",
     }));
   });
 
-  it("reflects the native terrain mode and can restore the bridge friendly default", () => {
+  it("reflects the native terrain mode and can switch to the bridge friendly mode", () => {
     authoritativeSnapshotStore.set({
       type:"snapshot", roadHeightMode:"FollowTerrain",
     } as PlayerSnapshot);

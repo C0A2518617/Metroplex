@@ -1630,7 +1630,6 @@
                         pending_native_body_complete && hdr_matches && !wind_hdr_v1_explicit);
                     pending_native_body_proof.reset();pending_native_body_wind_hdr.reset();
                 }
-                renderer.set_preview_on_top(zoning_view);
                 if ((zoning_view || visible_zoning_grid.pending()) &&
                     !zoning_pointer_active) {
                     const auto previous_zoning_revision = visible_zoning_grid.revision();

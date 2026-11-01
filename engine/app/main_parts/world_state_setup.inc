@@ -140,7 +140,7 @@
         double road_height_offset = 0.0;
         // The player chooses whether a zero-height road keeps its two bank
         // elevations (allowing a bridge) or hugs every terrain sample.
-        bool road_follow_terrain = false;
+        bool road_follow_terrain = true;
         std::optional<double> road_start_height_offset;
         std::optional<double> road_start_surface_elevation;
         bool road_start_on_elevated_surface = false;
