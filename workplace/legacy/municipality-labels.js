@@ -16,7 +16,7 @@
     .municipality-label {
       position:absolute; transform:translate(-50%,-50%); pointer-events:auto; cursor:pointer;
       display:inline-flex; align-items:center; gap:6px; max-width:220px; padding:4px 11px;
-      color:#f4f8fb; font:600 12px/1.2 inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+      color:#f4f8fb; font:600 var(--mp-type-caption)/1.2 inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
       background:rgba(12,20,28,.78); border:1px solid var(--municipality-color,#9cc); border-radius:999px;
       box-shadow:0 2px 10px rgba(0,0,0,.35); backdrop-filter:blur(6px);
     }

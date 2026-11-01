@@ -2,8 +2,8 @@
    background on eligible control groups; readable CSS is the safe fallback. */
 .material-icon { display:none; }
 .material-theme-options { display:flex; flex-wrap:wrap; gap:6px; }
-.material-motion-option { display:flex; align-items:center; gap:7px; font-size:12px; }
-#materialThemeStatus { margin:4px 0 12px; color:var(--muted); font-size:12px; line-height:1.5; }
+.material-motion-option { display:flex; align-items:center; gap:7px; font-size:var(--mp-type-caption); }
+#materialThemeStatus { margin:4px 0 12px; color:var(--muted); font-size:var(--mp-type-caption); line-height:1.5; }
 #materialThemeStatus[data-storage-error="true"] { color:var(--warn); }
 
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) {
@@ -214,7 +214,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .system
   gap:10px;
 }
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .system-label {
-  font-size:13px;
+  font-size:var(--mp-type-caption);
   font-weight:600;
 }
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .system-controls {
@@ -249,7 +249,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) .materi
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #materialThemeStatus {
   margin:6px 4px 2px;
   max-width:58ch;
-  font-size:12px;
+  font-size:var(--mp-type-caption);
   font-weight:400;
   line-height:1.6;
 }
@@ -273,7 +273,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame 
   min-width:86px;
   padding:8px 13px;
   background:transparent;
-  font-size:12px;
+  font-size:var(--mp-type-caption);
   font-weight:600;
 }
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame [data-material-choice][aria-pressed="true"] {
@@ -670,7 +670,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #frame 
   box-shadow:none;
   cursor:not-allowed;
 }
-.material-appearance-hint { margin:0 14px 12px; font-size:12px; line-height:1.55; color:var(--muted); }
+.material-appearance-hint { margin:0 14px 12px; font-size:var(--mp-type-caption); line-height:1.55; color:var(--muted); }
 .material-opacity-row .system-controls { flex:1; min-width:170px; }
 #materialGlassOpacity { flex:1; min-width:100px; width:150px; }
 #materialGlassOpacityValue { min-width:4ch; text-align:right; font-variant-numeric:tabular-nums; }

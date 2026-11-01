@@ -221,13 +221,13 @@ window.enrichCityArticle = (source, locale) => {
   style.textContent = `
     .native-runtime .article-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 16px;}
     .native-runtime .article-metric {background:#1b303b;border:1px solid #4d6875;border-top:3px solid #66c7e6;padding:12px;min-width:0;}
-    .native-runtime .article-metric dt {font-size:13px;color:#bed0d8;margin-bottom:6px;}
+    .native-runtime .article-metric dt {font-size:var(--mp-type-caption);color:#bed0d8;margin-bottom:6px;}
     .native-runtime .article-metric dd {font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;color:#f2f8fa;margin:0;overflow-wrap:anywhere;}
     .native-runtime .article-routes {display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;}
     .native-runtime .article-routes button {padding:10px 16px;background:#19465c;color:#e7f7ff;border:1px solid #68c7ea;cursor:pointer;font:inherit;}
     .native-runtime .article-routes button:hover,.native-runtime .article-routes button:focus-visible {background:#276c87;outline:2px solid #b4e7ff;}
     .native-runtime .article-routes button[data-focus-road] {background:#21718b;border-width:2px;font-weight:700;}
-    .native-runtime .article-technical {margin-top:12px;font-size:13px;color:#bed0d8;}
+    .native-runtime .article-technical {margin-top:12px;font-size:var(--mp-type-caption);color:#bed0d8;}
     .native-runtime .article-technical summary {cursor:pointer;padding:8px 0;}
     #simulationPriorityScreen {position:absolute;inset:0;z-index:2;background:#101e28;color:#d8edf5;display:none;align-items:center;justify-content:center;text-align:center;pointer-events:auto;}
     #simulationPriorityScreen.active {display:flex;}
@@ -250,7 +250,7 @@ window.enrichCityArticle = (source, locale) => {
       position: absolute; left: 50%; bottom: calc(var(--bottom-hud-height) + 25px); transform: translateX(-50%);
       z-index: 80; padding: 6px 10px; border-radius: 8px;
       color: #c9d6e2; background: rgba(8,14,21,.78);
-      border: 1px solid rgba(255,255,255,.09); font-size: 12px; max-width: min(520px, calc(100% - 32px));
+      border: 1px solid rgba(255,255,255,.09); font-size: var(--mp-type-caption); max-width: min(520px, calc(100% - 32px));
       pointer-events: none; transition: opacity .3s ease;
     }
     html.native-runtime #frame.terrain-active { cursor:none; }

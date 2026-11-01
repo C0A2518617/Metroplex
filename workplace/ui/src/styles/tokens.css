@@ -1,4 +1,23 @@
 :root {
+  /* 14.2px remains at least 12 CSS px at the default 85% zoom. */
+  --mp-type-caption: 14.2px;
+  --mp-type-body: 15px;
+  --mp-type-heading: 16px;
+  --mp-type-title: 18px;
+  --mp-weight-regular: 400;
+  --mp-weight-medium: 600;
+  --mp-weight-bold: 700;
+  --mp-leading-tight: 1.25;
+  --mp-leading-normal: 1.5;
+  --mp-space-1: 4px;
+  --mp-space-2: 8px;
+  --mp-space-3: 12px;
+  --mp-space-4: 16px;
+  --mp-space-5: 24px;
+  --mp-space-6: 32px;
+  --mp-radius-control: 8px;
+  --mp-radius-panel: 14px;
+  --mp-radius-pill: 999px;
   --mp-ui-face: #23323f;
   --mp-ui-raised: #314656;
   --mp-ui-dark: #101b25;

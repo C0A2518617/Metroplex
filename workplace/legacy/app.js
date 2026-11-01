@@ -1662,7 +1662,7 @@ function routeMapSvg(line, view) {
       let nx = p2[1] - p[1], ny = p[0] - p2[0];
       const m = Math.hypot(nx, ny) || 1;
       nx /= m; ny /= m;
-      svg += `<text x="${(p[0] + nx * 26).toFixed(1)}" y="${(p[1] + ny * 26).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="#d8e4ef" font-size="10">${escapeHtml(name)}</text>`;
+      svg += `<text x="${(p[0] + nx * 26).toFixed(1)}" y="${(p[1] + ny * 26).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="#d8e4ef" font-size="14.2">${escapeHtml(name)}</text>`;
       types.forEach((t, ti) => {
         const pt = xy(stationS(si), outward(ti));
         if (t.stops[si]) {
@@ -1688,7 +1688,7 @@ function routeMapSvg(line, view) {
   });
   st.forEach((name, si) => {
     const y = yAt(si);
-    svg += `<text x="${left - 12}" y="${y}" text-anchor="end" dominant-baseline="middle" fill="#d8e4ef" font-size="11">${escapeHtml(name)}</text>`;
+    svg += `<text x="${left - 12}" y="${y}" text-anchor="end" dominant-baseline="middle" fill="#d8e4ef" font-size="14.2">${escapeHtml(name)}</text>`;
     types.forEach((t, ti) => {
       if (t.stops[si]) {
         svg += `<circle cx="${xAt(ti)}" cy="${y}" r="6" fill="#fff" stroke="${t.color}" stroke-width="2" pointer-events="none"/>`;
@@ -3331,12 +3331,12 @@ function drawChart(key) {
     const y = yAt(v);
     const zeroLine = Math.abs(v) < 1.0e-9 && min < 0 && max > 0;
     return `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="${zeroLine ? 'rgba(237,244,251,.46)' : 'rgba(255,255,255,.08)'}"${zeroLine ? ' stroke-width="1.4"' : ''}/>
-      <text x="${x0 - 8}" y="${y + 3}" text-anchor="end" fill="#9fb0c2" font-size="10">${axisLabel(v, unit)}</text>`;
+      <text x="${x0 - 8}" y="${y + 3}" text-anchor="end" fill="#9fb0c2" font-size="14.2">${axisLabel(v, unit)}</text>`;
   }).join('');
   const labelStep = Math.max(1, Math.ceil((n - 1) / 6));
   const xLabels = visibleMonths.map((m, i) => {
     if (i % labelStep !== 0 && i !== n - 1) return '';
-    return `<text x="${xAt(i)}" y="${h - 12}" text-anchor="middle" fill="#9fb0c2" font-size="10">${m.slice(2)}</text>`;
+    return `<text x="${xAt(i)}" y="${h - 12}" text-anchor="middle" fill="#9fb0c2" font-size="14.2">${m.slice(2)}</text>`;
   }).join('');
   const lines = series.map(s => {
     const fillBase = min <= 0 && max >= 0 ? yAt(0) : y1;

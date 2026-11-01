@@ -369,7 +369,7 @@
   <div id="metroplexFeatureRoot" aria-live="polite"></div>
   <div id="metroplexHudRoot"></div>
 
-  <output id="terrainVisualizationLegend" hidden aria-live="polite" style="position:absolute;bottom:76px;left:50%;transform:translateX(-50%);padding:8px 14px;border-radius:8px;background:#162127eb;color:#edf5f2;font-size:12px;pointer-events:none;z-index:30"><span id="terrainVisualizationLegendText"></span><span id="terrainVisualizationRamp" hidden><span aria-hidden="true" style="display:block;height:8px;margin-top:6px;background:linear-gradient(to right,#16344F,#246E70 20%,#658B49 40%,#B69B50 60%,#A3613E 80%,#D8D2BA)"></span><span style="display:flex;justify-content:space-between;gap:12px"><span>≤−50</span><span>0</span><span>50</span><span>200</span><span>500</span><span>≥1500 m</span></span></span></output>
+  <output id="terrainVisualizationLegend" hidden aria-live="polite" style="position:absolute;bottom:76px;left:50%;transform:translateX(-50%);padding:8px 14px;border-radius:8px;background:#162127eb;color:#edf5f2;font-size:var(--mp-type-caption);pointer-events:none;z-index:30"><span id="terrainVisualizationLegendText"></span><span id="terrainVisualizationRamp" hidden><span aria-hidden="true" style="display:block;height:8px;margin-top:6px;background:linear-gradient(to right,#16344F,#246E70 20%,#658B49 40%,#B69B50 60%,#A3613E 80%,#D8D2BA)"></span><span style="display:flex;justify-content:space-between;gap:12px"><span>≤−50</span><span>0</span><span>50</span><span>200</span><span>500</span><span>≥1500 m</span></span></span></output>
   <div class="bottom" aria-label="都市操作と状態">
     <div class="bottom-primary">
       <!-- Existing handlers bind before React mounts these controls in the HUD. -->
@@ -1391,7 +1391,7 @@
 <script src="legacy/adviser-portraits.js"></script>
 <script src="legacy/app.js"></script>
 <button id="assetBuilderOpen" hidden aria-hidden="true">アセット</button>
-<section id="assetBuilderModal" hidden style="position:fixed;top:0;right:0;bottom:0;width:min(680px,56vw);z-index:80;background:#22323c;color:#f0f2e9;border-left:2px solid #78909d;padding:20px;box-shadow:-8px 0 0 #0009;font:13px Tahoma,sans-serif;overflow:auto">
+<section id="assetBuilderModal" hidden style="position:fixed;top:0;right:0;bottom:0;width:min(680px,56vw);z-index:80;background:#22323c;color:#f0f2e9;border-left:2px solid #78909d;padding:20px;box-shadow:-8px 0 0 #0009;font:var(--mp-type-caption) Tahoma,sans-serif;overflow:auto">
 
   <header style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">アセットビルダー · Phase 1</h2><button id="assetBuilderClose" aria-label="アセットビルダーを閉じる">×</button></header>
   <p style="color:#9ddbb8">直方体などを組み合わせ、側面・屋根・底面へ建物テクスチャを割り当てます。プレビュー検証後、変更不能な実行用リビジョンを作成します。</p>
@@ -1400,7 +1400,7 @@
     <form id="assetBuilderForm" style="display:grid;gap:9px">
       <div class="asset-grid3"><label style="grid-column:span 2">名前 <input name="name"></label><label>アセット種別 <select name="assetType"><option value="0">建物</option><option value="1">駅部品</option><option value="2">小物</option><option value="3">車両</option><option value="4">インフラ</option></select></label></div>
       <details><summary style="color:#9ddbb8;cursor:pointer">従来OBJの読み込み</summary><label style="margin-top:7px">OBJパス <input name="meshPath" placeholder="models/example.obj"></label><p>実際に読み込める形式はOBJです。GLB / glTF / FBXのインポートは未対応です。</p></details>
-      <p style="color:#b9cbd0;font-size:12px">公開済みアセットの配置は都市セーブに保存されます。装飾用で、人口・雇用・公共サービスは発生しません。別PCでは同じ公開済みアセットも必要です。</p>
+      <p style="color:#b9cbd0;font-size:var(--mp-type-caption)">公開済みアセットの配置は都市セーブに保存されます。装飾用で、人口・雇用・公共サービスは発生しません。別PCでは同じ公開済みアセットも必要です。</p>
       <div class="asset-grid3"><label>配置 X <input name="positionX" type="number" step=".1" value="0"></label><label>配置 Z <input name="positionZ" type="number" step=".1" value="0"></label><label>全体サイズ <input name="size" type="number" min=".001" step=".01" value="1"></label><label>地面オフセット <input name="groundOffset" type="number" step=".01" value="0"></label><label>向き° <input name="orientation" type="number" step="1" value="0"></label></div>
       <fieldset><legend>オブジェクト</legend><div class="asset-actions"><button type="button" data-asset-action="addBox">+ 直方体</button><button type="button" data-asset-action="addPlane">+ 平面</button><button type="button" data-asset-action="addCylinder">+ 円柱</button><button type="button" data-asset-action="duplicateObject">複製</button><button type="button" data-asset-action="deleteObject">削除</button></div><div id="assetObjectList" class="asset-actions"></div>
         <div class="asset-grid3"><label style="grid-column:span 2">オブジェクト名 <input name="objectName"></label><label>形状 <select name="objectKind"><option value="0">直方体</option><option value="1">平面</option><option value="2">円柱</option></select></label></div>
