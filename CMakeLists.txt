@@ -513,120 +513,26 @@ if(WIN32)
 endif()
 
 # One line per new test: metroplex_add_test(foo) builds tests/foo_tests.cpp against
-# the engine and places it in build.bat test-fast. Use it for new CPU tests.
+# the engine and places it in build.bat test-fast. List it in cmake/MetroplexTests.cmake.
 function(metroplex_add_test name)
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "TIMEOUT;LABELS" "")
+    if(NOT ARG_TIMEOUT)
+        set(ARG_TIMEOUT 30)
+    endif()
+    if(NOT ARG_LABELS)
+        set(ARG_LABELS "cpu;regression")
+    endif()
     add_executable(metroplex_${name}_tests tests/${name}_tests.cpp)
     target_link_libraries(metroplex_${name}_tests PRIVATE metroplex_engine)
     add_test(NAME metroplex_${name}_tests COMMAND metroplex_${name}_tests)
-    set_tests_properties(metroplex_${name}_tests PROPERTIES TIMEOUT 30 LABELS "cpu;regression")
+    set_tests_properties(metroplex_${name}_tests PROPERTIES TIMEOUT ${ARG_TIMEOUT} LABELS "${ARG_LABELS}")
 endfunction()
+
+include(cmake/MetroplexTests.cmake)
 
 # Explicit developer probe, excluded from product and default builds.
 add_executable(metroplex_performance_probe EXCLUDE_FROM_ALL tools/performance_probe.cpp)
 target_link_libraries(metroplex_performance_probe PRIVATE metroplex_engine)
-
-add_executable(metroplex_performance_statistics_tests tests/performance_statistics_tests.cpp)
-add_executable(metroplex_environment_tests tests/environment_tests.cpp)
-
-add_executable(metroplex_gridlock_safety_tests tests/gridlock_safety_tests.cpp)
-target_link_libraries(metroplex_gridlock_safety_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_gridlock_safety_tests COMMAND metroplex_gridlock_safety_tests)
-set_tests_properties(metroplex_gridlock_safety_tests PROPERTIES TIMEOUT 90 LABELS "transport;performance;save;regression")
-add_executable(metroplex_city_news_desk_tests tests/city_news_desk_tests.cpp)
-target_link_libraries(metroplex_city_news_desk_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_city_news_desk_tests COMMAND metroplex_city_news_desk_tests)
-target_link_libraries(metroplex_environment_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_environment_tests COMMAND metroplex_environment_tests)
-target_link_libraries(metroplex_performance_statistics_tests PRIVATE metroplex_engine)
-add_executable(metroplex_mesh_visibility_tests tests/mesh_visibility_tests.cpp)
-target_link_libraries(metroplex_mesh_visibility_tests PRIVATE metroplex_engine)
-add_executable(metroplex_water_streaming_tests tests/water_streaming_tests.cpp)
-target_link_libraries(metroplex_water_streaming_tests PRIVATE metroplex_engine)
-
-add_executable(metroplex_upload_delta_tests tests/upload_delta_tests.cpp)
-target_link_libraries(metroplex_upload_delta_tests PRIVATE metroplex_engine)
-add_executable(metroplex_ui_simulation_contract_tests tests/ui_simulation_contract_tests.cpp)
-target_link_libraries(metroplex_ui_simulation_contract_tests PRIVATE metroplex_engine)
-if(BUILD_TESTING)
-    add_test(NAME metroplex_ui_simulation_contract_tests COMMAND metroplex_ui_simulation_contract_tests)
-    set_tests_properties(metroplex_ui_simulation_contract_tests PROPERTIES TIMEOUT 60 LABELS "ui;simulation;regression")
-    add_executable(metroplex_building_catalog_compatibility_tests tests/building_catalog_compatibility_tests.cpp)
-    target_link_libraries(metroplex_building_catalog_compatibility_tests PRIVATE metroplex_engine)
-    add_test(NAME metroplex_building_catalog_compatibility_tests COMMAND metroplex_building_catalog_compatibility_tests)
-    set_tests_properties(metroplex_building_catalog_compatibility_tests PROPERTIES TIMEOUT 120 LABELS "assets;save;regression")
-    # Engine CPU regressions exercise the same simulation/geometry code used
-    # by the product; unlike cpu-contracts they intentionally link the engine.
-    foreach(cpu_reuse_test IN ITEMS cpu_economy_fire cpu_rail_reuse cpu_zoning)
-        add_executable(metroplex_${cpu_reuse_test}_tests tests/${cpu_reuse_test}_tests.cpp)
-        target_link_libraries(metroplex_${cpu_reuse_test}_tests PRIVATE metroplex_engine)
-        add_test(NAME metroplex_${cpu_reuse_test}_tests COMMAND metroplex_${cpu_reuse_test}_tests)
-        set_tests_properties(metroplex_${cpu_reuse_test}_tests PROPERTIES
-            TIMEOUT 120 LABELS "cpu;regression")
-    endforeach()
-endif()
-add_executable(metroplex_train_selection_tests tests/train_selection_tests.cpp)
-add_executable(metroplex_road_ray_bounds_tests tests/road_ray_bounds_tests.cpp)
-target_link_libraries(metroplex_road_ray_bounds_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_road_ray_bounds_tests COMMAND metroplex_road_ray_bounds_tests)
-set_tests_properties(metroplex_road_ray_bounds_tests PROPERTIES TIMEOUT 60 LABELS "road;ui;regression")
-target_link_libraries(metroplex_train_selection_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_train_selection_tests COMMAND metroplex_train_selection_tests)
-set_tests_properties(metroplex_train_selection_tests PROPERTIES TIMEOUT 60 LABELS "rail;ui;regression")
-add_executable(metroplex_visual_inspector_tests tests/visual_inspector_tests.cpp)
-add_executable(metroplex_new200k_city_tests tests/new200k_city_tests.cpp)
-target_link_libraries(metroplex_new200k_city_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_new200k_city_tests COMMAND metroplex_new200k_city_tests)
-target_link_libraries(metroplex_visual_inspector_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_visual_inspector_tests COMMAND metroplex_visual_inspector_tests)
-add_executable(metroplex_building_debris_tests tests/building_debris_tests.cpp)
-target_link_libraries(metroplex_building_debris_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_building_debris_tests COMMAND metroplex_building_debris_tests)
-add_executable(metroplex_music_player_tests tests/music_player_tests.cpp)
-target_link_libraries(metroplex_music_player_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_music_player_tests COMMAND metroplex_music_player_tests)
-add_executable(metroplex_population_demography_tests tests/population_demography_tests.cpp)
-target_link_libraries(metroplex_population_demography_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_population_demography_tests COMMAND metroplex_population_demography_tests)
-add_executable(metroplex_statistics_consistency_tests tests/statistics_consistency_tests.cpp)
-target_link_libraries(metroplex_statistics_consistency_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_statistics_consistency_tests COMMAND metroplex_statistics_consistency_tests)
-
-add_executable(metroplex_nuclear_facility_tests tests/nuclear_facility_tests.cpp)
-target_link_libraries(metroplex_nuclear_facility_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_nuclear_facility_tests COMMAND metroplex_nuclear_facility_tests)
-
-add_executable(metroplex_disaster_tests tests/disaster_tests.cpp)
-target_link_libraries(metroplex_disaster_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_disaster_tests COMMAND metroplex_disaster_tests)
-add_executable(metroplex_economy_extensions_tests tests/economy_extensions_tests.cpp)
-target_link_libraries(metroplex_economy_extensions_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_economy_extensions_tests COMMAND metroplex_economy_extensions_tests)
-add_executable(metroplex_business_cycle_news_tests tests/business_cycle_news_tests.cpp)
-target_link_libraries(metroplex_business_cycle_news_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_business_cycle_news_tests COMMAND metroplex_business_cycle_news_tests)
-add_executable(metroplex_terrain_cutout_geometry_tests tests/terrain_cutout_geometry_tests.cpp)
-target_link_libraries(metroplex_terrain_cutout_geometry_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_terrain_cutout_geometry_tests COMMAND metroplex_terrain_cutout_geometry_tests)
-add_executable(metroplex_road_earthwork_transition_tests tests/road_earthwork_transition_tests.cpp)
-target_link_libraries(metroplex_road_earthwork_transition_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_road_earthwork_transition_tests COMMAND metroplex_road_earthwork_transition_tests)
-add_executable(metroplex_building_placement_tests tests/building_placement_tests.cpp)
-target_link_libraries(metroplex_building_placement_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_building_placement_tests COMMAND metroplex_building_placement_tests)
-add_executable(metroplex_chiba_road_fixture_tests tests/chiba_road_fixture_tests.cpp)
-target_link_libraries(metroplex_chiba_road_fixture_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_chiba_road_fixture_tests COMMAND metroplex_chiba_road_fixture_tests)
-add_executable(metroplex_water_source_accounting_tests tests/water_source_accounting_tests.cpp)
-target_link_libraries(metroplex_water_source_accounting_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_water_source_accounting_tests COMMAND metroplex_water_source_accounting_tests)
-add_executable(metroplex_interchange_access_tests tests/interchange_access_tests.cpp)
-target_link_libraries(metroplex_interchange_access_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_interchange_access_tests COMMAND metroplex_interchange_access_tests)
-add_executable(metroplex_sparse_hydrology_tests tests/sparse_hydrology_tests.cpp)
-target_link_libraries(metroplex_sparse_hydrology_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_sparse_hydrology_tests COMMAND metroplex_sparse_hydrology_tests)
-add_executable(metroplex_growth_economy_tests tests/growth_economy_tests.cpp)
-target_link_libraries(metroplex_growth_economy_tests PRIVATE metroplex_engine)
 
 foreach(experience_suite progression rail session_recovery interaction input)
     if(experience_suite STREQUAL "session_recovery")
@@ -644,23 +550,8 @@ if(WIN32)
 endif()
 add_executable(metroplex_tests tests/test_main.cpp)
 target_link_libraries(metroplex_tests PRIVATE metroplex_engine)
-add_executable(metroplex_async_transport_tests tests/async_transport_tests.cpp)
-target_link_libraries(metroplex_async_transport_tests PRIVATE metroplex_engine)
 add_executable(metroplex_async_road_activity_tests tests/async_road_activity_tests.cpp)
 target_link_libraries(metroplex_async_road_activity_tests PRIVATE metroplex_engine)
-add_executable(metroplex_local_road_traffic_tests tests/local_road_traffic_tests.cpp)
-target_link_libraries(metroplex_local_road_traffic_tests PRIVATE metroplex_engine)
-add_executable(metroplex_junction_traffic_control_tests tests/junction_traffic_control_tests.cpp)
-target_link_libraries(metroplex_junction_traffic_control_tests PRIVATE metroplex_engine)
-add_executable(metroplex_async_terrain_vegetation_tests tests/async_terrain_vegetation_tests.cpp)
-target_link_libraries(metroplex_async_terrain_vegetation_tests PRIVATE metroplex_engine)
-add_executable(metroplex_async_zoning_overlay_tests tests/async_zoning_overlay_tests.cpp)
-target_link_libraries(metroplex_async_zoning_overlay_tests PRIVATE metroplex_engine)
-add_executable(metroplex_async_rail_mesh_tests tests/async_rail_mesh_tests.cpp)
-target_link_libraries(metroplex_async_rail_mesh_tests PRIVATE metroplex_engine)
-if(BUILD_TESTING)
-    # Independent CPU comparison only: no product renderer uses this prototype.
-endif()
 add_executable(metroplex_building_detail_tests tests/building_detail_tests.cpp)
 target_link_libraries(metroplex_building_detail_tests PRIVATE metroplex_engine)
 # Geometry tests resolve texture slots but never decode image payloads. Keep
@@ -679,25 +570,12 @@ add_dependencies(metroplex_building_detail_tests metroplex_building_detail_fixtu
 target_compile_definitions(metroplex_building_detail_tests PRIVATE
     METROPLEX_BUILDING_DETAIL_FIXTURE="${METROPLEX_BUILDING_DETAIL_FIXTURE}")
 
-add_executable(metroplex_building_base_tests tests/building_base_tests.cpp)
-target_link_libraries(metroplex_building_base_tests PRIVATE metroplex_engine)
-foreach(derived_test information_view building_pick_index city_derived_work async_road_network utility_coverage_cache growable_physical_bounds)
-    add_executable(metroplex_${derived_test}_tests tests/${derived_test}_tests.cpp)
-    target_link_libraries(metroplex_${derived_test}_tests PRIVATE metroplex_engine)
-endforeach()
-add_executable(metroplex_parcel_dressing_worker_tests tests/parcel_dressing_worker_tests.cpp)
-target_link_libraries(metroplex_parcel_dressing_worker_tests PRIVATE metroplex_engine)
-
 add_executable(metroplex_central_station_access_tests tests/central_station_access_tests.cpp)
 target_link_libraries(metroplex_central_station_access_tests PRIVATE metroplex_engine)
 add_test(NAME central_station_access COMMAND metroplex_central_station_access_tests)
 add_executable(metroplex_central_station_runtime_tests tests/central_station_runtime_tests.cpp)
 target_link_libraries(metroplex_central_station_runtime_tests PRIVATE metroplex_engine)
 add_test(NAME central_station_runtime COMMAND metroplex_central_station_runtime_tests)
-add_executable(metroplex_road_statistics_tests tests/road_statistics_tests.cpp)
-target_link_libraries(metroplex_road_statistics_tests PRIVATE metroplex_engine)
-add_executable(metroplex_logging_tests tests/logging_tests.cpp)
-target_link_libraries(metroplex_logging_tests PRIVATE metroplex_engine)
 if(WIN32)
     target_sources(metroplex_tests PRIVATE engine/platform/windows/win32_window.cpp)
     target_link_libraries(metroplex_tests PRIVATE imm32)
@@ -708,20 +586,6 @@ if(WIN32)
     set_tests_properties(metroplex_startup_loading PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)
 endif()
 
-add_executable(metroplex_core_simulation_tests tests/core_simulation_tests.cpp)
-target_link_libraries(metroplex_core_simulation_tests PRIVATE metroplex_engine)
-
-add_executable(metroplex_population_city_fixture_tests
-    tests/population_city_fixture_tests.cpp)
-target_link_libraries(metroplex_population_city_fixture_tests PRIVATE metroplex_engine)
-add_executable(metroplex_hachiyo_fixture_tests tests/hachiyo_fixture_tests.cpp)
-target_link_libraries(metroplex_hachiyo_fixture_tests PRIVATE metroplex_engine)
-
-add_executable(metroplex_road_driveway_access_tests tests/road_driveway_access_tests.cpp)
-target_link_libraries(metroplex_road_driveway_access_tests PRIVATE metroplex_engine)
-add_executable(metroplex_new200k_parking_access_tests tests/new200k_parking_access_tests.cpp)
-target_link_libraries(metroplex_new200k_parking_access_tests PRIVATE metroplex_engine)
-
 add_executable(metroplex_asset_station_train_tests tests/asset_station_train_tests.cpp)
 target_link_libraries(metroplex_asset_station_train_tests PRIVATE metroplex_engine)
 
@@ -730,21 +594,6 @@ target_link_libraries(metroplex_rail_line_builder_tests PRIVATE metroplex_engine
 
 add_executable(metroplex_rail_vehicle_runtime_tests tests/rail_vehicle_runtime_tests.cpp)
 target_link_libraries(metroplex_rail_vehicle_runtime_tests PRIVATE metroplex_engine)
-
-add_executable(metroplex_train_announcements_tests tests/train_announcements_tests.cpp)
-target_link_libraries(metroplex_train_announcements_tests PRIVATE metroplex_engine)
-
-add_executable(metroplex_rail_upgrade_tests tests/rail_upgrade_tests.cpp)
-target_link_libraries(metroplex_rail_upgrade_tests PRIVATE metroplex_engine)
-foreach(station_regression IN ITEMS station_site_reservation train_formation_clearance station_civic_save station_equipment station_boundary rail_station_extension station_extension_preview station_paid_access station_module station_module_integration station_information station_approach station_pedestrian_routes station_pedestrian_runtime station_pedestrian_integration)
-    add_executable(metroplex_${station_regression}_tests tests/${station_regression}_tests.cpp)
-    target_link_libraries(metroplex_${station_regression}_tests PRIVATE metroplex_engine)
-    if(BUILD_TESTING)
-        add_test(NAME metroplex_${station_regression}_tests COMMAND metroplex_${station_regression}_tests)
-        set_tests_properties(metroplex_${station_regression}_tests PROPERTIES
-            TIMEOUT 120 LABELS "rail;graphics;regression")
-    endif()
-endforeach()
 
 add_executable(metroplex_system_font_rasterization_tests tests/system_font_rasterization_tests.cpp)
 target_link_libraries(metroplex_system_font_rasterization_tests PRIVATE metroplex_engine)
@@ -760,9 +609,6 @@ if(BUILD_TESTING)
         TIMEOUT 120 LABELS "ui;graphics;regression")
 endif()
 
-add_executable(metroplex_road_upgrade_tests tests/road_upgrade_tests.cpp)
-target_link_libraries(metroplex_road_upgrade_tests PRIVATE metroplex_engine)
-
 add_executable(metroplex_render_benchmark_rail_fixture_tests
     tests/render_benchmark_rail_fixture_tests.cpp)
 target_link_libraries(metroplex_render_benchmark_rail_fixture_tests PRIVATE metroplex_engine)
@@ -774,48 +620,16 @@ add_executable(metroplex_fallback_building_mesh_tests
     tests/fallback_building_mesh_tests.cpp)
 target_link_libraries(metroplex_fallback_building_mesh_tests PRIVATE metroplex_engine)
 
-add_executable(metroplex_terrain_footprint_tests
-    tests/terrain_footprint_tests.cpp)
-target_link_libraries(metroplex_terrain_footprint_tests PRIVATE metroplex_engine)
-
 add_executable(metroplex_asset_command_tests tests/asset_command_tests.cpp)
 target_link_libraries(metroplex_asset_command_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_terrain_render_staging_tests tests/terrain_render_staging_tests.cpp)
 target_link_libraries(metroplex_terrain_render_staging_tests PRIVATE metroplex_engine)
 
-add_executable(metroplex_natural_terrain_tests tests/natural_terrain_tests.cpp)
-target_link_libraries(metroplex_natural_terrain_tests PRIVATE metroplex_engine)
-
-add_executable(metroplex_terrain_blueprint_tests tests/terrain_blueprint_tests.cpp)
-target_link_libraries(metroplex_terrain_blueprint_tests PRIVATE metroplex_engine)
-add_executable(metroplex_newworld_shoreline_tests tests/newworld_shoreline_tests.cpp)
-target_link_libraries(metroplex_newworld_shoreline_tests PRIVATE metroplex_engine)
 add_executable(metroplex_japan_playable_dem_tests tests/japan_playable_dem_tests.cpp)
 target_link_libraries(metroplex_japan_playable_dem_tests PRIVATE metroplex_engine)
 target_compile_definitions(metroplex_japan_playable_dem_tests PRIVATE
     METROPLEX_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
-add_executable(metroplex_pv_city_map_tests tests/pv_city_map_tests.cpp)
-target_link_libraries(metroplex_pv_city_map_tests PRIVATE metroplex_engine)
-
-add_executable(metroplex_japanese_coast_tests tests/japanese_coast_tests.cpp)
-target_link_libraries(metroplex_japanese_coast_tests PRIVATE metroplex_engine)
-
-add_executable(metroplex_color_space_tests tests/color_space_tests.cpp)
-target_link_libraries(metroplex_color_space_tests PRIVATE metroplex_engine)
-
-add_executable(metroplex_vegetation_visibility_tests tests/vegetation_visibility_tests.cpp)
-target_link_libraries(metroplex_vegetation_visibility_tests PRIVATE metroplex_engine)
-
-add_executable(metroplex_save_recovery_tests tests/save_recovery_tests.cpp)
-target_link_libraries(metroplex_save_recovery_tests PRIVATE metroplex_engine)
-
-add_executable(metroplex_population_utility_cadence_tests tests/population_utility_cadence_tests.cpp)
-target_link_libraries(metroplex_population_utility_cadence_tests PRIVATE metroplex_engine)
-add_executable(metroplex_road_distribution_tests tests/road_distribution_tests.cpp)
-target_link_libraries(metroplex_road_distribution_tests PRIVATE metroplex_engine)
-add_executable(metroplex_product_service_snapshot_tests tests/product_service_snapshot_tests.cpp)
-target_link_libraries(metroplex_product_service_snapshot_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_benchmark
     tools/benchmark/main.cpp
@@ -854,17 +668,11 @@ target_include_directories(metroplex_lod_quality_tests PRIVATE "${CMAKE_SOURCE_D
 add_executable(metroplex_index_storage_tests tests/index_storage_tests.cpp)
 target_include_directories(metroplex_index_storage_tests PRIVATE "${CMAKE_SOURCE_DIR}")
 if(BUILD_TESTING)
-    add_executable(metroplex_world_save_building_bytes_tests tests/world_save_building_bytes_tests.cpp)
-    target_link_libraries(metroplex_world_save_building_bytes_tests PRIVATE metroplex_engine)
-    add_test(NAME metroplex_world_save_building_bytes_tests COMMAND metroplex_world_save_building_bytes_tests)
     add_test(NAME metroplex_runtime_asset_pipeline_tests COMMAND python3 "${CMAKE_SOURCE_DIR}/tests/runtime_asset_pipeline_tests.py")
     set_tests_properties(metroplex_runtime_asset_pipeline_tests PROPERTIES ENVIRONMENT "CMAKE_COMMAND=${CMAKE_COMMAND}")
 endif()
 
-add_executable(metroplex_baked_lod_runtime_tests tests/baked_lod_runtime_tests.cpp)
-target_link_libraries(metroplex_baked_lod_runtime_tests PRIVATE metroplex_engine)
 if(BUILD_TESTING)
-    add_test(NAME metroplex_baked_lod_runtime_tests COMMAND metroplex_baked_lod_runtime_tests)
     add_test(NAME metroplex_lod_quality_tests COMMAND metroplex_lod_quality_tests)
     add_test(NAME metroplex_index_storage_tests COMMAND metroplex_index_storage_tests)
 endif()
@@ -993,36 +801,14 @@ if(BUILD_TESTING)
     # asset_tests uses shared temporary paths, including in metroplex_tests.
     set_tests_properties(metroplex_asset_catalog_tests metroplex_asset_payload_tests
         PROPERTIES RUN_SERIAL TRUE)
-    add_test(NAME metroplex_async_transport_tests COMMAND metroplex_async_transport_tests)
-    foreach(derived_test information_view building_pick_index city_derived_work async_road_network utility_coverage_cache growable_physical_bounds)
-        add_test(NAME metroplex_${derived_test}_tests COMMAND metroplex_${derived_test}_tests)
-        set_tests_properties(metroplex_${derived_test}_tests PROPERTIES TIMEOUT 90 LABELS "performance;regression")
-    endforeach()
     add_test(NAME metroplex_async_road_activity_tests COMMAND metroplex_async_road_activity_tests)
     add_test(NAME metroplex_persistent_road_activity_work_tests
         COMMAND metroplex_async_road_activity_tests --persistent-separation-only)
     set_tests_properties(metroplex_persistent_road_activity_work_tests PROPERTIES TIMEOUT 60 LABELS "graphics;roads;performance;regression")
-    add_test(NAME metroplex_local_road_traffic_tests COMMAND metroplex_local_road_traffic_tests)
-    add_test(NAME metroplex_junction_traffic_control_tests COMMAND metroplex_junction_traffic_control_tests)
-    add_test(NAME metroplex_async_terrain_vegetation_tests COMMAND metroplex_async_terrain_vegetation_tests)
-    add_test(NAME metroplex_async_zoning_overlay_tests COMMAND metroplex_async_zoning_overlay_tests)
-    set_tests_properties(metroplex_async_zoning_overlay_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")
-    set_tests_properties(metroplex_async_terrain_vegetation_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")
-    add_test(NAME metroplex_async_rail_mesh_tests COMMAND metroplex_async_rail_mesh_tests)
     add_test(NAME metroplex_building_detail_tests COMMAND metroplex_building_detail_tests)
-    add_test(NAME metroplex_building_base_tests COMMAND metroplex_building_base_tests)
-    set_tests_properties(metroplex_building_base_tests PROPERTIES TIMEOUT 120 LABELS "graphics;async;regression")
-    add_test(NAME metroplex_parcel_dressing_worker_tests COMMAND metroplex_parcel_dressing_worker_tests)
-    set_tests_properties(metroplex_parcel_dressing_worker_tests PROPERTIES TIMEOUT 120 LABELS "graphics;async;regression")
     # 31 s alone, 56-60 s under build.bat test -j 6 on a 12-core laptop.
     set_tests_properties(metroplex_building_detail_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")
-    set_tests_properties(metroplex_async_rail_mesh_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")
-    add_test(NAME metroplex_road_statistics_tests COMMAND metroplex_road_statistics_tests)
-    set_tests_properties(metroplex_road_statistics_tests PROPERTIES TIMEOUT 60 LABELS "transport;regression")
-    add_test(NAME metroplex_logging_tests COMMAND metroplex_logging_tests)
-    set_tests_properties(metroplex_logging_tests PROPERTIES TIMEOUT 60 LABELS "logging;regression")
     set_tests_properties(metroplex_async_road_activity_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")
-    set_tests_properties(metroplex_async_transport_tests PROPERTIES TIMEOUT 60 LABELS "transport;async;regression")
     add_test(NAME metroplex_tests COMMAND metroplex_tests)
     find_program(METROPLEX_NODE_EXECUTABLE NAMES node)
     if(METROPLEX_NODE_EXECUTABLE)
@@ -1048,22 +834,10 @@ if(BUILD_TESTING)
             "${METROPLEX_UI_ICON_GENERATED_ASSET}"
     )
     set_tests_properties(metroplex_ui_icon_asset_verify PROPERTIES LABELS "assets;ui;determinism")
-    add_test(NAME metroplex_core_simulation_tests COMMAND metroplex_core_simulation_tests)
-    add_test(NAME metroplex_population_city_fixture_tests
-        COMMAND metroplex_population_city_fixture_tests)
-    add_test(NAME metroplex_hachiyo_fixture_tests COMMAND metroplex_hachiyo_fixture_tests)
-    set_tests_properties(metroplex_hachiyo_fixture_tests PROPERTIES LABELS "city;determinism" TIMEOUT 180)
-    set_tests_properties(metroplex_population_city_fixture_tests PROPERTIES
-        LABELS "city;graphics;determinism")
-    add_test(NAME metroplex_road_driveway_access_tests COMMAND metroplex_road_driveway_access_tests)
-    add_test(NAME metroplex_new200k_parking_access_tests COMMAND metroplex_new200k_parking_access_tests)
     add_test(NAME metroplex_asset_station_train_tests COMMAND metroplex_asset_station_train_tests)
     set_tests_properties(metroplex_asset_station_train_tests PROPERTIES LABELS "asset-builder;rail")
     add_test(NAME metroplex_rail_line_builder_tests COMMAND metroplex_rail_line_builder_tests)
     add_test(NAME metroplex_rail_vehicle_runtime_tests COMMAND metroplex_rail_vehicle_runtime_tests)
-    add_test(NAME metroplex_train_announcements_tests COMMAND metroplex_train_announcements_tests)
-    add_test(NAME metroplex_rail_upgrade_tests COMMAND metroplex_rail_upgrade_tests)
-    add_test(NAME metroplex_road_upgrade_tests COMMAND metroplex_road_upgrade_tests)
     add_test(NAME metroplex_render_benchmark_rail_fixture_tests
         COMMAND metroplex_render_benchmark_rail_fixture_tests)
     add_test(NAME metroplex_asset_preview_tests COMMAND metroplex_asset_preview_tests)
@@ -1072,39 +846,12 @@ if(BUILD_TESTING)
         COMMAND metroplex_fallback_building_mesh_tests)
     set_tests_properties(metroplex_fallback_building_mesh_tests PROPERTIES
         LABELS "building;graphics;determinism")
-    add_test(NAME metroplex_terrain_footprint_tests
-        COMMAND metroplex_terrain_footprint_tests)
-    set_tests_properties(metroplex_terrain_footprint_tests PROPERTIES
-        LABELS "terrain;placement;determinism")
     add_test(NAME metroplex_asset_command_tests COMMAND metroplex_asset_command_tests)
     set_tests_properties(metroplex_asset_command_tests PROPERTIES LABELS "asset-builder;cli")
     add_test(NAME metroplex_terrain_render_staging_tests COMMAND metroplex_terrain_render_staging_tests)
-    add_test(NAME metroplex_natural_terrain_tests COMMAND metroplex_natural_terrain_tests)
-    set_tests_properties(metroplex_natural_terrain_tests PROPERTIES TIMEOUT 120 LABELS "terrain;natural;save;determinism")
-    add_test(NAME metroplex_terrain_blueprint_tests COMMAND metroplex_terrain_blueprint_tests)
-    set_tests_properties(metroplex_terrain_blueprint_tests PROPERTIES
-        LABELS "terrain;blueprint;determinism")
-    add_test(NAME metroplex_newworld_shoreline_tests COMMAND metroplex_newworld_shoreline_tests)
-    set_tests_properties(metroplex_newworld_shoreline_tests PROPERTIES
-        TIMEOUT 90 LABELS "terrain;graphics;shoreline")
     add_test(NAME metroplex_japan_playable_dem_tests COMMAND metroplex_japan_playable_dem_tests)
     set_tests_properties(metroplex_japan_playable_dem_tests PROPERTIES
         LABELS "terrain;geodata;save")
-    add_test(NAME metroplex_pv_city_map_tests COMMAND metroplex_pv_city_map_tests)
-    set_tests_properties(metroplex_pv_city_map_tests PROPERTIES
-        LABELS "graphics;geodata;pv")
-    add_test(NAME metroplex_japanese_coast_tests COMMAND metroplex_japanese_coast_tests)
-    set_tests_properties(metroplex_japanese_coast_tests PROPERTIES
-        TIMEOUT 30 LABELS "cpu;terrain;graphics;placement;determinism")
-    add_test(NAME metroplex_color_space_tests COMMAND metroplex_color_space_tests)
-    set_tests_properties(metroplex_color_space_tests PROPERTIES
-        LABELS "graphics;materials;unit")
-    add_test(NAME metroplex_vegetation_visibility_tests COMMAND metroplex_vegetation_visibility_tests)
-    set_tests_properties(metroplex_vegetation_visibility_tests PROPERTIES
-        LABELS "terrain;graphics;culling;unit")
-    add_test(NAME metroplex_save_recovery_tests COMMAND metroplex_save_recovery_tests)
-    set_tests_properties(metroplex_save_recovery_tests PROPERTIES
-        TIMEOUT 120 LABELS "shipping;save;recovery")
     if(TARGET metroplex_audio_probe)
         add_test(NAME metroplex_audio_contracts
             COMMAND $<TARGET_FILE:metroplex_audio_probe> --contracts-only)
@@ -1118,9 +865,6 @@ if(BUILD_TESTING)
         set_tests_properties(metroplex_voicevox_runtime_smoke PROPERTIES
             TIMEOUT 120 LABELS "audio;voicevox;regression")
     endif()
-    add_test(NAME metroplex_population_utility_cadence_tests COMMAND metroplex_population_utility_cadence_tests)
-    add_test(NAME metroplex_road_distribution_tests COMMAND metroplex_road_distribution_tests)
-    add_test(NAME metroplex_product_service_snapshot_tests COMMAND metroplex_product_service_snapshot_tests)
     add_test(NAME metroplex_building_long_smoke COMMAND $<TARGET_FILE:metroplex_building_benchmark> 1000 10000)
     set_tests_properties(metroplex_building_long_smoke PROPERTIES TIMEOUT 90 LABELS "building;long;determinism")
     add_test(NAME metroplex_lifecycle_smoke COMMAND $<TARGET_FILE:metroplex_benchmark> lifecycle 100000 --population 100000 --chunks 64 --ticks 64 --scenario all --json)
@@ -1177,12 +921,6 @@ if(BUILD_TESTING)
                 DEPENDS metroplex_standard_acceptance_${acceptance_difficulty}_create
                 LABELS "acceptance;standard;new-game;save;fresh-process;${acceptance_difficulty}")
     endforeach()
-    add_test(NAME metroplex_performance_statistics_tests COMMAND metroplex_performance_statistics_tests)
-    add_test(NAME metroplex_mesh_visibility_tests COMMAND metroplex_mesh_visibility_tests)
-    add_test(NAME metroplex_water_streaming_tests COMMAND metroplex_water_streaming_tests)
-    add_test(NAME metroplex_upload_delta_tests COMMAND metroplex_upload_delta_tests)
-    add_test(NAME metroplex_growth_economy_tests COMMAND metroplex_growth_economy_tests)
-    set_tests_properties(metroplex_growth_economy_tests PROPERTIES LABELS "economy;growth;regression" TIMEOUT 60)
     foreach(experience_suite progression rail interaction input)
         add_test(NAME metroplex_${experience_suite}_experience_tests COMMAND metroplex_${experience_suite}_experience_tests)
         set_tests_properties(metroplex_${experience_suite}_experience_tests PROPERTIES LABELS "experience;regression" TIMEOUT 60)
@@ -1273,26 +1011,8 @@ install(FILES THIRD_PARTY.md DESTINATION bin/licenses)
     RUNTIME DESTINATION bin
 )
 
-add_executable(metroplex_direct_construction_tests tests/direct_construction_tests.cpp)
-target_link_libraries(metroplex_direct_construction_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_direct_construction_tests COMMAND metroplex_direct_construction_tests)
-
 add_executable(metroplex_building_capture_export tools/scripts/building_capture_export.cpp)
 target_link_libraries(metroplex_building_capture_export PRIVATE metroplex_engine)
-
-if(BUILD_TESTING)
-# Optional integration hook. Apply only in the integration owner's approved checkout.
-# Production fixes are patches01..04. These component tests add no runtime settings.
-# Copy tests/finance_arrears_tests.cpp and tests/finance_save_codec.inc into repo tests/.
-add_executable(metroplex_finance_arrears_tests tests/finance_arrears_tests.cpp)
-target_link_libraries(metroplex_finance_arrears_tests PRIVATE metroplex_engine)
-add_test(NAME metroplex_finance_arrears_tests COMMAND metroplex_finance_arrears_tests)
-
-# The codec include is pinned, unchanged production finance-section serialization.
-# Refresh via prepare_save_codec.py when its production source changes.
-# Full city-file integration and live WebView acceptance are separate gates.
-
-endif()
 
 # Shared private-water/sanitation capital must not duplicate industry surplus.
 if(BUILD_TESTING)
@@ -1303,36 +1023,12 @@ if(BUILD_TESTING)
 endif()
 
 # Final business signals include measured water losses and waste costs.
-if(BUILD_TESTING)
-    add_executable(metroplex_resource_profitability_tests tests/resource_profitability_tests.cpp)
-    target_link_libraries(metroplex_resource_profitability_tests PRIVATE metroplex_engine)
-    add_test(NAME metroplex_resource_profitability_tests COMMAND metroplex_resource_profitability_tests)
-    set_tests_properties(metroplex_resource_profitability_tests PROPERTIES TIMEOUT 60 LABELS "economy;resources;regression")
-endif()
 
 # Adoption unit: blocked-redevelopment
-if(BUILD_TESTING)
-    add_executable(metroplex_blocked_redevelopment_tests tests/blocked_redevelopment_tests.cpp)
-    target_link_libraries(metroplex_blocked_redevelopment_tests PRIVATE metroplex_engine)
-    add_test(NAME metroplex_blocked_redevelopment_tests COMMAND metroplex_blocked_redevelopment_tests)
-    set_tests_properties(metroplex_blocked_redevelopment_tests PROPERTIES TIMEOUT 30 LABELS "building;cpu;regression")
-endif()
 
 # Adoption unit: clearance-cache
-if(BUILD_TESTING)
-    add_executable(metroplex_clearance_cache_tests tests/clearance_cache_tests.cpp)
-    target_link_libraries(metroplex_clearance_cache_tests PRIVATE metroplex_engine)
-    add_test(NAME metroplex_clearance_cache_tests COMMAND metroplex_clearance_cache_tests)
-    set_tests_properties(metroplex_clearance_cache_tests PROPERTIES TIMEOUT 30 LABELS "parcel;cpu;regression")
-endif()
 
 # Adoption unit: terrain-lod-extent-ceiling-only
-if(BUILD_TESTING)
-    add_executable(metroplex_terrain_lod_extent_tests tests/terrain_lod_extent_tests.cpp)
-    target_link_libraries(metroplex_terrain_lod_extent_tests PRIVATE metroplex_engine)
-    add_test(NAME metroplex_terrain_lod_extent_tests COMMAND metroplex_terrain_lod_extent_tests)
-    set_tests_properties(metroplex_terrain_lod_extent_tests PROPERTIES TIMEOUT 120 LABELS "terrain;cpu;regression")
-endif()
 
 # Opt-in roads/zones acceptance observer; no game state mutation.
 if(BUILD_TESTING)
@@ -1343,12 +1039,6 @@ if(BUILD_TESTING)
     set_tests_properties(metroplex_roads_zones_gate_tests PROPERTIES TIMEOUT 10 LABELS "cpu;acceptance;regression")
 endif()
 # Additive small CPU regression; existing test targets/default suites unchanged.
-if(BUILD_TESTING)
-    add_executable(metroplex_economy_bootstrap_tests tests/economy_bootstrap_tests.cpp)
-    target_link_libraries(metroplex_economy_bootstrap_tests PRIVATE metroplex_engine)
-    add_test(NAME metroplex_economy_bootstrap_tests COMMAND metroplex_economy_bootstrap_tests)
-    set_tests_properties(metroplex_economy_bootstrap_tests PROPERTIES TIMEOUT 30 LABELS "economy;cpu;regression")
-endif()
 
 # Keep current built-ins covered independently of archived review fixtures.
 if(BUILD_TESTING)
@@ -1358,36 +1048,12 @@ if(BUILD_TESTING)
     set_tests_properties(metroplex_current_building_catalog_tests PROPERTIES TIMEOUT 120 LABELS "asset-builder;graphics;regression")
 endif()
 
-if(BUILD_TESTING)
-    # Explicit completed-building floor capacity must preserve real zero stock.
-    add_executable(metroplex_land_use_completed_capacity_tests tests/land_use_completed_capacity_tests.cpp)
-    target_link_libraries(metroplex_land_use_completed_capacity_tests PRIVATE metroplex_engine)
-    add_test(NAME metroplex_land_use_completed_capacity_tests COMMAND metroplex_land_use_completed_capacity_tests)
-    set_tests_properties(metroplex_land_use_completed_capacity_tests PROPERTIES TIMEOUT 15 LABELS "cpu;regression")
-endif()
-
 # Bounded privately financed, physically delivered construction procurement.
 if(BUILD_TESTING)
-    add_executable(metroplex_private_development_ledger_tests tests/private_development_ledger_tests.cpp)
-    target_link_libraries(metroplex_private_development_ledger_tests PRIVATE metroplex_engine)
-    add_test(NAME metroplex_private_development_ledger_tests COMMAND metroplex_private_development_ledger_tests)
-    set_tests_properties(metroplex_private_development_ledger_tests PROPERTIES TIMEOUT 60 LABELS "economy;building;save;regression")
     add_executable(metroplex_private_procurement_bootstrap_tests tests/private_procurement_bootstrap_tests.cpp)
     target_link_libraries(metroplex_private_procurement_bootstrap_tests PRIVATE metroplex_engine)
     add_test(NAME metroplex_private_procurement_bootstrap_tests COMMAND metroplex_private_procurement_bootstrap_tests)
     set_tests_properties(metroplex_private_procurement_bootstrap_tests PROPERTIES TIMEOUT 60 LABELS "economy;building;save;regression")
-    add_executable(metroplex_construction_goods_supply_tests tests/construction_goods_supply_tests.cpp)
-    target_link_libraries(metroplex_construction_goods_supply_tests PRIVATE metroplex_engine)
-    add_test(NAME metroplex_construction_goods_supply_tests COMMAND metroplex_construction_goods_supply_tests)
-    set_tests_properties(metroplex_construction_goods_supply_tests PROPERTIES TIMEOUT 60 LABELS "economy;building;save;regression")
-    add_executable(metroplex_private_development_surplus_tests tests/private_development_surplus_tests.cpp)
-    target_link_libraries(metroplex_private_development_surplus_tests PRIVATE metroplex_engine)
-    add_test(NAME metroplex_private_development_surplus_tests COMMAND metroplex_private_development_surplus_tests)
-    set_tests_properties(metroplex_private_development_surplus_tests PROPERTIES TIMEOUT 60 LABELS "economy;building;save;regression")
-    add_executable(metroplex_private_procurement_save_tests tests/private_procurement_save_tests.cpp)
-    target_link_libraries(metroplex_private_procurement_save_tests PRIVATE metroplex_engine)
-    add_test(NAME metroplex_private_procurement_save_tests COMMAND metroplex_private_procurement_save_tests)
-    set_tests_properties(metroplex_private_procurement_save_tests PROPERTIES TIMEOUT 60 LABELS "economy;building;save;regression")
     target_compile_definitions(metroplex_private_procurement_bootstrap_tests PRIVATE PRIVATE_PROCUREMENT_AVAILABLE=1)
     add_executable(metroplex_private_procurement_world_save_tests tests/private_procurement_world_save_tests.cpp)
     target_link_libraries(metroplex_private_procurement_world_save_tests PRIVATE metroplex_engine)
@@ -1424,13 +1090,6 @@ if(BUILD_TESTING)
 endif()
 
 # Review execution metadata after every root-directory test registration.
-if(BUILD_TESTING)
-    add_executable(metroplex_history_statistics_tests tests/history_statistics_tests.cpp)
-    target_link_libraries(metroplex_history_statistics_tests PRIVATE metroplex_engine)
-    add_test(NAME metroplex_history_statistics_tests COMMAND metroplex_history_statistics_tests)
-    set_tests_properties(metroplex_history_statistics_tests PROPERTIES
-        TIMEOUT 30 LABELS "cpu;save;statistics;regression")
-endif()
 
 if(BUILD_TESTING)
     add_executable(metroplex_authored_texture_encoding_tests tests/authored_texture_encoding_tests.cpp)
@@ -1443,11 +1102,6 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_texture_pool_cache_tests COMMAND metroplex_texture_pool_cache_tests)
     set_tests_properties(metroplex_texture_pool_cache_tests PROPERTIES
         TIMEOUT 30 LABELS "cpu;graphics;materials;regression")
-    add_executable(metroplex_authored_texture_transport_tests tests/authored_texture_transport_tests.cpp)
-    target_link_libraries(metroplex_authored_texture_transport_tests PRIVATE metroplex_engine)
-    add_test(NAME metroplex_authored_texture_transport_tests COMMAND metroplex_authored_texture_transport_tests)
-    set_tests_properties(metroplex_authored_texture_transport_tests PROPERTIES
-        TIMEOUT 60 LABELS "cpu;graphics;materials;regression")
 endif()
 
 include(cmake/MetroplexTestMetadata.cmake)

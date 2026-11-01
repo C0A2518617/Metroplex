@@ -11,10 +11,7 @@ endif()
 # Preserve existing limits and all domain/scheduling labels (including startup).
 foreach(test_name IN ITEMS
     metroplex_new_world_creation_tests
-    metroplex_private_development_ledger_tests
     metroplex_private_procurement_bootstrap_tests
-    metroplex_construction_goods_supply_tests
-    metroplex_private_development_surplus_tests
     metroplex_private_procurement_save_tests)
     if(TEST "${test_name}")
         set_property(TEST "${test_name}" APPEND PROPERTY LABELS cpu)
