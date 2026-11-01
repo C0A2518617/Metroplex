@@ -1,0 +1,561 @@
+                if (!simulation_priority_mode && preview_upload_required) {
+                    information_regions_used = false;
+                    if (station_module_active) {
+                        graphics::RoadRenderMesh ghost;
+                        const auto& request = station_module_preview.request;
+                        const auto current = std::find_if(rail_network.stations().begin(), rail_network.stations().end(),
+                            [&](const auto& station) { return station.id == request.station_id; });
+                        if (current != rail_network.stations().end()) {
+                            auto candidate = station_module_preview.structural.candidate.value_or(*current);
+                            if (request.operation == app::StationModuleOperation::Remove) candidate = *current;
+                            const auto module_id = request.operation == app::StationModuleOperation::Remove ?
+                                request.module_id : station_module_preview.structural.module_id;
+                            std::erase_if(candidate.modules, [&](const auto& module) { return module.id != module_id; });
+                            graphics::station_module_geometry::append(ghost, candidate,
+                                rail_network.station_heading_radians(candidate.id),
+                                rail::station_formation_elevation(
+                                    rail_network, candidate, &terrain_heightfield),
+                                graphics::CorridorRenderLod::Medium,
+                                [](auto&&...) {});
+                            placement::PlacementResult footprint_preview{};
+                            footprint_preview.valid = station_module_preview.valid;
+                            for (const auto& module : candidate.modules) {
+                                const auto layout = rail::rail_station_module_layout(candidate,
+                                    rail_network.station_heading_radians(candidate.id), module);
+                                for (const auto& part : layout.parts()) {
+                                    const auto& area = part.protected_footprint;
+                                    footprint_preview.footprint = {area.center_x, area.center_z,
+                                        area.width, area.depth, area.rotation};
+                                    (void)append_rail_preview_mesh(ghost, placement_preview_mesh(
+                                        footprint_preview, &terrain_heightfield, PlacementPreviewStyle::Footprint));
+                                }
+                            }
+                            const auto color = !station_module_preview.valid ?
+                                std::array<float, 4>{1.F,.14F,.12F,.52F} :
+                                request.operation == app::StationModuleOperation::Remove ?
+                                    std::array<float, 4>{1.F,.65F,.12F,.52F} :
+                                    std::array<float, 4>{.20F,.95F,.52F,.46F};
+                            for (auto& vertex : ghost.vertices) {
+                                vertex.road_profile = vertex.road_flags = vertex.asset_material = 0U;
+                                std::copy(color.begin(), color.end(), vertex.color);
+                                vertex.position[1] += .025F;
+                            }
+                            ghost.structural_values.assign(ghost.vertices.size(), 0U);
+                        }
+                        renderer.set_preview_mesh(std::move(ghost));
+                    } else if (station_extension_active) {
+                        renderer.set_preview_mesh(station_occupied_preview_mesh(
+                            station_extension_preview.placement, station_extension_preview.site.protected_footprints(),
+                            &terrain_heightfield));
+                    } else if (catalog_visual_capture || japan_night_showcase || playable_city_capture ||
+                        (player_ui.category == ui::BuildCategory::Data && !information_view_active)) {
+                        renderer.set_preview_mesh({});
+                    } else if (road_upgrade_mode || rail_upgrade_mode) {
+                        graphics::RoadRenderMesh mesh;
+                        if (rail_upgrade_mode) {
+                            for (const auto& path : rail_upgrade_plan.paths)
+                                append_rail_preview_mesh(mesh, upgrade_strip_mesh(path, 4.0, upgrade_valid));
+                        } else {
+                            const auto& request = road_upgrade_plan.preview.request;
+                            std::vector<rail::RailUpgradePoint> path;
+                            double along = 0.0;
+                            for (std::size_t i = 0U; i < request.points.size(); ++i) {
+                                const auto& p = request.points[i];
+                                if (i > 0U) along += std::hypot(p.x - request.points[i - 1U].x,
+                                    p.y - request.points[i - 1U].y);
+                                auto height = terrain_heightfield.sample_height(p.x, p.y).height;
+                                if (request.elevation_mode == transport::RoadElevationMode::Fixed) {
+                                    height = request.fixed_elevation;
+                                    if (request.linear_vertical_profile) height +=
+                                        (request.fixed_elevation_end - request.fixed_elevation) *
+                                        transport::road_vertical_profile_blend(along /
+                                            std::max(1.0e-6, road_upgrade_plan.preview.distance));
+                                }
+                                path.push_back({p.x, p.y, height});
+                            }
+                            const auto* runtime = selected_corridor_runtime();
+                            const auto width = runtime ? runtime->total_width :
+                                transport::road_corridor_type(road_tool.profile()).total_width;
+                            mesh = upgrade_strip_mesh(path, width, upgrade_valid);
+                        }
+                        renderer.set_preview_mesh(mesh);
+                    } else if (prop_mode) {
+                        auto mesh = graphics::build_placed_prop_mesh(prop_preview,prop_ground,true,false);
+                        if (!prop_candidates.empty()) {
+                            mesh = {};
+                            for (const auto& candidate : prop_candidates)
+                                append_rail_preview_mesh(mesh, graphics::build_placed_prop_mesh(candidate,
+                                    static_cast<float>(terrain_heightfield.sample_render_height(candidate.x,candidate.z))+.12F,
+                                    true,prop_preview_valid));
+                        }
+                        renderer.set_preview_mesh(mesh);
+                    } else if (prop_remove) {
+                        if (prop_remove_target && *prop_remove_target < placed_props.size()) {
+                            const auto& target = placed_props[*prop_remove_target];
+                            renderer.set_preview_mesh(graphics::build_placed_prop_mesh(target,
+                                static_cast<float>(terrain_heightfield.sample_render_height(target.x,target.z))+.13F, true, false));
+                        } else renderer.set_preview_mesh({});
+                    } else if (municipal_brush.active) {
+                        std::optional<graphics::TerritoryBrushRing> ring;
+                        if (municipal_brush.hover)
+                            ring = graphics::TerritoryBrushRing{municipal_brush.hover->first, municipal_brush.hover->second,
+                                municipal_brush.radius, municipal_brush.erase || (municipal_brush.pointer && municipal_brush.stroke_erase)};
+                        const auto cells = city_systems->territory.cells();
+                        renderer.set_preview_mesh(graphics::territory_overlay_mesh(cells,
+                            city_systems->territory.cell_size(), &terrain_heightfield, ring));
+                    } else if (terrain_tool_mode != TerrainToolMode::None) {
+                        renderer.set_preview_mesh(terrain_brush_mesh(terrain_heightfield,
+                            current_terrain_brush, terrain_tool_mode, terrain_slope_start.has_value()));
+                    } else if (player_ui.category == ui::BuildCategory::Data &&
+                        (player_ui.active_option == ui::UiControlId::DataPower ||
+                         player_ui.active_option == ui::UiControlId::DataWater ||
+                         player_ui.active_option == ui::UiControlId::DataSewage ||
+                         player_ui.active_option == ui::UiControlId::DataUtilities)) {
+                        const auto network = player_ui.active_option == ui::UiControlId::DataWater ?
+                            ui::UtilityNetworkKind::Water :
+                            player_ui.active_option == ui::UiControlId::DataSewage ?
+                                ui::UtilityNetworkKind::Sewage :
+                                ui::UtilityNetworkKind::Power;
+                        const auto metric = network == ui::UtilityNetworkKind::Power ?
+                            ui::DataMetric::PowerCoverage :
+                            network == ui::UtilityNetworkKind::Water ?
+                                ui::DataMetric::WaterCoverage : ui::DataMetric::SewageCoverage;
+                        std::vector<double> values;
+                        values.reserve(utility_world.chunks().size());
+                        for (std::size_t index = 0U;
+                             index < utility_world.chunks().size(); ++index)
+                            values.push_back(utility_service_at(index, network));
+                        if (road_distribution.enabled) publish_road_utility_preview(network);
+                        else renderer.set_preview_mesh(build_chunk_data_overlay(values,
+                            metric, network == ui::UtilityNetworkKind::Power ? "Electricity" :
+                                network == ui::UtilityNetworkKind::Water ? "Water" : "Sewage"));
+                    } else if (player_ui.category == ui::BuildCategory::Data && ui::is_environment_view(player_ui.active_option)) {
+                        const auto channel=player_ui.active_option==ui::UiControlId::DataNoise?1:player_ui.active_option==ui::UiControlId::DataWaterPollution?2:0;
+                        renderer.set_preview_mesh(graphics::environment_overlay(city_environment.visual_cells,channel,terrain_heightfield,camera.center_x,camera.center_y,camera.world_height*2.5));
+                    } else if (player_ui.category == ui::BuildCategory::Data && player_ui.active_option == ui::UiControlId::DataEconomy) {
+                        std::vector<double> values;
+                        values.reserve(visual_economy.chunks().size());
+                        for (const auto& state : visual_economy.chunks())
+                            values.push_back(std::max(0.0, state.economic_output));
+                        renderer.set_preview_mesh(build_chunk_data_overlay(values,
+                            ui::DataMetric::CommercialActivity, "Economy"));
+                    } else if (player_ui.category == ui::BuildCategory::Data && player_ui.active_option == ui::UiControlId::DataRail) {
+                        renderer.set_preview_mesh(rail_ridership_overlay_mesh(
+                            rail_network, &terrain_heightfield));
+                    } else if (development_view) {
+                        std::vector<double> values;
+                        values.reserve(visual_development.units().size());
+                        for (const auto& unit : visual_development.units()) {
+                            values.push_back(std::accumulate(unit.pressure.begin(),
+                                unit.pressure.begin() + 4U, 0.0) / 4.0);
+                        }
+                        renderer.set_preview_mesh(build_chunk_data_overlay(values,
+                            ui::DataMetric::DevelopmentPressure, "Development"));
+                    } else if (property_view) {
+                        renderer.set_preview_mesh(property_overlay_mesh(utility_world.chunks(), visual_land_use.chunks(), property_view_mode, &terrain_heightfield));
+                    } else if (migration_view) {
+                        renderer.set_preview_mesh(migration_overlay_mesh(utility_world.chunks(), visual_migration.states(), visual_migration.residential_inputs(), migration_view_mode, &terrain_heightfield));
+                    } else if (housing_view) {
+                        renderer.set_preview_mesh(housing_overlay_mesh(utility_world.chunks(), visual_housing.chunks(), housing_view_mode, &terrain_heightfield));
+                    } else if (outcome_view) {
+                        renderer.set_preview_mesh(outcome_overlay_mesh(utility_world.chunks(), visual_outcomes.chunks(), outcome_health_view, &terrain_heightfield));
+                    } else if (player_ui.category == ui::BuildCategory::Utilities &&
+                        !utility_facility_mode && utility_mode != UtilityMode::Road) {
+                        const auto network = utility_mode == UtilityMode::Power ?
+                            ui::UtilityNetworkKind::Power : utility_mode == UtilityMode::Water ?
+                                ui::UtilityNetworkKind::Water : ui::UtilityNetworkKind::Sewage;
+                        const auto metric = network == ui::UtilityNetworkKind::Power ?
+                            ui::DataMetric::PowerCoverage :
+                            network == ui::UtilityNetworkKind::Water ?
+                                ui::DataMetric::WaterCoverage : ui::DataMetric::SewageCoverage;
+                        std::vector<double> service_values;
+                        service_values.reserve(utility_world.chunks().size());
+                        for (std::size_t index = 0U;
+                             index < utility_world.chunks().size(); ++index)
+                            service_values.push_back(utility_service_at(index, network));
+                        auto mesh = road_distribution.enabled ? build_road_utility_overlay(network) : build_chunk_data_overlay(service_values, metric,
+                            network == ui::UtilityNetworkKind::Power ? "Electricity construction" :
+                                network == ui::UtilityNetworkKind::Water ?
+                                    "Water construction" : "Sewage construction", false);
+                        const auto color = utility_mode == UtilityMode::Power ?
+                            std::array<float, 4>{1.0F, 0.78F, 0.12F, 0.88F} :
+                            utility_mode == UtilityMode::Water ?
+                                std::array<float, 4>{0.12F, 0.72F, 1.0F, 0.88F} :
+                                std::array<float, 4>{0.76F, 0.36F, 1.0F, 0.88F};
+                        const auto width = std::clamp(camera.world_height * 0.0024, 0.18, 0.64);
+                        const auto append_link = [&](std::uint64_t from, std::uint64_t to) {
+                            const auto start = utility_node_position(from);
+                            const auto end = utility_node_position(to);
+                            if (!start || !end) return;
+                            append_utility_overlay_link(mesh, *start, *end,
+                                terrain_heightfield, color, width);
+                        };
+                        for (const auto& segment : utility_network_segments) {
+                            if (segment.network != network) continue;
+                            const auto find_and_append = [&](auto edges) {
+                                const auto found = std::find_if(edges.begin(), edges.end(),
+                                    [&](const auto& edge) {
+                                        return edge.id == segment.id && edge.enabled;
+                                    });
+                                if (found != edges.end()) append_link(found->from, found->to);
+                            };
+                            if (network == ui::UtilityNetworkKind::Power)
+                                find_and_append(power_network.lines());
+                            else if (network == ui::UtilityNetworkKind::Water)
+                                find_and_append(water_network.pipes());
+                            else
+                                find_and_append(sewage_network.pipes());
+                        }
+
+                        const auto marker_radius = std::clamp(
+                            camera.world_height * 0.009, 0.62, 2.1);
+                        const auto hovered_snap = utility_snap_target_at(
+                            network, cursor.x, cursor.y);
+                        const auto hovered_position = hovered_snap ?
+                            hovered_snap->position : cursor;
+                        append_road_cursor(mesh, hovered_position,
+                            terrain_heightfield.sample_render_height(
+                                hovered_position.x, hovered_position.y),
+                            marker_radius * (hovered_snap ? 1.4 : 0.9), true, true);
+                        if (pending_utility_start) {
+                            auto preview_color = std::array<float, 4>{0.28F, 1.0F, 0.62F, 0.92F};
+                            append_utility_overlay_link(mesh, *pending_utility_start,
+                                hovered_position, terrain_heightfield, preview_color,
+                                width * 1.45);
+                            // Show the construction envelope as two stable edge
+                            // guides instead of one huge translucent strip. The
+                            // old strip overlapped at junctions and fought the
+                            // terrain depth buffer, producing the cyan moire seen
+                            // whenever the camera moved.
+                            const auto dx = hovered_position.x - pending_utility_start->x;
+                            const auto dz = hovered_position.y - pending_utility_start->y;
+                            const auto length = std::hypot(dx, dz);
+                            if (length > 1.0e-6 && !road_distribution.enabled) {
+                                const auto radius = utility_coverage_radius(network);
+                                const auto offset_x = -dz / length * radius;
+                                const auto offset_z = dx / length * radius;
+                                auto edge_color = color;
+                                edge_color[3] = 0.34F;
+                                append_utility_overlay_link(mesh,
+                                    {pending_utility_start->x + offset_x,
+                                        pending_utility_start->y + offset_z},
+                                    {hovered_position.x + offset_x,
+                                        hovered_position.y + offset_z},
+                                    terrain_heightfield, edge_color, width * 0.62);
+                                append_utility_overlay_link(mesh,
+                                    {pending_utility_start->x - offset_x,
+                                        pending_utility_start->y - offset_z},
+                                    {hovered_position.x - offset_x,
+                                        hovered_position.y - offset_z},
+                                    terrain_heightfield, edge_color, width * 0.62);
+                            }
+                            append_road_cursor(mesh, *pending_utility_start,
+                                terrain_heightfield.sample_render_height(
+                                    pending_utility_start->x, pending_utility_start->y),
+                                marker_radius * 1.65, true, true);
+                        }
+                        renderer.set_preview_mesh(std::move(mesh));
+                    } else if (utility_facility_mode) {
+                        if (!ui_icon_capture_path.empty() &&
+                            is_utility_visual_capture_mode(ui_icon_capture_mode)) {
+                            renderer.set_preview_mesh(
+                                graphics::build_utility_facility_mesh(
+                                    *utility_facility_mode,
+                                    utility_facility_preview.footprint.x,
+                                    utility_facility_preview.footprint.z,
+                                    utility_facility_preview.footprint.rotation,
+                                    &terrain_heightfield, false, true,
+                                    authored_utility_model(
+                                        *utility_facility_mode)));
+                        } else {
+                            const auto facility_preview_started = std::chrono::steady_clock::now();
+                            auto facility_preview = utility_facility_model_preview(
+                                utility_facility_preview, *utility_facility_mode);
+                            const auto network = *utility_facility_mode ==
+                                    ui::UtilityFacilityKind::WaterPlant ?
+                                ui::UtilityNetworkKind::Water :
+                                *utility_facility_mode == ui::UtilityFacilityKind::SewagePlant ?
+                                    ui::UtilityNetworkKind::Sewage :
+                                    ui::UtilityNetworkKind::Power;
+                            const auto metric = network == ui::UtilityNetworkKind::Power ?
+                                ui::DataMetric::PowerCoverage :
+                                network == ui::UtilityNetworkKind::Water ?
+                                    ui::DataMetric::WaterCoverage : ui::DataMetric::SewageCoverage;
+                            std::vector<double> values;
+                            values.reserve(utility_world.chunks().size());
+                            for (std::size_t index = 0U;
+                                 index < utility_world.chunks().size(); ++index)
+                                values.push_back(utility_service_at(index, network));
+                            auto combined = !utility_facility_gameplay_spec(*utility_facility_mode).utility_network ? graphics::RoadRenderMesh{} :
+                                road_distribution.enabled ? build_road_utility_overlay(network) : build_chunk_data_overlay(values, metric,
+                                network == ui::UtilityNetworkKind::Power ? "Electricity" :
+                                    network == ui::UtilityNetworkKind::Water ? "Water" : "Sewage", false);
+                            (void)append_rail_preview_mesh(combined, facility_preview);
+                            ++facility_preview_builds;
+                            facility_preview_vertices = combined.vertices.size();
+                            renderer.set_preview_mesh(std::move(combined));
+                            facility_preview_max_ms = std::max(facility_preview_max_ms,
+                                std::chrono::duration<double, std::milli>(
+                                    std::chrono::steady_clock::now() - facility_preview_started).count());
+                        }
+                    } else if (civic_placement_mode && !direct_building_selection.empty()) {
+                        auto ghost = direct_building_ghost;
+                        // Show the frozen palette on a valid photo placement.
+                        // Invalid placement keeps the established red feedback.
+                        if(!direct_building_palette_preview || !civic_placement_preview.valid)
+                            for (auto& vertex : ghost.vertices) {
+                                vertex.color[0] = civic_placement_preview.valid ? .25F : .95F;
+                                vertex.color[1] = civic_placement_preview.valid ? .85F : .20F;
+                                vertex.color[2] = .35F;
+                            }
+                        renderer.set_preview_mesh(transform_asset_mesh(std::move(ghost),
+                            civic_placement_preview.footprint.x,civic_placement_preview.footprint.z,
+                            civic_placement_preview.footprint.rotation));
+                    } else if (civic_placement_mode) {
+                        if (!ui_icon_capture_path.empty() &&
+                            is_civic_visual_capture_mode(ui_icon_capture_mode)) {
+                            civic::CivicFacility showcase{};
+                            showcase.id = 1U;
+                            showcase.service = civic_service;
+                            showcase.archetype = civic::CivicFacilityArchetype::Standard;
+                            showcase.x = civic_placement_preview.footprint.x;
+                            showcase.z = civic_placement_preview.footprint.z;
+                            showcase.rotation = civic_placement_preview.footprint.rotation;
+                            renderer.set_preview_mesh(graphics::build_civic_facility_mesh(
+                                showcase, &terrain_heightfield));
+                        } else {
+                            renderer.set_preview_mesh(
+                                graphics::build_civic_facility_preview_mesh(
+                                    civic_service,
+                                    civic::CivicFacilityArchetype::Standard,
+                                    civic_placement_preview.footprint.x,
+                                    civic_placement_preview.footprint.z,
+                                    civic_placement_preview.footprint.rotation,
+                                    &terrain_heightfield,
+                                    civic_placement_preview.valid));
+                        }
+                    } else if (player_ui.category == ui::BuildCategory::Rail &&
+                        player_ui.tool == ui::PlayerTool::Rail &&
+                        (player_ui.active_option == ui::UiControlId::RailStation ||
+                            player_ui.active_option == ui::UiControlId::RailStationSurface ||
+                            player_ui.active_option == ui::UiControlId::RailStationElevated ||
+                            player_ui.active_option == ui::UiControlId::RailStationUnderground ||
+                            player_ui.active_option == ui::UiControlId::RailStationLocal ||
+                            player_ui.active_option == ui::UiControlId::RailStationCentral)) {
+                        renderer.set_preview_mesh(station_occupied_preview_mesh(
+                            rail_station_placement_preview, rail_station_placement_site.protected_footprints(),
+                            &terrain_heightfield));
+                    } else if (player_ui.category == ui::BuildCategory::Rail &&
+                        player_ui.tool == ui::PlayerTool::Rail &&
+                        player_ui.active_option == ui::UiControlId::RailDepot) {
+                        renderer.set_preview_mesh(placement_preview_mesh(
+                            rail_depot_placement_preview, &terrain_heightfield));
+                    } else if (civic_view) {
+                        std::vector<double> values;
+                        values.reserve(visual_civic.chunks().size());
+                        const auto slot = static_cast<std::size_t>(civic_service);
+                        for (const auto& state : visual_civic.chunks())
+                            values.push_back(std::clamp(state.service_ratio[slot], 0.0, 1.0));
+                        renderer.set_preview_mesh(build_chunk_data_overlay(values,
+                            ui::DataMetric::FireCoverage, "Civic"));
+                    } else if (land_value_view) {
+                        const auto use = player_ui.active_option == ui::UiControlId::DataLandValue ?
+                            std::optional<building::BuildingUse>{} :
+                            std::optional<building::BuildingUse>{static_cast<building::BuildingUse>(land_value_use)};
+                        publish_information_colors(land_value_building_colors(visual_land_value.chunks()), use);
+                        std::vector<double> district_prices;
+                        for (const auto& state : visual_land_value.chunks())
+                            district_prices.push_back(100.0 * (use ? state.market_price_index[static_cast<std::size_t>(*use)] : state.general_market_price_index));
+                        renderer.set_preview_mesh(build_chunk_data_overlay(district_prices, ui::DataMetric::LandValue, "LandValue"));
+                    } else if (zoning_view) {
+                        const auto zoning_started = std::chrono::steady_clock::now();
+                        const auto preview = zoning_tool.preview();
+                        const auto& available_grid = ensure_visible_zoning_grid();
+                        // Passive pointer hover must not paint a brighter island
+                        // over an otherwise uniform city-wide lattice. A colour
+                        // preview appears only after an actual paint gesture starts.
+                        const auto preview_cells = zoning_mode && zoning_tool.active() ?
+                            std::span<const land_use::ZoningRect>{preview.cells} :
+                            std::span<const land_use::ZoningRect>{};
+                        const bool show_boundaries = true;
+                        if (zoning_road_exclusion_stamp != road_source.change_stamp()) {
+                            zoning_road_exclusions = land_use::build_zoning_road_exclusions(road_source);
+                            zoning_road_exclusion_stamp = road_source.change_stamp();
+                        }
+                        const graphics::ZoningOverlayKey overlay_key{
+                            visible_zoning_grid.revision(), available_zoning_occupancy_hash,
+                            zoning.state_hash(), terrain_heightfield.render_content_hash(), show_boundaries,
+                            zoning_road_exclusion_stamp};
+                        if (zoning_overlay_worker.request(overlay_key, zoning.designations(),
+                            available_grid, terrain_heightfield, zoning_road_exclusions)) zoning_base_overlay_cache = {};
+                        if (auto ready = zoning_overlay_worker.poll()) {
+                            zoning_base_overlay_cache = std::move(*ready);
+                            // Preserve the zero tags formerly filled by every
+                            // append, including an empty hover, once per base.
+                            if (zoning_base_overlay_cache.structural_values.size() !=
+                                zoning_base_overlay_cache.vertices.size())
+                                zoning_base_overlay_cache.structural_values.resize(
+                                    zoning_base_overlay_cache.vertices.size(), 0U);
+                            if (arguments.find(L"--perf-verify-zoning") != std::wstring::npos) {
+                                const auto reference = zoning_overlay_mesh(zoning.designations(), available_grid, {},
+                                    zoning_type, zoning_density, show_boundaries, &terrain_heightfield, false,
+                                    zoning_road_exclusions);
+                                if (reference.indices != zoning_base_overlay_cache.indices ||
+                                    reference.vertices.size() != zoning_base_overlay_cache.vertices.size() ||
+                                    (!reference.vertices.empty() && std::memcmp(reference.vertices.data(),
+                                        zoning_base_overlay_cache.vertices.data(),
+                                        reference.vertices.size()*sizeof(graphics::RoadRenderVertex)) != 0))
+                                    throw std::runtime_error("Async zoning mesh differs from serial reference");
+                                core::log(core::LogLevel::Info, "Zoning async mesh: exact serial match");
+                            }
+                        }
+                        const auto hover_mesh = zoning_overlay_mesh({}, {}, preview_cells,
+                            zoning_erase ? land_use::ZoningDesignationType::NoDevelopment : zoning_type,
+                            zoning_density, show_boundaries, &terrain_heightfield, true, zoning_road_exclusions);
+                        if (hover_mesh.vertices.empty() && hover_mesh.indices.empty()) {
+                            // The setter owns its copy before returning. Keep
+                            // the cached base available for future hover edits.
+                            renderer.set_preview_mesh(zoning_base_overlay_cache);
+                        } else {
+                            auto zoning_mesh = zoning_base_overlay_cache;
+                            (void)append_rail_preview_mesh(zoning_mesh, hover_mesh);
+                            renderer.set_preview_mesh(std::move(zoning_mesh));
+                        }
+                        const auto zoning_main_ms = std::chrono::duration<double,std::milli>(
+                            std::chrono::steady_clock::now()-zoning_started).count();
+                        zoning_overlay_main_max_ms = std::max(zoning_overlay_main_max_ms, zoning_main_ms);
+                        if (perf_ui_soak) core::log_format(core::LogLevel::Info, "Zoning overlay total_ms={}", zoning_main_ms);
+                    } else if (transport_view) {
+                        // Congestion is a road-network property. The road cache
+                        // carries the per-segment V/C classes; tinting nearby
+                        // buildings here would imply a false parcel metric.
+                        renderer.set_preview_mesh({});
+                    } else if (goods_view) {
+                        renderer.set_preview_mesh(freight_road_overlay_mesh(road_source, routing, terrain_heightfield));
+                    } else if (player_ui.category == ui::BuildCategory::Rail &&
+                        player_ui.tool == ui::PlayerTool::Rail &&
+                        (player_ui.active_option == ui::UiControlId::RailTrack ||
+                         player_ui.active_option == ui::UiControlId::RailTrackSingle ||
+                         player_ui.active_option == ui::UiControlId::RailTrackDouble ||
+                         player_ui.active_option == ui::UiControlId::RailTrackElevated ||
+                         player_ui.active_option == ui::UiControlId::RailTrackUnderground) &&
+                        rail_pending_start.has_value()) {
+                        const auto preview_elevation = rail_selected_elevation;
+                        const auto build_preview_path = [&](std::span<const RailWorldPoint> path,
+                            bool double_track) {
+                            std::vector<double> preview_x;
+                            std::vector<double> preview_z;
+                            preview_x.reserve(path.size());
+                            preview_z.reserve(path.size());
+                            for (const auto& point : path) {
+                                preview_x.push_back(point.x);
+                                preview_z.push_back(point.y);
+                            }
+                            return graphics::build_rail_preview_mesh(preview_x, preview_z,
+                                double_track, preview_elevation, &terrain_heightfield,rail_alignment_heights(path));
+                        };
+                        const bool preview_double_track = rail_double_track &&
+                            !rail_current_path_crossover &&
+                            !rail_current_path_has_paired_path;
+                        auto rail_preview = build_preview_path(rail_current_path, preview_double_track);
+                        if (rail_current_path_has_paired_path) {
+                            // The primary path already sits on a real station
+                            // rail. Render each member independently instead
+                            // of offsetting that rail away from its port.
+                            const auto paired_preview = build_preview_path(rail_current_paired_path, false);
+                            (void)append_rail_preview_mesh(rail_preview, paired_preview);
+                        }
+                        // Preview feedback uses a high-contrast tint only; permanent
+                        // rail materials remain untouched after the atomic build.
+                        const std::array<float, 4> preview_color =
+                            !construction_anarchy && !rail_current_path_valid ?
+                            std::array<float, 4>{1.0F, 0.28F, 0.34F, 0.94F} :
+                            (rail_cursor_snap || rail_pending_start_snap ?
+                                std::array<float, 4>{0.32F, 0.96F, 0.55F, 0.94F} :
+                                std::array<float, 4>{0.24F, 0.80F, 1.0F, 0.90F});
+                        for (auto& vertex : rail_preview.vertices) {
+                            vertex.color[0] = preview_color[0];
+                            vertex.color[1] = preview_color[1];
+                            vertex.color[2] = preview_color[2];
+                            vertex.color[3] = preview_color[3];
+                        }
+                        renderer.set_preview_mesh(std::move(rail_preview));
+                    } else if (player_ui.category == ui::BuildCategory::Rail &&
+                        player_ui.tool == ui::PlayerTool::Rail &&
+                        (player_ui.active_option == ui::UiControlId::RailService ||
+                         player_ui.active_option == ui::UiControlId::RailServiceRapid) &&
+                        rail_line_builder.active()) {
+                        const auto* draft = rail_line_builder.draft();
+                        std::vector<rail::RailServiceStop> stops;
+                        std::vector<rail::RailEdgeId> route;
+                        if (draft != nullptr) {
+                            stops.reserve(draft->stops.size() + 1U);
+                            stops.insert(stops.end(), draft->stops.begin(), draft->stops.end());
+                            for (const auto& leg : draft->legs)
+                                route.insert(route.end(), leg.route_edges.begin(), leg.route_edges.end());
+                        }
+                        const std::optional<rail::RailServiceStop> previous_stop = stops.empty() ?
+                            std::nullopt : std::optional<rail::RailServiceStop>{stops.back()};
+                        const auto hovered_stop = pick_rail_service_stop(cursor.x, cursor.y,
+                            std::clamp(camera.world_height * 0.012, 14.0, 22.0),
+                            previous_stop);
+                        if (hovered_stop.stop) {
+                            if (stops.empty()) {
+                                stops.push_back(*hovered_stop.stop);
+                            } else if (!(*hovered_stop.stop == stops.back())) {
+                                const auto hover_route = rail_network.route_between_stops(
+                                    stops.back(), *hovered_stop.stop);
+                                if (!hover_route.empty()) {
+                                    route.insert(route.end(), hover_route.begin(), hover_route.end());
+                                    stops.push_back(*hovered_stop.stop);
+                                }
+                            }
+                        }
+                        const std::array<float, 4> route_color =
+                            player_ui.active_option == ui::UiControlId::RailServiceRapid ?
+                                std::array<float, 4>{1.0F, 0.55F, 0.16F, 1.0F} :
+                                std::array<float, 4>{0.15F, 0.78F, 1.0F, 1.0F};
+                        auto service_preview = graphics::build_rail_service_preview_mesh(
+                            rail_network, route, stops, route_color, &terrain_heightfield);
+                        renderer.set_preview_mesh(service_preview);
+                    } else {
+                        auto road_mesh = graphics::RoadRenderMesh{};
+                        if (road_tool.placing() && !road_grid_preview_states.empty()) {
+                            for (const auto& grid_preview : road_grid_preview_states) {
+                                const auto part = preview_mesh(grid_preview, &terrain_heightfield,
+                                    selected_corridor_runtime(), nullptr, false,
+                                    camera.world_height, corridor_runtime.bindings());
+                                if (!append_rail_preview_mesh(road_mesh, part)) break;
+                            }
+                        } else if (road_tool.placing()) {
+                            road_mesh = preview_mesh(road_preview_state, &terrain_heightfield,
+                                selected_corridor_runtime(), &road_tool.snap_settings(), true,
+                                camera.world_height, corridor_runtime.bindings());
+                        }
+                        if (road_pointer_active) {
+                            auto cursor_elevation = cursor_surface_elevation + road_height_offset;
+                            const auto cursor_request = road_tool.preview_request();
+                            if (road_tool.placing() && cursor_request.elevation_mode ==
+                                transport::RoadElevationMode::Fixed) {
+                                constexpr double grade_separated_lift = 0.18;
+                                cursor_elevation = (cursor_request.linear_vertical_profile ?
+                                    cursor_request.fixed_elevation_end : cursor_request.fixed_elevation) +
+                                    grade_separated_lift;
+                            }
+                            append_road_cursor(road_mesh, cursor, cursor_elevation,
+                                std::clamp(camera.world_height * 0.012, 0.72, 4.0),
+                                cursor_on_road_surface, !road_tool.placing() || road_preview_state.valid);
+                        }
+                        if (!road_tool.placing() && !road_pointer_active &&
+                            asset_builder.open) {
+                            auto asset_mesh = graphics::RoadRenderMesh{};
+                            if (asset_builder.open)
+                                (void)append_asset_mesh(asset_mesh, asset_builder.preview_mesh);
+                            renderer.set_preview_mesh(asset_mesh);
+                        } else {
+                            renderer.set_preview_mesh(road_mesh);
+                        }
+                    }
+                    if (!information_regions_used) renderer.clear_information_regions();
+                    preview_upload_required = false;
+                }

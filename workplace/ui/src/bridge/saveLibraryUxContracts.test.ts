@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readNativeAppSource } from "./nativeAppSource.testUtil";
 
 const workplaceRoot = resolve(import.meta.dirname, "../../..");
 
@@ -11,7 +12,7 @@ describe("save library and pointer performance contracts", () => {
   const styles = readFileSync(resolve(workplaceRoot, "styles/legacy.css"), "utf8");
   const nativeContract = readFileSync(resolve(
     workplaceRoot, "../engine/ui/web_message_contract.cpp"), "utf8");
-  const nativeApp = readFileSync(resolve(workplaceRoot, "../engine/app/main.cpp"), "utf8");
+  const nativeApp = readNativeAppSource(resolve(workplaceRoot, ".."));
 
   it("offers save search, kind filtering, and useful sort orders", () => {
     expect(html).toContain('id="loadFilter"');

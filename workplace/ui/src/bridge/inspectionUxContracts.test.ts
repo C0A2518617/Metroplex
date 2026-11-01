@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readNativeAppSource } from "./nativeAppSource.testUtil";
 
 const workplaceRoot = resolve(import.meta.dirname, "../../..");
 const repositoryRoot = resolve(workplaceRoot, "..");
@@ -8,7 +9,7 @@ const repositoryRoot = resolve(workplaceRoot, "..");
 describe("Web inspection panel contract", () => {
   const runtime = readFileSync(resolve(workplaceRoot, "runtime.js"), "utf8");
   const html = readFileSync(resolve(workplaceRoot, "final.html"), "utf8");
-  const main = readFileSync(resolve(repositoryRoot, "engine/app/main.cpp"), "utf8");
+  const main = readNativeAppSource(repositoryRoot);
 
   it("bridges selection rows and diagnostic reasons into the product Web UI", () => {
     expect(main).toContain(',\\\"inspection\\\":{\\\"visible\\\":');

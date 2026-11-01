@@ -62,6 +62,18 @@ std::string read_text(const std::filesystem::path& path) {
     text.erase(std::remove(text.begin(),text.end(),'\r'),text.end());
     return text;
 }
+
+// main.cpp is split into textual parts; contract checks read it as one source.
+std::string read_app_source(const std::filesystem::path& root) {
+    auto text=read_text(root/"engine"/"app"/"main.cpp");
+    const std::string prefix="#include \"engine/app/main_parts/";
+    for(auto at=text.find(prefix);at!=std::string::npos;at=text.find(prefix,at)) {
+        const auto end=text.find('"',at+prefix.size());
+        const auto part=text.substr(at+prefix.size(),end-at-prefix.size());
+        text.replace(at,end+1-at,read_text(root/"engine"/"app"/"main_parts"/part));
+    }
+    return text;
+}
 bool same_render_mesh(const RoadRenderMesh& a,const RoadRenderMesh& b) {
     if(a.indices!=b.indices || a.vertices.size()!=b.vertices.size())return false;
     for(std::size_t i=0;i<a.vertices.size();++i) {
@@ -3199,7 +3211,7 @@ int main(int argc,char** argv) {
         rendererSource.find("buffer(riparian_vertex_buffer_)")!=std::string::npos &&
         rendererSource.find("zoom_band <= MetroZoomBand::Block && riparian_vertex_buffer_")!=
             std::string::npos);
-    const auto mainSource=read_text(source_root/"engine"/"app"/"main.cpp");
+    const auto mainSource=read_app_source(source_root);
     const auto captureDetailFocus=mainSource.find(
         "growable_detail_focus.enabled && playable_city_capture");
     CHECK(captureDetailFocus!=std::string::npos &&
@@ -3428,7 +3440,7 @@ int main(int argc,char** argv) {
     // Quality tree specimens use the production authored-building path. Keep
     // semantic-surface specimens on their dedicated rail uploader; the static
     // rail shadow contract below must cover that path independently.
-    const auto appSource=read_text(source_root/"engine"/"app"/"main.cpp");
+    const auto appSource=read_app_source(source_root);
     const auto qualityUploadBegin=appSource.find(
         "if (asset_utility_capture && quality_index>=0 &&");
     const auto qualityUploadEnd=appSource.find(

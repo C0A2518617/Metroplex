@@ -29,6 +29,15 @@ class Verification:
             self.errors.append(message)
 
 
+def read_native_app(root) -> str:
+    """main.cpp is split into textual parts; read it as one source."""
+    text = (root / "engine/app/main.cpp").read_text(encoding="utf-8")
+    pattern = re.compile(r'^#include "(engine/app/main_parts/\w+\.inc)"$', re.M)
+    while pattern.search(text):
+        text = pattern.sub(lambda part: (root / part.group(1)).read_text(encoding="utf-8"), text)
+    return text
+
+
 def read_png_header(path: Path) -> tuple[int, int, int]:
     with path.open("rb") as stream:
         header = stream.read(33)
@@ -130,7 +139,7 @@ def main() -> int:
         ui_source = "\n".join((html, legacy_app, legacy_asset_builder,
                                legacy_css, asset_builder_css, modular_app,
                                modular_css))
-        native_app = (root / "engine/app/main.cpp").read_text(encoding="utf-8")
+        native_app = read_native_app(root)
         native_ui_mapping = (root / "engine/app/web_ui_mapping.cpp").read_text(encoding="utf-8")
         save_library_snapshot = (root / "engine/app/save_library_snapshot.cpp").read_text(encoding="utf-8")
         finance_model = (root / "engine/finance/municipal_finance.cpp").read_text(encoding="utf-8")

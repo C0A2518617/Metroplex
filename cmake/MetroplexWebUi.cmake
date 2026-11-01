@@ -55,7 +55,9 @@ function(metroplex_add_web_ui_bundle)
         "${PROJECT_SOURCE_DIR}/workplace/legacy/regional-network.js"
         "${PROJECT_SOURCE_DIR}/workplace/legacy/asset-builder.js"
     )
+    file(GLOB METROPLEX_APP_MAIN_PARTS CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/engine/app/main_parts/*.inc")
     set(METROPLEX_WEB_UI_TEST_INPUTS
+        ${METROPLEX_APP_MAIN_PARTS}
         "${PROJECT_SOURCE_DIR}/workplace/localization.js"
         "${PROJECT_SOURCE_DIR}/workplace/legacy/material-theme.js"
         "${PROJECT_SOURCE_DIR}/workplace/final.html"

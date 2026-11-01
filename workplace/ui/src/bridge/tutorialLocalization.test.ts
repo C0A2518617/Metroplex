@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readNativeAppSource } from "./nativeAppSource.testUtil";
 
 const workplaceRoot = resolve(import.meta.dirname, "../../..");
 
@@ -179,7 +180,7 @@ describe("Standard New Game tutorial localization contract", () => {
   it("offers an in-city guide as well as the course library", () => {
     const html = readFileSync(resolve(workplaceRoot, "final.html"), "utf8");
     const app = readFileSync(resolve(workplaceRoot, "legacy/app.js"), "utf8");
-    const main = readFileSync(resolve(workplaceRoot, "../engine/app/main.cpp"), "utf8");
+    const main = readNativeAppSource(resolve(workplaceRoot, ".."));
     expect(html).toContain("data-tutorial-library-open");
     expect(html).toContain('data-tutorial-course="FirstSteps"');
     expect(html).toContain('data-tutorial-course="CityFoundation"');

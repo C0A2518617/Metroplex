@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readNativeAppSource } from "./nativeAppSource.testUtil";
 
 const workplaceRoot = resolve(import.meta.dirname, "../../..");
 const runtime = readFileSync(resolve(workplaceRoot, "runtime.js"), "utf8");
 const localization = readFileSync(resolve(workplaceRoot, "localization.js"), "utf8");
-const nativeMain = readFileSync(resolve(workplaceRoot, "../engine/app/main.cpp"), "utf8");
+const nativeMain = readNativeAppSource(resolve(workplaceRoot, ".."));
 const contract = readFileSync(resolve(
   workplaceRoot, "../engine/ui/web_message_contract.cpp"), "utf8");
 
