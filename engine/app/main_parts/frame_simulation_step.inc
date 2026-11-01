@@ -298,8 +298,10 @@
                                 // Settle the same private owner's finalized net operating surplus
                                 // once per month, after utility and other capital commitments.
                                 const auto month = visual_economy.cycle_state().last_period_tick / game::realtime_ticks_per_city_month;
-                                const auto settled = parcel_buildings.receive_private_development_surplus(
-                                    month + 1U, private_surplus, month);
+                                const auto owned_homes = parcel_buildings.private_development_residential_capacity_by_chunk();
+                                const auto all_homes = parcel_buildings.completed_residential_capacity_by_chunk();
+                                const auto settled = parcel_buildings.receive_private_development_surplus(month + 1U,
+                                    private_surplus + visual_economy.private_development_housing_rent(owned_homes, all_homes), month);
                                 if (settled) {
                                     const auto paid = parcel_buildings.repay_private_development_debt(
                                         month + 1U, std::numeric_limits<double>::max(), month);

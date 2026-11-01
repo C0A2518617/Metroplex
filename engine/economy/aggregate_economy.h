@@ -652,6 +652,11 @@ public:
     // Ledger persists the single accounting-period receipt and actual cash stock.
     [[nodiscard]] double private_development_operating_surplus(
         std::span<const std::uint64_t> owned_building_ids) const;
+    // Monthly rent reaching a private owner: the housing cost households already
+    // pay, in proportion to the owner's share of each chunk's completed dwellings.
+    // Both spans are indexed by chunk. Like the surplus, this is not a cash debit.
+    [[nodiscard]] double private_development_housing_rent(
+        std::span<const double> owned_capacity, std::span<const std::uint64_t> total_capacity) const;
     [[nodiscard]] double gpu_land_value_pressure(std::size_t chunk_index) const noexcept;
     [[nodiscard]] double building_gpu_market_viability(
         std::uint64_t building_id) const noexcept;

@@ -33,7 +33,22 @@ void expect_restore(economy::AggregateEconomy& system,
     std::string error;
     require(system.restore_persistent_state(state, &error), error.c_str());
 }
+void housing_rent() {
+    world::ChunkWorld world({1U,1U,0x52454E5453484152ULL});
+    economy::AggregateEconomy system(world);
+    auto& cohorts = system.chunks()[0].household_cohorts;
+    for (auto& cohort : cohorts) cohort.wage_income = cohort.housing_cost_burden = 0.0;
+    cohorts[0].wage_income = 100.0; cohorts[0].housing_cost_burden = 0.30;
+    cohorts[1].wage_income = 200.0; cohorts[1].housing_cost_burden = 0.10;
+    const std::array<std::uint64_t,1> homes{10U};
+    const std::array<double,1> half{5.0}, none{0.0}, stale{50.0};
+    require(close(system.private_development_housing_rent(half,homes),25.0), "owner of half the homes receives half the rent");
+    require(system.private_development_housing_rent(none,homes)==0.0, "no owned homes, no rent");
+    require(close(system.private_development_housing_rent(stale,homes),50.0), "rent cannot exceed what households pay");
+    require(system.private_development_housing_rent(half,std::array<std::uint64_t,1>{0U})==0.0, "no completed homes, no rent");
+}
 void tests() {
+    housing_rent();
     world::ChunkWorld world({1U,1U,0x5052495643415348ULL});
     economy::AggregateEconomy system(world);
     install_tenants(system);

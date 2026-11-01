@@ -835,6 +835,19 @@ double AggregateEconomy::private_construction_capacity() const noexcept {
             cycle_.construction_material_capacity) - cycle_.public_investment);
 }
 
+double AggregateEconomy::private_development_housing_rent(
+    std::span<const double> owned_capacity, std::span<const std::uint64_t> total_capacity) const {
+    double rent = 0.0;
+    const auto chunks = std::min({states_.size(), owned_capacity.size(), total_capacity.size()});
+    for (std::size_t chunk = 0; chunk < chunks; ++chunk) {
+        if (owned_capacity[chunk] <= 0.0 || total_capacity[chunk] == 0U) continue;
+        const auto share = std::clamp(owned_capacity[chunk] / static_cast<double>(total_capacity[chunk]), 0.0, 1.0);
+        for (const auto& cohort : states_[chunk].household_cohorts)
+            rent += cohort.wage_income * cohort.housing_cost_burden * share;
+    }
+    return std::isfinite(rent) ? std::max(0.0, rent) : 0.0;
+}
+
 double AggregateEconomy::private_development_operating_surplus(
     std::span<const std::uint64_t> owned_building_ids) const {
     if (owned_building_ids.empty()) return 0.0;

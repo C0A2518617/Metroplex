@@ -349,6 +349,10 @@ struct BuildingFireState {
 };
 // Authoritative permit quote/connectivity snapshot. Delivery headroom is used
 // only inside set_private_development_market and is never carried forward.
+// Balance: one private building costs this share of its floor-area based price.
+// See docs/records/growth-lab-2026-11-01.md.
+inline constexpr double private_building_cost_scale = 0.2;
+
 struct PrivateDevelopmentMarketInput {
     bool enabled = false;
     std::uint64_t goods_update_tick = 0;
@@ -488,6 +492,8 @@ public:
     }
     [[nodiscard]] bool construction_is_externally_procured(BuildingId id) const noexcept;
     [[nodiscard]] std::vector<BuildingId> private_development_owned_building_ids() const;
+    // Completed dwelling capacity owned by the private developer, per chunk.
+    [[nodiscard]] std::vector<double> private_development_residential_capacity_by_chunk() const;
     // Economy bills before same-tick goods delivery: use [begin, end).
     [[nodiscard]] double private_development_supplier_paid_for_period(
         std::uint64_t begin_inclusive, std::uint64_t end_exclusive) const noexcept;

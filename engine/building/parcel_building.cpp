@@ -449,6 +449,20 @@ std::vector<BuildingId> ParcelBuildingSystem::private_development_owned_building
     return result;
 }
 
+std::vector<double> ParcelBuildingSystem::private_development_residential_capacity_by_chunk() const {
+    std::vector<double> capacity(dirty_chunks_.size(), 0.0);
+    for (const auto id : private_development_owned_building_ids()) {
+        const auto found = std::find_if(buildings_.begin(), buildings_.end(),
+            [id](const BuildingEntity& building) { return building.id == id; });
+        if (found == buildings_.end() || found->lifecycle == BuildingLifecycleState::UnderConstruction ||
+            found->condition <= 0.0) continue;
+        const auto* parcel = find(found->parcel);
+        if (parcel != nullptr && parcel->chunk_index < capacity.size())
+            capacity[parcel->chunk_index] += found->residential_capacity;
+    }
+    return capacity;
+}
+
 double ParcelBuildingSystem::private_development_supplier_paid_for_period(
     std::uint64_t begin_inclusive, std::uint64_t end_exclusive) const noexcept {
     double result = 0.0;
@@ -1172,7 +1186,7 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
     building.construction_year = current_calendar_year_;
     building.last_tenant_conversion_tick = tick_value;
     building.construction_duration = building.development_level == DevelopmentDensity::High ? config_.construction_duration_high : building.development_level == DevelopmentDensity::Medium ? config_.construction_duration_medium : config_.construction_duration_low;
-    building.construction_cost = building.floor_area * (1.0 + static_cast<double>(building.development_level) * 0.35) / std::max(0.25, input.construction_material_availability);
+    building.construction_cost = private_building_cost_scale * building.floor_area * (1.0 + static_cast<double>(building.development_level) * 0.35) / std::max(0.25, input.construction_material_availability);
     const bool needs_external_bootstrap = private_construction_budget_enabled_ &&
         building.construction_cost > private_construction_budget_remaining_ + 1.0e-6;
     if (needs_external_bootstrap && first_starter_home) {
@@ -1186,7 +1200,7 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
         const auto credit = config_.maximum_frontage * config_.usable_depth *
             0.55 * static_cast<double>(floors_for(DevelopmentDensity::Low)) *
             1.25 * std::min(capital, imports);
-        const auto imported_cost = building.floor_area;
+        const auto imported_cost = private_building_cost_scale * building.floor_area;
         if (std::isfinite(credit) && imported_cost <= credit + 1.0e-6) {
             building.construction_cost = imported_cost;
             building.external_bootstrap_financed = true;
@@ -1299,7 +1313,7 @@ bool ParcelBuildingSystem::start_redevelopment(BuildingEntity& building,
     building.last_tenant_conversion_tick = tick_value;
     building.construction_duration = building.development_level == DevelopmentDensity::High ?
         config_.construction_duration_high : config_.construction_duration_medium;
-    building.construction_cost = building.floor_area *
+    building.construction_cost = private_building_cost_scale * building.floor_area *
         (1.0 + static_cast<double>(building.development_level) * 0.35) /
         std::max(0.25, input.construction_material_availability);
     if (private_construction_budget_enabled_)
