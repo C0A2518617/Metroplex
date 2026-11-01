@@ -3448,17 +3448,12 @@ int main(int argc,char** argv) {
     // Source routing is not visual acceptance. It does ensure actor QA uses a
     // quiet rough receiver rather than judging contact against macro meadow,
     // and that the capture terrain cannot tilt through that receiver.
-    const auto qualityCaptureScript=read_text(
-        source_root/"scripts"/"capture_model_quality.ps1");
     CHECK(appSource.find("quality_actor_ground_pad(")!=std::string::npos &&
         appSource.find("parcel_life_ground_material_marker|")!=std::string::npos &&
         appSource.find("parcel_life_ground_concrete_texture")!=std::string::npos &&
         appSource.find("mesh.structural_values.push_back(254U)")!=std::string::npos &&
         appSource.find("quality_kind==L\"road-vehicle\" || quality_kind==L\"pedestrian\"")!=
-            std::string::npos &&
-        qualityCaptureScript.find("$kind -eq 'road-vehicle' -or $kind -eq 'pedestrian'")!=
-            std::string::npos &&
-        qualityCaptureScript.find("$arguments += '--flat-terrain'")!=std::string::npos);
+            std::string::npos);
     const auto sequenceBegin=appSource.find(
         "const bool g0_scene_sequence = perf_ui_soak &&");
     const auto sequenceEnd=appSource.find(

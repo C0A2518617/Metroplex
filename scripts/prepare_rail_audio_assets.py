@@ -1,7 +1,7 @@
 """Prepare the owner-supplied railway cues for the XAudio2 runtime.
 
 Run from the repository root with ``python3 scripts/prepare_rail_audio_assets.py``.
-The source recordings remain untouched in 作業場/sounds. The 48 kHz mono PCM16
+The source recordings remain untouched in assets_source/audio_sources/rail_recordings. The 48 kHz mono PCM16
 derivatives are the files staged by the web-ui-release build.
 """
 
@@ -14,7 +14,7 @@ import subprocess
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "作業場" / "sounds"
+SOURCE = ROOT / "assets_source" / "audio_sources" / "rail_recordings"
 DESTINATION = ROOT / "assets_source" / "audio" / "rail"
 FILES = (
     "01_central_glide.wav",

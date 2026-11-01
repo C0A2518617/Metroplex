@@ -1,5 +1,5 @@
 {
-  "description": "Actual Metroplex model capture previews, resized with Lanczos to a maximum 384×256 PNG.",
+  "description": "Actual Metroplex model capture previews, resized with Lanczos to a maximum 384×256 PNG. The listed source captures were removed on 2026-11-01; retake with dev.bat props.",
   "sources": {
     "Power": "作業場/3dmodel_kansa/facilities/runtime_utility/02_oil_power_plant.png",
     "Water": "作業場/3dmodel_kansa/facilities/runtime_utility/00_water_plant.png",

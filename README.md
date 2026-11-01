@@ -6,11 +6,11 @@ Windows向けの都市建設シミュレーション。C++20 / DirectX 12 / WebV
 
 仕様・開発・制作・リリースの入口は **[docs/README.md](docs/README.md)**。
 
-現在の問題・優先順位・次の作業は **[06 現状と課題](docs/06_現状と課題.md)**。
+現在の問題・優先順位・次の作業は **[06 現状と課題](docs/06_現状と課題.md)**。速く確認する手順は **[Developer Playbook](docs/developer_playbook.md)**。
 
 ```powershell
 ./build.bat build
-./build.bat test
+./build.bat test-fast
 ./build.bat run
 ```
 
@@ -31,6 +31,6 @@ Windows向けの都市建設シミュレーション。C++20 / DirectX 12 / WebV
 | 建物の制作 | [教科書](docs/guides/make_building.md) |
 | プレイヤー向け | [サポート](docs/SUPPORT.md)・[既知の制約](docs/KNOWN_ISSUES.md)・[都市ネットワーク](docs/city_networks.md) |
 
-実装の正本は`engine/`、テスト登録は`CMakeLists.txt`、編集する資産は`assets_source/`。`game/`は予約領域、`build/`・`out/`・ステージ済み資産は生成物。
+実装の正本は`engine/`、テスト登録は`CMakeLists.txt`、編集する資産は`assets_source/`。`build/`・`out/`・ステージ済み資産は生成物。
 
 通常の実行データは`%LOCALAPPDATA%\Metroplex\`。セーブの復旧はサポート文書を参照する。配布ライセンスは [THIRD_PARTY.md](THIRD_PARTY.md)。

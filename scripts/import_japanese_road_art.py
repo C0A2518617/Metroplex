@@ -15,7 +15,7 @@ from PIL import Image
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "作業場"
+SOURCE = ROOT / "assets_source/road_art_sources"
 DESTINATION = ROOT / "assets_source/textures/roads"
 
 
@@ -23,14 +23,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    signs = SOURCE / "生成した標識"
+    signs = SOURCE / "signs"
     selected = [
         ("stop", next(signs.glob("01_*.png"))),
         ("crosswalk", next(signs.glob("29_*.png"))),
         ("rail_crossing", next(signs.glob("49_*.png"))),
         ("parking", next(signs.glob("73_*.png"))),
     ]
-    marking = SOURCE / "生成した路面標示/止まれ_路面標示.png"
+    marking = SOURCE / "markings/止まれ_路面標示.png"
     atlas = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
     provenance = {"atlas_grid": [2, 2], "tile_size": 512, "sources": []}
     for index, (name, path) in enumerate(selected):

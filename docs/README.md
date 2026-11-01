@@ -13,6 +13,7 @@
 | [04 コンテンツ制作](04_コンテンツ制作.md) | 資産、建物、材質、UI、音声の制作入口 |
 | [05 リリース](05_リリース.md) | 発売対象の確認、パッケージ作成、出荷条件 |
 | [06 現状と課題](06_現状と課題.md) | 現在地、優先する問題、次の作業、根拠 |
+| [Developer Playbook](developer_playbook.md) | 確認の階段、複数画像の連結、テスト方針 |
 
 番号は読む順番の目安。個別テーマを主要文書へ追加し続けず、詳しい手順と調査記録は下記へ置く。
 
@@ -21,9 +22,8 @@
 | 場所 | 用途 |
 | --- | --- |
 | [guides/](guides/README.md) | 建物制作の教科書・事例・テンプレート、限定範囲の技術手順 |
-| [records/](records/README.md) | 性能計測、描画修復、Steamworks監査、日付付き制作・UIレビュー |
-| [roadmap/](roadmap/README.md) | 元の要求、安定ID、受入条件、記録済みの実装・検証・配備 |
-| [ui/hud-prototype/](ui/hud-prototype/README.md) | 本体から独立したHUD試作とデータ対応表 |
+| [records/](records/README.md) | 成長調査、性能計測、Steamworks監査、工業建物の設計根拠 |
+| [roadmap/](roadmap/README.md) | 元の要求と安定ID |
 | [サポート](SUPPORT.md)・[既知の制約](KNOWN_ISSUES.md)・[都市ネットワーク](city_networks.md) | 配布するプレイヤー向け案内 |
 | [references/production_guides/](../references/production_guides/README.md)・[references/visual/](../references/visual/README.md) | 再利用する制作資料と固定の画像参照 |
 
@@ -31,13 +31,13 @@
 
 - 実装の正本はコード。主要文書には現在の規則とコードへの入口を記す。
 - 問題の現在地・優先順位・次の作業は **06 現状と課題** に集約する。ロードマップの受入欄・要件IDは同文書から参照し、二重集計しない。
-- 作業後は現在地を更新し、長い経緯・計測条件・失敗記録は `records/` または対応する `roadmap/evidence/` に残す。後続結果がある記録の冒頭には、その参照先を明記する。
+- 作業後は現在地を更新し、長い経緯・計測条件・失敗記録は `records/` に短く残す。後続結果がある記録の冒頭には、その参照先を明記する。
 - 「実装」「製品接続」「検証」「配備」「要件全体の受入」を分ける。更新日と検証したビルド・条件を添え、過去の成功を現行ビルドの合格にしない。
 - `KNOWN_ISSUES.md` には購入者への影響・制限・回避方法、06には開発上の原因・調査・判断を書く。
 - 撮影画像・比較画像・ビルドログ・大量の計測結果は `out/` に保存する。
 
-## 移行時の扱い
+## 整理の履歴
 
-2026-10-31に主要文書を00〜06へ揃え、制作手順を `guides/`、調査記録を `records/` に整理した。要件の受入状態と既存の証拠JSONは維持した。
+2026-11-01に過去の証拠JSON・古い調査記録・HUD試作を削除した。必要なら git 履歴から参照する。
 
-配布が参照する `SUPPORT.md`、`KNOWN_ISSUES.md`、`city_networks.md` は同じ場所に置く。アセットのprovenanceが参照する `make_building.md` と工業設計2文書には、旧パスから新しい本文への案内を残す。固定コミットに向けた過去資料のURLはそのまま参照する。
+配布が参照する `SUPPORT.md`、`KNOWN_ISSUES.md`、`city_networks.md` は同じ場所に置く。アセットのprovenanceが参照する `make_building.md` と工業設計2文書には、旧パスからの案内を残す。

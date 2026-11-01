@@ -1,0 +1,95 @@
+"""Render several catalog specimens with the real renderer and join them into one image.
+
+  dev.bat props growable 5 6 7 30 31 40 55 61
+  dev.bat props growable 0-7 --view rear --hour 21
+  dev.bat props pedestrian 0-5 --close
+
+Each specimen takes one short metroplex.exe run in an isolated profile. Runs that
+already produced a PNG in the output folder are reused unless --fresh is given.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+from contact_sheet import ROOT, build_sheet
+
+EXE = ROOT / "build/web-ui-release/bin/metroplex.exe"
+# Actor rigs sit on a flat concrete pad; other families keep their environment.
+FLAT_KINDS = {"road-vehicle", "vehicle-style", "pedestrian"}
+KINDS = ("growable", "civic", "utility", "industrial", "industrial-live", "station", "train-car",
+         "road-vehicle", "vehicle-style", "pedestrian", "tree", "streetscape")
+
+
+def parse_indices(values: list[str]) -> list[int]:
+    indices: list[int] = []
+    for value in values:
+        first, _, last = value.partition("-")
+        indices.extend(range(int(first), int(last or first) + 1))
+    return indices
+
+
+def capture(kind: str, index: int, args: argparse.Namespace, folder: Path) -> Path:
+    directory = folder / f"{kind}-{index}"
+    existing = sorted(directory.glob("*.png"))
+    if existing and not args.fresh:
+        return existing[0]
+    shutil.rmtree(directory, ignore_errors=True)
+    profile = directory / "profile"
+    profile.mkdir(parents=True)
+    command = [str(EXE), f"--asset-utility-capture={directory}", f"--quality-kind={kind}",
+               f"--quality-index={index}", f"--time-of-day={args.hour:g}"]
+    if kind == "growable":
+        command.append("--quality-audit-fit")
+    if kind in FLAT_KINDS:
+        command.append("--flat-terrain")
+    if args.view == "rear":
+        command.append("--quality-rear")
+    if args.close:
+        command.append("--quality-close")
+    environment = dict(os.environ, LOCALAPPDATA=str(profile))
+    completed = subprocess.run(command, cwd=ROOT, env=environment, timeout=args.timeout,
+                               capture_output=True, check=False)
+    images = sorted(directory.glob("*.png"))
+    if completed.returncode != 0 or not images:
+        raise RuntimeError(f"{kind} {index}: exit {completed.returncode}, {len(images)} images; see {directory}")
+    return images[0]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("kind", choices=KINDS)
+    parser.add_argument("indices", nargs="+", help="catalog indices or ranges such as 0-7")
+    parser.add_argument("--view", choices=("front", "rear"), default="front")
+    parser.add_argument("--hour", type=float, default=12)
+    parser.add_argument("--close", action="store_true")
+    parser.add_argument("--fresh", action="store_true", help="ignore PNGs from an earlier run")
+    parser.add_argument("--columns", type=int, default=0)
+    parser.add_argument("--timeout", type=int, default=120, help="seconds per specimen")
+    parser.add_argument("--output", type=Path, help="default: out/sheets/props/<kind>-<view>-<hour>.jpg")
+    args = parser.parse_args()
+    if not EXE.exists():
+        print(f"{EXE} is missing; run build.bat build first", file=sys.stderr)
+        return 2
+    run = f"{args.kind}-{args.view}-{args.hour:g}{'-close' if args.close else ''}"
+    folder = ROOT / "out/sheets/props" / run
+    items = []
+    failures = []
+    for index in parse_indices(args.indices):
+        try:
+            items.append((capture(args.kind, index, args, folder), f"{args.kind} {index}"))
+            print(f"{args.kind} {index} OK", flush=True)
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            failures.append(str(error))
+            print(f"FAILED {error}", file=sys.stderr, flush=True)
+    if items:
+        print(build_sheet(items, args.output or folder.with_suffix(".jpg"), args.columns))
+    return 1 if failures or not items else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

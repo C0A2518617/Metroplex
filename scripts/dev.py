@@ -17,6 +17,13 @@ def parser():
     commands = p.add_subparsers(dest='command', required=True)
     commands.add_parser('build', help='build.bat build (web-ui-release)')
     commands.add_parser('test', help='build.bat test (deterministic acceptance suite)')
+    commands.add_parser('test-fast', help='build.bat test-fast (edit loop: CPU tests under 30 s)')
+    related = commands.add_parser('test-related', help='build.bat test-related <pattern>')
+    related.add_argument('pattern')
+    sheet = commands.add_parser('sheet', help='Join existing images into one labelled grid')
+    sheet.add_argument('options', nargs=argparse.REMAINDER, help='Images and options for contact_sheet.py')
+    props = commands.add_parser('props', help='Render catalog specimens and join them into one image')
+    props.add_argument('options', nargs=argparse.REMAINDER, help='Kind, indices and options for prop_sheet.py')
     commands.add_parser('certify-lod', help='Build and certify LOD with the complete GPU matrix')
     commands.add_parser('verify-release', help='Full regression, LOD and BC7 release gates')
     verify = commands.add_parser('verify', help='verify_head.bat; default quick')
@@ -38,7 +45,12 @@ def delegated_command(args):
     options = getattr(args, 'options', [])
     if options and options[0] == '--':
         options = options[1:]
-    if args.command in ('build', 'test', 'certify-lod', 'verify-release'):
+    if args.command == 'test-related':
+        return [cmd, '/d', '/c', 'build.bat', 'test-related', args.pattern], ROOT
+    if args.command in ('sheet', 'props'):
+        script = 'contact_sheet.py' if args.command == 'sheet' else 'prop_sheet.py'
+        return ['python3', '-X', 'utf8', '-B', str(ROOT / 'scripts' / script), *options], Path.cwd()
+    if args.command in ('build', 'test', 'test-fast', 'certify-lod', 'verify-release'):
         return [cmd, '/d', '/c', 'build.bat', args.command], ROOT
     if args.command == 'verify':
         return [cmd, '/d', '/c', 'verify_head.bat', args.mode], ROOT

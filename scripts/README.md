@@ -15,6 +15,9 @@
 | --- | --- | --- |
 | `dev.bat build` | `build.bat build`（製品のみ、Web UI検証） | `build/web-ui-release/` |
 | `dev.bat test` | `build.bat test`（全ターゲット、Web UI検証、CTest） | `build/web-ui-release/` |
+| `dev.bat test-fast` / `test-related <P>` | 編集中の回帰 | `build/web-ui-release/` |
+| `dev.bat props <kind> <番号...>` | `scripts/prop_sheet.py`。カタログを実レンダラーで撮り1枚に連結 | `out/sheets/props/` |
+| `dev.bat sheet <画像...>` | `scripts/contact_sheet.py`。既存画像を1枚に連結 | `out/sheets/` |
 | `dev.bat certify-lod` | `build.bat certify-lod`（完全GPU行列、内容一致時のみキャッシュ再利用） | `build/web-ui-release/lod-cache/` |
 | `dev.bat verify-release` | 全回帰、LOD認証、BC7完全性検証 | `build/web-ui-release/` |
 | `dev.bat verify [quick/full/visual]` | `verify_head.bat`。既定quickは上記テスト＋50K状態プローブ | `out/verification/latest/` |
@@ -39,12 +42,6 @@ dev.bat capture visual24 -PlanOnly
 ## テスト・Visual QAの境界
 
 C++回帰は `tests/`、Web UI回帰は `workplace/ui/src` の `*.test.ts(x)`、CTest登録は `CMakeLists.txt` に維持する。GeminiのAPI呼び出し・主観所見をCTestや通常回帰の合否に追加しない。Visual Reviewの標準動作は、`needs_attention` / `inconclusive` でも正常受信なら終了0。通信・入力エラーは非0。[ツールの説明](../tools/visual_review/README.md)を参照。
-
-API不要のCLI契約確認は個別に実行できる（CTest登録なし）:
-
-```bat
-python3 -B tests\visual_review_cli_tests.py
-```
 
 長いビルド・テストの全ログを保存したい場合は既存の `python3 -B scripts/dev_check.py test` を使う。内部で `build.bat test` を呼び、全ログ・終了コード・要約を `out/dev-check/` に保存する。
 
@@ -100,14 +97,6 @@ dev.bat capture visual24 -OutputDirectory out\visual_review\captures\my-run -Cin
 
 出力先は `out/visual_review/` 内の新しいディレクトリを使う。`-PlanOnly` はレシピを表示するだけで撮影・API呼び出しを行わない。撮影・セーブ検査の失敗は検出するが、美観のPASS/FAILを判定しない。撮影時間をゲームプレイの性能値として扱わない。
 
-## 配置と旧入口
+## 配置
 
-- オーケストレーションは `scripts/`、独立ツールは `tools/`、参照画像は `references/visual/`、生成物は `out/` または `build/`。
-- `作業場/game-client/check.*` は互換ラッパー。元の `01.webp` / `02.webp` は `out/visual_review/legacy-inputs/` に移動。旧ディレクトリでの `check.bat -i 01.webp -t chkdensity` は維持する。
-- `presets.json` は元のgame-clientには存在しなかった。現在の外部Geminiサーバーのカタログを `tools/visual_review/presets.json` に保存した。サーバー自体の配置・起動方法は変更していない。
-- `scripts/build.py` は `build.bat` へ委譲する互換入口。旧 `--config dev/release` は告知して必須web-ui-releaseへ転送する。
-- `run_visual_regression.ps1` / `run_world_visual_matrix.ps1` の既定実行ファイルはweb-ui-releaseに揃えた。既存の出力形式・引数・検証は維持。
-- `verify_head.py` の未登録scenario名を登録済み `static` に修正した。都市状態の検証条件と失敗時の終了コードは維持。
-- ルートの古いMSVC中間ファイル8個と `release_build_output.txt` は `out/legacy-build-artifacts/` に退避した。素材のWavefront `.obj` は移動していない。ルートにMSVC中間ファイルを再保存しない。
-
-従来のbat・verification/probe・benchmarkの入口は引き続き直接利用できる。
+オーケストレーションは `scripts/`、独立ツールは `tools/`、参照画像は `references/visual/`、生成物は `out/` または `build/`。`scripts/build.py` は `build.bat` への互換入口。

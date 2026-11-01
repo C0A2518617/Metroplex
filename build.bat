@@ -13,21 +13,23 @@ if /i "%ACTION%"=="play" set "ACTION=run"
 
 if /i not "%ACTION%"=="verify-release" if /i not "%ACTION%"=="certify-lod" if /i not "%ACTION%"=="build" if /i not "%ACTION%"=="test" if /i not "%ACTION%"=="test-fast" if /i not "%ACTION%"=="test-related" if /i not "%ACTION%"=="run" if /i not "%ACTION%"=="clean" if /i not "%ACTION%"=="rebuild" goto :usage
 
-where cmake >nul 2>nul
-if errorlevel 1 (
-  echo [ERROR] cmake was not found in PATH.
-  exit /b 1
-)
-
 where python3 >nul 2>nul
 if errorlevel 1 (
   echo [ERROR] python3 was not found in PATH.
   exit /b 1
 )
 
+rem The Developer Command Prompt supplies cl, and also cmake/ninja on machines
+rem that only have them through Visual Studio.
 where cl >nul 2>nul
 if errorlevel 1 call :setup_msvc
 if errorlevel 1 exit /b 1
+
+where cmake >nul 2>nul
+if errorlevel 1 (
+  echo [ERROR] cmake was not found in PATH.
+  exit /b 1
+)
 
 if /i "%ACTION%"=="clean" goto :clean_only
 

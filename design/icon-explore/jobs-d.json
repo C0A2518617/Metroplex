@@ -1,4 +1,0 @@
-[["zone-residential.png", [["zone.residential.1", "zone.residential.2", "zone.residential.3", "zone.residential.4"]], "large", "uniform"],
- ["zone-commercial.png", [["zone.commercial.1", "zone.commercial.2", "zone.commercial.3", "zone.commercial.4"]], "large", "uniform"],
- ["zone-industrial-office.png", [["zone.industrial.1", "zone.industrial.2", "zone.industrial.3", "zone.office.1", "zone.office.2"]], "large", "uniform"],
- ["zone-smart.png", [["auto.RCIO", "auto.RCO", "auto.RC"]], "large", "uniform"]]

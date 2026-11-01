@@ -1,5 +1,7 @@
 # Metroplex 建物制作：実装リファレンス
 
+> 2026-11-01に個別建物のレビュー用ツールと検査テストを削除した。本文に出てくる `*_review.cpp` 等は当時の手順の記録で、現在は [`dev.bat props`](../developer_playbook.md) で確認する。
+
 > 再利用するAPI・制作例を引き継いだ資料。寸法・件数・APIの記述は下記の参照日時点のものを含む。変更前に現行コードと照合する。開発全体の入口は [docs一覧](../README.md)。
 
 参照日 **2026-10-08**、ソース基準 [`4590b27`](https://github.com/C0A2518617/Metroplex/commit/4590b272c2292128e14c5503200f0004d8c01610)。
@@ -125,7 +127,7 @@ APIは支持、境界、数値の有限性、予算を自動検査しない。�
 - Waterの家側とリール側の高さ差は絶対値 **100 mm以下**。超えた場合は蛇口とリールの組全体を省略する。
 - samplerなしの場合は `ground_y` を平坦地の基準高として使う。`Placement::lo/hi` は建物ローカルの配置境界であり、絶対Yへ変換する際は `anchor` を足す。Waterの分離支持高には上記の拡張境界が必要。
 
-house44の通路、窓、給湯器、室外機、物置の戸前、駐車・搬出経路は [`townhouse_lot_review.cpp`](../../tools/townhouse_lot_review.cpp) で検証する。サンプリング点の間にある極小の段差まで保証する連続衝突判定ではない。
+house44の通路、窓、給湯器、室外機、物置の戸前、駐車・搬出経路は `townhouse_lot_review.cpp` で検証する。サンプリング点の間にある極小の段差まで保証する連続衝突判定ではない。
 
 ## 材質、LOD、予算、キャッシュ
 
@@ -192,7 +194,7 @@ ctest --test-dir build/web-ui-release -C Release --output-on-failure -R 'metropl
 
 小物の単体形状と属性、建物回転、支持面、原寸、境界、LOD、配置後の保存往復を対象にする。非同期の敷地生成を変更した場合は `metroplex_parcel_dressing_worker_tests` 等も確認する。全体検証の入口は `./build.bat test`。詳しくは [開発手順](../03_開発手順.md)。
 
-旧実装との頂点比較には [`scripts/verify_residential_props_equivalence.py`](../../scripts/verify_residential_props_equivalence.py) と [`tests/residential_props_equivalence.cpp`](../../tests/residential_props_equivalence.cpp) がある。ローカルGit履歴に指定の旧コミットとGCC/Clang系のC++20コンパイラが必要。使用時のコマンドは `python3 scripts/verify_residential_props_equivalence.py --cxx g++`。これは限定したCPU同値性検査で、Windows/MSVC・DX12・WebView2の受け入れを代替しない。
+旧実装との頂点比較には `scripts/verify_residential_props_equivalence.py` と `tests/residential_props_equivalence.cpp` がある。ローカルGit履歴に指定の旧コミットとGCC/Clang系のC++20コンパイラが必要。使用時のコマンドは `python3 scripts/verify_residential_props_equivalence.py --cxx g++`。これは限定したCPU同値性検査で、Windows/MSVC・DX12・WebView2の受け入れを代替しない。
 
 資産を読む試験にはGit LFSの実ファイルが必要。旧作業の件数・成功率を今回の結果へ転記しない。画像・メッシュ・ログは `out/` に保存する。
 

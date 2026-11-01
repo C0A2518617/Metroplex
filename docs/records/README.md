@@ -5,16 +5,15 @@
 | 記録 | 内容と参照時の注意 |
 | --- | --- |
 | [日本の砂浜と松林](japanese-coast-2026-10-31.md) | 新規海岸マップ、流木と海浜草、松林、保存互換性と確認方法 |
+| [G01 成長調査](G01.md) | 通常New Gameの成長調査の最新統合結果 |
+| [次の成長調査](next-growth-batch.md) | G01の次バッチの計画 |
+| [G02 継続比較](G02.md) | 保存hashに含む値の契約整理 |
+| [発売前の最小チェック仮案](release-minimum-checklist-proposal.md) | 出荷前の確認項目案 |
 | [10月31日のFPS実測と画質確認](performance-quality-2026-10-31.md) | 既存Release実行物の短時間FPS、独立したネイティブ解像度撮影、画像から確認した問題 |
 | [軽量化手法と計測結果](performance-optimization.md) | 10月28〜29日までのCPU/GPU、人口別、動的解像度、季節・水面の記録。ビルド・PC・視点を揃えて参照する |
-| [描画修復と監視](renderer-remediation.md) | 透明描画・転送・回帰修復、未解決のpacked normalと通常プレイ監視 |
-| [無駄削減の確認記録](waste-reduction-2026-10-26.md) | ビルド・資産配布・保存・公開世代などの変更と、Linux/Windowsでの検証範囲 |
-| [Glass UIレビュー](glass-ui-review-2026-10-23.md) | 当時の画面・コードからの修正提案。現在も残る不具合かは現行コードで確認する |
 | [Steamworks監査](steamworks-2026-09-16.md) | 保存された公開説明・設定・要求。現在の外部管理画面の確認結果ではない |
-| [初期の成長停止調査](initial-growth-investigation-2026-10-20.md) | 人口3人・資材0の時点の切り分け計画。後続の限定採用はG01、現在の調査は成長バッチを参照 |
 | [中規模工業の設計](industrial-medium-2026-10-09.md) | アセットの出典、敷地寸法と設計根拠 |
 | [重工業の設計](industrial-heavy-2026-10-09.md) | アセットの出典、敷地寸法と設計根拠 |
 
-要件IDと受入に対応した証拠は [roadmap/evidence/](../roadmap/README.md)、以前からの完了資料は [references/docs_archive/](../../references/docs_archive/README.md) に保持する。既存の証拠JSONと固定コミットの参照先を整理のために書き換えない。
 
 新規記録は日付・対象コミット/実行物・条件・結果・限界を添え、現在地へのリンクを付ける。画像・生ログ・大量の計測出力は `out/` に置く。

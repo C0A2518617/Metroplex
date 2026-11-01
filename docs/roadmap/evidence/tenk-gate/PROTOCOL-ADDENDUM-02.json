@@ -1,9 +1,0 @@
-{
-  "utc": "2026-10-20T07:28:15.996192+00:00",
-  "scope": "Adapter correction before any growth measurement; first smoke advanced0ticks",
-  "firstSmoke": "runs/smoke-072311/RESULTS.json",
-  "cause": "Ordinary ApplyZoneCommand rejects arrays larger than16384. Completegrid was passed as two oversized commands.",
-  "correction": "Preserve exact frozenroadgrid andR/Ccellset; split into deterministic legalbatches<=16384 and dispatchallbeforetick1. Never raise cap, truncatecells, altereconomics orlowerpopulation/holdthreshold.",
-  "diagnostic": "Retainprimaryinputfailure andseparatelyreportdisk/load/live worldsection/session hashes. Savedcopyroundtrip alone is notlivecontinuationproof.",
-  "seedOrAcceptanceChanged": false
-}

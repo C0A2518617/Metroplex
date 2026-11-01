@@ -1,5 +1,7 @@
 # 建物制作の事例集
 
+> 2026-11-01に個別建物のレビュー用ツールと検査テストを削除した。本文に出てくる `*_review.cpp` 等は当時の手順の記録で、現在は [`dev.bat props`](../developer_playbook.md) で確認する。
+
 [教科書](make_building.md) の原則を、実際のMetroplexの修正に対応させる。
 確認日 **2026-10-08**（Colonnade Villa改修追補 **2026-10-09**）、ソース基準 [`4590b27`](https://github.com/C0A2518617/Metroplex/commit/4590b272c2292128e14c5503200f0004d8c01610)。
 数値は各モデル・fixture・当時の版に限る。ここに引いたテストや画像は過去の記録であり、今回の文書編集で再実行した結果ではない。
@@ -36,7 +38,7 @@
 
 根拠: [テーマ資料](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/townhouse_semantic_themes.md)、
 [`two_tone_house_refinement.h`](../../engine/assets/two_tone_house_refinement.h)、
-[`townhouse_theme_review.cpp`](../../tools/townhouse_theme_review.cpp)、
+`townhouse_theme_review.cpp`、
 修正 [`b4cbb06`](https://github.com/C0A2518617/Metroplex/commit/b4cbb06)。
 
 <a id="townhouse-lot"></a>
@@ -75,7 +77,7 @@ house44の固定剛体配置は平坦さ1 mmなどの保守的な判定を持ち
 
 根拠: [支持高修正記録](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/visual-reviews/townhouse-lots-2026-10-07/HOUSEHOLDS.md#terrain-anchor-correction)、
 [`townhouse_household.h`](../../engine/graphics/townhouse_household.h) の `plan()`、
-[`townhouse_lot_review.cpp`](../../tools/townhouse_lot_review.cpp)、
+`townhouse_lot_review.cpp`、
 [`4a58f22`](https://github.com/C0A2518617/Metroplex/commit/4a58f22fc6c0fbbef3e26731e2f07c6b6263e934)。
 
 <a id="piloti"></a>
@@ -101,7 +103,7 @@ house44の固定剛体配置は平坦さ1 mmなどの保守的な判定を持ち
 日本一般の塀の高さ制限、メーカーの排気・保守寸法を認証する値ではない。
 
 根拠: [81の設計と検証](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/piloti_house.md)、[寸法検証記録](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/visual-reviews/piloti-house-2026-10-08/validation-summary.json)、
-[`piloti_house.h`](../../engine/assets/piloti_house.h)、[`piloti_house_review.cpp`](../../tools/piloti_house_review.cpp) の `inspect_stair_headroom()`、
+[`piloti_house.h`](../../engine/assets/piloti_house.h)、`piloti_house_review.cpp` の `inspect_stair_headroom()`、
 [`growable_building_mesh.cpp`](../../engine/graphics/growable_building_mesh.cpp) のFar分岐、
 [`9fa79ef`](https://github.com/C0A2518617/Metroplex/commit/9fa79ef091982a8a79e4023bc3bd4b3e4b8a2cf6)、
 [`2e7cea8`](https://github.com/C0A2518617/Metroplex/commit/2e7cea8046b64e3c5fd823bc7afd8a0ccb542361)。
@@ -131,7 +133,7 @@ UUIDとslotを維持し、過去の4棟×2版を別の解決テーブルへ残�
 
 根拠: [4棟の設計資料](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/photo_detached_houses.md)、[実画像と検証](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/visual-reviews/photo-detached-2026-10-08/README.md)、
 [`growable_buildings.cpp`](../../engine/assets/growable_buildings.cpp) の `GrowableBuildingCatalog::resolve()`、
-[`photo_detached_review.cpp`](../../tools/photo_detached_review.cpp)、
+`photo_detached_review.cpp`、
 [`4ecc94b`](https://github.com/C0A2518617/Metroplex/commit/4ecc94b)、
 [`5e0f2e7`](https://github.com/C0A2518617/Metroplex/commit/5e0f2e7)。
 
@@ -152,7 +154,7 @@ Nearでは解決済みの屋根色、Farでは古い色となった。
 主要屋根材の一致をFarにも要求し、見た目だけを近づけた別slotで代用しない。
 
 根拠: [配色資料](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/photo_detached_palettes.md)、[`photo_detached_palettes.h`](../../engine/assets/photo_detached_palettes.h)、
-[`photo_house_43.h`](../../engine/assets/photo_house_43.h)、[`photo_palette_review.cpp`](../../tools/photo_palette_review.cpp)、
+[`photo_house_43.h`](../../engine/assets/photo_house_43.h)、`photo_palette_review.cpp`、
 [`5f80259`](https://github.com/C0A2518617/Metroplex/commit/5f80259)、
 [`6b07324`](https://github.com/C0A2518617/Metroplex/commit/6b07324a2301afc9d8e2c90f3526b3180f45e4e5)。
 
@@ -181,7 +183,7 @@ Near/Compact/Farを同時に直し、軒と主要窓の印象が同じ建物へ�
 
 根拠: [2棟の設計資料](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/older_neighborhood_buildings.md)、[画像・mesh照合記録](https://github.com/C0A2518617/Metroplex/blob/8dc3aeca3b96d649e5576590166ef132ec25a5c4/docs/visual-reviews/older-neighborhood-2026-10-08/README.md)、
 [`older_neighborhood.cpp`](../../engine/assets/older_neighborhood.cpp)、[`asset_preview.cpp`](../../engine/graphics/asset_preview.cpp)、
-[`older_neighborhood_review.cpp`](../../tools/older_neighborhood_review.cpp)、
+`older_neighborhood_review.cpp`、
 [`0f92908`](https://github.com/C0A2518617/Metroplex/commit/0f92908062b3029a91da2ddda830175a7be7a7ad)、
 [`4590b27`](https://github.com/C0A2518617/Metroplex/commit/4590b272c2292128e14c5503200f0004d8c01610)。
 
@@ -210,7 +212,7 @@ Near/Compact/Farを同時に直し、軒と主要窓の印象が同じ建物へ�
 [`station_information_tests.cpp`](../../tests/station_information_tests.cpp)、
 [`station_equipment_tests.cpp`](../../tests/station_equipment_tests.cpp)、
 [`station_paid_access_tests.cpp`](../../tests/station_paid_access_tests.cpp)、
-[`station_polish_geometry_tests.cpp`](../../tests/station_polish_geometry_tests.cpp)。
+`station_polish_geometry_tests.cpp`。
 
 <a id="large-facility"></a>
 ## 大型施設：看板を増やす前に建物の用途を変える
