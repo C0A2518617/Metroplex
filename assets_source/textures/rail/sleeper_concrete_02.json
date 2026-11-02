@@ -1,0 +1,44 @@
+{
+  "model": "gemini-nano-banana-2.1",
+  "usage": {
+    "promptTokenCount": 1416,
+    "candidatesTokenCount": 2156,
+    "totalTokenCount": 3768,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 296
+      },
+      {
+        "modality": "IMAGE",
+        "tokenCount": 1120
+      }
+    ],
+    "candidatesTokensDetails": [
+      {
+        "modality": "IMAGE",
+        "tokenCount": 1120
+      }
+    ],
+    "thoughtsTokenCount": 196,
+    "serviceTier": "standard"
+  },
+  "ok": true,
+  "api_version": 3,
+  "request_id": "bc8875f7-7e55-4cb8-beea-99541c1fd520",
+  "created_at": "2026-11-02T02:45:21.454273+00:00",
+  "elapsed_ms": 30860,
+  "queue_wait_ms": 0,
+  "images": [
+    {
+      "id": "image_1",
+      "name": "rail_closeup_ballast_sleeper.jpg",
+      "role": "reference",
+      "mime_type": "image/jpeg",
+      "sha256": "de43658dfb0d40aa3e95255bee1e27b1f15f86c30912904c124cffa48815d524"
+    }
+  ],
+  "brief": "Generate a seamless tileable top-down (orthographic, camera looking straight down) game texture of the surface of a weathered precast concrete railway sleeper: warm brownish-gray concrete with fine aggregate speckle, tiny air pits, and subtle brown dust staining, slightly rough. Soft, even, diffuse lighting with no baked shadows, no perspective, no vignette, no text, no logos, no watermark. Do NOT draw rails, rail fasteners, clips, bolts, ballast stones, grass, or large cracks. Left/right and top/bottom edges must wrap seamlessly. Square image, 1024 px or larger, color only.\n",
+  "reference": "C:\\Users\\sanak\\Desktop\\Metroplex\\references\\visual\\rail_closeup_ballast_sleeper.jpg",
+  "reference_sha256": "de43658dfb0d40aa3e95255bee1e27b1f15f86c30912904c124cffa48815d524"
+}
