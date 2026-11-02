@@ -255,6 +255,7 @@
                         const double tolerance = std::max(0.8, camera.world_height * 0.015);
                         double nearest_distance = tolerance;
                         rail::RailEdgeId nearest_edge = 0U;
+                        double nearest_edge_fraction = 0.5;
                         for (const auto& edge : rail_network.edges()) {
                             if (!edge.enabled || edge.station_internal ||
                                 (underground_view != (edge.elevation_mode == rail::RailElevationMode::Underground)))
@@ -275,15 +276,23 @@
                             if (distance < nearest_distance) {
                                 nearest_distance = distance;
                                 nearest_edge = edge.id;
+                                nearest_edge_fraction = fraction;
                             }
                         }
                         if (nearest_edge != 0U) {
+                            const auto selected_track = std::find_if(rail_network.edges().begin(),
+                                rail_network.edges().end(), [nearest_edge](const auto& edge) {
+                                    return edge.id == nearest_edge;
+                                });
+                            const bool bundled_track = selected_track != rail_network.edges().end() &&
+                                selected_track->bundle_id != 0U;
                             const auto removed_segments =
-                                rail_network.remove_track_section(nearest_edge);
+                                rail_network.remove_track_section(nearest_edge, nearest_edge_fraction);
                             removed = removed_segments != 0U;
                             if (removed) {
                                 refresh_parcels_after_removal = true;
-                                removed_label = removed_segments > 1U ?
+                                removed_label = bundled_track ? "Rail bundle demolished (1 section)" :
+                                    removed_segments > 1U ?
                                     "Rail section demolished (" +
                                         std::to_string(removed_segments) + " segments)" :
                                     "Rail track demolished";

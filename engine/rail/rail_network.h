@@ -888,10 +888,11 @@ public:
         std::uint32_t trainset_capacity = 8, double heading_radians = 0.0);
     bool set_service_formation(RailServiceId, RailVehicleMotionSpec, std::uint32_t capacity);
     bool remove_edge(RailEdgeId id);
-    // Removes the continuous player-built section containing `id`. Sampled
-    // curve edges are treated as one visible construction piece and traversal
-    // stops at stations, endpoints, junctions, sharp corners, or elevation changes.
-    [[nodiscard]] std::size_t remove_track_section(RailEdgeId id);
+    // Removes the section containing `id`. Bundles stop at stations, endpoints,
+    // junctions and bundle changes across any lane; edge_fraction locates the
+    // click along the edge's from-to direction. Unbundled tracks retain the
+    // existing corner and elevation boundaries.
+    [[nodiscard]] std::size_t remove_track_section(RailEdgeId id, double edge_fraction = 0.5);
     bool remove_station(RailStationId id);
     bool remove_depot(RailDepotId id);
     RailServiceId create_service(std::string name, RailServiceType type,
