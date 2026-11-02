@@ -86,8 +86,20 @@
                             return true;
                         };
                         if (rail_double_track && rail_current_path_has_paired_path) {
-                            web_rail_geometry_valid = preflight_path(rail_current_path, false) &&
-                                preflight_path(rail_current_paired_path, false);
+                            std::vector<RailWorldPoint> preview_centre;
+                            if (rail_current_path.size() == rail_current_paired_path.size()) {
+                                for (std::size_t i = 0; i < rail_current_path.size(); ++i)
+                                    preview_centre.push_back({(rail_current_path[i].x + rail_current_paired_path[i].x) * 0.5,
+                                        (rail_current_path[i].y + rail_current_paired_path[i].y) * 0.5});
+                            }
+                            std::vector<rail::RailTrackPlacementRequest> preview_pair_requests;
+                            web_rail_geometry_valid = rail_shared_pair_requests(preview_centre, preview_pair_requests,
+                                rail_current_path, rail_current_paired_path);
+                            for (const auto& request : preview_pair_requests) {
+                                const auto checked = rail_network.validate_track(request, terrain_heightfield, &water_geography);
+                                web_rail_maximum_grade = std::max(web_rail_maximum_grade, checked.maximum_grade);
+                                web_rail_estimated_track_cost += checked.estimated_cost;
+                            }
                         } else if (rail_double_track && !rail_current_path_crossover) {
                             std::vector<rail::RailTrackPlacementRequest> pair_requests;
                             web_rail_geometry_valid = rail_shared_pair_requests(rail_current_path, pair_requests);

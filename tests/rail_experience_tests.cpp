@@ -3,6 +3,7 @@
 #include "engine/finance/municipal_finance.h"
 #include "engine/graphics/rail_cant.h"
 #include "engine/rail/rail_network.h"
+#include "engine/rail/rail_upgrade.h"
 #include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/hydrology.h"
@@ -158,6 +159,86 @@ int cant_radius_scale_test(terrain::TerrainHeightfield& terrain) {
 int main() {
     auto terrain = make_flat_terrain();
     CHECK(cant_radius_scale_test(terrain) == 0);
+    // Two approaches reuse the two station ports and share the centre profile.
+    {
+        rail::RailNetwork approach_network;
+        const auto approach_station = approach_network.add_station(0.0, 0.0, "Approach", terrain,
+            2U, rail::RailElevationMode::Surface, {}, rail::RailStationLayout::LocalThreeCar);
+        const auto approach_first = approach_network.station_port(approach_station, 0U, 1U);
+        const auto approach_second = approach_network.station_port(approach_station, 1U, 1U);
+        CHECK(approach_first && approach_second);
+        const double approach_direction = approach_first->x >= 0.0 ? 1.0 : -1.0;
+        const double approach_centre_z = (approach_first->z + approach_second->z) * 0.5;
+        rail::RailTrackPlacementRequest approach_centre{approach_first->x, approach_centre_z,
+            approach_first->x + approach_direction * 100.0, approach_centre_z};
+        approach_centre.start_elevation = approach_first->elevation;
+        approach_centre.end_elevation = approach_first->elevation;
+        approach_centre.automatic_structure = true;
+        const auto approach_checked = approach_network.validate_track(approach_centre, terrain);
+        CHECK(approach_checked.success());
+        auto approach_lane_first = approach_centre;
+        auto approach_lane_second = approach_centre;
+        approach_lane_first.start_z = approach_lane_first.end_z = approach_first->z;
+        approach_lane_second.start_z = approach_lane_second.end_z = approach_second->z;
+        approach_lane_first.shared_structure = approach_checked.applied_mode;
+        approach_lane_second.shared_structure = approach_checked.applied_mode;
+        approach_lane_first.allow_automatic_bridge = false;
+        approach_lane_second.allow_automatic_bridge = false;
+        const std::vector<rail::RailTrackPlacementRequest> approach_requests{approach_lane_first, approach_lane_second};
+        rail::RailPlayerBundleRequest approach_bundle{{{approach_centre.start_x, approach_centre.start_z},
+            {approach_centre.end_x, approach_centre.end_z}}, {0, 1}, 2};
+        terrain::TerrainEditResult approach_edit;
+        const auto approach_built = approach_network.build_tracks_with_earthworks_atomic(
+            approach_requests, terrain, approach_edit, nullptr, {}, &approach_bundle);
+        CHECK(approach_built.success() && approach_network.validate_bundles());
+        CHECK(approach_network.bundles().size() == 1U && approach_network.bundles()[0].lanes.size() == 2U);
+        CHECK(approach_built.segments[0].from == approach_first->node_id &&
+            approach_built.segments[1].from == approach_second->node_id);
+        CHECK(approach_built.segments[0].applied_mode == approach_built.segments[1].applied_mode);
+        for (const auto& approach_segment : approach_built.segments) {
+            const auto approach_node = std::find_if(approach_network.nodes().begin(), approach_network.nodes().end(),
+                [&](const auto& node) { return node.id == approach_segment.to; });
+            CHECK(approach_node != approach_network.nodes().end());
+            CHECK(std::abs(approach_node->elevation - *approach_centre.end_elevation) < 1e-9);
+        }
+    }
+    // A two-lane bundle failure rolls back both constructed tracks.
+    {
+        rail::RailNetwork rejected_pair_network;
+        terrain::TerrainEditResult rejected_pair_edit;
+        rail::RailPlayerBundleRequest rejected_pair_spec{{{0, 70}}, {0, 1}, 2};
+        const std::vector<rail::RailTrackPlacementRequest> rejected_pair_requests{
+            {0, 68, 100, 68}, {0, 72.4, 100, 72.4}};
+        const auto rejected_pair_result = rejected_pair_network.build_tracks_with_earthworks_atomic(
+            rejected_pair_requests, terrain, rejected_pair_edit, nullptr, {}, &rejected_pair_spec);
+        CHECK(!rejected_pair_result.success() && rejected_pair_network.edges().empty());
+        CHECK(rejected_pair_network.bundles().empty() && rejected_pair_network.validate_bundles());
+    }
+    // Adding a parallel track preserves the original bundle intervals.
+    {
+        rail::RailNetwork upgrade_network;
+        terrain::TerrainEditResult upgrade_edit;
+        rail::RailPlayerBundleRequest upgrade_spec{{{0, 40}, {100, 40}}, {0}, 1};
+        const std::vector<rail::RailTrackPlacementRequest> upgrade_requests{{0, 40, 100, 40}};
+        const auto upgrade_built = upgrade_network.build_tracks_with_earthworks_atomic(
+            upgrade_requests, terrain, upgrade_edit, nullptr, {}, &upgrade_spec);
+        CHECK(upgrade_built.success() && upgrade_network.bundles().size() == 1U);
+        const auto upgrade_plan = rail::plan_rail_upgrade(upgrade_network, upgrade_built.edge_ids[0], 2, terrain);
+        CHECK(upgrade_plan.valid);
+        CHECK(rail::apply_rail_upgrade(upgrade_network, upgrade_plan, terrain));
+        CHECK(upgrade_network.validate_bundles() && upgrade_network.bundles().size() == 1U);
+        const auto& upgrade_bundle = upgrade_network.bundles()[0];
+        CHECK(upgrade_bundle.lanes.size() == 2U);
+        for (const auto& upgrade_lane : upgrade_bundle.lanes) {
+            CHECK(upgrade_lane.edges.size() == 1U);
+            const auto upgrade_edge = std::find_if(upgrade_network.edges().begin(), upgrade_network.edges().end(),
+                [&](const auto& edge) { return edge.id == upgrade_lane.edges[0].edge_id; });
+            CHECK(upgrade_edge != upgrade_network.edges().end());
+            CHECK(upgrade_edge->bundle_id == upgrade_bundle.id && upgrade_edge->lane_index == upgrade_lane.lane_index);
+            CHECK(std::abs(upgrade_lane.edges[0].s_begin) < 1e-9 &&
+                std::abs(upgrade_lane.edges[0].s_end - 100.0) < 1e-9);
+        }
+    }
     // Shared structure and elevations survive a transverse slope and atomic rollback.
     {
         terrain::TerrainConfig profile_config{};

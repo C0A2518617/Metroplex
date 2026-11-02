@@ -1690,10 +1690,14 @@
             };
             // Build and preflight the same centre-derived requests for preview and commit.
             const auto rail_shared_pair_requests = [&](std::span<const RailWorldPoint> centre,
-                std::vector<rail::RailTrackPlacementRequest>& requests) {
+                std::vector<rail::RailTrackPlacementRequest>& requests,
+                std::span<const RailWorldPoint> paired_first = {},
+                std::span<const RailWorldPoint> paired_second = {}) {
                 if (centre.size() < 2U) return false;
-                const auto first = rail_offset_path(centre, -2.2);
-                const auto second = rail_offset_path(centre, 2.2);
+                const auto first = paired_first.empty() ? rail_offset_path(centre, -2.2) :
+                    std::vector<RailWorldPoint>(paired_first.begin(), paired_first.end());
+                const auto second = paired_second.empty() ? rail_offset_path(centre, 2.2) :
+                    std::vector<RailWorldPoint>(paired_second.begin(), paired_second.end());
                 if (first.size() != centre.size() || second.size() != centre.size()) return false;
                 auto heights = rail_alignment_heights(centre);
                 if (heights.empty()) {
@@ -1705,7 +1709,7 @@
                 std::vector<rail::RailTrackPlacementRequest> centre_requests;
                 for (std::size_t i = 1; i < centre.size(); ++i) {
                     rail::RailTrackPlacementRequest request{centre[i-1].x, centre[i-1].y,
-                        centre[i].x, centre[i].y, rail_selected_elevation, true,
+                        centre[i].x, centre[i].y, rail_selected_elevation, paired_first.empty(),
                         transport::network_maximum_average_grade, construction_anarchy};
                     request.start_elevation = heights[i-1]; request.end_elevation = heights[i];
                     request.automatic_structure = rail_smooth_grade;

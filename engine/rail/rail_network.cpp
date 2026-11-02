@@ -988,8 +988,19 @@ RailBatchConstructionResult RailNetwork::build_tracks_with_earthworks_atomic(
         });
         const auto operation = valid ? allocate_build_operation_id() : 0U;
         if (valid && !operation) bundle_error = "build operation ids exhausted";
-        if (!operation || !create_bundle(operation,line,rail_bundle_spacing_metres,lanes,&bundle_error))
+        if (!operation || !create_bundle(operation,line,rail_bundle_spacing_metres,lanes,&bundle_error)) {
             core::log_format(core::LogLevel::Warning, "Rail bundle creation skipped: {}", bundle_error);
+            // A real multi-lane gesture is atomic, including its membership.
+            // Preserve the legacy fail-soft contract for single-lane requests.
+            const bool multiple_lanes = !bundle_request->request_lanes.empty() &&
+                std::any_of(bundle_request->request_lanes.begin(), bundle_request->request_lanes.end(),
+                    [&](std::uint8_t lane) { return lane != bundle_request->request_lanes.front(); });
+            if (multiple_lanes) {
+                result.status = RailConstructionStatus::InvalidCoordinate;
+                result.error = "rail bundle creation failed: " + bundle_error;
+                rollback(); return result;
+            }
+        }
     }
     for(const auto& page:earthwork.delta.pages) {
         earthwork.changed_pages.push_back(page.coord);earthwork.changed_samples+=page.samples.size();
