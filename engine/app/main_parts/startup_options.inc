@@ -212,6 +212,22 @@
         const auto quality_kind = launch_arguments.value(L"--quality-kind=");
         const auto quality_index_text = launch_arguments.value(L"--quality-index=");
         const int quality_index = quality_index_text.empty() ? -1 : std::stoi(quality_index_text);
+        const auto quality_cant_text = launch_arguments.value(L"--quality-cant-deg=");
+        if (arguments.find(L"--quality-cant-deg=") != std::wstring::npos) {
+            if (!asset_utility_capture || quality_cant_text.empty())
+                throw std::runtime_error("quality cant requires an asset utility capture and an angle");
+            std::size_t parsed = 0;
+            const double degrees = std::stod(quality_cant_text, &parsed);
+            if (parsed != quality_cant_text.size() || !std::isfinite(degrees) || degrees < 0. || degrees > 20.)
+                throw std::runtime_error("quality cant angle must be between 0 and 20 degrees");
+            graphics::set_rail_cant_capture_override(2. * rail::rail_head_center_offset *
+                std::sin(degrees * std::numbers::pi / 180.));
+        }
+        const auto quality_track_view = launch_arguments.value(L"--quality-track-view=");
+        if (arguments.find(L"--quality-track-view=") != std::wstring::npos &&
+            (!asset_utility_capture || quality_kind!=L"track" || quality_index!=5 ||
+             (quality_track_view!=L"head" && quality_track_view!=L"top")))
+            throw std::runtime_error("quality track view requires track 5 and head or top");
         const bool quality_lit = launch_arguments.has_exact_flag(L"--quality-lit");
         if (quality_lit && (!asset_utility_capture || quality_kind != L"track" || quality_index < 0))
             throw std::runtime_error("quality-lit requires a track specimen capture");

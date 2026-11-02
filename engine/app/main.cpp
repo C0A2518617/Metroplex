@@ -70,6 +70,7 @@
 #include "engine/graphics/prewarm_budget.h"
 #include "engine/graphics/construction_update_policy.h"
 #include "engine/graphics/rail_render.h"
+#include "engine/graphics/rail_cant.h"
 #include "engine/app/rail_vertical_slice.h"
 #include "engine/app/train_selection.h"
 #include "engine/app/render_benchmark_rail_fixture.h"

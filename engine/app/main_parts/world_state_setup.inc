@@ -964,6 +964,26 @@
                 if (quality_index>=2) camera.pitch=1.05;
                 camera.distance=camera.world_height*1.8;
             }
+            if (quality_kind==L"track" && quality_index==5 && !quality_track_view.empty()) {
+                camera.projection=graphics::CameraProjection::Perspective;
+                camera.allow_horizon=true;
+                const double ground=terrain_heightfield.sample_render_height(0,0);
+                if (quality_track_view==L"head") {
+                    // Lead end near (40, 5), looking back along its tangent.
+                    camera.center_x=40.0; camera.center_y=5.0;
+                    camera.target_height=ground+1.8;
+                    camera.yaw=-std::numbers::pi*.5-.20;
+                    camera.pitch=std::numbers::pi*.5-.001;
+                    camera.distance=35.0;
+                    camera.vertical_fov=std::numbers::pi/6.0;
+                    camera.world_height=2.0*camera.distance*std::tan(camera.vertical_fov*.5);
+                } else {
+                    camera.center_x=0.0; camera.center_y=-10.0;
+                    camera.target_height=ground; camera.yaw=0.0; camera.pitch=.001;
+                    camera.distance=75.0; camera.vertical_fov=1.3962634015954636;
+                    camera.world_height=2.0*camera.distance*std::tan(camera.vertical_fov*.5);
+                }
+            }
             if(quality_building_reference) {
                 camera.allow_horizon=true;
                 camera.yaw=(quality_reference_oblique ? .60 : -.55)+(quality_rear ? std::numbers::pi : 0.0);
@@ -1121,7 +1141,7 @@
                 throw std::runtime_error("reference camera is outside valid height/pitch range");
             camera.distance=camera.world_height*1.8;
         }
-        if (quality_lit) {
+        if (quality_lit && quality_track_view.empty()) {
             // Match the track close view's approximate vertical span at its target.
             camera.projection = graphics::CameraProjection::Perspective;
             if (quality_index<2) {
