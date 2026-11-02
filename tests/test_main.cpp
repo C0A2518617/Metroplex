@@ -12425,10 +12425,33 @@ void rail_tests() {
         rail::rail_minimum_curve_radius_metres - 1.0e-6);
     CHECK(rail::rail_alignment_minimum_curve_radius(ten_metre_arc) <
         rail::rail_minimum_curve_radius_metres);
+    CHECK(std::abs(rail::rail_curve_speed_limit_kmh(20.0, 120.0) - 3.6 * std::sqrt(30.0)) < 1.0e-9);
+    CHECK(std::abs(rail::rail_curve_speed_limit_kmh(100.0, 120.0) - 3.6 * std::sqrt(150.0)) < 1.0e-9);
+    CHECK(std::abs(rail::rail_curve_speed_limit_kmh(300.0, 120.0) - 3.6 * std::sqrt(450.0)) < 1.0e-9);
+    CHECK(rail::rail_curve_speed_limit_kmh(1.0, 120.0) == 15.0);
+    CHECK(rail::rail_curve_speed_limit_kmh(std::numeric_limits<double>::infinity(), 120.0) == 120.0);
+    const auto arc_radii = rail::rail_alignment_edge_curve_radii(twenty_metre_arc);
+    CHECK(arc_radii.size() == 2U && arc_radii[0] < 30.0 && arc_radii[1] < 30.0);
+    const auto straight_radii = rail::rail_alignment_edge_curve_radii(straight_alignment);
+    CHECK(std::isinf(straight_radii[0]) && std::isinf(straight_radii[1]));
     terrain::TerrainConfig config{}; config.fixture = terrain::TerrainFixture::Flat; config.water_level = -100.0; config.sample_spacing = 1.0;
     terrain::TerrainHeightfield terrain(config); terrain.update_residency(8.0, 4.0, 2U);
     terrain::HydrologySystem hydrology; const auto& hydro = hydrology.rebuild(terrain);
     const auto water = terrain::WaterGeographySnapshot::build(terrain, hydro);
+    {
+        rail::RailNetwork curved_network;
+        std::vector<rail::RailTrackPlacementRequest> arc_requests;
+        for (std::size_t i = 1U; i < twenty_metre_arc.size(); ++i)
+            arc_requests.push_back({twenty_metre_arc[i-1U].x, twenty_metre_arc[i-1U].z,
+                twenty_metre_arc[i].x, twenty_metre_arc[i].z});
+        const auto arc_built = curved_network.build_tracks_atomic(arc_requests, terrain);
+        CHECK(arc_built.success());
+        CHECK(curved_network.edges().front().maximum_speed_kmh < 120.0);
+        rail::RailNetwork straight_network;
+        std::vector<rail::RailTrackPlacementRequest> straight_requests{{0.0, 0.0, 10.0, 0.0}, {10.0, 0.0, 20.0, 0.0}};
+        CHECK(straight_network.build_tracks_atomic(straight_requests, terrain).success());
+        CHECK(straight_network.edges().front().maximum_speed_kmh == 120.0);
+    }
     rail::RailNetwork network;
     const auto first = network.build_track({1.0, 1.0, 10.0, 1.0}, terrain, &water);
     CHECK(first.success()); CHECK(first.applied_mode == rail::RailElevationMode::Surface);
@@ -12683,6 +12706,9 @@ void rail_tests() {
     }
     CHECK(!service_train_runtime.poses().front().dwelling &&
         service_train_runtime.poses().front().speed_metres_per_second > 0.0);
+    // Inside the station throat the previous position is deliberately unusable
+    // (legacy access links, direction flip). Leave it before measuring.
+    for (std::uint32_t tick = 0U; tick < 40U; ++tick) (void)service_train_runtime.tick(network);
     const auto interpolation_start_mesh = graphics::build_rail_service_train_visuals(
         network, service_train_runtime, &terrain, nullptr, 0U, 0.0);
     const auto interpolation_end_mesh = graphics::build_rail_service_train_visuals(

@@ -41,6 +41,13 @@ struct RailAlignmentPoint {
 [[nodiscard]] double rail_alignment_minimum_curve_radius(
     std::span<const RailAlignmentPoint> points) noexcept;
 
+// Effective lateral acceleration includes the contribution balanced by cant.
+inline constexpr double rail_curve_lateral_acceleration = 1.5;
+[[nodiscard]] double rail_curve_speed_limit_kmh(double radius_metres, double class_limit_kmh) noexcept;
+// One minimum radius per straight edge, estimated from the surrounding alignment.
+[[nodiscard]] std::vector<double> rail_alignment_edge_curve_radii(
+    std::span<const RailAlignmentPoint> points);
+
 enum class RailElevationMode : std::uint8_t { Surface, Elevated, Underground, Bridge };
 inline constexpr double rail_track_construction_cost_per_metre(
     RailElevationMode mode) noexcept {
