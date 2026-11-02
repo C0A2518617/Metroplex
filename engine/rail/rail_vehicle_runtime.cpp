@@ -1469,6 +1469,29 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
 
         double speed_limit = std::min(limited_speed_mps(plan.motion.maximum_speed_kmh),
             segment.maximum_speed_metres_per_second);
+        // Check every lower limit within the vehicle's full stopping distance.
+        const double curve_brake_rate = plan.motion.deceleration_metres_per_second_squared;
+        const double vehicle_max_speed = limited_speed_mps(plan.motion.maximum_speed_kmh);
+        const double lookahead_distance = vehicle_max_speed * vehicle_max_speed / (2.0 * curve_brake_rate);
+        double distance_to_limit = distance_to_boundary;
+        std::size_t limit_index = state.route_index;
+        while (distance_to_limit <= lookahead_distance) {
+            if (state.travelling_forward) {
+                if (limit_index + 1U >= plan.segments.size()) break;
+                ++limit_index;
+            } else {
+                if (limit_index == 0U) break;
+                --limit_index;
+            }
+            const auto& upcoming = plan.segments[limit_index];
+            const double upcoming_limit = std::min(vehicle_max_speed, upcoming.maximum_speed_metres_per_second);
+            if (upcoming_limit < std::min(vehicle_max_speed, segment.maximum_speed_metres_per_second)) {
+                const double approach_limit = std::max(0.0, std::sqrt(upcoming_limit * upcoming_limit +
+                    2.0 * curve_brake_rate * distance_to_limit) - curve_brake_rate * seconds_remaining);
+                speed_limit = std::min(speed_limit, approach_limit);
+            }
+            distance_to_limit += upcoming.length;
+        }
         // Look through intervening route segments to the next scheduled stop.
         // Limiting braking to the final segment made a short station throat
         // trigger an impossible last-moment speed drop at the platform.

@@ -614,6 +614,69 @@ double rail_alignment_minimum_curve_radius(
     return minimum_radius;
 }
 
+double rail_curve_speed_limit_kmh(double radius_metres, double class_limit_kmh) noexcept {
+    return std::min(class_limit_kmh, std::max(15.0,
+        3.6 * std::sqrt(rail_curve_lateral_acceleration * std::max(0.0, radius_metres))));
+}
+
+std::vector<double> rail_alignment_edge_curve_radii(std::span<const RailAlignmentPoint> points) {
+    if (points.size() < 2U) return {};
+    std::vector<double> distances(points.size(), 0.0);
+    for (std::size_t i = 1U; i < points.size(); ++i)
+        distances[i] = distances[i-1U] + std::hypot(points[i].x-points[i-1U].x, points[i].z-points[i-1U].z);
+    const auto at = [&](double distance) {
+        distance = std::clamp(distance, 0.0, distances.back());
+        const auto upper = std::upper_bound(distances.begin(), distances.end(), distance);
+        if (upper == distances.begin()) return points.front();
+        if (upper == distances.end()) return points.back();
+        const auto index = static_cast<std::size_t>(upper - distances.begin());
+        const double span = distances[index] - distances[index-1U];
+        const double t = span > 1.0e-9 ? (distance-distances[index-1U])/span : 0.0;
+        return RailAlignmentPoint{std::lerp(points[index-1U].x, points[index].x, t),
+            std::lerp(points[index-1U].z, points[index].z, t)};
+    };
+    std::vector<double> radii(points.size()-1U, std::numeric_limits<double>::infinity());
+    for (std::size_t i = 0U; i < radii.size(); ++i) {
+        const double length = distances[i+1U]-distances[i];
+        const auto samples = static_cast<std::size_t>(std::max(1.0, std::ceil(length / 2.0)));
+        for (std::size_t j = 0U; j <= samples; ++j) {
+            const double distance = distances[i] + length * static_cast<double>(j)/static_cast<double>(samples);
+            if (distance < 1.0e-6 || distances.back()-distance < 1.0e-6) continue;
+            const std::array<RailAlignmentPoint, 3U> probe{at(distance-12.0), at(distance), at(distance+12.0)};
+            radii[i] = std::min(radii[i], rail_alignment_minimum_curve_radius(probe));
+        }
+    }
+    return radii;
+}
+
+// Requests in a lane are consecutive straight pieces of one alignment.
+static void apply_construction_curve_limits(std::vector<RailEdge>& edges,
+    std::span<const RailTrackPlacementRequest> requests,
+    std::span<const RailConstructionResult> built, const RailPlayerBundleRequest* bundle) {
+    const std::size_t lane_count = bundle ? bundle->lane_count : 1U;
+    for (std::size_t lane = 0U; lane < lane_count; ++lane) {
+        std::vector<std::size_t> chain;
+        const auto apply_chain = [&] {
+            if (chain.empty()) return;
+            std::vector<RailAlignmentPoint> points;
+            points.push_back({requests[chain.front()].start_x, requests[chain.front()].start_z});
+            for (const auto index : chain) points.push_back({requests[index].end_x, requests[index].end_z});
+            const auto radii = rail_alignment_edge_curve_radii(points);
+            for (std::size_t i = 0U; i < chain.size(); ++i) {
+                auto* edge = find_by_id(edges, built[chain[i]].edge);
+                if (edge) edge->maximum_speed_kmh = rail_curve_speed_limit_kmh(radii[i], edge->maximum_speed_kmh);
+            }
+            chain.clear();
+        };
+        for (std::size_t i = 0U; i < requests.size(); ++i) {
+            if (bundle && bundle->request_lanes[i] != lane) continue;
+            if (!chain.empty() && built[chain.back()].to != built[i].from) apply_chain();
+            chain.push_back(i);
+        }
+        apply_chain();
+    }
+}
+
 RailConstructionResult RailNetwork::validate_track(
     const RailTrackPlacementRequest& request,
     const terrain::TerrainHeightfield& terrain,
@@ -834,6 +897,8 @@ RailBatchConstructionResult RailNetwork::build_tracks_atomic(
         result.segments.push_back(segment);
         result.edge_ids.push_back(segment.edge);
     }
+    apply_construction_curve_limits(edges_, requests, result.segments, nullptr);
+    recompute_hash();
     result.status = RailConstructionStatus::Valid;
     return result;
 }
@@ -1006,6 +1071,8 @@ RailBatchConstructionResult RailNetwork::build_tracks_with_earthworks_atomic(
             }
         }
     }
+    apply_construction_curve_limits(edges_, requests, result.segments, bundle_request);
+    recompute_hash();
     for(const auto& page:earthwork.delta.pages) {
         earthwork.changed_pages.push_back(page.coord);earthwork.changed_samples+=page.samples.size();
     }

@@ -738,6 +738,37 @@ int main() {
     for (auto& edge : restricted_state.edges) edge.maximum_speed_kmh = 8.0;
     CHECK(restricted.network.restore_persistent_state(restricted_state));
     CHECK(timing_runtime.estimate_service_timing(restricted.network, restricted.service, shared_motion).cycle_minutes > plan.cycle_minutes);
+    {
+        auto approach = make_linear_network(terrain);
+        const std::vector<std::uint8_t> through_pattern{1U, 0U, 1U};
+        CHECK(approach.network.set_service_pattern(approach.service, through_pattern));
+        CHECK(approach.network.assign_trainsets(approach.service, 1U));
+        auto track_state = approach.network.capture_persistent_state();
+        for (auto& edge : track_state.edges)
+            if (edge.id == approach.second_edge) edge.maximum_speed_kmh = 15.0;
+        CHECK(approach.network.restore_persistent_state(track_state));
+        RailVehicleRuntime approach_runtime(runtime_config());
+        CHECK(approach_runtime.bind_service(approach.network, approach.service, motion_spec(), 1U).success());
+        bool braking_before_curve = false;
+        bool entered_curve = false;
+        double previous_approach_speed = 0.0;
+        for (unsigned tick = 0U; tick < 1200U; ++tick) {
+            CHECK(approach_runtime.tick(approach.network).invalid_vehicles == 0U);
+            const auto& train_state = approach_runtime.states().front();
+            if (!train_state.travelling_forward) break;
+            const auto& train_pose = approach_runtime.poses().front();
+            if (train_pose.edge_id == approach.first_edge && previous_approach_speed > 15.0 / 3.6 &&
+                train_state.speed_metres_per_second < previous_approach_speed - 1.0e-6)
+                braking_before_curve = true;
+            if (train_pose.edge_id == approach.second_edge) {
+                entered_curve = true;
+                CHECK(train_state.speed_metres_per_second <= 15.0 / 3.6 + 1.0e-6);
+                CHECK(nearly_equal(train_pose.speed_limit_kmh, 15.0));
+            }
+            previous_approach_speed = train_state.speed_metres_per_second;
+        }
+        CHECK(braking_before_curve && entered_curve);
+    }
     auto weak = shared_motion; weak.acceleration_metres_per_second_squared = 0.2;
     CHECK(timing_runtime.estimate_service_timing(timed.network, timed.service, weak).cycle_minutes > plan.cycle_minutes);
     timed.network.tick(1);

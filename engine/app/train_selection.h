@@ -70,20 +70,17 @@ void visit_train_car_boxes(const rail::RailNetwork& network,
         static_cast<double>(car_lengths.size() - 1U);
     for (const double length : car_lengths) body_span += length;
     double offset = -body_span * 0.5;
+    const double visual_offset = runtime.visual_interpolation_offset(
+        vehicle_index, std::clamp(interpolation, 0.0, 1.0));
     for (const double length : car_lengths) {
         const double centre = offset + length * 0.5;
         offset += length + rail::train_coupling_gap_metres;
         auto pose = reference.dwelling ? std::optional{reference} :
-            runtime.pose_at_formation_offset(network, vehicle_index, centre);
+            runtime.pose_at_formation_offset(network, vehicle_index, centre + visual_offset);
         if (!pose) continue;
         if (reference.dwelling) {
             pose->x += std::cos(pose->heading_radians) * centre;
             pose->z += std::sin(pose->heading_radians) * centre;
-        } else if (!reference.signal_held && reference.speed_metres_per_second > 0.0) {
-            const double rewind = reference.speed_metres_per_second * runtime.config().fixed_tick_seconds *
-                (1.0 - std::clamp(interpolation, 0.0, 1.0));
-            pose->x -= std::cos(pose->heading_radians) * rewind;
-            pose->z -= std::sin(pose->heading_radians) * rewind;
         }
         const auto edge = std::find_if(network.edges().begin(), network.edges().end(),
             [&](const auto& value) { return value.id == pose->edge_id; });

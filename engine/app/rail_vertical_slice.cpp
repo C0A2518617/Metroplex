@@ -847,6 +847,7 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
             car_placements.reserve(train_document_.cars.size());
             const double body_span = rail::train_formation_body_span(train_document_);
             double formation_cursor = -body_span * 0.5;
+            const double visual_offset = train_vehicle_runtime_->visual_interpolation_offset(index, interpolation);
             for (const auto& car : train_document_.cars) {
                 const double formation_offset = formation_cursor + car.length * 0.5;
                 std::optional<rail::RailVehiclePose> car_pose;
@@ -856,19 +857,11 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
                     car_pose->z += std::sin(poses[index].heading_radians) * formation_offset;
                 } else {
                     car_pose = train_vehicle_runtime_->pose_at_formation_offset(
-                        network, index, formation_offset);
+                        network, index, formation_offset + visual_offset);
                 }
                 if (!car_pose) {
                     car_placements.clear();
                     break;
-                }
-                if (!poses[index].dwelling && !poses[index].signal_held &&
-                    poses[index].speed_metres_per_second > 0.0) {
-                    const double rewind = poses[index].speed_metres_per_second *
-                        train_vehicle_runtime_->config().fixed_tick_seconds *
-                        (1.0 - interpolation);
-                    car_pose->x -= std::cos(car_pose->heading_radians) * rewind;
-                    car_pose->z -= std::sin(car_pose->heading_radians) * rewind;
                 }
                 car_pose->elevation = train_elevations.formation_elevation(*car_pose);
                 const auto doors=rail::rail_door_state(network,states[index],poses[index],
@@ -877,7 +870,7 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
                     car_pose->elevation, car_pose->heading_radians,
                     train_vehicle_runtime_->visual_route_metres(index),doors.opening,doors.side});
                 car_placements.back().rig=graphics::rail_vehicle_render_rig(network,*train_vehicle_runtime_,
-                    index,formation_offset,car.length,train_elevations,interpolation,&train_cant);
+                    index,formation_offset,car.length,train_elevations,visual_offset,&train_cant);
                 if (const auto* service=find_service(network,poses[index].service_id)) {
                     car_placements.back().line_name=service->name;
                     car_placements.back().service_type=service->type;

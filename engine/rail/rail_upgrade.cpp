@@ -357,6 +357,9 @@ bool apply_rail_upgrade(RailNetwork& network,const RailUpgradePlan& plan,
         std::erase_if(state.edges,[&](const RailEdge& edge) { return removed.contains(edge.id); });
     } else {
         const auto& path=fresh.paths.back();
+        std::vector<RailAlignmentPoint> alignment;
+        for (const auto& p : path) alignment.push_back({p.x, p.z});
+        const auto curve_radii = rail_alignment_edge_curve_radii(alignment);
         std::vector<RailNodeId> ids;
         for (const auto& p : path) {
             const auto existing=std::find_if(state.nodes.begin(),state.nodes.end(),[&](const RailNode& n) {
@@ -424,6 +427,7 @@ bool apply_rail_upgrade(RailNetwork& network,const RailUpgradePlan& plan,
             } else { edge.bundle_id=0U; edge.lane_index=0U; edge.build_operation_id=0U; }
             edge.length=distance(path[i-1U],path[i]);
             edge.maximum_grade=std::abs(path[i].elevation-path[i-1U].elevation)/edge.length;
+            edge.maximum_speed_kmh=rail_curve_speed_limit_kmh(curve_radii[i-1U], edge.maximum_speed_kmh);
             edge.service_usage=0.0; edge.volume_capacity_ratio=0.0;
             state.edges.push_back(edge);
         }
