@@ -57,6 +57,15 @@ test('Create payload atomically includes the last clicked settings before snapsh
  m.apply({...snapshot,difficulty:'Normal',startPreset:'Empty',tutorialEnabled:true},'ignored');
  const command=m.submit();assert.equal(command.difficulty,'Hard');assert.equal(command.startPreset,'RailReady');assert.equal(command.tutorialEnabled,false);assert.equal(command.presetId,'Japan');assert.ok(/^[A-Za-z0-9_.:-]{1,64}$/.test(command.requestId));
 });
+test('World options default off and travel in the create payload only',()=>{
+ const {m,snapshot}=setup();m.next();m.rename('川瀬市');
+ let command=m.submit();assert.equal(command.infiniteFunds,false);assert.equal(command.unlockAll,false);
+ m.apply({...snapshot,createStatus:{requestId:command.requestId,state:'error',message:'x'}},'');
+ assert.equal(m.setSetting('infiniteFunds',true),true);assert.equal(m.setSetting('unlockAll',true),true);
+ m.apply({...snapshot,infiniteFunds:false,unlockAll:false},'');
+ command=m.submit();assert.equal(command.infiniteFunds,true);assert.equal(command.unlockAll,true);
+ assert.equal(m.setSetting('cheatMode',true),false);
+});
 test('Acknowledged settings resume following native state',()=>{
  const {m,snapshot}=setup();m.setSetting('difficulty','Hard');m.apply({...snapshot,difficulty:'Hard'},'');assert.equal(m.state.pendingSettings.difficulty,undefined);m.apply({...snapshot,difficulty:'Easy'},'');assert.equal(m.state.settings.difficulty,'Easy');
 });

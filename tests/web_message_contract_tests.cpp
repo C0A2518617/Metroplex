@@ -126,6 +126,14 @@ int main() {
     invalid_create("自然市🌆",std::string(97,'x'));
     invalid_create("city-1",std::string(65,'x'));
     invalid_create("\"tutorialEnabled\":true","\"tutorialEnabled\":\"true\"");
+    invalid_create("\"tutorialEnabled\":true","\"tutorialEnabled\":true,\"infiniteFunds\":\"yes\"");
+    invalid_create("\"tutorialEnabled\":true","\"tutorialEnabled\":true,\"unlockAll\":1");
+    invalid_create("\"tutorialEnabled\":true","\"tutorialEnabled\":true,\"freeMoney\":true");
+    {
+        auto with_options=natural_create;
+        with_options.replace(with_options.find("\"tutorialEnabled\":true"),22,"\"tutorialEnabled\":true,\"infiniteFunds\":true,\"unlockAll\":false");
+        CHECK(metroplex::ui::validate_web_message(with_options).accepted);
+    }
     invalid_create("\"presetId\":\"NaturalTerrainV1\"","\"presetId\":\"NaturalTerrainV1\",\"presetId\":\"Japan\"");
     for(const auto& json:std::vector<std::string>{
         R"({"type":"newWorldPreset","presetId":"Natural"})",

@@ -340,7 +340,8 @@
                     create_new_world({message.string("requestId").value_or(""),
                         message.string("cityName").value_or(""),message.string("presetId").value_or(""),
                         message.string("difficulty").value_or(""),message.string("startPreset").value_or(""),
-                        message.boolean("tutorialEnabled")});
+                        message.boolean("tutorialEnabled"),
+                        message.boolean("infiniteFunds").value_or(false),message.boolean("unlockAll").value_or(false)});
                     continue;
                 }
                 if (*type == "newGameDifficulty") {

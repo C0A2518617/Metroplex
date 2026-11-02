@@ -197,7 +197,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "newGameGuide") return "type enabled";
     if (type == "terrainVisualization") return "type mode";
     if (type == "newWorldPreset") return "type presetId";
-    if (type == "newWorldCreate") return "type requestId cityName presetId difficulty startPreset tutorialEnabled";
+    if (type == "newWorldCreate") return "type requestId cityName presetId difficulty startPreset tutorialEnabled infiniteFunds unlockAll";
     if (type == "audioSettings") return "type channel value";
     if (type == "displaySettings") return "type frameRate";
     if (type == "musicPlayer") return "type action track";
@@ -467,7 +467,9 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
             string_field("requestId") && game::new_world_request::valid_request_id(find_field(fields,"requestId")->string_value) &&
             string_field("cityName") && game::new_world_request::valid_name(find_field(fields,"cityName")->string_value) &&
             string_is("difficulty", {"Easy","Normal","Hard"}) &&
-            string_is("startPreset", {"Empty","RailReady"}) && bool_is("tutorialEnabled");
+            string_is("startPreset", {"Empty","RailReady"}) && bool_is("tutorialEnabled") &&
+            (find_field(fields,"infiniteFunds")==nullptr || bool_is("infiniteFunds")) &&
+            (find_field(fields,"unlockAll")==nullptr || bool_is("unlockAll"));
     }
     else if (type == "audioSettings") valid = string_is("channel", {"master", "effects", "ambient", "music"}) && number_is("value", 0.0, 1.0);
     else if (type == "displaySettings") valid = number_is("frameRate",30.0,240.0,true);

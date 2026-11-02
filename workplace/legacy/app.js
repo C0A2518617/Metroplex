@@ -113,6 +113,14 @@ document.querySelectorAll('[data-new-game-guide]').forEach(button =>
     window.chrome?.webview?.postMessage({type:'newGameGuide', enabled:value});
     if (latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
   }));
+// Sent only inside newWorldCreate, so there is no separate native message.
+document.querySelectorAll('[data-new-game-infinite-funds],[data-new-game-unlock-all]').forEach(button =>
+  button.addEventListener('click', () => {
+    const key = button.hasAttribute('data-new-game-infinite-funds') ? 'infiniteFunds' : 'unlockAll';
+    const value = (key === 'infiniteFunds' ? button.dataset.newGameInfiniteFunds : button.dataset.newGameUnlockAll) === 'true';
+    if (!newWorldWizard.setSetting(key, value)) return;
+    if (latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
+  }));
 document.querySelectorAll('[data-audio-channel]').forEach(input =>
   input.addEventListener('input', () => window.chrome?.webview?.postMessage({
     type:'audioSettings', channel:input.dataset.audioChannel, value:Number(input.value)
@@ -261,7 +269,7 @@ function newWorldMapId(snapshot) {
 function createNewWorldWizardModel() {
   const state = {active:false, step:'map', mapId:null, pendingMap:null,
     name:'', creating:false, canceling:false, requestId:'', error:'', errorCode:'None',
-    settings:{difficulty:'Normal', startPreset:'Empty', tutorialEnabled:true}, pendingSettings:{}};
+    settings:{difficulty:'Normal', startPreset:'Empty', tutorialEnabled:true, infiniteFunds:false, unlockAll:false}, pendingSettings:{}};
   let sequence = 0;
   const requestPrefix = `city-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`;
   return {
@@ -272,7 +280,7 @@ function createNewWorldWizardModel() {
         Object.assign(state, {step:'map', mapId:newWorldMapId(snapshot), pendingMap:null,
           name:defaultName, creating:false, canceling:false, requestId:'', error:'', errorCode:'None',
           settings:{difficulty:snapshot.difficulty || 'Normal', startPreset:snapshot.startPreset || 'Empty',
-            tutorialEnabled:snapshot.tutorialEnabled !== false}, pendingSettings:{}});
+            tutorialEnabled:snapshot.tutorialEnabled !== false, infiniteFunds:false, unlockAll:false}, pendingSettings:{}});
       }
       state.active = active;
       if (!active) { state.creating = false; state.canceling = false; return; }
@@ -309,7 +317,7 @@ function createNewWorldWizardModel() {
     back() { if (state.creating || state.canceling) return false; state.step = 'map'; return true; },
     rename(value) { if (!state.creating) { state.name = value; state.error = ''; } },
     setSetting(key, value) {
-      if (!state.active || state.creating || state.canceling || !['difficulty','startPreset','tutorialEnabled'].includes(key)) return false;
+      if (!state.active || state.creating || state.canceling || !['difficulty','startPreset','tutorialEnabled','infiniteFunds','unlockAll'].includes(key)) return false;
       state.settings[key] = value; state.pendingSettings[key] = value;
       return true;
     },
@@ -321,7 +329,8 @@ function createNewWorldWizardModel() {
       state.requestId = `${requestPrefix}-${++sequence}`;
       return {type:'newWorldCreate', requestId:state.requestId, cityName:state.name, presetId:state.mapId,
         difficulty:state.settings.difficulty, startPreset:state.settings.startPreset,
-        tutorialEnabled:state.settings.tutorialEnabled};
+        tutorialEnabled:state.settings.tutorialEnabled,
+        infiniteFunds:state.settings.infiniteFunds, unlockAll:state.settings.unlockAll};
     },
     cancel() {
       if (!state.active || state.creating || state.canceling) return null;
@@ -397,6 +406,11 @@ function renderNewWorldWizard(snapshot) {
       button.classList.toggle('selected', value === state.settings[key]);
     });
   }
+  for (const [selector, key, attribute] of [
+    ['[data-new-game-infinite-funds]','infiniteFunds','newGameInfiniteFunds'],
+    ['[data-new-game-unlock-all]','unlockAll','newGameUnlockAll']
+  ]) wizardLayer.querySelectorAll(selector).forEach(button =>
+    button.classList.toggle('selected', (button.dataset[attribute] === 'true') === Boolean(state.settings[key])));
   for (const [key, id] of [['difficulty','newWorldDifficultyNote'],['startPreset','newWorldPresetNote'],['tutorialEnabled','newWorldGuideNote']]) {
     if (state.pendingSettings[key] !== undefined) document.getElementById(id).textContent =
       uiString('設定の反映を待っています…', 'Updating the setting…');

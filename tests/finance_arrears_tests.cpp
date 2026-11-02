@@ -138,8 +138,34 @@ void support_transition_and_saved_rates() {
     near(economy::monthly_from_hourly(10.0),7200.0,"rail monthly unit");
 }
 }
+void infinite_funds_never_decline() {
+    // Unaffordable by any ordinary city: cost and upkeep far exceed starting cash.
+    Fixture fixture(1000U);
+    auto cfg=config(10.0,0.0,5'000.0);
+    finance::MunicipalFinanceSystem normal(1U,cfg);
+    require(!normal.record_capital_expenditure(1'000.0,"too expensive"),"ordinary city cannot overspend");
+    cfg.initial_cash=finance::MunicipalFinanceSystem::infinite_cash_level;
+    finance::MunicipalFinanceSystem city(1U,cfg);
+    city.set_infinite_funds(true);
+    const auto level=finance::MunicipalFinanceSystem::infinite_cash_level;
+    require(city.record_capital_expenditure(level/2.0,"huge build"),"infinite funds pay any construction");
+    near(city.cash_balance(),level,"construction does not reduce cash");
+    // Posting tops cash back up outside the ledger, so skip Fixture::post's reconciliation here.
+    for(std::uint64_t tick=1U;tick<=24U;++tick) {
+        require(city.tick(tick,fixture.world,fixture.economy,fixture.housing,fixture.land,fixture.civic,fixture.roads).updated,"posting failed");
+        require(city.validate_invariants(),"finance invariants");
+    }
+    require(city.cash_balance()>=level-1e-6,"upkeep and deficits do not reduce cash");
+    require(city.outstanding_debt()<=1e-9,"no borrowing is needed");
+    // A restored runtime keeps the high balance; the switch itself is runtime-only.
+    auto state=city.capture_persistent_state();
+    finance::MunicipalFinanceSystem resumed(1U);
+    require(resumed.restore_persistent_state(state),"restore");
+    resumed.set_infinite_funds(true);
+    require(resumed.record_capital_expenditure(level/4.0,"after load")&&resumed.cash_balance()>=level-1e-6,"still infinite after load");
+}
 int main() {
-    try {partial_and_continuation();no_cash_and_manual_settlement();no_phantom_credit_room();funded_reserve_and_borrowing();support_transition_and_saved_rates();
+    try {infinite_funds_never_decline();partial_and_continuation();no_cash_and_manual_settlement();no_phantom_credit_room();funded_reserve_and_borrowing();support_transition_and_saved_rates();
         std::cout<<"Finance arrears, maturity, manual settlement, finance-section save/load, support lag and cash conservation PASS\n";return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

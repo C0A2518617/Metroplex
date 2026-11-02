@@ -219,7 +219,8 @@ void legacy_pacing_save_and_guide_tests() {
     // calendar and game state as one made at the original pace.
     const auto patch_legacy_mode = [&](std::uint8_t mode) {
         std::fstream file(path, std::ios::in | std::ios::out | std::ios::binary);
-        file.seekp(-1, std::ios::end);
+        // The legacy mode byte precedes the two world-option flags (infinite funds, unlock all).
+        file.seekp(-3, std::ios::end);
         file.put(static_cast<char>(mode));
         CHECK(file.good());
     };
@@ -232,7 +233,7 @@ void legacy_pacing_save_and_guide_tests() {
     CHECK(save_game_session(path, restored.capture_persistent_state(), &error));
     {
         std::ifstream file(path, std::ios::binary);
-        file.seekg(-1, std::ios::end);
+        file.seekg(-3, std::ios::end);
         CHECK(file.get() == 0);
     }
     patch_legacy_mode(255U);

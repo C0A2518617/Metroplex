@@ -94,7 +94,7 @@ void GameSession::start_new_game() {
     objectives_ = default_objectives(rules_.ticks_per_month);
     tutorial_ = {}; tutorial_.enabled = rules_.tutorial_enabled && (rules_.mode == GameMode::Standard || rules_.mode == GameMode::Demo); tutorial_.active = tutorial_.enabled; tutorial_.started_tick = 0;
     unlocked_ = {UnlockId::LocalStreet, UnlockId::Residential, UnlockId::Commercial, UnlockId::BasicElectricity, UnlockId::BasicWater, UnlockId::BasicSewage};
-    if (rules_.mode == GameMode::Sandbox) {
+    if (rules_.mode == GameMode::Sandbox || rules_.unlock_all) {
         unlocked_.clear();
         for (std::size_t i = 0U; i < static_cast<std::size_t>(UnlockId::Count); ++i) {
             const auto id = static_cast<UnlockId>(i);

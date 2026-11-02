@@ -159,7 +159,7 @@ void session_tests(const std::filesystem::path& dir) {
     CHECK(saved.active_events.empty() && saved.event_history.empty());
     CHECK(save_game_session(path,saved,&error));
     GameSessionPersistentState loaded; SaveMetadata metadata;
-    CHECK(load_game_session(path,loaded,&error,&metadata) && metadata.save_version==11);
+    CHECK(load_game_session(path,loaded,&error,&metadata) && metadata.save_version==12);
     GameSession restored; CHECK(restored.restore_persistent_state(loaded,&error));
     CHECK(restored.achievements_eligible() && restored.achievements_earned()==programmes.achievements_earned());
     CHECK(loaded.tutorial.observed_actions==saved.tutorial.observed_actions);
@@ -174,7 +174,15 @@ void session_tests(const std::filesystem::path& dir) {
     // pre-tail payload is identical across v6-v9; rebuild each real tail
     // instead of pretending every schema change was a final append.
     std::ifstream in(path,std::ios::binary);
-    const std::string version_eleven((std::istreambuf_iterator<char>(in)),{});
+    const std::string version_twelve((std::istreambuf_iterator<char>(in)),{});
+    // v12 appended the two world-option flags after the v11 tail byte.
+    auto version_eleven = version_twelve.substr(0U, version_twelve.size() - 2U);
+    patch_save_version(version_eleven, 11U);
+    loaded = {};
+    const auto legacy_eleven = dir / "legacy-v11.session";
+    write_bytes(legacy_eleven, version_eleven);
+    CHECK(load_game_session(legacy_eleven, loaded, &error, &metadata));
+    CHECK(metadata.save_version == 11 && !loaded.rules.infinite_funds && !loaded.rules.unlock_all);
     auto version_ten = version_eleven.substr(0U, version_eleven.size() - 1U);
     patch_save_version(version_ten, 10U);
     const auto legacy_ten = dir / "legacy-v10.session";
@@ -227,7 +235,8 @@ void session_tests(const std::filesystem::path& dir) {
     CHECK(save_game_session(demo_path, demo.capture_persistent_state(), &error));
     std::ifstream demo_stream(demo_path, std::ios::binary);
     const std::string demo_v11((std::istreambuf_iterator<char>(demo_stream)), {});
-    auto demo_v10 = demo_v11.substr(0U, demo_v11.size() - 1U);
+    // v12 appended two world-option flags after the v11 tail byte.
+    auto demo_v10 = demo_v11.substr(0U, demo_v11.size() - 3U);
     patch_save_version(demo_v10, 10U);
     CHECK(demo_v10.size() >= sizeof(std::uint64_t));
     const auto truncated_demo_path = dir / "demo-v10-truncated.session";
@@ -244,6 +253,30 @@ void session_tests(const std::filesystem::path& dir) {
     GameSession resumed;
     CHECK(resumed.restore_persistent_state(legacy_demo, &error));
     CHECK(resumed.demo_remaining_seconds() == 30U * 60U);
+
+    // World-creation options: unlock_all opens every player-facing unlock at
+    // the start, a plain city does not, and both flags survive save and load.
+    GameSession plain(rules);
+    plain.start_new_game();
+    CHECK(!plain.is_unlocked(UnlockId::Rail) && !plain.is_unlocked(UnlockId::RapidRail));
+    auto option_rules = rules;
+    option_rules.unlock_all = true;
+    option_rules.infinite_funds = true;
+    GameSession optioned(option_rules);
+    optioned.start_new_game();
+    for (std::size_t i = 0U; i < static_cast<std::size_t>(UnlockId::Count); ++i) {
+        const auto id = static_cast<UnlockId>(i);
+        if (GameSession::unlock_has_player_facing_feature(id)) CHECK(optioned.is_unlocked(id));
+    }
+    CHECK(optioned.rules().mode == GameMode::Standard);
+    const auto options_path = dir / "options.session";
+    CHECK(save_game_session(options_path, optioned.capture_persistent_state(), &error));
+    GameSessionPersistentState options_loaded{};
+    CHECK(load_game_session(options_path, options_loaded, &error, &metadata));
+    GameSession options_restored;
+    CHECK(options_restored.restore_persistent_state(options_loaded, &error));
+    CHECK(options_restored.rules().unlock_all && options_restored.rules().infinite_funds);
+    CHECK(options_restored.is_unlocked(UnlockId::Rail) && options_restored.is_unlocked(UnlockId::RapidRail));
 }
 
 int main() {

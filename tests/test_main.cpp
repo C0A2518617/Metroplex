@@ -14688,7 +14688,7 @@ void shipping_demo_save_tests() {
     game::GameSessionPersistentState loaded{}; shipping::SaveLoadReport report{}; CHECK(manager.load(shipping::SaveSlot::ManualSave, loaded, &report));
     CHECK(loaded.rules.mode == game::GameMode::Demo && loaded.demo_state == game::DemoState::Ending);
     CHECK(loaded.demo_play_microseconds == game::demo_play_limit_microseconds);
-    CHECK(report.metadata.save_version == 11U && report.metadata.product_edition == game::ProductEdition::Demo);
+    CHECK(report.metadata.save_version == 12U && report.metadata.product_edition == game::ProductEdition::Demo);
     shipping::CitySaveState transfer{};
     transfer.session = loaded;
     transfer.world.simulation_tick = 4U;

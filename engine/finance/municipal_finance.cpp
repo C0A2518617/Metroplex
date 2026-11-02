@@ -391,6 +391,7 @@ bool MunicipalFinanceSystem::repay(double amount) noexcept {
     const auto accepted = std::min({amount, cash_balance_, outstanding_debt_});
     const auto overdue_payment = std::min(accepted, overdue_principal());
     cash_balance_ -= accepted;
+    top_up_infinite_cash();
     reduce_bonds(accepted);
     metrics_.unfunded_expenditure = std::max(0.0,
         metrics_.unfunded_expenditure - overdue_payment);
@@ -422,6 +423,7 @@ bool MunicipalFinanceSystem::redeem_bond(std::uint64_t bond_id, double amount) n
             metrics_.unfunded_expenditure - amount);
     found->principal = std::max(0.0, found->principal - amount);
     cash_balance_ -= amount;
+    top_up_infinite_cash();
     record_cash_transaction(CashTransactionKind::DebtRepayment, "Early bond redemption", -amount);
     std::erase_if(bonds_, [](const MunicipalBondState& bond) { return bond.principal <= 1.0e-9; });
     refresh_debt_totals();
@@ -496,6 +498,7 @@ bool MunicipalFinanceSystem::record_capital_expenditure(double amount,
         return false;
     if (amount <= 1.0e-9) return true;
     cash_balance_ = std::max(0.0, cash_balance_ - amount);
+    top_up_infinite_cash();
     pending_capital_expenditure_ = std::min(std::numeric_limits<double>::max() / 4.0, pending_capital_expenditure_ + amount);
     record_cash_transaction(CashTransactionKind::Construction, label, -amount);
     recompute_hash();
@@ -527,6 +530,7 @@ bool MunicipalFinanceSystem::purchase_parcel(
     if (cost <= 0.0 || cost > cash_balance_ + 1.0e-6 ||
         !parcels.purchase_municipal_land(reference, cost, tick)) return false;
     cash_balance_ = std::max(0.0, cash_balance_ - cost);
+    top_up_infinite_cash();
     record_cash_transaction(CashTransactionKind::AssetPurchase,
         "Municipal land acquisition", -cost);
     recompute_hash();
@@ -755,6 +759,7 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
     current_cash_flow_.operating_expenditure = expenditure_.operating_total;
     current_cash_flow_.debt_service = expenditure_.debt_service;
     cash_balance_ += fiscal_surplus_deficit_;
+    top_up_infinite_cash();
     if (cash_balance_ < 0.0 && reserve_balance_ > 0.0) {
         const auto transfer = std::min(reserve_balance_, -cash_balance_);
         reserve_balance_ -= transfer;
@@ -783,6 +788,7 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
             config_.reserve_target - reserve_balance_);
         reserve_balance_ += transfer;
         cash_balance_ = std::max(0.0, cash_balance_ - transfer);
+        top_up_infinite_cash();
         record_cash_transaction(CashTransactionKind::ReserveTransfer,
             "Reserve allocation", -transfer);
     }
@@ -812,6 +818,21 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
     apply_feedback(economy, housing, land_use);
     last_update_tick_ = tick_value; has_update_tick_ = true; recompute_hash();
     return metrics_;
+}
+
+void MunicipalFinanceSystem::top_up_infinite_cash() noexcept {
+    if (!infinite_funds_ || cash_balance_ >= infinite_cash_level) return;
+    cash_balance_ = infinite_cash_level;
+    current_cash_flow_.closing_cash = cash_balance_;
+}
+
+void MunicipalFinanceSystem::set_infinite_funds(bool enabled) noexcept {
+    if (infinite_funds_ == enabled) return;
+    infinite_funds_ = enabled;
+    if (!enabled) return;
+    top_up_infinite_cash();
+    construction_frozen_ = false;
+    recompute_hash();
 }
 
 void MunicipalFinanceSystem::set_construction_frozen(bool frozen) noexcept {
