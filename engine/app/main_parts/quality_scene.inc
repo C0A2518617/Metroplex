@@ -4,7 +4,7 @@
         struct QualityScene {
             std::vector<QualitySceneTrack> tracks;
             std::vector<QualitySceneTrain> trains;
-            std::string camera; std::array<double,7> direct{}; double distance_scale=1.; bool fence=true;
+            std::string camera; std::array<double,7> direct{}; double distance_scale=1.; bool fence=true, catenary=false, signals=false;
             std::array<double,3> minimum{}, maximum{};
             bool has_head=false; double head_x{}, head_z{}, head_height{}, head_heading{}, visible_length{};
         } quality_scene;
@@ -41,7 +41,12 @@
                         row>>quality_scene.distance_scale;
                         if (!row || !std::isfinite(quality_scene.distance_scale) || quality_scene.distance_scale<.3 || quality_scene.distance_scale>3.) throw std::runtime_error("invalid scene distance scale");
                     }
-                } else if (kind=="fence") { int value=-1; row>>value; if (value!=0 && value!=1) throw std::runtime_error("invalid scene fence"); quality_scene.fence=value!=0; }
+                } else if (kind=="fence" || kind=="catenary" || kind=="signals") {
+                    int value=-1; row>>value; if (value!=0 && value!=1) throw std::runtime_error("invalid scene flag");
+                    if (kind=="fence") quality_scene.fence=value!=0;
+                    else if (kind=="catenary") quality_scene.catenary=value!=0;
+                    else quality_scene.signals=value!=0;
+                }
                 else throw std::runtime_error("unknown scene line");
                 std::string extra; if (!row || row>>extra) throw std::runtime_error("invalid scene line");
             }
@@ -92,7 +97,7 @@
                 }
             }
             if (!valid) report<<"error="<<validation_error<<'\n';
-            auto mesh=graphics::build_rail_mesh(tracks,0,&terrain_heightfield,nullptr,nullptr,graphics::CorridorRenderLod::Near,true,false);
+            auto mesh=graphics::build_rail_mesh(tracks,0,&terrain_heightfield,nullptr,nullptr,graphics::CorridorRenderLod::Near,true,quality_scene.catenary,quality_scene.signals);
             if (!quality_scene.fence) {
                 std::vector<std::uint32_t> indices;
                 for (std::size_t i=0;i+2<mesh.indices.size();i+=3) {

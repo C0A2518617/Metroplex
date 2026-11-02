@@ -51,6 +51,21 @@ class CaptureSceneTests(unittest.TestCase):
         direct['camera'] = {'eye': [0, 1, 2], 'target': [0, 0, 0], 'fov': 60, 'distance_scale': 0.7}
         self.assertIn('camera direct 0 1 2 0 0 0 60\n', scene.expand_scene(direct))
 
+    def test_catenary_and_signal_flags(self):
+        text = scene.expand_scene(self.data)
+        self.assertIn('catenary 0\n', text)
+        self.assertIn('signals 0\n', text)
+        for name in ('catenary', 'signals'):
+            for value in (True, False):
+                variant = copy.deepcopy(self.data)
+                variant[name] = value
+                self.assertIn(f'{name} {int(value)}\n', scene.expand_scene(variant))
+            for value in (0, 1, 'true', None):
+                variant = copy.deepcopy(self.data)
+                variant[name] = value
+                with self.subTest(name=name, value=value), self.assertRaises(ValueError):
+                    scene.expand_scene(variant)
+
     def test_cache_key_depends_on_content_not_order(self):
         reordered = dict(reversed(list(self.data.items())))
         self.assertEqual(scene.cache_key(self.data), scene.cache_key(reordered))

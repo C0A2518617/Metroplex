@@ -1,0 +1,13 @@
+{
+  "terrain": "flat",
+  "hour": 12,
+  "lit": false,
+  "fence": false,
+  "catenary": true,
+  "signals": true,
+  "tracks": [
+    {"lanes": 2, "structure": "ground", "points": [[-60, 0], [-30, 0], [0, 0], [30, 0], [60, 0]]}
+  ],
+  "trains": [],
+  "camera": {"eye": [-23, 8, 17], "target": [0, 4, 0], "fov": 50}
+}

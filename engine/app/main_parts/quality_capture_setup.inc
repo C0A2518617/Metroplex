@@ -160,7 +160,7 @@
                     else { add_track(-2.2); add_track(2.2); }
                 }
                 if (quality_index!=5) specimen=graphics::build_rail_mesh(tracks,0,&terrain_heightfield,nullptr,nullptr,
-                    graphics::CorridorRenderLod::Near,true,false);
+                    graphics::CorridorRenderLod::Near,true,true,true);
             } else if (quality_kind==L"rail-grade" && quality_index<3) {
                 // Diagnostic specimen only: the same placement validation and
                 // permanent renderer used by live signed-height construction.
