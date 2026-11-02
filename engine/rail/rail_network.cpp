@@ -2059,47 +2059,130 @@ bool RailNetwork::remove_edge(RailEdgeId id) {
     return true;
 }
 
-std::size_t RailNetwork::remove_track_section(RailEdgeId id) {
+std::size_t RailNetwork::remove_track_section(RailEdgeId id, double edge_fraction) {
     const auto* selected = find_edge(id);
     if (selected == nullptr || !selected->enabled || selected->station_internal) return 0U;
     const auto elevation_mode = selected->elevation_mode;
+    const RailBundleId bundle_id = selected->bundle_id;
     std::unordered_set<RailEdgeId> section{id};
 
-    const auto extend = [&](RailNodeId node_id, RailNodeId previous_node_id) {
-        RailEdgeId previous_edge_id = id;
-        while (true) {
-            std::vector<const RailEdge*> incident;
-            for (const auto& edge : edges_) {
-                if (edge.enabled && (edge.from == node_id || edge.to == node_id))
-                    incident.push_back(&edge);
+    if (bundle_id != 0U) {
+        const auto* selected_bundle = bundle(bundle_id);
+        if (selected_bundle == nullptr) return 0U;
+        // Boundaries on any lane apply to every lane, in centreline distance.
+        double selected_s = 0.0;
+        bool found_selected = false;
+        std::vector<double> boundaries;
+        for (const auto& lane : selected_bundle->lanes) {
+            for (const auto& entry : lane.edges) {
+                const auto* edge = find_edge(entry.edge_id);
+                if (edge == nullptr) return 0U;
+                if (entry.edge_id == id) {
+                    const double fraction = std::isfinite(edge_fraction) ?
+                        std::clamp(edge_fraction, 0.0, 1.0) : 0.5;
+                    selected_s = std::lerp(entry.s_begin, entry.s_end,
+                        entry.forward ? fraction : 1.0 - fraction);
+                    selected_s = std::clamp(selected_s,
+                        std::nextafter(entry.s_begin, entry.s_end),
+                        std::nextafter(entry.s_end, entry.s_begin));
+                    found_selected = true;
+                }
+                const auto boundary = [&](RailNodeId node_id) {
+                    std::size_t degree = 0U;
+                    bool outside = false;
+                    for (const auto& incident : edges_) {
+                        if (!incident.enabled || (incident.from != node_id && incident.to != node_id)) continue;
+                        ++degree;
+                        outside = outside || incident.bundle_id != bundle_id || incident.station_internal;
+                    }
+                    if (degree != 2U || outside) return true;
+                    for (const auto& station : stations_) {
+                        if (contains_topology_node(station_topology_nodes(nodes_, edges_, station), node_id))
+                            return true;
+                    }
+                    return false;
+                };
+                if (boundary(entry.forward ? edge->from : edge->to)) boundaries.push_back(entry.s_begin);
+                if (boundary(entry.forward ? edge->to : edge->from)) boundaries.push_back(entry.s_end);
             }
-            // Station topology and junctions are intentional deletion boundaries.
-            if (incident.size() != 2U) break;
-            const RailEdge* next = incident[0]->id == previous_edge_id ? incident[1] :
-                incident[1]->id == previous_edge_id ? incident[0] : nullptr;
-            if (next == nullptr || next->station_internal ||
-                next->elevation_mode != elevation_mode || section.contains(next->id)) break;
-            const auto next_node_id = next->from == node_id ? next->to : next->from;
-            const auto* previous_node = find_node(previous_node_id);
-            const auto* node = find_node(node_id);
-            const auto* next_node = find_node(next_node_id);
-            if (previous_node == nullptr || node == nullptr || next_node == nullptr) break;
-            const double ax = node->x - previous_node->x;
-            const double az = node->z - previous_node->z;
-            const double bx = next_node->x - node->x;
-            const double bz = next_node->z - node->z;
-            const double divisor = std::hypot(ax, az) * std::hypot(bx, bz);
-            if (divisor <= 1.0e-8 || (ax * bx + az * bz) / divisor < 0.94) break;
-            section.insert(next->id);
-            previous_node_id = node_id;
-            node_id = next_node_id;
-            previous_edge_id = next->id;
         }
-    };
-    extend(selected->from, selected->to);
-    extend(selected->to, selected->from);
+        if (!found_selected) return 0U;
+        double begin = -std::numeric_limits<double>::infinity();
+        double end = std::numeric_limits<double>::infinity();
+        for (const double boundary_s : boundaries) {
+            if (boundary_s <= selected_s) begin = std::max(begin, boundary_s);
+            else end = std::min(end, boundary_s);
+        }
 
-    for (const auto edge_id : section) remove_bundle_edge(edge_id);
+        // Splitting can fail for a very short edge. Restore all state in that case.
+        const auto before_split = *this;
+        for (const double cut : {begin, end}) {
+            if (!std::isfinite(cut)) continue;
+            const auto lanes = bundle(bundle_id)->lanes;
+            for (const auto& lane : lanes) for (const auto& entry : lane.edges) {
+                if (cut <= entry.s_begin + 1.0e-7 || cut >= entry.s_end - 1.0e-7) continue;
+                const auto* edge = find_edge(entry.edge_id);
+                const auto* from = edge ? find_node(edge->from) : nullptr;
+                const auto* to = edge ? find_node(edge->to) : nullptr;
+                if (from == nullptr || to == nullptr) { *this = before_split; return 0U; }
+                double fraction = (cut - entry.s_begin) / (entry.s_end - entry.s_begin);
+                if (!entry.forward) fraction = 1.0 - fraction;
+                const double x = std::lerp(from->x, to->x, fraction);
+                const double z = std::lerp(from->z, to->z, fraction);
+                if (split_edge_at(entry.edge_id, x, z) == 0U) { *this = before_split; return 0U; }
+            }
+        }
+        section.clear();
+        for (const auto& lane : bundle(bundle_id)->lanes) for (const auto& entry : lane.edges) {
+            if (entry.s_begin >= begin - 1.0e-7 && entry.s_end <= end + 1.0e-7)
+                section.insert(entry.edge_id);
+        }
+    } else {
+        const auto extend = [&](RailNodeId node_id, RailNodeId previous_node_id) {
+            RailEdgeId previous_edge_id = id;
+            while (true) {
+                std::vector<const RailEdge*> incident;
+                for (const auto& edge : edges_) {
+                    if (edge.enabled && (edge.from == node_id || edge.to == node_id))
+                        incident.push_back(&edge);
+                }
+                // Station topology and junctions are intentional deletion boundaries.
+                if (incident.size() != 2U) break;
+                const RailEdge* next = incident[0]->id == previous_edge_id ? incident[1] :
+                    incident[1]->id == previous_edge_id ? incident[0] : nullptr;
+                if (next == nullptr || next->station_internal ||
+                    next->elevation_mode != elevation_mode || section.contains(next->id)) break;
+                const auto next_node_id = next->from == node_id ? next->to : next->from;
+                const auto* previous_node = find_node(previous_node_id);
+                const auto* node = find_node(node_id);
+                const auto* next_node = find_node(next_node_id);
+                if (previous_node == nullptr || node == nullptr || next_node == nullptr) break;
+                const double ax = node->x - previous_node->x;
+                const double az = node->z - previous_node->z;
+                const double bx = next_node->x - node->x;
+                const double bz = next_node->z - node->z;
+                const double divisor = std::hypot(ax, az) * std::hypot(bx, bz);
+                if (divisor <= 1.0e-8 || (ax * bx + az * bz) / divisor < 0.94) break;
+                section.insert(next->id);
+                previous_node_id = node_id;
+                node_id = next_node_id;
+                previous_edge_id = next->id;
+            }
+        };
+        extend(selected->from, selected->to);
+        extend(selected->to, selected->from);
+    }
+
+    // Process each lane in distance order while the membership table is intact.
+    std::vector<RailEdgeId> removal_order;
+    if (bundle_id != 0U) {
+        for (const auto& lane : bundle(bundle_id)->lanes) for (const auto& entry : lane.edges) {
+            if (section.contains(entry.edge_id)) removal_order.push_back(entry.edge_id);
+        }
+    } else {
+        removal_order.assign(section.begin(), section.end());
+    }
+    for (const auto edge_id : removal_order) remove_bundle_edge(edge_id);
     edges_.erase(std::remove_if(edges_.begin(), edges_.end(), [&](const RailEdge& edge) {
         return section.contains(edge.id);
     }), edges_.end());

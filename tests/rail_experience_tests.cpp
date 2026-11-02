@@ -290,6 +290,61 @@ int main() {
         }
         CHECK(paired.validate_bundles(nullptr));
     }
+    // Demolition of either lane removes the whole bundle section.
+    for (const std::size_t selected_lane : {0U, 1U}) {
+        rail::RailNetwork demolition;
+        terrain::TerrainEditResult demolition_edit;
+        rail::RailPlayerBundleRequest demolition_spec{{{0, 20}, {100, 20}}, {0, 1}, 2};
+        const std::vector<rail::RailTrackPlacementRequest> demolition_requests{
+            {0, 17.8, 100, 17.8}, {0, 22.2, 100, 22.2}};
+        CHECK(demolition.build_tracks_with_earthworks_atomic(demolition_requests, terrain,
+            demolition_edit, nullptr, {}, &demolition_spec).success());
+        CHECK(demolition.bundles().size() == 1U && demolition.bundles()[0].lanes.size() == 2U);
+        const auto selected_id = demolition.bundles()[0].lanes[selected_lane].edges[0].edge_id;
+        CHECK(demolition.remove_track_section(selected_id) == 2U);
+        CHECK(demolition.edges().empty() && demolition.bundles().empty() && demolition.validate_bundles());
+    }
+    {
+        rail::RailNetwork junction_removal;
+        terrain::TerrainEditResult junction_edit;
+        rail::RailPlayerBundleRequest junction_spec{{{0, 20}, {100, 20}}, {0, 1}, 2};
+        const std::vector<rail::RailTrackPlacementRequest> junction_requests{
+            {0, 17.8, 100, 17.8}, {0, 22.2, 100, 22.2}};
+        CHECK(junction_removal.build_tracks_with_earthworks_atomic(junction_requests, terrain,
+            junction_edit, nullptr, {}, &junction_spec).success());
+        const auto main_bundle_id = junction_removal.bundles()[0].id;
+        const auto branch_track = junction_removal.build_track({50, 17.8, 50, -25}, terrain);
+        CHECK(branch_track.success());
+        const auto* main_bundle = junction_removal.bundle(main_bundle_id);
+        CHECK(main_bundle && main_bundle->lanes[0].edges.size() == 2U);
+        const auto left_id = main_bundle->lanes[0].edges[0].edge_id;
+        const auto right_id = main_bundle->lanes[0].edges[1].edge_id;
+        const auto opposite_id = main_bundle->lanes[1].edges[0].edge_id;
+        auto opposite_removal = junction_removal;
+        CHECK(opposite_removal.remove_track_section(opposite_id, 0.25) == 2U);
+        CHECK(opposite_removal.validate_bundles() && opposite_removal.bundle(main_bundle_id));
+        CHECK(opposite_removal.bundle(main_bundle_id)->lanes.size() == 2U);
+        CHECK(std::any_of(opposite_removal.edges().begin(), opposite_removal.edges().end(),
+            [right_id](const auto& edge) { return edge.id == right_id; }));
+        CHECK(std::any_of(opposite_removal.edges().begin(), opposite_removal.edges().end(),
+            [&branch_track](const auto& edge) { return edge.id == branch_track.edge; }));
+        CHECK(junction_removal.remove_track_section(left_id) == 2U);
+        CHECK(junction_removal.bundle(main_bundle_id) && junction_removal.validate_bundles());
+        CHECK(junction_removal.bundle(main_bundle_id)->lanes.size() == 2U);
+        CHECK(junction_removal.bundle(main_bundle_id)->lanes[0].edges.size() == 1U);
+        CHECK(junction_removal.bundle(main_bundle_id)->lanes[1].edges.size() == 1U);
+        CHECK(std::any_of(junction_removal.edges().begin(), junction_removal.edges().end(),
+            [right_id](const auto& edge) { return edge.id == right_id; }));
+        CHECK(std::any_of(junction_removal.edges().begin(), junction_removal.edges().end(),
+            [&branch_track](const auto& edge) { return edge.id == branch_track.edge; }));
+    }
+    {
+        rail::RailNetwork unbundled_removal;
+        const auto unbundled_track = unbundled_removal.build_track({0, 0, 100, 0}, terrain);
+        CHECK(unbundled_track.success() && unbundled_removal.bundles().empty());
+        CHECK(unbundled_removal.remove_track_section(unbundled_track.edge) == 1U);
+        CHECK(unbundled_removal.edges().empty() && unbundled_removal.validate_bundles());
+    }
     {
         // A later request splits an edge already created in this transaction.
         rail::RailNetwork network;
