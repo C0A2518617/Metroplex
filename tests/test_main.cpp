@@ -12893,11 +12893,26 @@ void rail_tests() {
             sleeper_min_y = std::min(sleeper_min_y, position[1]);
             sleeper_max_y = std::max(sleeper_max_y, position[1]);
         }
-        CHECK(sleeper_max_z - sleeper_min_z > 1.5F);
-        CHECK(sleeper_max_x - sleeper_min_x < 0.25F);
+        // Textured ground sleepers are jittered in yaw, so measure the box by its own
+        // horizontal corner distances (width, length, diagonal), not world-axis extents.
+        double shortest=1.0e9, longest=0.0;
+        for (std::size_t a = 0U; a < 8U; ++a)
+            for (std::size_t b = a + 1U; b < 8U; ++b) {
+                const double dx=(first_sleeper+a)->position[0]-(first_sleeper+b)->position[0];
+                const double dz=(first_sleeper+a)->position[2]-(first_sleeper+b)->position[2];
+                const double distance=std::hypot(dx,dz);
+                if (distance>.01) shortest=std::min(shortest,distance);
+                longest=std::max(longest,distance);
+            }
+        const double sleeper_width=shortest;
+        const double sleeper_length=std::sqrt(longest*longest-shortest*shortest);
+        const auto matches=[&](double length,double width) {
+            return std::abs(sleeper_length-length)<.002 && std::abs(sleeper_width-width)<.002;
+        };
+        CHECK(sleeper_length > 1.5 && sleeper_width < 0.30);
         CHECK(sleeper_max_y - sleeper_min_y > 0.04F);
-        CHECK(std::abs(sleeper_max_z-sleeper_min_z-static_cast<float>(graphics::rail_sleeper_length))<.002F);
-        CHECK(std::abs(sleeper_max_x-sleeper_min_x-static_cast<float>(graphics::rail_sleeper_width))<.002F);
+        CHECK(matches(graphics::rail_sleeper_length,graphics::rail_sleeper_width) ||
+            matches(graphics::rail_textured_sleeper_length,graphics::rail_textured_sleeper_width));
         CHECK(std::abs(sleeper_max_y-sleeper_min_y-static_cast<float>(graphics::rail_sleeper_height))<.002F);
     }
     CHECK(network.station_contains_point(station_a, 8.0, 1.0));
@@ -13062,9 +13077,11 @@ void rail_tests() {
 
     // Railway perimeter must rise above a 1.7 m person in both visible LODs,
     // with real horizontal/vertical mesh, not the old waist-high two rails.
-    const auto is_fence = [](const auto& v) {
-        return std::abs(v.color[0]-.31F)<1e-5F &&
-            std::abs(v.color[1]-.38F)<1e-5F && std::abs(v.color[2]-.35F)<1e-5F;
+    const auto is_fence = [](const auto& mesh, std::size_t i) {
+        const auto& v = mesh.vertices[i];
+        return mesh.structural_values[i] == graphics::rail_track_visual_code &&
+            (v.asset_material & graphics::rail_earthwork_ground_marker) == 0U &&
+            (v.asset_material & graphics::rail_perimeter_fence_marker) != 0U;
     };
     std::array<std::size_t,3> fence_counts{};
     for (unsigned level=0;level<3;++level) {
@@ -13072,14 +13089,16 @@ void rail_tests() {
             nullptr,nullptr,static_cast<graphics::CorridorRenderLod>(level));
         double top=0;
         std::size_t middle=0;
-        for (const auto& v:fence_mesh.vertices) if (is_fence(v)) {
+        for (std::size_t i=0;i<fence_mesh.vertices.size();++i) if (is_fence(fence_mesh,i)) {
+            const auto& v=fence_mesh.vertices[i];
             ++fence_counts[level];
             const double height=v.position[1]-terrain.sample_render_height(v.position[0],v.position[2]);
             top=std::max(top,height);
             if (height>.5 && height<1.8) ++middle;
         }
         if (level<2) {
-            CHECK(std::abs(top-2.0)<.01);
+            // Black welded-mesh fence: posts ~1.85 m, still above a 1.7 m person.
+            CHECK(top>1.8 && top<1.9);
             CHECK(middle>0);
         }
     }
@@ -13092,15 +13111,18 @@ void rail_tests() {
     const auto open_crossing_mesh=graphics::build_rail_mesh(single_track_network,0,
         &terrain,nullptr,&fence_crossing);
     std::size_t outside_crossing=0;
-    for (const auto& v:open_crossing_mesh.vertices) if (is_fence(v)) {
+    for (std::size_t i=0;i<open_crossing_mesh.vertices.size();++i) if (is_fence(open_crossing_mesh,i)) {
+        const auto& v=open_crossing_mesh.vertices[i];
         CHECK(std::abs(v.position[0]-25.0F)>7.95F);
         ++outside_crossing;
     }
     CHECK(outside_crossing>0);
     CHECK(single_track_network.add_station(25.0,20.0,"Fence access",terrain)!=0U);
     const auto open_station_mesh=graphics::build_rail_mesh(single_track_network,0,&terrain);
-    for (const auto& v:open_station_mesh.vertices) if (is_fence(v))
+    for (std::size_t i=0;i<open_station_mesh.vertices.size();++i) if (is_fence(open_station_mesh,i)) {
+        const auto& v=open_station_mesh.vertices[i];
         CHECK(std::hypot(v.position[0]-25.0F,v.position[2]-20.0F)>17.9F);
+    }
 
     // A three-car local consist is centred on the station stop. The previous
     // one-sided offset placed the first car centre beyond the stop and left

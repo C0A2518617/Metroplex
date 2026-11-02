@@ -37,6 +37,17 @@ inline constexpr std::uint32_t rail_slab_marker = 1U << 12U;
 // Presentation-only catenary fittings, interpreted only with track traffic21.
 // Bit0 remains the boarding-deck marker in the separate station traffic29 tag.
 inline constexpr std::uint32_t rail_catenary_detail_marker = 1U << 0U;
+// Testable part identities on non-authored track vertices (traffic=21).
+inline constexpr std::uint32_t rail_corridor_head_marker = 1U << 1U;
+inline constexpr std::uint32_t rail_bridge_structure_marker = 1U << 2U;
+inline constexpr std::uint32_t rail_perimeter_fence_marker = 1U << 3U;
+inline constexpr std::uint32_t rail_tunnel_opening_marker = 1U << 4U;
+inline constexpr std::uint32_t rail_preset_head_marker = 1U << 5U;
+// These bits are scoped to station (29) and train (31), respectively.
+inline constexpr std::uint32_t rail_station_reader_body_marker = 1U << 20U;
+// Bit 18 is exchange-passenger metadata only in the separate dynamic mesh.
+inline constexpr std::uint32_t rail_station_canopy_marker = 1U << 18U;
+inline constexpr std::uint32_t rail_train_wheel_tread_marker = 1U << 0U;
 // Formation-relative construction datums. Ballast/slab prisms include buried
 // foundations; their visible upper surface shares the same +4 cm datum.
 inline constexpr double rail_bed_surface_height = .04;
@@ -44,6 +55,9 @@ inline constexpr double rail_ballast_foundation_height = -.12;
 inline constexpr double rail_slab_foundation_height = -.18;
 inline constexpr double rail_sleeper_length = 2.0;
 inline constexpr double rail_sleeper_width = .22;
+// Textured ground track (ballast + concrete sleeper art) uses the longer, wider concrete sleeper.
+inline constexpr double rail_textured_sleeper_length = 2.4;
+inline constexpr double rail_textured_sleeper_width = .25;
 inline constexpr double rail_sleeper_height = .055;
 // Ground-relative perimeter dimensions shared by live railway and city fixture.
 inline constexpr double rail_perimeter_fence_height = 2.0;

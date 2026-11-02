@@ -332,8 +332,7 @@ int main() {
     double wheelBottom = std::numeric_limits<double>::max();
     std::size_t wheelTreadVertices = 0U;
     for (const auto& vertex : trainVisual.vertices) {
-        if (vertex.color[0] != .57F || vertex.color[1] != .60F ||
-            vertex.color[2] != .62F) continue;
+        if (!(vertex.asset_material & graphics::rail_train_wheel_tread_marker)) continue;
         const double lateral = std::abs(static_cast<double>(vertex.position[2]));
         wheelInner = std::min(wheelInner, lateral);
         wheelOuter = std::max(wheelOuter, lateral);
@@ -473,8 +472,7 @@ int main() {
     for (std::size_t index = 0U; index < stationVisual.vertices.size(); ++index) {
         const auto& vertex = stationVisual.vertices[index];
         if (stationVisual.structural_values[index] != graphics::rail_track_visual_code ||
-            vertex.color[0] != .77F || vertex.color[1] != .79F ||
-            vertex.color[2] != .76F) continue;
+            !(vertex.asset_material & graphics::rail_preset_head_marker)) continue;
         const double trackCenter = vertex.position[2] < 0.0F ?
             -rail::rail_standard_station_track_offset :
             rail::rail_standard_station_track_offset;
@@ -742,17 +740,17 @@ int main() {
             const auto mesh=graphics::build_rail_mesh(line,0,nullptr,nullptr,nullptr,lod);
             std::array<bool,2> tracks{};
             double deck_width=0;
-            for (const auto& v:mesh.vertices) {
+            for (std::size_t i=0;i<mesh.vertices.size();++i) {
+                const auto& v=mesh.vertices[i];
+                if (mesh.structural_values[i]!=graphics::rail_track_visual_code ||
+                    (v.asset_material & graphics::rail_earthwork_ground_marker)!=0U) continue;
                 if (v.position[0]<99.9F || v.position[0]>200.1F) continue;
-                if (std::abs(v.color[0]-.66F)<1e-5F &&
-                    std::abs(v.color[1]-.70F)<1e-5F && std::abs(v.color[2]-.73F)<1e-5F) {
+                if ((v.asset_material & graphics::rail_corridor_head_marker) != 0U) {
                     CHECK(std::abs(v.position[2])>.7F);
                     tracks[v.position[2]>0 ? 1U : 0U]=true;
                 }
                 // Bridge deck: station concrete, or the painted steel deck/girders.
-                if ((std::abs(v.color[0]-.39F)<1e-5F && std::abs(v.color[1]-.42F)<1e-5F) ||
-                    (std::abs(v.color[0]-.35F)<1e-5F && std::abs(v.color[1]-.52F)<1e-5F) ||
-                    (std::abs(v.color[0]-.30F)<1e-5F && std::abs(v.color[1]-.46F)<1e-5F))
+                if ((v.asset_material & graphics::rail_bridge_structure_marker) != 0U)
                     deck_width=std::max(deck_width,std::abs(static_cast<double>(v.position[2])));
             }
             CHECK(tracks[0] && tracks[1]);
@@ -763,9 +761,12 @@ int main() {
         flooded_config.water_level=100;
         terrain::TerrainHeightfield flooded(flooded_config);
         const auto flooded_mesh=graphics::build_rail_mesh(line,0,&flooded);
-        for (const auto& v:flooded_mesh.vertices)
-            CHECK(!(std::abs(v.color[0]-.31F)<1e-5F &&
-                std::abs(v.color[1]-.38F)<1e-5F && std::abs(v.color[2]-.35F)<1e-5F));
+        for (std::size_t i=0;i<flooded_mesh.vertices.size();++i) {
+            const auto& v=flooded_mesh.vertices[i];
+            if (flooded_mesh.structural_values[i]==graphics::rail_track_visual_code &&
+                (v.asset_material & graphics::rail_earthwork_ground_marker)==0U)
+                CHECK((v.asset_material & graphics::rail_perimeter_fence_marker) == 0U);
+        }
         CHECK(line.state_hash()==hash);
         terrain::TerrainConfig bank_config{};
         bank_config.generator_version=terrain::terrain_generator_new200k_version;
@@ -1019,9 +1020,14 @@ int main() {
         CHECK(restored.restore_persistent_state(tunnel.capture_persistent_state()));
         CHECK(restored.state_hash()==tunnel.state_hash());
         const auto portal_count=[](const graphics::RoadRenderMesh& mesh) {
-            return std::count_if(mesh.vertices.begin(),mesh.vertices.end(),[](const auto& v) {
-                return std::abs(v.color[0]-.045F)<1e-5F && std::abs(v.color[1]-.055F)<1e-5F;
-            }) / 8;
+            std::size_t vertices=0;
+            for (std::size_t i=0;i<mesh.vertices.size();++i) {
+                const auto& v=mesh.vertices[i];
+                if (mesh.structural_values[i]==graphics::rail_track_visual_code &&
+                    (v.asset_material & graphics::rail_earthwork_ground_marker)==0U &&
+                    (v.asset_material & graphics::rail_tunnel_opening_marker)!=0U) ++vertices;
+            }
+            return vertices / 8;
         };
         for(const auto lod:{graphics::CorridorRenderLod::Near,graphics::CorridorRenderLod::Far}) {
             const auto mesh=graphics::build_rail_mesh(tunnel,0,&cutTerrain,nullptr,nullptr,lod);
@@ -2018,8 +2024,7 @@ int main() {
                 static_cast<double>(aligned.position[1])) - 1.0) < 1.0e-4);
             ++alignedDisplayVertices;
         }
-        if (aligned.color[0] == .57F && aligned.color[1] == .60F &&
-            aligned.color[2] == .62F)
+        if ((aligned.asset_material & graphics::rail_train_wheel_tread_marker) != 0U)
             alignedWheelBottom = std::min(alignedWheelBottom,
                 static_cast<double>(aligned.position[1]));
     }
