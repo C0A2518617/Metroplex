@@ -26,18 +26,18 @@
       #cityNetworksDialog h2,#cityNetworksDialog h3 { margin:0;font-size:17px; }
       #cityNetworksDialog .network-body { padding:16px;overflow:auto;display:grid;gap:20px; }
       #cityNetworksDialog section { min-width:0;display:grid;gap:10px; }
-      #cityNetworksDialog p { margin:0;color:#b8ccd8;font-size:12px;line-height:1.6; }
+      #cityNetworksDialog p { margin:0;color:#b8ccd8;font-size:var(--mp-type-caption);line-height:1.6; }
       #cityNetworksDialog dl { display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:0; }
       #cityNetworksDialog .network-metric { padding:8px;background:#203442;border-radius:6px; }
-      #cityNetworksDialog dt { color:#b8ccd8;font-size:12px; }
+      #cityNetworksDialog dt { color:#b8ccd8;font-size:var(--mp-type-caption); }
       #cityNetworksDialog dd { margin:4px 0 0;font-size:18px;font-variant-numeric:tabular-nums; }
       #cityNetworksDialog .network-policy { display:flex;gap:12px;flex-wrap:wrap;align-items:center; }
-      #cityNetworksDialog label { display:flex;align-items:center;gap:8px;font-size:12px; }
+      #cityNetworksDialog label { display:flex;align-items:center;gap:8px;font-size:var(--mp-type-caption); }
       #cityNetworksDialog input { width:160px;max-width:30vw; }
       #cityNetworksDialog button { cursor:pointer;background:#29485b;color:#e2edf4;border:1px solid #688594;border-radius:5px;padding:7px 12px; }
       #cityNetworksDialog button:disabled { opacity:.5;cursor:default; }
       #cityNetworksDialog button:focus-visible,#cityNetworksDialog input:focus-visible { outline:2px solid #8cdbff;outline-offset:3px; }
-      #cityNetworksDialog table { width:100%;font-size:12px;border-collapse:collapse;white-space:nowrap; }
+      #cityNetworksDialog table { width:100%;font-size:var(--mp-type-caption);border-collapse:collapse;white-space:nowrap; }
       #cityNetworksDialog td,#cityNetworksDialog th { padding:6px 9px;text-align:right;border-bottom:1px solid #345060; }
       #cityNetworksDialog th:first-child,#cityNetworksDialog td:first-child { text-align:left; }
       @media(max-width:600px) { #cityNetworksPanel { padding:6px; } #cityNetworksDialog { max-height:96vh; } #cityNetworksDialog .network-body { padding:10px; } }

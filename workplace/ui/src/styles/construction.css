@@ -9,7 +9,7 @@
   min-width:max-content;
   padding:0 9px;
   color:#fff;
-  font-size:12px;
+  font-size:var(--mp-type-caption);
   text-shadow:1px 1px #071015;
 }
 .mp-head-spacer { flex:1; }
@@ -77,7 +77,7 @@
 .mp-mode-chip {
   flex:0 0 auto;
   padding:3px 7px;
-  color:#8fa1aa;
+  color:var(--mp-ui-muted);
   background:#1b2a32;
   border:1px dashed #506570;
 }
@@ -88,7 +88,7 @@
   display:flex;
   align-items:center;
   padding:6px 12px;
-  color:#91a3ac;
+  color:var(--mp-ui-muted);
   border-bottom:1px solid var(--mp-ui-dark);
 }
 .mp-empty-category span { flex:1; }
@@ -109,12 +109,12 @@
 .mp-status-actions button { padding:3px 7px; }
 .mp-demolition-refund-notice {
   color:#ffd6a1;
-  font-size:10px;
+  font-size:var(--mp-type-caption);
   font-weight:600;
   line-height:1.35;
   white-space:normal;
 }
-.mp-muted-note { overflow:hidden; color:#8fa1aa; text-overflow:ellipsis; white-space:nowrap; }
+.mp-muted-note { overflow:hidden; color:var(--mp-ui-muted); text-overflow:ellipsis; white-space:nowrap; }
 
 .mp-placement-hint {
   position:fixed;
@@ -138,17 +138,17 @@
 .mp-placement-hint.invalid { border-left-color:#ed665f; }
 .mp-placement-hint.over-ui { opacity:0; }
 .mp-placement-verdict { display:flex; align-items:center; justify-content:space-between; gap:18px; }
-.mp-placement-verdict strong { color:#84e4a1; font-size:11px; letter-spacing:.04em; }
+.mp-placement-verdict strong { color:#84e4a1; font-size:var(--mp-type-caption); letter-spacing:.04em; }
 .mp-placement-hint.invalid .mp-placement-verdict strong { color:#ff8580; }
-.mp-placement-verdict b { color:#8de7ff; font-size:12px; }
-.mp-placement-detail { display:flex; gap:7px; margin-top:2px; overflow:hidden; color:#b9c9ce; font-size:10px; white-space:nowrap; }
-.mp-placement-detail span { overflow:hidden; text-overflow:ellipsis; }
+.mp-placement-verdict b { color:#8de7ff; font-size:var(--mp-type-caption); }
+.mp-placement-detail { display:flex; flex-wrap:wrap; gap:4px 7px; margin-top:2px; color:var(--mp-ui-muted); font-size:var(--mp-type-caption); }
+.mp-placement-detail span { min-width:0; overflow-wrap:anywhere; }
 
 body[data-ui-density="standard"] { --mp-bottom-height:98px; }
 body[data-ui-density="accessible"] { --mp-bottom-height:108px; }
-body[data-ui-density="standard"] .mp-feature-tray { font-size:12px; }
-body[data-ui-density="accessible"] .mp-feature-tray { font-size:14px; }
-body[data-ui-density="standard"] .mp-feature-title { font-size:13px; }
+body[data-ui-density="standard"] .mp-feature-tray { font-size:var(--mp-type-caption); }
+body[data-ui-density="accessible"] .mp-feature-tray { font-size:var(--mp-type-caption); }
+body[data-ui-density="standard"] .mp-feature-title { font-size:var(--mp-type-caption); }
 body[data-ui-density="accessible"] .mp-feature-title { font-size:15px; }
 body[data-ui-density="accessible"] .mp-construction-tray .mp-tool-card { min-height:62px; }
 
@@ -171,7 +171,7 @@ body[data-ui-density="accessible"] .mp-construction-tray .mp-tool-card { min-hei
   .mp-muted-note { display:none; }
 }
 
-.mp-placement-remedy { font-size:12px; line-height:1.5; color:#ffe0b2; white-space:normal; max-width:320px; }
+.mp-placement-remedy { font-size:var(--mp-type-caption); line-height:1.5; color:#ffe0b2; white-space:normal; max-width:320px; }
 
 /* Shared construction surfaces follow the HUD material and focus hierarchy. */
 .mp-feature-tray {
@@ -208,12 +208,12 @@ body[data-ui-density="accessible"] .mp-construction-tray .mp-tool-card { min-hei
 .mp-construction-tray .mp-tool-grid.mp-columns-1 .mp-tool-card,
 .mp-construction-tray .mp-tool-grid.mp-columns-2 .mp-tool-card { flex:0 0 116px; min-height:72px; padding:4px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; }
 .mp-asset-thumbnail { width:106px; height:66px; object-fit:contain; border-radius:3px; background:#14212b; pointer-events:none; }
-.mp-tool-name { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
-.mp-tool-price { font-size:10px; }
+.mp-tool-name { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:inherit; }
+.mp-tool-price { font-size:inherit; }
 .mp-asset-hover { display:none; position:absolute; left:50%; bottom:calc(100% + 8px); transform:translateX(-50%); width:300px; padding:12px; gap:6px; text-align:left; white-space:normal; background:#172733; color:#dae8ef; border:1px solid #668497; border-radius:7px; box-shadow:0 7px 25px #0008; z-index:190; pointer-events:none; }
 .mp-asset-hover:not([hidden]) { display:flex; flex-direction:column; }
 .mp-construction-tray .mp-selection-summary:not(.expanded) > span { display:none; }
-.mp-construction-tray .mp-compact-status { min-height:22px; font-size:10px; }
+.mp-construction-tray .mp-compact-status { min-height:22px; font-size:inherit; flex-wrap:wrap; }
 .mp-construction-tray .mp-assist-bar { white-space:nowrap; flex-wrap:nowrap; }
 .mp-empty-category { justify-content:center; text-align:center; min-height:90px; }
 .mp-feature-tray { animation:mp-panel-enter 140ms ease-out both; }
@@ -235,3 +235,26 @@ body[data-material-motion="reduce"] .mp-feature-tray,body[data-material-motion="
 .mp-tray-exit { animation:none!important; pointer-events:none!important; }
 @media(prefers-reduced-motion:reduce) { #frame .side-panel { transition:none; translate:none; } }
 body[data-material-motion="reduce"] #frame .side-panel { transition:none; translate:none; }
+
+/* The same controls appear in the tray and in the HUD option bar. */
+#frame :is(.mp-construction-tray, .mp-build-optbar) .mp-assist-bar :is(button, select) {
+  min-width:30px; min-height:32px; height:auto; padding:4px 10px;
+  font:inherit; font-size:var(--mp-type-caption); line-height:var(--mp-leading-tight);
+  color:var(--mp-ui-text); background:var(--mp-ui-face);
+  border:1px solid var(--mp-ui-light); border-radius:var(--mp-radius-control); box-shadow:none;
+}
+#frame :is(.mp-construction-tray, .mp-build-optbar) .mp-assist-bar :is(button, select):hover:not(:disabled) { background:var(--mp-ui-raised); }
+#frame :is(.mp-construction-tray, .mp-build-optbar) .mp-assist-bar :is(button, select):focus-visible { outline:2px solid var(--mp-ui-accent); outline-offset:2px; }
+#frame :is(.mp-construction-tray, .mp-build-optbar) .mp-assist-bar :is(button, select):disabled { opacity:.5; cursor:not-allowed; }
+#frame :is(.mp-construction-tray, .mp-build-optbar) .mp-assist-bar button:is(.active, [aria-pressed="true"]) { color:var(--mp-ui-dark); background:var(--mp-ui-accent); border-color:var(--mp-ui-accent); }
+#frame :is(.mp-construction-tray, .mp-build-optbar) .mp-assist-bar button.danger:is(.active, [aria-pressed="true"]) { color:var(--mp-ui-dark); background:var(--mp-ui-danger); border-color:var(--mp-ui-danger); }
+#frame .mp-build-optbar .mp-assist-bar { white-space:normal; }
+#frame .mp-build-optbar .mp-assist-bar > * { min-width:0; }
+#frame .mp-build-optbar .mp-assist-bar > span:not(.mp-assist-separator) { overflow-wrap:anywhere; }
+
+/* The terrain legend is shared with the HUD and wraps inside the frame. */
+#frame #terrainVisualizationLegend {
+  box-sizing:border-box; width:max-content; max-width:calc(100% - 32px);
+  font-size:var(--mp-type-caption) !important; line-height:var(--mp-leading-normal);
+  overflow-wrap:anywhere;
+}

@@ -71,6 +71,9 @@ class PipelineTests(unittest.TestCase):
     def test_inventory_contains_ui_and_excludes_synthesis_runtime(self):
         paths = {p.as_posix() for p in inventory.required_files()}
         self.assertIn('web_ui/title-background.png', paths)
+        for name in ('Inter-Variable.ttf', 'NotoSansJP-Variable.ttf',
+                     'OFL-Inter.txt', 'OFL-NotoSansJP.txt'):
+            self.assertIn('web_ui/fonts/' + name, paths)
         self.assertIn('rml_construction/construction.rml', paths)
         self.assertTrue(any(p.startswith('web_ui/portraits/') for p in paths))
         self.assertTrue(any(p.startswith('rml_construction/thumbnails/') for p in paths))
@@ -86,10 +89,11 @@ class PipelineTests(unittest.TestCase):
         inventory.copy_runtime(staged,package)
         self.assertEqual(inventory.verify(package),[])
         self.assertEqual(set(p.relative_to(package) for p in package.rglob('*') if p.is_file()),set(required))
-        for missing in ('web_ui/title-background.png','rml_construction/construction.rml',
+        for missing in ('web_ui/fonts/Inter-Variable.ttf','web_ui/fonts/NotoSansJP-Variable.ttf',
+                        'web_ui/title-background.png','rml_construction/construction.rml',
                         next(p.as_posix() for p in required if p.as_posix().startswith('web_ui/portraits/'))):
             (package/missing).unlink()
-        self.assertEqual(len(inventory.verify(package)),3)
+        self.assertEqual(len(inventory.verify(package)),5)
 
     def test_converter_repairs_corrupt_cache_even_with_matching_source_stamp(self):
         converter=self.put('texconv.exe')

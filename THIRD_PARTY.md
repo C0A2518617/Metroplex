@@ -14,6 +14,8 @@ assets listed below.
 | Tracy (optional) | https://github.com/wolfpld/tracy | v0.14.1 (`30997d5ca6bb632cc10807a1da8a6d3de0aeeb3c`) | BSD-3-Clause | Opt-in, on-demand CPU zones; static client linked only in profiling builds |
 | Tabler Icons | https://github.com/tabler/tabler-icons | v3.46.0 (`8ac7d81b72ece11072ef25ea9fd92e80c6f3c9fc`) | MIT | Source artwork for the Metroplex UI icon atlas |
 | Microsoft Edge WebView2 SDK | https://www.nuget.org/packages/Microsoft.Web.WebView2/ | 1.0.4078.44 | Microsoft software license | Windows 11 player UI host; SDK is statically linked and its notice is packaged |
+| Inter | https://github.com/google/fonts/tree/main/ofl/inter | Variable TTF | SIL Open Font License 1.1 | Web UI Latin font; notice in `workplace/fonts/OFL-Inter.txt` |
+| Noto Sans JP | https://github.com/google/fonts/tree/main/ofl/notosansjp | Variable TTF | SIL Open Font License 1.1 | Web UI Japanese font; notice in `workplace/fonts/OFL-NotoSansJP.txt` |
 | React / React DOM | https://react.dev/ | 19.2.8 | MIT | Player-facing modular WebView UI runtime |
 | Scheduler | https://www.npmjs.com/package/scheduler | 0.27.0 | MIT | React rendering scheduler bundled into the WebView UI |
 | Node.js / npm | https://nodejs.org/ | Build toolchain | Various | Locked Web UI dependency installation |

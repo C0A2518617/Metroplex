@@ -111,6 +111,12 @@
     },
     {
       "group": "web",
+      "source": "workplace/fonts",
+      "destination": "web_ui/fonts",
+      "kind": "tree"
+    },
+    {
+      "group": "web",
       "source": "workplace/styles",
       "destination": "web_ui/styles",
       "kind": "tree"

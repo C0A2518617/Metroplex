@@ -162,7 +162,7 @@ export function CompactConstructionTray({
     <section className="mp-build-optbar" aria-label={t(`${title}のオプション`, `${title} options`)} data-glass-surface="hud-options">
       <div className="mp-build-chip" {...(selected ? tipHandlers({ item: selected }) : {})}>
         {selected && <span className="mp-build-chip-thumb"><ItemGlyph feature={feature} item={selected} /></span>}
-        <span className="mp-build-chip-text"><small>{groupName} / {categoryName}</small><b>{selected?.label ?? title}</b></span>
+        <span className="mp-build-chip-text"><small aria-label={`${groupName} / ${categoryName}`}>{groupName} / {categoryName}</small><b>{selected?.label ?? title}</b></span>
         {selected?.price && <strong className="mp-build-chip-price">{selected.price}</strong>}
       </div>
       <div className="mp-build-assist">{assist}</div>
