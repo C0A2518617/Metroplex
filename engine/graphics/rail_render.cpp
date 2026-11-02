@@ -1,5 +1,6 @@
 #include "engine/graphics/rail_render.h"
 #include "engine/graphics/rail_cant.h"
+#include "engine/graphics/rail_fence_policy.h"
 #include "shaders/station_lighting.h"
 #include "engine/rail/station_pedestrian_runtime.h"
 #include "engine/graphics/train_selection.h"
@@ -3070,20 +3071,49 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
             // One full gantry per authored edge establishes the catenary rhythm.
             // The paired poles and cross-arm are intentionally low poly, but
             // read as railway equipment at both street and overview distance.
-            const auto companion = legacy_double ?
+            const auto companion = legacy_double || bundle_render != bundle_render_edges.end() ?
                 std::optional<rail::RailSnapTarget>{} :
                 parallel_track_at_midpoint(network, edge, *from, *to);
-            const bool shared_gantry_owner = !companion || edge.id < companion->edge_id;
+            const bool shared_gantry_owner = bundle_render != bundle_render_edges.end() ?
+                edge.lane_index == bundle_render->second.profile->bundle->lanes.front().lane_index :
+                (!companion || edge.id < companion->edge_id);
             const auto gantry_sequence_id = companion ?
                 std::min(edge.id, companion->edge_id) : edge.id;
             const bool gantry_position=edge.length<8.0 ? short_span_support(edge,*from,*to,32.0) : gantry_sequence_id%3U==0U;
             if (render_catenary && shared_gantry_owner && gantry_position &&
                 index == std::max<std::size_t>(1U, path.size() / 2U)) {
-                const double heading = std::atan2(second.z - first.z,
+                double heading = std::atan2(second.z - first.z,
                     second.x - first.x);
+                double gantry_nx = normal_x, gantry_nz = normal_z;
                 double gantry_x = (first.x + second.x) * 0.5;
                 double gantry_z = (first.z + second.z) * 0.5;
                 double mast_offset = 2.35;
+                bool bundle_gantry_valid = true;
+                if (bundle_render != bundle_render_edges.end()) {
+                    const auto& profile = *bundle_render->second.profile;
+                    const auto& interval = *bundle_render->second.interval;
+                    const double s = (interval.s_begin + interval.s_end) * 0.5;
+                    for (const auto& lane : profile.bundle->lanes) {
+                        bool covers = false;
+                        for (const auto& span : lane.edges)
+                            covers = covers || (s >= span.s_begin && s <= span.s_end);
+                        bundle_gantry_valid = bundle_gantry_valid && covers;
+                    }
+                    const auto upper = std::upper_bound(profile.distances.begin(), profile.distances.end(), s);
+                    const auto segment = std::clamp<std::size_t>(static_cast<std::size_t>(upper-profile.distances.begin()),
+                        1U, profile.distances.size()-1U);
+                    const auto& ca=profile.bundle->centreline[segment-1U];
+                    const auto& cb=profile.bundle->centreline[segment];
+                    const double span=profile.distances[segment]-profile.distances[segment-1U];
+                    const double t=span>0.0 ? std::clamp((s-profile.distances[segment-1U])/span,0.0,1.0) : 0.0;
+                    gantry_x=std::lerp(ca.x,cb.x,t); gantry_z=std::lerp(ca.z,cb.z,t);
+                    heading=std::atan2(cb.z-ca.z,cb.x-ca.x);
+                    gantry_nx=-std::sin(heading); gantry_nz=std::cos(heading);
+                    mast_offset=static_cast<double>(profile.bundle->lanes.size()-1U)*
+                        profile.bundle->spacing_metres*.5+2.15;
+                    bundle_gantry_valid = bundle_gantry_valid && point_in_bounds(gantry_x,gantry_z,render_bounds);
+                }
+                if (!bundle_gantry_valid) continue;
                 if (companion) {
                     const double mate_dx = companion->x - gantry_x;
                     const double mate_dz = companion->z - gantry_z;
@@ -3093,8 +3123,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     mast_offset = std::abs(signed_spacing) * 0.5 + 2.15;
                 }
                 for (const double lateral : {-mast_offset, mast_offset}) {
-                    oriented_prism(mesh, gantry_x + normal_x * lateral,
-                        gantry_z + normal_z * lateral, first.elevation + 0.08,
+                    oriented_prism(mesh, gantry_x + gantry_nx * lateral,
+                        gantry_z + gantry_nz * lateral, first.elevation + 0.08,
                         heading, 0.14, 0.14, 5.22, catenary_color,
                         rail_track_visual_code, 0U);
                 }
@@ -3208,11 +3238,40 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
     // uninterrupted barriers through streets. Station access stays unfenced.
     const float fence_color[]{.055F,.055F,.055F,1};
     const float fence_base_color[]{.62F,.62F,.60F,1};
+    // Restrict the quadratic opening search to this mesh's expanded bounds.
+    struct FenceTrack { const rail::RailEdge* edge; const rail::RailNode* from; const rail::RailNode* to; };
+    std::vector<FenceTrack> fence_tracks;
+    RoadRenderBounds fence_bounds{};
+    const RoadRenderBounds* fence_bounds_ptr = nullptr;
+    if (render_bounds) {
+        fence_bounds = {render_bounds->minimum_x-8.0, render_bounds->minimum_y-8.0,
+            render_bounds->maximum_x+8.0, render_bounds->maximum_y+8.0};
+        fence_bounds_ptr = &fence_bounds;
+    }
+    for (const auto& candidate : network.edges()) {
+        if (!candidate.enabled || candidate.elevation_mode != rail::RailElevationMode::Surface) continue;
+        const auto* candidate_from = node_index.find(candidate.from);
+        const auto* candidate_to = node_index.find(candidate.to);
+        double clip_first = 0.0, clip_last = 1.0;
+        if (candidate_from && candidate_to && clip_edge_to_bounds(*candidate_from, *candidate_to,
+                fence_bounds_ptr, clip_first, clip_last))
+            fence_tracks.push_back({&candidate, candidate_from, candidate_to});
+    }
     for (const auto& edge:network.edges()) {
         if (!edge.enabled || edge.station_internal || edge.elevation_mode!=rail::RailElevationMode::Surface) continue;
         const auto* from = node_index.find(edge.from);
         const auto* to = node_index.find(edge.to);
         if (!from || !to) continue;
+        std::vector<const FenceTrack*> nearby_fence_tracks;
+        for (const auto& candidate : fence_tracks) {
+            if (candidate.edge->id == edge.id ||
+                (edge.bundle_id != 0U && candidate.edge->bundle_id == edge.bundle_id)) continue;
+            if (std::max(from->x,to->x)+6.0 < std::min(candidate.from->x,candidate.to->x) ||
+                std::min(from->x,to->x)-6.0 > std::max(candidate.from->x,candidate.to->x) ||
+                std::max(from->z,to->z)+6.0 < std::min(candidate.from->z,candidate.to->z) ||
+                std::min(from->z,to->z)-6.0 > std::max(candidate.from->z,candidate.to->z)) continue;
+            nearby_fence_tracks.push_back(&candidate);
+        }
         const bool legacy=legacy_double_edges.contains(edge.id);
         const auto companion=legacy?std::optional<rail::RailSnapTarget>{}:parallel_track_at_midpoint(network,edge,*from,*to);
         const auto path=edge_path(edge,*from,*to,terrain,render_bounds,legacy?rail::rail_standard_station_track_offset:0,lod,&joint_modes);
@@ -3223,7 +3282,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
             const double nx=-(b.z-a.z)/length,nz=(b.x-a.x)/length;
             const unsigned count=static_cast<unsigned>(std::min(512.0,std::ceil(length/4.0)));
             for (const double side:{-1.0,1.0}) {
-                if (companion && ((companion->x-(from->x+to->x)*.5)*nx+
+                if (edge.bundle_id == 0U && companion && ((companion->x-(from->x+to->x)*.5)*nx+
                     (companion->z-(from->z+to->z)*.5)*nz)*side>0) continue;
                 const double lateral=side*(legacy?4.05:1.8);
                 for (unsigned j=0;j<count;++j) {
@@ -3232,6 +3291,30 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     RailPathSample q{a.x+(b.x-a.x)*t1+nx*lateral,a.z+(b.z-a.z)*t1+nz*lateral,a.elevation+(b.elevation-a.elevation)*t1};
                     const double x=(p.x+q.x)*.5,z=(p.z+q.z)*.5;
                     bool opening=false;
+                    const auto membership = bundle_render_edges.find(edge.id);
+                    if (membership != bundle_render_edges.end()) {
+                        const auto& member = membership->second;
+                        // Project the panel midpoint onto this authored edge;
+                        // edge_path may have been clipped to the mesh bounds.
+                        const double ex=to->x-from->x, ez=to->z-from->z;
+                        const double denom=ex*ex+ez*ez;
+                        const double fraction=denom>0.0 ? std::clamp(((x-nx*lateral-from->x)*ex+
+                            (z-nz*lateral-from->z)*ez)/denom,0.0,1.0) : 0.0;
+                        const auto& interval=*member.interval;
+                        const double s=std::lerp(interval.s_begin,interval.s_end,
+                            interval.forward ? fraction : 1.0-fraction);
+                        opening=!rail_fence_bundle_side(*member.profile->bundle,interval,edge.lane_index,side,s);
+                    }
+                    for (const auto* nearby : nearby_fence_tracks) {
+                        if (opening) break;
+                        const auto& other = *nearby;
+                        if (std::max(p.x,q.x)+1.8<std::min(other.from->x,other.to->x) ||
+                            std::min(p.x,q.x)-1.8>std::max(other.from->x,other.to->x) ||
+                            std::max(p.z,q.z)+1.8<std::min(other.from->z,other.to->z) ||
+                            std::min(p.z,q.z)-1.8>std::max(other.from->z,other.to->z)) continue;
+                        opening=rail_fence_near_track(p.x,p.z,q.x,q.z,
+                            other.from->x,other.from->z,other.to->x,other.to->z);
+                    }
                     for (const auto& station:network.stations()) {
                         const double heading=network.station_heading_radians(station.id);
                         const double dx=x-station.x,dz=z-station.z;

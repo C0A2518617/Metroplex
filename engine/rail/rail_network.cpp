@@ -1549,6 +1549,40 @@ std::optional<RailSnapTarget> RailNetwork::parallel_track_target(
             !source_edge->enabled || source_edge->station_internal ||
             source_edge->elevation_mode != target.elevation_mode))) return std::nullopt;
 
+    // A bundle endpoint has an authoritative partner even when the two
+    // endpoint projections do not have the same longitudinal coordinate.
+    if (source_node != nullptr) {
+        for (const auto& bundle : bundles_) {
+            if (bundle.lanes.size() != 2U) continue;
+            for (std::size_t lane_index = 0; lane_index < 2U; ++lane_index) {
+                const auto& lane = bundle.lanes[lane_index];
+                if (lane.edges.empty()) continue;
+                for (const bool at_start : {true, false}) {
+                    const auto& endpoint = at_start ? lane.edges.front() : lane.edges.back();
+                    const auto* endpoint_edge = find_edge(endpoint.edge_id);
+                    if (!endpoint_edge) continue;
+                    const auto endpoint_node = (at_start == endpoint.forward) ? endpoint_edge->from : endpoint_edge->to;
+                    if (endpoint_node != source_node->id) continue;
+                    const auto& other_lane = bundle.lanes[1U - lane_index];
+                    if (other_lane.edges.empty()) return std::nullopt;
+                    const auto& other_endpoint = at_start ? other_lane.edges.front() : other_lane.edges.back();
+                    const auto* other_edge = find_edge(other_endpoint.edge_id);
+                    if (!other_edge || !other_edge->enabled || other_edge->elevation_mode != target.elevation_mode)
+                        return std::nullopt;
+                    const auto other_id = (at_start == other_endpoint.forward) ? other_edge->from : other_edge->to;
+                    const auto* other_node = find_node(other_id);
+                    if (!other_node) return std::nullopt;
+                    RailSnapTarget partner{};
+                    partner.kind = RailSnapKind::Node; partner.node_id = other_id;
+                    partner.x = other_node->x; partner.z = other_node->z;
+                    partner.elevation = other_node->elevation; partner.elevation_mode = other_edge->elevation_mode;
+                    partner.distance = std::hypot(partner.x - target.x, partner.z - target.z);
+                    return partner;
+                }
+            }
+        }
+    }
+
     std::unordered_set<RailEdgeId> source_edges;
     double tangent_x = 0.0;
     double tangent_z = 0.0;
