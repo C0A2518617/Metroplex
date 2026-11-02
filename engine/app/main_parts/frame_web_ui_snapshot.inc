@@ -89,10 +89,13 @@
                             web_rail_geometry_valid = preflight_path(rail_current_path, false) &&
                                 preflight_path(rail_current_paired_path, false);
                         } else if (rail_double_track && !rail_current_path_crossover) {
-                            const auto first = rail_offset_path(rail_current_path, -2.2);
-                            const auto second = rail_offset_path(rail_current_path, 2.2);
-                            web_rail_geometry_valid = preflight_path(first) &&
-                                preflight_path(second);
+                            std::vector<rail::RailTrackPlacementRequest> pair_requests;
+                            web_rail_geometry_valid = rail_shared_pair_requests(rail_current_path, pair_requests);
+                            for (const auto& request : pair_requests) {
+                                const auto checked = rail_network.validate_track(request, terrain_heightfield, &water_geography);
+                                web_rail_maximum_grade = std::max(web_rail_maximum_grade, checked.maximum_grade);
+                                web_rail_estimated_track_cost += checked.estimated_cost;
+                            }
                         } else {
                             web_rail_geometry_valid = preflight_path(rail_current_path);
                         }

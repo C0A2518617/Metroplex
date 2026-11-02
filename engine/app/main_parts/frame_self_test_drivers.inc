@@ -1688,6 +1688,56 @@
                 }
                 return false;
             };
+            // Build and preflight the same centre-derived requests for preview and commit.
+            const auto rail_shared_pair_requests = [&](std::span<const RailWorldPoint> centre,
+                std::vector<rail::RailTrackPlacementRequest>& requests) {
+                if (centre.size() < 2U) return false;
+                const auto first = rail_offset_path(centre, -2.2);
+                const auto second = rail_offset_path(centre, 2.2);
+                if (first.size() != centre.size() || second.size() != centre.size()) return false;
+                auto heights = rail_alignment_heights(centre);
+                if (heights.empty()) {
+                    const double offset = rail_selected_elevation == rail::RailElevationMode::Elevated ? 6.0 :
+                        rail_selected_elevation == rail::RailElevationMode::Underground ? -6.0 : 0.0;
+                    for (const auto& point : centre)
+                        heights.push_back(terrain_heightfield.sample_render_height(point.x, point.y) + offset);
+                }
+                std::vector<rail::RailTrackPlacementRequest> centre_requests;
+                for (std::size_t i = 1; i < centre.size(); ++i) {
+                    rail::RailTrackPlacementRequest request{centre[i-1].x, centre[i-1].y,
+                        centre[i].x, centre[i].y, rail_selected_elevation, true,
+                        transport::network_maximum_average_grade, construction_anarchy};
+                    request.start_elevation = heights[i-1]; request.end_elevation = heights[i];
+                    request.automatic_structure = rail_smooth_grade;
+                    const auto checked = rail_network.validate_track(request, terrain_heightfield, &water_geography);
+                    if (!checked.success()) return false;
+                    request.shared_structure = checked.applied_mode;
+                    centre_requests.push_back(request);
+                }
+                // Probe the complete cross-section, including the outer rail footprint.
+                for (std::size_t i = 0; i < centre_requests.size(); ++i) {
+                    for (int lateral = -4; lateral <= 4; ++lateral) {
+                        const double fraction = static_cast<double>(lateral) / 4.0;
+                        auto probe = centre_requests[i];
+                        const double scale = 3.9 / 2.2;
+                        probe.start_x = centre[i].x + (second[i].x-centre[i].x)*fraction*scale;
+                        probe.start_z = centre[i].y + (second[i].y-centre[i].y)*fraction*scale;
+                        probe.end_x = centre[i+1].x + (second[i+1].x-centre[i+1].x)*fraction*scale;
+                        probe.end_z = centre[i+1].y + (second[i+1].y-centre[i+1].y)*fraction*scale;
+                        if (!rail_network.validate_track(probe, terrain_heightfield, &water_geography).success()) return false;
+                    }
+                }
+                for (const auto* path : {&first, &second}) {
+                    for (std::size_t i = 0; i < centre_requests.size(); ++i) {
+                        auto request = centre_requests[i];
+                        request.start_x = (*path)[i].x; request.start_z = (*path)[i].y;
+                        request.end_x = (*path)[i+1].x; request.end_z = (*path)[i+1].y;
+                        if (!rail_network.validate_track(request, terrain_heightfield, &water_geography).success()) return false;
+                        requests.push_back(request);
+                    }
+                }
+                return true;
+            };
             const auto rail_occupied_alignment = [&](std::span<const RailWorldPoint> path) {
                 if(path.size()<2U) return false;
                 const auto samples=path;
