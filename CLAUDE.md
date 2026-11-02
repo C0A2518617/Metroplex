@@ -7,3 +7,5 @@
 - 見た目を固定するテスト（1px差、メッシュhash、個別prop）を追加しない。
 - 構成は `web-ui-release`、Pythonは `python3`、画像は PNG / JPEG / WebP。
 - 撮影物・ログは `out/` に置き、コミットしない。
+- `workplace/` のUIを変えたら、実機で確認する（`ui-capture` スキル）。文字は `--mp-type-*`（85%で実効12px以上）、フォントは `--mp-font-ui`（Inter + Noto Sans JP）を使い、直書きしない。
+- 作業はブランチを切って行う。実装をCodexに任せるときは `codex-delegate` スキルを使う。
