@@ -11668,7 +11668,7 @@ void persistence_tests() {
     const auto rail_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Rail;
     });
-    CHECK(rail_section != save_report.sections.end() && rail_section->version == 16U);
+    CHECK(rail_section != save_report.sections.end() && rail_section->version == 17U);
     const auto utility_facility_section = std::find_if(save_report.sections.begin(),
         save_report.sections.end(), [](const auto& section) {
             return section.id == persistence::SaveSectionId::UtilityFacilities;
@@ -12105,7 +12105,7 @@ void persistence_tests() {
         CHECK(!inactive_loaded.has_generic_rail_vehicles && inactive_loaded.generic_rail_vehicles.vehicles.empty());
         std::filesystem::remove(inactive_path);
         const auto sparse_entry = rail_entry(sparse_bytes);
-        CHECK(sparse_entry != 0U && read_integer(sparse_bytes,sparse_entry+4U,4U) == 16U);
+        CHECK(sparse_entry != 0U && read_integer(sparse_bytes,sparse_entry+4U,4U) == 17U);
         const auto make_v12 = [&](auto& data, const rail::RailPersistentState& rail_state) {
             const auto entry = rail_entry(data);
             const auto offset = static_cast<std::size_t>(read_integer(data,entry+8U,8U));
@@ -12142,7 +12142,7 @@ void persistence_tests() {
         write_fixture(downgraded);
         CHECK(!persistence::load_world(sparse_path,sparse_loaded,nullptr,&error));
         auto future = sparse_bytes;
-        put(future,sparse_entry+4U,17U,4U);
+        put(future,sparse_entry+4U,18U,4U);
         write_fixture(future);
         CHECK(!persistence::load_world(sparse_path,sparse_loaded,nullptr,&error));
         CHECK(error.code == persistence::SaveErrorCode::UnsupportedVersion);
@@ -12159,10 +12159,9 @@ void persistence_tests() {
         CHECK(dense_entry != 0U);
         make_v12(dense_v12,generic_rail_state.rail);
         write_fixture(dense_v12);
-        CHECK(persistence::load_world(sparse_path,sparse_loaded,nullptr,&error));
-        CHECK(sparse_loaded.generic_rail_vehicles.vehicles.front().trainset_index == 0U);
-        CHECK(std::all_of(sparse_loaded.rail.stations.begin(), sparse_loaded.rail.stations.end(),
-            [](const auto& station) { return station.modules.empty() && station.next_module_id == 1U; }));
+        // Rail v12 predates track bundles; pre-bundle saves are rejected, not migrated.
+        CHECK(!persistence::load_world(sparse_path,sparse_loaded,nullptr,&error));
+        CHECK(error.code == persistence::SaveErrorCode::UnsupportedVersion);
         std::filesystem::remove(sparse_path);
     }
     // v1/v2 state has no trailing station document record.  Its default
@@ -12342,307 +12341,6 @@ void persistence_tests() {
         for (std::size_t i = old_history_counts[version-1]; i < ui::HistoryMetricCount; ++i)
             CHECK(old_loaded.history.samples.front().values[i] == -1.0);
     }
-    // Exercise the real Rail v3 migration by reducing a current v16 payload
-    // to the exact v3 byte layout.  Rail is the final section, so all newer
-    // trailing fields can be removed without relocating another section.
-    auto rail_v3_bytes = bytes;
-    const auto v3_read_u32 = [&rail_v3_bytes](std::size_t offset) {
-        std::uint32_t value = 0U;
-        for (std::size_t byte = 0U; byte < 4U; ++byte)
-            value |= static_cast<std::uint32_t>(static_cast<unsigned char>(
-                rail_v3_bytes[offset + byte])) << (byte * 8U);
-        return value;
-    };
-    const auto v3_read_u64 = [&rail_v3_bytes](std::size_t offset) {
-        std::uint64_t value = 0U;
-        for (std::size_t byte = 0U; byte < 8U; ++byte)
-            value |= static_cast<std::uint64_t>(static_cast<unsigned char>(
-                rail_v3_bytes[offset + byte])) << (byte * 8U);
-        return value;
-    };
-    const auto v3_write_u32 = [&rail_v3_bytes](std::size_t offset,
-        std::uint32_t value) {
-        for (std::size_t byte = 0U; byte < 4U; ++byte)
-            rail_v3_bytes[offset + byte] = static_cast<char>(value >> (byte * 8U));
-    };
-    const auto v3_write_u64 = [&rail_v3_bytes](std::size_t offset,
-        std::uint64_t value) {
-        for (std::size_t byte = 0U; byte < 8U; ++byte)
-            rail_v3_bytes[offset + byte] = static_cast<char>(value >> (byte * 8U));
-    };
-    const auto v3_hash_range = [&rail_v3_bytes](std::size_t begin,
-        std::size_t length) {
-        std::uint64_t hash = 1469598103934665603ULL;
-        for (std::size_t offset = begin; offset < begin + length; ++offset) {
-            hash ^= static_cast<unsigned char>(rail_v3_bytes[offset]);
-            hash *= 1099511628211ULL;
-        }
-        return hash;
-    };
-    const auto v3_directory_count = v3_read_u32(20U);
-    std::size_t v3_rail_directory_entry = std::numeric_limits<std::size_t>::max();
-    for (std::uint32_t index = 0U; index < v3_directory_count; ++index) {
-        const auto entry = 40U + static_cast<std::size_t>(index) * 32U;
-        if (v3_read_u32(entry) == static_cast<std::uint32_t>(
-                persistence::SaveSectionId::Rail)) {
-            v3_rail_directory_entry = entry;
-            break;
-        }
-    }
-    CHECK(v3_rail_directory_entry != std::numeric_limits<std::size_t>::max());
-    const auto v3_rail_payload_offset = static_cast<std::size_t>(
-        v3_read_u64(v3_rail_directory_entry + 8U));
-    const auto rail_v11_size = static_cast<std::size_t>(
-        v3_read_u64(v3_rail_directory_entry + 16U));
-    CHECK(v3_read_u32(v3_rail_directory_entry + 4U) == 16U &&
-        v3_rail_payload_offset + rail_v11_size == rail_v3_bytes.size());
-    const std::size_t rail_v8_runtime_tail_size = 1U + 8U +
-        state.rail_vehicles.bindings.size() * 44U + 8U +
-        state.rail_vehicles.vehicles.size() * 95U + 1U;
-    CHECK(state.has_rail_vehicles && !state.has_generic_rail_vehicles &&
-        rail_v8_runtime_tail_size <= rail_v11_size);
-
-    std::vector<std::pair<std::size_t, std::size_t>> v11_to_v3_removals;
-    std::size_t rail_cursor_v11 = v3_rail_payload_offset;
-    rail_cursor_v11 += 8U + state.rail.nodes.size() * 32U;
-    rail_cursor_v11 += 8U;
-    for (std::size_t index = 0U; index < state.rail.edges.size(); ++index) {
-        rail_cursor_v11 += 75U;
-        v11_to_v3_removals.push_back({rail_cursor_v11, 10U});
-        rail_cursor_v11 += 10U;
-    }
-    rail_cursor_v11 += 8U;
-    for (const auto& station : state.rail.stations) {
-        rail_cursor_v11 += 130U + station.name.size() +
-            station.connected_edges.size() * 8U;
-        // v6 layout, v7 heading, v14 civic presentation, v15 length and
-        // v16 module counter/count/instances are all absent from Rail v3.
-        CHECK(v3_read_u64(rail_cursor_v11 + 18U) == station.next_module_id);
-        const auto modules = static_cast<std::size_t>(v3_read_u64(rail_cursor_v11 + 26U));
-        CHECK(modules == station.modules.size());
-        const auto trailing = 34U + modules * 17U;
-        CHECK(rail_cursor_v11 + trailing <= v3_rail_payload_offset + rail_v11_size);
-        v11_to_v3_removals.push_back({rail_cursor_v11, trailing});
-        rail_cursor_v11 += trailing;
-    }
-    rail_cursor_v11 += 8U;
-    for (const auto& depot : state.rail.depots) {
-        rail_cursor_v11 += 49U + depot.connected_edges.size() * 8U;
-        v11_to_v3_removals.push_back({rail_cursor_v11, 8U});
-        rail_cursor_v11 += 8U;
-    }
-    rail_cursor_v11 += 8U;
-    for (const auto& service : state.rail.services) {
-        rail_cursor_v11 += 150U + service.name.size() +
-            service.route_edges.size() * 8U + service.stops.size() * 8U +
-            service.stop_points.size() * 20U +
-            service.stopping_pattern.size();
-        // v4 asset revision (24 bytes) plus v10 motion/capacity (36 bytes).
-        v11_to_v3_removals.push_back({rail_cursor_v11, 60U});
-        rail_cursor_v11 += 60U;
-        v11_to_v3_removals.push_back({rail_cursor_v11, 16U});
-        rail_cursor_v11 += 16U;
-        v11_to_v3_removals.push_back({rail_cursor_v11,
-            8U + service.display_name.size()});
-        rail_cursor_v11 += 8U + service.display_name.size();
-    }
-    constexpr std::size_t rail_metrics_and_next_ids_size = 176U;
-    rail_cursor_v11 += rail_metrics_and_next_ids_size;
-    CHECK(rail_cursor_v11 + rail_v8_runtime_tail_size ==
-        v3_rail_payload_offset + rail_v11_size);
-    v11_to_v3_removals.push_back({rail_cursor_v11,
-        rail_v8_runtime_tail_size});
-
-    std::size_t removed_from_v11 = 0U;
-    for (const auto& range : v11_to_v3_removals) removed_from_v11 += range.second;
-    for (auto iterator = v11_to_v3_removals.rbegin();
-        iterator != v11_to_v3_removals.rend(); ++iterator) {
-        CHECK(iterator->first + iterator->second <= rail_v3_bytes.size());
-        rail_v3_bytes.erase(
-            rail_v3_bytes.begin() + static_cast<std::ptrdiff_t>(iterator->first),
-            rail_v3_bytes.begin() + static_cast<std::ptrdiff_t>(
-                iterator->first + iterator->second));
-    }
-    const auto generated_rail_v3_size = rail_v11_size - removed_from_v11;
-    v3_write_u32(v3_rail_directory_entry + 4U, 3U);
-    v3_write_u64(v3_rail_directory_entry + 16U, generated_rail_v3_size);
-    v3_write_u64(v3_rail_directory_entry + 24U,
-        v3_hash_range(v3_rail_payload_offset, generated_rail_v3_size));
-    v3_write_u64(24U, rail_v3_bytes.size());
-    v3_write_u64(32U, 0U);
-    v3_write_u64(32U, v3_hash_range(0U, rail_v3_bytes.size()));
-    { std::ofstream rail_v3_output(rail_v3_path,
-          std::ios::binary | std::ios::trunc);
-      rail_v3_output.write(rail_v3_bytes.data(),
-          static_cast<std::streamsize>(rail_v3_bytes.size())); }
-    persistence::WorldSaveState rail_v3_loaded{};
-    persistence::SaveReport rail_v3_report{};
-    CHECK(persistence::load_world(rail_v3_path, rail_v3_loaded,
-        &rail_v3_report, &error));
-    const auto rail_v3_section = std::find_if(rail_v3_report.sections.begin(),
-        rail_v3_report.sections.end(), [](const auto& section) {
-            return section.id == persistence::SaveSectionId::Rail;
-        });
-    CHECK(rail_v3_section != rail_v3_report.sections.end() &&
-        rail_v3_section->version == 3U);
-    CHECK(rail_v3_loaded.rail.services.size() == 1U &&
-        rail_v3_loaded.rail.services.front().vehicle_asset ==
-            assets::AssetRevision{});
-    if (rail_v3_loaded.rail.services.size() == 1U) {
-        const auto& migrated_v3_service = rail_v3_loaded.rail.services.front();
-        CHECK(migrated_v3_service.motion.train_length_metres ==
-                rail::default_rail_service_motion_spec.train_length_metres &&
-            migrated_v3_service.motion.maximum_speed_kmh ==
-                rail::default_rail_service_motion_spec.maximum_speed_kmh &&
-            migrated_v3_service.motion.acceleration_metres_per_second_squared ==
-                rail::default_rail_service_motion_spec.acceleration_metres_per_second_squared &&
-            migrated_v3_service.motion.deceleration_metres_per_second_squared ==
-                rail::default_rail_service_motion_spec.deceleration_metres_per_second_squared &&
-            migrated_v3_service.vehicle_capacity ==
-                rail::default_rail_car_count * rail::default_rail_capacity_per_car &&
-            migrated_v3_service.line_id == migrated_v3_service.id &&
-            migrated_v3_service.fare == 2.5);
-    }
-    auto expected_v3_state = loaded.rail;
-    for (auto& service : expected_v3_state.services) {
-        // Rail v3 predates the immutable vehicle binding (v4), resolved
-        // formation (v10), and line/fare record (v11). Its decoder therefore
-        // migrates each missing value to the public legacy defaults. Build the
-        // expected state from those schema rules rather than retaining newer
-        // values such as this fixture's v11-only 777-passenger capacity.
-        service.vehicle_asset = {};
-        service.motion = rail::default_rail_service_motion_spec;
-        service.vehicle_capacity =
-            rail::default_rail_car_count * rail::default_rail_capacity_per_car;
-        service.line_id = service.id;
-        service.fare = 2.5;
-    }
-    for (auto& station : expected_v3_state.stations) {
-        station.layout = rail::RailStationLayout::LegacyCompact;
-        station.heading_radians = 0.0;
-        station.civic_concourse = station.name.find("Central") != std::string::npos;
-        station.platform_length_metres = 0.0;
-        station.modules.clear();
-        station.next_module_id = 1U;
-    }
-    CHECK(std::all_of(rail_v3_loaded.rail.stations.begin(),
-        rail_v3_loaded.rail.stations.end(), [](const auto& station) {
-            return station.modules.empty() && station.next_module_id == 1U &&
-                station.platform_length_metres == 0.0;
-        }));
-    for (auto& edge : expected_v3_state.edges) {
-        edge.station_internal = false;
-        edge.station_id = 0U;
-        edge.station_track_index = 0U;
-    }
-    for (auto& depot : expected_v3_state.depots) depot.heading_radians = 0.0;
-    rail::RailNetwork expected_v3_network;
-    rail::RailNetwork migrated_v3_network;
-    CHECK(expected_v3_network.restore_persistent_state(expected_v3_state) &&
-        migrated_v3_network.restore_persistent_state(rail_v3_loaded.rail) &&
-        migrated_v3_network.state_hash() == expected_v3_network.state_hash());
-    // Exercise the real on-disk Rail v2 decoder.  Rail is the final section,
-    // so removing the v3 per-station 37-byte immutable binding records does
-    // not require relocating any other payload.
-    auto rail_v2_bytes = rail_v3_bytes;
-    const auto v2_read_u32 = [&rail_v2_bytes](std::size_t offset) {
-        std::uint32_t value = 0U;
-        for (std::size_t byte = 0U; byte < 4U; ++byte)
-            value |= static_cast<std::uint32_t>(static_cast<unsigned char>(
-                rail_v2_bytes[offset + byte])) << (byte * 8U);
-        return value;
-    };
-    const auto v2_read_u64 = [&rail_v2_bytes](std::size_t offset) {
-        std::uint64_t value = 0U;
-        for (std::size_t byte = 0U; byte < 8U; ++byte)
-            value |= static_cast<std::uint64_t>(static_cast<unsigned char>(
-                rail_v2_bytes[offset + byte])) << (byte * 8U);
-        return value;
-    };
-    const auto v2_write_u32 = [&rail_v2_bytes](std::size_t offset, std::uint32_t value) {
-        for (std::size_t byte = 0U; byte < 4U; ++byte)
-            rail_v2_bytes[offset + byte] = static_cast<char>(value >> (byte * 8U));
-    };
-    const auto v2_write_u64 = [&rail_v2_bytes](std::size_t offset, std::uint64_t value) {
-        for (std::size_t byte = 0U; byte < 8U; ++byte)
-            rail_v2_bytes[offset + byte] = static_cast<char>(value >> (byte * 8U));
-    };
-    const auto v2_hash_range = [&rail_v2_bytes](std::size_t begin, std::size_t length) {
-        std::uint64_t hash = 1469598103934665603ULL;
-        for (std::size_t offset = begin; offset < begin + length; ++offset) {
-            hash ^= static_cast<unsigned char>(rail_v2_bytes[offset]);
-            hash *= 1099511628211ULL;
-        }
-        return hash;
-    };
-    const auto v2_directory_count = v2_read_u32(20U);
-    std::size_t rail_directory_entry = std::numeric_limits<std::size_t>::max();
-    for (std::uint32_t index = 0U; index < v2_directory_count; ++index) {
-        const auto entry = 40U + static_cast<std::size_t>(index) * 32U;
-        if (v2_read_u32(entry) == static_cast<std::uint32_t>(
-                persistence::SaveSectionId::Rail)) {
-            rail_directory_entry = entry;
-            break;
-        }
-    }
-    CHECK(rail_directory_entry != std::numeric_limits<std::size_t>::max());
-    const auto rail_payload_offset = static_cast<std::size_t>(
-        v2_read_u64(rail_directory_entry + 8U));
-    const auto rail_v3_size = static_cast<std::size_t>(
-        v2_read_u64(rail_directory_entry + 16U));
-    CHECK(v2_read_u32(rail_directory_entry + 4U) == 3U &&
-        rail_payload_offset + rail_v3_size == rail_v2_bytes.size());
-    std::size_t rail_cursor = rail_payload_offset;
-    rail_cursor += 8U + state.rail.nodes.size() * 32U;
-    rail_cursor += 8U + state.rail.edges.size() * 75U;
-    rail_cursor += 8U;
-    std::vector<std::size_t> station_revision_offsets;
-    station_revision_offsets.reserve(state.rail.stations.size());
-    for (const auto& station : state.rail.stations) {
-        rail_cursor += 93U + station.name.size() + station.connected_edges.size() * 8U;
-        station_revision_offsets.push_back(rail_cursor);
-        rail_cursor += 37U;
-    }
-    CHECK(rail_cursor <= rail_payload_offset + rail_v3_size);
-    for (auto iterator = station_revision_offsets.rbegin();
-        iterator != station_revision_offsets.rend(); ++iterator) {
-        CHECK(*iterator + 37U <= rail_v2_bytes.size());
-        rail_v2_bytes.erase(rail_v2_bytes.begin() + static_cast<std::ptrdiff_t>(*iterator),
-            rail_v2_bytes.begin() + static_cast<std::ptrdiff_t>(*iterator + 37U));
-    }
-    const auto rail_v2_size = rail_v3_size - station_revision_offsets.size() * 37U;
-    v2_write_u32(rail_directory_entry + 4U, 2U);
-    v2_write_u64(rail_directory_entry + 16U, rail_v2_size);
-    v2_write_u64(rail_directory_entry + 24U,
-        v2_hash_range(rail_payload_offset, rail_v2_size));
-    v2_write_u64(24U, rail_v2_bytes.size());
-    v2_write_u64(32U, 0U);
-    v2_write_u64(32U, v2_hash_range(0U, rail_v2_bytes.size()));
-    { std::ofstream rail_v2_output(rail_v2_path, std::ios::binary | std::ios::trunc);
-      rail_v2_output.write(rail_v2_bytes.data(),
-          static_cast<std::streamsize>(rail_v2_bytes.size())); }
-    persistence::WorldSaveState rail_v2_loaded{};
-    persistence::SaveReport rail_v2_report{};
-    CHECK(persistence::load_world(rail_v2_path, rail_v2_loaded, &rail_v2_report, &error));
-    const auto rail_v2_section = std::find_if(rail_v2_report.sections.begin(),
-        rail_v2_report.sections.end(), [](const auto& section) {
-            return section.id == persistence::SaveSectionId::Rail;
-        });
-    CHECK(rail_v2_section != rail_v2_report.sections.end() &&
-        rail_v2_section->version == 2U);
-    CHECK(rail_v2_loaded.rail.services.size() == 1U &&
-        rail_v2_loaded.rail.services.front().stop_points == expected_rail_save_stops &&
-        rail_v2_loaded.rail.services.front().stop_points.front().track_index == 1U &&
-        rail_v2_loaded.rail.services.front().vehicle_asset ==
-            assets::AssetRevision{});
-    CHECK(std::all_of(rail_v2_loaded.rail.stations.begin(),
-        rail_v2_loaded.rail.stations.end(), [](const auto& station) {
-            return !station.document_revision.bound() && station.modules.empty() &&
-                station.next_module_id == 1U && station.platform_length_metres == 0.0;
-        }));
-    rail::RailNetwork rail_v2_migrated;
-    CHECK(rail_v2_migrated.restore_persistent_state(rail_v2_loaded.rail) &&
-        rail_v2_migrated.validate_invariants());
     auto legacy_bytes = bytes;
     const auto read_u32 = [&legacy_bytes](std::size_t offset) {
         std::uint32_t value = 0U;
