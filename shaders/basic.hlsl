@@ -1566,7 +1566,8 @@ bool vegetationCompactTextureHeap() {
     return roadTextureSliceCount == 15U || roadTextureSliceCount == 17U ||
         roadTextureSliceCount == 19U || roadTextureSliceCount == 22U ||
         roadTextureSliceCount == 23U || roadTextureSliceCount == 24U ||
-        roadTextureSliceCount == 25U || roadTextureSliceCount == 26U;
+        roadTextureSliceCount == 25U || roadTextureSliceCount == 26U ||
+        roadTextureSliceCount == 28U || roadTextureSliceCount == 29U;
 }
 bool vegetationTexturesAvailable() {
     return vegetationCompactTextureHeap() || roadTextureSliceCount >= 57U;
@@ -2070,6 +2071,17 @@ float4 shadePlume(PixelInput input,bool industrial) {
         color+=float3(.16f,.033f,.004f)*warmth*(1-saturate(uv.y)*.65f);
     }
     return float4(color,alpha);
+}
+
+// Gravel needs a steeper bounded gradient than the general-purpose .22 cap.
+float3 ballastBump(float3 n, float3 p, float height, float metres) {
+    const float3 dx = ddx(p), dy = ddy(p);
+    const float3 r1 = cross(dy, n), r2 = cross(n, dx);
+    const float det = dot(dx, r1);
+    float3 gradient = (ddx(height) * r1 + ddy(height) * r2) *
+        (abs(det) > 1.e-8f ? metres / det : 0.0f);
+    gradient *= min(1.0f, .50f / max(length(gradient), 1.e-5f));
+    return normalize(n - gradient);
 }
 
 float4 shadeSurface(PixelInput input) {
@@ -3419,12 +3431,66 @@ float4 shadeSurface(PixelInput input) {
                 input.roadCoordinates.y,fwidth(input.roadCoordinates.x),fwidth(input.roadCoordinates.y));
             normal=cinemaBump(normal,input.cameraRelativePosition,relief,saturate(materialTuning.y));
         }
+        // Civil concrete uses a world-aligned vertical projection, with alpha
+        // zero in the generated missing-image slice preserving the base colour.
+        if (input.traffic == 21U && (input.assetMaterial & (1U << 19U)) != 0U) {
+            if (roadTextureSliceCount == 29U && abs(normal.y) < .75f) {
+                const float horizontal = abs(normal.x) > abs(normal.z) ?
+                    input.worldPosition.z : input.worldPosition.x;
+                const float4 concrete = roadTextures.Sample(roadTextureSampler,
+                    float3(float2(horizontal, -input.worldPosition.y) / 3.0f, 28.0f));
+                // Increase formwork contrast around its mean, then fade detail
+                // as projected texels become too small to resolve.
+                const float footprint = max(length(ddx(input.worldPosition)),
+                    length(ddy(input.worldPosition)));
+                const float detail = 1.0f - smoothstep(.35f, 2.0f, footprint);
+                const float3 contrast = clamp(1.0f.xxx +
+                    (concrete.rgb / .45f - 1.0f.xxx) * 1.7f, .35f, 1.75f);
+                lit *= lerp(1.0f.xxx, contrast, .80f * concrete.a * detail);
+            }
+            // Undersides collect less light than vertical and upper surfaces.
+            lit *= lerp(.62f, 1.0f, smoothstep(-.8f, -.1f, normal.y));
+        }
         const bool ballastRelief=input.traffic==21U&&(input.assetMaterial&(1U<<15U))!=0U;
+        const bool concreteTie=input.traffic==21U&&(input.assetMaterial&(1U<<18U))!=0U;
+        float railTextureWeight = 0.0f;
+        if ((ballastRelief || concreteTie) && (roadTextureSliceCount == 28U || roadTextureSliceCount == 29U)) {
+            // Both coordinates are in metres; square sampling preserves physical proportions.
+            const float2 uv = ballastRelief ? input.worldPosition.xz / .9f : input.roadCoordinates / .5f;
+            const float4 photo = roadTextures.Sample(roadTextureSampler,
+                float3(uv, ballastRelief ? 26.0f : 27.0f));
+            const float footprint = max(length(ddx(input.worldPosition.xz)), length(ddy(input.worldPosition.xz)));
+            railTextureWeight = photo.a * (1.0f - (ballastRelief ?
+                smoothstep(.055f, .35f, footprint) : smoothstep(.12f, .8f, footprint)));
+            const float photoLuma = dot(photo.rgb, float3(.2126f, .7152f, .0722f));
+            const float3 tieNeutral = lerp(photo.rgb, photoLuma.xxx, .35f);
+            const float3 photoColor = ballastRelief ? max(photo.rgb * float3(1.66f, 1.75f, 1.85f), .10f) :
+                max(0.0f, (tieNeutral - .22f) * .8f + .22f) * 1.15f *
+                    (input.color.rgb / float3(.45f, .44f, .41f));
+            lit = lerp(lit, photoColor, railTextureWeight);
+            if (ballastRelief) {
+                const float reliefFade = photo.a * (1.0f - smoothstep(.025f, .10f, footprint));
+                normal = ballastBump(normal, input.cameraRelativePosition, photoLuma,
+                    .055f * reliefFade * saturate(materialTuning.y));
+                // Only the darkest crevices receive occlusion; keep a lit floor.
+                const float crevice = 1.0f - smoothstep(.06f, .20f, photoLuma);
+                lit *= 1.0f - .12f * crevice * reliefFade;
+            }
+        }
         if(ballastRelief&&materialTuning.y>0) {
             const float footprint=max(length(ddx(input.worldPosition.xz)),length(ddy(input.worldPosition.xz)));
-            const float fade=1-smoothstep(.055f,.35f,footprint);
-            const float stone=cinemaNoise(input.worldPosition.xz/.095f);
-            normal=cinemaBump(normal,input.cameraRelativePosition,stone,.014f*fade*materialTuning.y);
+            const float fineFade=1-smoothstep(.025f,.10f,footprint);
+            const float coarseFade=1-smoothstep(.05f,.20f,footprint);
+            const float stone=(cinemaNoise(input.worldPosition.xz/.065f)-.5f)*fineFade +
+                (cinemaNoise(input.worldPosition.xz/.14f)-.5f)*.65f*coarseFade;
+            normal=cinemaBump(normal,input.cameraRelativePosition,stone,lerp(.012f,.004f,railTextureWeight)*materialTuning.y);
+        }
+        const bool runningSteel = input.traffic == 21U &&
+            (input.assetMaterial & (1U << 17U)) != 0U;
+        const float railHeadTop = runningSteel ? smoothstep(.55f, .85f, normal.y) : 0.0f;
+        if (runningSteel) {
+            // The top of the head is polished; its vertical faces weather like the web.
+            lit *= lerp(float3(.52f, .31f, .21f), float3(1.0f, 1.0f, 1.0f), railHeadTop);
         }
         const float3 stationSurfaceAlbedo=lit;
         const float shadow = directionalShadowFactor(input.worldPosition, normal);
@@ -3446,20 +3512,24 @@ float4 shadeSurface(PixelInput input) {
             // never brighten the outdoor facade or the entire rail network.
             lit += input.color.rgb * float3(0.18f, 0.16f, 0.12f);
         }
-        const bool runningSteel = input.traffic == 21U &&
-            (input.assetMaterial & (1U << 17U)) != 0U;
         const bool ballast = input.traffic == 21U &&
             (input.assetMaterial & (1U << 15U)) != 0U;
-        if (ballast) {
-            const float detailFade = 1.0f - smoothstep(0.10f, 0.65f,
-                max(length(ddx(input.worldPosition.xz)), length(ddy(input.worldPosition.xz))));
+        if (ballast && railTextureWeight < .999f) {
+            const float footprint = max(length(ddx(input.worldPosition.xz)),
+                length(ddy(input.worldPosition.xz)));
+            const float fineFade = 1.0f - smoothstep(.025f, .10f, footprint);
+            const float coarseFade = 1.0f - smoothstep(.05f, .20f, footprint);
             // The water helper clamps its scale to one metre. Scale the
             // coordinates explicitly for gravel-sized rather than metre blobs.
-            const float grain = water_hash01(input.worldPosition.xz / .075f, 713U, 1.0f);
+            const float grain = water_hash01(input.worldPosition.xz / .065f, 713U, 1.0f);
             const float stone = water_hash01(input.worldPosition.xz / .14f, 419U, 1.0f);
-            lit *= 1.0f + ((grain-.5f)*.65f + (stone-.5f)*.42f) * detailFade;
-            const float mineral=cinemaNoise(input.worldPosition.xz/.24f+17.0f);
-            lit*=lerp(float3(.90f,.94f,1.0f),float3(1.12f,1.02f,.90f),mineral*detailFade);
+            lit *= 1.0f + ((grain-.5f)*.45f*fineFade + (stone-.5f)*.32f*coarseFade) * (1.0f-railTextureWeight);
+            // Grey, brown, rust and ochre variation converges to the warm base at distance.
+            const float mineral=water_hash01(input.worldPosition.xz/.14f, 823U, 1.0f);
+            const float ochre=water_hash01(input.worldPosition.xz/.065f, 971U, 1.0f);
+            const float3 tint=lerp(float3(.92f,.97f,1.02f), float3(1.18f,.93f,.78f), mineral);
+            lit *= lerp(float3(1.0f,1.0f,1.0f), tint, coarseFade * (1.0f-railTextureWeight));
+            lit *= lerp(float3(1.0f,1.0f,1.0f), float3(1.10f,1.04f,.83f), ochre*.35f*fineFade * (1.0f-railTextureWeight));
         }
         if (input.traffic == 21U && (input.assetMaterial & (1U << 12U)) != 0U) {
             // Concrete track foundations retain metre-scale pour joints and
@@ -3474,7 +3544,7 @@ float4 shadeSurface(PixelInput input) {
         }
         const float3 railView = normalize(cameraEyeRelative - input.cameraRelativePosition);
         const bool roadPerson = input.traffic == 50U && (input.roadFlags & (1U << 8U)) == 0U;
-        float roughness = roadPerson ? .84f : runningSteel ? 0.26f : (input.traffic == 31U || input.traffic == 50U) ? 0.38f :
+        float roughness = roadPerson ? .84f : runningSteel ? lerp(.76f, .26f, railHeadTop) : (input.traffic == 31U || input.traffic == 50U) ? 0.38f :
             (input.traffic == 21U ? 0.76f : 0.88f);
         // Surface-byte finishes never reinterpret road/train actor markers.
         if (photoStationFinish) roughness = stationFinish.roughness;
@@ -3485,14 +3555,16 @@ float4 shadeSurface(PixelInput input) {
         const float railMoonSpec = cinemaSpecularLobe(normal, railView,
             moonDirection, roughness, .04f);
         lit *= 1.0f - wetness * 0.14f;
-        lit = saturate(lit + railSpec * lerp(1.0f, 1.6f, wetness) * sunColor * daylight +
+        const float ballastHighlight = ballastRelief ? railTextureWeight * .35f : 0.0f;
+        lit = saturate(lit + railSpec * (lerp(1.0f, 1.6f, wetness) + ballastHighlight) * sunColor * daylight +
             railMoonSpec * 0.36f * moonColor);
         if (runningSteel) {
             // Only the polished head is bare steel. Rusted web/foot and
             // concrete retain diffuse lighting. Reflections follow the eye.
-            lit = cinemaBareMetal(float3(.53f,.56f,.59f), normal, railView,
+            const float3 polished = cinemaBareMetal(float3(.53f,.56f,.59f), normal, railView,
                 normalize(sunDirection), roughness, sunColor, daylight,
                 nightFactor, wetness, shadow);
+            lit = lerp(lit, polished, railHeadTop);
         }
         if (photoStationFinish && stationSurface == station_material_mirror) {
             // An opaque coated mirror face receives only the analytic sky

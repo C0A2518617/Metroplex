@@ -958,6 +958,12 @@
                 camera.world_height*=.4;
                 camera.distance=camera.world_height*1.8;
             }
+            if (quality_kind==L"track") {
+                camera.world_height=quality_index>=2 ? (quality_close ? 20.0 : 42.0) : (quality_close ? 8.0 : 14.0);
+                camera.target_height=terrain_heightfield.sample_render_height(0,0)+(quality_index>=2 ? 3.5 : 0.0);
+                if (quality_index>=2) camera.pitch=1.05;
+                camera.distance=camera.world_height*1.8;
+            }
             if(quality_building_reference) {
                 camera.allow_horizon=true;
                 camera.yaw=(quality_reference_oblique ? .60 : -.55)+(quality_rear ? std::numbers::pi : 0.0);
@@ -1114,6 +1120,15 @@
             if(camera.world_height<=0 || camera.pitch<0 || camera.pitch>1.56)
                 throw std::runtime_error("reference camera is outside valid height/pitch range");
             camera.distance=camera.world_height*1.8;
+        }
+        if (quality_lit) {
+            // Match the track close view's approximate vertical span at its target.
+            camera.projection = graphics::CameraProjection::Perspective;
+            if (quality_index<2) {
+                camera.world_height = 8.0;
+                camera.distance = 14.4;
+            }
+            camera.vertical_fov = 2.0 * std::atan(camera.world_height / (2.0 * camera.distance));
         }
         const auto capture_preset_camera = camera;
         const auto capture_default_hour = forced_time_of_day;

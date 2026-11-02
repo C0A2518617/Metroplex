@@ -212,6 +212,9 @@
         const auto quality_kind = launch_arguments.value(L"--quality-kind=");
         const auto quality_index_text = launch_arguments.value(L"--quality-index=");
         const int quality_index = quality_index_text.empty() ? -1 : std::stoi(quality_index_text);
+        const bool quality_lit = launch_arguments.has_exact_flag(L"--quality-lit");
+        if (quality_lit && (!asset_utility_capture || quality_kind != L"track" || quality_index < 0))
+            throw std::runtime_error("quality-lit requires a track specimen capture");
         const bool cities2_comparison_requested=launch_arguments.has_exact_flag(L"--cities2-comparison");
         if(quality_kind==L"cities2" && !cities2_comparison_requested)
             throw std::runtime_error("cities2 specimen requires explicit comparison flag");

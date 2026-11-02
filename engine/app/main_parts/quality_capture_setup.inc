@@ -47,6 +47,32 @@
                     specimen=graphics::build_rail_mesh(tracks,0,&terrain_heightfield,nullptr,quality_index==2?&roads:nullptr);
                     if (quality_index==2) (void)append_rail_preview_mesh(specimen,graphics::build_road_segment_mesh(roads,*roads.find_segment(1),nullptr,&terrain_heightfield));
                 }
+            } else if (quality_kind==L"track" && quality_index<5) {
+                if (terrain_heightfield.config().fixture != terrain::TerrainFixture::Flat)
+                    throw std::runtime_error("track capture requires --flat-terrain");
+                for (int tz=-8;tz<=8;++tz) for (int tx=-8;tx<=8;++tx)
+                    (void)terrain_heightfield.ensure_resident({tx,tz});
+                rail::RailNetwork tracks;
+                if (quality_index==0) {
+                    if (!tracks.build_track({0,-60,0,60},terrain_heightfield).success())
+                        throw std::runtime_error("single track fixture failed");
+                } else if (quality_index==1 && (!tracks.build_track({-2.2,-60,-2.2,60},terrain_heightfield).success() ||
+                           !tracks.build_track({2.2,-60,2.2,60},terrain_heightfield).success())) {
+                    throw std::runtime_error("double track fixture failed");
+                } else if (quality_index>=2) {
+                    const auto mode=quality_index==4 ? rail::RailElevationMode::Bridge : rail::RailElevationMode::Elevated;
+                    const double height=terrain_heightfield.sample_render_height(0,0)+7.0;
+                    const auto add_track=[&](double x) {
+                        rail::RailTrackPlacementRequest request{x,-60,x,60,mode,false};
+                        request.start_elevation=height; request.end_elevation=height;
+                        if (!tracks.build_track(request,terrain_heightfield).success())
+                            throw std::runtime_error("elevated or bridge track fixture failed");
+                    };
+                    if (quality_index==2) add_track(0);
+                    else { add_track(-2.2); add_track(2.2); }
+                }
+                specimen=graphics::build_rail_mesh(tracks,0,&terrain_heightfield,nullptr,nullptr,
+                    graphics::CorridorRenderLod::Near,true,false);
             } else if (quality_kind==L"rail-grade" && quality_index<3) {
                 // Diagnostic specimen only: the same placement validation and
                 // permanent renderer used by live signed-height construction.

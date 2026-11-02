@@ -19,10 +19,10 @@ import sys
 from contact_sheet import ROOT, build_sheet
 
 EXE = ROOT / "build/web-ui-release/bin/metroplex.exe"
-# Actor rigs sit on a flat concrete pad; other families keep their environment.
-FLAT_KINDS = {"road-vehicle", "vehicle-style", "pedestrian"}
+# Actor rigs and track specimens use flat terrain.
+FLAT_KINDS = {"road-vehicle", "vehicle-style", "pedestrian", "track"}
 KINDS = ("growable", "civic", "utility", "industrial", "industrial-live", "station", "train-car",
-         "road-vehicle", "vehicle-style", "pedestrian", "tree", "streetscape")
+         "road-vehicle", "vehicle-style", "pedestrian", "tree", "streetscape", "track")
 
 
 def parse_indices(values: list[str]) -> list[int]:
@@ -43,6 +43,8 @@ def capture(kind: str, index: int, args: argparse.Namespace, folder: Path) -> Pa
     profile.mkdir(parents=True)
     command = [str(EXE), f"--asset-utility-capture={directory}", f"--quality-kind={kind}",
                f"--quality-index={index}", f"--time-of-day={args.hour:g}"]
+    if args.lit:
+        command.append("--quality-lit")
     if kind == "growable":
         command.append("--quality-audit-fit")
     if kind in FLAT_KINDS:
@@ -65,17 +67,24 @@ def main() -> int:
     parser.add_argument("kind", choices=KINDS)
     parser.add_argument("indices", nargs="+", help="catalog indices or ranges such as 0-7")
     parser.add_argument("--view", choices=("front", "rear"), default="front")
-    parser.add_argument("--hour", type=float, default=12)
+    parser.add_argument("--hour", type=float, default=None)
+    parser.add_argument("--lit", action="store_true", help="night lighting for track captures (default hour: 21)")
     parser.add_argument("--close", action="store_true")
     parser.add_argument("--fresh", action="store_true", help="ignore PNGs from an earlier run")
     parser.add_argument("--columns", type=int, default=0)
     parser.add_argument("--timeout", type=int, default=120, help="seconds per specimen")
     parser.add_argument("--output", type=Path, help="default: out/sheets/props/<kind>-<view>-<hour>.jpg")
     args = parser.parse_args()
+    if args.lit and args.kind != "track":
+        parser.error("--lit requires kind track")
+    if args.hour is None:
+        args.hour = 21 if args.lit else 12
+    if args.lit and not (18 <= args.hour < 24 or 0 <= args.hour < 6):
+        parser.error("--lit requires a night hour (18 to 6)")
     if not EXE.exists():
         print(f"{EXE} is missing; run build.bat build first", file=sys.stderr)
         return 2
-    run = f"{args.kind}-{args.view}-{args.hour:g}{'-close' if args.close else ''}"
+    run = f"{args.kind}-{args.view}-{args.hour:g}{'-close' if args.close else ''}{'-lit' if args.lit else ''}"
     folder = ROOT / "out/sheets/props" / run
     items = []
     failures = []

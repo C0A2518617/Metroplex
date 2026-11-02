@@ -31,6 +31,8 @@ inline constexpr std::uint32_t rail_running_steel_marker = 1U << 17U;
 inline constexpr std::uint32_t rail_ballast_marker = 1U << 15U;
 inline constexpr std::uint32_t rail_oxidized_steel_marker = 1U << 14U;
 inline constexpr std::uint32_t rail_sleeper_marker = 1U << 13U;
+inline constexpr std::uint32_t rail_sleeper_texture_marker = 1U << 18U;
+inline constexpr std::uint32_t rail_viaduct_concrete_marker = 1U << 19U;
 inline constexpr std::uint32_t rail_slab_marker = 1U << 12U;
 // Presentation-only catenary fittings, interpreted only with track traffic21.
 // Bit0 remains the boarding-deck marker in the separate station traffic29 tag.
@@ -215,7 +217,7 @@ void append_station_cycle_pocket(RoadRenderMesh& mesh, double x, double z,
     const RoadRenderBounds* render_bounds = nullptr,
     const transport::RoadNetworkSource* roads = nullptr,
     CorridorRenderLod lod = CorridorRenderLod::Near,
-    bool static_station_information = true);
+    bool static_station_information = true, bool render_catenary = true);
 
 // Moving service trains are deliberately separate from build_rail_mesh(). The
 // supplied runtime is the same fixed-tick authority used for platform entry,

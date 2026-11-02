@@ -752,7 +752,8 @@ add_dependencies(metroplex metroplex_runtime_assets)
 if(WIN32)
     file(GLOB_RECURSE METROPLEX_BC7_SOURCES CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/assets_source/textures/buildings/*.png"
-        "${CMAKE_SOURCE_DIR}/assets_source/textures/roads/*.png")
+        "${CMAKE_SOURCE_DIR}/assets_source/textures/roads/*.png"
+        "${CMAKE_SOURCE_DIR}/assets_source/textures/rail/*.png")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/assets_source/textures/buildings/textures.manifest")
     file(STRINGS "${CMAKE_SOURCE_DIR}/assets_source/textures/buildings/textures.manifest"
@@ -763,7 +764,7 @@ if(WIN32)
     foreach(index RANGE ${METROPLEX_BC7_BUILDING_LAST})
         list(APPEND METROPLEX_BC7_OUTPUTS "${METROPLEX_STAGED_ASSET_ROOT}/textures/bc7/buildings/${index}.dds")
     endforeach()
-    foreach(index RANGE 25)
+    foreach(index RANGE 28)
         list(APPEND METROPLEX_BC7_OUTPUTS "${METROPLEX_STAGED_ASSET_ROOT}/textures/bc7/roads/${index}.dds")
     endforeach()
     add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bc7-compiled.stamp"
