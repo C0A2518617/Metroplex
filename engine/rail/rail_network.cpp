@@ -1,5 +1,6 @@
 #include "engine/rail/rail_network.h"
 #include "engine/rail/rail_vehicle_runtime.h"
+#include "engine/rail/station_physical_contracts.h"
 #include "engine/rail/rail_economy_calibration.h"
 #include "engine/economy/flow_units.h"
 #include "engine/core/log.h"
@@ -653,9 +654,12 @@ RailConstructionResult RailNetwork::validate_track(
         // 0.3 m ground cover. They are real terrain edits in the transactional
         // builder; merely relabelling a shallow negative rail as tunnel would
         // create a long exposed concrete tube.
+        // A low formation can be supported by surface earthworks. In particular,
+        // a station boarding slab is above the track-bed datum; its height must
+        // not imply a viaduct. Explicit elevated stations retain their mode.
         result.applied_mode = minimum_clearance < -5.90 ? RailElevationMode::Underground :
             minimum_clearance < -0.02 ? RailElevationMode::Surface :
-            maximum_clearance > 0.02 ? RailElevationMode::Elevated : RailElevationMode::Surface;
+            maximum_clearance > rail_station_boarding_height ? RailElevationMode::Elevated : RailElevationMode::Surface;
     }
     if (request.shared_structure) result.applied_mode = *request.shared_structure;
     if (!request.ignore_environment_constraints && (request.start_elevation || request.end_elevation) &&

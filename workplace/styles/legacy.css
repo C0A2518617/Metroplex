@@ -875,6 +875,10 @@ body.cab-mode .side-panel,
 body.cab-mode .news-dock,
 body.cab-mode .context-dock,
 body.cab-mode .bottom,
+body.cab-mode #metroplexFeatureRoot,
+body.cab-mode #metroplexHudRoot,
+body.cab-mode #heatBtn,
+body.cab-mode #terrainVisualizationLegend,
 body.cab-mode #assetBuilderOpen { display:none !important; }
 
 .tool:disabled,

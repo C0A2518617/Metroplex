@@ -89,7 +89,7 @@
                         ui::RetainedConstructionFrame retained;
                         retained.width=window.width();retained.height=window.height();
                         retained.visible=rml_construction_style_ready && interactive_window_mode && game_active && web_ui_enabled && web_ui.ready() && web_ui.visible() &&
-                            player_ui.screen==ui::UiScreen::City && !player_ui.hud_hidden && !web_modal_input_capture && !startup_loading_active;
+                            ui::construction_hud_allowed(player_ui.screen, player_ui.hud_hidden, train_cab_view) && !web_modal_input_capture && !startup_loading_active;
                         retained.anarchy=construction_anarchy;
                         retained.position_snap=utility_facility_mode && utility_facility_position_snap_enabled;
                         retained.angle_snap=utility_facility_mode && utility_facility_angle_snap_enabled;
