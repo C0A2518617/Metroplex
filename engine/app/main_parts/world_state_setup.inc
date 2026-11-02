@@ -969,12 +969,16 @@
                 camera.allow_horizon=true;
                 const double ground=terrain_heightfield.sample_render_height(0,0);
                 if (quality_track_view==L"head") {
-                    // Lead end near (40, 5), looking back along its tangent.
-                    camera.center_x=40.0; camera.center_y=5.0;
+                    // Lead end of the formation (about (40, 5) on the 150 m curve), looking back
+                    // along its tangent; tighter curves bring the camera in with the train.
+                    const double cars=quality_curve_radius<80.0 ? 2.0 : 4.0;
+                    const double lead_angle=(cars*21.0*.5)/quality_curve_radius;
+                    camera.center_x=quality_curve_radius*std::sin(lead_angle);
+                    camera.center_y=quality_curve_radius*(1.0-std::cos(lead_angle))+0.3;
                     camera.target_height=ground+1.8;
-                    camera.yaw=-std::numbers::pi*.5-.20;
+                    camera.yaw=-std::numbers::pi*.5-.75*lead_angle;
                     camera.pitch=std::numbers::pi*.5-.001;
-                    camera.distance=35.0;
+                    camera.distance=std::clamp(quality_curve_radius*.25,12.0,35.0);
                     camera.vertical_fov=std::numbers::pi/6.0;
                     camera.world_height=2.0*camera.distance*std::tan(camera.vertical_fov*.5);
                 } else {

@@ -35,7 +35,8 @@ def parse_indices(values: list[str]) -> list[int]:
 
 
 def capture(kind: str, index: int, args: argparse.Namespace, folder: Path) -> Path:
-    directory = folder / f"{kind}-{index}{f'-cant{args.cant:g}' if args.cant is not None else ''}"
+    suffix = (f'-cant{args.cant:g}' if args.cant is not None else '') + (f'-r{args.radius:g}' if args.radius is not None else '')
+    directory = folder / f"{kind}-{index}{suffix}"
     existing = sorted(directory.glob("*.png"))
     if existing and not args.fresh:
         return existing[0]
@@ -46,6 +47,8 @@ def capture(kind: str, index: int, args: argparse.Namespace, folder: Path) -> Pa
                f"--quality-index={index}", f"--time-of-day={args.hour:g}"]
     if args.cant is not None:
         command.append(f"--quality-cant-deg={args.cant:g}")
+    if args.radius is not None:
+        command.append(f"--quality-curve-radius={args.radius:g}")
     if args.lit:
         command.append("--quality-lit")
     if kind == "growable":
@@ -73,6 +76,7 @@ def main() -> int:
     parser.add_argument("indices", nargs="+", help="catalog indices or ranges such as 0-7")
     parser.add_argument("--view", choices=("front", "rear", "head", "top"), default="front")
     parser.add_argument("--cant", type=float, help="capture cross-level angle in degrees (0 to 20)")
+    parser.add_argument("--radius", type=float, help="track 5 curve radius in metres (20 to 400; default 150)")
     parser.add_argument("--hour", type=float, default=None)
     parser.add_argument("--lit", action="store_true", help="night lighting for track captures (default hour: 21)")
     parser.add_argument("--close", action="store_true")
@@ -85,6 +89,9 @@ def main() -> int:
         parser.error("head and top views require track 5")
     if args.cant is not None and (args.kind != "track" or not math.isfinite(args.cant) or not 0 <= args.cant <= 20):
         parser.error("--cant requires kind track and an angle from 0 to 20 degrees")
+    if args.radius is not None and (args.kind != "track" or parse_indices(args.indices) != [5] or
+                                    not math.isfinite(args.radius) or not 20 <= args.radius <= 400):
+        parser.error("--radius requires track 5 and a radius from 20 to 400 metres")
     if args.lit and args.kind != "track":
         parser.error("--lit requires kind track")
     if args.hour is None:
@@ -97,6 +104,8 @@ def main() -> int:
     run = f"{args.kind}-{args.view}-{args.hour:g}{'-close' if args.close else ''}{'-lit' if args.lit else ''}"
     if args.cant is not None:
         run += f"-cant{args.cant:g}"
+    if args.radius is not None:
+        run += f"-r{args.radius:g}"
     folder = ROOT / "out/sheets/props" / run
     items = []
     failures = []
