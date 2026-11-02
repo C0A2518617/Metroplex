@@ -176,6 +176,27 @@ int main() {
         approach_centre.automatic_structure = true;
         const auto approach_checked = approach_network.validate_track(approach_centre, terrain);
         CHECK(approach_checked.success());
+        CHECK(approach_checked.applied_mode == rail::RailElevationMode::Surface);
+        for (const auto& station_edge : approach_network.edges()) {
+            if (station_edge.station_id == approach_station && station_edge.station_internal)
+                CHECK(station_edge.elevation_mode == rail::RailElevationMode::Surface);
+        }
+        auto low_approach = approach_centre;
+        low_approach.end_elevation = *low_approach.start_elevation + 1.0;
+        CHECK(approach_network.validate_track(low_approach, terrain).applied_mode == rail::RailElevationMode::Surface);
+        auto high_approach = approach_centre;
+        high_approach.start_elevation = *high_approach.start_elevation + 6.0;
+        high_approach.end_elevation = *high_approach.end_elevation + 6.0;
+        CHECK(approach_network.validate_track(high_approach, terrain).applied_mode == rail::RailElevationMode::Elevated);
+        rail::RailNetwork high_station_network;
+        const auto high_station_id = high_station_network.add_station(0.0, 0.0, "High", terrain,
+            2U, rail::RailElevationMode::Elevated, {}, rail::RailStationLayout::LocalThreeCar);
+        CHECK(high_station_id != 0U);
+        CHECK(high_station_network.stations().front().elevation_mode == rail::RailElevationMode::Elevated);
+        for (const auto& high_station_edge : high_station_network.edges()) {
+            if (high_station_edge.station_id == high_station_id && high_station_edge.station_internal)
+                CHECK(high_station_edge.elevation_mode == rail::RailElevationMode::Elevated);
+        }
         auto approach_lane_first = approach_centre;
         auto approach_lane_second = approach_centre;
         approach_lane_first.start_z = approach_lane_first.end_z = approach_first->z;

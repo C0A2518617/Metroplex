@@ -64,6 +64,10 @@ inline constexpr std::array<SimulationSpeed, 10> simulation_speed_digit_presets{
     return false;
 }
 enum class UiScreen : std::uint8_t { City, Statistics, Finance, Municipalities, RailServices, Notifications, Settings, Credits, MainMenu, PauseMenu, ExitMenu, DemoEnding, NewGameSetup };
+[[nodiscard]] constexpr bool construction_hud_allowed(UiScreen screen, bool hud_hidden,
+    bool train_cab_view) noexcept {
+    return screen == UiScreen::City && !hud_hidden && !train_cab_view;
+}
 
 [[nodiscard]] constexpr bool screen_allows_simulation(UiScreen screen) noexcept {
     return screen == UiScreen::City || screen == UiScreen::Statistics || screen == UiScreen::Finance ||

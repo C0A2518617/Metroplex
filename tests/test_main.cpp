@@ -8234,6 +8234,10 @@ void player_ui_command_tests() {
     CHECK(!state.selected_entity.has_value());
     CHECK(state.tool == PlayerTool::Inspect);
     CHECK(state.screen == UiScreen::City);
+    CHECK(construction_hud_allowed(UiScreen::City, false, false));
+    CHECK(!construction_hud_allowed(UiScreen::City, false, true));
+    CHECK(!construction_hud_allowed(UiScreen::City, true, false));
+    CHECK(!construction_hud_allowed(UiScreen::MainMenu, false, false));
     CHECK(!state.data_panel_open);
     CHECK(!state.context_panel_open);
 
