@@ -350,6 +350,7 @@ bool RailVehicleRuntime::restore_persistent_state(const RailNetwork& network,
     vehicle_plan_indices_ = std::move(candidate.vehicle_plan_indices_);
     states_ = std::move(candidate.states_);
     poses_ = std::move(candidate.poses_);
+    previous_visual_positions_ = std::move(candidate.previous_visual_positions_);
     movement_authorities_ = std::move(candidate.movement_authorities_);
     reversal_permissions_ = std::move(candidate.reversal_permissions_);
     if (error != nullptr) error->clear();
@@ -846,6 +847,7 @@ RailVehicleBindResult RailVehicleRuntime::bind_service(const RailNetwork& networ
         vehicle_plan_indices_.push_back(plan_index);
         states_.push_back(state);
         poses_.push_back({});
+        previous_visual_positions_.push_back({});
         movement_authorities_.push_back(std::numeric_limits<double>::infinity());
         reversal_permissions_.push_back(1U);
     }
@@ -939,7 +941,7 @@ bool RailVehicleRuntime::remove_trainset(RailNetwork& network,
     const auto erase_index = [index](auto& values) {
         values.erase(values.begin() + static_cast<std::ptrdiff_t>(index));
     };
-    erase_index(states_); erase_index(poses_); erase_index(vehicle_plan_indices_);
+    erase_index(states_); erase_index(poses_); erase_index(previous_visual_positions_); erase_index(vehicle_plan_indices_);
     erase_index(movement_authorities_); erase_index(reversal_permissions_);
     // Keep sparse identities: legacy double-track poses use the ID parity to
     // select their physical running track. Renumbering changes real positions.
@@ -1072,6 +1074,7 @@ void RailVehicleRuntime::clear() noexcept {
     vehicle_plan_indices_.clear();
     states_.clear();
     poses_.clear();
+    previous_visual_positions_.clear();
     movement_authorities_.clear();
     reversal_permissions_.clear();
 }
@@ -1086,6 +1089,7 @@ void RailVehicleRuntime::erase_plan(std::size_t index) {
             source_plan_index;
         states_[destination] = states_[source];
         poses_[destination] = poses_[source];
+        previous_visual_positions_[destination] = previous_visual_positions_[source];
         movement_authorities_[destination] = movement_authorities_[source];
         reversal_permissions_[destination] = reversal_permissions_[source];
         ++destination;
@@ -1093,6 +1097,7 @@ void RailVehicleRuntime::erase_plan(std::size_t index) {
     vehicle_plan_indices_.resize(destination);
     states_.resize(destination);
     poses_.resize(destination);
+    previous_visual_positions_.resize(destination);
     movement_authorities_.resize(destination);
     reversal_permissions_.resize(destination);
     plans_.erase(plans_.begin() + static_cast<std::ptrdiff_t>(index));
@@ -1144,6 +1149,7 @@ void RailVehicleRuntime::reset_plan_vehicles(const RailNetwork& network,
             }
         }
         states_[vehicle_index] = state;
+        previous_visual_positions_[vehicle_index] = {};
         update_pose(network, plan, states_[vehicle_index], poses_[vehicle_index]);
     }
 }
@@ -1877,8 +1883,58 @@ std::optional<RailVehiclePose> RailVehicleRuntime::pose_at_formation_offset(
     return pose;
 }
 
+double rail_visual_interpolation_offset(const RailVisualPosition& previous,
+    const RailVisualPosition& current, RailEdgeId route_edge_at_previous,
+    double alpha, double maximum_tick_distance) noexcept {
+    if (!previous.valid || !current.valid || previous.edge_id != route_edge_at_previous ||
+        previous.travelling_forward != current.travelling_forward ||
+        !std::isfinite(previous.route_metres) || !std::isfinite(current.route_metres) ||
+        !std::isfinite(alpha) || !std::isfinite(maximum_tick_distance) || maximum_tick_distance < 0.0)
+        return 0.0;
+    const double distance = (current.route_metres - previous.route_metres) *
+        (current.travelling_forward ? 1.0 : -1.0);
+    if (distance < 0.0 || distance > maximum_tick_distance) return 0.0;
+    return -distance * (1.0 - std::clamp(alpha, 0.0, 1.0));
+}
+
+double RailVehicleRuntime::visual_interpolation_offset(std::size_t vehicle_index,
+    double alpha) const noexcept {
+    if (vehicle_index >= states_.size() || vehicle_index >= previous_visual_positions_.size() ||
+        vehicle_index >= vehicle_plan_indices_.size() || vehicle_plan_indices_[vehicle_index] >= plans_.size())
+        return 0.0;
+    const auto& plan = plans_[vehicle_plan_indices_[vehicle_index]];
+    const auto& state = states_[vehicle_index];
+    const auto& previous = previous_visual_positions_[vehicle_index];
+    if (previous.route_index >= plan.segments.size() || state.route_index >= plan.segments.size() ||
+        state.status == RailVehicleStatus::RouteInvalid || !poses_[vehicle_index].valid)
+        return 0.0;
+    // The formation sampler skips invisible legacy links, so their graph length
+    // cannot be used as a physical rewind distance.
+    const auto first = std::min(previous.route_index, state.route_index);
+    const auto last = std::max(previous.route_index, state.route_index);
+    for (auto index = first; index <= last; ++index)
+        if (plan.segments[index].legacy_station_access) return 0.0;
+    const RailVisualPosition current{state.route_index, plan.segments[state.route_index].edge_id,
+        plan.segment_start_metres[state.route_index] + state.metres_along_route_edge,
+        state.travelling_forward, true};
+    return rail_visual_interpolation_offset(previous, current, plan.segments[previous.route_index].edge_id, alpha,
+        plan.motion.maximum_speed_kmh / 3.6 * config_.fixed_tick_seconds + 0.01);
+}
+
 RailVehicleTickResult RailVehicleRuntime::tick(const RailNetwork& network) {
     RailVehicleTickResult result{};
+    // Capture before any route rebuild or vehicle update. Rebuilds invalidate it.
+    for (std::size_t index = 0U; index < states_.size(); ++index) {
+        previous_visual_positions_[index] = {};
+        if (index >= vehicle_plan_indices_.size() || vehicle_plan_indices_[index] >= plans_.size()) continue;
+        const auto& plan = plans_[vehicle_plan_indices_[index]];
+        const auto& state = states_[index];
+        if (state.route_index >= plan.segments.size() || !poses_[index].valid ||
+            state.status == RailVehicleStatus::RouteInvalid) continue;
+        previous_visual_positions_[index] = {state.route_index, plan.segments[state.route_index].edge_id,
+            plan.segment_start_metres[state.route_index] + state.metres_along_route_edge,
+            state.travelling_forward, true};
+    }
     // A service edit is rare, but must take effect as one deterministic tick
     // boundary.  Rebuild the physical (including station-internal) route
     // before advancing any of its trainsets, so a platform edit cannot leave

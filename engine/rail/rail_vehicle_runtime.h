@@ -145,6 +145,20 @@ struct RailVehiclePose {
     bool signal_held = false;
 };
 
+// Transient route coordinates used only for presentation; never persisted.
+struct RailVisualPosition {
+    std::size_t route_index = 0U;
+    RailEdgeId edge_id = 0U;
+    double route_metres = 0.0;
+    bool travelling_forward = true;
+    bool valid = false;
+};
+
+// Signed offset behind the current position, in the current travel direction.
+[[nodiscard]] double rail_visual_interpolation_offset(const RailVisualPosition& previous,
+    const RailVisualPosition& current, RailEdgeId route_edge_at_previous,
+    double alpha, double maximum_tick_distance) noexcept;
+
 enum class RailVehicleStopStatus : std::uint8_t { Past, Current, Next, Future };
 
 // Relative, free-running estimates from this vehicle's physical route and
@@ -251,6 +265,8 @@ public:
     [[nodiscard]] std::span<const RailVehiclePose> poses() const noexcept {
         return poses_;
     }
+    [[nodiscard]] double visual_interpolation_offset(std::size_t vehicle_index,
+        double alpha) const noexcept;
     // Continuous route coordinate for wheel phase: unlike edge-local metres,
     // this does not reset at each track joint. No extra persisted state.
     [[nodiscard]] double visual_route_metres(std::size_t vehicle_index) const noexcept;
@@ -300,6 +316,7 @@ private:
     std::vector<std::size_t> vehicle_plan_indices_;
     std::vector<RailVehicleState> states_;
     std::vector<RailVehiclePose> poses_;
+    std::vector<RailVisualPosition> previous_visual_positions_;
     std::vector<double> movement_authorities_;
     std::vector<std::uint8_t> reversal_permissions_;
 };
