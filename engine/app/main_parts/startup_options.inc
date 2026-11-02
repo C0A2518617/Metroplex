@@ -223,6 +223,15 @@
             graphics::set_rail_cant_capture_override(2. * rail::rail_head_center_offset *
                 std::sin(degrees * std::numbers::pi / 180.));
         }
+        double quality_curve_radius = 150.0;
+        if (const auto radius_text = launch_arguments.value(L"--quality-curve-radius="); !radius_text.empty()) {
+            std::size_t parsed = 0;
+            quality_curve_radius = std::stod(radius_text, &parsed);
+            if (!asset_utility_capture || quality_kind != L"track" || quality_index != 5 ||
+                parsed != radius_text.size() || !std::isfinite(quality_curve_radius) ||
+                quality_curve_radius < rail::rail_minimum_curve_radius_metres || quality_curve_radius > 400.0)
+                throw std::runtime_error("quality curve radius requires track 5 and a radius from the minimum curve radius to 400 m");
+        }
         const auto quality_track_view = launch_arguments.value(L"--quality-track-view=");
         if (arguments.find(L"--quality-track-view=") != std::wstring::npos &&
             (!asset_utility_capture || quality_kind!=L"track" || quality_index!=5 ||

@@ -56,10 +56,13 @@
                 if (quality_index==5) {
                     // 60-degree, 150 m radius arc, sampled into short chords,
                     // with 60 m tangent approaches at either end.
-                    constexpr double radius=150.0;
+                    // A tight curve carries a shorter train, and the arc is widened so the
+                    // whole formation stays on it (150 m keeps the original 60 degrees, 4 cars).
+                    const double radius=quality_curve_radius;
+                    const std::size_t car_count=radius<80.0 ? 2U : 4U;
                     constexpr int segments=16;
-                    constexpr double half_angle=std::numbers::pi/6.0;
-                    const auto arc=[](double angle) {
+                    const double half_angle=std::clamp((car_count*21.0+20.0)/(2.0*radius),std::numbers::pi/6.0,1.4);
+                    const auto arc=[radius](double angle) {
                         return RailWorldPoint{radius*std::sin(angle),radius*(1.0-std::cos(angle))};
                     };
                     std::vector<RailWorldPoint> points;
@@ -94,7 +97,7 @@
                     const double ground=terrain_heightfield.sample_render_height(0,0);
                     const assets::AssetRevision ref{assets::make_test_asset_uuid(42),1};
                     auto train=rail::make_orange_line_commuter_preset(ref);
-                    train.cars.resize(4U);
+                    train.cars.resize(car_count);
                     std::vector<graphics::RailPresetPlacement> placements;
                     double cursor=-rail::train_formation_body_span(train)*.5;
                     for (const auto& car:train.cars) {
