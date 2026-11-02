@@ -2061,6 +2061,8 @@
         game::Difficulty pending_game_difficulty = game::Difficulty::Normal;
         bool pending_rail_ready_start = false;
         bool pending_tutorial_enabled = false;
+        bool pending_infinite_funds = false;
+        bool pending_unlock_all = false;
         game::TutorialCourse pending_tutorial_course = game::TutorialCourse::FirstCity;
         const double initial_city_cash = regional_city_fixture ?
             std::floor(static_cast<double>(benchmark_city_population)*18.43) : playable_city_fixture ?

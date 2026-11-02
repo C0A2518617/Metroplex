@@ -95,6 +95,10 @@ struct GameRules {
     bool tutorial_enabled = true;
     TutorialCourse tutorial_course = TutorialCourse::FirstCity;
     bool events_enabled = true;
+    // World-creation options. unlock_all makes every player-facing unlock
+    // available from the start; infinite_funds keeps municipal cash topped up.
+    bool infinite_funds = false;
+    bool unlock_all = false;
 };
 
 [[nodiscard]] constexpr std::size_t tutorial_step_count(TutorialCourse course) noexcept {

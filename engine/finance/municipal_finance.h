@@ -255,6 +255,12 @@ public:
         return construction_frozen_;
     }
     void set_construction_frozen(bool frozen) noexcept;
+    // Cash never falls below infinite_cash_level while enabled. This is a
+    // runtime switch supplied by the game rules (GameRules::infinite_funds),
+    // so it is not part of the finance save state.
+    static constexpr double infinite_cash_level = 1.0e9;
+    void set_infinite_funds(bool enabled) noexcept;
+    [[nodiscard]] bool infinite_funds() const noexcept { return infinite_funds_; }
     [[nodiscard]] double reserve_balance() const noexcept { return reserve_balance_; }
     [[nodiscard]] double outstanding_debt() const noexcept { return outstanding_debt_; }
     // Derived from live bonds, so manual repayment and save/load need no new save slot.
@@ -342,6 +348,7 @@ private:
     void record_cash_transaction(CashTransactionKind kind, std::string_view label,
         double amount) noexcept;
     void recompute_hash() noexcept;
+    void top_up_infinite_cash() noexcept;
     void update_credit() noexcept;
     MunicipalFinanceConfig config_{};
     std::vector<FiscalTaxBaseState> tax_bases_;
@@ -350,6 +357,7 @@ private:
     FiscalExpenditureState expenditure_{};
     FiscalMetrics metrics_{};
     double cash_balance_ = 0.0;
+    bool infinite_funds_ = false;
     double reserve_balance_ = 0.0;
     double outstanding_debt_ = 0.0;
     double interest_rate_ = 0.0;

@@ -11,7 +11,7 @@
 
 namespace metroplex::game {
 namespace {
-constexpr std::uint32_t kVersion = 11U;
+constexpr std::uint32_t kVersion = 12U;
 constexpr std::array<char, 8> kMagic{'M', 'P', 'G', 'A', 'M', 'E', 'S', '1'};
 
 template <typename T> bool write(std::ostream& out, const T& value) { out.write(reinterpret_cast<const char*>(&value), sizeof(value)); return static_cast<bool>(out); }
@@ -97,7 +97,7 @@ bool write_game_session(std::ostream& out, const GameSessionPersistentState& s, 
     if (!write(out, s.tutorial.substep) || !write(out, s.tutorial.active) || !write(out, s.tutorial.progress_flags) || !write(out, s.tutorial.rail_stations_built) || !write(out, s.tutorial.observed_actions)) return fail(error, "cannot write tutorial progress");
     // Keep the v11 tail byte for compatibility; the removed pacing mode is
     // always written as the original speed and no longer affects game rules.
-    return write_enum(out, s.failure_state) && write(out, s.failure_ticks) && write(out, s.paused_for_critical) && write_enum(out, s.demo_state) && write(out, s.started) && write(out,s.achievements_eligible) && write(out,s.achievements_earned) && write_enum(out, s.failure_cause) && write(out, s.peak_population) && write(out, s.crisis_recovering) && write(out, s.demo_play_microseconds) && write(out, std::uint8_t{0});
+    return write_enum(out, s.failure_state) && write(out, s.failure_ticks) && write(out, s.paused_for_critical) && write_enum(out, s.demo_state) && write(out, s.started) && write(out,s.achievements_eligible) && write(out,s.achievements_earned) && write_enum(out, s.failure_cause) && write(out, s.peak_population) && write(out, s.crisis_recovering) && write(out, s.demo_play_microseconds) && write(out, std::uint8_t{0}) && write(out, s.rules.infinite_funds) && write(out, s.rules.unlock_all);
 }
 
 bool save_game_session(std::ostream& out, const GameSessionPersistentState& state, std::string* error, const SaveMetadata& metadata) {
@@ -241,6 +241,9 @@ bool load_game_session(std::istream& in, GameSessionPersistentState& s, std::str
     std::uint8_t legacy_time_mode{};
     if (version >= 11U && (!read(in, legacy_time_mode) || legacy_time_mode > 1U))
         return fail(error, "invalid legacy time simulation mode");
+    s.rules.infinite_funds = false; s.rules.unlock_all = false;
+    if (version >= 12U && (!read(in, s.rules.infinite_funds) || !read(in, s.rules.unlock_all)))
+        return fail(error, "invalid world options");
     if (metadata_out != nullptr) { metadata.game_mode = s.rules.mode; metadata.product_edition = s.rules.mode == GameMode::Demo ? ProductEdition::Demo : ProductEdition::Full; *metadata_out = metadata; }
     return true;
 }

@@ -2,12 +2,16 @@
    worker's monthly pay). Keep in step with ui::yen_per_money_unit in C++. */
 (() => {
   const yenPerUnit = 300000;
+  // Keep in step with finance::MunicipalFinanceSystem::infinite_cash_level (1e9):
+  // a balance this large only exists when the world was created with infinite funds.
+  const infiniteFromUnits = 5e8;
   const trim = value => {
     const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
     return Number(value.toFixed(digits)).toLocaleString('en-US');
   };
   const format = (units, english) => {
     const yen = Number(String(units).replace(/,/g, '')) * yenPerUnit;
+    if (yen >= infiniteFromUnits * yenPerUnit) return english ? '∞ Unlimited' : '∞ 無限';
     if (!Number.isFinite(yen)) return english ? '¥0' : '0円';
     const size = Math.abs(yen), sign = yen < 0 ? '-' : '';
     if (english) {

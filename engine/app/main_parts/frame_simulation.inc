@@ -2,6 +2,7 @@
                 METROPLEX_ZONE_SCOPED("simulation");
                 METROPLEX_ZONE_SCOPED("world update");
                 const auto commands_started = std::chrono::steady_clock::now();
+                visual_finance.set_infinite_funds(game_session.rules().infinite_funds);
                 process_player_commands();
                 frame_phases.commands_ms = std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - commands_started).count();

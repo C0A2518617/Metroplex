@@ -59,6 +59,10 @@ void tests(){
     check(!creation.creating()&&creation.status().error==Error::CreateFailed,"creation failure releases pending state");
     check(creation.begin(other,true)==Admission::Replay&&resets==2,"failed request is not silently run again");
     other.request_id="create-3";check(creation.begin(other,true)==Admission::Start,"explicit new request may retry");
+    Creation options;auto cheat=request();cheat.infinite_funds=true;cheat.unlock_all=true;
+    check(options.begin(cheat,true)==Admission::Start&&cheat!=request(),"world options are part of the request");
+    auto changed=cheat;changed.unlock_all=false;
+    check(options.begin(changed,true)==Admission::Rejected&&options.status().error==Error::Conflict,"changed option cannot reuse an in-flight request ID");
 }
 }
 int main(){try{tests();std::cout<<"New world request tests PASS: "<<checks<<" checks\n";return 0;}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

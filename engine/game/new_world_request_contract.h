@@ -27,6 +27,7 @@ inline std::optional<std::size_t> preset_index(std::string_view id) {
 struct Request {
     std::string request_id,city_name,preset_id,difficulty,start_preset;
     std::optional<bool> tutorial_enabled;
+    bool infinite_funds=false,unlock_all=false;
     friend bool operator==(const Request&,const Request&)=default;
 };
 inline bool valid_name(std::string_view name) {

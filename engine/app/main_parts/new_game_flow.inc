@@ -166,6 +166,7 @@
                     pending_game_difficulty).starting_cash;
             auto finance_config = finance_config_for_difficulty(
                 pending_game_difficulty, next_starting_cash);
+            if (pending_infinite_funds) finance_config.initial_cash = finance::MunicipalFinanceSystem::infinite_cash_level;
             finance::MunicipalFinanceSystem empty_finance(utility_world.chunks().size(), finance_config);
             restore_empty(visual_finance, empty_finance);
             rail::RailNetwork empty_rail;
@@ -332,6 +333,8 @@
             game_rules.difficulty = pending_game_difficulty;
             game_rules.tutorial_enabled = demo_build || pending_tutorial_enabled;
             game_rules.tutorial_course = pending_tutorial_course;
+            game_rules.infinite_funds = pending_infinite_funds;
+            game_rules.unlock_all = pending_unlock_all;
             game_session = game::GameSession(game_rules, game_start);
             game_session.start_new_game();
             demo_clock_was_running = false;
@@ -465,6 +468,8 @@
                 request.difficulty=="Hard"?game::Difficulty::Hard:game::Difficulty::Normal;
             pending_rail_ready_start=request.start_preset=="RailReady";
             pending_tutorial_enabled=*request.tutorial_enabled;
+            pending_infinite_funds=request.infinite_funds;
+            pending_unlock_all=request.unlock_all;
             pending_tutorial_course=game::TutorialCourse::CityFoundation;
             game_rules.city_name=request.city_name;
             try {
