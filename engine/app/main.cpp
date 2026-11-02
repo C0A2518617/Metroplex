@@ -243,6 +243,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
     using namespace metroplex;
 #include "engine/app/main_parts/startup_options.inc"
 #include "engine/app/main_parts/startup_fixtures.inc"
+#include "engine/app/main_parts/quality_scene.inc"
 #include "engine/app/main_parts/quality_capture_setup.inc"
 #include "engine/app/main_parts/world_state_setup.inc"
 #include "engine/app/main_parts/render_data_builders.inc"

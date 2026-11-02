@@ -37,6 +37,11 @@ dev.bat sheet "out\shots\*.png" --columns 4 --output out\sheets\shots.jpg
 
 都市全体を見るときは `dev.bat capture visual24`（8視点×3時刻）を使う。
 
+`dev.bat scene curve_train` で `scenes/curve_train.json` の撮影と比較シートを作る。
+`dev.bat scene curve_train --set camera.preset=top` で値を変更できる。
+`dev.bat scene curve_train --sweep tracks.0.arc.radius=25,40,80,150` で半径を比較する。
+結果は `out/sheets/scenes/` に保存し、内容が同じ撮影は再利用する（撮り直しは `--fresh`）。
+
 ## 重さを測る
 
 推測で直さず、前後を同じ条件で測る。手順と落とし穴は [調査記録](records/performance-terrain-trees-2026-11-01.md)。`actual_population` が狙った街と合っているかを必ず確かめる。

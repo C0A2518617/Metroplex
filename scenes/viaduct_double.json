@@ -1,0 +1,30 @@
+{
+  "terrain": "flat",
+  "hour": 12,
+  "lit": false,
+  "fence": false,
+  "debug": {
+    "bundles": false
+  },
+  "tracks": [
+    {
+      "lanes": 2,
+      "structure": "elevated",
+      "points": [
+        [
+          -60,
+          0
+        ],
+        [
+          60,
+          0
+        ]
+      ]
+    }
+  ],
+  "trains": [],
+  "camera": {
+    "preset": "oblique",
+    "distance_scale": 0.5
+  }
+}

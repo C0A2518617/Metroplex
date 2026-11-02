@@ -1,0 +1,36 @@
+{
+  "terrain": "flat",
+  "hour": 12,
+  "lit": false,
+  "fence": false,
+  "debug": {
+    "bundles": false
+  },
+  "tracks": [
+    {
+      "lanes": 1,
+      "structure": "ground",
+      "arc": {
+        "radius": 150,
+        "angle": 60,
+        "start": [
+          -75,
+          20.0961894323
+        ],
+        "heading": -30,
+        "approach": 60
+      }
+    }
+  ],
+  "trains": [
+    {
+      "track": 0,
+      "cars": 4,
+      "position": 0.5
+    }
+  ],
+  "camera": {
+    "preset": "head",
+    "distance_scale": 0.45
+  }
+}
