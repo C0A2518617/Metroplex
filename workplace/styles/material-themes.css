@@ -159,7 +159,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) {
   --material-press-scale:.97;
   --bottom-hud-height:var(--hud-height,110px);
   --mp-bottom-height:var(--hud-height,110px);
-  font-family:"Segoe UI","Yu Gothic UI",sans-serif;
+  font-family:var(--mp-font-ui);
 }
 body[data-material-theme="glass-low"] {
   --material-face:#3d3d3d;
@@ -611,7 +611,7 @@ body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #assetB
   background:var(--material-content) !important;
   border-color:var(--material-rim) !important;
   box-shadow:var(--material-shadow) !important;
-  font-family:"Segoe UI","Yu Gothic UI",sans-serif !important;
+  font-family:var(--mp-font-ui) !important;
 }
 body:is([data-material-theme="glass"],[data-material-theme="glass-low"]) #assetBuilderModal :is(button,input,select,textarea) {
   color:var(--text);

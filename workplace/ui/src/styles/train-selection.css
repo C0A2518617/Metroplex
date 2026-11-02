@@ -2,7 +2,7 @@
   --train-panel-width:310px;
   --train-bottom:var(--bottom-hud-height,var(--mp-bottom-height));
   color:var(--mp-ui-text);
-  font:var(--mp-type-caption)/1.45 "Segoe UI","Yu Gothic UI",sans-serif;
+  font:var(--mp-type-caption)/1.45 var(--mp-font-ui);
 }
 .mp-train-information {
   position:absolute;

@@ -7,7 +7,7 @@
 #frame #systemSettingsLayer .options-workspace,#frame #newWorldLayer .world-workspace {
   width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;min-height:0;padding:0!important;overflow:visible!important;
   background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;
-  font:clamp(15px,1.05vw,21px)/1.5 'Yu Gothic UI','Meiryo',sans-serif;
+  font:clamp(15px,1.05vw,21px)/1.5 var(--mp-font-ui);
 }
 #frame #systemSettingsLayer .system-window-head,#frame #newWorldLayer .system-window-head {
   display:flex;flex:none;align-items:center;justify-content:flex-start;gap:16px;
@@ -17,7 +17,7 @@
 #frame #systemSettingsLayer .workspace-back,#frame #newWorldLayer .workspace-back {
   display:grid;place-items:center;flex:none;width:41px;height:41px;padding:0;color:#fff;
   border:2px solid #f4f7f7;border-radius:7px;background:#18333b35;
-  font:40px/.7 sans-serif;box-shadow:0 1px 6px #17273388;cursor:pointer;
+  font:40px/.7 var(--mp-font-ui);box-shadow:0 1px 6px #17273388;cursor:pointer;
 }
 .workspace-back::before {content:"";display:block;width:10px;height:10px;margin-left:5px;border-left:3px solid currentColor;border-bottom:3px solid currentColor;transform:rotate(45deg);}
 #frame #systemSettingsLayer .options-search {
@@ -33,7 +33,7 @@
 .options-navigation {padding:20px 14px;overflow:auto;scrollbar-color:#b8c0c1 #ffffff10;}
 #frame #systemSettingsLayer .options-category {
   display:block;box-sizing:border-box;width:100%;min-height:51px;padding:9px 14px;text-align:left;
-  font:clamp(18px,1.3vw,25px)/1.35 'Yu Gothic UI','Meiryo',sans-serif;font-weight:500;
+  font:clamp(18px,1.3vw,25px)/1.35 var(--mp-font-ui);font-weight:500;
   color:#dce5e6;background:transparent;border:0;border-radius:3px;cursor:pointer;
 }
 #frame #systemSettingsLayer .options-category:hover {background:#ffffff18;}

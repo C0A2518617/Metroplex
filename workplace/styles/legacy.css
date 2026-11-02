@@ -54,9 +54,12 @@ html, body {
   height: 100%;
   background: #0a1017;
   color: var(--text);
-  font-family: Inter, "Segoe UI", "Yu Gothic UI", sans-serif;
+  font-family: var(--mp-font-ui);
   overflow: hidden;
 }
+button, input, select, option, optgroup, textarea { font-family:inherit; }
+select { font-size:var(--mp-type-caption); font-weight:var(--mp-weight-regular); color-scheme:dark; }
+option, optgroup { font-size:inherit; font-weight:inherit; color:var(--text); background:#101a20; }
 body {
   display: grid;
   place-items: center;
@@ -408,7 +411,7 @@ button.status {
   background:rgba(14,31,40,.92);
   border:1px solid #58717d;
   box-shadow:2px 2px 0 rgba(0,0,0,.55), inset 1px 1px 0 rgba(255,255,255,.08);
-  font:600 var(--mp-type-caption)/1.25 ui-monospace,SFMono-Regular,Consolas,monospace;
+  font:600 var(--mp-type-caption)/1.25 var(--mp-font-ui);
   font-variant-numeric:tabular-nums;
   pointer-events:auto;
 }
@@ -855,7 +858,7 @@ button.row.active {
   min-width:300px; height:72px; display:grid; grid-template-columns:1fr 1.35fr 1fr;
   align-items:center; gap:12px; padding:0 18px; border-radius:12px;
   background:#071014; border:2px solid #52646c; box-shadow:inset 0 0 18px #000;
-  font:700 var(--mp-type-caption)/1.1 ui-monospace,SFMono-Regular,Consolas,monospace;
+  font:700 var(--mp-type-caption)/1.1 var(--mp-font-ui);
 }
 .cab-instruments .readout { text-align:center; color:#9caeb5; }
 .cab-instruments strong { display:block; margin-top:4px; font-size:24px; color:#93e7ff; }
@@ -2513,7 +2516,7 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   border:1px solid #536b77;
   font:inherit; font-size:var(--mp-type-caption);
 }
-.load-result-count { grid-column:1/-1; color:var(--muted); font:var(--mp-type-caption) Consolas,monospace; }
+.load-result-count { grid-column:1/-1; color:var(--muted); font:var(--mp-type-caption) var(--mp-font-ui); }
 .load-more {
   width:100%;
   min-height:34px;
@@ -2536,7 +2539,7 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
 .load-city-group { display:grid; gap:5px; padding:7px; border:1px solid var(--line); background:rgba(7,20,27,.5); }
 .load-city-heading { display:flex; justify-content:space-between; gap:12px; align-items:baseline; padding:0 2px; }
 .load-city-heading strong { font-size:var(--mp-type-caption); }
-.load-city-heading span { color:var(--muted); font:var(--mp-type-caption) Consolas,monospace; }
+.load-city-heading span { color:var(--muted); font:var(--mp-type-caption) var(--mp-font-ui); }
 .load-empty { padding:16px 10px; border:1px dashed var(--line); color:var(--muted); text-align:center; }
 .load-save-button { display:flex; justify-content:space-between; gap:12px; width:100%; }
 .load-save-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px; }
@@ -2550,7 +2553,7 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   font:inherit; font-size:var(--mp-type-caption);
 }
 .load-delete-button:hover { background:#643034; }
-.load-slot-state { color:var(--muted); font:var(--mp-type-caption) Consolas,monospace; text-align:right; }
+.load-slot-state { color:var(--muted); font:var(--mp-type-caption) var(--mp-font-ui); text-align:right; }
 .load-slot-label { display:grid; gap:2px; text-align:left; }
 .load-slot-name { font-weight:800; }
 .load-slot-city { color:var(--text); font-size:var(--mp-type-caption); font-weight:650; }
@@ -2655,7 +2658,7 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   scrollbar-gutter:stable;
   padding:12px;
 }
-.system-kicker { color:var(--muted); font:var(--mp-type-caption) Consolas,monospace; letter-spacing:.08em; }
+.system-kicker { color:var(--muted); font:var(--mp-type-caption) var(--mp-font-ui); letter-spacing:.08em; }
 .new-world-window { width:min(920px,94vw); }
 .new-world-layout {
   display:grid;
@@ -2691,7 +2694,7 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   align-items:center;
   gap:10px;
   color:#b9c8cd;
-  font:var(--mp-type-caption) Consolas,monospace;
+  font:var(--mp-type-caption) var(--mp-font-ui);
 }
 .terrain-seed-preview-caption strong { color:#e8f2e8; font-weight:700; }
 .terrain-start-key {
@@ -2717,7 +2720,7 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   border-color:#101b21 #718590 #718590 #101b21;
 }
 .system-label { color:#b9c8cd; font-weight:700; }
-.system-value { color:#fff; font:700 var(--mp-type-caption) Consolas,monospace; }
+.system-value { color:#fff; font:700 var(--mp-type-caption) var(--mp-font-ui); }
 .system-controls { display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; }
 .system-hint { max-width:260px; color:var(--muted); font-size:var(--mp-type-caption); line-height:1.25; }
 
@@ -2757,7 +2760,7 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
 .reset-confirm-step {
   margin-bottom:8px;
   color:#f1a3a8;
-  font:700 var(--mp-type-caption) Consolas,monospace;
+  font:700 var(--mp-type-caption) var(--mp-font-ui);
   letter-spacing:.08em;
 }
 .tutorial-library-window { width:min(720px,92vw); }
@@ -2777,7 +2780,7 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
 .tutorial-course.recommended { border-left:4px solid var(--accent); }
 .tutorial-course strong { color:#fff; font-size:16px; }
 .tutorial-course > span:last-child { color:#c7d4d9; line-height:1.45; }
-.tutorial-course-meta { color:var(--accent); font:700 var(--mp-type-caption) Consolas,monospace; letter-spacing:.04em; }
+.tutorial-course-meta { color:var(--accent); font:700 var(--mp-type-caption) var(--mp-font-ui); letter-spacing:.04em; }
 .system-select {
   min-width:180px;
   padding:6px 8px;
@@ -2992,7 +2995,7 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   --shadow: 2px 2px 0 rgba(0,0,0,.58);
 }
 html, body {
-  font-family:"Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo UI", Meiryo, sans-serif;
+  font-family:var(--mp-font-ui);
   font-variant-numeric:tabular-nums;
   font-feature-settings:"palt" 1, "kern" 1;
   line-height:1.45;
@@ -3155,7 +3158,7 @@ html, body {
 .demand > .bar:nth-of-type(3) .fill { background:#d3a845; }
 .demand > .bar:nth-of-type(4) .fill { background:#54b7c3; }
 .demand-value {
-  font-family:Consolas, "MS Gothic", monospace;
+  font-family:var(--mp-font-ui);
   font-variant-numeric:tabular-nums;
 }
 
@@ -3313,14 +3316,14 @@ html, body {
 .title-wordmark {
   margin:0 0 14px;
   color:#f4f3df;
-  font:650 46px/1 "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  font:650 46px/1 var(--mp-font-ui);
   letter-spacing:-.025em;
   text-shadow:3px 3px 0 #071015;
 }
 .title-subtitle {
   margin:0 0 24px 3px;
   color:#b8c6c9;
-  font:var(--mp-type-caption)/1.35 Consolas, monospace;
+  font:var(--mp-type-caption)/1.35 var(--mp-font-ui);
   letter-spacing:.12em;
   text-transform:uppercase;
 }
@@ -3373,7 +3376,7 @@ html, body {
   padding:6px 8px 2px;
   border-top:1px solid var(--ui-dark);
   color:var(--muted);
-  font:var(--mp-type-caption)/1.3 Consolas, monospace;
+  font:var(--mp-type-caption)/1.3 var(--mp-font-ui);
 }
 
 /* Complete Civic Desktop 95 surface migration.
@@ -3446,7 +3449,7 @@ html, body {
   border:1px solid;
   border-color:#91a6b0 var(--ui-dark) var(--ui-dark) #91a6b0;
   box-shadow:1px 1px 0 rgba(0,0,0,.52);
-  font:600 15px/1 "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  font:600 15px/1 var(--mp-font-ui);
 }
 .close-x:hover,
 .route-pin:hover { color:#fff; background:#405967; }
@@ -3504,7 +3507,7 @@ html, body {
   background:#223640;
   border:1px solid;
   border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
-  font:var(--mp-type-caption) Consolas,monospace;
+  font:var(--mp-type-caption) var(--mp-font-ui);
 }
 
 .side-tab,
@@ -4233,7 +4236,7 @@ button, input, select { -webkit-tap-highlight-color:transparent; }
 button:focus-visible, input:focus-visible, select:focus-visible {
   outline:2px solid var(--accent); outline-offset:2px;
 }
-button:disabled, [aria-disabled="true"] { opacity:.48; }
+button:disabled, select:disabled, [aria-disabled="true"] { opacity:.48; }
 .tutorial-card, .side-panel, .assist, .toast, .menu-window,
 .road-builder-window, .overview-label, .context, .camera-menu {
   border:1px solid var(--line); border-radius:7px;
@@ -4362,7 +4365,7 @@ html.hud-hidden .hud-control-tooltip { display:none; }
   position:relative; display:block; width:100%; appearance:none;
   border:0; border-top:1px solid var(--line); padding:5px 24px 6px 8px;
   background:transparent; text-align:left; cursor:pointer; border-radius:0 0 7px 7px;
-  color:#b9cbd7; font:500 var(--mp-type-caption)/1.55 ui-monospace,Consolas,monospace;
+  color:#b9cbd7; font:500 var(--mp-type-caption)/1.55 var(--mp-font-ui);
   font-variant-numeric:tabular-nums;
 }
 .city-diagnostics[hidden] { display:none; }
@@ -4466,7 +4469,7 @@ html.native-runtime #metroplexCursor.ui-system-pointer { opacity:0; transition:n
 .new-world-map[aria-checked="true"] { border-color:var(--accent); box-shadow:inset 0 0 0 2px var(--accent); }
 .new-world-map strong { display:block; font-size:var(--mp-type-caption); line-height:1.3; overflow-wrap:anywhere; }
 .new-world-map small { font-size:var(--mp-type-caption); line-height:1.4; color:var(--muted); }
-.new-world-map-number { font:600 20px/1 Consolas,monospace; color:var(--accent); margin-bottom:auto; opacity:.8; }
+.new-world-map-number { font:600 20px/1 var(--mp-font-ui); color:var(--accent); margin-bottom:auto; opacity:.8; }
 .new-world-map-info { display:flex; flex-direction:column; gap:10px; }
 .new-world-map-info .terrain-seed-preview { margin:0; }
 .new-world-map-info .system-note { line-height:1.65; }
