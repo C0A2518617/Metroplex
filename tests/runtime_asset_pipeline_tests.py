@@ -61,9 +61,9 @@ class PipelineTests(unittest.TestCase):
     def test_every_building_and_road_slice_required(self):
         self.put('assets/textures/buildings/textures.manifest', b'texture|1|one|one.png|BaseColor|Metroplex|test|project\n')
         self.put('assets/textures/bc7/buildings/0.dds', dds(512,10))
-        for index in range(26): self.put(f'assets/textures/bc7/roads/{index}.dds', dds(1024,11))
-        self.assertEqual(bc7.verify(self.root), ([],27))
-        (self.root/'assets/textures/bc7/roads/25.dds').unlink()
+        for index in range(29): self.put(f'assets/textures/bc7/roads/{index}.dds', dds(1024,11))
+        self.assertEqual(bc7.verify(self.root), ([],30))
+        (self.root/'assets/textures/bc7/roads/28.dds').unlink()
         self.assertEqual(len(bc7.verify(self.root)[0]), 1)
         self.put('assets/textures/buildings/textures.manifest', b'texture|1|one|one.png|BaseColor|Metroplex|test|project\ntexture|1|duplicate|two.png|BaseColor|Metroplex|test|project\n')
         with self.assertRaises(ValueError): bc7.verify(self.root)
@@ -99,10 +99,10 @@ class PipelineTests(unittest.TestCase):
         converter=self.put('texconv.exe')
         self.put('assets_source/textures/buildings/textures.manifest',b'texture|1|one|one.png|BaseColor|Metroplex|test|project\n')
         self.put('assets_source/textures/buildings/one.png')
-        names=[f'road{i}.png' for i in range(26)]
+        names=[f'road{i}.png' for i in range(29)]
         for name in names:self.put('assets_source/textures/roads/'+name)
         self.put('engine/graphics/dx12/dx12_renderer.cpp',
-                 ('const std::array<std::filesystem::path, 26> paths{'+
+                 ('const std::array<std::filesystem::path, 29> paths{'+
                   ','.join('texture_root / "'+name+'"' for name in names)+'};').encode())
         self.put('engine/graphics/road_art_contract.h',b'')
         calls=[]
@@ -115,12 +115,12 @@ class PipelineTests(unittest.TestCase):
         with mock.patch.object(compiler,'SHA256',compiler.hashlib.sha256(converter.read_bytes()).hexdigest()), \
              mock.patch.object(compiler.subprocess,'run',side_effect=convert):
             compiler.compile_textures(self.root,output,converter)
-            self.assertEqual(len(calls),27)
+            self.assertEqual(len(calls),30)
             compiler.compile_textures(self.root,output,converter)
-            self.assertEqual(len(calls),27)
+            self.assertEqual(len(calls),30)
             (output/'roads/25.dds').write_bytes(b'truncated')
             compiler.compile_textures(self.root,output,converter)
-            self.assertEqual(len(calls),28)
+            self.assertEqual(len(calls),31)
             bc7.validate_dds(output/'roads/25.dds',1024,1024,11)
 
     def fixture_inventory(self):

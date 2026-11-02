@@ -96,8 +96,7 @@ void check_paid_route(const graphics::RoadRenderMesh&mesh,const rail::RailStatio
     std::array<unsigned,2> reader_body_vertices{};
     std::array<Box,2> reader_bodies;
     for(const auto&vertex:mesh.vertices) {
-        if(!(vertex.asset_material&graphics::rail_station_gate_detail_marker))continue;
-        if(std::abs(vertex.color[0]-.38F)>1e-5||std::abs(vertex.color[1]-.43F)>1e-5||std::abs(vertex.color[2]-.42F)>1e-5)continue;
+        if(!(vertex.asset_material&graphics::rail_station_reader_body_marker))continue;
         const double x=vertex.position[0]-station.x,z=vertex.position[2]-station.z;
         const Point point{x*std::cos(angle)+z*std::sin(angle),vertex.position[1]-station.elevation,-x*std::sin(angle)+z*std::cos(angle)};
         const unsigned lane=std::abs(point[2])<8.9?0U:1U;
@@ -117,7 +116,7 @@ void check_paid_route(const graphics::RoadRenderMesh&mesh,const rail::RailStatio
         const auto&body=reader_bodies[lane];std::map<std::pair<Quantized,Quantized>,unsigned> edges;
         unsigned faces=0;double volume=0;
         for(const auto&t:probe.triangles) {
-            if(!(t.markers&graphics::rail_station_gate_detail_marker)||std::abs(t.color[0]-.38F)>1e-5||std::abs(t.color[1]-.43F)>1e-5||std::abs(t.color[2]-.42F)>1e-5)continue;
+            if(!(t.markers&graphics::rail_station_reader_body_marker))continue;
             bool inside=true;for(unsigned a=0;a<3;++a)inside&=t.bounds.low[a]>=body.low[a]-epsilon&&t.bounds.high[a]<=body.high[a]+epsilon;
             if(!inside)continue;
             ++faces;volume+=dot(t.p[0],cross(t.p[1],t.p[2]))/6.;

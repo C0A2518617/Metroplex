@@ -557,8 +557,10 @@ int main() {
             0.0, &city_ground, &station_bounds, &city100.roads,
             lod);
         std::array<bool, 4> canopy_ends{};
-        for (const auto& v : station_mesh.vertices) {
-            if (v.color[0] != .22F || v.color[1] != .29F || v.color[2] != .31F ||
+        for (std::size_t i=0;i<station_mesh.vertices.size();++i) {
+            const auto& v=station_mesh.vertices[i];
+            if (station_mesh.structural_values[i] != metroplex::graphics::rail_station_visual_code ||
+                (v.asset_material & metroplex::graphics::rail_station_canopy_marker) == 0U ||
                 v.position[1] < canopy_elevation - .01 ||
                 v.position[1] > canopy_elevation + .19) continue;
             const double dx=v.position[0]-central100.x, dz=v.position[2]-central100.z;
