@@ -140,14 +140,15 @@ def expand_scene(scene):
     hour = number(scene.get('hour', 12), 'hour')
     if not 0 <= hour < 24:
         raise ValueError('hour must be in [0,24)')
-    for name in ('lit', 'fence'):
+    for name in ('lit', 'fence', 'catenary', 'signals'):
         if not isinstance(scene.get(name, name == 'fence'), bool):
             raise ValueError(f'{name} must be boolean')
     if scene.get('debug', {}).get('bundles', False) is not False:
         raise ValueError('debug.bundles is reserved and must be false')
     if 'cant' in scene and not 0 <= number(scene['cant'], 'cant') <= 20:
         raise ValueError('cant must be between 0 and 20')
-    lines.append(f"fence {int(scene.get('fence', True))}")
+    for name in ('fence', 'catenary', 'signals'):
+        lines.append(f"{name} {int(scene.get(name, name == 'fence'))}")
     return '\n'.join(lines) + '\n'
 
 

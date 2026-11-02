@@ -231,7 +231,8 @@ void append_station_cycle_pocket(RoadRenderMesh& mesh, double x, double z,
     const RoadRenderBounds* render_bounds = nullptr,
     const transport::RoadNetworkSource* roads = nullptr,
     CorridorRenderLod lod = CorridorRenderLod::Near,
-    bool static_station_information = true, bool render_catenary = true);
+    bool static_station_information = true, bool render_catenary = true,
+    bool capture_signals = false);
 
 // Moving service trains are deliberately separate from build_rail_mesh(). The
 // supplied runtime is the same fixed-tick authority used for platform entry,

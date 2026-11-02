@@ -2918,10 +2918,43 @@ RailStationServiceGuide rail_station_service_guide(const rail::RailNetwork& netw
 
 
 
+// The existing junction signal is a static visual annotation, not a block aspect.
+// Capture fixtures use this same part without modifying the railway topology.
+void append_rail_signal(RoadRenderMesh& mesh, double x, double z, double elevation,
+    double heading, CorridorRenderLod lod) {
+    const float steel[]{.37F,.42F,.44F,1}, housing[]{.075F,.085F,.09F,1};
+    const float white[]{.82F,.83F,.78F,1}, cabinet[]{.43F,.47F,.46F,1};
+    const float red[]{.88F,.12F,.08F,1}, green[]{.20F,.82F,.43F,1}, dark[]{.10F,.11F,.10F,1};
+    const double tx=std::cos(heading), tz=std::sin(heading);
+    const auto part=[&](double along,double side,double y,double length,double width,double height,const float* color) {
+        oriented_prism(mesh,x+tx*along-tz*side,z+tz*along+tx*side,elevation+y,
+            heading,length,width,height,color,rail_track_visual_code);
+    };
+    part(0,0,.08,.10,.10,2.10,steel);
+    part(0,0,1.87,.25,.40,1.02,housing);
+    if (lod != CorridorRenderLod::Near) return;
+    part(.02,.36,1.85,.06,.26,.20,white);
+    part(0,.46,.05,.42,.38,.65,cabinet);
+    product::Builder detail{mesh,x,elevation,z,heading,rail_track_visual_code};
+    for (int lamp=0;lamp<3;++lamp) {
+        const double y=2.70-lamp*.30;
+        part(-.17,0,y+.12,.22,.34,.045,housing);
+        const float* color=lamp==0?red:lamp==2?green:dark;
+        const product::Color tint{color[0],color[1],color[2],1};
+        const product::Point center{-.131,y,0};
+        for (unsigned i=0;i<8;++i) {
+            const double a=i*2*std::numbers::pi/8, b=(i+1)*2*std::numbers::pi/8;
+            const product::Point q{-.131,y+.11*std::sin(a),.11*std::cos(a)};
+            const product::Point r{-.131,y+.11*std::sin(b),.11*std::cos(b)};
+            detail.triangle(center,q,r,tint);
+        }
+    }
+}
+
 RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_time_seconds,
     const terrain::TerrainHeightfield* terrain, const RoadRenderBounds* render_bounds,
     const transport::RoadNetworkSource* roads, CorridorRenderLod lod,
-    bool static_station_information, bool render_catenary) {
+    bool static_station_information, bool render_catenary, bool capture_signals) {
     // Kept in the signature for compatibility.  All time-varying service
     // geometry is emitted by build_rail_service_train_visuals() below so this
     // result remains safe to cache across train poses.
@@ -2946,7 +2979,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
     // readable while sleepers reappear as detail at street distance.
     const float sleeper_color[] = {0.45F, 0.44F, 0.41F, 1.0F};
     const float rail_color[] = {0.66F, 0.70F, 0.73F, 1.0F};
-    const float catenary_color[] = {0.30F, 0.33F, 0.34F, 1.0F};
+    const float catenary_color[] = {0.39F, 0.44F, 0.47F, 1.0F};
     // Warm precast platforms stay distinct from the cool road and station-
     // square asphalt at the product camera.  The former blue-grey surface was
     // close enough to a carriageway that the central railway read as a road
@@ -3019,6 +3052,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
         if (terrain != nullptr && edge.elevation_mode == rail::RailElevationMode::Surface)
             append_rail_surface_earthworks(mesh, path, *terrain,
                 earthwork_companion, legacy_double, lod, render_bounds);
+        double catenary_distance=0.0;
         for (std::size_t index = 1U; index < path.size(); ++index) {
             const auto& first = path[index - 1U];
             const auto& second = path[index];
@@ -3063,10 +3097,25 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 bank_track_vertices(mesh,track_begin,cant,edge.id,first,second,track_offset);
                 // The thin contact wire survives the metropolitan camera and
                 // distinguishes an electrified railway from road markings.
-                if (render_catenary)
-                    offset_ribbon(mesh, shifted_first, shifted_second, 0.0, 0.018,
+                if (render_catenary) {
+                    offset_ribbon(mesh, shifted_first, shifted_second, 0.0, 0.012,
                         catenary_color, rail_track_visual_code, 5.05);
+                    offset_ribbon(mesh, shifted_first, shifted_second, 0.0, 0.012,
+                        catenary_color, rail_track_visual_code, 5.65);
+                    if (lod == CorridorRenderLod::Near) {
+                        const double first_hanger=(std::floor(catenary_distance/6.0)+1.0)*6.0;
+                        for (double at=first_hanger;at<=catenary_distance+length;at+=6.0) {
+                            const double t=(at-catenary_distance)/length;
+                            oriented_prism(mesh, std::lerp(shifted_first.x,shifted_second.x,t),
+                                std::lerp(shifted_first.z,shifted_second.z,t),
+                                std::lerp(first.elevation,second.elevation,t)+5.05,
+                                0.,.025,.025,.60,catenary_color,rail_track_visual_code);
+                        }
+                    }
+                }
             }
+
+            catenary_distance+=length;
 
             // One full gantry per authored edge establishes the catenary rhythm.
             // The paired poles and cross-arm are intentionally low poly, but
@@ -3079,7 +3128,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 (!companion || edge.id < companion->edge_id);
             const auto gantry_sequence_id = companion ?
                 std::min(edge.id, companion->edge_id) : edge.id;
-            const bool gantry_position=edge.length<8.0 ? short_span_support(edge,*from,*to,32.0) : gantry_sequence_id%3U==0U;
+            const bool gantry_position=edge.length<8.0 ? short_span_support(edge,*from,*to,32.0) :
+                edge.length>=20.0 || gantry_sequence_id%3U==0U;
             if (render_catenary && shared_gantry_owner && gantry_position &&
                 index == std::max<std::size_t>(1U, path.size() / 2U)) {
                 double heading = std::atan2(second.z - first.z,
@@ -3122,22 +3172,38 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     gantry_z += mate_dz * 0.5;
                     mast_offset = std::abs(signed_spacing) * 0.5 + 2.15;
                 }
+                const auto gantry_begin=mesh.vertices.size();
                 for (const double lateral : {-mast_offset, mast_offset}) {
-                    oriented_prism(mesh, gantry_x + gantry_nx * lateral,
-                        gantry_z + gantry_nz * lateral, first.elevation + 0.08,
-                        heading, 0.14, 0.14, 5.22, catenary_color,
-                        rail_track_visual_code, 0U);
+                    const double x=gantry_x+gantry_nx*lateral, z=gantry_z+gantry_nz*lateral;
+                    // Three prisms form a compact H-section; mid LOD keeps one.
+                    oriented_prism(mesh,x,z,first.elevation+.08,heading,.10,.27,5.66,catenary_color,rail_track_visual_code);
+                    if (lod==CorridorRenderLod::Near) for (double side:{-.12,.12})
+                        oriented_prism(mesh,x-std::sin(heading)*side,z+std::cos(heading)*side,
+                            first.elevation+.08,heading,.28,.045,5.66,catenary_color,rail_track_visual_code);
                 }
-                oriented_prism(mesh, gantry_x, gantry_z, first.elevation + 5.16,
-                    heading + std::numbers::pi_v<double> * 0.5,
-                    mast_offset * 2.0 + 0.14, 0.13,
-                    0.13, catenary_color, rail_track_visual_code, 0U);
-                // A short contact-wire drop gives the cross-arm a purpose and
-                // keeps it from reading as an arbitrary road gantry.
-                oriented_prism(mesh, gantry_x, gantry_z, first.elevation + 4.96,
-                    heading, 0.10, 0.10, 0.34, rail_color,
-                    rail_track_visual_code, 0U);
-                for (auto i=mesh.vertices.size()-8U;i<mesh.vertices.size();++i) mesh.vertices[i].asset_material |= rail_corridor_head_marker;
+                const double across=heading+std::numbers::pi_v<double>*.5;
+                for (double y:{5.22,5.68})
+                    oriented_prism(mesh,gantry_x,gantry_z,first.elevation+y,across,
+                        mast_offset*2+.14,.10,.10,catenary_color,rail_track_visual_code);
+                if (lod==CorridorRenderLod::Near) {
+                    product::Builder truss{mesh,gantry_x,first.elevation,gantry_z,heading,rail_track_visual_code};
+                    const product::Color tint{catenary_color[0],catenary_color[1],catenary_color[2],1};
+                    constexpr unsigned bays=6;
+                    for (unsigned b=0;b<bays;++b) {
+                        const double a=-mast_offset+2*mast_offset*b/bays;
+                        const double c=-mast_offset+2*mast_offset*(b+1)/bays;
+                        const double y0=b%2?5.68:5.27, y1=b%2?5.27:5.68;
+                        const product::Point p{0,y0,a}, q{0,y0+.045,a}, r{0,y1+.045,c}, t{0,y1,c};
+                        truss.quad(p,q,r,t,tint); truss.quad(t,r,q,p,tint);
+                    }
+                    const float insulator[]{.72F,.73F,.66F,1};
+                    for (double lateral:{-mast_offset*.45,mast_offset*.45})
+                        for (unsigned ring=0;ring<2;++ring)
+                            oriented_prism(mesh,gantry_x+gantry_nx*lateral,gantry_z+gantry_nz*lateral,
+                                first.elevation+5.02+ring*.10,heading,.18,.18,.07,insulator,rail_track_visual_code);
+                }
+                for (auto i=gantry_begin;i<mesh.vertices.size();++i)
+                    mesh.vertices[i].asset_material |= rail_catenary_detail_marker;
             }
         }
     }
@@ -3510,14 +3576,11 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
     // retain their long-standing ordering and elevation contract.
     const float bridge_concrete[] = {0.39F, 0.42F, 0.42F, 1.0F};
     const float bridge_shadow[] = {0.20F, 0.24F, 0.25F, 1.0F};
-    const float bridge_steel[] = {0.27F, 0.32F, 0.33F, 1.0F};
     const float viaduct_concrete[] = {0.49F, 0.49F, 0.48F, 1.0F};
     const float viaduct_girder[] = {0.45F, 0.45F, 0.44F, 1.0F};
     const float viaduct_barrier[] = {0.52F, 0.52F, 0.51F, 1.0F};
     const float painted_bridge[] = {0.35F, 0.52F, 0.30F, 1.0F};
     const float painted_girder[] = {0.30F, 0.46F, 0.26F, 1.0F};
-    const float signal_red[] = {0.88F, 0.12F, 0.08F, 1.0F};
-    const float signal_green[] = {0.20F, 0.82F, 0.43F, 1.0F};
 
     // Only isolated bridge edges receive a truss: sampled bridge chains need
     // a continuous span plan before panels can cross their graph boundaries.
@@ -3746,16 +3809,24 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 rail_track_visual_code, 0.05);
             for (auto i=head_begin;i<mesh.vertices.size();++i) mesh.vertices[i].asset_material |= rail_corridor_head_marker;
         }
-        // A two-aspect signal on the preferred approach makes the point's
-        // control intent visible while remaining a purely visual annotation.
-        const double signal_x = node.x - directions.front()[1] * 2.2;
-        const double signal_z = node.z + directions.front()[0] * 2.2;
-        oriented_prism(mesh, signal_x, signal_z, node.elevation + 0.15, heading,
-            0.14, 0.14, 2.55, bridge_steel, rail_track_visual_code, 0U);
-        oriented_prism(mesh, signal_x, signal_z, node.elevation + 2.55, heading,
-            0.34, 0.24, 0.40, signal_red, rail_track_visual_code, 0U);
-        oriented_prism(mesh, signal_x, signal_z, node.elevation + 2.12, heading,
-            0.34, 0.24, 0.28, signal_green, rail_track_visual_code, 0U);
+        // Preserve the existing static red/green junction annotation.
+        append_rail_signal(mesh, node.x-directions.front()[1]*2.2,
+            node.z+directions.front()[0]*2.2,node.elevation,heading,lod);
+    }
+    if (capture_signals && !network.edges().empty()) {
+        const rail::RailEdge* chosen=nullptr; const rail::RailNode* a=nullptr; const rail::RailNode* b=nullptr;
+        double best=std::numeric_limits<double>::max();
+        for (const auto& edge:network.edges()) {
+            const auto* from=node_index.find(edge.from); const auto* to=node_index.find(edge.to);
+            if (!from || !to || !edge.enabled || edge.station_internal) continue;
+            const double d=std::hypot((from->x+to->x)*.5,(from->z+to->z)*.5);
+            if (d<best) { best=d; chosen=&edge; a=from; b=to; }
+        }
+        if (chosen) {
+            const double heading=std::atan2(b->z-a->z,b->x-a->x);
+            append_rail_signal(mesh,(a->x+b->x)*.5-std::sin(heading)*2.5,
+                (a->z+b->z)*.5+std::cos(heading)*2.5,(a->elevation+b->elevation)*.5,heading,lod);
+        }
     }
     bool station_reserve_attempted = false;
     for (const auto& station : network.stations()) {
@@ -3839,8 +3910,18 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     station.x + nx * track_offset + tx * layout_spec.half_track_length,
                     station.z + nz * track_offset + tz * layout_spec.half_track_length,
                     elevation};
-                offset_ribbon(mesh, first, second, 0.0, 0.018, catenary_color,
+                offset_ribbon(mesh, first, second, 0.0, 0.012, catenary_color,
                     rail_track_visual_code, 5.05);
+                offset_ribbon(mesh, first, second, 0.0, 0.012, catenary_color,
+                    rail_track_visual_code, 5.65);
+                if (lod==CorridorRenderLod::Near) {
+                    const double length=layout_spec.half_track_length*2.0;
+                    for (double at=6.0;at<length;at+=6.0) {
+                        const double t=at/length;
+                        oriented_prism(mesh,std::lerp(first.x,second.x,t),std::lerp(first.z,second.z,t),
+                            elevation+5.05,heading,.025,.025,.60,catenary_color,rail_track_visual_code);
+                    }
+                }
             }
             const double outer_track = std::max(
                 std::abs(rail::rail_station_track_offset(station.layout, 0U)),

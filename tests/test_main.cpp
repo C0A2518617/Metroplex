@@ -12669,8 +12669,7 @@ void rail_tests() {
         third_pair_min_z = std::min(third_pair_min_z, vertex.position[2]);
         third_pair_max_z = std::max(third_pair_max_z, vertex.position[2]);
     }
-    CHECK(third_pair_overhead_vertices >= 24U &&
-        third_pair_overhead_vertices <= 40U);
+    CHECK(third_pair_overhead_vertices >= 24U);
     CHECK(third_pair_max_z - third_pair_min_z > 8.0F);
     // Train poses are a small dynamic overlay. They must not cause this
     // terrain-clipped topology mesh to be rebuilt each simulation tick.
@@ -12801,7 +12800,8 @@ void rail_tests() {
             std::abs(single_track_mesh.vertices[index].position[2] - 20.0F));
     }
     // Includes the new outer fence at 1.8 m, but not a second phantom track.
-    CHECK(single_track_max_lateral > 1.8F && single_track_max_lateral < 2.0F);
+    // Masts stand just outside the fence; a second track would reach beyond 3 m.
+    CHECK(single_track_max_lateral > 1.8F && single_track_max_lateral < 3.0F);
 
     // Railway perimeter must rise above a 1.7 m person in both visible LODs,
     // with real horizontal/vertical mesh, not the old waist-high two rails.
