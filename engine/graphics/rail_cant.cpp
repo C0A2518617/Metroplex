@@ -80,8 +80,12 @@ RailCantProfile::RailCantProfile(const rail::RailNetwork& network, std::optional
                 // requested cross-level without the operating-speed limit.
                 p.cant=-std::copysign(*capture_cross_level * ease(std::abs(k)/.004), k);
             } else {
+                const double radius=1./std::max(std::abs(k),1.e-9);
+                const double radius_scale=ease((radius-rail::rail_minimum_curve_radius_metres)/
+                    (rail_cant_full_radius_m-rail::rail_minimum_curve_radius_metres));
+                const double cap=rail_cant_limit_m*radius_scale;
                 p.cant=std::clamp(-rail_cant_visual_exaggeration*2.*rail_head_center_offset*std::sin(std::atan(v*v*k/9.80665)),
-                    -rail_cant_limit_m,rail_cant_limit_m);
+                    -cap,cap);
             }
             // Conservatively leave the full platform/boarding envelope level,
             // including legacy stations with no internal graph edges.
