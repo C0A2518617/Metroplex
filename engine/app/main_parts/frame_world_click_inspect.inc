@@ -457,10 +457,21 @@
                                     auto history_before = capture_infrastructure_history();
                                     const auto before_construction = rail_network.capture_persistent_state();
                                     terrain::TerrainEditResult rail_earthwork;
+                                    rail::RailPlayerBundleRequest bundle_request;
+                                    for (const auto& point : rail_current_path)
+                                        bundle_request.centreline.push_back({point.x, point.y});
+                                    bundle_request.lane_count = double_track && !crossover ? 2U : 1U;
+                                    bundle_request.request_lanes.resize(requests.size(), 0U);
+                                    if (bundle_request.lane_count == 2U) {
+                                        const auto lane_segments = rail_current_path.size() - 1U;
+                                        for (std::size_t i = lane_segments; i < requests.size(); ++i)
+                                            bundle_request.request_lanes[i] = 1U;
+                                    }
                                     const auto built = rail_network.build_tracks_with_earthworks_atomic(requests,
                                         terrain_heightfield, rail_earthwork, &water_geography,
                                         construction_anarchy ? rail::RailConstructionOccupancy{} :
-                                            rail::RailConstructionOccupancy{rail_footprint_occupied});
+                                            rail::RailConstructionOccupancy{rail_footprint_occupied},
+                                        paired_track_approach ? nullptr : &bundle_request);
                                     double total_cost = 0.0;
                                     for (const auto& segment : built.segments)
                                         total_cost += segment.estimated_cost;

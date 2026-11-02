@@ -342,6 +342,17 @@ bool apply_rail_upgrade(RailNetwork& network,const RailUpgradePlan& plan,
     auto state=network.capture_persistent_state();
     if (!fresh.remove_edges.empty()) {
         const std::unordered_set<RailEdgeId> removed(fresh.remove_edges.begin(),fresh.remove_edges.end());
+        for (auto& bundle : state.bundles) {
+            for (auto& lane : bundle.lanes) {
+                double shift = 0.0; bool has_prefix = false;
+                for (auto it = lane.edges.begin(); it != lane.edges.end();) {
+                    if (removed.contains(it->edge_id)) { if (has_prefix) shift += it->s_end - it->s_begin; it = lane.edges.erase(it); }
+                    else { it->s_begin -= shift; it->s_end -= shift; has_prefix = true; ++it; }
+                }
+            }
+            std::erase_if(bundle.lanes, [](const RailBundleLane& lane) { return lane.edges.empty(); });
+        }
+        std::erase_if(state.bundles, [](const RailBundle& bundle) { return bundle.lanes.empty(); });
         std::erase_if(state.edges,[&](const RailEdge& edge) { return removed.contains(edge.id); });
     } else {
         const auto& path=fresh.paths.back();
@@ -362,6 +373,7 @@ bool apply_rail_upgrade(RailNetwork& network,const RailUpgradePlan& plan,
             });
             if (source==state.edges.end()) return fail("Track changed; preview the upgrade again");
             RailEdge edge=*source;
+            edge.bundle_id=0U; edge.lane_index=0U; edge.build_operation_id=0U;
             edge.id=state.next_edge_id++; edge.from=ids[i-1U]; edge.to=ids[i];
             edge.length=distance(path[i-1U],path[i]);
             edge.maximum_grade=std::abs(path[i].elevation-path[i-1U].elevation)/edge.length;

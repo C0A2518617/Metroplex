@@ -11,6 +11,7 @@
 #include <cmath>
 #include <iostream>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -91,9 +92,232 @@ const rail::RailService* find_service(const rail::RailNetwork& network,
 
 int main() {
     auto terrain = make_flat_terrain();
+    // Sample two parallel offsets and submit them through the player transaction.
+    // The second fixture joins two opposite 30-degree arcs into an S curve.
+    for (const bool s_curve : {false, true}) {
+        rail::RailNetwork curved;
+        terrain::TerrainEditResult edit;
+        rail::RailPlayerBundleRequest spec{};
+        spec.lane_count = 2;
+        std::vector<rail::RailTrackPlacementRequest> requests;
+        std::vector<std::vector<rail::RailAlignmentPoint>> paths(2);
+        constexpr double pi = 3.14159265358979323846;
+        for (int i = 0; i <= 12; ++i) {
+            const double t = static_cast<double>(i) / 12.0;
+            const double theta = s_curve ? (t <= 0.5 ? t * pi / 3.0 : (1.0-t) * pi / 3.0) : t * pi / 3.0;
+            double x, z;
+            if (!s_curve || t <= 0.5) {
+                x = 150.0 * std::sin(theta);
+                z = 150.0 * (1.0-std::cos(theta));
+            } else {
+                x = 150.0 * (1.0-std::sin(theta));
+                z = 150.0 * (1.0+std::cos(theta)-2.0*std::cos(pi/6.0));
+            }
+            spec.centreline.push_back({x,z});
+            for (int lane=0; lane<2; ++lane) {
+                const double offset = lane == 0 ? -2.2 : 2.2;
+                paths[lane].push_back({x-offset*std::sin(theta),z+offset*std::cos(theta)});
+            }
+        }
+        for (std::uint8_t lane=0; lane<2; ++lane) for (std::size_t i=1; i<paths[lane].size(); ++i) {
+            const auto& a=paths[lane][i-1]; const auto& b=paths[lane][i];
+            requests.push_back({a.x,a.z,b.x,b.z}); spec.request_lanes.push_back(lane);
+        }
+        const auto built=curved.build_tracks_with_earthworks_atomic(requests,terrain,edit,nullptr,{},&spec);
+        CHECK(built.success() && curved.bundles().size()==1U && curved.validate_bundles());
+        const auto& bundle=curved.bundles().front();
+        CHECK(bundle.lanes.size()==2U);
+        std::unordered_set<rail::RailEdgeId> seen;
+        for (const auto& lane : bundle.lanes) {
+            CHECK(lane.edges.size()==12U);
+            for (std::size_t i=0; i<lane.edges.size(); ++i) {
+                const auto& entry=lane.edges[i];
+                CHECK(seen.insert(entry.edge_id).second && entry.s_begin<entry.s_end);
+                if (i) CHECK(std::abs(lane.edges[i-1].s_end-entry.s_begin)<1e-7);
+            }
+        }
+        CHECK(seen.size()==built.edge_ids.size());
+        for (const auto id : built.edge_ids) CHECK(seen.contains(id));
+    }
+    {
+        rail::RailNetwork reverse;
+        terrain::TerrainEditResult edit;
+        rail::RailPlayerBundleRequest spec{{{0,0},{100,0}}, {0}, 1};
+        const std::vector<rail::RailTrackPlacementRequest> requests{{100,0,0,0}};
+        CHECK(reverse.build_tracks_with_earthworks_atomic(requests,terrain,edit,nullptr,{},&spec).success());
+        CHECK(reverse.bundles().size()==1U && reverse.validate_bundles());
+        const auto& entry=reverse.bundles()[0].lanes[0].edges[0];
+        CHECK(!entry.forward && entry.s_begin<entry.s_end);
+    }
+    {
+        // An almost reversing centreline collapses both endpoint projections.
+        rail::RailNetwork sharp;
+        terrain::TerrainEditResult edit;
+        rail::RailPlayerBundleRequest spec{{{0,0},{100,0},{0,0.01}}, {0}, 1};
+        const std::vector<rail::RailTrackPlacementRequest> requests{{120,0,120,20}};
+        const auto built=sharp.build_tracks_with_earthworks_atomic(requests,terrain,edit,nullptr,{},&spec);
+        CHECK(built.success() && sharp.bundles().empty() && sharp.validate_bundles());
+        CHECK(sharp.edges().size()==1U && sharp.edges()[0].bundle_id==0U &&
+            sharp.edges()[0].lane_index==0U && sharp.edges()[0].build_operation_id==0U);
+    }
+    {
+        // create_bundle rejects the empty second lane after an operation ID is allocated.
+        rail::RailNetwork incomplete;
+        terrain::TerrainEditResult edit;
+        rail::RailPlayerBundleRequest spec{{{0,0},{100,0}}, {0}, 2};
+        const std::vector<rail::RailTrackPlacementRequest> requests{{0,0,100,0}};
+        const auto built=incomplete.build_tracks_with_earthworks_atomic(requests,terrain,edit,nullptr,{},&spec);
+        CHECK(built.success() && incomplete.bundles().empty() && incomplete.validate_bundles());
+        CHECK(incomplete.edges().size()==1U && incomplete.edges()[0].bundle_id==0U &&
+            incomplete.edges()[0].lane_index==0U && incomplete.edges()[0].build_operation_id==0U);
+        CHECK(incomplete.capture_persistent_state().next_build_operation_id==2U);
+    }
+    // Exercise the same opt-in transaction used by player construction.
+    {
+        rail::RailNetwork built_network;
+        terrain::TerrainEditResult edit;
+        rail::RailPlayerBundleRequest single{{{0, 0}, {100, 0}}, {0}, 1};
+        const std::vector<rail::RailTrackPlacementRequest> first{{0, 0, 100, 0}};
+        CHECK(built_network.build_tracks_with_earthworks_atomic(first, terrain, edit, nullptr, {}, &single).success());
+        CHECK(built_network.bundles().size() == 1U);
+        CHECK(built_network.bundles()[0].lanes.size() == 1U);
+        const auto first_bundle = built_network.bundles()[0].id;
+        const auto first_operation = built_network.bundles()[0].build_operation_id;
+        CHECK(built_network.validate_bundles(nullptr));
+        rail::RailPlayerBundleRequest branch{{{50, 0}, {65, 10}, {70, 30}}, {0, 0}, 1};
+        const std::vector<rail::RailTrackPlacementRequest> branch_requests{{50, 0, 65, 10}, {65, 10, 70, 30}};
+        CHECK(built_network.build_tracks_with_earthworks_atomic(branch_requests, terrain, edit, nullptr, {}, &branch).success());
+        CHECK(built_network.bundles().size() == 2U);
+        CHECK(built_network.bundles()[0].lanes[0].edges.size() == 2U);
+        CHECK(built_network.bundles()[1].build_operation_id != first_operation);
+        for (const auto& item : built_network.bundles()[0].lanes[0].edges) {
+            const auto found = std::find_if(built_network.edges().begin(), built_network.edges().end(),
+                [&](const auto& edge) { return edge.id == item.edge_id; });
+            CHECK(found != built_network.edges().end() && found->bundle_id == first_bundle);
+        }
+        CHECK(built_network.validate_bundles(nullptr));
+        const auto before = built_network.capture_persistent_state();
+        const auto before_hash = built_network.state_hash();
+        rail::RailPlayerBundleRequest rejected{{{0, 80}, {100, 80}}, {0}, 1};
+        const std::vector<rail::RailTrackPlacementRequest> reject_requests{{0, 80, 100, 80}};
+        CHECK(!built_network.build_tracks_with_earthworks_atomic(reject_requests, terrain, edit, nullptr,
+            [](const rail::RailConstructionFootprint&) { return true; }, &rejected).success());
+        CHECK(built_network.bundles().size() == 2U);
+        CHECK(built_network.state_hash() == before_hash && built_network.validate_bundles());
+        CHECK(built_network.capture_persistent_state().next_build_operation_id == before.next_build_operation_id);
+        rail::RailNetwork restored;
+        CHECK(restored.restore_persistent_state(before, nullptr));
+        CHECK(restored.bundles().size() == 2U && restored.validate_bundles(nullptr));
+    }
+    {
+        rail::RailNetwork paired;
+        terrain::TerrainEditResult edit;
+        rail::RailPlayerBundleRequest spec{{{0, 20}, {100, 20}}, {0, 1}, 2};
+        const std::vector<rail::RailTrackPlacementRequest> requests{{0, 17.8, 100, 17.8}, {0, 22.2, 100, 22.2}};
+        CHECK(paired.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &spec).success());
+        CHECK(paired.bundles().size() == 1U && paired.bundles()[0].lanes.size() == 2U);
+        CHECK(std::abs(paired.bundles()[0].lanes[0].lateral_offset_metres + 2.2) < 1e-9);
+        CHECK(std::abs(paired.bundles()[0].lanes[1].lateral_offset_metres - 2.2) < 1e-9);
+        for (const auto& lane : paired.bundles()[0].lanes) for (const auto& item : lane.edges) {
+            const auto found = std::find_if(paired.edges().begin(), paired.edges().end(),
+                [&](const auto& edge) { return edge.id == item.edge_id; });
+            CHECK(found != paired.edges().end() && found->bundle_id == paired.bundles()[0].id &&
+                found->lane_index == lane.lane_index);
+        }
+        CHECK(paired.validate_bundles(nullptr));
+    }
+    {
+        // A later request splits an edge already created in this transaction.
+        rail::RailNetwork network;
+        terrain::TerrainEditResult edit;
+        rail::RailPlayerBundleRequest spec{{{0, 0}, {100, 0}, {50, 40}}, {0, 1}, 2};
+        const std::vector<rail::RailTrackPlacementRequest> requests{{0, 0, 100, 0}, {50, 0, 50, 40}};
+        CHECK(network.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &spec).success());
+        CHECK(network.bundles().size() == 1U && network.bundles()[0].lanes[0].edges.size() == 2U);
+        CHECK(network.validate_bundles());
+    }
     auto line = make_playable_line(terrain);
     CHECK(line.first_station != 0U && line.second_station != 0U &&
         line.depot != 0U && line.service != 0U && line.public_edge != 0U);
+    // Programmatic construction and station topology are unbundled.
+    for (const auto& edge : line.network.edges()) {
+        CHECK(edge.bundle_id == 0U);
+        CHECK(edge.build_operation_id == 0U);
+    }
+    // Bundle table: creation, rejection, reverse-direction split and deletion.
+    {
+        auto network = line.network;
+        const auto other = network.build_track({0.0, 100.0, 200.0, 100.0}, terrain);
+        CHECK(other.success());
+        const auto before_hash = network.state_hash();
+        const auto operation = network.allocate_build_operation_id();
+        CHECK(operation != 0U && network.state_hash() == before_hash);
+        const std::vector<rail::RailAlignmentPoint> centreline{{0.0, 0.0}, {200.0, 0.0}};
+        const rail::RailBundleEdge first{line.public_edge, 0.0, 100.0, false};
+        const rail::RailBundleEdge second{other.edge, 0.0, 100.0, true};
+        std::string error;
+        const auto reject = [&](const std::vector<std::vector<rail::RailBundleEdge>>& lanes) {
+            const auto before = network.capture_persistent_state();
+            const auto hash = network.state_hash();
+            const auto id = network.create_bundle(operation, centreline, 4.4, lanes, &error);
+            const auto after = network.capture_persistent_state();
+            return id == 0U && !error.empty() && hash == network.state_hash() &&
+                before.next_bundle_id == after.next_bundle_id && before.bundles.size() == after.bundles.size();
+        };
+        CHECK(reject({}));
+        CHECK(reject({{first}, {first}, {first}, {first}, {first}}));
+        CHECK(reject({{{999999999U, 0.0, 1.0, true}}}));
+        const auto internal = std::find_if(network.edges().begin(), network.edges().end(),
+            [](const auto& edge) { return edge.station_internal; });
+        CHECK(internal != network.edges().end());
+        CHECK(reject({{{internal->id, 0.0, 1.0, true}}}));
+        const auto id = network.create_bundle(operation, centreline, 4.4, {{first}, {second}}, &error);
+        CHECK(id != 0U && network.validate_bundles(&error));
+        CHECK(network.state_hash() != before_hash);
+        auto altered = network.capture_persistent_state();
+        altered.bundles[0].spacing_metres += 1.0;
+        auto changed_bundle = network;
+        CHECK(changed_bundle.restore_persistent_state(altered, &error));
+        CHECK(changed_bundle.state_hash() != network.state_hash());
+        CHECK(network.bundle(id) && network.bundle(id)->lanes.size() == 2U);
+        CHECK(std::abs(network.bundle(id)->lanes[0].lateral_offset_metres + 2.2) < 1e-9);
+        CHECK(std::abs(network.bundle(id)->lanes[1].lateral_offset_metres - 2.2) < 1e-9);
+        CHECK(reject({{first}}));
+        for (const auto& edge : network.edges()) if (edge.id == first.edge_id || edge.id == second.edge_id) {
+            CHECK(edge.bundle_id == id && edge.build_operation_id == operation);
+            CHECK(edge.lane_index == (edge.id == first.edge_id ? 0U : 1U));
+        }
+        const auto original = *std::find_if(network.edges().begin(), network.edges().end(),
+            [&](const auto& edge) { return edge.id == first.edge_id; });
+        const auto a = *std::find_if(network.nodes().begin(), network.nodes().end(),
+            [&](const auto& node) { return node.id == original.from; });
+        const auto b = *std::find_if(network.nodes().begin(), network.nodes().end(),
+            [&](const auto& node) { return node.id == original.to; });
+        const double mid_x = (a.x + b.x) / 2.0, mid_z = (a.z + b.z) / 2.0;
+        CHECK(network.build_track({mid_x, mid_z, mid_x, mid_z - 40.0}, terrain).success());
+        CHECK(network.validate_bundles(&error));
+        const auto* bundle = network.bundle(id);
+        CHECK(bundle && bundle->lanes[0].edges.size() == 2U && bundle->lanes[1].edges.size() == 1U);
+        CHECK(bundle->lanes[1].edges[0].edge_id == other.edge);
+        const auto split_first = bundle->lanes[0].edges[0];
+        const auto split_second = bundle->lanes[0].edges[1];
+        CHECK(split_first.edge_id != first.edge_id && split_second.edge_id == first.edge_id);
+        CHECK(split_first.s_begin == 0.0 && split_first.s_end == split_second.s_begin && split_second.s_end == 100.0);
+        for (const auto& edge : network.edges()) if (edge.id == split_first.edge_id || edge.id == split_second.edge_id)
+            CHECK(edge.bundle_id == id && edge.lane_index == 0U && edge.build_operation_id == operation);
+        CHECK(network.remove_edge(split_first.edge_id));
+        CHECK(network.validate_bundles(&error));
+        CHECK(network.remove_edge(split_second.edge_id));
+        CHECK(network.bundle(id) && network.bundle(id)->lanes.size() == 1U);
+        CHECK(network.remove_edge(other.edge));
+        CHECK(network.bundle(id) == nullptr && network.bundles().empty() && network.validate_bundles(&error));
+
+        auto single = line.network;
+        const auto single_op = single.allocate_build_operation_id();
+        const auto single_id = single.create_bundle(single_op, centreline, 4.4, {{first}}, &error);
+        CHECK(single_id != 0U && single.validate_bundles(&error));
+        CHECK(single.bundle(single_id)->lanes[0].lateral_offset_metres == 0.0);
+    }
     CHECK(line.network.validate_invariants());
     CHECK(line.network.service_opening_status(line.service).ready());
     CHECK(find_service(line.network, line.service)->state ==

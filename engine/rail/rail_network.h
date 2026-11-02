@@ -23,6 +23,8 @@ namespace metroplex::rail {
 
 using RailNodeId = std::uint64_t;
 using RailEdgeId = std::uint64_t;
+using RailBundleId = std::uint64_t;
+using RailBuildOperationId = std::uint64_t;
 using RailStationId = std::uint64_t;
 using RailDepotId = std::uint64_t;
 using RailServiceId = std::uint64_t;
@@ -216,6 +218,45 @@ struct RailNode {
     double elevation = 0.0;
 };
 
+// Distances are measured along the bundle centreline in its stored direction.
+// A lane can contain a different number of edges from its neighbours.
+struct RailBundleEdge {
+    RailEdgeId edge_id = 0;
+    double s_begin = 0.0;
+    double s_end = 0.0;
+    // Whether the edge's from-to direction follows increasing s.
+    bool forward = true;
+};
+
+// Optional player construction metadata; request_lanes parallels the request list.
+struct RailPlayerBundleRequest {
+    std::vector<RailAlignmentPoint> centreline;
+    std::vector<std::uint8_t> request_lanes;
+    std::size_t lane_count = 1;
+};
+
+struct RailConstructionEdgeRecord {
+    std::map<RailEdgeId, std::uint8_t> lanes;
+    std::uint8_t current_lane = 0;
+};
+
+struct RailBundleLane {
+    std::uint8_t lane_index = 0;
+    double lateral_offset_metres = 0.0;
+    std::vector<RailBundleEdge> edges;
+};
+
+inline constexpr double rail_bundle_spacing_metres = 4.4;
+
+struct RailBundle {
+    RailBundleId id = 0;
+    RailBuildOperationId build_operation_id = 0;
+    // The point order defines the reference direction and increasing s.
+    std::vector<RailAlignmentPoint> centreline;
+    double spacing_metres = rail_bundle_spacing_metres;
+    std::vector<RailBundleLane> lanes; // One to four, ordered laterally.
+};
+
 struct RailEdge {
     RailEdgeId id = 0;
     RailNodeId from = 0;
@@ -235,6 +276,10 @@ struct RailEdge {
     bool station_internal = false;
     RailStationId station_id = 0;
     std::uint8_t station_track_index = 0;
+    // Zero denotes a programmatically created or station-owned edge.
+    RailBundleId bundle_id = 0;
+    std::uint8_t lane_index = 0;
+    RailBuildOperationId build_operation_id = 0;
 };
 
 // Author-defined, versioned station accessories. Enum/slot values are persisted;
@@ -761,6 +806,9 @@ struct RailPersistentState {
     RailStationId next_station_id = 1;
     RailDepotId next_depot_id = 1;
     RailServiceId next_service_id = 1;
+    std::vector<RailBundle> bundles;
+    RailBundleId next_bundle_id = 1;
+    RailBuildOperationId next_build_operation_id = 1;
 };
 
 // Derived hourly demand inputs. Population/jobs are supplied by the live city,
@@ -787,7 +835,8 @@ public:
     RailNetwork() = default;
 
     RailConstructionResult build_track(const RailTrackPlacementRequest& request,
-        const terrain::TerrainHeightfield& terrain, const terrain::WaterGeographySnapshot* water = nullptr);
+        const terrain::TerrainHeightfield& terrain, const terrain::WaterGeographySnapshot* water = nullptr,
+        RailConstructionEdgeRecord* record = nullptr);
     [[nodiscard]] RailConstructionResult validate_track(
         const RailTrackPlacementRequest& request,
         const terrain::TerrainHeightfield& terrain,
@@ -802,7 +851,8 @@ public:
         std::span<const RailTrackPlacementRequest> requests,
         terrain::TerrainHeightfield& terrain, terrain::TerrainEditResult& earthwork,
         const terrain::WaterGeographySnapshot* water = nullptr,
-        const RailConstructionOccupancy& occupied = {});
+        const RailConstructionOccupancy& occupied = {},
+        const RailPlayerBundleRequest* bundle_request = nullptr);
     RailStationId add_station(double x, double z, std::string name,
         const terrain::TerrainHeightfield& terrain, std::uint32_t platforms = 2,
         RailElevationMode elevation_mode = RailElevationMode::Surface,
@@ -953,6 +1003,17 @@ public:
     [[nodiscard]] const DemandWorkMetrics& demand_work_metrics() const noexcept { return demand_work_metrics_; }
     [[nodiscard]] const RailDemandSummary& demand() const noexcept { return demand_; }
 
+    // Allocate an operation before creating one or more bundles. Zero means exhaustion.
+    [[nodiscard]] RailBuildOperationId allocate_build_operation_id() noexcept;
+    // Each lane supplies ordered centreline intervals and edge directions.
+    [[nodiscard]] RailBundleId create_bundle(RailBuildOperationId operation,
+        std::span<const RailAlignmentPoint> centreline, double spacing,
+        const std::vector<std::vector<RailBundleEdge>>& edges_per_lane,
+        std::string* error = nullptr);
+    [[nodiscard]] std::span<const RailBundle> bundles() const noexcept { return bundles_; }
+    [[nodiscard]] const RailBundle* bundle(RailBundleId id) const noexcept;
+    [[nodiscard]] bool validate_bundles(std::string* error = nullptr) const;
+
     [[nodiscard]] std::span<const RailNode> nodes() const noexcept { return nodes_; }
     [[nodiscard]] std::span<const RailEdge> edges() const noexcept { return edges_; }
     [[nodiscard]] std::span<const RailStation> stations() const noexcept { return stations_; }
@@ -1017,18 +1078,23 @@ private:
     [[nodiscard]] const RailStation* find_station(RailStationId id) const noexcept;
     [[nodiscard]] const RailDepot* find_depot(RailDepotId id) const noexcept;
     [[nodiscard]] const RailService* find_service(RailServiceId id) const noexcept;
-    [[nodiscard]] RailNodeId split_edge_at(RailEdgeId edge, double x, double z);
+    [[nodiscard]] RailNodeId split_edge_at(RailEdgeId edge, double x, double z,
+        RailConstructionEdgeRecord* record = nullptr);
     void reroute_services_after_split(std::span<const RailServiceId> services);
     void ensure_station_topology();
     // A depot can exist before its approach track. Its throat is backed by an
     // isolated surface node which later construction snaps to and reuses.
     void ensure_depot_topology();
     void recount_depot_trainsets() noexcept;
+    void remove_bundle_edge(RailEdgeId id);
     void recompute_hash() noexcept;
     void recompute_connectivity();
 
     std::vector<RailNode> nodes_;
     std::vector<RailEdge> edges_;
+    std::vector<RailBundle> bundles_;
+    RailBundleId next_bundle_id_ = 1;
+    RailBuildOperationId next_build_operation_id_ = 1;
     std::vector<RailStation> stations_;
     std::vector<RailDepot> depots_;
     std::vector<RailService> services_;

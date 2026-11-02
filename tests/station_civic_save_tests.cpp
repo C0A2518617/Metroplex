@@ -117,7 +117,7 @@ Bytes rebuild_save(const Bytes& original, const std::vector<SaveSection>& sectio
 
 std::vector<std::size_t> station_flag_offsets(const SaveSection& section,
     const rail::RailPersistentState& expected) {
-    require(section.version == 16U, "expected the Rail v16 station schema");
+    require(section.version == 17U, "expected the Rail v17 station schema");
     const auto& payload = section.payload;
     std::size_t cursor = 0U;
     const auto skip = [&](std::size_t size) {
@@ -185,8 +185,8 @@ void save(const std::filesystem::path& path, const persistence::WorldSaveState& 
     const auto found = std::find_if(report.sections.begin(), report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Rail;
     });
-    require(found != report.sections.end() && found->version == 16U,
-        "current saves must publish Rail section v16");
+    require(found != report.sections.end() && found->version == 17U,
+        "current saves must publish Rail section v17");
 }
 
 void load(const std::filesystem::path& path, persistence::WorldSaveState& state) {
@@ -262,27 +262,6 @@ void station_save_regressions() {
     load(path, *loaded);
     check_stations(*loaded, renamed_rail, explicit_flags);
 
-    // Rail v13 lacks both the civic flag and independent length.
-    // Remove their actual bytes; never merely relabel a new payload.
-    auto& legacy_rail = rail_section(sections);
-    for (auto it = flag_offsets.rbegin(); it != flag_offsets.rend(); ++it)
-        legacy_rail.payload.erase(legacy_rail.payload.begin() + static_cast<std::ptrdiff_t>(*it),
-            legacy_rail.payload.begin() + static_cast<std::ptrdiff_t>(*it + 25U));
-    legacy_rail.version = 13U;
-    write_file(path, rebuild_save(original, sections));
-    load(path, *loaded);
-    const std::array<bool, 4U> migrated_flags{true, true, false, false};
-    check_stations(*loaded, state->rail, migrated_flags);
-
-    // Migration happens once: removing Central from a civic label, or adding it
-    // to an ordinary label, must not flip the migrated choice after v14 resave.
-    for (std::size_t i = 0U; i < renamed.size(); ++i)
-        loaded->rail.stations[i].name = migrated_flags[i] ? "Migrated civic" : "New Central label";
-    const auto migrated_rail = loaded->rail;
-    save(path, *loaded);
-    load(path, *loaded);
-    check_stations(*loaded, migrated_rail, migrated_flags);
-
     // Valid envelope checksums distinguish strict bool validation from a
     // checksum failure. A failed load must also preserve the caller's world.
     const auto unchanged_hash = persistence::authoritative_state_hash(*loaded);
@@ -300,7 +279,7 @@ void station_save_regressions() {
                 "invalid station flag failed outside the Rail section: " + error.message);
             require(persistence::authoritative_state_hash(*loaded) == unchanged_hash,
                 "rejected station payload changed the caller's world");
-            check_stations(*loaded, migrated_rail, migrated_flags);
+            check_stations(*loaded, renamed_rail, explicit_flags);
         }
     }
 }
@@ -350,39 +329,7 @@ void station_length_save_regressions() {
         require(!persistence::load_world(path,*loaded,nullptr,&error),"unsupported platform length accepted");
         require(persistence::authoritative_state_hash(*loaded)==unchanged,"failed length load mutated world");
     }
-    // v14 has explicit civic presentation but no length override. Its topology
-    // remains exactly as saved and the independent field migrates to zero.
-    rail::RailNetwork defaults;
-    for(const auto layout:{rail::RailStationLayout::LegacyCompact,
-            rail::RailStationLayout::LocalThreeCar,rail::RailStationLayout::CentralTenCar,
-            rail::RailStationLayout::CorridorThreeCar})
-        require(defaults.add_station(0,0,"Old station",terrain,2U,
-            rail::RailElevationMode::Surface,{},layout,.37)!=0,"old fixture construction failed");
     auto legacy_state=std::make_unique<persistence::WorldSaveState>();
-    legacy_state->rail=defaults.capture_persistent_state();
-    save(path,*legacy_state);const auto old_original=read_file(path);
-    sections=read_sections(old_original);
-    const auto old_offsets=station_flag_offsets(rail_section(sections),legacy_state->rail);
-    auto& old=rail_section(sections);
-    for(auto it=old_offsets.rbegin();it!=old_offsets.rend();++it)
-        old.payload.erase(old.payload.begin()+static_cast<std::ptrdiff_t>(*it+1U),
-            old.payload.begin()+static_cast<std::ptrdiff_t>(*it+25U));
-    old.version=14U;write_file(path,rebuild_save(old_original,sections));load(path,*loaded);
-    for(std::size_t i=0;i<loaded->rail.stations.size();++i) {
-        const auto& station=loaded->rail.stations[i];
-        require(station.platform_length_metres==0.0,"v14 migration invented an override");
-        require(rail::rail_station_spec(station).platform_length==
-            rail::rail_station_layout_spec(station.layout).platform_length,"v14 layout default changed");
-        require(station.civic_concourse==legacy_state->rail.stations[i].civic_concourse,"v14 lost civic flag");
-    }
-    require(loaded->rail.nodes.size()==legacy_state->rail.nodes.size(),"migration changed node count");
-    for(std::size_t i=0;i<loaded->rail.nodes.size();++i) {
-        const auto& a=legacy_state->rail.nodes[i];const auto& b=loaded->rail.nodes[i];
-        require(a.id==b.id&&a.x==b.x&&a.z==b.z&&a.elevation==b.elevation,"migration moved topology");
-    }
-    save(path,*loaded);load(path,*loaded);
-    for(const auto& station:loaded->rail.stations)
-        require(station.platform_length_metres==0,"resaved default gained an override");
     // Persist an actual in-place transaction, not just a newly constructed long station.
     rail::RailNetwork in_place;
     const auto id=in_place.add_station(0,0,"Existing local",terrain,2U,
@@ -397,46 +344,6 @@ void station_length_save_regressions() {
         require(before.nodes[i].id==loaded->rail.nodes[i].id,"extension save replaced node IDs");
     require(persistence::authoritative_state_hash(*legacy_state)==persistence::authoritative_state_hash(*loaded),
         "actual extension changed across disk round trip");
-}
-
-void generic_motion_migration() {
-    terrain::TerrainConfig config{};config.fixture=terrain::TerrainFixture::Flat;config.water_level=-100;
-    terrain::TerrainHeightfield terrain(config);(void)terrain.update_residency(120,0,8U);
-    rail::RailNetwork network;
-    const auto a=network.add_station(0,0,"A",terrain,2U,rail::RailElevationMode::Surface,{},rail::RailStationLayout::LocalThreeCar);
-    const auto b=network.add_station(240,0,"B",terrain,2U,rail::RailElevationMode::Surface,{},rail::RailStationLayout::LocalThreeCar);
-    const auto ap=network.station_port(a,0,1),bp=network.station_port(b,0,0);
-    require(ap&&bp,"migration service ports");
-    const auto track=network.build_track({ap->x,ap->z,bp->x,bp->z},terrain);
-    require(track.success(),"migration track");
-    const auto as=network.station_stop(a,0),bs=network.station_stop(b,0);
-    const std::vector<rail::RailServiceStop> stops{{a,as->node_id,0,0},{b,bs->node_id,0,0}};
-    const std::vector<rail::RailEdgeId> route{track.edge};
-    const auto service=network.create_service("Legacy generic",rail::RailServiceType::Local,stops,route);
-    const auto custom=network.create_service("Explicit custom",rail::RailServiceType::Local,stops,route);
-    const rail::RailVehicleMotionSpec old_motion{58.89,100,1,1.3};
-    require(network.set_service_formation(service,old_motion,240),"old generic motion");
-    require(network.set_service_formation(custom,{58.89,99,1,1.3},240),"explicit custom motion");
-    const auto depot=network.add_depot(ap->x,ap->z,terrain,4);
-    require(network.assign_depot(service,depot)&&network.assign_trainsets(service,1),"migration fleet");
-    rail::RailVehicleRuntime runtime;
-    require(runtime.bind_service(network,service,old_motion).success(),"migration runtime");
-    auto state=std::make_unique<persistence::WorldSaveState>();
-    state->rail=network.capture_persistent_state();state->has_generic_rail_vehicles=true;
-    state->generic_rail_vehicles=runtime.capture_persistent_state();
-    const auto path=std::filesystem::temp_directory_path()/("metroplex-station-motion-"+
-        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".save");
-    struct Cleanup {std::filesystem::path path;~Cleanup(){std::error_code e;std::filesystem::remove(path,e);}} cleanup{path};
-    save(path,*state);const auto original=read_file(path);auto sections=read_sections(original);
-    const auto flags=station_flag_offsets(rail_section(sections),state->rail);
-    auto& section=rail_section(sections);
-    for(auto i=flags.rbegin();i!=flags.rend();++i)section.payload.erase(section.payload.begin()+static_cast<std::ptrdiff_t>(*i),section.payload.begin()+static_cast<std::ptrdiff_t>(*i+25U));
-    section.version=13;write_file(path,rebuild_save(original,sections));
-    auto loaded=std::make_unique<persistence::WorldSaveState>();load(path,*loaded);
-    require(std::abs(loaded->rail.services[0].motion.train_length_metres-59.92)<1e-9,"old generic service envelope not migrated");
-    require(std::abs(loaded->generic_rail_vehicles.bindings[0].motion.train_length_metres-59.92)<1e-9,"old generic binding envelope not migrated");
-    require(std::abs(loaded->rail.services[1].motion.train_length_metres-58.89)<1e-9,"unknown custom motion was guessed");
-    require(loaded->generic_rail_vehicles.vehicles[0].metres_along_route_edge==state->generic_rail_vehicles.vehicles[0].metres_along_route_edge,"migration moved train");
 }
 
 void connected_extension_save_regressions() {
@@ -465,6 +372,13 @@ void connected_extension_save_regressions() {
         require(built.success(), "connected save approach failed");
         approaches[track] = built.edge;
     }
+    const auto bundle_operation = network.allocate_build_operation_id();
+    const auto ap = network.station_port(first, 0U, 1U);
+    const auto bp = network.station_port(last, 0U, 0U);
+    const std::vector<rail::RailAlignmentPoint> bundle_centreline{{ap->x, ap->z}, {bp->x, bp->z}};
+    const auto bundle_id = network.create_bundle(bundle_operation, bundle_centreline,
+        4.4, {{{approaches[0], 0.0, 100.0, true}}, {{approaches[1], 0.0, 100.0, false}}});
+    require(bundle_id != 0U, "connected extension bundle creation failed");
     const std::array stops{first, last};
     const std::array route{approaches[0]};
     const auto service = network.create_service("Preserved service", rail::RailServiceType::Local, stops, route);
@@ -523,6 +437,12 @@ void connected_extension_save_regressions() {
     rail::RailNetwork restored;
     require(restored.restore_persistent_state(loaded->rail) && restored.validate_invariants(),
         "connected extended topology restore failed");
+    require(restored.validate_bundles() && restored.state_hash() == network.state_hash(),
+        "extension changed bundle save state");
+    const auto* extended_bundle = restored.bundle(bundle_id);
+    require(extended_bundle && extended_bundle->centreline[0].x == ap->x &&
+        extended_bundle->centreline[0].z == ap->z && extended_bundle->lanes[0].edges[0].s_end == 100.0,
+        "extension bundle geometry did not survive save");
     const auto& station = restored.stations().front();
     require(station.id == first && station.name == renamed.stations.front().name &&
         station.civic_concourse && station.layout == rail::RailStationLayout::CorridorThreeCar &&
@@ -611,23 +531,9 @@ void station_module_save_regressions() {
         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".save");
     struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code error; std::filesystem::remove(path,error); } } cleanup{path};
     save(path, *state);
-    const auto old_original = read_file(path);
-    auto sections = read_sections(old_original);
-    auto& old = rail_section(sections);
-    const auto old_offset = station_flag_offsets(old, state->rail).front();
-    // Produce a genuine v15 payload by deleting the appended counter/count,
-    // not merely relabelling a v16 save. Historical stations own no modules.
-    old.payload.erase(old.payload.begin() + static_cast<std::ptrdiff_t>(old_offset + 9U),
-        old.payload.begin() + static_cast<std::ptrdiff_t>(old_offset + 25U));
-    old.version = 15U;
-    write_file(path, rebuild_save(old_original, sections));
     auto loaded = std::make_unique<persistence::WorldSaveState>();
     load(path, *loaded);
-    require(loaded->rail.stations.front().modules.empty() &&
-        loaded->rail.stations.front().next_module_id == 1U, "v15 gained accessories or lost first module ID");
-    require(loaded->rail.stations.front().id == id &&
-        loaded->rail.stations.front().connected_edges == state->rail.stations.front().connected_edges,
-        "v15 module migration changed topology");
+    auto sections = read_sections(read_file(path));
     require(network.add_station_module(id, rail::RailStationModuleKind::Shop, 1U).success(), "save shop install");
     require(network.add_station_module(id, rail::RailStationModuleKind::ElevatorSet, 2U).success(), "save lift install");
     require(network.remove_station_module(id, 1U).success() &&
@@ -666,13 +572,118 @@ void station_module_save_regressions() {
     }
 }
 
+
+void bundle_save_regressions() {
+    terrain::TerrainConfig config{}; config.fixture=terrain::TerrainFixture::Flat; config.water_level=-100;
+    terrain::TerrainHeightfield terrain(config); (void)terrain.update_residency(100,0,12U);
+    rail::RailNetwork network;
+    const auto a=network.build_track({0,0,100,0},terrain);
+    const auto b=network.build_track({0,30,100,30},terrain);
+    const auto c=network.build_track({0,60,100,60},terrain);
+    const auto unbundled=network.build_track({0,90,100,90},terrain);
+    require(a.success() && b.success() && c.success() && unbundled.success(), "bundle fixture tracks");
+    const auto station=network.add_station(250,0,"Bundle station",terrain,2U,
+        rail::RailElevationMode::Surface,{},rail::RailStationLayout::LocalThreeCar);
+    require(station!=0U, "bundle fixture station");
+    const std::vector<rail::RailAlignmentPoint> centre{{0,0},{100,0}};
+    const auto op1=network.allocate_build_operation_id();
+    const auto one=network.create_bundle(op1,centre,4.4,{{{a.edge,0,100,true}}});
+    const auto op2=network.allocate_build_operation_id();
+    const auto two=network.create_bundle(op2,centre,4.4,{{{b.edge,0,100,false}},{{c.edge,0,100,true}}});
+    require(one && two && network.validate_bundles(), "bundle fixture creation");
+    const auto plain=std::find_if(network.edges().begin(),network.edges().end(),
+        [&](const auto& edge) { return edge.id==unbundled.edge; });
+    require(plain!=network.edges().end() && plain->bundle_id==0U && plain->lane_index==0U &&
+        plain->build_operation_id==0U, "unbundled fixture membership");
+    auto state=std::make_unique<persistence::WorldSaveState>(); state->rail=network.capture_persistent_state();
+    auto loaded=std::make_unique<persistence::WorldSaveState>();
+    const auto path=std::filesystem::temp_directory_path()/("metroplex-bundle-save-"+
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".save");
+    struct Cleanup { std::filesystem::path path; ~Cleanup(){std::error_code e;std::filesystem::remove(path,e);} } cleanup{path};
+    save(path,*state); const auto original=read_file(path); load(path,*loaded);
+    rail::RailNetwork restored; require(restored.restore_persistent_state(loaded->rail) && restored.validate_bundles(), "bundle restore");
+    require(restored.state_hash()==network.state_hash() && loaded->rail.next_bundle_id==state->rail.next_bundle_id &&
+        loaded->rail.next_build_operation_id==state->rail.next_build_operation_id, "bundle hash or counters changed");
+    require(loaded->rail.bundles.size()==2U && loaded->rail.bundles[0].lanes.size()==1U &&
+        loaded->rail.bundles[1].lanes.size()==2U, "bundle lane counts changed");
+    for (std::size_t i=0;i<state->rail.bundles.size();++i) {
+        const auto& x=state->rail.bundles[i]; const auto& y=loaded->rail.bundles[i];
+        require(x.id==y.id && x.build_operation_id==y.build_operation_id && x.spacing_metres==y.spacing_metres &&
+            x.centreline.size()==y.centreline.size(), "bundle fields changed");
+        for(std::size_t j=0;j<x.centreline.size();++j) require(x.centreline[j].x==y.centreline[j].x && x.centreline[j].z==y.centreline[j].z, "centreline changed");
+        for(std::size_t j=0;j<x.lanes.size();++j) {
+            const auto& l=x.lanes[j]; const auto& m=y.lanes[j];
+            require(l.lane_index==m.lane_index && l.lateral_offset_metres==m.lateral_offset_metres && l.edges.size()==m.edges.size(), "lane changed");
+            for(std::size_t k=0;k<l.edges.size();++k) require(l.edges[k].edge_id==m.edges[k].edge_id && l.edges[k].s_begin==m.edges[k].s_begin && l.edges[k].s_end==m.edges[k].s_end && l.edges[k].forward==m.edges[k].forward, "lane edge changed");
+        }
+    }
+    for(std::size_t i=0;i<state->rail.edges.size();++i) require(state->rail.edges[i].bundle_id==loaded->rail.edges[i].bundle_id && state->rail.edges[i].lane_index==loaded->rail.edges[i].lane_index && state->rail.edges[i].build_operation_id==loaded->rail.edges[i].build_operation_id, "edge membership changed");
+    const auto unchanged=persistence::authoritative_state_hash(*loaded);
+    for (unsigned mutation=0;mutation<11;++mutation) {
+        auto bad=std::make_unique<persistence::WorldSaveState>(*state);
+        auto& bundles=bad->rail.bundles;
+        if(mutation==0) bundles[1].id=bundles[0].id;
+        if(mutation==1) bundles[0].lanes[0].edges[0].edge_id=99999999;
+        if(mutation==2) for(auto& edge:bad->rail.edges) if(edge.id==a.edge) edge.bundle_id=two;
+        if(mutation==3) bundles[1].lanes[1].lane_index=bundles[1].lanes[0].lane_index;
+        if(mutation==4) bundles[0].lanes[0].edges[0].s_end=-1;
+        if(mutation==5) bundles[0].lanes[0].edges[0].s_begin=std::numeric_limits<double>::quiet_NaN();
+        if(mutation==6) bundles[1].lanes.resize(5);
+        if(mutation==7) {
+            const auto internal=std::find_if(bad->rail.edges.begin(),bad->rail.edges.end(),[](const auto& e){return e.station_internal;});
+            require(internal!=bad->rail.edges.end(), "missing internal edge");
+            for(auto& edge:bad->rail.edges) if(edge.id==a.edge) { edge.bundle_id=0; edge.lane_index=0; edge.build_operation_id=0; }
+            bundles[0].lanes[0].edges[0].edge_id=internal->id;
+            internal->bundle_id=one; internal->lane_index=0; internal->build_operation_id=op1;
+        }
+        if(mutation==8) bad->rail.next_bundle_id=two;
+        if(mutation==9) bad->rail.next_build_operation_id=op2;
+        if(mutation==10) bundles[0].centreline[0].x=1.0e100;
+        save(path,*bad); persistence::SaveError error;
+        require(!persistence::load_world(path,*loaded,nullptr,&error), "invalid bundle accepted " + std::to_string(mutation));
+        require(persistence::authoritative_state_hash(*loaded)==unchanged, "failed bundle load changed world");
+    }
+    auto sections=read_sections(original); rail_section(sections).version=16U;
+    write_file(path,rebuild_save(original,sections)); persistence::SaveError error;
+    require(!persistence::load_world(path,*loaded,nullptr,&error) && error.code==persistence::SaveErrorCode::UnsupportedVersion &&
+        error.message.find("predates track bundles")!=std::string::npos, "Rail16 rejection");
+    require(persistence::authoritative_state_hash(*loaded)==unchanged, "legacy rejection changed world");
+    // Round-trip a bundle made by the player construction transaction.
+    rail::RailNetwork player;
+    terrain::TerrainEditResult player_edit;
+    rail::RailPlayerBundleRequest player_spec{{{0, 90}, {100, 90}}, {0}, 1};
+    const std::vector<rail::RailTrackPlacementRequest> player_requests{{0, 90, 100, 90}};
+    require(player.build_tracks_with_earthworks_atomic(player_requests, terrain, player_edit,
+        nullptr, {}, &player_spec).success(), "player bundle construction");
+    state->rail=player.capture_persistent_state(); save(path,*state); load(path,*loaded);
+    require(restored.restore_persistent_state(loaded->rail) && restored.validate_bundles() &&
+        restored.state_hash()==player.state_hash(), "player bundle roundtrip");
+    rail::RailNetwork no_bundle_net; const auto no_bundle_edge=no_bundle_net.build_track({0,100,100,100},terrain); require(no_bundle_edge.success(), "unbundled fixture");
+    state->rail=no_bundle_net.capture_persistent_state(); save(path,*state); load(path,*loaded);
+    require(restored.restore_persistent_state(loaded->rail) && restored.state_hash()==no_bundle_net.state_hash() && loaded->rail.bundles.empty() && loaded->rail.edges.front().bundle_id==0, "unbundled roundtrip");
+    rail::RailNetwork shortened;
+    const auto e1=shortened.build_track({0,130,100,130},terrain);
+    const auto e2=shortened.build_track({0,160,100,160},terrain);
+    const auto e3=shortened.build_track({0,190,100,190},terrain);
+    require(e1.success() && e2.success() && e3.success(), "deletion fixture tracks");
+    const auto op=shortened.allocate_build_operation_id();
+    const auto id=shortened.create_bundle(op,centre,4.4,{{{e1.edge,0,30,true},{e2.edge,30,60,true},{e3.edge,60,100,true}}});
+    require(id && shortened.remove_edge(e2.edge) && shortened.validate_bundles(), "middle edge removal");
+    const auto* after=shortened.bundle(id);
+    require(after && after->lanes[0].edges.size()==2 && after->lanes[0].edges[1].s_begin==30 && after->lanes[0].edges[1].s_end==70, "removed interval was not closed");
+    state->rail=shortened.capture_persistent_state(); save(path,*state); load(path,*loaded);
+    require(restored.restore_persistent_state(loaded->rail) && restored.validate_bundles() && restored.state_hash()==shortened.state_hash() &&
+        restored.bundle(id)->lanes[0].edges[1].s_begin==30 && restored.bundle(id)->lanes[0].edges[1].s_end==70,
+        "closed interval changed on save");
+}
+
 } // namespace
 
 int main() {
     try {
+        bundle_save_regressions();
         station_save_regressions();
         station_length_save_regressions();
-        generic_motion_migration();
         connected_extension_save_regressions();
         station_module_save_regressions();
         std::cout << "Station civic-concourse save and migration tests passed\n";

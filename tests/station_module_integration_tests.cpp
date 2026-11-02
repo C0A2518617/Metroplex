@@ -59,7 +59,7 @@ void occupancy_and_identity(){
   const auto path=std::filesystem::temp_directory_path()/("metroplex-modules-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".save");
   struct Cleanup{std::filesystem::path p;~Cleanup(){std::error_code e;std::filesystem::remove(p,e);}}cleanup{path};
   persistence::SaveError error;persistence::SaveReport report;require(persistence::save_world(path,*world,&report,&error),"new-save failed: "+error.message);
-  bool v16=false;for(const auto&s:report.sections)if(s.id==persistence::SaveSectionId::Rail)v16=s.version==16;require(v16,"new save not Rail16");
+  bool v17=false;for(const auto&s:report.sections)if(s.id==persistence::SaveSectionId::Rail)v17=s.version==17;require(v17,"new save not Rail17");
   auto loaded=std::make_unique<persistence::WorldSaveState>();require(persistence::load_world(path,*loaded,nullptr,&error),"new-save load failed: "+error.message);
   require(persistence::authoritative_state_hash(*loaded)==persistence::authoritative_state_hash(*world),"world hash changed on module roundtrip");
   rail::RailNetwork restored;require(restored.restore_persistent_state(loaded->rail),"restored network rejected");require(restored.state_hash()==n.state_hash(),"restored graph/modules changed");
@@ -131,12 +131,11 @@ void extension_anarchy(){
  std::cout<<"Extension Anarchy passed: spatial collision waived, funds and rail grade still enforced\n";
 }
 
-void real_legacy_save(const char*path){
- auto loaded=std::make_unique<persistence::WorldSaveState>();persistence::SaveError error;persistence::SaveReport report;
- require(persistence::load_world(path,*loaded,&report,&error),"genuine pre-module save failed: "+error.message);
- bool v15=false;for(const auto&s:report.sections)if(s.id==persistence::SaveSectionId::Rail)v15=s.version==15;require(v15,"old fixture was not Rail15");
- require(loaded->rail.stations.size()==4,"old station count changed");for(const auto&s:loaded->rail.stations)require(s.modules.empty()&&s.next_module_id==1,"legacy station acquired a module/invalid next ID");
- rail::RailNetwork n;require(n.restore_persistent_state(loaded->rail),"legacy graph cannot restore");std::cout<<"Genuine3513012 Rail15 disk fixture migrated without installed accessories\n";
+void real_legacy_save(const char* path) {
+ auto loaded=std::make_unique<persistence::WorldSaveState>(); persistence::SaveError error;
+ require(!persistence::load_world(path,*loaded,nullptr,&error) &&
+     error.code==persistence::SaveErrorCode::UnsupportedVersion &&
+     error.message.find("predates track bundles")!=std::string::npos, "legacy Rail save must be rejected");
 }
 }
-int main(int argc,char**argv){try{occupancy_and_identity();authority_transaction();shop_sidewalk_authority();extension_anarchy();if(argc>1)real_legacy_save(argv[1]);std::cout<<"Module integration passed: installed-only occupancy, spatial bypass, structural rejection, ID continuity and Rail16 roundtrip. Headless module authority covered; Windows UI dispatch remains separate.\n";return 0;}catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}}
+int main(int argc,char**argv){try{occupancy_and_identity();authority_transaction();shop_sidewalk_authority();extension_anarchy();if(argc>1)real_legacy_save(argv[1]);std::cout<<"Module integration passed: installed-only occupancy, spatial bypass, structural rejection, ID continuity and Rail17 roundtrip. Headless module authority covered; Windows UI dispatch remains separate.\n";return 0;}catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}}

@@ -22,7 +22,7 @@ namespace {
 // v13 permits stable sparse train identities after deletion; v14 appends the
 // explicit civic station presentation that older renderers inferred from names.
 // v15 appends an independent platform length; zero preserves old layout defaults.
-constexpr std::uint32_t current_rail_section_version = 16U;
+constexpr std::uint32_t current_rail_section_version = 17U;
 
 class Writer {
 public:
@@ -1923,6 +1923,24 @@ void write_rail(Writer& w, const WorldSaveState& state) {
     w.boolean(state.has_generic_rail_vehicles);
     if (state.has_generic_rail_vehicles)
         write_rail_vehicle_runtime(w, state.generic_rail_vehicles);
+    // v17: edge membership follows the existing records in edge order.
+    for (const auto& edge : s.edges) {
+        w.u64(edge.bundle_id); w.u8(edge.lane_index); w.u64(edge.build_operation_id);
+    }
+    w.u64(s.next_bundle_id); w.u64(s.next_build_operation_id);
+    write_count(w, s.bundles);
+    for (const auto& bundle : s.bundles) {
+        w.u64(bundle.id); w.u64(bundle.build_operation_id);
+        write_count(w, bundle.centreline);
+        for (const auto& point : bundle.centreline) { w.f64(point.x); w.f64(point.z); }
+        w.f64(bundle.spacing_metres); write_count(w, bundle.lanes);
+        for (const auto& lane : bundle.lanes) {
+            w.u8(lane.lane_index); w.f64(lane.lateral_offset_metres); write_count(w, lane.edges);
+            for (const auto& edge : lane.edges) {
+                w.u64(edge.edge_id); w.f64(edge.s_begin); w.f64(edge.s_end); w.boolean(edge.forward);
+            }
+        }
+    }
 }
 
 bool read_rail(Reader& r, WorldSaveState& state, std::uint32_t section_version) {
@@ -1990,6 +2008,25 @@ bool read_rail(Reader& r, WorldSaveState& state, std::uint32_t section_version) 
         if (state.has_generic_rail_vehicles &&
             !read_rail_vehicle_runtime(r, state.generic_rail_vehicles)) return false;
     }
+    // Bound geometric values as well as allocation counts before restoring.
+    constexpr double max_bundle_coordinate = 1.0e9;
+    const auto bounded = [](double value) { return std::abs(value) <= max_bundle_coordinate; };
+    for (auto& edge : s.edges)
+        if (!r.u64(edge.bundle_id) || !r.u8(edge.lane_index) || !r.u64(edge.build_operation_id)) return false;
+    if (!r.u64(s.next_bundle_id) || !r.u64(s.next_build_operation_id) ||
+        !read_vector(r, s.bundles, 1'000'000ULL, [&r, &bounded](Reader&, rail::RailBundle& bundle) {
+            return r.u64(bundle.id) && r.u64(bundle.build_operation_id) &&
+                read_vector(r, bundle.centreline, 1'000'000ULL, [&r, &bounded](Reader&, rail::RailAlignmentPoint& point) {
+                    return r.f64(point.x) && bounded(point.x) && r.f64(point.z) && bounded(point.z);
+                }) && r.f64(bundle.spacing_metres) && bounded(bundle.spacing_metres) &&
+                read_vector(r, bundle.lanes, 4ULL, [&r, &bounded](Reader&, rail::RailBundleLane& lane) {
+                    return r.u8(lane.lane_index) && r.f64(lane.lateral_offset_metres) && bounded(lane.lateral_offset_metres) &&
+                        read_vector(r, lane.edges, 10'000'000ULL, [&r, &bounded](Reader&, rail::RailBundleEdge& edge) {
+                            return r.u64(edge.edge_id) && r.f64(edge.s_begin) && bounded(edge.s_begin) &&
+                                r.f64(edge.s_end) && bounded(edge.s_end) && r.boolean(edge.forward);
+                        });
+                });
+        })) return false;
     if (section_version < 14U) {
         // This exact signature identifies the old built-in three-car fleet.
         // Custom/authored formations cannot be inferred from a saved length;
@@ -2560,7 +2597,12 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
         case SaveSectionId::UtilityFacilities: utility_facilities_seen = true; ok = read_utility_facilities(reader, state, entry.version); break;
         case SaveSectionId::Rail:
             rail_seen = true;
-            if (entry.version == 0U || entry.version > current_rail_section_version) {
+            if (entry.version < 17U) {
+                error(error_out, SaveErrorCode::UnsupportedVersion,
+                    "rail save predates track bundles and cannot be loaded");
+                return false;
+            }
+            if (entry.version > current_rail_section_version) {
                 error(error_out, SaveErrorCode::UnsupportedVersion, "unsupported rail section version");
                 return false;
             }
@@ -2629,6 +2671,7 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
     rail::RailNetwork rail_validator;
     std::string rail_error;
     if (!rail_validator.restore_persistent_state(state.rail, &rail_error)) { error(error_out, SaveErrorCode::InvalidReference, "invalid rail save state"); return false; }
+    if (!rail_validator.validate_bundles(&rail_error)) { error(error_out, SaveErrorCode::InvalidReference, "invalid rail bundle save state"); return false; }
     if (!validate_rail_vehicle_payloads(state, rail_validator, error_out)) return false;
     if (!validate_utility_facilities(state, error_out)) return false;
     if (state.has_city_systems && !validate_city_systems(state.city_systems, state.world.chunks.size())) {

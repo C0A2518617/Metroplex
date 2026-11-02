@@ -2,6 +2,7 @@
 #include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/rail/rail_economy_calibration.h"
 #include "engine/economy/flow_units.h"
+#include "engine/core/log.h"
 
 #include <algorithm>
 #include <array>
@@ -723,7 +724,8 @@ RailConstructionResult RailNetwork::validate_track(
 }
 
 RailConstructionResult RailNetwork::build_track(const RailTrackPlacementRequest& request,
-    const terrain::TerrainHeightfield& terrain, const terrain::WaterGeographySnapshot* water) {
+    const terrain::TerrainHeightfield& terrain, const terrain::WaterGeographySnapshot* water,
+    RailConstructionEdgeRecord* record) {
     auto result = validate_track(request, terrain, water);
     if (!result.success()) return result;
     const auto start = terrain.sample_height(request.start_x, request.start_z);
@@ -775,7 +777,7 @@ RailConstructionResult RailNetwork::build_track(const RailTrackPlacementRequest&
                 split_distance = distance;
             }
         }
-        return split_candidate == 0U ? 0U : split_edge_at(split_candidate, x, z);
+        return split_candidate == 0U ? 0U : split_edge_at(split_candidate, x, z, record);
     };
     result.from = node_at(request.start_x, request.start_z,request.start_elevation);
     result.to = node_at(request.end_x, request.end_z,request.end_elevation);
@@ -792,6 +794,7 @@ RailConstructionResult RailNetwork::build_track(const RailTrackPlacementRequest&
         result.applied_mode == RailElevationMode::Underground ? 90.0 : 120.0,
         result.applied_mode == RailElevationMode::Bridge ? 18.0 : 24.0,
         result.applied_mode, result.crosses_water, true, 0.0, 0.0});
+    if (record) record->lanes.emplace(result.edge, record->current_lane);
     recompute_connectivity();
     (void)repair_disconnected_services();
     recompute_hash();
@@ -868,7 +871,7 @@ std::vector<RailConstructionFootprint> rail_construction_footprints(
 RailBatchConstructionResult RailNetwork::build_tracks_with_earthworks_atomic(
     std::span<const RailTrackPlacementRequest> requests, terrain::TerrainHeightfield& terrain,
     terrain::TerrainEditResult& earthwork, const terrain::WaterGeographySnapshot* water,
-    const RailConstructionOccupancy& occupied) {
+    const RailConstructionOccupancy& occupied, const RailPlayerBundleRequest* bundle_request) {
     earthwork = {};
     RailBatchConstructionResult result{};
     if (requests.empty()) { result.error="no rail segments requested"; return result; }
@@ -878,10 +881,16 @@ RailBatchConstructionResult RailNetwork::build_tracks_with_earthworks_atomic(
         std::string ignored; (void)restore_persistent_state(before,&ignored);
         earthwork={};result.segments.clear();result.edge_ids.clear();
     };
+    RailConstructionEdgeRecord record;
+    if (bundle_request && (bundle_request->request_lanes.size() != requests.size() ||
+        bundle_request->lane_count == 0 || bundle_request->lane_count > 4)) {
+        result.error = "invalid player bundle request"; return result;
+    }
     // Validate and construct against untouched terrain, then apply only this
     // transaction's local cut. A later section failure leaves no earthworks.
     for(std::size_t i=0;i<requests.size();++i) {
-        const auto built=build_track(requests[i],terrain,water);
+        if (bundle_request) record.current_lane = bundle_request->request_lanes[i];
+        const auto built=build_track(requests[i],terrain,water, bundle_request ? &record : nullptr);
         if(!built.success()) {
             result.status=built.status;result.failed_segment=i;
             result.error="rail segment "+std::to_string(i)+" failed validation";
@@ -941,6 +950,45 @@ RailBatchConstructionResult RailNetwork::build_tracks_with_earthworks_atomic(
                 result.status=RailConstructionStatus::InvalidCoordinate;rollback();return result;
             }
         }
+    }
+    if (bundle_request) {
+        const auto& line = bundle_request->centreline;
+        const auto project = [&](const RailNode& node) {
+            double best = std::numeric_limits<double>::infinity(), distance = 0.0, prefix = 0.0;
+            for (std::size_t i = 1; i < line.size(); ++i) {
+                const double dx = line[i].x-line[i-1].x, dz = line[i].z-line[i-1].z;
+                const double length = std::hypot(dx,dz);
+                if (length <= 1.0e-9) continue;
+                const double t = std::clamp(((node.x-line[i-1].x)*dx+(node.z-line[i-1].z)*dz)/(length*length),0.0,1.0);
+                const double d = std::hypot(node.x-line[i-1].x-t*dx,node.z-line[i-1].z-t*dz);
+                if (d < best) { best=d; distance=prefix+t*length; }
+                prefix += length;
+            }
+            return distance;
+        };
+        std::vector<std::vector<RailBundleEdge>> lanes(bundle_request->lane_count);
+        bool valid = line.size() >= 2;
+        std::string bundle_error = valid ? "" : "centreline has fewer than two points";
+        for (const auto& [id, lane] : record.lanes) {
+            const auto* edge = find_edge(id);
+            if (!edge || lane >= lanes.size()) { valid=false; bundle_error="invalid constructed edge or lane"; break; }
+            const auto* from = find_node(edge->from); const auto* to = find_node(edge->to);
+            if (!from || !to) { valid=false; bundle_error="constructed edge has a missing node"; break; }
+            const double a=project(*from), b=project(*to);
+            // A collapsed projection cannot represent an edge without inventing
+            // an interval that may overlap its neighbours. Leave it unbundled.
+            if (!std::isfinite(a) || !std::isfinite(b) || std::abs(a-b) < 1.0e-3) {
+                valid=false; bundle_error="edge projection is degenerate"; break;
+            }
+            lanes[lane].push_back({id,std::min(a,b),std::max(a,b),a < b});
+        }
+        for (auto& lane : lanes) std::sort(lane.begin(),lane.end(),[](const auto& a,const auto& b) {
+            return a.s_begin < b.s_begin;
+        });
+        const auto operation = valid ? allocate_build_operation_id() : 0U;
+        if (valid && !operation) bundle_error = "build operation ids exhausted";
+        if (!operation || !create_bundle(operation,line,rail_bundle_spacing_metres,lanes,&bundle_error))
+            core::log_format(core::LogLevel::Warning, "Rail bundle creation skipped: {}", bundle_error);
     }
     for(const auto& page:earthwork.delta.pages) {
         earthwork.changed_pages.push_back(page.coord);earthwork.changed_samples+=page.samples.size();
@@ -1800,7 +1848,99 @@ void RailNetwork::ensure_depot_topology() {
     }
 }
 
-RailNodeId RailNetwork::split_edge_at(RailEdgeId edge_id, double x, double z) {
+RailBuildOperationId RailNetwork::allocate_build_operation_id() noexcept {
+    if (next_build_operation_id_ == std::numeric_limits<RailBuildOperationId>::max()) return 0U;
+    return next_build_operation_id_++;
+}
+
+const RailBundle* RailNetwork::bundle(RailBundleId id) const noexcept {
+    return find_by_id(bundles_, id);
+}
+
+RailBundleId RailNetwork::create_bundle(RailBuildOperationId operation,
+    std::span<const RailAlignmentPoint> centreline, double spacing,
+    const std::vector<std::vector<RailBundleEdge>>& edges_per_lane, std::string* error) {
+    const auto fail = [&](const char* message) -> RailBundleId { if (error) *error = message; return 0U; };
+    if (operation == 0U || operation >= next_build_operation_id_) return fail("invalid build operation id");
+    if (next_bundle_id_ == std::numeric_limits<RailBundleId>::max()) return fail("bundle ids exhausted");
+    if (edges_per_lane.empty() || edges_per_lane.size() > 4U) return fail("invalid lane count");
+    if (centreline.size() < 2U || !std::isfinite(spacing) || spacing <= 0.0) return fail("invalid centreline or spacing");
+    for (const auto& point : centreline) if (!std::isfinite(point.x) || !std::isfinite(point.z)) return fail("invalid centreline point");
+    std::unordered_set<RailEdgeId> seen;
+    for (const auto& lane : edges_per_lane) {
+        if (lane.empty()) return fail("empty lane");
+        double end = 0.0; bool first = true;
+        for (const auto& entry : lane) {
+            const auto* edge = find_edge(entry.edge_id);
+            if (!edge || !edge->enabled || edge->station_internal || edge->bundle_id != 0U || !seen.insert(entry.edge_id).second)
+                return fail("invalid or already bundled edge");
+            if (!std::isfinite(entry.s_begin) || !std::isfinite(entry.s_end) || entry.s_begin >= entry.s_end ||
+                (!first && std::abs(entry.s_begin - end) > 1.0e-7)) return fail("invalid lane interval");
+            first = false; end = entry.s_end;
+        }
+    }
+    RailBundle b{}; b.id = next_bundle_id_; b.build_operation_id = operation;
+    b.centreline.assign(centreline.begin(), centreline.end()); b.spacing_metres = spacing;
+    for (std::size_t i = 0; i < edges_per_lane.size(); ++i) {
+        RailBundleLane lane{}; lane.lane_index = static_cast<std::uint8_t>(i);
+        lane.lateral_offset_metres = (static_cast<double>(i) - (static_cast<double>(edges_per_lane.size()) - 1.0) / 2.0) * spacing;
+        lane.edges = edges_per_lane[i]; b.lanes.push_back(std::move(lane));
+    }
+    bundles_.push_back(std::move(b));
+    const auto id = next_bundle_id_++;
+    for (std::size_t i = 0; i < edges_per_lane.size(); ++i) for (const auto& entry : edges_per_lane[i]) {
+        auto* edge = find_edge(entry.edge_id); edge->bundle_id = id;
+        edge->lane_index = static_cast<std::uint8_t>(i); edge->build_operation_id = operation;
+    }
+    if (error) error->clear(); recompute_hash(); return id;
+}
+
+bool RailNetwork::validate_bundles(std::string* error) const {
+    const auto fail = [&](const char* message) { if (error) *error = message; return false; };
+    std::unordered_set<RailBundleId> ids;
+    std::unordered_set<RailEdgeId> seen;
+    for (const auto& b : bundles_) {
+        if (b.id == 0U || b.id >= next_bundle_id_ || !ids.insert(b.id).second) return fail("invalid bundle id");
+        if (b.build_operation_id == 0U || b.build_operation_id >= next_build_operation_id_) return fail("invalid build operation id");
+        if (b.lanes.empty() || b.lanes.size() > 4U || b.centreline.size() < 2U || !std::isfinite(b.spacing_metres) || b.spacing_metres <= 0.0) return fail("invalid bundle geometry");
+        for (const auto& p : b.centreline) if (!std::isfinite(p.x) || !std::isfinite(p.z)) return fail("invalid centreline point");
+        bool indices[4] = {};
+        for (const auto& lane : b.lanes) {
+            if (lane.lane_index >= 4U || indices[lane.lane_index] || lane.edges.empty() || !std::isfinite(lane.lateral_offset_metres)) return fail("invalid lane");
+            indices[lane.lane_index] = true;
+            double end = 0.0; bool first = true;
+            for (const auto& entry : lane.edges) {
+                const auto* edge = find_edge(entry.edge_id);
+                if (!edge || !edge->enabled || edge->station_internal || !seen.insert(entry.edge_id).second || edge->bundle_id != b.id || edge->lane_index != lane.lane_index || edge->build_operation_id != b.build_operation_id) return fail("bundle edge mismatch");
+                if (!std::isfinite(entry.s_begin) || !std::isfinite(entry.s_end) || entry.s_begin >= entry.s_end || (!first && std::abs(entry.s_begin - end) > 1.0e-7)) return fail("invalid lane interval");
+                first = false; end = entry.s_end;
+            }
+        }
+    }
+    for (const auto& edge : edges_) {
+        if (edge.bundle_id != 0U && !seen.contains(edge.id)) return fail("edge has no matching bundle");
+        if (edge.bundle_id == 0U && (edge.lane_index != 0U || edge.build_operation_id != 0U)) return fail("unbundled edge has membership fields");
+    }
+    if (error) error->clear(); return true;
+}
+
+void RailNetwork::remove_bundle_edge(RailEdgeId id) {
+    for (auto& b : bundles_) {
+        for (auto& lane : b.lanes) {
+            const auto it = std::find_if(lane.edges.begin(), lane.edges.end(), [id](const RailBundleEdge& e) { return e.edge_id == id; });
+            if (it == lane.edges.end()) continue;
+            // Keep a surviving prefix in place; close an interior gap when necessary.
+            const double removed = it == lane.edges.begin() ? 0.0 : it->s_end - it->s_begin;
+            const auto next = lane.edges.erase(it);
+            for (auto rest = next; rest != lane.edges.end(); ++rest) { rest->s_begin -= removed; rest->s_end -= removed; }
+        }
+        std::erase_if(b.lanes, [](const RailBundleLane& lane) { return lane.edges.empty(); });
+    }
+    std::erase_if(bundles_, [](const RailBundle& b) { return b.lanes.empty(); });
+}
+
+RailNodeId RailNetwork::split_edge_at(RailEdgeId edge_id, double x, double z,
+    RailConstructionEdgeRecord* record) {
     auto edge_iterator = std::find_if(edges_.begin(), edges_.end(), [edge_id](
         const RailEdge& edge) { return edge.id == edge_id; });
     if (edge_iterator == edges_.end() || !edge_iterator->enabled ||
@@ -1848,6 +1988,27 @@ RailNodeId RailNetwork::split_edge_at(RailEdgeId edge_id, double x, double z) {
     second.maximum_grade = second_length > 0.0 ?
         std::abs(to_elevation - split_elevation) / second_length : 0.0;
     edges_.push_back(second);
+    if (record) {
+        const auto it = record->lanes.find(edge_id);
+        if (it != record->lanes.end()) record->lanes.emplace(second.id, it->second);
+    }
+    if (original.bundle_id != 0U) {
+        auto* b = find_by_id(bundles_, original.bundle_id);
+        if (b != nullptr) for (auto& lane : b->lanes) {
+            for (auto it = lane.edges.begin(); it != lane.edges.end(); ++it) {
+                if (it->edge_id != edge_id) continue;
+                const auto old = *it;
+                const double cut = std::lerp(old.s_begin, old.s_end,
+                    old.forward ? fraction : 1.0 - fraction);
+                RailBundleEdge first = old, latter = old;
+                if (old.forward) { first.s_end = cut; latter.edge_id = second.id; latter.s_begin = cut; }
+                else { first.edge_id = second.id; first.s_end = cut; latter.s_begin = cut; }
+                *it = first;
+                lane.edges.insert(it + 1, latter);
+                break;
+            }
+        }
+    }
 
     reroute_services_after_split(affected_services);
     return junction;
@@ -1881,6 +2042,7 @@ void RailNetwork::reroute_services_after_split(
 bool RailNetwork::remove_edge(RailEdgeId id) {
     const auto iterator = std::find_if(edges_.begin(), edges_.end(), [id](const RailEdge& edge) { return edge.id == id; });
     if (iterator == edges_.end()) return false;
+    remove_bundle_edge(id);
     edges_.erase(iterator);
     for (auto& service : services_) {
         const auto had_edge = std::find(service.route_edges.begin(), service.route_edges.end(), id) != service.route_edges.end();
@@ -1937,6 +2099,7 @@ std::size_t RailNetwork::remove_track_section(RailEdgeId id) {
     extend(selected->from, selected->to);
     extend(selected->to, selected->from);
 
+    for (const auto edge_id : section) remove_bundle_edge(edge_id);
     edges_.erase(std::remove_if(edges_.begin(), edges_.end(), [&](const RailEdge& edge) {
         return section.contains(edge.id);
     }), edges_.end());
@@ -2649,11 +2812,11 @@ bool RailNetwork::validate_invariants() const noexcept {
 }
 
 RailPersistentState RailNetwork::capture_persistent_state() const {
-    return {nodes_, edges_, stations_, depots_, services_, metrics_, next_node_id_, next_edge_id_, next_station_id_, next_depot_id_, next_service_id_};
+    return {nodes_, edges_, stations_, depots_, services_, metrics_, next_node_id_, next_edge_id_, next_station_id_, next_depot_id_, next_service_id_, bundles_, next_bundle_id_, next_build_operation_id_};
 }
 
 bool RailNetwork::restore_persistent_state(const RailPersistentState& state, std::string* error) {
-    if (state.next_node_id == 0 || state.next_edge_id == 0 || state.next_station_id == 0 || state.next_depot_id == 0 || state.next_service_id == 0) {
+    if (state.next_bundle_id == 0 || state.next_build_operation_id == 0 || state.next_node_id == 0 || state.next_edge_id == 0 || state.next_station_id == 0 || state.next_depot_id == 0 || state.next_service_id == 0) {
         if (error != nullptr) *error = "rail id counter is zero"; return false;
     }
     // Reject an invalid override before topology recovery can allocate nodes
@@ -2675,6 +2838,7 @@ bool RailNetwork::restore_persistent_state(const RailPersistentState& state, std
     const auto previous = capture_persistent_state();
     nodes_ = state.nodes; edges_ = state.edges; stations_ = state.stations; depots_ = state.depots; services_ = state.services; metrics_ = state.metrics;
     next_node_id_ = state.next_node_id; next_edge_id_ = state.next_edge_id; next_station_id_ = state.next_station_id; next_depot_id_ = state.next_depot_id; next_service_id_ = state.next_service_id;
+    bundles_ = state.bundles; next_bundle_id_ = state.next_bundle_id; next_build_operation_id_ = state.next_build_operation_id;
     // The binary v1 save schema has no port fields.  Build or recover the
     // layout-specific station topology from its saved centre before validating links.
     ensure_station_topology();
@@ -2711,9 +2875,10 @@ bool RailNetwork::restore_persistent_state(const RailPersistentState& state, std
         }
         if (!stop_points_valid) break;
     }
-    if (!stop_points_valid || !validate_invariants()) {
+    if (!stop_points_valid || !validate_invariants() || !validate_bundles()) {
         nodes_ = previous.nodes; edges_ = previous.edges; stations_ = previous.stations; depots_ = previous.depots; services_ = previous.services; metrics_ = previous.metrics;
         next_node_id_ = previous.next_node_id; next_edge_id_ = previous.next_edge_id; next_station_id_ = previous.next_station_id; next_depot_id_ = previous.next_depot_id; next_service_id_ = previous.next_service_id;
+        bundles_ = previous.bundles; next_bundle_id_ = previous.next_bundle_id; next_build_operation_id_ = previous.next_build_operation_id;
         if (error != nullptr) *error = stop_points_valid ?
             "invalid rail reference or stopping pattern" :
             "invalid rail station stop reference";
@@ -2869,6 +3034,27 @@ void RailNetwork::recompute_hash() noexcept {
         if (service.vehicle_asset.id != assets::AssetUuid{}) {
             for (const auto word : service.vehicle_asset.id.words) hash = mix(hash, word);
             hash = mix(hash, service.vehicle_asset.revision);
+        }
+    }
+    if (!bundles_.empty() || std::any_of(edges_.begin(), edges_.end(), [](const RailEdge& e) { return e.bundle_id != 0U; })) {
+        hash = mix(hash, 0x42554e444c45ULL);
+        for (const auto& edge : edges_) if (edge.bundle_id != 0U) {
+            hash = mix(hash, edge.id); hash = mix(hash, edge.bundle_id);
+            hash = mix(hash, edge.lane_index); hash = mix(hash, edge.build_operation_id);
+        }
+        for (const auto& b : bundles_) {
+            hash = mix(hash, b.id); hash = mix(hash, b.build_operation_id);
+            hash = mix(hash, double_bits(b.spacing_metres)); hash = mix(hash, b.centreline.size());
+            for (const auto& p : b.centreline) { hash = mix(hash, double_bits(p.x)); hash = mix(hash, double_bits(p.z)); }
+            hash = mix(hash, b.lanes.size());
+            for (const auto& lane : b.lanes) {
+                hash = mix(hash, lane.lane_index); hash = mix(hash, double_bits(lane.lateral_offset_metres));
+                hash = mix(hash, lane.edges.size());
+                for (const auto& e : lane.edges) {
+                    hash = mix(hash, e.edge_id); hash = mix(hash, double_bits(e.s_begin));
+                    hash = mix(hash, double_bits(e.s_end)); hash = mix(hash, e.forward);
+                }
+            }
         }
     }
     metrics_.state_hash = hash;
