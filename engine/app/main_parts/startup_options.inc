@@ -209,9 +209,11 @@
         if (const auto value = launch_arguments.value(L"--asset-utility-capture="); !value.empty())
             asset_utility_capture_dir = value;
         const bool asset_utility_capture = !asset_utility_capture_dir.empty();
-        const auto quality_kind = launch_arguments.value(L"--quality-kind=");
+        const auto scene_option = launch_arguments.value(L"--quality-scene=");
+        const auto quality_kind_arg = launch_arguments.value(L"--quality-kind=");
+        const auto quality_kind = quality_kind_arg.empty() && !scene_option.empty() ? std::wstring{L"track"} : quality_kind_arg;
         const auto quality_index_text = launch_arguments.value(L"--quality-index=");
-        const int quality_index = quality_index_text.empty() ? -1 : std::stoi(quality_index_text);
+        const int quality_index = quality_index_text.empty() ? (scene_option.empty() ? -1 : 0) : std::stoi(quality_index_text);
         const auto quality_cant_text = launch_arguments.value(L"--quality-cant-deg=");
         if (arguments.find(L"--quality-cant-deg=") != std::wstring::npos) {
             if (!asset_utility_capture || quality_cant_text.empty())

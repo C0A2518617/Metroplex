@@ -1,6 +1,8 @@
         if (asset_utility_capture && quality_index>=0) {
             graphics::RoadRenderMesh specimen;
-            if(cities2_comparison_requested) {
+            if (has_quality_scene) {
+                specimen=build_quality_scene();
+            } else if(cities2_comparison_requested) {
                 cities2_scene.emplace(app::cities2_comparison::build(growable_building_catalog,runtime_paths.asset_root,terrain_heightfield));
                 std::filesystem::create_directories(asset_utility_capture_dir);
                 std::ofstream proof(asset_utility_capture_dir/"cities2_scene.tsv");

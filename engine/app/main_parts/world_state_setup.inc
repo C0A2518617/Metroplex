@@ -1154,6 +1154,54 @@
             }
             camera.vertical_fov = 2.0 * std::atan(camera.world_height / (2.0 * camera.distance));
         }
+        if (has_quality_scene) {
+            camera.projection=graphics::CameraProjection::Perspective; camera.allow_horizon=true;
+            const auto& lo=quality_scene.minimum; const auto& hi=quality_scene.maximum;
+            const double dx=hi[0]-lo[0], dy=hi[1]-lo[1], dz=hi[2]-lo[2];
+            const double aspect=static_cast<double>(window.width())/std::max(1U,window.height());
+            camera.center_x=(lo[0]+hi[0])*.5; camera.target_height=(lo[1]+hi[1])*.5; camera.center_y=(lo[2]+hi[2])*.5;
+            camera.yaw=.75; camera.pitch=std::numbers::pi/2.-35.*std::numbers::pi/180.;
+            camera.vertical_fov=std::numbers::pi/3.;
+            const double half_angle=std::atan(std::tan(camera.vertical_fov*.5)*std::min(1.,aspect));
+            const double radius=std::max(1.,std::sqrt(dx*dx+dy*dy+dz*dz)*.5);
+            camera.distance=radius/std::sin(half_angle)*1.1;
+            if (quality_scene.camera=="top") {
+                camera.yaw=0.; camera.pitch=.001;
+                camera.distance=std::hypot(dx,dz)*.5/std::tan(half_angle)*1.15+dy*.5;
+            } else if (quality_scene.camera=="side") { camera.yaw=0.; camera.pitch=1.4; }
+            else if (quality_scene.camera=="low") { camera.yaw=.75; camera.pitch=1.48; }
+            else if (quality_scene.camera=="head") {
+                double heading=quality_scene.head_heading;
+                double visible_length=quality_scene.visible_length;
+                if (quality_scene.has_head) {
+                    camera.center_x=quality_scene.head_x; camera.center_y=quality_scene.head_z;
+                    camera.target_height=quality_scene.head_height+1.8;
+                } else {
+                    const auto& path=quality_scene.tracks.front().points;
+                    double s=rail_path_length(path)*.5; std::size_t i=1;
+                    for (;i+1<path.size();++i) { const double segment=std::hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y); if (s<=segment) break; s-=segment; }
+                    const auto a=path[i-1],b=path[i]; const double segment=std::hypot(b.x-a.x,b.y-a.y);
+                    const double t=std::clamp(s/segment,0.,1.);
+                    camera.center_x=a.x+(b.x-a.x)*t; camera.center_y=a.y+(b.y-a.y)*t;
+                    camera.target_height=terrain_heightfield.sample_render_height(camera.center_x,camera.center_y)+(quality_scene.tracks.front().structure=="ground"?0.:7.)+1.8;
+                    heading=std::atan2(b.y-a.y,b.x-a.x); visible_length=rail_path_length(path);
+                }
+                camera.yaw=std::atan2(-std::cos(heading),-std::sin(heading)); camera.pitch=1.48;
+                camera.vertical_fov=std::numbers::pi/6.;
+                camera.distance=quality_scene.has_head ? std::clamp(visible_length/(2.*std::tan(camera.vertical_fov*.5))*1.4,12.,60.) :
+                    std::max(12.,visible_length/(2.*std::tan(camera.vertical_fov*.5))*1.4);
+            } else if (quality_scene.camera=="direct") {
+                const auto& v=quality_scene.direct;
+                const double vx=v[3]-v[0],vy=v[4]-v[1],vz=v[5]-v[2];
+                camera.distance=std::hypot(std::hypot(vx,vz),vy);
+                if (camera.distance<.01 || v[6]<1. || v[6]>=179.) throw std::runtime_error("invalid direct scene camera");
+                camera.center_x=v[3]; camera.target_height=v[4]; camera.center_y=v[5];
+                camera.yaw=std::atan2(vx,vz); camera.pitch=std::acos(std::clamp(-vy/camera.distance,-1.,1.));
+                camera.vertical_fov=v[6]*std::numbers::pi/180.;
+            }
+            if (quality_scene.camera!="direct") camera.distance*=quality_scene.distance_scale;
+            camera.world_height=2.*camera.distance*std::tan(camera.vertical_fov*.5);
+        }
         const auto capture_preset_camera = camera;
         const auto capture_default_hour = forced_time_of_day;
         auto capture_shot_started = std::chrono::steady_clock::now();
