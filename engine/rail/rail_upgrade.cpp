@@ -1,4 +1,5 @@
 #include "engine/rail/rail_upgrade.h"
+#include <map>
 
 #include <algorithm>
 #include <array>
@@ -367,18 +368,72 @@ bool apply_rail_upgrade(RailNetwork& network,const RailUpgradePlan& plan,
                 state.nodes.push_back({id,p.x,p.z,p.elevation}); ids.push_back(id);
             }
         }
+        std::map<RailBundleId, std::uint8_t> added_lanes;
         for (std::size_t i=1U;i<path.size();++i) {
             const auto source=std::find_if(state.edges.begin(),state.edges.end(),[&](const RailEdge& edge) {
                 return edge.id==fresh.source_edges[i-1U];
             });
             if (source==state.edges.end()) return fail("Track changed; preview the upgrade again");
             RailEdge edge=*source;
-            edge.bundle_id=0U; edge.lane_index=0U; edge.build_operation_id=0U;
             edge.id=state.next_edge_id++; edge.from=ids[i-1U]; edge.to=ids[i];
+            if (source->bundle_id != 0U) {
+                auto bundle = std::find_if(state.bundles.begin(), state.bundles.end(), [&](const RailBundle& item) {
+                    return item.id == source->bundle_id;
+                });
+                if (bundle == state.bundles.end()) return fail("Source bundle is missing");
+                auto source_lane = std::find_if(bundle->lanes.begin(), bundle->lanes.end(), [&](const RailBundleLane& lane) {
+                    return lane.lane_index == source->lane_index;
+                });
+                if (source_lane == bundle->lanes.end()) return fail("Source bundle lane is missing");
+                const auto original = std::find_if(source_lane->edges.begin(), source_lane->edges.end(), [&](const RailBundleEdge& entry) {
+                    return entry.edge_id == source->id;
+                });
+                if (original == source_lane->edges.end()) return fail("Source bundle interval is missing");
+                RailBundleEdge added = *original;
+                added.edge_id = edge.id;
+                // The upgrade path may traverse the original edge backwards.
+                const auto source_from = std::find_if(state.nodes.begin(), state.nodes.end(), [&](const RailNode& node) {
+                    return node.id == source->from;
+                });
+                if (source_from == state.nodes.end()) return fail("Source node is missing");
+                if (std::hypot(source_from->x - fresh.paths.front()[i-1U].x,
+                    source_from->z - fresh.paths.front()[i-1U].z) > 0.05) added.forward = !added.forward;
+                const auto added_lane = added_lanes.find(bundle->id);
+                auto new_lane = std::find_if(bundle->lanes.begin(), bundle->lanes.end(), [&](const RailBundleLane& lane) {
+                    return added_lane != added_lanes.end() && lane.lane_index == added_lane->second;
+                });
+                if (new_lane == bundle->lanes.end()) {
+                    bool used[4] = {};
+                    for (const auto& lane : bundle->lanes) if (lane.lane_index < 4U) used[lane.lane_index] = true;
+                    std::uint8_t index = 0U;
+                    while (index < 4U && used[index]) ++index;
+                    if (index == 4U) return fail("Source bundle has no free lane");
+                    const auto& source_start = fresh.paths.front()[i-1U];
+                    const auto& source_end = fresh.paths.front()[i];
+                    const double side = (source_end.x - source_start.x) * (path[i-1U].z - source_start.z) -
+                        (source_end.z - source_start.z) * (path[i-1U].x - source_start.x);
+                    const double reference_side = added.forward ? side : -side;
+                    const double offset = source_lane->lateral_offset_metres +
+                        std::copysign(bundle->spacing_metres, reference_side);
+                    bundle->lanes.push_back({index, offset, {}});
+                    new_lane = std::prev(bundle->lanes.end());
+                    added_lanes.emplace(bundle->id, index);
+                }
+                edge.lane_index = new_lane->lane_index;
+                new_lane->edges.push_back(added);
+            } else { edge.bundle_id=0U; edge.lane_index=0U; edge.build_operation_id=0U; }
             edge.length=distance(path[i-1U],path[i]);
             edge.maximum_grade=std::abs(path[i].elevation-path[i-1U].elevation)/edge.length;
             edge.service_usage=0.0; edge.volume_capacity_ratio=0.0;
             state.edges.push_back(edge);
+        }
+        for (auto& bundle : state.bundles) {
+            const auto added_lane = added_lanes.find(bundle.id);
+            if (added_lane == added_lanes.end()) continue;
+            for (auto& lane : bundle.lanes) if (lane.lane_index == added_lane->second)
+                std::sort(lane.edges.begin(), lane.edges.end(), [](const RailBundleEdge& a, const RailBundleEdge& b) {
+                    return a.s_begin < b.s_begin;
+                });
         }
     }
     return network.restore_persistent_state(state,error);

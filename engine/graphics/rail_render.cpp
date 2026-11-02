@@ -2039,10 +2039,21 @@ RailJointModes rail_joint_modes(const rail::RailNetwork& network) {
     return modes;
 }
 
+struct BundleRenderProfile {
+    const rail::RailBundle* bundle = nullptr;
+    std::vector<double> distances;
+};
+
+struct BundleRenderEdge {
+    const BundleRenderProfile* profile = nullptr;
+    const rail::RailBundleEdge* interval = nullptr;
+};
+
 std::vector<RailPathSample> edge_path(const rail::RailEdge& edge, const rail::RailNode& from,
     const rail::RailNode& to, const terrain::TerrainHeightfield* terrain,
     const RoadRenderBounds* render_bounds, double formation_track_offset,
-    CorridorRenderLod = CorridorRenderLod::Near, const RailJointModes* joint_modes = nullptr) {
+    CorridorRenderLod = CorridorRenderLod::Near, const RailJointModes* joint_modes = nullptr,
+    const BundleRenderEdge* bundle_edge = nullptr) {
     double first_t = 0.0;
     double last_t = 1.0;
     if (!clip_edge_to_bounds(from, to, render_bounds, first_t, last_t)) return {};
@@ -2094,11 +2105,27 @@ std::vector<RailPathSample> edge_path(const rail::RailEdge& edge, const rail::Ra
         // Surface track is a render-time skin over the complete edited terrain
         // surface. Bridges/elevated track retain their authoritative endpoint
         // elevations and therefore remain exactly linear.
-        double elevation = follows_surface ?
+        double elevation = follows_surface && !bundle_edge ?
             rail::surface_rail_formation_elevation(*terrain, x, z, normal_x, normal_z,
                 formation_track_offset) :
             start_elevation + (end_elevation - start_elevation) * t;
-        if (follows_surface) {
+        if (follows_surface && bundle_edge && bundle_edge->profile && bundle_edge->interval) {
+            const auto& profile = *bundle_edge->profile;
+            const auto& interval = *bundle_edge->interval;
+            const double distance = std::lerp(interval.s_begin, interval.s_end, interval.forward ? t : 1.0 - t);
+            auto upper = std::upper_bound(profile.distances.begin(), profile.distances.end(), distance);
+            const auto segment = std::clamp<std::size_t>(static_cast<std::size_t>(upper - profile.distances.begin()),
+                1U, profile.distances.size() - 1U);
+            const auto& a = profile.bundle->centreline[segment - 1U];
+            const auto& b = profile.bundle->centreline[segment];
+            const double length_on_centre = profile.distances[segment] - profile.distances[segment - 1U];
+            if (length_on_centre > 1.0e-9) {
+                const double fraction = std::clamp((distance - profile.distances[segment - 1U]) / length_on_centre, 0.0, 1.0);
+                elevation = rail::surface_rail_formation_elevation(*terrain,
+                    std::lerp(a.x, b.x, fraction), std::lerp(a.z, b.z, fraction),
+                    -(b.z - a.z) / length_on_centre, (b.x - a.x) / length_on_centre, 0.0);
+            }
+        } else if (follows_surface) {
             if (start_joint) elevation += (start_elevation-start_ground)*approach_weight(t*edge_length);
             if (end_joint) elevation += (end_elevation-end_ground)*approach_weight((1-t)*edge_length);
         }
@@ -2926,6 +2953,20 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
     const float station_color[] = {0.66F, 0.64F, 0.57F, 1.0F};
     const float platform_edge_color[] = {0.96F, 0.72F, 0.10F, 1.0F};
     append_tunnel_approaches(mesh, network, terrain, render_bounds);
+    std::vector<BundleRenderProfile> bundle_profiles;
+    bundle_profiles.reserve(network.bundles().size());
+    for (const auto& bundle : network.bundles()) {
+        BundleRenderProfile profile{&bundle, {0.0}};
+        for (std::size_t i = 1; i < bundle.centreline.size(); ++i)
+            profile.distances.push_back(profile.distances.back() + std::hypot(
+                bundle.centreline[i].x - bundle.centreline[i - 1U].x,
+                bundle.centreline[i].z - bundle.centreline[i - 1U].z));
+        bundle_profiles.push_back(std::move(profile));
+    }
+    std::unordered_map<rail::RailEdgeId, BundleRenderEdge> bundle_render_edges;
+    for (const auto& profile : bundle_profiles) for (const auto& lane : profile.bundle->lanes)
+        for (const auto& interval : lane.edges)
+            bundle_render_edges.emplace(interval.edge_id, BundleRenderEdge{&profile, &interval});
     for (const auto& edge : network.edges()) {
         const auto* from = node_index.find(edge.from);
         const auto* to = node_index.find(edge.to);
@@ -2935,8 +2976,10 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
         const auto earthwork_companion = legacy_double ?
             std::optional<rail::RailSnapTarget>{} :
             parallel_track_at_midpoint(network, edge, *from, *to);
+        const auto bundle_render = bundle_render_edges.find(edge.id);
         const auto path = cant_path(edge_path(edge, *from, *to, terrain, render_bounds,
-            legacy_double ? rail::rail_standard_station_track_offset : 0.0, lod, &joint_modes),cant,edge.id);
+            legacy_double ? rail::rail_standard_station_track_offset : 0.0, lod, &joint_modes,
+            bundle_render == bundle_render_edges.end() ? nullptr : &bundle_render->second),cant,edge.id);
         if (path.size() < 2U) continue;
         if (lod == CorridorRenderLod::Far) {
             // District scale still needs the authored alignment, bridges and

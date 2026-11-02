@@ -466,8 +466,14 @@
                     }
                     if (rail_pending_start && ((double_track && !rail_current_path_has_paired_path && !rail_current_path_crossover) ||
                         (rail_smooth_grade && !rail_alignment_heights(rail_current_path).empty()))) {
+                        const auto paired_start_before_sampling = rail_current_paired_path.empty() ?
+                            std::optional<RailWorldPoint>{} : std::optional<RailWorldPoint>{rail_current_paired_path.front()};
+                        const auto paired_end_before_sampling = rail_current_paired_path.empty() ?
+                            std::optional<RailWorldPoint>{} : std::optional<RailWorldPoint>{rail_current_paired_path.back()};
                         rail_current_path=rail::sample_vertical_alignment_path<RailWorldPoint>(rail_current_path);
-                        rail_current_paired_path=rail::sample_vertical_alignment_path<RailWorldPoint>(rail_current_paired_path);
+                        if (paired_start_before_sampling && paired_end_before_sampling)
+                            rail_current_paired_path = rail_paired_station_path(rail_current_path,
+                                paired_start_before_sampling, paired_end_before_sampling);
                     }
                     if (!construction_anarchy && rail_current_path_valid) {
                         // Use the same physical track offsets as commit so

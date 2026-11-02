@@ -421,17 +421,15 @@
                                 const bool paired_track_approach = double_track &&
                                     rail_current_path_has_paired_path;
                                 const bool crossover = double_track && rail_current_path_crossover;
+                                std::vector<RailWorldPoint> paired_centre;
                                 if (request_geometry_valid && paired_track_approach) {
-                                    // Both paths have exact station-port
-                                    // endpoints. Submit their complete sampled
-                                    // geometries as one transaction so a failed
-                                    // companion cannot leave a half approach.
-                                    // A promoted bridge endpoint would no
-                                    // longer reuse a surface station-port
-                                    // node. Reject instead of reporting a
-                                    // disconnected station approach as built.
-                                    request_geometry_valid = append_path(rail_current_path, false) &&
-                                        append_path(rail_current_paired_path, false);
+                                    if (rail_current_path.size() == rail_current_paired_path.size()) {
+                                        for (std::size_t i = 0; i < rail_current_path.size(); ++i)
+                                            paired_centre.push_back({(rail_current_path[i].x + rail_current_paired_path[i].x) * 0.5,
+                                                (rail_current_path[i].y + rail_current_paired_path[i].y) * 0.5});
+                                        request_geometry_valid = rail_shared_pair_requests(paired_centre, requests,
+                                            rail_current_path, rail_current_paired_path);
+                                    } else request_geometry_valid = false;
                                 } else if (request_geometry_valid && double_track && !crossover) {
                                     request_geometry_valid = rail_shared_pair_requests(rail_current_path, requests);
                                 } else if (request_geometry_valid) {
@@ -465,7 +463,8 @@
                                     const auto before_construction = rail_network.capture_persistent_state();
                                     terrain::TerrainEditResult rail_earthwork;
                                     rail::RailPlayerBundleRequest bundle_request;
-                                    for (const auto& point : rail_current_path)
+                                    const auto& bundle_centre = paired_track_approach ? paired_centre : rail_current_path;
+                                    for (const auto& point : bundle_centre)
                                         bundle_request.centreline.push_back({point.x, point.y});
                                     bundle_request.lane_count = double_track && !crossover ? 2U : 1U;
                                     bundle_request.request_lanes.resize(requests.size(), 0U);
@@ -478,7 +477,7 @@
                                         terrain_heightfield, rail_earthwork, &water_geography,
                                         construction_anarchy ? rail::RailConstructionOccupancy{} :
                                             rail::RailConstructionOccupancy{rail_footprint_occupied},
-                                        paired_track_approach ? nullptr : &bundle_request);
+                                        &bundle_request);
                                     double total_cost = 0.0;
                                     for (const auto& segment : built.segments)
                                         total_cost += segment.estimated_cost;
