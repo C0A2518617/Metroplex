@@ -749,8 +749,10 @@ int main() {
                     CHECK(std::abs(v.position[2])>.7F);
                     tracks[v.position[2]>0 ? 1U : 0U]=true;
                 }
-                if (std::abs(v.color[0]-.39F)<1e-5F &&
-                    std::abs(v.color[1]-.42F)<1e-5F)
+                // Bridge deck: station concrete, or the painted steel deck/girders.
+                if ((std::abs(v.color[0]-.39F)<1e-5F && std::abs(v.color[1]-.42F)<1e-5F) ||
+                    (std::abs(v.color[0]-.35F)<1e-5F && std::abs(v.color[1]-.52F)<1e-5F) ||
+                    (std::abs(v.color[0]-.30F)<1e-5F && std::abs(v.color[1]-.46F)<1e-5F))
                     deck_width=std::max(deck_width,std::abs(static_cast<double>(v.position[2])));
             }
             CHECK(tracks[0] && tracks[1]);

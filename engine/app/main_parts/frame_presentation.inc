@@ -34,6 +34,13 @@
                 if (wind_hdr_fixture_target_height)
                     camera.target_height = *wind_hdr_fixture_target_height;
                 renderer.set_camera(camera, stable_metro_band);
+                if (quality_lit) {
+                    const auto eye = camera.eye_position();
+                    const double dx = eye[0] - camera.center_x, dz = eye[2] - camera.center_y;
+                    const double horizontal = std::max(0.001, std::hypot(dx, dz));
+                    renderer.set_capture_lamp(true, {camera.center_x + 2.0 * dx / horizontal,
+                        camera.target_height + 5.5, camera.center_y + 2.0 * dz / horizontal});
+                }
                 renderer.set_terrain_content_hash(terrain_heightfield.render_content_hash());
                 auto frame_visual_tuning = graphics::visual_tuning_for_purpose(visual_tuning);
                 if (reference_npc_models &&
@@ -1592,7 +1599,7 @@
                         renderer.set_rail_mesh(cities2_scene->rail_mesh);
                         renderer.set_time_of_day(forced_time_of_day.value_or(static_cast<float>(cities2_scene->hour)));
                     } else if (asset_utility_capture && quality_index>=0 &&
-                        (quality_kind==L"station" || quality_kind==L"rail-grade" || quality_kind==L"train-car" || quality_kind==L"road-vehicle" || quality_kind==L"pedestrian" || quality_kind==L"pedestrian-style" || quality_kind==L"vehicle-style")) {
+                        (quality_kind==L"station" || quality_kind==L"rail-grade" || quality_kind==L"track" || quality_kind==L"train-car" || quality_kind==L"road-vehicle" || quality_kind==L"pedestrian" || quality_kind==L"pedestrian-style" || quality_kind==L"vehicle-style")) {
                         // Rail's semantic surface bytes must pass through the
                         // rail uploader; the asset uploader forces traffic=254.
                         renderer.set_authored_building_mesh({});

@@ -476,6 +476,10 @@ public:
     void set_terrain_content_hash(std::uint64_t hash) noexcept { terrain_content_hash_ = hash; }
     // Unfiltered reference for exact local-light framebuffer comparisons.
     void set_local_lamp_tiling(bool enabled) noexcept { local_lamp_tiling_ = enabled; }
+    void set_capture_lamp(bool enabled, std::array<double, 3> position) noexcept {
+        capture_lamp_enabled_ = enabled;
+        capture_lamp_position_ = position;
+    }
     // Reference switches used by native A/B capture checks; normal play enables both.
     void set_vehicle_headlights(bool enabled) noexcept { vehicle_headlights_enabled_ = enabled; }
     void set_street_light_colours(bool enabled) noexcept { street_light_colours_enabled_ = enabled; }
@@ -1543,6 +1547,8 @@ private:
     bool overlay_pass_range_bypass_ = false;
     bool opaque_buildings_first_ = true;
     bool local_lamp_tiling_ = true;
+    bool capture_lamp_enabled_ = false;
+    std::array<double, 3> capture_lamp_position_{};
     std::unordered_map<std::pair<int,int>, std::vector<StreetLampEmitter>, SpatialTileKeyHash> street_lamp_grid_;
     bool street_lamp_grid_dirty_ = true;
     bool vehicle_headlights_enabled_ = true, street_light_colours_enabled_ = true;

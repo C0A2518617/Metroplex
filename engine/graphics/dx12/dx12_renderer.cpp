@@ -2632,7 +2632,7 @@ void Dx12Renderer::create_road_textures() {
         std::vector<std::byte> pixels(static_cast<std::size_t>(width) * height * bytes_per_pixel);
         // Reserved road art stays transparent until explicitly assigned. A
         // missing approved texture must never produce an opaque grey decal.
-        if (slice == 17U || slice == 18U || slice == road_japanese_sign_texture_slice) return pixels;
+        if (slice == 17U || slice == 18U || slice == road_japanese_sign_texture_slice || slice == 26U || slice == 27U || slice == 28U) return pixels;
         for (std::uint32_t y = 0U; y < height; ++y) {
             for (std::uint32_t x = 0U; x < width; ++x) {
                 const auto hash = (x * 1664525U + y * 1013904223U +
@@ -2734,7 +2734,7 @@ void Dx12Renderer::create_road_textures() {
     const auto texture_root = shipping::RuntimePaths::from_process().asset_root / "textures/roads";
     // Keep slice identities stable: the higher fidelity sources replace only
     // the pixels behind the established asphalt/concrete-paver slots.
-    const std::array<std::filesystem::path, 26> paths{texture_root / "asphalt_fine_japan_02.png", texture_root / "dirt.png",
+    const std::array<std::filesystem::path, 29> paths{texture_root / "asphalt_fine_japan_02.png", texture_root / "dirt.png",
         texture_root / "white_line.png", texture_root / "concrete.png",
         texture_root / "pavement_concrete_japan_02.png", texture_root / "grass.png",
         texture_root / "tenji_circle.png", texture_root / "tenji_stripe.png",
@@ -2751,7 +2751,10 @@ void Dx12Renderer::create_road_textures() {
         texture_root / "japanese_road_signs_01.png",
         texture_root / "station_equipment_atlas_01.png",
         texture_root / "terrain_japanese_beach_sand_01.png",
-        texture_root / "foliage_black_pine_spray_01.png"};
+        texture_root / "foliage_black_pine_spray_01.png",
+        texture_root / "../rail/ballast_brown_01.png",
+        texture_root / "../rail/sleeper_concrete_02.png",
+        texture_root / "../rail/concrete_viaduct_01.png"};
     std::vector<std::vector<std::vector<std::byte>>> images;
     const auto load_array = [&](std::size_t count) {
         if (!count) return false;
@@ -11833,35 +11836,41 @@ void Dx12Renderer::render_frame() {
                     emitter.color : std::array<float,3>{1.F,.79F,.52F}});
             }
         };
-        constexpr double lamp_cell_size = 128.0;
-        if (street_lamp_grid_dirty_) {
-            street_lamp_grid_.clear();
-            const auto index = [&](const auto& emitters) {
-                for (const auto& emitter : emitters) {
-                    const auto& p = emitter.position;
-                    if (!std::isfinite(p[0]) || !std::isfinite(p[1]) || !std::isfinite(p[2])) continue;
-                    street_lamp_grid_[{static_cast<int>(std::floor(p[0]/lamp_cell_size)),
-                        static_cast<int>(std::floor(p[2]/lamp_cell_size))}].push_back(emitter);
-                }
-            };
-            if (road_pages_.empty()) index(legacy_lamp_positions_);
-            else for (const auto& [id,page] : road_pages_) index(page.lamp_positions);
-            street_lamp_grid_dirty_ = false;
-        }
-        const auto eye = camera_.eye_position();
-        // A sphere containing the whole expanded 240 m view frustum, including
-        // wide aspect ratios and lamps just behind the eye. Never cull by page
-        // centre: emitters may extend beyond their source road page.
-        const double half_x = 240.0*post_constants[6]*post_constants[7]+24.0;
-        const double half_y = 240.0*post_constants[6]+24.0;
-        const double radius = std::sqrt(240.0*240.0+half_x*half_x+half_y*half_y)+20.0;
-        const int min_x = static_cast<int>(std::floor((eye[0]-radius)/lamp_cell_size));
-        const int max_x = static_cast<int>(std::floor((eye[0]+radius)/lamp_cell_size));
-        const int min_z = static_cast<int>(std::floor((eye[2]-radius)/lamp_cell_size));
-        const int max_z = static_cast<int>(std::floor((eye[2]+radius)/lamp_cell_size));
-        for (int z=min_z; z<=max_z; ++z) for (int x=min_x; x<=max_x; ++x) {
-            const auto found = street_lamp_grid_.find({x,z});
-            if (found != street_lamp_grid_.end()) append_lamps(found->second);
+        if (capture_lamp_enabled_) {
+            const auto v = view_position(capture_lamp_position_);
+            // Capture-only fixture: brighter and whiter than a street lamp so rail colour reads under light.
+            candidates.push_back({{v[0], v[1], v[2], 20.0F}, {3.F, 2.6F, 2.1F}});
+        } else {
+            constexpr double lamp_cell_size = 128.0;
+            if (street_lamp_grid_dirty_) {
+                street_lamp_grid_.clear();
+                const auto index = [&](const auto& emitters) {
+                    for (const auto& emitter : emitters) {
+                        const auto& p = emitter.position;
+                        if (!std::isfinite(p[0]) || !std::isfinite(p[1]) || !std::isfinite(p[2])) continue;
+                        street_lamp_grid_[{static_cast<int>(std::floor(p[0]/lamp_cell_size)),
+                            static_cast<int>(std::floor(p[2]/lamp_cell_size))}].push_back(emitter);
+                    }
+                };
+                if (road_pages_.empty()) index(legacy_lamp_positions_);
+                else for (const auto& [id,page] : road_pages_) index(page.lamp_positions);
+                street_lamp_grid_dirty_ = false;
+            }
+            const auto eye = camera_.eye_position();
+            // A sphere containing the whole expanded 240 m view frustum, including
+            // wide aspect ratios and lamps just behind the eye. Never cull by page
+            // centre: emitters may extend beyond their source road page.
+            const double half_x = 240.0*post_constants[6]*post_constants[7]+24.0;
+            const double half_y = 240.0*post_constants[6]+24.0;
+            const double radius = std::sqrt(240.0*240.0+half_x*half_x+half_y*half_y)+20.0;
+            const int min_x = static_cast<int>(std::floor((eye[0]-radius)/lamp_cell_size));
+            const int max_x = static_cast<int>(std::floor((eye[0]+radius)/lamp_cell_size));
+            const int min_z = static_cast<int>(std::floor((eye[2]-radius)/lamp_cell_size));
+            const int max_z = static_cast<int>(std::floor((eye[2]+radius)/lamp_cell_size));
+            for (int z=min_z; z<=max_z; ++z) for (int x=min_x; x<=max_x; ++x) {
+                const auto found = street_lamp_grid_.find({x,z});
+                if (found != street_lamp_grid_.end()) append_lamps(found->second);
+            }
         }
         const auto nearer=[](const auto& a,const auto& b) {
             const auto distance=[](const auto& p) { return p[0]*p[0]+p[1]*p[1]+p[2]*p[2]; };

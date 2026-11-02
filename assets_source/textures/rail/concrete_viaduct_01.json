@@ -1,0 +1,44 @@
+{
+  "model": "gemini-nano-banana-2.1",
+  "usage": {
+    "promptTokenCount": 1445,
+    "candidatesTokenCount": 1479,
+    "totalTokenCount": 3766,
+    "promptTokensDetails": [
+      {
+        "modality": "IMAGE",
+        "tokenCount": 1120
+      },
+      {
+        "modality": "TEXT",
+        "tokenCount": 325
+      }
+    ],
+    "candidatesTokensDetails": [
+      {
+        "modality": "IMAGE",
+        "tokenCount": 1120
+      }
+    ],
+    "thoughtsTokenCount": 842,
+    "serviceTier": "standard"
+  },
+  "ok": true,
+  "api_version": 3,
+  "request_id": "081bc3b5-1327-40e9-929a-9339c65ad8b8",
+  "created_at": "2026-11-02T03:20:34.211878+00:00",
+  "elapsed_ms": 19875,
+  "queue_wait_ms": 0,
+  "images": [
+    {
+      "id": "image_1",
+      "name": "viaduct_shinkansen.jpg",
+      "role": "reference",
+      "mime_type": "image/jpeg",
+      "sha256": "e3acb88b8ad9e02acff7be612e3941b46c3de4dff4e9246fc88c879b9dfd1522"
+    }
+  ],
+  "brief": "Generate a seamless tileable flat-on (orthographic, camera looking straight at the surface) game texture of a weathered gray reinforced-concrete railway viaduct surface: medium-light neutral gray concrete with subtle tonal variation, faint horizontal and vertical formwork panel joint lines and tie-hole dimples, fine air pits, light rain-streak staining running downward, and slight darker soiling patches. Soft even diffuse lighting, no baked shadows, no perspective, no vignette, no text, no logos, no watermark, no rebar, no cracks that form large features, no objects, no plants. The image covers about 3 m x 3 m of wall. Left/right and top/bottom edges must wrap seamlessly. Square image, 1024 px or larger, color only.\n",
+  "reference": "C:\\Users\\sanak\\Desktop\\Metroplex\\references\\visual\\viaduct_shinkansen.jpg",
+  "reference_sha256": "e3acb88b8ad9e02acff7be612e3941b46c3de4dff4e9246fc88c879b9dfd1522"
+}

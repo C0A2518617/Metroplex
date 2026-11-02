@@ -1,0 +1,44 @@
+{
+  "model": "gemini-nano-banana-2.1",
+  "usage": {
+    "promptTokenCount": 1433,
+    "candidatesTokenCount": 1497,
+    "totalTokenCount": 3598,
+    "promptTokensDetails": [
+      {
+        "modality": "IMAGE",
+        "tokenCount": 1120
+      },
+      {
+        "modality": "TEXT",
+        "tokenCount": 313
+      }
+    ],
+    "candidatesTokensDetails": [
+      {
+        "modality": "IMAGE",
+        "tokenCount": 1120
+      }
+    ],
+    "thoughtsTokenCount": 668,
+    "serviceTier": "standard"
+  },
+  "ok": true,
+  "api_version": 3,
+  "request_id": "2613a315-dc33-477e-90f0-da1268f947f3",
+  "created_at": "2026-11-02T02:21:35.363540+00:00",
+  "elapsed_ms": 15500,
+  "queue_wait_ms": 0,
+  "images": [
+    {
+      "id": "image_1",
+      "name": "rail_closeup_ballast_sleeper.jpg",
+      "role": "reference",
+      "mime_type": "image/jpeg",
+      "sha256": "de43658dfb0d40aa3e95255bee1e27b1f15f86c30912904c124cffa48815d524"
+    }
+  ],
+  "brief": "Generate a seamless tileable top-down (orthographic, camera looking straight down) game texture of railway ballast: angular crushed stone, mixed gray, brown, reddish-brown and ochre rock fragments, like the reference photo's gravel. Individual stones are roughly 3 to 6 cm; the full image covers about 1.5 m x 1.5 m. Soft, even, diffuse lighting with no baked shadows from objects, no perspective, no vignette, no text. Do NOT draw rails, sleepers, fasteners, grass, or any large features or visible periodic patterns. Left/right and top/bottom edges must wrap seamlessly. Square image, 1024 px or larger, color only.\n",
+  "reference": "C:\\Users\\sanak\\Desktop\\Metroplex\\references\\visual\\rail_closeup_ballast_sleeper.jpg",
+  "reference_sha256": "de43658dfb0d40aa3e95255bee1e27b1f15f86c30912904c124cffa48815d524"
+}
