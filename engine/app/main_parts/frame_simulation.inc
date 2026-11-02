@@ -464,7 +464,8 @@
                             rail_current_path_reason = "CurveTooTight";
                         }
                     }
-                    if (rail_smooth_grade && rail_pending_start && !rail_alignment_heights(rail_current_path).empty()) {
+                    if (rail_pending_start && ((double_track && !rail_current_path_has_paired_path && !rail_current_path_crossover) ||
+                        (rail_smooth_grade && !rail_alignment_heights(rail_current_path).empty()))) {
                         rail_current_path=rail::sample_vertical_alignment_path<RailWorldPoint>(rail_current_path);
                         rail_current_paired_path=rail::sample_vertical_alignment_path<RailWorldPoint>(rail_current_paired_path);
                     }
@@ -473,9 +474,14 @@
                         // the outer cutting of double track is protected too.
                         const bool offset_pair = double_track &&
                             !rail_current_path_has_paired_path && !rail_current_path_crossover;
+                        std::vector<rail::RailTrackPlacementRequest> pair_requests;
+                        const bool pair_valid = !offset_pair || rail_shared_pair_requests(rail_current_path, pair_requests);
+                        if (!pair_valid) {
+                            rail_current_path_valid = false;
+                            rail_current_path_reason = "InvalidLocation";
+                        }
                         const bool primary_occupied = offset_pair ?
-                            (rail_occupied_alignment(rail_offset_path(rail_current_path,-2.2)) ||
-                             rail_occupied_alignment(rail_offset_path(rail_current_path,2.2))) :
+                            (pair_valid && rail_requests_occupied(pair_requests)) :
                             rail_occupied_alignment(rail_current_path);
                         const bool paired_occupied = rail_current_path_has_paired_path &&
                             rail_occupied_alignment(rail_current_paired_path);

@@ -433,9 +433,7 @@
                                     request_geometry_valid = append_path(rail_current_path, false) &&
                                         append_path(rail_current_paired_path, false);
                                 } else if (request_geometry_valid && double_track && !crossover) {
-                                    const auto first = rail_offset_path(rail_current_path, -2.2);
-                                    const auto second = rail_offset_path(rail_current_path, 2.2);
-                                    request_geometry_valid = append_path(first) && append_path(second);
+                                    request_geometry_valid = rail_shared_pair_requests(rail_current_path, requests);
                                 } else if (request_geometry_valid) {
                                     request_geometry_valid = append_path(rail_current_path);
                                 }

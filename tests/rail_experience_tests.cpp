@@ -5,6 +5,8 @@
 #include "engine/rail/rail_network.h"
 #include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/terrain/hydrology.h"
+#include "engine/terrain/water_geography.h"
 #include "engine/transport/multimodal_transport.h"
 #include "engine/world/chunk_world.h"
 
@@ -156,6 +158,73 @@ int cant_radius_scale_test(terrain::TerrainHeightfield& terrain) {
 int main() {
     auto terrain = make_flat_terrain();
     CHECK(cant_radius_scale_test(terrain) == 0);
+    // Shared structure and elevations survive a transverse slope and atomic rollback.
+    {
+        terrain::TerrainConfig profile_config{};
+        profile_config.fixture = terrain::TerrainFixture::Coastal;
+        profile_config.sample_spacing = 1.0;
+        profile_config.water_level = 0.0;
+        terrain::TerrainHeightfield profile_terrain(profile_config);
+        auto& profile_page = profile_terrain.ensure_resident({0, 0});
+        for (std::uint32_t z = 0; z < profile_page.resolution; ++z)
+            for (std::uint32_t x = 0; x < profile_page.resolution; ++x)
+                profile_page.heights[z * profile_page.resolution + x] = 2.0F + 0.1F * static_cast<float>(z);
+        profile_page.edited = true;
+        rail::RailNetwork profile_network;
+        rail::RailTrackPlacementRequest profile_centre{5, 10, 25, 10};
+        profile_centre.start_elevation = profile_terrain.sample_render_height(5, 10);
+        profile_centre.end_elevation = profile_terrain.sample_render_height(25, 10);
+        profile_centre.automatic_structure = true;
+        const auto centre_result = profile_network.validate_track(profile_centre, profile_terrain);
+        CHECK(centre_result.success());
+        auto profile_first = profile_centre;
+        auto profile_second = profile_centre;
+        profile_first.start_z = profile_first.end_z = 7.8;
+        profile_second.start_z = profile_second.end_z = 12.2;
+        profile_first.shared_structure = centre_result.applied_mode;
+        profile_second.shared_structure = centre_result.applied_mode;
+        const std::vector<rail::RailTrackPlacementRequest> profile_requests{profile_first, profile_second};
+        rail::RailPlayerBundleRequest profile_spec{{{5,10},{25,10}}, {0,1}, 2};
+        terrain::TerrainEditResult profile_edit;
+        const auto profile_built = profile_network.build_tracks_with_earthworks_atomic(
+            profile_requests, profile_terrain, profile_edit, nullptr, {}, &profile_spec);
+        CHECK(profile_built.success() && profile_built.segments.size() == 2U);
+        CHECK(profile_built.segments[0].applied_mode == profile_built.segments[1].applied_mode);
+        const auto profile_height = [&](rail::RailNodeId id) {
+            const auto nodes = profile_network.nodes();
+            const auto node = std::find_if(nodes.begin(), nodes.end(),
+                [id](const auto& candidate) { return candidate.id == id; });
+            return node == nodes.end() ? -10000.0 : node->elevation;
+        };
+        CHECK(std::abs(profile_height(profile_built.segments[0].from) - *profile_centre.start_elevation) < 1e-9);
+        CHECK(std::abs(profile_height(profile_built.segments[1].from) - *profile_centre.start_elevation) < 1e-9);
+        CHECK(std::abs(profile_height(profile_built.segments[0].to) - *profile_centre.end_elevation) < 1e-9);
+        CHECK(std::abs(profile_height(profile_built.segments[1].to) - *profile_centre.end_elevation) < 1e-9);
+        rail::RailNetwork single_network;
+        const auto single_result = single_network.validate_track(profile_centre, profile_terrain);
+        const auto single_built = single_network.build_track(profile_centre, profile_terrain);
+        CHECK(single_result.success() && single_built.success());
+        CHECK(single_built.applied_mode == single_result.applied_mode);
+        CHECK(std::abs(single_built.maximum_grade - single_result.maximum_grade) < 1e-9);
+
+        auto& shore_page = profile_terrain.ensure_resident({0, 0});
+        for (std::uint32_t z = 0; z < shore_page.resolution; ++z)
+            for (std::uint32_t x = 0; x < shore_page.resolution; ++x)
+                shore_page.heights[z * shore_page.resolution + x] = z >= 12U ? -1.0F : 2.0F;
+        shore_page.edited = true;
+        const auto shore_hydrology = terrain::HydrologySnapshot::build(profile_terrain);
+        const auto shore_water = terrain::WaterGeographySnapshot::build(profile_terrain, shore_hydrology);
+        CHECK(!shore_water.sample(10, 7.8, 1.0) && shore_water.sample(10, 12.2, 1.0));
+        profile_first.start_elevation = profile_first.end_elevation = 2.0;
+        profile_second.start_elevation = profile_second.end_elevation = 2.0;
+        profile_first.shared_structure = profile_second.shared_structure = rail::RailElevationMode::Surface;
+        const std::vector<rail::RailTrackPlacementRequest> shore_requests{profile_first, profile_second};
+        rail::RailNetwork shore_network;
+        terrain::TerrainEditResult shore_edit;
+        const auto shore_built = shore_network.build_tracks_with_earthworks_atomic(
+            shore_requests, profile_terrain, shore_edit, &shore_water, {}, &profile_spec);
+        CHECK(!shore_built.success() && shore_network.edges().empty());
+    }
     // Sample two parallel offsets and submit them through the player transaction.
     // The second fixture joins two opposite 30-degree arcs into an S curve.
     for (const bool s_curve : {false, true}) {

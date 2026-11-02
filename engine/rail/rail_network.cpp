@@ -637,7 +637,7 @@ RailConstructionResult RailNetwork::validate_track(
         request.start_elevation.value_or(elevation_for_mode(start.height,request.elevation_mode))) / result.length;
     result.maximum_grade = horizontal_grade;
     result.applied_mode = request.elevation_mode;
-    if (request.automatic_structure && request.start_elevation && request.end_elevation) {
+    if (request.automatic_structure && !request.shared_structure && request.start_elevation && request.end_elevation) {
         double minimum_clearance = std::numeric_limits<double>::infinity();
         double maximum_clearance = -minimum_clearance;
         const auto probes = std::clamp(static_cast<int>(std::ceil(result.length / 2.0)), 2, 4096);
@@ -657,6 +657,7 @@ RailConstructionResult RailNetwork::validate_track(
             minimum_clearance < -0.02 ? RailElevationMode::Surface :
             maximum_clearance > 0.02 ? RailElevationMode::Elevated : RailElevationMode::Surface;
     }
+    if (request.shared_structure) result.applied_mode = *request.shared_structure;
     if (!request.ignore_environment_constraints && (request.start_elevation || request.end_elevation) &&
         result.applied_mode!=RailElevationMode::Underground) {
         const double h0=request.start_elevation.value_or(elevation_for_mode(start.height,request.elevation_mode));

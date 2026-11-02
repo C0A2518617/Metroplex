@@ -631,6 +631,8 @@ struct RailTrackPlacementRequest {
     // Use build_tracks_with_earthworks_atomic to commit open cuts alongside
     // surface, viaduct and sufficiently covered tunnel sections.
     bool automatic_structure = false;
+    // Preclassified shared profile; retain automatic earthworks without reclassifying each lane.
+    std::optional<RailElevationMode> shared_structure;
 };
 
 // Shared by physical soil grading and both construction occupancy checks.
