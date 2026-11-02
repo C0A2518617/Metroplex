@@ -12,6 +12,9 @@ namespace metroplex::graphics {
 // Visual tuning: 8 degrees across the 1.137 m rail-head centre spacing.
 inline constexpr double rail_cant_limit_m = .158;
 inline constexpr double rail_cant_visual_exaggeration = 1.8;
+// The cap falls smoothly from the full limit at this radius to zero at the
+// minimum curve radius: a tight curve is a slow curve, so it carries little cant.
+inline constexpr double rail_cant_full_radius_m = 150.;
 inline constexpr double rail_cant_design_speed_kmh = 60.;
 // Visual tuning: with the 1/3 envelope this reaches the full 158 mm in ~80 m, so a
 // 150 m / 60 degree curve peaks at the 8 degree limit (about 1/190 per metre).

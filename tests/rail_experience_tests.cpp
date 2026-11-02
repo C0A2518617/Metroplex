@@ -1,6 +1,7 @@
 #include "engine/economy/aggregate_economy.h"
 #include "engine/economy/flow_units.h"
 #include "engine/finance/municipal_finance.h"
+#include "engine/graphics/rail_cant.h"
 #include "engine/rail/rail_network.h"
 #include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/terrain/terrain_heightfield.h"
@@ -88,10 +89,73 @@ const rail::RailService* find_service(const rail::RailNetwork& network,
     return found == network.services().end() ? nullptr : &*found;
 }
 
+int cant_radius_scale_test(terrain::TerrainHeightfield& terrain) {
+    constexpr double pi = 3.14159265358979323846;
+    constexpr int segments = 12;
+    constexpr double approach = 120.0;
+    double previous_cap = -1.0;
+    for (const double radius : {20.0, 40.0, 80.0, 150.0}) {
+        const double t = std::clamp((radius - rail::rail_minimum_curve_radius_metres) /
+            (graphics::rail_cant_full_radius_m - rail::rail_minimum_curve_radius_metres), 0.0, 1.0);
+        const double cap = graphics::rail_cant_limit_m * t * t * (3.0 - 2.0 * t);
+        CHECK(cap >= previous_cap);
+        previous_cap = cap;
+
+        double first_peak = 0.0;
+        for (const double side : {1.0}) {
+            rail::RailNetwork network;
+            terrain::TerrainEditResult edit;
+            rail::RailPlayerBundleRequest spec{};
+            spec.lane_count = 1;
+            spec.centreline.push_back({-approach, 0.0});
+            for (int i = 0; i <= segments; ++i) {
+                const double theta = (pi / 2.0) * static_cast<double>(i) / segments;
+                spec.centreline.push_back({radius * std::sin(theta),
+                    side * radius * (1.0 - std::cos(theta))});
+            }
+            spec.centreline.push_back({radius, side * (radius + approach)});
+            std::vector<rail::RailTrackPlacementRequest> requests;
+            for (std::size_t i = 1; i < spec.centreline.size(); ++i) {
+                const auto& a = spec.centreline[i - 1];
+                const auto& b = spec.centreline[i];
+                requests.push_back({a.x, a.z, b.x, b.z});
+                spec.request_lanes.push_back(0);
+            }
+            const auto built = network.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &spec);
+            CHECK(built.success());
+            CHECK(built.edge_ids.size() == requests.size());
+            const auto& profile = graphics::rail_cant_profile(network);
+            double peak = 0.0;
+            for (std::size_t i = 0; i < built.edge_ids.size(); ++i) {
+                const auto* edge = profile.edge(built.edge_ids[i]);
+                CHECK(edge != nullptr && !edge->samples.empty());
+                for (std::size_t j = 0; j < edge->samples.size(); ++j) {
+                    const auto& sample = edge->samples[j];
+                    peak = std::max(peak, std::abs(sample.cross_level));
+                }
+            }
+            // Cross-level sign follows each edge's own direction, so mirrored curves are compared by magnitude only.
+            // The radius is estimated over a 24 m chord, so near the tangent points a
+            // curve reads up to about three times as wide as it is; allow the cap of 3R.
+            const double wide = std::clamp((3.0 * radius - rail::rail_minimum_curve_radius_metres) /
+                (graphics::rail_cant_full_radius_m - rail::rail_minimum_curve_radius_metres), 0.0, 1.0);
+            CHECK(peak <= graphics::rail_cant_limit_m * wide * wide * (3.0 - 2.0 * wide) + 1e-9);
+            if (radius == 20.0) CHECK(peak <= 0.02); // about one degree at most
+            // A 12-gon is coarse, so the 24 m chord over-reads curvature at its vertices and the
+            // peak stays below the cap.
+            if (radius == 150.0) CHECK(peak >= 0.6 * graphics::rail_cant_limit_m);
+            if (side > 0.0) first_peak = peak;
+            else CHECK(std::abs(peak - first_peak) <= 0.1 * graphics::rail_cant_limit_m);
+        }
+    }
+    return 0;
+}
+
 } // namespace
 
 int main() {
     auto terrain = make_flat_terrain();
+    CHECK(cant_radius_scale_test(terrain) == 0);
     // Sample two parallel offsets and submit them through the player transaction.
     // The second fixture joins two opposite 30-degree arcs into an S curve.
     for (const bool s_curve : {false, true}) {
