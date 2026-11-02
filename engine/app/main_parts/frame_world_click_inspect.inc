@@ -470,8 +470,16 @@
                                     bundle_request.request_lanes.resize(requests.size(), 0U);
                                     if (bundle_request.lane_count == 2U) {
                                         const auto lane_segments = rail_current_path.size() - 1U;
-                                        for (std::size_t i = lane_segments; i < requests.size(); ++i)
-                                            bundle_request.request_lanes[i] = 1U;
+                                        // Lane indices follow the centreline's left normal, even
+                                        // when the player selected the other existing rail first.
+                                        const double pair_dx = requests[lane_segments].start_x - requests[0].start_x;
+                                        const double pair_dz = requests[lane_segments].start_z - requests[0].start_z;
+                                        const double centre_dx = bundle_centre[1].x - bundle_centre[0].x;
+                                        const double centre_dz = bundle_centre[1].y - bundle_centre[0].y;
+                                        const bool second_is_positive = -centre_dz * pair_dx + centre_dx * pair_dz > 0.0;
+                                        for (std::size_t i = 0; i < requests.size(); ++i)
+                                            bundle_request.request_lanes[i] = static_cast<std::uint8_t>(
+                                                (i >= lane_segments) == second_is_positive ? 1U : 0U);
                                     }
                                     const auto built = rail_network.build_tracks_with_earthworks_atomic(requests,
                                         terrain_heightfield, rail_earthwork, &water_geography,

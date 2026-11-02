@@ -1736,6 +1736,11 @@
                         auto request = centre_requests[i];
                         request.start_x = (*path)[i].x; request.start_z = (*path)[i].y;
                         request.end_x = (*path)[i+1].x; request.end_z = (*path)[i+1].y;
+                        if (i == 0U && !paired_first.empty() && rail_pending_start_snap) {
+                            const auto lane_start = path == &first ? rail_pending_start_snap :
+                                rail_network.parallel_track_target(*rail_pending_start_snap);
+                            if (lane_start) request.start_elevation = lane_start->elevation;
+                        }
                         if (!rail_network.validate_track(request, terrain_heightfield, &water_geography).success()) return false;
                         requests.push_back(request);
                     }

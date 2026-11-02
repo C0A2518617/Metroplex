@@ -2,6 +2,7 @@
 #include "engine/economy/flow_units.h"
 #include "engine/finance/municipal_finance.h"
 #include "engine/graphics/rail_cant.h"
+#include "engine/graphics/rail_fence_policy.h"
 #include "engine/rail/rail_network.h"
 #include "engine/rail/rail_upgrade.h"
 #include "engine/rail/rail_vehicle_runtime.h"
@@ -159,6 +160,41 @@ int cant_radius_scale_test(terrain::TerrainHeightfield& terrain) {
 int main() {
     auto terrain = make_flat_terrain();
     CHECK(cant_radius_scale_test(terrain) == 0);
+    {
+        rail::RailBundle policy_bundle{};
+        policy_bundle.lanes = {{0U, -2.2, {{1U, 0.0, 100.0, true}}},
+            {1U, 2.2, {{2U, 0.0, 100.0, true}}}};
+        const auto& lower = policy_bundle.lanes[0].edges[0];
+        CHECK(graphics::rail_fence_bundle_side(policy_bundle, lower, 0U, -1.0, 50.0));
+        CHECK(!graphics::rail_fence_bundle_side(policy_bundle, lower, 0U, 1.0, 50.0));
+        CHECK(graphics::rail_fence_near_track(0, 0, 4, 0, 2, -4, 2, 4));
+        CHECK(!graphics::rail_fence_near_track(0, 0, 4, 0, 0, 3, 4, 3));
+    }
+    {
+        rail::RailNetwork staggered;
+        terrain::TerrainEditResult staggered_edit;
+        rail::RailPlayerBundleRequest original{{{0, 20}, {100, 20}}, {0, 1}, 2};
+        const std::vector<rail::RailTrackPlacementRequest> original_requests{
+            {0, 17.8, 98, 17.8}, {0, 22.2, 102, 22.2}};
+        const auto original_result = staggered.build_tracks_with_earthworks_atomic(
+            original_requests, terrain, staggered_edit, nullptr, {}, &original);
+        CHECK(original_result.success());
+        rail::RailSnapTarget staggered_snap{};
+        staggered_snap.kind = rail::RailSnapKind::Node;
+        staggered_snap.node_id = original_result.segments[0].to;
+        staggered_snap.x = 98; staggered_snap.z = 17.8;
+        const auto partner = staggered.parallel_track_target(staggered_snap);
+        CHECK(partner && partner->kind == rail::RailSnapKind::Node &&
+            partner->node_id == original_result.segments[1].to && std::abs(partner->x-102) < 1e-8);
+        rail::RailPlayerBundleRequest extension{{{100, 20}, {150, 20}}, {0, 1}, 2};
+        const std::vector<rail::RailTrackPlacementRequest> extension_requests{
+            {98, 17.8, 150, 17.8}, {partner->x, partner->z, 150, 22.2}};
+        const auto extension_result = staggered.build_tracks_with_earthworks_atomic(
+            extension_requests, terrain, staggered_edit, nullptr, {}, &extension);
+        CHECK(extension_result.success() && staggered.validate_bundles());
+        CHECK(extension_result.segments[0].from == original_result.segments[0].to &&
+            extension_result.segments[1].from == original_result.segments[1].to);
+    }
     // Two approaches reuse the two station ports and share the centre profile.
     {
         rail::RailNetwork approach_network;
