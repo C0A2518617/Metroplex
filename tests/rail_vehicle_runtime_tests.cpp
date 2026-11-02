@@ -127,6 +127,23 @@ bool nearly_equal(double first, double second, double epsilon = 1.0e-6) {
 
 int main() {
     CHECK(nearly_equal(RailVehicleRuntimeConfig{}.fixed_tick_seconds, 0.05));
+    {
+        using metroplex::rail::RailVisualPosition;
+        using metroplex::rail::rail_visual_interpolation_offset;
+        const RailVisualPosition previous{0U, 10U, 40.0, true, true};
+        const RailVisualPosition current{0U, 10U, 44.0, true, true};
+        CHECK(nearly_equal(current.route_metres + rail_visual_interpolation_offset(previous, current, 10U, 0.0, 10.0), 40.0));
+        CHECK(nearly_equal(current.route_metres + rail_visual_interpolation_offset(previous, current, 10U, 0.5, 10.0), 42.0));
+        CHECK(nearly_equal(current.route_metres + rail_visual_interpolation_offset(previous, current, 10U, 1.0, 10.0), 44.0));
+        // Edge A ends at route metre 100; halfway remains on A, not B.
+        const RailVisualPosition before_junction{0U, 10U, 98.0, true, true};
+        const RailVisualPosition after_junction{1U, 20U, 101.0, true, true};
+        CHECK(nearly_equal(after_junction.route_metres + rail_visual_interpolation_offset(
+            before_junction, after_junction, 10U, 0.5, 10.0), 99.5));
+        // The current route no longer contains the previous edge at its index.
+        CHECK(nearly_equal(rail_visual_interpolation_offset(before_junction, after_junction, 30U, 0.5, 10.0), 0.0));
+        CHECK(nearly_equal(rail_visual_interpolation_offset(before_junction, after_junction, 10U, 0.5, 2.0), 0.0));
+    }
     auto terrain = make_flat_terrain();
     auto linear = make_linear_network(terrain);
     CHECK(linear.service != 0U);

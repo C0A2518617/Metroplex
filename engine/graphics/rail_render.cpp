@@ -5253,15 +5253,12 @@ void append_rail_platform_exchange(RoadRenderMesh& mesh,const rail::RailNetwork&
 
 RailVehicleRenderRig rail_vehicle_render_rig(const rail::RailNetwork& network,
     const rail::RailVehicleRuntime& runtime,std::size_t vehicle,double formation_offset,
-    double car_length,RailTrainElevationResolver& elevations,double interpolation,const RailCantProfile* profile) {
+    double car_length,RailTrainElevationResolver& elevations,double visual_offset,const RailCantProfile* profile) {
     RailVehicleRenderRig rig;
     if(vehicle>=runtime.poses().size())return rig;
-    const auto& reference=runtime.poses()[vehicle];
-    const double rewind=reference.dwelling || reference.signal_held?0.:reference.speed_metres_per_second*
-        runtime.config().fixed_tick_seconds*(1.-std::clamp(interpolation,0.,1.));
     const auto& cant=profile?*profile:rail_cant_profile(network);
     const auto sample=[&](double offset) -> std::optional<RailVehicleRenderFrame> {
-        auto pose=runtime.pose_at_formation_offset(network,vehicle,formation_offset+offset-rewind);
+        auto pose=runtime.pose_at_formation_offset(network,vehicle,formation_offset+offset+visual_offset);
         if(!pose)return std::nullopt;
         RailVehicleRenderFrame f{pose->x,pose->z,elevations.formation_elevation(*pose),pose->heading_radians,0.,0.};
         const auto* e=cant.edge(pose->edge_id);
@@ -5409,14 +5406,13 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
         const double visual_dwell_seconds = runtime.visual_dwell_seconds(network, vehicle);
         const auto doors = rail::rail_door_state(
             network, states[vehicle], pose, visual_dwell_seconds);
+        const double visual_offset = runtime.visual_interpolation_offset(vehicle, interpolation);
         for (std::size_t car_index = 0U; car_index < visual_car_count; ++car_index) {
             const double formation_offset = car_length * 0.5 +
                 static_cast<double>(car_index) * car_pitch - formation_length * 0.5;
             // The runtime reference is the formation centre in every state.
             // Keeping the same sampler at arrival preserves curved placement.
-            const double rewind=pose.dwelling || pose.signal_held?0.:
-                pose.speed_metres_per_second*runtime.config().fixed_tick_seconds*(1.-interpolation);
-            auto car_pose = runtime.pose_at_formation_offset(network, vehicle, formation_offset-rewind);
+            auto car_pose = runtime.pose_at_formation_offset(network, vehicle, formation_offset+visual_offset);
             if (!car_pose) continue;
             const auto edge = std::find_if(network.edges().begin(), network.edges().end(),
                 [&car_pose](const rail::RailEdge& candidate) {
@@ -5459,7 +5455,7 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
                     car_length, 3.0, 4.15});
             apply_train_rig(mesh,car_begin,car_ranges,car_pose->x,car_pose->z,car_pose->elevation,
                 car_pose->heading_radians,car_length,rail_vehicle_render_rig(network,runtime,vehicle,
-                    formation_offset,car_length,train_elevations,interpolation,train_cant));
+                    formation_offset,car_length,train_elevations,visual_offset,train_cant));
             if(car_index==visual_car_count/2 &&
                 !managed_station(states[vehicle].dwelling_station_id))
                 append_rail_platform_exchange(mesh,network,states[vehicle],*car_pose,
