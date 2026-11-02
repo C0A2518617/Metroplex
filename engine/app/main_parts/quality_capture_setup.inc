@@ -47,13 +47,96 @@
                     specimen=graphics::build_rail_mesh(tracks,0,&terrain_heightfield,nullptr,quality_index==2?&roads:nullptr);
                     if (quality_index==2) (void)append_rail_preview_mesh(specimen,graphics::build_road_segment_mesh(roads,*roads.find_segment(1),nullptr,&terrain_heightfield));
                 }
-            } else if (quality_kind==L"track" && quality_index<5) {
+            } else if (quality_kind==L"track" && quality_index<6) {
                 if (terrain_heightfield.config().fixture != terrain::TerrainFixture::Flat)
                     throw std::runtime_error("track capture requires --flat-terrain");
                 for (int tz=-8;tz<=8;++tz) for (int tx=-8;tx<=8;++tx)
                     (void)terrain_heightfield.ensure_resident({tx,tz});
                 rail::RailNetwork tracks;
-                if (quality_index==0) {
+                if (quality_index==5) {
+                    // 60-degree, 150 m radius arc, sampled into short chords,
+                    // with 60 m tangent approaches at either end.
+                    constexpr double radius=150.0;
+                    constexpr int segments=16;
+                    constexpr double half_angle=std::numbers::pi/6.0;
+                    const auto arc=[](double angle) {
+                        return RailWorldPoint{radius*std::sin(angle),radius*(1.0-std::cos(angle))};
+                    };
+                    std::vector<RailWorldPoint> points;
+                    const auto start=arc(-half_angle), end=arc(half_angle);
+                    points.push_back({start.x-60.0*std::cos(half_angle),start.y+60.0*std::sin(half_angle)});
+                    for (int i=0;i<=segments;++i)
+                        points.push_back(arc(-half_angle+2.0*half_angle*i/segments));
+                    points.push_back({end.x+60.0*std::cos(half_angle),end.y+60.0*std::sin(half_angle)});
+                    for (const auto& point:points)
+                        for (double dx: {-8.,0.,8.}) for (double dz: {-8.,0.,8.})
+                            (void)terrain_heightfield.ensure_resident(terrain_heightfield.page_coord(point.x+dx,point.y+dz));
+                    std::vector<rail::RailTrackPlacementRequest> requests;
+                    for (std::size_t i=1;i<points.size();++i)
+                        requests.push_back({points[i-1].x,points[i-1].y,points[i].x,points[i].y});
+                    const auto built=tracks.build_tracks_atomic(requests,terrain_heightfield);
+                    if (!built.success()) throw std::runtime_error("curved track fixture failed: "+built.error);
+                    specimen=graphics::build_rail_mesh(tracks,0,&terrain_heightfield,nullptr,nullptr,
+                        graphics::CorridorRenderLod::Near,true,false);
+                    // The perimeter fence obscures the low comparison view.
+                    // Fence triangles carry the renderer's existing marker.
+                    std::vector<std::uint32_t> visible_indices;
+                    visible_indices.reserve(specimen.indices.size());
+                    for (std::size_t i=0;i+2<specimen.indices.size();i+=3) {
+                        const auto a=specimen.indices[i],b=specimen.indices[i+1],c=specimen.indices[i+2];
+                        if ((specimen.vertices[a].asset_material & graphics::rail_perimeter_fence_marker) ||
+                            (specimen.vertices[b].asset_material & graphics::rail_perimeter_fence_marker) ||
+                            (specimen.vertices[c].asset_material & graphics::rail_perimeter_fence_marker)) continue;
+                        visible_indices.insert(visible_indices.end(),{a,b,c});
+                    }
+                    specimen.indices=std::move(visible_indices);
+                    const auto& cant=graphics::rail_cant_profile(tracks);
+                    const double ground=terrain_heightfield.sample_render_height(0,0);
+                    const assets::AssetRevision ref{assets::make_test_asset_uuid(42),1};
+                    auto train=rail::make_orange_line_commuter_preset(ref);
+                    train.cars.resize(4U);
+                    std::vector<graphics::RailPresetPlacement> placements;
+                    double cursor=-rail::train_formation_body_span(train)*.5;
+                    for (const auto& car:train.cars) {
+                        const double center=cursor+car.length*.5;
+                        const auto sample=[&](double offset) {
+                            const auto point=arc((center+offset)/radius);
+                            graphics::RailVehicleRenderFrame frame{point.x,point.y,ground,(center+offset)/radius,0.,0.};
+                            double best=1.e30;
+                            for (const auto& edge:tracks.edges()) {
+                                const auto* e=cant.edge(edge.id); if (!e) continue;
+                                const double t=std::clamp(((point.x-e->x)*e->dx+(point.y-e->z)*e->dz)/(e->length*e->length),0.,1.);
+                                const double x=e->x+e->dx*t,z=e->z+e->dz*t;
+                                const double distance=std::hypot(point.x-x,point.y-z);
+                                if (distance<best) {
+                                    best=distance; frame.x=x; frame.z=z;
+                                    const double sign=std::cos(frame.heading)*e->dx+std::sin(frame.heading)*e->dz>=0. ? 1. : -1.;
+                                    frame.roll=sign*std::asin(cant.cross_level(edge.id,t)/(2.*rail::rail_head_center_offset));
+                                }
+                            }
+                            return frame;
+                        };
+                        graphics::RailPresetPlacement placement;
+                        const double bogie=std::min(6.35,car.length*.33);
+                        const std::array<double,7> offsets{0.,-bogie,bogie,-bogie-.82,-bogie+.82,bogie-.82,bogie+.82};
+                        for (std::size_t i=0;i<offsets.size();++i) placement.rig.frames[i]=sample(offsets[i]);
+                        for (const auto group: {std::array<std::size_t,3>{1,3,4},{2,5,6},{0,1,2}}) {
+                            auto& frame=placement.rig.frames[group[0]];
+                            const auto a=placement.rig.frames[group[1]],b=placement.rig.frames[group[2]];
+                            frame.x=(a.x+b.x)*.5; frame.z=(a.z+b.z)*.5;
+                            frame.elevation=(a.elevation+b.elevation)*.5;
+                            frame.heading=std::atan2(b.z-a.z,b.x-a.x); frame.roll=(a.roll+b.roll)*.5;
+                        }
+                        placement.rig.active=true;
+                        const auto& body=placement.rig.frames[0];
+                        placement.x=body.x; placement.z=body.z; placement.elevation=body.elevation;
+                        placement.heading_radians=body.heading;
+                        placements.push_back(placement);
+                        cursor+=car.length+rail::train_coupling_gap_metres;
+                    }
+                    if (!append_rail_preview_mesh(specimen,graphics::build_commuter_train_visual(train,placements)))
+                        throw std::runtime_error("curved train fixture failed");
+                } else if (quality_index==0) {
                     if (!tracks.build_track({0,-60,0,60},terrain_heightfield).success())
                         throw std::runtime_error("single track fixture failed");
                 } else if (quality_index==1 && (!tracks.build_track({-2.2,-60,-2.2,60},terrain_heightfield).success() ||
@@ -71,7 +154,7 @@
                     if (quality_index==2) add_track(0);
                     else { add_track(-2.2); add_track(2.2); }
                 }
-                specimen=graphics::build_rail_mesh(tracks,0,&terrain_heightfield,nullptr,nullptr,
+                if (quality_index!=5) specimen=graphics::build_rail_mesh(tracks,0,&terrain_heightfield,nullptr,nullptr,
                     graphics::CorridorRenderLod::Near,true,false);
             } else if (quality_kind==L"rail-grade" && quality_index<3) {
                 // Diagnostic specimen only: the same placement validation and

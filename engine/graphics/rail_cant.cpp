@@ -9,10 +9,11 @@
 namespace metroplex::graphics {
 namespace {
 thread_local std::uint64_t profile_requests = 0U;
+thread_local std::optional<double> capture_override;
 struct Point { double s,x,z,speed,cant=0.; };
 double ease(double t) { t=std::clamp(t,0.,1.); return t*t*(3.-2.*t); }
 }
-RailCantProfile::RailCantProfile(const rail::RailNetwork& network) {
+RailCantProfile::RailCantProfile(const rail::RailNetwork& network, std::optional<double> capture_cross_level) {
     using namespace rail;
     std::unordered_map<RailNodeId,const RailNode*> nodes;
     std::unordered_map<RailNodeId,std::vector<const RailEdge*>> incident;
@@ -74,8 +75,14 @@ RailCantProfile::RailCantProfile(const rail::RailNetwork& network) {
             const double angle=std::atan2(ax*bz-az*bx,ax*bx+az*bz);
             const double k=la>1.e-6&&lb>1.e-6?angle/((la+lb)*.5):0.;
             const double v=std::min({p.speed,a.speed,b.speed})/3.6;
-            p.cant=std::clamp(-2.*rail_head_center_offset*std::sin(std::atan(v*v*k/9.80665)),
-                -rail_cant_limit_m,rail_cant_limit_m);
+            if (capture_cross_level) {
+                // Smoothly enter and leave curves; a 150 m curve reaches the
+                // requested cross-level without the operating-speed limit.
+                p.cant=-std::copysign(*capture_cross_level * ease(std::abs(k)/.004), k);
+            } else {
+                p.cant=std::clamp(-rail_cant_visual_exaggeration*2.*rail_head_center_offset*std::sin(std::atan(v*v*k/9.80665)),
+                    -rail_cant_limit_m,rail_cant_limit_m);
+            }
             // Conservatively leave the full platform/boarding envelope level,
             // including legacy stations with no internal graph edges.
             for(const auto& st:network.stations()) {
@@ -87,8 +94,8 @@ RailCantProfile::RailCantProfile(const rail::RailNetwork& network) {
         // Lipschitz envelopes only reduce requested cant: straight samples and
         // protected zeroes stay zero, with no wrong-way cant leaking into S bends.
         // Half the ramp budget per sign plus smoothstep's 1.5 derivative bound
-        // keeps the combined signed cross-level ramp <= 1:1000.
-        const double rate=rail_cant_ramp/3.;
+        // keeps the combined signed cross-level ramp within rail_cant_ramp.
+        const double rate=capture_cross_level ? *capture_cross_level/24. : rail_cant_ramp/3.;
         std::vector<double> positive,negative;
         for(const auto& p:points) { positive.push_back(std::max(0.,p.cant)); negative.push_back(std::max(0.,-p.cant)); }
         for(auto* values:{&positive,&negative}) {
@@ -147,6 +154,7 @@ double RailCantProfile::cross_level(rail::RailEdgeId id,double fraction) const {
     const auto& lo=*(hi-1);
     return std::lerp(lo.cross_level,hi->cross_level,ease((fraction-lo.fraction)/(hi->fraction-lo.fraction)));
 }
+void set_rail_cant_capture_override(std::optional<double> cross_level) { capture_override=cross_level; }
 std::uint64_t rail_cant_profile_requests() noexcept { return profile_requests; }
 const RailCantProfile& rail_cant_profile(const rail::RailNetwork& network) {
     ++profile_requests;
@@ -156,9 +164,11 @@ const RailCantProfile& rail_cant_profile(const rail::RailNetwork& network) {
     for(const auto& n:network.nodes()){mix(n.id);number(n.x);number(n.z);number(n.elevation);}
     for(const auto& e:network.edges()){mix(e.id);mix(e.from);mix(e.to);mix(e.enabled);mix(e.station_internal);number(e.maximum_speed_kmh);}
     for(const auto& s:network.stations()){mix(s.id);number(s.x);number(s.z);number(rail::rail_station_spec(s).platform_length);}
+    mix(capture_override.has_value() ? 1U : 0U);
+    if (capture_override) number(*capture_override);
     thread_local std::uint64_t last=0;
     thread_local std::unique_ptr<RailCantProfile> cached;
-    if(!cached||last!=hash){cached=std::make_unique<RailCantProfile>(network);last=hash;}
+    if(!cached||last!=hash){cached=std::make_unique<RailCantProfile>(network,capture_override);last=hash;}
     return *cached;
 }
 }

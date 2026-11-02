@@ -10,6 +10,7 @@ already produced a PNG in the output folder are reused unless --fresh is given.
 from __future__ import annotations
 
 import argparse
+import math
 import os
 from pathlib import Path
 import shutil
@@ -34,7 +35,7 @@ def parse_indices(values: list[str]) -> list[int]:
 
 
 def capture(kind: str, index: int, args: argparse.Namespace, folder: Path) -> Path:
-    directory = folder / f"{kind}-{index}"
+    directory = folder / f"{kind}-{index}{f'-cant{args.cant:g}' if args.cant is not None else ''}"
     existing = sorted(directory.glob("*.png"))
     if existing and not args.fresh:
         return existing[0]
@@ -43,6 +44,8 @@ def capture(kind: str, index: int, args: argparse.Namespace, folder: Path) -> Pa
     profile.mkdir(parents=True)
     command = [str(EXE), f"--asset-utility-capture={directory}", f"--quality-kind={kind}",
                f"--quality-index={index}", f"--time-of-day={args.hour:g}"]
+    if args.cant is not None:
+        command.append(f"--quality-cant-deg={args.cant:g}")
     if args.lit:
         command.append("--quality-lit")
     if kind == "growable":
@@ -51,6 +54,8 @@ def capture(kind: str, index: int, args: argparse.Namespace, folder: Path) -> Pa
         command.append("--flat-terrain")
     if args.view == "rear":
         command.append("--quality-rear")
+    if args.view in ("head", "top"):
+        command.append(f"--quality-track-view={args.view}")
     if args.close:
         command.append("--quality-close")
     environment = dict(os.environ, LOCALAPPDATA=str(profile))
@@ -66,7 +71,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("kind", choices=KINDS)
     parser.add_argument("indices", nargs="+", help="catalog indices or ranges such as 0-7")
-    parser.add_argument("--view", choices=("front", "rear"), default="front")
+    parser.add_argument("--view", choices=("front", "rear", "head", "top"), default="front")
+    parser.add_argument("--cant", type=float, help="capture cross-level angle in degrees (0 to 20)")
     parser.add_argument("--hour", type=float, default=None)
     parser.add_argument("--lit", action="store_true", help="night lighting for track captures (default hour: 21)")
     parser.add_argument("--close", action="store_true")
@@ -75,6 +81,10 @@ def main() -> int:
     parser.add_argument("--timeout", type=int, default=120, help="seconds per specimen")
     parser.add_argument("--output", type=Path, help="default: out/sheets/props/<kind>-<view>-<hour>.jpg")
     args = parser.parse_args()
+    if args.view in ("head", "top") and (args.kind != "track" or parse_indices(args.indices) != [5]):
+        parser.error("head and top views require track 5")
+    if args.cant is not None and (args.kind != "track" or not math.isfinite(args.cant) or not 0 <= args.cant <= 20):
+        parser.error("--cant requires kind track and an angle from 0 to 20 degrees")
     if args.lit and args.kind != "track":
         parser.error("--lit requires kind track")
     if args.hour is None:
@@ -85,6 +95,8 @@ def main() -> int:
         print(f"{EXE} is missing; run build.bat build first", file=sys.stderr)
         return 2
     run = f"{args.kind}-{args.view}-{args.hour:g}{'-close' if args.close else ''}{'-lit' if args.lit else ''}"
+    if args.cant is not None:
+        run += f"-cant{args.cant:g}"
     folder = ROOT / "out/sheets/props" / run
     items = []
     failures = []
@@ -96,7 +108,7 @@ def main() -> int:
             failures.append(str(error))
             print(f"FAILED {error}", file=sys.stderr, flush=True)
     if items:
-        print(build_sheet(items, args.output or folder.with_suffix(".jpg"), args.columns))
+        print(build_sheet(items, args.output or (folder.parent / (folder.name + ".jpg") if args.cant is not None else folder.with_suffix(".jpg")), args.columns))
     return 1 if failures or not items else 0
 
 
