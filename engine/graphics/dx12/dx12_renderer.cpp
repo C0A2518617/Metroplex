@@ -7498,6 +7498,15 @@ void Dx12Renderer::read_gpu_timestamp(std::uint32_t frame) {
         frame_metrics_.gpu_post_detail_ms[phase]=values[last]>=values[first] ?
             static_cast<double>(values[last]-values[first])*1000.0/static_cast<double>(timestamp_frequency_) : 0.0;
     }
+    // These three intervals are children of post composite (markers 24-25).
+    constexpr std::array<std::array<std::size_t, 2>, 3> composite_timestamps{{
+        {{44U, 45U}}, {{46U, 47U}}, {{48U, 49U}}}};
+    for (std::size_t phase = 0; phase < composite_timestamps.size(); ++phase) {
+        const auto [first, last] = composite_timestamps[phase];
+        frame_metrics_.gpu_post_composite_detail_ms[phase] = values[last] >= values[first] ?
+            static_cast<double>(values[last] - values[first]) * 1000.0 /
+                static_cast<double>(timestamp_frequency_) : 0.0;
+    }
     // read_gpu_timestamp is reached only after the existing same-slot fence wait.
     // This is the OLD submitted slot, not the render_frame camera now being built.
     if (native_glass_timestamp_tags_[frame].source_serial!=0U) {
@@ -12175,6 +12184,7 @@ void Dx12Renderer::render_frame() {
     composite_barriers[1].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
     command_list_->ResourceBarrier(bloom_enabled ? 2U : 1U, composite_barriers);
     bool cloud_volume_ready=false;
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 44U);
     if(experimental_cloud_volume_lut_ && cloud_volume_lut_target_ && cloud_volume_lut_pipeline_ &&
         tone_map_cloud_pipeline_ && tone_map_normal_cloud_pipeline_ && tone_map_ground_air_cloud_pipeline_ &&
         photo_prepare_cloud_pipeline_) {
@@ -12195,6 +12205,7 @@ void Dx12Renderer::render_frame() {
         command_list_->ResourceBarrier(1U,&cloud_barrier);
         cloud_volume_ready=true;
     }
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 45U);
     frame_metrics_.cloud_volume_lut_selected=cloud_volume_ready;
     if (photo_effects_[1] > 0.0F) {
         const auto transition_photo = [&](ID3D12Resource* resource, bool to_render) {
@@ -12307,6 +12318,7 @@ void Dx12Renderer::render_frame() {
         ground_air_lut_target_.Get()!=nullptr && ground_air_lut_pipeline_state_.Get()!=nullptr &&
         tone_map_ground_air_pipeline_state_.Get()!=nullptr,
         post_constants[55],post_constants[60],post_constants[61],post_constants[62]);
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 46U);
     if(use_ground_air) {
         D3D12_RESOURCE_BARRIER barrier{};
         barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -12326,6 +12338,7 @@ void Dx12Renderer::render_frame() {
         std::swap(barrier.Transition.StateBefore,barrier.Transition.StateAfter);
         command_list_->ResourceBarrier(1U,&barrier);
     }
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 47U);
     command_list_->OMSetRenderTargets(1U, &tone_output_rtv, FALSE, nullptr);
     command_list_->RSSetViewports(1U, &output_viewport);
     command_list_->RSSetScissorRects(1U, &output_scissor);
@@ -12339,7 +12352,9 @@ void Dx12Renderer::render_frame() {
          normal_composite ? tone_map_normal_cloud_pipeline_.Get() : tone_map_cloud_pipeline_.Get()) :
         (use_ground_air ? tone_map_ground_air_pipeline_state_.Get() :
          normal_composite ? tone_map_normal_pipeline_state_.Get() : tone_map_pipeline_state_.Get()));
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 48U);
     counted_draw(DrawPass::Post, 3U, 1U, 0U, 0U);
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 49U);
     ++frame_metrics_.draw_calls;
     ++frame_metrics_.triangles;
     // NATIVE_GLASS_TONEMAP_END / NATIVE_GLASS_COMPOSITE_BEGIN.

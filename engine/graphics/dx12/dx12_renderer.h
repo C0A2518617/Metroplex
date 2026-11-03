@@ -150,7 +150,7 @@ struct NativeGlassSnapshot {
 class Dx12Renderer final : public rhi::RenderDevice {
 public:
     static constexpr std::uint32_t frame_count = 2;
-    static constexpr std::uint32_t timestamps_per_frame = 44;
+    static constexpr std::uint32_t timestamps_per_frame = 50;
 
     Dx12Renderer();
     ~Dx12Renderer() override;
@@ -899,6 +899,8 @@ public:
         std::array<double, 3> gpu_early_building_color_detail_ms{};
         // AO/setup, temporal resolve, bloom, final composite/photo work.
         std::array<double, 4> gpu_post_detail_ms{};
+        // Children of final composite: cloud LUT, ground-air LUT, tone-map draw.
+        std::array<double, 3> gpu_post_composite_detail_ms{};
         std::array<std::size_t, 4> scene_detail_triangles{};
         // Synchronous screenshot capture is deliberately kept separate from
         // normal render-frame work.  A benchmark can exclude a frame whenever
