@@ -25,7 +25,7 @@ cbuffer SceneLightConstants : register(b3) {
     float4 materialResponse; // opaque grain, specular AA, disk shadow filter, reserved
     float4 gpuWorkTuning; // far shadow resolution, distant PCF, terrain detail, output height
     float4 seasonalGround; // turf dormancy, autumn, humidity, billboard shade
-    float4 captureSample; // accumulation capture: cos, sin of the per-sample tap rotation, reserved
+    float4 captureSample; // cos, sin of the per-sample tap rotation (accumulation capture), building weathering, reserved
 };
 
 float2 captureRotate(float2 v) {

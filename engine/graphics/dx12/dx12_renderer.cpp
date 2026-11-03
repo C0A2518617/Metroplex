@@ -8985,6 +8985,8 @@ void Dx12Renderer::render_frame() {
     // Accumulation capture: cos/sin of the per-sample shadow tap rotation (1, 0 = unchanged).
     light_constants[132] = capture_rotation_[0];
     light_constants[133] = capture_rotation_[1];
+    // captureSample.z: building weathering strength (multiplied by the GPU-budgeted decal strength in the shader).
+    light_constants[134] = visual_tuning_.get(VisualTuningId::BuildingWeather);
     auto& light_buffer = light_constant_buffers_[frame_index_];
     if (!light_buffer) light_buffer = std::make_unique<Dx12Buffer>(device_.Get(),
         rhi::BufferDesc{768U, true}, std::span<const std::byte>{});
