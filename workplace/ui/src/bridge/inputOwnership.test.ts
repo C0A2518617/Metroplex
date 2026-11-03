@@ -22,6 +22,8 @@ function ownership() {
       blockingModalOpen:(root:{ querySelector:(selector:string) => unknown }) => boolean;
       worldPointerAllowed:(target:unknown, frame:unknown, modal:boolean,
         pointer:boolean) => boolean;
+      handleGameSpace:(event: { key:string; type:string; keyCode:number; target:unknown;
+        repeat:boolean; preventDefault:() => void }, keys:unknown, modal:boolean) => void;
       createPointerTracker:() => {
         capture:() => void; release:() => void; active:() => boolean;
       };
@@ -35,6 +37,26 @@ function ownership() {
 }
 
 describe("web/native input ownership", () => {
+  it("routes Space before controls can consume it, while leaving text and modals alone", () => {
+    const { api, Input } = ownership();
+    const published:Array<[string, number]> = [];
+    const keys = api.createKeyTracker((phase, key) => published.push([phase, key]));
+    const preventDefault = vi.fn();
+    const event = { key:" ", type:"keydown", keyCode:32, target:{}, repeat:false, preventDefault };
+
+    api.handleGameSpace(event, keys, false);
+    api.handleGameSpace({ ...event, repeat:true }, keys, false);
+    api.handleGameSpace({ ...event, type:"keyup" }, keys, false);
+    expect(published).toEqual([["down", 32], ["up", 32]]);
+    expect(preventDefault).toHaveBeenCalledTimes(3);
+
+    preventDefault.mockClear();
+    api.handleGameSpace({ ...event, target:new Input() }, keys, false);
+    api.handleGameSpace(event, keys, true);
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(published).toHaveLength(2);
+  });
+
   it("releases a held movement key even after focus moves into a text field", () => {
     const { api, Input } = ownership();
     const published:Array<[string, number]> = [];
