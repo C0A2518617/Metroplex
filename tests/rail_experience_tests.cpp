@@ -497,6 +497,22 @@ int main() {
         }
         CHECK(paired.validate_bundles(nullptr));
     }
+    // Four tracks (quad) are one atomic build: one bundle with four ordered lanes, and demolishing any
+    // lane removes the whole bundle section.
+    for (const std::size_t selected_lane : {0U, 3U}) {
+        rail::RailNetwork quad;
+        terrain::TerrainEditResult quad_edit;
+        rail::RailPlayerBundleRequest quad_spec{{{0, 20}, {100, 20}}, {0, 0, 1, 2, 3}, 4};
+        quad_spec.request_lanes = {0, 1, 2, 3};
+        std::vector<rail::RailTrackPlacementRequest> quad_requests;
+        for (const double offset : {-6.6, -2.2, 2.2, 6.6})
+            quad_requests.push_back({0, 20.0 + offset, 100, 20.0 + offset});
+        CHECK(quad.build_tracks_with_earthworks_atomic(quad_requests, terrain, quad_edit, nullptr, {},
+            &quad_spec).success());
+        CHECK(quad.bundles().size() == 1U && quad.bundles()[0].lanes.size() == 4U && quad.validate_bundles());
+        CHECK(quad.remove_track_section(quad.bundles()[0].lanes[selected_lane].edges[0].edge_id) == 4U);
+        CHECK(quad.edges().empty() && quad.bundles().empty() && quad.validate_bundles());
+    }
     // Demolition of either lane removes the whole bundle section.
     for (const std::size_t selected_lane : {0U, 1U}) {
         rail::RailNetwork demolition;

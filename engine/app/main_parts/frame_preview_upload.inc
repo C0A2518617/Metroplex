@@ -457,7 +457,25 @@
                         const unsigned preview_track_count = rail_track_count == 4U ? 4U :
                             (rail_track_count == 2U && !rail_current_path_crossover &&
                             !rail_current_path_has_paired_path ? 2U : 1U);
-                        auto rail_preview = build_preview_path(rail_current_path, preview_track_count);
+                        auto rail_preview = preview_track_count == 4U ? graphics::RoadRenderMesh{} :
+                            build_preview_path(rail_current_path, preview_track_count);
+                        if (preview_track_count == 4U) {
+                            auto heights = rail_alignment_heights(rail_current_path);
+                            if (heights.empty()) {
+                                const double vertical_offset = preview_elevation == rail::RailElevationMode::Elevated ? 6.0 :
+                                    preview_elevation == rail::RailElevationMode::Underground ? -6.0 : 0.0;
+                                for (const auto& point : rail_current_path)
+                                    heights.push_back(terrain_heightfield.sample_render_height(point.x, point.y) + vertical_offset);
+                            }
+                            for (const double offset : {-6.6, -2.2, 2.2, 6.6}) {
+                                const auto lane = rail_offset_path(rail_current_path, offset);
+                                std::vector<double> x, z;
+                                for (const auto& point : lane) { x.push_back(point.x); z.push_back(point.y); }
+                                const auto lane_preview = graphics::build_rail_preview_mesh(x, z, 1U,
+                                    preview_elevation, &terrain_heightfield, heights);
+                                (void)append_rail_preview_mesh(rail_preview, lane_preview);
+                            }
+                        }
                         if (rail_track_count != 4U && rail_current_path_has_paired_path) {
                             // The primary path already sits on a real station
                             // rail. Render each member independently instead

@@ -383,9 +383,9 @@
                     else if (!construction_anarchy && !rail_current_endpoint_alignment_valid)
                         rail_current_path_reason = "SharpAngle";
 
-                    if (rail_track_count == 4U) {
+                    if (rail_track_count == 4U && (rail_pending_start_snap || rail_cursor_snap)) {
                         rail_current_path_valid = false;
-                        rail_current_path_reason = "4線の建設は準備中";
+                        rail_current_path_reason = "4線の接続は準備中";
                     }
                     const bool double_track = rail_track_count == 2U;
                     const auto is_station_port = [](const std::optional<rail::RailSnapTarget>& snap) {
@@ -463,12 +463,25 @@
                                 rail_path_minimum_curve_radius(first),
                                 rail_path_minimum_curve_radius(second)});
                         }
+                        if (rail_track_count == 4U) {
+                            minimum_radius = std::min(minimum_radius, rail_path_minimum_curve_radius(rail_current_path) - 6.6);
+                            for (const double offset : {-6.6, -2.2, 2.2, 6.6}) {
+                                const auto lane = rail_offset_path(rail_current_path, offset);
+                                minimum_radius = std::min(minimum_radius, rail_path_minimum_curve_radius(lane));
+                                for (std::size_t i = 1U; i < lane.size(); ++i) {
+                                    const double centre_dx = rail_current_path[i].x - rail_current_path[i-1U].x;
+                                    const double centre_dz = rail_current_path[i].y - rail_current_path[i-1U].y;
+                                    if ((lane[i].x-lane[i-1U].x)*centre_dx + (lane[i].y-lane[i-1U].y)*centre_dz <= 0.0)
+                                        minimum_radius = 0.0;
+                                }
+                            }
+                        }
                         if (minimum_radius < rail::rail_minimum_curve_radius_metres) {
                             rail_current_path_valid = false;
                             rail_current_path_reason = "CurveTooTight";
                         }
                     }
-                    if (rail_pending_start && ((double_track && !rail_current_path_has_paired_path && !rail_current_path_crossover) ||
+                    if (rail_pending_start && (((double_track || rail_track_count == 4U) && !rail_current_path_has_paired_path && !rail_current_path_crossover) ||
                         (rail_smooth_grade && !rail_alignment_heights(rail_current_path).empty()))) {
                         const auto paired_start_before_sampling = rail_current_paired_path.empty() ?
                             std::optional<RailWorldPoint>{} : std::optional<RailWorldPoint>{rail_current_paired_path.front()};
@@ -482,10 +495,14 @@
                     if (!construction_anarchy && rail_current_path_valid) {
                         // Use the same physical track offsets as commit so
                         // the outer cutting of double track is protected too.
-                        const bool offset_pair = double_track &&
+                        const bool offset_pair = (double_track || rail_track_count == 4U) &&
                             !rail_current_path_has_paired_path && !rail_current_path_crossover;
                         std::vector<rail::RailTrackPlacementRequest> pair_requests;
-                        const bool pair_valid = !offset_pair || rail_shared_pair_requests(rail_current_path, pair_requests);
+                        const bool pair_valid = !offset_pair || rail_shared_pair_requests(rail_current_path, pair_requests, {}, {}, rail_track_count);
+                        if (rail_track_count == 4U && pair_valid && rail_four_track_connects_existing(pair_requests)) {
+                            rail_current_path_valid = false;
+                            rail_current_path_reason = "4線の接続は準備中";
+                        }
                         if (!pair_valid) {
                             rail_current_path_valid = false;
                             rail_current_path_reason = "InvalidLocation";

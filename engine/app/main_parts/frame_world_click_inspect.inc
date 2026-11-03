@@ -417,7 +417,8 @@
                                     rail_current_path_reason != "PairedPathInvalid";
                                 bool request_geometry_valid = (construction_anarchy ?
                                     rail_current_path.size() >= 2U : rail_current_path_valid) &&
-                                    paired_track_contract_valid && rail_track_count != 4U;
+                                    paired_track_contract_valid &&
+                                    (rail_track_count != 4U || (!rail_pending_start_snap && !rail_cursor_snap));
                                 const bool paired_track_approach = double_track &&
                                     rail_current_path_has_paired_path;
                                 const bool crossover = double_track && rail_current_path_crossover;
@@ -430,10 +431,15 @@
                                         request_geometry_valid = rail_shared_pair_requests(paired_centre, requests,
                                             rail_current_path, rail_current_paired_path);
                                     } else request_geometry_valid = false;
-                                } else if (request_geometry_valid && double_track && !crossover) {
-                                    request_geometry_valid = rail_shared_pair_requests(rail_current_path, requests);
+                                } else if (request_geometry_valid && (double_track || rail_track_count == 4U) && !crossover) {
+                                    request_geometry_valid = rail_shared_pair_requests(rail_current_path, requests, {}, {}, rail_track_count);
                                 } else if (request_geometry_valid) {
                                     request_geometry_valid = append_path(rail_current_path);
+                                }
+                                if (rail_track_count == 4U && request_geometry_valid &&
+                                    rail_four_track_connects_existing(requests)) {
+                                    request_geometry_valid = false;
+                                    rail_current_path_reason = "4線の接続は準備中";
                                 }
                                 const bool building_occupied = !construction_anarchy && request_geometry_valid &&
                                     rail_requests_occupied(requests);
@@ -443,8 +449,9 @@
                                 }
                                 if (!request_geometry_valid || requests.empty()) {
                                     const auto* construction_error =
-                                        rail_track_count == 4U ?
-                                            "4線の建設は準備中" :
+                                        rail_track_count == 4U && ((rail_pending_start_snap || rail_cursor_snap) ||
+                                            rail_current_path_reason == "4線の接続は準備中") ?
+                                            "4線の接続は準備中" :
                                         rail_current_path_reason == "BuildingOccupied" ?
                                             "Rail corridor enters an occupied building parcel" :
                                         rail_current_path_reason == "PairedPortTrackMismatch" ?
@@ -468,9 +475,9 @@
                                     const auto& bundle_centre = paired_track_approach ? paired_centre : rail_current_path;
                                     for (const auto& point : bundle_centre)
                                         bundle_request.centreline.push_back({point.x, point.y});
-                                    bundle_request.lane_count = double_track && !crossover ? 2U : 1U;
+                                    bundle_request.lane_count = (double_track || rail_track_count == 4U) && !crossover ? rail_track_count : 1U;
                                     bundle_request.request_lanes.resize(requests.size(), 0U);
-                                    if (bundle_request.lane_count == 2U) {
+                                    if (bundle_request.lane_count >= 2U) {
                                         const auto lane_segments = rail_current_path.size() - 1U;
                                         // Lane indices follow the centreline's left normal, even
                                         // when the player selected the other existing rail first.
@@ -481,7 +488,7 @@
                                         const bool second_is_positive = -centre_dz * pair_dx + centre_dx * pair_dz > 0.0;
                                         for (std::size_t i = 0; i < requests.size(); ++i)
                                             bundle_request.request_lanes[i] = static_cast<std::uint8_t>(
-                                                (i >= lane_segments) == second_is_positive ? 1U : 0U);
+                                                second_is_positive ? i / lane_segments : bundle_request.lane_count - 1U - i / lane_segments);
                                     }
                                     const auto built = rail_network.build_tracks_with_earthworks_atomic(requests,
                                         terrain_heightfield, rail_earthwork, &water_geography,

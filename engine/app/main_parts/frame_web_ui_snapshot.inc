@@ -46,7 +46,8 @@
                         rail_current_path_reason != "PairedPathInvalid";
                     bool web_rail_geometry_valid = web_rail_station_active ?
                         rail_station_placement_preview.valid : web_rail_depot_active ?
-                            rail_depot_placement_preview.valid : rail_track_count != 4U && (!rail_pending_start ||
+                            rail_depot_placement_preview.valid : (rail_track_count != 4U ||
+                                (!rail_pending_start_snap && !rail_cursor_snap)) && (!rail_pending_start ||
                                 ((construction_anarchy ?
                                     rail_path_has_constructible_segments(rail_current_path) :
                                     rail_current_path_valid) && web_rail_pair_contract_valid));
@@ -100,9 +101,14 @@
                                 web_rail_maximum_grade = std::max(web_rail_maximum_grade, checked.maximum_grade);
                                 web_rail_estimated_track_cost += checked.estimated_cost;
                             }
-                        } else if (rail_track_count == 2U && !rail_current_path_crossover) {
+                        } else if ((rail_track_count == 2U || rail_track_count == 4U) && !rail_current_path_crossover) {
                             std::vector<rail::RailTrackPlacementRequest> pair_requests;
-                            web_rail_geometry_valid = rail_shared_pair_requests(rail_current_path, pair_requests);
+                            web_rail_geometry_valid = rail_shared_pair_requests(rail_current_path, pair_requests, {}, {}, rail_track_count);
+                            if (rail_track_count == 4U && web_rail_geometry_valid &&
+                                rail_four_track_connects_existing(pair_requests)) {
+                                web_rail_geometry_valid = false;
+                                rail_current_path_reason = "4線の接続は準備中";
+                            }
                             for (const auto& request : pair_requests) {
                                 const auto checked = rail_network.validate_track(request, terrain_heightfield, &water_geography);
                                 web_rail_maximum_grade = std::max(web_rail_maximum_grade, checked.maximum_grade);
@@ -118,11 +124,11 @@
                     const auto web_rail_kind = web_rail_station_active ? "Station" :
                         web_rail_depot_active ? "Depot" : "Track";
                     const auto web_rail_elevation = rail_selected_elevation;
-                    const bool web_double_track = rail_track_count == 2U;
+                    const bool web_double_track = rail_track_count >= 2U;
                     const double web_rail_distance = rail_pending_start ?
                         rail_path_length(rail_current_path) : 0.0;
                     const double web_rail_track_multiplier = web_double_track &&
-                        !rail_current_path_crossover ? 2.0 : 1.0;
+                        !rail_current_path_crossover ? static_cast<double>(rail_track_count) : 1.0;
                     const double web_rail_cost_distance = rail_current_path_has_paired_path ?
                         web_rail_distance + rail_path_length(rail_current_paired_path) :
                         web_rail_distance * web_rail_track_multiplier;
@@ -145,7 +151,7 @@
                                 rail_depot_placement_preview.reason : !web_rail_affordable ?
                                     std::string_view{"InsufficientFunds"} :
                                     rail_depot_placement_preview.reason) : !web_rail_geometry_valid ?
-                                (rail_track_count == 4U ? std::string_view{"4線の建設は準備中"} : rail_current_path_reason) : !web_rail_affordable ?
+                                (rail_track_count == 4U && (rail_pending_start_snap || rail_cursor_snap) ? std::string_view{"4線の接続は準備中"} : rail_current_path_reason) : !web_rail_affordable ?
                                     std::string_view{"InsufficientFunds"} : rail_pending_start ?
                                 (construction_anarchy && web_rail_construction_valid ?
                                     std::string_view{"Anarchy"} : rail_current_path_reason) :
