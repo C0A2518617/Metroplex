@@ -902,6 +902,9 @@ public:
     // click along the edge's from-to direction. Unbundled tracks retain the
     // existing corner and elevation boundaries.
     [[nodiscard]] std::size_t remove_track_section(RailEdgeId id, double edge_fraction = 0.5);
+    // Player-built edges from the same nonzero operation, across all lanes.
+    [[nodiscard]] std::vector<RailEdgeId> edges_in_build_operation(RailEdgeId id) const;
+    [[nodiscard]] std::size_t remove_build_operation(RailEdgeId id);
     bool remove_station(RailStationId id);
     bool remove_depot(RailDepotId id);
     RailServiceId create_service(std::string name, RailServiceType type,

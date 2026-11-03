@@ -2340,6 +2340,59 @@ std::size_t RailNetwork::remove_track_section(RailEdgeId id, double edge_fractio
     return section.size();
 }
 
+std::vector<RailEdgeId> RailNetwork::edges_in_build_operation(RailEdgeId id) const {
+    const auto* selected = find_edge(id);
+    if (selected == nullptr || !selected->enabled || selected->station_internal ||
+        selected->build_operation_id == 0U) return {};
+    std::vector<RailEdgeId> result;
+    for (const auto& edge : edges_) {
+        if (edge.enabled && !edge.station_internal &&
+            edge.build_operation_id == selected->build_operation_id) result.push_back(edge.id);
+    }
+    return result;
+}
+
+std::size_t RailNetwork::remove_build_operation(RailEdgeId id) {
+    const auto removal_order = edges_in_build_operation(id);
+    if (removal_order.empty()) return 0U;
+    const auto before = *this;
+    const std::unordered_set<RailEdgeId> removed(removal_order.begin(), removal_order.end());
+    std::unordered_set<RailNodeId> endpoints;
+    for (const auto& edge : edges_) if (removed.contains(edge.id)) {
+        endpoints.insert(edge.from);
+        endpoints.insert(edge.to);
+    }
+    for (const auto edge_id : removal_order) remove_bundle_edge(edge_id);
+    std::erase_if(edges_, [&](const RailEdge& edge) { return removed.contains(edge.id); });
+    for (auto& service : services_) {
+        const bool affected = std::any_of(service.route_edges.begin(), service.route_edges.end(),
+            [&](RailEdgeId edge_id) { return removed.contains(edge_id); });
+        std::erase_if(service.route_edges, [&](RailEdgeId edge_id) { return removed.contains(edge_id); });
+        if (affected) service.state = RailOperatingState::Disconnected;
+    }
+    ensure_station_topology();
+    std::unordered_set<RailNodeId> protected_nodes;
+    for (const auto& edge : edges_) {
+        protected_nodes.insert(edge.from);
+        protected_nodes.insert(edge.to);
+    }
+    for (const auto& station : stations_) {
+        const auto topology = station_topology_nodes(nodes_, edges_, station);
+        for (const auto node_id : endpoints)
+            if (contains_topology_node(topology, node_id)) protected_nodes.insert(node_id);
+    }
+    for (const auto& depot : depots_)
+        protected_nodes.insert(topology_node_at(nodes_, depot.x, depot.z, depot.elevation));
+    std::erase_if(nodes_, [&](const RailNode& node) {
+        return endpoints.contains(node.id) && !protected_nodes.contains(node.id);
+    });
+    recompute_connectivity();
+    (void)repair_disconnected_services();
+    recompute_hash();
+    if (!validate_bundles()) { *this = before; return 0U; }
+    return removal_order.size();
+}
+
 bool RailNetwork::remove_station(RailStationId id) {
     const auto station = std::find_if(stations_.begin(), stations_.end(),
         [id](const RailStation& value) { return value.id == id; });

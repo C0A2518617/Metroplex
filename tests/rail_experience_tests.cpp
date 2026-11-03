@@ -527,6 +527,15 @@ int main() {
         }) == 3);
         CHECK(merge.bundles().size() == 1U && merge.bundles()[0].lanes.size() == 2U && merge.validate_bundles());
         const auto lane_edge = merge.bundles()[0].lanes[0].edges.back().edge_id;
+        auto operation_removal = merge;
+        const auto operation_edges = operation_removal.edges_in_build_operation(lane_edge);
+        CHECK(operation_edges.size() == built.edge_ids.size());
+        CHECK(operation_removal.remove_build_operation(lane_edge) == operation_edges.size());
+        CHECK(operation_removal.bundles().empty() && operation_removal.validate_bundles());
+        CHECK(std::any_of(operation_removal.edges().begin(), operation_removal.edges().end(),
+            [&](const auto& edge) { return edge.id == single.edge; }));
+        CHECK(std::any_of(operation_removal.nodes().begin(), operation_removal.nodes().end(),
+            [&](const auto& node) { return node.id == single.to; }));
         CHECK(merge.remove_track_section(lane_edge, 0.5) > 0U);
         CHECK(std::any_of(merge.edges().begin(), merge.edges().end(), [&](const auto& edge) { return edge.id == single.edge; }));
         CHECK(merge.bundles().empty() && merge.validate_bundles());
@@ -637,6 +646,35 @@ int main() {
         CHECK(demolition.edges().empty() && demolition.bundles().empty() && demolition.validate_bundles());
     }
     {
+        rail::RailNetwork operations;
+        terrain::TerrainEditResult edit;
+        rail::RailPlayerBundleRequest pair_spec{{{0, 20}, {100, 20}}, {0, 1}, 2};
+        const std::vector<rail::RailTrackPlacementRequest> pair_requests{
+            {0, 17.8, 100, 17.8}, {0, 22.2, 100, 22.2}};
+        CHECK(operations.build_tracks_with_earthworks_atomic(pair_requests, terrain, edit,
+            nullptr, {}, &pair_spec).success());
+        const auto pair_id = operations.bundles()[0].id;
+        const auto pair_operation = operations.bundles()[0].build_operation_id;
+        rail::RailPlayerBundleRequest branch_spec{{{50, 17.8}, {50, -25}}, {0}, 1};
+        const std::vector<rail::RailTrackPlacementRequest> branch_requests{{50, 17.8, 50, -25}};
+        const auto branch = operations.build_tracks_with_earthworks_atomic(branch_requests, terrain,
+            edit, nullptr, {}, &branch_spec);
+        CHECK(branch.success() && operations.bundles().size() == 2U);
+        CHECK(operations.bundles()[1].build_operation_id != pair_operation);
+        const auto* pair = operations.bundle(pair_id);
+        CHECK(pair && pair->lanes[0].edges.size() == 2U);
+        const auto selected = pair->lanes[0].edges[0].edge_id;
+        const auto edges = operations.edges_in_build_operation(selected);
+        std::unordered_set<rail::RailEdgeId> expected;
+        for (const auto& lane : pair->lanes) for (const auto& entry : lane.edges)
+            expected.insert(entry.edge_id);
+        CHECK(expected.size() == 3U && edges.size() == expected.size());
+        for (const auto edge : edges) CHECK(expected.contains(edge));
+        CHECK(operations.remove_build_operation(selected) == expected.size());
+        CHECK(operations.bundle(pair_id) == nullptr && operations.validate_bundles());
+        CHECK(operations.edges().size() == 1U && operations.edges()[0].id == branch.edge_ids[0]);
+    }
+    {
         rail::RailNetwork junction_removal;
         terrain::TerrainEditResult junction_edit;
         rail::RailPlayerBundleRequest junction_spec{{{0, 20}, {100, 20}}, {0, 1}, 2};
@@ -652,6 +690,18 @@ int main() {
         const auto left_id = main_bundle->lanes[0].edges[0].edge_id;
         const auto right_id = main_bundle->lanes[0].edges[1].edge_id;
         const auto opposite_id = main_bundle->lanes[1].edges[0].edge_id;
+        auto operation_removal = junction_removal;
+        const auto operation_edges = operation_removal.edges_in_build_operation(left_id);
+        std::unordered_set<rail::RailEdgeId> expected;
+        for (const auto& lane : main_bundle->lanes) for (const auto& entry : lane.edges)
+            expected.insert(entry.edge_id);
+        CHECK(expected.size() == 3U && operation_edges.size() == expected.size());
+        for (const auto edge_id : operation_edges) CHECK(expected.contains(edge_id));
+        CHECK(operation_removal.remove_build_operation(left_id) == expected.size());
+        CHECK(operation_removal.bundle(main_bundle_id) == nullptr && operation_removal.validate_bundles());
+        CHECK(operation_removal.edges().size() == 1U && operation_removal.edges()[0].id == branch_track.edge);
+        CHECK(std::any_of(operation_removal.nodes().begin(), operation_removal.nodes().end(),
+            [&](const auto& node) { return node.id == branch_track.from; }));
         auto opposite_removal = junction_removal;
         CHECK(opposite_removal.remove_track_section(opposite_id, 0.25) == 2U);
         CHECK(opposite_removal.validate_bundles() && opposite_removal.bundle(main_bundle_id));
@@ -674,6 +724,10 @@ int main() {
         rail::RailNetwork unbundled_removal;
         const auto unbundled_track = unbundled_removal.build_track({0, 0, 100, 0}, terrain);
         CHECK(unbundled_track.success() && unbundled_removal.bundles().empty());
+        const auto before = unbundled_removal.state_hash();
+        CHECK(unbundled_removal.edges_in_build_operation(unbundled_track.edge).empty());
+        CHECK(unbundled_removal.remove_build_operation(unbundled_track.edge) == 0U);
+        CHECK(unbundled_removal.state_hash() == before);
         CHECK(unbundled_removal.remove_track_section(unbundled_track.edge) == 1U);
         CHECK(unbundled_removal.edges().empty() && unbundled_removal.validate_bundles());
     }
@@ -690,6 +744,20 @@ int main() {
     auto line = make_playable_line(terrain);
     CHECK(line.first_station != 0U && line.second_station != 0U &&
         line.depot != 0U && line.service != 0U && line.public_edge != 0U);
+    {
+        auto operation_removal = line.network;
+        const auto operation = operation_removal.allocate_build_operation_id();
+        const std::vector<rail::RailAlignmentPoint> centreline{
+            {line.first_port.x, line.first_port.z}, {line.second_port.x, line.second_port.z}};
+        const auto length = std::hypot(line.second_port.x - line.first_port.x,
+            line.second_port.z - line.first_port.z);
+        CHECK(operation_removal.create_bundle(operation, centreline, 4.4,
+            {{{line.public_edge, 0.0, length, true}}}) != 0U);
+        CHECK(operation_removal.remove_build_operation(line.public_edge) == 1U);
+        const auto* service = find_service(operation_removal, line.service);
+        CHECK(service && service->state == rail::RailOperatingState::Disconnected &&
+            service->route_edges.empty());
+    }
     // Programmatic construction and station topology are unbundled.
     for (const auto& edge : line.network.edges()) {
         CHECK(edge.bundle_id == 0U);
