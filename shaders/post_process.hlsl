@@ -773,7 +773,137 @@ float4 bloomDownsamplePS(FullscreenOutput input) : SV_TARGET {
     return float4(color, 1.0f);
 }
 
+
+// FSR 1 style edge-adaptive upscaling (EASU) of the HDR scene, evaluated in a
+// compressed domain so bright sky and lamps do not ring. The 12-tap footprint,
+// direction/length estimate and windowed Lanczos approximation follow AMD's
+// published FSR 1 algorithm; the result is clamped to the four nearest texels.
+// A light, range-limited sharpen (RCAS-like) uses bilinear neighbours.
+float3 easuCompress(float3 c) {
+    c = max(c, 0.0f);
+    return c / (1.0f + max(c.r, max(c.g, c.b)));
+}
+float3 easuExpand(float3 c) {
+    c = max(c, 0.0f);
+    return c / max(1.0f - max(c.r, max(c.g, c.b)), 1.0e-3f);
+}
+float easuLuma(float3 c) { return c.b * 0.5f + (c.r * 0.5f + c.g); }
+void easuSet(inout float2 dir, inout float len, float2 pp, bool biS, bool biT, bool biU, bool biV,
+    float lA, float lB, float lC, float lD, float lE) {
+    float w = 0.0f;
+    if (biS) w = (1.0f - pp.x) * (1.0f - pp.y);
+    if (biT) w = pp.x * (1.0f - pp.y);
+    if (biU) w = (1.0f - pp.x) * pp.y;
+    if (biV) w = pp.x * pp.y;
+    const float dc = lD - lC, cb = lC - lB;
+    float lenX = max(abs(dc), abs(cb));
+    lenX = lenX > 1.0e-6f ? 1.0f / lenX : 0.0f;
+    const float dirX = lD - lB;
+    dir.x += dirX * w;
+    lenX = saturate(abs(dirX) * lenX);
+    lenX *= lenX;
+    len += lenX * w;
+    const float ec = lE - lC, ca = lC - lA;
+    float lenY = max(abs(ec), abs(ca));
+    lenY = lenY > 1.0e-6f ? 1.0f / lenY : 0.0f;
+    const float dirY = lE - lA;
+    dir.y += dirY * w;
+    lenY = saturate(abs(dirY) * lenY);
+    lenY *= lenY;
+    len += lenY * w;
+}
+void easuTap(inout float3 accumulation, inout float weightSum, float2 offset, float2 dir, float2 len,
+    float lob, float clp, float3 color) {
+    float2 v;
+    v.x = offset.x * dir.x + offset.y * dir.y;
+    v.y = offset.x * (-dir.y) + offset.y * dir.x;
+    v *= len;
+    float d2 = min(v.x * v.x + v.y * v.y, clp);
+    float wB = 0.4f * d2 - 1.0f;
+    float wA = lob * d2 - 1.0f;
+    wB *= wB;
+    wA *= wA;
+    wB = 1.5625f * wB - 0.5625f;
+    const float w = wB * wA;
+    accumulation += color * w;
+    weightSum += w;
+}
+float3 easuLoad(int2 base, int2 offset, int2 size) {
+    return easuCompress(temporalCurrent.Load(int3(clamp(base + offset, int2(0, 0), size - 1), 0)).rgb);
+}
+float3 fsrScene(float2 uv) {
+    uint width, height;
+    temporalCurrent.GetDimensions(width, height);
+    const int2 size = int2(width, height);
+    float2 pp = uv * float2(size) - 0.5f;
+    const float2 fp = floor(pp);
+    pp -= fp;
+    const int2 base = int2(fp);
+    const float3 b = easuLoad(base, int2(0, -1), size), c = easuLoad(base, int2(1, -1), size);
+    const float3 e = easuLoad(base, int2(-1, 0), size), f = easuLoad(base, int2(0, 0), size);
+    const float3 g = easuLoad(base, int2(1, 0), size), h = easuLoad(base, int2(2, 0), size);
+    const float3 i = easuLoad(base, int2(-1, 1), size), j = easuLoad(base, int2(0, 1), size);
+    const float3 k = easuLoad(base, int2(1, 1), size), l = easuLoad(base, int2(2, 1), size);
+    const float3 n = easuLoad(base, int2(0, 2), size), o = easuLoad(base, int2(1, 2), size);
+    const float lB = easuLuma(b), lC = easuLuma(c), lE = easuLuma(e), lF = easuLuma(f), lG = easuLuma(g),
+        lH = easuLuma(h), lI = easuLuma(i), lJ = easuLuma(j), lK = easuLuma(k), lL = easuLuma(l),
+        lN = easuLuma(n), lO = easuLuma(o);
+    float2 dir = 0.0f;
+    float len = 0.0f;
+    easuSet(dir, len, pp, true, false, false, false, lB, lE, lF, lG, lJ);
+    easuSet(dir, len, pp, false, true, false, false, lC, lF, lG, lH, lK);
+    easuSet(dir, len, pp, false, false, true, false, lF, lI, lJ, lK, lN);
+    easuSet(dir, len, pp, false, false, false, true, lG, lJ, lK, lL, lO);
+    const float2 dir2 = dir * dir;
+    float dirR = dir2.x + dir2.y;
+    const bool zero = dirR < (1.0f / 32768.0f);
+    dirR = zero ? 1.0f : rsqrt(dirR);
+    dir.x = zero ? 1.0f : dir.x;
+    dir *= dirR;
+    len = len * 0.5f;
+    len *= len;
+    const float stretch = (dir.x * dir.x + dir.y * dir.y) / max(abs(dir.x), abs(dir.y));
+    const float2 len2 = float2(1.0f + (stretch - 1.0f) * len, 1.0f - 0.5f * len);
+    const float lob = 0.5f - 0.29f * len;
+    const float clp = 1.0f / lob;
+    const float3 min4 = min(min(f, g), min(j, k));
+    const float3 max4 = max(max(f, g), max(j, k));
+    float3 accumulation = 0.0f;
+    float weightSum = 0.0f;
+    easuTap(accumulation, weightSum, float2(0.0f, -1.0f) - pp, dir, len2, lob, clp, b);
+    easuTap(accumulation, weightSum, float2(1.0f, -1.0f) - pp, dir, len2, lob, clp, c);
+    easuTap(accumulation, weightSum, float2(-1.0f, 0.0f) - pp, dir, len2, lob, clp, e);
+    easuTap(accumulation, weightSum, float2(0.0f, 0.0f) - pp, dir, len2, lob, clp, f);
+    easuTap(accumulation, weightSum, float2(1.0f, 0.0f) - pp, dir, len2, lob, clp, g);
+    easuTap(accumulation, weightSum, float2(2.0f, 0.0f) - pp, dir, len2, lob, clp, h);
+    easuTap(accumulation, weightSum, float2(-1.0f, 1.0f) - pp, dir, len2, lob, clp, i);
+    easuTap(accumulation, weightSum, float2(0.0f, 1.0f) - pp, dir, len2, lob, clp, j);
+    easuTap(accumulation, weightSum, float2(1.0f, 1.0f) - pp, dir, len2, lob, clp, k);
+    easuTap(accumulation, weightSum, float2(2.0f, 1.0f) - pp, dir, len2, lob, clp, l);
+    easuTap(accumulation, weightSum, float2(0.0f, 2.0f) - pp, dir, len2, lob, clp, n);
+    easuTap(accumulation, weightSum, float2(1.0f, 2.0f) - pp, dir, len2, lob, clp, o);
+    float3 result = min(max4, max(min4, accumulation / max(weightSum, 1.0e-4f)));
+    // Range-limited sharpen against the four bilinear neighbours at output-pixel spacing.
+    const float sharpness = captureSample.w;
+    if (sharpness > 0.0f) {
+        const float3 north = easuCompress(temporalCurrent.SampleLevel(linearClamp,
+            uv + float2(0.0f, -inverseFullResolution.y), 0.0f).rgb);
+        const float3 south = easuCompress(temporalCurrent.SampleLevel(linearClamp,
+            uv + float2(0.0f, inverseFullResolution.y), 0.0f).rgb);
+        const float3 west = easuCompress(temporalCurrent.SampleLevel(linearClamp,
+            uv + float2(-inverseFullResolution.x, 0.0f), 0.0f).rgb);
+        const float3 east = easuCompress(temporalCurrent.SampleLevel(linearClamp,
+            uv + float2(inverseFullResolution.x, 0.0f), 0.0f).rgb);
+        const float3 average = (north + south + west + east) * 0.25f;
+        const float3 lowest = min(result, min(min(north, south), min(west, east)));
+        const float3 highest = max(result, max(max(north, south), max(west, east)));
+        result = clamp(result + (result - average) * (sharpness * 0.8f), lowest, highest);
+    }
+    return easuExpand(result);
+}
+
 float3 fxaaScene(float2 uv) {
+    [branch] if (captureSample.z > 0.5f) return fsrScene(uv);
     const float3 center = max(0.0f, temporalCurrent.SampleLevel(linearClamp, uv, 0.0f).rgb);
     const float3 north = max(0.0f, temporalCurrent.SampleLevel(linearClamp,
         uv + float2(0.0f, -inverseFullResolution.y), 0.0f).rgb);

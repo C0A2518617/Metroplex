@@ -11832,6 +11832,10 @@ void Dx12Renderer::render_frame() {
     constexpr std::size_t post_cbv_bytes=(sizeof(post_constants)+255U)&~std::size_t{255U};
     post_constants[1164] = capture_rotation_[0];
     post_constants[1165] = capture_rotation_[1];
+    // FSR1: EASU edge-adaptive upscaling (+ light sharpening) when the 3D target is smaller than the output.
+    post_constants[1166] = visual_tuning_.get(VisualTuningId::UpscaleMode) > .5F &&
+        scene_extent_.width < extent_.width ? 1.0F : 0.0F;
+    post_constants[1167] = visual_tuning_.get(VisualTuningId::UpscaleSharpness);
     post_constants[0] = 1.0F / static_cast<float>(scene_extent_.width);
     post_constants[1] = 1.0F / static_cast<float>(scene_extent_.height);
     post_constants[2] = 1.0F / static_cast<float>(ao_width);
