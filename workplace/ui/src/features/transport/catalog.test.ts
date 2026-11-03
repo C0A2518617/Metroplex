@@ -14,9 +14,9 @@ describe("transport catalog", () => {
 
   it("provides a four-track estimate and connection guidance", () => {
     const quad = transportCatalog.find((item) => item.id === "rail.track.quad");
-    expect(quad?.price).toBe("3,000?? / m");
-    expect(quad?.footprint).toContain("?13m");
-    expect(quad?.conditionJa).toContain("?????");
+    expect(quad?.price).toBe("3,000万円 / m");
+    expect(quad?.footprint).toContain("約13m");
+    expect(quad?.conditionJa).toContain("まだ接続できません");
   });
 
   it("overlays authoritative prices without replacing localized presentation metadata", () => {
