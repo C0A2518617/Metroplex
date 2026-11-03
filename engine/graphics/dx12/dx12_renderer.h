@@ -610,7 +610,7 @@ public:
         return visual_tuning_;
     }
     [[nodiscard]] VisualGpuBudgetStatus gpu_budget_status() const noexcept {
-        if (presentation_photo_) {
+        if (presentation_photo_ || deterministic_capture_ || unlimited_gpu_budget_) {
             auto photo=visual_tuning_;
             (void)photo.set(VisualTuningId::GpuTimeBudgetMs,0.F);
             return gpu_budget_controller_.status(photo);
@@ -1271,6 +1271,7 @@ private:
     temporal_jitter_policy::State temporal_jitter_state_{};
     bool temporal_history_valid_ = false;
     bool deterministic_capture_ = false;
+    bool unlimited_gpu_budget_ = false; // METROPLEX_UNLIMITED_GPU_BUDGET=1: reproducible stills at full quality
     std::uint32_t post_process_rtv_descriptor_size_ = 0U;
     std::uint32_t post_process_srv_descriptor_size_ = 0U;
     std::uint32_t dsv_descriptor_size_ = 0;
