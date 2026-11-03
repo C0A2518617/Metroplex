@@ -281,6 +281,15 @@ struct RailBundleLanePoint {
     double tangent_x, tangent_z;
 };
 
+struct RailBundleEnd {
+    RailBundleId bundle_id;
+    double s; // Mean of the lane-end centreline distances (spread <= 1e-3 m).
+    bool at_start;
+    std::vector<RailBundleLanePoint> lanes; // Actual lane endpoints, in bundle order.
+    std::vector<double> elevations;
+    double outward_tangent_x, outward_tangent_z; // Normalized mean lane tangent, pointing out.
+};
+
 struct RailEdge {
     RailEdgeId id = 0;
     RailNodeId from = 0;
@@ -1046,6 +1055,8 @@ public:
     // At a shared interval endpoint, the lower edge ID is selected.
     [[nodiscard]] std::optional<std::vector<RailBundleLanePoint>> resolve_bundle_station(
         RailBundleId bundle, double s) const;
+    // Resolves a free end of a multi-lane bundle from any of its end nodes.
+    [[nodiscard]] std::optional<RailBundleEnd> find_bundle_end_at_node(RailNodeId node) const;
     [[nodiscard]] bool validate_bundles(std::string* error = nullptr) const;
 
     [[nodiscard]] std::span<const RailNode> nodes() const noexcept { return nodes_; }

@@ -2060,6 +2060,62 @@ std::optional<std::vector<RailBundleLanePoint>> RailNetwork::resolve_bundle_stat
     return points;
 }
 
+std::optional<RailBundleEnd> RailNetwork::find_bundle_end_at_node(RailNodeId node) const {
+    if (!find_node(node)) return std::nullopt;
+    const auto degree = [this](RailNodeId id) {
+        return std::count_if(edges_.begin(), edges_.end(), [id](const auto& edge) {
+            return edge.enabled && (edge.from == id || edge.to == id);
+        });
+    };
+    if (degree(node) != 1) return std::nullopt;
+
+    for (const auto& b : bundles_) {
+        if (b.lanes.size() < 2U) continue;
+        for (const bool at_start : {true, false}) {
+            RailBundleEnd result{b.id, 0.0, at_start, {}, {}, 0.0, 0.0};
+            double min_s = std::numeric_limits<double>::infinity();
+            double max_s = -std::numeric_limits<double>::infinity();
+            bool contains_node = false, valid = true;
+            for (const auto& lane : b.lanes) {
+                if (lane.edges.empty()) { valid = false; break; }
+                const auto& entry = at_start ? lane.edges.front() : lane.edges.back();
+                const double end_s = at_start ? entry.s_begin : entry.s_end;
+                const auto* edge = find_edge(entry.edge_id);
+                if (!std::isfinite(end_s) || !edge || !edge->enabled) { valid = false; break; }
+                const auto* from = find_node(edge->from);
+                const auto* to = find_node(edge->to);
+                if (!from || !to) { valid = false; break; }
+                const bool use_from = at_start == entry.forward;
+                const auto* endpoint = use_from ? from : to;
+                if (degree(endpoint->id) != 1) { valid = false; break; }
+                const double dx = to->x - from->x, dz = to->z - from->z;
+                const double length = std::hypot(dx, dz);
+                if (!std::isfinite(length) || length <= 0.0) { valid = false; break; }
+                const double direction = entry.forward ? 1.0 : -1.0;
+                const double tx = direction * dx / length, tz = direction * dz / length;
+                result.lanes.push_back({lane.lane_index, edge->id, use_from ? 0.0 : 1.0,
+                    endpoint->x, endpoint->z, tx, tz});
+                result.elevations.push_back(endpoint->elevation);
+                result.s += end_s;
+                min_s = std::min(min_s, end_s);
+                max_s = std::max(max_s, end_s);
+                result.outward_tangent_x += tx;
+                result.outward_tangent_z += tz;
+                contains_node = contains_node || endpoint->id == node;
+            }
+            if (!valid || !contains_node || max_s - min_s > 1.0e-3) continue;
+            const double tangent_length = std::hypot(result.outward_tangent_x, result.outward_tangent_z);
+            if (!std::isfinite(tangent_length) || tangent_length <= 1.0e-12) continue;
+            const double outward = at_start ? -1.0 : 1.0;
+            result.outward_tangent_x *= outward / tangent_length;
+            result.outward_tangent_z *= outward / tangent_length;
+            result.s /= static_cast<double>(b.lanes.size());
+            return result;
+        }
+    }
+    return std::nullopt;
+}
+
 RailBundleId RailNetwork::create_bundle(RailBuildOperationId operation,
     std::span<const RailAlignmentPoint> centreline, double spacing,
     const std::vector<std::vector<RailBundleEdge>>& edges_per_lane, std::string* error) {
