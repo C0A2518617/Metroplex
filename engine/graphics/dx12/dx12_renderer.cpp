@@ -8648,6 +8648,35 @@ void Dx12Renderer::render_frame() {
             camera_constants[component] += jitter_x * camera_constants[12U + component];
             camera_constants[4U + component] += jitter_y * camera_constants[12U + component];
         }
+        if ((capture_lens_[0] != 0.0F || capture_lens_[1] != 0.0F) &&
+            camera_.projection == CameraProjection::Perspective) {
+            // Thin lens: move the eye by (lx, ly) in the camera right/up plane and shear the
+            // projection so the focus plane stays fixed; nearer and farther points blur.
+            const float focus = capture_focus_distance_ > 0.0F ? capture_focus_distance_ :
+                static_cast<float>(std::max(1.0, camera_.distance));
+            const auto row_scale = [&](std::size_t row) {
+                const float x = camera_constants[row * 4U], y = camera_constants[row * 4U + 1U],
+                    z = camera_constants[row * 4U + 2U];
+                return std::sqrt(x * x + y * y + z * z);
+            };
+            const float scale_x = row_scale(0U), scale_y = row_scale(1U);
+            if (scale_x > 0.0F && scale_y > 0.0F) {
+                std::array<float, 3U> eye_offset{};
+                for (std::size_t axis = 0U; axis < 3U; ++axis)
+                    eye_offset[axis] = capture_lens_[0] * camera_constants[axis] / scale_x +
+                        capture_lens_[1] * camera_constants[4U + axis] / scale_y;
+                for (std::size_t row = 0U; row < 2U; ++row) {
+                    float translation = 0.0F;
+                    for (std::size_t axis = 0U; axis < 3U; ++axis)
+                        translation += camera_constants[row * 4U + axis] * eye_offset[axis];
+                    camera_constants[row * 4U + 3U] -= translation;
+                }
+                for (std::size_t component = 0U; component < 4U; ++component) {
+                    camera_constants[component] += capture_lens_[0] * scale_x / focus * camera_constants[12U + component];
+                    camera_constants[4U + component] += capture_lens_[1] * scale_y / focus * camera_constants[12U + component];
+                }
+            }
+        }
     } else if (visual_quality_ == 2U) {
         const auto jitter_phase = temporal_jitter_policy::select(temporal_jitter_state_,
             camera_, scene_extent_.width, scene_extent_.height, capture_path && deterministic_capture_);
@@ -8843,7 +8872,7 @@ void Dx12Renderer::render_frame() {
     auto light_camera = cascade_cameras[active_cascades-1];
     auto light_camera_constants = cascade_constants[active_cascades-1];
     auto shadow_span = light_camera.world_height;
-    std::array<float, 132U> light_constants{};
+    std::array<float, 136U> light_constants{};
     static_assert(sizeof(light_constants) <= 768U, "Scene light CBV capacity exceeded");
     std::copy_n(cascade_constants[0].begin(), 18U, light_constants.begin());
     for (std::size_t i=1; i<cascade_constants.size(); ++i) {
@@ -8953,6 +8982,9 @@ void Dx12Renderer::render_frame() {
         light_constants[130] = cinematic_ ? 0.F : turf.humidity;
         light_constants[131] = visual_tuning_.get(VisualTuningId::VegetationBillboardShade);
     }
+    // Accumulation capture: cos/sin of the per-sample shadow tap rotation (1, 0 = unchanged).
+    light_constants[132] = capture_rotation_[0];
+    light_constants[133] = capture_rotation_[1];
     auto& light_buffer = light_constant_buffers_[frame_index_];
     if (!light_buffer) light_buffer = std::make_unique<Dx12Buffer>(device_.Get(),
         rhi::BufferDesc{768U, true}, std::span<const std::byte>{});
@@ -11796,8 +11828,10 @@ void Dx12Renderer::render_frame() {
         camera_.projection == previous_temporal_camera_.projection;
     const bool use_temporal_history = !(capture_path && deterministic_capture_) && visual_quality_ == 2U && inverse_valid &&
         temporal_history_valid_ && camera_history_compatible;
-    std::array<float, 1164U> post_constants{};
+    std::array<float, 1168U> post_constants{};
     constexpr std::size_t post_cbv_bytes=(sizeof(post_constants)+255U)&~std::size_t{255U};
+    post_constants[1164] = capture_rotation_[0];
+    post_constants[1165] = capture_rotation_[1];
     post_constants[0] = 1.0F / static_cast<float>(scene_extent_.width);
     post_constants[1] = 1.0F / static_cast<float>(scene_extent_.height);
     post_constants[2] = 1.0F / static_cast<float>(ao_width);

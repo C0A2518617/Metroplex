@@ -85,7 +85,13 @@ cbuffer PostProcessConstants : register(b0) {
     float4 currentClipRow1;
     float4 currentClipRow2;
     float4 currentClipRow3;
+    float4 captureSample; // accumulation capture: cos, sin of the per-sample tap rotation
 };
+
+float2 captureRotate(float2 v) {
+    return float2(captureSample.x * v.x - captureSample.y * v.y,
+        captureSample.y * v.x + captureSample.x * v.y);
+}
 
 float4 lakeClip(float3 p) {
     const float4 v=float4(p,1);
@@ -534,7 +540,7 @@ float4 ssaoPS(FullscreenOutput input) : SV_TARGET {
     float occlusion=0;
     [loop] for(uint sample=0;sample<sampleCount;++sample) {
         const float radius=sqrt((float(sample)+.5f)/float(sampleCount));
-        const float2 direction=diskDirections[sample];
+        const float2 direction=captureRotate(diskDirections[sample]);
         const float2 sampleUv=uv+direction*projectedRadius*radius/float2(aspectRatio,1);
         occlusion+=aoSample(sampleUv,p,n,aoRadius);
     }
@@ -593,7 +599,7 @@ float resolvedAmbientOcclusion(float2 uv,float depth) {
     [loop] for(uint i=0;i<tapCount;++i) {
         // Reduced tiers retain opposing pairs, avoiding a directional bias.
         const uint direction = tapCount==6U && i==5U ? 7U : i;
-        contact+=aoSample(uv+directions[direction]*projected/float2(aspectRatio,1),p,n,radius);
+        contact+=aoSample(uv+captureRotate(directions[direction])*projected/float2(aspectRatio,1),p,n,radius);
     }
     return broad*(1-min(.50f,contact*aoStrength*(.22f*8.0f/float(tapCount))*microFade*surface.w));
 }

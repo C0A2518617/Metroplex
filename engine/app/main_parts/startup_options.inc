@@ -688,6 +688,8 @@
         std::chrono::steady_clock::time_point capture_accumulation_start{};
         std::uint64_t capture_accumulation_index = 0U;
         std::uint64_t capture_accumulation_failed_samples = 0U;
+        double capture_dof_aperture = 0.0;       // lens radius in metres, 0 = pinhole
+        double capture_dof_focus_distance = 0.0; // metres, 0 = camera distance
         if (const auto value = launch_arguments.value(L"--perf-capture="); !value.empty()) perf_capture_path = value;
         if (const auto value = launch_arguments.value(L"--ui-icon-capture="); !value.empty()) ui_icon_capture_path = value;
         if (const auto value = launch_arguments.value(L"--ui-icon-capture-mode="); !value.empty()) ui_icon_capture_mode = value;
@@ -726,6 +728,16 @@
                 !launch_arguments.has_exact_flag(L"--perf-scene-png"))
                 throw std::runtime_error(
                     "capture-accumulation-seconds requires perf-ui-soak, perf-capture, perf-scene-capture and perf-scene-png");
+        }
+        if (const auto value = launch_arguments.value(L"--capture-dof-aperture="); !value.empty()) {
+            capture_dof_aperture = std::stod(value);
+            if (!std::isfinite(capture_dof_aperture) || capture_dof_aperture < 0.0 || capture_dof_aperture > 50.0)
+                throw std::runtime_error("capture-dof-aperture must be in [0, 50] metres");
+        }
+        if (const auto value = launch_arguments.value(L"--capture-dof-focus="); !value.empty()) {
+            capture_dof_focus_distance = std::stod(value);
+            if (!std::isfinite(capture_dof_focus_distance) || capture_dof_focus_distance < 0.0)
+                throw std::runtime_error("capture-dof-focus must be non-negative metres");
         }
         if (!perf_capture_path.empty()) {
             if (const auto value = launch_arguments.value(L"--perf-width="); !value.empty())

@@ -292,7 +292,16 @@ public:
         accumulation_samples_ = 0U;
         accumulation_restarts_ = 0U;
     }
-    void set_capture_jitter(float x, float y) noexcept { capture_jitter_ = {{x, y}}; }
+    // Per-sample state: sub-pixel jitter (scene pixels), a tap-rotation angle shared by the sun-shadow
+    // and ambient-occlusion filters (radians) and a thin-lens offset (world metres in the camera
+    // right/up plane, 0 = pinhole) with the focus distance (metres, 0 = camera distance).
+    void set_capture_sample(float jitter_x, float jitter_y, float rotation_radians,
+        float lens_x, float lens_y, float focus_distance) noexcept {
+        capture_jitter_ = {{jitter_x, jitter_y}};
+        capture_rotation_ = {{std::cos(rotation_radians), std::sin(rotation_radians)}};
+        capture_lens_ = {{lens_x, lens_y}};
+        capture_focus_distance_ = focus_distance;
+    }
     [[nodiscard]] bool request_accumulation_sample();
     [[nodiscard]] std::uint64_t capture_accumulation_samples() const noexcept { return accumulation_samples_; }
     [[nodiscard]] std::uint32_t capture_accumulation_restarts() const noexcept { return accumulation_restarts_; }
@@ -301,6 +310,9 @@ public:
         accumulation_active_ = false;
         deterministic_capture_ = false;
         capture_jitter_.reset();
+        capture_rotation_ = {{1.0F, 0.0F}};
+        capture_lens_ = {{0.0F, 0.0F}};
+        capture_focus_distance_ = 0.0F;
         accumulation_sum_.clear();
         accumulation_sum_.shrink_to_fit();
     }
@@ -1872,6 +1884,9 @@ private:
     std::optional<std::filesystem::path> pending_frame_capture_;
     std::optional<FrameCaptureResult> completed_frame_capture_;
     std::optional<std::array<float, 2U>> capture_jitter_;
+    std::array<float, 2U> capture_rotation_{{1.0F, 0.0F}};
+    std::array<float, 2U> capture_lens_{{0.0F, 0.0F}};
+    float capture_focus_distance_ = 0.0F;
     bool accumulation_active_ = false;
     bool accumulation_sample_pending_ = false;
     std::vector<float> accumulation_sum_;

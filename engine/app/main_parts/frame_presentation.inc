@@ -1931,9 +1931,20 @@
                                 }
                                 return value;
                             };
-                            renderer.set_capture_jitter(
-                                static_cast<float>(halton(capture_accumulation_index + 1U, 2U) - 0.5),
-                                static_cast<float>(halton(capture_accumulation_index + 1U, 3U) - 0.5));
+                            const auto sample = capture_accumulation_index + 1U;
+                            // Shadow/AO taps rotate by a golden-ratio fraction of a turn per sample; the lens
+                            // point is a Halton(5,7) disk sample (area-uniform).
+                            const double rotation = std::fmod(static_cast<double>(sample) * 0.6180339887498949, 1.0) *
+                                6.283185307179586;
+                            const double lens_radius = std::sqrt(halton(sample, 5U)) * capture_dof_aperture;
+                            const double lens_angle = halton(sample, 7U) * 6.283185307179586;
+                            renderer.set_capture_sample(
+                                static_cast<float>(halton(sample, 2U) - 0.5),
+                                static_cast<float>(halton(sample, 3U) - 0.5),
+                                static_cast<float>(rotation),
+                                static_cast<float>(lens_radius * std::cos(lens_angle)),
+                                static_cast<float>(lens_radius * std::sin(lens_angle)),
+                                static_cast<float>(capture_dof_focus_distance));
                             if (renderer.request_accumulation_sample()) ++capture_accumulation_index;
                         }
                     }
