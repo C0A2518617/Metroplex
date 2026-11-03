@@ -384,7 +384,9 @@
                     else if (!construction_anarchy && !rail_current_endpoint_alignment_valid)
                         rail_current_path_reason = "SharpAngle";
 
-                    if (rail_track_count == 4U && (rail_pending_start_snap || rail_cursor_snap)) {
+                    const auto four_continuation = rail_track_count == 4U ?
+                        rail_four_track_continuation(rail_current_path, rail_pending_start_snap) : std::nullopt;
+                    if (rail_track_count == 4U && (rail_pending_start_snap || rail_cursor_snap) && !four_continuation) {
                         rail_current_path_valid = false;
                         rail_current_path_reason = "4線の接続は準備中";
                     }
@@ -486,15 +488,22 @@
                                 rail_path_minimum_curve_radius(second)});
                         }
                         if (rail_track_count == 4U) {
-                            minimum_radius = std::min(minimum_radius, rail_path_minimum_curve_radius(rail_current_path) - 6.6);
-                            for (const double offset : {-6.6, -2.2, 2.2, 6.6}) {
-                                const auto lane = rail_offset_path(rail_current_path, offset);
-                                minimum_radius = std::min(minimum_radius, rail_path_minimum_curve_radius(lane));
-                                for (std::size_t i = 1U; i < lane.size(); ++i) {
-                                    const double centre_dx = rail_current_path[i].x - rail_current_path[i-1U].x;
-                                    const double centre_dz = rail_current_path[i].y - rail_current_path[i-1U].y;
-                                    if ((lane[i].x-lane[i-1U].x)*centre_dx + (lane[i].y-lane[i-1U].y)*centre_dz <= 0.0)
-                                        minimum_radius = 0.0;
+                            if (four_continuation) {
+                                minimum_radius = std::numeric_limits<double>::infinity();
+                                if (four_continuation->paths.size() != 4U) minimum_radius = 0.0;
+                                for (const auto& lane : four_continuation->paths)
+                                    minimum_radius = std::min(minimum_radius, rail_path_minimum_curve_radius(lane));
+                            } else {
+                                minimum_radius = std::min(minimum_radius, rail_path_minimum_curve_radius(rail_current_path) - 6.6);
+                                for (const double offset : {-6.6, -2.2, 2.2, 6.6}) {
+                                    const auto lane = rail_offset_path(rail_current_path, offset);
+                                    minimum_radius = std::min(minimum_radius, rail_path_minimum_curve_radius(lane));
+                                    for (std::size_t i = 1U; i < lane.size(); ++i) {
+                                        const double centre_dx = rail_current_path[i].x - rail_current_path[i-1U].x;
+                                        const double centre_dz = rail_current_path[i].y - rail_current_path[i-1U].y;
+                                        if ((lane[i].x-lane[i-1U].x)*centre_dx + (lane[i].y-lane[i-1U].y)*centre_dz <= 0.0)
+                                            minimum_radius = 0.0;
+                                    }
                                 }
                             }
                         }
@@ -503,7 +512,7 @@
                             rail_current_path_reason = "CurveTooTight";
                         }
                     }
-                    if (rail_pending_start && !merge && !rail_current_bundle_branch && (((double_track || rail_track_count == 4U) && !rail_current_path_has_paired_path && !rail_current_path_crossover) ||
+                    if (rail_pending_start && !merge && !rail_current_bundle_branch && !four_continuation && (((double_track || rail_track_count == 4U) && !rail_current_path_has_paired_path && !rail_current_path_crossover) ||
                         (rail_smooth_grade && !rail_alignment_heights(rail_current_path).empty()))) {
                         const auto paired_start_before_sampling = rail_current_paired_path.empty() ?
                             std::optional<RailWorldPoint>{} : std::optional<RailWorldPoint>{rail_current_paired_path.front()};
@@ -525,10 +534,13 @@
                             for (std::size_t i = 0; i < rail_current_path.size(); ++i)
                                 branch_centre.push_back({(rail_current_path[i].x + rail_current_paired_path[i].x)*0.5,
                                     (rail_current_path[i].y + rail_current_paired_path[i].y)*0.5});
-                        const bool pair_valid = !offset_pair || (rail_current_bundle_branch ?
+                        const auto sampled_continuation = rail_track_count == 4U ?
+                            rail_four_track_continuation(rail_current_path, rail_pending_start_snap) : std::nullopt;
+                        const bool pair_valid = !offset_pair || (sampled_continuation ?
+                            rail_four_track_continuation_requests(*sampled_continuation, pair_requests) : rail_current_bundle_branch ?
                             rail_shared_pair_requests(branch_centre, pair_requests, rail_current_path, rail_current_paired_path) :
                             rail_shared_pair_requests(rail_current_path, pair_requests, {}, {}, rail_track_count, merge_tapers[0], merge_tapers[1]));
-                        if (rail_track_count == 4U && pair_valid && rail_four_track_connects_existing(pair_requests)) {
+                        if (rail_track_count == 4U && pair_valid && rail_four_track_connects_existing(pair_requests, sampled_continuation ? std::span<const rail::RailAllowedConnection>{sampled_continuation->allowed_connections} : std::span<const rail::RailAllowedConnection>{})) {
                             rail_current_path_valid = false;
                             rail_current_path_reason = "4線の接続は準備中";
                         }

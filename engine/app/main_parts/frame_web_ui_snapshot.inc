@@ -46,10 +46,12 @@
                         rail_current_path_reason != "PairedPortTrackMismatch" &&
                         rail_current_path_reason != "PairedTrackUnavailable" &&
                         rail_current_path_reason != "PairedPathInvalid";
+                    const auto web_four_continuation = rail_track_count == 4U ?
+                        rail_four_track_continuation(rail_current_path, rail_pending_start_snap) : std::nullopt;
                     bool web_rail_geometry_valid = web_rail_station_active ?
                         rail_station_placement_preview.valid : web_rail_depot_active ?
                             rail_depot_placement_preview.valid : (rail_track_count != 4U ||
-                                (!rail_pending_start_snap && !rail_cursor_snap)) && (!rail_pending_start ||
+                                (!rail_pending_start_snap && !rail_cursor_snap) || web_four_continuation) && (!rail_pending_start ||
                                 ((construction_anarchy ?
                                     rail_path_has_constructible_segments(rail_current_path) :
                                     rail_current_path_valid) && web_rail_pair_contract_valid));
@@ -105,9 +107,11 @@
                             }
                         } else if ((rail_track_count == 2U || rail_track_count == 4U) && !rail_current_path_crossover) {
                             std::vector<rail::RailTrackPlacementRequest> pair_requests;
-                            web_rail_geometry_valid = rail_shared_pair_requests(rail_current_path, pair_requests, {}, {}, rail_track_count, merge_tapers[0], merge_tapers[1]);
+                            web_rail_geometry_valid = web_four_continuation ?
+                                rail_four_track_continuation_requests(*web_four_continuation, pair_requests) :
+                                rail_shared_pair_requests(rail_current_path, pair_requests, {}, {}, rail_track_count, merge_tapers[0], merge_tapers[1]);
                             if (rail_track_count == 4U && web_rail_geometry_valid &&
-                                rail_four_track_connects_existing(pair_requests)) {
+                                rail_four_track_connects_existing(pair_requests, web_four_continuation ? std::span<const rail::RailAllowedConnection>{web_four_continuation->allowed_connections} : std::span<const rail::RailAllowedConnection>{})) {
                                 web_rail_geometry_valid = false;
                                 rail_current_path_reason = "4線の接続は準備中";
                             }
@@ -153,7 +157,7 @@
                                 rail_depot_placement_preview.reason : !web_rail_affordable ?
                                     std::string_view{"InsufficientFunds"} :
                                     rail_depot_placement_preview.reason) : !web_rail_geometry_valid ?
-                                (rail_track_count == 4U && (rail_pending_start_snap || rail_cursor_snap) ? std::string_view{"4線の接続は準備中"} : rail_current_path_reason) : !web_rail_affordable ?
+                                (rail_track_count == 4U && (rail_pending_start_snap || rail_cursor_snap) && !web_four_continuation ? std::string_view{"4線の接続は準備中"} : rail_current_path_reason) : !web_rail_affordable ?
                                     std::string_view{"InsufficientFunds"} : rail_pending_start ?
                                 (construction_anarchy && web_rail_construction_valid ?
                                     std::string_view{"Anarchy"} : rail_current_path_reason) :

@@ -426,10 +426,12 @@
                                     rail_current_path_reason != "PairedPortTrackMismatch" &&
                                     rail_current_path_reason != "PairedTrackUnavailable" &&
                                     rail_current_path_reason != "PairedPathInvalid";
+                                const auto four_continuation = rail_track_count == 4U ?
+                                    rail_four_track_continuation(rail_current_path, rail_pending_start_snap) : std::nullopt;
                                 bool request_geometry_valid = (construction_anarchy ?
                                     rail_current_path.size() >= 2U : rail_current_path_valid) &&
                                     paired_track_contract_valid &&
-                                    (rail_track_count != 4U || (!rail_pending_start_snap && !rail_cursor_snap));
+                                    (rail_track_count != 4U || (!rail_pending_start_snap && !rail_cursor_snap) || four_continuation);
                                 const bool paired_track_approach = double_track &&
                                     rail_current_path_has_paired_path;
                                 const bool crossover = double_track && rail_current_path_crossover;
@@ -443,12 +445,14 @@
                                             rail_current_path, rail_current_paired_path);
                                     } else request_geometry_valid = false;
                                 } else if (request_geometry_valid && (double_track || rail_track_count == 4U) && !crossover) {
-                                    request_geometry_valid = rail_shared_pair_requests(rail_current_path, requests, {}, {}, rail_track_count, merge_tapers[0], merge_tapers[1]);
+                                    request_geometry_valid = four_continuation ?
+                                        rail_four_track_continuation_requests(*four_continuation, requests) :
+                                        rail_shared_pair_requests(rail_current_path, requests, {}, {}, rail_track_count, merge_tapers[0], merge_tapers[1]);
                                 } else if (request_geometry_valid) {
                                     request_geometry_valid = append_path(rail_current_path);
                                 }
                                 if (rail_track_count == 4U && request_geometry_valid &&
-                                    rail_four_track_connects_existing(requests)) {
+                                    rail_four_track_connects_existing(requests, four_continuation ? std::span<const rail::RailAllowedConnection>{four_continuation->allowed_connections} : std::span<const rail::RailAllowedConnection>{})) {
                                     request_geometry_valid = false;
                                     rail_current_path_reason = "4線の接続は準備中";
                                 }
@@ -460,7 +464,7 @@
                                 }
                                 if (!request_geometry_valid || requests.empty()) {
                                     const auto* construction_error =
-                                        rail_track_count == 4U && ((rail_pending_start_snap || rail_cursor_snap) ||
+                                        rail_track_count == 4U && (((rail_pending_start_snap || rail_cursor_snap) && !four_continuation) ||
                                             rail_current_path_reason == "4線の接続は準備中") ?
                                             "4線の接続は準備中" :
                                         rail_current_path_reason == "BuildingOccupied" ?
@@ -483,7 +487,8 @@
                                     const auto before_construction = rail_network.capture_persistent_state();
                                     terrain::TerrainEditResult rail_earthwork;
                                     rail::RailPlayerBundleRequest bundle_request;
-                                    const auto& bundle_centre = paired_track_approach ? paired_centre : rail_current_path;
+                                    const auto& bundle_centre = four_continuation ? four_continuation->centre : paired_track_approach ? paired_centre : rail_current_path;
+                                    if (four_continuation) bundle_request.allowed_connections = four_continuation->allowed_connections;
                                     for (const auto& point : bundle_centre)
                                         bundle_request.centreline.push_back({point.x, point.y});
                                     bundle_request.lane_count = (double_track || rail_track_count == 4U) && !crossover ? rail_track_count : 1U;
@@ -500,7 +505,7 @@
                                             -centre_dz * pair_dx + centre_dx * pair_dz > 0.0;
                                         for (std::size_t i = 0; i < requests.size(); ++i)
                                             bundle_request.request_lanes[i] = static_cast<std::uint8_t>(
-                                                second_is_positive ? i / lane_segments : bundle_request.lane_count - 1U - i / lane_segments);
+                                                (four_continuation || second_is_positive) ? i / lane_segments : bundle_request.lane_count - 1U - i / lane_segments);
                                     }
                                     const auto built = rail_network.build_tracks_with_earthworks_atomic(requests,
                                         terrain_heightfield, rail_earthwork, &water_geography,

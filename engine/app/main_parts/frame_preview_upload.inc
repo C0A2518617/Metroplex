@@ -518,7 +518,28 @@
                                 (void)append_rail_preview_mesh(rail_preview, lane_preview);
                             }
                         }
-                        if (preview_track_count == 4U) {
+                        const auto preview_continuation = preview_track_count == 4U ?
+                            rail_four_track_continuation(rail_current_path, rail_pending_start_snap) : std::nullopt;
+                        if (preview_continuation) {
+                            auto heights = rail_alignment_heights(preview_continuation->centre);
+                            if (heights.empty()) {
+                                const double offset = preview_elevation == rail::RailElevationMode::Elevated ? 6.0 :
+                                    preview_elevation == rail::RailElevationMode::Underground ? -6.0 : 0.0;
+                                for (const auto& point : preview_continuation->centre)
+                                    heights.push_back(terrain_heightfield.sample_render_height(point.x, point.y) + offset);
+                            }
+                            for (std::size_t lane = 0; lane < preview_continuation->paths.size(); ++lane) {
+                                const auto& path = preview_continuation->paths[lane];
+                                if (path.size() != heights.size() || path.size() < 2U) continue;
+                                auto lane_heights = heights;
+                                lane_heights.front() = preview_continuation->start_elevations[lane];
+                                std::vector<double> x, z;
+                                for (const auto& point : path) { x.push_back(point.x); z.push_back(point.y); }
+                                const auto mesh = graphics::build_rail_preview_mesh(x, z, 1U,
+                                    preview_elevation, &terrain_heightfield, lane_heights);
+                                (void)append_rail_preview_mesh(rail_preview, mesh);
+                            }
+                        } else if (preview_track_count == 4U) {
                             auto heights = rail_alignment_heights(rail_current_path);
                             if (heights.empty()) {
                                 const double vertical_offset = preview_elevation == rail::RailElevationMode::Elevated ? 6.0 :
