@@ -32,7 +32,7 @@ enum class VisualTuningId : std::size_t {
     TsunamiBandWidth, MidDetailDensity, NightAmbient,
     ColorContrast, ColorSaturation, ColorTemperature, ColorVignette, ColorGrain,
     BloomThreshold, BloomKnee, BloomRadius,
-    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, DynamicResolutionTargetMs, DynamicResolutionAutoTarget, ShadowLength, UpscaleMode, UpscaleSharpness, Count
+    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, DynamicResolutionTargetMs, DynamicResolutionAutoTarget, ShadowLength, UpscaleMode, UpscaleSharpness, BuildingWeather, Count
 };
 
 struct VisualTuningDescriptor {
@@ -151,6 +151,7 @@ inline constexpr std::array<VisualTuningDescriptor,
     {VisualTuningId::ShadowLength, "shadowLength", "shadow", "影の長さ倍率", .5F, 2.F, .1F, 1.F},
     {VisualTuningId::UpscaleMode, "upscaleMode", "performance", "Upscaler when the 3D scale is below 1 (0 bilinear, 1 FSR1 EASU)", 0.F, 1.F, 1.F, 1.F},
     {VisualTuningId::UpscaleSharpness, "upscaleSharpness", "performance", "FSR1 sharpening after upscaling", 0.F, 1.F, .05F, .35F},
+    {VisualTuningId::BuildingWeather, "buildingWeather", "material", "建物の汚れ(屋根の苔・壁の雨だれ)", 0.F, 2.F, .05F, .6F},
 }};
 
 [[nodiscard]] constexpr std::span<const VisualTuningDescriptor> visual_tuning_descriptors() noexcept {

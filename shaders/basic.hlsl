@@ -2873,6 +2873,35 @@ float4 shadeSurface(PixelInput input) {
                 assetAlbedo*=1.0f-fade*(.045f+stain*.37f);
             }
         }
+        // Building weathering: moss and soot on roofs, vertical rain streaks on walls. World-space
+        // procedural masks (no extra textures); strength is the profile setting times the GPU-budgeted
+        // decal strength, and the layer fades out with distance like the other decals.
+        if(!parcelGroundSurface && !assetWindowGraphic && !analyticPane && captureSample.z > 0.0f &&
+            decalTuning.y > 0.0f && materialTuning.w <= 1.0f) {
+            const float weatherFade=(1.0f-smoothstep(75.0f*decalTuning.x,260.0f*decalTuning.x,
+                length(input.worldPosition.xz-cameraOriginXZ)))*decalTuning.y*captureSample.z;
+            if(weatherFade>.001f) {
+                const float roofFace=smoothstep(.72f,.90f,normal.y);
+                const float wallFace=1.0f-smoothstep(.18f,.42f,abs(normal.y));
+                if(roofFace>.001f) {
+                    const float mossField=cinemaNoise(input.worldPosition.xz*.55f+3.7f)*.6f+
+                        cinemaNoise(input.worldPosition.xz*2.9f+17.3f)*.4f;
+                    const float moss=pow(saturate((mossField-.50f)*2.2f),1.4f);
+                    const float soot=cinemaNoise(input.worldPosition.xz*.9f+9.1f);
+                    assetAlbedo*=1.0f-roofFace*weatherFade*(.10f+.16f*soot);
+                    assetAlbedo=lerp(assetAlbedo,assetAlbedo*float3(.55f,.78f,.40f),
+                        saturate(roofFace*moss*weatherFade*.85f));
+                }
+                if(wallFace>.001f) {
+                    const float2 alongWall=normalize(float2(normal.z,-normal.x)+1.0e-5f);
+                    const float across=dot(input.worldPosition.xz,alongWall);
+                    const float streakNoise=cinemaNoise(float2(across*3.4f,input.worldPosition.y*.07f)+5.3f);
+                    const float streakBand=cinemaNoise(float2(across*.8f,input.worldPosition.y*.015f)+21.7f);
+                    const float streak=smoothstep(.48f,.74f,streakNoise)*(.45f+.55f*streakBand);
+                    assetAlbedo*=1.0f-wallFace*streak*weatherFade*(.30f+.30f*wetness);
+                }
+            }
+        }
         if((parcelGroundSurface||architecturalRelief)&&
             !assetWindowGraphic&&!analyticPane) {
             const float materialHeight=dot(assetAlbedo,float3(.2126f,.7152f,.0722f));
