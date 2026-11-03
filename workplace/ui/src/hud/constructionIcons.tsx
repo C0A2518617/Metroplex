@@ -30,11 +30,11 @@ function laneThumb(lanes: number, median = false, oneWay = false) {
   return <svg className="mp-build-thumb" viewBox={`0 0 ${W} ${H}`} aria-hidden="true" dangerouslySetInnerHTML={{ __html: s }} />;
 }
 
-/** Top-down rail drawing: sleepers and rails for one or two tracks. */
-function trackThumb(tracks: 1 | 2) {
+/** Top-down rail drawing: sleepers and rails for one, two or four tracks. */
+function trackThumb(tracks: 1 | 2 | 4) {
   const W = 64, H = 48;
   let s = `<rect width="${W}" height="${H}" fill="#2f3a2c"/>`;
-  const centres = tracks === 1 ? [24] : [15, 33];
+  const centres = tracks === 1 ? [24] : tracks === 2 ? [15, 33] : [6, 18, 30, 42];
   for (const y of centres) {
     s += `<rect y="${y - 6}" width="${W}" height="12" fill="#6d6458"/>`;
     for (let x = 2; x < W; x += 6) s += `<rect x="${x}" y="${y - 6}" width="3" height="12" fill="#4a3a2c"/>`;
@@ -134,7 +134,7 @@ export function ItemGlyph({ feature, item }: { feature: string; item: CompactIte
   };
   if (road[id]) return laneThumb(...road[id]);
   if (id === "road.builder") return svg(ROAD_ICON.custom);
-  if (id === "rail.track.single" || id === "rail.track.double") return trackThumb(id === "rail.track.single" ? 1 : 2);
+  if (id === "rail.track.single" || id === "rail.track.double" || id === "rail.track.quad") return trackThumb(id === "rail.track.single" ? 1 : id === "rail.track.quad" ? 4 : 2);
   if (id === "rail.station.local" || id === "rail.station.central") return stationThumb(id === "rail.station.central");
   if (id === "rail.depot") return svg('<path d="M3 21V10l9-6 9 6v11"/><path d="M7 21v-7h10v7"/><path d="M9 17h6"/>');
   if (id.startsWith("asset:")) return <>{laneThumb(2)}<span className="mp-build-star" aria-hidden="true">★</span></>;

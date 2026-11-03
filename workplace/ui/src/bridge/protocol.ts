@@ -53,7 +53,7 @@ export interface RailServiceState {
 export interface RailState {
   snapEnabled?: boolean;
   manualCurve?: boolean;
-  trackCount?: 1 | 2 | number;
+  trackCount?: 1 | 2 | 4 | number;
   elevationMode?: "Surface" | "Elevated" | "Underground" | string;
   heightOffset?: number;
   smoothGrade?: boolean;

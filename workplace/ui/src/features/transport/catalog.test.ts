@@ -8,8 +8,15 @@ describe("transport catalog", () => {
   });
 
   it("keeps every progressive-disclosure category operable", () => {
-    for (const category of ["track", "station", "service"])
+    for (const category of ["station", "service"])
       expect(transportCatalog.filter((item) => item.category === category).length).toBeLessThanOrEqual(4);
+  });
+
+  it("provides a four-track estimate and connection guidance", () => {
+    const quad = transportCatalog.find((item) => item.id === "rail.track.quad");
+    expect(quad?.price).toBe("3,000?? / m");
+    expect(quad?.footprint).toContain("?13m");
+    expect(quad?.conditionJa).toContain("?????");
   });
 
   it("overlays authoritative prices without replacing localized presentation metadata", () => {

@@ -62,6 +62,27 @@ describe("rail line editor commands", () => {
     }));
   });
 
+  it("restores four tracks and preserves zero height when returning to the track category", () => {
+    const postMessage = vi.fn();
+    vi.stubGlobal("window", { chrome: { webview: { postMessage } } });
+    expect(activateTransportCategory("track", "Elevated", 0, false, 4)?.id).toBe("rail.track.quad");
+    expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
+      type:"railTrackConfig", tracks:4, elevation:"Elevated", height:0,
+    }));
+  });
+
+  it.each([[4, "quad"], [3, "double"], [undefined, "double"]] as const)(
+    "selects the snapshot track count %s with fallback", (trackCount, selected) => {
+      vi.stubGlobal("window", { MetroplexI18n: { locale:"ja" } });
+      patchUiSession({ transportCategory:"track", transportSelection:"rail.track.single" });
+      authoritativeSnapshotStore.set({ type:"snapshot", unlocks:{ rail:true }, rail:{ trackCount } });
+      const markup = renderToStaticMarkup(<TransportTray close={() => {}} />);
+      expect(markup).toMatch(new RegExp(`data-mp-item-id="rail.track.${selected}"[^>]*aria-pressed="true"`));
+      for (const id of ["single", "double", "quad"])
+        expect(markup).toContain(`data-mp-item-id="rail.track.${id}"`);
+    },
+  );
+
   it("starts route editing as an action rather than selecting a service object", () => {
     const postMessage = vi.fn();
     vi.stubGlobal("window", { chrome: { webview: { postMessage } } });
