@@ -11,4 +11,10 @@ namespace metroplex::rail {
     std::span<const RailAlignmentPoint> centre, double offset,
     double taper_start_metres, double taper_end_metres);
 
+// Join each exact start point to its normal centreline offset over a positive
+// transition length. All lanes share samples; invalid inputs return no paths.
+[[nodiscard]] std::vector<std::vector<RailAlignmentPoint>> branch_lane_paths(
+    std::span<const RailAlignmentPoint> centre, std::span<const double> offsets,
+    std::span<const RailAlignmentPoint> start_points, double transition_metres);
+
 } // namespace metroplex::rail

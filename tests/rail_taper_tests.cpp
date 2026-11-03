@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <vector>
 
 using namespace metroplex::rail;
@@ -42,5 +43,43 @@ int main() {
     const auto constant = tapered_offset_path(centre, 2.2, 0, 0);
     CHECK(constant.size() == 2U && std::abs(constant.front().z-2.2) < 1e-6 &&
         std::abs(constant.back().z-2.2) < 1e-6);
+    {
+        const std::vector<double> offsets{-2.2, 2.2};
+        const std::vector<RailAlignmentPoint> starts{{0, -2.2}, {0, 2.2}};
+        const auto paths = branch_lane_paths(centre, offsets, starts, 30.0);
+        CHECK(paths.size() == 2U && paths[0].size() == paths[1].size());
+        for (std::size_t lane = 0; lane < paths.size(); ++lane) {
+            for (const auto& point : paths[lane]) {
+                CHECK(std::abs(point.z-offsets[lane]) < 1e-9);
+                CHECK(point.x >= 0.0 && point.x <= 100.0);
+            }
+        }
+        constexpr double angle = pi/12.0;
+        const double dx = std::cos(angle), dz = std::sin(angle);
+        const std::vector<RailAlignmentPoint> diagonal{{0, 0}, {60*dx, 60*dz}};
+        const auto branch = branch_lane_paths(diagonal, offsets, starts, 30.0);
+        CHECK(branch.size() == 2U && branch[0].size() == branch[1].size() && branch[0].size() > 2U);
+        for (std::size_t lane = 0; lane < branch.size(); ++lane) {
+            CHECK(branch[lane].front().x == starts[lane].x && branch[lane].front().z == starts[lane].z);
+            for (std::size_t i = 1; i < branch[lane].size(); ++i) {
+                const auto& point = branch[lane][i];
+                CHECK(point.x > branch[lane][i-1].x);
+                const double station = point.x*dx + point.z*dz;
+                if (station >= 30.0 - 1e-8)
+                    CHECK(std::abs(-point.x*dz + point.z*dx - offsets[lane]) < 1e-8);
+            }
+        }
+        for (std::size_t i = 0; i < branch[0].size(); ++i)
+            CHECK(-(branch[1][i].x-branch[0][i].x)*dz +
+                (branch[1][i].z-branch[0][i].z)*dx > 0.0);
+        CHECK(branch_lane_paths(diagonal, offsets, starts, 61.0).empty());
+        CHECK(branch_lane_paths(diagonal, offsets, starts, 0.0).empty());
+        const std::vector<double> invalid_offsets{0.0, std::numeric_limits<double>::infinity()};
+        CHECK(branch_lane_paths(diagonal, invalid_offsets, starts, 30.0).empty());
+        CHECK(branch_lane_paths({diagonal.data(), 1U}, offsets, starts, 30.0).empty());
+        CHECK(branch_lane_paths(diagonal, {offsets.data(), 1U}, starts, 30.0).empty());
+        const std::vector<RailAlignmentPoint> degenerate{{0, 0}, {0, 0}};
+        CHECK(branch_lane_paths(degenerate, offsets, starts, 30.0).empty());
+    }
     return 0;
 }

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 namespace metroplex::rail {
 
@@ -73,6 +74,44 @@ std::vector<RailAlignmentPoint> tapered_offset_path(std::span<const RailAlignmen
         const double miter = std::clamp(local_offset / (std::abs(denominator) > 0.45 ? denominator :
             (denominator < 0.0 ? -0.45 : 0.45)), -std::abs(local_offset)*2.2, std::abs(local_offset)*2.2);
         result.push_back({points[i].x + nx*miter, points[i].z + nz*miter});
+    }
+    return result;
+}
+
+std::vector<std::vector<RailAlignmentPoint>> branch_lane_paths(
+    std::span<const RailAlignmentPoint> centre, std::span<const double> offsets,
+    std::span<const RailAlignmentPoint> start_points, double transition_metres) {
+    if (offsets.empty() || offsets.size() != start_points.size() ||
+        !std::isfinite(transition_metres) || transition_metres <= 0.0) return {};
+    // The zero-offset path supplies exactly the same samples as every lane.
+    const auto samples = tapered_offset_path(centre, 0.0, transition_metres, 0.0);
+    if (samples.empty()) return {};
+    std::vector<double> distances(samples.size(), 0.0);
+    for (std::size_t i = 1; i < samples.size(); ++i)
+        distances[i] = distances[i-1] + std::hypot(samples[i].x-samples[i-1].x, samples[i].z-samples[i-1].z);
+
+    std::vector<std::vector<RailAlignmentPoint>> result;
+    result.reserve(offsets.size());
+    for (std::size_t lane = 0; lane < offsets.size(); ++lane) {
+        if (!std::isfinite(offsets[lane]) || !std::isfinite(start_points[lane].x) ||
+            !std::isfinite(start_points[lane].z)) return {};
+        auto path = tapered_offset_path(centre, offsets[lane], transition_metres, 0.0);
+        if (path.size() != samples.size()) return {};
+        const double dx = start_points[lane].x-centre.front().x;
+        const double dz = start_points[lane].z-centre.front().z;
+        for (std::size_t i = 0; i < path.size(); ++i) {
+            const double t = std::clamp(distances[i]/transition_metres, 0.0, 1.0);
+            const double remaining = 1.0-t*t*(3.0-2.0*t);
+            path[i].x += dx*remaining;
+            path[i].z += dz*remaining;
+            if (!std::isfinite(path[i].x) || !std::isfinite(path[i].z)) return {};
+        }
+        path.front() = start_points[lane];
+        for (std::size_t i = 1; i < path.size(); ++i) {
+            const double length = std::hypot(path[i].x-path[i-1].x, path[i].z-path[i-1].z);
+            if (!std::isfinite(length) || length <= 1.0e-8) return {};
+        }
+        result.push_back(std::move(path));
     }
     return result;
 }
