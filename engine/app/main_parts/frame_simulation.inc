@@ -388,6 +388,12 @@
                         rail_current_path_reason = "4線の接続は準備中";
                     }
                     const bool double_track = rail_track_count == 2U;
+                    const auto merge_tapers = rail_merge_tapers();
+                    const bool merge = merge_tapers[0] > 0.0 || merge_tapers[1] > 0.0;
+                    if (merge && rail_tapered_path(rail_current_path, 0.0, merge_tapers[0], merge_tapers[1]).empty()) {
+                        rail_current_path_valid = false;
+                        rail_current_path_reason = "TooShort";
+                    }
                     const auto is_station_port = [](const std::optional<rail::RailSnapTarget>& snap) {
                         return snap && snap->kind == rail::RailSnapKind::StationPort;
                     };
@@ -409,14 +415,14 @@
                         const auto paired_end = rail_cursor_snap ?
                             rail_network.parallel_track_target(*rail_cursor_snap) :
                             std::optional<rail::RailSnapTarget>{};
-                        if ((rail_pending_start_snap && !paired_start) ||
-                            (rail_cursor_snap && !paired_end)) {
+                        if (!merge && ((rail_pending_start_snap && !paired_start) ||
+                            (rail_cursor_snap && !paired_end))) {
                             // Double track is an explicit two-rail contract.
                             // Never turn it into one rail merely because the
                             // selected existing endpoint has no companion.
                             rail_current_path_valid = false;
                             rail_current_path_reason = "PairedTrackUnavailable";
-                        } else {
+                        } else if (!merge) {
                             const auto paired_start_point = paired_start ?
                                 std::optional<RailWorldPoint>{{paired_start->x, paired_start->z}} :
                                 std::optional<RailWorldPoint>{};
@@ -451,14 +457,21 @@
                             }
                         }
                     }
+                    if (merge && rail_pending_start) {
+                        rail_current_path = rail::sample_vertical_alignment_path<RailWorldPoint>(rail_current_path);
+                        if (rail_tapered_path(rail_current_path, 0.0, merge_tapers[0], merge_tapers[1]).empty()) {
+                            rail_current_path_valid = false;
+                            rail_current_path_reason = "TooShort";
+                        }
+                    }
                     if (!construction_anarchy && rail_current_path_valid) {
                         double minimum_radius = rail_path_minimum_curve_radius(rail_current_path);
                         if (double_track && rail_current_path_has_paired_path) {
                             minimum_radius = std::min(minimum_radius,
                                 rail_path_minimum_curve_radius(rail_current_paired_path));
                         } else if (double_track && !rail_current_path_crossover) {
-                            const auto first = rail_offset_path(rail_current_path, -2.2);
-                            const auto second = rail_offset_path(rail_current_path, 2.2);
+                            const auto first = rail_tapered_path(rail_current_path, -2.2, merge_tapers[0], merge_tapers[1]);
+                            const auto second = rail_tapered_path(rail_current_path, 2.2, merge_tapers[0], merge_tapers[1]);
                             minimum_radius = std::min({minimum_radius,
                                 rail_path_minimum_curve_radius(first),
                                 rail_path_minimum_curve_radius(second)});
@@ -481,7 +494,7 @@
                             rail_current_path_reason = "CurveTooTight";
                         }
                     }
-                    if (rail_pending_start && (((double_track || rail_track_count == 4U) && !rail_current_path_has_paired_path && !rail_current_path_crossover) ||
+                    if (rail_pending_start && !merge && (((double_track || rail_track_count == 4U) && !rail_current_path_has_paired_path && !rail_current_path_crossover) ||
                         (rail_smooth_grade && !rail_alignment_heights(rail_current_path).empty()))) {
                         const auto paired_start_before_sampling = rail_current_paired_path.empty() ?
                             std::optional<RailWorldPoint>{} : std::optional<RailWorldPoint>{rail_current_paired_path.front()};
@@ -498,7 +511,7 @@
                         const bool offset_pair = (double_track || rail_track_count == 4U) &&
                             !rail_current_path_has_paired_path && !rail_current_path_crossover;
                         std::vector<rail::RailTrackPlacementRequest> pair_requests;
-                        const bool pair_valid = !offset_pair || rail_shared_pair_requests(rail_current_path, pair_requests, {}, {}, rail_track_count);
+                        const bool pair_valid = !offset_pair || rail_shared_pair_requests(rail_current_path, pair_requests, {}, {}, rail_track_count, merge_tapers[0], merge_tapers[1]);
                         if (rail_track_count == 4U && pair_valid && rail_four_track_connects_existing(pair_requests)) {
                             rail_current_path_valid = false;
                             rail_current_path_reason = "4線の接続は準備中";

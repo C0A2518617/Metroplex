@@ -40,7 +40,9 @@
                         player_ui.active_option == ui::UiControlId::RailDepot;
                     const bool web_rail_construction_active = web_rail_track_active ||
                         web_rail_station_active || web_rail_depot_active;
+                    const auto merge_tapers = rail_merge_tapers();
                     const bool web_rail_pair_contract_valid =
+                        !((merge_tapers[0] > 0.0 || merge_tapers[1] > 0.0) && rail_current_path_reason == "TooShort") &&
                         rail_current_path_reason != "PairedPortTrackMismatch" &&
                         rail_current_path_reason != "PairedTrackUnavailable" &&
                         rail_current_path_reason != "PairedPathInvalid";
@@ -103,7 +105,7 @@
                             }
                         } else if ((rail_track_count == 2U || rail_track_count == 4U) && !rail_current_path_crossover) {
                             std::vector<rail::RailTrackPlacementRequest> pair_requests;
-                            web_rail_geometry_valid = rail_shared_pair_requests(rail_current_path, pair_requests, {}, {}, rail_track_count);
+                            web_rail_geometry_valid = rail_shared_pair_requests(rail_current_path, pair_requests, {}, {}, rail_track_count, merge_tapers[0], merge_tapers[1]);
                             if (rail_track_count == 4U && web_rail_geometry_valid &&
                                 rail_four_track_connects_existing(pair_requests)) {
                                 web_rail_geometry_valid = false;

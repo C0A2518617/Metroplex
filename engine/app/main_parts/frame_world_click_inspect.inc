@@ -411,7 +411,9 @@
                                     }
                                     return true;
                                 };
+                                const auto merge_tapers = rail_merge_tapers();
                                 const bool paired_track_contract_valid =
+                                    !((merge_tapers[0] > 0.0 || merge_tapers[1] > 0.0) && rail_current_path_reason == "TooShort") &&
                                     rail_current_path_reason != "PairedPortTrackMismatch" &&
                                     rail_current_path_reason != "PairedTrackUnavailable" &&
                                     rail_current_path_reason != "PairedPathInvalid";
@@ -432,7 +434,7 @@
                                             rail_current_path, rail_current_paired_path);
                                     } else request_geometry_valid = false;
                                 } else if (request_geometry_valid && (double_track || rail_track_count == 4U) && !crossover) {
-                                    request_geometry_valid = rail_shared_pair_requests(rail_current_path, requests, {}, {}, rail_track_count);
+                                    request_geometry_valid = rail_shared_pair_requests(rail_current_path, requests, {}, {}, rail_track_count, merge_tapers[0], merge_tapers[1]);
                                 } else if (request_geometry_valid) {
                                     request_geometry_valid = append_path(rail_current_path);
                                 }
@@ -478,14 +480,15 @@
                                     bundle_request.lane_count = (double_track || rail_track_count == 4U) && !crossover ? rail_track_count : 1U;
                                     bundle_request.request_lanes.resize(requests.size(), 0U);
                                     if (bundle_request.lane_count >= 2U) {
-                                        const auto lane_segments = rail_current_path.size() - 1U;
+                                        const auto lane_segments = requests.size() / bundle_request.lane_count;
                                         // Lane indices follow the centreline's left normal, even
                                         // when the player selected the other existing rail first.
                                         const double pair_dx = requests[lane_segments].start_x - requests[0].start_x;
                                         const double pair_dz = requests[lane_segments].start_z - requests[0].start_z;
                                         const double centre_dx = bundle_centre[1].x - bundle_centre[0].x;
                                         const double centre_dz = bundle_centre[1].y - bundle_centre[0].y;
-                                        const bool second_is_positive = -centre_dz * pair_dx + centre_dx * pair_dz > 0.0;
+                                        const bool second_is_positive = (merge_tapers[0] > 0.0 || merge_tapers[1] > 0.0) ||
+                                            -centre_dz * pair_dx + centre_dx * pair_dz > 0.0;
                                         for (std::size_t i = 0; i < requests.size(); ++i)
                                             bundle_request.request_lanes[i] = static_cast<std::uint8_t>(
                                                 second_is_positive ? i / lane_segments : bundle_request.lane_count - 1U - i / lane_segments);
