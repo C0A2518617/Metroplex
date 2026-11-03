@@ -24,8 +24,14 @@ cbuffer SceneLightConstants : register(b3) {
     float4 lightingResponse; // indirect sky, solar penumbra, glass reflection/transmission
     float4 materialResponse; // opaque grain, specular AA, disk shadow filter, reserved
     float4 gpuWorkTuning; // far shadow resolution, distant PCF, terrain detail, output height
-    float4 seasonalGround; // turf dormancy, autumn, humidity, reserved (presentation only)
+    float4 seasonalGround; // turf dormancy, autumn, humidity, billboard shade
+    float4 captureSample; // accumulation capture: cos, sin of the per-sample tap rotation, reserved
 };
+
+float2 captureRotate(float2 v) {
+    return float2(captureSample.x * v.x - captureSample.y * v.y,
+        captureSample.y * v.x + captureSample.x * v.y);
+}
 
 // Seasonal turf, applied after any cached terrain material so the season can
 // move without rebuilding tiles. Luminance-preserving: winter grass becomes
@@ -127,7 +133,7 @@ float sampleSunCascade(float3 clip, uint cascade, float3 normal) {
         const float softness=clamp(lightingResponse.y,.5,3);
         float blockerSum=0, blockers=0;
         [unroll] for(uint i=0;i<12;++i) {
-            int2 pixel=int2(clamp(uv*sunCascadeScale(cascade)/shadowTexelSize+disk[i]*6*softness,
+            int2 pixel=int2(clamp(uv*sunCascadeScale(cascade)/shadowTexelSize+captureRotate(disk[i])*6*softness,
                 0,sunCascadeScale(cascade)/shadowTexelSize-1));
             float z=directionalShadow.Load(int4(pixel,cascade,0));
             if(z<clip.z-bias){blockerSum+=z;blockers+=1;}
@@ -137,7 +143,7 @@ float sampleSunCascade(float3 clip, uint cascade, float3 normal) {
         float filtered=0;
         [unroll] for(uint i=0;i<12;++i)
             filtered+=directionalShadow.SampleCmpLevelZero(shadowSampler,
-                float3(sunCascadeUv(uv+disk[i]*radius*cascadeTexel,cascade),cascade),clip.z-bias);
+                float3(sunCascadeUv(uv+captureRotate(disk[i])*radius*cascadeTexel,cascade),cascade),clip.z-bias);
         return filtered/12;
     }
     if (shadowQuality > 1.5 && !reducedFilter) {
@@ -156,14 +162,14 @@ float sampleSunCascade(float3 clip, uint cascade, float3 normal) {
     if (shadowQuality < .5 || reducedFilter) {
         [unroll] for (uint i=0;i<4;++i)
             visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-                float3(sunCascadeUv(uv+float2((i&1)?.5:-.5,(i&2)?.5:-.5)*cascadeTexel,cascade),cascade),clip.z-bias);
+                float3(sunCascadeUv(uv+captureRotate(float2((i&1)?.5:-.5,(i&2)?.5:-.5))*cascadeTexel,cascade),cascade),clip.z-bias);
         return visibility*.25;
     }
     [unroll] for(int y=-1;y<=1;++y) {
         [unroll] for(int x=-1;x<=1;++x) {
             float weight=(x==0?2:1)*(y==0?2:1);
             visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-                float3(sunCascadeUv(uv+float2(x,y)*cascadeTexel*radius,cascade),cascade),clip.z-bias)*weight;
+                float3(sunCascadeUv(uv+captureRotate(float2(x,y))*cascadeTexel*radius,cascade),cascade),clip.z-bias)*weight;
         }
     }
     return visibility/16;

@@ -2483,6 +2483,15 @@ window.enrichCityArticle = (source, locale) => {
       '.system-layer:not([hidden])')),
     worldPointerAllowed: (target, frame, modal, pointer) =>
       target === frame && !modal && !pointer,
+    handleGameSpace: (event, keys, modal) => {
+      if (event.key !== ' ') return;
+      if (event.type === 'keyup') {
+        if (keys.release(event.keyCode)) event.preventDefault();
+      } else if (!modal && !window.MetroplexInputOwnership.isTextEntry(event.target)) {
+        event.preventDefault();
+        if (!event.repeat) keys.press(event.keyCode);
+      }
+    },
     createPointerTracker: () => {
       let captured = false;
       return {
@@ -2665,12 +2674,13 @@ window.enrichCityArticle = (source, locale) => {
     publishInputCapture(true);
   });
 
+  // Run before UI controls can stop propagation or activate on Space.
+  for (const phase of ['keydown', 'keyup']) {
+    document.addEventListener(phase, event =>
+      window.MetroplexInputOwnership.handleGameSpace(event, forwardedKeys, blockingModalOpen()), true);
+  }
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented) return;
-    // Space pauses the game. Without this it also clicks whichever button kept
-    // focus, such as the New City button, and restarts the world.
-    if (event.key === ' ' && !blockingModalOpen() && !textEntry(event.target) &&
-        document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
     if (event.key === 'F3' && !textEntry(event.target) && !blockingModalOpen()) {
       event.preventDefault(); event.stopImmediatePropagation();
       if (!event.repeat) toggleFps();

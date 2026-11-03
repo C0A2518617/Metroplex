@@ -4231,6 +4231,10 @@ float4 shadeSurface(PixelInput input) {
             lit+=albedo*sunColor*float3(1.14f,.96f,.42f)*daylight*
                 sss*(0.30f+0.70f*shadow)*0.48f*(1.0f-.72f*crownDepth)*cloudSun*canopySolarArea;
         }
+        // The complementary dither already weights coverage during transition;
+        // shade each surviving billboard sample at its full target value.
+        if ((input.vegetationData.y & (1U<<15U))!=0U)
+            lit*=seasonalGround.w;
     }
     const bool dataOverlay =
         (input.assetMaterial & 0x10000000U) != 0U;

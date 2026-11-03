@@ -5345,7 +5345,8 @@ static float vegetation_lod_scale_for_camera(const RoadCamera& camera,
     return std::clamp(feature_pixels / 14.0F * altitude_factor *
         (.25F / tuning.get(VisualTuningId::DetailPixelThreshold)) *
         tuning.get(VisualTuningId::DetailRadius) *
-        tuning.get(VisualTuningId::VegetationDetail), .5F, 2.0F);
+        tuning.get(VisualTuningId::VegetationDetail), .5F, 2.0F) *
+        tuning.get(VisualTuningId::VegetationLodBias);
 }
 
 unsigned Dx12Renderer::shadow_cascade_resolution(std::size_t cascade) const noexcept {
@@ -5459,7 +5460,7 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
                     if(variant<forest_species.size()) {
                         const auto selection=vegetation_screen_lod(
                             vegetation_chunk_projected_pixels(chunk,camera_,scene_extent_.height)*pixel_quality,
-                            prepared->lod);
+                            prepared->lod,visual_tuning_.get(VisualTuningId::VegetationBillboardPixels));
                         if(selection.plane_weight<255U) append(vegetation_color_draws_,tile,variant,chunk,
                             selection.geometry_lod,selection.plane_weight);
                         if(selection.plane_weight>0U) append(vegetation_color_draws_,tile,variant,chunk,
@@ -7497,6 +7498,15 @@ void Dx12Renderer::read_gpu_timestamp(std::uint32_t frame) {
         frame_metrics_.gpu_post_detail_ms[phase]=values[last]>=values[first] ?
             static_cast<double>(values[last]-values[first])*1000.0/static_cast<double>(timestamp_frequency_) : 0.0;
     }
+    // These three intervals are children of post composite (markers 24-25).
+    constexpr std::array<std::array<std::size_t, 2>, 3> composite_timestamps{{
+        {{44U, 45U}}, {{46U, 47U}}, {{48U, 49U}}}};
+    for (std::size_t phase = 0; phase < composite_timestamps.size(); ++phase) {
+        const auto [first, last] = composite_timestamps[phase];
+        frame_metrics_.gpu_post_composite_detail_ms[phase] = values[last] >= values[first] ?
+            static_cast<double>(values[last] - values[first]) * 1000.0 /
+                static_cast<double>(timestamp_frequency_) : 0.0;
+    }
     // read_gpu_timestamp is reached only after the existing same-slot fence wait.
     // This is the OLD submitted slot, not the render_frame camera now being built.
     if (native_glass_timestamp_tags_[frame].source_serial!=0U) {
@@ -7537,6 +7547,93 @@ bool Dx12Renderer::request_frame_capture(const std::filesystem::path& path) {
 std::optional<Dx12Renderer::FrameCaptureResult> Dx12Renderer::take_frame_capture_result() {
     auto result = std::move(completed_frame_capture_);
     completed_frame_capture_.reset();
+    return result;
+}
+
+bool Dx12Renderer::request_accumulation_sample() {
+    if (!accumulation_active_ || !initialized_ || pending_frame_capture_) return false;
+    accumulation_sample_pending_ = true;
+    pending_frame_capture_ = std::filesystem::path(L"accumulation-sample");
+    completed_frame_capture_.reset();
+    frame_metrics_.frame_capture_requested = true;
+    return true;
+}
+
+namespace {
+float srgb_byte_to_linear(std::uint8_t value) noexcept {
+    const float c = static_cast<float>(value) / 255.0F;
+    return c <= 0.04045F ? c / 12.92F : std::pow((c + 0.055F) / 1.055F, 2.4F);
+}
+std::uint8_t linear_to_srgb_byte(float value) noexcept {
+    const float c = std::clamp(value, 0.0F, 1.0F);
+    const float s = c <= 0.0031308F ? c * 12.92F : 1.055F * std::pow(c, 1.0F / 2.4F) - 0.055F;
+    return static_cast<std::uint8_t>(std::lround(std::clamp(s, 0.0F, 1.0F) * 255.0F));
+}
+} // namespace
+
+Dx12Renderer::CaptureAccumulationResult Dx12Renderer::finish_capture_accumulation(
+    const std::filesystem::path& png) {
+    CaptureAccumulationResult result{};
+    result.width = accumulation_width_;
+    result.height = accumulation_height_;
+    result.samples = accumulation_samples_;
+    result.restarts = accumulation_restarts_;
+    result.buffer_bytes = accumulation_sum_.size() * sizeof(float);
+    if (accumulation_samples_ == 0U || accumulation_sum_.empty()) {
+        result.error = "no accumulation samples";
+        return result;
+    }
+    const auto width = accumulation_width_;
+    const auto height = accumulation_height_;
+    const auto row_bytes = static_cast<std::size_t>(width) * 4U;
+    std::vector<std::byte> pixels(row_bytes * height);
+    const float inverse = 1.0F / static_cast<float>(accumulation_samples_);
+    for (std::size_t pixel = 0U; pixel < static_cast<std::size_t>(width) * height; ++pixel) {
+        // Stored as R,G,B linear sums; output is top-down BGRA.
+        pixels[pixel * 4U + 0U] = std::byte{linear_to_srgb_byte(accumulation_sum_[pixel * 3U + 2U] * inverse)};
+        pixels[pixel * 4U + 1U] = std::byte{linear_to_srgb_byte(accumulation_sum_[pixel * 3U + 1U] * inverse)};
+        pixels[pixel * 4U + 2U] = std::byte{linear_to_srgb_byte(accumulation_sum_[pixel * 3U + 0U] * inverse)};
+        pixels[pixel * 4U + 3U] = std::byte{255};
+    }
+    std::error_code directory_error;
+    if (!png.parent_path().empty()) std::filesystem::create_directories(png.parent_path(), directory_error);
+    const auto com_result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if (FAILED(com_result) && com_result != RPC_E_CHANGED_MODE) {
+        result.error = "failed to initialize PNG COM apartment";
+        return result;
+    }
+    try {
+        ComPtr<IWICImagingFactory> factory;
+        throw_if_failed(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+            CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)), "Create accumulation PNG factory");
+        ComPtr<IWICStream> output;
+        throw_if_failed(factory->CreateStream(&output), "Create accumulation PNG stream");
+        throw_if_failed(output->InitializeFromFilename(png.c_str(), GENERIC_WRITE),
+            "Open accumulation PNG output");
+        ComPtr<IWICBitmapEncoder> encoder;
+        throw_if_failed(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder),
+            "Create accumulation PNG encoder");
+        throw_if_failed(encoder->Initialize(output.Get(), WICBitmapEncoderNoCache),
+            "Initialize accumulation PNG encoder");
+        ComPtr<IWICBitmapFrameEncode> frame;
+        ComPtr<IPropertyBag2> options;
+        throw_if_failed(encoder->CreateNewFrame(&frame, &options), "Create accumulation PNG frame");
+        throw_if_failed(frame->Initialize(options.Get()), "Initialize accumulation PNG frame");
+        throw_if_failed(frame->SetSize(width, height), "Set accumulation PNG size");
+        WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
+        throw_if_failed(frame->SetPixelFormat(&format), "Set accumulation PNG pixels");
+        if (!IsEqualGUID(format, GUID_WICPixelFormat32bppBGRA))
+            throw std::runtime_error("PNG encoder rejected BGRA pixels");
+        throw_if_failed(frame->WritePixels(height, static_cast<UINT>(row_bytes),
+            static_cast<UINT>(pixels.size()), reinterpret_cast<BYTE*>(pixels.data())),
+            "Write accumulation PNG pixels");
+        throw_if_failed(frame->Commit(), "Commit accumulation PNG frame");
+        throw_if_failed(encoder->Commit(), "Commit accumulation PNG image");
+        result.success = true;
+    } catch (const std::exception& error) {
+        result.error = error.what();
+    }
+    if (SUCCEEDED(com_result)) CoUninitialize();
     return result;
 }
 
@@ -7589,6 +7686,37 @@ Dx12Renderer::FrameCaptureResult Dx12Renderer::finish_frame_capture(
         metrics.frame_capture_cpu_readback_ms =
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - readback_started).count();
         result.error = "failed to map capture readback";
+        return result;
+    }
+    if (accumulation_sample_pending_) {
+        // Timed accumulation: add the scene-only frame (top-down BGRA8) in
+        // linear light. A size change restarts the average.
+        accumulation_sample_pending_ = false;
+        static const auto lut = [] {
+            std::array<float, 256U> table{};
+            for (std::size_t i = 0U; i < table.size(); ++i)
+                table[i] = srgb_byte_to_linear(static_cast<std::uint8_t>(i));
+            return table;
+        }();
+        const std::size_t pixel_count = static_cast<std::size_t>(width) * height;
+        if (accumulation_width_ != width || accumulation_height_ != height ||
+            accumulation_sum_.size() != pixel_count * 3U) {
+            if (accumulation_samples_ != 0U) ++accumulation_restarts_;
+            accumulation_width_ = width;
+            accumulation_height_ = height;
+            accumulation_sum_.assign(pixel_count * 3U, 0.0F);
+            accumulation_samples_ = 0U;
+        }
+        for (std::size_t pixel = 0U; pixel < pixel_count; ++pixel) {
+            const auto* bgra = reinterpret_cast<const std::uint8_t*>(non_ui_pixels.data()) + pixel * 4U;
+            accumulation_sum_[pixel * 3U + 0U] += lut[bgra[2]];
+            accumulation_sum_[pixel * 3U + 1U] += lut[bgra[1]];
+            accumulation_sum_[pixel * 3U + 2U] += lut[bgra[0]];
+        }
+        ++accumulation_samples_;
+        metrics.frame_capture_cpu_readback_ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - readback_started).count();
+        result.success = true;
         return result;
     }
     result.pixel_hash = hash_pixels(final_pixels);
@@ -8512,7 +8640,44 @@ void Dx12Renderer::render_frame() {
     // Cull detailed meshes with their original bounded distance; only the
     // terrain backdrop needs the long, zoom-independent projection horizon.
     auto detail_camera_constants = camera_root_constants(camera_, static_cast<double>(aspect), true);
-    if (visual_quality_ == 2U) {
+    if (capture_jitter_) {
+        // Timed accumulation capture: explicit sub-pixel offset at any quality.
+        const auto jitter_x = (*capture_jitter_)[0] * 2.0F / static_cast<float>(scene_extent_.width);
+        const auto jitter_y = (*capture_jitter_)[1] * 2.0F / static_cast<float>(scene_extent_.height);
+        for (std::size_t component = 0U; component < 4U; ++component) {
+            camera_constants[component] += jitter_x * camera_constants[12U + component];
+            camera_constants[4U + component] += jitter_y * camera_constants[12U + component];
+        }
+        if ((capture_lens_[0] != 0.0F || capture_lens_[1] != 0.0F) &&
+            camera_.projection == CameraProjection::Perspective) {
+            // Thin lens: move the eye by (lx, ly) in the camera right/up plane and shear the
+            // projection so the focus plane stays fixed; nearer and farther points blur.
+            const float focus = capture_focus_distance_ > 0.0F ? capture_focus_distance_ :
+                static_cast<float>(std::max(1.0, camera_.distance));
+            const auto row_scale = [&](std::size_t row) {
+                const float x = camera_constants[row * 4U], y = camera_constants[row * 4U + 1U],
+                    z = camera_constants[row * 4U + 2U];
+                return std::sqrt(x * x + y * y + z * z);
+            };
+            const float scale_x = row_scale(0U), scale_y = row_scale(1U);
+            if (scale_x > 0.0F && scale_y > 0.0F) {
+                std::array<float, 3U> eye_offset{};
+                for (std::size_t axis = 0U; axis < 3U; ++axis)
+                    eye_offset[axis] = capture_lens_[0] * camera_constants[axis] / scale_x +
+                        capture_lens_[1] * camera_constants[4U + axis] / scale_y;
+                for (std::size_t row = 0U; row < 2U; ++row) {
+                    float translation = 0.0F;
+                    for (std::size_t axis = 0U; axis < 3U; ++axis)
+                        translation += camera_constants[row * 4U + axis] * eye_offset[axis];
+                    camera_constants[row * 4U + 3U] -= translation;
+                }
+                for (std::size_t component = 0U; component < 4U; ++component) {
+                    camera_constants[component] += capture_lens_[0] * scale_x / focus * camera_constants[12U + component];
+                    camera_constants[4U + component] += capture_lens_[1] * scale_y / focus * camera_constants[12U + component];
+                }
+            }
+        }
+    } else if (visual_quality_ == 2U) {
         const auto jitter_phase = temporal_jitter_policy::select(temporal_jitter_state_,
             camera_, scene_extent_.width, scene_extent_.height, capture_path && deterministic_capture_);
         const auto jitter = temporal_jitter(jitter_phase);
@@ -8707,7 +8872,7 @@ void Dx12Renderer::render_frame() {
     auto light_camera = cascade_cameras[active_cascades-1];
     auto light_camera_constants = cascade_constants[active_cascades-1];
     auto shadow_span = light_camera.world_height;
-    std::array<float, 132U> light_constants{};
+    std::array<float, 136U> light_constants{};
     static_assert(sizeof(light_constants) <= 768U, "Scene light CBV capacity exceeded");
     std::copy_n(cascade_constants[0].begin(), 18U, light_constants.begin());
     for (std::size_t i=1; i<cascade_constants.size(); ++i) {
@@ -8815,8 +8980,11 @@ void Dx12Renderer::render_frame() {
         light_constants[128] = cinematic_ ? 0.F : turf.dormancy;
         light_constants[129] = cinematic_ ? 0.F : turf.autumn;
         light_constants[130] = cinematic_ ? 0.F : turf.humidity;
-        light_constants[131] = 0.F;
+        light_constants[131] = visual_tuning_.get(VisualTuningId::VegetationBillboardShade);
     }
+    // Accumulation capture: cos/sin of the per-sample shadow tap rotation (1, 0 = unchanged).
+    light_constants[132] = capture_rotation_[0];
+    light_constants[133] = capture_rotation_[1];
     auto& light_buffer = light_constant_buffers_[frame_index_];
     if (!light_buffer) light_buffer = std::make_unique<Dx12Buffer>(device_.Get(),
         rhi::BufferDesc{768U, true}, std::span<const std::byte>{});
@@ -11660,8 +11828,14 @@ void Dx12Renderer::render_frame() {
         camera_.projection == previous_temporal_camera_.projection;
     const bool use_temporal_history = !(capture_path && deterministic_capture_) && visual_quality_ == 2U && inverse_valid &&
         temporal_history_valid_ && camera_history_compatible;
-    std::array<float, 1164U> post_constants{};
+    std::array<float, 1168U> post_constants{};
     constexpr std::size_t post_cbv_bytes=(sizeof(post_constants)+255U)&~std::size_t{255U};
+    post_constants[1164] = capture_rotation_[0];
+    post_constants[1165] = capture_rotation_[1];
+    // FSR1: EASU edge-adaptive upscaling (+ light sharpening) when the 3D target is smaller than the output.
+    post_constants[1166] = visual_tuning_.get(VisualTuningId::UpscaleMode) > .5F &&
+        scene_extent_.width < extent_.width ? 1.0F : 0.0F;
+    post_constants[1167] = visual_tuning_.get(VisualTuningId::UpscaleSharpness);
     post_constants[0] = 1.0F / static_cast<float>(scene_extent_.width);
     post_constants[1] = 1.0F / static_cast<float>(scene_extent_.height);
     post_constants[2] = 1.0F / static_cast<float>(ao_width);
@@ -12174,6 +12348,7 @@ void Dx12Renderer::render_frame() {
     composite_barriers[1].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
     command_list_->ResourceBarrier(bloom_enabled ? 2U : 1U, composite_barriers);
     bool cloud_volume_ready=false;
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 44U);
     if(experimental_cloud_volume_lut_ && cloud_volume_lut_target_ && cloud_volume_lut_pipeline_ &&
         tone_map_cloud_pipeline_ && tone_map_normal_cloud_pipeline_ && tone_map_ground_air_cloud_pipeline_ &&
         photo_prepare_cloud_pipeline_) {
@@ -12194,6 +12369,7 @@ void Dx12Renderer::render_frame() {
         command_list_->ResourceBarrier(1U,&cloud_barrier);
         cloud_volume_ready=true;
     }
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 45U);
     frame_metrics_.cloud_volume_lut_selected=cloud_volume_ready;
     if (photo_effects_[1] > 0.0F) {
         const auto transition_photo = [&](ID3D12Resource* resource, bool to_render) {
@@ -12306,6 +12482,7 @@ void Dx12Renderer::render_frame() {
         ground_air_lut_target_.Get()!=nullptr && ground_air_lut_pipeline_state_.Get()!=nullptr &&
         tone_map_ground_air_pipeline_state_.Get()!=nullptr,
         post_constants[55],post_constants[60],post_constants[61],post_constants[62]);
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 46U);
     if(use_ground_air) {
         D3D12_RESOURCE_BARRIER barrier{};
         barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -12325,6 +12502,7 @@ void Dx12Renderer::render_frame() {
         std::swap(barrier.Transition.StateBefore,barrier.Transition.StateAfter);
         command_list_->ResourceBarrier(1U,&barrier);
     }
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 47U);
     command_list_->OMSetRenderTargets(1U, &tone_output_rtv, FALSE, nullptr);
     command_list_->RSSetViewports(1U, &output_viewport);
     command_list_->RSSetScissorRects(1U, &output_scissor);
@@ -12338,7 +12516,9 @@ void Dx12Renderer::render_frame() {
          normal_composite ? tone_map_normal_cloud_pipeline_.Get() : tone_map_cloud_pipeline_.Get()) :
         (use_ground_air ? tone_map_ground_air_pipeline_state_.Get() :
          normal_composite ? tone_map_normal_pipeline_state_.Get() : tone_map_pipeline_state_.Get()));
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 48U);
     counted_draw(DrawPass::Post, 3U, 1U, 0U, 0U);
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 49U);
     ++frame_metrics_.draw_calls;
     ++frame_metrics_.triangles;
     // NATIVE_GLASS_TONEMAP_END / NATIVE_GLASS_COMPOSITE_BEGIN.

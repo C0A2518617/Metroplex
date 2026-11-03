@@ -150,7 +150,7 @@ struct NativeGlassSnapshot {
 class Dx12Renderer final : public rhi::RenderDevice {
 public:
     static constexpr std::uint32_t frame_count = 2;
-    static constexpr std::uint32_t timestamps_per_frame = 44;
+    static constexpr std::uint32_t timestamps_per_frame = 50;
 
     Dx12Renderer();
     ~Dx12Renderer() override;
@@ -272,6 +272,50 @@ public:
     // on the exported frame; ordinary frames retain their normal TAA behavior.
     void set_deterministic_capture(bool enabled) noexcept { deterministic_capture_ = enabled; }
     [[nodiscard]] std::optional<FrameCaptureResult> take_frame_capture_result();
+
+    // Timed still-capture accumulation. Each sample is a scene-only frame
+    // rendered with an explicit sub-pixel jitter; the CPU averages them in
+    // linear light and writes one PNG. Used only by --capture-accumulation-seconds.
+    struct CaptureAccumulationResult {
+        bool success = false;
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+        std::uint64_t samples = 0;
+        std::uint32_t restarts = 0;
+        std::size_t buffer_bytes = 0;
+        std::string error;
+    };
+    void begin_capture_accumulation() noexcept {
+        accumulation_active_ = true;
+        deterministic_capture_ = true;
+        accumulation_sum_.clear();
+        accumulation_samples_ = 0U;
+        accumulation_restarts_ = 0U;
+    }
+    // Per-sample state: sub-pixel jitter (scene pixels), a tap-rotation angle shared by the sun-shadow
+    // and ambient-occlusion filters (radians) and a thin-lens offset (world metres in the camera
+    // right/up plane, 0 = pinhole) with the focus distance (metres, 0 = camera distance).
+    void set_capture_sample(float jitter_x, float jitter_y, float rotation_radians,
+        float lens_x, float lens_y, float focus_distance) noexcept {
+        capture_jitter_ = {{jitter_x, jitter_y}};
+        capture_rotation_ = {{std::cos(rotation_radians), std::sin(rotation_radians)}};
+        capture_lens_ = {{lens_x, lens_y}};
+        capture_focus_distance_ = focus_distance;
+    }
+    [[nodiscard]] bool request_accumulation_sample();
+    [[nodiscard]] std::uint64_t capture_accumulation_samples() const noexcept { return accumulation_samples_; }
+    [[nodiscard]] std::uint32_t capture_accumulation_restarts() const noexcept { return accumulation_restarts_; }
+    [[nodiscard]] CaptureAccumulationResult finish_capture_accumulation(const std::filesystem::path& png);
+    void end_capture_accumulation() noexcept {
+        accumulation_active_ = false;
+        deterministic_capture_ = false;
+        capture_jitter_.reset();
+        capture_rotation_ = {{1.0F, 0.0F}};
+        capture_lens_ = {{0.0F, 0.0F}};
+        capture_focus_distance_ = 0.0F;
+        accumulation_sum_.clear();
+        accumulation_sum_.shrink_to_fit();
+    }
     [[nodiscard]] std::uint64_t frame_serial() const noexcept { return frame_serial_; }
     void set_road_mesh(const RoadRenderMesh& mesh);
     void update_road_pages(std::span<const RoadRenderPage* const> pages);
@@ -539,6 +583,12 @@ public:
                 tuning.get(VisualTuningId::DetailRadius) ||
             visual_tuning_.get(VisualTuningId::VegetationDetail) !=
                 tuning.get(VisualTuningId::VegetationDetail) ||
+            visual_tuning_.get(VisualTuningId::VegetationLodBias) !=
+                tuning.get(VisualTuningId::VegetationLodBias) ||
+            visual_tuning_.get(VisualTuningId::VegetationBillboardPixels) !=
+                tuning.get(VisualTuningId::VegetationBillboardPixels) ||
+            visual_tuning_.get(VisualTuningId::VegetationBillboardShade) !=
+                tuning.get(VisualTuningId::VegetationBillboardShade) ||
             visual_tuning_.get(VisualTuningId::GpuNearRadiusLimit) !=
                 tuning.get(VisualTuningId::GpuNearRadiusLimit) ||
             visual_tuning_.get(VisualTuningId::GpuShadowCascadeLimit) !=
@@ -893,6 +943,8 @@ public:
         std::array<double, 3> gpu_early_building_color_detail_ms{};
         // AO/setup, temporal resolve, bloom, final composite/photo work.
         std::array<double, 4> gpu_post_detail_ms{};
+        // Children of final composite: cloud LUT, ground-air LUT, tone-map draw.
+        std::array<double, 3> gpu_post_composite_detail_ms{};
         std::array<std::size_t, 4> scene_detail_triangles{};
         // Synchronous screenshot capture is deliberately kept separate from
         // normal render-frame work.  A benchmark can exclude a frame whenever
@@ -1831,6 +1883,17 @@ private:
     VegetationVisibilityMetrics vegetation_visibility_metrics_{};
     std::optional<std::filesystem::path> pending_frame_capture_;
     std::optional<FrameCaptureResult> completed_frame_capture_;
+    std::optional<std::array<float, 2U>> capture_jitter_;
+    std::array<float, 2U> capture_rotation_{{1.0F, 0.0F}};
+    std::array<float, 2U> capture_lens_{{0.0F, 0.0F}};
+    float capture_focus_distance_ = 0.0F;
+    bool accumulation_active_ = false;
+    bool accumulation_sample_pending_ = false;
+    std::vector<float> accumulation_sum_;
+    std::uint32_t accumulation_width_ = 0U;
+    std::uint32_t accumulation_height_ = 0U;
+    std::uint64_t accumulation_samples_ = 0U;
+    std::uint32_t accumulation_restarts_ = 0U;
     std::uint64_t frame_serial_ = 0;
     std::uint64_t prewarm_reservation_frame_serial_ = std::numeric_limits<std::uint64_t>::max();
     [[nodiscard]] BuildingDetailDrawIntent compute_building_detail_draw_intent(

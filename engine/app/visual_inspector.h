@@ -106,6 +106,8 @@ inline std::string visual_inspector_json(const graphics::VisualTuningValues& val
         << escaped(graphics_preset) << "\",\"controls\":[";
     bool first = true;
     for (const auto& descriptor : graphics::visual_tuning_descriptors()) {
+        // This calibration is configured through the existing ini only.
+        if (descriptor.id == graphics::VisualTuningId::VegetationBillboardShade) continue;
         if (!first) out << ',';
         first = false;
         out << "{\"key\":\"" << escaped(descriptor.key)

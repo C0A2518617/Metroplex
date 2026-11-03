@@ -142,6 +142,7 @@
             std::array<double, 2> gpu_early_building_detail_ms{};
             std::array<double, 3> gpu_early_building_color_detail_ms{};
             std::array<double, 4> gpu_post_detail_ms{};
+            std::array<double, 3> gpu_post_composite_detail_ms{};
             std::array<std::uint64_t, 4> gpu_budget_tier_frames{};
             double render_scale_sum = 0.0;
             double render_scale_minimum = 1.0;

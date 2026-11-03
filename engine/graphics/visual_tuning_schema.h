@@ -18,7 +18,7 @@ enum class VisualTuningId : std::size_t {
     WaterReflection, PlayDof, PlayBlur, PlayGrade, PlayFocusDepth,
     PlayFocusRange, TrainMotorGain, ParcelDetailDensity,
     BuildingServiceDetailDensity, RoadDetailDensity, RoadCurbHeight,
-    DisasterCameraShake, DisasterBuildingSway, VegetationDetail,
+    DisasterCameraShake, DisasterBuildingSway, VegetationDetail, VegetationLodBias, VegetationBillboardPixels, VegetationBillboardShade,
     TerrainMacroColor, TerrainRelief, CloudDepth, NightWindowStrength,
     WaterWaveDetail, SmallPropFadeDistance,
     NightResidentialDensity, NightCommercialDensity, NightIndustrialDensity,
@@ -32,7 +32,7 @@ enum class VisualTuningId : std::size_t {
     TsunamiBandWidth, MidDetailDensity, NightAmbient,
     ColorContrast, ColorSaturation, ColorTemperature, ColorVignette, ColorGrain,
     BloomThreshold, BloomKnee, BloomRadius,
-    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, DynamicResolutionTargetMs, DynamicResolutionAutoTarget, ShadowLength, Count
+    IndirectLight, ShadowSoftness, GlassReflection, GlassTransmission, MaterialMicroDetail, SpecularAntiAliasing, AoRadius, AoMinimumVisibility, TemporalStability, SoftShadowFilter, BloomLowCost, GlassSceneReflection, GlassPhysicalTransmission, RenderPurpose, InteriorSkyOcclusion, RenderScale, DynamicResolutionMinimum, ShadowFarResolution, ShadowDetailPixels, DistantShadowFilter, TerrainDetailBudget, PostDetailBudget, ShadowResolution, DynamicResolutionTargetMs, DynamicResolutionAutoTarget, ShadowLength, UpscaleMode, UpscaleSharpness, Count
 };
 
 struct VisualTuningDescriptor {
@@ -77,7 +77,10 @@ inline constexpr std::array<VisualTuningDescriptor,
     {VisualTuningId::RoadCurbHeight, "road_curb_height", "cityDetail", "縁石の高さ", .04F, .3F, .01F, .14F},
     {VisualTuningId::DisasterCameraShake, "disasterCameraShake", "disaster", "災害時のカメラ揺れ", 0.0F, 2.0F, .05F, 1.0F},
     {VisualTuningId::DisasterBuildingSway, "disasterBuildingSway", "disaster", "災害時の建物揺れ", 0.0F, 2.0F, .05F, 1.0F},
-    {VisualTuningId::VegetationDetail, "vegetationDetail", "lod", "植生の細部距離", .5F, 2.0F, .05F, 1.0F},
+    {VisualTuningId::VegetationDetail, "vegetationDetail", "lod", "植生の細部距離", .5F, 2.0F, .05F, .5F},
+    {VisualTuningId::VegetationLodBias, "vegetationLodBias", "lod", "木のLOD距離倍率", .25F, 1.0F, .05F, 1.0F},
+    {VisualTuningId::VegetationBillboardPixels, "vegetationBillboardPixels", "lod", "木のビルボード移行画素", 12.F, 48.F, 1.F, 18.F},
+    {VisualTuningId::VegetationBillboardShade, "vegetationBillboardShade", "lod", "木のビルボード明るさ", .3F, 1.F, .01F, .45F},
     {VisualTuningId::TerrainMacroColor, "terrainMacroColor", "terrain", "遠景地表の色差", 0.0F, 2.0F, .05F, 1.0F},
     {VisualTuningId::TerrainRelief, "terrainRelief", "terrain", "遠景起伏の陰影", 0.0F, 2.0F, .05F, 1.0F},
     {VisualTuningId::CloudDepth, "cloudDepth", "atmosphere", "雲の立体感", 0.0F, 2.0F, .05F, 1.0F},
@@ -136,7 +139,7 @@ inline constexpr std::array<VisualTuningDescriptor,
     {VisualTuningId::RenderPurpose, "renderPurpose", "performance", "0 Mid/custom / 1 Low / 2 High / 3 photo / 4 XHigh / 5 Max", 0.0F, 5.0F, 1.0F, 0.0F},
     {VisualTuningId::InteriorSkyOcclusion, "interiorSkyOcclusion", "lighting", "Interior sky visibility", 0.0F, 1.0F, .05F, 0.0F},
     {VisualTuningId::RenderScale, "renderScale", "performance", "3D render scale", .5F, 1.F, .05F, 1.F},
-    {VisualTuningId::DynamicResolutionMinimum, "dynamicResolutionMinimum", "performance", "Adaptive 3D minimum", .5F, 1.F, .05F, .75F},
+    {VisualTuningId::DynamicResolutionMinimum, "dynamicResolutionMinimum", "performance", "Adaptive 3D minimum", .5F, 1.F, .05F, .65F},
     {VisualTuningId::ShadowFarResolution, "shadowFarResolution", "performance", "Far shadow resolution ratio", .5F, 1.F, .5F, .5F},
     {VisualTuningId::ShadowDetailPixels, "shadowDetailPixels", "performance", "Shadow detail minimum pixels", 0.F, 2.F, .25F, .5F},
     {VisualTuningId::DistantShadowFilter, "distantShadowFilter", "performance", "Reduced distant shadow filter", 0.F, 1.F, 1.F, 1.F},
@@ -146,6 +149,8 @@ inline constexpr std::array<VisualTuningDescriptor,
     {VisualTuningId::DynamicResolutionTargetMs, "dynamicResolutionTargetMs", "performance", "Adaptive 3D scale GPU target ms (0=off)", 0.F, 33.F, .5F, 15.5F},
     {VisualTuningId::DynamicResolutionAutoTarget, "dynamicResolutionAutoTarget", "performance", "Match adaptive GPU target to FPS limit", 0.F, 1.F, 1.F, 1.F},
     {VisualTuningId::ShadowLength, "shadowLength", "shadow", "影の長さ倍率", .5F, 2.F, .1F, 1.F},
+    {VisualTuningId::UpscaleMode, "upscaleMode", "performance", "Upscaler when the 3D scale is below 1 (0 bilinear, 1 FSR1 EASU)", 0.F, 1.F, 1.F, 1.F},
+    {VisualTuningId::UpscaleSharpness, "upscaleSharpness", "performance", "FSR1 sharpening after upscaling", 0.F, 1.F, .05F, .35F},
 }};
 
 [[nodiscard]] constexpr std::span<const VisualTuningDescriptor> visual_tuning_descriptors() noexcept {

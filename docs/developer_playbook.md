@@ -42,6 +42,23 @@ dev.bat sheet "out\shots\*.png" --columns 4 --output out\sheets\shots.jpg
 `dev.bat scene curve_train --sweep tracks.0.arc.radius=25,40,80,150` で半径を比較する。
 結果は `out/sheets/scenes/` に保存し、内容が同じ撮影は再利用する（撮り直しは `--fresh`）。
 
+## 高画質の積算撮影
+
+静止した場面を、指定した秒数だけジッタを変えながら描き続け、線形光で平均して1枚のPNGにする。リアルタイムの画質設定とは別で、輪郭（葉・柵・架線）のサブピクセルAAに効く。
+
+```bat
+metroplex.exe --play-city=... --perf-ui-soak --perf-capture=out\shot\perf.txt --perf-scene-capture --perf-scene-png ^
+  --perf-seconds=25 --capture-accumulation-seconds=10 --perf-paused --perf-still-camera
+```
+
+- `--perf-seconds` は、準備完了＋積算の秒数より長くする（積算の完了までは終了しない）。
+- 出力は `perf.txt.scene.png`（積算後の1枚）と `perf.txt.accumulation.json`（サンプル数、実時間、再開回数）。
+- 積算中は動的解像度を止め、内部解像度は設定どおり。UIなしのシーンだけを平均する。
+- 目安: 7530U・1080pで10秒に約180サンプル。
+- 各サンプルで、影のフィルタとAOのタップを回転させ（ソフトシャドウ・AOのノイズ平滑）、サブピクセルでジッタをかける。高画質（`renderPurpose=4`）で効きが大きい。
+- 被写界深度: `--capture-dof-aperture=<レンズ半径m>`（0=無効）と `--capture-dof-focus=<焦点距離m>`（0=カメラ距離）。見える量は、半径が大きいほど強い（例: 高さ140mの俯瞰で半径2m・焦点200m）。
+- 動体ブラーは、静止撮影では作れない（時間方向のサンプルが必要）ため、未対応。
+
 ## 重さを測る
 
 推測で直さず、前後を同じ条件で測る。手順と落とし穴は [調査記録](records/performance-terrain-trees-2026-11-01.md)。`actual_population` が狙った街と合っているかを必ず確かめる。

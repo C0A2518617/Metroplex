@@ -83,6 +83,8 @@
                     perf_accumulator.gpu_scene_detail_ms[phase] += metrics.gpu_scene_detail_ms[phase];
                     perf_accumulator.gpu_post_detail_ms[phase] += metrics.gpu_post_detail_ms[phase];
                 }
+                for (std::size_t phase = 0; phase < metrics.gpu_post_composite_detail_ms.size(); ++phase)
+                    perf_accumulator.gpu_post_composite_detail_ms[phase] += metrics.gpu_post_composite_detail_ms[phase];
                 for (std::size_t phase = 0; phase < 3; ++phase)
                     perf_accumulator.gpu_glass_detail_ms[phase] += metrics.gpu_glass_detail_ms[phase];
                 for (std::size_t phase = 0; phase < 2; ++phase)
@@ -214,7 +216,11 @@
                     (vegetation_stop_start_frame &&
                         rendered_frames >= *vegetation_stop_start_frame + 360U &&
                         (!vegetation_stop_capture || vegetation_stop_capture_index == 6U));
-                if ((duration_complete || frame_count_complete) && vegetation_stop_complete) {
+                const bool accumulation_complete = capture_accumulation_seconds <= 0.0 ||
+                    capture_accumulation_done ||
+                    perf_accumulator.wall_seconds >= perf_seconds + capture_accumulation_seconds + 120.0;
+                if ((duration_complete || frame_count_complete) && vegetation_stop_complete &&
+                    accumulation_complete) {
                     if (perf_ui_soak && background_autosave.valid()) {
                         (void)poll_background_autosave(true);
                         soak_save_count = static_cast<unsigned>(background_autosave_successes);
@@ -786,6 +792,9 @@
                         << "\ngpu_post_temporal_ms=" << perf_accumulator.gpu_post_detail_ms[1] / n
                         << "\ngpu_post_bloom_ms=" << perf_accumulator.gpu_post_detail_ms[2] / n
                         << "\ngpu_post_composite_ms=" << perf_accumulator.gpu_post_detail_ms[3] / n
+                        << "\ngpu_post_cloud_lut_ms=" << perf_accumulator.gpu_post_composite_detail_ms[0] / n
+                        << "\ngpu_post_ground_air_lut_ms=" << perf_accumulator.gpu_post_composite_detail_ms[1] / n
+                        << "\ngpu_post_tonemap_ms=" << perf_accumulator.gpu_post_composite_detail_ms[2] / n
                         << "\nsim_ms=" << perf_accumulator.sim_ms / n
                         << "\nsim_rail_ms=" << perf_accumulator.sim_rail_ms / n
                         << "\nsim_routing_ms=" << perf_accumulator.sim_routing_ms / n

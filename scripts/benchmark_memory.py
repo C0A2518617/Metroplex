@@ -99,6 +99,7 @@ def summarize_performance(directory):
             'gpu_glass_transport_ms', 'gpu_glass_parked_ms', 'gpu_glass_authored_ms',
             'gpu_post_ao_ms', 'gpu_post_temporal_ms',
             'gpu_post_bloom_ms', 'gpu_post_composite_ms',
+            'gpu_post_cloud_lut_ms', 'gpu_post_ground_air_lut_ms', 'gpu_post_tonemap_ms',
             'sim_ms', 'simulation_to_wall_ratio',
             'simulation_completion_ratio', 'gpu_budget_final_tier',
             'gpu_budget_tier_0_frames', 'gpu_budget_tier_1_frames',

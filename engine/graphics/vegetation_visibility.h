@@ -175,14 +175,15 @@ struct VegetationScreenLod {
     unsigned geometry_lod=0U;
     unsigned plane_weight=0U;
 };
-inline VegetationScreenLod vegetation_screen_lod(double pixels,unsigned source_lod) noexcept {
+inline VegetationScreenLod vegetation_screen_lod(double pixels,unsigned source_lod,
+    double billboard_pixels=12.0) noexcept {
     // Keep the existing source crown above the small-silhouette threshold.
     // Replacing readable Near cards with an opaque Mid/Far envelope changes
     // foreground density even though their conservative bounds are identical.
-    if(!std::isfinite(pixels) || pixels>=12.0) return {source_lod,0U};
+    if(!std::isfinite(pixels) || pixels>=billboard_pixels) return {source_lod,0U};
     // Quantized complementary transition permits adjacent chunks/species to
     // batch together; fully small crowns submit only eight outline triangles.
-    const auto weight=static_cast<unsigned>(std::clamp((12.0-pixels)*.25,0.0,1.0)*3.0)*85U;
+    const auto weight=static_cast<unsigned>(std::clamp((billboard_pixels-pixels)*(3.0/billboard_pixels),0.0,1.0)*3.0)*85U;
     return {source_lod,weight};
 }
 
