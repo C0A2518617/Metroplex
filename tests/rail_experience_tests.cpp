@@ -661,6 +661,94 @@ int main() {
         for (std::size_t lane = 0; lane < 4; ++lane)
             CHECK(network.bundle(main_id)->lanes[lane].edges.size() == (lane == 1 || lane == 2 ? 2U : 1U));
     }
+    // Continue into four lanes from the end of four lanes, or from two shared end points.
+    for (const std::size_t main_lanes : {4U, 2U}) {
+        rail::RailNetwork network;
+        terrain::TerrainEditResult edit;
+        rail::RailPlayerBundleRequest main_spec{{{0, 20}, {120, 20}}, {}, main_lanes};
+        std::vector<rail::RailTrackPlacementRequest> main_requests;
+        for (std::size_t lane = 0; lane < main_lanes; ++lane) {
+            const double z = 20.0 + (static_cast<double>(lane) - (main_lanes - 1.0) / 2.0) * 4.4;
+            main_requests.push_back({0, z, 120, z});
+            main_spec.request_lanes.push_back(static_cast<std::uint8_t>(lane));
+        }
+        CHECK(network.build_tracks_with_earthworks_atomic(main_requests, terrain, edit, nullptr, {}, &main_spec).success());
+        const auto main_id = network.bundles()[0].id;
+        const auto main_operation = network.bundles()[0].build_operation_id;
+        const auto station = network.resolve_bundle_station(main_id, 120.0);
+        CHECK(station && station->size() == main_lanes);
+        std::vector<rail::RailAlignmentPoint> starts;
+        for (std::size_t lane = 0; lane < 4; ++lane) {
+            const auto& point = (*station)[main_lanes == 4 ? lane : lane / 2];
+            starts.push_back({point.x, point.z});
+        }
+        constexpr double angle = 3.14159265358979323846 / 60.0;
+        const std::vector<rail::RailAlignmentPoint> centre{{120, 20},
+            {120 + 60 * std::cos(angle), 20 + 60 * std::sin(angle)}};
+        const std::vector<double> offsets{-6.6, -2.2, 2.2, 6.6};
+        const auto paths = rail::branch_lane_paths(centre, offsets, starts, 30.0);
+        CHECK(paths.size() == 4U);
+        std::vector<rail::RailTrackPlacementRequest> requests;
+        rail::RailPlayerBundleRequest spec{centre, {}, 4};
+        for (std::uint8_t lane = 0; lane < 4; ++lane) {
+            spec.allowed_connections.push_back({lane, starts[lane].x, starts[lane].z});
+            for (std::size_t i = 1; i < paths[lane].size(); ++i) {
+                const auto& a = paths[lane][i-1]; const auto& b = paths[lane][i];
+                requests.push_back({a.x, a.z, b.x, b.z});
+                spec.request_lanes.push_back(lane);
+            }
+        }
+        const auto before = network.state_hash();
+        auto missing = spec; missing.allowed_connections.pop_back();
+        CHECK(!network.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &missing).success());
+        CHECK(network.state_hash() == before && network.validate_bundles());
+        auto shifted = spec; shifted.allowed_connections[0].x += 1.0;
+        CHECK(!network.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &shifted).success());
+        CHECK(network.state_hash() == before && network.validate_bundles());
+        auto other = network;
+        const auto& end = paths[3].back();
+        CHECK(other.build_track({end.x, end.z, end.x + 20, end.z}, terrain).success());
+        const auto other_before = other.state_hash();
+        CHECK(!other.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &spec).success());
+        CHECK(other.state_hash() == other_before && other.validate_bundles());
+        const auto built = network.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &spec);
+        CHECK(built.success() && network.bundles().size() == 2U && network.validate_bundles());
+        const auto branch_id = network.bundles().back().id;
+        CHECK(branch_id != main_id && network.bundles().back().build_operation_id != main_operation);
+        CHECK(network.bundle(main_id) && network.bundle(main_id)->lanes.size() == main_lanes);
+        CHECK(network.bundle(branch_id) && network.bundle(branch_id)->lanes.size() == 4U);
+        for (std::size_t lane = 0; lane < main_lanes; ++lane) {
+            const auto& point = (*station)[lane];
+            const auto node = std::find_if(network.nodes().begin(), network.nodes().end(), [&](const auto& n) {
+                return std::hypot(n.x - point.x, n.z - point.z) < 1e-8;
+            });
+            CHECK(node != network.nodes().end());
+            const auto degree = std::count_if(network.edges().begin(), network.edges().end(), [&](const auto& edge) {
+                return edge.from == node->id || edge.to == node->id;
+            });
+            CHECK(main_lanes == 4 ? degree == 2 : degree >= 3);
+        }
+        const auto selected = network.bundle(branch_id)->lanes[0].edges[0].edge_id;
+        const auto operation_edges = network.edges_in_build_operation(selected);
+        CHECK(operation_edges.size() == built.edge_ids.size());
+        CHECK(network.remove_build_operation(selected) == operation_edges.size());
+        CHECK(!network.bundle(branch_id) && network.bundle(main_id) && network.bundles().size() == 1U);
+        CHECK(network.bundle(main_id)->build_operation_id == main_operation && network.validate_bundles());
+    }
+    // An authorization cannot be reused by another segment of the same lane.
+    {
+        rail::RailNetwork network;
+        terrain::TerrainEditResult edit;
+        CHECK(network.build_track({-50, 13.4, 0, 13.4}, terrain).success());
+        const auto before = network.state_hash();
+        rail::RailPlayerBundleRequest spec{{{0, 20}, {100, 20}}, {0, 0}, 4};
+        spec.allowed_connections.push_back({0, 0, 13.4});
+        const std::vector<rail::RailTrackPlacementRequest> requests{
+            {0, 13.4, 20, 13.4}, {0, 13.4, 20, 18.0}};
+        const auto rejected = network.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &spec);
+        CHECK(!rejected.success() && rejected.failed_segment == 1U);
+        CHECK(network.state_hash() == before);
+    }
     // Quad construction rejects actual connections to the original topology, including
     // a split, even when environment constraints are bypassed.
     for (const bool split : {false, true}) {

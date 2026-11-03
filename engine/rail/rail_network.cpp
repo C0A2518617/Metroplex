@@ -960,6 +960,7 @@ RailBatchConstructionResult RailNetwork::build_tracks_with_earthworks_atomic(
     // Consecutive segments of the new bundle may still share their own nodes.
     std::unordered_set<RailNodeId> original_nodes;
     std::unordered_set<RailEdgeId> original_edges;
+    std::vector<bool> used_connections(bundle_request ? bundle_request->allowed_connections.size() : 0U, false);
     if (bundle_request && bundle_request->lane_count == 4) {
         for (const auto& node : nodes_) original_nodes.insert(node.id);
         for (const auto& edge : edges_) original_edges.insert(edge.id);
@@ -982,7 +983,22 @@ RailBatchConstructionResult RailNetwork::build_tracks_with_earthworks_atomic(
                     return original_edges.contains(edge.id) && (edge.from == node || edge.to == node);
                 });
             };
-            if (touches_original(built.from) || touches_original(built.to)) {
+            const auto allowed = [&](RailNodeId node_id) {
+                if (!touches_original(node_id)) return true;
+                const auto* node = find_node(node_id);
+                if (!node) return false;
+                for (std::size_t j = 0; j < bundle_request->allowed_connections.size(); ++j) {
+                    const auto& connection = bundle_request->allowed_connections[j];
+                    if (!used_connections[j] && connection.lane == bundle_request->request_lanes[i] &&
+                        std::isfinite(connection.tolerance_metres) && connection.tolerance_metres >= 0.0 &&
+                        std::hypot(node->x - connection.x, node->z - connection.z) <= connection.tolerance_metres) {
+                        used_connections[j] = true;
+                        return true;
+                    }
+                }
+                return false;
+            };
+            if (!allowed(built.from) || !allowed(built.to)) {
                 result.status = RailConstructionStatus::InvalidCoordinate;
                 result.failed_segment = i;
                 result.error = "four-track bundles cannot connect to existing track or nodes";

@@ -235,11 +235,19 @@ struct RailBundleEdge {
     bool forward = true;
 };
 
+struct RailAllowedConnection {
+    std::uint32_t lane;
+    double x;
+    double z;
+    double tolerance_metres = 0.25;
+};
+
 // Optional player construction metadata; request_lanes parallels the request list.
 struct RailPlayerBundleRequest {
     std::vector<RailAlignmentPoint> centreline;
     std::vector<std::uint8_t> request_lanes;
     std::size_t lane_count = 1;
+    std::vector<RailAllowedConnection> allowed_connections;
 };
 
 struct RailConstructionEdgeRecord {

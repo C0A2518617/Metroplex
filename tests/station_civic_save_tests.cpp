@@ -1,5 +1,6 @@
 // Regression coverage for explicit civic-concourse state and historical station saves.
 #include "engine/persistence/world_save.h"
+#include "engine/rail/rail_taper_path.h"
 
 #include <algorithm>
 #include <array>
@@ -614,6 +615,64 @@ void quad_bundle_save_roundtrip() {
         restored.bundles().empty() && restored.validate_bundles(), "quad bundle demolition");
 }
 
+// Joined bundles retain their topology and operation membership through the save format.
+void joined_quad_save_roundtrip() {
+    terrain::TerrainConfig config{}; config.fixture = terrain::TerrainFixture::Flat; config.water_level = -100;
+    terrain::TerrainHeightfield terrain(config); (void)terrain.update_residency(100, 0, 12U);
+    for (const std::size_t main_lanes : {4U, 2U}) {
+        rail::RailNetwork network;
+        terrain::TerrainEditResult edit;
+        rail::RailPlayerBundleRequest main_spec{{{0, 20}, {120, 20}}, {}, main_lanes};
+        std::vector<rail::RailTrackPlacementRequest> main_requests;
+        for (std::size_t lane = 0; lane < main_lanes; ++lane) {
+            const double z = 20.0 + (static_cast<double>(lane) - (main_lanes - 1.0) / 2.0) * 4.4;
+            main_requests.push_back({0, z, 120, z});
+            main_spec.request_lanes.push_back(static_cast<std::uint8_t>(lane));
+        }
+        require(network.build_tracks_with_earthworks_atomic(main_requests, terrain, edit, nullptr, {}, &main_spec).success(), "joined quad main build");
+        const auto main_id = network.bundles()[0].id;
+        const auto station = network.resolve_bundle_station(main_id, 50.0);
+        require(station && station->size() == main_lanes, "joined quad station");
+        std::vector<rail::RailAlignmentPoint> starts;
+        for (std::size_t lane = 0; lane < 4; ++lane) {
+            const auto& point = (*station)[main_lanes == 4 ? lane : lane / 2];
+            starts.push_back({point.x, point.z});
+        }
+        constexpr double angle = 3.14159265358979323846 / 12.0;
+        const std::vector<rail::RailAlignmentPoint> centre{{50, 20}, {50 + 60 * std::cos(angle), 20 + 60 * std::sin(angle)}};
+        const std::vector<double> offsets{-6.6, -2.2, 2.2, 6.6};
+        const auto paths = rail::branch_lane_paths(centre, offsets, starts, 30.0);
+        require(paths.size() == 4U, "joined quad paths");
+        rail::RailPlayerBundleRequest spec{centre, {}, 4};
+        std::vector<rail::RailTrackPlacementRequest> requests;
+        for (std::uint8_t lane = 0; lane < 4; ++lane) {
+            spec.allowed_connections.push_back({lane, starts[lane].x, starts[lane].z});
+            for (std::size_t i = 1; i < paths[lane].size(); ++i) {
+                const auto& a = paths[lane][i-1]; const auto& b = paths[lane][i];
+                requests.push_back({a.x, a.z, b.x, b.z}); spec.request_lanes.push_back(lane);
+            }
+        }
+        require(network.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &spec).success() &&
+            network.validate_bundles() && network.bundles().size() == 2U, "joined quad branch build");
+        const auto branch_id = network.bundles().back().id;
+        const auto selected = network.bundle(branch_id)->lanes[0].edges[0].edge_id;
+        auto state = std::make_unique<persistence::WorldSaveState>(); state->rail = network.capture_persistent_state();
+        auto loaded = std::make_unique<persistence::WorldSaveState>();
+        const auto path = std::filesystem::temp_directory_path() / ("metroplex-joined-quad-" +
+            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".save");
+        struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code e; std::filesystem::remove(path, e); } } cleanup{path};
+        save(path, *state); load(path, *loaded);
+        rail::RailNetwork restored;
+        require(restored.restore_persistent_state(loaded->rail) && restored.validate_bundles() &&
+            restored.state_hash() == network.state_hash(), "joined quad save restore");
+        require(restored.bundle(main_id) && restored.bundle(branch_id), "joined quad saved bundles");
+        const auto count = restored.edges_in_build_operation(selected).size();
+        require(count > 0U && restored.remove_build_operation(selected) == count &&
+            restored.bundle(main_id) && !restored.bundle(branch_id) && restored.validate_bundles(),
+            "joined quad saved operation removal");
+    }
+}
+
 void bundle_save_regressions() {
     terrain::TerrainConfig config{}; config.fixture=terrain::TerrainFixture::Flat; config.water_level=-100;
     terrain::TerrainHeightfield terrain(config); (void)terrain.update_residency(100,0,12U);
@@ -724,6 +783,7 @@ int main() {
     try {
         bundle_save_regressions();
         quad_bundle_save_roundtrip();
+        joined_quad_save_roundtrip();
         station_save_regressions();
         station_length_save_regressions();
         connected_extension_save_regressions();
