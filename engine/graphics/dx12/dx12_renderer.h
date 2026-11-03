@@ -543,6 +543,8 @@ public:
                 tuning.get(VisualTuningId::VegetationLodBias) ||
             visual_tuning_.get(VisualTuningId::VegetationBillboardPixels) !=
                 tuning.get(VisualTuningId::VegetationBillboardPixels) ||
+            visual_tuning_.get(VisualTuningId::VegetationBillboardShade) !=
+                tuning.get(VisualTuningId::VegetationBillboardShade) ||
             visual_tuning_.get(VisualTuningId::GpuNearRadiusLimit) !=
                 tuning.get(VisualTuningId::GpuNearRadiusLimit) ||
             visual_tuning_.get(VisualTuningId::GpuShadowCascadeLimit) !=

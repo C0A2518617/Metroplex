@@ -8816,7 +8816,7 @@ void Dx12Renderer::render_frame() {
         light_constants[128] = cinematic_ ? 0.F : turf.dormancy;
         light_constants[129] = cinematic_ ? 0.F : turf.autumn;
         light_constants[130] = cinematic_ ? 0.F : turf.humidity;
-        light_constants[131] = 0.F;
+        light_constants[131] = visual_tuning_.get(VisualTuningId::VegetationBillboardShade);
     }
     auto& light_buffer = light_constant_buffers_[frame_index_];
     if (!light_buffer) light_buffer = std::make_unique<Dx12Buffer>(device_.Get(),

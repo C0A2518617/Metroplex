@@ -24,7 +24,7 @@ cbuffer SceneLightConstants : register(b3) {
     float4 lightingResponse; // indirect sky, solar penumbra, glass reflection/transmission
     float4 materialResponse; // opaque grain, specular AA, disk shadow filter, reserved
     float4 gpuWorkTuning; // far shadow resolution, distant PCF, terrain detail, output height
-    float4 seasonalGround; // turf dormancy, autumn, humidity, reserved (presentation only)
+    float4 seasonalGround; // turf dormancy, autumn, humidity, billboard shade
 };
 
 // Seasonal turf, applied after any cached terrain material so the season can

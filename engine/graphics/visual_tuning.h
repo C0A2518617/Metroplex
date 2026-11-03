@@ -83,6 +83,7 @@ private:
     if (enhanced) {
         set(VisualTuningId::VegetationLodBias,1.F);
         set(VisualTuningId::VegetationBillboardPixels,12.F);
+        set(VisualTuningId::VegetationBillboardShade,1.F);
     }
     set(VisualTuningId::TerrainDetailBudget,enhanced ? 1.F : low ? .5F : .85F);
     set(VisualTuningId::PostDetailBudget,enhanced ? 1.F : low ? .5F : .85F);
