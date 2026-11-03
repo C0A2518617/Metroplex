@@ -4,6 +4,7 @@
 #include "engine/graphics/rail_cant.h"
 #include "engine/graphics/rail_fence_policy.h"
 #include "engine/rail/rail_network.h"
+#include "engine/rail/rail_taper_path.h"
 #include "engine/rail/rail_upgrade.h"
 #include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/terrain/terrain_heightfield.h"
@@ -496,6 +497,39 @@ int main() {
                 found->lane_index == lane.lane_index);
         }
         CHECK(paired.validate_bundles(nullptr));
+    }
+    {
+        rail::RailNetwork merge;
+        terrain::TerrainEditResult edit;
+        const auto single = merge.build_track({0, 0, 50, 0}, terrain);
+        CHECK(single.success());
+        const std::vector<rail::RailAlignmentPoint> centre{{50, 0}, {150, 0}};
+        std::vector<rail::RailTrackPlacementRequest> requests;
+        std::vector<std::uint8_t> request_lanes;
+        for (std::uint8_t lane = 0; lane < 2; ++lane) {
+            const auto path = rail::tapered_offset_path(centre, lane == 0 ? -2.2 : 2.2, 30, 0);
+            CHECK(path.size() > 2U);
+            for (std::size_t i = 1; i < path.size(); ++i) {
+                requests.push_back({path[i-1].x, path[i-1].z, path[i].x, path[i].z});
+                request_lanes.push_back(lane);
+            }
+        }
+        rail::RailPlayerBundleRequest spec{centre, request_lanes, 2};
+        auto invalid = spec;
+        invalid.centreline = {{50, 0}};
+        const auto before = merge.state_hash();
+        CHECK(!merge.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &invalid).success());
+        CHECK(merge.state_hash() == before);
+        const auto built = merge.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &spec);
+        CHECK(built.success());
+        CHECK(std::count_if(merge.edges().begin(), merge.edges().end(), [&](const auto& edge) {
+            return edge.from == single.to || edge.to == single.to;
+        }) == 3);
+        CHECK(merge.bundles().size() == 1U && merge.bundles()[0].lanes.size() == 2U && merge.validate_bundles());
+        const auto lane_edge = merge.bundles()[0].lanes[0].edges.back().edge_id;
+        CHECK(merge.remove_track_section(lane_edge, 0.5) > 0U);
+        CHECK(std::any_of(merge.edges().begin(), merge.edges().end(), [&](const auto& edge) { return edge.id == single.edge; }));
+        CHECK(merge.bundles().empty() && merge.validate_bundles());
     }
     // Quad construction rejects actual connections to the original topology, including
     // a split, even when environment constraints are bypassed.
