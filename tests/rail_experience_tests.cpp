@@ -599,6 +599,68 @@ int main() {
         CHECK(network.bundle(main_id)->lanes.size() == 2U);
         for (const auto& lane : network.bundle(main_id)->lanes) CHECK(lane.edges.size() == 2U);
     }
+    // Branch a pair from the middle two lanes of an existing four-track bundle.
+    {
+        rail::RailNetwork network;
+        terrain::TerrainEditResult edit;
+        rail::RailPlayerBundleRequest main_spec{{{0, 20}, {120, 20}}, {0, 1, 2, 3}, 4};
+        const std::vector<rail::RailTrackPlacementRequest> main_requests{
+            {0, 13.4, 120, 13.4}, {0, 17.8, 120, 17.8},
+            {0, 22.2, 120, 22.2}, {0, 26.6, 120, 26.6}};
+        CHECK(network.build_tracks_with_earthworks_atomic(main_requests, terrain, edit, nullptr, {}, &main_spec).success());
+        CHECK(network.bundles().size() == 1U && network.validate_bundles());
+        const auto main_id = network.bundles()[0].id;
+        const auto main_operation = network.bundles()[0].build_operation_id;
+        const auto station = network.resolve_bundle_station(main_id, 50.0);
+        CHECK(station && station->size() == 4U);
+        std::vector<rail::RailAlignmentPoint> starts;
+        for (std::size_t lane : {1U, 2U})
+            starts.push_back({(*station)[lane].x, (*station)[lane].z});
+        constexpr double angle = 3.14159265358979323846 / 90.0;
+        const std::vector<rail::RailAlignmentPoint> centre{{50, 20},
+            {50 + 60*std::cos(angle), 20 + 60*std::sin(angle)}};
+        const std::vector<double> offsets{-2.2, 2.2};
+        const auto paths = rail::branch_lane_paths(centre, offsets, starts, 30.0);
+        CHECK(paths.size() == 2U);
+        std::vector<rail::RailTrackPlacementRequest> requests;
+        rail::RailPlayerBundleRequest spec{centre, {}, 2};
+        for (std::uint8_t lane = 0; lane < 2; ++lane) {
+            for (std::size_t i = 1; i < paths[lane].size(); ++i) {
+                const auto& a = paths[lane][i-1];
+                const auto& b = paths[lane][i];
+                requests.push_back({a.x, a.z, b.x, b.z});
+                spec.request_lanes.push_back(lane);
+            }
+        }
+        auto invalid = spec;
+        invalid.centreline.resize(1);
+        const auto before = network.state_hash();
+        CHECK(!network.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &invalid).success());
+        CHECK(network.state_hash() == before && network.validate_bundles());
+        const auto built = network.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &spec);
+        CHECK(built.success() && network.bundles().size() == 2U && network.validate_bundles());
+        const auto branch_id = network.bundles().back().id;
+        CHECK(branch_id != main_id && network.bundles().back().build_operation_id != main_operation);
+        CHECK(network.bundle(main_id) && network.bundle(main_id)->lanes.size() == 4U);
+        for (const auto& start : starts) {
+            const auto node = std::find_if(network.nodes().begin(), network.nodes().end(), [&](const auto& n) {
+                return std::hypot(n.x-start.x, n.z-start.z) < 1e-8;
+            });
+            CHECK(node != network.nodes().end());
+            CHECK(std::count_if(network.edges().begin(), network.edges().end(), [&](const auto& edge) {
+                return edge.from == node->id || edge.to == node->id;
+            }) == 3);
+        }
+        const auto selected = network.bundle(branch_id)->lanes[0].edges[0].edge_id;
+        const auto operation_edges = network.edges_in_build_operation(selected);
+        CHECK(operation_edges.size() == built.edge_ids.size());
+        CHECK(network.remove_build_operation(selected) == operation_edges.size());
+        CHECK(!network.bundle(branch_id) && network.bundle(main_id) && network.bundles().size() == 1U);
+        CHECK(network.bundle(main_id)->build_operation_id == main_operation && network.validate_bundles());
+        CHECK(network.bundle(main_id)->lanes.size() == 4U);
+        for (std::size_t lane = 0; lane < 4; ++lane)
+            CHECK(network.bundle(main_id)->lanes[lane].edges.size() == (lane == 1 || lane == 2 ? 2U : 1U));
+    }
     // Quad construction rejects actual connections to the original topology, including
     // a split, even when environment constraints are bypassed.
     for (const bool split : {false, true}) {
