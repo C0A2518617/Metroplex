@@ -80,6 +80,10 @@ private:
     // Trees dominate GPU time on forested land; High and above keep the full
     // detail distance, Low and Mid use the lighter default.
     set(VisualTuningId::VegetationDetail,enhanced ? 1.F : low ? .5F : stored.get(VisualTuningId::VegetationDetail));
+    if (enhanced) {
+        set(VisualTuningId::VegetationLodBias,1.F);
+        set(VisualTuningId::VegetationBillboardPixels,12.F);
+    }
     set(VisualTuningId::TerrainDetailBudget,enhanced ? 1.F : low ? .5F : .85F);
     set(VisualTuningId::PostDetailBudget,enhanced ? 1.F : low ? .5F : .85F);
     set(VisualTuningId::GpuTimeBudgetMs,photo || purpose==5U ? 0.F : 16.F);

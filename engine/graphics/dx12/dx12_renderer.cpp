@@ -5345,7 +5345,8 @@ static float vegetation_lod_scale_for_camera(const RoadCamera& camera,
     return std::clamp(feature_pixels / 14.0F * altitude_factor *
         (.25F / tuning.get(VisualTuningId::DetailPixelThreshold)) *
         tuning.get(VisualTuningId::DetailRadius) *
-        tuning.get(VisualTuningId::VegetationDetail), .5F, 2.0F);
+        tuning.get(VisualTuningId::VegetationDetail), .5F, 2.0F) *
+        tuning.get(VisualTuningId::VegetationLodBias);
 }
 
 unsigned Dx12Renderer::shadow_cascade_resolution(std::size_t cascade) const noexcept {
@@ -5459,7 +5460,7 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
                     if(variant<forest_species.size()) {
                         const auto selection=vegetation_screen_lod(
                             vegetation_chunk_projected_pixels(chunk,camera_,scene_extent_.height)*pixel_quality,
-                            prepared->lod);
+                            prepared->lod,visual_tuning_.get(VisualTuningId::VegetationBillboardPixels));
                         if(selection.plane_weight<255U) append(vegetation_color_draws_,tile,variant,chunk,
                             selection.geometry_lod,selection.plane_weight);
                         if(selection.plane_weight>0U) append(vegetation_color_draws_,tile,variant,chunk,

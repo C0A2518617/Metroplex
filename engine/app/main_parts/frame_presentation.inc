@@ -43,6 +43,13 @@
                 }
                 renderer.set_terrain_content_hash(terrain_heightfield.render_content_hash());
                 auto frame_visual_tuning = graphics::visual_tuning_for_purpose(visual_tuning);
+                // Legacy quality overrides can select High/Cinematic while the
+                // tuning purpose remains custom. Keep these modes unchanged too.
+                if (shipping_settings.graphics == shipping::GraphicsPreset::High ||
+                    shipping_settings.graphics == shipping::GraphicsPreset::Cinematic) {
+                    (void)frame_visual_tuning.set(graphics::VisualTuningId::VegetationLodBias, 1.F);
+                    (void)frame_visual_tuning.set(graphics::VisualTuningId::VegetationBillboardPixels, 12.F);
+                }
                 if (reference_npc_models &&
                     arguments.find(L"--npc-fast-shadows") != std::wstring::npos)
                     (void)frame_visual_tuning.set(
