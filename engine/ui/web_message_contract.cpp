@@ -555,7 +555,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         // and malformed optional fields must still be rejected.
         valid = (find_field(fields, "height") || find_field(fields, "tracks") || find_field(fields, "elevation")) &&
             (!find_field(fields, "height") || number_is("height", -12.0, 30.0)) &&
-            (!find_field(fields, "tracks") || number_is("tracks", 1.0, 2.0, true)) &&
+            (!find_field(fields, "tracks") || (number_is("tracks", 1.0, 2.0, true) || number_is("tracks", 4.0, 4.0, true))) &&
             (!find_field(fields, "elevation") || string_is("elevation", {"Surface", "Elevated", "Underground"}));
     }
     else if (type == "roadElevation") valid = number_is("height", -12.0, 30.0);

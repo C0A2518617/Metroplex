@@ -213,7 +213,7 @@
                     }
                     if (!rail_cursor_snap) {
                         const double generic_snap_radius = std::clamp(camera.world_height * 0.012,
-                            rail_double_track ? 2.8 : 1.5, 8.0);
+                            rail_track_count == 2U ? 2.8 : 1.5, 8.0);
                         rail_cursor_snap = rail_network.find_snap_target({cursor.x, cursor.y,
                             generic_snap_radius, snap_elevation, true, false, false});
                     }
@@ -383,7 +383,11 @@
                     else if (!construction_anarchy && !rail_current_endpoint_alignment_valid)
                         rail_current_path_reason = "SharpAngle";
 
-                    const bool double_track = rail_double_track;
+                    if (rail_track_count == 4U) {
+                        rail_current_path_valid = false;
+                        rail_current_path_reason = "4線の建設は準備中";
+                    }
+                    const bool double_track = rail_track_count == 2U;
                     const auto is_station_port = [](const std::optional<rail::RailSnapTarget>& snap) {
                         return snap && snap->kind == rail::RailSnapKind::StationPort;
                     };

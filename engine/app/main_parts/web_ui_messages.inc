@@ -813,7 +813,7 @@
                          player_ui.active_option == ui::UiControlId::RailStationUnderground) &&
                         !message.number("height");
                     if (const auto tracks = message.number("tracks"))
-                        rail_double_track = std::lround(*tracks) == 2L;
+                        rail_track_count = static_cast<unsigned>(std::lround(*tracks));
                     if (const auto elevation = message.string("elevation")) {
                         rail_target_height = *elevation == "Elevated" ? 6.0 :
                             *elevation == "Underground" ? -6.0 : 0.0;

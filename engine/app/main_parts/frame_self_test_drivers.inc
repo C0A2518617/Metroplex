@@ -1372,7 +1372,7 @@
                         break;
                     case AcceptanceStage::MoveTrackStart:
                         if (player_ui.tool != ui::PlayerTool::Rail ||
-                            player_ui.active_option != ui::UiControlId::RailTrack || rail_double_track) {
+                            player_ui.active_option != ui::UiControlId::RailTrack || rail_track_count != 1U) {
                             (void)web_ui.exercise_test_construction_control(7U);
                             ++construction_acceptance.ui_clicks;
                             advance_acceptance(AcceptanceStage::SelectTrackCategory, 0.50);
@@ -1669,7 +1669,7 @@
                     if(surface) add_surface(snap->x,snap->z,snap->elevation);
                 };
                 add_snap_surface(rail_pending_start_snap);add_snap_surface(rail_cursor_snap);
-                if(rail_double_track) {
+                if(rail_track_count == 2U) {
                     if(rail_pending_start_snap) add_snap_surface(rail_network.parallel_track_target(*rail_pending_start_snap));
                     if(rail_cursor_snap) add_snap_surface(rail_network.parallel_track_target(*rail_cursor_snap));
                 }

@@ -442,7 +442,7 @@
                         rail_pending_start.has_value()) {
                         const auto preview_elevation = rail_selected_elevation;
                         const auto build_preview_path = [&](std::span<const RailWorldPoint> path,
-                            bool double_track) {
+                            unsigned track_count) {
                             std::vector<double> preview_x;
                             std::vector<double> preview_z;
                             preview_x.reserve(path.size());
@@ -452,17 +452,17 @@
                                 preview_z.push_back(point.y);
                             }
                             return graphics::build_rail_preview_mesh(preview_x, preview_z,
-                                double_track, preview_elevation, &terrain_heightfield,rail_alignment_heights(path));
+                                track_count, preview_elevation, &terrain_heightfield,rail_alignment_heights(path));
                         };
-                        const bool preview_double_track = rail_double_track &&
-                            !rail_current_path_crossover &&
-                            !rail_current_path_has_paired_path;
-                        auto rail_preview = build_preview_path(rail_current_path, preview_double_track);
-                        if (rail_current_path_has_paired_path) {
+                        const unsigned preview_track_count = rail_track_count == 4U ? 4U :
+                            (rail_track_count == 2U && !rail_current_path_crossover &&
+                            !rail_current_path_has_paired_path ? 2U : 1U);
+                        auto rail_preview = build_preview_path(rail_current_path, preview_track_count);
+                        if (rail_track_count != 4U && rail_current_path_has_paired_path) {
                             // The primary path already sits on a real station
                             // rail. Render each member independently instead
                             // of offsetting that rail away from its port.
-                            const auto paired_preview = build_preview_path(rail_current_paired_path, false);
+                            const auto paired_preview = build_preview_path(rail_current_paired_path, 1U);
                             (void)append_rail_preview_mesh(rail_preview, paired_preview);
                         }
                         // Preview feedback uses a high-contrast tint only; permanent

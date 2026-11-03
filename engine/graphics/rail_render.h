@@ -267,7 +267,7 @@ void append_station_cycle_pocket(RoadRenderMesh& mesh, double x, double z,
 // span with two or more positions draws a connected bend preview.
 [[nodiscard]] RoadRenderMesh build_rail_preview_mesh(
     std::span<const double> x_positions, std::span<const double> z_positions,
-    bool double_track, rail::RailElevationMode elevation_mode,
+    unsigned track_count, rail::RailElevationMode elevation_mode,
     const terrain::TerrainHeightfield* terrain = nullptr,
     std::span<const double> elevations = {});
 

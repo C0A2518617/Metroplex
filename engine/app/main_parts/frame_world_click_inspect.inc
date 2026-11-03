@@ -390,7 +390,7 @@
                             else {
                                 bool rail_placement_succeeded = false;
                                 const auto elevation = rail_selected_elevation;
-                                const bool double_track = rail_double_track;
+                                const bool double_track = rail_track_count == 2U;
                                 std::vector<rail::RailTrackPlacementRequest> requests;
                                 const auto append_path = [&](std::span<const RailWorldPoint> path,
                                     bool allow_automatic_bridge = true) {
@@ -417,7 +417,7 @@
                                     rail_current_path_reason != "PairedPathInvalid";
                                 bool request_geometry_valid = (construction_anarchy ?
                                     rail_current_path.size() >= 2U : rail_current_path_valid) &&
-                                    paired_track_contract_valid;
+                                    paired_track_contract_valid && rail_track_count != 4U;
                                 const bool paired_track_approach = double_track &&
                                     rail_current_path_has_paired_path;
                                 const bool crossover = double_track && rail_current_path_crossover;
@@ -443,6 +443,8 @@
                                 }
                                 if (!request_geometry_valid || requests.empty()) {
                                     const auto* construction_error =
+                                        rail_track_count == 4U ?
+                                            "4線の建設は準備中" :
                                         rail_current_path_reason == "BuildingOccupied" ?
                                             "Rail corridor enters an occupied building parcel" :
                                         rail_current_path_reason == "PairedPortTrackMismatch" ?

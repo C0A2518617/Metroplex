@@ -435,7 +435,7 @@
         // compatible endpoint is eased automatically. True is the explicit
         // three-click Bézier mode requested by the Curve assist.
         bool rail_curve_mode = false;
-        bool rail_double_track = true;
+        unsigned rail_track_count = 2U;
         rail::RailElevationMode rail_selected_elevation =
             rail::RailElevationMode::Surface;
         bool rail_smooth_grade = true;

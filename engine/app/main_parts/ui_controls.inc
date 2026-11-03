@@ -704,7 +704,7 @@
                 rail_line_error = false;
                 if (control == RailTrackSingle || control == RailTrackDouble ||
                     control == RailTrackElevated || control == RailTrackUnderground) {
-                    rail_double_track = control == RailTrackDouble;
+                    rail_track_count = control == RailTrackDouble ? 2U : 1U;
                     rail_selected_elevation = control == RailTrackElevated ?
                         rail::RailElevationMode::Elevated :
                         control == RailTrackUnderground ?

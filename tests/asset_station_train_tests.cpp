@@ -867,7 +867,7 @@ int main() {
         CHECK(graded.nodes().size()==53);
         std::vector<double> xs,zs;
         for (const auto& p:samples) {xs.push_back(p.x);zs.push_back(p.y);}
-        const auto preview=graphics::build_rail_preview_mesh(xs,zs,false,rail::RailElevationMode::Elevated,&topologyTerrain,heights);
+        const auto preview=graphics::build_rail_preview_mesh(xs,zs,1U,rail::RailElevationMode::Elevated,&topologyTerrain,heights);
         CHECK(!preview.vertices.empty());
         CHECK(std::abs(preview.vertices.front().position[1]-ground-.10)<.001);
         // Real platform ports connect across structure modes through a ramp.
@@ -993,7 +993,7 @@ int main() {
         CHECK(earthwork.success && earthwork.cut_volume>0 && !earthwork.delta.empty());
         std::vector<double> preview_x,preview_z;
         for(const auto& p:samples) {preview_x.push_back(p.x);preview_z.push_back(p.y);}
-        const auto preview=graphics::build_rail_preview_mesh(preview_x,preview_z,false,
+        const auto preview=graphics::build_rail_preview_mesh(preview_x,preview_z,1U,
             rail::RailElevationMode::Underground,&cutTerrain,descend);
         CHECK(!preview.vertices.empty());
         CHECK(std::abs(preview.vertices.front().position[1]-descend.front()-.10)<.001);

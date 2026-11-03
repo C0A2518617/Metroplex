@@ -46,10 +46,10 @@
                         rail_current_path_reason != "PairedPathInvalid";
                     bool web_rail_geometry_valid = web_rail_station_active ?
                         rail_station_placement_preview.valid : web_rail_depot_active ?
-                            rail_depot_placement_preview.valid : !rail_pending_start ||
+                            rail_depot_placement_preview.valid : rail_track_count != 4U && (!rail_pending_start ||
                                 ((construction_anarchy ?
                                     rail_path_has_constructible_segments(rail_current_path) :
-                                    rail_current_path_valid) && web_rail_pair_contract_valid);
+                                    rail_current_path_valid) && web_rail_pair_contract_valid));
                     double web_rail_maximum_grade = 0.0;
                     double web_rail_estimated_track_cost = 0.0;
                     if (web_rail_track_active && rail_pending_start &&
@@ -85,7 +85,7 @@
                             }
                             return true;
                         };
-                        if (rail_double_track && rail_current_path_has_paired_path) {
+                        if (rail_track_count == 2U && rail_current_path_has_paired_path) {
                             std::vector<RailWorldPoint> preview_centre;
                             if (rail_current_path.size() == rail_current_paired_path.size()) {
                                 for (std::size_t i = 0; i < rail_current_path.size(); ++i)
@@ -100,7 +100,7 @@
                                 web_rail_maximum_grade = std::max(web_rail_maximum_grade, checked.maximum_grade);
                                 web_rail_estimated_track_cost += checked.estimated_cost;
                             }
-                        } else if (rail_double_track && !rail_current_path_crossover) {
+                        } else if (rail_track_count == 2U && !rail_current_path_crossover) {
                             std::vector<rail::RailTrackPlacementRequest> pair_requests;
                             web_rail_geometry_valid = rail_shared_pair_requests(rail_current_path, pair_requests);
                             for (const auto& request : pair_requests) {
@@ -118,7 +118,7 @@
                     const auto web_rail_kind = web_rail_station_active ? "Station" :
                         web_rail_depot_active ? "Depot" : "Track";
                     const auto web_rail_elevation = rail_selected_elevation;
-                    const bool web_double_track = rail_double_track;
+                    const bool web_double_track = rail_track_count == 2U;
                     const double web_rail_distance = rail_pending_start ?
                         rail_path_length(rail_current_path) : 0.0;
                     const double web_rail_track_multiplier = web_double_track &&
@@ -145,7 +145,7 @@
                                 rail_depot_placement_preview.reason : !web_rail_affordable ?
                                     std::string_view{"InsufficientFunds"} :
                                     rail_depot_placement_preview.reason) : !web_rail_geometry_valid ?
-                                rail_current_path_reason : !web_rail_affordable ?
+                                (rail_track_count == 4U ? std::string_view{"4線の建設は準備中"} : rail_current_path_reason) : !web_rail_affordable ?
                                     std::string_view{"InsufficientFunds"} : rail_pending_start ?
                                 (construction_anarchy && web_rail_construction_valid ?
                                     std::string_view{"Anarchy"} : rail_current_path_reason) :
@@ -2262,7 +2262,7 @@
                         << ",\"rotationActive\":" << ((web_rail_station_active || web_rail_depot_active) ? "true" : "false")
                         << ",\"rotationDegrees\":" << normalized_degrees(rail_placement_rotation)
                         << ",\"reason\":\"" << json_escape(web_rail_reason) << "\"}"
-                        << ",\"trackCount\":" << (rail_double_track ? 2 : 1)
+                        << ",\"trackCount\":" << rail_track_count
                         << ",\"heightOffset\":" << (rail_smooth_grade ? rail_target_height :
                             rail_selected_elevation==rail::RailElevationMode::Elevated ? 6.0 : 0.0)
                         << ",\"smoothGrade\":" << (rail_smooth_grade ? "true" : "false")

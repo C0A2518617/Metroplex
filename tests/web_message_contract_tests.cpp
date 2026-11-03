@@ -527,6 +527,10 @@ int main() {
     CHECK(validate_web_message(R"({"type":"railTrackConfig","height":30})").accepted);
     CHECK(validate_web_message(R"({"type":"railTrackConfig","tracks":1,"height":-3})").accepted);
     CHECK(validate_web_message(R"({"type":"railTrackConfig","tracks":2,"elevation":"Underground"})").accepted);
+    CHECK(validate_web_message(R"({"type":"railTrackConfig","tracks":4})").accepted);
+    CHECK(!validate_web_message(R"({"type":"railTrackConfig","tracks":0})").accepted);
+    CHECK(!validate_web_message(R"({"type":"railTrackConfig","tracks":5})").accepted);
+    CHECK(!validate_web_message(R"({"type":"railTrackConfig","tracks":1.5})").accepted);
     CHECK(!validate_web_message(R"({"type":"railTrackConfig"})").accepted);
     CHECK(!validate_web_message(R"({"type":"railTrackConfig","height":-13})").accepted);
     CHECK(!validate_web_message(R"({"type":"railTrackConfig","height":31})").accepted);

@@ -5666,11 +5666,12 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
 }
 
 RoadRenderMesh build_rail_preview_mesh(std::span<const double> x_positions,
-    std::span<const double> z_positions, bool double_track,
+    std::span<const double> z_positions, unsigned track_count,
     rail::RailElevationMode elevation_mode, const terrain::TerrainHeightfield* terrain,
     std::span<const double> elevations) {
     RoadRenderMesh mesh;
-    if (x_positions.size() != z_positions.size() || x_positions.size() < 2U ||
+    if ((track_count != 1U && track_count != 2U) ||
+        x_positions.size() != z_positions.size() || x_positions.size() < 2U ||
         x_positions.size() > 4096U || (!elevations.empty() && elevations.size()!=x_positions.size())) return mesh;
     const float ballast[] = {0.18F, 0.42F, 0.52F, 0.78F};
     const float rail_color[] = {0.50F, 0.90F, 0.98F, 0.95F};
@@ -5685,9 +5686,9 @@ RoadRenderMesh build_rail_preview_mesh(std::span<const double> x_positions,
         };
         const RailPathSample first{x_positions[segment - 1U], z_positions[segment - 1U], height_at(segment - 1U)};
         const RailPathSample second{x_positions[segment], z_positions[segment], height_at(segment)};
-        const std::array<double, 2> offsets = double_track ? std::array<double, 2>{-2.2, 2.2} :
+        const std::array<double, 2> offsets = track_count == 2U ? std::array<double, 2>{-2.2, 2.2} :
             std::array<double, 2>{0.0, 0.0};
-        const std::size_t count = double_track ? 2U : 1U;
+        const std::size_t count = track_count;
         for (std::size_t track = 0U; track < count; ++track) {
             offset_ribbon(mesh, first, second, offsets[track], 0.72, ballast, rail_track_visual_code, 0.10);
             offset_ribbon(mesh, first, second, offsets[track] - rail::rail_head_center_offset, 0.055, rail_color, rail_track_visual_code, 0.16);
