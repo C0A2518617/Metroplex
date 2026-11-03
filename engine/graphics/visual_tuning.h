@@ -85,6 +85,9 @@ private:
         set(VisualTuningId::VegetationBillboardPixels,12.F);
         set(VisualTuningId::VegetationBillboardShade,1.F);
     }
+    // Mid and Low may drop the adaptive 3D scale further to hold the frame
+    // target; High and above keep the previous floor.
+    set(VisualTuningId::DynamicResolutionMinimum,enhanced ? .75F : stored.get(VisualTuningId::DynamicResolutionMinimum));
     set(VisualTuningId::TerrainDetailBudget,enhanced ? 1.F : low ? .5F : .85F);
     set(VisualTuningId::PostDetailBudget,enhanced ? 1.F : low ? .5F : .85F);
     set(VisualTuningId::GpuTimeBudgetMs,photo || purpose==5U ? 0.F : 16.F);
