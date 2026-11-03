@@ -665,14 +665,20 @@
         };
         const auto flush_terrain_edit_dependencies = [&] {
             if (pending_terrain_refresh.pages.empty()) return;
+            core::HitchScope hitch("terrain-deferred-flush", "pages", pending_terrain_refresh.pages.size());
             std::vector<terrain::TerrainPageCoord> changed_pages(
                 pending_terrain_refresh.pages.begin(), pending_terrain_refresh.pages.end());
             std::sort(changed_pages.begin(), changed_pages.end(), [](auto left, auto right) {
                 return left.z != right.z ? left.z < right.z : left.x < right.x;
             });
-            const auto& snapshot = hydrology.rebuild_after_terrain_edit(
-                terrain_heightfield, changed_pages);
-            water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
+            const auto& snapshot = [&]() -> const auto& {
+                core::HitchScope hitch_hydrology("terrain-hydrology", "pages", changed_pages.size());
+                return hydrology.rebuild_after_terrain_edit(terrain_heightfield, changed_pages);
+            }();
+            {
+                core::HitchScope hitch_water("terrain-water-geography", "pages", changed_pages.size());
+                water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
+            }
             refresh_terrain_visual(camera.world_height, 0U);
             for (const auto page : changed_pages)
                 water_cache.upsert(terrain_heightfield, page, snapshot, &water_geography);
@@ -692,6 +698,7 @@
             preview_upload_required = true;
             if (refresh.routing_cost_updates != 0U) assignment_delay_frames = 1U;
             if (!catalog_visual_capture && !japan_night_showcase && !pv_city_showcase) {
+                core::HitchScope hitch_projection("terrain-building-projection", "buildings", parcel_buildings.buildings().size());
                 // Buildings, placed facilities and parcel-life props all
                 // derive their Y coordinate from terrain.  Terrain edits must
                 // therefore invalidate both the instanced fallback pages and

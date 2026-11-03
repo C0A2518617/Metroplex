@@ -29,6 +29,7 @@
 #include "engine/app/diagnostic_city_input.h"
 #include "engine/app/service_snapshot.h"
 #include "engine/core/log.h"
+#include "engine/core/hitch_scope.h"
 #include "engine/core/profiling.h"
 #include "engine/core/shared_snapshot.h"
 #include "engine/jobs/job_system.h"

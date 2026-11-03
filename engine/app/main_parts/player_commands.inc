@@ -1,4 +1,5 @@
         const auto process_player_commands = [&] {
+            core::HitchScope hitch_scope_1("commands", "roads", road_source.segments().size());
             const auto road_profile_unlocked = [&](transport::RoadProfile profile) {
                 if (profile == transport::RoadProfile::Collector)
                     return game_session.is_unlocked(game::UnlockId::Collector);
@@ -79,6 +80,7 @@
                         ++finance_debt_status_revision;
                         if (!result.state_changed) result.code = ui::CommandResultCode::InvalidInput;
                     } else if constexpr (std::is_same_v<T, ui::BuildRoadCommand>) {
+                        core::HitchScope hitch_scope_2("road-build", "roads", road_source.segments().size());
                         if (!road_profile_unlocked(payload.request.profile)) {
                             result.code = ui::CommandResultCode::Protected;
                             result.message_key = "MilestoneLocked";
@@ -141,6 +143,7 @@
                         push_infrastructure_history(std::move(history_before));
                         tutorial_action = game::TutorialAction::RoadBuilt;
                     } else if constexpr (std::is_same_v<T, ui::BuildRoadGridCommand>) {
+                        core::HitchScope hitch_scope_3("road-grid-build", "roads", road_source.segments().size());
                         if (payload.requests.empty() ||
                             !road_profile_unlocked(payload.requests.front().profile)) {
                             result.code = ui::CommandResultCode::Protected;
@@ -295,6 +298,7 @@
                         }
                         preview_upload_required = true;
                     } else if constexpr (std::is_same_v<T, ui::RemoveRoadCommand>) {
+                        core::HitchScope hitch_scope_4("road-remove", "roads", road_source.segments().size());
                         auto history_before = capture_infrastructure_history();
                         const auto edit = transport::remove_segment_edit(road_source, payload.segment_id);
                         result.state_changed = edit.success;

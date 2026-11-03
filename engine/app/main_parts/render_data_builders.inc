@@ -885,6 +885,7 @@
             construction_recheck = true;
         };
         const auto rebuild_authored_buildings = [&] {
+            core::HitchScope hitch_scope_1("building-render-refresh", "buildings", parcel_buildings.buildings().size());
             sync_wind_hdr();
             if (catalog_visual_capture || japan_night_showcase || pv_city_showcase) return true;
             // The committed tiles remain a complete scene while a replacement
@@ -1307,6 +1308,7 @@
         // compare an empty zoning layer against every authored city parcel.
         parcel_formation = building::build_zoned_parcel_formation(utility_world, zoning, road_source);
         const auto refresh_zoned_parcels = [&](bool rebuild_authoritative_parcels = true, bool zoning_only = false) {
+            core::HitchScope hitch_scope_2("parcel-formation", "roads", road_source.segments().size());
             // Road edits, load/undo, terrain and facility edits all take the
             // conservative full path; only pure zoning reuses road searches.
             if (!zoning_only) zoned_parcel_road_cache = {};
