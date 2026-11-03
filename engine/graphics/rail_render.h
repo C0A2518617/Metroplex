@@ -277,7 +277,7 @@ void append_station_cycle_pocket(RoadRenderMesh& mesh, double x, double z,
 [[nodiscard]] RoadRenderMesh build_rail_service_preview_mesh(
     const rail::RailNetwork&, std::span<const rail::RailEdgeId> route_edges,
     std::span<const rail::RailServiceStop> stops, const std::array<float, 4>& color,
-    const terrain::TerrainHeightfield* terrain = nullptr);
+    const terrain::TerrainHeightfield* terrain = nullptr, bool include_underground = false);
 // Compatibility overload for station-only callers. Each station is resolved
 // deterministically to track zero; new route UI should pass explicit stops.
 [[nodiscard]] RoadRenderMesh build_rail_service_preview_mesh(

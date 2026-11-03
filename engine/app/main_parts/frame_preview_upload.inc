@@ -1,6 +1,12 @@
                 if (!simulation_priority_mode && preview_upload_required) {
                     information_regions_used = false;
-                    if (station_module_active) {
+                    if (demolition_rail_hover_active && !demolition_rail_hover_edges.empty()) {
+                        const std::array<float, 4> color{1.0F, 0.20F, 0.24F, 0.96F};
+                        renderer.set_preview_mesh(graphics::build_rail_service_preview_mesh(
+                                rail_network, demolition_rail_hover_edges,
+                                std::span<const rail::RailServiceStop>{}, color, &terrain_heightfield,
+                                underground_view));
+                    } else if (station_module_active) {
                         graphics::RoadRenderMesh ghost;
                         const auto& request = station_module_preview.request;
                         const auto current = std::find_if(rail_network.stations().begin(), rail_network.stations().end(),

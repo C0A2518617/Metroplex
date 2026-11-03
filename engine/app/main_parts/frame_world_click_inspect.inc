@@ -1,3 +1,33 @@
+                const auto pick_demolition_rail = [&](transport::RoadWorldPosition point) {
+                    const double tolerance = std::max(0.8, camera.world_height * 0.015);
+                    double nearest_distance = tolerance;
+                    rail::RailEdgeId nearest_edge = 0U;
+                    double nearest_edge_fraction = 0.5;
+                    for (const auto& edge : rail_network.edges()) {
+                        if (!edge.enabled || edge.station_internal ||
+                            (underground_view != (edge.elevation_mode == rail::RailElevationMode::Underground)))
+                            continue;
+                        const auto from = std::find_if(rail_network.nodes().begin(),
+                            rail_network.nodes().end(), [&](const auto& node) { return node.id == edge.from; });
+                        const auto to = std::find_if(rail_network.nodes().begin(),
+                            rail_network.nodes().end(), [&](const auto& node) { return node.id == edge.to; });
+                        if (from == rail_network.nodes().end() || to == rail_network.nodes().end()) continue;
+                        const double dx = to->x - from->x;
+                        const double dz = to->z - from->z;
+                        const double length_squared = dx * dx + dz * dz;
+                        if (length_squared <= 1.0e-8) continue;
+                        const double fraction = std::clamp(((point.x - from->x) * dx +
+                            (point.y - from->z) * dz) / length_squared, 0.0, 1.0);
+                        const double distance = std::hypot(point.x - (from->x + dx * fraction),
+                            point.y - (from->z + dz * fraction));
+                        if (distance < nearest_distance) {
+                            nearest_distance = distance;
+                            nearest_edge = edge.id;
+                            nearest_edge_fraction = fraction;
+                        }
+                    }
+                    return std::pair{nearest_edge, nearest_edge_fraction};
+                };
                 if (world_click && player_ui.tool == ui::PlayerTool::Inspect) {
                     cancel_station_extension();
                     cancel_station_module();
@@ -252,33 +282,7 @@
                     }
 
                     if (!removed && !demolition_blocked) {
-                        const double tolerance = std::max(0.8, camera.world_height * 0.015);
-                        double nearest_distance = tolerance;
-                        rail::RailEdgeId nearest_edge = 0U;
-                        double nearest_edge_fraction = 0.5;
-                        for (const auto& edge : rail_network.edges()) {
-                            if (!edge.enabled || edge.station_internal ||
-                                (underground_view != (edge.elevation_mode == rail::RailElevationMode::Underground)))
-                                continue;
-                            const auto from = std::find_if(rail_network.nodes().begin(),
-                                rail_network.nodes().end(), [&](const auto& node) { return node.id == edge.from; });
-                            const auto to = std::find_if(rail_network.nodes().begin(),
-                                rail_network.nodes().end(), [&](const auto& node) { return node.id == edge.to; });
-                            if (from == rail_network.nodes().end() || to == rail_network.nodes().end()) continue;
-                            const double dx = to->x - from->x;
-                            const double dz = to->z - from->z;
-                            const double length_squared = dx * dx + dz * dz;
-                            if (length_squared <= 1.0e-8) continue;
-                            const double fraction = std::clamp(((cursor.x - from->x) * dx +
-                                (cursor.y - from->z) * dz) / length_squared, 0.0, 1.0);
-                            const double distance = std::hypot(cursor.x - (from->x + dx * fraction),
-                                cursor.y - (from->z + dz * fraction));
-                            if (distance < nearest_distance) {
-                                nearest_distance = distance;
-                                nearest_edge = edge.id;
-                                nearest_edge_fraction = fraction;
-                            }
-                        }
+                        const auto [nearest_edge, nearest_edge_fraction] = pick_demolition_rail(cursor);
                         if (nearest_edge != 0U) {
                             const auto selected_track = std::find_if(rail_network.edges().begin(),
                                 rail_network.edges().end(), [nearest_edge](const auto& edge) {
@@ -286,12 +290,17 @@
                                 });
                             const bool bundled_track = selected_track != rail_network.edges().end() &&
                                 selected_track->bundle_id != 0U;
-                            const auto removed_segments =
+                            const bool build_operation = selected_track != rail_network.edges().end() &&
+                                selected_track->build_operation_id != 0U;
+                            const auto removed_segments = build_operation ?
+                                rail_network.remove_build_operation(nearest_edge) :
                                 rail_network.remove_track_section(nearest_edge, nearest_edge_fraction);
                             removed = removed_segments != 0U;
                             if (removed) {
                                 refresh_parcels_after_removal = true;
-                                removed_label = bundled_track ? "Rail bundle demolished (1 section)" :
+                                removed_label = build_operation ?
+                                    "Rail build demolished (" + std::to_string(removed_segments) + " segments)" :
+                                    bundled_track ? "Rail bundle demolished (1 section)" :
                                     removed_segments > 1U ?
                                     "Rail section demolished (" +
                                         std::to_string(removed_segments) + " segments)" :
@@ -930,6 +939,28 @@
                                         configure_road_request(road_tool.parallel_request()), active_custom_road});
                             }
                         }
+                    }
+                    preview_upload_required = true;
+                }
+
+                const bool demolition_hover_active = game_active && world_input_allowed &&
+                    !simulation_priority_mode && player_ui.screen == ui::UiScreen::City &&
+                    player_ui.tool == ui::PlayerTool::Demolition;
+                if (demolition_hover_active != demolition_rail_hover_active ||
+                    (demolition_hover_active && (world_click ||
+                        cached_rail_render_hash == std::numeric_limits<std::uint64_t>::max() ||
+                        cursor.x != demolition_rail_hover_cursor.x || cursor.y != demolition_rail_hover_cursor.y ||
+                        camera.world_height != demolition_rail_hover_height ||
+                        underground_view != demolition_rail_hover_underground))) {
+                    demolition_rail_hover_active = demolition_hover_active;
+                    demolition_rail_hover_cursor = cursor;
+                    demolition_rail_hover_height = camera.world_height;
+                    demolition_rail_hover_underground = underground_view;
+                    demolition_rail_hover_edges.clear();
+                    if (demolition_hover_active) {
+                        const auto [edge, fraction] = pick_demolition_rail(cursor);
+                        (void)fraction;
+                        if (edge != 0U) demolition_rail_hover_edges = rail_network.edges_in_build_operation(edge);
                     }
                     preview_upload_required = true;
                 }

@@ -5698,7 +5698,8 @@ RoadRenderMesh build_rail_preview_mesh(std::span<const double> x_positions,
 
 RoadRenderMesh build_rail_service_preview_mesh(const rail::RailNetwork& network,
     std::span<const rail::RailEdgeId> route_edges, std::span<const rail::RailServiceStop> stops,
-    const std::array<float, 4>& color, const terrain::TerrainHeightfield* terrain) {
+    const std::array<float, 4>& color, const terrain::TerrainHeightfield* terrain,
+    bool include_underground) {
     RoadRenderMesh mesh;
     const RailNodeIndex node_index(network);
     const auto joint_modes = rail_joint_modes(network);
@@ -5713,7 +5714,7 @@ RoadRenderMesh build_rail_service_preview_mesh(const rail::RailNetwork& network,
         if (found == edge_index.end()) continue;
         const auto* edge = found->second;
         if (!edge->enabled ||
-            edge->elevation_mode == rail::RailElevationMode::Underground) continue;
+            (!include_underground && edge->elevation_mode == rail::RailElevationMode::Underground)) continue;
         const auto* from = node_index.find(edge->from);
         const auto* to = node_index.find(edge->to);
         if (!from || !to) continue;
