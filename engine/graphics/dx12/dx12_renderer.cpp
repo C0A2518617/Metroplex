@@ -1611,6 +1611,10 @@ void Dx12Renderer::create_graphics_pipeline() {
     const auto foliage_prepass_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_FOLIAGE_PREPASS",
         foliage_prepass_value.data(),static_cast<DWORD>(foliage_prepass_value.size()));
     foliage_prepass_enabled_=validated_render_feature_enabled(foliage_prepass_length,foliage_prepass_value[0]);
+    std::array<wchar_t,3> unlimited_budget_value{};
+    const auto unlimited_budget_length=GetEnvironmentVariableW(L"METROPLEX_UNLIMITED_GPU_BUDGET",
+        unlimited_budget_value.data(),static_cast<DWORD>(unlimited_budget_value.size()));
+    unlimited_gpu_budget_=unlimited_budget_length>0 && unlimited_budget_value[0]==L'1';
     const auto foliage_prepass_shader=read_binary_file(shader_directory/"foliage_prepass_ps.cso");
     const auto create_foliage_prepass_pair=[&](const D3D12_GRAPHICS_PIPELINE_STATE_DESC& colour,std::size_t slot) {
         auto depth=colour;

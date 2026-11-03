@@ -92,7 +92,11 @@ private:
     set(VisualTuningId::BuildingWeather,low ? 0.F : enhanced ? 1.F : stored.get(VisualTuningId::BuildingWeather));
     set(VisualTuningId::TerrainDetailBudget,enhanced ? 1.F : low ? .5F : .85F);
     set(VisualTuningId::PostDetailBudget,enhanced ? 1.F : low ? .5F : .85F);
-    set(VisualTuningId::GpuTimeBudgetMs,photo || purpose==5U ? 0.F : 16.F);
+    // Photo and Max used to be unlimited (0), which also switched the quality governor off: on a weak GPU a
+    // sky-heavy view could take seconds per frame and never recover. They now keep a 100 ms ceiling so the
+    // governor can step the quality down; stills (photo presentation, accumulation capture, or
+    // METROPLEX_UNLIMITED_GPU_BUDGET=1) are still unlimited in the renderer.
+    set(VisualTuningId::GpuTimeBudgetMs,photo || purpose==5U ? 100.F : 16.F);
     return effective;
 }
 
@@ -131,13 +135,18 @@ public:
             reset();
             target_ms_ = budget_ms;
         }
-        if (!(gpu_ms > 0.0F) || !std::isfinite(gpu_ms) || gpu_ms > 250.0F)
+        // A ceiling budget (>= 50 ms, the Max/photo safety net) must see extreme frames: a view that takes
+        // seconds per frame would otherwise be ignored as an outlier and never lower the quality.
+        const bool ceiling = budget_ms >= 50.0F;
+        if (!(gpu_ms > 0.0F) || !std::isfinite(gpu_ms) || (gpu_ms > 250.0F && !ceiling))
             return;
+        gpu_ms = std::min(gpu_ms, 250.0F);
         ema_ms_ = measured_ ? ema_ms_ * .92F + gpu_ms * .08F : gpu_ms;
         measured_ = true;
         if (budget_ms == 0.0F) return;
         if (ema_ms_ > budget_ms * 1.10F + .25F) {
-            ++over_samples_;
+            // Frames far beyond a ceiling budget escalate in a few frames instead of 45.
+            over_samples_ += ceiling && gpu_ms > budget_ms * 1.8F ? 16U : 1U;
             under_samples_ = 0U;
             if (over_samples_ >= 45U && tier_ < 3U) {
                 ++tier_;
