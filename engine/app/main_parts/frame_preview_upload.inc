@@ -465,8 +465,36 @@
                             !rail_current_path_has_paired_path ? 2U : 1U);
                         const auto merge_tapers = rail_merge_tapers();
                         const bool merge = merge_tapers[0] > 0.0 || merge_tapers[1] > 0.0;
-                        auto rail_preview = (preview_track_count == 4U || merge) ? graphics::RoadRenderMesh{} :
+                        auto rail_preview = (preview_track_count == 4U || merge || rail_current_bundle_branch) ? graphics::RoadRenderMesh{} :
                             build_preview_path(rail_current_path, preview_track_count);
+                        if (rail_current_bundle_branch && rail_current_path.size() == rail_current_paired_path.size()) {
+                            std::vector<RailWorldPoint> centre;
+                            for (std::size_t i = 0; i < rail_current_path.size(); ++i)
+                                centre.push_back({(rail_current_path[i].x + rail_current_paired_path[i].x)*0.5,
+                                    (rail_current_path[i].y + rail_current_paired_path[i].y)*0.5});
+                            std::vector<rail::RailTrackPlacementRequest> requests;
+                            if (rail_shared_pair_requests(centre, requests, rail_current_path, rail_current_paired_path)) {
+                                const auto segments = requests.size()/2U;
+                                for (std::size_t lane = 0; lane < 2U && segments > 0U; ++lane) {
+                                    std::vector<double> x, z, heights;
+                                    const auto& first = requests[lane*segments];
+                                    x.push_back(first.start_x); z.push_back(first.start_z);
+                                    heights.push_back(*first.start_elevation);
+                                    for (std::size_t i = 0; i < segments; ++i) {
+                                        const auto& request = requests[lane*segments+i];
+                                        x.push_back(request.end_x); z.push_back(request.end_z);
+                                        heights.push_back(*request.end_elevation);
+                                    }
+                                    const auto mesh = graphics::build_rail_preview_mesh(x, z, 1U,
+                                        preview_elevation, &terrain_heightfield, heights);
+                                    (void)append_rail_preview_mesh(rail_preview, mesh);
+                                }
+                            } else {
+                                rail_preview = build_preview_path(rail_current_path, 1U);
+                                const auto paired_preview = build_preview_path(rail_current_paired_path, 1U);
+                                (void)append_rail_preview_mesh(rail_preview, paired_preview);
+                            }
+                        }
                         if (merge) {
                             const auto centre = rail_tapered_path(rail_current_path, 0.0, merge_tapers[0], merge_tapers[1]);
                             auto heights = rail_alignment_heights(centre);
@@ -507,7 +535,7 @@
                                 (void)append_rail_preview_mesh(rail_preview, lane_preview);
                             }
                         }
-                        if (rail_track_count != 4U && rail_current_path_has_paired_path) {
+                        if (rail_track_count != 4U && rail_current_path_has_paired_path && !rail_current_bundle_branch) {
                             // The primary path already sits on a real station
                             // rail. Render each member independently instead
                             // of offsetting that rail away from its port.
