@@ -1728,7 +1728,8 @@
                 const auto edge = std::find_if(edges.begin(), edges.end(), [&](const auto& e) { return e.id == snap.edge_id; });
                 if (edge == edges.end() || !edge->enabled || edge->station_internal || edge->bundle_id == 0U) return false;
                 const auto* bundle = rail_network.bundle(edge->bundle_id);
-                if (!bundle || bundle->lanes.size() != 2U) return false;
+                if (!bundle || (bundle->lanes.size() != 2U && bundle->lanes.size() != 4U)) return false;
+                if (bundle->lanes.size() == 4U && edge->lane_index != 1U && edge->lane_index != 2U) return false;
                 const auto from = std::find_if(nodes.begin(), nodes.end(), [&](const auto& n) { return n.id == edge->from; });
                 const auto to = std::find_if(nodes.begin(), nodes.end(), [&](const auto& n) { return n.id == edge->to; });
                 if (from == nodes.end() || to == nodes.end()) return false;
@@ -1745,13 +1746,29 @@
                 if (!entry) return false;
                 const double s = std::lerp(entry->s_begin, entry->s_end, entry->forward ? fraction : 1.0-fraction);
                 const auto points = rail_network.resolve_bundle_station(bundle->id, s);
-                if (!points || points->size() != 2U || (*points)[0].lane_index == (*points)[1].lane_index) return false;
+                if (!points || points->size() != bundle->lanes.size()) return false;
                 const auto lane_point_near = [](double x, double z, const auto& point) { return std::hypot(x-point.x, z-point.z) <= 0.25; };
-                const bool match0 = lane_point_near(snap.x, snap.z, (*points)[0]);
-                const bool match1 = lane_point_near(snap.x, snap.z, (*points)[1]);
+                const rail::RailBundleLanePoint* first_point = nullptr;
+                const rail::RailBundleLanePoint* second_point = nullptr;
+                if (points->size() == 2U) {
+                    first_point = &(*points)[0]; second_point = &(*points)[1];
+                } else {
+                    for (const auto& point : *points) {
+                        if (point.lane_index == 1U) {
+                            if (first_point) return false;
+                            first_point = &point;
+                        } else if (point.lane_index == 2U) {
+                            if (second_point) return false;
+                            second_point = &point;
+                        }
+                    }
+                }
+                if (!first_point || !second_point || first_point->lane_index == second_point->lane_index) return false;
+                const bool match0 = lane_point_near(snap.x, snap.z, *first_point);
+                const bool match1 = lane_point_near(snap.x, snap.z, *second_point);
                 if (match0 == match1) return false;
-                const auto& selected = (*points)[match0 ? 0U : 1U];
-                const auto& other = (*points)[match0 ? 1U : 0U];
+                const auto& selected = match0 ? *first_point : *second_point;
+                const auto& other = match0 ? *second_point : *first_point;
                 if (selected.lane_index != edge->lane_index || !lane_point_near(partner->x, partner->z, other) ||
                     lane_point_near(partner->x, partner->z, selected)) return false;
                 const double chord_x = primary.back().x-primary.front().x;
