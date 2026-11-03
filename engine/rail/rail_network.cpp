@@ -1997,6 +1997,53 @@ const RailBundle* RailNetwork::bundle(RailBundleId id) const noexcept {
     return find_by_id(bundles_, id);
 }
 
+std::optional<std::vector<RailBundleLanePoint>> RailNetwork::resolve_bundle_station(
+    RailBundleId id, double s) const {
+    const auto* b = bundle(id);
+    if (!b || !std::isfinite(s) || b->centreline.size() < 2U || b->lanes.empty()) return std::nullopt;
+    double length = 0.0;
+    for (std::size_t i = 1; i < b->centreline.size(); ++i) {
+        length += std::hypot(b->centreline[i].x - b->centreline[i - 1].x,
+            b->centreline[i].z - b->centreline[i - 1].z);
+    }
+    if (!std::isfinite(length) || s < 0.0 || s > length) return std::nullopt;
+
+    std::vector<RailBundleLanePoint> points;
+    points.reserve(b->lanes.size());
+    for (const auto& lane : b->lanes) {
+        const RailBundleEdge* selected = nullptr;
+        std::size_t matches = 0;
+        for (const auto& entry : lane.edges) {
+            if (!std::isfinite(entry.s_begin) || !std::isfinite(entry.s_end) || entry.s_begin >= entry.s_end)
+                return std::nullopt;
+            if (s < entry.s_begin || s > entry.s_end) continue;
+            if (++matches > 2U) return std::nullopt;
+            if (selected) {
+                // Only an exact shared endpoint of two intervals is unambiguous.
+                if (!((selected->s_end == s && entry.s_begin == s) ||
+                    (entry.s_end == s && selected->s_begin == s))) return std::nullopt;
+                if (entry.edge_id < selected->edge_id) selected = &entry;
+            } else selected = &entry;
+        }
+        if (!selected) return std::nullopt;
+        const auto* edge = find_edge(selected->edge_id);
+        if (!edge || !std::isfinite(edge->length) || edge->length <= 0.0) return std::nullopt;
+        const auto* from = find_node(edge->from);
+        const auto* to = find_node(edge->to);
+        if (!from || !to) return std::nullopt;
+        const double dx = to->x - from->x, dz = to->z - from->z;
+        const double planar_length = std::hypot(dx, dz);
+        if (!std::isfinite(planar_length) || planar_length <= 0.0) return std::nullopt;
+        const double along = (s - selected->s_begin) / (selected->s_end - selected->s_begin);
+        const double fraction = selected->forward ? along : 1.0 - along;
+        const double direction = selected->forward ? 1.0 : -1.0;
+        points.push_back({lane.lane_index, edge->id, fraction,
+            std::lerp(from->x, to->x, fraction), std::lerp(from->z, to->z, fraction),
+            direction * dx / planar_length, direction * dz / planar_length});
+    }
+    return points;
+}
+
 RailBundleId RailNetwork::create_bundle(RailBuildOperationId operation,
     std::span<const RailAlignmentPoint> centreline, double spacing,
     const std::vector<std::vector<RailBundleEdge>>& edges_per_lane, std::string* error) {

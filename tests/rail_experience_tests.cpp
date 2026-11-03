@@ -683,6 +683,18 @@ int main() {
         CHECK(junction_removal.build_tracks_with_earthworks_atomic(junction_requests, terrain,
             junction_edit, nullptr, {}, &junction_spec).success());
         const auto main_bundle_id = junction_removal.bundles()[0].id;
+        const auto middle = junction_removal.resolve_bundle_station(main_bundle_id, 40.0);
+        CHECK(middle && middle->size() == 2U);
+        for (std::size_t i = 0; i < middle->size(); ++i) {
+            const auto& point = (*middle)[i];
+            CHECK(point.lane_index == i && std::abs(point.x - 40.0) < 1e-9);
+            CHECK(std::abs(point.z - (i == 0U ? 17.8 : 22.2)) < 1e-9);
+            CHECK(std::abs(point.tangent_x - 1.0) < 1e-9 && std::abs(point.tangent_z) < 1e-9);
+            CHECK(std::abs(point.edge_fraction - 0.4) < 1e-9);
+        }
+        CHECK(!junction_removal.resolve_bundle_station(main_bundle_id, -0.01));
+        CHECK(!junction_removal.resolve_bundle_station(main_bundle_id, 100.01));
+        CHECK(!junction_removal.resolve_bundle_station(999999999U, 50.0));
         const auto branch_track = junction_removal.build_track({50, 17.8, 50, -25}, terrain);
         CHECK(branch_track.success());
         const auto* main_bundle = junction_removal.bundle(main_bundle_id);
@@ -690,6 +702,21 @@ int main() {
         const auto left_id = main_bundle->lanes[0].edges[0].edge_id;
         const auto right_id = main_bundle->lanes[0].edges[1].edge_id;
         const auto opposite_id = main_bundle->lanes[1].edges[0].edge_id;
+        const auto before_split = junction_removal.resolve_bundle_station(main_bundle_id, 49.0);
+        const auto at_split = junction_removal.resolve_bundle_station(main_bundle_id, 50.0);
+        const auto after_split = junction_removal.resolve_bundle_station(main_bundle_id, 51.0);
+        CHECK(before_split && at_split && after_split);
+        CHECK((*before_split)[0].edge_id == left_id && (*after_split)[0].edge_id == right_id);
+        CHECK((*at_split)[0].edge_id == std::min(left_id, right_id));
+        for (const auto* result : {&*before_split, &*at_split, &*after_split}) {
+            CHECK(result->size() == 2U && (*result)[1].edge_id == opposite_id);
+            CHECK(std::abs((*result)[0].x - (*result)[1].x) < 1e-9);
+            CHECK(std::abs((*result)[0].z - 17.8) < 1e-9);
+            CHECK(std::abs((*result)[1].z - 22.2) < 1e-9);
+        }
+        CHECK(std::abs((*before_split)[0].x - 49.0) < 1e-9);
+        CHECK(std::abs((*at_split)[0].x - 50.0) < 1e-9);
+        CHECK(std::abs((*after_split)[0].x - 51.0) < 1e-9);
         auto operation_removal = junction_removal;
         const auto operation_edges = operation_removal.edges_in_build_operation(left_id);
         std::unordered_set<rail::RailEdgeId> expected;
@@ -719,6 +746,21 @@ int main() {
             [right_id](const auto& edge) { return edge.id == right_id; }));
         CHECK(std::any_of(junction_removal.edges().begin(), junction_removal.edges().end(),
             [&branch_track](const auto& edge) { return edge.id == branch_track.edge; }));
+    }
+    {
+        rail::RailNetwork reverse;
+        const auto track = reverse.build_track({100, 20, 0, 20}, terrain);
+        CHECK(track.success());
+        const auto operation = reverse.allocate_build_operation_id();
+        const std::vector<rail::RailAlignmentPoint> centreline{{0, 20}, {100, 20}};
+        const auto id = reverse.create_bundle(operation, centreline, 4.4,
+            {{{track.edge, 0.0, 100.0, false}}});
+        CHECK(id != 0U);
+        const auto point = reverse.resolve_bundle_station(id, 25.0);
+        CHECK(point && point->size() == 1U);
+        CHECK((*point)[0].edge_id == track.edge && std::abs((*point)[0].edge_fraction - 0.75) < 1e-9);
+        CHECK(std::abs((*point)[0].x - 25.0) < 1e-9 && std::abs((*point)[0].z - 20.0) < 1e-9);
+        CHECK(std::abs((*point)[0].tangent_x - 1.0) < 1e-9 && std::abs((*point)[0].tangent_z) < 1e-9);
     }
     {
         rail::RailNetwork unbundled_removal;

@@ -264,6 +264,15 @@ struct RailBundle {
     std::vector<RailBundleLane> lanes; // One to four, ordered laterally.
 };
 
+// Fraction follows edge from-to; the unit tangent follows increasing bundle s.
+struct RailBundleLanePoint {
+    std::uint32_t lane_index;
+    RailEdgeId edge_id;
+    double edge_fraction;
+    double x, z;
+    double tangent_x, tangent_z;
+};
+
 struct RailEdge {
     RailEdgeId id = 0;
     RailNodeId from = 0;
@@ -1025,6 +1034,10 @@ public:
         std::string* error = nullptr);
     [[nodiscard]] std::span<const RailBundle> bundles() const noexcept { return bundles_; }
     [[nodiscard]] const RailBundle* bundle(RailBundleId id) const noexcept;
+    // Returns one point per lane, or nullopt if s cannot be resolved for every lane.
+    // At a shared interval endpoint, the lower edge ID is selected.
+    [[nodiscard]] std::optional<std::vector<RailBundleLanePoint>> resolve_bundle_station(
+        RailBundleId bundle, double s) const;
     [[nodiscard]] bool validate_bundles(std::string* error = nullptr) const;
 
     [[nodiscard]] std::span<const RailNode> nodes() const noexcept { return nodes_; }
