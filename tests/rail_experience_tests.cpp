@@ -497,6 +497,81 @@ int main() {
         }
         CHECK(paired.validate_bundles(nullptr));
     }
+    // Quad construction rejects actual connections to the original topology, including
+    // a split, even when environment constraints are bypassed.
+    for (const bool split : {false, true}) {
+        rail::RailNetwork connected;
+        terrain::TerrainEditResult edit;
+        CHECK(connected.build_track({-50, 13.4, split ? 50.0 : 0.0, 13.4}, terrain).success());
+        const auto before = connected.state_hash();
+        rail::RailPlayerBundleRequest spec{{{0, 20}, {100, 20}}, {0, 1, 2, 3}, 4};
+        std::vector<rail::RailTrackPlacementRequest> requests;
+        for (const double offset : {-6.6, -2.2, 2.2, 6.6}) {
+            requests.push_back({0, 20.0 + offset, 100, 20.0 + offset});
+            requests.back().ignore_environment_constraints = true;
+        }
+        const auto rejected = connected.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &spec);
+        CHECK(!rejected.success() && !rejected.error.empty());
+        CHECK(connected.state_hash() == before);
+    }
+    {
+        rail::RailNetwork nearby;
+        terrain::TerrainEditResult edit;
+        CHECK(nearby.build_track({-50, 13.3, 0, 13.3}, terrain).success());
+        rail::RailPlayerBundleRequest spec{{{0, 20}, {100, 20}}, {0, 1, 2, 3}, 4};
+        std::vector<rail::RailTrackPlacementRequest> requests;
+        for (const double offset : {-6.6, -2.2, 2.2, 6.6})
+            requests.push_back({0, 20.0 + offset, 100, 20.0 + offset});
+        CHECK(nearby.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &spec).success());
+    }
+    // Upgrading a quad is rejected, including when the selected edge leads into it.
+    {
+        rail::RailNetwork quad;
+        terrain::TerrainEditResult edit;
+        rail::RailPlayerBundleRequest spec{{{0, 20}, {100, 20}}, {0, 1, 2, 3}, 4};
+        std::vector<rail::RailTrackPlacementRequest> requests;
+        for (const double offset : {-6.6, -2.2, 2.2, 6.6})
+            requests.push_back({0, 20.0 + offset, 100, 20.0 + offset});
+        const auto built = quad.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &spec);
+        CHECK(built.success());
+        const auto extension = quad.build_track({100, 13.4, 150, 13.4}, terrain);
+        CHECK(extension.success());
+        const auto before = quad.state_hash();
+        for (const auto id : {built.edge_ids[0], extension.edge}) {
+            const auto plan = rail::plan_rail_upgrade(quad, id, 1, terrain);
+            CHECK(!plan.valid && !plan.reason.empty());
+            CHECK(!rail::apply_rail_upgrade(quad, plan, terrain));
+            CHECK(quad.state_hash() == before);
+        }
+    }
+    // A quad found as the parallel companion is protected as well.
+    {
+        rail::RailNetwork quad;
+        terrain::TerrainEditResult edit;
+        rail::RailPlayerBundleRequest spec{{{0, 20}, {100, 20}}, {0, 1, 2, 3}, 4};
+        std::vector<rail::RailTrackPlacementRequest> requests;
+        for (const double offset : {-6.6, -2.2, 2.2, 6.6})
+            requests.push_back({0, 20.0 + offset, 100, 20.0 + offset});
+        CHECK(quad.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &spec).success());
+        const auto single = quad.build_track({0, 9.0, 100, 9.0}, terrain);
+        CHECK(single.success());
+        const auto before = quad.state_hash();
+        const auto plan = rail::plan_rail_upgrade(quad, single.edge, 1, terrain);
+        CHECK(!plan.valid && !plan.reason.empty());
+        CHECK(!rail::apply_rail_upgrade(quad, plan, terrain));
+        CHECK(quad.state_hash() == before);
+    }
+    {
+        rail::RailNetwork pair;
+        terrain::TerrainEditResult edit;
+        rail::RailPlayerBundleRequest spec{{{0, 20}, {100, 20}}, {0, 1}, 2};
+        const std::vector<rail::RailTrackPlacementRequest> requests{{0, 17.8, 100, 17.8}, {0, 22.2, 100, 22.2}};
+        const auto built = pair.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &spec);
+        CHECK(built.success());
+        const auto plan = rail::plan_rail_upgrade(pair, built.edge_ids[0], 1, terrain);
+        CHECK(plan.valid && rail::apply_rail_upgrade(pair, plan, terrain));
+        CHECK(pair.validate_bundles() && pair.edges().size() == 1U);
+    }
     // Four tracks (quad) are one atomic build: one bundle with four ordered lanes, and demolishing any
     // lane removes the whole bundle section.
     for (const std::size_t selected_lane : {0U, 3U}) {

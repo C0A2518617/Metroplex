@@ -956,6 +956,14 @@ RailBatchConstructionResult RailNetwork::build_tracks_with_earthworks_atomic(
         bundle_request->lane_count == 0 || bundle_request->lane_count > 4)) {
         result.error = "invalid player bundle request"; return result;
     }
+    // Keep the original topology separate from segments created by this gesture.
+    // Consecutive segments of the new bundle may still share their own nodes.
+    std::unordered_set<RailNodeId> original_nodes;
+    std::unordered_set<RailEdgeId> original_edges;
+    if (bundle_request && bundle_request->lane_count == 4) {
+        for (const auto& node : nodes_) original_nodes.insert(node.id);
+        for (const auto& edge : edges_) original_edges.insert(edge.id);
+    }
     // Validate and construct against untouched terrain, then apply only this
     // transaction's local cut. A later section failure leaves no earthworks.
     for(std::size_t i=0;i<requests.size();++i) {
@@ -965,6 +973,21 @@ RailBatchConstructionResult RailNetwork::build_tracks_with_earthworks_atomic(
             result.status=built.status;result.failed_segment=i;
             result.error="rail segment "+std::to_string(i)+" failed validation";
             rollback();return result;
+        }
+        if (bundle_request && bundle_request->lane_count == 4) {
+            const auto touches_original = [&](RailNodeId node) {
+                if (original_nodes.contains(node)) return true;
+                // A split retains the original edge ID on one side of the new node.
+                return std::any_of(edges_.begin(), edges_.end(), [&](const RailEdge& edge) {
+                    return original_edges.contains(edge.id) && (edge.from == node || edge.to == node);
+                });
+            };
+            if (touches_original(built.from) || touches_original(built.to)) {
+                result.status = RailConstructionStatus::InvalidCoordinate;
+                result.failed_segment = i;
+                result.error = "four-track bundles cannot connect to existing track or nodes";
+                rollback(); return result;
+            }
         }
         result.segments.push_back(built);result.edge_ids.push_back(built.edge);
     }
