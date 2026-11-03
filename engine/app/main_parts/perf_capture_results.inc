@@ -216,7 +216,11 @@
                     (vegetation_stop_start_frame &&
                         rendered_frames >= *vegetation_stop_start_frame + 360U &&
                         (!vegetation_stop_capture || vegetation_stop_capture_index == 6U));
-                if ((duration_complete || frame_count_complete) && vegetation_stop_complete) {
+                const bool accumulation_complete = capture_accumulation_seconds <= 0.0 ||
+                    capture_accumulation_done ||
+                    perf_accumulator.wall_seconds >= perf_seconds + capture_accumulation_seconds + 120.0;
+                if ((duration_complete || frame_count_complete) && vegetation_stop_complete &&
+                    accumulation_complete) {
                     if (perf_ui_soak && background_autosave.valid()) {
                         (void)poll_background_autosave(true);
                         soak_save_count = static_cast<unsigned>(background_autosave_successes);

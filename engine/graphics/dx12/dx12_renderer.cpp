@@ -7550,6 +7550,93 @@ std::optional<Dx12Renderer::FrameCaptureResult> Dx12Renderer::take_frame_capture
     return result;
 }
 
+bool Dx12Renderer::request_accumulation_sample() {
+    if (!accumulation_active_ || !initialized_ || pending_frame_capture_) return false;
+    accumulation_sample_pending_ = true;
+    pending_frame_capture_ = std::filesystem::path(L"accumulation-sample");
+    completed_frame_capture_.reset();
+    frame_metrics_.frame_capture_requested = true;
+    return true;
+}
+
+namespace {
+float srgb_byte_to_linear(std::uint8_t value) noexcept {
+    const float c = static_cast<float>(value) / 255.0F;
+    return c <= 0.04045F ? c / 12.92F : std::pow((c + 0.055F) / 1.055F, 2.4F);
+}
+std::uint8_t linear_to_srgb_byte(float value) noexcept {
+    const float c = std::clamp(value, 0.0F, 1.0F);
+    const float s = c <= 0.0031308F ? c * 12.92F : 1.055F * std::pow(c, 1.0F / 2.4F) - 0.055F;
+    return static_cast<std::uint8_t>(std::lround(std::clamp(s, 0.0F, 1.0F) * 255.0F));
+}
+} // namespace
+
+Dx12Renderer::CaptureAccumulationResult Dx12Renderer::finish_capture_accumulation(
+    const std::filesystem::path& png) {
+    CaptureAccumulationResult result{};
+    result.width = accumulation_width_;
+    result.height = accumulation_height_;
+    result.samples = accumulation_samples_;
+    result.restarts = accumulation_restarts_;
+    result.buffer_bytes = accumulation_sum_.size() * sizeof(float);
+    if (accumulation_samples_ == 0U || accumulation_sum_.empty()) {
+        result.error = "no accumulation samples";
+        return result;
+    }
+    const auto width = accumulation_width_;
+    const auto height = accumulation_height_;
+    const auto row_bytes = static_cast<std::size_t>(width) * 4U;
+    std::vector<std::byte> pixels(row_bytes * height);
+    const float inverse = 1.0F / static_cast<float>(accumulation_samples_);
+    for (std::size_t pixel = 0U; pixel < static_cast<std::size_t>(width) * height; ++pixel) {
+        // Stored as R,G,B linear sums; output is top-down BGRA.
+        pixels[pixel * 4U + 0U] = std::byte{linear_to_srgb_byte(accumulation_sum_[pixel * 3U + 2U] * inverse)};
+        pixels[pixel * 4U + 1U] = std::byte{linear_to_srgb_byte(accumulation_sum_[pixel * 3U + 1U] * inverse)};
+        pixels[pixel * 4U + 2U] = std::byte{linear_to_srgb_byte(accumulation_sum_[pixel * 3U + 0U] * inverse)};
+        pixels[pixel * 4U + 3U] = std::byte{255};
+    }
+    std::error_code directory_error;
+    if (!png.parent_path().empty()) std::filesystem::create_directories(png.parent_path(), directory_error);
+    const auto com_result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if (FAILED(com_result) && com_result != RPC_E_CHANGED_MODE) {
+        result.error = "failed to initialize PNG COM apartment";
+        return result;
+    }
+    try {
+        ComPtr<IWICImagingFactory> factory;
+        throw_if_failed(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+            CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)), "Create accumulation PNG factory");
+        ComPtr<IWICStream> output;
+        throw_if_failed(factory->CreateStream(&output), "Create accumulation PNG stream");
+        throw_if_failed(output->InitializeFromFilename(png.c_str(), GENERIC_WRITE),
+            "Open accumulation PNG output");
+        ComPtr<IWICBitmapEncoder> encoder;
+        throw_if_failed(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder),
+            "Create accumulation PNG encoder");
+        throw_if_failed(encoder->Initialize(output.Get(), WICBitmapEncoderNoCache),
+            "Initialize accumulation PNG encoder");
+        ComPtr<IWICBitmapFrameEncode> frame;
+        ComPtr<IPropertyBag2> options;
+        throw_if_failed(encoder->CreateNewFrame(&frame, &options), "Create accumulation PNG frame");
+        throw_if_failed(frame->Initialize(options.Get()), "Initialize accumulation PNG frame");
+        throw_if_failed(frame->SetSize(width, height), "Set accumulation PNG size");
+        WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
+        throw_if_failed(frame->SetPixelFormat(&format), "Set accumulation PNG pixels");
+        if (!IsEqualGUID(format, GUID_WICPixelFormat32bppBGRA))
+            throw std::runtime_error("PNG encoder rejected BGRA pixels");
+        throw_if_failed(frame->WritePixels(height, static_cast<UINT>(row_bytes),
+            static_cast<UINT>(pixels.size()), reinterpret_cast<BYTE*>(pixels.data())),
+            "Write accumulation PNG pixels");
+        throw_if_failed(frame->Commit(), "Commit accumulation PNG frame");
+        throw_if_failed(encoder->Commit(), "Commit accumulation PNG image");
+        result.success = true;
+    } catch (const std::exception& error) {
+        result.error = error.what();
+    }
+    if (SUCCEEDED(com_result)) CoUninitialize();
+    return result;
+}
+
 Dx12Renderer::FrameCaptureResult Dx12Renderer::finish_frame_capture(
     const std::filesystem::path& path,
     ID3D12Resource* final_readback,
@@ -7599,6 +7686,37 @@ Dx12Renderer::FrameCaptureResult Dx12Renderer::finish_frame_capture(
         metrics.frame_capture_cpu_readback_ms =
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - readback_started).count();
         result.error = "failed to map capture readback";
+        return result;
+    }
+    if (accumulation_sample_pending_) {
+        // Timed accumulation: add the scene-only frame (top-down BGRA8) in
+        // linear light. A size change restarts the average.
+        accumulation_sample_pending_ = false;
+        static const auto lut = [] {
+            std::array<float, 256U> table{};
+            for (std::size_t i = 0U; i < table.size(); ++i)
+                table[i] = srgb_byte_to_linear(static_cast<std::uint8_t>(i));
+            return table;
+        }();
+        const std::size_t pixel_count = static_cast<std::size_t>(width) * height;
+        if (accumulation_width_ != width || accumulation_height_ != height ||
+            accumulation_sum_.size() != pixel_count * 3U) {
+            if (accumulation_samples_ != 0U) ++accumulation_restarts_;
+            accumulation_width_ = width;
+            accumulation_height_ = height;
+            accumulation_sum_.assign(pixel_count * 3U, 0.0F);
+            accumulation_samples_ = 0U;
+        }
+        for (std::size_t pixel = 0U; pixel < pixel_count; ++pixel) {
+            const auto* bgra = reinterpret_cast<const std::uint8_t*>(non_ui_pixels.data()) + pixel * 4U;
+            accumulation_sum_[pixel * 3U + 0U] += lut[bgra[2]];
+            accumulation_sum_[pixel * 3U + 1U] += lut[bgra[1]];
+            accumulation_sum_[pixel * 3U + 2U] += lut[bgra[0]];
+        }
+        ++accumulation_samples_;
+        metrics.frame_capture_cpu_readback_ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - readback_started).count();
+        result.success = true;
         return result;
     }
     result.pixel_hash = hash_pixels(final_pixels);
@@ -8522,7 +8640,15 @@ void Dx12Renderer::render_frame() {
     // Cull detailed meshes with their original bounded distance; only the
     // terrain backdrop needs the long, zoom-independent projection horizon.
     auto detail_camera_constants = camera_root_constants(camera_, static_cast<double>(aspect), true);
-    if (visual_quality_ == 2U) {
+    if (capture_jitter_) {
+        // Timed accumulation capture: explicit sub-pixel offset at any quality.
+        const auto jitter_x = (*capture_jitter_)[0] * 2.0F / static_cast<float>(scene_extent_.width);
+        const auto jitter_y = (*capture_jitter_)[1] * 2.0F / static_cast<float>(scene_extent_.height);
+        for (std::size_t component = 0U; component < 4U; ++component) {
+            camera_constants[component] += jitter_x * camera_constants[12U + component];
+            camera_constants[4U + component] += jitter_y * camera_constants[12U + component];
+        }
+    } else if (visual_quality_ == 2U) {
         const auto jitter_phase = temporal_jitter_policy::select(temporal_jitter_state_,
             camera_, scene_extent_.width, scene_extent_.height, capture_path && deterministic_capture_);
         const auto jitter = temporal_jitter(jitter_phase);

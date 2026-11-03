@@ -272,6 +272,38 @@ public:
     // on the exported frame; ordinary frames retain their normal TAA behavior.
     void set_deterministic_capture(bool enabled) noexcept { deterministic_capture_ = enabled; }
     [[nodiscard]] std::optional<FrameCaptureResult> take_frame_capture_result();
+
+    // Timed still-capture accumulation. Each sample is a scene-only frame
+    // rendered with an explicit sub-pixel jitter; the CPU averages them in
+    // linear light and writes one PNG. Used only by --capture-accumulation-seconds.
+    struct CaptureAccumulationResult {
+        bool success = false;
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+        std::uint64_t samples = 0;
+        std::uint32_t restarts = 0;
+        std::size_t buffer_bytes = 0;
+        std::string error;
+    };
+    void begin_capture_accumulation() noexcept {
+        accumulation_active_ = true;
+        deterministic_capture_ = true;
+        accumulation_sum_.clear();
+        accumulation_samples_ = 0U;
+        accumulation_restarts_ = 0U;
+    }
+    void set_capture_jitter(float x, float y) noexcept { capture_jitter_ = {{x, y}}; }
+    [[nodiscard]] bool request_accumulation_sample();
+    [[nodiscard]] std::uint64_t capture_accumulation_samples() const noexcept { return accumulation_samples_; }
+    [[nodiscard]] std::uint32_t capture_accumulation_restarts() const noexcept { return accumulation_restarts_; }
+    [[nodiscard]] CaptureAccumulationResult finish_capture_accumulation(const std::filesystem::path& png);
+    void end_capture_accumulation() noexcept {
+        accumulation_active_ = false;
+        deterministic_capture_ = false;
+        capture_jitter_.reset();
+        accumulation_sum_.clear();
+        accumulation_sum_.shrink_to_fit();
+    }
     [[nodiscard]] std::uint64_t frame_serial() const noexcept { return frame_serial_; }
     void set_road_mesh(const RoadRenderMesh& mesh);
     void update_road_pages(std::span<const RoadRenderPage* const> pages);
@@ -1839,6 +1871,14 @@ private:
     VegetationVisibilityMetrics vegetation_visibility_metrics_{};
     std::optional<std::filesystem::path> pending_frame_capture_;
     std::optional<FrameCaptureResult> completed_frame_capture_;
+    std::optional<std::array<float, 2U>> capture_jitter_;
+    bool accumulation_active_ = false;
+    bool accumulation_sample_pending_ = false;
+    std::vector<float> accumulation_sum_;
+    std::uint32_t accumulation_width_ = 0U;
+    std::uint32_t accumulation_height_ = 0U;
+    std::uint64_t accumulation_samples_ = 0U;
+    std::uint32_t accumulation_restarts_ = 0U;
     std::uint64_t frame_serial_ = 0;
     std::uint64_t prewarm_reservation_frame_serial_ = std::numeric_limits<std::uint64_t>::max();
     [[nodiscard]] BuildingDetailDrawIntent compute_building_detail_draw_intent(

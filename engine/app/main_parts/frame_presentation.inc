@@ -1874,7 +1874,71 @@
                     perf_lod_settle_captured = renderer.request_frame_capture(
                         perf_capture_path.string() + ".lod-settled.bmp");
                 }
-                if (perf_ui_soak && !perf_scene_capture_requested &&
+                if (capture_accumulation_seconds > 0.0 && !capture_accumulation_done) {
+                    const bool accumulation_scene_ready = perf_ui_soak && construction_scene_ready &&
+                        (!perf_require_ready_scene || perf_ready_scene_frame.has_value()) &&
+                        (!perf_require_ready_scene || (!construction_update && !construction_recheck &&
+                            !pending_native_body_proof && !building_upload_required && !authored_building_upload_required)) &&
+                        rendered_frames >= (perf_require_ready_scene ?
+                            perf_ready_scene_frame.value_or(0U) + perf_scene_capture_delay :
+                            perf_warmup_frames + perf_scene_capture_delay);
+                    if (!capture_accumulation_active && accumulation_scene_ready) {
+                        renderer.begin_capture_accumulation();
+                        capture_accumulation_active = true;
+                        capture_accumulation_start = std::chrono::steady_clock::now();
+                        capture_accumulation_index = 0U;
+                        core::log_format(core::LogLevel::Info,
+                            "Capture accumulation started: seconds={} frame={}",
+                            capture_accumulation_seconds, rendered_frames);
+                    }
+                    if (capture_accumulation_active) {
+                        // Collect the previous sample's outcome before asking for another.
+                        if (const auto previous = renderer.take_frame_capture_result(); previous && !previous->success)
+                            ++capture_accumulation_failed_samples;
+                        const auto elapsed = std::chrono::duration<double>(
+                            std::chrono::steady_clock::now() - capture_accumulation_start).count();
+                        if (elapsed >= capture_accumulation_seconds && renderer.capture_accumulation_samples() > 0U) {
+                            const auto output_path = std::filesystem::path(perf_capture_path.string() + ".scene.png");
+                            const auto finished = renderer.finish_capture_accumulation(output_path);
+                            const auto total_ms = std::chrono::duration<double, std::milli>(
+                                std::chrono::steady_clock::now() - capture_accumulation_start).count();
+                            std::ofstream manifest(perf_capture_path.string() + ".accumulation.json", std::ios::trunc);
+                            manifest << "{\n  \"requested_seconds\": " << capture_accumulation_seconds
+                                << ",\n  \"samples\": " << finished.samples
+                                << ",\n  \"failed_samples\": " << capture_accumulation_failed_samples
+                                << ",\n  \"restarts\": " << finished.restarts
+                                << ",\n  \"accumulation_seconds\": " << elapsed
+                                << ",\n  \"total_ms\": " << total_ms
+                                << ",\n  \"width\": " << finished.width
+                                << ",\n  \"height\": " << finished.height
+                                << ",\n  \"buffer_bytes\": " << finished.buffer_bytes
+                                << ",\n  \"success\": " << (finished.success ? "true" : "false")
+                                << ",\n  \"error\": \"" << finished.error << "\"\n}\n";
+                            core::log_format(core::LogLevel::Info,
+                                "Capture accumulation finished: samples={} restarts={} seconds={:.2f} success={}",
+                                finished.samples, finished.restarts, elapsed, finished.success);
+                            renderer.end_capture_accumulation();
+                            capture_accumulation_active = false;
+                            capture_accumulation_done = true;
+                        } else {
+                            // Halton(2,3) sub-pixel offsets in (-0.5, 0.5); sample 0 is the pixel centre shifted by the sequence.
+                            const auto halton = [](std::uint64_t index, std::uint64_t base) {
+                                double fraction = 1.0, value = 0.0;
+                                while (index > 0U) {
+                                    fraction /= static_cast<double>(base);
+                                    value += fraction * static_cast<double>(index % base);
+                                    index /= base;
+                                }
+                                return value;
+                            };
+                            renderer.set_capture_jitter(
+                                static_cast<float>(halton(capture_accumulation_index + 1U, 2U) - 0.5),
+                                static_cast<float>(halton(capture_accumulation_index + 1U, 3U) - 0.5));
+                            if (renderer.request_accumulation_sample()) ++capture_accumulation_index;
+                        }
+                    }
+                }
+                if (capture_accumulation_seconds <= 0.0 && perf_ui_soak && !perf_scene_capture_requested &&
                     construction_scene_ready &&
                     (!perf_require_ready_scene || perf_ready_scene_frame.has_value()) &&
                     (!perf_require_ready_scene || (!construction_update && !construction_recheck &&
