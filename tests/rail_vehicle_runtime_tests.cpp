@@ -1,3 +1,4 @@
+#include "engine/game/simulation_clock.h"
 #include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/rail/station_physical_contracts.h"
 #include "engine/graphics/rail_render.h"
@@ -144,6 +145,43 @@ int main() {
         // The current route no longer contains the previous edge at its index.
         CHECK(nearly_equal(rail_visual_interpolation_offset(before_junction, after_junction, 30U, 0.5, 10.0), 0.0));
         CHECK(nearly_equal(rail_visual_interpolation_offset(before_junction, after_junction, 10U, 0.5, 2.0), 0.0));
+    }
+    {
+        using metroplex::game::TrainRenderInterpolation;
+        using metroplex::game::train_render_interpolation;
+        using metroplex::rail::RailVisualPosition;
+        using metroplex::rail::rail_visual_interpolation_offset;
+        const RailVisualPosition previous{0U, 10U, 40.0, true, true};
+        const RailVisualPosition current{0U, 10U, 44.0, true, true};
+        const auto position = [&](double alpha) {
+            return current.route_metres + rail_visual_interpolation_offset(
+                previous, current, 10U, alpha, 10.0);
+        };
+        TrainRenderInterpolation state{0.4, 1.0, false};
+        const double before_pause = position(state.alpha);
+        state = train_render_interpolation(state, false, false, 0.0);
+        CHECK(nearly_equal(position(state.alpha), before_pause));
+        state = train_render_interpolation(state, true, false, 0.0);
+        CHECK(nearly_equal(position(state.alpha), before_pause));
+        double last = before_pause;
+        for (const double fraction : {0.25, 0.5, 0.75, 1.0}) {
+            state = train_render_interpolation(state, true, false, fraction);
+            const double next = position(state.alpha);
+            CHECK(next >= last);
+            last = next;
+        }
+        CHECK(nearly_equal(last, current.route_metres));
+        state = train_render_interpolation(state, true, true, 0.0);
+        const RailVisualPosition next{0U, 10U, 48.0, true, true};
+        CHECK(nearly_equal(next.route_metres + rail_visual_interpolation_offset(
+            current, next, 10U, state.alpha, 10.0), last));
+        // Pausing again partway through the first interval retains that point.
+        state = train_render_interpolation({0.4, 1.0, false}, false, false, 0.0);
+        state = train_render_interpolation(state, true, false, 0.5);
+        state = train_render_interpolation(state, false, false, 0.0);
+        CHECK(nearly_equal(state.alpha, 0.7));
+        state = train_render_interpolation(state, true, false, 0.5);
+        CHECK(nearly_equal(state.alpha, 0.85));
     }
     auto terrain = make_flat_terrain();
     auto linear = make_linear_network(terrain);

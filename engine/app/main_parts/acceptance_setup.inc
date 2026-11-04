@@ -1359,6 +1359,7 @@
         };
 #endif
         double simulation_accumulator = 0.0;
+        game::TrainRenderInterpolation train_render_interpolation{};
         // Wheel input adds log-space velocity. Integrating the decaying
         // velocity preserves the exact requested zoom distance while turning
         // a wheel notch into a short camera motion instead of a visible jump.

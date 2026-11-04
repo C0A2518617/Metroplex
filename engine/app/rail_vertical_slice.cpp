@@ -853,8 +853,8 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
                 std::optional<rail::RailVehiclePose> car_pose;
                 if (poses[index].dwelling) {
                     car_pose = poses[index];
-                    car_pose->x += std::cos(poses[index].heading_radians) * formation_offset;
-                    car_pose->z += std::sin(poses[index].heading_radians) * formation_offset;
+                    car_pose->x += std::cos(poses[index].heading_radians) * (formation_offset + visual_offset);
+                    car_pose->z += std::sin(poses[index].heading_radians) * (formation_offset + visual_offset);
                 } else {
                     car_pose = train_vehicle_runtime_->pose_at_formation_offset(
                         network, index, formation_offset + visual_offset);

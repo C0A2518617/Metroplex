@@ -2093,8 +2093,7 @@
                             (cursor.y - cursor_ray_origin[2]) * cursor_ray_direction[2]) / ray_length_squared;
                         if (ground_distance > 0.0) nearest = std::min(nearest, ground_distance + 0.5);
                     }
-                    const double interpolation = player_ui.speed == ui::SimulationSpeed::Paused ? 1.0 :
-                        std::clamp(simulation_accumulator / fixed_simulation_tick_seconds, 0.0, 1.0);
+                    const double interpolation = train_render_interpolation.alpha;
                     std::unordered_set<rail::RailServiceId> selectable_services;
                     for (const auto& service : rail_network.services())
                         if (service.state == rail::RailOperatingState::Active && service.assigned_trainsets != 0U)
@@ -2604,10 +2603,10 @@
                     rail_vertical_slice.static_visual_revision();
                 frame_rail_train_visual_revision =
                     rail_vertical_slice.train_visual_revision();
-                const double rail_visual_interpolation =
-                    (native_glass_benchmark || player_ui.speed == ui::SimulationSpeed::Paused) ? 1.0 :
-                    std::clamp(simulation_accumulator / simulation_tick_period,
-                        0.0, 1.0);
+                train_render_interpolation = game::train_render_interpolation(
+                    train_render_interpolation, speed != 0U, simulation_steps != 0U,
+                    simulation_accumulator / simulation_tick_period);
+                const double rail_visual_interpolation = train_render_interpolation.alpha;
                 if (render_benchmark && rail_vertical_slice.train_visible()) {
                     const auto poses = rail_vertical_slice.train_poses();
                     frame_rail_train_active = std::any_of(poses.begin(), poses.end(),

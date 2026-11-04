@@ -169,10 +169,7 @@
                     renderer.set_photo_lens(photo_cursor_uv,true,photo_sharp_range);
                 }
                 if (metropolis_aerial_test) renderer.set_photo_effects({-4.0F,0.0F,0.0F});
-                const double rail_visual_interpolation =
-                    (native_glass_benchmark || player_ui.speed == ui::SimulationSpeed::Paused) ? 1.0 :
-                    std::clamp(simulation_accumulator /
-                        fixed_simulation_tick_seconds, 0.0, 1.0);
+                const double rail_visual_interpolation = train_render_interpolation.alpha;
                 const auto rail_zoom_band = graphics::metro_zoom_band(camera.world_height,
                     static_cast<double>(window.width()) / std::max(1U, window.height()));
                 constexpr double vegetation_tile_size = 512.0;
