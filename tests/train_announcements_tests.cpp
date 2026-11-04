@@ -62,18 +62,18 @@ int main() {
     CHECK(melody >= static_cast<unsigned>(AudioAssetId::RailMelody01));
     CHECK(melody <= static_cast<unsigned>(AudioAssetId::RailMelody09));
 
-    train.dwell_remaining_seconds = 5.0;
+    train.dwell_remaining_seconds = 6.25;
     step(1.0);
     CHECK(scheduler.cues().size() == 1U);
     CHECK(scheduler.cues().front().asset == AudioAssetId::RailVoiceDoorClosing);
     train.dwell_remaining_seconds = 3.0;
     step(1.0);
     CHECK(scheduler.cues().empty());
-    train.dwell_remaining_seconds = 2.3;
+    train.dwell_remaining_seconds = 2.45;
     step(0.7);
     CHECK(scheduler.cues().size() == 1U);
     CHECK(scheduler.cues().front().asset == AudioAssetId::RailDoorMoving);
-    train.dwell_remaining_seconds = 0.5;
+    train.dwell_remaining_seconds = 1.25;
     step(1.0);
     CHECK(scheduler.cues().size() == 1U);
     CHECK(scheduler.cues().front().asset == AudioAssetId::RailDoorLock);

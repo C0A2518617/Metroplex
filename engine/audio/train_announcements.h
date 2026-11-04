@@ -82,18 +82,15 @@ public:
                         static_cast<std::uint32_t>(AudioAssetId::RailMelody01) + index));
                     state.melody_played = true;
                 }
-                if (!state.closing_played && observation.dwell_remaining_seconds <= 5.0) {
+                if (!state.closing_played && observation.dwell_remaining_seconds <= 6.25) {
                     cue(AudioAssetId::RailVoiceDoorClosing);
                     state.closing_played = true;
                 }
-                // The spoken warning lasts 2.68 s. With a 20 s dwell,
-                // starting door movement at 2.3 s remaining keeps it after
-                // that warning; the 1.77 s movement then precedes the lock.
-                if (!state.door_moving_played && observation.dwell_remaining_seconds <= 2.3) {
+                if (!state.door_moving_played && observation.dwell_remaining_seconds <= 2.45) {
                     cue(AudioAssetId::RailDoorMoving);
                     state.door_moving_played = true;
                 }
-                if (!state.door_lock_played && observation.dwell_remaining_seconds <= 0.5) {
+                if (!state.door_lock_played && observation.dwell_remaining_seconds <= 1.25) {
                     cue(AudioAssetId::RailDoorLock);
                     state.door_lock_played = true;
                 }

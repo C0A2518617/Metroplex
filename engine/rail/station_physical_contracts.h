@@ -20,6 +20,8 @@ inline constexpr double rail_station_boarding_height =
         rail_station_boarding_height;
 }
 struct RailDoorState { double opening=0.0, side=0.0; };
+inline constexpr double rail_door_closed_dwell_seconds = 1.25;
+inline constexpr double rail_door_motion_seconds = 1.2;
 inline double surface_rail_formation_elevation(const terrain::TerrainHeightfield& terrain,
     double x, double z, double normal_x, double normal_z,
     double track_offset) {
@@ -69,8 +71,15 @@ inline RailDoorState rail_door_state(const rail::RailNetwork& network,
     const auto station=std::find_if(network.stations().begin(),network.stations().end(),
         [&](const auto& s){return s.id==state.dwelling_station_id;});
     if(station==network.stations().end()) return result;
-    result.opening=std::clamp(std::min(dwell_duration-state.dwell_remaining_seconds,
-        state.dwell_remaining_seconds)/1.2,0.0,1.0);
+    const double available=std::max(0.0,dwell_duration-rail_door_closed_dwell_seconds);
+    const double opening_time=std::min(rail_door_motion_seconds,available*2.0/3.0);
+    const double elapsed=dwell_duration-state.dwell_remaining_seconds;
+    if(opening_time>0.0) {
+        const double peak=opening_time/rail_door_motion_seconds;
+        const double closing_time=std::min(rail_door_motion_seconds,available-opening_time);
+        result.opening=std::clamp(std::min(elapsed/rail_door_motion_seconds,
+            peak*(state.dwell_remaining_seconds-rail_door_closed_dwell_seconds)/closing_time),0.0,1.0);
+    }
     const auto heading=network.station_heading_radians(station->id);
     double nearest=std::numeric_limits<double>::max();
     const auto count=std::clamp(station->platforms,1U,8U);

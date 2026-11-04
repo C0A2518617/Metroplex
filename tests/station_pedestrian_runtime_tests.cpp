@@ -75,14 +75,14 @@ void generic_portal_and_margin() {
         state.vehicles.front().dwell_remaining_seconds=remaining;
         require(fixture.runtime.restore_persistent_state(fixture.network,state),"restore bounded real dwell");
     };
-    Fixture late(65,0,1,false,1,0);late.connect_sidewalk();at_remaining(late,3.5);
+    Fixture late(65,0,1,false,1,0);late.connect_sidewalk();at_remaining(late,4.75);
     rail::StationPedestrianRuntime waiting(graphics::road_pedestrian_access_query());waiting.synchronize(late.network,late.roads,late.terrain);
     const std::array<const rail::RailVehicleRuntime*,1> late_train{&late.runtime};
     waiting.tick(late.network,late_train);
     require(!waiting.agents().empty()&&waiting.agents().front().phase==rail::StationPedestrianPhase::DoorQueue,
         "boarding began without full path time plus closing margin");
 
-    Fixture allowed(65,0,1,false,1,0);allowed.connect_sidewalk();at_remaining(allowed,4.0);
+    Fixture allowed(65,0,1,false,1,0);allowed.connect_sidewalk();at_remaining(allowed,5.25);
     rail::StationPedestrianRuntime boarding(graphics::road_pedestrian_access_query());boarding.synchronize(allowed.network,allowed.roads,allowed.terrain);
     const std::array<const rail::RailVehicleRuntime*,1> train{&allowed.runtime};
     double last_lateral=10.;

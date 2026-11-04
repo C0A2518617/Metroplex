@@ -1,4 +1,5 @@
 #include "engine/rail/rail_vehicle_runtime.h"
+#include "engine/rail/station_physical_contracts.h"
 #include "engine/graphics/rail_render.h"
 #include "engine/rail/train_builder.h"
 #include "engine/terrain/terrain_heightfield.h"
@@ -208,6 +209,23 @@ int main() {
         runtime.config().station_dwell_seconds));
     CHECK(runtime.poses().front().valid && runtime.poses().front().dwelling &&
         runtime.poses().front().station_id == linear.first_station);
+    {
+        const auto pose=runtime.poses().front();
+        auto state=runtime.states().front();
+        for(const double duration : {0.1, 1.25, 1.5, 2.0, 3.0, 3.65}) {
+            const double available=std::max(0.0,duration-1.25);
+            const double peak_time=std::min(1.2,available*2.0/3.0);
+            double previous=1.0;
+            for(int i=0;i<=100;++i) {
+                const double elapsed=peak_time+(duration-peak_time)*i/100.0;
+                state.dwell_remaining_seconds=duration-elapsed;
+                const auto opening=metroplex::rail::rail_door_state(linear.network,state,pose,duration).opening;
+                CHECK(opening>=0.0 && opening<=1.0 && opening<=previous+1.e-9);
+                if(state.dwell_remaining_seconds<=1.25) CHECK(nearly_equal(opening,0.0));
+                previous=opening;
+            }
+        }
+    }
     {
         const auto ordinary_mesh = metroplex::graphics::build_rail_service_train_visuals(linear.network, runtime);
         const auto selected_mesh = metroplex::graphics::build_rail_service_train_visuals(linear.network, runtime,
@@ -754,6 +772,54 @@ int main() {
     CHECK(std::abs(plan.cycle_minutes - plan.running_minutes - plan.dwell_minutes - plan.turnaround_minutes) < 1e-8);
     CHECK(plan.dwell_minutes > 0.6 && plan.turnaround_minutes > 0.6);
     CHECK(timing_runtime.bind_service(timed.network, timed.service, shared_motion, 1U).success());
+    const auto check_door_departure = [&](RailVehicleRuntime& vehicle) -> int {
+        auto snapshot=vehicle.capture_persistent_state();
+        snapshot.vehicles.front().dwell_remaining_seconds=2.475;
+        CHECK(vehicle.restore_persistent_state(timed.network,snapshot));
+        const auto opening=[&]() {
+            return metroplex::rail::rail_door_state(timed.network,vehicle.states().front(),
+                vehicle.poses().front(),vehicle.visual_dwell_seconds(timed.network,0)).opening;
+        };
+        auto boundary_state=vehicle.states().front();
+        const auto boundary_opening=[&](double remaining) {
+            boundary_state.dwell_remaining_seconds=remaining;
+            return metroplex::rail::rail_door_state(timed.network,boundary_state,
+                vehicle.poses().front(),vehicle.visual_dwell_seconds(timed.network,0)).opening;
+        };
+        CHECK(nearly_equal(boundary_opening(2.45),1.0));
+        CHECK(boundary_opening(2.44)<1.0);
+        CHECK(boundary_opening(1.26)>0.0);
+        CHECK(nearly_equal(boundary_opening(1.25),0.0));
+        CHECK(nearly_equal(opening(),1.0));
+        (void)vehicle.tick(timed.network);
+        CHECK(opening()<1.0 && opening()>0.0);
+        while(vehicle.states().front().dwell_remaining_seconds>1.25) {
+            CHECK(nearly_equal(vehicle.states().front().speed_metres_per_second,0.0));
+            (void)vehicle.tick(timed.network);
+        }
+        CHECK(nearly_equal(opening(),0.0));
+        while(vehicle.states().front().dwell_remaining_seconds>0.05+1.e-8) {
+            CHECK(nearly_equal(vehicle.states().front().speed_metres_per_second,0.0));
+            CHECK(nearly_equal(opening(),0.0));
+            (void)vehicle.tick(timed.network);
+        }
+        CHECK(nearly_equal(vehicle.states().front().speed_metres_per_second,0.0));
+        (void)vehicle.tick(timed.network);
+        CHECK(vehicle.states().front().speed_metres_per_second>0.0);
+        return 0;
+    };
+    {
+        RailVehicleRuntime ordinary;
+        CHECK(ordinary.bind_service(timed.network,timed.service,shared_motion,1U).success());
+        for(unsigned tick=0;tick<10000;++tick) {
+            (void)ordinary.tick(timed.network);
+            if(ordinary.states().front().status==RailVehicleStatus::Dwelling &&
+                ordinary.states().front().dwelling_station_id==timed.middle_station) break;
+        }
+        CHECK(ordinary.states().front().dwelling_station_id==timed.middle_station);
+        CHECK(nearly_equal(ordinary.visual_dwell_seconds(timed.network,0),20.0));
+        CHECK(check_door_departure(ordinary)==0);
+    }
     auto departure = timing_runtime.capture_persistent_state();
     departure.vehicles.front().status = RailVehicleStatus::Running;
     departure.vehicles.front().dwell_remaining_seconds = 0;
@@ -833,6 +899,7 @@ int main() {
             scheduled_service.cycle_time_minutes)*30.0;
     CHECK(nearly_equal(scheduled.visual_dwell_seconds(timed.network,0),expected_dwell));
     CHECK(std::abs(scheduled_seconds - 3600.0 / timed.network.services().front().frequency_per_hour) < 0.2);
+    CHECK(check_door_departure(scheduled)==0);
     const auto first_frequency = timed.network.services().front().frequency_per_hour;
     CHECK(first_frequency > 0);
     CHECK(std::abs(timed.network.services().front().cycle_time_minutes - plan.cycle_minutes) < 1e-9);

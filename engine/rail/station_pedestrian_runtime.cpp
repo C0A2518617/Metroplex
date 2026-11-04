@@ -20,7 +20,7 @@ constexpr double tick_seconds = .05;
 // Known generic stock only: behind the opaque doorway recess at lateral1.458,
 // over the sill-height floor. This is an occlusion portal, not interior routing.
 constexpr double generic_door_portal_lateral_metres = .90;
-constexpr double door_closing_margin_seconds = 1.30;
+constexpr double door_closing_margin_seconds = 1.30 + rail_door_closed_dwell_seconds;
 constexpr double alighter_door_clear_distance_metres = 3.10;
 constexpr std::size_t hard_agent_limit = 4096U;
 constexpr std::size_t hard_station_limit = 128U;
@@ -417,7 +417,7 @@ struct StationPedestrianRuntime::Impl {
                         state.dwell_remaining_seconds>e.remaining+.1||e.remaining<=0.;
                     if(fresh) { ++e.epoch;e.sampled=false;e.pending_alighters=0U; }
                     e.service=state.service_id;e.trainset=state.trainset_index;e.remaining=state.dwell_remaining_seconds;
-                    e.duration=runtime->config().station_dwell_seconds;e.present=true;
+                    e.duration=runtime->visual_dwell_seconds(network,index);e.present=true;
                     const auto doors=rail::rail_door_state(network,state,pose,e.duration);
                     e.open=doors.opening>=.98;
                 }
