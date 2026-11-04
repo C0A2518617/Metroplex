@@ -271,11 +271,15 @@
                             terrain::terrain_generator_is_hachiyo(terrain_config.generator_version);
                     }
                     const auto request_started = std::chrono::steady_clock::now();
-                    const bool vegetation_changed = terrain_vegetation_worker.request(terrain_heightfield,
-                        road_source, next_vegetation_road_revision, std::move(view));
+                    const bool vegetation_changed = [&] {
+                        core::HitchScope hitch_scope_1("vegetation-request", "roads", road_source.segments().size());
+                        return terrain_vegetation_worker.request(terrain_heightfield,
+                            road_source, next_vegetation_road_revision, std::move(view));
+                    }();
                     frame_phases.vegetation_request_ms = std::chrono::duration<double,std::milli>(
                         std::chrono::steady_clock::now()-request_started).count();
                     if (vegetation_changed) {
+                        core::HitchScope hitch_scope_2("vegetation-clear", "roads", road_source.segments().size());
                         renderer.set_terrain_vegetation_tiles({});
                     }
                     vegetation_population_updated = true;
@@ -289,7 +293,10 @@
                     vegetation_road_revision = next_vegetation_road_revision;
                 } else if (!graphics::metro_draw_vegetation(rail_zoom_band) &&
                     vegetation_resident) {
-                    renderer.set_terrain_vegetation_tiles({});
+                    {
+                        core::HitchScope hitch_scope_3("vegetation-clear", "roads", road_source.segments().size());
+                        renderer.set_terrain_vegetation_tiles({});
+                    }
                     terrain_vegetation_worker.invalidate();
                     vegetation_resident = false;
                     vegetation_population_updated = true;
@@ -372,6 +379,7 @@
                         missing?next_riparian_z:predicted_z};
                     if (missing || (wanted!=std::pair{next_riparian_x,next_riparian_z} &&
                         (!riparian_prefetched || *riparian_prefetched!=wanted || riparian_prefetch_key!=riparian_key))) {
+                        core::HitchScope hitch_scope_4("riparian-snapshot", "parcels", parcel_buildings.parcels().size());
                         graphics::RiparianStreamJob job;
                         job.terrain=terrain_heightfield.render_world_snapshot();
                         job.roads=std::make_shared<const transport::RoadNetworkSource>(road_source);
@@ -1359,6 +1367,7 @@
                     city_driveway_accesses_dirty = false;
                     const auto road_geometry_hash = road_source_content_hash();
                     if (road_geometry_hash != terrain_cutout_source_hash) {
+                        core::HitchScope hitch_scope_5("road-terrain-visual", "roads", road_source.segments().size());
                         refresh_terrain_visual(camera.world_height, 0U);
                         if (terrain_cache.metrics().pages_created != 0U ||
                             terrain_cache.metrics().pages_updated != 0U ||
@@ -1366,7 +1375,10 @@
                             terrain_upload_required = true;
                         terrain_cutout_source_hash = road_geometry_hash;
                     }
-                    const auto& update = road_cache.rebuild_geometry(road_source);
+                    const auto& update = [&]() -> const auto& {
+                        core::HitchScope hitch_scope_6("road-geometry", "roads", road_source.segments().size());
+                        return road_cache.rebuild_geometry(road_source);
+                    }();
                     if (render_benchmark) {
                         benchmark_cut_slope_sections = std::max(
                             benchmark_cut_slope_sections, update.cut_slope_sections);
@@ -1378,8 +1390,11 @@
                         benchmark_drainage_sections = std::max(
                             benchmark_drainage_sections, update.drainage_sections);
                     }
-                    road_visual_snapshot = graphics::build_road_visual_snapshot(road_source, road_visual_registry,
-                        road_cache.page_size(), {camera.center_x, camera.center_y}, camera.distance);
+                    {
+                        core::HitchScope hitch_scope_7("road-visual-snapshot", "roads", road_source.segments().size());
+                        road_visual_snapshot = graphics::build_road_visual_snapshot(road_source, road_visual_registry,
+                            road_cache.page_size(), {camera.center_x, camera.center_y}, camera.distance);
+                    }
                     core::log_format(core::LogLevel::Info, "Road render update: {} dirty segments, {} pages, {:.3f} ms, {} upload bytes",
                         update.dirty_segments, update.rebuilt_pages, update.total_update_ms, update.geometry_upload_bytes);
                     core::log_format(core::LogLevel::Info, "Road visual snapshot: {} nodes, {} segments, hash {:016x}, {} bytes",

@@ -127,6 +127,7 @@
                     }
                     page_upload_required = true;
                 } else if (world_click && player_ui.tool == ui::PlayerTool::Demolition) {
+                    core::HitchScope hitch_scope_1("demolition-click", "buildings", parcel_buildings.buildings().size());
                     const auto point_in_footprint = [&](const building::ParcelFootprint& footprint) {
                         const double dx = cursor.x - footprint.center_x;
                         const double dz = cursor.y - footprint.center_z;
@@ -153,6 +154,7 @@
                     // road segment below the cursor.
                     if (const auto* entity = pick_building_from_ray(
                             cursor_ray_origin, cursor_ray_direction)) {
+                        core::HitchScope hitch_scope_2("building-remove", "buildings", parcel_buildings.buildings().size());
                         const building::BuildingReference reference{entity->id, entity->generation};
                         auto demolition = parcel_buildings.demolition_record(reference);
                         removed = demolition && parcel_buildings.demolish(reference);
@@ -284,6 +286,7 @@
                     if (!removed && !demolition_blocked) {
                         const auto [nearest_edge, nearest_edge_fraction] = pick_demolition_rail(cursor);
                         if (nearest_edge != 0U) {
+                            core::HitchScope hitch_scope_3("rail-demolish", "edges", rail_network.edges().size());
                             const auto selected_track = std::find_if(rail_network.edges().begin(),
                                 rail_network.edges().end(), [nearest_edge](const auto& edge) {
                                     return edge.id == nearest_edge;
@@ -483,6 +486,7 @@
                                     notification_feed.push(construction_error,
                                         ui::NotificationSeverity::Warning, utility_tick);
                                 } else {
+                                    core::HitchScope hitch_scope_4("rail-commit", "requests", requests.size());
                                     auto history_before = capture_infrastructure_history();
                                     const auto before_construction = rail_network.capture_persistent_state();
                                     terrain::TerrainEditResult rail_earthwork;
@@ -655,6 +659,7 @@
                         } else if (option == ui::UiControlId::RailStation || option == ui::UiControlId::RailStationSurface ||
                             option == ui::UiControlId::RailStationElevated || option == ui::UiControlId::RailStationUnderground ||
                             option == ui::UiControlId::RailStationLocal || option == ui::UiControlId::RailStationCentral || option == ui::UiControlId::RailStationIsland) {
+                            core::HitchScope hitch_scope_5("station-commit", "stations", rail_network.stations().size());
                             const auto station_mode = option == ui::UiControlId::RailStationElevated ? rail::RailElevationMode::Elevated :
                                 option == ui::UiControlId::RailStationUnderground ? rail::RailElevationMode::Underground :
                                 (option == ui::UiControlId::RailStationLocal ||
@@ -711,6 +716,7 @@
                                     utility_tick);
                             }
                         } else if (player_ui.active_option == ui::UiControlId::RailDepot) {
+                            core::HitchScope hitch_scope_6("depot-commit", "depots", rail_network.depots().size());
                             const auto depot_cost = scaled_construction_cost(
                                 rail_depot_construction_cost);
                             const bool depot_affordable = depot_cost <=
@@ -833,6 +839,7 @@
                         const auto checked = direct_building_preview(direct_building_selection,f.x,f.z,f.rotation);
                         const auto* chunk = utility_world.find_nearest_world_chunk(f.x,f.z,zoning.config().chunk_world_size);
                         if (checked.valid && chunk) {
+                            core::HitchScope hitch_scope_7("building-place", "buildings", parcel_buildings.buildings().size());
                             auto history_before = capture_infrastructure_history(true);
                             const auto index = static_cast<std::uint32_t>(chunk - utility_world.chunks().data());
                             const auto placed = building::commit_direct_building(parcel_buildings,

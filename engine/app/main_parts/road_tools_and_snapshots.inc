@@ -334,6 +334,7 @@
         };
         if (visual_scene == L"chiba-earthwork") prepare_chiba_earthwork();
         const auto capture_infrastructure_history = [&](bool include_parcel_buildings = false) {
+            core::HitchScope hitch_scope_1("history-snapshot", "roads", road_source.segments().size());
             // Paused construction/removal invalidates civic diagnostics without
             // running a simulation frame. History must be as restorable as a
             // normal save, including the newly added/removed facility list.

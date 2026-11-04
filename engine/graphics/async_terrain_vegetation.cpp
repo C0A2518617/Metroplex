@@ -1,4 +1,5 @@
 #include "engine/graphics/async_terrain_vegetation.h"
+#include "engine/core/hitch_scope.h"
 #include "engine/jobs/job_system.h"
 #include "engine/terrain/hachiyo_region.h"
 #include <atomic>
@@ -383,8 +384,14 @@ bool AsyncTerrainVegetation::request(const terrain::TerrainHeightfield& terrain,
     if (changed || terrain.render_revision() != state.residency_revision) {
         const auto started = Clock::now();
         auto scene = std::make_shared<State::Scene>();
-        scene->terrain = terrain.render_world_snapshot();
-        scene->roads = changed ? std::make_shared<const transport::RoadNetworkSource>(roads) : state.scene->roads;
+        {
+            core::HitchScope hitch_scope_1("vegetation-terrain-snapshot", "roads", roads.segments().size());
+            scene->terrain = terrain.render_world_snapshot();
+        }
+        {
+            core::HitchScope hitch_scope_2("vegetation-road-copy", "roads", roads.segments().size());
+            scene->roads = changed ? std::make_shared<const transport::RoadNetworkSource>(roads) : state.scene->roads;
+        }
         state.scene = std::move(scene);
         state.terrain_revision = revision;
         state.road_revision = road_revision;
