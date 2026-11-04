@@ -1,4 +1,7 @@
 std::uint64_t roads_zones_last_checkpoint_tick = 0U;
+double roads_zones_initial_left = 0.0, roads_zones_initial_bottom = 0.0;
+std::uint32_t roads_zones_last_expansion_month = 0;
+std::vector<std::pair<int, int>> roads_zones_blocks{{0, 0}};
 const bool roads_zones_industry_comparison =
     arguments.find(L"--roads-zones-gate-industry-comparison") != std::wstring::npos;
 // Opt-in adapter only: all authoritative state advances in the normal loop.
@@ -105,8 +108,10 @@ const auto roads_zones_details = [&] {
             << ",\"labor\":" << number(asset.last_construction_labor) << '}';
     }
     out << "],\"firm_accounts\":["; first=true;
+    double jobs_available = 0.0;
     for (std::size_t chunk=0; chunk<visual_economy.chunks().size(); ++chunk)
         for (const auto& firm : visual_economy.chunks()[chunk].firms) {
+            if (roads_zones_expand) jobs_available += firm.jobs_available;
             if (firm.jobs_available==0 && firm.revenue==0 && firm.operating_cost==0) continue;
             if (!first) out << ',';
         first=false;
@@ -117,7 +122,9 @@ const auto roads_zones_details = [&] {
                 << ",\"expansion_signal\":" << number(firm.expansion_pressure) << '}';
         }
     const auto& flow=visual_demography.current_month();
-    out << "],\"population_flow\":{\"month_index\":" << flow.month_index
+    out << "]";
+    if (roads_zones_expand) out << ",\"jobs_available\":" << number(jobs_available);
+    out << ",\"population_flow\":{\"month_index\":" << flow.month_index
         << ",\"population_before\":" << flow.population_before << ",\"population_after\":" << flow.population_after
         << ",\"births\":" << flow.births << ",\"deaths\":" << flow.deaths
         << ",\"in_migration\":" << flow.in_migration << ",\"out_migration\":" << flow.out_migration
@@ -191,7 +198,7 @@ if (roads_zones_gate_requested) {
         return static_cast<unsigned>(value);
     };
     roads_zones_gate.open(std::filesystem::path(roads_zones_gate_output_text),
-        unsigned_argument(smoke_text,0,120),unsigned_argument(wall_text,600,3600));
+        unsigned_argument(smoke_text,0,120),unsigned_argument(wall_text,600,3600),roads_zones_expand);
     pending_game_difficulty=game::Difficulty::Normal; pending_rail_ready_start=false;
     pending_terrain_config.fixture=terrain::TerrainFixture::Flat;
     pending_terrain_config.generator_version=terrain::terrain_generator_current_version;
@@ -209,10 +216,11 @@ if (roads_zones_gate_requested) {
         zoning.designations().empty() && parcel_buildings.buildings().empty() && visual_economy.private_utility_assets().empty() && initial.public_player_facilities==0;
     roads_zones_gate.start(config,initial,roads_zones_details());
     roads_zones_gate.audit("input_scenario", utility_tick,
-        std::string("\"scenario\":") + tenk_gate::json_quote(roads_zones_industry_comparison ?
+        std::string("\"scenario\":") + tenk_gate::json_quote(roads_zones_expand ? "EXPANDING_R_C_DIAGNOSTIC_NOT_FROZEN_GATE" : roads_zones_industry_comparison ?
             "R_C_I_DIAGNOSTIC_CHANGED_INPUT_NOT_FROZEN_GATE" : "FROZEN_R_C"));
     if(!roads_zones_gate.finished()) {
         const double left=camera.center_x-256.0,bottom=camera.center_y-256.0;
+        roads_zones_initial_left=left; roads_zones_initial_bottom=bottom;
         ui::BuildRoadGridCommand grid;
         for(unsigned i=0;i<=8;++i) {
             transport::RoadPlacementRequest horizontal,vertical;
@@ -280,3 +288,75 @@ if (roads_zones_gate_requested) {
     roads_zones_checkpoint(false);
     player_ui.speed=roads_zones_gate.finished()?ui::SimulationSpeed::Paused:ui::SimulationSpeed::One;
 }
+
+// Expansions use only normal player commands. The occupied-block list also
+// identifies every shared edge, including edges touching older spiral turns.
+const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
+    if (!roads_zones_expand || roads_zones_gate.finished() || roads_zones_gate.expansion_stopped() ||
+        sample.completed_housing_people_capacity <= 0.0 ||
+        sample.population < 0.8 * sample.completed_housing_people_capacity ||
+        sample.month - roads_zones_last_expansion_month < 3) return;
+    int x=0, z=0, direction=0, length=1, traversed=0;
+    const int dx[]={1,0,-1,0}, dz[]={0,1,0,-1};
+    const auto steps=roads_zones_gate.expansion_blocks()+1;
+    for (std::uint64_t i=0; i<steps; ++i) {
+        x+=dx[direction]; z+=dz[direction];
+        if (++traversed == length) {
+            traversed=0; direction=(direction+1)%4;
+            if (direction==0 || direction==2) ++length;
+        }
+    }
+    const auto occupied = [&](int bx, int bz) {
+        return std::find(roads_zones_blocks.begin(), roads_zones_blocks.end(), std::make_pair(bx,bz)) != roads_zones_blocks.end();
+    };
+    const double left=roads_zones_initial_left+x*512.0, bottom=roads_zones_initial_bottom+z*512.0;
+    roads_zones_gate.audit("expansion_attempt", utility_tick,
+        "\"kx\":"+std::to_string(x)+",\"kz\":"+std::to_string(z)+",\"month\":"+std::to_string(sample.month));
+    roads_zones_last_expansion_month=sample.month;
+    ui::BuildRoadGridCommand grid;
+    for (unsigned i=0; i<=8; ++i) {
+        if (!((i==0 && occupied(x,z-1)) || (i==8 && occupied(x,z+1)))) {
+            transport::RoadPlacementRequest road;
+            road.points={{left,bottom+i*64.0},{left+512.0,bottom+i*64.0}};
+            grid.requests.push_back(road);
+        }
+        if (!((i==0 && occupied(x-1,z)) || (i==8 && occupied(x+1,z)))) {
+            transport::RoadPlacementRequest road;
+            road.points={{left+i*64.0,bottom},{left+i*64.0,bottom+512.0}};
+            grid.requests.push_back(road);
+        }
+    }
+    auto sequence=player_commands.enqueue(grid);
+    roads_zones_gate.register_expansion_command(sequence); process_player_commands();
+    if (roads_zones_gate.expansion_stopped() || roads_zones_gate.finished()) return;
+    const auto cells=land_use::build_complete_roadside_zoning_grid(road_source,
+        {.frontage_depth=12.0,.maximum_cells=std::numeric_limits<std::size_t>::max()});
+    ui::ApplyZoneCommand homes, shops;
+    homes.density=2; shops.density=1; shops.type=land_use::ZoningDesignationType::Commercial;
+    for (const auto& cell:cells) {
+        const auto center=land_use::zoning_rect_center(cell);
+        const int cx=static_cast<int>(std::floor((center.x-left)/64.0));
+        const int cz=static_cast<int>(std::floor((center.z-bottom)/64.0));
+        if (cx<0 || cx>=8 || cz<0 || cz>=8) continue;
+        ((cx+8*cz)%4==3 ? shops.areas : homes.areas).push_back(cell);
+    }
+    if (homes.areas.empty() || shops.areas.empty()) {
+        roads_zones_gate.stop_expansion(utility_tick,"grid produced no legal residential/commercial cells"); return;
+    }
+    const auto zone = [&](const ui::ApplyZoneCommand& full) {
+        constexpr std::size_t limit=16'384U;
+        for (std::size_t begin=0; begin<full.areas.size() && !roads_zones_gate.expansion_stopped() && !roads_zones_gate.finished(); begin+=limit) {
+            ui::ApplyZoneCommand batch;
+            batch.type=full.type; batch.density=full.density;
+            const auto end=std::min(begin+limit,full.areas.size());
+            batch.areas.assign(full.areas.begin()+static_cast<std::ptrdiff_t>(begin),full.areas.begin()+static_cast<std::ptrdiff_t>(end));
+            batch.area=batch.areas.front();
+            const auto id=player_commands.enqueue(batch);
+            roads_zones_gate.register_expansion_command(id); process_player_commands();
+        }
+    };
+    zone(homes); zone(shops);
+    if (roads_zones_gate.expansion_stopped() || roads_zones_gate.finished()) return;
+    roads_zones_blocks.emplace_back(x,z);
+    roads_zones_gate.completed_expansion(utility_tick,x,z);
+};

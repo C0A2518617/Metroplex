@@ -79,10 +79,11 @@ inline bool profile_is_isolated(std::wstring_view arguments, const std::filesyst
 
 class Runtime {
 public:
-    void open(const std::filesystem::path& output, unsigned smoke_months, unsigned maximum_wall_seconds) {
+    void open(const std::filesystem::path& output, unsigned smoke_months, unsigned maximum_wall_seconds, bool expanding = false) {
         if (!output.is_absolute() || smoke_months > growth_budget_months ||
             maximum_wall_seconds == 0 || maximum_wall_seconds > 3600)
             throw std::runtime_error("invalid roads/zones gate output or budget");
+        expanding_ = expanding;
         output_ = output; smoke_months_ = smoke_months; maximum_wall_seconds_ = maximum_wall_seconds;
         std::filesystem::create_directories(output_);
         if (std::filesystem::exists(output_ / "trace.jsonl") || std::filesystem::exists(output_ / "result.json"))
@@ -115,9 +116,40 @@ public:
         if (command_failed_) { fail("input command rejected or made no change"); return; }
         apply(controller_.finish_input(sample), sample, details);
     }
+    bool expanding() const noexcept { return expanding_; }
+    bool expansion_stopped() const noexcept { return expansion_stopped_; }
+    std::uint64_t expansion_blocks() const noexcept { return expansion_blocks_; }
+    void register_expansion_command(std::uint64_t sequence) { expansion_sequence_ = sequence; }
+    void completed_expansion(std::uint64_t tick, int x, int z) {
+        ++expansion_blocks_;
+        audit("expansion_block", tick, "\"kx\":" + std::to_string(x) + ",\"kz\":" + std::to_string(z) +
+            ",\"expansion_blocks\":" + std::to_string(expansion_blocks_));
+    }
+    void stop_expansion(std::uint64_t tick, std::string_view reason) {
+        if (expansion_stopped_) return;
+        expansion_stopped_ = true;
+        audit("expansion_stopped", tick, "\"reason\":" + json_quote(reason));
+    }
     void command(std::uint64_t sequence, std::uint64_t tick, std::string_view kind,
         bool allowed, bool success, bool changed, double cost, double before, double after, std::string_view message, unsigned code) {
         if (!opened_) return;
+        const bool expansion_command = expanding_ && input_complete_ && sequence == expansion_sequence_ &&
+            (kind == "road_grid" || kind == "zone");
+        if (expansion_command) {
+            expansion_sequence_ = 0;
+            if (success && changed && allowed && std::isfinite(cost) && std::isfinite(before) && std::isfinite(after)) {
+                if (kind == "road_grid") ++expansion_road_commands_; else ++expansion_zone_commands_;
+            } else {
+                stop_expansion(tick, "sequence=" + std::to_string(sequence) + " kind=" + std::string(kind) +
+                    " code=" + std::to_string(code) + " message=" + std::string(message));
+            }
+            trace_ << "{\"event\":\"expansion_command\",\"sequence\":" << sequence << ",\"tick\":" << tick
+                << ",\"kind\":" << json_quote(kind) << ",\"success\":" << (success ? "true" : "false")
+                << ",\"changed\":" << (changed ? "true" : "false") << ",\"result_code\":" << code
+                << ",\"message\":" << json_quote(message) << ",\"estimated_cost\":" << json_number(cost)
+                << ",\"cash_before\":" << json_number(before) << ",\"cash_after\":" << json_number(after) << "}\n";
+            flush(); return;
+        }
         if (!allowed) ++forbidden_;
         if (success && changed && allowed) {
             if (kind == "road" || kind == "road_grid") ++roads_;
@@ -139,6 +171,15 @@ public:
         const auto result = sample.tick % ticks_per_month == 0 ?
             controller_.observe_month(sample) : controller_.observe_tick(sample);
         apply(result, sample, details);
+        if (expanding_ && !finished() && sample.tick % ticks_per_month == 0) {
+            if (sample.population >= target_population) stop("DIAGNOSTIC_COMPLETE", "target population reached", 0);
+            else if (sample.month >= growth_budget_months) stop("DIAGNOSTIC_COMPLETE", "120 month budget reached", 0);
+            else if (expansion_stopped_) {
+                stagnant_months_ = sample.population <= previous_month_population_ ? stagnant_months_ + 1 : 0;
+                if (stagnant_months_ >= 6) stop("DIAGNOSTIC_COMPLETE", "population did not increase for six months after expansion stopped", 0);
+            }
+            previous_month_population_ = sample.population;
+        }
         if (!finished() && smoke_months_ != 0 && sample.tick >= std::uint64_t(smoke_months_) * ticks_per_month)
             stop("SMOKE_BUDGET", "short run is not full acceptance", 5);
     }
@@ -174,8 +215,9 @@ public:
     void write_result() {
         std::ofstream out(output_ / "result.json"); out.imbue(std::locale::classic());
         const auto& state = controller_.checkpoint();
-        const bool passed = outcome_ == "GATE_PASS" && checkpoint_equal_ && smoke_months_ == 0;
-        out << "{\"status\":" << json_quote(outcome_) << ",\"gate_passed\":false,\"controller_growth_hold_passed\":" << (passed ? "true" : "false")
+        const bool passed = !expanding_ && outcome_ == "GATE_PASS" && checkpoint_equal_ && smoke_months_ == 0;
+        out << "{\"status\":" << json_quote(outcome_)
+            << (expanding_ ? ",\"diagnostic\":true" : "") << ",\"gate_passed\":false,\"controller_growth_hold_passed\":" << (passed ? "true" : "false")
             << ",\"full_runtime_acceptance\":false,\"reason\":" << json_quote(reason_)
             << ",\"exit_code\":" << exit_code_ << ",\"tick\":" << state.last_tick
             << ",\"month\":" << state.completed_months << ",\"reached_month\":" << state.reached_month
@@ -206,12 +248,15 @@ private:
                 << ",\"forbidden_commands\":" << sample.forbidden_commands << ",\"player_facilities\":" << sample.public_player_facilities
                 << ",\"phase\":" << unsigned(result.checkpoint.phase) << ",\"verdict\":" << unsigned(result.checkpoint.verdict)
                 << ",\"error\":" << unsigned(result.checkpoint.error);
+            if (expanding_) trace_ << ",\"expansion_blocks\":" << expansion_blocks_
+                << ",\"expansion_road_commands\":" << expansion_road_commands_
+                << ",\"expansion_zone_commands\":" << expansion_zone_commands_;
             if (!details.empty()) trace_ << ',' << details;
             trace_ << "}\n"; flush();
         }
         if (!result.accepted || result.checkpoint.verdict == Verdict::Fail) fail("controller rejected sample or hold failed");
-        else if (result.checkpoint.verdict == Verdict::NotReached) stop("NOT_REACHED", "growth budget exhausted", 4);
-        else if (result.checkpoint.verdict == Verdict::Pass) {
+        else if (!expanding_ && result.checkpoint.verdict == Verdict::NotReached) stop("NOT_REACHED", "growth budget exhausted", 4);
+        else if (!expanding_ && result.checkpoint.verdict == Verdict::Pass) {
             if (smoke_months_ != 0) stop("SMOKE_BUDGET", "short run cannot certify full acceptance", 5);
             else stop("GATE_PASS", "growth and fixed-tick hold passed; continuation validation remains separate", 0);
         }
@@ -221,6 +266,10 @@ private:
     std::ofstream trace_;
     Clock::time_point started_{}, last_checkpoint_{}, last_heartbeat_{};
     std::uint64_t roads_ = 0, zones_ = 0, forbidden_ = 0, checkpoint_world_hash_ = 0, checkpoint_session_hash_ = 0;
+    std::uint64_t expansion_sequence_ = 0, expansion_blocks_ = 0, expansion_road_commands_ = 0, expansion_zone_commands_ = 0;
+    unsigned stagnant_months_ = 0;
+    double previous_month_population_ = 0;
+    bool expanding_ = false, expansion_stopped_ = false;
     unsigned smoke_months_ = 0, maximum_wall_seconds_ = 600;
     bool opened_ = false, input_complete_ = false, command_failed_ = false, checkpoint_equal_ = false;
     std::string outcome_ = "RUNNING", reason_;
