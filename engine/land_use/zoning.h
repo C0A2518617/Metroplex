@@ -96,6 +96,7 @@ public:
 
     [[nodiscard]] const Config& config() const noexcept { return config_; }
     [[nodiscard]] std::span<const ZoningDesignation> designations() const noexcept { return designations_; }
+    [[nodiscard]] std::uint64_t designation_revision() const noexcept { return designation_revision_; }
     [[nodiscard]] std::span<const ZoningChunkPolicy> policies() const noexcept { return policies_; }
     [[nodiscard]] std::span<const double> residential_development_permissions() const noexcept { return residential_permissions_; }
     [[nodiscard]] const ZoningEditMetrics& last_edit_metrics() const noexcept { return last_edit_metrics_; }
@@ -130,6 +131,7 @@ public:
     bool set_auto_allowed_mask(std::uint64_t id, std::uint8_t allowed_mask);
 
 private:
+    [[nodiscard]] static std::uint64_t next_designation_revision() noexcept;
     [[nodiscard]] std::vector<std::size_t> affected_chunks(const ZoningRect& area) const;
     void refresh_chunks(std::span<const std::size_t> chunk_indices);
     void refresh_chunk(std::size_t chunk_index);
@@ -138,6 +140,7 @@ private:
     const world::ChunkWorld& world_;
     Config config_{};
     std::vector<ZoningDesignation> designations_;
+    std::uint64_t designation_revision_ = next_designation_revision();
     std::vector<ZoningChunkPolicy> policies_;
     std::vector<double> residential_permissions_;
     std::vector<std::uint8_t> dirty_chunks_;

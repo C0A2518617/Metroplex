@@ -36,6 +36,7 @@ auto capacity_key(const BuildingEntity& building) noexcept {
     const bool reported_employment = building.lifecycle != BuildingLifecycleState::UnderConstruction &&
         building.lifecycle != BuildingLifecycleState::Abandoned && building.lifecycle != BuildingLifecycleState::Demolished;
     return std::tuple{completed, employment,
+        building.residential_capacity > 0.0 && building.lifecycle != BuildingLifecycleState::Demolished,
         completed ? bits(building.residential_capacity) : 0U,
         employment ? bits(building.commercial_capacity) : 0U,
         employment ? bits(building.industrial_capacity) : 0U,

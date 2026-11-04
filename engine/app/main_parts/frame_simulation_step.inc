@@ -695,6 +695,14 @@
                             return capacity > 0.0 ?
                                 std::clamp(1.0 - occupied / capacity, 0.0, 1.0) : 0.0;
                         };
+                        // Neither value changes while the per-chunk inputs are assembled.
+                        const auto batch_economy_totals = visual_economy.totals();
+                        const bool batch_business_loan_available = batch_economy_totals.unemployed >
+                            0.10 * std::max(1.0, batch_economy_totals.labor_force);
+                        const bool batch_mortgage_available = std::any_of(
+                            visual_migration.last_destination_housing_blocked().begin(),
+                            visual_migration.last_destination_housing_blocked().end(),
+                            [](std::uint64_t waiting) { return waiting > 0U; });
                         for (std::size_t i = 0; i < parcel_development_inputs.size(); ++i) {
                             const auto& housing = visual_housing.chunks()[i]; const auto& land = visual_land_use.chunks()[i]; const auto& utility = utility_loop.services()[i]; const auto& economy_chunk = visual_economy.chunks()[i]; const auto power_ratio = i < power_loop.services().size() ? power_loop.services()[i].service_ratio : 1.0; auto& input = parcel_development_inputs[i];
                             input.demand[0] = std::clamp(housing.potential_development_pressure, 0.0, 1.0); input.demand[1] = std::clamp(land.commercial.potential_development_pressure, 0.0, 1.0); input.demand[2] = std::clamp(land.industrial.potential_development_pressure, 0.0, 1.0); input.demand[3] = (input.demand[0] + input.demand[1]) * 0.5; input.demand[4] = std::clamp(land.office.potential_development_pressure, 0.0, 1.0);
@@ -738,10 +746,8 @@
                             // Establish real customers/workers before outside-financed
                             // business permits consume the initial private credit line.
                             input.private_investment_wait_for_residents = private_wait_for_residents;
-                            input.business_loan_available = visual_economy.totals().unemployed >
-                                0.10 * std::max(1.0, visual_economy.totals().labor_force);
-                            input.mortgage_available = std::any_of(visual_migration.last_destination_housing_blocked().begin(),
-                                visual_migration.last_destination_housing_blocked().end(), [](std::uint64_t waiting) { return waiting > 0U; });
+                            input.business_loan_available = batch_business_loan_available;
+                            input.mortgage_available = batch_mortgage_available;
                             // Full occupied homes express the next housing need. Only
                             // otherwise legal/viable housing quotes can protect funds;
                             // actual permits and migration retain their demand gates.
@@ -941,11 +947,17 @@
                         game::ProgressMetrics session_metrics{};
                         session_metrics.population = utility_world.total_population();
                         session_metrics.road_segments = road_source.segments().size();
-                        session_metrics.residential_zones = static_cast<std::uint64_t>(std::count_if(
-                            zoning.designations().begin(), zoning.designations().end(), [](const auto& d) {
-                                return d.type == land_use::ZoningDesignationType::Residential ||
-                                    d.type == land_use::ZoningDesignationType::Mixed;
-                            }));
+                        static std::uint64_t cached_zone_revision = 0U;
+                        static std::uint64_t cached_residential_zones = 0U;
+                        if (cached_zone_revision != zoning.designation_revision()) {
+                            cached_residential_zones = static_cast<std::uint64_t>(std::count_if(
+                                zoning.designations().begin(), zoning.designations().end(), [](const auto& d) {
+                                    return d.type == land_use::ZoningDesignationType::Residential ||
+                                        d.type == land_use::ZoningDesignationType::Mixed;
+                                }));
+                            cached_zone_revision = zoning.designation_revision();
+                        }
+                        session_metrics.residential_zones = cached_residential_zones;
                         session_metrics.civic_facilities = visual_civic.facilities().size();
                         session_metrics.rail_tracks = static_cast<std::uint64_t>(std::count_if(
                             rail_network.edges().begin(), rail_network.edges().end(), [](const auto& edge) {
@@ -955,14 +967,20 @@
                         session_metrics.rail_depots = rail_network.depots().size();
                         session_metrics.rail_services = rail_network.services().size();
                         session_metrics.developed_floor_area = parcel_buildings.metrics().total_floor_area;
-                        session_metrics.residential_construction_starts =
-                            static_cast<std::uint64_t>(std::count_if(
+                        static std::optional<std::uint64_t> cached_building_revision;
+                        static std::uint64_t cached_residential_starts = 0U;
+                        const auto building_revision = parcel_buildings.completed_capacity_revision();
+                        if (!building_revision || building_revision != cached_building_revision) {
+                            cached_residential_starts = static_cast<std::uint64_t>(std::count_if(
                                 parcel_buildings.buildings().begin(),
                                 parcel_buildings.buildings().end(), [](const auto& building) {
                                     return building.residential_capacity > 0.0 &&
                                         building.lifecycle !=
                                             building::BuildingLifecycleState::Demolished;
                                 }));
+                            cached_building_revision = building_revision;
+                        }
+                        session_metrics.residential_construction_starts = cached_residential_starts;
                         for (const auto& housing : visual_housing.chunks())
                             session_metrics.residential_capacity +=
                                 static_cast<double>(housing.residential_capacity);
