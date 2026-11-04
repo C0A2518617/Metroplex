@@ -1,4 +1,5 @@
 #include "engine/finance/municipal_finance.h"
+#include "engine/finance/local_allocation.h"
 #include "engine/economy/flow_units.h"
 #include "finance_save_codec.inc"
 #include <cmath>
@@ -164,8 +165,45 @@ void infinite_funds_never_decline() {
     resumed.set_infinite_funds(true);
     require(resumed.record_capital_expenditure(level/4.0,"after load")&&resumed.cash_balance()>=level-1e-6,"still infinite after load");
 }
+void local_allocation_monthly_posting() {
+    Fixture off_fixture(1U), on_fixture(1U);
+    require(off_fixture.civic.create_facility(civic::CivicServiceType::Fire, {0, 0}, 1.0) != 0U, "off facility");
+    require(on_fixture.civic.create_facility(civic::CivicServiceType::Fire, {0, 0}, 1.0) != 0U, "on facility");
+    auto cfg = config(1000.0, 0.0, 100.0);
+    finance::MunicipalFinanceSystem off(1U, cfg), on(1U, cfg);
+    require(!off.local_allocation_enabled(), "grant defaults off");
+    on.set_local_allocation_enabled(true);
+    off_fixture.post(off, 0U); on_fixture.post(on, 0U);
+    finance::LocalAllocationInput input{};
+    input.population = static_cast<double>(on_fixture.world.total_population());
+    input.tax_bases = on.tax_bases();
+    input.civic_capacity[static_cast<std::size_t>(civic::CivicServiceType::Fire)] = 1.0;
+    input.developed_chunk_count = 1.0;
+    const auto expected = finance::calculate_local_allocation(input);
+    require(expected.allocation > 0.0, "fixture needs a positive grant");
+    const auto& measured = on.local_allocation_metrics();
+    near(measured.local_allocation_amount, expected.allocation, "grant amount");
+    near(measured.local_allocation_standard_expenditure, expected.standard_expenditure.total, "standard expenditure");
+    near(measured.local_allocation_standard_revenue_counted, expected.standard_revenue_counted, "counted standard revenue");
+    near(off.local_allocation_metrics().local_allocation_amount, 0.0, "disabled grant");
+    const auto other = static_cast<std::size_t>(finance::RevenueCategory::Other);
+    near(on.revenue().categories[other] - off.revenue().categories[other], expected.allocation, "other revenue receives grant once");
+    near(on.revenue().total - off.revenue().total, expected.allocation, "total revenue receives grant once");
+    near(on.metrics().operating_balance - off.metrics().operating_balance, expected.allocation, "operating balance");
+    near(on.metrics().total_balance - off.metrics().total_balance, expected.allocation, "total balance");
+    near(on.cash_balance() - off.cash_balance(), expected.allocation, "cash receives grant once");
+    require(on.capture_persistent_state().credit.score > off.capture_persistent_state().credit.score, "grant flows into credit");
+    auto resumed = roundtrip(on);
+    require(!resumed->local_allocation_enabled(), "decoded grant switch resets");
+    near(resumed->local_allocation_metrics().local_allocation_amount, 0.0, "decoded grant metrics reset");
+    require(on.restore_persistent_state(on.capture_persistent_state()), "restore runtime state");
+    require(!on.local_allocation_enabled(), "restore clears runtime grant switch");
+    on_fixture.post(on, 1U); off_fixture.post(off, 1U);
+    near(on.local_allocation_metrics().local_allocation_amount, 0.0, "disabled next month");
+    near(on.revenue().categories[other], off.revenue().categories[other], "no grant after disabling");
+}
 int main() {
-    try {infinite_funds_never_decline();partial_and_continuation();no_cash_and_manual_settlement();no_phantom_credit_room();funded_reserve_and_borrowing();support_transition_and_saved_rates();
+    try {local_allocation_monthly_posting();infinite_funds_never_decline();partial_and_continuation();no_cash_and_manual_settlement();no_phantom_credit_room();funded_reserve_and_borrowing();support_transition_and_saved_rates();
         std::cout<<"Finance arrears, maturity, manual settlement, finance-section save/load, support lag and cash conservation PASS\n";return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

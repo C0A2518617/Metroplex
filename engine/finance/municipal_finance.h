@@ -119,6 +119,12 @@ struct FiscalExpenditureState {
     double total = 0.0;
 };
 
+struct LocalAllocationMetrics {
+    double local_allocation_amount = 0.0;
+    double local_allocation_standard_expenditure = 0.0;
+    double local_allocation_standard_revenue_counted = 0.0;
+};
+
 struct FiscalMetrics {
     bool updated = false;
     bool stable = true;
@@ -244,6 +250,9 @@ public:
     [[nodiscard]] const FiscalRevenueState& revenue() const noexcept { return revenue_; }
     [[nodiscard]] const FiscalExpenditureState& expenditure() const noexcept { return expenditure_; }
     [[nodiscard]] const FiscalMetrics& metrics() const noexcept { return metrics_; }
+    [[nodiscard]] const LocalAllocationMetrics& local_allocation_metrics() const noexcept { return local_allocation_metrics_; }
+    [[nodiscard]] bool local_allocation_enabled() const noexcept { return local_allocation_enabled_; }
+    void set_local_allocation_enabled(bool enabled) noexcept { local_allocation_enabled_ = enabled; }
     [[nodiscard]] double cash_balance() const noexcept { return cash_balance_; }
     [[nodiscard]] double pending_capital_expenditure() const noexcept {
         return pending_capital_expenditure_;
@@ -350,6 +359,8 @@ private:
     void recompute_hash() noexcept;
     void top_up_infinite_cash() noexcept;
     void update_credit() noexcept;
+    bool local_allocation_enabled_ = false;
+    LocalAllocationMetrics local_allocation_metrics_{};
     MunicipalFinanceConfig config_{};
     std::vector<FiscalTaxBaseState> tax_bases_;
     std::vector<std::array<double,3>> regional_tax_deltas_;

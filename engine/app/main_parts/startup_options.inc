@@ -188,6 +188,9 @@
         const auto roads_zones_gate_output_text = launch_arguments.value(L"--roads-zones-gate-output=");
         const bool roads_zones_gate_requested = !roads_zones_gate_output_text.empty();
         const bool roads_zones_expand = arguments.find(L"--roads-zones-gate-expand") != std::wstring::npos;
+        const bool roads_zones_local_grant = arguments.find(L"--roads-zones-gate-local-grant") != std::wstring::npos;
+        if (roads_zones_local_grant && !roads_zones_expand)
+            throw std::runtime_error("--roads-zones-gate-local-grant requires --roads-zones-gate-expand");
         if (roads_zones_expand && !roads_zones_gate_requested)
             throw std::runtime_error("--roads-zones-gate-expand requires --roads-zones-gate-output");
         if (roads_zones_expand && arguments.find(L"--roads-zones-gate-industry-comparison") != std::wstring::npos)

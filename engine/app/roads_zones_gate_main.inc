@@ -15,6 +15,11 @@ const auto roads_zones_sample = [&](bool input_complete) {
     sample.completed_housing_people_capacity = std::accumulate(completed.begin(), completed.end(), 0.0) * visual_housing.config().residents_per_unit;
     sample.cash = visual_finance.cash_balance();
     sample.monthly_balance = visual_finance.metrics().operating_balance;
+    sample.local_allocation_enabled = visual_finance.local_allocation_enabled();
+    const auto& allocation = visual_finance.local_allocation_metrics();
+    sample.local_allocation_amount = allocation.local_allocation_amount;
+    sample.local_allocation_standard_expenditure = allocation.local_allocation_standard_expenditure;
+    sample.local_allocation_standard_revenue_counted = allocation.local_allocation_standard_revenue_counted;
     sample.road_commands = roads_zones_gate.roads(); sample.zone_commands = roads_zones_gate.zones();
     sample.forbidden_commands = roads_zones_gate.forbidden();
     sample.public_player_facilities = utility_facility_placements.size() + visual_civic.facilities().size() +
@@ -285,6 +290,7 @@ if (roads_zones_gate_requested) {
     pending_terrain_config.water_level=-100.0; pending_terrain_config.seed=tenk_gate::seed;
     auto_zone_new_roads=false;
     start_new_game(); player_ui.speed=ui::SimulationSpeed::Paused;
+    if (roads_zones_local_grant) visual_finance.set_local_allocation_enabled(true);
     const auto initial=roads_zones_sample(false);
     tenk_gate::RunConfig config;
     config.world_seed=game_session.capture_persistent_state().rules.seed;
@@ -296,8 +302,8 @@ if (roads_zones_gate_requested) {
         zoning.designations().empty() && parcel_buildings.buildings().empty() && visual_economy.private_utility_assets().empty() && initial.public_player_facilities==0;
     roads_zones_gate.start(config,initial,roads_zones_details());
     roads_zones_gate.audit("input_scenario", utility_tick,
-        std::string("\"scenario\":") + tenk_gate::json_quote(roads_zones_expand ? "EXPANDING_R_C_DIAGNOSTIC_NOT_FROZEN_GATE" : roads_zones_industry_comparison ?
-            "R_C_I_DIAGNOSTIC_CHANGED_INPUT_NOT_FROZEN_GATE" : "FROZEN_R_C"));
+        std::string("\"scenario\":") + tenk_gate::json_quote(std::string(roads_zones_expand ? "EXPANDING_R_C_DIAGNOSTIC_NOT_FROZEN_GATE" : roads_zones_industry_comparison ?
+            "R_C_I_DIAGNOSTIC_CHANGED_INPUT_NOT_FROZEN_GATE" : "FROZEN_R_C") + (roads_zones_local_grant ? "+LOCAL_ALLOCATION" : "")));
     if(!roads_zones_gate.finished()) {
         const double left=camera.center_x-256.0,bottom=camera.center_y-256.0;
         roads_zones_initial_left=left; roads_zones_initial_bottom=bottom;
