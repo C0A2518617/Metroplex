@@ -972,6 +972,7 @@ public:
     // so these accessors are safe for both new games and v1 saves.
     [[nodiscard]] std::vector<RailStationPort> station_ports(RailStationId station) const;
     [[nodiscard]] std::vector<RailStationStop> station_stops(RailStationId station) const;
+    [[nodiscard]] bool is_station_topology_node(RailStationId station, RailNodeId node) const;
     // Generic stations normally face east-west.  A restored legacy station
     // whose centre is an endpoint of an authored approach instead inherits
     // that approach tangent, keeping its physical ports and render asset on

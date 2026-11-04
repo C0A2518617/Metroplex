@@ -689,7 +689,8 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
             const auto physical = std::find_if(station_topology.begin(), station_topology.end(),
                 [edge](const StationTopology& entry) { return entry.station->id == edge->station_id; });
             legacy_station_access = physical == station_topology.end() ||
-                !physical->contains(edge->from) || !physical->contains(edge->to);
+                !network.is_station_topology_node(edge->station_id, edge->from) ||
+                !network.is_station_topology_node(edge->station_id, edge->to);
         }
         candidate.public_edges_are_double_track_centrelines |= legacy_station_access;
         candidate.segments.push_back({edge->id, start_node_id, end_node_id, edge->length,
