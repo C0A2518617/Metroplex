@@ -886,7 +886,10 @@
         };
         const auto rebuild_authored_buildings = [&] {
             core::HitchScope hitch_scope_1("building-render-refresh", "buildings", parcel_buildings.buildings().size());
-            sync_wind_hdr();
+            {
+                core::HitchScope hitch("building-refresh-wind", "buildings", parcel_buildings.buildings().size());
+                sync_wind_hdr();
+            }
             if (catalog_visual_capture || japan_night_showcase || pv_city_showcase) return true;
             // The committed tiles remain a complete scene while a replacement
             // is prepared. A changed body request already invalidates ownership
@@ -913,12 +916,15 @@
                 growable_detail_focus.z=std::floor(camera.center_y/128.)*128.+64.;
             }
             graphics::GrowableBuildingRevisions building_revisions;
-            if (growable_detail_focus.enabled) {
-                building_revisions.body = graphics::growable_building_body_revision(
+            {
+                core::HitchScope hitch("building-refresh-revisions", "buildings", parcel_buildings.buildings().size());
+                if (growable_detail_focus.enabled) {
+                    building_revisions.body = graphics::growable_building_body_revision(
+                        parcel_buildings, &terrain_heightfield, utility_tick, &growable_revision_cache);
+                    building_revisions.scene = building_revisions.body;
+                } else building_revisions = graphics::growable_building_revisions(
                     parcel_buildings, &terrain_heightfield, utility_tick, &growable_revision_cache);
-                building_revisions.scene = building_revisions.body;
-            } else building_revisions = graphics::growable_building_revisions(
-                parcel_buildings, &terrain_heightfield, utility_tick, &growable_revision_cache);
+            }
             const bool stream_details = growable_detail_focus.enabled && !playable_city_capture;
             auto revision = building_revisions.scene;
             // Megacity parked cars/planters are stable scenery, not individual
@@ -948,10 +954,15 @@
             revision = mix_revision(revision, graphics::city_detail_tuning_revision());
             // Landscape can change outside every building footprint. Include
             // its inputs before the early-out, including same-version save loads.
-            const auto terrain_content_revision = terrain_heightfield.render_content_hash();
+            const auto terrain_content_revision = [&] {
+                core::HitchScope hitch("building-refresh-terrain-hash", "buildings", parcel_buildings.buildings().size());
+                return terrain_heightfield.render_content_hash();
+            }();
             revision = mix_revision(revision, terrain_content_revision);
-            if (!playable_city_blueprint)
+            if (!playable_city_blueprint) {
+                core::HitchScope hitch("building-refresh-road-hash", "roads", road_source.segments().size());
                 revision = mix_revision(revision, road_source_content_hash());
+            }
             std::vector<std::uint64_t> utility_keys, civic_keys;
             for (const auto& facility : utility_facility_placements) {
                 auto facility_revision = terrain_content_revision;
@@ -992,7 +1003,10 @@
             body_source=mix_revision(body_source,construction_parcel_layout_revision);
             for(const auto key:utility_keys)body_source=mix_revision(body_source,key);
             for(const auto key:civic_keys)body_source=mix_revision(body_source,key);
-            const auto body_proof=renderer.request_authored_body_source(body_source,static_cast<int>(active_base_layer));
+            const auto body_proof=[&] {
+                core::HitchScope hitch("building-refresh-body-source", "buildings", parcel_buildings.buildings().size());
+                return renderer.request_authored_body_source(body_source,static_cast<int>(active_base_layer));
+            }();
             if ((stream_details || tiled_building_updates) && !perf_legacy_building_updates && !playable_city_capture) {
                 construction_recheck = false;
                 if (!construction_update && construction_failed_revision != revision &&
@@ -1004,6 +1018,7 @@
                     stable_revision = mix_revision(stable_revision,static_cast<std::uint64_t>(active_base_layer));
                     for (auto key : utility_keys) stable_revision = mix_revision(stable_revision,key);
                     for (auto key : civic_keys) stable_revision = mix_revision(stable_revision,key);
+                    core::HitchScope hitch("building-refresh-construction-request", "buildings", parcel_buildings.buildings().size());
                     request_construction_update(revision,stable_revision,utility_keys,civic_keys,body_proof);
                 }
                 return true;
@@ -1043,12 +1058,16 @@
                     (void)building_base_worker.poll();
                 }
                 std::string authored_error;
-                if (!installed_async && !graphics::build_growable_building_mesh(parcel_buildings,
+                const bool geometry_ok = [&] {
+                    core::HitchScope hitch("building-refresh-body-geometry", "buildings", parcel_buildings.buildings().size());
+                    return installed_async || graphics::build_growable_building_mesh(parcel_buildings,
                         growable_building_catalog, runtime_paths.asset_root,
                         &terrain_heightfield, utility_tick, cached_building_bodies,
                         &cached_body_metrics, &authored_error, growable_detail_focus,
                         active_base_layer == graphics::GrowableMeshLayer::FarBase ? active_base_layer :
-                            stream_details ? graphics::GrowableMeshLayer::CompactBase : graphics::GrowableMeshLayer::Combined)) {
+                            stream_details ? graphics::GrowableMeshLayer::CompactBase : graphics::GrowableMeshLayer::Combined);
+                }();
+                if (!geometry_ok) {
                     core::log_format(core::LogLevel::Warning,
                         "Authored growable mesh rebuild skipped: {}", authored_error);
                     return false;
@@ -1068,17 +1087,20 @@
                 detail_snapshot_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-snapshot_started).count();
             }
             graphics::RoadRenderMesh rebuilt;
+            graphics::GrowableBuildingMeshMetrics metrics = cached_body_metrics;
             // A copy otherwise loses spare capacity, making each subsequent
             // facility/parcel append copy the growing city buffers again.
-            rebuilt.vertices.reserve(authored_building_mesh.vertices.size());
-            rebuilt.indices.reserve(authored_building_mesh.indices.size());
-            rebuilt.structural_values.reserve(authored_building_mesh.structural_values.size());
-            rebuilt = cached_building_bodies;
-            graphics::GrowableBuildingMeshMetrics metrics = cached_body_metrics;
-            parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings,
-                building_projection.assets(), utility_tick, nullptr, &terrain_heightfield,
-                &metrics.rendered_building_ids, fallback_grounding);
-            parcel_projection_cache_valid = false;
+            {
+                core::HitchScope hitch("building-refresh-copy-projection", "buildings", parcel_buildings.buildings().size());
+                rebuilt.vertices.reserve(authored_building_mesh.vertices.size());
+                rebuilt.indices.reserve(authored_building_mesh.indices.size());
+                rebuilt.structural_values.reserve(authored_building_mesh.structural_values.size());
+                rebuilt = cached_building_bodies;
+                parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings,
+                    building_projection.assets(), utility_tick, nullptr, &terrain_heightfield,
+                    &metrics.rendered_building_ids, fallback_grounding);
+                parcel_projection_cache_valid = false;
+            }
             const auto facilities_started = std::chrono::steady_clock::now();
             // Civic and utility facilities are gameplay state, whereas lot
             // dressing is optional presentation.  Append required facilities
@@ -1121,7 +1143,11 @@
                 }
             }
             const auto facilities_finished = std::chrono::steady_clock::now();
-            if (!append_playable_city_dressing(rebuilt, metrics)) {
+            const bool dressing_ok = [&] {
+                core::HitchScope hitch("building-refresh-dressing", "buildings", parcel_buildings.buildings().size());
+                return append_playable_city_dressing(rebuilt, metrics);
+            }();
+            if (!dressing_ok) {
                 if (playable_city_capture)
                     throw std::runtime_error("Capture rejected: incomplete rebuilt city landscape/life dressing");
                 core::log(core::LogLevel::Warning,
