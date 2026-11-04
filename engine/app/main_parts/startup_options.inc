@@ -187,6 +187,11 @@
         const bool city_soak = !city_soak_source.empty();
         const auto roads_zones_gate_output_text = launch_arguments.value(L"--roads-zones-gate-output=");
         const bool roads_zones_gate_requested = !roads_zones_gate_output_text.empty();
+        const bool roads_zones_expand = arguments.find(L"--roads-zones-gate-expand") != std::wstring::npos;
+        if (roads_zones_expand && !roads_zones_gate_requested)
+            throw std::runtime_error("--roads-zones-gate-expand requires --roads-zones-gate-output");
+        if (roads_zones_expand && arguments.find(L"--roads-zones-gate-industry-comparison") != std::wstring::npos)
+            throw std::runtime_error("expanding R/C diagnostic cannot be combined with industry comparison");
         tenk_gate::Runtime roads_zones_gate;
         if (roads_zones_gate_requested && (arguments.find(L"--city-soak") != std::wstring::npos ||
             arguments.find(L"--play-city") != std::wstring::npos || arguments.find(L"--benchmark") != std::wstring::npos ||
