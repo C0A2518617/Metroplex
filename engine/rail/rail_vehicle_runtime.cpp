@@ -877,6 +877,9 @@ bool RailVehicleRuntime::preserve_plan_vehicles(const RailNetwork& network,
         poses_[i] = mapped_poses[n];
         previous_visual_positions_[i] = {};
     }
+    // The plan (speed limits, segments) was rebuilt even though the trains kept
+    // their place, so consumers keyed on the binding revision must refresh.
+    ++binding_revision_;
     return true;
 }
 

@@ -440,7 +440,7 @@ int main() {
             } else {
                 CHECK(!split_runtime.synchronize_services(split_line.network, motion_spec()));
             }
-            CHECK(split_runtime.binding_revision() == revision);
+            CHECK(split_runtime.binding_revision() != revision);
             CHECK(split_runtime.states().size() == reference.states().size());
             for (std::size_t i = 0U; i < reference.states().size(); ++i) {
                 const auto& before = reference.states()[i];
