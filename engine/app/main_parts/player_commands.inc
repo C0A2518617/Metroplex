@@ -18,6 +18,8 @@
                     else if constexpr (std::is_same_v<T, ui::ApplyZoneCommand>) return "zone";
                     else if constexpr (std::is_same_v<T, ui::PlaceUtilityFacilityCommand>)
                         return roads_zones_gate.is_facility_command(command.sequence) ? "facility" : "forbidden";
+                    else if constexpr (std::is_same_v<T, ui::IssueMunicipalBondCommand>)
+                        return roads_zones_gate.is_bond_command(command.sequence) ? "bond" : "forbidden";
                     else return "forbidden";
                 }, command.payload);
                 auto result = ui::validate_command(command);

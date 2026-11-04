@@ -1,4 +1,5 @@
 #include "engine/game/roads_zones_gate.h"
+#include "engine/app/roads_zones_bond_plan.h"
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -26,6 +27,17 @@ void rejected(const Result& r, Error error) {
     check(!r.accepted && r.checkpoint.verdict == Verdict::Fail && r.checkpoint.error == error,
           "invalid sample must reject with precise failure");
     check(r.write_checkpoint && r.emit_progress, "rejection evidence must be checkpointed");
+}
+void facility_bond_planning() {
+    check(std::abs(facility_bond_amount(1000, 5000, 10000, 100000, 0) - 4400) < 1e-9,
+        "bond covers shortfall plus ten percent");
+    check(facility_bond_amount(1000, 5000, 2000, 100000, 0) == 2000, "credit capacity caps issue");
+    check(facility_bond_amount(1000, 5000, 10000, 5000, 4000) == 1000, "period borrowing caps issue");
+    check(facility_bond_amount(1000, 5000, 0, 100000, 0) == 0, "zero capacity cannot issue");
+    check(facility_bond_amount(5000, 5000, 10000, 100000, 0) == 0, "funded facility needs no bond");
+    check(!facility_funded_after_bond(6000, 5000, false), "rejected issue defers facility");
+    check(!facility_funded_after_bond(3000, 5000, true), "partial issue defers facility");
+    check(facility_funded_after_bond(5400, 5000, true), "successful funded issue permits facility");
 }
 void pass_twelve_after_reach() {
     auto c = ready(); check(c.observe_month(month(1, 9000)).accepted, "growth month1");
@@ -230,6 +242,7 @@ void natural_overcrowding_and_population_proof() {
 }
 int main() {
     try {
+        facility_bond_planning();
         natural_overcrowding_and_population_proof();
         pass_twelve_after_reach(); budget_boundaries(); lost_hold_and_smoke();
         prerequisites(); broken_samples(); clock_and_checkpoints();

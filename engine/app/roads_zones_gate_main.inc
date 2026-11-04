@@ -220,6 +220,16 @@ const auto roads_zones_monthly_diagnostics = [&] {
         << ",\"facility_skipped_insufficient_cash\":" << roads_zones_gate.facility_skipped_insufficient_cash()
         << ",\"automatic_import_monthly_fee_actual\":"
         << number(utilities::starter_import_monthly_fee);
+    if (roads_zones_municipal_bonds) {
+        const auto& credit = visual_finance.credit_state();
+        out << ",\"bonds_issued_total\":" << number(roads_zones_gate.bonds_issued_total())
+            << ",\"bond_debt\":" << number(visual_finance.outstanding_debt())
+            << ",\"bond_interest_monthly\":" << number(visual_finance.expenditure().interest)
+            << ",\"bond_issue_rejected\":{\"count\":" << roads_zones_gate.bond_issue_rejections()
+            << ",\"last_reason\":" << tenk_gate::json_quote(roads_zones_gate.bond_issue_last_reason()) << '}'
+            << ",\"bond_overdue_principal\":" << number(visual_finance.overdue_principal())
+            << ",\"bond_credit_phase\":" << unsigned(credit.phase);
+    }
     return out.str();
 };
 const auto roads_zones_checkpoint = [&](bool restore_live) {
@@ -425,7 +435,33 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
             const auto spec=utility_facility_gameplay_spec(kind);
             const double minimum_cash = visual_finance.capital_subsidy_enabled() ?
                 spec.construction_cost * (1.0 - ui::facility_capital_subsidy_rate(kind)) * 1.5 : 7500.0;
-            if (cash < minimum_cash) {
+            if (cash < minimum_cash && roads_zones_municipal_bonds) {
+                const auto capacity = visual_finance.borrowing_capacity(20U);
+                const auto amount = tenk_gate::facility_bond_amount(cash, minimum_cash, capacity,
+                    visual_finance.config().maximum_borrowing_per_period,
+                    visual_finance.current_cash_flow().borrowing);
+                if (amount <= 0.0) {
+                    roads_zones_gate.reject_bond(utility_tick, cash, visual_finance.outstanding_debt(),
+                        "no borrowing capacity or period limit exhausted (credit may restrict borrowing)");
+                    roads_zones_gate.skip_facility_cash(utility_tick, kind_index, cash, "bond unavailable");
+                    return;
+                }
+                const auto sequence = player_commands.enqueue(ui::IssueMunicipalBondCommand{amount, 20U});
+                roads_zones_gate.register_bond_command(sequence);
+                process_player_commands();
+                if (!tenk_gate::facility_funded_after_bond(visual_finance.cash_balance(), minimum_cash,
+                    roads_zones_gate.last_bond_issued())) {
+                    roads_zones_gate.audit("bond_facility_deferred", utility_tick,
+                        "\"cash\":" + tenk_gate::json_number(visual_finance.cash_balance()) +
+                        ",\"bond_debt\":" + tenk_gate::json_number(visual_finance.outstanding_debt()) +
+                        ",\"required\":" + tenk_gate::json_number(minimum_cash) +
+                        ",\"reason\":" + tenk_gate::json_quote(roads_zones_gate.last_bond_issued() ?
+                            "borrowing limit below required cash" : roads_zones_gate.bond_issue_last_reason()));
+                    roads_zones_gate.skip_facility_cash(utility_tick, kind_index, visual_finance.cash_balance(),
+                        "bond rejected or insufficient to fund facility");
+                    return;
+                }
+            } else if (cash < minimum_cash) {
                 roads_zones_gate.skip_facility_cash(utility_tick,kind_index,cash,
                     visual_finance.capital_subsidy_enabled() ? "cash below facility reserve threshold" : "cash below 7500");
                 continue;
@@ -498,6 +534,12 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
     }
     auto sequence=player_commands.enqueue(grid);
     roads_zones_gate.register_expansion_command(sequence); process_player_commands();
+    if (roads_zones_gate.take_expansion_road_deferred()) {
+        // Not enough cash for the road grid: retry next month instead of ending the expansion.
+        roads_zones_last_expansion_month = sample.month > 2 ? sample.month - 2 : 0;
+        roads_zones_gate.audit("expansion_deferred_insufficient_funds", utility_tick, "\"kx\":"+std::to_string(x)+",\"kz\":"+std::to_string(z)+",\"cash\":"+std::to_string(sample.cash));
+        return;
+    }
     if (roads_zones_gate.expansion_stopped() || roads_zones_gate.finished()) return;
     const auto cells=land_use::build_complete_roadside_zoning_grid(road_source,
         {.frontage_depth=12.0,.maximum_cells=std::numeric_limits<std::size_t>::max()});
