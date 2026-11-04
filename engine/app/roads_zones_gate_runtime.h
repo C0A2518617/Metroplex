@@ -124,6 +124,10 @@ public:
     [[nodiscard]] std::uint64_t expansion_road_deferrals() const noexcept { return expansion_road_deferrals_; }
     std::uint64_t expansion_blocks() const noexcept { return expansion_blocks_; }
     void register_expansion_command(std::uint64_t sequence) { expansion_sequence_ = sequence; }
+    void register_zone_mix_command(std::uint64_t sequence) {
+        expansion_sequence_ = sequence; zone_mix_pending_ = true; zone_mix_locked_ = false;
+    }
+    bool take_zone_mix_locked() { const bool locked = zone_mix_locked_; zone_mix_locked_ = false; return locked; }
     bool is_facility_command(std::uint64_t sequence) const noexcept {
         return expanding_ && input_complete_ && sequence == expansion_sequence_ && facility_pending_;
     }
@@ -199,7 +203,11 @@ public:
                     " code=" + std::to_string(code) + " message=" + std::string(message));
                 return;
             }
-            if (success && changed && allowed && std::isfinite(cost) && std::isfinite(before) && std::isfinite(after)) {
+            const bool zone_mix_locked = zone_mix_pending_ && kind == "zone" && !success && message == "MilestoneLocked";
+            zone_mix_pending_ = false;
+            if (zone_mix_locked) {
+                zone_mix_locked_ = true;
+            } else if (success && changed && allowed && std::isfinite(cost) && std::isfinite(before) && std::isfinite(after)) {
                 if (kind == "road_grid") ++expansion_road_commands_; else ++expansion_zone_commands_;
             } else if (kind == "road_grid" && message == "InsufficientFunds") {
                 // A lack of cash is a reason to wait, not to give up (facilities wait the same way).
@@ -353,6 +361,7 @@ private:
     bool expansion_road_deferred_ = false;
     std::uint64_t expansion_road_deferrals_ = 0U;
     unsigned smoke_months_ = 0, maximum_wall_seconds_ = 600;
+    bool zone_mix_pending_ = false, zone_mix_locked_ = false;
     bool opened_ = false, input_complete_ = false, command_failed_ = false, checkpoint_equal_ = false;
     std::string outcome_ = "RUNNING", reason_;
     int exit_code_ = 3;

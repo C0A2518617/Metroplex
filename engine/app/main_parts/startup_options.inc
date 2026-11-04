@@ -188,6 +188,16 @@
         const auto roads_zones_gate_output_text = launch_arguments.value(L"--roads-zones-gate-output=");
         const bool roads_zones_gate_requested = !roads_zones_gate_output_text.empty();
         const bool roads_zones_expand = arguments.find(L"--roads-zones-gate-expand") != std::wstring::npos;
+        const bool roads_zones_zone_mix_specified = arguments.find(L"--roads-zones-gate-zone-mix") != std::wstring::npos;
+        const auto roads_zones_zone_mix_value = launch_arguments.value(L"--roads-zones-gate-zone-mix=");
+        if (roads_zones_zone_mix_specified && !roads_zones_expand)
+            throw std::runtime_error("--roads-zones-gate-zone-mix requires --roads-zones-gate-expand");
+        if (roads_zones_zone_mix_specified && roads_zones_zone_mix_value != L"none" &&
+            roads_zones_zone_mix_value != L"industrial" && roads_zones_zone_mix_value != L"office" &&
+            roads_zones_zone_mix_value != L"both")
+            throw std::runtime_error("invalid zone mix; expected none, industrial, office, or both");
+        const std::string roads_zones_zone_mix = roads_zones_zone_mix_value == L"industrial" ? "industrial" :
+            roads_zones_zone_mix_value == L"office" ? "office" : roads_zones_zone_mix_value == L"both" ? "both" : "none";
         const bool roads_zones_municipal_bonds = arguments.find(L"--roads-zones-gate-municipal-bonds") != std::wstring::npos;
         if (roads_zones_municipal_bonds && !roads_zones_expand)
             throw std::runtime_error("--roads-zones-gate-municipal-bonds requires --roads-zones-gate-expand");

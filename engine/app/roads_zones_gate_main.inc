@@ -1,4 +1,5 @@
 std::uint64_t roads_zones_last_checkpoint_tick = 0U;
+std::uint64_t roads_zones_industrial_cells = 0, roads_zones_office_cells = 0;
 double roads_zones_initial_left = 0.0, roads_zones_initial_bottom = 0.0;
 std::uint32_t roads_zones_last_expansion_month = 0;
 std::vector<std::pair<int, int>> roads_zones_blocks{{0, 0}};
@@ -201,7 +202,10 @@ const auto roads_zones_monthly_diagnostics = [&] {
             chunk.sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)].employment;
         filled[2] += chunk.office_jobs_filled;
     }
-    out << ",\"administrative_utility_rate\":" << number(admin_min)
+    out << ",\"zone_mix\":" << tenk_gate::json_quote(roads_zones_zone_mix)
+        << ",\"zone_cells_industrial\":" << roads_zones_industrial_cells
+        << ",\"zone_cells_office\":" << roads_zones_office_cells
+        << ",\"administrative_utility_rate\":" << number(admin_min)
         << ",\"administrative_utility_rate_max\":" << number(admin_max)
         << ",\"jobs_commercial\":" << number(jobs[0]) << ",\"jobs_industrial\":" << number(jobs[1])
         << ",\"jobs_office\":" << number(jobs[2]) << ",\"jobs_total\":" << number(jobs[0] + jobs[1] + jobs[2])
@@ -321,7 +325,8 @@ if (roads_zones_gate_requested) {
     roads_zones_gate.start(config,initial,roads_zones_details());
     roads_zones_gate.audit("input_scenario", utility_tick,
         std::string("\"scenario\":") + tenk_gate::json_quote(std::string(roads_zones_expand ? "EXPANDING_R_C_DIAGNOSTIC_NOT_FROZEN_GATE" : roads_zones_industry_comparison ?
-            "R_C_I_DIAGNOSTIC_CHANGED_INPUT_NOT_FROZEN_GATE" : "FROZEN_R_C") + (roads_zones_local_grant ? "+LOCAL_ALLOCATION" : "")));
+            "R_C_I_DIAGNOSTIC_CHANGED_INPUT_NOT_FROZEN_GATE" : "FROZEN_R_C") + (roads_zones_local_grant ? "+LOCAL_ALLOCATION" : "") +
+            (roads_zones_expand ? "+ZONEMIX_" + roads_zones_zone_mix : std::string{})));
     if(!roads_zones_gate.finished()) {
         const double left=camera.center_x-256.0,bottom=camera.center_y-256.0;
         roads_zones_initial_left=left; roads_zones_initial_bottom=bottom;
@@ -543,19 +548,27 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
     if (roads_zones_gate.expansion_stopped() || roads_zones_gate.finished()) return;
     const auto cells=land_use::build_complete_roadside_zoning_grid(road_source,
         {.frontage_depth=12.0,.maximum_cells=std::numeric_limits<std::size_t>::max()});
-    ui::ApplyZoneCommand homes, shops;
+    ui::ApplyZoneCommand homes, shops, industry, office;
     homes.density=2; shops.density=1; shops.type=land_use::ZoningDesignationType::Commercial;
+    industry.density=1; industry.type=land_use::ZoningDesignationType::Industrial;
+    office.density=1; office.type=land_use::ZoningDesignationType::Office;
     for (const auto& cell:cells) {
         const auto center=land_use::zoning_rect_center(cell);
         const int cx=static_cast<int>(std::floor((center.x-left)/64.0));
         const int cz=static_cast<int>(std::floor((center.z-bottom)/64.0));
         if (cx<0 || cx>=8 || cz<0 || cz>=8) continue;
-        ((cx+8*cz)%4==3 ? shops.areas : homes.areas).push_back(cell);
+        const int index = cx + 8*cz;
+        if (index%4==3) shops.areas.push_back(cell);
+        else if ((roads_zones_zone_mix == "industrial" || roads_zones_zone_mix == "both") && index%8==6)
+            industry.areas.push_back(cell);
+        else if ((roads_zones_zone_mix == "office" || roads_zones_zone_mix == "both") && index%8==2)
+            office.areas.push_back(cell);
+        else homes.areas.push_back(cell);
     }
     if (homes.areas.empty() || shops.areas.empty()) {
         roads_zones_gate.stop_expansion(utility_tick,"grid produced no legal residential/commercial cells"); return;
     }
-    const auto zone = [&](const ui::ApplyZoneCommand& full) {
+    const auto zone = [&](const ui::ApplyZoneCommand& full, bool mixed = false) {
         constexpr std::size_t limit=16'384U;
         for (std::size_t begin=0; begin<full.areas.size() && !roads_zones_gate.expansion_stopped() && !roads_zones_gate.finished(); begin+=limit) {
             ui::ApplyZoneCommand batch;
@@ -564,10 +577,22 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
             batch.areas.assign(full.areas.begin()+static_cast<std::ptrdiff_t>(begin),full.areas.begin()+static_cast<std::ptrdiff_t>(end));
             batch.area=batch.areas.front();
             const auto id=player_commands.enqueue(batch);
-            roads_zones_gate.register_expansion_command(id); process_player_commands();
+            if (mixed) roads_zones_gate.register_zone_mix_command(id);
+            else roads_zones_gate.register_expansion_command(id);
+            process_player_commands();
+            if (mixed && roads_zones_gate.take_zone_mix_locked()) {
+                roads_zones_gate.audit("zone_mix_fallback", utility_tick,
+                    "\"type\":" + tenk_gate::json_quote(full.type == land_use::ZoningDesignationType::Industrial ? "industrial" : "office") +
+                    ",\"count\":" + std::to_string(batch.areas.size()));
+                batch.type=land_use::ZoningDesignationType::Residential; batch.density=2;
+                const auto fallback_id=player_commands.enqueue(batch);
+                roads_zones_gate.register_expansion_command(fallback_id); process_player_commands();
+            } else if (mixed && !roads_zones_gate.expansion_stopped() && !roads_zones_gate.finished()) {
+                (full.type == land_use::ZoningDesignationType::Industrial ? roads_zones_industrial_cells : roads_zones_office_cells) += batch.areas.size();
+            }
         }
     };
-    zone(homes); zone(shops);
+    zone(homes); zone(shops); zone(industry, true); zone(office, true);
     if (roads_zones_gate.expansion_stopped() || roads_zones_gate.finished()) return;
     roads_zones_blocks.emplace_back(x,z);
     roads_zones_gate.completed_expansion(utility_tick,x,z);
