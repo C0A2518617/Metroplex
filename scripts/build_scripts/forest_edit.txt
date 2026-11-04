@@ -1,0 +1,8 @@
+﻿# ForestTest-style saved city. Set origin to a suitable open area in the target save.
+# Coordinates below are offsets in metres; placement may still be rejected by terrain or milestones.
+origin 0 0
+0 road 0 0 200 0 local
+5 road 0 80 200 80 local
+10 zone 10 5 190 25 residential 2
+15 facility OilPowerPlant 220 0
+20 demolish_road 100 80

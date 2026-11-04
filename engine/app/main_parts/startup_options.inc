@@ -593,6 +593,15 @@
         std::filesystem::path ui_icon_capture_path;
         std::wstring perf_scenario = L"static";
         const bool perf_ui_soak = arguments.find(L"--perf-ui-soak") != std::wstring::npos;
+        const auto perf_build_script_path = launch_arguments.value(L"--perf-build-script=");
+        if (arguments.find(L"--perf-build-script=") != std::wstring::npos && perf_build_script_path.empty())
+            throw std::runtime_error("perf-build-script requires a path");
+        if (!perf_build_script_path.empty() && !perf_ui_soak)
+            throw std::runtime_error("perf-build-script requires perf-ui-soak");
+        auto build_script_steps = perf_build_script_path.empty() ? std::vector<app::BuildScriptStep>{} :
+            app::read_build_script(std::filesystem::path(perf_build_script_path));
+        std::size_t build_script_next = 0;
+        std::optional<std::chrono::steady_clock::time_point> build_script_start;
         const bool perf_cpu_serial=launch_arguments.has_exact_flag(L"--perf-cpu-serial");
         if(perf_cpu_serial && !perf_ui_soak)throw std::runtime_error("perf-cpu-serial requires perf-ui-soak");
         const bool perf_no_ui_preview=launch_arguments.has_exact_flag(L"--perf-no-ui-preview");
@@ -718,6 +727,8 @@
             if (!std::isfinite(perf_seconds) || perf_seconds <= 0.0)
                 throw std::runtime_error("perf-seconds must be finite and positive");
         }
+        if (!build_script_steps.empty() && perf_seconds > 0.0 && build_script_steps.back().at + 5.0 > perf_seconds)
+            core::log(core::LogLevel::Warning, "BuildScript: last step plus 5 seconds exceeds perf-seconds");
         if (const auto value = launch_arguments.value(L"--capture-accumulation-seconds="); !value.empty()) {
             capture_accumulation_seconds = std::stod(value);
             if (!std::isfinite(capture_accumulation_seconds) || capture_accumulation_seconds <= 0.0 ||

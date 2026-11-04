@@ -125,3 +125,16 @@ metroplex_add_test(foo)
 | `build/`, `out/` | 生成物（コミットしない） |
 
 一時的な作業は `out/` で行う。リポジトリ直下やコミット対象に作業用フォルダを作らない。
+
+## 建設スクリプトの計測
+
+`--perf-ui-soak` と `--perf-build-script=<path>` を併用すると、シーンの準備ゲートと warmup の後、UTF-8 のスクリプトをプレイヤーコマンドとして実行する。`origin x z` は以降の座標の基準点で、`#` はコメント。各操作行は `秒 road x1 z1 x2 z2 [local|collector|arterial]`、`秒 roadgrid x z 列 行 間隔`、`秒 zone x1 z1 x2 z2 residential|commercial|industrial [density]`、`秒 facility 種類名 x z [rotation]`、`秒 civic Fire|Police|Medical|Education x z [rotation]`、`秒 demolish_road x z`、`秒 speed 倍率`。時刻は昇順、回転はラジアン。サンプルは `scripts/build_scripts/forest_edit.txt`。対象セーブに合わせ origin を設定する。実行中は無限資金を使用するが、立地やアンロック等による拒否は起こり得る。
+
+例（runner のその他の必須引数は環境に合わせて指定）:
+
+```sh
+python3 out/water-black/runner.py ... --extra=--perf-build-script=scripts/build_scripts/forest_edit.txt
+python3 -I scripts/analyze_build_script.py out/shot/perf.txt out/shot/perf.txt.frames.csv out/shot/metroplex.log
+```
+
+`perf.txt` の `build_script_step_<n>_frame`, `_seconds`, `_command` と `BuildScript` ログが実行を記録する。後処理は CSV の実行フレームから `frame_ms` の累積 3 秒について最大・フレーム番号・平均と最大フレームの内訳上位 3 項目を表示し、ログでは次のステップまでの `Hitch:` を列挙する。ログ時刻は秒単位なので、同じ秒のイベントはログ順で区別する。計測時間は最後の指定時刻より 5 秒以上長くする。

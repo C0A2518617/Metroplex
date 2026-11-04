@@ -1117,7 +1117,7 @@
             arguments.find(L"--perf-vegetation-stop-capture") != std::wstring::npos;
         const bool perf_require_ready_scene = perf_ui_soak &&
             (arguments.find(L"--perf-require-ready-scene") != std::wstring::npos ||
-                perf_building_lifecycle_test || vegetation_stop_probe);
+                perf_building_lifecycle_test || vegetation_stop_probe || !perf_build_script_path.empty());
         const bool perf_require_ready_building_details = launch_arguments.has_exact_flag(L"--perf-require-ready-building-details");
         if (perf_require_ready_building_details && (!perf_ui_soak || !perf_require_ready_scene))
             throw std::runtime_error("perf-require-ready-building-details requires perf-ui-soak and perf-require-ready-scene");

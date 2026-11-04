@@ -2,7 +2,49 @@
                 METROPLEX_ZONE_SCOPED("simulation");
                 METROPLEX_ZONE_SCOPED("world update");
                 const auto commands_started = std::chrono::steady_clock::now();
-                visual_finance.set_infinite_funds(game_session.rules().infinite_funds);
+                visual_finance.set_infinite_funds(game_session.rules().infinite_funds || !perf_build_script_path.empty());
+                if (!perf_build_script_path.empty() && game_active && perf_ready_scene_frame &&
+                    rendered_frames >= *perf_ready_scene_frame + perf_warmup_frames &&
+                    (!perf_warmup_paused || (perf_release_frame && rendered_frames > *perf_release_frame + 1U))) {
+                    const auto now = std::chrono::steady_clock::now();
+                    if (!build_script_start) build_script_start = now;
+                    while (build_script_next < build_script_steps.size()) {
+                        const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - *build_script_start).count();
+                        auto& step = build_script_steps[build_script_next];
+                        if (step.at > elapsed) break;
+                        if (step.kind == "civic") {
+                            auto& civic = std::get<ui::PlaceCivicCommand>(step.payload);
+                            if (const auto* chunk = utility_world.find_nearest_world_chunk(civic.x, civic.z, zoning.config().chunk_world_size))
+                                civic.chunk = chunk->coord();
+                            else civic.capacity = 0.0; // Reject sites without a simulation district.
+                        } else if (step.kind == "demolish_road") {
+                            transport::RoadSegmentId nearest = 0;
+                            double best = std::numeric_limits<double>::infinity();
+                            const auto consider = [&](double ax, double az, double bx, double bz, transport::RoadSegmentId id) {
+                                const double dx=bx-ax, dz=bz-az, length=dx*dx+dz*dz;
+                                const double t=length > 0 ? std::clamp(((step.x-ax)*dx+(step.z-az)*dz)/length, 0.0, 1.0) : 0.0;
+                                const double distance=std::hypot(step.x-(ax+t*dx),step.z-(az+t*dz));
+                                if (distance < best) { best=distance; nearest=id; }
+                            };
+                            for (const auto& segment : road_source.segments()) {
+                                if (segment.geometry.size() >= 2U) {
+                                    for (std::size_t i=1; i<segment.geometry.size(); ++i)
+                                        consider(segment.geometry[i-1].x, segment.geometry[i-1].y, segment.geometry[i].x, segment.geometry[i].y, segment.id);
+                                } else {
+                                    const auto* a=road_source.find_node(segment.from_node); const auto* b=road_source.find_node(segment.to_node);
+                                    if (a && b) consider(a->position.x,a->position.y,b->position.x,b->position.y,segment.id);
+                                }
+                            }
+                            step.payload=ui::RemoveRoadCommand{nearest};
+                        }
+                        std::visit([&](const auto& payload) { player_commands.enqueue(payload); }, step.payload);
+                        step.frame=rendered_frames + 1U; step.seconds=elapsed; step.executed=true;
+                        core::log_format(core::LogLevel::Info, "BuildScript: step {} exec frame={} t={:.6f} cmd={} result=unknown",
+                            build_script_next + 1U, step.frame, step.seconds, step.line);
+                        ++build_script_next;
+                        process_player_commands();
+                    }
+                }
                 process_player_commands();
                 frame_phases.commands_ms = std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - commands_started).count();
