@@ -22,16 +22,16 @@ inline void append_shed_roof(RoadRenderMesh& mesh, const rail::RailDepot& depot,
         mesh.indices.insert(mesh.indices.end(), {base, base + 2U, base + 1U,
             base, base + 3U, base + 2U});
     };
-    face({{{-43.9, 6.93, -5.8}, {-20.7, 6.93, -5.8},
-        {-20.7, 7.73, 0.0}, {-43.9, 7.73, 0.0}}});
-    face({{{-43.9, 7.73, 0.0}, {-20.7, 7.73, 0.0},
-        {-20.7, 6.93, 5.8}, {-43.9, 6.93, 5.8}}});
-    for (const double along : {-43.9, -20.7}) {
+    face({{{-101.2, 6.93, -5.2}, {-71.8, 6.93, -5.2},
+        {-71.8, 7.73, 0.0}, {-101.2, 7.73, 0.0}}});
+    face({{{-101.2, 7.73, 0.0}, {-71.8, 7.73, 0.0},
+        {-71.8, 6.93, 5.2}, {-101.2, 6.93, 5.2}}});
+    for (const double along : {-101.2, -71.8}) {
         const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-        vertex(along, 6.93, -5.8, true);
-        vertex(along, 6.93, 5.8, true);
+        vertex(along, 6.93, -5.2, true);
+        vertex(along, 6.93, 5.2, true);
         vertex(along, 7.73, 0.0, true);
-        if (along < -30.0) mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U});
+        if (along < -86.5) mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U});
         else mesh.indices.insert(mesh.indices.end(), {base, base + 2U, base + 1U});
     }
 }

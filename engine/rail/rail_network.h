@@ -3,6 +3,7 @@
 #include "engine/assets/asset_builder.h"
 #include "engine/building/parcel_footprint.h"
 #include "engine/rail/train_dimensions.h"
+#include "engine/rail/rail_depot_site.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/terrain_edit.h"
 #include "engine/terrain/water_geography.h"

@@ -68,6 +68,21 @@ bool point_in_bounds(double x, double z, const RoadRenderBounds* bounds) noexcep
         x <= bounds->maximum_x && z >= bounds->minimum_y && z <= bounds->maximum_y);
 }
 
+// A long depot can remain visible after its throat leaves the view.
+bool depot_in_bounds(const rail::RailDepot& depot, const RoadRenderBounds* bounds) noexcept {
+    if (bounds == nullptr) return true;
+    if (!valid_render_bounds(*bounds)) return false;
+    const auto site = rail::rail_depot_site_footprint(depot.x, depot.z, depot.heading_radians);
+    const double c = std::abs(std::cos(site.rotation));
+    const double s = std::abs(std::sin(site.rotation));
+    const double half_x = (site.width * c + site.depth * s) * 0.5;
+    const double half_z = (site.width * s + site.depth * c) * 0.5;
+    return site.center_x + half_x >= bounds->minimum_x &&
+        site.center_x - half_x <= bounds->maximum_x &&
+        site.center_z + half_z >= bounds->minimum_y &&
+        site.center_z - half_z <= bounds->maximum_y;
+}
+
 // Culling by the station centre hides the visible end of a long platform.
 // Intersect the topology-owned site union with the view rectangle instead;
 // the four separating axes retain useful rejection for rotated stations.
@@ -3342,6 +3357,27 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     5.0,bridge_span+.5,.20,roof,rail_station_visual_code);
             }
         }
+        // Preserve the depot's yard and shed silhouette at city scale.
+        for (const auto& depot : network.depots()) {
+            if (!depot_in_bounds(depot, render_bounds)) continue;
+            const auto site = rail::rail_depot_site_footprint(depot.x, depot.z, depot.heading_radians);
+            const double c = std::cos(depot.heading_radians), s = std::sin(depot.heading_radians);
+            double elevation = depot.elevation;
+            if (terrain != nullptr) {
+                for (const double along : {-103.5, -77.5, -51.5, -25.5, 0.5})
+                    for (const double lateral : {-14.0, 0.0, 14.0})
+                        elevation = std::max(elevation, static_cast<double>(terrain->sample_render_height(
+                            depot.x + c * along - s * lateral, depot.z + s * along + c * lateral)));
+            }
+            const float yard[]{.50F,.47F,.42F,1};
+            const float shed[]{.82F,.82F,.77F,1};
+            oriented_prism(mesh, site.center_x, site.center_z, elevation - .48,
+                depot.heading_radians, site.width, site.depth, .58, yard, rail_depot_visual_code);
+            oriented_prism(mesh, depot.x - c * 86.5, depot.z - s * 86.5, elevation + .28,
+                depot.heading_radians, 29.0, 10.0, 6.25, shed, rail_depot_visual_code);
+            oriented_prism(mesh, depot.x - c * 86.5, depot.z - s * 86.5, elevation + 6.53,
+                depot.heading_radians, 29.4, 10.4, .40, roof, rail_depot_visual_code);
+        }
         return mesh;
     }
 
@@ -5384,7 +5420,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
         }
     }
     for (const auto& depot : network.depots()) {
-        if (!point_in_bounds(depot.x, depot.z, render_bounds)) continue;
+        if (!depot_in_bounds(depot, render_bounds)) continue;
         // A connection changes topology, never the placed facility transform.
         // The authored heading is persisted with the throat so attaching a
         // spur cannot make the already paid-for depot jump or rotate.
@@ -5397,7 +5433,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
         if (terrain != nullptr) {
             // A depot is one engineered level site. Sample its complete yard,
             // then place a visible retaining foundation below the high point.
-            for (const double along : {-44.0, -22.0, 0.0}) {
+            for (const double along : {-103.5, -77.5, -51.5, -25.5, 0.5}) {
                 for (const double lateral : {-14.0, 0.0, 14.0}) {
                     elevation = std::max(elevation, static_cast<double>(
                         terrain->sample_render_height(depot.x + tx * along + nx * lateral,
@@ -6733,8 +6769,10 @@ void append_rail_depot_visual(RoadRenderMesh& mesh, const rail::RailDepot& depot
     // A broad engineered pad and retaining foundation establish the depot as
     // a real facility rather than a map marker. The site grows backward from
     // the snapped throat, leaving the connected main line unobstructed.
-    prism(-22.0, 0.0, -0.48, 45.0, 29.0, 0.58, foundation);
-    prism(-21.5, 0.0, 0.10, 44.0, 28.0, 0.08, yard_gravel);
+    prism(-rail::rail_depot_site_center_from_throat, 0.0, -0.48,
+        rail::rail_depot_site_length, rail::rail_depot_site_width, 0.58, foundation);
+    prism(-rail::rail_depot_site_center_from_throat, 0.0, 0.10,
+        rail::rail_depot_site_length - 1.0, rail::rail_depot_site_width - 1.0, 0.08, yard_gravel);
 
     const auto append_track_segment = [&](double first_along, double first_lateral,
                                           double last_along, double last_lateral,
@@ -6764,54 +6802,72 @@ void append_rail_depot_visual(RoadRenderMesh& mesh, const rail::RailDepot& depot
             rail_depot_visual_code, 5.18);
     };
 
-    constexpr std::array<double, 4U> storage_tracks{{-7.2, -2.4, 2.4, 7.2}};
+    constexpr std::array<double, 4U> storage_tracks{{-6.6, -2.2, 2.2, 6.6}};
+    // Draw each shared section once. The inner roads split from the throat,
+    // then each outer road splits from its adjacent inner road.
+    append_track_segment(0.0, 0.0, -36.0, 0.0, true);
+    append_track_segment(-22.0, -2.2, -100.0, -2.2, true);
+    append_track_segment(-36.0, 2.2, -100.0, 2.2, true);
+    const auto branch = [&](double start, double from, double to) {
+        constexpr int steps = 12;
+        for (int i = 0; i < steps; ++i) {
+            const auto lateral_at = [&](int step) {
+                const double t = static_cast<double>(step) / steps;
+                return from + (to - from) * t * t * (3.0 - 2.0 * t);
+            };
+            append_track_segment(-(start + i), lateral_at(i),
+                -(start + i + 1), lateral_at(i + 1), true);
+        }
+    };
+    branch(10.0, 0.0, -2.2);
+    branch(24.0, 0.0, 2.2);
+    branch(38.0, -2.2, -6.6);
+    branch(52.0, 2.2, 6.6);
+    append_track_segment(-50.0, -6.6, -100.0, -6.6, true);
+    append_track_segment(-64.0, 6.6, -100.0, 6.6, true);
     for (const double lateral : storage_tracks) {
-        append_track_segment(0.8, 0.0, -13.5, lateral, false);
-        append_track_segment(-12.8, lateral, -43.0, lateral, true);
-        for(double side:{-1.,1.})prism(-42.15,lateral+side*.56,.28,.95,.13,.57,steel);
-        cross_prism(-41.90,lateral,.76,1.7,.20,.18,safety_yellow);
-        for(double side:{-1.,1.})prism(-41.74,lateral+side*.44,.72,.16,.25,.25,track_shadow);
+        for (double side : {-1.0, 1.0}) prism(-99.15, lateral + side * .56, .28, .95, .13, .57, steel);
+        cross_prism(-98.90, lateral, .76, 1.7, .20, .18, safety_yellow);
+        for (double side : {-1.0, 1.0}) prism(-98.74, lateral + side * .44, .72, .16, .25, .25, track_shadow);
     }
 
-    // Three catenary gantries provide a strong repeating railway silhouette.
-    for (const double along : {-10.0, -26.0, -41.0}) {
+    // Gantries stop before the inspection shed and its roof.
+    for (const double along : {-23.0, -45.0, -68.0}) {
         for (const double lateral : {-11.5, 11.5})
             prism(along, lateral, 0.18, 0.15, 0.15, 6.15, steel);
         cross_prism(along, 0.0, 6.17, 23.2, 0.16, 0.16, steel);
-        for (const double lateral : storage_tracks)
-            prism(along, lateral, 5.70, 0.07, 0.07, 0.48, steel);
     }
 
     // Two-road inspection shed, entered from the throat-facing gable.
-    prism(-32.3, 0.0, 0.18, 22.5, 11.1, 0.12, concrete);
-    for (const double lateral : {-5.45, 5.45}) {
-        prism(-32.3, lateral, 0.28, 22.7, 0.30, 6.25, shed_wall);
-        prism(-32.3, lateral, 0.28, 22.72, 0.32, 0.55, wall_shadow);
+    prism(-86.5, 0.0, 0.18, 29.0, 10.0, 0.12, concrete);
+    for (const double lateral : {-4.9, 4.9}) {
+        prism(-86.5, lateral, 0.28, 29.0, 0.30, 6.25, shed_wall);
+        prism(-86.5, lateral, 0.28, 29.02, 0.32, 0.55, wall_shadow);
     }
-    cross_prism(-43.55, 0.0, 0.28, 11.2, 0.32, 6.25, shed_wall);
-    cross_prism(-43.55, 0.0, 0.28, 11.22, 0.34, 0.55, wall_shadow);
-    prism(-32.3, 0.0, 6.53, 23.2, 11.6, 0.40, roof);
+    cross_prism(-101.0, 0.0, 0.28, 10.0, 0.32, 6.25, shed_wall);
+    cross_prism(-101.0, 0.0, 0.28, 10.02, 0.34, 0.55, wall_shadow);
+    prism(-86.5, 0.0, 6.53, 29.4, 10.4, 0.40, roof);
     batch_rail_depot::append_shed_roof(mesh, depot, heading, elevation);
     for (const double lateral : {-2.72, 2.72})
-        prism(-32.3, lateral, 7.34, 16.5, 0.26, 0.04, glass,
+        prism(-86.5, lateral, 7.34, 23.0, 0.26, 0.04, glass,
             rail_station_glazing_light_surface);
-    for (const double lateral : {-4.85, 0.0, 4.85}) {
-        prism(-20.95, lateral, 0.25, 0.36, 1.25, 6.28, shed_wall);
-        prism(-20.95, lateral, 0.25, 0.38, 1.27, 0.55, wall_shadow);
+    for (const double lateral : {-4.65, 0.0, 4.65}) {
+        prism(-72.0, lateral, 0.25, 0.36, 0.70, 6.28, shed_wall);
+        prism(-72.0, lateral, 0.25, 0.38, 0.72, 0.55, wall_shadow);
     }
-    cross_prism(-20.95, 0.0, 5.45, 11.2, 0.40, 1.08, shed_wall);
-    for (const double lateral : {-2.4, 2.4}) {
-        // Dark recessed doors leave the rails visible as they approach the bay.
-        prism(-21.20, lateral, 0.30, 0.12, 3.55, 5.15, track_shadow);
-        prism(-31.8, lateral, 0.31, 16.8, 1.35, 0.06, track_shadow);
-        for (const double along : {-39.0, -34.5, -30.0, -25.5})
+    cross_prism(-72.0, 0.0, 5.45, 10.0, 0.40, 1.08, shed_wall);
+    for (const double lateral : {-2.2, 2.2}) {
+        // Recessed dark bays line up with the two running roads.
+        prism(-72.20, lateral, 0.30, 0.12, 3.55, 5.15, track_shadow);
+        prism(-86.5, lateral, 0.31, 25.0, 1.35, 0.06, track_shadow);
+        for (const double along : {-97.0, -91.5, -86.0, -80.5, -75.0})
             prism(along, lateral, 5.72, 1.25, 0.20, 0.08, warm_light,
                 rail_station_warm_light_surface);
     }
 
     // A recognisable two-storey operations building anchors the street side.
     // The operations block sits beyond the full 2.86 m train envelope of
-    // storage road +7.2. Its previous 6.7 m depth occupied that running road.
+    // storage road +6.6. Its previous 6.7 m depth occupied that running road.
     const auto batch_depot_first=mesh.vertices.size();
     prism(-32.5, 11.5, 0.18, 10.4, 4.1, 4.55, wall);
     prism(-32.5, 11.5, 4.73, 11.0, 4.65, 0.32, roof);
@@ -6848,23 +6904,23 @@ void append_rail_depot_visual(RoadRenderMesh& mesh, const rail::RailDepot& depot
     prism(-12.5, -12.0, 1.45, 2.2, 1.8, 0.12, steel);
 
     // Wash gantry straddles the outer road with clearance for a train.
-    for (const double lateral : {-9.05, -5.35})
-        prism(-17.8, lateral, 0.20, 1.15, 0.30, 5.50, shed_wall);
-    cross_prism(-17.8, -7.2, 5.70, 4.0, 1.15, 0.35, roof);
+    for (const double lateral : {4.75, 8.45})
+        prism(-64.0, lateral, 0.20, 1.15, 0.30, 5.50, shed_wall);
+    cross_prism(-64.0, 6.6, 5.70, 4.0, 1.15, 0.35, roof);
 
     // Perimeter fencing, an open throat gate, and a staffed gatehouse make the
     // property boundary legible instead of letting the depot dissolve into
     // adjacent zoning.
     for (const double lateral : {-14.0, 14.0}) {
         for (const double height : {0.64, 1.34})
-            prism(-22.0, lateral, height, 44.0, 0.08, 0.08, fence);
-        for (const double along : {-44.0, -36.7, -29.3, -22.0, -14.7, -7.3, 0.0})
+            prism(-51.5, lateral, height, 103.0, 0.08, 0.08, fence);
+        for (const double along : {-103.0, -95.0, -87.0, -79.0, -71.0, -63.0, -55.0, -47.0, -39.0, -31.0, -23.0, -15.0, -7.0, 0.0})
             prism(along, lateral, 0.16, 0.12, 0.12, 1.72, fence);
     }
     for (const double height : {0.64, 1.34})
-        cross_prism(-44.0, 0.0, height, 28.0, 0.08, 0.08, fence);
+        cross_prism(-103.0, 0.0, height, 28.0, 0.08, 0.08, fence);
     for (const double lateral : {-14.0, -9.3, -4.7, 4.7, 9.3, 14.0})
-        prism(-44.0, lateral, 0.16, 0.12, 0.12, 1.72, fence);
+        prism(-103.0, lateral, 0.16, 0.12, 0.12, 1.72, fence);
     for (const double lateral : {-9.0, 9.0}) {
         cross_prism(-0.1, lateral > 0.0 ? 11.5 : -11.5, 0.64,
             5.0, 0.08, 0.08, fence);
@@ -6878,7 +6934,7 @@ void append_rail_depot_visual(RoadRenderMesh& mesh, const rail::RailDepot& depot
 
     // Lit masts turn the depot into a night-time landmark, while their small
     // fixtures avoid the giant glowing slabs used by the old station pass.
-    for (const double along : {-5.0, -23.0}) {
+    for (const double along : {-5.0, -23.0, -52.0, -78.0, -98.0}) {
         for (const double lateral : {-13.3, 13.3}) {
             prism(along, lateral, 0.18, 0.15, 0.15, 7.15, steel);
             cross_prism(along, lateral, 7.30, 1.20, 0.32, 0.16, warm_light,
@@ -6900,8 +6956,8 @@ void append_rail_depot_visual(RoadRenderMesh& mesh, const rail::RailDepot& depot
     const float parked_blue[] = {0.08F, 0.49F, 0.77F, 1.0F};
     const float parked_orange[] = {0.96F, 0.46F, 0.08F, 1.0F};
     for (std::uint32_t index = 0U; index < parked_cars; ++index) {
-        const double lateral = index == 0U ? -7.2 : 7.2;
-        const auto center = position(-30.5, lateral);
+        const double lateral = index == 0U ? -6.6 : 6.6;
+        const auto center = position(-85.0, lateral);
         append_tokyo_commuter_car_raw(mesh, center[0], center[1], elevation + .265-rail::rail_train_contact_height,
             heading, 20.0, index == 0U ? parked_blue : parked_orange,
             true, true, false, false, index == 0U, index != 0U);
