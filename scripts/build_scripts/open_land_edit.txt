@@ -1,0 +1,15 @@
+# Edit a big city in open land, then demolish an existing road. Set the first origin to free land
+# outside the city and the demolish point to an existing road (check with the game first).
+# Run: python3 out/water-black/runner.py --exe build/web-ui-release/bin/metroplex.exe --output out/x
+#      --city-source <save> --height 120 --camera-x 0 --camera-z 0 --camera-pitch 0.9 --seconds 90
+#      --extra=--perf-build-script=scripts/build_scripts/open_land_edit.txt
+# Then: python3 -I scripts/analyze_build_script.py out/x/perf.txt out/x/perf.txt.frames.csv out/x/profile/Metroplex/logs/metroplex.log
+origin 2500 2500
+0 road 0 0 300 0 local
+5 road 0 120 300 120 local
+10 road 150 0 150 120 local
+15 zone 10 5 140 55 residential 2
+20 facility OilPowerPlant 330 60
+25 civic Fire 200 60
+origin 0 0
+30 demolish_road 100 80
