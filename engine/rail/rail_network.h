@@ -139,9 +139,9 @@ struct RailStationLayoutSpec {
         // running tracks. Side platforms leave 1.5 m for the half-car envelope.
         return {2U, 2U, 3U, 65.0, 34.0, 3.1, 75.0, 28.0};
     case RailStationLayout::IslandTwoTrack:
-        // Track centres are explicit in rail_station_track_offset; no port
-        // spacing is specified until the approach layout is defined.
-        return {1U, 2U, 3U, 65.0, 34.0, 0.0, 75.0, 22.0};
+        // The 30 m approaches at both ends and 5 m beyond each public port
+        // belong to the station site. The original 75 m leaves only 3.5 m.
+        return {1U, 2U, 3U, 65.0, 34.0, 0.0, 138.0, 22.0};
     case RailStationLayout::LegacyCompact:
     default:
         return {};

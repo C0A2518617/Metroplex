@@ -92,6 +92,8 @@ void graph_tests() {
     auto unsupported=stock();unsupported.layout=rail::RailStationLayout::CentralTenCar;
     unsupported.elevation_mode=rail::RailElevationMode::Elevated;
     require(rail::make_station_pedestrian_routes(graphics::road_pedestrian_access_query(),unsupported,0,0,nullptr).sidewalk.status==rail::StationSidewalkStatus::UnsupportedStation,"unsupported station invented graph");
+    auto island=stock();island.layout=rail::RailStationLayout::IslandTwoTrack;island.platforms=1;
+    require(rail::make_station_pedestrian_routes(graphics::road_pedestrian_access_query(),island,0,0,nullptr).sidewalk.status==rail::StationSidewalkStatus::UnsupportedStation,"island station invented pedestrian graph");
 }
 void road_tests() {
     const auto terrain=make_terrain();
@@ -192,6 +194,10 @@ void road_tests() {
     // building in the paid hall or an extra running rail across an aisle.
     {
         const auto station=stock();const auto roads=road_at({},14.05);
+        rail::RailNetwork island_network;
+        require(island_network.add_station(80.,0.,"Island",terrain,1U,rail::RailElevationMode::Surface,{},rail::RailStationLayout::IslandTwoTrack)!=0U,"island fixture");
+        const auto island_routes=rail::make_station_pedestrian_routes(graphics::road_pedestrian_access_query(),stock(2),0,0,&roads,&terrain,{}, {},&island_network);
+        require(std::any_of(island_routes.obstacles.begin(),island_routes.obstacles.end(),[](const auto& obstacle){return near(obstacle.footprint.width,138.0) && near(obstacle.footprint.depth,22.0);}),"island reservation missing from pedestrian obstacles");
         std::vector<building::ParcelFootprint> distant(2000);
         for(std::size_t i=0;i<distant.size();++i)distant[i]={10000.+static_cast<double>(i)*20.,10000.,10.,10.,0.};
         const auto bounded=rail::make_station_pedestrian_routes(graphics::road_pedestrian_access_query(),station,0,0,&roads,&terrain,{},distant);

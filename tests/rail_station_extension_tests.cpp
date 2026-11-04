@@ -81,7 +81,7 @@ int main() {
         CHECK(static_cast<unsigned>(layout) == 4U);
         CHECK(spec.platforms == 1U && spec.tracks == 2U && spec.maximum_cars == 3U);
         CHECK(near(spec.platform_length, 65.0) && near(spec.half_track_length, 34.0));
-        CHECK(near(spec.footprint_length, 75.0) && near(spec.footprint_width, 22.0));
+        CHECK(near(spec.footprint_length, 75.0 + 60.0 + 3.0) && near(spec.footprint_width, 22.0));
         CHECK(near(rail::rail_station_track_offset(layout, 0U), -4.1));
         CHECK(near(rail::rail_station_track_offset(layout, 1U), 4.1));
         CHECK(near(rail::rail_station_platform_offset(layout, 0U, spec.platforms), 0.0));
@@ -146,6 +146,28 @@ int main() {
         const auto rejection = network.preview_station_extension(id, 165.0);
         CHECK(rejection.status == rail::RailStationExtensionStatus::InvalidTopology && !rejection.error.empty());
         CHECK(network.extend_station(id, 165.0).status == rejection.status && unchanged(network, saved));
+    }
+    for (const double length : {0.0, 65.0, 165.0, 205.0, 245.0, 305.0}) {
+        rail::RailNetwork network;
+        constexpr auto layout = rail::RailStationLayout::IslandTwoTrack;
+        const double heading = 0.63;
+        const auto id = add(network, terrain, 0.0, length, layout, heading);
+        CHECK(id != 0U);
+        const auto& station = network.stations().front();
+        const auto spec = rail::rail_station_spec(station);
+        const auto site = rail::rail_station_site_layout(station, heading);
+        const double old_length = 75.0 + spec.platform_length - 65.0;
+        CHECK(near(site.footprint.width, old_length + 60.0 + 3.0));
+        CHECK(near(site.footprint.depth, 22.0));
+        CHECK(near(site.reservations[0].width, site.footprint.width));
+        const auto ports = network.station_ports(id);
+        CHECK(ports.size() == 4U);
+        for (const auto& port : ports) {
+            const double along = (port.x - station.x) * std::cos(heading) +
+                (port.z - station.z) * std::sin(heading);
+            CHECK(near(std::abs(along), spec.half_track_length + 30.0));
+            CHECK(site.footprint.width * 0.5 - std::abs(along) >= 5.0 - 1.0e-6);
+        }
     }
     {
         auto bundle_terrain = flat_terrain();
