@@ -200,6 +200,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/transport/goods_flow.cpp
     engine/transport/infrastructure_alignment.cpp
     engine/finance/municipal_finance.cpp
+    engine/finance/local_allocation.cpp
     engine/transport/road_geometry.cpp
     engine/transport/road_corridor.cpp
     engine/transport/road_editing.cpp
