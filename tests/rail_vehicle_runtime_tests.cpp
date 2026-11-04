@@ -410,6 +410,51 @@ int main() {
     CHECK(nearly_equal(rear_car->x, -1.0) && nearly_equal(distant_rear_car->x, -30.0));
     CHECK(nearly_equal(rear_car->z, -1.55) && nearly_equal(distant_rear_car->z, -1.55));
 
+    // Splitting a route edge preserves the complete fleet at its route
+    // coordinates, both during frame synchronization and at a tick boundary.
+    for (const bool rebuild_in_tick : {false, true}) {
+        for (const bool initially_dwelling : {false, true}) {
+            auto split_line = make_linear_network(terrain);
+            RailVehicleRuntime split_runtime(runtime_config());
+            CHECK(!split_runtime.synchronize_services(split_line.network, motion_spec()));
+            if (!initially_dwelling) {
+                for (std::uint32_t n = 0U; n < 100U &&
+                    (split_runtime.states()[0].speed_metres_per_second < 1.0 ||
+                     split_runtime.states()[1].speed_metres_per_second < 1.0); ++n)
+                    (void)split_runtime.tick(split_line.network);
+                CHECK(split_runtime.states()[0].speed_metres_per_second >= 1.0);
+                CHECK(split_runtime.states()[1].speed_metres_per_second >= 1.0);
+            } else {
+                CHECK(split_runtime.states()[0].dwell_remaining_seconds > 0.0);
+            }
+            auto original_network = split_line.network;
+            const auto saved = split_runtime.capture_persistent_state();
+            RailVehicleRuntime reference(runtime_config());
+            std::string restore_error;
+            CHECK(reference.restore_persistent_state(original_network, saved, &restore_error));
+            const auto revision = split_runtime.binding_revision();
+            CHECK(split_line.network.build_track({50.0, 0.0, 50.0, -50.0}, terrain).success());
+            if (rebuild_in_tick) {
+                (void)reference.tick(original_network);
+                (void)split_runtime.tick(split_line.network);
+            } else {
+                CHECK(!split_runtime.synchronize_services(split_line.network, motion_spec()));
+            }
+            CHECK(split_runtime.binding_revision() == revision);
+            CHECK(split_runtime.states().size() == reference.states().size());
+            for (std::size_t i = 0U; i < reference.states().size(); ++i) {
+                const auto& before = reference.states()[i];
+                const auto& after = split_runtime.states()[i];
+                CHECK(nearly_equal(split_runtime.visual_route_metres(i), reference.visual_route_metres(i), 0.01));
+                CHECK(nearly_equal(after.speed_metres_per_second, before.speed_metres_per_second, 0.01));
+                CHECK(after.travelling_forward == before.travelling_forward);
+                CHECK(after.trainset_index == before.trainset_index);
+                CHECK(nearly_equal(after.dwell_remaining_seconds, before.dwell_remaining_seconds, 0.01));
+                CHECK(after.dwelling_station_id == before.dwelling_station_id);
+            }
+        }
+    }
+
     // The live fleet synchronizer keeps a suspended formation allocated at its
     // exact route position, hides it through ServiceInactive, and resumes it
     // without inventing a second animation or losing the assigned consist.
@@ -749,7 +794,9 @@ int main() {
     updated_service->stop_points = platform_stops_zero;
     std::string platform_restore_error;
     CHECK(platform_network.restore_persistent_state(platform_state, &platform_restore_error));
+    const auto platform_revision = platform_runtime.binding_revision();
     const auto replanned_tick = platform_runtime.tick(platform_network);
+    CHECK(platform_runtime.binding_revision() > platform_revision);
     CHECK(replanned_tick.invalid_vehicles == 0U && platform_runtime.poses().front().valid &&
         platform_runtime.poses().front().dwelling &&
         nearly_equal(platform_runtime.poses().front().z, platform_stops_a[0].z));

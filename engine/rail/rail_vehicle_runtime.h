@@ -296,6 +296,7 @@ private:
     [[nodiscard]] bool valid_config() const noexcept;
     [[nodiscard]] RailVehicleBindResult make_plan(const RailNetwork&, RailServiceId,
         RailVehicleMotionSpec, std::uint32_t requested_trainsets, RoutePlan&) const;
+    [[nodiscard]] bool preserve_plan_vehicles(const RailNetwork&, std::size_t, RoutePlan&);
     void erase_plan(std::size_t index);
     void reset_plan_vehicles(const RailNetwork&, std::size_t index) noexcept;
     [[nodiscard]] bool plan_matches_service(const RailNetwork&, const RoutePlan&,

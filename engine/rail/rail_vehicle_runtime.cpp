@@ -826,6 +826,60 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
     return result;
 }
 
+// Test the entire fleet before changing anything. The old poses remain usable even
+// when the network has already replaced the edges on which they were computed.
+bool RailVehicleRuntime::preserve_plan_vehicles(const RailNetwork& network,
+    std::size_t plan_index, RoutePlan& replacement) {
+    const auto& old = plans_[plan_index];
+    if (old.trainsets != replacement.trainsets || old.source_stops != replacement.source_stops ||
+        old.source_stopping_pattern != replacement.source_stopping_pattern ||
+        std::abs(old.total_length_metres - replacement.total_length_metres) > 0.5 ||
+        replacement.segments.empty()) return false;
+
+    std::vector<std::size_t> indices;
+    std::vector<RailVehicleState> mapped_states;
+    std::vector<RailVehiclePose> mapped_poses;
+    for (std::size_t i = 0U; i < states_.size(); ++i) {
+        if (vehicle_plan_indices_[i] != plan_index) continue;
+        const auto& state = states_[i];
+        if (state.route_index >= old.segments.size() || !poses_[i].valid ||
+            state.status == RailVehicleStatus::RouteInvalid) return false;
+        const double distance = old.segment_start_metres[state.route_index] +
+            state.metres_along_route_edge;
+        if (!std::isfinite(distance) || distance < 0.0 ||
+            distance > replacement.total_length_metres) return false;
+        auto mapped = state;
+        std::size_t segment = 0U;
+        while (segment + 1U < replacement.segments.size() &&
+            distance > replacement.segment_start_metres[segment] + replacement.segments[segment].length)
+            ++segment;
+        mapped.route_index = segment;
+        mapped.metres_along_route_edge = distance - replacement.segment_start_metres[segment];
+        auto sampled = mapped;
+        sampled.dwell_remaining_seconds = 0.0;
+        RailVehiclePose sampled_pose{};
+        update_pose(network, replacement, sampled, sampled_pose);
+        if (!sampled_pose.valid ||
+            std::hypot(sampled_pose.x - poses_[i].x, sampled_pose.z - poses_[i].z) > 0.25)
+            return false;
+        RailVehiclePose pose{};
+        update_pose(network, replacement, mapped, pose);
+        if (!pose.valid) return false;
+        indices.push_back(i);
+        mapped_states.push_back(mapped);
+        mapped_poses.push_back(pose);
+    }
+    if (indices.empty()) return false;
+    plans_[plan_index] = std::move(replacement);
+    for (std::size_t n = 0U; n < indices.size(); ++n) {
+        const auto i = indices[n];
+        states_[i] = mapped_states[n];
+        poses_[i] = mapped_poses[n];
+        previous_visual_positions_[i] = {};
+    }
+    return true;
+}
+
 RailVehicleBindResult RailVehicleRuntime::bind_service(const RailNetwork& network,
     RailServiceId service_id, RailVehicleMotionSpec motion, std::uint32_t trainsets) {
     RoutePlan candidate;
@@ -898,6 +952,13 @@ std::optional<RailVehicleBindResult> RailVehicleRuntime::synchronize_services(
             existing->trainsets == service.assigned_trainsets &&
             plan_matches_service(network, *existing, service)) continue;
 
+        if (existing != plans_.end()) {
+            RoutePlan replacement;
+            const auto rebuilt = make_plan(network, service.id, motion,
+                service.assigned_trainsets, replacement);
+            if (rebuilt.success() && preserve_plan_vehicles(network,
+                static_cast<std::size_t>(existing - plans_.begin()), replacement)) continue;
+        }
         const auto result = bind_service(network, service.id, motion,
             service.assigned_trainsets);
         if (result.success()) continue;
@@ -1974,9 +2035,11 @@ RailVehicleTickResult RailVehicleRuntime::tick(const RailNetwork& network) {
         const auto rebuilt = make_plan(network, plans_[plan_index].service_id,
             plans_[plan_index].motion, plans_[plan_index].trainsets, replacement);
         if (!rebuilt.success()) continue;
-        ++binding_revision_;
-        plans_[plan_index] = std::move(replacement);
-        reset_plan_vehicles(network, plan_index);
+        if (!preserve_plan_vehicles(network, plan_index, replacement)) {
+            ++binding_revision_;
+            plans_[plan_index] = std::move(replacement);
+            reset_plan_vehicles(network, plan_index);
+        }
         plans_[plan_index].matches_service_this_tick =
             plan_matches_service(network, plans_[plan_index], *service);
     }
