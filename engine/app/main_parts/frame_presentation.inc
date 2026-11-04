@@ -275,10 +275,9 @@
                     }();
                     frame_phases.vegetation_request_ms = std::chrono::duration<double,std::milli>(
                         std::chrono::steady_clock::now()-request_started).count();
-                    if (vegetation_changed) {
-                        core::HitchScope hitch_scope_2("vegetation-clear", "roads", road_source.segments().size());
-                        renderer.set_terrain_vegetation_tiles({});
-                    }
+                    // The previous forest stays on screen until the worker publishes the rebuilt
+                    // scene; clearing it here made trees vanish after every road or terrain edit.
+                    (void)vegetation_changed;
                     vegetation_population_updated = true;
                     vegetation_tile_bounds = next_vegetation_bounds;
                     vegetation_priority_x = next_vegetation_priority_x;
