@@ -1,0 +1,96 @@
+#pragma once
+#include "engine/ui/player_ui.h"
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace metroplex::app {
+struct BuildScriptStep {
+    double at = 0, x = 0, z = 0, seconds = 0;
+    std::string line, kind;
+    ui::PlayerCommandPayload payload{};
+    std::uint64_t frame = 0;
+    bool executed = false;
+};
+inline std::vector<BuildScriptStep> read_build_script(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) throw std::runtime_error("cannot open perf build script");
+    std::vector<BuildScriptStep> steps;
+    std::string line; unsigned line_number = 0; double ox = 0, oz = 0;
+    while (std::getline(file, line)) {
+        ++line_number;
+        if (line_number == 1 && line.starts_with("\xef\xbb\xbf")) line.erase(0, 3);
+        if (const auto comment = line.find('#'); comment != std::string::npos) line.resize(comment);
+        const auto first = line.find_first_not_of(" \t\r");
+        if (first == std::string::npos) continue;
+        line = line.substr(first, line.find_last_not_of(" \t\r") - first + 1);
+        std::istringstream in(line); std::string first_token; in >> first_token;
+        const auto bad = [&] { throw std::runtime_error("invalid build script line " + std::to_string(line_number)); };
+        if (first_token == "origin") {
+            if (!(in >> ox >> oz) || !std::isfinite(ox) || !std::isfinite(oz)) bad();
+        } else {
+            BuildScriptStep s; s.line = line;
+            try { std::size_t end = 0; s.at = std::stod(first_token, &end); if (end != first_token.size()) bad(); }
+            catch (const std::exception&) { bad(); }
+            if (!std::isfinite(s.at) || s.at < 0 || (!steps.empty() && s.at < steps.back().at) || !(in >> s.kind)) bad();
+            const auto point = [&](double& x, double& z) { if (!(in >> x >> z)) bad(); x += ox; z += oz; if (!std::isfinite(x) || !std::isfinite(z)) bad(); };
+            if (s.kind == "road") {
+                double x1,z1,x2,z2; point(x1,z1); point(x2,z2);
+                ui::BuildRoadCommand c; c.request.points = {{x1,z1},{x2,z2}};
+                std::string profile; if (in >> profile) {
+                    if (profile == "collector") c.request.profile = transport::RoadProfile::Collector;
+                    else if (profile == "arterial") c.request.profile = transport::RoadProfile::Arterial;
+                    else if (profile != "local") bad();
+                }
+                const auto definition=transport::road_profile_definition(c.request.profile);
+                c.request.capacity=definition.capacity; c.request.free_flow_cost=definition.free_flow_cost;
+                s.payload = std::move(c);
+            } else if (s.kind == "roadgrid") {
+                double x,z,spacing; int cols,rows; point(x,z);
+                if (!(in >> cols >> rows >> spacing) || cols < 1 || rows < 1 || cols + rows > 62 || !std::isfinite(spacing) || spacing <= 0) bad();
+                ui::BuildRoadGridCommand c;
+                for (int i=0; i<=cols; ++i) { transport::RoadPlacementRequest r; r.points={{x+i*spacing,z},{x+i*spacing,z+rows*spacing}}; c.requests.push_back(std::move(r)); }
+                for (int i=0; i<=rows; ++i) { transport::RoadPlacementRequest r; r.points={{x,z+i*spacing},{x+cols*spacing,z+i*spacing}}; c.requests.push_back(std::move(r)); }
+                s.payload = std::move(c);
+            } else if (s.kind == "zone") {
+                double x1,z1,x2,z2; point(x1,z1); point(x2,z2); std::string type; if (!(in >> type)) bad();
+                ui::ApplyZoneCommand c; c.area={std::min(x1,x2),std::min(z1,z2),std::max(x1,x2),std::max(z1,z2)};
+                if (type == "commercial") c.type=land_use::ZoningDesignationType::Commercial;
+                else if (type == "industrial") c.type=land_use::ZoningDesignationType::Industrial;
+                else if (type != "residential") bad();
+                in >> std::ws; if (!in.eof() && !(in >> c.density)) bad(); s.payload=std::move(c);
+            } else if (s.kind == "facility") {
+                std::string kind; if (!(in >> kind)) bad(); ui::PlaceUtilityFacilityCommand c; point(c.x,c.z);
+                const std::pair<const char*, ui::UtilityFacilityKind> kinds[] = {
+#define BS_KIND(name) {#name, ui::UtilityFacilityKind::name}
+                    BS_KIND(WaterPlant), BS_KIND(SewagePlant), BS_KIND(OilPowerPlant), BS_KIND(Landfill), BS_KIND(WasteIncinerator), BS_KIND(PocketPark), BS_KIND(StationPlaza), BS_KIND(MegaSolar), BS_KIND(WindTurbine), BS_KIND(LargeWindTurbine), BS_KIND(NuclearPowerPlant), BS_KIND(RadioMast), BS_KIND(TelecomTower), BS_KIND(ServerFarm)
+#undef BS_KIND
+                };
+                bool found=false; for (const auto& entry : kinds) if (kind==entry.first) { c.kind=entry.second; found=true; break; } if (!found) bad();
+                in >> std::ws; if (!in.eof() && (!(in >> c.rotation) || !std::isfinite(c.rotation))) bad(); s.payload=c;
+            } else if (s.kind == "civic") {
+                std::string kind; if (!(in >> kind)) bad(); ui::PlaceCivicCommand c; point(c.x,c.z); c.capacity=500.0;
+                if (kind=="Police") c.service=civic::CivicServiceType::Police;
+                else if (kind=="Medical") c.service=civic::CivicServiceType::Healthcare;
+                else if (kind=="Education") c.service=civic::CivicServiceType::Education;
+                else if (kind!="Fire") bad();
+                in >> std::ws; if (!in.eof() && (!(in >> c.rotation) || !std::isfinite(c.rotation))) bad(); s.payload=c;
+            } else if (s.kind == "demolish_road") { point(s.x,s.z); }
+            else if (s.kind == "speed") { unsigned speed; if (!(in >> speed) || speed > 255 || speed == 0 || !ui::valid_simulation_speed(static_cast<ui::SimulationSpeed>(speed))) bad(); s.payload=ui::SetSimulationSpeedCommand{static_cast<ui::SimulationSpeed>(speed)}; }
+            else bad();
+            in.clear(); in >> std::ws; if (!in.eof()) bad(); steps.push_back(std::move(s));
+            continue;
+        }
+        in >> std::ws; if (!in.eof()) bad();
+    }
+    if (file.bad()) throw std::runtime_error("cannot read perf build script");
+    if (steps.empty()) throw std::runtime_error("perf build script contains no steps");
+    return steps;
+}
+}

@@ -219,8 +219,11 @@
                 const bool accumulation_complete = capture_accumulation_seconds <= 0.0 ||
                     capture_accumulation_done ||
                     perf_accumulator.wall_seconds >= perf_seconds + capture_accumulation_seconds + 120.0;
+                const bool build_script_complete = perf_build_script_path.empty() ||
+                    (build_script_start && build_script_next == build_script_steps.size() &&
+                     (build_script_steps.empty() || std::chrono::duration<double>(std::chrono::steady_clock::now() - *build_script_start).count() >= build_script_steps.back().seconds + 2.0));
                 if ((duration_complete || frame_count_complete) && vegetation_stop_complete &&
-                    accumulation_complete) {
+                    accumulation_complete && build_script_complete) {
                     if (perf_ui_soak && background_autosave.valid()) {
                         (void)poll_background_autosave(true);
                         soak_save_count = static_cast<unsigned>(background_autosave_successes);
@@ -246,6 +249,12 @@
                         return true;
                     }();
                     std::ofstream out(perf_capture_path, std::ios::trunc);
+                    for (std::size_t i=0; i<build_script_steps.size(); ++i) {
+                        const auto& step=build_script_steps[i];
+                        if (step.executed) out << "build_script_step_" << i+1 << "_frame=" << step.frame << '\n'
+                            << "build_script_step_" << i+1 << "_seconds=" << std::setprecision(17) << step.seconds << '\n'
+                            << "build_script_step_" << i+1 << "_command=" << step.line << '\n';
+                    }
                     const double n = std::max(1.0, static_cast<double>(perf_accumulator.samples));
                     const auto scenario = perf_scenario == L"pan" ? "pan" : perf_scenario == L"zoomout" ? "zoomout" :
                         perf_scenario == L"dense" ? "dense" : perf_scenario == L"metro" ? "metro" :
