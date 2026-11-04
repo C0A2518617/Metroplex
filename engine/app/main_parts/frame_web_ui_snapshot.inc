@@ -140,7 +140,8 @@
                         web_rail_distance * web_rail_track_multiplier;
                     const double web_rail_cost = scaled_construction_cost(web_rail_station_active ?
                         rail_station_cost_for_layout(rail_station_layout_for_control(
-                            player_ui.active_option)) : web_rail_depot_active ?
+                            player_ui.active_option), app::station_platform_length(
+                                rail_station_layout_for_control(player_ui.active_option), rail_station_platform_cars)) : web_rail_depot_active ?
                             rail_depot_construction_cost : web_rail_estimated_track_cost > 0.0 ?
                                 web_rail_estimated_track_cost : web_rail_cost_distance *
                                     rail::rail_track_construction_cost_per_metre(web_rail_elevation));
@@ -1579,7 +1580,8 @@
                             "220 x 38 m", "Clear station site required");
                         append_catalog_item("rail.station.island", "transport", "station",
                             rail_available,
-                            catalog_money(scaled_construction_cost(rail_local_station_construction_cost)),
+                            catalog_money(scaled_construction_cost(rail_station_cost_for_layout(
+                                rail::RailStationLayout::IslandTwoTrack, 65.0))) + "〜",
                             "Included in rail operations", "3 cars / 1 platform / 2 tracks",
                             "Approximately 138 x 22 m including ramps", "Clear station site required");
                         append_catalog_item("rail.depot", "transport", "station", rail_available,
@@ -2283,6 +2285,7 @@
                         << ",\"rotationActive\":" << ((web_rail_station_active || web_rail_depot_active) ? "true" : "false")
                         << ",\"rotationDegrees\":" << normalized_degrees(rail_placement_rotation)
                         << ",\"reason\":\"" << json_escape(web_rail_reason) << "\"}"
+                        << ",\"platformCars\":" << rail_station_platform_cars
                         << ",\"trackCount\":" << rail_track_count
                         << ",\"heightOffset\":" << (rail_smooth_grade ? rail_target_height :
                             rail_selected_elevation==rail::RailElevationMode::Elevated ? 6.0 : 0.0)

@@ -9,6 +9,7 @@ export const UI_COMMAND_FIELDS = {
   roadHeightMode: { mode:"string" }, infoOverlayOpacity: { value:"number", commit:"boolean" },
   networkUpgrade: { kind:"string", enabled:"boolean" },
   roadBuilder: { action:"string", preset:"string?", assetKey:"string?" },
+  railStationPlatformCars: { cars:"number" },
   railTrackConfig: { tracks:"number?", elevation:"string?", height:"number?" },
   railLine: { action:"string" },
   railService: { action:"string", serviceId:"number", name:"string?", fare:"number?", stopIndex:"number?",

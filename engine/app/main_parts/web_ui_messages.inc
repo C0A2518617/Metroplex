@@ -796,6 +796,11 @@
                     preview_upload_required = true;
                     continue;
                 }
+                if (*type == "railStationPlatformCars") {
+                    rail_station_platform_cars = static_cast<unsigned>(message.number("cars").value_or(3.0));
+                    preview_upload_required = true;
+                    continue;
+                }
                 if (*type == "railTrackConfig") {
                     if (!game_session.is_unlocked(game::UnlockId::Rail)) continue;
                     const bool already_placing_track = player_ui.tool == ui::PlayerTool::Rail &&

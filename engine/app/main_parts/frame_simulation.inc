@@ -806,10 +806,12 @@
                 if (rail_station_active) {
                     const auto station_layout = rail_station_layout_for_control(
                         player_ui.active_option);
-                    const auto station_base_cost = rail_station_cost_for_layout(station_layout);
+                    const auto platform_length = app::station_platform_length(station_layout, rail_station_platform_cars);
+                    const auto station_base_cost = rail_station_cost_for_layout(station_layout, platform_length);
                     rail::RailStation candidate{};
                     candidate.id = rail_network.next_station_id();
                     candidate.layout = station_layout;
+                    candidate.platform_length_metres = platform_length;
                     candidate.elevation_mode = player_ui.active_option == ui::UiControlId::RailStationElevated ? rail::RailElevationMode::Elevated :
                         player_ui.active_option == ui::UiControlId::RailStationUnderground ? rail::RailElevationMode::Underground :
                         (player_ui.active_option == ui::UiControlId::RailStationLocal || player_ui.active_option == ui::UiControlId::RailStationCentral || player_ui.active_option == ui::UiControlId::RailStationIsland) ?

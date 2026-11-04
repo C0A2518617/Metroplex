@@ -147,9 +147,10 @@ constexpr metroplex::rail::RailStationLayout rail_station_layout_for_control(
 }
 
 constexpr double rail_station_cost_for_layout(
-    metroplex::rail::RailStationLayout layout) noexcept {
+    metroplex::rail::RailStationLayout layout, double platform_length_metres = 0.0) noexcept {
     if (layout == metroplex::rail::RailStationLayout::IslandTwoTrack)
-        return rail_local_station_construction_cost;
+        return metroplex::app::island_station_construction_cost(rail_local_station_construction_cost,
+            platform_length_metres == 0.0 ? 65.0 : platform_length_metres);
     return layout == metroplex::rail::RailStationLayout::CentralTenCar ?
         rail_central_station_construction_cost :
         rail_local_station_construction_cost;

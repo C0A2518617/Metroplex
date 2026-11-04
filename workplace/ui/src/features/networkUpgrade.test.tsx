@@ -78,6 +78,30 @@ describe("network upgrade controls", () => {
     vi.unstubAllGlobals();
   });
 
+  it("selects island platform length and hides it for other stations", () => {
+    patchUiSession({ transportCategory:"station", transportSelection:"rail.station.island" });
+    let tree = trayTree(TransportTray);
+    expect(button(tree, "Platform length: 3 cars").props["aria-pressed"]).toBe(true);
+    button(tree, "Platform length: 15 cars").props.onClick?.();
+    expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
+      type:"railStationPlatformCars", cars:15,
+    }));
+    authoritativeSnapshotStore.set(snapshot({ rail:{ platformCars:15 } }));
+    tree = trayTree(TransportTray);
+    expect(button(tree, "Platform length: 15 cars").props["aria-pressed"]).toBe(true);
+    expect(button(tree, "Platform length: 3 cars").props["aria-pressed"]).toBe(false);
+    vi.stubGlobal("window", { location:{ search:"" }, MetroplexI18n:{ locale:"ja" },
+      chrome:{ webview:{ postMessage } } });
+    expect(button(trayTree(TransportTray), "ホーム長: 15両").props["aria-pressed"]).toBe(true);
+    vi.stubGlobal("window", { location:{ search:"" }, MetroplexI18n:{ locale:"en" },
+      chrome:{ webview:{ postMessage } } });
+    patchUiSession({ transportSelection:"rail.station.local" });
+    expect(buttons(trayTree(TransportTray)).some(entry =>
+      String((entry.props as { "aria-label"?: string })["aria-label"]).includes("Platform length:"))).toBe(false);
+    patchUiSession({ transportSelection:"rail.station.island" });
+    expect(button(trayTree(TransportTray), "Platform length: 15 cars").props["aria-pressed"]).toBe(true);
+  });
+
   it("toggles road upgrade using authoritative state and hides geometry controls", () => {
     let tree = trayTree(RoadsTray);
     expect(button(tree, "Upgrade").props["aria-pressed"]).toBe(false);

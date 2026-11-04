@@ -53,7 +53,7 @@ describe("transport catalog", () => {
     expect(stations[0]?.summaryJa).toBe("3両・2面2線");
     expect(stations[1]?.summaryJa).toBe("10両・2面4線");
     expect(stations[2]?.labelJa).toBe("島式駅");
-    expect(stations[2]?.price).toBe("¥720M");
+    expect(stations[2]?.price).toBe("¥720M〜");
     expect(stations[2]?.summaryJa).toBe("3両・1面2線");
   });
 });

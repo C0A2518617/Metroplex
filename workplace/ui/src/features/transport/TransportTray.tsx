@@ -105,7 +105,7 @@ export function TransportTray({ close }: FeatureProps) {
       id === "rail.depot" ? 3600 : 0;
     if (base === 0) return fallback;
     const suffix = id.startsWith("rail.track.") ? " / m" : "";
-    return `${formatYen(Math.round(base * constructionMultiplier))}${suffix}`;
+    return `${formatYen(Math.round(base * constructionMultiplier))}${id === "rail.station.island" ? "〜" : suffix}`;
   };
   const trackPrice = (count: TrackCount) => {
     const base = elevationMode === "Elevated" ? 140 :
@@ -180,6 +180,8 @@ export function TransportTray({ close }: FeatureProps) {
       ({ id:category, label:categoryLabels[category][english ? 1 : 0] }))}
     category={session.transportCategory} onCategory={(id) => selectCategory(id as TransportCategory)}
     items={tiles} selectedId={selected?.id}
+    selectedPrice={selected?.id === "rail.station.island" && rail.construction?.kind === "Station" &&
+      typeof rail.construction.cost === "number" ? formatYen(Math.round(rail.construction.cost)) : undefined}
     onSelect={(tile) => { const tool = items.find((item) => item.id === tile.id); if (tool) selectTool(tool.id, tool.control); }}
     close={close}
     // Track and station aids sit in the option bar above the news bar.
@@ -222,6 +224,17 @@ export function TransportTray({ close }: FeatureProps) {
           onClick={() => sendCommand("railTrackConfig", { height:6 })} />
         <ConstructionOption icon="Underground" label={english ? "Underground view" : "地下表示"} aria-pressed={snapshot?.terrain?.underground === true}
           onClick={() => sendCommand("undergroundView", { enabled:snapshot?.terrain?.underground !== true })} />
+      </>}
+      {!upgrading && session.transportCategory === "station" && selected?.id === "rail.station.island" && <>
+        <span className="mp-assist-separator" />
+        <span>{english ? "Platform length" : "ホーム長"}</span>
+        {[3, 8, 10, 12, 15].map((cars) => <button type="button" key={cars}
+          className={(rail.platformCars ?? 3) === cars ? "active" : ""}
+          aria-pressed={(rail.platformCars ?? 3) === cars}
+          aria-label={english ? `Platform length: ${cars} cars` : `ホーム長: ${cars}両`}
+          onClick={() => sendCommand("railStationPlatformCars", { cars })}>
+          {english ? `${cars} cars` : `${cars}両`}
+        </button>)}
       </>}
       {!upgrading && session.transportCategory === "station" && selected?.id.startsWith("rail.station.") && <>
         <span className="mp-assist-separator" />

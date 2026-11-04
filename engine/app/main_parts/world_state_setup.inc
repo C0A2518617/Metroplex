@@ -436,6 +436,7 @@
         // three-click Bézier mode requested by the Curve assist.
         bool rail_curve_mode = false;
         unsigned rail_track_count = 2U;
+        unsigned rail_station_platform_cars = 3U;
         rail::RailElevationMode rail_selected_elevation =
             rail::RailElevationMode::Surface;
         bool rail_smooth_grade = true;

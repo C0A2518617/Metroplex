@@ -43,6 +43,7 @@ interface CompactConstructionTrayProps {
   onCategory?: (id: string) => void;
   items: readonly CompactItem[];
   selectedId?: string;
+  selectedPrice?: string;
   onSelect: (item: CompactItem) => void;
   close: () => void;
   assist?: ReactNode;
@@ -104,7 +105,7 @@ function FlyoutPositioner({ group, category, folded, itemCount }: { group: strin
 }
 
 export function CompactConstructionTray({
-  ariaLabel, title, categories, category, onCategory, items, selectedId, onSelect, close, assist, status, statusVisible, panel, emptyText,
+  ariaLabel, title, categories, category, onCategory, items, selectedId, selectedPrice, onSelect, close, assist, status, statusVisible, panel, emptyText,
 }: CompactConstructionTrayProps) {
   const t = (ja: string, en: string) => english() ? en : ja;
   const { folded, pinned } = trayUiStore.getSnapshot();
@@ -163,7 +164,7 @@ export function CompactConstructionTray({
       <div className="mp-build-chip" {...(selected ? tipHandlers({ item: selected }) : {})}>
         {selected && <span className="mp-build-chip-thumb"><ItemGlyph feature={feature} item={selected} /></span>}
         <span className="mp-build-chip-text"><small aria-label={`${groupName} / ${categoryName}`}>{groupName} / {categoryName}</small><b>{selected?.label ?? title}</b></span>
-        {selected?.price && <strong className="mp-build-chip-price">{selected.price}</strong>}
+        {selected?.price && <strong className="mp-build-chip-price">{selectedPrice ?? selected.price}</strong>}
       </div>
       <div className="mp-build-assist">{assist}</div>
       {status && statusVisible && <div className="mp-build-live-status">{status}</div>}

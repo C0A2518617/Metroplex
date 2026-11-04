@@ -54,6 +54,7 @@ export interface RailState {
   snapEnabled?: boolean;
   manualCurve?: boolean;
   trackCount?: 1 | 2 | 4 | number;
+  platformCars?: number;
   elevationMode?: "Surface" | "Elevated" | "Underground" | string;
   heightOffset?: number;
   smoothGrade?: boolean;

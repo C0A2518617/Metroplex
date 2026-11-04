@@ -66,7 +66,7 @@ const snapshotFields = shape({
   demand:shape({values:numericList}),demoClock:shape({active:boolean,remainingSeconds:number}),
   selectedTrain:nullable(selectedTrain),construction,
   rail:shape({
-    ...fields("snapEnabled manualCurve smoothGrade",boolean),...fields("trackCount heightOffset",number),
+    ...fields("snapEnabled manualCurve smoothGrade",boolean),...fields("trackCount heightOffset platformCars",number),
     elevationMode:text,line,services:list(service),construction,
     impact:shape({...fields("candidateTripsPerHour servedTripsPerHour unservedTripsPerHour modeShare roadMaxVolumeCapacity jobAccessibility",number),transportFeedbackAvailable:boolean}),
   }),

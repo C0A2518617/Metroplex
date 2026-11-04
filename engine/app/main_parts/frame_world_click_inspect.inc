@@ -662,8 +662,9 @@
                                     rail_selected_elevation : rail::RailElevationMode::Surface;
                             const auto station_layout = rail_station_layout_for_control(option);
                             const auto station_spec = rail::rail_station_layout_spec(station_layout);
+                            const auto platform_length = app::station_platform_length(station_layout, rail_station_platform_cars);
                             const auto station_cost = scaled_construction_cost(
-                                rail_station_cost_for_layout(station_layout));
+                                rail_station_cost_for_layout(station_layout, platform_length));
                             const bool station_affordable = station_cost <=
                                 visual_finance.available_construction_cash() + 1.0e-6;
                             auto history_before = capture_infrastructure_history();
@@ -675,7 +676,7 @@
                                         rail_network.stations().size() + 1U),
                                     terrain_heightfield, station_spec.platforms, station_mode,
                                     {}, station_layout,
-                                    rail_station_placement_preview.footprint.rotation, 0.0);
+                                    rail_station_placement_preview.footprint.rotation, platform_length);
                             if (id != 0U) {
                                 refresh_zoned_parcels();
                                 std::string preload_warning;
