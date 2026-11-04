@@ -492,6 +492,8 @@
         bool demolition_rail_hover_underground = false;
         double demolition_rail_hover_height = 0.0;
         transport::RoadWorldPosition demolition_rail_hover_cursor{};
+        std::array<double, 3> demolition_rail_hover_ray_origin{};
+        std::array<double, 3> demolition_rail_hover_ray_direction{};
         std::vector<rail::RailEdgeId> demolition_rail_hover_edges;
         graphics::RoadCamera camera = road_benchmark_count > 0U ?
             graphics::RoadCamera{static_cast<double>(road_benchmark_count) * 0.5, 0.0,

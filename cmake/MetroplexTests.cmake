@@ -69,6 +69,7 @@ metroplex_add_test(resource_profitability TIMEOUT 60 LABELS "cpu;economy;regress
 metroplex_add_test(road_distribution LABELS "cpu")
 metroplex_add_test(road_driveway_access LABELS "cpu")
 metroplex_add_test(road_earthwork_transition LABELS "cpu")
+metroplex_add_test(ray_pick LABELS "cpu;regression;rail;road")
 metroplex_add_test(road_ray_bounds TIMEOUT 60 LABELS "cpu;regression;road;ui")
 metroplex_add_test(road_statistics TIMEOUT 60 LABELS "cpu;regression;transport")
 metroplex_add_test(road_upgrade LABELS "cpu")

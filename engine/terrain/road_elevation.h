@@ -61,6 +61,12 @@ struct RoadRayHit {
     bool snapped_to_node = false;
 };
 
+// Selects a visible centreline for demolition, restricted to the current view.
+[[nodiscard]] std::optional<transport::RoadSegmentId> pick_demolition_road_ray(
+    const TerrainHeightfield& terrain, const transport::RoadNetworkSource& source,
+    const double ray_origin[3], const double ray_direction[3], double tolerance,
+    bool underground_view);
+
 class RoadTerrainDependencyIndex;
 
 // Intersects the camera ray with the real three-dimensional road ribbon. The
