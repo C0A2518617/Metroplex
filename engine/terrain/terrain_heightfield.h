@@ -307,6 +307,8 @@ public:
     [[nodiscard]] double page_extent() const noexcept { return page_extent_; }
     [[nodiscard]] const TerrainResidencyMetrics& residency_metrics() const noexcept { return residency_metrics_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
+    // Detect direct page edits as well as residency and authored metadata changes.
+    [[nodiscard]] std::uint64_t water_input_checksum() const;
     [[nodiscard]] std::size_t stored_edited_pages() const noexcept { return stored_pages_.size(); }
     // Geometry depends on the generator and edits, not camera-driven residency.
     [[nodiscard]] std::uint64_t render_content_hash() const noexcept;
