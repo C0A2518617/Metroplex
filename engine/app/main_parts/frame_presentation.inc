@@ -1943,18 +1943,31 @@
                                 return value;
                             };
                             const auto sample = capture_accumulation_index + 1U;
-                            // Shadow/AO taps rotate by a golden-ratio fraction of a turn per sample; the lens
-                            // point is a Halton(5,7) disk sample (area-uniform).
+                            // Shadow/AO taps rotate by a golden-ratio fraction of a turn per sample. The lens
+                            // point comes from the R2 additive recurrence mapped to the disk with the concentric
+                            // (Shirley) map: well spread for any sample count, and without the spiral/radial
+                            // streaks that mapping Halton(5,7) through (sqrt radius, angle) left in strong blur.
                             const double rotation = std::fmod(static_cast<double>(sample) * 0.6180339887498949, 1.0) *
                                 6.283185307179586;
-                            const double lens_radius = std::sqrt(halton(sample, 5U)) * capture_dof_aperture;
-                            const double lens_angle = halton(sample, 7U) * 6.283185307179586;
+                            const double lens_u = std::fmod(0.5 + static_cast<double>(sample) * 0.7548776662466927, 1.0);
+                            const double lens_v = std::fmod(0.5 + static_cast<double>(sample) * 0.5698402909980532, 1.0);
+                            const double square_x = 2.0 * lens_u - 1.0, square_y = 2.0 * lens_v - 1.0;
+                            double lens_x = 0.0, lens_y = 0.0;
+                            if (square_x != 0.0 || square_y != 0.0) {
+                                constexpr double quarter_turn = 0.7853981633974483;
+                                const bool along_x = std::abs(square_x) > std::abs(square_y);
+                                const double disk_radius = along_x ? square_x : square_y;
+                                const double disk_angle = along_x ? quarter_turn * (square_y / square_x) :
+                                    2.0 * quarter_turn - quarter_turn * (square_x / square_y);
+                                lens_x = disk_radius * std::cos(disk_angle) * capture_dof_aperture;
+                                lens_y = disk_radius * std::sin(disk_angle) * capture_dof_aperture;
+                            }
                             renderer.set_capture_sample(
                                 static_cast<float>(halton(sample, 2U) - 0.5),
                                 static_cast<float>(halton(sample, 3U) - 0.5),
                                 static_cast<float>(rotation),
-                                static_cast<float>(lens_radius * std::cos(lens_angle)),
-                                static_cast<float>(lens_radius * std::sin(lens_angle)),
+                                static_cast<float>(lens_x),
+                                static_cast<float>(lens_y),
                                 static_cast<float>(capture_dof_focus_distance));
                             if (renderer.request_accumulation_sample()) ++capture_accumulation_index;
                         }

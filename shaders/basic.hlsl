@@ -480,11 +480,11 @@ PixelInput main(VertexInput input) {
         const float rise=combustion_industrial_rise(age);
         const float radius=combustion_industrial_radius(age);
         const float3 curl=fireCurl(float3(age*4+rnd.x*5,rnd.y*7,waterAnimationTime*.18f));
-        input.position+=wind*rise*2.7f+float3(curl.x*age*.18f,rise*5.0f,curl.z*age*.18f);
+        input.position+=wind*rise*5.0f+float3(curl.x*age*.18f,rise*10.0f,curl.z*age*.18f);
         input.position+=normalize(cameraRow0.xyz)*input.roadCoordinates.x*radius+
             normalize(cameraRow1.xyz)*input.roadCoordinates.y*radius;
-        smokeOpacity=combustion_smoke_life(age)*(.28f-age*.08f)*
-            combustion_distance_fade(sourceDistance,950.0f);
+        smokeOpacity=combustion_smoke_life(age)*(.45f-age*.06f)*
+            combustion_distance_fade(sourceDistance,1300.0f);
     }
     if (input.traffic==254U && input.roadProfile==0U &&
         (input.assetMaterial&0xffff0000U)==0x08040000U) {
@@ -2057,7 +2057,7 @@ float4 shadePlume(PixelInput input,bool industrial) {
     const float wrapped=saturate(dot(normal,normalize(sunDirection))*.55f+.45f);
     const float rim=pow(saturate(dot(-toEye,normalize(sunDirection))),4)*(1-density);
     const float entrainment=smoothstep(.10f,.90f,age);
-    const float3 albedo=industrial ? float3(.42f,.445f,.46f) :
+    const float3 albedo=industrial ? float3(.56f,.58f,.60f) :
         lerp(float3(.075f,.072f,.068f),float3(.24f,.25f,.26f),entrainment);
     // Dense soot darkens its own centre; diffuse sky and sunward rims give the
     // plume volume. Ambient stays restrained at night rather than self-lit gray.

@@ -51,7 +51,7 @@ FIRE_INLINE float combustion_industrial_rise(float age) {
 }
 
 FIRE_INLINE float combustion_industrial_radius(float age) {
-    return .16f + age * .95f;
+    return .30f + age * 1.5f;
 }
 
 FIRE_INLINE float combustion_distance_fade(float distanceMetres, float end) {

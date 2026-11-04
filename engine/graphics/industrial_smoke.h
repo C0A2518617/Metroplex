@@ -48,8 +48,10 @@ inline std::vector<MeshVisibilityRange> industrial_smoke_ranges(
         }
         auto& range=result.back();range.count+=3;
         for(unsigned axis=0;axis<3;++axis) {
-            range.minimum[axis]=std::min(range.minimum[axis],vertices[index].position[axis]-8);
-            range.maximum[axis]=std::max(range.maximum[axis],vertices[index].position[axis]+8);
+            const float lower=axis==1 ? 8.0F : 12.0F;
+            const float upper=axis==1 ? 14.0F : 12.0F;
+            range.minimum[axis]=std::min(range.minimum[axis],vertices[index].position[axis]-lower);
+            range.maximum[axis]=std::max(range.maximum[axis],vertices[index].position[axis]+upper);
         }
     }
     return result;
