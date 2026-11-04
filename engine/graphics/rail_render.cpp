@@ -3630,6 +3630,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
 
     // Only isolated bridge edges receive a truss: sampled bridge chains need
     // a continuous span plan before panels can cross their graph boundaries.
+    std::unordered_map<rail::RailEdgeId, const rail::RailEdge*> deck_edges_by_id;
+    for (const auto& edge : network.edges()) deck_edges_by_id.emplace(edge.id, &edge);
     std::unordered_map<rail::RailNodeId, unsigned> bridge_degree;
     for (const auto& edge : network.edges()) {
         if (edge.enabled && !edge.station_internal &&
@@ -3652,6 +3654,57 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
         const float* girder_color = is_bridge ? painted_girder : viaduct_girder;
         const double deck_half_width = 2.125 +
             (legacy_double ? rail::rail_standard_station_track_offset : 0.0);
+        // Only join matching bundle intervals whose endpoints really remain
+        // parallel and one lane spacing apart. Transitions keep their edges.
+        bool joined_negative = false, joined_positive = false;
+        const auto member = bundle_render_edges.find(edge.id);
+        if (!legacy_double && edge.bundle_id != 0U && member != bundle_render_edges.end()) {
+            const auto& bundle = *member->second.profile->bundle;
+            const auto& interval = *member->second.interval;
+            const auto lane = std::find_if(bundle.lanes.begin(), bundle.lanes.end(),
+                [&](const auto& candidate) { return candidate.lane_index == edge.lane_index; });
+            const double dx = to->x - from->x, dz = to->z - from->z;
+            const double length = std::hypot(dx, dz);
+            if (bundle.id == edge.bundle_id && lane != bundle.lanes.end() && length > 0.001) {
+                const auto lane_pos = static_cast<std::size_t>(lane - bundle.lanes.begin());
+                const auto joins = [&](std::size_t other_pos, double side) {
+                    const auto& other_lane = bundle.lanes[other_pos];
+                    for (const auto& other_interval : other_lane.edges) {
+                        if (std::abs(other_interval.s_begin - interval.s_begin) > 0.01 ||
+                            std::abs(other_interval.s_end - interval.s_end) > 0.01) continue;
+                        const auto found_edge = deck_edges_by_id.find(other_interval.edge_id);
+                        const auto* other = found_edge == deck_edges_by_id.end() ? nullptr : found_edge->second;
+                        if (!other || !other->enabled || other->station_internal ||
+                            other->elevation_mode != edge.elevation_mode) continue;
+                        const auto* a = node_index.find(other_interval.forward == interval.forward ? other->from : other->to);
+                        const auto* b = node_index.find(other_interval.forward == interval.forward ? other->to : other->from);
+                        if (!a || !b) continue;
+                        const auto aligned = [&](const auto& p, const auto& q) {
+                            const double x = q.x - p.x, z = q.z - p.z;
+                            const double lateral = (-dz * x + dx * z) / length;
+                            const double along = (dx * x + dz * z) / length;
+                            return std::abs(lateral - side * rail::rail_bundle_spacing_metres) <= 0.3 &&
+                                std::abs(along) <= 0.3 && std::abs(q.elevation - p.elevation) <= 0.3;
+                        };
+                        if (aligned(*from, *a) && aligned(*to, *b)) return true;
+                    }
+                    return false;
+                };
+                // Lane order follows the bundle normal; reversing an edge flips it.
+                if (lane_pos > 0U) {
+                    const double side = interval.forward ? -1.0 : 1.0;
+                    (side < 0.0 ? joined_negative : joined_positive) = joins(lane_pos - 1U, side);
+                }
+                if (lane_pos + 1U < bundle.lanes.size()) {
+                    const double side = interval.forward ? 1.0 : -1.0;
+                    (side < 0.0 ? joined_negative : joined_positive) = joins(lane_pos + 1U, side);
+                }
+            }
+        }
+        const double negative_width = joined_negative ? rail::rail_bundle_spacing_metres * 0.5 : deck_half_width;
+        const double positive_width = joined_positive ? rail::rail_bundle_spacing_metres * 0.5 : deck_half_width;
+        const double deck_offset = (positive_width - negative_width) * 0.5;
+        const double slab_half_width = (negative_width + positive_width) * 0.5;
         const auto path = edge_path(edge, *from, *to, terrain, render_bounds,
             legacy_double ? rail::rail_standard_station_track_offset : 0.0, lod, &joint_modes);
         if (path.size() < 2U) continue;
@@ -3682,16 +3735,19 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
             };
             if (is_bridge) {
                 const auto bridge_begin=mesh.vertices.size();
-                offset_prism(mesh,first,second,0,deck_half_width,-.52,.48,structure_color,rail_track_visual_code);
-                for (const double lateral : {-(deck_half_width - .245), deck_half_width - .245}) {
+                offset_prism(mesh,first,second,deck_offset,slab_half_width,-.52,.48,structure_color,rail_track_visual_code);
+                for (const double side : {-1.0, 1.0}) {
+                    if (side < 0.0 ? joined_negative : joined_positive) continue;
+                    const double lateral = side * (deck_half_width - .245);
                     offset_prism(mesh,first,second,lateral,.245,-1.45,1.40,girder_color,rail_track_visual_code);
                     offset_prism(mesh,first,second,lateral,.11,-.10,.62,structure_color,rail_track_visual_code);
                 }
                 for (auto i=bridge_begin;i<mesh.vertices.size();++i) mesh.vertices[i].asset_material |= rail_bridge_structure_marker;
             } else {
                 // Keep the old top datums; the extra depth goes downward.
-                concrete_span(0, deck_half_width, -.64, .60, structure_color, .72F);
+                concrete_span(deck_offset, slab_half_width, -.64, .60, structure_color, .72F);
                 for (const double side : {-1.0, 1.0}) {
+                    if (side < 0.0 ? joined_negative : joined_positive) continue;
                     const double lateral = side * (deck_half_width - .30);
                     concrete_span(lateral, .30, -1.95, 1.90, girder_color, .68F);
                     concrete_span(lateral, .12, -.10, 1.55, viaduct_barrier, .85F);

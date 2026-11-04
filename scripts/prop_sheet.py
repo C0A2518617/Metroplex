@@ -53,7 +53,7 @@ def capture(kind: str, index: int, args: argparse.Namespace, folder: Path) -> Pa
         command.append("--quality-lit")
     if kind == "growable":
         command.append("--quality-audit-fit")
-    if kind in FLAT_KINDS:
+    if kind in FLAT_KINDS or (kind == "rail-extra" and 7 <= index <= 9):
         command.append("--flat-terrain")
     if args.view == "rear":
         command.append("--quality-rear")
