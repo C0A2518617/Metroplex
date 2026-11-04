@@ -1,5 +1,41 @@
 #pragma once
 namespace batch_rail_depot {
+// Complete the shed's existing roof slab with shallow pitched planes.
+inline void append_shed_roof(RoadRenderMesh& mesh, const rail::RailDepot& depot,
+    double heading, double elevation) {
+    if (mesh.vertices.empty() || mesh.structural_values.empty()) return;
+    const auto roof_vertex = mesh.vertices.back();
+    const auto structural = mesh.structural_values.back();
+    const double c = std::cos(heading), s = std::sin(heading);
+    const auto vertex = [&](double along, double height, double lateral, bool gable) {
+        auto v = roof_vertex;
+        v.position[0] = static_cast<float>(depot.x + along * c - lateral * s);
+        v.position[1] = static_cast<float>(elevation + height);
+        v.position[2] = static_cast<float>(depot.z + along * s + lateral * c);
+        if (gable) { v.color[0] = .82F; v.color[1] = .82F; v.color[2] = .77F; }
+        mesh.vertices.push_back(v);
+        mesh.structural_values.push_back(structural);
+    };
+    const auto face = [&](std::array<std::array<double, 3>, 4> points) {
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        for (const auto& p : points) vertex(p[0], p[1], p[2], false);
+        mesh.indices.insert(mesh.indices.end(), {base, base + 2U, base + 1U,
+            base, base + 3U, base + 2U});
+    };
+    face({{{-43.9, 6.93, -5.8}, {-20.7, 6.93, -5.8},
+        {-20.7, 7.73, 0.0}, {-43.9, 7.73, 0.0}}});
+    face({{{-43.9, 7.73, 0.0}, {-20.7, 7.73, 0.0},
+        {-20.7, 6.93, 5.8}, {-43.9, 6.93, 5.8}}});
+    for (const double along : {-43.9, -20.7}) {
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        vertex(along, 6.93, -5.8, true);
+        vertex(along, 6.93, 5.8, true);
+        vertex(along, 7.73, 0.0, true);
+        if (along < -30.0) mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U});
+        else mesh.indices.insert(mesh.indices.end(), {base, base + 2U, base + 1U});
+    }
+}
+
 inline void apply(RoadRenderMesh& mesh,std::size_t first,std::size_t end,
     const rail::RailDepot& depot,double heading,double elevation) {
     if(first>=end || end>mesh.vertices.size())return;

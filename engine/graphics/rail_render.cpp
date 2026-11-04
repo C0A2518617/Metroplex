@@ -6700,12 +6700,13 @@ void append_rail_depot_visual(RoadRenderMesh& mesh, const rail::RailDepot& depot
     };
 
     const float foundation[] = {0.22F, 0.25F, 0.25F, 1.0F};
-    const float yard_surface[] = {0.31F, 0.32F, 0.30F, 1.0F};
     const float ballast[] = {0.22F, 0.18F, 0.15F, 1.0F};
+    const float yard_gravel[] = {0.50F, 0.47F, 0.42F, 1.0F}; // lighter than the track bed so the roads stay legible
     const float sleeper_color[] = {0.25F, 0.21F, 0.18F, 1.0F};
     const float rail_color[] = {0.65F, 0.69F, 0.71F, 1.0F};
     const float track_shadow[] = {0.075F, 0.085F, 0.09F, 1.0F};
     const float wall[] = {0.66F, 0.68F, 0.65F, 1.0F};
+    const float shed_wall[] = {0.82F, 0.82F, 0.77F, 1.0F};
     const float wall_shadow[] = {0.43F, 0.46F, 0.44F, 1.0F};
     const float roof[] = {0.23F, 0.29F, 0.30F, 1.0F};
     const float steel[] = {0.18F, 0.22F, 0.23F, 1.0F};
@@ -6713,7 +6714,7 @@ void append_rail_depot_visual(RoadRenderMesh& mesh, const rail::RailDepot& depot
     const float depot_blue[] = {0.04F, 0.35F, 0.62F, 1.0F};
     const float safety_yellow[] = {0.96F, 0.67F, 0.08F, 1.0F};
     const float warm_light[] = {1.00F, 0.80F, 0.49F, 1.0F};
-    const float fence[] = {0.34F, 0.38F, 0.38F, 1.0F};
+    const float fence[] = {0.25F, 0.38F, 0.29F, 1.0F};
     const float equipment[] = {0.30F, 0.36F, 0.35F, 1.0F};
     const float concrete[] = {0.49F, 0.48F, 0.43F, 1.0F};
 
@@ -6733,9 +6734,7 @@ void append_rail_depot_visual(RoadRenderMesh& mesh, const rail::RailDepot& depot
     // a real facility rather than a map marker. The site grows backward from
     // the snapped throat, leaving the connected main line unobstructed.
     prism(-22.0, 0.0, -0.48, 45.0, 29.0, 0.58, foundation);
-    prism(-21.5, 0.0, 0.10, 44.0, 28.0, 0.08, yard_surface,
-        rail_station_concrete_surface);
-    tag_recent_prism_light_coordinates(mesh, 44.0, 14.0);
+    prism(-21.5, 0.0, 0.10, 44.0, 28.0, 0.08, yard_gravel);
 
     const auto append_track_segment = [&](double first_along, double first_lateral,
                                           double last_along, double last_lateral,
@@ -6783,24 +6782,27 @@ void append_rail_depot_visual(RoadRenderMesh& mesh, const rail::RailDepot& depot
             prism(along, lateral, 5.70, 0.07, 0.07, 0.48, steel);
     }
 
-    // Two-road inspection shed. The open front has real door bays and lets
-    // the rails continue into the lit maintenance floor.
+    // Two-road inspection shed, entered from the throat-facing gable.
     prism(-32.3, 0.0, 0.18, 22.5, 11.1, 0.12, concrete);
-    for (const double lateral : {-5.45, 5.45})
-        prism(-32.3, lateral, 0.28, 22.7, 0.30, 6.25, wall);
-    cross_prism(-43.55, 0.0, 0.28, 11.2, 0.32, 6.25, wall_shadow);
-    prism(-32.3, 0.0, 6.53, 23.2, 11.6, 0.40, roof);
-    for(unsigned seam=0;seam<24;++seam)
-        cross_prism(-43.35+seam*.96,0,6.94,11.4,.035,.035,steel);
-    for (const double lateral : {-2.72, 2.72})
-        prism(-32.3, lateral, 6.94, 16.5, 0.72, 0.18, glass,
-            rail_station_glazing_light_surface);
-    for (const double lateral : {-5.45, 0.0, 5.45}) {
-        prism(-20.95, lateral, 0.25, 0.36, 0.36, 6.28, steel);
-        prism(-20.82, lateral, 0.45, 0.44, 0.44, 0.72, safety_yellow);
+    for (const double lateral : {-5.45, 5.45}) {
+        prism(-32.3, lateral, 0.28, 22.7, 0.30, 6.25, shed_wall);
+        prism(-32.3, lateral, 0.28, 22.72, 0.32, 0.55, wall_shadow);
     }
-    cross_prism(-20.95, 0.0, 5.98, 11.2, 0.40, 0.42, steel);
+    cross_prism(-43.55, 0.0, 0.28, 11.2, 0.32, 6.25, shed_wall);
+    cross_prism(-43.55, 0.0, 0.28, 11.22, 0.34, 0.55, wall_shadow);
+    prism(-32.3, 0.0, 6.53, 23.2, 11.6, 0.40, roof);
+    batch_rail_depot::append_shed_roof(mesh, depot, heading, elevation);
+    for (const double lateral : {-2.72, 2.72})
+        prism(-32.3, lateral, 7.34, 16.5, 0.26, 0.04, glass,
+            rail_station_glazing_light_surface);
+    for (const double lateral : {-4.85, 0.0, 4.85}) {
+        prism(-20.95, lateral, 0.25, 0.36, 1.25, 6.28, shed_wall);
+        prism(-20.95, lateral, 0.25, 0.38, 1.27, 0.55, wall_shadow);
+    }
+    cross_prism(-20.95, 0.0, 5.45, 11.2, 0.40, 1.08, shed_wall);
     for (const double lateral : {-2.4, 2.4}) {
+        // Dark recessed doors leave the rails visible as they approach the bay.
+        prism(-21.20, lateral, 0.30, 0.12, 3.55, 5.15, track_shadow);
         prism(-31.8, lateral, 0.31, 16.8, 1.35, 0.06, track_shadow);
         for (const double along : {-39.0, -34.5, -30.0, -25.5})
             prism(along, lateral, 5.72, 1.25, 0.20, 0.08, warm_light,
@@ -6817,6 +6819,9 @@ void append_rail_depot_visual(RoadRenderMesh& mesh, const rail::RailDepot& depot
         const auto office = position(-32.5, 11.5);
         oriented_side_band(mesh, office[0], office[1], elevation + 1.35, heading,
             8.2, 4.18, 1.48, glass, rail_depot_visual_code,
+            rail_station_glazing_light_surface << road_render_surface_shift);
+        oriented_side_band(mesh, office[0], office[1], elevation + 3.30, heading,
+            8.2, 4.18, 1.00, glass, rail_depot_visual_code,
             rail_station_glazing_light_surface << road_render_surface_shift);
     }
     prism(-32.5, 9.40, 2.80, 5.8, 0.16, 0.86, depot_blue,
@@ -6837,8 +6842,15 @@ void append_rail_depot_visual(RoadRenderMesh& mesh, const rail::RailDepot& depot
         prism(along, -13.15, 0.28, 0.18, 0.18, 3.1, steel);
     prism(-16.5, 11.0, 0.20, 5.0, 3.8, 2.65, wall_shadow);
     prism(-16.5, 11.0, 2.85, 5.4, 4.2, 0.22, roof);
-    for (const double lateral : {-9.4, -11.1, -12.8})
-        prism(-15.0, lateral, 0.20, 3.5, 1.25, 1.35, equipment);
+    for (const double along : {-7.0, -4.8})
+        prism(along, -11.8, 0.20, 1.6, 1.6, 1.35, equipment);
+    prism(-12.5, -12.0, 0.20, 2.1, 1.7, 1.25, wall_shadow);
+    prism(-12.5, -12.0, 1.45, 2.2, 1.8, 0.12, steel);
+
+    // Wash gantry straddles the outer road with clearance for a train.
+    for (const double lateral : {-9.05, -5.35})
+        prism(-17.8, lateral, 0.20, 1.15, 0.30, 5.50, shed_wall);
+    cross_prism(-17.8, -7.2, 5.70, 4.0, 1.15, 0.35, roof);
 
     // Perimeter fencing, an open throat gate, and a staffed gatehouse make the
     // property boundary legible instead of letting the depot dissolve into
@@ -6866,10 +6878,10 @@ void append_rail_depot_visual(RoadRenderMesh& mesh, const rail::RailDepot& depot
 
     // Lit masts turn the depot into a night-time landmark, while their small
     // fixtures avoid the giant glowing slabs used by the old station pass.
-    for (const double along : {-8.0, -27.0}) {
-        for (const double lateral : {-11.6, 11.6}) {
+    for (const double along : {-5.0, -23.0}) {
+        for (const double lateral : {-13.3, 13.3}) {
             prism(along, lateral, 0.18, 0.15, 0.15, 7.15, steel);
-            cross_prism(along, lateral, 7.30, 1.65, 0.32, 0.16, warm_light,
+            cross_prism(along, lateral, 7.30, 1.20, 0.32, 0.16, warm_light,
                 rail_station_warm_light_surface);
         }
     }
