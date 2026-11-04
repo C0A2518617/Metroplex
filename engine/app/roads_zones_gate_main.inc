@@ -148,6 +148,7 @@ const auto roads_zones_details = [&] {
 };
 // Diagnostic-only state: advance the rejection baseline exactly once per monthly sample.
 std::array<std::uint64_t, building::DevelopmentRejectionReasonCount> roads_zones_previous_rejections{};
+std::optional<std::chrono::steady_clock::time_point> roads_zones_month_wall_started;
 const auto roads_zones_monthly_diagnostics = [&] {
     std::ostringstream out; out.imbue(std::locale::classic()); out << std::setprecision(17);
     const auto number = [](double value) { return tenk_gate::json_number(value); };
@@ -234,6 +235,34 @@ const auto roads_zones_monthly_diagnostics = [&] {
             << ",\"bond_overdue_principal\":" << number(visual_finance.overdue_principal())
             << ",\"bond_credit_phase\":" << unsigned(credit.phase);
     }
+    return out.str();
+};
+// CPU profile of the month just simulated, summed over its ~38 gate frames.
+// Generic because the diagnostics struct is declared after this file is included.
+std::array<double, 14> roads_zones_cpu_accum{};
+std::uint64_t roads_zones_cpu_frames = 0, roads_zones_cpu_steps = 0;
+const auto roads_zones_cpu_accumulate = [&](const auto& d, std::uint64_t steps) {
+    const std::array<double, 14> v{d.rail_ms, d.routing_ms, d.economy_ms, d.utility_ms, d.housing_ms, d.goods_ms,
+        d.migration_ms, d.land_use_ms, d.civic_development_ms, d.parcel_updates_ms, d.outcomes_finance_ms,
+        d.session_ms, d.visual_projection_ms, d.thread_cpu_ms};
+    for (std::size_t i = 0; i < v.size(); ++i) roads_zones_cpu_accum[i] += v[i];
+    ++roads_zones_cpu_frames; roads_zones_cpu_steps += steps;
+};
+const auto roads_zones_cpu_json = [&]() {
+    const auto now = std::chrono::steady_clock::now();
+    const double wall = roads_zones_month_wall_started ?
+        std::chrono::duration<double, std::milli>(now - *roads_zones_month_wall_started).count() : 0.0;
+    roads_zones_month_wall_started = now;
+    std::ostringstream out; out.imbue(std::locale::classic()); out << std::setprecision(17);
+    const auto number = [](double value) { return tenk_gate::json_number(value); };
+    static constexpr std::array<const char*, 14> names{"rail", "routing", "economy", "utility", "housing", "goods",
+        "migration", "land_use", "civic_development", "parcel_updates", "outcomes_finance", "session",
+        "visual_projection", "thread_cpu"};
+    out << ",\"cpu_ms\":{\"wall_since_last_month\":" << number(wall) << ",\"frames\":" << roads_zones_cpu_frames
+        << ",\"steps\":" << roads_zones_cpu_steps;
+    for (std::size_t i = 0; i < names.size(); ++i) out << ",\"" << names[i] << "\":" << number(roads_zones_cpu_accum[i]);
+    out << '}';
+    roads_zones_cpu_accum = {}; roads_zones_cpu_frames = 0; roads_zones_cpu_steps = 0;
     return out.str();
 };
 const auto roads_zones_checkpoint = [&](bool restore_live) {

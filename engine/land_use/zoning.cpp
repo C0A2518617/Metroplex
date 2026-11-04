@@ -1,6 +1,7 @@
 #include "engine/land_use/zoning.h"
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -10,6 +11,10 @@
 #include <unordered_map>
 
 namespace metroplex::land_use {
+std::uint64_t ZoningSystem::next_designation_revision() noexcept {
+    static std::atomic<std::uint64_t> revision{1U};
+    return revision.fetch_add(1U, std::memory_order_relaxed);
+}
 namespace {
 
 std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept {
@@ -358,6 +363,7 @@ std::vector<std::uint64_t> ZoningSystem::create_rectangles(
         }
         const auto id = splitmix64(config_.seed ^ next_serial_++);
         designations_.push_back({id, area, type, priority});
+        designation_revision_ = next_designation_revision();
         ids.push_back(id);
         const auto area_chunks = affected_chunks(area);
         affected.insert(affected.end(), area_chunks.begin(), area_chunks.end());
@@ -444,6 +450,7 @@ std::vector<std::uint64_t> ZoningSystem::paint_rectangles(
     }
     std::size_t position = 0;
     std::erase_if(designations_, [&](const auto&) { return removed[position++]; });
+    if (changes != 0U) designation_revision_ = next_designation_revision();
     std::sort(affected.begin(), affected.end());
     affected.erase(std::unique(affected.begin(), affected.end()), affected.end());
     if (!affected.empty()) refresh_chunks(affected);
@@ -467,6 +474,7 @@ bool ZoningSystem::modify_rectangle(std::uint64_t id, ZoningRect area, ZoningDes
         found->auto_allowed_mask = 0x1fU;
     }
     found->type = type;
+    designation_revision_ = next_designation_revision();
     found->priority = priority;
     auto affected = old_affected;
     const auto new_affected = affected_chunks(area);
@@ -566,6 +574,7 @@ bool ZoningSystem::remove(std::uint64_t id) {
     if (found == designations_.end()) return false;
     const auto affected = affected_chunks(found->area);
     designations_.erase(found);
+    designation_revision_ = next_designation_revision();
     refresh_chunks(affected);
     return true;
 }
@@ -594,6 +603,7 @@ bool ZoningSystem::remove_at_points(std::span<const ZoningPoint> points) {
         });
     if (remove_begin == designations_.end()) { last_edit_metrics_ = {}; return false; }
     designations_.erase(remove_begin, designations_.end());
+    designation_revision_ = next_designation_revision();
     std::sort(affected.begin(), affected.end());
     affected.erase(std::unique(affected.begin(), affected.end()), affected.end());
     refresh_chunks(affected);
@@ -632,6 +642,7 @@ bool ZoningSystem::restore_persistent_state(const ZoningPersistentState& state, 
     if (std::adjacent_find(ids.begin(), ids.end()) != ids.end()) return fail("duplicate zoning designation ID");
     config_ = state.config;
     designations_ = state.designations;
+    designation_revision_ = next_designation_revision();
     next_serial_ = state.next_serial;
     policies_.assign(world_.chunks().size(), {});
     residential_permissions_.assign(world_.chunks().size(), 1.0);
