@@ -355,6 +355,12 @@ struct AsyncTerrainVegetation::State {
         double worker_ms;
     };
     std::uint64_t epoch = 0, terrain_revision = 0, road_revision = 0;
+    // After an edit invalidates the cumulative scene the worker restarts from nothing.
+    // Its partial results would replace a full forest with a few near tiles, so the
+    // renderer keeps the previous scene until the first complete publication (or a
+    // timeout, so a continuously moving camera cannot freeze the forest forever).
+    bool holding_previous_scene = false;
+    Clock::time_point hold_started{};
     std::uint64_t residency_revision = 0;
     std::uint64_t next_serial=1U;
     std::atomic<std::uint64_t> latest_serial{0U};
@@ -392,13 +398,23 @@ bool AsyncTerrainVegetation::request(const terrain::TerrainHeightfield& terrain,
             core::HitchScope hitch_scope_2("vegetation-road-copy", "roads", roads.segments().size());
             scene->roads = changed ? std::make_shared<const transport::RoadNetworkSource>(roads) : state.scene->roads;
         }
+        // Only an edit inside the same world keeps the old forest on screen; a different
+        // seed is a new world whose first trees must appear immediately.
+        const bool had_previous_scene = state.scene && state.scene->terrain &&
+            state.scene->terrain->config().seed == terrain.config().seed;
         state.scene = std::move(scene);
         state.terrain_revision = revision;
         state.road_revision = road_revision;
         state.residency_revision = terrain.render_revision();
         // A streamed page refresh changes the worker's owned sample storage,
         // not the canonical world or cached tree identity.
-        if (changed) ++state.epoch;
+        if (changed) {
+            if (had_previous_scene) {
+                state.holding_previous_scene = true;
+                state.hold_started = Clock::now();
+            }
+            ++state.epoch;
+        }
         ++state.metrics.scene_snapshots;
         const auto elapsed = milliseconds(Clock::now() - started);
         state.metrics.snapshot_ms += elapsed;
@@ -542,7 +558,15 @@ std::optional<TerrainVegetationResult> AsyncTerrainVegetation::poll() {
     // Camera movement only supersedes future tile priorities. Completed
     // batches from the same world still add stable trees to the cumulative
     // scene and should reach the renderer immediately.
-    if (same_world) return std::move(output.result);
+    if (same_world) {
+        if (state.holding_previous_scene) {
+            const bool complete = output.result.publication == TerrainVegetationResult::Publication::Replace;
+            const bool timed_out = Clock::now() - state.hold_started > std::chrono::seconds{4};
+            if (complete || timed_out) state.holding_previous_scene = false;
+            else return {};
+        }
+        return std::move(output.result);
+    }
     return {};
 }
 
@@ -550,6 +574,7 @@ void AsyncTerrainVegetation::invalidate() {
     auto& state = *state_;
     ++state.epoch;
     state.scene.reset();
+    state.holding_previous_scene = false;
     state.queued.reset();
     state.latest.reset();
     state.latest_serial.store(0U,std::memory_order_release);

@@ -632,9 +632,11 @@ int main() {
                 "latest camera plan was not completed");
             require(epoch_worker.request(terrain,roads,21,view),"road epoch change missed");
             const auto after_change=drain_all(epoch_worker);
+            // An edit inside the same world withholds the partial near batches so the renderer
+            // keeps the previous forest; the first published result is the complete rebuild.
             require(!after_change.empty()&&after_change.front().publication==
-                graphics::TerrainVegetationResult::Publication::NearDelta,
-                "new-world near batch missing");
+                graphics::TerrainVegetationResult::Publication::Replace,
+                "edited world must publish its complete rebuild first");
         }
         graphics::AsyncTerrainVegetation worker;
         require(worker.request(terrain, roads, 1, view), "initial content change");

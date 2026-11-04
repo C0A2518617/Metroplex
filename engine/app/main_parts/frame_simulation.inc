@@ -1277,7 +1277,7 @@
                 else if (player_ui.tool == ui::PlayerTool::Rail) { player_ui.category = ui::BuildCategory::Rail; }
                 else if (zoning_mode) { player_ui.category = ui::BuildCategory::Zoning; player_ui.tool = ui::PlayerTool::Zoning; }
                 else if (civic_placement_mode) { player_ui.category = ui::BuildCategory::Civic; player_ui.tool = ui::PlayerTool::Civic; }
-                else if (utility_mode != UtilityMode::Road) { player_ui.category = ui::BuildCategory::Utilities; player_ui.tool = ui::PlayerTool::Utility; }
+                else if (utility_mode != UtilityMode::Road || (utility_facility_mode && player_ui.tool == ui::PlayerTool::Utility)) { player_ui.category = ui::BuildCategory::Utilities; player_ui.tool = ui::PlayerTool::Utility; }
                 else if (terrain_tool_mode != TerrainToolMode::None) {
                     player_ui.category = ui::BuildCategory::Roads;
                     player_ui.tool = ui::PlayerTool::Select;
