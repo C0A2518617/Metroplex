@@ -307,9 +307,10 @@ if (roads_zones_gate_requested) {
     pending_terrain_config.water_level=-100.0; pending_terrain_config.seed=tenk_gate::seed;
     auto_zone_new_roads=false;
     start_new_game(); player_ui.speed=ui::SimulationSpeed::Paused;
-    if (roads_zones_capital_subsidy) visual_finance.set_capital_subsidy_enabled(true);
+    // Fixed and expanded gates retain their historical opt-in assumptions.
+    visual_finance.set_capital_subsidy_enabled(roads_zones_capital_subsidy);
+    visual_finance.set_local_allocation_enabled(roads_zones_local_grant);
     if (roads_zones_local_grant) {
-        visual_finance.set_local_allocation_enabled(true);
         if (roads_zones_local_grant_mode == L"holdings")
             visual_finance.set_local_allocation_mode(finance::StandardNeedMode::Holdings);
     }

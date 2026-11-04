@@ -35,6 +35,8 @@ struct Fixture {
 };
 finance::MunicipalFinanceConfig config(double cash=50.0,double debt=100.0,double other=20.0) {
     finance::MunicipalFinanceConfig c{};
+    // Isolate arrears from grant revenue in these legacy fixtures.
+    c.local_allocation_enabled=false;
     c.accounting_period_ticks=1U;c.policy_period_ticks=1U;c.initial_cash=cash;c.initial_debt=debt;c.initial_reserve=0.0;
     c.reserve_target=0.0;c.maximum_borrowing_per_period=0.0;c.base_interest_rate=0.12;
     c.tax_rates={0.0,0.0,0.0,0.0};c.income_tax_rate=0.0;c.sales_tax_rate=0.0;
@@ -167,10 +169,12 @@ void infinite_funds_never_decline() {
     require(resumed.record_capital_expenditure(level/4.0,"after load")&&resumed.cash_balance()>=level-1e-6,"still infinite after load");
 }
 void local_allocation_monthly_posting() {
+    finance::MunicipalFinanceSystem defaults(1U);
+    require(defaults.local_allocation_enabled() && defaults.capital_subsidy_enabled(), "new game defaults on");
     Fixture off_fixture(1U), on_fixture(1U);
     auto cfg = config(1000.0, 0.0, 100.0);
     finance::MunicipalFinanceSystem off(1U, cfg), on(1U, cfg);
-    require(!off.local_allocation_enabled(), "grant defaults off");
+    require(!off.local_allocation_enabled(), "grant fixture defaults off");
     on.set_local_allocation_enabled(true);
     off_fixture.post(off, 0U); on_fixture.post(on, 0U);
     finance::LocalAllocationInput input{};
@@ -212,6 +216,8 @@ void local_allocation_monthly_posting() {
         holdings_expected.standard_expenditure.total, "holdings monthly expenditure");
     require(holdings_city.restore_persistent_state(holdings_city.capture_persistent_state()), "restore holdings");
     require(holdings_city.local_allocation_mode() == finance::StandardNeedMode::Population, "restore resets grant mode");
+    auto off_resumed = roundtrip(off);
+    require(!off_resumed->local_allocation_enabled(), "decoded disabled grant persists");
     auto resumed = roundtrip(on);
     require(resumed->local_allocation_enabled(), "decoded grant switch persists");
     near(resumed->revenue().categories[grant], expected.allocation, "decoded grant category persists");
@@ -233,7 +239,7 @@ void facility_capital_subsidy_accounting() {
         near(ui::facility_capital_subsidy_rate(kinds[i]), rates[i], "facility subsidy rate");
         for (bool enabled : {false, true}) {
             finance::MunicipalFinanceSystem city(1U, config(10000.0, 0.0, 0.0));
-            require(!city.capital_subsidy_enabled(), "capital subsidy defaults off");
+            require(city.capital_subsidy_enabled(), "capital subsidy defaults on");
             city.set_capital_subsidy_enabled(enabled);
             const double subsidy = enabled ? actual_cost * ui::facility_capital_subsidy_rate(kinds[i]) : 0.0;
             const double city_cost = actual_cost - subsidy;

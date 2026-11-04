@@ -19,7 +19,7 @@ describe("placement hint", () => {
     }, false)).toEqual({
       valid:false, waiting:false, kind:"公共施設", reason:"資金が不足しています",
       remedy:"建設規模を小さくするか、予算パネルで資金を確保してください。",
-      cost:1235, distance:18.25,
+      cost:1234.6, subsidy:0, distance:18.25,
     });
   });
 

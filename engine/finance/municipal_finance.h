@@ -39,6 +39,8 @@ enum class CashTransactionKind : std::uint8_t {
 // Capital costs and balances are stocks; interest rates are annual fractions.
 struct MunicipalFinanceConfig {
     bool enabled = true;
+    bool local_allocation_enabled = true;
+    bool capital_subsidy_enabled = true;
     std::uint32_t accounting_period_ticks = 8;
     std::uint32_t annual_period_ticks = 96; // Legacy save slot; normalized to 12 months.
     // Annual rates on assessed property value, like Japan's 1.4% property tax.
@@ -261,9 +263,9 @@ public:
     [[nodiscard]] const FiscalMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] const LocalAllocationMetrics& local_allocation_metrics() const noexcept { return local_allocation_metrics_; }
     [[nodiscard]] bool local_allocation_enabled() const noexcept { return local_allocation_enabled_; }
-    void set_local_allocation_enabled(bool enabled) noexcept { local_allocation_enabled_ = enabled; }
+    void set_local_allocation_enabled(bool enabled) noexcept { local_allocation_enabled_ = enabled; config_.local_allocation_enabled = enabled; }
     [[nodiscard]] bool capital_subsidy_enabled() const noexcept { return capital_subsidy_enabled_; }
-    void set_capital_subsidy_enabled(bool enabled) noexcept { capital_subsidy_enabled_ = enabled; }
+    void set_capital_subsidy_enabled(bool enabled) noexcept { capital_subsidy_enabled_ = enabled; config_.capital_subsidy_enabled = enabled; }
     [[nodiscard]] const FacilitySubsidyMetrics& facility_subsidy_metrics() const noexcept { return facility_subsidy_metrics_; }
     void record_facility_subsidy(double amount) noexcept {
         facility_subsidy_metrics_.facility_subsidy = amount;

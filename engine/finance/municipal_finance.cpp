@@ -63,7 +63,9 @@ CitizenPolicyMetrics calculate_citizen_policy(
 }
 
 MunicipalFinanceSystem::MunicipalFinanceSystem(std::size_t chunk_count, MunicipalFinanceConfig config)
-    : config_(config), tax_bases_(chunk_count), cash_balance_(config.initial_cash), reserve_balance_(config.initial_reserve),
+    : capital_subsidy_enabled_(config.capital_subsidy_enabled),
+      local_allocation_enabled_(config.local_allocation_enabled),
+      config_(config), tax_bases_(chunk_count), cash_balance_(config.initial_cash), reserve_balance_(config.initial_reserve),
       outstanding_debt_(std::max(0.0, config.initial_debt)), interest_rate_(config.base_interest_rate),
       tax_rates_(config.tax_rates), civic_funding_(config.civic_funding),
       effective_tax_rates_(config.tax_rates), effective_civic_funding_(config.civic_funding) {
@@ -1060,7 +1062,7 @@ bool MunicipalFinanceSystem::restore_persistent_state_preserving_capital_subsidy
     const auto enabled = capital_subsidy_enabled_;
     const auto metrics = facility_subsidy_metrics_;
     const bool restored = restore_persistent_state(state, error);
-    capital_subsidy_enabled_ = enabled;
+    set_capital_subsidy_enabled(enabled);
     facility_subsidy_metrics_ = metrics;
     return restored;
 }
@@ -1073,7 +1075,10 @@ bool MunicipalFinanceSystem::restore_persistent_state(const MunicipalFinancePers
     local_allocation_enabled_ = state.local_allocation_enabled;
     local_allocation_mode_ = StandardNeedMode::Population;
     local_allocation_metrics_ = {};
-    config_ = state.config; tax_bases_ = state.tax_bases; revenue_ = state.revenue; expenditure_ = state.expenditure; metrics_ = state.metrics;
+    config_ = state.config;
+    config_.local_allocation_enabled = local_allocation_enabled_;
+    config_.capital_subsidy_enabled = capital_subsidy_enabled_;
+    tax_bases_ = state.tax_bases; revenue_ = state.revenue; expenditure_ = state.expenditure; metrics_ = state.metrics;
     cash_balance_ = state.cash_balance; reserve_balance_ = state.reserve_balance; outstanding_debt_ = state.outstanding_debt; interest_rate_ = state.interest_rate; fiscal_surplus_deficit_ = state.fiscal_surplus_deficit; fiscal_stress_index_ = state.fiscal_stress_index; pending_capital_expenditure_ = state.pending_capital_expenditure; tax_rates_ = state.tax_rates; civic_funding_ = state.civic_funding; effective_tax_rates_ = state.effective_tax_rates; effective_civic_funding_ = state.effective_civic_funding; smoothed_tax_burden_ = state.smoothed_tax_burden; fiscal_period_ = state.fiscal_period; fiscal_year_ = state.fiscal_year; last_update_tick_ = state.last_update_tick; has_update_tick_ = state.has_update_tick; utility_operating_cost_ = state.utility_operating_cost; policy_period_ = state.policy_period; has_policy_period_ = state.has_policy_period; bonds_ = state.bonds; next_bond_id_ = state.next_bond_id; healthcare_user_fee_rates_ = state.healthcare_user_fee_rates; household_support_per_resident_ = state.household_support_per_resident; effective_healthcare_user_fee_rates_ = state.effective_healthcare_user_fee_rates; effective_household_support_per_resident_ = state.effective_household_support_per_resident; citizen_policy_ = state.citizen_policy; current_cash_flow_ = state.current_cash_flow; previous_cash_flow_ = state.previous_cash_flow; next_cash_transaction_id_ = state.next_cash_transaction_id;
     if (config_.accounting_period_ticks == 0U || config_.accounting_period_ticks >
         std::numeric_limits<std::uint32_t>::max() / economy::city_months_per_year)

@@ -117,6 +117,7 @@
 .mp-muted-note { overflow:hidden; color:var(--mp-ui-muted); text-overflow:ellipsis; white-space:nowrap; }
 
 .mp-placement-hint {
+  font-family:var(--mp-font-ui);
   position:fixed;
   left:calc(50% + 18px);
   top:42%;

@@ -560,8 +560,8 @@
                     } else if constexpr (std::is_same_v<T, ui::PlaceUtilityFacilityCommand>) {
                         const auto spec = utility_facility_gameplay_spec(payload.kind);
                         const auto actual_utility_cost = scaled_construction_cost(spec.construction_cost);
-                        const auto subsidy = visual_finance.capital_subsidy_enabled() ?
-                            actual_utility_cost * ui::facility_capital_subsidy_rate(payload.kind) : 0.0;
+                        const auto subsidy = ui::facility_capital_subsidy(
+                            actual_utility_cost, payload.kind, visual_finance.capital_subsidy_enabled());
                         const auto city_cost = actual_utility_cost - subsidy;
                         const auto [width, depth] = utility_facility_dimensions(payload.kind);
                         const auto obstacles = placement_obstacles();

@@ -105,6 +105,7 @@ export interface SelectedTrainState {
 }
 
 export interface ConstructionState {
+  subsidy?: number;
   anarchy?: boolean;
   active?: boolean;
   valid?: boolean;

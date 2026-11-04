@@ -178,6 +178,10 @@ enum class UtilityFacilityKind : std::uint8_t {
     }
 }
 
+[[nodiscard]] constexpr double facility_capital_subsidy(double cost, UtilityFacilityKind kind, bool enabled) noexcept {
+    return enabled ? cost * facility_capital_subsidy_rate(kind) : 0.0;
+}
+
 struct BuildRoadCommand {
     transport::RoadPlacementRequest request{};
     std::optional<corridor::CorridorAssetReference> corridor;
