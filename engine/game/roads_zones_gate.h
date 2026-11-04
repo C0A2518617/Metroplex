@@ -49,6 +49,8 @@ struct Sample {
     double completed_housing_people_capacity = 0;
     double cash = 0;
     double monthly_balance = 0;
+    bool capital_subsidy_enabled = false;
+    double facility_subsidy_total = 0;
     bool local_allocation_enabled = false;
     bool local_allocation_holdings = false;
     double local_allocation_amount = 0;

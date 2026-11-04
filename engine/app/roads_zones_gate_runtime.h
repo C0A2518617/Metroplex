@@ -279,6 +279,8 @@ private:
                 << ",\"forbidden_commands\":" << sample.forbidden_commands << ",\"player_facilities\":" << sample.public_player_facilities
                 << ",\"phase\":" << unsigned(result.checkpoint.phase) << ",\"verdict\":" << unsigned(result.checkpoint.verdict)
                 << ",\"error\":" << unsigned(result.checkpoint.error);
+            if (expanding_) trace_ << ",\"capital_subsidy_enabled\":" << (sample.capital_subsidy_enabled ? "true" : "false")
+                << ",\"facility_subsidy_total\":" << json_number(sample.facility_subsidy_total);
             if (expanding_) trace_ << ",\"local_allocation_enabled\":" << (sample.local_allocation_enabled ? "true" : "false")
                 << ",\"local_allocation_mode\":\"" << (sample.local_allocation_holdings ? "holdings" : "population") << "\""
                 << ",\"local_allocation_amount\":" << json_number(sample.local_allocation_amount)

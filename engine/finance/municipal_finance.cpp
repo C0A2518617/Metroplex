@@ -508,7 +508,7 @@ bool MunicipalFinanceSystem::record_capital_expenditure(double amount,
 
 bool MunicipalFinanceSystem::replay_edit_cash(const MunicipalFinancePersistentState& from,
     const MunicipalFinancePersistentState& to, std::string_view label) {
-    if (metrics_.state_hash == from.metrics.state_hash) return restore_persistent_state(to);
+    if (metrics_.state_hash == from.metrics.state_hash) return restore_persistent_state_preserving_capital_subsidy(to);
     const auto change = to.cash_balance - from.cash_balance;
     if (!std::isfinite(change)) return false;
     if (change < -1.0e-9) return record_capital_expenditure(-change, label);
@@ -1053,9 +1053,21 @@ MunicipalFinancePersistentState MunicipalFinanceSystem::capture_persistent_state
     return state;
 }
 
+bool MunicipalFinanceSystem::restore_persistent_state_preserving_capital_subsidy(
+    const MunicipalFinancePersistentState& state, std::string* error) {
+    const auto enabled = capital_subsidy_enabled_;
+    const auto metrics = facility_subsidy_metrics_;
+    const bool restored = restore_persistent_state(state, error);
+    capital_subsidy_enabled_ = enabled;
+    facility_subsidy_metrics_ = metrics;
+    return restored;
+}
+
 bool MunicipalFinanceSystem::restore_persistent_state(const MunicipalFinancePersistentState& state, std::string* error) {
     const auto fail = [error](const char* message) { if (error) *error = message; return false; };
     regional_tax_deltas_.clear();
+    capital_subsidy_enabled_ = false;
+    facility_subsidy_metrics_ = {};
     local_allocation_enabled_ = false;
     local_allocation_mode_ = StandardNeedMode::Population;
     local_allocation_metrics_ = {};

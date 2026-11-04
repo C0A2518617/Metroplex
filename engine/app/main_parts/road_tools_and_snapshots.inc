@@ -380,7 +380,7 @@
                 !water_network.restore_persistent_state(state.water, &restore_error) ||
                 !sewage_network.restore_persistent_state(state.sewage, &restore_error) ||
                 !power_network.restore_persistent_state(state.power, &restore_error) ||
-                !visual_finance.restore_persistent_state(
+                !visual_finance.restore_persistent_state_preserving_capital_subsidy(
                     finance_state ? *finance_state : state.finance, &restore_error) ||
                 !rail_network.restore_persistent_state(*state.rail, &restore_error) ||
                 (state.parcel_buildings && !parcel_buildings.restore_persistent_state(

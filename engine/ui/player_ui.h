@@ -167,6 +167,17 @@ enum class UtilityFacilityKind : std::uint8_t {
     ServerFarm,
 };
 
+// Public sewerage: national share 1/2 (MLIT / Kyoto Prefecture,
+// water environment project subsidy rates). Water: 1/3 is provisional;
+// the source for this simplified water-supply rate still needs verification.
+[[nodiscard]] constexpr double facility_capital_subsidy_rate(UtilityFacilityKind kind) noexcept {
+    switch (kind) {
+    case UtilityFacilityKind::SewagePlant: return 0.5;
+    case UtilityFacilityKind::WaterPlant: return 1.0 / 3.0;
+    default: return 0.0;
+    }
+}
+
 struct BuildRoadCommand {
     transport::RoadPlacementRequest request{};
     std::optional<corridor::CorridorAssetReference> corridor;
@@ -269,6 +280,9 @@ struct PlayerCommandResult {
     std::uint64_t sequence = 0;
     std::uint64_t entity_id = 0;
     double estimated_cost = 0.0;
+    double facility_total_cost = 0.0;
+    double facility_subsidy = 0.0;
+    double facility_city_cost = 0.0;
     bool state_changed = false;
 
     [[nodiscard]] bool success() const noexcept { return code == CommandResultCode::Success; }

@@ -127,6 +127,11 @@ struct LocalAllocationMetrics {
     double local_allocation_standard_revenue_counted = 0.0;
 };
 
+struct FacilitySubsidyMetrics {
+    double facility_subsidy = 0.0; // Most recent successful facility placement.
+    double facility_subsidy_total = 0.0;
+};
+
 struct FiscalMetrics {
     bool updated = false;
     bool stable = true;
@@ -255,6 +260,15 @@ public:
     [[nodiscard]] const LocalAllocationMetrics& local_allocation_metrics() const noexcept { return local_allocation_metrics_; }
     [[nodiscard]] bool local_allocation_enabled() const noexcept { return local_allocation_enabled_; }
     void set_local_allocation_enabled(bool enabled) noexcept { local_allocation_enabled_ = enabled; }
+    [[nodiscard]] bool capital_subsidy_enabled() const noexcept { return capital_subsidy_enabled_; }
+    void set_capital_subsidy_enabled(bool enabled) noexcept { capital_subsidy_enabled_ = enabled; }
+    [[nodiscard]] const FacilitySubsidyMetrics& facility_subsidy_metrics() const noexcept { return facility_subsidy_metrics_; }
+    void record_facility_subsidy(double amount) noexcept {
+        facility_subsidy_metrics_.facility_subsidy = amount;
+        facility_subsidy_metrics_.facility_subsidy_total += amount;
+    }
+    // Infrastructure undo/rollback is not a save-game load.
+    bool restore_persistent_state_preserving_capital_subsidy(const MunicipalFinancePersistentState& state, std::string* error = nullptr);
     [[nodiscard]] StandardNeedMode local_allocation_mode() const noexcept { return local_allocation_mode_; }
     void set_local_allocation_mode(StandardNeedMode mode) noexcept { local_allocation_mode_ = mode; }
     [[nodiscard]] double cash_balance() const noexcept { return cash_balance_; }
@@ -363,6 +377,8 @@ private:
     void recompute_hash() noexcept;
     void top_up_infinite_cash() noexcept;
     void update_credit() noexcept;
+    bool capital_subsidy_enabled_ = false;
+    FacilitySubsidyMetrics facility_subsidy_metrics_{};
     bool local_allocation_enabled_ = false;
     StandardNeedMode local_allocation_mode_ = StandardNeedMode::Population;
     LocalAllocationMetrics local_allocation_metrics_{};

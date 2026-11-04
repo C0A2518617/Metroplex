@@ -188,6 +188,9 @@
         const auto roads_zones_gate_output_text = launch_arguments.value(L"--roads-zones-gate-output=");
         const bool roads_zones_gate_requested = !roads_zones_gate_output_text.empty();
         const bool roads_zones_expand = arguments.find(L"--roads-zones-gate-expand") != std::wstring::npos;
+        const bool roads_zones_capital_subsidy = arguments.find(L"--roads-zones-gate-capital-subsidy") != std::wstring::npos;
+        if (roads_zones_capital_subsidy && !roads_zones_expand)
+            throw std::runtime_error("--roads-zones-gate-capital-subsidy requires --roads-zones-gate-expand");
         const bool roads_zones_local_grant = arguments.find(L"--roads-zones-gate-local-grant") != std::wstring::npos;
         const auto roads_zones_local_grant_mode = launch_arguments.value(L"--roads-zones-gate-local-grant=");
         if (!roads_zones_local_grant_mode.empty() && roads_zones_local_grant_mode != L"holdings")

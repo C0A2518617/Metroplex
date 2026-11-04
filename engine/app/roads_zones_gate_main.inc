@@ -15,6 +15,8 @@ const auto roads_zones_sample = [&](bool input_complete) {
     sample.completed_housing_people_capacity = std::accumulate(completed.begin(), completed.end(), 0.0) * visual_housing.config().residents_per_unit;
     sample.cash = visual_finance.cash_balance();
     sample.monthly_balance = visual_finance.metrics().operating_balance;
+    sample.capital_subsidy_enabled = visual_finance.capital_subsidy_enabled();
+    sample.facility_subsidy_total = visual_finance.facility_subsidy_metrics().facility_subsidy_total;
     sample.local_allocation_enabled = visual_finance.local_allocation_enabled();
     sample.local_allocation_holdings = visual_finance.local_allocation_mode() == finance::StandardNeedMode::Holdings;
     const auto& allocation = visual_finance.local_allocation_metrics();
@@ -291,6 +293,7 @@ if (roads_zones_gate_requested) {
     pending_terrain_config.water_level=-100.0; pending_terrain_config.seed=tenk_gate::seed;
     auto_zone_new_roads=false;
     start_new_game(); player_ui.speed=ui::SimulationSpeed::Paused;
+    if (roads_zones_capital_subsidy) visual_finance.set_capital_subsidy_enabled(true);
     if (roads_zones_local_grant) {
         visual_finance.set_local_allocation_enabled(true);
         if (roads_zones_local_grant_mode == L"holdings")
@@ -418,12 +421,15 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
         for (const auto kind_index : order) {
             if (roads_zones_utility_minimum[kind_index] >= 0.5) break;
             const auto cash=visual_finance.cash_balance();
-            if (cash < 7500.0) {
-                roads_zones_gate.skip_facility_cash(utility_tick,kind_index,cash,"cash below 7500");
-                continue;
-            }
             const auto kind=kinds[kind_index];
             const auto spec=utility_facility_gameplay_spec(kind);
+            const double minimum_cash = visual_finance.capital_subsidy_enabled() ?
+                spec.construction_cost * (1.0 - ui::facility_capital_subsidy_rate(kind)) * 1.5 : 7500.0;
+            if (cash < minimum_cash) {
+                roads_zones_gate.skip_facility_cash(utility_tick,kind_index,cash,
+                    visual_finance.capital_subsidy_enabled() ? "cash below facility reserve threshold" : "cash below 7500");
+                continue;
+            }
             const auto [width, depth]=utility_facility_dimensions(kind);
             const auto obstacles=placement_obstacles();
             bool found=false; double chosen_x=0, chosen_z=0;

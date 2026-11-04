@@ -1,5 +1,6 @@
 #include "engine/finance/municipal_finance.h"
 #include "engine/finance/local_allocation.h"
+#include "engine/ui/player_ui.h"
 #include "engine/economy/flow_units.h"
 #include "finance_save_codec.inc"
 #include <cmath>
@@ -217,8 +218,48 @@ void local_allocation_monthly_posting() {
     near(on.local_allocation_metrics().local_allocation_amount, 0.0, "disabled next month");
     near(on.revenue().categories[other], off.revenue().categories[other], "no grant after disabling");
 }
+void facility_capital_subsidy_accounting() {
+    using ui::UtilityFacilityKind;
+    constexpr UtilityFacilityKind kinds[]{UtilityFacilityKind::SewagePlant,
+        UtilityFacilityKind::WaterPlant, UtilityFacilityKind::OilPowerPlant};
+    constexpr double rates[]{0.5, 1.0 / 3.0, 0.0};
+    constexpr double actual_cost = 6000.0; // Already includes construction multipliers.
+    for (std::size_t i = 0; i < 3; ++i) {
+        near(ui::facility_capital_subsidy_rate(kinds[i]), rates[i], "facility subsidy rate");
+        for (bool enabled : {false, true}) {
+            finance::MunicipalFinanceSystem city(1U, config(10000.0, 0.0, 0.0));
+            require(!city.capital_subsidy_enabled(), "capital subsidy defaults off");
+            city.set_capital_subsidy_enabled(enabled);
+            const double subsidy = enabled ? actual_cost * ui::facility_capital_subsidy_rate(kinds[i]) : 0.0;
+            const double city_cost = actual_cost - subsidy;
+            require(city.record_capital_expenditure(city_cost, "facility"), "facility expense");
+            city.record_facility_subsidy(subsidy);
+            near(city.cash_balance(), 10000.0 - city_cost, "facility cash");
+            near(city.pending_capital_expenditure(), city_cost, "facility capital expense");
+            near(city.current_cash_flow().capital_expenditure, city_cost, "facility cash ledger");
+            near(city.facility_subsidy_metrics().facility_subsidy, subsidy, "latest subsidy");
+            near(city.facility_subsidy_metrics().facility_subsidy_total, subsidy, "total subsidy");
+            auto saved = city.capture_persistent_state();
+            require(city.restore_persistent_state_preserving_capital_subsidy(saved), "history restore");
+            require(city.capital_subsidy_enabled() == enabled, "history keeps switch");
+            near(city.facility_subsidy_metrics().facility_subsidy_total, subsidy, "history keeps subsidy");
+            require(city.restore_persistent_state(saved), "save restore");
+            require(!city.capital_subsidy_enabled(), "save restore resets switch");
+            near(city.facility_subsidy_metrics().facility_subsidy_total, 0.0, "save restore resets subsidy");
+        }
+    }
+    finance::MunicipalFinanceSystem limited(1U, config(4000.0, 0.0, 0.0));
+    limited.set_capital_subsidy_enabled(true);
+    require(!limited.record_capital_expenditure(actual_cost, "full expense"), "full cost unaffordable");
+    near(limited.facility_subsidy_metrics().facility_subsidy_total, 0.0, "failed expense has no subsidy");
+    const double subsidy = actual_cost * ui::facility_capital_subsidy_rate(UtilityFacilityKind::SewagePlant);
+    require(limited.record_capital_expenditure(actual_cost - subsidy, "facility"), "city share affordable");
+    limited.record_facility_subsidy(subsidy);
+    near(limited.cash_balance(), 1000.0, "limited cash after facility");
+    near(limited.facility_subsidy_metrics().facility_subsidy_total, subsidy, "successful subsidy");
+}
 int main() {
-    try {local_allocation_monthly_posting();infinite_funds_never_decline();partial_and_continuation();no_cash_and_manual_settlement();no_phantom_credit_room();funded_reserve_and_borrowing();support_transition_and_saved_rates();
+    try {facility_capital_subsidy_accounting();local_allocation_monthly_posting();infinite_funds_never_decline();partial_and_continuation();no_cash_and_manual_settlement();no_phantom_credit_room();funded_reserve_and_borrowing();support_transition_and_saved_rates();
         std::cout<<"Finance arrears, maturity, manual settlement, finance-section save/load, support lag and cash conservation PASS\n";return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }
