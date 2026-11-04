@@ -1586,7 +1586,7 @@
                             "Approximately 138 x 22 m including ramps", "Clear station site required");
                         append_catalog_item("rail.depot", "transport", "station", rail_available,
                             catalog_money(scaled_construction_cost(rail_depot_construction_cost)),
-                            "Included in rail operations", "8 trainsets", "45 x 29 m",
+                            "Included in rail operations", "8 trainsets", "104 x 29 m",
                             "Place first; connect its throat afterward");
                         append_catalog_item("rail.service.local", "transport", "service", rail_available,
                             "0円", "Train operating cost", "Initial 1 trainset", "Existing track", "Two stations and a depot required");

@@ -962,7 +962,8 @@
                 camera.target_height=layout.maximum_height*.48;
                 camera.world_height/=quality_zoom;
                 camera.distance=camera.world_height*1.8;
-            } else if (quality_close && quality_kind!=L"tree") {
+            } else if (quality_close && quality_kind!=L"tree" &&
+                !(quality_kind==L"rail-extra" && quality_index==4)) {
                 camera.world_height*=.4;
                 camera.distance=camera.world_height*1.8;
             }
@@ -2014,7 +2015,7 @@
             // cab-demo flag reuses this setup solely for reproducible real-UI QA.
             // A depot is a terminal facility, never a building placed over a
             // passenger running line.  Build a real suburban spur with normal
-            // grade validation, then reserve the complete 45 x 29 m site past
+            // grade validation, then reserve the complete 104 x 29 m site past
             // its throat.  Trying both map approaches and both sides keeps the
             // deterministic fixture robust without enabling Anarchy.
             rail::RailDepotId depot = 0U;

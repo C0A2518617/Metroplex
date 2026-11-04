@@ -722,13 +722,13 @@
                                     utility_tick);
                             } else if (!rail_depot_placement_preview.valid) {
                                 const auto message = rail_depot_placement_preview.reason == "Collision" ?
-                                        "The full 45 x 29 m depot site overlaps a building or facility" :
+                                        "The full 104 x 29 m depot site overlaps a building or facility" :
                                     rail_depot_placement_preview.reason == "RailOccupied" ?
                                         "The depot site overlaps another railway" :
                                     rail_depot_placement_preview.reason == "RoadOccupied" ?
                                         "The depot site overlaps a surface road" :
                                     rail_depot_placement_preview.reason == "TerrainUneven" ?
-                                        "The depot site is too uneven; level the full 45 x 29 m parcel" :
+                                        "The depot site is too uneven; level the full 104 x 29 m parcel" :
                                         "Depot location invalid";
                                 notification_feed.push(message,
                                     ui::NotificationSeverity::Warning, utility_tick);

@@ -30,6 +30,14 @@ const rail::RailEdge* edge(const rail::RailNetwork& network,rail::RailEdgeId id)
 }
 
 int main() {
+    // Placement and parcel protection use the same rotated depot footprint.
+    for (const double heading : {0.0, 0.7, 1.5707963267948966}) {
+        const auto site = rail::rail_depot_site_footprint(12.0, -8.0, heading);
+        CHECK(near(site.center_x, 12.0 - 51.5 * std::cos(heading)));
+        CHECK(near(site.center_z, -8.0 - 51.5 * std::sin(heading)));
+        CHECK(near(site.width, 104.0) && near(site.depth, 29.0));
+        CHECK(near(site.rotation, heading));
+    }
     const auto terrain=flat_terrain();
     {
         rail::RailNetwork network;

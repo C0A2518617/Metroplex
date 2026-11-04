@@ -133,9 +133,9 @@ constexpr UtilityFacilityGameplaySpec utility_facility_gameplay_spec(
 constexpr double rail_local_station_construction_cost = 2400.0;
 constexpr double rail_central_station_construction_cost = 12000.0;
 constexpr double rail_depot_construction_cost = 3600.0;
-constexpr double rail_depot_site_length = 45.0;
-constexpr double rail_depot_site_width = 29.0;
-constexpr double rail_depot_site_center_from_throat = 22.0;
+constexpr double rail_depot_site_length = metroplex::rail::rail_depot_site_length;
+constexpr double rail_depot_site_width = metroplex::rail::rail_depot_site_width;
+constexpr double rail_depot_site_center_from_throat = metroplex::rail::rail_depot_site_center_from_throat;
 
 constexpr metroplex::rail::RailStationLayout rail_station_layout_for_control(
     metroplex::ui::UiControlId control) noexcept {
@@ -215,10 +215,8 @@ RailDepotSite rail_depot_site(double throat_x, double throat_z,
     double heading = 0.0) noexcept {
     RailDepotSite result{};
     result.heading = heading;
-    result.footprint = {throat_x - std::cos(result.heading) *
-        rail_depot_site_center_from_throat,
-        throat_z - std::sin(result.heading) * rail_depot_site_center_from_throat,
-        rail_depot_site_length, rail_depot_site_width, result.heading};
+    result.footprint = metroplex::rail::rail_depot_site_footprint(
+        throat_x, throat_z, result.heading);
     return result;
 }
 
