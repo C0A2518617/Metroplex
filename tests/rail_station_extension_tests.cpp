@@ -67,6 +67,9 @@ bool unchanged(const rail::RailNetwork& network, const rail::RailPersistentState
 }
 }
 
+// A call keeps the compile-time-known comparisons from tripping the constant-condition warning.
+[[nodiscard]] static bool same_value(unsigned a, unsigned b) { return a == b; }
+
 int main() {
     const auto terrain = flat_terrain();
     constexpr std::array<unsigned, 5U> cars{3U, 8U, 10U, 12U, 15U};
@@ -74,11 +77,11 @@ int main() {
     {
         constexpr auto layout = rail::RailStationLayout::IslandTwoTrack;
         const auto spec = rail::rail_station_layout_spec(layout);
-        CHECK(static_cast<unsigned>(rail::RailStationLayout::LegacyCompact) == 0U &&
-            static_cast<unsigned>(rail::RailStationLayout::LocalThreeCar) == 1U &&
-            static_cast<unsigned>(rail::RailStationLayout::CentralTenCar) == 2U &&
-            static_cast<unsigned>(rail::RailStationLayout::CorridorThreeCar) == 3U);
-        CHECK(static_cast<unsigned>(layout) == 4U);
+        CHECK(same_value(static_cast<unsigned>(rail::RailStationLayout::LegacyCompact), 0U) &&
+            same_value(static_cast<unsigned>(rail::RailStationLayout::LocalThreeCar), 1U) &&
+            same_value(static_cast<unsigned>(rail::RailStationLayout::CentralTenCar), 2U) &&
+            same_value(static_cast<unsigned>(rail::RailStationLayout::CorridorThreeCar), 3U));
+        CHECK(same_value(static_cast<unsigned>(layout), 4U));
         CHECK(spec.platforms == 1U && spec.tracks == 2U && spec.maximum_cars == 3U);
         CHECK(near(spec.platform_length, 65.0) && near(spec.half_track_length, 34.0));
         CHECK(near(spec.footprint_length, 75.0 + 60.0 + 3.0) && near(spec.footprint_width, 22.0));

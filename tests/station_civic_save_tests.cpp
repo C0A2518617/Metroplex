@@ -662,15 +662,15 @@ void joined_quad_save_roundtrip() {
         }
         require(network.build_tracks_with_earthworks_atomic(main_requests, terrain, edit, nullptr, {}, &main_spec).success(), "joined quad main build");
         const auto main_id = network.bundles()[0].id;
-        const auto station = network.resolve_bundle_station(main_id, 50.0);
+        const auto station = network.resolve_bundle_station(main_id, 120.0);
         require(station && station->size() == main_lanes, "joined quad station");
         std::vector<rail::RailAlignmentPoint> starts;
         for (std::size_t lane = 0; lane < 4; ++lane) {
             const auto& point = (*station)[main_lanes == 4 ? lane : lane / 2];
             starts.push_back({point.x, point.z});
         }
-        constexpr double angle = 3.14159265358979323846 / 12.0;
-        const std::vector<rail::RailAlignmentPoint> centre{{50, 20}, {50 + 60 * std::cos(angle), 20 + 60 * std::sin(angle)}};
+        constexpr double angle = 3.14159265358979323846 / 60.0;
+        const std::vector<rail::RailAlignmentPoint> centre{{120, 20}, {120 + 60 * std::cos(angle), 20 + 60 * std::sin(angle)}};
         const std::vector<double> offsets{-6.6, -2.2, 2.2, 6.6};
         const auto paths = rail::branch_lane_paths(centre, offsets, starts, 30.0);
         require(paths.size() == 4U, "joined quad paths");
