@@ -1960,7 +1960,7 @@ bool read_rail(Reader& r, WorldSaveState& state, std::uint32_t section_version) 
             r.f64(v.waiting_passengers) && r.f64(v.usage) &&
             (section_version < 3U || read_station_document_revision(r, v.document_revision)) &&
             (section_version < 6U || (r.u8(layout) &&
-                layout <= static_cast<std::uint8_t>(rail::RailStationLayout::CorridorThreeCar))) &&
+                layout <= static_cast<std::uint8_t>(rail::RailStationLayout::IslandTwoTrack))) &&
             (section_version < 7U || r.f64(v.heading_radians)) &&
             // Older renderers inferred civic geometry from the label. Migrate
             // that presentation once; subsequent renames never change it.

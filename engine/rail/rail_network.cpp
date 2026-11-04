@@ -1125,7 +1125,7 @@ RailStationId RailNetwork::add_station(double x, double z, std::string name,
     RailStationLayout layout, double heading_radians, double platform_length_metres) {
     const auto sample = terrain.sample_height(x, z);
     if (!sample || !valid_station_document_revision(document_revision, elevation_mode) ||
-        layout > RailStationLayout::CorridorThreeCar ||
+        layout > RailStationLayout::IslandTwoTrack ||
         !std::isfinite(heading_radians) ||
         !rail_station_valid_platform_length(platform_length_metres) ||
         (document_revision.bound() && platform_length_metres != 0.0)) return 0;
@@ -1140,10 +1140,11 @@ RailStationId RailNetwork::add_station(double x, double z, std::string name,
     station.elevation = station_elevation;
     station.platforms = layout == RailStationLayout::LegacyCompact ?
         std::max(1U, platforms) : layout_spec.platforms;
+    const auto capacity_platforms = layout == RailStationLayout::IslandTwoTrack ? 2U : station.platforms;
     station.platform_capacity = layout == RailStationLayout::CentralTenCar ?
-        2400.0 : static_cast<double>(station.platforms) * 600.0;
+        2400.0 : static_cast<double>(capacity_platforms) * 600.0;
     station.passenger_capacity = layout == RailStationLayout::CentralTenCar ?
-        9600.0 : static_cast<double>(station.platforms) * 1200.0;
+        9600.0 : static_cast<double>(capacity_platforms) * 1200.0;
     station.access = 0.5;
     station.elevation_mode = elevation_mode;
     station.document_revision = document_revision;
@@ -3159,7 +3160,7 @@ bool RailNetwork::validate_invariants() const noexcept {
     for (const auto& station : stations_) {
         if (station.id == 0U || !std::isfinite(station.x) || !std::isfinite(station.z) ||
             !std::isfinite(station.elevation) || !std::isfinite(station.heading_radians) ||
-            station.layout > RailStationLayout::CorridorThreeCar ||
+            station.layout > RailStationLayout::IslandTwoTrack ||
             !rail_station_valid_platform_length(station.platform_length_metres) ||
             !rail_station_validate_modules(station) ||
             (station.document_revision.bound() && station.platform_length_metres != 0.0) ||

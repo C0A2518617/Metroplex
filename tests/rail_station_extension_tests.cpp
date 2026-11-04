@@ -71,6 +71,41 @@ int main() {
     const auto terrain = flat_terrain();
     constexpr std::array<unsigned, 5U> cars{3U, 8U, 10U, 12U, 15U};
     constexpr std::array<double, 5U> lengths{65.0, 165.0, 205.0, 245.0, 305.0};
+    {
+        constexpr auto layout = rail::RailStationLayout::IslandTwoTrack;
+        const auto spec = rail::rail_station_layout_spec(layout);
+        CHECK(static_cast<unsigned>(rail::RailStationLayout::LegacyCompact) == 0U &&
+            static_cast<unsigned>(rail::RailStationLayout::LocalThreeCar) == 1U &&
+            static_cast<unsigned>(rail::RailStationLayout::CentralTenCar) == 2U &&
+            static_cast<unsigned>(rail::RailStationLayout::CorridorThreeCar) == 3U);
+        CHECK(static_cast<unsigned>(layout) == 4U);
+        CHECK(spec.platforms == 1U && spec.tracks == 2U && spec.maximum_cars == 3U);
+        CHECK(near(spec.platform_length, 65.0) && near(spec.half_track_length, 34.0));
+        CHECK(near(spec.footprint_length, 75.0) && near(spec.footprint_width, 22.0));
+        CHECK(near(rail::rail_station_track_offset(layout, 0U), -4.1));
+        CHECK(near(rail::rail_station_track_offset(layout, 1U), 4.1));
+        CHECK(near(rail::rail_station_platform_offset(layout, 0U, spec.platforms), 0.0));
+        CHECK(near(rail::rail_station_platform_half_width(layout), 2.55));
+        CHECK(rail::rail_station_boarding_side(layout, 0U) == 1.0 &&
+            rail::rail_station_boarding_side(layout, 1U) == -1.0);
+        rail::RailNetwork network;
+        const auto id = add(network, terrain, 0.0, 0.0, layout);
+        CHECK(id != 0U && network.validate_invariants());
+        CHECK(network.stations().front().platform_capacity == 1200.0 &&
+            network.stations().front().passenger_capacity == 2400.0);
+        const auto stops = network.station_stops(id);
+        CHECK(stops.size() == 2U);
+        for (const auto& stop : stops) {
+            CHECK(near(stop.x, 0.0));
+            CHECK(near(stop.z, rail::rail_station_track_offset(layout, stop.track_index)));
+        }
+        const auto ports = network.station_ports(id);
+        CHECK(ports.size() == 4U);
+        for (const auto& port : ports) {
+            CHECK(near(std::abs(port.x), 34.0));
+            CHECK(near(port.z, rail::rail_station_track_offset(layout, port.track_index)));
+        }
+    }
     CHECK(rail::rail_station_platform_length_for_cars(4U) == 0.0);
     for (const auto layout : {rail::RailStationLayout::LegacyCompact,
              rail::RailStationLayout::LocalThreeCar, rail::RailStationLayout::CentralTenCar,

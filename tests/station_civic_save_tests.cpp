@@ -285,6 +285,37 @@ void station_save_regressions() {
     }
 }
 
+void island_station_save_roundtrip() {
+    auto state = std::make_unique<persistence::WorldSaveState>();
+    terrain::TerrainConfig config{};
+    config.fixture = terrain::TerrainFixture::Flat;
+    config.water_level = -100;
+    terrain::TerrainHeightfield terrain(config);
+    (void)terrain.update_residency(0, 0, 8U);
+    rail::RailNetwork network;
+    const auto id = network.add_station(12.0, 18.0, "Island", terrain, 2U,
+        rail::RailElevationMode::Surface, {}, rail::RailStationLayout::IslandTwoTrack, .37);
+    require(id != 0U && network.validate_invariants(), "island station construction failed");
+    state->rail = network.capture_persistent_state();
+    const auto path = std::filesystem::temp_directory_path() / ("metroplex-island-station-" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".save");
+    struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code e; std::filesystem::remove(path, e); } } cleanup{path};
+    save(path, *state);
+    auto loaded = std::make_unique<persistence::WorldSaveState>();
+    load(path, *loaded);
+    rail::RailNetwork restored;
+    require(restored.restore_persistent_state(loaded->rail) && restored.validate_invariants(),
+        "island station restore failed");
+    require(restored.stations().size() == 1U, "island station missing after restore");
+    const auto& before = network.stations().front();
+    const auto& after = restored.stations().front();
+    require(static_cast<std::uint8_t>(after.layout) == 4U && after.layout == before.layout &&
+        after.id == id && after.x == before.x && after.z == before.z &&
+        after.elevation == before.elevation && after.heading_radians == before.heading_radians &&
+        after.platforms == before.platforms && after.platform_capacity == before.platform_capacity &&
+        after.passenger_capacity == before.passenger_capacity, "island station changed on disk");
+}
+
 void station_length_save_regressions() {
     auto state=std::make_unique<persistence::WorldSaveState>();
     terrain::TerrainConfig config{};
@@ -785,6 +816,7 @@ int main() {
         quad_bundle_save_roundtrip();
         joined_quad_save_roundtrip();
         station_save_regressions();
+        island_station_save_roundtrip();
         station_length_save_regressions();
         connected_extension_save_regressions();
         station_module_save_regressions();
