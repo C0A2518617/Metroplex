@@ -167,8 +167,6 @@ void infinite_funds_never_decline() {
 }
 void local_allocation_monthly_posting() {
     Fixture off_fixture(1U), on_fixture(1U);
-    require(off_fixture.civic.create_facility(civic::CivicServiceType::Fire, {0, 0}, 1.0) != 0U, "off facility");
-    require(on_fixture.civic.create_facility(civic::CivicServiceType::Fire, {0, 0}, 1.0) != 0U, "on facility");
     auto cfg = config(1000.0, 0.0, 100.0);
     finance::MunicipalFinanceSystem off(1U, cfg), on(1U, cfg);
     require(!off.local_allocation_enabled(), "grant defaults off");
@@ -177,8 +175,6 @@ void local_allocation_monthly_posting() {
     finance::LocalAllocationInput input{};
     input.population = static_cast<double>(on_fixture.world.total_population());
     input.tax_bases = on.tax_bases();
-    input.civic_capacity[static_cast<std::size_t>(civic::CivicServiceType::Fire)] = 1.0;
-    input.developed_chunk_count = 1.0;
     const auto expected = finance::calculate_local_allocation(input);
     require(expected.allocation > 0.0, "fixture needs a positive grant");
     const auto& measured = on.local_allocation_metrics();
@@ -193,6 +189,25 @@ void local_allocation_monthly_posting() {
     near(on.metrics().total_balance - off.metrics().total_balance, expected.allocation, "total balance");
     near(on.cash_balance() - off.cash_balance(), expected.allocation, "cash receives grant once");
     require(on.capture_persistent_state().credit.score > off.capture_persistent_state().credit.score, "grant flows into credit");
+    Fixture holdings_fixture(1U);
+    require(holdings_fixture.civic.create_facility(civic::CivicServiceType::Fire, {0, 0}, 1.0) != 0U, "holdings facility");
+    finance::MunicipalFinanceSystem holdings_city(1U, cfg);
+    holdings_city.set_local_allocation_enabled(true);
+    holdings_city.set_local_allocation_mode(finance::StandardNeedMode::Holdings);
+    holdings_fixture.post(holdings_city, 0U);
+    finance::LocalAllocationInput holdings_input{};
+    holdings_input.population = static_cast<double>(holdings_fixture.world.total_population());
+    holdings_input.tax_bases = holdings_city.tax_bases();
+    holdings_input.civic_capacity[static_cast<std::size_t>(civic::CivicServiceType::Fire)] = 1.0;
+    holdings_input.developed_chunk_count = 1.0;
+    finance::LocalAllocationConfig holdings_config{};
+    holdings_config.standard_need_mode = finance::StandardNeedMode::Holdings;
+    const auto holdings_expected = finance::calculate_local_allocation(holdings_input, holdings_config);
+    near(holdings_city.local_allocation_metrics().local_allocation_amount, holdings_expected.allocation, "holdings monthly grant");
+    near(holdings_city.local_allocation_metrics().local_allocation_standard_expenditure,
+        holdings_expected.standard_expenditure.total, "holdings monthly expenditure");
+    require(holdings_city.restore_persistent_state(holdings_city.capture_persistent_state()), "restore holdings");
+    require(holdings_city.local_allocation_mode() == finance::StandardNeedMode::Population, "restore resets grant mode");
     auto resumed = roundtrip(on);
     require(!resumed->local_allocation_enabled(), "decoded grant switch resets");
     near(resumed->local_allocation_metrics().local_allocation_amount, 0.0, "decoded grant metrics reset");

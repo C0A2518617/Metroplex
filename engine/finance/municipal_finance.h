@@ -18,6 +18,8 @@
 
 namespace metroplex::finance {
 
+enum class StandardNeedMode { Population, Holdings };
+
 enum class RevenueCategory : std::uint8_t { ResidentialProperty = 0, CommercialProperty = 1, IndustrialProperty = 2, Income = 3, Sales = 4, Other = 5, OfficeProperty = 6 };
 enum class OperatingCategory : std::uint8_t { Education = 0, Healthcare = 1, Police = 2, Fire = 3, Roads = 4, Utilities = 5, Other = 6 };
 inline constexpr std::size_t RevenueCategoryCount = 7;
@@ -253,6 +255,8 @@ public:
     [[nodiscard]] const LocalAllocationMetrics& local_allocation_metrics() const noexcept { return local_allocation_metrics_; }
     [[nodiscard]] bool local_allocation_enabled() const noexcept { return local_allocation_enabled_; }
     void set_local_allocation_enabled(bool enabled) noexcept { local_allocation_enabled_ = enabled; }
+    [[nodiscard]] StandardNeedMode local_allocation_mode() const noexcept { return local_allocation_mode_; }
+    void set_local_allocation_mode(StandardNeedMode mode) noexcept { local_allocation_mode_ = mode; }
     [[nodiscard]] double cash_balance() const noexcept { return cash_balance_; }
     [[nodiscard]] double pending_capital_expenditure() const noexcept {
         return pending_capital_expenditure_;
@@ -360,6 +364,7 @@ private:
     void top_up_infinite_cash() noexcept;
     void update_credit() noexcept;
     bool local_allocation_enabled_ = false;
+    StandardNeedMode local_allocation_mode_ = StandardNeedMode::Population;
     LocalAllocationMetrics local_allocation_metrics_{};
     MunicipalFinanceConfig config_{};
     std::vector<FiscalTaxBaseState> tax_bases_;

@@ -50,6 +50,7 @@ struct Sample {
     double cash = 0;
     double monthly_balance = 0;
     bool local_allocation_enabled = false;
+    bool local_allocation_holdings = false;
     double local_allocation_amount = 0;
     double local_allocation_standard_expenditure = 0;
     double local_allocation_standard_revenue_counted = 0;

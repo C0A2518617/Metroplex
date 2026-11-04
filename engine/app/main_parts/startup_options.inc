@@ -189,6 +189,9 @@
         const bool roads_zones_gate_requested = !roads_zones_gate_output_text.empty();
         const bool roads_zones_expand = arguments.find(L"--roads-zones-gate-expand") != std::wstring::npos;
         const bool roads_zones_local_grant = arguments.find(L"--roads-zones-gate-local-grant") != std::wstring::npos;
+        const auto roads_zones_local_grant_mode = launch_arguments.value(L"--roads-zones-gate-local-grant=");
+        if (!roads_zones_local_grant_mode.empty() && roads_zones_local_grant_mode != L"holdings")
+            throw std::runtime_error("invalid local grant mode; expected holdings");
         if (roads_zones_local_grant && !roads_zones_expand)
             throw std::runtime_error("--roads-zones-gate-local-grant requires --roads-zones-gate-expand");
         if (roads_zones_expand && !roads_zones_gate_requested)

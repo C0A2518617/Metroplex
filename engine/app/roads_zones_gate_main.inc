@@ -16,6 +16,7 @@ const auto roads_zones_sample = [&](bool input_complete) {
     sample.cash = visual_finance.cash_balance();
     sample.monthly_balance = visual_finance.metrics().operating_balance;
     sample.local_allocation_enabled = visual_finance.local_allocation_enabled();
+    sample.local_allocation_holdings = visual_finance.local_allocation_mode() == finance::StandardNeedMode::Holdings;
     const auto& allocation = visual_finance.local_allocation_metrics();
     sample.local_allocation_amount = allocation.local_allocation_amount;
     sample.local_allocation_standard_expenditure = allocation.local_allocation_standard_expenditure;
@@ -290,7 +291,11 @@ if (roads_zones_gate_requested) {
     pending_terrain_config.water_level=-100.0; pending_terrain_config.seed=tenk_gate::seed;
     auto_zone_new_roads=false;
     start_new_game(); player_ui.speed=ui::SimulationSpeed::Paused;
-    if (roads_zones_local_grant) visual_finance.set_local_allocation_enabled(true);
+    if (roads_zones_local_grant) {
+        visual_finance.set_local_allocation_enabled(true);
+        if (roads_zones_local_grant_mode == L"holdings")
+            visual_finance.set_local_allocation_mode(finance::StandardNeedMode::Holdings);
+    }
     const auto initial=roads_zones_sample(false);
     tenk_gate::RunConfig config;
     config.world_seed=game_session.capture_persistent_state().rules.seed;

@@ -280,6 +280,7 @@ private:
                 << ",\"phase\":" << unsigned(result.checkpoint.phase) << ",\"verdict\":" << unsigned(result.checkpoint.verdict)
                 << ",\"error\":" << unsigned(result.checkpoint.error);
             if (expanding_) trace_ << ",\"local_allocation_enabled\":" << (sample.local_allocation_enabled ? "true" : "false")
+                << ",\"local_allocation_mode\":\"" << (sample.local_allocation_holdings ? "holdings" : "population") << "\""
                 << ",\"local_allocation_amount\":" << json_number(sample.local_allocation_amount)
                 << ",\"local_allocation_standard_expenditure\":" << json_number(sample.local_allocation_standard_expenditure)
                 << ",\"local_allocation_standard_revenue_counted\":" << json_number(sample.local_allocation_standard_revenue_counted);

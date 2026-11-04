@@ -8,6 +8,7 @@
 namespace metroplex::finance {
 
 struct LocalAllocationConfig {
+    StandardNeedMode standard_need_mode = StandardNeedMode::Population;
     // Policy standard: 75% of standard revenue is counted.
     double revenue_counting_rate = 0.75;
     // Fixed standard rates, independent of MunicipalFinanceConfig policy rates.
@@ -44,14 +45,17 @@ struct LocalAllocationExpenditure {
 };
 
 struct LocalAllocationResult {
+    StandardNeedMode mode = StandardNeedMode::Population;
+    double standard_expenditure_per_capita = 0.0;
     double standard_tax_revenue = 0.0;
     double standard_revenue_counted = 0.0;
     LocalAllocationExpenditure standard_expenditure{};
     double allocation = 0.0;
 };
 
-// Invalid, negative or non-finite calculation inputs (and overflow) return all
-// zeros. FiscalTaxBaseState total and burden fields are not calculation inputs.
+// Invalid, negative or non-finite inputs used by the selected mode (and
+// overflow) return all zeros. FiscalTaxBaseState total and burden fields are
+// not calculation inputs; holdings inputs are ignored in Population mode.
 [[nodiscard]] LocalAllocationResult calculate_local_allocation(
     const LocalAllocationInput& input, const LocalAllocationConfig& config = {}) noexcept;
 
