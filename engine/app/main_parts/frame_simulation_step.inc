@@ -1093,7 +1093,8 @@
                         const auto gate_sample = roads_zones_sample(true);
                         if (utility_tick % tenk_gate::ticks_per_month == 0U) roads_zones_gate.poll_stop();
                         if (!roads_zones_gate.finished()) roads_zones_gate.observe(gate_sample,
-                            utility_tick % tenk_gate::ticks_per_month == 0U ? roads_zones_details() : std::string{});
+                            utility_tick % tenk_gate::ticks_per_month == 0U ?
+                                roads_zones_details() + (roads_zones_expand ? roads_zones_monthly_diagnostics() : std::string{}) : std::string{});
                         if (utility_tick % tenk_gate::ticks_per_month == 0U && !roads_zones_gate.finished() && !gate_critical)
                             roads_zones_expand_month(gate_sample);
                         if (gate_critical) {

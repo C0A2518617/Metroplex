@@ -134,6 +134,78 @@ const auto roads_zones_details = [&] {
     if (!finite) roads_zones_gate.fail("non-finite core simulation metric");
     return out.str();
 };
+// Diagnostic-only state: advance the rejection baseline exactly once per monthly sample.
+std::array<std::uint64_t, building::DevelopmentRejectionReasonCount> roads_zones_previous_rejections{};
+const auto roads_zones_monthly_diagnostics = [&] {
+    std::ostringstream out; out.imbue(std::locale::classic()); out << std::setprecision(17);
+    const auto number = [](double value) { return tenk_gate::json_number(value); };
+    std::array<double, 3> demand{}, supply{}, minimum{1.0, 1.0, 1.0};
+    std::size_t below = 0;
+    const auto& layout = road_distribution_layout.districts();
+    std::string ids, masks;
+    for (std::size_t i = 0; i < utility_diagnostic_districts.size(); ++i) {
+        const auto& district = utility_diagnostic_districts[i];
+        const auto mask = i < layout.size() && !layout[i].roads.empty() ?
+            parcel_buildings.road_utility_access(layout[i].roads.front()) : 0;
+        if (i) { ids += ','; masks += ','; }
+        ids += std::to_string(district.id); masks += std::to_string(mask);
+        bool shortage = false;
+        for (std::size_t kind = 0; kind < 3; ++kind) {
+            demand[kind] += district.demand[kind]; supply[kind] += district.supplied[kind];
+            const double ratio = (mask & (1U << kind)) == 0 ? 0.0 : district.demand[kind] > 0.0 ?
+                std::clamp(district.supplied[kind] / district.demand[kind], 0.0, 1.0) : 1.0;
+            minimum[kind] = std::min(minimum[kind], ratio);
+            shortage = shortage || ratio < parcel_buildings.config().minimum_utility_service;
+        }
+        if (shortage) ++below;
+    }
+    const std::array<const char*, 3> names{"power", "water", "sewage"};
+    for (std::size_t kind = 0; kind < 3; ++kind) {
+        out << ",\"utility_" << names[kind] << "_demand\":" << number(demand[kind])
+            << ",\"utility_" << names[kind] << "_supply\":" << number(supply[kind])
+            << ",\"utility_" << names[kind] << "_ratio\":" << number(demand[kind] > 0.0 ?
+                std::clamp(supply[kind] / demand[kind], 0.0, 1.0) : 1.0)
+            << ",\"utility_" << names[kind] << "_ratio_min\":" << number(minimum[kind]);
+    }
+    out << ",\"utility_district_count\":" << utility_diagnostic_districts.size()
+        << ",\"utility_districts_below_threshold\":" << below
+        << ",\"utility_threshold\":" << number(parcel_buildings.config().minimum_utility_service)
+        << ",\"utility_district_ids\":[" << ids << "],\"utility_connection_masks\":[" << masks << ']';
+    double admin_min = 1.0, admin_max = 0.0;
+    for (const auto& input : parcel_development_inputs) {
+        const double rate = std::isfinite(input.administrative_utility_ratio) ?
+            std::clamp(input.administrative_utility_ratio, 0.0, 1.0) : 0.0;
+        admin_min = std::min(admin_min, rate); admin_max = std::max(admin_max, rate);
+    }
+    if (parcel_development_inputs.empty()) admin_max = admin_min;
+    std::array<double, 3> jobs{}, filled{};
+    for (const auto& input : visual_economy.job_capacity_inputs()) {
+        jobs[0] += input.commercial; jobs[1] += input.industrial; jobs[2] += input.office;
+    }
+    for (const auto& chunk : visual_economy.chunks()) {
+        const double services = chunk.sectors[static_cast<std::size_t>(economy::Sector::Services)].employment;
+        filled[0] += std::max(0.0, services - chunk.office_jobs_filled);
+        filled[1] += chunk.sectors[static_cast<std::size_t>(economy::Sector::Food)].employment +
+            chunk.sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)].employment;
+        filled[2] += chunk.office_jobs_filled;
+    }
+    out << ",\"administrative_utility_rate\":" << number(admin_min)
+        << ",\"administrative_utility_rate_max\":" << number(admin_max)
+        << ",\"jobs_commercial\":" << number(jobs[0]) << ",\"jobs_industrial\":" << number(jobs[1])
+        << ",\"jobs_office\":" << number(jobs[2]) << ",\"jobs_total\":" << number(jobs[0] + jobs[1] + jobs[2])
+        << ",\"employed_commercial\":" << number(filled[0]) << ",\"employed_industrial\":" << number(filled[1])
+        << ",\"employed_office\":" << number(filled[2]) << ",\"employed_total\":" << number(filled[0] + filled[1] + filled[2])
+        << ",\"rejections_month\":[";
+    const auto& current = parcel_buildings.metrics().rejected_reasons;
+    for (std::size_t i = 0; i < current.size(); ++i) {
+        if (i) out << ',';
+        out << (current[i] >= roads_zones_previous_rejections[i] ? current[i] - roads_zones_previous_rejections[i] : current[i]);
+    }
+    roads_zones_previous_rejections = current;
+    out << "],\"facility_spend\":0,\"automatic_import_monthly_fee_actual\":"
+        << number(utilities::starter_import_monthly_fee);
+    return out.str();
+};
 const auto roads_zones_checkpoint = [&](bool restore_live) {
     const auto path = roads_zones_gate.output() / "checkpoint.mplxsave";
     const auto city = capture_city_state();
