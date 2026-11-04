@@ -435,7 +435,8 @@
         // compatible endpoint is eased automatically. True is the explicit
         // three-click Bézier mode requested by the Curve assist.
         bool rail_curve_mode = false;
-        bool rail_double_track = true;
+        unsigned rail_track_count = 2U;
+        unsigned rail_station_platform_cars = 3U;
         rail::RailElevationMode rail_selected_elevation =
             rail::RailElevationMode::Surface;
         bool rail_smooth_grade = true;
@@ -487,6 +488,11 @@
         };
         transport::RoadWorldPosition uploaded_rail_preview_cursor{};
         bool uploaded_rail_preview_active = false;
+        bool demolition_rail_hover_active = false;
+        bool demolition_rail_hover_underground = false;
+        double demolition_rail_hover_height = 0.0;
+        transport::RoadWorldPosition demolition_rail_hover_cursor{};
+        std::vector<rail::RailEdgeId> demolition_rail_hover_edges;
         graphics::RoadCamera camera = road_benchmark_count > 0U ?
             graphics::RoadCamera{static_cast<double>(road_benchmark_count) * 0.5, 0.0,
                 std::max(16.0, static_cast<double>(road_benchmark_count) * 0.60)} : graphics::RoadCamera{5.5, 4.0, 16.0};

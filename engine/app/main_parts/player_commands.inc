@@ -935,7 +935,7 @@
             const auto key = std::to_string(road_id) + ":" + std::to_string(rail_id) + ":" +
                 std::to_string(static_cast<int>(road_tool.profile())) + ":" +
                 (active_custom_road ? corridor_asset_key(*active_custom_road) : "") + ":" +
-                std::to_string(rail_double_track) + ":" + std::to_string(road_source.topology_version()) + ":" +
+                std::to_string(rail_track_count) + ":" + std::to_string(road_source.topology_version()) + ":" +
                 std::to_string(road_source.cost_capacity_version()) + ":" + std::to_string(rail_network.edges().size()) + ":" +
                 std::to_string(rail_network.services().size()) + ":" + std::to_string(parcel_buildings.buildings().size());
             const auto now = std::chrono::steady_clock::now();
@@ -971,9 +971,9 @@
                     }
                 } else {
                     rail_upgrade_plan = rail::plan_rail_upgrade(rail_network, rail_id,
-                        rail_double_track ? 2 : 1, terrain_heightfield, &water_geography);
+                        static_cast<int>(rail_track_count), terrain_heightfield, &water_geography);
                     if (rail_id == 0U) rail_upgrade_plan.reason = "SelectUpgradeTarget";
-                    if (rail_upgrade_plan.valid && rail_double_track && rail_upgrade_plan.paths.size() > 1U) {
+                    if (rail_upgrade_plan.valid && rail_track_count == 2U && rail_upgrade_plan.paths.size() > 1U) {
                         std::vector<RailWorldPoint> path;
                         for (const auto& p : rail_upgrade_plan.paths.back()) path.push_back({p.x, p.z});
                         if (occupied_corridor_intersects(path, 2.0)) {

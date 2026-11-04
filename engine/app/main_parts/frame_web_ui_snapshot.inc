@@ -34,22 +34,27 @@
                             player_ui.active_option == ui::UiControlId::RailStationElevated ||
                             player_ui.active_option == ui::UiControlId::RailStationUnderground ||
                             player_ui.active_option == ui::UiControlId::RailStationLocal ||
-                            player_ui.active_option == ui::UiControlId::RailStationCentral);
+                            player_ui.active_option == ui::UiControlId::RailStationCentral || player_ui.active_option == ui::UiControlId::RailStationIsland);
                     const bool web_rail_depot_active = player_ui.category == ui::BuildCategory::Rail &&
                         player_ui.tool == ui::PlayerTool::Rail &&
                         player_ui.active_option == ui::UiControlId::RailDepot;
                     const bool web_rail_construction_active = web_rail_track_active ||
                         web_rail_station_active || web_rail_depot_active;
+                    const auto merge_tapers = rail_merge_tapers();
                     const bool web_rail_pair_contract_valid =
+                        !((merge_tapers[0] > 0.0 || merge_tapers[1] > 0.0) && rail_current_path_reason == "TooShort") &&
                         rail_current_path_reason != "PairedPortTrackMismatch" &&
                         rail_current_path_reason != "PairedTrackUnavailable" &&
                         rail_current_path_reason != "PairedPathInvalid";
+                    const auto web_four_continuation = rail_track_count == 4U ?
+                        rail_four_track_continuation(rail_current_path, rail_pending_start_snap) : std::nullopt;
                     bool web_rail_geometry_valid = web_rail_station_active ?
                         rail_station_placement_preview.valid : web_rail_depot_active ?
-                            rail_depot_placement_preview.valid : !rail_pending_start ||
+                            rail_depot_placement_preview.valid : (rail_track_count != 4U ||
+                                (!rail_pending_start_snap && !rail_cursor_snap) || web_four_continuation) && (!rail_pending_start ||
                                 ((construction_anarchy ?
                                     rail_path_has_constructible_segments(rail_current_path) :
-                                    rail_current_path_valid) && web_rail_pair_contract_valid);
+                                    rail_current_path_valid) && web_rail_pair_contract_valid));
                     double web_rail_maximum_grade = 0.0;
                     double web_rail_estimated_track_cost = 0.0;
                     if (web_rail_track_active && rail_pending_start &&
@@ -85,7 +90,7 @@
                             }
                             return true;
                         };
-                        if (rail_double_track && rail_current_path_has_paired_path) {
+                        if (rail_track_count == 2U && rail_current_path_has_paired_path) {
                             std::vector<RailWorldPoint> preview_centre;
                             if (rail_current_path.size() == rail_current_paired_path.size()) {
                                 for (std::size_t i = 0; i < rail_current_path.size(); ++i)
@@ -100,9 +105,16 @@
                                 web_rail_maximum_grade = std::max(web_rail_maximum_grade, checked.maximum_grade);
                                 web_rail_estimated_track_cost += checked.estimated_cost;
                             }
-                        } else if (rail_double_track && !rail_current_path_crossover) {
+                        } else if ((rail_track_count == 2U || rail_track_count == 4U) && !rail_current_path_crossover) {
                             std::vector<rail::RailTrackPlacementRequest> pair_requests;
-                            web_rail_geometry_valid = rail_shared_pair_requests(rail_current_path, pair_requests);
+                            web_rail_geometry_valid = web_four_continuation ?
+                                rail_four_track_continuation_requests(*web_four_continuation, pair_requests) :
+                                rail_shared_pair_requests(rail_current_path, pair_requests, {}, {}, rail_track_count, merge_tapers[0], merge_tapers[1]);
+                            if (rail_track_count == 4U && web_rail_geometry_valid &&
+                                rail_four_track_connects_existing(pair_requests, web_four_continuation ? std::span<const rail::RailAllowedConnection>{web_four_continuation->allowed_connections} : std::span<const rail::RailAllowedConnection>{})) {
+                                web_rail_geometry_valid = false;
+                                rail_current_path_reason = "4線の接続は準備中";
+                            }
                             for (const auto& request : pair_requests) {
                                 const auto checked = rail_network.validate_track(request, terrain_heightfield, &water_geography);
                                 web_rail_maximum_grade = std::max(web_rail_maximum_grade, checked.maximum_grade);
@@ -118,17 +130,18 @@
                     const auto web_rail_kind = web_rail_station_active ? "Station" :
                         web_rail_depot_active ? "Depot" : "Track";
                     const auto web_rail_elevation = rail_selected_elevation;
-                    const bool web_double_track = rail_double_track;
+                    const bool web_double_track = rail_track_count >= 2U;
                     const double web_rail_distance = rail_pending_start ?
                         rail_path_length(rail_current_path) : 0.0;
                     const double web_rail_track_multiplier = web_double_track &&
-                        !rail_current_path_crossover ? 2.0 : 1.0;
+                        !rail_current_path_crossover ? static_cast<double>(rail_track_count) : 1.0;
                     const double web_rail_cost_distance = rail_current_path_has_paired_path ?
                         web_rail_distance + rail_path_length(rail_current_paired_path) :
                         web_rail_distance * web_rail_track_multiplier;
                     const double web_rail_cost = scaled_construction_cost(web_rail_station_active ?
                         rail_station_cost_for_layout(rail_station_layout_for_control(
-                            player_ui.active_option)) : web_rail_depot_active ?
+                            player_ui.active_option), app::station_platform_length(
+                                rail_station_layout_for_control(player_ui.active_option), rail_station_platform_cars)) : web_rail_depot_active ?
                             rail_depot_construction_cost : web_rail_estimated_track_cost > 0.0 ?
                                 web_rail_estimated_track_cost : web_rail_cost_distance *
                                     rail::rail_track_construction_cost_per_metre(web_rail_elevation));
@@ -145,7 +158,7 @@
                                 rail_depot_placement_preview.reason : !web_rail_affordable ?
                                     std::string_view{"InsufficientFunds"} :
                                     rail_depot_placement_preview.reason) : !web_rail_geometry_valid ?
-                                rail_current_path_reason : !web_rail_affordable ?
+                                (rail_track_count == 4U && (rail_pending_start_snap || rail_cursor_snap) && !web_four_continuation ? std::string_view{"4線の接続は準備中"} : rail_current_path_reason) : !web_rail_affordable ?
                                     std::string_view{"InsufficientFunds"} : rail_pending_start ?
                                 (construction_anarchy && web_rail_construction_valid ?
                                     std::string_view{"Anarchy"} : rail_current_path_reason) :
@@ -1565,6 +1578,12 @@
                                 rail_central_station_construction_cost)),
                             "Included in rail operations", "10 cars / 2 platforms / 4 tracks",
                             "220 x 38 m", "Clear station site required");
+                        append_catalog_item("rail.station.island", "transport", "station",
+                            rail_available,
+                            catalog_money(scaled_construction_cost(rail_station_cost_for_layout(
+                                rail::RailStationLayout::IslandTwoTrack, 65.0))) + "〜",
+                            "Included in rail operations", "3 cars / 1 platform / 2 tracks",
+                            "Approximately 138 x 22 m including ramps", "Clear station site required");
                         append_catalog_item("rail.depot", "transport", "station", rail_available,
                             catalog_money(scaled_construction_cost(rail_depot_construction_cost)),
                             "Included in rail operations", "8 trainsets", "45 x 29 m",
@@ -1945,6 +1964,10 @@
                         << ",\"label\":\"" << json_escape(web_data_hover_label)
                         << "\",\"value\":\"" << json_escape(web_data_hover_value) << "\"}"
                         << ",\"stationExtension\":{\"available\":" << (player_ui.station_extension_available ? "true" : "false")
+                        << ",\"canExtend\":" << (player_ui.station_extension_available &&
+                            std::none_of(rail_network.stations().begin(), rail_network.stations().end(),
+                                [&](const auto& station) { return station.id == world_selection.current().id &&
+                                    station.layout == rail::RailStationLayout::IslandTwoTrack; }) ? "true" : "false")
                         << ",\"id\":" << (player_ui.station_extension_available ? world_selection.current().id : 0U)
                         << ",\"currentLength\":" << player_ui.station_platform_length
                         << ",\"currentCars\":" << (player_ui.station_platform_length >= 305.0 ? 15U :
@@ -2262,7 +2285,8 @@
                         << ",\"rotationActive\":" << ((web_rail_station_active || web_rail_depot_active) ? "true" : "false")
                         << ",\"rotationDegrees\":" << normalized_degrees(rail_placement_rotation)
                         << ",\"reason\":\"" << json_escape(web_rail_reason) << "\"}"
-                        << ",\"trackCount\":" << (rail_double_track ? 2 : 1)
+                        << ",\"platformCars\":" << rail_station_platform_cars
+                        << ",\"trackCount\":" << rail_track_count
                         << ",\"heightOffset\":" << (rail_smooth_grade ? rail_target_height :
                             rail_selected_elevation==rail::RailElevationMode::Elevated ? 6.0 : 0.0)
                         << ",\"smoothGrade\":" << (rail_smooth_grade ? "true" : "false")

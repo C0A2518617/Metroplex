@@ -52,6 +52,7 @@ std::optional<metroplex::ui::UiControlId> web_ui_control(std::string_view name) 
     if (name == "RailStationUnderground") return RailStationUnderground;
     if (name == "RailStationLocal") return RailStationLocal;
     if (name == "RailStationCentral") return RailStationCentral;
+    if (name == "RailStationIsland") return RailStationIsland;
     if (name == "RailDepot") return RailDepot;
     if (name == "RailService") return RailService;
     if (name == "RailServiceRapid") return RailServiceRapid;

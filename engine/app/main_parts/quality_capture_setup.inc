@@ -268,7 +268,7 @@
                             1.0-static_cast<double>(minimum->position[1]),0,0);
                     }
                 }
-            } else if (quality_kind==L"rail-extra" && quality_index<5) {
+            } else if (quality_kind==L"rail-extra" && quality_index<10) {
                 rail::RailNetwork fixture;
                 for (int tz=-2;tz<=2;++tz) for (int tx=-2;tx<=2;++tx)
                     (void)terrain_heightfield.ensure_resident({tx,tz});
@@ -279,8 +279,43 @@
                         rail::RailStationLayout::LocalThreeCar;
                     if(!fixture.add_station(0,0,"Quality station",terrain_heightfield,2,mode,{},layout))
                         throw std::runtime_error("extra station placement failed");
-                } else if(fixture.add_depot(0,0,terrain_heightfield,8,0.0)==0)
-                    throw std::runtime_error("depot placement failed");
+                } else if (quality_index==4) {
+                    if(fixture.add_depot(0,0,terrain_heightfield,8,0.0)==0)
+                        throw std::runtime_error("depot placement failed");
+                } else if (quality_index<7) {
+                    const auto mode=quality_index==5 ? rail::RailElevationMode::Surface :
+                        rail::RailElevationMode::Elevated;
+                    if(!fixture.add_station(0,0,"Quality island",terrain_heightfield,1,mode,{},
+                            rail::RailStationLayout::IslandTwoTrack))
+                        throw std::runtime_error("island station placement failed");
+                } else {
+                    const std::size_t lane_count = quality_index==8 ? 4U : 2U;
+                    const auto mode = quality_index==9 ? rail::RailElevationMode::Bridge :
+                        rail::RailElevationMode::Elevated;
+                    const double height = terrain_heightfield.sample_render_height(0,0) + 6.0;
+                    rail::RailPlayerBundleRequest bundle{};
+                    bundle.lane_count = lane_count;
+                    for (int x = -30; x <= 30; x += 15)
+                        bundle.centreline.push_back({static_cast<double>(x), 0.0});
+                    std::vector<rail::RailTrackPlacementRequest> requests;
+                    for (std::size_t lane = 0; lane < lane_count; ++lane) {
+                        const double z = (static_cast<double>(lane) - (lane_count - 1.0) * 0.5) *
+                            rail::rail_bundle_spacing_metres;
+                        for (int x = -30; x < 30; x += 15) {
+                            rail::RailTrackPlacementRequest request{static_cast<double>(x), z,
+                                static_cast<double>(x + 15), z, mode, false};
+                            request.start_elevation = height;
+                            request.end_elevation = height;
+                            requests.push_back(request);
+                            bundle.request_lanes.push_back(static_cast<std::uint8_t>(lane));
+                        }
+                    }
+                    terrain::TerrainEditResult edit;
+                    const auto built = fixture.build_tracks_with_earthworks_atomic(requests, terrain_heightfield,
+                        edit, nullptr, {}, &bundle);
+                    if (!built.success())
+                        throw std::runtime_error("bundle structure fixture failed: " + built.error + " status=" + std::to_string(static_cast<int>(built.status)) + " segment=" + std::to_string(built.failed_segment));
+                }
                 specimen=graphics::build_rail_mesh(fixture,0,&terrain_heightfield);
                 if(quality_index==2 || quality_index==3) {
                     const auto minimum=std::min_element(specimen.vertices.begin(),specimen.vertices.end(),

@@ -239,6 +239,14 @@ RailUpgradePlan plan_rail_upgrade(const RailNetwork& network,RailEdgeId edge_id,
     if (selected->second->station_internal) { plan.reason="Station tracks belong to the station layout"; return plan; }
     if (target_tracks!=1 && target_tracks!=2) { plan.reason="Choose single or double track"; return plan; }
     const auto source=corridor(index,*selected->second);
+    const auto contains_quad = [&](const Corridor& path) {
+        return std::any_of(path.edges.begin(), path.edges.end(), [&](RailEdgeId id) {
+            const auto* edge = index.edges.at(id);
+            const auto* bundle = network.bundle(edge->bundle_id);
+            return bundle && bundle->lanes.size() == 4U;
+        });
+    };
+    if (contains_quad(source)) { plan.reason="Four-track bundles cannot be upgraded"; return plan; }
     plan.elevation_mode=selected->second->elevation_mode;
     plan.source_edges=source.edges; plan.paths.push_back(source.points);
     if (source.points.size()<2U || source.loop) { plan.reason="Upgrade a section between junctions or stations"; return plan; }
@@ -278,7 +286,10 @@ RailUpgradePlan plan_rail_upgrade(const RailNetwork& network,RailEdgeId edge_id,
             std::reverse(candidate.nodes.begin(),candidate.nodes.end());
             std::reverse(candidate.edges.begin(),candidate.edges.end());
         }
-        if (parallel_paths(source.points,candidate.points,max_spacing)) { companion=std::move(candidate); break; }
+        if (parallel_paths(source.points,candidate.points,max_spacing)) {
+            if (contains_quad(candidate)) { plan.reason="Four-track bundles cannot be upgraded"; return plan; }
+            companion=std::move(candidate); break;
+        }
         partial_parallel=true;
     }
     if (companion) {

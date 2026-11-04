@@ -1372,7 +1372,7 @@
                         break;
                     case AcceptanceStage::MoveTrackStart:
                         if (player_ui.tool != ui::PlayerTool::Rail ||
-                            player_ui.active_option != ui::UiControlId::RailTrack || rail_double_track) {
+                            player_ui.active_option != ui::UiControlId::RailTrack || rail_track_count != 1U) {
                             (void)web_ui.exercise_test_construction_control(7U);
                             ++construction_acceptance.ui_clicks;
                             advance_acceptance(AcceptanceStage::SelectTrackCategory, 0.50);
@@ -1621,6 +1621,8 @@
             std::optional<rail::RailSnapTarget> rail_cursor_snap;
             std::vector<RailWorldPoint> rail_current_path;
             std::vector<RailWorldPoint> rail_current_paired_path;
+            bool rail_current_bundle_branch = false;
+            std::array<double, 2U> rail_branch_start_heights{};
             const auto rail_alignment_heights = [&](std::span<const RailWorldPoint> path) {
                 if (!rail_smooth_grade || path.empty()) return std::vector<double>{};
                 const auto& end=path.back();
@@ -1669,7 +1671,7 @@
                     if(surface) add_surface(snap->x,snap->z,snap->elevation);
                 };
                 add_snap_surface(rail_pending_start_snap);add_snap_surface(rail_cursor_snap);
-                if(rail_double_track) {
+                if(rail_track_count == 2U) {
                     if(rail_pending_start_snap) add_snap_surface(rail_network.parallel_track_target(*rail_pending_start_snap));
                     if(rail_cursor_snap) add_snap_surface(rail_network.parallel_track_target(*rail_cursor_snap));
                 }
@@ -1688,28 +1690,156 @@
                 }
                 return false;
             };
+            // A merge only extends a single open public endpoint into free space.
+            const auto rail_merge_tapers = [&]() -> std::array<double, 2U> {
+                if (rail_track_count != 2U || bool(rail_pending_start_snap) == bool(rail_cursor_snap)) return {0.0, 0.0};
+                const auto& snap = rail_pending_start_snap ? rail_pending_start_snap : rail_cursor_snap;
+                if (snap->kind != rail::RailSnapKind::Node || rail_network.parallel_track_target(*snap)) return {0.0, 0.0};
+                std::size_t degree = 0U;
+                for (const auto& edge : rail_network.edges()) {
+                    if (!edge.enabled || (edge.from != snap->node_id && edge.to != snap->node_id)) continue;
+                    if (edge.station_internal) return {0.0, 0.0};
+                    ++degree;
+                }
+                if (degree != 1U) return {0.0, 0.0};
+                return rail_pending_start_snap ? std::array<double, 2U>{30.0, 0.0} : std::array<double, 2U>{0.0, 30.0};
+            };
+            const auto rail_tapered_path = [](std::span<const RailWorldPoint> centre, double offset,
+                double taper_start, double taper_end) {
+                // Preserve the exact legacy output, including its handling of degenerate input.
+                if (taper_start == 0.0 && taper_end == 0.0) return rail_offset_path(centre, offset);
+                std::vector<rail::RailAlignmentPoint> alignment;
+                for (const auto& point : centre) alignment.push_back({point.x, point.y});
+                const auto tapered = rail::tapered_offset_path(alignment, offset, taper_start, taper_end);
+                std::vector<RailWorldPoint> result;
+                for (const auto& point : tapered) result.push_back({point.x, point.z});
+                return result;
+            };
+            // Resolve both actual lane points before replacing the legacy paired path.
+            const auto rail_bundle_branch_paths = [&](std::span<const RailWorldPoint> primary,
+                std::vector<RailWorldPoint>& first, std::vector<RailWorldPoint>& second) {
+                if (rail_track_count != 2U || !rail_pending_start_snap || rail_cursor_snap ||
+                    rail_pending_start_snap->kind != rail::RailSnapKind::EdgePoint || primary.size() < 2U) return false;
+                const auto& snap = *rail_pending_start_snap;
+                const auto partner = rail_network.parallel_track_target(snap);
+                if (!partner) return false;
+                const auto edges = rail_network.edges();
+                const auto nodes = rail_network.nodes();
+                const auto edge = std::find_if(edges.begin(), edges.end(), [&](const auto& e) { return e.id == snap.edge_id; });
+                if (edge == edges.end() || !edge->enabled || edge->station_internal || edge->bundle_id == 0U) return false;
+                const auto* bundle = rail_network.bundle(edge->bundle_id);
+                if (!bundle || (bundle->lanes.size() != 2U && bundle->lanes.size() != 4U)) return false;
+                if (bundle->lanes.size() == 4U && edge->lane_index != 1U && edge->lane_index != 2U) return false;
+                const auto from = std::find_if(nodes.begin(), nodes.end(), [&](const auto& n) { return n.id == edge->from; });
+                const auto to = std::find_if(nodes.begin(), nodes.end(), [&](const auto& n) { return n.id == edge->to; });
+                if (from == nodes.end() || to == nodes.end()) return false;
+                const double dx = to->x - from->x, dz = to->z - from->z;
+                const double length2 = dx*dx + dz*dz;
+                if (length2 <= 1.0e-8) return false;
+                const double fraction = std::clamp(((snap.x-from->x)*dx + (snap.z-from->z)*dz)/length2, 0.0, 1.0);
+                const rail::RailBundleEdge* entry = nullptr;
+                for (const auto& lane : bundle->lanes) for (const auto& candidate : lane.edges)
+                    if (candidate.edge_id == edge->id) {
+                        if (entry || lane.lane_index != edge->lane_index) return false;
+                        entry = &candidate;
+                    }
+                if (!entry) return false;
+                const double s = std::lerp(entry->s_begin, entry->s_end, entry->forward ? fraction : 1.0-fraction);
+                const auto points = rail_network.resolve_bundle_station(bundle->id, s);
+                if (!points || points->size() != bundle->lanes.size()) return false;
+                const auto lane_point_near = [](double x, double z, const auto& point) { return std::hypot(x-point.x, z-point.z) <= 0.25; };
+                const rail::RailBundleLanePoint* first_point = nullptr;
+                const rail::RailBundleLanePoint* second_point = nullptr;
+                if (points->size() == 2U) {
+                    first_point = &(*points)[0]; second_point = &(*points)[1];
+                } else {
+                    for (const auto& point : *points) {
+                        if (point.lane_index == 1U) {
+                            if (first_point) return false;
+                            first_point = &point;
+                        } else if (point.lane_index == 2U) {
+                            if (second_point) return false;
+                            second_point = &point;
+                        }
+                    }
+                }
+                if (!first_point || !second_point || first_point->lane_index == second_point->lane_index) return false;
+                const bool match0 = lane_point_near(snap.x, snap.z, *first_point);
+                const bool match1 = lane_point_near(snap.x, snap.z, *second_point);
+                if (match0 == match1) return false;
+                const auto& selected = match0 ? *first_point : *second_point;
+                const auto& other = match0 ? *second_point : *first_point;
+                if (selected.lane_index != edge->lane_index || !lane_point_near(partner->x, partner->z, other) ||
+                    lane_point_near(partner->x, partner->z, selected)) return false;
+                const double chord_x = primary.back().x-primary.front().x;
+                const double chord_z = primary.back().y-primary.front().y;
+                const double chord_length = std::hypot(chord_x, chord_z);
+                if (chord_length <= 1.0e-8 ||
+                    std::abs(selected.tangent_x*chord_z-selected.tangent_z*chord_x)/chord_length < 0.01) return false;
+                const double shift_x = (selected.x + other.x)*0.5 - primary.front().x;
+                const double shift_z = (selected.z + other.z)*0.5 - primary.front().y;
+                std::vector<rail::RailAlignmentPoint> centre;
+                for (const auto& p : primary) centre.push_back({p.x + shift_x, p.y + shift_z});
+                const double tx = centre[1].x-centre[0].x, tz = centre[1].z-centre[0].z;
+                const double side = -tz*(selected.x-other.x) + tx*(selected.z-other.z);
+                if (!std::isfinite(side) || std::abs(side) <= 1.0e-8) return false;
+                const std::array<double, 2U> offsets{side > 0.0 ? 2.2 : -2.2, side > 0.0 ? -2.2 : 2.2};
+                const std::array<rail::RailAlignmentPoint, 2U> starts{{{selected.x, selected.z}, {other.x, other.z}}};
+                const auto paths = rail::branch_lane_paths(centre, offsets, starts, 30.0);
+                // A resolved branch which is too short or degenerate is invalid, not a legacy fallback.
+                first.clear(); second.clear();
+                if (paths.size() == 2U) {
+                    for (const auto& p : paths[0]) first.push_back({p.x, p.z});
+                    for (const auto& p : paths[1]) second.push_back({p.x, p.z});
+                }
+                const auto height = [&](const auto& point) -> std::optional<double> {
+                    const auto e = std::find_if(edges.begin(), edges.end(), [&](const auto& item) { return item.id == point.edge_id; });
+                    if (e == edges.end()) return std::nullopt;
+                    const auto a = std::find_if(nodes.begin(), nodes.end(), [&](const auto& n) { return n.id == e->from; });
+                    const auto b = std::find_if(nodes.begin(), nodes.end(), [&](const auto& n) { return n.id == e->to; });
+                    if (a == nodes.end() || b == nodes.end()) return std::nullopt;
+                    return std::lerp(a->elevation, b->elevation, point.edge_fraction);
+                };
+                const auto h0 = height(selected), h1 = height(other);
+                if (!h0 || !h1) return false;
+                rail_branch_start_heights = {*h0, *h1};
+                return true;
+            };
             // Build and preflight the same centre-derived requests for preview and commit.
             const auto rail_shared_pair_requests = [&](std::span<const RailWorldPoint> centre,
                 std::vector<rail::RailTrackPlacementRequest>& requests,
                 std::span<const RailWorldPoint> paired_first = {},
-                std::span<const RailWorldPoint> paired_second = {}) {
-                if (centre.size() < 2U) return false;
-                const auto first = paired_first.empty() ? rail_offset_path(centre, -2.2) :
-                    std::vector<RailWorldPoint>(paired_first.begin(), paired_first.end());
-                const auto second = paired_second.empty() ? rail_offset_path(centre, 2.2) :
-                    std::vector<RailWorldPoint>(paired_second.begin(), paired_second.end());
-                if (first.size() != centre.size() || second.size() != centre.size()) return false;
-                auto heights = rail_alignment_heights(centre);
+                std::span<const RailWorldPoint> paired_second = {}, unsigned lane_count = 2U,
+                double taper_start = 0.0, double taper_end = 0.0) {
+                if (centre.size() < 2U || (lane_count != 2U && lane_count != 4U) ||
+                    (lane_count != 2U && (!paired_first.empty() || !paired_second.empty() || taper_start != 0.0 || taper_end != 0.0)) ||
+                    ((taper_start != 0.0 || taper_end != 0.0) && (!paired_first.empty() || !paired_second.empty()))) return false;
+                const auto dense_centre = (taper_start != 0.0 || taper_end != 0.0) ?
+                    rail_tapered_path(centre, 0.0, taper_start, taper_end) : std::vector<RailWorldPoint>(centre.begin(), centre.end());
+                if (dense_centre.size() < 2U) return false;
+                std::vector<std::vector<RailWorldPoint>> paths;
+                for (unsigned lane = 0U; lane < lane_count; ++lane) {
+                    const double offset = (static_cast<double>(lane) - (lane_count - 1U) * 0.5) * 4.4;
+                    if (lane == 0U && !paired_first.empty())
+                        paths.emplace_back(paired_first.begin(), paired_first.end());
+                    else if (lane == 1U && !paired_second.empty())
+                        paths.emplace_back(paired_second.begin(), paired_second.end());
+                    else paths.push_back(rail_tapered_path(centre, offset, taper_start, taper_end));
+                    if (paths.back().size() != dense_centre.size()) return false;
+                }
+                auto heights = rail_alignment_heights(dense_centre);
                 if (heights.empty()) {
                     const double offset = rail_selected_elevation == rail::RailElevationMode::Elevated ? 6.0 :
                         rail_selected_elevation == rail::RailElevationMode::Underground ? -6.0 : 0.0;
-                    for (const auto& point : centre)
+                    for (const auto& point : dense_centre)
                         heights.push_back(terrain_heightfield.sample_render_height(point.x, point.y) + offset);
                 }
+                if (taper_start > 0.0 && rail_pending_start_snap) heights.front() = rail_pending_start_snap->elevation;
+                if (taper_end > 0.0 && rail_cursor_snap) heights.back() = rail_cursor_snap->elevation;
                 std::vector<rail::RailTrackPlacementRequest> centre_requests;
-                for (std::size_t i = 1; i < centre.size(); ++i) {
-                    rail::RailTrackPlacementRequest request{centre[i-1].x, centre[i-1].y,
-                        centre[i].x, centre[i].y, rail_selected_elevation, paired_first.empty(),
+                for (std::size_t i = 1; i < dense_centre.size(); ++i) {
+                    rail::RailTrackPlacementRequest request{dense_centre[i-1].x, dense_centre[i-1].y,
+                        dense_centre[i].x, dense_centre[i].y, rail_selected_elevation, paired_first.empty(),
                         transport::network_maximum_average_grade, construction_anarchy};
                     request.start_elevation = heights[i-1]; request.end_elevation = heights[i];
                     request.automatic_structure = rail_smooth_grade;
@@ -1723,21 +1853,27 @@
                     for (int lateral = -4; lateral <= 4; ++lateral) {
                         const double fraction = static_cast<double>(lateral) / 4.0;
                         auto probe = centre_requests[i];
-                        const double scale = 3.9 / 2.2;
-                        probe.start_x = centre[i].x + (second[i].x-centre[i].x)*fraction*scale;
-                        probe.start_z = centre[i].y + (second[i].y-centre[i].y)*fraction*scale;
-                        probe.end_x = centre[i+1].x + (second[i+1].x-centre[i+1].x)*fraction*scale;
-                        probe.end_z = centre[i+1].y + (second[i+1].y-centre[i+1].y)*fraction*scale;
+                        const double outer_offset = (lane_count - 1U) * 0.5 * 4.4;
+                        const double scale = lane_count == 2U ? 3.9 / 2.2 : (outer_offset + 1.7) / outer_offset;
+                        const auto& edge = lane_count == 2U || lateral >= 0 ? paths.back() : paths.front();
+                        const double signed_fraction = lane_count == 2U ? fraction : std::abs(fraction);
+                        probe.start_x = dense_centre[i].x + (edge[i].x-dense_centre[i].x)*signed_fraction*scale;
+                        probe.start_z = dense_centre[i].y + (edge[i].y-dense_centre[i].y)*signed_fraction*scale;
+                        probe.end_x = dense_centre[i+1].x + (edge[i+1].x-dense_centre[i+1].x)*signed_fraction*scale;
+                        probe.end_z = dense_centre[i+1].y + (edge[i+1].y-dense_centre[i+1].y)*signed_fraction*scale;
                         if (!rail_network.validate_track(probe, terrain_heightfield, &water_geography).success()) return false;
                     }
                 }
-                for (const auto* path : {&first, &second}) {
+                for (unsigned lane = 0U; lane < lane_count; ++lane) {
+                    const auto& path = paths[lane];
                     for (std::size_t i = 0; i < centre_requests.size(); ++i) {
                         auto request = centre_requests[i];
-                        request.start_x = (*path)[i].x; request.start_z = (*path)[i].y;
-                        request.end_x = (*path)[i+1].x; request.end_z = (*path)[i+1].y;
-                        if (i == 0U && !paired_first.empty() && rail_pending_start_snap) {
-                            const auto lane_start = path == &first ? rail_pending_start_snap :
+                        request.start_x = path[i].x; request.start_z = path[i].y;
+                        request.end_x = path[i+1].x; request.end_z = path[i+1].y;
+                        if (i == 0U && rail_current_bundle_branch) {
+                            request.start_elevation = rail_branch_start_heights[lane];
+                        } else if (i == 0U && !paired_first.empty() && rail_pending_start_snap) {
+                            const auto lane_start = lane == 0U ? rail_pending_start_snap :
                                 rail_network.parallel_track_target(*rail_pending_start_snap);
                             if (lane_start) request.start_elevation = lane_start->elevation;
                         }
@@ -1746,6 +1882,133 @@
                     }
                 }
                 return true;
+            };
+            struct RailFourTrackContinuation {
+                std::vector<RailWorldPoint> centre;
+                std::vector<std::vector<RailWorldPoint>> paths;
+                std::array<double, 4U> start_elevations;
+                std::vector<rail::RailAllowedConnection> allowed_connections;
+            };
+            const auto rail_four_track_continuation = [&](std::span<const RailWorldPoint> centre,
+                const std::optional<rail::RailSnapTarget>& snap) -> std::optional<RailFourTrackContinuation> {
+                if (!snap || snap->kind != rail::RailSnapKind::Node || rail_cursor_snap || centre.size() < 2U) return std::nullopt;
+                const auto end = rail_network.find_bundle_end_at_node(snap->node_id);
+                if (!end || (end->lanes.size() != 2U && end->lanes.size() != 4U) ||
+                    end->elevations.size() != end->lanes.size()) return std::nullopt;
+                const double dx = centre[1].x-centre[0].x, dz = centre[1].y-centre[0].y;
+                const double length = std::hypot(dx, dz);
+                if (length <= 1.0e-8 || (dx*end->outward_tangent_x + dz*end->outward_tangent_z)/length < 0.9396926207859084)
+                    return std::nullopt;
+                double cx = 0.0, cz = 0.0;
+                std::vector<std::size_t> order;
+                for (std::size_t i = 0; i < end->lanes.size(); ++i) {
+                    cx += end->lanes[i].x; cz += end->lanes[i].z; order.push_back(i);
+                }
+                cx /= end->lanes.size(); cz /= end->lanes.size();
+                std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+                    const auto projection = [&](std::size_t i) {
+                        return -end->outward_tangent_z*(end->lanes[i].x-cx) +
+                            end->outward_tangent_x*(end->lanes[i].z-cz);
+                    };
+                    return projection(a) < projection(b);
+                });
+                std::vector<rail::RailAlignmentPoint> translated;
+                for (const auto& p : centre) translated.push_back({cx+p.x-centre.front().x, cz+p.y-centre.front().y});
+                const std::array<double, 4U> offsets{-6.6, -2.2, 2.2, 6.6};
+                std::array<rail::RailAlignmentPoint, 4U> starts;
+                RailFourTrackContinuation result;
+                for (std::size_t i = 0; i < 4U; ++i) {
+                    const auto index = order[end->lanes.size() == 2U ? i/2U : i];
+                    starts[i] = {end->lanes[index].x, end->lanes[index].z};
+                    result.start_elevations[i] = end->elevations[index];
+                    result.allowed_connections.push_back({static_cast<std::uint32_t>(i), starts[i].x, starts[i].z, 0.25});
+                }
+                const auto paths = rail::branch_lane_paths(translated, offsets, starts, 30.0);
+                const auto dense = rail::tapered_offset_path(translated, 0.0, 30.0, 0.0);
+                for (const auto& p : dense) result.centre.push_back({p.x, p.z});
+                for (const auto& path : paths) {
+                    result.paths.emplace_back();
+                    for (const auto& p : path) result.paths.back().push_back({p.x, p.z});
+                }
+                return result;
+            };
+            const auto rail_four_track_continuation_requests = [&](const RailFourTrackContinuation& continuation,
+                std::vector<rail::RailTrackPlacementRequest>& requests) {
+                const auto& centre = continuation.centre;
+                if (centre.size() < 2U || continuation.paths.size() != 4U) return false;
+                auto heights = rail_alignment_heights(centre);
+                if (heights.empty()) {
+                    const double offset = rail_selected_elevation == rail::RailElevationMode::Elevated ? 6.0 :
+                        rail_selected_elevation == rail::RailElevationMode::Underground ? -6.0 : 0.0;
+                    for (const auto& p : centre) heights.push_back(terrain_heightfield.sample_render_height(p.x, p.y) + offset);
+                }
+                std::vector<rail::RailTrackPlacementRequest> centres;
+                for (std::size_t i = 1; i < centre.size(); ++i) {
+                    rail::RailTrackPlacementRequest request{centre[i-1].x, centre[i-1].y, centre[i].x, centre[i].y,
+                        rail_selected_elevation, true, transport::network_maximum_average_grade, construction_anarchy};
+                    request.start_elevation = heights[i-1]; request.end_elevation = heights[i];
+                    request.automatic_structure = rail_smooth_grade;
+                    const auto checked = rail_network.validate_track(request, terrain_heightfield, &water_geography);
+                    if (!checked.success()) return false;
+                    request.shared_structure = checked.applied_mode;
+                    centres.push_back(request);
+                }
+                for (const auto& path : continuation.paths) if (path.size() != centre.size()) return false;
+                for (std::size_t i = 0; i < centres.size(); ++i) {
+                    for (int lateral = -4; lateral <= 4; ++lateral) {
+                        const auto& edge = lateral >= 0 ? continuation.paths.back() : continuation.paths.front();
+                        const double fraction = std::abs(static_cast<double>(lateral)/4.0) * (8.3/6.6);
+                        auto probe = centres[i];
+                        probe.start_x = centre[i].x+(edge[i].x-centre[i].x)*fraction;
+                        probe.start_z = centre[i].y+(edge[i].y-centre[i].y)*fraction;
+                        probe.end_x = centre[i+1].x+(edge[i+1].x-centre[i+1].x)*fraction;
+                        probe.end_z = centre[i+1].y+(edge[i+1].y-centre[i+1].y)*fraction;
+                        if (!rail_network.validate_track(probe, terrain_heightfield, &water_geography).success()) return false;
+                    }
+                }
+                for (std::size_t lane = 0; lane < 4U; ++lane) for (std::size_t i = 0; i < centres.size(); ++i) {
+                    auto request = centres[i];
+                    const auto& path = continuation.paths[lane];
+                    request.start_x = path[i].x; request.start_z = path[i].y;
+                    request.end_x = path[i+1].x; request.end_z = path[i+1].y;
+                    if (i == 0U) request.start_elevation = continuation.start_elevations[lane];
+                    if (!rail_network.validate_track(request, terrain_heightfield, &water_geography).success()) return false;
+                    requests.push_back(request);
+                }
+                return true;
+            };
+            // build_track can also connect an unsnapped lane endpoint to an existing
+            // node or split an edge. Conservatively reject these in four-track mode.
+            const auto rail_four_track_connects_existing = [&](std::span<const rail::RailTrackPlacementRequest> requests,
+                std::span<const rail::RailAllowedConnection> allowed = {}) {
+                std::map<rail::RailNodeId, const rail::RailNode*> nodes_by_id;
+                for (const auto& node : rail_network.nodes()) nodes_by_id.emplace(node.id, &node);
+                const auto connected = [&](double x, double z) {
+                    for (const auto& node : rail_network.nodes())
+                        if (std::hypot(node.x - x, node.z - z) <= 0.05) return true;
+                    for (const auto& edge : rail_network.edges()) {
+                        if (!edge.enabled || edge.station_internal) continue;
+                        const auto first = nodes_by_id.find(edge.from);
+                        const auto second = nodes_by_id.find(edge.to);
+                        if (first == nodes_by_id.end() || second == nodes_by_id.end()) continue;
+                        const auto* from = first->second;
+                        const auto* to = second->second;
+                        const double dx = to->x - from->x, dz = to->z - from->z;
+                        const double length_squared = dx*dx + dz*dz;
+                        if (length_squared <= 1.0e-8) continue;
+                        const double t = std::clamp(((x-from->x)*dx + (z-from->z)*dz) / length_squared, 0.0, 1.0);
+                        if (std::hypot(x - (from->x + t*dx), z - (from->z + t*dz)) <= 0.05) return true;
+                    }
+                    return false;
+                };
+                const std::size_t segments = allowed.empty() ? 0U : requests.size() / allowed.size();
+                for (std::size_t i = 0; i < requests.size(); ++i) {
+                    const auto& request = requests[i];
+                    const bool allowed_start = segments > 0U && i % segments == 0U &&
+                        std::hypot(request.start_x-allowed[i/segments].x, request.start_z-allowed[i/segments].z) <= allowed[i/segments].tolerance_metres;
+                    if ((!allowed_start && connected(request.start_x, request.start_z)) || connected(request.end_x, request.end_z)) return true;
+                }
+                return false;
             };
             const auto rail_occupied_alignment = [&](std::span<const RailWorldPoint> path) {
                 if(path.size()<2U) return false;

@@ -341,7 +341,8 @@ InspectionModel inspect_station(const rail::RailStation& station, std::span<cons
         station.platform_length_metres==0.0 ? "Legacy compatibility" : std::to_string(spec.maximum_cars) + " cars");
     row(result, "Layout", station.layout==rail::RailStationLayout::LocalThreeCar ? "Side platforms" :
         station.layout==rail::RailStationLayout::CentralTenCar ? "Island platforms" :
-        station.layout==rail::RailStationLayout::CorridorThreeCar ? "Corridor" : "Legacy compact");
+        station.layout==rail::RailStationLayout::CorridorThreeCar ? "Corridor" :
+        station.layout==rail::RailStationLayout::IslandTwoTrack ? "Island Station" : "Legacy compact");
     row(result, "Platforms", std::to_string(station.platforms));
     row(result, "Tracks", std::to_string(spec.tracks));
     const bool shared_gate=station.layout==rail::RailStationLayout::LocalThreeCar &&

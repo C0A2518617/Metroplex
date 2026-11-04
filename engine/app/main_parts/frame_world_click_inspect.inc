@@ -1,3 +1,33 @@
+                const auto pick_demolition_rail = [&](transport::RoadWorldPosition point) {
+                    const double tolerance = std::max(0.8, camera.world_height * 0.015);
+                    double nearest_distance = tolerance;
+                    rail::RailEdgeId nearest_edge = 0U;
+                    double nearest_edge_fraction = 0.5;
+                    for (const auto& edge : rail_network.edges()) {
+                        if (!edge.enabled || edge.station_internal ||
+                            (underground_view != (edge.elevation_mode == rail::RailElevationMode::Underground)))
+                            continue;
+                        const auto from = std::find_if(rail_network.nodes().begin(),
+                            rail_network.nodes().end(), [&](const auto& node) { return node.id == edge.from; });
+                        const auto to = std::find_if(rail_network.nodes().begin(),
+                            rail_network.nodes().end(), [&](const auto& node) { return node.id == edge.to; });
+                        if (from == rail_network.nodes().end() || to == rail_network.nodes().end()) continue;
+                        const double dx = to->x - from->x;
+                        const double dz = to->z - from->z;
+                        const double length_squared = dx * dx + dz * dz;
+                        if (length_squared <= 1.0e-8) continue;
+                        const double fraction = std::clamp(((point.x - from->x) * dx +
+                            (point.y - from->z) * dz) / length_squared, 0.0, 1.0);
+                        const double distance = std::hypot(point.x - (from->x + dx * fraction),
+                            point.y - (from->z + dz * fraction));
+                        if (distance < nearest_distance) {
+                            nearest_distance = distance;
+                            nearest_edge = edge.id;
+                            nearest_edge_fraction = fraction;
+                        }
+                    }
+                    return std::pair{nearest_edge, nearest_edge_fraction};
+                };
                 if (world_click && player_ui.tool == ui::PlayerTool::Inspect) {
                     cancel_station_extension();
                     cancel_station_module();
@@ -252,33 +282,7 @@
                     }
 
                     if (!removed && !demolition_blocked) {
-                        const double tolerance = std::max(0.8, camera.world_height * 0.015);
-                        double nearest_distance = tolerance;
-                        rail::RailEdgeId nearest_edge = 0U;
-                        double nearest_edge_fraction = 0.5;
-                        for (const auto& edge : rail_network.edges()) {
-                            if (!edge.enabled || edge.station_internal ||
-                                (underground_view != (edge.elevation_mode == rail::RailElevationMode::Underground)))
-                                continue;
-                            const auto from = std::find_if(rail_network.nodes().begin(),
-                                rail_network.nodes().end(), [&](const auto& node) { return node.id == edge.from; });
-                            const auto to = std::find_if(rail_network.nodes().begin(),
-                                rail_network.nodes().end(), [&](const auto& node) { return node.id == edge.to; });
-                            if (from == rail_network.nodes().end() || to == rail_network.nodes().end()) continue;
-                            const double dx = to->x - from->x;
-                            const double dz = to->z - from->z;
-                            const double length_squared = dx * dx + dz * dz;
-                            if (length_squared <= 1.0e-8) continue;
-                            const double fraction = std::clamp(((cursor.x - from->x) * dx +
-                                (cursor.y - from->z) * dz) / length_squared, 0.0, 1.0);
-                            const double distance = std::hypot(cursor.x - (from->x + dx * fraction),
-                                cursor.y - (from->z + dz * fraction));
-                            if (distance < nearest_distance) {
-                                nearest_distance = distance;
-                                nearest_edge = edge.id;
-                                nearest_edge_fraction = fraction;
-                            }
-                        }
+                        const auto [nearest_edge, nearest_edge_fraction] = pick_demolition_rail(cursor);
                         if (nearest_edge != 0U) {
                             const auto selected_track = std::find_if(rail_network.edges().begin(),
                                 rail_network.edges().end(), [nearest_edge](const auto& edge) {
@@ -286,12 +290,17 @@
                                 });
                             const bool bundled_track = selected_track != rail_network.edges().end() &&
                                 selected_track->bundle_id != 0U;
-                            const auto removed_segments =
+                            const bool build_operation = selected_track != rail_network.edges().end() &&
+                                selected_track->build_operation_id != 0U;
+                            const auto removed_segments = build_operation ?
+                                rail_network.remove_build_operation(nearest_edge) :
                                 rail_network.remove_track_section(nearest_edge, nearest_edge_fraction);
                             removed = removed_segments != 0U;
                             if (removed) {
                                 refresh_parcels_after_removal = true;
-                                removed_label = bundled_track ? "Rail bundle demolished (1 section)" :
+                                removed_label = build_operation ?
+                                    "Rail build demolished (" + std::to_string(removed_segments) + " segments)" :
+                                    bundled_track ? "Rail bundle demolished (1 section)" :
                                     removed_segments > 1U ?
                                     "Rail section demolished (" +
                                         std::to_string(removed_segments) + " segments)" :
@@ -390,7 +399,7 @@
                             else {
                                 bool rail_placement_succeeded = false;
                                 const auto elevation = rail_selected_elevation;
-                                const bool double_track = rail_double_track;
+                                const bool double_track = rail_track_count == 2U;
                                 std::vector<rail::RailTrackPlacementRequest> requests;
                                 const auto append_path = [&](std::span<const RailWorldPoint> path,
                                     bool allow_automatic_bridge = true) {
@@ -411,13 +420,18 @@
                                     }
                                     return true;
                                 };
+                                const auto merge_tapers = rail_merge_tapers();
                                 const bool paired_track_contract_valid =
+                                    !((merge_tapers[0] > 0.0 || merge_tapers[1] > 0.0) && rail_current_path_reason == "TooShort") &&
                                     rail_current_path_reason != "PairedPortTrackMismatch" &&
                                     rail_current_path_reason != "PairedTrackUnavailable" &&
                                     rail_current_path_reason != "PairedPathInvalid";
+                                const auto four_continuation = rail_track_count == 4U ?
+                                    rail_four_track_continuation(rail_current_path, rail_pending_start_snap) : std::nullopt;
                                 bool request_geometry_valid = (construction_anarchy ?
                                     rail_current_path.size() >= 2U : rail_current_path_valid) &&
-                                    paired_track_contract_valid;
+                                    paired_track_contract_valid &&
+                                    (rail_track_count != 4U || (!rail_pending_start_snap && !rail_cursor_snap) || four_continuation);
                                 const bool paired_track_approach = double_track &&
                                     rail_current_path_has_paired_path;
                                 const bool crossover = double_track && rail_current_path_crossover;
@@ -430,10 +444,17 @@
                                         request_geometry_valid = rail_shared_pair_requests(paired_centre, requests,
                                             rail_current_path, rail_current_paired_path);
                                     } else request_geometry_valid = false;
-                                } else if (request_geometry_valid && double_track && !crossover) {
-                                    request_geometry_valid = rail_shared_pair_requests(rail_current_path, requests);
+                                } else if (request_geometry_valid && (double_track || rail_track_count == 4U) && !crossover) {
+                                    request_geometry_valid = four_continuation ?
+                                        rail_four_track_continuation_requests(*four_continuation, requests) :
+                                        rail_shared_pair_requests(rail_current_path, requests, {}, {}, rail_track_count, merge_tapers[0], merge_tapers[1]);
                                 } else if (request_geometry_valid) {
                                     request_geometry_valid = append_path(rail_current_path);
+                                }
+                                if (rail_track_count == 4U && request_geometry_valid &&
+                                    rail_four_track_connects_existing(requests, four_continuation ? std::span<const rail::RailAllowedConnection>{four_continuation->allowed_connections} : std::span<const rail::RailAllowedConnection>{})) {
+                                    request_geometry_valid = false;
+                                    rail_current_path_reason = "4線の接続は準備中";
                                 }
                                 const bool building_occupied = !construction_anarchy && request_geometry_valid &&
                                     rail_requests_occupied(requests);
@@ -443,6 +464,9 @@
                                 }
                                 if (!request_geometry_valid || requests.empty()) {
                                     const auto* construction_error =
+                                        rail_track_count == 4U && (((rail_pending_start_snap || rail_cursor_snap) && !four_continuation) ||
+                                            rail_current_path_reason == "4線の接続は準備中") ?
+                                            "4線の接続は準備中" :
                                         rail_current_path_reason == "BuildingOccupied" ?
                                             "Rail corridor enters an occupied building parcel" :
                                         rail_current_path_reason == "PairedPortTrackMismatch" ?
@@ -463,23 +487,25 @@
                                     const auto before_construction = rail_network.capture_persistent_state();
                                     terrain::TerrainEditResult rail_earthwork;
                                     rail::RailPlayerBundleRequest bundle_request;
-                                    const auto& bundle_centre = paired_track_approach ? paired_centre : rail_current_path;
+                                    const auto& bundle_centre = four_continuation ? four_continuation->centre : paired_track_approach ? paired_centre : rail_current_path;
+                                    if (four_continuation) bundle_request.allowed_connections = four_continuation->allowed_connections;
                                     for (const auto& point : bundle_centre)
                                         bundle_request.centreline.push_back({point.x, point.y});
-                                    bundle_request.lane_count = double_track && !crossover ? 2U : 1U;
+                                    bundle_request.lane_count = (double_track || rail_track_count == 4U) && !crossover ? rail_track_count : 1U;
                                     bundle_request.request_lanes.resize(requests.size(), 0U);
-                                    if (bundle_request.lane_count == 2U) {
-                                        const auto lane_segments = rail_current_path.size() - 1U;
+                                    if (bundle_request.lane_count >= 2U) {
+                                        const auto lane_segments = requests.size() / bundle_request.lane_count;
                                         // Lane indices follow the centreline's left normal, even
                                         // when the player selected the other existing rail first.
                                         const double pair_dx = requests[lane_segments].start_x - requests[0].start_x;
                                         const double pair_dz = requests[lane_segments].start_z - requests[0].start_z;
                                         const double centre_dx = bundle_centre[1].x - bundle_centre[0].x;
                                         const double centre_dz = bundle_centre[1].y - bundle_centre[0].y;
-                                        const bool second_is_positive = -centre_dz * pair_dx + centre_dx * pair_dz > 0.0;
+                                        const bool second_is_positive = (merge_tapers[0] > 0.0 || merge_tapers[1] > 0.0) ||
+                                            -centre_dz * pair_dx + centre_dx * pair_dz > 0.0;
                                         for (std::size_t i = 0; i < requests.size(); ++i)
                                             bundle_request.request_lanes[i] = static_cast<std::uint8_t>(
-                                                (i >= lane_segments) == second_is_positive ? 1U : 0U);
+                                                (four_continuation || second_is_positive) ? i / lane_segments : bundle_request.lane_count - 1U - i / lane_segments);
                                     }
                                     const auto built = rail_network.build_tracks_with_earthworks_atomic(requests,
                                         terrain_heightfield, rail_earthwork, &water_geography,
@@ -628,16 +654,17 @@
                             }
                         } else if (option == ui::UiControlId::RailStation || option == ui::UiControlId::RailStationSurface ||
                             option == ui::UiControlId::RailStationElevated || option == ui::UiControlId::RailStationUnderground ||
-                            option == ui::UiControlId::RailStationLocal || option == ui::UiControlId::RailStationCentral) {
+                            option == ui::UiControlId::RailStationLocal || option == ui::UiControlId::RailStationCentral || option == ui::UiControlId::RailStationIsland) {
                             const auto station_mode = option == ui::UiControlId::RailStationElevated ? rail::RailElevationMode::Elevated :
                                 option == ui::UiControlId::RailStationUnderground ? rail::RailElevationMode::Underground :
                                 (option == ui::UiControlId::RailStationLocal ||
-                                    option == ui::UiControlId::RailStationCentral) ?
+                                    option == ui::UiControlId::RailStationCentral || option == ui::UiControlId::RailStationIsland) ?
                                     rail_selected_elevation : rail::RailElevationMode::Surface;
                             const auto station_layout = rail_station_layout_for_control(option);
                             const auto station_spec = rail::rail_station_layout_spec(station_layout);
+                            const auto platform_length = app::station_platform_length(station_layout, rail_station_platform_cars);
                             const auto station_cost = scaled_construction_cost(
-                                rail_station_cost_for_layout(station_layout));
+                                rail_station_cost_for_layout(station_layout, platform_length));
                             const bool station_affordable = station_cost <=
                                 visual_finance.available_construction_cash() + 1.0e-6;
                             auto history_before = capture_infrastructure_history();
@@ -649,7 +676,7 @@
                                         rail_network.stations().size() + 1U),
                                     terrain_heightfield, station_spec.platforms, station_mode,
                                     {}, station_layout,
-                                    rail_station_placement_preview.footprint.rotation);
+                                    rail_station_placement_preview.footprint.rotation, platform_length);
                             if (id != 0U) {
                                 refresh_zoned_parcels();
                                 std::string preload_warning;
@@ -918,6 +945,28 @@
                                         configure_road_request(road_tool.parallel_request()), active_custom_road});
                             }
                         }
+                    }
+                    preview_upload_required = true;
+                }
+
+                const bool demolition_hover_active = game_active && world_input_allowed &&
+                    !simulation_priority_mode && player_ui.screen == ui::UiScreen::City &&
+                    player_ui.tool == ui::PlayerTool::Demolition;
+                if (demolition_hover_active != demolition_rail_hover_active ||
+                    (demolition_hover_active && (world_click ||
+                        cached_rail_render_hash == std::numeric_limits<std::uint64_t>::max() ||
+                        cursor.x != demolition_rail_hover_cursor.x || cursor.y != demolition_rail_hover_cursor.y ||
+                        camera.world_height != demolition_rail_hover_height ||
+                        underground_view != demolition_rail_hover_underground))) {
+                    demolition_rail_hover_active = demolition_hover_active;
+                    demolition_rail_hover_cursor = cursor;
+                    demolition_rail_hover_height = camera.world_height;
+                    demolition_rail_hover_underground = underground_view;
+                    demolition_rail_hover_edges.clear();
+                    if (demolition_hover_active) {
+                        const auto [edge, fraction] = pick_demolition_rail(cursor);
+                        (void)fraction;
+                        if (edge != 0U) demolition_rail_hover_edges = rail_network.edges_in_build_operation(edge);
                     }
                     preview_upload_required = true;
                 }

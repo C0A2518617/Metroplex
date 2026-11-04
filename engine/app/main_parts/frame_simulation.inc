@@ -189,7 +189,7 @@
                         player_ui.active_option == ui::UiControlId::RailStationElevated ||
                         player_ui.active_option == ui::UiControlId::RailStationUnderground ||
                         player_ui.active_option == ui::UiControlId::RailStationLocal ||
-                        player_ui.active_option == ui::UiControlId::RailStationCentral);
+                        player_ui.active_option == ui::UiControlId::RailStationCentral || player_ui.active_option == ui::UiControlId::RailStationIsland);
                 const auto rail_active_elevation = rail_selected_elevation;
                 if (rail_track_active && rail_snap_enabled && !rail_upgrade_mode) {
                     const auto snap_elevation = rail_active_elevation;
@@ -213,7 +213,7 @@
                     }
                     if (!rail_cursor_snap) {
                         const double generic_snap_radius = std::clamp(camera.world_height * 0.012,
-                            rail_double_track ? 2.8 : 1.5, 8.0);
+                            rail_track_count == 2U ? 2.8 : 1.5, 8.0);
                         rail_cursor_snap = rail_network.find_snap_target({cursor.x, cursor.y,
                             generic_snap_radius, snap_elevation, true, false, false});
                     }
@@ -246,6 +246,7 @@
                     // sampling so a prior station-port pair or invalid reason
                     // cannot leak into a later free/node endpoint preview.
                     rail_current_paired_path.clear();
+                    rail_current_bundle_branch = false;
                     rail_current_path_auto_curve = false;
                     rail_current_path_valid = true;
                     rail_current_endpoint_alignment_valid = true;
@@ -383,7 +384,19 @@
                     else if (!construction_anarchy && !rail_current_endpoint_alignment_valid)
                         rail_current_path_reason = "SharpAngle";
 
-                    const bool double_track = rail_double_track;
+                    const auto four_continuation = rail_track_count == 4U ?
+                        rail_four_track_continuation(rail_current_path, rail_pending_start_snap) : std::nullopt;
+                    if (rail_track_count == 4U && (rail_pending_start_snap || rail_cursor_snap) && !four_continuation) {
+                        rail_current_path_valid = false;
+                        rail_current_path_reason = "4線の接続は準備中";
+                    }
+                    const bool double_track = rail_track_count == 2U;
+                    const auto merge_tapers = rail_merge_tapers();
+                    const bool merge = merge_tapers[0] > 0.0 || merge_tapers[1] > 0.0;
+                    if (merge && rail_tapered_path(rail_current_path, 0.0, merge_tapers[0], merge_tapers[1]).empty()) {
+                        rail_current_path_valid = false;
+                        rail_current_path_reason = "TooShort";
+                    }
                     const auto is_station_port = [](const std::optional<rail::RailSnapTarget>& snap) {
                         return snap && snap->kind == rail::RailSnapKind::StationPort;
                     };
@@ -405,14 +418,14 @@
                         const auto paired_end = rail_cursor_snap ?
                             rail_network.parallel_track_target(*rail_cursor_snap) :
                             std::optional<rail::RailSnapTarget>{};
-                        if ((rail_pending_start_snap && !paired_start) ||
-                            (rail_cursor_snap && !paired_end)) {
+                        if (!merge && ((rail_pending_start_snap && !paired_start) ||
+                            (rail_cursor_snap && !paired_end))) {
                             // Double track is an explicit two-rail contract.
                             // Never turn it into one rail merely because the
                             // selected existing endpoint has no companion.
                             rail_current_path_valid = false;
                             rail_current_path_reason = "PairedTrackUnavailable";
-                        } else {
+                        } else if (!merge) {
                             const auto paired_start_point = paired_start ?
                                 std::optional<RailWorldPoint>{{paired_start->x, paired_start->z}} :
                                 std::optional<RailWorldPoint>{};
@@ -436,9 +449,17 @@
                                 // The two main tracks remain untouched.
                                 rail_current_path_reason = "Crossover";
                             } else {
-                                rail_current_paired_path = rail_paired_station_path(rail_current_path,
-                                    paired_start_point, paired_end_point);
-                                if (!rail_path_has_constructible_segments(rail_current_paired_path)) {
+                                std::vector<RailWorldPoint> branch_first, branch_second;
+                                rail_current_bundle_branch = rail_bundle_branch_paths(rail_current_path, branch_first, branch_second);
+                                if (rail_current_bundle_branch) {
+                                    rail_current_path = std::move(branch_first);
+                                    rail_current_paired_path = std::move(branch_second);
+                                } else {
+                                    rail_current_paired_path = rail_paired_station_path(rail_current_path,
+                                        paired_start_point, paired_end_point);
+                                }
+                                if (!rail_path_has_constructible_segments(rail_current_path) ||
+                                    !rail_path_has_constructible_segments(rail_current_paired_path)) {
                                     rail_current_path_valid = false;
                                     rail_current_path_reason = "PairedPathInvalid";
                                 } else {
@@ -447,24 +468,51 @@
                             }
                         }
                     }
+                    if (merge && rail_pending_start) {
+                        rail_current_path = rail::sample_vertical_alignment_path<RailWorldPoint>(rail_current_path);
+                        if (rail_tapered_path(rail_current_path, 0.0, merge_tapers[0], merge_tapers[1]).empty()) {
+                            rail_current_path_valid = false;
+                            rail_current_path_reason = "TooShort";
+                        }
+                    }
                     if (!construction_anarchy && rail_current_path_valid) {
                         double minimum_radius = rail_path_minimum_curve_radius(rail_current_path);
                         if (double_track && rail_current_path_has_paired_path) {
                             minimum_radius = std::min(minimum_radius,
                                 rail_path_minimum_curve_radius(rail_current_paired_path));
                         } else if (double_track && !rail_current_path_crossover) {
-                            const auto first = rail_offset_path(rail_current_path, -2.2);
-                            const auto second = rail_offset_path(rail_current_path, 2.2);
+                            const auto first = rail_tapered_path(rail_current_path, -2.2, merge_tapers[0], merge_tapers[1]);
+                            const auto second = rail_tapered_path(rail_current_path, 2.2, merge_tapers[0], merge_tapers[1]);
                             minimum_radius = std::min({minimum_radius,
                                 rail_path_minimum_curve_radius(first),
                                 rail_path_minimum_curve_radius(second)});
+                        }
+                        if (rail_track_count == 4U) {
+                            if (four_continuation) {
+                                minimum_radius = std::numeric_limits<double>::infinity();
+                                if (four_continuation->paths.size() != 4U) minimum_radius = 0.0;
+                                for (const auto& lane : four_continuation->paths)
+                                    minimum_radius = std::min(minimum_radius, rail_path_minimum_curve_radius(lane));
+                            } else {
+                                minimum_radius = std::min(minimum_radius, rail_path_minimum_curve_radius(rail_current_path) - 6.6);
+                                for (const double offset : {-6.6, -2.2, 2.2, 6.6}) {
+                                    const auto lane = rail_offset_path(rail_current_path, offset);
+                                    minimum_radius = std::min(minimum_radius, rail_path_minimum_curve_radius(lane));
+                                    for (std::size_t i = 1U; i < lane.size(); ++i) {
+                                        const double centre_dx = rail_current_path[i].x - rail_current_path[i-1U].x;
+                                        const double centre_dz = rail_current_path[i].y - rail_current_path[i-1U].y;
+                                        if ((lane[i].x-lane[i-1U].x)*centre_dx + (lane[i].y-lane[i-1U].y)*centre_dz <= 0.0)
+                                            minimum_radius = 0.0;
+                                    }
+                                }
+                            }
                         }
                         if (minimum_radius < rail::rail_minimum_curve_radius_metres) {
                             rail_current_path_valid = false;
                             rail_current_path_reason = "CurveTooTight";
                         }
                     }
-                    if (rail_pending_start && ((double_track && !rail_current_path_has_paired_path && !rail_current_path_crossover) ||
+                    if (rail_pending_start && !merge && !rail_current_bundle_branch && !four_continuation && (((double_track || rail_track_count == 4U) && !rail_current_path_has_paired_path && !rail_current_path_crossover) ||
                         (rail_smooth_grade && !rail_alignment_heights(rail_current_path).empty()))) {
                         const auto paired_start_before_sampling = rail_current_paired_path.empty() ?
                             std::optional<RailWorldPoint>{} : std::optional<RailWorldPoint>{rail_current_paired_path.front()};
@@ -478,10 +526,24 @@
                     if (!construction_anarchy && rail_current_path_valid) {
                         // Use the same physical track offsets as commit so
                         // the outer cutting of double track is protected too.
-                        const bool offset_pair = double_track &&
-                            !rail_current_path_has_paired_path && !rail_current_path_crossover;
+                        const bool offset_pair = (double_track || rail_track_count == 4U) &&
+                            (!rail_current_path_has_paired_path || rail_current_bundle_branch) && !rail_current_path_crossover;
                         std::vector<rail::RailTrackPlacementRequest> pair_requests;
-                        const bool pair_valid = !offset_pair || rail_shared_pair_requests(rail_current_path, pair_requests);
+                        std::vector<RailWorldPoint> branch_centre;
+                        if (rail_current_bundle_branch && rail_current_path.size() == rail_current_paired_path.size())
+                            for (std::size_t i = 0; i < rail_current_path.size(); ++i)
+                                branch_centre.push_back({(rail_current_path[i].x + rail_current_paired_path[i].x)*0.5,
+                                    (rail_current_path[i].y + rail_current_paired_path[i].y)*0.5});
+                        const auto sampled_continuation = rail_track_count == 4U ?
+                            rail_four_track_continuation(rail_current_path, rail_pending_start_snap) : std::nullopt;
+                        const bool pair_valid = !offset_pair || (sampled_continuation ?
+                            rail_four_track_continuation_requests(*sampled_continuation, pair_requests) : rail_current_bundle_branch ?
+                            rail_shared_pair_requests(branch_centre, pair_requests, rail_current_path, rail_current_paired_path) :
+                            rail_shared_pair_requests(rail_current_path, pair_requests, {}, {}, rail_track_count, merge_tapers[0], merge_tapers[1]));
+                        if (rail_track_count == 4U && pair_valid && rail_four_track_connects_existing(pair_requests, sampled_continuation ? std::span<const rail::RailAllowedConnection>{sampled_continuation->allowed_connections} : std::span<const rail::RailAllowedConnection>{})) {
+                            rail_current_path_valid = false;
+                            rail_current_path_reason = "4線の接続は準備中";
+                        }
                         if (!pair_valid) {
                             rail_current_path_valid = false;
                             rail_current_path_reason = "InvalidLocation";
@@ -489,7 +551,7 @@
                         const bool primary_occupied = offset_pair ?
                             (pair_valid && rail_requests_occupied(pair_requests)) :
                             rail_occupied_alignment(rail_current_path);
-                        const bool paired_occupied = rail_current_path_has_paired_path &&
+                        const bool paired_occupied = rail_current_path_has_paired_path && !rail_current_bundle_branch &&
                             rail_occupied_alignment(rail_current_paired_path);
                         if (primary_occupied || paired_occupied) {
                             rail_current_path_valid = false;
@@ -744,13 +806,15 @@
                 if (rail_station_active) {
                     const auto station_layout = rail_station_layout_for_control(
                         player_ui.active_option);
-                    const auto station_base_cost = rail_station_cost_for_layout(station_layout);
+                    const auto platform_length = app::station_platform_length(station_layout, rail_station_platform_cars);
+                    const auto station_base_cost = rail_station_cost_for_layout(station_layout, platform_length);
                     rail::RailStation candidate{};
                     candidate.id = rail_network.next_station_id();
                     candidate.layout = station_layout;
+                    candidate.platform_length_metres = platform_length;
                     candidate.elevation_mode = player_ui.active_option == ui::UiControlId::RailStationElevated ? rail::RailElevationMode::Elevated :
                         player_ui.active_option == ui::UiControlId::RailStationUnderground ? rail::RailElevationMode::Underground :
-                        (player_ui.active_option == ui::UiControlId::RailStationLocal || player_ui.active_option == ui::UiControlId::RailStationCentral) ?
+                        (player_ui.active_option == ui::UiControlId::RailStationLocal || player_ui.active_option == ui::UiControlId::RailStationCentral || player_ui.active_option == ui::UiControlId::RailStationIsland) ?
                             rail_selected_elevation : rail::RailElevationMode::Surface;
                     candidate.x = cursor.x;
                     candidate.z = cursor.y;

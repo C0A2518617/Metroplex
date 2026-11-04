@@ -9,6 +9,7 @@ export const UI_COMMAND_FIELDS = {
   roadHeightMode: { mode:"string" }, infoOverlayOpacity: { value:"number", commit:"boolean" },
   networkUpgrade: { kind:"string", enabled:"boolean" },
   roadBuilder: { action:"string", preset:"string?", assetKey:"string?" },
+  railStationPlatformCars: { cars:"number" },
   railTrackConfig: { tracks:"number?", elevation:"string?", height:"number?" },
   railLine: { action:"string" },
   railService: { action:"string", serviceId:"number", name:"string?", fare:"number?", stopIndex:"number?",
@@ -31,6 +32,7 @@ type Shape<K extends UiCommandType> = typeof UI_COMMAND_FIELDS[K];
 type Value<T> = T extends "string" | "string?" ? string : T extends "number" | "number?" ? number : boolean;
 type RequiredKeys<S> = { [P in keyof S]: S[P] extends `${string}?` ? never : P }[keyof S];
 export type UiCommandPayload<K extends UiCommandType> = keyof Shape<K> extends never ? Record<string, never> :
+  K extends "railTrackConfig" ? { tracks?: 1 | 2 | 4; elevation?: string; height?: number } :
   { [P in RequiredKeys<Shape<K>>]: Value<Shape<K>[P]> } &
   { [P in Exclude<keyof Shape<K>, RequiredKeys<Shape<K>>>]?: Value<Shape<K>[P]> };
 export type UiCommandArguments<K extends UiCommandType> = keyof Shape<K> extends never ?

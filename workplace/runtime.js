@@ -365,7 +365,7 @@ window.enrichCityArticle = (source, locale) => {
     ['Waste Incinerator', 'ごみ発電施設'], ['Pocket Park', 'ポケットパーク'],
     ['Station Plaza', '駅前広場'], ['Monthly upkeep', '月間維持費'],
     ['Side platforms', '相対式ホーム'], ['Island platforms', '島式ホーム'], ['Available', '利用可能'], ['Unavailable', '利用不可'],
-    ['Corridor', '通路型'], ['Legacy compact', '旧式小型'], ['Legacy compatibility', '旧仕様との互換'],
+    ['Island Station', '島式駅'], ['Corridor', '通路型'], ['Legacy compact', '旧式小型'], ['Legacy compatibility', '旧仕様との互換'],
     ['Shared IC entrance + footbridge', '共用IC改札・跨線橋'],
     ['Authored station access', 'カスタム駅のアクセス'], ['Layout-specific access', '配線別のアクセス'],
     ['Not provided (stairs only)', '未整備（階段のみ）'], ['Not verified', '未確認'],
@@ -773,7 +773,7 @@ window.enrichCityArticle = (source, locale) => {
     preset => preset.cars === cars && Number.isFinite(preset.length));
   const canPreviewStationExtension = cars => {
     const preset = stationExtensionPreset(cars);
-    return stationExtensionVisible() && !pendingStationExtension && !sentStationExtensionApply &&
+    return stationExtensionVisible() && latestStationExtension.canExtend !== false && !pendingStationExtension && !sentStationExtensionApply &&
       stationExtensionCancelled === null && !pendingStationServices.size && !stationModuleOwnsMap() && preset &&
       Number.isSafeInteger(latestStationExtension.previewRevision) && latestStationExtension.previewRevision >= 0 &&
       Number.isFinite(latestStationExtension.currentLength) &&
@@ -975,6 +975,7 @@ window.enrichCityArticle = (source, locale) => {
       applying ? inspectionCopy('延長を適用中…','Applying extension…') : active ? inspectionCopy(
         `延長後：${state.cars}両・${state.targetLength} m・費用：${formatYen(Number(state.cost))}`,
         `Target: ${state.cars} cars · ${state.targetLength} m · Cost: ${formatYen(Number(state.cost))}`) :
+      visible && state.canExtend === false ? inspectionCopy('この駅はホームを延長できません。','This station cannot be extended.') :
       hasLongerPreset ? inspectionCopy('両数を選ぶとプレビューを表示します。','Choose a length to preview the extension.') :
       inspectionCopy('対応する最大のホーム長です。これ以上は延長できません。','Already at the maximum supported platform length.'));
     const reason = document.getElementById('stationExtensionReason');

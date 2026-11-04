@@ -95,6 +95,7 @@ bool valid_optional_asset_revision(const assets::AssetRevision& revision) noexce
 struct StationTopologyNodeIds {
     std::vector<RailNodeId> ports;
     std::vector<RailNodeId> stops;
+    std::vector<RailNodeId> ramp_nodes;
 };
 
 struct StationTopologyPoint {
@@ -144,15 +145,32 @@ double derived_station_heading_radians(const std::vector<RailNode>& nodes,
 StationTopologyPoint station_port_point(const RailStation& station, std::uint32_t track,
     std::uint32_t end, double heading) noexcept {
     const auto spec = rail_station_spec(station);
-    const double track_offset = rail_station_track_offset(station.layout, track);
-    const double along = end == 0U ? -spec.half_track_length :
-        spec.half_track_length;
+    const bool island = station.layout == RailStationLayout::IslandTwoTrack;
+    const double track_offset = island ? (track == 0U ? -2.2 : 2.2) :
+        rail_station_track_offset(station.layout, track);
+    const double half_length = spec.half_track_length + (island ? 30.0 : 0.0);
+    const double along = end == 0U ? -half_length : half_length;
     const double tx = std::cos(heading);
     const double tz = std::sin(heading);
     const double nx = -tz;
     const double nz = tx;
     return {station.x + tx * along + nx * track_offset,
         station.z + tz * along + nz * track_offset};
+}
+
+// Samples 1 through 6 run from the public port to the inner port.
+StationTopologyPoint station_ramp_point(const RailStation& station, std::uint32_t track,
+    std::uint32_t end, std::uint32_t sample, double heading) noexcept {
+    const double t = static_cast<double>(sample) / 6.0;
+    const double smooth = t * t * (3.0 - 2.0 * t);
+    const double outer = track == 0U ? -2.2 : 2.2;
+    const double inner = rail_station_track_offset(station.layout, track);
+    const double offset = outer + (inner - outer) * smooth;
+    const double along = (end == 0U ? -1.0 : 1.0) *
+        (rail_station_spec(station).half_track_length + 30.0 * (1.0 - t));
+    const double tx = std::cos(heading), tz = std::sin(heading);
+    return {station.x + tx * along - tz * offset,
+        station.z + tz * along + tx * offset};
 }
 
 StationTopologyPoint station_stop_point(const RailStation& station, std::uint32_t track,
@@ -180,11 +198,20 @@ StationTopologyNodeIds station_topology_nodes(const std::vector<RailNode>& nodes
     StationTopologyNodeIds result{};
     result.ports.resize(spec.tracks * 2U);
     result.stops.resize(spec.tracks);
+    if (station.layout == RailStationLayout::IslandTwoTrack)
+        result.ramp_nodes.resize(spec.tracks * 2U * 6U);
     const double heading = derived_station_heading_radians(nodes, edges, station);
     for (std::uint32_t track = 0U; track < spec.tracks; ++track) {
         for (std::uint32_t end = 0U; end < 2U; ++end) {
             const auto point = station_port_point(station, track, end, heading);
             result.ports[track * 2U + end] = topology_node_at(nodes, point.x, point.z, station.elevation);
+            if (station.layout == RailStationLayout::IslandTwoTrack) {
+                for (std::uint32_t sample = 1U; sample <= 6U; ++sample) {
+                    const auto ramp = station_ramp_point(station, track, end, sample, heading);
+                    result.ramp_nodes[(track * 2U + end) * 6U + sample - 1U] =
+                        topology_node_at(nodes, ramp.x, ramp.z, station.elevation);
+                }
+            }
         }
         const auto point = station_stop_point(station, track, heading);
         result.stops[track] = topology_node_at(nodes, point.x, point.z, station.elevation);
@@ -194,7 +221,8 @@ StationTopologyNodeIds station_topology_nodes(const std::vector<RailNode>& nodes
 
 bool contains_topology_node(const StationTopologyNodeIds& topology, RailNodeId node) noexcept {
     return std::find(topology.ports.begin(), topology.ports.end(), node) != topology.ports.end() ||
-        std::find(topology.stops.begin(), topology.stops.end(), node) != topology.stops.end();
+        std::find(topology.stops.begin(), topology.stops.end(), node) != topology.stops.end() ||
+        std::find(topology.ramp_nodes.begin(), topology.ramp_nodes.end(), node) != topology.ramp_nodes.end();
 }
 
 bool same_undirected_endpoints(const RailEdge& edge, RailNodeId first, RailNodeId second) noexcept {
@@ -956,6 +984,15 @@ RailBatchConstructionResult RailNetwork::build_tracks_with_earthworks_atomic(
         bundle_request->lane_count == 0 || bundle_request->lane_count > 4)) {
         result.error = "invalid player bundle request"; return result;
     }
+    // Keep the original topology separate from segments created by this gesture.
+    // Consecutive segments of the new bundle may still share their own nodes.
+    std::unordered_set<RailNodeId> original_nodes;
+    std::unordered_set<RailEdgeId> original_edges;
+    std::vector<bool> used_connections(bundle_request ? bundle_request->allowed_connections.size() : 0U, false);
+    if (bundle_request && bundle_request->lane_count == 4) {
+        for (const auto& node : nodes_) original_nodes.insert(node.id);
+        for (const auto& edge : edges_) original_edges.insert(edge.id);
+    }
     // Validate and construct against untouched terrain, then apply only this
     // transaction's local cut. A later section failure leaves no earthworks.
     for(std::size_t i=0;i<requests.size();++i) {
@@ -965,6 +1002,36 @@ RailBatchConstructionResult RailNetwork::build_tracks_with_earthworks_atomic(
             result.status=built.status;result.failed_segment=i;
             result.error="rail segment "+std::to_string(i)+" failed validation";
             rollback();return result;
+        }
+        if (bundle_request && bundle_request->lane_count == 4) {
+            const auto touches_original = [&](RailNodeId node) {
+                if (original_nodes.contains(node)) return true;
+                // A split retains the original edge ID on one side of the new node.
+                return std::any_of(edges_.begin(), edges_.end(), [&](const RailEdge& edge) {
+                    return original_edges.contains(edge.id) && (edge.from == node || edge.to == node);
+                });
+            };
+            const auto allowed = [&](RailNodeId node_id) {
+                if (!touches_original(node_id)) return true;
+                const auto* node = find_node(node_id);
+                if (!node) return false;
+                for (std::size_t j = 0; j < bundle_request->allowed_connections.size(); ++j) {
+                    const auto& connection = bundle_request->allowed_connections[j];
+                    if (!used_connections[j] && connection.lane == bundle_request->request_lanes[i] &&
+                        std::isfinite(connection.tolerance_metres) && connection.tolerance_metres >= 0.0 &&
+                        std::hypot(node->x - connection.x, node->z - connection.z) <= connection.tolerance_metres) {
+                        used_connections[j] = true;
+                        return true;
+                    }
+                }
+                return false;
+            };
+            if (!allowed(built.from) || !allowed(built.to)) {
+                result.status = RailConstructionStatus::InvalidCoordinate;
+                result.failed_segment = i;
+                result.error = "four-track bundles cannot connect to existing track or nodes";
+                rollback(); return result;
+            }
         }
         result.segments.push_back(built);result.edge_ids.push_back(built.edge);
     }
@@ -1086,7 +1153,7 @@ RailStationId RailNetwork::add_station(double x, double z, std::string name,
     RailStationLayout layout, double heading_radians, double platform_length_metres) {
     const auto sample = terrain.sample_height(x, z);
     if (!sample || !valid_station_document_revision(document_revision, elevation_mode) ||
-        layout > RailStationLayout::CorridorThreeCar ||
+        layout > RailStationLayout::IslandTwoTrack ||
         !std::isfinite(heading_radians) ||
         !rail_station_valid_platform_length(platform_length_metres) ||
         (document_revision.bound() && platform_length_metres != 0.0)) return 0;
@@ -1101,10 +1168,11 @@ RailStationId RailNetwork::add_station(double x, double z, std::string name,
     station.elevation = station_elevation;
     station.platforms = layout == RailStationLayout::LegacyCompact ?
         std::max(1U, platforms) : layout_spec.platforms;
+    const auto capacity_platforms = layout == RailStationLayout::IslandTwoTrack ? 2U : station.platforms;
     station.platform_capacity = layout == RailStationLayout::CentralTenCar ?
-        2400.0 : static_cast<double>(station.platforms) * 600.0;
+        2400.0 : static_cast<double>(capacity_platforms) * 600.0;
     station.passenger_capacity = layout == RailStationLayout::CentralTenCar ?
-        9600.0 : static_cast<double>(station.platforms) * 1200.0;
+        9600.0 : static_cast<double>(capacity_platforms) * 1200.0;
     station.access = 0.5;
     station.elevation_mode = elevation_mode;
     station.document_revision = document_revision;
@@ -1135,6 +1203,9 @@ RailStationExtensionResult RailNetwork::preview_station_extension(
     if (station == nullptr)
         return fail(RailStationExtensionStatus::StationMissing, "station no longer exists");
     result.old_platform_length_metres = rail_station_spec(*station).platform_length;
+    if (station->layout == RailStationLayout::IslandTwoTrack)
+        return fail(RailStationExtensionStatus::InvalidTopology,
+            "island station extension is not supported");
     if (platform_length_metres == 0.0 ||
         !rail_station_valid_platform_length(platform_length_metres))
         return fail(RailStationExtensionStatus::InvalidLength,
@@ -1481,6 +1552,12 @@ std::vector<RailStationPort> RailNetwork::station_ports(RailStationId station_id
     return result;
 }
 
+bool RailNetwork::is_station_topology_node(RailStationId station_id, RailNodeId node) const {
+    const auto* station = find_station(station_id);
+    return station != nullptr && node != 0U &&
+        contains_topology_node(station_topology_nodes(nodes_, edges_, *station), node);
+}
+
 std::vector<RailStationStop> RailNetwork::station_stops(RailStationId station_id) const {
     const auto* station = find_station(station_id);
     if (station == nullptr) return {};
@@ -1767,12 +1844,14 @@ std::optional<RailSnapTarget> RailNetwork::find_snap_target(const RailSnapQuery&
         const auto spec = rail_station_spec(station);
         const double outer_track_offset = std::abs(
             rail_station_track_offset(station.layout, spec.tracks - 1U));
-        const double station_reach = std::hypot(spec.half_track_length,
+        const double station_reach = std::hypot(spec.half_track_length +
+            (station.layout == RailStationLayout::IslandTwoTrack ? 30.0 : 0.0),
             outer_track_offset) + station_topology_position_epsilon;
         if (station.elevation_mode != query.elevation_mode ||
             std::hypot(station.x - query.x, station.z - query.z) > query.radius + station_reach) continue;
         const double heading = derived_station_heading_radians(nodes_, edges_, station);
         const auto topology = station_topology_nodes(nodes_, edges_, station);
+        for (const auto node : topology.ramp_nodes) if (node != 0U) reserved_station_nodes.insert(node);
         for (std::uint32_t track = 0U; track < spec.tracks; ++track) {
             for (std::uint32_t end = 0U; end < 2U; ++end) {
                 const auto node_id = topology.ports[track * 2U + end];
@@ -1874,6 +1953,12 @@ void RailNetwork::ensure_station_topology() {
                 ensure_node(topology.ports[track * 2U + end],
                     station_port_point(station, track, end, heading));
             ensure_node(topology.stops[track], station_stop_point(station, track, heading));
+            if (station.layout == RailStationLayout::IslandTwoTrack) {
+                for (std::uint32_t end = 0U; end < 2U; ++end)
+                    for (std::uint32_t sample = 1U; sample <= 6U; ++sample)
+                        ensure_node(topology.ramp_nodes[(track * 2U + end) * 6U + sample - 1U],
+                            station_ramp_point(station, track, end, sample, heading));
+            }
         }
 
         const auto ensure_internal_edge = [&](RailNodeId first, RailNodeId second, std::uint32_t track) {
@@ -1909,8 +1994,20 @@ void RailNetwork::ensure_station_topology() {
 
         // Each platform stop sits midway along a real, two-piece track.
         for (std::uint32_t track = 0U; track < track_count; ++track) {
-            ensure_internal_edge(topology.ports[track * 2U], topology.stops[track], track);
-            ensure_internal_edge(topology.stops[track], topology.ports[track * 2U + 1U], track);
+            if (station.layout == RailStationLayout::IslandTwoTrack) {
+                for (std::uint32_t end = 0U; end < 2U; ++end) {
+                    RailNodeId previous = topology.ports[track * 2U + end];
+                    for (std::uint32_t sample = 0U; sample < 6U; ++sample) {
+                        const auto next = topology.ramp_nodes[(track * 2U + end) * 6U + sample];
+                        ensure_internal_edge(previous, next, track);
+                        previous = next;
+                    }
+                    ensure_internal_edge(previous, topology.stops[track], track);
+                }
+            } else {
+                ensure_internal_edge(topology.ports[track * 2U], topology.stops[track], track);
+                ensure_internal_edge(topology.stops[track], topology.ports[track * 2U + 1U], track);
+            }
         }
 
         // v1 stations were connected to a loose endpoint near the station
@@ -1972,6 +2069,109 @@ RailBuildOperationId RailNetwork::allocate_build_operation_id() noexcept {
 
 const RailBundle* RailNetwork::bundle(RailBundleId id) const noexcept {
     return find_by_id(bundles_, id);
+}
+
+std::optional<std::vector<RailBundleLanePoint>> RailNetwork::resolve_bundle_station(
+    RailBundleId id, double s) const {
+    const auto* b = bundle(id);
+    if (!b || !std::isfinite(s) || b->centreline.size() < 2U || b->lanes.empty()) return std::nullopt;
+    double length = 0.0;
+    for (std::size_t i = 1; i < b->centreline.size(); ++i) {
+        length += std::hypot(b->centreline[i].x - b->centreline[i - 1].x,
+            b->centreline[i].z - b->centreline[i - 1].z);
+    }
+    if (!std::isfinite(length) || s < 0.0 || s > length) return std::nullopt;
+
+    std::vector<RailBundleLanePoint> points;
+    points.reserve(b->lanes.size());
+    for (const auto& lane : b->lanes) {
+        const RailBundleEdge* selected = nullptr;
+        std::size_t matches = 0;
+        for (const auto& entry : lane.edges) {
+            if (!std::isfinite(entry.s_begin) || !std::isfinite(entry.s_end) || entry.s_begin >= entry.s_end)
+                return std::nullopt;
+            if (s < entry.s_begin || s > entry.s_end) continue;
+            if (++matches > 2U) return std::nullopt;
+            if (selected) {
+                // Only an exact shared endpoint of two intervals is unambiguous.
+                if (!((selected->s_end == s && entry.s_begin == s) ||
+                    (entry.s_end == s && selected->s_begin == s))) return std::nullopt;
+                if (entry.edge_id < selected->edge_id) selected = &entry;
+            } else selected = &entry;
+        }
+        if (!selected) return std::nullopt;
+        const auto* edge = find_edge(selected->edge_id);
+        if (!edge || !std::isfinite(edge->length) || edge->length <= 0.0) return std::nullopt;
+        const auto* from = find_node(edge->from);
+        const auto* to = find_node(edge->to);
+        if (!from || !to) return std::nullopt;
+        const double dx = to->x - from->x, dz = to->z - from->z;
+        const double planar_length = std::hypot(dx, dz);
+        if (!std::isfinite(planar_length) || planar_length <= 0.0) return std::nullopt;
+        const double along = (s - selected->s_begin) / (selected->s_end - selected->s_begin);
+        const double fraction = selected->forward ? along : 1.0 - along;
+        const double direction = selected->forward ? 1.0 : -1.0;
+        points.push_back({lane.lane_index, edge->id, fraction,
+            std::lerp(from->x, to->x, fraction), std::lerp(from->z, to->z, fraction),
+            direction * dx / planar_length, direction * dz / planar_length});
+    }
+    return points;
+}
+
+std::optional<RailBundleEnd> RailNetwork::find_bundle_end_at_node(RailNodeId node) const {
+    if (!find_node(node)) return std::nullopt;
+    const auto degree = [this](RailNodeId id) {
+        return std::count_if(edges_.begin(), edges_.end(), [id](const auto& edge) {
+            return edge.enabled && (edge.from == id || edge.to == id);
+        });
+    };
+    if (degree(node) != 1) return std::nullopt;
+
+    for (const auto& b : bundles_) {
+        if (b.lanes.size() < 2U) continue;
+        for (const bool at_start : {true, false}) {
+            RailBundleEnd result{b.id, 0.0, at_start, {}, {}, 0.0, 0.0};
+            double min_s = std::numeric_limits<double>::infinity();
+            double max_s = -std::numeric_limits<double>::infinity();
+            bool contains_node = false, valid = true;
+            for (const auto& lane : b.lanes) {
+                if (lane.edges.empty()) { valid = false; break; }
+                const auto& entry = at_start ? lane.edges.front() : lane.edges.back();
+                const double end_s = at_start ? entry.s_begin : entry.s_end;
+                const auto* edge = find_edge(entry.edge_id);
+                if (!std::isfinite(end_s) || !edge || !edge->enabled) { valid = false; break; }
+                const auto* from = find_node(edge->from);
+                const auto* to = find_node(edge->to);
+                if (!from || !to) { valid = false; break; }
+                const bool use_from = at_start == entry.forward;
+                const auto* endpoint = use_from ? from : to;
+                if (degree(endpoint->id) != 1) { valid = false; break; }
+                const double dx = to->x - from->x, dz = to->z - from->z;
+                const double length = std::hypot(dx, dz);
+                if (!std::isfinite(length) || length <= 0.0) { valid = false; break; }
+                const double direction = entry.forward ? 1.0 : -1.0;
+                const double tx = direction * dx / length, tz = direction * dz / length;
+                result.lanes.push_back({lane.lane_index, edge->id, use_from ? 0.0 : 1.0,
+                    endpoint->x, endpoint->z, tx, tz});
+                result.elevations.push_back(endpoint->elevation);
+                result.s += end_s;
+                min_s = std::min(min_s, end_s);
+                max_s = std::max(max_s, end_s);
+                result.outward_tangent_x += tx;
+                result.outward_tangent_z += tz;
+                contains_node = contains_node || endpoint->id == node;
+            }
+            if (!valid || !contains_node || max_s - min_s > 1.0e-3) continue;
+            const double tangent_length = std::hypot(result.outward_tangent_x, result.outward_tangent_z);
+            if (!std::isfinite(tangent_length) || tangent_length <= 1.0e-12) continue;
+            const double outward = at_start ? -1.0 : 1.0;
+            result.outward_tangent_x *= outward / tangent_length;
+            result.outward_tangent_z *= outward / tangent_length;
+            result.s /= static_cast<double>(b.lanes.size());
+            return result;
+        }
+    }
+    return std::nullopt;
 }
 
 RailBundleId RailNetwork::create_bundle(RailBuildOperationId operation,
@@ -2315,6 +2515,59 @@ std::size_t RailNetwork::remove_track_section(RailEdgeId id, double edge_fractio
     (void)repair_disconnected_services();
     recompute_hash();
     return section.size();
+}
+
+std::vector<RailEdgeId> RailNetwork::edges_in_build_operation(RailEdgeId id) const {
+    const auto* selected = find_edge(id);
+    if (selected == nullptr || !selected->enabled || selected->station_internal ||
+        selected->build_operation_id == 0U) return {};
+    std::vector<RailEdgeId> result;
+    for (const auto& edge : edges_) {
+        if (edge.enabled && !edge.station_internal &&
+            edge.build_operation_id == selected->build_operation_id) result.push_back(edge.id);
+    }
+    return result;
+}
+
+std::size_t RailNetwork::remove_build_operation(RailEdgeId id) {
+    const auto removal_order = edges_in_build_operation(id);
+    if (removal_order.empty()) return 0U;
+    const auto before = *this;
+    const std::unordered_set<RailEdgeId> removed(removal_order.begin(), removal_order.end());
+    std::unordered_set<RailNodeId> endpoints;
+    for (const auto& edge : edges_) if (removed.contains(edge.id)) {
+        endpoints.insert(edge.from);
+        endpoints.insert(edge.to);
+    }
+    for (const auto edge_id : removal_order) remove_bundle_edge(edge_id);
+    std::erase_if(edges_, [&](const RailEdge& edge) { return removed.contains(edge.id); });
+    for (auto& service : services_) {
+        const bool affected = std::any_of(service.route_edges.begin(), service.route_edges.end(),
+            [&](RailEdgeId edge_id) { return removed.contains(edge_id); });
+        std::erase_if(service.route_edges, [&](RailEdgeId edge_id) { return removed.contains(edge_id); });
+        if (affected) service.state = RailOperatingState::Disconnected;
+    }
+    ensure_station_topology();
+    std::unordered_set<RailNodeId> protected_nodes;
+    for (const auto& edge : edges_) {
+        protected_nodes.insert(edge.from);
+        protected_nodes.insert(edge.to);
+    }
+    for (const auto& station : stations_) {
+        const auto topology = station_topology_nodes(nodes_, edges_, station);
+        for (const auto node_id : endpoints)
+            if (contains_topology_node(topology, node_id)) protected_nodes.insert(node_id);
+    }
+    for (const auto& depot : depots_)
+        protected_nodes.insert(topology_node_at(nodes_, depot.x, depot.z, depot.elevation));
+    std::erase_if(nodes_, [&](const RailNode& node) {
+        return endpoints.contains(node.id) && !protected_nodes.contains(node.id);
+    });
+    recompute_connectivity();
+    (void)repair_disconnected_services();
+    recompute_hash();
+    if (!validate_bundles()) { *this = before; return 0U; }
+    return removal_order.size();
 }
 
 bool RailNetwork::remove_station(RailStationId id) {
@@ -2964,7 +3217,7 @@ bool RailNetwork::validate_invariants() const noexcept {
     for (const auto& station : stations_) {
         if (station.id == 0U || !std::isfinite(station.x) || !std::isfinite(station.z) ||
             !std::isfinite(station.elevation) || !std::isfinite(station.heading_radians) ||
-            station.layout > RailStationLayout::CorridorThreeCar ||
+            station.layout > RailStationLayout::IslandTwoTrack ||
             !rail_station_valid_platform_length(station.platform_length_metres) ||
             !rail_station_validate_modules(station) ||
             (station.document_revision.bound() && station.platform_length_metres != 0.0) ||

@@ -111,7 +111,7 @@ enum class RailSnapKind : std::uint8_t {
 // CorridorThreeCar upgrades the fixture's narrow double-track corridor while
 // retaining its running-track centres; it is not a third construction product.
 enum class RailStationLayout : std::uint8_t {
-    LegacyCompact, LocalThreeCar, CentralTenCar, CorridorThreeCar
+    LegacyCompact, LocalThreeCar, CentralTenCar, CorridorThreeCar, IslandTwoTrack
 };
 
 struct RailStationLayoutSpec {
@@ -138,6 +138,10 @@ struct RailStationLayoutSpec {
         // Upgrade an existing 3.1 m centreline corridor without moving its
         // running tracks. Side platforms leave 1.5 m for the half-car envelope.
         return {2U, 2U, 3U, 65.0, 34.0, 3.1, 75.0, 28.0};
+    case RailStationLayout::IslandTwoTrack:
+        // The 30 m approaches at both ends and 5 m beyond each public port
+        // belong to the station site. The original 75 m leaves only 3.5 m.
+        return {1U, 2U, 3U, 65.0, 34.0, 0.0, 138.0, 22.0};
     case RailStationLayout::LegacyCompact:
     default:
         return {};
@@ -151,6 +155,8 @@ struct RailStationLayoutSpec {
     // at one uniform 4.4 m pitch.  The outer tracks need a real platform bay
     // between them and the inner pair; otherwise the platform slab is drawn
     // over both rails.  The inner pair retain the ordinary double-track pitch.
+    if (layout == RailStationLayout::IslandTwoTrack)
+        return track_index == 0U ? -4.1 : 4.1;
     if (layout == RailStationLayout::CentralTenCar) {
         switch (track_index) {
         case 0U: return -10.4;
@@ -166,6 +172,8 @@ struct RailStationLayoutSpec {
 [[nodiscard]] constexpr double rail_station_platform_offset(
     RailStationLayout layout, std::uint32_t platform_index,
     std::uint32_t platform_count = 2U) noexcept {
+    // Both tracks share the single platform at the station centre.
+    if (layout == RailStationLayout::IslandTwoTrack) return 0.0;
     if (layout == RailStationLayout::CentralTenCar)
         return platform_index == 0U ? -6.3 : 6.3;
     if (layout == RailStationLayout::LocalThreeCar)
@@ -179,7 +187,8 @@ struct RailStationLayoutSpec {
 
 // Signed local lateral direction from each physical track into its platform.
 [[nodiscard]] constexpr double rail_station_boarding_side(RailStationLayout layout,unsigned track) noexcept {
-    if(layout==RailStationLayout::CentralTenCar)return track%2U==0U?1.:-1.;
+    if(layout==RailStationLayout::CentralTenCar || layout==RailStationLayout::IslandTwoTrack)
+        return track%2U==0U?1.:-1.;
     return track==0U?-1.:1.;
 }
 
@@ -187,7 +196,7 @@ struct RailStationLayoutSpec {
 // a seemingly harmless full-width value cannot cover a station track again.
 [[nodiscard]] constexpr double rail_station_platform_half_width(
     RailStationLayout layout) noexcept {
-    return layout == RailStationLayout::CentralTenCar ? 2.55 : 1.45;
+    return layout == RailStationLayout::CentralTenCar || layout == RailStationLayout::IslandTwoTrack ? 2.55 : 1.45;
 }
 
 // Compatibility geometry for old saves and low-level fixtures. New gameplay
@@ -235,11 +244,19 @@ struct RailBundleEdge {
     bool forward = true;
 };
 
+struct RailAllowedConnection {
+    std::uint32_t lane;
+    double x;
+    double z;
+    double tolerance_metres = 0.25;
+};
+
 // Optional player construction metadata; request_lanes parallels the request list.
 struct RailPlayerBundleRequest {
     std::vector<RailAlignmentPoint> centreline;
     std::vector<std::uint8_t> request_lanes;
     std::size_t lane_count = 1;
+    std::vector<RailAllowedConnection> allowed_connections;
 };
 
 struct RailConstructionEdgeRecord {
@@ -262,6 +279,24 @@ struct RailBundle {
     std::vector<RailAlignmentPoint> centreline;
     double spacing_metres = rail_bundle_spacing_metres;
     std::vector<RailBundleLane> lanes; // One to four, ordered laterally.
+};
+
+// Fraction follows edge from-to; the unit tangent follows increasing bundle s.
+struct RailBundleLanePoint {
+    std::uint32_t lane_index;
+    RailEdgeId edge_id;
+    double edge_fraction;
+    double x, z;
+    double tangent_x, tangent_z;
+};
+
+struct RailBundleEnd {
+    RailBundleId bundle_id;
+    double s; // Mean of the lane-end centreline distances (spread <= 1e-3 m).
+    bool at_start;
+    std::vector<RailBundleLanePoint> lanes; // Actual lane endpoints, in bundle order.
+    std::vector<double> elevations;
+    double outward_tangent_x, outward_tangent_z; // Normalized mean lane tangent, pointing out.
 };
 
 struct RailEdge {
@@ -902,6 +937,9 @@ public:
     // click along the edge's from-to direction. Unbundled tracks retain the
     // existing corner and elevation boundaries.
     [[nodiscard]] std::size_t remove_track_section(RailEdgeId id, double edge_fraction = 0.5);
+    // Player-built edges from the same nonzero operation, across all lanes.
+    [[nodiscard]] std::vector<RailEdgeId> edges_in_build_operation(RailEdgeId id) const;
+    [[nodiscard]] std::size_t remove_build_operation(RailEdgeId id);
     bool remove_station(RailStationId id);
     bool remove_depot(RailDepotId id);
     RailServiceId create_service(std::string name, RailServiceType type,
@@ -934,6 +972,7 @@ public:
     // so these accessors are safe for both new games and v1 saves.
     [[nodiscard]] std::vector<RailStationPort> station_ports(RailStationId station) const;
     [[nodiscard]] std::vector<RailStationStop> station_stops(RailStationId station) const;
+    [[nodiscard]] bool is_station_topology_node(RailStationId station, RailNodeId node) const;
     // Generic stations normally face east-west.  A restored legacy station
     // whose centre is an endpoint of an authored approach instead inherits
     // that approach tangent, keeping its physical ports and render asset on
@@ -1022,6 +1061,12 @@ public:
         std::string* error = nullptr);
     [[nodiscard]] std::span<const RailBundle> bundles() const noexcept { return bundles_; }
     [[nodiscard]] const RailBundle* bundle(RailBundleId id) const noexcept;
+    // Returns one point per lane, or nullopt if s cannot be resolved for every lane.
+    // At a shared interval endpoint, the lower edge ID is selected.
+    [[nodiscard]] std::optional<std::vector<RailBundleLanePoint>> resolve_bundle_station(
+        RailBundleId bundle, double s) const;
+    // Resolves a free end of a multi-lane bundle from any of its end nodes.
+    [[nodiscard]] std::optional<RailBundleEnd> find_bundle_end_at_node(RailNodeId node) const;
     [[nodiscard]] bool validate_bundles(std::string* error = nullptr) const;
 
     [[nodiscard]] std::span<const RailNode> nodes() const noexcept { return nodes_; }

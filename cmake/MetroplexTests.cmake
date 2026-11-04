@@ -63,6 +63,7 @@ metroplex_add_test(private_procurement_save TIMEOUT 60 LABELS "building;cpu;econ
 metroplex_add_test(product_service_snapshot LABELS "cpu")
 metroplex_add_test(pv_city_map LABELS "cpu;filesystem;geodata;graphics;pv")
 metroplex_add_test(rail_station_extension TIMEOUT 120 LABELS "cpu;graphics;rail;regression")
+metroplex_add_test(rail_taper LABELS "cpu")
 metroplex_add_test(rail_upgrade LABELS "cpu")
 metroplex_add_test(resource_profitability TIMEOUT 60 LABELS "cpu;economy;regression;resources")
 metroplex_add_test(road_distribution LABELS "cpu")

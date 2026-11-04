@@ -58,6 +58,7 @@ describe("React command wire schema", () => {
     expect(()=>assertCommandPayload("roadHeightMode",{mode:"FollowTerrain"})).not.toThrow();
     expect(()=>assertCommandPayload("infoOverlayOpacity",{value:.75,commit:false})).not.toThrow();
     expect(()=>assertCommandPayload("railTrackConfig",{height:6})).not.toThrow();
+    expect(()=>assertCommandPayload("railTrackConfig",{tracks:4})).not.toThrow();
     expect(()=>assertCommandPayload("municipalityBrush",{active:false})).not.toThrow();
   });
 
@@ -86,6 +87,9 @@ function compileTimeContracts() {
   sendCommand("roadElevation",{height:6,type:"control"});
   // @ts-expect-error number fields are not strings
   sendCommand("roadElevation",{height:"6"});
+  sendCommand("railTrackConfig",{tracks:4});
+  // @ts-expect-error only supported track counts may be sent
+  sendCommand("railTrackConfig",{tracks:3});
   // @ts-expect-error readiness has no payload fields
   sendCommand("hudReady",{value:1});
 }

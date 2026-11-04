@@ -1,5 +1,6 @@
 // Regression coverage for explicit civic-concourse state and historical station saves.
 #include "engine/persistence/world_save.h"
+#include "engine/rail/rail_taper_path.h"
 
 #include <algorithm>
 #include <array>
@@ -282,6 +283,37 @@ void station_save_regressions() {
             check_stations(*loaded, renamed_rail, explicit_flags);
         }
     }
+}
+
+void island_station_save_roundtrip() {
+    auto state = std::make_unique<persistence::WorldSaveState>();
+    terrain::TerrainConfig config{};
+    config.fixture = terrain::TerrainFixture::Flat;
+    config.water_level = -100;
+    terrain::TerrainHeightfield terrain(config);
+    (void)terrain.update_residency(0, 0, 8U);
+    rail::RailNetwork network;
+    const auto id = network.add_station(12.0, 18.0, "Island", terrain, 2U,
+        rail::RailElevationMode::Surface, {}, rail::RailStationLayout::IslandTwoTrack, .37);
+    require(id != 0U && network.validate_invariants(), "island station construction failed");
+    state->rail = network.capture_persistent_state();
+    const auto path = std::filesystem::temp_directory_path() / ("metroplex-island-station-" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".save");
+    struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code e; std::filesystem::remove(path, e); } } cleanup{path};
+    save(path, *state);
+    auto loaded = std::make_unique<persistence::WorldSaveState>();
+    load(path, *loaded);
+    rail::RailNetwork restored;
+    require(restored.restore_persistent_state(loaded->rail) && restored.validate_invariants(),
+        "island station restore failed");
+    require(restored.stations().size() == 1U, "island station missing after restore");
+    const auto& before = network.stations().front();
+    const auto& after = restored.stations().front();
+    require(static_cast<std::uint8_t>(after.layout) == 4U && after.layout == before.layout &&
+        after.id == id && after.x == before.x && after.z == before.z &&
+        after.elevation == before.elevation && after.heading_radians == before.heading_radians &&
+        after.platforms == before.platforms && after.platform_capacity == before.platform_capacity &&
+        after.passenger_capacity == before.passenger_capacity, "island station changed on disk");
 }
 
 void station_length_save_regressions() {
@@ -573,6 +605,105 @@ void station_module_save_regressions() {
 }
 
 
+// A four-lane (quad track) bundle survives a save round trip with its lane order, offsets and edges.
+void quad_bundle_save_roundtrip() {
+    terrain::TerrainConfig config{}; config.fixture=terrain::TerrainFixture::Flat; config.water_level=-100;
+    terrain::TerrainHeightfield terrain(config); (void)terrain.update_residency(100,0,12U);
+    rail::RailNetwork network;
+    const double offsets[4]{-6.6,-2.2,2.2,6.6};
+    std::vector<rail::RailAlignmentPoint> centre{{0,0},{100,0}};
+    std::vector<std::vector<rail::RailBundleEdge>> lanes;
+    for (int lane=0;lane<4;++lane) {
+        const auto built=network.build_track({0,offsets[lane],100,offsets[lane]},terrain);
+        require(built.success(), "quad bundle fixture track");
+        lanes.push_back({{built.edge,0,100,true}});
+    }
+    const auto operation=network.allocate_build_operation_id();
+    const auto bundle=network.create_bundle(operation,centre,4.4,lanes);
+    require(bundle!=0U && network.validate_bundles() && network.bundles().size()==1U &&
+        network.bundles()[0].lanes.size()==4U, "quad bundle creation");
+    for (std::size_t lane=0;lane<4U;++lane)
+        require(std::abs(network.bundles()[0].lanes[lane].lateral_offset_metres-offsets[lane])<1.0e-6,
+            "quad bundle lane offset");
+    auto state=std::make_unique<persistence::WorldSaveState>(); state->rail=network.capture_persistent_state();
+    auto loaded=std::make_unique<persistence::WorldSaveState>();
+    const auto path=std::filesystem::temp_directory_path()/("metroplex-quad-bundle-save-"+
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".save");
+    struct Cleanup { std::filesystem::path path; ~Cleanup(){std::error_code e;std::filesystem::remove(path,e);} } cleanup{path};
+    save(path,*state); load(path,*loaded);
+    rail::RailNetwork restored;
+    require(restored.restore_persistent_state(loaded->rail) && restored.validate_bundles(), "quad bundle restore");
+    require(restored.state_hash()==network.state_hash(), "quad bundle hash changed");
+    require(loaded->rail.bundles.size()==1U && loaded->rail.bundles[0].lanes.size()==4U, "quad bundle lane count changed");
+    for (std::size_t lane=0;lane<4U;++lane) {
+        const auto& a=state->rail.bundles[0].lanes[lane]; const auto& b=loaded->rail.bundles[0].lanes[lane];
+        require(a.lane_index==b.lane_index && a.lateral_offset_metres==b.lateral_offset_metres &&
+            a.edges.size()==b.edges.size() && a.edges[0].edge_id==b.edges[0].edge_id, "quad bundle lane changed");
+    }
+    // Demolishing any lane of the restored bundle removes all four lanes as one build operation.
+    const auto selected=restored.bundles()[0].lanes[2].edges[0].edge_id;
+    require(restored.remove_track_section(selected)==4U && restored.edges().empty() &&
+        restored.bundles().empty() && restored.validate_bundles(), "quad bundle demolition");
+}
+
+// Joined bundles retain their topology and operation membership through the save format.
+void joined_quad_save_roundtrip() {
+    terrain::TerrainConfig config{}; config.fixture = terrain::TerrainFixture::Flat; config.water_level = -100;
+    terrain::TerrainHeightfield terrain(config); (void)terrain.update_residency(100, 0, 12U);
+    for (const std::size_t main_lanes : {4U, 2U}) {
+        rail::RailNetwork network;
+        terrain::TerrainEditResult edit;
+        rail::RailPlayerBundleRequest main_spec{{{0, 20}, {120, 20}}, {}, main_lanes};
+        std::vector<rail::RailTrackPlacementRequest> main_requests;
+        for (std::size_t lane = 0; lane < main_lanes; ++lane) {
+            const double z = 20.0 + (static_cast<double>(lane) - (main_lanes - 1.0) / 2.0) * 4.4;
+            main_requests.push_back({0, z, 120, z});
+            main_spec.request_lanes.push_back(static_cast<std::uint8_t>(lane));
+        }
+        require(network.build_tracks_with_earthworks_atomic(main_requests, terrain, edit, nullptr, {}, &main_spec).success(), "joined quad main build");
+        const auto main_id = network.bundles()[0].id;
+        const auto station = network.resolve_bundle_station(main_id, 120.0);
+        require(station && station->size() == main_lanes, "joined quad station");
+        std::vector<rail::RailAlignmentPoint> starts;
+        for (std::size_t lane = 0; lane < 4; ++lane) {
+            const auto& point = (*station)[main_lanes == 4 ? lane : lane / 2];
+            starts.push_back({point.x, point.z});
+        }
+        constexpr double angle = 3.14159265358979323846 / 60.0;
+        const std::vector<rail::RailAlignmentPoint> centre{{120, 20}, {120 + 60 * std::cos(angle), 20 + 60 * std::sin(angle)}};
+        const std::vector<double> offsets{-6.6, -2.2, 2.2, 6.6};
+        const auto paths = rail::branch_lane_paths(centre, offsets, starts, 30.0);
+        require(paths.size() == 4U, "joined quad paths");
+        rail::RailPlayerBundleRequest spec{centre, {}, 4};
+        std::vector<rail::RailTrackPlacementRequest> requests;
+        for (std::uint8_t lane = 0; lane < 4; ++lane) {
+            spec.allowed_connections.push_back({lane, starts[lane].x, starts[lane].z});
+            for (std::size_t i = 1; i < paths[lane].size(); ++i) {
+                const auto& a = paths[lane][i-1]; const auto& b = paths[lane][i];
+                requests.push_back({a.x, a.z, b.x, b.z}); spec.request_lanes.push_back(lane);
+            }
+        }
+        require(network.build_tracks_with_earthworks_atomic(requests, terrain, edit, nullptr, {}, &spec).success() &&
+            network.validate_bundles() && network.bundles().size() == 2U, "joined quad branch build");
+        const auto branch_id = network.bundles().back().id;
+        const auto selected = network.bundle(branch_id)->lanes[0].edges[0].edge_id;
+        auto state = std::make_unique<persistence::WorldSaveState>(); state->rail = network.capture_persistent_state();
+        auto loaded = std::make_unique<persistence::WorldSaveState>();
+        const auto path = std::filesystem::temp_directory_path() / ("metroplex-joined-quad-" +
+            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".save");
+        struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code e; std::filesystem::remove(path, e); } } cleanup{path};
+        save(path, *state); load(path, *loaded);
+        rail::RailNetwork restored;
+        require(restored.restore_persistent_state(loaded->rail) && restored.validate_bundles() &&
+            restored.state_hash() == network.state_hash(), "joined quad save restore");
+        require(restored.bundle(main_id) && restored.bundle(branch_id), "joined quad saved bundles");
+        const auto count = restored.edges_in_build_operation(selected).size();
+        require(count > 0U && restored.remove_build_operation(selected) == count &&
+            restored.bundle(main_id) && !restored.bundle(branch_id) && restored.validate_bundles(),
+            "joined quad saved operation removal");
+    }
+}
+
 void bundle_save_regressions() {
     terrain::TerrainConfig config{}; config.fixture=terrain::TerrainFixture::Flat; config.water_level=-100;
     terrain::TerrainHeightfield terrain(config); (void)terrain.update_residency(100,0,12U);
@@ -682,7 +813,10 @@ void bundle_save_regressions() {
 int main() {
     try {
         bundle_save_regressions();
+        quad_bundle_save_roundtrip();
+        joined_quad_save_roundtrip();
         station_save_regressions();
+        island_station_save_roundtrip();
         station_length_save_regressions();
         connected_extension_save_regressions();
         station_module_save_regressions();

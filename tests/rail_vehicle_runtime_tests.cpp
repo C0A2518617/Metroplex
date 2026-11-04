@@ -577,6 +577,44 @@ int main() {
     RailVehicleRuntime port_runtime(runtime_config());
     CHECK(port_runtime.bind_service(port_network, port_service, motion_spec(), 1U).success());
 
+    // Island ramps expand each public route into multiple physical segments.
+    {
+        RailNetwork island_network;
+        auto island_terrain = make_flat_terrain();
+        (void)island_terrain.update_residency(250.0, 90.0, 20U);
+        std::array<metroplex::rail::RailStationId, 3U> islands{};
+        for (std::size_t i = 0U; i < islands.size(); ++i) {
+            islands[i] = island_network.add_station(static_cast<double>(i) * 250.0, 90.0,
+                "Island", island_terrain, 2U, metroplex::rail::RailElevationMode::Surface, {},
+                metroplex::rail::RailStationLayout::IslandTwoTrack);
+            CHECK(islands[i] != 0U);
+        }
+        for (unsigned track = 0U; track < 2U; ++track) {
+            std::vector<RailEdgeId> route;
+            std::vector<RailServiceStop> stops;
+            for (const auto id : islands) {
+                const auto station_stops = island_network.station_stops(id);
+                stops.push_back({id, station_stops[track].node_id, 0U, track});
+            }
+            for (std::size_t i = 0U; i + 1U < islands.size(); ++i) {
+                const auto from = island_network.station_port(islands[i], track, 1U);
+                const auto to = island_network.station_port(islands[i + 1U], track, 0U);
+                CHECK(from && to);
+                const auto built = island_network.build_track({from->x, from->z, to->x, to->z}, island_terrain);
+                CHECK(built.success());
+                route.push_back(built.edge);
+            }
+            const auto found = island_network.route_between_stops(stops[0], stops[2]);
+            CHECK(found == route);
+            const auto service = island_network.create_service("Island local", RailServiceType::Local,
+                stops, route);
+            CHECK(service != 0U);
+            RailVehicleRuntime island_runtime(runtime_config());
+            const RailVehicleMotionSpec island_motion{50.0, 120.0, 3.0, 5.0};
+            CHECK(island_runtime.bind_service(island_network, service, island_motion, 1U).success());
+        }
+    }
+
     // Platform selections are runtime topology, not just line-editor
     // metadata.  The track-one service must reach and dwell at the physical
     // track-one stops even though track zero is an equally valid parallel

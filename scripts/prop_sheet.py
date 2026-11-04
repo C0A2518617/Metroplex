@@ -23,7 +23,7 @@ EXE = ROOT / "build/web-ui-release/bin/metroplex.exe"
 # Actor rigs and track specimens use flat terrain.
 FLAT_KINDS = {"road-vehicle", "vehicle-style", "pedestrian", "track"}
 KINDS = ("growable", "civic", "utility", "industrial", "industrial-live", "station", "train-car",
-         "road-vehicle", "vehicle-style", "pedestrian", "tree", "streetscape", "track")
+         "road-vehicle", "vehicle-style", "pedestrian", "tree", "streetscape", "track", "rail-extra")
 
 
 def parse_indices(values: list[str]) -> list[int]:
@@ -53,7 +53,7 @@ def capture(kind: str, index: int, args: argparse.Namespace, folder: Path) -> Pa
         command.append("--quality-lit")
     if kind == "growable":
         command.append("--quality-audit-fit")
-    if kind in FLAT_KINDS:
+    if kind in FLAT_KINDS or (kind == "rail-extra" and 7 <= index <= 9):
         command.append("--flat-terrain")
     if args.view == "rear":
         command.append("--quality-rear")

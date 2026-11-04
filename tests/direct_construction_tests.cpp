@@ -209,7 +209,7 @@ void verify_photo_direct_variation(const assets::GrowableBuildingCatalog& catalo
     }
 }
 int main() { try {
-    for (const auto previous : {ui::UiControlId::RailStationLocal, ui::UiControlId::RailStationCentral,
+    for (const auto previous : {ui::UiControlId::RailStationLocal, ui::UiControlId::RailStationCentral, ui::UiControlId::RailStationIsland,
         ui::UiControlId::RailStationSurface, ui::UiControlId::RailStationElevated,
         ui::UiControlId::RailStationUnderground, ui::UiControlId::RailDepot}) {
         ui::PlayerUiState state;

@@ -78,6 +78,30 @@ describe("network upgrade controls", () => {
     vi.unstubAllGlobals();
   });
 
+  it("selects island platform length and hides it for other stations", () => {
+    patchUiSession({ transportCategory:"station", transportSelection:"rail.station.island" });
+    let tree = trayTree(TransportTray);
+    expect(button(tree, "Platform length: 3 cars").props["aria-pressed"]).toBe(true);
+    button(tree, "Platform length: 15 cars").props.onClick?.();
+    expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
+      type:"railStationPlatformCars", cars:15,
+    }));
+    authoritativeSnapshotStore.set(snapshot({ rail:{ platformCars:15 } }));
+    tree = trayTree(TransportTray);
+    expect(button(tree, "Platform length: 15 cars").props["aria-pressed"]).toBe(true);
+    expect(button(tree, "Platform length: 3 cars").props["aria-pressed"]).toBe(false);
+    vi.stubGlobal("window", { location:{ search:"" }, MetroplexI18n:{ locale:"ja" },
+      chrome:{ webview:{ postMessage } } });
+    expect(button(trayTree(TransportTray), "ホーム長: 15両").props["aria-pressed"]).toBe(true);
+    vi.stubGlobal("window", { location:{ search:"" }, MetroplexI18n:{ locale:"en" },
+      chrome:{ webview:{ postMessage } } });
+    patchUiSession({ transportSelection:"rail.station.local" });
+    expect(buttons(trayTree(TransportTray)).some(entry =>
+      String((entry.props as { "aria-label"?: string })["aria-label"]).includes("Platform length:"))).toBe(false);
+    patchUiSession({ transportSelection:"rail.station.island" });
+    expect(button(trayTree(TransportTray), "Platform length: 15 cars").props["aria-pressed"]).toBe(true);
+  });
+
   it("toggles road upgrade using authoritative state and hides geometry controls", () => {
     let tree = trayTree(RoadsTray);
     expect(button(tree, "Upgrade").props["aria-pressed"]).toBe(false);
@@ -139,6 +163,15 @@ describe("network upgrade controls", () => {
     expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
       type: "networkUpgrade", kind: "Track", enabled: false,
     }));
+  });
+
+  it("ends track upgrade before selecting four tracks and hides its entry for four tracks", () => {
+    authoritativeSnapshotStore.set(snapshot({ upgrade: upgrade("Track"), rail: { trackCount:2, elevationMode:"Underground", heightOffset:-8 } }));
+    button(trayTree(TransportTray), "Quadruple track").props.onClick?.();
+    expect(postMessage).toHaveBeenNthCalledWith(1, expect.objectContaining({ type:"networkUpgrade", kind:"Track", enabled:false }));
+    expect(postMessage).toHaveBeenNthCalledWith(2, expect.objectContaining({ type:"railTrackConfig", tracks:4, elevation:"Underground", height:-8 }));
+    authoritativeSnapshotStore.set(snapshot({ rail: { trackCount:4, elevationMode:"Underground", heightOffset:-8 } }));
+    expect(buttons(trayTree(TransportTray)).some((entry) => textContent(entry.props.children).includes("Upgrade"))).toBe(false);
   });
 
   it("adjusts signed rail height while underground and offers zero-height recovery", () => {

@@ -267,7 +267,7 @@ void append_station_cycle_pocket(RoadRenderMesh& mesh, double x, double z,
 // span with two or more positions draws a connected bend preview.
 [[nodiscard]] RoadRenderMesh build_rail_preview_mesh(
     std::span<const double> x_positions, std::span<const double> z_positions,
-    bool double_track, rail::RailElevationMode elevation_mode,
+    unsigned track_count, rail::RailElevationMode elevation_mode,
     const terrain::TerrainHeightfield* terrain = nullptr,
     std::span<const double> elevations = {});
 
@@ -277,7 +277,7 @@ void append_station_cycle_pocket(RoadRenderMesh& mesh, double x, double z,
 [[nodiscard]] RoadRenderMesh build_rail_service_preview_mesh(
     const rail::RailNetwork&, std::span<const rail::RailEdgeId> route_edges,
     std::span<const rail::RailServiceStop> stops, const std::array<float, 4>& color,
-    const terrain::TerrainHeightfield* terrain = nullptr);
+    const terrain::TerrainHeightfield* terrain = nullptr, bool include_underground = false);
 // Compatibility overload for station-only callers. Each station is resolved
 // deterministically to track zero; new route UI should pass explicit stops.
 [[nodiscard]] RoadRenderMesh build_rail_service_preview_mesh(

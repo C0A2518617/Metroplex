@@ -8,8 +8,15 @@ describe("transport catalog", () => {
   });
 
   it("keeps every progressive-disclosure category operable", () => {
-    for (const category of ["track", "station", "service"])
+    for (const category of ["station", "service"])
       expect(transportCatalog.filter((item) => item.category === category).length).toBeLessThanOrEqual(4);
+  });
+
+  it("provides a four-track estimate and connection guidance", () => {
+    const quad = transportCatalog.find((item) => item.id === "rail.track.quad");
+    expect(quad?.price).toBe("3,000万円 / m");
+    expect(quad?.footprint).toContain("約13m");
+    expect(quad?.conditionJa).toContain("まだ接続できません");
   });
 
   it("overlays authoritative prices without replacing localized presentation metadata", () => {
@@ -37,13 +44,16 @@ describe("transport catalog", () => {
     expect(depot?.summaryEn).toContain("then connect");
   });
 
-  it("exposes only the two finished Demo 1 station products", () => {
+  it("exposes the station products", () => {
     const stations = transportCatalog.filter((item) =>
       item.id.startsWith("rail.station."));
     expect(stations.map((item) => item.id)).toEqual([
-      "rail.station.local", "rail.station.central",
+      "rail.station.local", "rail.station.central", "rail.station.island",
     ]);
     expect(stations[0]?.summaryJa).toBe("3両・2面2線");
     expect(stations[1]?.summaryJa).toBe("10両・2面4線");
+    expect(stations[2]?.labelJa).toBe("島式駅");
+    expect(stations[2]?.price).toBe("¥720M〜");
+    expect(stations[2]?.summaryJa).toBe("3両・1面2線");
   });
 });

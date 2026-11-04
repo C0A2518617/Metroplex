@@ -66,7 +66,7 @@ const snapshotFields = shape({
   demand:shape({values:numericList}),demoClock:shape({active:boolean,remainingSeconds:number}),
   selectedTrain:nullable(selectedTrain),construction,
   rail:shape({
-    ...fields("snapEnabled manualCurve smoothGrade",boolean),...fields("trackCount heightOffset",number),
+    ...fields("snapEnabled manualCurve smoothGrade",boolean),...fields("trackCount heightOffset platformCars",number),
     elevationMode:text,line,services:list(service),construction,
     impact:shape({...fields("candidateTripsPerHour servedTripsPerHour unservedTripsPerHour modeShare roadMaxVolumeCapacity jobAccessibility",number),transportFeedbackAvailable:boolean}),
   }),
@@ -100,7 +100,7 @@ const snapshotFields = shape({
   // These sections are consumed by legacy panels too; reject malformed list
   // containers without requiring fields omitted by older transition fixtures.
   stationExtension:shape({
-    ...fields("available active valid anarchy",boolean),
+    ...fields("available canExtend active valid anarchy",boolean),
     ...fields("id currentLength currentCars cars targetLength cost previewRevision",number),
     ...fields("reason reasonCode topologyCode",text),overlapWarning:value => text(value) || boolean(value),
     presets:list(shape({cars:number,length:number},["cars","length"])),affectedServices:list(service),

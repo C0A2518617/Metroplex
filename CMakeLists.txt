@@ -213,6 +213,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/transport/network_assignment.cpp
     engine/transport/congestion_assignment.cpp
     engine/rail/rail_network.cpp
+    engine/rail/rail_taper_path.cpp
     engine/rail/rail_upgrade.cpp
     engine/rail/rail_line_builder.cpp
     engine/rail/rail_vehicle_runtime.cpp

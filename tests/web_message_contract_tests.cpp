@@ -2,6 +2,7 @@
 #include "engine/game/new_world_request_contract.h"
 #include "engine/graphics/visual_tuning_schema.h"
 #include "engine/app/station_extension_ui.h"
+#include "engine/app/station_construction.h"
 #include <limits>
 
 #include <iostream>
@@ -69,6 +70,7 @@ int run_glass_v2_contract_tests() {
 
 int main() {
     using metroplex::ui::validate_web_message;
+    CHECK(validate_web_message(R"({"type":"control","name":"RailStationIsland"})").accepted);
     for(const auto mode:{"KeepEndpoints","FollowTerrain"})
         CHECK(validate_web_message("{\"type\":\"roadHeightMode\",\"mode\":\""+std::string(mode)+"\"}").accepted);
     for(const auto json:{
@@ -345,6 +347,19 @@ int main() {
         R"({"type":"stationModule","action":"apply","stationId":1,"previewRevision":0})",
         R"({"type":"stationModule","action":"cancel","stationId":1})"})CHECK(!validate_web_message(message).accepted);
 
+    for (const auto cars : {3U, 8U, 10U, 12U, 15U})
+        CHECK(validate_web_message("{\"type\":\"railStationPlatformCars\",\"cars\":" + std::to_string(cars) + "}").accepted);
+    for (const auto* cars : {"0", "2", "20", "-1", "3.5"})
+        CHECK(!validate_web_message(std::string("{\"type\":\"railStationPlatformCars\",\"cars\":") + cars + "}").accepted);
+    using metroplex::app::island_station_construction_cost;
+    using metroplex::app::station_platform_length;
+    using metroplex::rail::RailStationLayout;
+    CHECK(island_station_construction_cost(2400.0, 65.0) == 2400.0);
+    CHECK(island_station_construction_cost(2400.0, 285.0) == 2400.0 * (285.0 / 65.0));
+    CHECK(station_platform_length(RailStationLayout::IslandTwoTrack, 8U) == 165.0);
+    CHECK(station_platform_length(RailStationLayout::LocalThreeCar, 15U) == 0.0);
+    CHECK(station_platform_length(RailStationLayout::CentralTenCar, 15U) == 0.0);
+
     // Station extension has an engine-owned preset and preview revision.
     for (const auto cars : {3U, 8U, 10U, 12U, 15U}) {
         CHECK(validate_web_message("{\"type\":\"stationExtension\",\"action\":\"preview\",\"stationId\":42,\"cars\":" + std::to_string(cars) + "}").accepted);
@@ -527,6 +542,10 @@ int main() {
     CHECK(validate_web_message(R"({"type":"railTrackConfig","height":30})").accepted);
     CHECK(validate_web_message(R"({"type":"railTrackConfig","tracks":1,"height":-3})").accepted);
     CHECK(validate_web_message(R"({"type":"railTrackConfig","tracks":2,"elevation":"Underground"})").accepted);
+    CHECK(validate_web_message(R"({"type":"railTrackConfig","tracks":4})").accepted);
+    CHECK(!validate_web_message(R"({"type":"railTrackConfig","tracks":0})").accepted);
+    CHECK(!validate_web_message(R"({"type":"railTrackConfig","tracks":5})").accepted);
+    CHECK(!validate_web_message(R"({"type":"railTrackConfig","tracks":1.5})").accepted);
     CHECK(!validate_web_message(R"({"type":"railTrackConfig"})").accepted);
     CHECK(!validate_web_message(R"({"type":"railTrackConfig","height":-13})").accepted);
     CHECK(!validate_web_message(R"({"type":"railTrackConfig","height":31})").accepted);

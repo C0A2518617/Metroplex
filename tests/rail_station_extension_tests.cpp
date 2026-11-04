@@ -67,10 +67,137 @@ bool unchanged(const rail::RailNetwork& network, const rail::RailPersistentState
 }
 }
 
+// A call keeps the compile-time-known comparisons from tripping the constant-condition warning.
+[[nodiscard]] static bool same_value(unsigned a, unsigned b) { return a == b; }
+
 int main() {
     const auto terrain = flat_terrain();
     constexpr std::array<unsigned, 5U> cars{3U, 8U, 10U, 12U, 15U};
     constexpr std::array<double, 5U> lengths{65.0, 165.0, 205.0, 245.0, 305.0};
+    {
+        constexpr auto layout = rail::RailStationLayout::IslandTwoTrack;
+        const auto spec = rail::rail_station_layout_spec(layout);
+        CHECK(same_value(static_cast<unsigned>(rail::RailStationLayout::LegacyCompact), 0U) &&
+            same_value(static_cast<unsigned>(rail::RailStationLayout::LocalThreeCar), 1U) &&
+            same_value(static_cast<unsigned>(rail::RailStationLayout::CentralTenCar), 2U) &&
+            same_value(static_cast<unsigned>(rail::RailStationLayout::CorridorThreeCar), 3U));
+        CHECK(same_value(static_cast<unsigned>(layout), 4U));
+        CHECK(spec.platforms == 1U && spec.tracks == 2U && spec.maximum_cars == 3U);
+        CHECK(near(spec.platform_length, 65.0) && near(spec.half_track_length, 34.0));
+        CHECK(near(spec.footprint_length, 75.0 + 60.0 + 3.0) && near(spec.footprint_width, 22.0));
+        CHECK(near(rail::rail_station_track_offset(layout, 0U), -4.1));
+        CHECK(near(rail::rail_station_track_offset(layout, 1U), 4.1));
+        CHECK(near(rail::rail_station_platform_offset(layout, 0U, spec.platforms), 0.0));
+        CHECK(near(rail::rail_station_platform_half_width(layout), 2.55));
+        CHECK(rail::rail_station_boarding_side(layout, 0U) == 1.0 &&
+            rail::rail_station_boarding_side(layout, 1U) == -1.0);
+        rail::RailNetwork network;
+        const auto id = add(network, terrain, 0.0, 0.0, layout);
+        CHECK(id != 0U && network.validate_invariants());
+        CHECK(network.stations().front().platform_capacity == 1200.0 &&
+            network.stations().front().passenger_capacity == 2400.0);
+        const auto stops = network.station_stops(id);
+        CHECK(stops.size() == 2U);
+        for (const auto& stop : stops) {
+            CHECK(near(stop.x, 0.0));
+            CHECK(near(stop.z, rail::rail_station_track_offset(layout, stop.track_index)));
+        }
+        const auto ports = network.station_ports(id);
+        CHECK(ports.size() == 4U);
+        for (const auto& port : ports) {
+            CHECK(near(std::abs(port.x), 64.0));
+            CHECK(near(port.z, port.track_index == 0U ? -2.2 : 2.2));
+            const auto snap = network.find_snap_target({port.x, port.z, 0.1});
+            CHECK(snap && snap->kind == rail::RailSnapKind::StationPort && snap->node_id == port.node_id);
+        }
+        CHECK(network.nodes().size() == 30U && network.edges().size() == 28U);
+        for (unsigned track = 0U; track < 2U; ++track) {
+            const double inner = track == 0U ? -4.1 : 4.1;
+            const double outer = track == 0U ? -2.2 : 2.2;
+            for (unsigned end = 0U; end < 2U; ++end) {
+                for (unsigned sample = 1U; sample <= 6U; ++sample) {
+                    const double t = sample / 6.0;
+                    const double x = (end == 0U ? -1.0 : 1.0) * (64.0 - 30.0 * t);
+                    const double z = outer + (inner - outer) * t * t * (3.0 - 2.0 * t);
+                    const auto node = std::find_if(network.nodes().begin(), network.nodes().end(),
+                        [&](const auto& n) { return near(n.x, x) && near(n.z, z); });
+                    CHECK(node != network.nodes().end());
+                    CHECK(!network.find_snap_target({x, z, 0.1}));
+                    CHECK(std::none_of(ports.begin(), ports.end(),
+                        [&](const auto& port) { return port.node_id == node->id; }));
+                }
+            }
+            std::vector<rail::RailNodeId> reachable{ports[track * 2U].node_id};
+            for (std::size_t i = 0U; i < reachable.size(); ++i) {
+                for (const auto& e : network.edges()) {
+                    CHECK(e.station_internal && e.station_id == id);
+                    const auto next = e.from == reachable[i] ? e.to :
+                        e.to == reachable[i] ? e.from : 0U;
+                    if (next != 0U && std::find(reachable.begin(), reachable.end(), next) == reachable.end())
+                        reachable.push_back(next);
+                }
+            }
+            CHECK(reachable.size() == 15U);
+            CHECK(std::find(reachable.begin(), reachable.end(), ports[track * 2U + 1U].node_id) != reachable.end());
+            CHECK(std::find(reachable.begin(), reachable.end(), stops[track].node_id) != reachable.end());
+            CHECK(std::find(reachable.begin(), reachable.end(), ports[(track ^ 1U) * 2U].node_id) == reachable.end());
+        }
+        const auto saved = network.capture_persistent_state();
+        rail::RailNetwork restored;
+        CHECK(restored.restore_persistent_state(saved));
+        CHECK(restored.nodes().size() == saved.nodes.size() && restored.edges().size() == saved.edges.size());
+        const auto rejection = network.preview_station_extension(id, 165.0);
+        CHECK(rejection.status == rail::RailStationExtensionStatus::InvalidTopology && !rejection.error.empty());
+        CHECK(network.extend_station(id, 165.0).status == rejection.status && unchanged(network, saved));
+    }
+    for (const double length : {0.0, 65.0, 165.0, 205.0, 245.0, 305.0}) {
+        rail::RailNetwork network;
+        constexpr auto layout = rail::RailStationLayout::IslandTwoTrack;
+        const double heading = 0.63;
+        const auto id = add(network, terrain, 0.0, length, layout, heading);
+        CHECK(id != 0U);
+        const auto& station = network.stations().front();
+        const auto spec = rail::rail_station_spec(station);
+        const auto site = rail::rail_station_site_layout(station, heading);
+        const double old_length = 75.0 + spec.platform_length - 65.0;
+        CHECK(near(site.footprint.width, old_length + 60.0 + 3.0));
+        CHECK(near(site.footprint.depth, 22.0));
+        CHECK(near(site.reservations[0].width, site.footprint.width));
+        const auto ports = network.station_ports(id);
+        CHECK(ports.size() == 4U);
+        for (const auto& port : ports) {
+            const double along = (port.x - station.x) * std::cos(heading) +
+                (port.z - station.z) * std::sin(heading);
+            CHECK(near(std::abs(along), spec.half_track_length + 30.0));
+            CHECK(site.footprint.width * 0.5 - std::abs(along) >= 5.0 - 1.0e-6);
+        }
+    }
+    {
+        auto bundle_terrain = flat_terrain();
+        rail::RailNetwork network;
+        const auto id = add(network, bundle_terrain, 0.0, 0.0, rail::RailStationLayout::IslandTwoTrack);
+        CHECK(id != 0U);
+        const auto ports = network.station_ports(id);
+        for (unsigned end = 0U; end < 2U; ++end) {
+            const auto& first = ports[end];
+            const auto& second = ports[2U + end];
+            const double far_x = first.x + (end == 0U ? -100.0 : 100.0);
+            std::vector<rail::RailTrackPlacementRequest> requests{
+                {first.x, first.z, far_x, first.z}, {second.x, second.z, far_x, second.z}};
+            rail::RailPlayerBundleRequest bundle{{{first.x, 0.0}, {far_x, 0.0}},
+                end == 0U ? std::vector<std::uint8_t>{1, 0} : std::vector<std::uint8_t>{0, 1}, 2};
+            terrain::TerrainEditResult earthwork;
+            const auto built = network.build_tracks_with_earthworks_atomic(
+                requests, bundle_terrain, earthwork, nullptr, {}, &bundle);
+            CHECK(built.success() && built.segments.size() == 2U);
+            CHECK(built.segments[0].from == first.node_id && built.segments[1].from == second.node_id);
+        }
+        CHECK(network.bundles().size() == 2U && network.validate_bundles());
+        CHECK(network.remove_station(id));
+        CHECK(network.edges().size() == 4U && network.nodes().size() == 8U);
+        CHECK(std::none_of(network.edges().begin(), network.edges().end(),
+            [id](const auto& e) { return e.station_id == id || e.station_internal; }));
+    }
     CHECK(rail::rail_station_platform_length_for_cars(4U) == 0.0);
     for (const auto layout : {rail::RailStationLayout::LegacyCompact,
              rail::RailStationLayout::LocalThreeCar, rail::RailStationLayout::CentralTenCar,

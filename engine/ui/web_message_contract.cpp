@@ -238,6 +238,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "photoCamera") return "type key value";
     if (type == "photoDetail") return "type enabled";
     if (type == "zoningDepth") return "type depth";
+    if (type == "railStationPlatformCars") return "type cars";
     if (type == "railTrackConfig") return "type tracks elevation height";
     if (type == "roadElevation") return "type height";
     if (type == "roadHeightMode") return "type mode";
@@ -394,6 +395,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "photoWeather") return "weather";
         if (type == "photoCamera") return "key value";
         if (type == "photoDetail") return "enabled";
+        if (type == "railStationPlatformCars") return "cars";
         if (type == "railTrackConfig") return {};
         if (type == "terrainTool") return "mode";
         if (type == "terrainSettings") return "radius strength falloff";
@@ -550,12 +552,17 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         (string_is("key", {"pitch"}) && number_is("value",0.0,90.0)) ||
         (string_is("key", {"height"}) && number_is("value",2.0,250000.0));
     else if (type == "zoningDepth") valid = number_is("depth", 1.0, 12.0, true);
+    else if (type == "railStationPlatformCars") {
+        valid = number_is("cars", 3.0, 3.0, true) || number_is("cars", 8.0, 8.0, true) ||
+            number_is("cars", 10.0, 10.0, true) || number_is("cars", 12.0, 12.0, true) ||
+            number_is("cars", 15.0, 15.0, true);
+    }
     else if (type == "railTrackConfig") {
         // Height-only edits retain the gesture and track count. Empty commands
         // and malformed optional fields must still be rejected.
         valid = (find_field(fields, "height") || find_field(fields, "tracks") || find_field(fields, "elevation")) &&
             (!find_field(fields, "height") || number_is("height", -12.0, 30.0)) &&
-            (!find_field(fields, "tracks") || number_is("tracks", 1.0, 2.0, true)) &&
+            (!find_field(fields, "tracks") || (number_is("tracks", 1.0, 2.0, true) || number_is("tracks", 4.0, 4.0, true))) &&
             (!find_field(fields, "elevation") || string_is("elevation", {"Surface", "Elevated", "Underground"}));
     }
     else if (type == "roadElevation") valid = number_is("height", -12.0, 30.0);

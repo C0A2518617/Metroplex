@@ -99,7 +99,7 @@ enum class UiControlId : std::uint8_t {
     // controls above remain the native/default surface options.
     RailTrackSingle, RailTrackDouble, RailTrackElevated, RailTrackUnderground,
     RailStationSurface, RailStationElevated, RailStationUnderground,
-    RailStationLocal, RailStationCentral,
+    RailStationLocal, RailStationCentral, RailStationIsland,
     DataDevelopment, DataLandValue, DataTransportation, DataRail, DataFreight,
     // DataUtilities remains as a legacy bridge identifier. The player-facing
     // Info Views are deliberately separated so selecting a power, water or

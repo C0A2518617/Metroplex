@@ -24,23 +24,26 @@ export function startRailService(rapid = false): void {
   sendControl(rapid ? "RailServiceRapid" : "RailService");
 }
 
+type TrackCount = 1 | 2 | 4;
+const trackId = (count: TrackCount) => `rail.track.${count === 1 ? "single" : count === 4 ? "quad" : "double"}`;
+const trackCountForId = (id: string): TrackCount => id === "rail.track.single" ? 1 : id === "rail.track.quad" ? 4 : 2;
+
 export function activateTransportTool(id: string, control: string,
   elevationMode: "Surface" | "Elevated" | "Underground", heightOffset: number): void {
-  if (id === "rail.track.single" || id === "rail.track.double") {
+  if (id === "rail.track.single" || id === "rail.track.double" || id === "rail.track.quad") {
     sendCommand("railTrackConfig", {
-      tracks:id === "rail.track.single" ? 1 : 2,
+      tracks:trackCountForId(id),
       elevation:elevationMode,
-      height:heightOffset || (elevationMode === "Elevated" ? 6 :
-        elevationMode === "Underground" ? -6 : 0),
+      height:heightOffset,
     });
   } else sendControl(control);
 }
 
 export function activateTransportCategory(category: TransportCategory,
   elevationMode: "Surface" | "Elevated" | "Underground", heightOffset: number,
-  rapidRailUnlocked = false, trackCount: 1 | 2 = 2) {
+  rapidRailUnlocked = false, trackCount: TrackCount = 2) {
   const preferredTrack = category === "track" ?
-    `rail.track.${trackCount === 1 ? "single" : "double"}` : null;
+    trackId(trackCount) : null;
   const first = transportCatalog.find((item) => item.id === preferredTrack) ??
     transportCatalog.find((item) => item.category === category &&
       (item.id !== "rail.service.rapid" || rapidRailUnlocked));
@@ -92,19 +95,19 @@ export function TransportTray({ close }: FeatureProps) {
   const rail = snapshot?.rail ?? {};
   const construction = snapshot?.construction ?? {};
   const upgrading = Boolean(snapshot?.upgrade?.active && snapshot.upgrade.kind === "Track");
-  const trackCount: 1 | 2 = Number(rail.trackCount) === 1 ? 1 : 2;
+  const trackCount: TrackCount = rail.trackCount === 1 || rail.trackCount === 4 ? rail.trackCount : 2;
   const elevationMode = rail.elevationMode === "Elevated" ? "Elevated" :
     rail.elevationMode === "Underground" ? "Underground" : "Surface";
   const displayPrice = (id: string, fallback: string) => {
     const base = id === "rail.track.double" ? 170 : id === "rail.track.single" ? 85 :
       id === "rail.track.elevated" ? 140 : id === "rail.track.subway" ? 180 :
-      id === "rail.station.central" ? 12000 : id === "rail.station.local" ? 2400 :
+      id === "rail.station.central" ? 12000 : (id === "rail.station.local" || id === "rail.station.island") ? 2400 :
       id === "rail.depot" ? 3600 : 0;
     if (base === 0) return fallback;
     const suffix = id.startsWith("rail.track.") ? " / m" : "";
-    return `${formatYen(Math.round(base * constructionMultiplier))}${suffix}`;
+    return `${formatYen(Math.round(base * constructionMultiplier))}${id === "rail.station.island" ? "〜" : suffix}`;
   };
-  const trackPrice = (count: 1 | 2) => {
+  const trackPrice = (count: TrackCount) => {
     const base = elevationMode === "Elevated" ? 140 :
       elevationMode === "Underground" ? 180 : 85;
     return `${formatYen(Math.round(base * count * constructionMultiplier))} / m`;
@@ -113,16 +116,16 @@ export function TransportTray({ close }: FeatureProps) {
     () => railUnlocked ? catalog
       .filter((item) => item.category === session.transportCategory)
       .filter((item) => item.category !== "track" ||
-        item.id === "rail.track.single" || item.id === "rail.track.double")
+        item.id === "rail.track.single" || item.id === "rail.track.double" || item.id === "rail.track.quad")
       .filter((item) => item.id !== "rail.service.rapid" || rapidRailUnlocked)
       .map((item) => item.category === "track" ? ({ ...item,
-        price:trackPrice(item.id === "rail.track.single" ? 1 : 2) }) :
+        price:trackPrice(trackCountForId(item.id)) }) :
         hasNativeCatalog ? item : ({ ...item, price:displayPrice(item.id, item.price) })) : [],
     [catalog, session.transportCategory, railUnlocked, rapidRailUnlocked,
       constructionMultiplier, hasNativeCatalog, elevationMode],
   );
   const selectedId = session.transportCategory === "track" ?
-    `rail.track.${trackCount === 1 ? "single" : "double"}` : session.transportSelection;
+    trackId(trackCount) : session.transportSelection;
   const selected = items.find((item) => item.id === selectedId) ?? items[0];
   const line = rail.line;
   const services = Array.isArray(rail.services) ? rail.services : [];
@@ -133,6 +136,8 @@ export function TransportTray({ close }: FeatureProps) {
   ];
 
   const selectTool = (id: string, control: string) => {
+    if (id === "rail.track.quad" && upgrading)
+      sendCommand("networkUpgrade", { kind:"Track", enabled:false });
     patchUiSession({ transportSelection: id, detailsExpanded: false });
     activateTransportTool(id, control, elevationMode, Number(rail.heightOffset) || 0);
   };
@@ -175,12 +180,14 @@ export function TransportTray({ close }: FeatureProps) {
       ({ id:category, label:categoryLabels[category][english ? 1 : 0] }))}
     category={session.transportCategory} onCategory={(id) => selectCategory(id as TransportCategory)}
     items={tiles} selectedId={selected?.id}
+    selectedPrice={selected?.id === "rail.station.island" && rail.construction?.kind === "Station" &&
+      typeof rail.construction.cost === "number" ? formatYen(Math.round(rail.construction.cost)) : undefined}
     onSelect={(tile) => { const tool = items.find((item) => item.id === tile.id); if (tool) selectTool(tool.id, tool.control); }}
     close={close}
     // Track and station aids sit in the option bar above the news bar.
     assist={session.transportCategory !== "service" ? <div className="mp-assist-bar" aria-label={english ? "Construction aids" : "建設補助"}>
       <span className="mp-assist-label">{english ? "AIDS" : "建設補助"}</span>
-      {session.transportCategory === "track" && <ConstructionOption icon="Upgrade" label={english ? "Upgrade" : "アップグレード"} className={upgrading ? "active" : ""} aria-pressed={upgrading}
+      {session.transportCategory === "track" && (trackCount !== 4 || upgrading) && <ConstructionOption icon="Upgrade" label={english ? "Upgrade" : "アップグレード"} className={upgrading ? "active" : ""} aria-pressed={upgrading}
         title={english ? "Select single or double track, then click existing track. Height is preserved." : "単線・複線を選び、既存線路をクリック。高さは維持します。"}
         onClick={() => sendCommand("networkUpgrade", { kind:"Track", enabled:!upgrading })} />}
       <ConstructionOption icon="Anarchy" label={english ? "Anarchy" : "制約無視"} className={construction.anarchy ? "danger active" : "danger"} onClick={() => sendCommand("assist", { name:"Anarchy" })} />
@@ -217,6 +224,17 @@ export function TransportTray({ close }: FeatureProps) {
           onClick={() => sendCommand("railTrackConfig", { height:6 })} />
         <ConstructionOption icon="Underground" label={english ? "Underground view" : "地下表示"} aria-pressed={snapshot?.terrain?.underground === true}
           onClick={() => sendCommand("undergroundView", { enabled:snapshot?.terrain?.underground !== true })} />
+      </>}
+      {!upgrading && session.transportCategory === "station" && selected?.id === "rail.station.island" && <>
+        <span className="mp-assist-separator" />
+        <span>{english ? "Platform length" : "ホーム長"}</span>
+        {[3, 8, 10, 12, 15].map((cars) => <button type="button" key={cars}
+          className={(rail.platformCars ?? 3) === cars ? "active" : ""}
+          aria-pressed={(rail.platformCars ?? 3) === cars}
+          aria-label={english ? `Platform length: ${cars} cars` : `ホーム長: ${cars}両`}
+          onClick={() => sendCommand("railStationPlatformCars", { cars })}>
+          {english ? `${cars} cars` : `${cars}両`}
+        </button>)}
       </>}
       {!upgrading && session.transportCategory === "station" && selected?.id.startsWith("rail.station.") && <>
         <span className="mp-assist-separator" />

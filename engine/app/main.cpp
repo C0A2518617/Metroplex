@@ -132,6 +132,8 @@
 #include "engine/placement/placement_solver.h"
 #include "engine/rail/rail_line_builder.h"
 #include "engine/rail/rail_network.h"
+#include "engine/app/station_construction.h"
+#include "engine/rail/rail_taper_path.h"
 #include "engine/rail/rail_construction_tangent.h"
 #include "engine/app/rail_screen_snap.h"
 #include "engine/app/station_extension_preview.h"

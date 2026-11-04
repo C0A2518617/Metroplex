@@ -1,6 +1,7 @@
 #include "engine/rail/station_pedestrian_routes.h"
 #include "engine/rail/station_local_access.h"
 #include "engine/rail/station_static_equipment.h"
+#include "engine/rail/station_physical_contracts.h"
 #include "engine/transport/road_pedestrian_access.h"
 #include <optional>
 #include "engine/transport/road_corridor.h"
@@ -70,7 +71,8 @@ bool near_station(const building::ParcelFootprint& box,double x,double z,double 
         std::abs(box.center_z-z)<radius+(s*box.width+c*box.depth)*.5+body_radius;
 }
 std::vector<StationPedestrianObstacle> resolve_obstacles(
-    std::span<const building::ParcelFootprint> obstacles,const RailNetwork* rails,double x,double z,double radius) {
+    std::span<const building::ParcelFootprint> obstacles,const RailNetwork* rails,double x,double z,double radius,
+    RailStationId crossing_station=0U) {
     std::vector<StationPedestrianObstacle> result;
     result.reserve(std::min<std::size_t>(256,obstacles.size()+(rails?rails->edges().size():0)));
     for(const auto& box:obstacles)if(near_station(box,x,z,radius))result.push_back({box});
@@ -78,7 +80,8 @@ std::vector<StationPedestrianObstacle> resolve_obstacles(
     std::unordered_map<RailNodeId,const RailNode*> nodes;nodes.reserve(rails->nodes().size());
     for(const auto& node:rails->nodes())nodes.emplace(node.id,&node);
     for(const auto& edge:rails->edges()) {
-        if(!edge.enabled || edge.elevation_mode==RailElevationMode::Underground)continue;
+        if(!edge.enabled || edge.elevation_mode==RailElevationMode::Underground ||
+            (crossing_station && edge.station_internal && edge.station_id==crossing_station))continue;
         const auto a=nodes.find(edge.from),b=nodes.find(edge.to);
         if(a==nodes.end() || b==nodes.end())continue;
         const auto& first=*a->second;const auto& last=*b->second;
@@ -458,6 +461,49 @@ StationPedestrianRouteDefinition make_surface_local_station_pedestrian_routes(co
     return d;
 }
 
+// The hall-side track is crossed at its straight inner port, immediately
+// beyond the platform end. The short platform-end stair uses existing risers.
+StationPedestrianRouteDefinition make_surface_island_station_pedestrian_routes(const RailStation& station) {
+    StationPedestrianRouteDefinition d;
+    if(station.layout!=RailStationLayout::IslandTwoTrack || station.platforms!=1U ||
+        station.document_revision.bound() || station.elevation_mode!=RailElevationMode::Surface)return d;
+    d.key="station.surface-island.pedestrian";
+    const double side=(station.id&1U)?1.:-1.;
+    const double floor=rail_station_boarding_surface_height(station.layout);
+    using NodeKind=StationPedestrianNodeKind;
+    const auto node=[&](double u,double v,double y,Access access,NodeKind kind=NodeKind::Landing,int track=-1) {
+        d.nodes.push_back({{u,y,v},kind,access,track});return static_cast<unsigned>(d.nodes.size()-1U);
+    };
+    const auto edge=[&](unsigned a,unsigned b,Kind kind=Kind::Walk) {
+        d.edges.push_back({a,b,kind,1.2,2.1,true,true,{}});return d.edges.size()-1U;
+    };
+    const auto port=node(5.3,side*10.8,.16,Access::Unpaid,NodeKind::Entrance);
+    d.nodes[port].outward_z=side;d.nodes[port].maximum_ground_approach_metres=2.;
+    d.sidewalk_ports.push_back(port);
+    const auto gate_in=node(5.3,side*9.8,.16,Access::Unpaid,NodeKind::Gate);
+    const auto gate_out=node(5.3,side*8.,.16,Access::Paid,NodeKind::Gate);
+    const auto outside=node(5.3,side*6.4,.16,Access::Paid);
+    const auto crossing_start=node(33.25,side*6.4,.16,Access::Paid);
+    const auto crossing_end=node(33.25,0.,.16,Access::Paid);
+    const auto top=node(32.4,0.,floor,Access::Paid);
+    edge(port,gate_in);edge(gate_in,gate_out,Kind::Gate);edge(gate_out,outside);
+    edge(outside,crossing_start);edge(crossing_start,crossing_end);
+    auto& stair=d.edges[edge(crossing_end,top,Kind::Stairs)];
+    constexpr unsigned steps=7;
+    for(unsigned i=0;i<steps;++i) {
+        const double y=std::lerp(.16,floor,double(i+1)/steps);
+        stair.via.push_back({std::lerp(33.25,32.4,double(i)/steps),y,0.});
+        stair.via.push_back({std::lerp(33.25,32.4,double(i+1)/steps),y,0.});
+    }
+    for(unsigned track=0;track<2;++track) {
+        const double v=track==0?-1.65:1.65;
+        const auto platform=node(32.4,v,floor,Access::Paid,NodeKind::Platform,static_cast<int>(track));
+        edge(top,platform);
+        d.queue_regions.push_back({track,platform,-31.7,31.7,v,v,floor,v,{}});
+    }
+    return d;
+}
+
 StationPedestrianPath resolve_station_pedestrian_path(const StationPedestrianRouteDefinition& d,
     const StationPedestrianTransform& t,std::uint32_t from,std::uint32_t to,double minimum_width) {
     StationPedestrianPath result;
@@ -684,13 +730,16 @@ StationPedestrianRoutes make_station_pedestrian_routes(const transport::RoadPede
         return result;
     }
     result.definition=station.layout==RailStationLayout::CentralTenCar?
-        make_surface_central_station_pedestrian_routes(station):make_surface_local_station_pedestrian_routes(station);
+        make_surface_central_station_pedestrian_routes(station):
+        station.layout==RailStationLayout::IslandTwoTrack?make_surface_island_station_pedestrian_routes(station):
+        make_surface_local_station_pedestrian_routes(station);
     result.transform={station.x,station.z,elevation,heading};
     if(result.definition.nodes.empty()){result.sidewalk.status=StationSidewalkStatus::UnsupportedStation;return result;}
     const auto spec=rail_station_spec(station);
     const double query_radius=std::hypot(spec.platform_length*.5+3.,32.);
     auto& blocked=result.obstacles;
-    blocked=resolve_obstacles(obstacles,rails,station.x,station.z,query_radius);
+    blocked=resolve_obstacles(obstacles,rails,station.x,station.z,query_radius,
+        station.layout==RailStationLayout::IslandTwoTrack?station.id:0U);
     // Shared static equipment remains physical at every render LOD. Keep exact
     // rotation and height so suspended signs do not become floor-to-sky walls.
     for(const auto& item:rail::station_static_equipment::layout(station)) {
@@ -701,7 +750,7 @@ StationPedestrianRoutes make_station_pedestrian_routes(const transport::RoadPede
     }
     // Even in anarchy construction, a road does not make a building, raised
     // platform, stationary lift shaft, fence or another station traversable.
-    for(unsigned platform=0;platform<station.platforms;++platform) {
+    for(unsigned platform=0;platform<station.platforms && station.layout!=RailStationLayout::IslandTwoTrack;++platform) {
         const auto center=station_pedestrian_world_point({0.,0.,rail_station_platform_offset(station.layout,platform)},result.transform);
         blocked.push_back({{center.x,center.z,spec.platform_length,2.*rail_station_platform_half_width(station.layout),heading},elevation-.1,elevation+rail::local_station_access::hall_floor});
     }

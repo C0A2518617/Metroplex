@@ -38,7 +38,7 @@ bool serves_board(const rail::RailService& service, const rail::RailStation& sta
     for (std::size_t i = 0; i < service.stop_points.size(); ++i) {
         const auto& stop = service.stop_points[i];
         const auto served_platform = station.layout == rail::RailStationLayout::CentralTenCar ?
-            stop.track_index / 2U : stop.track_index;
+            stop.track_index / 2U : station.layout == rail::RailStationLayout::IslandTwoTrack ? 0U : stop.track_index;
         if (stop.station_id == station.id && served_platform == platform && (track<0 || stop.track_index==static_cast<unsigned>(track)) && stopping_at(service, i)) {
             if (stop_index) *stop_index = i;
             return true;
@@ -323,7 +323,7 @@ RailStationInformationSnapshot build_rail_station_information(const rail::RailNe
                 auto& display=result.boards[i].approach;
                 if(!display.enabled || encounter.station_id!=anchors[i].station_id) continue;
                 const auto platform=stations[i]->layout==rail::RailStationLayout::CentralTenCar ?
-                    encounter.track_index/2U:encounter.track_index;
+                    encounter.track_index/2U:stations[i]->layout==rail::RailStationLayout::IslandTwoTrack?0U:encounter.track_index;
                 if(platform!=anchors[i].platform || (anchors[i].track_index>=0&&encounter.track_index!=static_cast<unsigned>(anchors[i].track_index))) continue;
                 if(display.status!=RailStationApproachStatus::Quiet &&
                     std::abs(display.distance_metres)<=std::abs(encounter.distance_metres)) continue;
@@ -360,7 +360,7 @@ RailStationInformationSnapshot build_rail_station_information(const rail::RailNe
                 const auto estimate = std::find_if(timeline.begin(), timeline.end(), [&](const auto& row) {
                     if (row.station_id != anchors[i].station_id || !row.track_index) return false;
                     const auto platform = stations[i]->layout == rail::RailStationLayout::CentralTenCar ?
-                        *row.track_index / 2U : *row.track_index;
+                        *row.track_index / 2U : stations[i]->layout==rail::RailStationLayout::IslandTwoTrack ? 0U : *row.track_index;
                     return platform == anchors[i].platform && (anchors[i].track_index<0 || *row.track_index==static_cast<unsigned>(anchors[i].track_index));
                 });
                 if (estimate == timeline.end()) continue;

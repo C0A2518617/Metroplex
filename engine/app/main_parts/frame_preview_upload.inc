@@ -1,6 +1,12 @@
                 if (!simulation_priority_mode && preview_upload_required) {
                     information_regions_used = false;
-                    if (station_module_active) {
+                    if (demolition_rail_hover_active && !demolition_rail_hover_edges.empty()) {
+                        const std::array<float, 4> color{1.0F, 0.20F, 0.24F, 0.96F};
+                        renderer.set_preview_mesh(graphics::build_rail_service_preview_mesh(
+                                rail_network, demolition_rail_hover_edges,
+                                std::span<const rail::RailServiceStop>{}, color, &terrain_heightfield,
+                                underground_view));
+                    } else if (station_module_active) {
                         graphics::RoadRenderMesh ghost;
                         const auto& request = station_module_preview.request;
                         const auto current = std::find_if(rail_network.stations().begin(), rail_network.stations().end(),
@@ -341,7 +347,7 @@
                             player_ui.active_option == ui::UiControlId::RailStationElevated ||
                             player_ui.active_option == ui::UiControlId::RailStationUnderground ||
                             player_ui.active_option == ui::UiControlId::RailStationLocal ||
-                            player_ui.active_option == ui::UiControlId::RailStationCentral)) {
+                            player_ui.active_option == ui::UiControlId::RailStationCentral || player_ui.active_option == ui::UiControlId::RailStationIsland)) {
                         renderer.set_preview_mesh(station_occupied_preview_mesh(
                             rail_station_placement_preview, rail_station_placement_site.protected_footprints(),
                             &terrain_heightfield));
@@ -442,7 +448,7 @@
                         rail_pending_start.has_value()) {
                         const auto preview_elevation = rail_selected_elevation;
                         const auto build_preview_path = [&](std::span<const RailWorldPoint> path,
-                            bool double_track) {
+                            unsigned track_count) {
                             std::vector<double> preview_x;
                             std::vector<double> preview_z;
                             preview_x.reserve(path.size());
@@ -452,17 +458,109 @@
                                 preview_z.push_back(point.y);
                             }
                             return graphics::build_rail_preview_mesh(preview_x, preview_z,
-                                double_track, preview_elevation, &terrain_heightfield,rail_alignment_heights(path));
+                                track_count, preview_elevation, &terrain_heightfield,rail_alignment_heights(path));
                         };
-                        const bool preview_double_track = rail_double_track &&
-                            !rail_current_path_crossover &&
-                            !rail_current_path_has_paired_path;
-                        auto rail_preview = build_preview_path(rail_current_path, preview_double_track);
-                        if (rail_current_path_has_paired_path) {
+                        const unsigned preview_track_count = rail_track_count == 4U ? 4U :
+                            (rail_track_count == 2U && !rail_current_path_crossover &&
+                            !rail_current_path_has_paired_path ? 2U : 1U);
+                        const auto merge_tapers = rail_merge_tapers();
+                        const bool merge = merge_tapers[0] > 0.0 || merge_tapers[1] > 0.0;
+                        auto rail_preview = (preview_track_count == 4U || merge || rail_current_bundle_branch) ? graphics::RoadRenderMesh{} :
+                            build_preview_path(rail_current_path, preview_track_count);
+                        if (rail_current_bundle_branch && rail_current_path.size() == rail_current_paired_path.size()) {
+                            std::vector<RailWorldPoint> centre;
+                            for (std::size_t i = 0; i < rail_current_path.size(); ++i)
+                                centre.push_back({(rail_current_path[i].x + rail_current_paired_path[i].x)*0.5,
+                                    (rail_current_path[i].y + rail_current_paired_path[i].y)*0.5});
+                            std::vector<rail::RailTrackPlacementRequest> requests;
+                            if (rail_shared_pair_requests(centre, requests, rail_current_path, rail_current_paired_path)) {
+                                const auto segments = requests.size()/2U;
+                                for (std::size_t lane = 0; lane < 2U && segments > 0U; ++lane) {
+                                    std::vector<double> x, z, heights;
+                                    const auto& first = requests[lane*segments];
+                                    x.push_back(first.start_x); z.push_back(first.start_z);
+                                    heights.push_back(*first.start_elevation);
+                                    for (std::size_t i = 0; i < segments; ++i) {
+                                        const auto& request = requests[lane*segments+i];
+                                        x.push_back(request.end_x); z.push_back(request.end_z);
+                                        heights.push_back(*request.end_elevation);
+                                    }
+                                    const auto mesh = graphics::build_rail_preview_mesh(x, z, 1U,
+                                        preview_elevation, &terrain_heightfield, heights);
+                                    (void)append_rail_preview_mesh(rail_preview, mesh);
+                                }
+                            } else {
+                                rail_preview = build_preview_path(rail_current_path, 1U);
+                                const auto paired_preview = build_preview_path(rail_current_paired_path, 1U);
+                                (void)append_rail_preview_mesh(rail_preview, paired_preview);
+                            }
+                        }
+                        if (merge) {
+                            const auto centre = rail_tapered_path(rail_current_path, 0.0, merge_tapers[0], merge_tapers[1]);
+                            auto heights = rail_alignment_heights(centre);
+                            if (heights.empty()) {
+                                const double vertical_offset = preview_elevation == rail::RailElevationMode::Elevated ? 6.0 :
+                                    preview_elevation == rail::RailElevationMode::Underground ? -6.0 : 0.0;
+                                for (const auto& point : centre)
+                                    heights.push_back(terrain_heightfield.sample_render_height(point.x, point.y) + vertical_offset);
+                            }
+                            if (!heights.empty() && merge_tapers[0] > 0.0 && rail_pending_start_snap)
+                                heights.front() = rail_pending_start_snap->elevation;
+                            if (!heights.empty() && merge_tapers[1] > 0.0 && rail_cursor_snap)
+                                heights.back() = rail_cursor_snap->elevation;
+                            for (const double offset : {-2.2, 2.2}) {
+                                const auto lane = rail_tapered_path(rail_current_path, offset, merge_tapers[0], merge_tapers[1]);
+                                if (lane.size() != centre.size() || lane.size() < 2U) continue;
+                                std::vector<double> x, z;
+                                for (const auto& point : lane) { x.push_back(point.x); z.push_back(point.y); }
+                                const auto lane_preview = graphics::build_rail_preview_mesh(x, z, 1U,
+                                    preview_elevation, &terrain_heightfield, heights);
+                                (void)append_rail_preview_mesh(rail_preview, lane_preview);
+                            }
+                        }
+                        const auto preview_continuation = preview_track_count == 4U ?
+                            rail_four_track_continuation(rail_current_path, rail_pending_start_snap) : std::nullopt;
+                        if (preview_continuation) {
+                            auto heights = rail_alignment_heights(preview_continuation->centre);
+                            if (heights.empty()) {
+                                const double offset = preview_elevation == rail::RailElevationMode::Elevated ? 6.0 :
+                                    preview_elevation == rail::RailElevationMode::Underground ? -6.0 : 0.0;
+                                for (const auto& point : preview_continuation->centre)
+                                    heights.push_back(terrain_heightfield.sample_render_height(point.x, point.y) + offset);
+                            }
+                            for (std::size_t lane = 0; lane < preview_continuation->paths.size(); ++lane) {
+                                const auto& path = preview_continuation->paths[lane];
+                                if (path.size() != heights.size() || path.size() < 2U) continue;
+                                auto lane_heights = heights;
+                                lane_heights.front() = preview_continuation->start_elevations[lane];
+                                std::vector<double> x, z;
+                                for (const auto& point : path) { x.push_back(point.x); z.push_back(point.y); }
+                                const auto mesh = graphics::build_rail_preview_mesh(x, z, 1U,
+                                    preview_elevation, &terrain_heightfield, lane_heights);
+                                (void)append_rail_preview_mesh(rail_preview, mesh);
+                            }
+                        } else if (preview_track_count == 4U) {
+                            auto heights = rail_alignment_heights(rail_current_path);
+                            if (heights.empty()) {
+                                const double vertical_offset = preview_elevation == rail::RailElevationMode::Elevated ? 6.0 :
+                                    preview_elevation == rail::RailElevationMode::Underground ? -6.0 : 0.0;
+                                for (const auto& point : rail_current_path)
+                                    heights.push_back(terrain_heightfield.sample_render_height(point.x, point.y) + vertical_offset);
+                            }
+                            for (const double offset : {-6.6, -2.2, 2.2, 6.6}) {
+                                const auto lane = rail_offset_path(rail_current_path, offset);
+                                std::vector<double> x, z;
+                                for (const auto& point : lane) { x.push_back(point.x); z.push_back(point.y); }
+                                const auto lane_preview = graphics::build_rail_preview_mesh(x, z, 1U,
+                                    preview_elevation, &terrain_heightfield, heights);
+                                (void)append_rail_preview_mesh(rail_preview, lane_preview);
+                            }
+                        }
+                        if (rail_track_count != 4U && rail_current_path_has_paired_path && !rail_current_bundle_branch) {
                             // The primary path already sits on a real station
                             // rail. Render each member independently instead
                             // of offsetting that rail away from its port.
-                            const auto paired_preview = build_preview_path(rail_current_paired_path, false);
+                            const auto paired_preview = build_preview_path(rail_current_paired_path, 1U);
                             (void)append_rail_preview_mesh(rail_preview, paired_preview);
                         }
                         // Preview feedback uses a high-contrast tint only; permanent

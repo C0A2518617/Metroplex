@@ -53,7 +53,8 @@ export interface RailServiceState {
 export interface RailState {
   snapEnabled?: boolean;
   manualCurve?: boolean;
-  trackCount?: 1 | 2 | number;
+  trackCount?: 1 | 2 | 4 | number;
+  platformCars?: number;
   elevationMode?: "Surface" | "Elevated" | "Underground" | string;
   heightOffset?: number;
   smoothGrade?: boolean;
@@ -238,6 +239,7 @@ export interface ConstructionCatalogItem {
 // chooses a preset and echoes the revision of the preview explicitly approved.
 export interface StationExtensionState {
   available: boolean;
+  canExtend?: boolean;
   id: number;
   currentLength: number;
   currentCars: number;
