@@ -1,4 +1,6 @@
 #include "engine/terrain/road_elevation.h"
+#include "engine/terrain/road_construction.h"
+#include "engine/terrain/ray_pick.h"
 #include "engine/transport/road_corridor.h"
 
 #include <algorithm>
@@ -198,6 +200,45 @@ std::optional<RoadElevationHit> find_road_elevation_near(const TerrainHeightfiel
         }
     }
     return best;
+}
+
+std::optional<transport::RoadSegmentId> pick_demolition_road_ray(
+    const TerrainHeightfield& terrain, const transport::RoadNetworkSource& source,
+    const double ray_origin[3], const double ray_direction[3], double tolerance,
+    bool underground_view) {
+    std::optional<transport::RoadSegmentId> result;
+    std::optional<RaySegmentClosest> best;
+    for (const auto& segment : source.segments()) {
+        const auto profile = build_road_elevation_profile(terrain, source, segment);
+        if (!profile.complete || profile.samples.size() < 2U) continue;
+        const auto structure = build_road_structural_profile(terrain, source, segment, profile);
+        if (!structure.complete) continue;
+        double along = 0.0;
+        for (std::size_t i = 1; i < profile.samples.size(); ++i) {
+            const auto& a = profile.samples[i - 1U];
+            const auto& b = profile.samples[i];
+            const double length = std::hypot(b.position.x - a.position.x, b.position.y - a.position.y);
+            if (length <= 1.0e-12) continue;
+            // Clip each profile segment to structural spans so a portal cannot
+            // make a hidden part selectable in the other view.
+            for (const auto& span : structure.spans) {
+                if ((span.type == transport::RoadStructuralType::Tunnel) != underground_view) continue;
+                const double start = std::max(along, span.start_distance);
+                const double end = std::min(along + length, span.end_distance);
+                if (end <= start) continue;
+                const auto point = [&](double distance) {
+                    const double t = (distance - along) / length;
+                    return std::array<double, 3>{a.position.x + (b.position.x - a.position.x) * t,
+                        a.elevation + (b.elevation - a.elevation) * t,
+                        a.position.y + (b.position.y - a.position.y) * t};
+                };
+                const auto hit = closest_ray_segment(ray_origin, ray_direction, point(start), point(end));
+                if (hit && better_ray_pick(*hit, best, tolerance)) { best = hit; result = segment.id; }
+            }
+            along += length;
+        }
+    }
+    return result;
 }
 
 std::optional<RoadRayHit> find_road_surface_ray(const TerrainHeightfield& terrain,

@@ -153,6 +153,7 @@
 #include "engine/terrain/terrain_world_preview.h"
 #include "engine/terrain/terrain_edit.h"
 #include "engine/terrain/road_construction.h"
+#include "engine/terrain/ray_pick.h"
 #include "engine/terrain/hydrology.h"
 #include "engine/terrain/water_geography.h"
 #include "engine/terrain/terrain_material.h"

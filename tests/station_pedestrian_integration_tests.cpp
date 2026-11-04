@@ -144,7 +144,7 @@ void real_exchange(double length,double angle,unsigned parity) {
     for(unsigned step=0;step<2000;++step) {
         f.advance();readonly_tick(f,crowd);
         const auto& train=f.runtime.states().front();const auto& pose=f.runtime.poses().front();
-        const auto doors=rail::rail_door_state(f.network,train,pose,f.runtime.config().station_dwell_seconds);
+        const auto doors=rail::rail_door_state(f.network,train,pose,f.runtime.visual_dwell_seconds(f.network,0));
         for(const auto& person:crowd.agents()) {
             require(person.id!=0,"unstable zero pedestrian ID");
             require(std::isfinite(person.position.x)&&std::isfinite(person.position.y)&&

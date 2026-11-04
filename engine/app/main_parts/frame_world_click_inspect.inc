@@ -1,6 +1,6 @@
-                const auto pick_demolition_rail = [&](transport::RoadWorldPosition point) {
+                const auto pick_demolition_rail = [&]() {
                     const double tolerance = std::max(0.8, camera.world_height * 0.015);
-                    double nearest_distance = tolerance;
+                    std::optional<terrain::RaySegmentClosest> best;
                     rail::RailEdgeId nearest_edge = 0U;
                     double nearest_edge_fraction = 0.5;
                     for (const auto& edge : rail_network.edges()) {
@@ -12,18 +12,12 @@
                         const auto to = std::find_if(rail_network.nodes().begin(),
                             rail_network.nodes().end(), [&](const auto& node) { return node.id == edge.to; });
                         if (from == rail_network.nodes().end() || to == rail_network.nodes().end()) continue;
-                        const double dx = to->x - from->x;
-                        const double dz = to->z - from->z;
-                        const double length_squared = dx * dx + dz * dz;
-                        if (length_squared <= 1.0e-8) continue;
-                        const double fraction = std::clamp(((point.x - from->x) * dx +
-                            (point.y - from->z) * dz) / length_squared, 0.0, 1.0);
-                        const double distance = std::hypot(point.x - (from->x + dx * fraction),
-                            point.y - (from->z + dz * fraction));
-                        if (distance < nearest_distance) {
-                            nearest_distance = distance;
+                        const auto hit = terrain::closest_ray_segment(cursor_ray_origin, cursor_ray_direction,
+                            {from->x, from->elevation, from->z}, {to->x, to->elevation, to->z});
+                        if (hit && terrain::better_ray_pick(*hit, best, tolerance)) {
+                            best = hit;
                             nearest_edge = edge.id;
-                            nearest_edge_fraction = fraction;
+                            nearest_edge_fraction = hit->segment_fraction;
                         }
                     }
                     return std::pair{nearest_edge, nearest_edge_fraction};
@@ -284,7 +278,7 @@
                     }
 
                     if (!removed && !demolition_blocked) {
-                        const auto [nearest_edge, nearest_edge_fraction] = pick_demolition_rail(cursor);
+                        const auto [nearest_edge, nearest_edge_fraction] = pick_demolition_rail();
                         if (nearest_edge != 0U) {
                             core::HitchScope hitch_scope_3("rail-demolish", "edges", rail_network.edges().size());
                             const auto selected_track = std::find_if(rail_network.edges().begin(),
@@ -313,9 +307,9 @@
                     }
 
                     if (!removed && !demolition_blocked) {
-                        const auto road = underground_view ? graphics::pick_tunnel_road_segment(
-                            road_source, terrain_heightfield, cursor, camera.world_height * 0.015) :
-                            graphics::pick_road_segment(road_source, cursor, camera.world_height * 0.015);
+                        const auto road = terrain::pick_demolition_road_ray(terrain_heightfield, road_source,
+                            cursor_ray_origin, cursor_ray_direction,
+                            std::max(0.8, camera.world_height * 0.015), underground_view);
                         if (road) {
                             // Keep road/corridor cleanup in its existing
                             // validated command path.
@@ -963,15 +957,23 @@
                     (demolition_hover_active && (world_click ||
                         cached_rail_render_hash == std::numeric_limits<std::uint64_t>::max() ||
                         cursor.x != demolition_rail_hover_cursor.x || cursor.y != demolition_rail_hover_cursor.y ||
+                        !std::equal(std::begin(cursor_ray_origin), std::end(cursor_ray_origin),
+                            demolition_rail_hover_ray_origin.begin()) ||
+                        !std::equal(std::begin(cursor_ray_direction), std::end(cursor_ray_direction),
+                            demolition_rail_hover_ray_direction.begin()) ||
                         camera.world_height != demolition_rail_hover_height ||
                         underground_view != demolition_rail_hover_underground))) {
                     demolition_rail_hover_active = demolition_hover_active;
                     demolition_rail_hover_cursor = cursor;
+                    std::copy(std::begin(cursor_ray_origin), std::end(cursor_ray_origin),
+                        demolition_rail_hover_ray_origin.begin());
+                    std::copy(std::begin(cursor_ray_direction), std::end(cursor_ray_direction),
+                        demolition_rail_hover_ray_direction.begin());
                     demolition_rail_hover_height = camera.world_height;
                     demolition_rail_hover_underground = underground_view;
                     demolition_rail_hover_edges.clear();
                     if (demolition_hover_active) {
-                        const auto [edge, fraction] = pick_demolition_rail(cursor);
+                        const auto [edge, fraction] = pick_demolition_rail();
                         (void)fraction;
                         if (edge != 0U) demolition_rail_hover_edges = rail_network.edges_in_build_operation(edge);
                     }

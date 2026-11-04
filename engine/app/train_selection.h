@@ -79,8 +79,8 @@ void visit_train_car_boxes(const rail::RailNetwork& network,
             runtime.pose_at_formation_offset(network, vehicle_index, centre + visual_offset);
         if (!pose) continue;
         if (reference.dwelling) {
-            pose->x += std::cos(pose->heading_radians) * centre;
-            pose->z += std::sin(pose->heading_radians) * centre;
+            pose->x += std::cos(pose->heading_radians) * (centre + visual_offset);
+            pose->z += std::sin(pose->heading_radians) * (centre + visual_offset);
         }
         const auto edge = std::find_if(network.edges().begin(), network.edges().end(),
             [&](const auto& value) { return value.id == pose->edge_id; });
