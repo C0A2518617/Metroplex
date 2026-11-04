@@ -101,7 +101,7 @@ export function TransportTray({ close }: FeatureProps) {
   const displayPrice = (id: string, fallback: string) => {
     const base = id === "rail.track.double" ? 170 : id === "rail.track.single" ? 85 :
       id === "rail.track.elevated" ? 140 : id === "rail.track.subway" ? 180 :
-      id === "rail.station.central" ? 12000 : id === "rail.station.local" ? 2400 :
+      id === "rail.station.central" ? 12000 : (id === "rail.station.local" || id === "rail.station.island") ? 2400 :
       id === "rail.depot" ? 3600 : 0;
     if (base === 0) return fallback;
     const suffix = id.startsWith("rail.track.") ? " / m" : "";

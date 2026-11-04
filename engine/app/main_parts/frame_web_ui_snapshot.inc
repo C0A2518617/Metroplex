@@ -34,7 +34,7 @@
                             player_ui.active_option == ui::UiControlId::RailStationElevated ||
                             player_ui.active_option == ui::UiControlId::RailStationUnderground ||
                             player_ui.active_option == ui::UiControlId::RailStationLocal ||
-                            player_ui.active_option == ui::UiControlId::RailStationCentral);
+                            player_ui.active_option == ui::UiControlId::RailStationCentral || player_ui.active_option == ui::UiControlId::RailStationIsland);
                     const bool web_rail_depot_active = player_ui.category == ui::BuildCategory::Rail &&
                         player_ui.tool == ui::PlayerTool::Rail &&
                         player_ui.active_option == ui::UiControlId::RailDepot;
@@ -1577,6 +1577,11 @@
                                 rail_central_station_construction_cost)),
                             "Included in rail operations", "10 cars / 2 platforms / 4 tracks",
                             "220 x 38 m", "Clear station site required");
+                        append_catalog_item("rail.station.island", "transport", "station",
+                            rail_available,
+                            catalog_money(scaled_construction_cost(rail_local_station_construction_cost)),
+                            "Included in rail operations", "3 cars / 1 platform / 2 tracks",
+                            "Approximately 138 x 22 m including ramps", "Clear station site required");
                         append_catalog_item("rail.depot", "transport", "station", rail_available,
                             catalog_money(scaled_construction_cost(rail_depot_construction_cost)),
                             "Included in rail operations", "8 trainsets", "45 x 29 m",
@@ -1957,6 +1962,10 @@
                         << ",\"label\":\"" << json_escape(web_data_hover_label)
                         << "\",\"value\":\"" << json_escape(web_data_hover_value) << "\"}"
                         << ",\"stationExtension\":{\"available\":" << (player_ui.station_extension_available ? "true" : "false")
+                        << ",\"canExtend\":" << (player_ui.station_extension_available &&
+                            std::none_of(rail_network.stations().begin(), rail_network.stations().end(),
+                                [&](const auto& station) { return station.id == world_selection.current().id &&
+                                    station.layout == rail::RailStationLayout::IslandTwoTrack; }) ? "true" : "false")
                         << ",\"id\":" << (player_ui.station_extension_available ? world_selection.current().id : 0U)
                         << ",\"currentLength\":" << player_ui.station_platform_length
                         << ",\"currentCars\":" << (player_ui.station_platform_length >= 305.0 ? 15U :

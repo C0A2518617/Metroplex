@@ -964,6 +964,7 @@ const toolData = {
       { label:'地下鉄', controls:['RailTrackUnderground'], title:'地下線路を建設します。同じ深さの線路端・途中へ磁着します。' },
       { label:'ローカル駅', controls:['RailStationLocal'], title:'3両・2面2線。地上・高架・地下は構造ボタンで選択します。' },
       { label:'中央駅', controls:['RailStationCentral'], title:'10両・2面4線。長い用地が必要です。' },
+      { label:'島式駅', controls:['RailStationIsland'], title:'3両・1面2線。地上・高架・地下は構造ボタンで選択します。' },
       { label:'鉄道車庫', controls:['RailDepot'], title:'平坦な空き地へ先に配置し、水色の接続口へ地上線をつなぎます。接続後は路線の列車を配備できます。' },
       { label:'鉄道路線', controls:['RailService'], title:'最初の駅の停車ポイントをクリックし、次の駅へカーソルを合わせます。色線で経路を確認してクリックします。' },
       { label:'快速路線', controls:['RailServiceRapid'], title:'快速用の橙色経路を確認して、2駅を選びます。' }

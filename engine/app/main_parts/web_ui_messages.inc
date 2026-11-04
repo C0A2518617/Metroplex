@@ -807,7 +807,7 @@
                     const bool already_placing_station = player_ui.tool == ui::PlayerTool::Rail &&
                         (player_ui.active_option == ui::UiControlId::RailStation ||
                          player_ui.active_option == ui::UiControlId::RailStationLocal ||
-                         player_ui.active_option == ui::UiControlId::RailStationCentral ||
+                         player_ui.active_option == ui::UiControlId::RailStationCentral || player_ui.active_option == ui::UiControlId::RailStationIsland ||
                          player_ui.active_option == ui::UiControlId::RailStationSurface ||
                          player_ui.active_option == ui::UiControlId::RailStationElevated ||
                          player_ui.active_option == ui::UiControlId::RailStationUnderground) &&
@@ -828,7 +828,8 @@
                     player_ui.tool = ui::PlayerTool::Rail;
                     if (!already_placing_station) player_ui.active_option = ui::UiControlId::RailTrack;
                     else if (player_ui.active_option != ui::UiControlId::RailStationLocal &&
-                        player_ui.active_option != ui::UiControlId::RailStationCentral)
+                        player_ui.active_option != ui::UiControlId::RailStationCentral &&
+                        player_ui.active_option != ui::UiControlId::RailStationIsland)
                         player_ui.active_option = rail_selected_elevation == rail::RailElevationMode::Underground ?
                             ui::UiControlId::RailStationUnderground : rail_selected_elevation == rail::RailElevationMode::Elevated ?
                                 ui::UiControlId::RailStationElevated : ui::UiControlId::RailStationSurface;
@@ -2297,7 +2298,7 @@
                                     player_ui.active_option == ui::UiControlId::RailStationElevated ||
                                     player_ui.active_option == ui::UiControlId::RailStationUnderground ||
                                     player_ui.active_option == ui::UiControlId::RailStationLocal ||
-                                    player_ui.active_option == ui::UiControlId::RailStationCentral ||
+                                    player_ui.active_option == ui::UiControlId::RailStationCentral || player_ui.active_option == ui::UiControlId::RailStationIsland ||
                                     player_ui.active_option == ui::UiControlId::RailDepot)) {
                                 rail_placement_rotation += 3.14159265358979323846 * 0.5;
                                 rotated = true;

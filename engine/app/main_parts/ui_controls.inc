@@ -28,7 +28,7 @@
                     control == RailTrackElevated || control == RailTrackUnderground ||
                     control == RailStationSurface || control == RailStationElevated ||
                     control == RailStationUnderground || control == RailStationLocal ||
-                    control == RailStationCentral)
+                    control == RailStationCentral || control == RailStationIsland)
                     return game::UnlockId::Rail;
                 if (control == RailServiceRapid) return game::UnlockId::RapidRail;
                 return std::nullopt;
@@ -687,7 +687,7 @@
             if (control == RailTrack || control == RailTrackSingle || control == RailTrackDouble ||
                 control == RailTrackElevated || control == RailTrackUnderground || control == RailStation ||
                 control == RailStationSurface || control == RailStationElevated || control == RailStationUnderground ||
-                control == RailStationLocal || control == RailStationCentral ||
+                control == RailStationLocal || control == RailStationCentral || control == RailStationIsland ||
                 control == RailDepot || control == RailService || control == RailServiceRapid) {
                 if (control != RailTrack && control != RailTrackSingle && control != RailTrackDouble &&
                     control != RailTrackElevated && control != RailTrackUnderground) {

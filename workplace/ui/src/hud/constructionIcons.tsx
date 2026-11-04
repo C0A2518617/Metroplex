@@ -135,7 +135,7 @@ export function ItemGlyph({ feature, item }: { feature: string; item: CompactIte
   if (road[id]) return laneThumb(...road[id]);
   if (id === "road.builder") return svg(ROAD_ICON.custom);
   if (id === "rail.track.single" || id === "rail.track.double" || id === "rail.track.quad") return trackThumb(id === "rail.track.single" ? 1 : id === "rail.track.quad" ? 4 : 2);
-  if (id === "rail.station.local" || id === "rail.station.central") return stationThumb(id === "rail.station.central");
+  if (id === "rail.station.local" || id === "rail.station.central" || id === "rail.station.island") return stationThumb(id === "rail.station.central");
   if (id === "rail.depot") return svg('<path d="M3 21V10l9-6 9 6v11"/><path d="M7 21v-7h10v7"/><path d="M9 17h6"/>');
   if (id.startsWith("asset:")) return <>{laneThumb(2)}<span className="mp-build-star" aria-hidden="true">★</span></>;
   // Smart zoning presets: one colour band per use the preset allows.

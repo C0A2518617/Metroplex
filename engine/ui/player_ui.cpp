@@ -97,6 +97,7 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::RailStationUnderground: return "RailStationUnderground";
     case UiControlId::RailStationLocal: return "RailStationLocal";
     case UiControlId::RailStationCentral: return "RailStationCentral";
+    case UiControlId::RailStationIsland: return "RailStationIsland";
     case UiControlId::RailDepot: return "RailDepot";
     case UiControlId::RailService: return "RailService";
     case UiControlId::RailServiceRapid: return "RailServiceRapid";
@@ -223,6 +224,7 @@ std::string_view ui_control_tooltip(UiControlId control) noexcept {
     case UiControlId::StationExtendCancel: return "Cancel station extension preview";
     case UiControlId::RailStationLocal: return "Local Station (3 cars, 2 platforms, 2 tracks)";
     case UiControlId::RailStationCentral: return "Central Station (10 cars, 2 platforms, 4 tracks)";
+    case UiControlId::RailStationIsland: return "Island Station (3 cars, 1 platform, 2 tracks)";
     case UiControlId::RailDepot: return "Depot";
     case UiControlId::RailService: return "Rail Route";
     case UiControlId::RailServiceRapid: return "Rapid Service";
@@ -314,7 +316,7 @@ UiIcon ui_control_icon(UiControlId control) noexcept {
     case UiControlId::RailStation: return UiIcon::Station;
     case UiControlId::RailStationSurface: case UiControlId::RailStationElevated:
     case UiControlId::RailStationUnderground: case UiControlId::RailStationLocal:
-    case UiControlId::RailStationCentral: return UiIcon::Station;
+    case UiControlId::RailStationCentral: case UiControlId::RailStationIsland: return UiIcon::Station;
     case UiControlId::RailDepot: return UiIcon::Depot;
     case UiControlId::RailService: return UiIcon::Route;
     case UiControlId::RailServiceRapid: return UiIcon::Train;

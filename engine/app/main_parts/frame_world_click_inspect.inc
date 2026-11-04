@@ -654,11 +654,11 @@
                             }
                         } else if (option == ui::UiControlId::RailStation || option == ui::UiControlId::RailStationSurface ||
                             option == ui::UiControlId::RailStationElevated || option == ui::UiControlId::RailStationUnderground ||
-                            option == ui::UiControlId::RailStationLocal || option == ui::UiControlId::RailStationCentral) {
+                            option == ui::UiControlId::RailStationLocal || option == ui::UiControlId::RailStationCentral || option == ui::UiControlId::RailStationIsland) {
                             const auto station_mode = option == ui::UiControlId::RailStationElevated ? rail::RailElevationMode::Elevated :
                                 option == ui::UiControlId::RailStationUnderground ? rail::RailElevationMode::Underground :
                                 (option == ui::UiControlId::RailStationLocal ||
-                                    option == ui::UiControlId::RailStationCentral) ?
+                                    option == ui::UiControlId::RailStationCentral || option == ui::UiControlId::RailStationIsland) ?
                                     rail_selected_elevation : rail::RailElevationMode::Surface;
                             const auto station_layout = rail_station_layout_for_control(option);
                             const auto station_spec = rail::rail_station_layout_spec(station_layout);
@@ -675,7 +675,7 @@
                                         rail_network.stations().size() + 1U),
                                     terrain_heightfield, station_spec.platforms, station_mode,
                                     {}, station_layout,
-                                    rail_station_placement_preview.footprint.rotation);
+                                    rail_station_placement_preview.footprint.rotation, 0.0);
                             if (id != 0U) {
                                 refresh_zoned_parcels();
                                 std::string preload_warning;

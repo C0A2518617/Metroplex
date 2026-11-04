@@ -62,7 +62,7 @@ std::string picture(const Item& item) {
     static const std::unordered_set<std::string_view> diorama{
         "road.local","road.narrow","road.collector","road.arterial","road.highway",
         "rail.track.double","rail.track.single","rail.track.elevated","rail.track.subway","rail.depot",
-        "rail.station.local","rail.station.central","rail.service.local","rail.service.rapid",
+        "rail.station.local","rail.station.central","rail.station.island","rail.service.local","rail.service.rapid",
         "terrain.raise","terrain.lower","terrain.level","terrain.smooth","terrain.slope",
         "utility.line.power","utility.line.water","utility.line.sewage","municipality.paint",
         "web.roads","web.transit","web.direct","web.zones","web.terrain"};
@@ -149,6 +149,7 @@ std::vector<Group> make_base_groups() {
                 option("rail.track.subway","地下線","Rail",control("Rail")+"\n"+control("RailTrackUnderground"),true),
                 option("rail.station.local","近郊駅","Station",control("Rail")+"\n"+control("RailStationLocal"),true),
                 option("rail.station.central","中央駅","Station",control("Rail")+"\n"+control("RailStationCentral"),true),
+                option("rail.station.island","島式駅","Station",control("Rail")+"\n"+control("RailStationIsland"),true),
                 option("rail.depot","車両基地","Depot",control("Rail")+"\n"+control("RailDepot"),true)}},
             {"詳細編集",{option("web.roads","道路の詳細・マイ道路","Roads","web:roads"),option("web.transit","駅・路線・運行","Rail","web:transit")}}}},
         {"ゾーニング","Zoning",{{"ゾーニング",{

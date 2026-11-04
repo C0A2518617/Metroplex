@@ -69,6 +69,7 @@ int run_glass_v2_contract_tests() {
 
 int main() {
     using metroplex::ui::validate_web_message;
+    CHECK(validate_web_message(R"({"type":"control","name":"RailStationIsland"})").accepted);
     for(const auto mode:{"KeepEndpoints","FollowTerrain"})
         CHECK(validate_web_message("{\"type\":\"roadHeightMode\",\"mode\":\""+std::string(mode)+"\"}").accepted);
     for(const auto json:{

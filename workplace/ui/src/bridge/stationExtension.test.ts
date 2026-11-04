@@ -113,6 +113,16 @@ function previewUi() {
 }
 
 describe("station extension inspector", () => {
+  it("disables extension for an unsupported station layout", () => {
+    const ui = inspectorRuntime();
+    ui.send({ ...base, currentLength: 65, currentCars: 3, canExtend: false });
+    for (const cars of [3, 8, 10, 12, 15]) {
+      expect(ui.node(`stationExtensionCars${cars}`).disabled).toBe(true);
+      ui.click(`stationExtensionCars${cars}`);
+    }
+    expect(ui.commands()).toHaveLength(0);
+    expect(ui.node("stationExtensionSummary").textContent).toBe("This station cannot be extended.");
+  });
   it("uses only the native station selection and disables equal or shorter presets", () => {
     const ui = inspectorRuntime();
     ui.send(base, { visible: true, kind: "building", id: 7 });

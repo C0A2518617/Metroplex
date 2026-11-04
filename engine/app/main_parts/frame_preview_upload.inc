@@ -347,7 +347,7 @@
                             player_ui.active_option == ui::UiControlId::RailStationElevated ||
                             player_ui.active_option == ui::UiControlId::RailStationUnderground ||
                             player_ui.active_option == ui::UiControlId::RailStationLocal ||
-                            player_ui.active_option == ui::UiControlId::RailStationCentral)) {
+                            player_ui.active_option == ui::UiControlId::RailStationCentral || player_ui.active_option == ui::UiControlId::RailStationIsland)) {
                         renderer.set_preview_mesh(station_occupied_preview_mesh(
                             rail_station_placement_preview, rail_station_placement_site.protected_footprints(),
                             &terrain_heightfield));

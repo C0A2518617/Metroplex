@@ -238,6 +238,7 @@ export interface ConstructionCatalogItem {
 // chooses a preset and echoes the revision of the preview explicitly approved.
 export interface StationExtensionState {
   available: boolean;
+  canExtend?: boolean;
   id: number;
   currentLength: number;
   currentCars: number;

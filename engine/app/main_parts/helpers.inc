@@ -141,11 +141,15 @@ constexpr metroplex::rail::RailStationLayout rail_station_layout_for_control(
     metroplex::ui::UiControlId control) noexcept {
     return control == metroplex::ui::UiControlId::RailStationCentral ?
         metroplex::rail::RailStationLayout::CentralTenCar :
+        control == metroplex::ui::UiControlId::RailStationIsland ?
+        metroplex::rail::RailStationLayout::IslandTwoTrack :
         metroplex::rail::RailStationLayout::LocalThreeCar;
 }
 
 constexpr double rail_station_cost_for_layout(
     metroplex::rail::RailStationLayout layout) noexcept {
+    if (layout == metroplex::rail::RailStationLayout::IslandTwoTrack)
+        return rail_local_station_construction_cost;
     return layout == metroplex::rail::RailStationLayout::CentralTenCar ?
         rail_central_station_construction_cost :
         rail_local_station_construction_cost;

@@ -189,7 +189,7 @@
                         player_ui.active_option == ui::UiControlId::RailStationElevated ||
                         player_ui.active_option == ui::UiControlId::RailStationUnderground ||
                         player_ui.active_option == ui::UiControlId::RailStationLocal ||
-                        player_ui.active_option == ui::UiControlId::RailStationCentral);
+                        player_ui.active_option == ui::UiControlId::RailStationCentral || player_ui.active_option == ui::UiControlId::RailStationIsland);
                 const auto rail_active_elevation = rail_selected_elevation;
                 if (rail_track_active && rail_snap_enabled && !rail_upgrade_mode) {
                     const auto snap_elevation = rail_active_elevation;
@@ -812,7 +812,7 @@
                     candidate.layout = station_layout;
                     candidate.elevation_mode = player_ui.active_option == ui::UiControlId::RailStationElevated ? rail::RailElevationMode::Elevated :
                         player_ui.active_option == ui::UiControlId::RailStationUnderground ? rail::RailElevationMode::Underground :
-                        (player_ui.active_option == ui::UiControlId::RailStationLocal || player_ui.active_option == ui::UiControlId::RailStationCentral) ?
+                        (player_ui.active_option == ui::UiControlId::RailStationLocal || player_ui.active_option == ui::UiControlId::RailStationCentral || player_ui.active_option == ui::UiControlId::RailStationIsland) ?
                             rail_selected_elevation : rail::RailElevationMode::Surface;
                     candidate.x = cursor.x;
                     candidate.z = cursor.y;
