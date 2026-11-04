@@ -1,4 +1,5 @@
 std::uint64_t roads_zones_last_checkpoint_tick = 0U;
+std::uint64_t roads_zones_industrial_cells = 0, roads_zones_office_cells = 0;
 double roads_zones_initial_left = 0.0, roads_zones_initial_bottom = 0.0;
 std::uint32_t roads_zones_last_expansion_month = 0;
 std::vector<std::pair<int, int>> roads_zones_blocks{{0, 0}};
@@ -15,6 +16,14 @@ const auto roads_zones_sample = [&](bool input_complete) {
     sample.completed_housing_people_capacity = std::accumulate(completed.begin(), completed.end(), 0.0) * visual_housing.config().residents_per_unit;
     sample.cash = visual_finance.cash_balance();
     sample.monthly_balance = visual_finance.metrics().operating_balance;
+    sample.capital_subsidy_enabled = visual_finance.capital_subsidy_enabled();
+    sample.facility_subsidy_total = visual_finance.facility_subsidy_metrics().facility_subsidy_total;
+    sample.local_allocation_enabled = visual_finance.local_allocation_enabled();
+    sample.local_allocation_holdings = visual_finance.local_allocation_mode() == finance::StandardNeedMode::Holdings;
+    const auto& allocation = visual_finance.local_allocation_metrics();
+    sample.local_allocation_amount = allocation.local_allocation_amount;
+    sample.local_allocation_standard_expenditure = allocation.local_allocation_standard_expenditure;
+    sample.local_allocation_standard_revenue_counted = allocation.local_allocation_standard_revenue_counted;
     sample.road_commands = roads_zones_gate.roads(); sample.zone_commands = roads_zones_gate.zones();
     sample.forbidden_commands = roads_zones_gate.forbidden();
     sample.public_player_facilities = utility_facility_placements.size() + visual_civic.facilities().size() +
@@ -193,7 +202,10 @@ const auto roads_zones_monthly_diagnostics = [&] {
             chunk.sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)].employment;
         filled[2] += chunk.office_jobs_filled;
     }
-    out << ",\"administrative_utility_rate\":" << number(admin_min)
+    out << ",\"zone_mix\":" << tenk_gate::json_quote(roads_zones_zone_mix)
+        << ",\"zone_cells_industrial\":" << roads_zones_industrial_cells
+        << ",\"zone_cells_office\":" << roads_zones_office_cells
+        << ",\"administrative_utility_rate\":" << number(admin_min)
         << ",\"administrative_utility_rate_max\":" << number(admin_max)
         << ",\"jobs_commercial\":" << number(jobs[0]) << ",\"jobs_industrial\":" << number(jobs[1])
         << ",\"jobs_office\":" << number(jobs[2]) << ",\"jobs_total\":" << number(jobs[0] + jobs[1] + jobs[2])
@@ -212,6 +224,16 @@ const auto roads_zones_monthly_diagnostics = [&] {
         << ",\"facility_skipped_insufficient_cash\":" << roads_zones_gate.facility_skipped_insufficient_cash()
         << ",\"automatic_import_monthly_fee_actual\":"
         << number(utilities::starter_import_monthly_fee);
+    if (roads_zones_municipal_bonds) {
+        const auto& credit = visual_finance.credit_state();
+        out << ",\"bonds_issued_total\":" << number(roads_zones_gate.bonds_issued_total())
+            << ",\"bond_debt\":" << number(visual_finance.outstanding_debt())
+            << ",\"bond_interest_monthly\":" << number(visual_finance.expenditure().interest)
+            << ",\"bond_issue_rejected\":{\"count\":" << roads_zones_gate.bond_issue_rejections()
+            << ",\"last_reason\":" << tenk_gate::json_quote(roads_zones_gate.bond_issue_last_reason()) << '}'
+            << ",\"bond_overdue_principal\":" << number(visual_finance.overdue_principal())
+            << ",\"bond_credit_phase\":" << unsigned(credit.phase);
+    }
     return out.str();
 };
 const auto roads_zones_checkpoint = [&](bool restore_live) {
@@ -285,6 +307,13 @@ if (roads_zones_gate_requested) {
     pending_terrain_config.water_level=-100.0; pending_terrain_config.seed=tenk_gate::seed;
     auto_zone_new_roads=false;
     start_new_game(); player_ui.speed=ui::SimulationSpeed::Paused;
+    // Fixed and expanded gates retain their historical opt-in assumptions.
+    visual_finance.set_capital_subsidy_enabled(roads_zones_capital_subsidy);
+    visual_finance.set_local_allocation_enabled(roads_zones_local_grant);
+    if (roads_zones_local_grant) {
+        if (roads_zones_local_grant_mode == L"holdings")
+            visual_finance.set_local_allocation_mode(finance::StandardNeedMode::Holdings);
+    }
     const auto initial=roads_zones_sample(false);
     tenk_gate::RunConfig config;
     config.world_seed=game_session.capture_persistent_state().rules.seed;
@@ -296,8 +325,9 @@ if (roads_zones_gate_requested) {
         zoning.designations().empty() && parcel_buildings.buildings().empty() && visual_economy.private_utility_assets().empty() && initial.public_player_facilities==0;
     roads_zones_gate.start(config,initial,roads_zones_details());
     roads_zones_gate.audit("input_scenario", utility_tick,
-        std::string("\"scenario\":") + tenk_gate::json_quote(roads_zones_expand ? "EXPANDING_R_C_DIAGNOSTIC_NOT_FROZEN_GATE" : roads_zones_industry_comparison ?
-            "R_C_I_DIAGNOSTIC_CHANGED_INPUT_NOT_FROZEN_GATE" : "FROZEN_R_C"));
+        std::string("\"scenario\":") + tenk_gate::json_quote(std::string(roads_zones_expand ? "EXPANDING_R_C_DIAGNOSTIC_NOT_FROZEN_GATE" : roads_zones_industry_comparison ?
+            "R_C_I_DIAGNOSTIC_CHANGED_INPUT_NOT_FROZEN_GATE" : "FROZEN_R_C") + (roads_zones_local_grant ? "+LOCAL_ALLOCATION" : "") +
+            (roads_zones_expand ? "+ZONEMIX_" + roads_zones_zone_mix : std::string{})));
     if(!roads_zones_gate.finished()) {
         const double left=camera.center_x-256.0,bottom=camera.center_y-256.0;
         roads_zones_initial_left=left; roads_zones_initial_bottom=bottom;
@@ -407,12 +437,41 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
         for (const auto kind_index : order) {
             if (roads_zones_utility_minimum[kind_index] >= 0.5) break;
             const auto cash=visual_finance.cash_balance();
-            if (cash < 7500.0) {
-                roads_zones_gate.skip_facility_cash(utility_tick,kind_index,cash,"cash below 7500");
-                continue;
-            }
             const auto kind=kinds[kind_index];
             const auto spec=utility_facility_gameplay_spec(kind);
+            const double minimum_cash = visual_finance.capital_subsidy_enabled() ?
+                spec.construction_cost * (1.0 - ui::facility_capital_subsidy_rate(kind)) * 1.5 : 7500.0;
+            if (cash < minimum_cash && roads_zones_municipal_bonds) {
+                const auto capacity = visual_finance.borrowing_capacity(20U);
+                const auto amount = tenk_gate::facility_bond_amount(cash, minimum_cash, capacity,
+                    visual_finance.config().maximum_borrowing_per_period,
+                    visual_finance.current_cash_flow().borrowing);
+                if (amount <= 0.0) {
+                    roads_zones_gate.reject_bond(utility_tick, cash, visual_finance.outstanding_debt(),
+                        "no borrowing capacity or period limit exhausted (credit may restrict borrowing)");
+                    roads_zones_gate.skip_facility_cash(utility_tick, kind_index, cash, "bond unavailable");
+                    return;
+                }
+                const auto sequence = player_commands.enqueue(ui::IssueMunicipalBondCommand{amount, 20U});
+                roads_zones_gate.register_bond_command(sequence);
+                process_player_commands();
+                if (!tenk_gate::facility_funded_after_bond(visual_finance.cash_balance(), minimum_cash,
+                    roads_zones_gate.last_bond_issued())) {
+                    roads_zones_gate.audit("bond_facility_deferred", utility_tick,
+                        "\"cash\":" + tenk_gate::json_number(visual_finance.cash_balance()) +
+                        ",\"bond_debt\":" + tenk_gate::json_number(visual_finance.outstanding_debt()) +
+                        ",\"required\":" + tenk_gate::json_number(minimum_cash) +
+                        ",\"reason\":" + tenk_gate::json_quote(roads_zones_gate.last_bond_issued() ?
+                            "borrowing limit below required cash" : roads_zones_gate.bond_issue_last_reason()));
+                    roads_zones_gate.skip_facility_cash(utility_tick, kind_index, visual_finance.cash_balance(),
+                        "bond rejected or insufficient to fund facility");
+                    return;
+                }
+            } else if (cash < minimum_cash) {
+                roads_zones_gate.skip_facility_cash(utility_tick,kind_index,cash,
+                    visual_finance.capital_subsidy_enabled() ? "cash below facility reserve threshold" : "cash below 7500");
+                continue;
+            }
             const auto [width, depth]=utility_facility_dimensions(kind);
             const auto obstacles=placement_obstacles();
             bool found=false; double chosen_x=0, chosen_z=0;
@@ -481,22 +540,36 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
     }
     auto sequence=player_commands.enqueue(grid);
     roads_zones_gate.register_expansion_command(sequence); process_player_commands();
+    if (roads_zones_gate.take_expansion_road_deferred()) {
+        // Not enough cash for the road grid: retry next month instead of ending the expansion.
+        roads_zones_last_expansion_month = sample.month > 2 ? sample.month - 2 : 0;
+        roads_zones_gate.audit("expansion_deferred_insufficient_funds", utility_tick, "\"kx\":"+std::to_string(x)+",\"kz\":"+std::to_string(z)+",\"cash\":"+std::to_string(sample.cash));
+        return;
+    }
     if (roads_zones_gate.expansion_stopped() || roads_zones_gate.finished()) return;
     const auto cells=land_use::build_complete_roadside_zoning_grid(road_source,
         {.frontage_depth=12.0,.maximum_cells=std::numeric_limits<std::size_t>::max()});
-    ui::ApplyZoneCommand homes, shops;
+    ui::ApplyZoneCommand homes, shops, industry, office;
     homes.density=2; shops.density=1; shops.type=land_use::ZoningDesignationType::Commercial;
+    industry.density=1; industry.type=land_use::ZoningDesignationType::Industrial;
+    office.density=1; office.type=land_use::ZoningDesignationType::Office;
     for (const auto& cell:cells) {
         const auto center=land_use::zoning_rect_center(cell);
         const int cx=static_cast<int>(std::floor((center.x-left)/64.0));
         const int cz=static_cast<int>(std::floor((center.z-bottom)/64.0));
         if (cx<0 || cx>=8 || cz<0 || cz>=8) continue;
-        ((cx+8*cz)%4==3 ? shops.areas : homes.areas).push_back(cell);
+        const int index = cx + 8*cz;
+        if (index%4==3) shops.areas.push_back(cell);
+        else if ((roads_zones_zone_mix == "industrial" || roads_zones_zone_mix == "both") && index%8==6)
+            industry.areas.push_back(cell);
+        else if ((roads_zones_zone_mix == "office" || roads_zones_zone_mix == "both") && index%8==2)
+            office.areas.push_back(cell);
+        else homes.areas.push_back(cell);
     }
     if (homes.areas.empty() || shops.areas.empty()) {
         roads_zones_gate.stop_expansion(utility_tick,"grid produced no legal residential/commercial cells"); return;
     }
-    const auto zone = [&](const ui::ApplyZoneCommand& full) {
+    const auto zone = [&](const ui::ApplyZoneCommand& full, bool mixed = false) {
         constexpr std::size_t limit=16'384U;
         for (std::size_t begin=0; begin<full.areas.size() && !roads_zones_gate.expansion_stopped() && !roads_zones_gate.finished(); begin+=limit) {
             ui::ApplyZoneCommand batch;
@@ -505,10 +578,22 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
             batch.areas.assign(full.areas.begin()+static_cast<std::ptrdiff_t>(begin),full.areas.begin()+static_cast<std::ptrdiff_t>(end));
             batch.area=batch.areas.front();
             const auto id=player_commands.enqueue(batch);
-            roads_zones_gate.register_expansion_command(id); process_player_commands();
+            if (mixed) roads_zones_gate.register_zone_mix_command(id);
+            else roads_zones_gate.register_expansion_command(id);
+            process_player_commands();
+            if (mixed && roads_zones_gate.take_zone_mix_locked()) {
+                roads_zones_gate.audit("zone_mix_fallback", utility_tick,
+                    "\"type\":" + tenk_gate::json_quote(full.type == land_use::ZoningDesignationType::Industrial ? "industrial" : "office") +
+                    ",\"count\":" + std::to_string(batch.areas.size()));
+                batch.type=land_use::ZoningDesignationType::Residential; batch.density=2;
+                const auto fallback_id=player_commands.enqueue(batch);
+                roads_zones_gate.register_expansion_command(fallback_id); process_player_commands();
+            } else if (mixed && !roads_zones_gate.expansion_stopped() && !roads_zones_gate.finished()) {
+                (full.type == land_use::ZoningDesignationType::Industrial ? roads_zones_industrial_cells : roads_zones_office_cells) += batch.areas.size();
+            }
         }
     };
-    zone(homes); zone(shops);
+    zone(homes); zone(shops); zone(industry, true); zone(office, true);
     if (roads_zones_gate.expansion_stopped() || roads_zones_gate.finished()) return;
     roads_zones_blocks.emplace_back(x,z);
     roads_zones_gate.completed_expansion(utility_tick,x,z);

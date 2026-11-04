@@ -835,8 +835,11 @@
                         utility_facility_preview.failure = placement::PlacementFailure::InvalidLocation;
                         utility_facility_preview.reason = "TerrainUneven";
                     }
+                    const auto utility_total_cost = scaled_construction_cost(facility_spec.construction_cost);
+                    const auto utility_subsidy = ui::facility_capital_subsidy(
+                        utility_total_cost, *utility_facility_mode, visual_finance.capital_subsidy_enabled());
                     if (utility_facility_preview.valid &&
-                        scaled_construction_cost(facility_spec.construction_cost) >
+                        utility_total_cost - utility_subsidy >
                             visual_finance.available_construction_cash() + 1.0e-6) {
                         utility_facility_preview.valid = false;
                         utility_facility_preview.failure = placement::PlacementFailure::InsufficientFunds;

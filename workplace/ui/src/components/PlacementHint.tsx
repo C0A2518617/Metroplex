@@ -126,6 +126,7 @@ export interface PlacementHintSource {
   kind?: string;
   reason?: string;
   cost?: number;
+  subsidy?: number;
   distance?: number;
   phase?: string;
 }
@@ -177,7 +178,8 @@ export function formatPlacementHint(source: PlacementHintSource | null, english:
     (valid ? (english ? "Ready" : "建設可能") : (english ? "Cannot place" : "配置不可"));
   const remedy = !valid && !waiting ? remedies[source.reason ?? ""]?.[english ? 1 : 0] : undefined;
   return { valid:valid || waiting, waiting, kind, reason, remedy,
-    cost:waiting ? 0 : Math.round(Number(source.cost) || 0), distance:Number(source.distance) || 0 };
+    cost:waiting ? 0 : Number(source.cost) || 0, subsidy:waiting ? 0 : Number(source.subsidy) || 0,
+    distance:Number(source.distance) || 0 };
 }
 
 export function PlacementHint() {
@@ -224,7 +226,12 @@ export function PlacementHint() {
   return <div ref={ref} className={`mp-placement-hint${view.waiting ? " waiting" : view.valid ? " valid" : " invalid"}`} role="status">
     <div className="mp-placement-verdict"><strong>{view.valid ?
       (view.waiting ? (english ? "NEXT POINT" : "次の地点") : upgrading ? (english ? "UPGRADE" : "変更可能") : (english ? "PLACE" : "配置可能")) :
-      (english ? "BLOCKED" : "配置不可")}</strong>{!view.waiting && <b>{formatYen(view.cost)}</b>}</div>
+      (english ? "BLOCKED" : "配置不可")}</strong>{!view.waiting && view.subsidy <= 0 && <b>{formatYen(Math.round(view.cost))}</b>}</div>
+    {view.subsidy > 0 && <div className="mp-placement-detail">
+      <span>{english ? "Total cost" : "総費用"} {formatYen(view.cost)}</span>
+      <span>{english ? "National subsidy" : "国庫補助"} {formatYen(view.subsidy)}</span>
+      <span>{english ? "City share" : "市の負担"} {formatYen(view.cost - view.subsidy)}</span>
+    </div>}
     {view.remedy && <div className="mp-placement-remedy">{view.remedy}</div>}
     <div className="mp-placement-detail"><span>{view.kind}</span><span>{view.reason}</span>{view.distance > 0 && <span>{view.distance.toFixed(1)}m</span>}</div>
   </div>;

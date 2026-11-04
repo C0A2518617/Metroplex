@@ -1,4 +1,6 @@
 #include "engine/finance/municipal_finance.h"
+#include "engine/finance/local_allocation.h"
+#include "engine/ui/player_ui.h"
 #include "engine/economy/flow_units.h"
 #include "finance_save_codec.inc"
 #include <cmath>
@@ -33,6 +35,8 @@ struct Fixture {
 };
 finance::MunicipalFinanceConfig config(double cash=50.0,double debt=100.0,double other=20.0) {
     finance::MunicipalFinanceConfig c{};
+    // Isolate arrears from grant revenue in these legacy fixtures.
+    c.local_allocation_enabled=false;
     c.accounting_period_ticks=1U;c.policy_period_ticks=1U;c.initial_cash=cash;c.initial_debt=debt;c.initial_reserve=0.0;
     c.reserve_target=0.0;c.maximum_borrowing_per_period=0.0;c.base_interest_rate=0.12;
     c.tax_rates={0.0,0.0,0.0,0.0};c.income_tax_rate=0.0;c.sales_tax_rate=0.0;
@@ -47,7 +51,7 @@ std::unique_ptr<finance::MunicipalFinanceSystem> roundtrip(const finance::Munici
     // Real, unchanged finance section codec, extracted byte-for-byte; not a full city-file replay.
     finance_test_codec::Writer writer;finance_test_codec::write_municipal_finance(writer,city.capture_persistent_state());
     finance_test_codec::Reader reader(writer.bytes);finance::MunicipalFinancePersistentState state;
-    require(finance_test_codec::read_municipal_finance(reader,state,9U)&&reader.remaining()==0U,"finance save codec");
+    require(finance_test_codec::read_municipal_finance(reader,state,11U)&&reader.remaining()==0U,"finance save codec");
     auto resumed=std::make_unique<finance::MunicipalFinanceSystem>(1U);
     require(resumed->restore_persistent_state(state),"restore decoded finance");
     near(resumed->outstanding_debt(),city.outstanding_debt(),"saved principal");
@@ -164,8 +168,111 @@ void infinite_funds_never_decline() {
     resumed.set_infinite_funds(true);
     require(resumed.record_capital_expenditure(level/4.0,"after load")&&resumed.cash_balance()>=level-1e-6,"still infinite after load");
 }
+void local_allocation_monthly_posting() {
+    finance::MunicipalFinanceSystem defaults(1U);
+    require(defaults.local_allocation_enabled() && defaults.capital_subsidy_enabled(), "new game defaults on");
+    Fixture off_fixture(1U), on_fixture(1U);
+    auto cfg = config(1000.0, 0.0, 100.0);
+    finance::MunicipalFinanceSystem off(1U, cfg), on(1U, cfg);
+    require(!off.local_allocation_enabled(), "grant fixture defaults off");
+    on.set_local_allocation_enabled(true);
+    off_fixture.post(off, 0U); on_fixture.post(on, 0U);
+    finance::LocalAllocationInput input{};
+    input.population = static_cast<double>(on_fixture.world.total_population());
+    input.tax_bases = on.tax_bases();
+    const auto expected = finance::calculate_local_allocation(input);
+    require(expected.allocation > 0.0, "fixture needs a positive grant");
+    const auto& measured = on.local_allocation_metrics();
+    near(measured.local_allocation_amount, expected.allocation, "grant amount");
+    near(measured.local_allocation_standard_expenditure, expected.standard_expenditure.total, "standard expenditure");
+    near(measured.local_allocation_standard_revenue_counted, expected.standard_revenue_counted, "counted standard revenue");
+    near(off.local_allocation_metrics().local_allocation_amount, 0.0, "disabled grant");
+    const auto other = static_cast<std::size_t>(finance::RevenueCategory::Other);
+    const auto grant = static_cast<std::size_t>(finance::RevenueCategory::LocalAllocationTax);
+    near(off.revenue().categories[grant], 0.0, "disabled grant category");
+    near(on.revenue().categories[grant], expected.allocation, "grant category receives grant once");
+    near(on.revenue().categories[other], off.revenue().categories[other], "other excludes grant");
+    near(on.revenue().total - off.revenue().total, expected.allocation, "total revenue receives grant once");
+    near(on.metrics().operating_balance - off.metrics().operating_balance, expected.allocation, "operating balance");
+    near(on.metrics().total_balance - off.metrics().total_balance, expected.allocation, "total balance");
+    near(on.cash_balance() - off.cash_balance(), expected.allocation, "cash receives grant once");
+    require(on.capture_persistent_state().credit.score > off.capture_persistent_state().credit.score, "grant flows into credit");
+    Fixture holdings_fixture(1U);
+    require(holdings_fixture.civic.create_facility(civic::CivicServiceType::Fire, {0, 0}, 1.0) != 0U, "holdings facility");
+    finance::MunicipalFinanceSystem holdings_city(1U, cfg);
+    holdings_city.set_local_allocation_enabled(true);
+    holdings_city.set_local_allocation_mode(finance::StandardNeedMode::Holdings);
+    holdings_fixture.post(holdings_city, 0U);
+    finance::LocalAllocationInput holdings_input{};
+    holdings_input.population = static_cast<double>(holdings_fixture.world.total_population());
+    holdings_input.tax_bases = holdings_city.tax_bases();
+    holdings_input.civic_capacity[static_cast<std::size_t>(civic::CivicServiceType::Fire)] = 1.0;
+    holdings_input.developed_chunk_count = 1.0;
+    finance::LocalAllocationConfig holdings_config{};
+    holdings_config.standard_need_mode = finance::StandardNeedMode::Holdings;
+    const auto holdings_expected = finance::calculate_local_allocation(holdings_input, holdings_config);
+    near(holdings_city.local_allocation_metrics().local_allocation_amount, holdings_expected.allocation, "holdings monthly grant");
+    near(holdings_city.local_allocation_metrics().local_allocation_standard_expenditure,
+        holdings_expected.standard_expenditure.total, "holdings monthly expenditure");
+    require(holdings_city.restore_persistent_state(holdings_city.capture_persistent_state()), "restore holdings");
+    require(holdings_city.local_allocation_mode() == finance::StandardNeedMode::Population, "restore resets grant mode");
+    auto off_resumed = roundtrip(off);
+    require(!off_resumed->local_allocation_enabled(), "decoded disabled grant persists");
+    auto resumed = roundtrip(on);
+    require(resumed->local_allocation_enabled(), "decoded grant switch persists");
+    near(resumed->revenue().categories[grant], expected.allocation, "decoded grant category persists");
+    near(resumed->local_allocation_metrics().local_allocation_amount, 0.0, "decoded grant metrics reset");
+    require(on.restore_persistent_state(on.capture_persistent_state()), "restore runtime state");
+    require(on.local_allocation_enabled(), "restore keeps grant switch");
+    on.set_local_allocation_enabled(false);
+    on_fixture.post(on, 1U); off_fixture.post(off, 1U);
+    near(on.local_allocation_metrics().local_allocation_amount, 0.0, "disabled next month");
+    near(on.revenue().categories[other], off.revenue().categories[other], "no grant after disabling");
+}
+void facility_capital_subsidy_accounting() {
+    using ui::UtilityFacilityKind;
+    constexpr UtilityFacilityKind kinds[]{UtilityFacilityKind::SewagePlant,
+        UtilityFacilityKind::WaterPlant, UtilityFacilityKind::OilPowerPlant};
+    constexpr double rates[]{0.5, 1.0 / 3.0, 0.0};
+    constexpr double actual_cost = 6000.0; // Already includes construction multipliers.
+    for (std::size_t i = 0; i < 3; ++i) {
+        near(ui::facility_capital_subsidy_rate(kinds[i]), rates[i], "facility subsidy rate");
+        for (bool enabled : {false, true}) {
+            finance::MunicipalFinanceSystem city(1U, config(10000.0, 0.0, 0.0));
+            require(city.capital_subsidy_enabled(), "capital subsidy defaults on");
+            city.set_capital_subsidy_enabled(enabled);
+            const double subsidy = enabled ? actual_cost * ui::facility_capital_subsidy_rate(kinds[i]) : 0.0;
+            const double city_cost = actual_cost - subsidy;
+            require(city.record_capital_expenditure(city_cost, "facility"), "facility expense");
+            city.record_facility_subsidy(subsidy);
+            near(city.cash_balance(), 10000.0 - city_cost, "facility cash");
+            near(city.pending_capital_expenditure(), city_cost, "facility capital expense");
+            near(city.current_cash_flow().capital_expenditure, city_cost, "facility cash ledger");
+            near(city.facility_subsidy_metrics().facility_subsidy, subsidy, "latest subsidy");
+            near(city.facility_subsidy_metrics().facility_subsidy_total, subsidy, "total subsidy");
+            auto saved = city.capture_persistent_state();
+            require(city.restore_persistent_state_preserving_capital_subsidy(saved), "history restore");
+            require(city.capital_subsidy_enabled() == enabled, "history keeps switch");
+            near(city.facility_subsidy_metrics().facility_subsidy_total, subsidy, "history keeps subsidy");
+            require(city.restore_persistent_state(saved), "save restore");
+            require(city.capital_subsidy_enabled() == enabled, "save restore keeps switch");
+            auto decoded = roundtrip(city);
+            require(decoded->capital_subsidy_enabled() == enabled, "codec keeps subsidy switch");
+            near(city.facility_subsidy_metrics().facility_subsidy_total, 0.0, "save restore resets subsidy");
+        }
+    }
+    finance::MunicipalFinanceSystem limited(1U, config(4000.0, 0.0, 0.0));
+    limited.set_capital_subsidy_enabled(true);
+    require(!limited.record_capital_expenditure(actual_cost, "full expense"), "full cost unaffordable");
+    near(limited.facility_subsidy_metrics().facility_subsidy_total, 0.0, "failed expense has no subsidy");
+    const double subsidy = actual_cost * ui::facility_capital_subsidy_rate(UtilityFacilityKind::SewagePlant);
+    require(limited.record_capital_expenditure(actual_cost - subsidy, "facility"), "city share affordable");
+    limited.record_facility_subsidy(subsidy);
+    near(limited.cash_balance(), 1000.0, "limited cash after facility");
+    near(limited.facility_subsidy_metrics().facility_subsidy_total, subsidy, "successful subsidy");
+}
 int main() {
-    try {infinite_funds_never_decline();partial_and_continuation();no_cash_and_manual_settlement();no_phantom_credit_room();funded_reserve_and_borrowing();support_transition_and_saved_rates();
+    try {facility_capital_subsidy_accounting();local_allocation_monthly_posting();infinite_funds_never_decline();partial_and_continuation();no_cash_and_manual_settlement();no_phantom_credit_room();funded_reserve_and_borrowing();support_transition_and_saved_rates();
         std::cout<<"Finance arrears, maturity, manual settlement, finance-section save/load, support lag and cash conservation PASS\n";return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

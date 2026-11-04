@@ -18,9 +18,11 @@
 
 namespace metroplex::finance {
 
-enum class RevenueCategory : std::uint8_t { ResidentialProperty = 0, CommercialProperty = 1, IndustrialProperty = 2, Income = 3, Sales = 4, Other = 5, OfficeProperty = 6 };
+enum class StandardNeedMode { Population, Holdings };
+
+enum class RevenueCategory : std::uint8_t { ResidentialProperty = 0, CommercialProperty = 1, IndustrialProperty = 2, Income = 3, Sales = 4, Other = 5, OfficeProperty = 6, LocalAllocationTax = 7 };
 enum class OperatingCategory : std::uint8_t { Education = 0, Healthcare = 1, Police = 2, Fire = 3, Roads = 4, Utilities = 5, Other = 6 };
-inline constexpr std::size_t RevenueCategoryCount = 7;
+inline constexpr std::size_t RevenueCategoryCount = 8;
 inline constexpr std::size_t OperatingCategoryCount = 7;
 enum class IncomeTier : std::uint8_t { Low = 0, Middle = 1, High = 2 };
 inline constexpr std::size_t IncomeTierCount = 3;
@@ -37,6 +39,8 @@ enum class CashTransactionKind : std::uint8_t {
 // Capital costs and balances are stocks; interest rates are annual fractions.
 struct MunicipalFinanceConfig {
     bool enabled = true;
+    bool local_allocation_enabled = true;
+    bool capital_subsidy_enabled = true;
     std::uint32_t accounting_period_ticks = 8;
     std::uint32_t annual_period_ticks = 96; // Legacy save slot; normalized to 12 months.
     // Annual rates on assessed property value, like Japan's 1.4% property tax.
@@ -117,6 +121,17 @@ struct FiscalExpenditureState {
     double principal_repayment = 0.0;
     double debt_service = 0.0;
     double total = 0.0;
+};
+
+struct LocalAllocationMetrics {
+    double local_allocation_amount = 0.0;
+    double local_allocation_standard_expenditure = 0.0;
+    double local_allocation_standard_revenue_counted = 0.0;
+};
+
+struct FacilitySubsidyMetrics {
+    double facility_subsidy = 0.0; // Most recent successful facility placement.
+    double facility_subsidy_total = 0.0;
 };
 
 struct FiscalMetrics {
@@ -233,6 +248,8 @@ struct MunicipalFinancePersistentState {
     std::uint64_t next_cash_transaction_id = 1;
     MunicipalCreditState credit{};
     bool construction_frozen = false;
+    bool local_allocation_enabled = false;
+    bool capital_subsidy_enabled = false;
 };
 
 class MunicipalFinanceSystem {
@@ -244,6 +261,20 @@ public:
     [[nodiscard]] const FiscalRevenueState& revenue() const noexcept { return revenue_; }
     [[nodiscard]] const FiscalExpenditureState& expenditure() const noexcept { return expenditure_; }
     [[nodiscard]] const FiscalMetrics& metrics() const noexcept { return metrics_; }
+    [[nodiscard]] const LocalAllocationMetrics& local_allocation_metrics() const noexcept { return local_allocation_metrics_; }
+    [[nodiscard]] bool local_allocation_enabled() const noexcept { return local_allocation_enabled_; }
+    void set_local_allocation_enabled(bool enabled) noexcept { local_allocation_enabled_ = enabled; config_.local_allocation_enabled = enabled; }
+    [[nodiscard]] bool capital_subsidy_enabled() const noexcept { return capital_subsidy_enabled_; }
+    void set_capital_subsidy_enabled(bool enabled) noexcept { capital_subsidy_enabled_ = enabled; config_.capital_subsidy_enabled = enabled; }
+    [[nodiscard]] const FacilitySubsidyMetrics& facility_subsidy_metrics() const noexcept { return facility_subsidy_metrics_; }
+    void record_facility_subsidy(double amount) noexcept {
+        facility_subsidy_metrics_.facility_subsidy = amount;
+        facility_subsidy_metrics_.facility_subsidy_total += amount;
+    }
+    // Infrastructure undo/rollback is not a save-game load.
+    bool restore_persistent_state_preserving_capital_subsidy(const MunicipalFinancePersistentState& state, std::string* error = nullptr);
+    [[nodiscard]] StandardNeedMode local_allocation_mode() const noexcept { return local_allocation_mode_; }
+    void set_local_allocation_mode(StandardNeedMode mode) noexcept { local_allocation_mode_ = mode; }
     [[nodiscard]] double cash_balance() const noexcept { return cash_balance_; }
     [[nodiscard]] double pending_capital_expenditure() const noexcept {
         return pending_capital_expenditure_;
@@ -350,6 +381,11 @@ private:
     void recompute_hash() noexcept;
     void top_up_infinite_cash() noexcept;
     void update_credit() noexcept;
+    bool capital_subsidy_enabled_ = false;
+    FacilitySubsidyMetrics facility_subsidy_metrics_{};
+    bool local_allocation_enabled_ = false;
+    StandardNeedMode local_allocation_mode_ = StandardNeedMode::Population;
+    LocalAllocationMetrics local_allocation_metrics_{};
     MunicipalFinanceConfig config_{};
     std::vector<FiscalTaxBaseState> tax_bases_;
     std::vector<std::array<double,3>> regional_tax_deltas_;

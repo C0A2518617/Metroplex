@@ -11698,7 +11698,7 @@ void persistence_tests() {
     const auto finance_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::MunicipalFinance;
     });
-    CHECK(finance_section != save_report.sections.end() && finance_section->version == 10U);
+    CHECK(finance_section != save_report.sections.end() && finance_section->version == 11U);
     const auto parcel_building_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::ParcelBuildings;
     });

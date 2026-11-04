@@ -1,3 +1,4 @@
+#include "engine/finance/local_allocation.h"
 #include "engine/finance/municipal_finance.h"
 #include "engine/economy/flow_units.h"
 
@@ -62,7 +63,9 @@ CitizenPolicyMetrics calculate_citizen_policy(
 }
 
 MunicipalFinanceSystem::MunicipalFinanceSystem(std::size_t chunk_count, MunicipalFinanceConfig config)
-    : config_(config), tax_bases_(chunk_count), cash_balance_(config.initial_cash), reserve_balance_(config.initial_reserve),
+    : capital_subsidy_enabled_(config.capital_subsidy_enabled),
+      local_allocation_enabled_(config.local_allocation_enabled),
+      config_(config), tax_bases_(chunk_count), cash_balance_(config.initial_cash), reserve_balance_(config.initial_reserve),
       outstanding_debt_(std::max(0.0, config.initial_debt)), interest_rate_(config.base_interest_rate),
       tax_rates_(config.tax_rates), civic_funding_(config.civic_funding),
       effective_tax_rates_(config.tax_rates), effective_civic_funding_(config.civic_funding) {
@@ -507,7 +510,7 @@ bool MunicipalFinanceSystem::record_capital_expenditure(double amount,
 
 bool MunicipalFinanceSystem::replay_edit_cash(const MunicipalFinancePersistentState& from,
     const MunicipalFinancePersistentState& to, std::string_view label) {
-    if (metrics_.state_hash == from.metrics.state_hash) return restore_persistent_state(to);
+    if (metrics_.state_hash == from.metrics.state_hash) return restore_persistent_state_preserving_capital_subsidy(to);
     const auto change = to.cash_balance - from.cash_balance;
     if (!std::isfinite(change)) return false;
     if (change < -1.0e-9) return record_capital_expenditure(-change, label);
@@ -685,12 +688,14 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
             smoothed_tax_burden_[category] += (average - smoothed_tax_burden_[category]) * config_.tax_feedback_smoothing;
         }
     }
+    LocalAllocationInput allocation_input{};
     for (const auto& facility : civic.facilities()) {
         const auto service = static_cast<std::size_t>(facility.service);
         constexpr std::array operating_category_by_civic_service{
             OperatingCategory::Fire, OperatingCategory::Police,
             OperatingCategory::Healthcare, OperatingCategory::Education};
         if (service < operating_category_by_civic_service.size() && facility.enabled) {
+            if (local_allocation_enabled_ && local_allocation_mode_ == StandardNeedMode::Holdings) allocation_input.civic_capacity[service] += facility.capacity;
             const auto category = static_cast<std::size_t>(
                 operating_category_by_civic_service[service]);
             expenditure_.operating[category] += facility.capacity *
@@ -710,9 +715,11 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
     revenue_.categories[5] = 0.01 * (revenue_.categories[0] + revenue_.categories[1] + revenue_.categories[2] + revenue_.categories[6]) +
         citizen_policy_.healthcare_fee_revenue + rail_fares_;
     expenditure_.operating[static_cast<std::size_t>(OperatingCategory::Other)] += citizen_policy_.household_support_expense;
-    for (const auto value : revenue_.categories) revenue_.total += value;
     expenditure_.operating[static_cast<std::size_t>(OperatingCategory::Roads)] = roads.segments().size() * config_.road_maintenance_per_segment;
-    for (const auto& segment : roads.segments()) expenditure_.operating[static_cast<std::size_t>(OperatingCategory::Roads)] += nonnegative(segment.capacity) * config_.road_maintenance_per_capacity;
+    for (const auto& segment : roads.segments()) {
+        expenditure_.operating[static_cast<std::size_t>(OperatingCategory::Roads)] += nonnegative(segment.capacity) * config_.road_maintenance_per_capacity;
+        if (local_allocation_enabled_ && local_allocation_mode_ == StandardNeedMode::Holdings) allocation_input.road_capacity += nonnegative(segment.capacity);
+    }
     // Unbuilt map area is not municipal infrastructure. Physical pipes and
     // facilities have their own explicit operating cost below.
     std::size_t developed_chunks = 0;
@@ -722,6 +729,22 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
             land.commercial.floor_space > 0 || land.industrial.floor_space > 0 || land.office.floor_space > 0)
             ++developed_chunks;
     }
+    local_allocation_metrics_ = {};
+    if (local_allocation_enabled_) {
+        allocation_input.population = static_cast<double>(total_population);
+        allocation_input.tax_bases = tax_bases_;
+        if (local_allocation_mode_ == StandardNeedMode::Holdings) {
+            allocation_input.road_segment_count = static_cast<double>(roads.segments().size());
+            allocation_input.developed_chunk_count = static_cast<double>(developed_chunks);
+        }
+        LocalAllocationConfig allocation_config{};
+        allocation_config.standard_need_mode = local_allocation_mode_;
+        const auto allocation = calculate_local_allocation(allocation_input, allocation_config);
+        local_allocation_metrics_ = {allocation.allocation, allocation.standard_expenditure.total,
+            allocation.standard_revenue_counted};
+        revenue_.categories[static_cast<std::size_t>(RevenueCategory::LocalAllocationTax)] += allocation.allocation;
+    }
+    for (const auto value : revenue_.categories) revenue_.total += value;
     expenditure_.operating[static_cast<std::size_t>(OperatingCategory::Utilities)] = developed_chunks * config_.utility_cost_per_chunk +
         static_cast<double>(total_population) * config_.utility_cost_per_person + utility_operating_cost_;
     expenditure_.operating[static_cast<std::size_t>(OperatingCategory::Other)] +=
@@ -1029,13 +1052,33 @@ MunicipalFinancePersistentState MunicipalFinanceSystem::capture_persistent_state
     auto state = MunicipalFinancePersistentState{config_, tax_bases_, revenue_, expenditure_, m, cash_balance_, reserve_balance_, outstanding_debt_, interest_rate_, fiscal_surplus_deficit_, fiscal_stress_index_, pending_capital_expenditure_, tax_rates_, civic_funding_, smoothed_tax_burden_, fiscal_period_, fiscal_year_, last_update_tick_, has_update_tick_, utility_operating_cost_, effective_tax_rates_, effective_civic_funding_, policy_period_, has_policy_period_, bonds_, next_bond_id_, healthcare_user_fee_rates_, household_support_per_resident_, effective_healthcare_user_fee_rates_, effective_household_support_per_resident_, citizen_policy_, current_cash_flow_, previous_cash_flow_, next_cash_transaction_id_};
     state.credit = credit_;
     state.construction_frozen = construction_frozen_;
+    state.local_allocation_enabled = local_allocation_enabled_;
+    state.capital_subsidy_enabled = capital_subsidy_enabled_;
     return state;
+}
+
+bool MunicipalFinanceSystem::restore_persistent_state_preserving_capital_subsidy(
+    const MunicipalFinancePersistentState& state, std::string* error) {
+    const auto enabled = capital_subsidy_enabled_;
+    const auto metrics = facility_subsidy_metrics_;
+    const bool restored = restore_persistent_state(state, error);
+    set_capital_subsidy_enabled(enabled);
+    facility_subsidy_metrics_ = metrics;
+    return restored;
 }
 
 bool MunicipalFinanceSystem::restore_persistent_state(const MunicipalFinancePersistentState& state, std::string* error) {
     const auto fail = [error](const char* message) { if (error) *error = message; return false; };
     regional_tax_deltas_.clear();
-    config_ = state.config; tax_bases_ = state.tax_bases; revenue_ = state.revenue; expenditure_ = state.expenditure; metrics_ = state.metrics;
+    capital_subsidy_enabled_ = state.capital_subsidy_enabled;
+    facility_subsidy_metrics_ = {};
+    local_allocation_enabled_ = state.local_allocation_enabled;
+    local_allocation_mode_ = StandardNeedMode::Population;
+    local_allocation_metrics_ = {};
+    config_ = state.config;
+    config_.local_allocation_enabled = local_allocation_enabled_;
+    config_.capital_subsidy_enabled = capital_subsidy_enabled_;
+    tax_bases_ = state.tax_bases; revenue_ = state.revenue; expenditure_ = state.expenditure; metrics_ = state.metrics;
     cash_balance_ = state.cash_balance; reserve_balance_ = state.reserve_balance; outstanding_debt_ = state.outstanding_debt; interest_rate_ = state.interest_rate; fiscal_surplus_deficit_ = state.fiscal_surplus_deficit; fiscal_stress_index_ = state.fiscal_stress_index; pending_capital_expenditure_ = state.pending_capital_expenditure; tax_rates_ = state.tax_rates; civic_funding_ = state.civic_funding; effective_tax_rates_ = state.effective_tax_rates; effective_civic_funding_ = state.effective_civic_funding; smoothed_tax_burden_ = state.smoothed_tax_burden; fiscal_period_ = state.fiscal_period; fiscal_year_ = state.fiscal_year; last_update_tick_ = state.last_update_tick; has_update_tick_ = state.has_update_tick; utility_operating_cost_ = state.utility_operating_cost; policy_period_ = state.policy_period; has_policy_period_ = state.has_policy_period; bonds_ = state.bonds; next_bond_id_ = state.next_bond_id; healthcare_user_fee_rates_ = state.healthcare_user_fee_rates; household_support_per_resident_ = state.household_support_per_resident; effective_healthcare_user_fee_rates_ = state.effective_healthcare_user_fee_rates; effective_household_support_per_resident_ = state.effective_household_support_per_resident; citizen_policy_ = state.citizen_policy; current_cash_flow_ = state.current_cash_flow; previous_cash_flow_ = state.previous_cash_flow; next_cash_transaction_id_ = state.next_cash_transaction_id;
     if (config_.accounting_period_ticks == 0U || config_.accounting_period_ticks >
         std::numeric_limits<std::uint32_t>::max() / economy::city_months_per_year)

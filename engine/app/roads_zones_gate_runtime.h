@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/game/roads_zones_gate.h"
+#include "engine/app/roads_zones_bond_plan.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -119,10 +120,29 @@ public:
     }
     bool expanding() const noexcept { return expanding_; }
     bool expansion_stopped() const noexcept { return expansion_stopped_; }
+    [[nodiscard]] bool take_expansion_road_deferred() noexcept { const bool value = expansion_road_deferred_; expansion_road_deferred_ = false; return value; }
+    [[nodiscard]] std::uint64_t expansion_road_deferrals() const noexcept { return expansion_road_deferrals_; }
     std::uint64_t expansion_blocks() const noexcept { return expansion_blocks_; }
     void register_expansion_command(std::uint64_t sequence) { expansion_sequence_ = sequence; }
+    void register_zone_mix_command(std::uint64_t sequence) {
+        expansion_sequence_ = sequence; zone_mix_pending_ = true; zone_mix_locked_ = false;
+    }
+    bool take_zone_mix_locked() { const bool locked = zone_mix_locked_; zone_mix_locked_ = false; return locked; }
     bool is_facility_command(std::uint64_t sequence) const noexcept {
         return expanding_ && input_complete_ && sequence == expansion_sequence_ && facility_pending_;
+    }
+    void register_bond_command(std::uint64_t sequence) { expansion_sequence_ = sequence; bond_pending_ = true; }
+    bool is_bond_command(std::uint64_t sequence) const noexcept {
+        return expanding_ && input_complete_ && sequence == expansion_sequence_ && bond_pending_;
+    }
+    double bonds_issued_total() const noexcept { return bonds_issued_total_; }
+    std::uint64_t bond_issue_rejections() const noexcept { return bond_issue_rejections_; }
+    const std::string& bond_issue_last_reason() const noexcept { return bond_issue_last_reason_; }
+    bool last_bond_issued() const noexcept { return last_bond_issued_; }
+    void reject_bond(std::uint64_t tick, double cash, double debt, std::string_view reason) {
+        ++bond_issue_rejections_; bond_issue_last_reason_ = reason; last_bond_issued_ = false;
+        audit("bond_issue_rejected", tick, "\"cash\":" + json_number(cash) +
+            ",\"bond_debt\":" + json_number(debt) + ",\"reason\":" + json_quote(reason));
     }
     void register_facility_command(std::uint64_t sequence, std::size_t kind, double x, double z) {
         expansion_sequence_ = sequence; facility_pending_ = true; facility_kind_ = kind;
@@ -151,9 +171,24 @@ public:
         bool allowed, bool success, bool changed, double cost, double before, double after, std::string_view message, unsigned code, bool insufficient_funds = false) {
         if (!opened_) return;
         const bool expansion_command = expanding_ && input_complete_ && sequence == expansion_sequence_ &&
-            (kind == "road_grid" || kind == "zone" || (kind == "facility" && facility_pending_));
+            (kind == "road_grid" || kind == "zone" || (kind == "facility" && facility_pending_) ||
+             (kind == "bond" && bond_pending_));
         if (expansion_command) {
             expansion_sequence_ = 0;
+            if (kind == "bond") {
+                bond_pending_ = false;
+                last_bond_issued_ = success && changed && allowed && std::isfinite(before) &&
+                    std::isfinite(after) && after > before;
+                if (last_bond_issued_) bonds_issued_total_ += after - before;
+                else { ++bond_issue_rejections_; bond_issue_last_reason_ =
+                    "bond command rejected; result code=" + std::to_string(code) +
+                    (message.empty() ? std::string{} : " message=" + std::string(message)); }
+                audit("bond_command", tick, "\"sequence\":" + std::to_string(sequence) +
+                    ",\"cash_before\":" + json_number(before) + ",\"cash_after\":" + json_number(after) +
+                    ",\"result_code\":" + std::to_string(code) + ",\"reason\":" + json_quote(last_bond_issued_ ? std::string_view{} : std::string_view{bond_issue_last_reason_}) +
+                    ",\"success\":" + (last_bond_issued_ ? "true" : "false"));
+                return;
+            }
             if (kind == "facility") {
                 facility_pending_ = false;
                 const bool valid = success && changed && allowed && std::isfinite(before) && std::isfinite(after);
@@ -168,8 +203,15 @@ public:
                     " code=" + std::to_string(code) + " message=" + std::string(message));
                 return;
             }
-            if (success && changed && allowed && std::isfinite(cost) && std::isfinite(before) && std::isfinite(after)) {
+            const bool zone_mix_locked = zone_mix_pending_ && kind == "zone" && !success && message == "MilestoneLocked";
+            zone_mix_pending_ = false;
+            if (zone_mix_locked) {
+                zone_mix_locked_ = true;
+            } else if (success && changed && allowed && std::isfinite(cost) && std::isfinite(before) && std::isfinite(after)) {
                 if (kind == "road_grid") ++expansion_road_commands_; else ++expansion_zone_commands_;
+            } else if (kind == "road_grid" && message == "InsufficientFunds") {
+                // A lack of cash is a reason to wait, not to give up (facilities wait the same way).
+                expansion_road_deferred_ = true; ++expansion_road_deferrals_;
             } else {
                 stop_expansion(tick, "sequence=" + std::to_string(sequence) + " kind=" + std::string(kind) +
                     " code=" + std::to_string(code) + " message=" + std::string(message));
@@ -279,6 +321,13 @@ private:
                 << ",\"forbidden_commands\":" << sample.forbidden_commands << ",\"player_facilities\":" << sample.public_player_facilities
                 << ",\"phase\":" << unsigned(result.checkpoint.phase) << ",\"verdict\":" << unsigned(result.checkpoint.verdict)
                 << ",\"error\":" << unsigned(result.checkpoint.error);
+            if (expanding_) trace_ << ",\"capital_subsidy_enabled\":" << (sample.capital_subsidy_enabled ? "true" : "false")
+                << ",\"facility_subsidy_total\":" << json_number(sample.facility_subsidy_total);
+            if (expanding_) trace_ << ",\"local_allocation_enabled\":" << (sample.local_allocation_enabled ? "true" : "false")
+                << ",\"local_allocation_mode\":\"" << (sample.local_allocation_holdings ? "holdings" : "population") << "\""
+                << ",\"local_allocation_amount\":" << json_number(sample.local_allocation_amount)
+                << ",\"local_allocation_standard_expenditure\":" << json_number(sample.local_allocation_standard_expenditure)
+                << ",\"local_allocation_standard_revenue_counted\":" << json_number(sample.local_allocation_standard_revenue_counted);
             if (expanding_) trace_ << ",\"expansion_blocks\":" << expansion_blocks_
                 << ",\"expansion_road_commands\":" << expansion_road_commands_
                 << ",\"expansion_zone_commands\":" << expansion_zone_commands_;
@@ -302,11 +351,17 @@ private:
     std::uint64_t facility_skipped_insufficient_cash_ = 0;
     std::size_t facility_kind_ = 0;
     double facility_spend_ = 0, facility_x_ = 0, facility_z_ = 0;
-    bool facility_pending_ = false;
+    bool facility_pending_ = false, bond_pending_ = false, last_bond_issued_ = false;
+    double bonds_issued_total_ = 0.0;
+    std::uint64_t bond_issue_rejections_ = 0;
+    std::string bond_issue_last_reason_;
     unsigned stagnant_months_ = 0;
     double previous_month_population_ = 0;
     bool expanding_ = false, expansion_stopped_ = false;
+    bool expansion_road_deferred_ = false;
+    std::uint64_t expansion_road_deferrals_ = 0U;
     unsigned smoke_months_ = 0, maximum_wall_seconds_ = 600;
+    bool zone_mix_pending_ = false, zone_mix_locked_ = false;
     bool opened_ = false, input_complete_ = false, command_failed_ = false, checkpoint_equal_ = false;
     std::string outcome_ = "RUNNING", reason_;
     int exit_code_ = 3;

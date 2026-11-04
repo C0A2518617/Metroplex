@@ -2198,6 +2198,10 @@
                             utility_facility_mode ? scaled_construction_cost(utility_facility_gameplay_spec(*utility_facility_mode).construction_cost) : civic_placement_mode ?
                                 scaled_construction_cost(civic_preview_cost) : web_utility_line_active ?
                                     utility_preview_cost : 0.0)
+                        << ",\"subsidy\":" << (utility_facility_mode && !road_tool.placing() ?
+                            ui::facility_capital_subsidy(scaled_construction_cost(
+                                utility_facility_gameplay_spec(*utility_facility_mode).construction_cost),
+                                *utility_facility_mode, visual_finance.capital_subsidy_enabled()) : 0.0)
                         << ",\"distance\":" << (road_tool.placing() ? road_preview_state.distance :
                             web_utility_line_active ? utility_preview_distance : 0.0)
                         << ",\"grade\":" << (road_tool.placing() ? road_preview_state.maximum_grade * 100.0 : 0.0)

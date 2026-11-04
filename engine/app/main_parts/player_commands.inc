@@ -18,6 +18,8 @@
                     else if constexpr (std::is_same_v<T, ui::ApplyZoneCommand>) return "zone";
                     else if constexpr (std::is_same_v<T, ui::PlaceUtilityFacilityCommand>)
                         return roads_zones_gate.is_facility_command(command.sequence) ? "facility" : "forbidden";
+                    else if constexpr (std::is_same_v<T, ui::IssueMunicipalBondCommand>)
+                        return roads_zones_gate.is_bond_command(command.sequence) ? "bond" : "forbidden";
                     else return "forbidden";
                 }, command.payload);
                 auto result = ui::validate_command(command);
@@ -558,6 +560,9 @@
                     } else if constexpr (std::is_same_v<T, ui::PlaceUtilityFacilityCommand>) {
                         const auto spec = utility_facility_gameplay_spec(payload.kind);
                         const auto actual_utility_cost = scaled_construction_cost(spec.construction_cost);
+                        const auto subsidy = ui::facility_capital_subsidy(
+                            actual_utility_cost, payload.kind, visual_finance.capital_subsidy_enabled());
+                        const auto city_cost = actual_utility_cost - subsidy;
                         const auto [width, depth] = utility_facility_dimensions(payload.kind);
                         const auto obstacles = placement_obstacles();
                         placement::PlacementRequest request{};
@@ -617,7 +622,7 @@
                             result.message_key = placement.reason;
                             return;
                         }
-                        if (actual_utility_cost > visual_finance.available_construction_cash() + 1.0e-6) {
+                        if (city_cost > visual_finance.available_construction_cash() + 1.0e-6) {
                             result.code = ui::CommandResultCode::InsufficientFunds;
                             result.message_key = "InsufficientFunds";
                             return;
@@ -695,7 +700,11 @@
                                     "駅前広場" : payload.kind == ui::UtilityFacilityKind::Landfill ?
                                         "最終処分場" : payload.kind == ui::UtilityFacilityKind::WasteIncinerator ?
                                             "ごみ発電施設" : "インフラ施設";
-                            (void)record_construction_expense(expense_label, actual_utility_cost);
+                            (void)record_construction_expense(expense_label, city_cost);
+                            visual_finance.record_facility_subsidy(subsidy);
+                            result.facility_total_cost = actual_utility_cost;
+                            result.facility_subsidy = subsidy;
+                            result.facility_city_cost = city_cost;
                             push_infrastructure_history(std::move(history_before));
                             log_utility_service();
                             preview_upload_required = true;
