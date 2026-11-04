@@ -11,11 +11,13 @@
             };
             for (const auto& command : player_commands.drain()) {
                 const auto gate_cash_before = roads_zones_gate_requested ? visual_finance.cash_balance() : 0.0;
-                const auto gate_command_kind = std::visit([](const auto& payload) -> std::string_view {
+                const auto gate_command_kind = std::visit([&](const auto& payload) -> std::string_view {
                     using T = std::decay_t<decltype(payload)>;
                     if constexpr (std::is_same_v<T, ui::BuildRoadCommand>) return "road";
                     else if constexpr (std::is_same_v<T, ui::BuildRoadGridCommand>) return "road_grid";
                     else if constexpr (std::is_same_v<T, ui::ApplyZoneCommand>) return "zone";
+                    else if constexpr (std::is_same_v<T, ui::PlaceUtilityFacilityCommand>)
+                        return roads_zones_gate.is_facility_command(command.sequence) ? "facility" : "forbidden";
                     else return "forbidden";
                 }, command.payload);
                 auto result = ui::validate_command(command);
@@ -23,7 +25,7 @@
                 if (!result.success()) {
                     if (roads_zones_gate_requested && roads_zones_gate.opened())
                         roads_zones_gate.command(command.sequence, utility_tick, gate_command_kind, gate_command_kind != "forbidden",
-                            false, false, result.estimated_cost, gate_cash_before, visual_finance.cash_balance(), result.message_key, unsigned(result.code));
+                            false, false, result.estimated_cost, gate_cash_before, visual_finance.cash_balance(), result.message_key, unsigned(result.code), result.code == ui::CommandResultCode::InsufficientFunds);
                     notification_feed.push(result.message_key, ui::NotificationSeverity::Warning, utility_tick);
                     core::log_format(core::LogLevel::Warning, "Player command {} rejected: {}", command.sequence, result.message_key);
                     continue;
@@ -702,7 +704,7 @@
                 }, command.payload);
                 if (roads_zones_gate_requested && roads_zones_gate.opened())
                     roads_zones_gate.command(command.sequence, utility_tick, gate_command_kind, gate_command_kind != "forbidden",
-                        result.success(), result.state_changed, result.estimated_cost, gate_cash_before, visual_finance.cash_balance(), result.message_key, unsigned(result.code));
+                        result.success(), result.state_changed, result.estimated_cost, gate_cash_before, visual_finance.cash_balance(), result.message_key, unsigned(result.code), result.code == ui::CommandResultCode::InsufficientFunds);
                 const auto audio_action = std::visit([](const auto& payload) {
                     using T = std::decay_t<decltype(payload)>;
                     if constexpr (std::is_same_v<T, ui::BuildRoadCommand> ||
