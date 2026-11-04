@@ -1055,7 +1055,7 @@ std::string station_adjacent_label(const rail::RailNetwork& network,
             if(stop.station_id!=station.id ||
                 (i<service.stopping_pattern.size() && !service.stopping_pattern[i])) continue;
             const unsigned served_platform=station.layout==rail::RailStationLayout::CentralTenCar?
-                stop.track_index/2:stop.track_index;
+                stop.track_index/2:station.layout==rail::RailStationLayout::IslandTwoTrack?0U:stop.track_index;
             if (served_platform!=platform || (track_index>=0 && stop.track_index!=static_cast<unsigned>(track_index))) continue;
             std::string previous,next;
             for(std::size_t k=i;k>0 && previous.empty();) {
@@ -2897,7 +2897,7 @@ RailStationServiceGuide rail_station_service_guide(const rail::RailNetwork& netw
             if (stop.station_id!=station.id ||
                 (i<service.stopping_pattern.size() && !service.stopping_pattern[i])) continue;
             const unsigned served=station.layout==rail::RailStationLayout::CentralTenCar ?
-                stop.track_index/2U : stop.track_index;
+                stop.track_index/2U : station.layout==rail::RailStationLayout::IslandTwoTrack?0U:stop.track_index;
             if (served!=platform || (track_index>=0&&stop.track_index!=static_cast<unsigned>(track_index))) continue;
             guide.active=true;
             guide.line_name=service.name.empty()?"SERVICE":service.name;
@@ -4360,7 +4360,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     mesh.vertices[v].asset_material|=rail_station_sign_structure_marker;
                 if (lod==CorridorRenderLod::Near) {
                     const std::string numbers=station.layout==rail::RailStationLayout::CentralTenCar?
-                        (platform==0?"1 / 2":"3 / 4"):std::to_string(platform+1);
+                        (platform==0?"1 / 2":"3 / 4"):
+                        station.layout==rail::RailStationLayout::IslandTwoTrack?"1\xe3\x83\xbb" "2\xe7\x95\xaa\xe7\xb7\x9a":std::to_string(platform+1);
                     const auto adjacent=station.layout==rail::RailStationLayout::CentralTenCar?std::string{}:
                         station_adjacent_label(network,station,platform);
                     for(double face:{-1.,1.}) {
@@ -4416,6 +4417,22 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                         static_cast<float>(layout_spec.platform_length),bounce_mode);
                     v.road_flags|=rail_station_fixture_bounce_flag;
                     v.color[3]=1.0F+bounce;
+                }
+            }
+            if(station.layout==rail::RailStationLayout::IslandTwoTrack &&
+                station.elevation_mode==rail::RailElevationMode::Surface) {
+                const double side=(station.id&1U)?1.:-1.;
+                const float crossing_color[]{.46F,.43F,.37F,1.F};
+                // Narrow transverse deck over the hall-side rails, within the
+                // straight section. Existing prisms also form the end steps.
+                oriented_prism(mesh,station.x+tx*33.25+nx*side*4.1,
+                    station.z+tz*33.25+nz*side*4.1,elevation+.10,heading,
+                    1.40,4.6,.06,crossing_color,rail_station_visual_code);
+                for(unsigned step=0;step<7;++step) {
+                    const double u=33.25-(step+.5)*.85/7.;
+                    const double top=.16+(boarding-.16)*(step+1)/7.;
+                    oriented_prism(mesh,station.x+tx*u,station.z+tz*u,elevation+.10,
+                        heading,.85/7.,1.40,top-.10,crossing_color,rail_station_visual_code);
                 }
             }
             append_local_station_access(mesh,station,heading,elevation,lod);
