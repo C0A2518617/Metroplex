@@ -20,7 +20,7 @@ bool validate_service_formation(rail::RailNetwork& network,
     return false;
 }
 
-constexpr std::array RevenueNames{"Residential property", "Commercial property", "Industrial property", "Income", "Sales", "Other", "Office property"};
+constexpr std::array RevenueNames{"Residential property", "Commercial property", "Industrial property", "Income", "Sales", "Other", "Office property", "Local allocation grant"};
 constexpr std::array ExpenseNames{"Education", "Healthcare", "Police", "Fire", "Roads", "Utilities", "Other"};
 
 template <std::size_t N>

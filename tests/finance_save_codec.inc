@@ -149,16 +149,18 @@ void write_municipal_finance(Writer& w, const finance::MunicipalFinancePersisten
     w.u32(credit.on_time_periods); w.u32(credit.recovery_periods);
     w.u8(static_cast<std::uint8_t>(credit.phase));
     w.boolean(s.construction_frozen);
+    w.boolean(s.local_allocation_enabled); w.boolean(s.capital_subsidy_enabled);
 }
 
 bool read_municipal_finance(Reader& r, finance::MunicipalFinancePersistentState& s, std::uint32_t section_version) {
+    if (section_version == 0U || section_version > 11U) return false;
     auto& c = s.config;
     if (!r.boolean(c.enabled) || !r.u32(c.accounting_period_ticks) || !r.u32(c.annual_period_ticks)) return false;
     for (std::size_t i = 0; i < (section_version >= 2U ? c.tax_rates.size() : 3U); ++i) if (!r.f64(c.tax_rates[i])) return false; if (!r.f64(c.income_tax_rate) || !r.f64(c.sales_tax_rate) || !r.f64(c.collection_efficiency) || !r.f64(c.high_rate_base_decay) || !r.f64(c.burden_smoothing)) return false;
     for (auto& v : c.civic_funding) if (!r.f64(v)) return false; for (auto& v : c.civic_cost_per_capacity) if (!r.f64(v)) return false;
     if (!r.f64(c.road_maintenance_per_segment) || !r.f64(c.road_maintenance_per_capacity) || !r.f64(c.utility_cost_per_chunk) || !r.f64(c.utility_cost_per_person) || !r.f64(c.other_operating_cost) || !r.f64(c.capital_cost_per_road_reference_length) || !r.f64(c.capital_cost_per_civic_capacity) || !r.f64(c.reserve_target) || !r.f64(c.reserve_allocation_rate) || !r.f64(c.initial_cash) || !r.f64(c.initial_reserve) || !r.f64(c.initial_debt) || !r.f64(c.base_interest_rate) || !r.f64(c.risk_premium) || !r.f64(c.debt_ceiling_revenue_ratio) || !r.f64(c.debt_service_revenue_ratio) || !r.f64(c.maximum_borrowing_per_period) || !r.f64(c.principal_repayment_rate) || !r.f64(c.fiscal_stress_smoothing) || !r.f64(c.tax_feedback_smoothing) || !r.f64(c.tax_burden_scale) || !r.u64(c.government_id) || !r.u64(c.seed)) return false;
     if (!read_vector(r, s.tax_bases, 10'000'000ULL, [&r, section_version](Reader&, finance::FiscalTaxBaseState& v) { return r.f64(v.residential) && r.f64(v.commercial) && r.f64(v.industrial) && (section_version < 2U || r.f64(v.office)) && r.f64(v.income) && r.f64(v.sales) && r.f64(v.total) && r.f64(v.residential_burden) && r.f64(v.commercial_burden) && r.f64(v.industrial_burden) && (section_version < 2U || r.f64(v.office_burden)); })) return false;
-    for (std::size_t i = 0; i < (section_version >= 2U ? s.revenue.categories.size() : 6U); ++i) if (!r.f64(s.revenue.categories[i])) return false; if (!r.f64(s.revenue.total)) return false;
+    for (std::size_t i = 0; i < (section_version >= 11U ? s.revenue.categories.size() : section_version >= 2U ? 7U : 6U); ++i) if (!r.f64(s.revenue.categories[i])) return false; if (!r.f64(s.revenue.total)) return false;
     for (auto& v : s.expenditure.operating) if (!r.f64(v)) return false; if (!r.f64(s.expenditure.operating_total) || !r.f64(s.expenditure.capital_total) || !r.f64(s.expenditure.interest) || !r.f64(s.expenditure.principal_repayment) || !r.f64(s.expenditure.debt_service) || !r.f64(s.expenditure.total)) return false;
     auto& m = s.metrics; if (!r.boolean(m.updated) || !r.boolean(m.stable) || !r.u64(m.tick) || !r.u64(m.fiscal_period) || !r.u64(m.fiscal_year) || !r.u64(m.chunks_processed) || !r.f64(m.annualized_revenue) || !r.f64(m.annualized_operating_expenditure) || !r.f64(m.annualized_capital_expenditure) || !r.f64(m.revenue_per_capita) || !r.f64(m.expenditure_per_capita) || !r.f64(m.debt_per_capita) || !r.f64(m.operating_balance) || !r.f64(m.total_balance) || !r.f64(m.debt_to_revenue_ratio) || !r.f64(m.debt_service_to_revenue_ratio) || !r.f64(m.reserve_ratio) || !r.f64(m.fiscal_stress_index) || !r.f64(m.unfunded_expenditure) || !r.f64(m.new_borrowing) || !r.f64(m.construction_capital_spending) || !r.f64(m.maintenance_cost) || !r.f64(m.update_ms) || !r.u64(m.state_hash)) return false;
     if (!r.f64(s.cash_balance) || !r.f64(s.reserve_balance) || !r.f64(s.outstanding_debt) || !r.f64(s.interest_rate) || !r.f64(s.fiscal_surplus_deficit) || !r.f64(s.fiscal_stress_index) || !r.f64(s.pending_capital_expenditure)) return false;
@@ -216,6 +218,8 @@ bool read_municipal_finance(Reader& r, finance::MunicipalFinancePersistentState&
             }
             if (section_version >= 9U && !r.boolean(s.construction_frozen))
                 return false;
+            if (section_version >= 11U &&
+                (!r.boolean(s.local_allocation_enabled) || !r.boolean(s.capital_subsidy_enabled))) return false;
         } else {
             s.current_cash_flow = {};
             s.current_cash_flow.fiscal_period = s.fiscal_period + 1U;

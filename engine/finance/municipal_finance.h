@@ -20,9 +20,9 @@ namespace metroplex::finance {
 
 enum class StandardNeedMode { Population, Holdings };
 
-enum class RevenueCategory : std::uint8_t { ResidentialProperty = 0, CommercialProperty = 1, IndustrialProperty = 2, Income = 3, Sales = 4, Other = 5, OfficeProperty = 6 };
+enum class RevenueCategory : std::uint8_t { ResidentialProperty = 0, CommercialProperty = 1, IndustrialProperty = 2, Income = 3, Sales = 4, Other = 5, OfficeProperty = 6, LocalAllocationTax = 7 };
 enum class OperatingCategory : std::uint8_t { Education = 0, Healthcare = 1, Police = 2, Fire = 3, Roads = 4, Utilities = 5, Other = 6 };
-inline constexpr std::size_t RevenueCategoryCount = 7;
+inline constexpr std::size_t RevenueCategoryCount = 8;
 inline constexpr std::size_t OperatingCategoryCount = 7;
 enum class IncomeTier : std::uint8_t { Low = 0, Middle = 1, High = 2 };
 inline constexpr std::size_t IncomeTierCount = 3;
@@ -246,6 +246,8 @@ struct MunicipalFinancePersistentState {
     std::uint64_t next_cash_transaction_id = 1;
     MunicipalCreditState credit{};
     bool construction_frozen = false;
+    bool local_allocation_enabled = false;
+    bool capital_subsidy_enabled = false;
 };
 
 class MunicipalFinanceSystem {

@@ -48,3 +48,17 @@ it('renders only the newest authoritative citizen policy preview while sliders c
   expect(nodes.get('citizenSupportExpense')?.textContent).toBe('$200');
   expect(nodes.get('citizenPolicyWarning')?.textContent).toContain('$-150');
 });
+
+it('maps all eight revenue categories in their serialized order in both languages', () => {
+  const source = readFileSync(resolve(import.meta.dirname, '../../../legacy/app.js'), 'utf8');
+  const start = source.indexOf('function budgetCategoryNames()');
+  const end = source.indexOf('function renderMonthlyCashFlow', start);
+  for (const language of [0, 1]) {
+    const names = runInNewContext(source.slice(start, end) + '\nbudgetCategoryNames()', {
+      uiString: (ja: string, en: string) => language === 0 ? ja : en,
+    });
+    expect(Array.from(names.revenue)).toEqual(language === 0 ?
+      ['住宅税', '商業税', '工業税', '所得税', '売上税', 'その他収入', 'オフィス税', '地方交付金'] :
+      ['Residential Tax', 'Commercial Tax', 'Industrial Tax', 'Income Tax', 'Sales Tax', 'Other Revenue', 'Office Tax', 'Local allocation grant']);
+  }
+});

@@ -49,7 +49,7 @@ std::unique_ptr<finance::MunicipalFinanceSystem> roundtrip(const finance::Munici
     // Real, unchanged finance section codec, extracted byte-for-byte; not a full city-file replay.
     finance_test_codec::Writer writer;finance_test_codec::write_municipal_finance(writer,city.capture_persistent_state());
     finance_test_codec::Reader reader(writer.bytes);finance::MunicipalFinancePersistentState state;
-    require(finance_test_codec::read_municipal_finance(reader,state,9U)&&reader.remaining()==0U,"finance save codec");
+    require(finance_test_codec::read_municipal_finance(reader,state,11U)&&reader.remaining()==0U,"finance save codec");
     auto resumed=std::make_unique<finance::MunicipalFinanceSystem>(1U);
     require(resumed->restore_persistent_state(state),"restore decoded finance");
     near(resumed->outstanding_debt(),city.outstanding_debt(),"saved principal");
@@ -184,7 +184,10 @@ void local_allocation_monthly_posting() {
     near(measured.local_allocation_standard_revenue_counted, expected.standard_revenue_counted, "counted standard revenue");
     near(off.local_allocation_metrics().local_allocation_amount, 0.0, "disabled grant");
     const auto other = static_cast<std::size_t>(finance::RevenueCategory::Other);
-    near(on.revenue().categories[other] - off.revenue().categories[other], expected.allocation, "other revenue receives grant once");
+    const auto grant = static_cast<std::size_t>(finance::RevenueCategory::LocalAllocationTax);
+    near(off.revenue().categories[grant], 0.0, "disabled grant category");
+    near(on.revenue().categories[grant], expected.allocation, "grant category receives grant once");
+    near(on.revenue().categories[other], off.revenue().categories[other], "other excludes grant");
     near(on.revenue().total - off.revenue().total, expected.allocation, "total revenue receives grant once");
     near(on.metrics().operating_balance - off.metrics().operating_balance, expected.allocation, "operating balance");
     near(on.metrics().total_balance - off.metrics().total_balance, expected.allocation, "total balance");
@@ -210,10 +213,12 @@ void local_allocation_monthly_posting() {
     require(holdings_city.restore_persistent_state(holdings_city.capture_persistent_state()), "restore holdings");
     require(holdings_city.local_allocation_mode() == finance::StandardNeedMode::Population, "restore resets grant mode");
     auto resumed = roundtrip(on);
-    require(!resumed->local_allocation_enabled(), "decoded grant switch resets");
+    require(resumed->local_allocation_enabled(), "decoded grant switch persists");
+    near(resumed->revenue().categories[grant], expected.allocation, "decoded grant category persists");
     near(resumed->local_allocation_metrics().local_allocation_amount, 0.0, "decoded grant metrics reset");
     require(on.restore_persistent_state(on.capture_persistent_state()), "restore runtime state");
-    require(!on.local_allocation_enabled(), "restore clears runtime grant switch");
+    require(on.local_allocation_enabled(), "restore keeps grant switch");
+    on.set_local_allocation_enabled(false);
     on_fixture.post(on, 1U); off_fixture.post(off, 1U);
     near(on.local_allocation_metrics().local_allocation_amount, 0.0, "disabled next month");
     near(on.revenue().categories[other], off.revenue().categories[other], "no grant after disabling");
@@ -244,7 +249,9 @@ void facility_capital_subsidy_accounting() {
             require(city.capital_subsidy_enabled() == enabled, "history keeps switch");
             near(city.facility_subsidy_metrics().facility_subsidy_total, subsidy, "history keeps subsidy");
             require(city.restore_persistent_state(saved), "save restore");
-            require(!city.capital_subsidy_enabled(), "save restore resets switch");
+            require(city.capital_subsidy_enabled() == enabled, "save restore keeps switch");
+            auto decoded = roundtrip(city);
+            require(decoded->capital_subsidy_enabled() == enabled, "codec keeps subsidy switch");
             near(city.facility_subsidy_metrics().facility_subsidy_total, 0.0, "save restore resets subsidy");
         }
     }

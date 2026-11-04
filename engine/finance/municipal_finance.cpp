@@ -740,7 +740,7 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
         const auto allocation = calculate_local_allocation(allocation_input, allocation_config);
         local_allocation_metrics_ = {allocation.allocation, allocation.standard_expenditure.total,
             allocation.standard_revenue_counted};
-        revenue_.categories[static_cast<std::size_t>(RevenueCategory::Other)] += allocation.allocation;
+        revenue_.categories[static_cast<std::size_t>(RevenueCategory::LocalAllocationTax)] += allocation.allocation;
     }
     for (const auto value : revenue_.categories) revenue_.total += value;
     expenditure_.operating[static_cast<std::size_t>(OperatingCategory::Utilities)] = developed_chunks * config_.utility_cost_per_chunk +
@@ -1050,6 +1050,8 @@ MunicipalFinancePersistentState MunicipalFinanceSystem::capture_persistent_state
     auto state = MunicipalFinancePersistentState{config_, tax_bases_, revenue_, expenditure_, m, cash_balance_, reserve_balance_, outstanding_debt_, interest_rate_, fiscal_surplus_deficit_, fiscal_stress_index_, pending_capital_expenditure_, tax_rates_, civic_funding_, smoothed_tax_burden_, fiscal_period_, fiscal_year_, last_update_tick_, has_update_tick_, utility_operating_cost_, effective_tax_rates_, effective_civic_funding_, policy_period_, has_policy_period_, bonds_, next_bond_id_, healthcare_user_fee_rates_, household_support_per_resident_, effective_healthcare_user_fee_rates_, effective_household_support_per_resident_, citizen_policy_, current_cash_flow_, previous_cash_flow_, next_cash_transaction_id_};
     state.credit = credit_;
     state.construction_frozen = construction_frozen_;
+    state.local_allocation_enabled = local_allocation_enabled_;
+    state.capital_subsidy_enabled = capital_subsidy_enabled_;
     return state;
 }
 
@@ -1066,9 +1068,9 @@ bool MunicipalFinanceSystem::restore_persistent_state_preserving_capital_subsidy
 bool MunicipalFinanceSystem::restore_persistent_state(const MunicipalFinancePersistentState& state, std::string* error) {
     const auto fail = [error](const char* message) { if (error) *error = message; return false; };
     regional_tax_deltas_.clear();
-    capital_subsidy_enabled_ = false;
+    capital_subsidy_enabled_ = state.capital_subsidy_enabled;
     facility_subsidy_metrics_ = {};
-    local_allocation_enabled_ = false;
+    local_allocation_enabled_ = state.local_allocation_enabled;
     local_allocation_mode_ = StandardNeedMode::Population;
     local_allocation_metrics_ = {};
     config_ = state.config; tax_bases_ = state.tax_bases; revenue_ = state.revenue; expenditure_ = state.expenditure; metrics_ = state.metrics;

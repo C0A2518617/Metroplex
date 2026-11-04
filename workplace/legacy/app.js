@@ -3838,7 +3838,8 @@ function budgetCategoryNames() {
       uiString('住宅税', 'Residential Tax'), uiString('商業税', 'Commercial Tax'),
       uiString('工業税', 'Industrial Tax'), uiString('所得税', 'Income Tax'),
       uiString('売上税', 'Sales Tax'), uiString('その他収入', 'Other Revenue'),
-      uiString('オフィス税', 'Office Tax')
+      uiString('オフィス税', 'Office Tax'),
+      uiString('地方交付金', 'Local allocation grant')
     ],
     expense:[
       uiString('教育', 'Education'), uiString('医療', 'Healthcare'),
@@ -3918,7 +3919,7 @@ function updateBudgetLive() {
   if (!finance) return;
   const names = budgetCategoryNames();
   const revenueNames = names.revenue;
-  const revenueColors = ['#50d47b','#6fd18c','#a9e65f','#5ee0c8','#8fd4ff','#c8f08a','#c984ff'];
+  const revenueColors = ['#50d47b','#6fd18c','#a9e65f','#5ee0c8','#8fd4ff','#c8f08a','#c984ff','#74d79a'];
   const expenseNames = names.expense;
   const expenseColors = ['#ffd166','#ff5a65','#8fd4ff','#ff7a84','#ffb347','#37c7ff','#9fb0c2'];
   const incParts = (finance.revenueCategories || []).map((value, index) => ({
@@ -3987,14 +3988,15 @@ window.applyFinanceSnapshot = finance => {
   const makeRows = (hostId, parts, total) => {
     const host = document.getElementById(hostId);
     if (!host) return;
-    host.innerHTML = parts.map(part => `<div class="fin-row"><span>${part.name}</span><div class="fin-bar"><i style="width:${total > 0 ? Math.min(100, part.v / total * 100) : 0}%;background:${part.color}"></i></div><span>${money(part.v)}</span></div>`).join('');
+    host.innerHTML = parts.map(part => `<div class="fin-row"${part.description ? ` title="${part.description}"` : ''}><span>${part.name}</span><div class="fin-bar"><i style="width:${total > 0 ? Math.min(100, part.v / total * 100) : 0}%;background:${part.color}"></i></div><span>${money(part.v)}</span></div>`).join('');
   };
   const names = budgetCategoryNames();
   const revenueNames = names.revenue;
-  const revenueColors = ['#50d47b','#6fd18c','#a9e65f','#5ee0c8','#8fd4ff','#c8f08a','#c984ff'];
+  const revenueColors = ['#50d47b','#6fd18c','#a9e65f','#5ee0c8','#8fd4ff','#c8f08a','#c984ff','#74d79a'];
   const expenseNames = names.expense;
   const expenseColors = ['#ffd166','#ff5a65','#8fd4ff','#ff7a84','#ffb347','#37c7ff','#9fb0c2'];
-  const revenues = (finance.revenueCategories || []).map((v,i) => ({name:revenueNames[i],v:Number(v)||0,color:revenueColors[i]}));
+  const revenues = (finance.revenueCategories || []).map((v,i) => ({name:revenueNames[i],v:Number(v)||0,color:revenueColors[i],
+    description:i === 7 ? uiString('国から市へ交付される一般財源。標準的な行政に必要な経費と、標準税収の75%との差を補う', 'General revenue granted by the national government to the city, covering the gap between standard administrative costs and 75% of standard tax revenue.') : ''}));
   const expenses = (finance.operatingCategories || []).map((v,i) => ({name:expenseNames[i],v:Number(v)||0,color:expenseColors[i]}));
   if (Number(finance.debtService) > 0) expenses.push({name:uiString('債務返済', 'Debt Service'),v:Number(finance.debtService),color:'#c984ff'});
   makeRows('financeRevenueRows', revenues, Number(finance.revenueTotal) || 0);
