@@ -130,6 +130,8 @@
             std::uint64_t shadow_dynamic_caster_cascades = 0, shadow_static_bind_cascades = 0;
             std::uint64_t water_visible_page_candidates = 0, water_scene_copy_passes = 0, water_empty_passes_skipped = 0;
             std::array<std::array<std::uint64_t, 6>, 3> shadow_invalidation_counts{};
+            std::array<std::uint64_t, 3> shadow_deferred_frames{};
+            std::uint64_t shadow_deferred_forced_redraws = 0;
             std::array<double, 4> gpu_scene_detail_ms{};
             std::array<double, 3> gpu_glass_detail_ms{};
             std::array<double, 2> gpu_ground_detail_ms{};

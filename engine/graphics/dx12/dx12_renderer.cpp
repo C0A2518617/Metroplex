@@ -582,6 +582,21 @@ void Dx12Renderer::create_shadow_resources() {
     dynamic_resolution_enabled_=!(dynamic_resolution_length==1U && dynamic_resolution_value[0]==L'0');
     core::log_format(core::LogLevel::Info,"Dynamic 3D resolution default=ON (explicit 0 disables): {}",
         dynamic_resolution_enabled_);
+    // Accept only a complete unsigned decimal value; invalid input uses the default.
+    std::array<wchar_t, 16> debounce_value{};
+    const auto debounce_length = GetEnvironmentVariableW(L"METROPLEX_SHADOW_DEBOUNCE_FRAMES",
+        debounce_value.data(), static_cast<DWORD>(debounce_value.size()));
+    std::uint32_t debounce_frames = 0U;
+    bool valid_debounce = debounce_length > 0U && debounce_length < debounce_value.size();
+    for (DWORD i = 0; valid_debounce && i < debounce_length; ++i) {
+        const auto digit = debounce_value[i] - L'0';
+        if (digit < 0 || digit > 9 || debounce_frames > (std::numeric_limits<std::uint32_t>::max() - digit) / 10U)
+            valid_debounce = false;
+        else debounce_frames = debounce_frames * 10U + static_cast<std::uint32_t>(digit);
+    }
+    shadow_debounce_frames_ = valid_debounce ? debounce_frames : shadow_debounce_default_frames_;
+    core::log_format(core::LogLevel::Info, "Shadow debounce frames={} maximum={}",
+        shadow_debounce_frames_, shadow_debounce_maximum_frames_);
     static_assert(shadow_cascade_count_ == sun_shadow_cascade_count);
     std::array<wchar_t,3> raster_value{};
     const auto raster_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_RASTER_SHADOW_COPY",
@@ -9020,6 +9035,8 @@ void Dx12Renderer::render_frame() {
     // pool reuse; no hash collision or tolerated camera/light drift is involved.
     std::array<bool,shadow_cascade_count_> render_shadow_cascade{};
     frame_metrics_.shadow_invalidation_reasons.fill(0U);
+    frame_metrics_.shadow_deferred.fill(false);
+    frame_metrics_.shadow_deferred_forced_redraws = 0U;
     if (shadow_enabled) {
         for(UINT cascade=0;cascade<active_cascades;++cascade) {
         auto& shadow_key=shadow_key_scratch_[cascade];
@@ -9259,20 +9276,47 @@ void Dx12Renderer::render_frame() {
         frame_metrics_.shadow_invalidation_reasons[cascade]=sun_shadow_dependency_changes(
             shadow_cache_keys_[cascade],shadow_key_segment_ends_[cascade],
             shadow_key,segment_ends,shadow_cache_enabled_);
-        shadow_key_segment_ends_[cascade]=segment_ends;
+        const auto reasons = frame_metrics_.shadow_invalidation_reasons[cascade];
+        auto& debounce = shadow_debounce_[cascade];
+        if (reasons == 0U && !debounce.pending()) {
+            ++authored_upload_metrics_.shadow_reused;
+            continue;
         }
-        // The segmented diagnostic comparison is already exact. Reuse it
-        // for the decision rather than scanning every dependency twice.
-        for(UINT cascade=0;cascade<active_cascades;++cascade) {
-            render_shadow_cascade[cascade]=frame_metrics_.shadow_invalidation_reasons[cascade]!=0U;
-            if(render_shadow_cascade[cascade]) {
-                shadow_cache_keys_[cascade].swap(shadow_key_scratch_[cascade]);
-                ++authored_upload_metrics_.shadow_rendered;
-            } else ++authored_upload_metrics_.shadow_reused;
+        const bool was_pending = debounce.pending();
+        // Compare the pending snapshot only while a delayed change is in flight.
+        const bool pending_changed = debounce.pending() && reasons != 0U && (reasons & 7U) == 0U &&
+            (shadow_pending_segment_ends_[cascade] != segment_ends || shadow_pending_keys_[cascade] != shadow_key);
+        const auto decision = debounce.update(reasons, pending_changed,
+            shadow_debounce_frames_, shadow_debounce_maximum_frames_);
+        render_shadow_cascade[cascade] = decision == ShadowDebounceDecision::redraw ||
+            decision == ShadowDebounceDecision::forced_redraw;
+        if (decision == ShadowDebounceDecision::defer) {
+            if (pending_changed || !was_pending) {
+                shadow_pending_keys_[cascade] = shadow_key;
+                shadow_pending_segment_ends_[cascade] = segment_ends;
+            }
+            frame_metrics_.shadow_deferred[cascade] = true;
+            frame_metrics_.shadow_invalidation_reasons[cascade] = 0U;
+        } else {
+            shadow_pending_keys_[cascade].clear();
         }
-        for(UINT cascade=active_cascades;cascade<shadow_cascade_count_;++cascade)
+        if (render_shadow_cascade[cascade]) {
+            shadow_cache_keys_[cascade].swap(shadow_key);
+            shadow_key_segment_ends_[cascade] = segment_ends;
+            frame_metrics_.shadow_deferred_forced_redraws += decision == ShadowDebounceDecision::forced_redraw;
+            ++authored_upload_metrics_.shadow_rendered;
+        } else ++authored_upload_metrics_.shadow_reused;
+        }
+        for(UINT cascade=active_cascades;cascade<shadow_cascade_count_;++cascade) {
             shadow_cache_keys_[cascade].clear();
-    } else for(auto& key:shadow_cache_keys_)key.clear();
+            shadow_pending_keys_[cascade].clear();
+            shadow_debounce_[cascade].reset();
+        }
+    } else for(UINT cascade=0;cascade<shadow_cascade_count_;++cascade) {
+        shadow_cache_keys_[cascade].clear();
+        shadow_pending_keys_[cascade].clear();
+        shadow_debounce_[cascade].reset();
+    }
     const bool render_any_shadow=std::any_of(render_shadow_cascade.begin(),
         render_shadow_cascade.begin()+active_cascades,[](bool value){return value;});
     frame_metrics_.shadow_static_redraw_cascades = static_cast<std::uint32_t>(

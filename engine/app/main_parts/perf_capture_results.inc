@@ -75,6 +75,9 @@
                 perf_accumulator.water_visible_page_candidates += metrics.water_visible_page_candidates;
                 perf_accumulator.water_scene_copy_passes += metrics.water_scene_copy_passes;
                 perf_accumulator.water_empty_passes_skipped += metrics.water_empty_passes_skipped;
+                perf_accumulator.shadow_deferred_forced_redraws += metrics.shadow_deferred_forced_redraws;
+                for (std::size_t cascade = 0; cascade < 3; ++cascade)
+                    perf_accumulator.shadow_deferred_frames[cascade] += metrics.shadow_deferred[cascade];
                 for (std::size_t cascade = 0; cascade < 3; ++cascade)
                     for (std::size_t reason = 0; reason < 6; ++reason)
                         if (metrics.shadow_invalidation_reasons[cascade] & (1U << reason))
@@ -896,6 +899,10 @@
                         for (std::size_t reason = 0; reason < shadow_reason_names.size(); ++reason)
                             out << "shadow_cascade_" << cascade << "_" << shadow_reason_names[reason]
                                 << "_frames=" << perf_accumulator.shadow_invalidation_counts[cascade][reason] << '\n';
+                    for (std::size_t cascade = 0; cascade < 3; ++cascade)
+                        out << "shadow_cascade_" << cascade << "_deferred_frames="
+                            << perf_accumulator.shadow_deferred_frames[cascade] << '\n';
+                    out << "shadow_deferred_forced_redraws=" << perf_accumulator.shadow_deferred_forced_redraws << '\n';
                     if (perf_ui_soak) {
                         out << "autosave_requests=" << background_autosave_requests
                             << "\nautosave_successes=" << background_autosave_successes

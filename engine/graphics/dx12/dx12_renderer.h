@@ -6,6 +6,7 @@
 #include "engine/graphics/empty_overlay_retention.h"
 #include "engine/graphics/tile_mesh_compaction.h"
 #include "engine/graphics/wind_hdr_v1.h"
+#include "engine/graphics/shadow_debounce.h"
 
 #include "engine/graphics/rhi/rhi.h"
 #include "engine/graphics/upload_delta.h"
@@ -892,6 +893,8 @@ public:
         std::array<double, 5> gpu_shadow_near_detail_ms{};
         std::uint32_t shadow_static_redraw_cascades = 0;
         std::array<std::uint32_t,3> shadow_invalidation_reasons{};
+        std::array<bool,3> shadow_deferred{};
+        std::uint32_t shadow_deferred_forced_redraws = 0;
         std::uint32_t shadow_live_refresh_cascades = 0;
         bool static_shadow_bind_enabled = false;
         bool visible_water_gate_enabled = false;
@@ -1609,6 +1612,12 @@ private:
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_cache_keys_;
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_key_scratch_;
     std::array<std::array<std::size_t,5>,shadow_cascade_count_> shadow_key_segment_ends_{};
+    static constexpr std::uint32_t shadow_debounce_default_frames_ = 12U;
+    static constexpr std::uint32_t shadow_debounce_maximum_frames_ = 90U;
+    std::uint32_t shadow_debounce_frames_ = shadow_debounce_default_frames_;
+    std::array<ShadowDebounce,shadow_cascade_count_> shadow_debounce_{};
+    std::array<std::vector<std::uint64_t>,shadow_cascade_count_> shadow_pending_keys_{};
+    std::array<std::array<std::size_t,5>,shadow_cascade_count_> shadow_pending_segment_ends_{};
     std::uint64_t authored_visibility_revision_ = 0;
     Microsoft::WRL::ComPtr<ID3D12Resource> road_texture_array_;
     Microsoft::WRL::ComPtr<ID3D12Resource> road_normal_map_;
