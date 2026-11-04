@@ -268,7 +268,7 @@
                             1.0-static_cast<double>(minimum->position[1]),0,0);
                     }
                 }
-            } else if (quality_kind==L"rail-extra" && quality_index<5) {
+            } else if (quality_kind==L"rail-extra" && quality_index<7) {
                 rail::RailNetwork fixture;
                 for (int tz=-2;tz<=2;++tz) for (int tx=-2;tx<=2;++tx)
                     (void)terrain_heightfield.ensure_resident({tx,tz});
@@ -279,8 +279,16 @@
                         rail::RailStationLayout::LocalThreeCar;
                     if(!fixture.add_station(0,0,"Quality station",terrain_heightfield,2,mode,{},layout))
                         throw std::runtime_error("extra station placement failed");
-                } else if(fixture.add_depot(0,0,terrain_heightfield,8,0.0)==0)
-                    throw std::runtime_error("depot placement failed");
+                } else if (quality_index==4) {
+                    if(fixture.add_depot(0,0,terrain_heightfield,8,0.0)==0)
+                        throw std::runtime_error("depot placement failed");
+                } else {
+                    const auto mode=quality_index==5 ? rail::RailElevationMode::Surface :
+                        rail::RailElevationMode::Elevated;
+                    if(!fixture.add_station(0,0,"Quality island",terrain_heightfield,1,mode,{},
+                            rail::RailStationLayout::IslandTwoTrack))
+                        throw std::runtime_error("island station placement failed");
+                }
                 specimen=graphics::build_rail_mesh(fixture,0,&terrain_heightfield);
                 if(quality_index==2 || quality_index==3) {
                     const auto minimum=std::min_element(specimen.vertices.begin(),specimen.vertices.end(),

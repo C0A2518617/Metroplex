@@ -23,7 +23,7 @@ EXE = ROOT / "build/web-ui-release/bin/metroplex.exe"
 # Actor rigs and track specimens use flat terrain.
 FLAT_KINDS = {"road-vehicle", "vehicle-style", "pedestrian", "track"}
 KINDS = ("growable", "civic", "utility", "industrial", "industrial-live", "station", "train-car",
-         "road-vehicle", "vehicle-style", "pedestrian", "tree", "streetscape", "track")
+         "road-vehicle", "vehicle-style", "pedestrian", "tree", "streetscape", "track", "rail-extra")
 
 
 def parse_indices(values: list[str]) -> list[int]:
