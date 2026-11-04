@@ -2452,7 +2452,8 @@
                 // revision-cached presentation sync, never a demand update.
                 synchronize_station_pedestrians();
                 frame_simulation_diagnostics = {};
-                const bool measure_simulation = render_benchmark || !perf_capture_path.empty() || shipping_settings.performance_overlay;
+                const bool measure_simulation = render_benchmark || !perf_capture_path.empty() || shipping_settings.performance_overlay ||
+                    (roads_zones_gate_requested && roads_zones_expand);
                 if (measure_simulation && simulation_steps != 0U) {
                     frame_simulation_diagnostics.first_tick = utility_tick + 1U;
                     frame_simulation_diagnostics.last_tick = utility_tick + simulation_steps;
@@ -2603,6 +2604,7 @@
                             static_cast<double>(*finished - *simulation_thread_cpu_started) * 0.0001;
                     }
                 }
+                if (roads_zones_gate_requested && roads_zones_expand) roads_zones_cpu_accumulate(frame_simulation_diagnostics, simulation_steps);
                 if (roads_zones_gate_requested) {
                     roads_zones_gate.poll_stop();
                     if (roads_zones_gate.finished()) {
