@@ -1,6 +1,7 @@
 #pragma once
 #include "engine/game/roads_zones_gate.h"
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cwctype>
@@ -120,6 +121,22 @@ public:
     bool expansion_stopped() const noexcept { return expansion_stopped_; }
     std::uint64_t expansion_blocks() const noexcept { return expansion_blocks_; }
     void register_expansion_command(std::uint64_t sequence) { expansion_sequence_ = sequence; }
+    bool is_facility_command(std::uint64_t sequence) const noexcept {
+        return expanding_ && input_complete_ && sequence == expansion_sequence_ && facility_pending_;
+    }
+    void register_facility_command(std::uint64_t sequence, std::size_t kind, double x, double z) {
+        expansion_sequence_ = sequence; facility_pending_ = true; facility_kind_ = kind;
+        facility_x_ = x; facility_z_ = z;
+    }
+    std::uint64_t facility_count() const noexcept { return facilities_built_[0] + facilities_built_[1] + facilities_built_[2]; }
+    const std::array<std::uint64_t, 3>& facilities_built() const noexcept { return facilities_built_; }
+    double facility_spend() const noexcept { return facility_spend_; }
+    std::uint64_t facility_skipped_insufficient_cash() const noexcept { return facility_skipped_insufficient_cash_; }
+    void skip_facility_cash(std::uint64_t tick, std::size_t kind, double cash, std::string_view reason) {
+        ++facility_skipped_insufficient_cash_;
+        audit("facility_skipped_insufficient_cash", tick, "\"kind\":" + std::to_string(kind) +
+            ",\"cash\":" + json_number(cash) + ",\"reason\":" + json_quote(reason));
+    }
     void completed_expansion(std::uint64_t tick, int x, int z) {
         ++expansion_blocks_;
         audit("expansion_block", tick, "\"kx\":" + std::to_string(x) + ",\"kz\":" + std::to_string(z) +
@@ -131,12 +148,26 @@ public:
         audit("expansion_stopped", tick, "\"reason\":" + json_quote(reason));
     }
     void command(std::uint64_t sequence, std::uint64_t tick, std::string_view kind,
-        bool allowed, bool success, bool changed, double cost, double before, double after, std::string_view message, unsigned code) {
+        bool allowed, bool success, bool changed, double cost, double before, double after, std::string_view message, unsigned code, bool insufficient_funds = false) {
         if (!opened_) return;
         const bool expansion_command = expanding_ && input_complete_ && sequence == expansion_sequence_ &&
-            (kind == "road_grid" || kind == "zone");
+            (kind == "road_grid" || kind == "zone" || (kind == "facility" && facility_pending_));
         if (expansion_command) {
             expansion_sequence_ = 0;
+            if (kind == "facility") {
+                facility_pending_ = false;
+                const bool valid = success && changed && allowed && std::isfinite(before) && std::isfinite(after);
+                audit("facility_command", tick, "\"sequence\":" + std::to_string(sequence) +
+                    ",\"kind\":" + std::to_string(facility_kind_) + ",\"x\":" + json_number(facility_x_) +
+                    ",\"z\":" + json_number(facility_z_) + ",\"cash_before\":" + json_number(before) +
+                    ",\"cash_after\":" + json_number(after) + ",\"result_code\":" + std::to_string(code) +
+                    ",\"message\":" + json_quote(message) + ",\"success\":" + (valid ? "true" : "false"));
+                if (valid) { ++facilities_built_[facility_kind_]; facility_spend_ += before - after; }
+                else if (insufficient_funds) skip_facility_cash(tick, facility_kind_, after, message);
+                else stop_expansion(tick, "facility command rejected: sequence=" + std::to_string(sequence) +
+                    " code=" + std::to_string(code) + " message=" + std::string(message));
+                return;
+            }
             if (success && changed && allowed && std::isfinite(cost) && std::isfinite(before) && std::isfinite(after)) {
                 if (kind == "road_grid") ++expansion_road_commands_; else ++expansion_zone_commands_;
             } else {
@@ -267,6 +298,11 @@ private:
     Clock::time_point started_{}, last_checkpoint_{}, last_heartbeat_{};
     std::uint64_t roads_ = 0, zones_ = 0, forbidden_ = 0, checkpoint_world_hash_ = 0, checkpoint_session_hash_ = 0;
     std::uint64_t expansion_sequence_ = 0, expansion_blocks_ = 0, expansion_road_commands_ = 0, expansion_zone_commands_ = 0;
+    std::array<std::uint64_t, 3> facilities_built_{};
+    std::uint64_t facility_skipped_insufficient_cash_ = 0;
+    std::size_t facility_kind_ = 0;
+    double facility_spend_ = 0, facility_x_ = 0, facility_z_ = 0;
+    bool facility_pending_ = false;
     unsigned stagnant_months_ = 0;
     double previous_month_population_ = 0;
     bool expanding_ = false, expansion_stopped_ = false;

@@ -1095,8 +1095,18 @@
                         if (!roads_zones_gate.finished()) roads_zones_gate.observe(gate_sample,
                             utility_tick % tenk_gate::ticks_per_month == 0U ?
                                 roads_zones_details() + (roads_zones_expand ? roads_zones_monthly_diagnostics() : std::string{}) : std::string{});
-                        if (utility_tick % tenk_gate::ticks_per_month == 0U && !roads_zones_gate.finished() && !gate_critical)
+                        if (utility_tick % tenk_gate::ticks_per_month == 0U && !roads_zones_gate.finished() && !gate_critical) {
                             roads_zones_expand_month(gate_sample);
+                            if (roads_zones_expand) {
+                                const auto& built = roads_zones_gate.facilities_built();
+                                roads_zones_gate.audit("facility_month", utility_tick,
+                                    "\"month\":" + std::to_string(gate_sample.month) +
+                                    ",\"facilities_built\":{\"power\":" + std::to_string(built[0]) +
+                                    ",\"water\":" + std::to_string(built[1]) + ",\"sewage\":" + std::to_string(built[2]) +
+                                    "},\"facility_spend\":" + tenk_gate::json_number(roads_zones_gate.facility_spend()) +
+                                    ",\"facility_skipped_insufficient_cash\":" + std::to_string(roads_zones_gate.facility_skipped_insufficient_cash()));
+                            }
+                        }
                         if (gate_critical) {
                             roads_zones_gate.audit("session_failure", utility_tick, roads_zones_details());
                             roads_zones_gate.fail("normal session critical pause or failure");

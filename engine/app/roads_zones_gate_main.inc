@@ -2,6 +2,7 @@ std::uint64_t roads_zones_last_checkpoint_tick = 0U;
 double roads_zones_initial_left = 0.0, roads_zones_initial_bottom = 0.0;
 std::uint32_t roads_zones_last_expansion_month = 0;
 std::vector<std::pair<int, int>> roads_zones_blocks{{0, 0}};
+std::array<double, 3> roads_zones_utility_minimum{1.0, 1.0, 1.0};
 const bool roads_zones_industry_comparison =
     arguments.find(L"--roads-zones-gate-industry-comparison") != std::wstring::npos;
 // Opt-in adapter only: all authoritative state advances in the normal loop.
@@ -18,6 +19,8 @@ const auto roads_zones_sample = [&](bool input_complete) {
     sample.forbidden_commands = roads_zones_gate.forbidden();
     sample.public_player_facilities = utility_facility_placements.size() + visual_civic.facilities().size() +
         rail_network.stations().size() + rail_network.depots().size() + rail_network.edges().size() + rail_network.services().size();
+    if (roads_zones_expand && roads_zones_gate.input_complete())
+        sample.public_player_facilities -= roads_zones_gate.facility_count();
     sample.population_flow_tracked = true;
     const auto& flow=visual_demography.current_month();
     sample.population_flow={flow.month_index,flow.population_before,flow.population_after,
@@ -159,6 +162,7 @@ const auto roads_zones_monthly_diagnostics = [&] {
         }
         if (shortage) ++below;
     }
+    roads_zones_utility_minimum = minimum;
     const std::array<const char*, 3> names{"power", "water", "sewage"};
     for (std::size_t kind = 0; kind < 3; ++kind) {
         out << ",\"utility_" << names[kind] << "_demand\":" << number(demand[kind])
@@ -202,7 +206,11 @@ const auto roads_zones_monthly_diagnostics = [&] {
         out << (current[i] >= roads_zones_previous_rejections[i] ? current[i] - roads_zones_previous_rejections[i] : current[i]);
     }
     roads_zones_previous_rejections = current;
-    out << "],\"facility_spend\":0,\"automatic_import_monthly_fee_actual\":"
+    const auto& built = roads_zones_gate.facilities_built();
+    out << "],\"facilities_built\":{\"power\":" << built[0] << ",\"water\":" << built[1]
+        << ",\"sewage\":" << built[2] << "},\"facility_spend\":" << number(roads_zones_gate.facility_spend())
+        << ",\"facility_skipped_insufficient_cash\":" << roads_zones_gate.facility_skipped_insufficient_cash()
+        << ",\"automatic_import_monthly_fee_actual\":"
         << number(utilities::starter_import_monthly_fee);
     return out.str();
 };
@@ -364,10 +372,7 @@ if (roads_zones_gate_requested) {
 // Expansions use only normal player commands. The occupied-block list also
 // identifies every shared edge, including edges touching older spiral turns.
 const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
-    if (!roads_zones_expand || roads_zones_gate.finished() || roads_zones_gate.expansion_stopped() ||
-        sample.completed_housing_people_capacity <= 0.0 ||
-        sample.population < 0.8 * sample.completed_housing_people_capacity ||
-        sample.month - roads_zones_last_expansion_month < 3) return;
+    if (!roads_zones_expand || roads_zones_gate.finished() || roads_zones_gate.expansion_stopped()) return;
     int x=0, z=0, direction=0, length=1, traversed=0;
     const int dx[]={1,0,-1,0}, dz[]={0,1,0,-1};
     const auto steps=roads_zones_gate.expansion_blocks()+1;
@@ -378,6 +383,82 @@ const auto roads_zones_expand_month = [&](const tenk_gate::Sample& sample) {
             if (direction==0 || direction==2) ++length;
         }
     }
+    // Reserve the side opposite the next spiral block first. Search only the
+    // outside of the current block bounding rectangle, where no zones were applied.
+    if (*std::min_element(roads_zones_utility_minimum.begin(), roads_zones_utility_minimum.end()) < 0.5) {
+        int min_x=0, max_x=0, min_z=0, max_z=0;
+        for (const auto& block : roads_zones_blocks) {
+            min_x=std::min(min_x,block.first); max_x=std::max(max_x,block.first);
+            min_z=std::min(min_z,block.second); max_z=std::max(max_z,block.second);
+        }
+        // Side order: west, east, south, north. Prefer the opposite of the
+        // next block, using its displacement from the rectangle's centre.
+        const double next_x=x-(min_x+max_x)*0.5, next_z=z-(min_z+max_z)*0.5;
+        const int preferred = std::abs(next_x) >= std::abs(next_z) ? (next_x >= 0 ? 0 : 1) : (next_z >= 0 ? 2 : 3);
+        std::array<int, 4> sides{preferred, 0, 1, 2};
+        int side_count=1;
+        for (int side=0; side<4; ++side) if (side!=preferred) sides[side_count++]=side;
+        std::array<std::size_t, 3> order{0,1,2};
+        std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+            return roads_zones_utility_minimum[a] < roads_zones_utility_minimum[b];
+        });
+        const std::array<ui::UtilityFacilityKind, 3> kinds{ui::UtilityFacilityKind::OilPowerPlant,
+            ui::UtilityFacilityKind::WaterPlant, ui::UtilityFacilityKind::SewagePlant};
+        for (const auto kind_index : order) {
+            if (roads_zones_utility_minimum[kind_index] >= 0.5) break;
+            const auto cash=visual_finance.cash_balance();
+            if (cash < 7500.0) {
+                roads_zones_gate.skip_facility_cash(utility_tick,kind_index,cash,"cash below 7500");
+                continue;
+            }
+            const auto kind=kinds[kind_index];
+            const auto spec=utility_facility_gameplay_spec(kind);
+            const auto [width, depth]=utility_facility_dimensions(kind);
+            const auto obstacles=placement_obstacles();
+            bool found=false; double chosen_x=0, chosen_z=0;
+            std::string reason="no candidate on outer boundary";
+            const double half_road=transport::road_corridor_type(transport::RoadProfile::Local).total_width * 0.5;
+            for (const int side : sides) {
+                if (found) break;
+                for (const auto& block : roads_zones_blocks) {
+                    if ((side==0 && block.first!=min_x) || (side==1 && block.first!=max_x) ||
+                        (side==2 && block.second!=min_z) || (side==3 && block.second!=max_z)) continue;
+                    for (double along=0.0; along<=512.0 && !found; along+=4.0) {
+                        const double left=roads_zones_initial_left+block.first*512.0;
+                        const double bottom=roads_zones_initial_bottom+block.second*512.0;
+                        placement::PlacementRequest request{};
+                        request.x=side==0 ? left-half_road-0.5-width*0.5 : side==1 ? left+512.0+half_road+0.5+width*0.5 : left+along;
+                        request.z=side==2 ? bottom-half_road-0.5-depth*0.5 : side==3 ? bottom+512.0+half_road+0.5+depth*0.5 : bottom+along;
+                        request.width=width; request.depth=depth; request.rotation=0.0;
+                        request.construction_cost=scaled_construction_cost(spec.construction_cost);
+                        request.upkeep_cost=spec.upkeep*game_session.difficulty_config().maintenance_cost_multiplier;
+                        request.capacity=2500.0; request.service_coverage=0.85; request.road_connection_radius=3.0;
+                        request.align_to_road=false; request.require_road_connection=true;
+                        const auto candidate=placement::solve(request,road_source,obstacles);
+                        if (!candidate.valid) { reason=std::string(candidate.reason); continue; }
+                        const auto& f=candidate.footprint;
+                        if (footprint_intersects_surface_road(road_source,{f.x,f.z,f.width,f.depth,f.rotation})) { reason="RoadOccupied"; continue; }
+                        if (footprint_intersects_surface_rail(rail_network,{f.x,f.z,f.width,f.depth,f.rotation})) { reason="RailOccupied"; continue; }
+                        if (!terrain_supports_parcel_facility(terrain_heightfield,{f.x,f.z,f.width,f.depth,f.rotation})) { reason="TerrainUneven"; continue; }
+                        found=true; chosen_x=f.x; chosen_z=f.z;
+                    }
+                    if (found) break;
+                }
+            }
+            if (!found) {
+                roads_zones_gate.stop_expansion(utility_tick,"facility placement failed: kind="+std::to_string(kind_index)+" reason="+reason);
+                return;
+            }
+            const auto sequence=player_commands.enqueue(ui::PlaceUtilityFacilityCommand{kind,chosen_x,chosen_z,0.0,2500.0});
+            roads_zones_gate.register_facility_command(sequence,kind_index,chosen_x,chosen_z);
+            process_player_commands();
+            if (roads_zones_gate.expansion_stopped() || roads_zones_gate.finished()) return;
+        }
+        return;
+    }
+    if (sample.completed_housing_people_capacity <= 0.0 ||
+        sample.population < 0.8 * sample.completed_housing_people_capacity ||
+        sample.month - roads_zones_last_expansion_month < 3) return;
     const auto occupied = [&](int bx, int bz) {
         return std::find(roads_zones_blocks.begin(), roads_zones_blocks.end(), std::make_pair(bx,bz)) != roads_zones_blocks.end();
     };
