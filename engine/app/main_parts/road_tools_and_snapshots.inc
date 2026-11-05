@@ -322,6 +322,7 @@
             terrain_road_dependencies.rebuild(terrain_heightfield, road_source);
             core::log_format(core::LogLevel::Info, "Chiba proof: hydrology rebuild with {} resident pages",
                 terrain_heightfield.resident_pages().size());
+            terrain_water_publish(true);
             hydrology.rebuild(terrain_heightfield);
             core::log_format(core::LogLevel::Info, "Chiba proof: hydrology ready, {} cells",
                 hydrology.snapshot().cells().size());
@@ -401,6 +402,7 @@
             next_utility_record_id = state.next_utility_record;
             next_utility_pipe_id = state.next_utility_connection;
             terrain_heightfield.update_residency(camera.center_x, camera.center_y, 1U);
+            terrain_water_discard();
             hydrology.rebuild(terrain_heightfield);
             water_geography = terrain::WaterGeographySnapshot::build(
                 terrain_heightfield, hydrology.snapshot());

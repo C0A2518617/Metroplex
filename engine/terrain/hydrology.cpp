@@ -223,10 +223,11 @@ HydrologySnapshot HydrologySnapshot::build(const TerrainHeightfield& terrain,
 
     const auto watershed_start = std::chrono::steady_clock::now();
     std::set<std::uint64_t> watershed_ids;
+    std::vector<std::int32_t> path;
     for (std::size_t index = 0; index < result.cells_.size(); ++index) {
         auto& cell = result.cells_[index];
         if (!cell.valid) continue;
-        std::vector<std::int32_t> path;
+        path.clear();
         auto cursor = static_cast<std::int32_t>(index);
         while (cursor >= 0 && result.cells_[static_cast<std::size_t>(cursor)].watershed_id == 0) {
             if(path.size()>=result.cells_.size())
@@ -337,6 +338,7 @@ const HydrologySnapshot& HydrologySystem::rebuild_after_terrain_edit(const Terra
     std::unordered_set<TerrainPageCoord, TerrainPageCoordHash> changed(changed_pages.begin(), changed_pages.end());
     const auto stride = static_cast<std::int64_t>(terrain.config().resolution - 1U);
     std::unordered_set<std::uint64_t> previous_downstream;
+    std::vector<bool> visited(snapshot_.cells().size(), false);
     for (std::size_t index = 0; index < snapshot_.cells().size(); ++index) {
         const auto& cell = snapshot_.cells()[index];
         if (!cell.valid) continue;
@@ -344,8 +346,10 @@ const HydrologySnapshot& HydrologySystem::rebuild_after_terrain_edit(const Terra
         if (!changed.contains(page)) continue;
         auto cursor = static_cast<std::int32_t>(index);
         while (cursor >= 0 && static_cast<std::size_t>(cursor) < snapshot_.cells().size()) {
-            const auto& downstream = snapshot_.cells()[static_cast<std::size_t>(cursor)];
-            if (!downstream.valid) break;
+            const auto cursor_index = static_cast<std::size_t>(cursor);
+            const auto& downstream = snapshot_.cells()[cursor_index];
+            if (!downstream.valid || visited[cursor_index]) break;
+            visited[cursor_index] = true;
             previous_downstream.insert(coordinate_id(downstream.global_x, downstream.global_z));
             cursor = downstream.downstream;
         }

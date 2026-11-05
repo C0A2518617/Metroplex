@@ -1,0 +1,14 @@
+# Terrain edits through the brush path: exercises the deferred hydrology / water flush (and its asynchronous mode).
+# Run: python3 out/water-black/runner.py --exe build/web-ui-release/bin/metroplex.exe --output out/x --city 1000
+#      --terrain natural --live --speed 1 --seconds 70 --extra=--perf-build-script=scripts/build_scripts/terrain_flush.txt
+#      [--extra=--async-terrain-water]
+origin 0 0
+0 terrain_lower 100 100 40 0.5
+4 terrain_lower 160 100 40 0.5
+4.15 terrain_lower 170 100 40 0.5
+8 road 0 0 200 0 local
+9 terrain_lower 220 100 40 0.5
+12 zone 10 5 190 25 residential 2
+13 terrain_lower 260 100 40 0.5
+16 terrain_lower 300 100 40 0.5
+20 terrain_lower 340 100 40 0.5

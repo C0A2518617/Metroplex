@@ -260,6 +260,7 @@
                 }
 #endif
             }
+            terrain_water_discard();
             reset_world_for_new_game();
             reset_async_terrain_render();
             terrain_cache = {};
@@ -630,6 +631,7 @@
             return true;
         };
         const auto save_active_city = [&] {
+            terrain_water_publish(true);
             (void)poll_background_autosave(true);
             ++save_status_revision;
             save_status_detail.clear();

@@ -37,6 +37,16 @@
                             }
                             step.payload=ui::RemoveRoadCommand{nearest};
                         }
+                        if (step.kind == "terrain_lower") {
+                            terrain::TerrainBrush brush{};
+                            brush.operation = terrain::TerrainEditOperation::RaiseLower;
+                            brush.center_x = step.x; brush.center_z = step.z; brush.radius = step.radius;
+                            brush.strength = -step.depth;
+                            const auto edit = terrain::apply_terrain_brush(terrain_heightfield, brush);
+                            core::log_format(core::LogLevel::Info, "BuildScript: terrain_lower success={} pages={} samples={}",
+                                edit.success, edit.changed_pages.size(), edit.changed_samples);
+                            if (edit.success) refresh_after_terrain_edit(edit);
+                        } else
                         std::visit([&](const auto& payload) { player_commands.enqueue(payload); }, step.payload);
                         step.frame=rendered_frames + 1U; step.seconds=elapsed; step.executed=true;
                         core::log_format(core::LogLevel::Info, "BuildScript: step {} exec frame={} t={:.6f} cmd={} result=unknown",
@@ -1997,6 +2007,7 @@
                     }
                     if (hydrology_debug) {
                         benchmark_water_hydrology_executed = true;
+                        terrain_water_publish(true);
                         hydrology.rebuild(terrain_heightfield);
                         water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, hydrology.snapshot());
                         refresh_terrain_visual(camera.world_height, 0U);
@@ -2122,6 +2133,8 @@
                 bool world_click = window.consume_left_click();
                 if (!world_input_allowed) world_click = false;
                 if(simulation_priority_mode)world_click=false;
+                // Committing a build reads hydrology / water geography: wait for the worker first.
+                if (world_click) terrain_water_publish(true);
                 if (world_click) player_ui.ui_capture = false;
                 if (world_click && !train_cab_view && !photo_mode && !player_ui.overview_active &&
                     graphics::metro_bounds_valid(cached_rail_render_bounds) && player_ui.screen == ui::UiScreen::City &&
@@ -2337,6 +2350,7 @@
                         terrain_dependency_idle_delay) {
                     flush_terrain_edit_dependencies();
                 }
+                terrain_water_publish(false);
                 if (municipal_brush.active) {
                     municipal_brush.hover = std::pair{cursor.x, cursor.y};
                     const auto now = std::chrono::steady_clock::now();

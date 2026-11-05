@@ -1559,6 +1559,48 @@ std::uint64_t TerrainHeightfield::state_hash() const noexcept {
     return hash_pages(false);
 }
 
+std::uint64_t TerrainHeightfield::water_input_checksum() const {
+    std::uint64_t hash = 0x5741544552494E50ULL;
+    hash = mix(hash, config_.resolution);
+    hash = mix(hash, std::bit_cast<std::uint64_t>(config_.sample_spacing));
+    hash = mix(hash, static_cast<std::uint8_t>(config_.fixture));
+    hash = mix(hash, config_.seed);
+    hash = mix(hash, std::bit_cast<std::uint64_t>(config_.amplitude));
+    hash = mix(hash, std::bit_cast<std::uint64_t>(config_.frequency));
+    hash = mix(hash, std::bit_cast<std::uint64_t>(config_.water_level));
+    hash = mix(hash, config_.generator_version);
+    hash = mix(hash, static_cast<std::uint64_t>(config_.blueprint_preset));
+    const auto append_pages = [&](const auto& source) {
+        std::vector<std::pair<TerrainPageCoord, const TerrainPage*>> ordered;
+        ordered.reserve(source.size());
+        for (const auto& [coord, page] : source) ordered.emplace_back(coord, &page);
+        std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) {
+            return a.first.z != b.first.z ? a.first.z < b.first.z : a.first.x < b.first.x;
+        });
+        hash = mix(hash, ordered.size());
+        for (const auto& [coord, page] : ordered) {
+            hash = mix(hash, static_cast<std::uint32_t>(coord.x));
+            hash = mix(hash, static_cast<std::uint32_t>(coord.z));
+            hash = mix(hash, page->state_hash());
+            const auto append_floats = [&](const auto& values) {
+                hash = mix(hash, values.size());
+                for (const auto value : values) hash = mix(hash, std::bit_cast<std::uint32_t>(value));
+            };
+            const auto append_bytes = [&](const auto& values) {
+                hash = mix(hash, values.size());
+                for (const auto value : values) hash = mix(hash, value);
+            };
+            append_floats(page->authored_bank_distances);
+            append_floats(page->authored_water_surfaces);
+            append_bytes(page->authored_land_covers);
+            append_bytes(page->authored_flags);
+        }
+    };
+    append_pages(pages_);
+    append_pages(stored_pages_);
+    return hash;
+}
+
 std::uint64_t TerrainHeightfield::render_content_hash() const noexcept {
     return hash_pages(true);
 }
