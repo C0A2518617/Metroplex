@@ -326,7 +326,7 @@ void AsyncBuildingBase::invalidate() {
 void AsyncBuildingBase::request(const building::ParcelBuildingSystem& buildings,
     const assets::GrowableBuildingCatalog& catalog, const std::filesystem::path& root,
     const terrain::TerrainHeightfield& terrain, std::uint64_t tick, std::uint64_t scene_epoch, GrowableMeshLayer layer, GrowableDetailFocus body_focus) {
-    request_shared(std::make_shared<const building::ParcelBuildingSystem>(buildings),
+    request_shared(buildings.shared_snapshot(),
         catalog,root,terrain,tick,scene_epoch,layer,body_focus);
 }
 void AsyncBuildingBase::request_shared(std::shared_ptr<const building::ParcelBuildingSystem> buildings,

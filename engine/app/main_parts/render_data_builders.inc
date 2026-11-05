@@ -323,7 +323,7 @@
             update->wind_hdr=staged_wind_hdr;
             update->loading = bootstrap;
             const auto model_started = std::chrono::steady_clock::now();
-            update->model = std::make_shared<const building::ParcelBuildingSystem>(parcel_buildings);
+            update->model = parcel_buildings.shared_snapshot();
             update->detail_density = active_detail_density;
             update->base_layer = active_base_layer;
             update->body_proof=body_proof;

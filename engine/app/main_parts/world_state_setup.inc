@@ -1679,7 +1679,7 @@
                     // copy city-sized bounds on this foreground request path.
                     if (visual_scene != L"terrain-showcase") {
                         source.buildings = overview_published_buildings ? overview_published_buildings :
-                            std::make_shared<const building::ParcelBuildingSystem>(parcel_buildings);
+                            parcel_buildings.shared_snapshot();
                         source.terrain = overview_published_terrain ? overview_published_terrain :
                             terrain_heightfield.render_world_snapshot();
                         source.tick = overview_published_buildings ? overview_published_tick : utility_tick;

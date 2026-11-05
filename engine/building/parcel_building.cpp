@@ -333,6 +333,12 @@ std::uint64_t ParcelBuildingSystem::next_derived_revision() noexcept {
     return sequence.fetch_add(1U, std::memory_order_relaxed);
 }
 
+std::uint64_t ParcelBuildingSystem::next_snapshot_revision() noexcept {
+    // Do not perturb existing capacity/spatial/utility revision sequences.
+    static std::atomic<std::uint64_t> sequence{1U};
+    return sequence.fetch_add(1U, std::memory_order_relaxed);
+}
+
 std::array<double, BuildingUseCount> mixed_tenant_shares(
     const ParcelDevelopmentInput& input) noexcept {
     std::array<double, BuildingUseCount> shares{};
@@ -372,8 +378,19 @@ ParcelBuildingSystem::ParcelBuildingSystem(std::size_t chunk_count, ParcelBuildi
     refresh_metrics();
 }
 
+std::shared_ptr<const ParcelBuildingSystem> ParcelBuildingSystem::shared_snapshot() const {
+    if (!external_mutable_access_) {
+        if (auto cached = snapshot_.lock(); cached && cached->snapshot_revision_.value == snapshot_revision_.value)
+            return cached;
+    }
+    auto snapshot = std::make_shared<const ParcelBuildingSystem>(*this);
+    if (!external_mutable_access_) snapshot_ = snapshot;
+    return snapshot;
+}
+
 void ParcelBuildingSystem::set_growable_asset_catalog(
     const assets::GrowableBuildingCatalog* catalog) noexcept {
+    invalidate_snapshot();
     growable_assets_ = catalog;
     spatial_revision_ = next_derived_revision();
     if (growable_assets_ == nullptr) return;
@@ -398,6 +415,7 @@ TenantAppearance ParcelBuildingSystem::tenant_appearance(BuildingId building_id)
 
 void ParcelBuildingSystem::set_private_construction_budget(
     std::uint64_t period_tick, double cost_capacity) noexcept {
+    invalidate_snapshot();
     if (!std::isfinite(cost_capacity)) return;
     if (private_construction_budget_enabled_ &&
         period_tick == private_construction_budget_epoch_) return;
@@ -472,12 +490,14 @@ double ParcelBuildingSystem::private_development_supplier_paid_for_period(
 
 PrivateDevelopmentResult ParcelBuildingSystem::receive_private_development_surplus(
     std::uint64_t receipt, double amount, std::uint64_t month) {
+    invalidate_snapshot();
     auto result = private_development_ledger_.receive_business_surplus(receipt, amount, month);
     if (result.applied) recompute_hash();
     return result;
 }
 PrivateDevelopmentResult ParcelBuildingSystem::repay_private_development_debt(
     std::uint64_t receipt, double maximum, std::uint64_t month) {
+    invalidate_snapshot();
     auto result = private_development_ledger_.repay(receipt, maximum, month);
     if (result.applied) recompute_hash();
     return result;
@@ -485,6 +505,7 @@ PrivateDevelopmentResult ParcelBuildingSystem::repay_private_development_debt(
 
 bool ParcelBuildingSystem::set_private_development_market(
     PrivateDevelopmentMarketInput market, double delivery_capacity) {
+    invalidate_snapshot();
     if (!std::isfinite(delivery_capacity) || delivery_capacity < 0.0 ||
         !std::isfinite(market.external_capital_index) || market.external_capital_index < 0.0 || market.external_capital_index > 1.0 ||
         !std::isfinite(market.external_import_index) || market.external_import_index < 0.0 || market.external_import_index > 1.0 ||
@@ -575,6 +596,7 @@ std::uint64_t ParcelBuildingSystem::private_development_hash(std::uint64_t hash)
 
 void ParcelBuildingSystem::set_building_market_viability(
     BuildingId id, double viability) {
+    invalidate_snapshot();
     if (id == 0U || !std::isfinite(viability)) return;
     const auto clamped = std::clamp(viability, 0.0, 1.0);
     if (clamped >= 1.0) building_market_viability_.erase(id);
@@ -582,6 +604,7 @@ void ParcelBuildingSystem::set_building_market_viability(
 }
 
 bool ParcelBuildingSystem::set_tenant_appearance(BuildingId building_id,TenantAppearance appearance) {
+    invalidate_snapshot();
     if(appearance>TenantAppearance::Hospitality)return false;
     const auto found=std::lower_bound(buildings_.begin(),buildings_.end(),building_id,
         [](const auto& item,auto id){return item.id<id;});
@@ -593,6 +616,7 @@ bool ParcelBuildingSystem::set_tenant_appearance(BuildingId building_id,TenantAp
 }
 
 bool ParcelBuildingSystem::set_parcel_surface(BuildingId building_id,ParcelSurfaceOverride surface) {
+    invalidate_snapshot();
     if(surface>ParcelSurfaceOverride::Grass)return false;
     const auto found=std::lower_bound(asset_bindings_.begin(),asset_bindings_.end(),building_id,
         [](const auto& binding,auto id){return binding.building_id<id;});
@@ -601,6 +625,7 @@ bool ParcelBuildingSystem::set_parcel_surface(BuildingId building_id,ParcelSurfa
 }
 
 bool ParcelBuildingSystem::set_asset_placement(BuildingId building_id,float offset_x,float offset_z) {
+    invalidate_snapshot();
     if(!std::isfinite(offset_x)||!std::isfinite(offset_z)||!growable_assets_)return false;
     const auto found=std::lower_bound(asset_bindings_.begin(),asset_bindings_.end(),building_id,
         [](const auto& binding,auto id){return binding.building_id<id;});
@@ -667,11 +692,13 @@ void ParcelBuildingSystem::bind_asset(const BuildingEntity& building, const Parc
 }
 
 bool ParcelBuildingSystem::mark_chunk_dirty(std::uint32_t chunk_index) noexcept {
+    invalidate_snapshot();
     if (chunk_index >= dirty_chunks_.size()) return false; dirty_chunks_[chunk_index] = 1U; return true;
 }
 
 bool ParcelBuildingSystem::assign_chunk_municipality(std::uint32_t chunk_index,
     regional::MunicipalityId municipality) {
+    invalidate_snapshot();
     if (chunk_index >= dirty_chunks_.size() || municipality == 0U) return false;
     bool changed = false;
     const auto begin = parcel_begin_by_chunk_[chunk_index], count = parcel_count_by_chunk_[chunk_index];
@@ -688,6 +715,7 @@ bool ParcelBuildingSystem::assign_chunk_municipality(std::uint32_t chunk_index,
 
 std::size_t ParcelBuildingSystem::assign_parcel_municipalities(
     std::span<const regional::MunicipalityId> owners) {
+    invalidate_snapshot();
     if (owners.size() != parcels_.size() ||
         std::find(owners.begin(), owners.end(), regional::MunicipalityId{0}) != owners.end()) return 0U;
     std::size_t changed = 0U;
@@ -761,6 +789,7 @@ std::vector<ParcelRecord> ParcelBuildingSystem::form_chunk(std::uint32_t chunk_i
 }
 
 std::uint64_t ParcelBuildingSystem::rebuild_dirty(std::span<const ParcelFormationInput> inputs, std::uint32_t maximum_chunks) {
+    invalidate_snapshot();
     if (inputs.size() != dirty_chunks_.size() || maximum_chunks == 0U) return 0U;
     std::uint64_t rebuilt = 0U;
     for (std::uint32_t chunk = 0; chunk < dirty_chunks_.size() && rebuilt < maximum_chunks; ++chunk) {
@@ -846,6 +875,7 @@ std::uint64_t ParcelBuildingSystem::rebuild_dirty(std::span<const ParcelFormatio
 
 std::uint64_t ParcelBuildingSystem::reconcile_occupied_road_frontage(
     std::span<const ParcelFormationInput> inputs, const transport::RoadNetworkSource& roads) {
+    invalidate_snapshot();
     if (inputs.size() != dirty_chunks_.size()) return 0U;
     std::uint64_t repaired = 0U;
     for (std::uint32_t chunk = 0U; chunk < dirty_chunks_.size(); ++chunk) {
@@ -958,6 +988,7 @@ double ParcelBuildingSystem::municipal_land_value(ParcelReference reference,
 
 bool ParcelBuildingSystem::purchase_municipal_land(
     ParcelReference reference, double cost, std::uint64_t tick) {
+    invalidate_snapshot();
     if (!can_purchase_municipal_land(reference) ||
         !std::isfinite(cost) || cost <= 0.0) return false;
     const auto position = std::lower_bound(municipal_land_holdings_.begin(),
@@ -973,6 +1004,7 @@ bool ParcelBuildingSystem::purchase_municipal_land(
 
 bool ParcelBuildingSystem::sell_municipal_land(
     ParcelReference reference) noexcept {
+    invalidate_snapshot();
     if (!can_sell_municipal_land(reference)) return false;
     const auto position = std::lower_bound(municipal_land_holdings_.begin(),
         municipal_land_holdings_.end(), reference.id,
@@ -985,6 +1017,7 @@ bool ParcelBuildingSystem::sell_municipal_land(
 }
 
 BuildingReference ParcelBuildingSystem::create_building(ParcelReference parcel_reference, BuildingEntity prototype) {
+    invalidate_snapshot();
     auto* parcel = find_mutable(parcel_reference);
     if (parcel == nullptr || parcel->building.id != 0U ||
         can_sell_municipal_land(parcel_reference) ||
@@ -1012,6 +1045,7 @@ BuildingReference ParcelBuildingSystem::create_direct_building(std::uint32_t chu
     regional::MunicipalityId municipality, const ParcelFootprint& footprint,
     transport::RoadSegmentId road, const assets::AssetRevision& revision,
     double paid_cost, std::uint64_t tick, std::uint64_t visual_seed) {
+    invalidate_snapshot();
     if (!growable_assets_ || chunk >= dirty_chunks_.size() || municipality == 0 ||
         !std::isfinite(footprint.center_x) || !std::isfinite(footprint.center_z) ||
         !std::isfinite(footprint.rotation) || !std::isfinite(paid_cost) || paid_cost <= 0) return {};
@@ -1060,6 +1094,7 @@ BuildingReference ParcelBuildingSystem::create_direct_building(std::uint32_t chu
 
 std::vector<BuildingReference> ParcelBuildingSystem::create_buildings(
     std::span<const BuildingCreationRequest> requests) {
+    invalidate_snapshot();
     std::vector<BuildingReference> results;
     results.reserve(requests.size());
     const bool previous_defer = defer_metric_refresh_;
@@ -1459,6 +1494,7 @@ void ParcelBuildingSystem::update_building(BuildingEntity& building, const Parce
 
 ParcelBuildingMetrics ParcelBuildingSystem::tick(std::uint64_t tick_value,
     std::span<const ParcelDevelopmentInput> inputs, bool force) {
+    invalidate_snapshot();
     tick_profile_ms_ = {};
     auto phase_start = std::chrono::steady_clock::now();
     const auto finish_phase = [&](std::size_t phase) {
@@ -1625,6 +1661,7 @@ ParcelBuildingMetrics ParcelBuildingSystem::tick(std::uint64_t tick_value,
 
 BuildingReference ParcelBuildingSystem::force_develop(ParcelReference parcel_reference,
     const ParcelDevelopmentInput& input, std::uint64_t tick_value) {
+    invalidate_snapshot();
     auto* parcel = find_mutable(parcel_reference); if (parcel == nullptr || parcel->building.id != 0U) return {};
     const auto pressure = pressure_for(*parcel, input);
     const auto mixed_index = static_cast<std::size_t>(BuildingUse::Mixed);
@@ -1635,6 +1672,7 @@ BuildingReference ParcelBuildingSystem::force_develop(ParcelReference parcel_ref
 }
 
 bool ParcelBuildingSystem::demolish(BuildingReference reference) {
+    invalidate_snapshot();
     auto* building = find_mutable(reference); if (building == nullptr || building->lifecycle == BuildingLifecycleState::Demolished) return false;
     auto* parcel = find_mutable(building->parcel); if (parcel == nullptr || parcel->building.id != building->id || parcel->building.generation != building->generation) return false;
     if (const auto* order = private_development_ledger_.find_order(building->id);
@@ -1667,6 +1705,7 @@ std::optional<DemolishedBuilding> ParcelBuildingSystem::demolition_record(Buildi
 }
 
 bool ParcelBuildingSystem::restore_demolished(const DemolishedBuilding& record) {
+    invalidate_snapshot();
     const auto& original = record.building;
     const auto& lot = record.parcel;
     if (const auto* order = private_development_ledger_.find_order(original.id);
@@ -1720,6 +1759,7 @@ bool ParcelBuildingSystem::restore_demolished(const DemolishedBuilding& record) 
 }
 
 bool ParcelBuildingSystem::damage(BuildingReference reference, double fraction) {
+    invalidate_snapshot();
     if (!apply_damage(reference, fraction)) return false;
     refresh_metrics();
     return true;
@@ -1751,6 +1791,7 @@ const BuildingFireState* ParcelBuildingSystem::fire_state(BuildingReference refe
 }
 
 bool ParcelBuildingSystem::ignite(BuildingReference reference, std::uint64_t tick_value) {
+    invalidate_snapshot();
     const auto* building = std::as_const(*this).find(reference);
     if (building == nullptr || building->lifecycle == BuildingLifecycleState::Demolished ||
         building->lifecycle == BuildingLifecycleState::UnderConstruction ||
@@ -1763,6 +1804,7 @@ bool ParcelBuildingSystem::ignite(BuildingReference reference, std::uint64_t tic
 }
 
 bool ParcelBuildingSystem::extinguish(BuildingReference reference) {
+    invalidate_snapshot();
     const auto* current = fire_state(reference);
     if (current == nullptr || current->phase == BuildingFirePhase::Dying ||
         current->phase == BuildingFirePhase::Burned) return false;
@@ -1774,6 +1816,7 @@ bool ParcelBuildingSystem::extinguish(BuildingReference reference) {
 }
 
 void ParcelBuildingSystem::advance_fires(std::uint64_t tick_value) {
+    invalidate_snapshot();
     bool changed = false;
     bool damaged = false;
     // Public mutable building/parcel access can leave stale fire references.
@@ -2251,6 +2294,7 @@ bool ParcelBuildingSystem::validate_invariants_impl(bool records_checked) const 
 }
 
 bool ParcelBuildingSystem::rename(BuildingReference reference, const std::string& name) {
+    invalidate_snapshot();
     if (!std::as_const(*this).find(reference) || name.empty() || name.size() >= 192U ||
         std::any_of(name.begin(), name.end(), [](unsigned char c) { return c < 32U; })) return false;
     auto it = std::find_if(names_.begin(), names_.end(), [&](const auto& item) {
@@ -2282,6 +2326,7 @@ ParcelBuildingPersistentState ParcelBuildingSystem::capture_persistent_state() c
         private_development_last_dispatch_tick_};
 }
 bool ParcelBuildingSystem::restore_persistent_state(const ParcelBuildingPersistentState& state, std::string* error) {
+    invalidate_snapshot();
     const auto fail = [&](const char* message) { if (error != nullptr) *error = message; return false; };
     auto restored_config = state.config;
     // Frontage is a formation/validation ceiling rather than authored city

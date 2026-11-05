@@ -16,6 +16,7 @@ metroplex_add_test(building_catalog_compatibility TIMEOUT 120 LABELS "assets;cpu
 metroplex_add_test(building_debris LABELS "cpu")
 metroplex_add_test(building_pick_index TIMEOUT 90 LABELS "cpu;performance;regression")
 metroplex_add_test(building_placement LABELS "cpu")
+metroplex_add_test(building_snapshot LABELS "building;parcel;cpu;regression")
 metroplex_add_test(business_cycle_news LABELS "cpu")
 metroplex_add_test(chiba_road_fixture LABELS "cpu")
 metroplex_add_test(city_derived_work TIMEOUT 90 LABELS "cpu;performance;regression")

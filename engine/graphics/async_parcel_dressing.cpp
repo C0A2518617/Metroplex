@@ -343,7 +343,7 @@ void AsyncParcelDressing::request(const building::ParcelBuildingSystem& building
     const assets::GrowableBuildingCatalog& catalog,const terrain::TerrainHeightfield& terrain,
     std::span<const building::BuildingId> ids,std::span<const ParcelDressingFallback> fallbacks,
     std::shared_ptr<const ParcelDressingGroundSupport> support,ParcelDressingOptions options,std::uint64_t epoch){
-    request_shared(std::make_shared<const building::ParcelBuildingSystem>(buildings),
+    request_shared(buildings.shared_snapshot(),
         catalog,terrain,ids,fallbacks,std::move(support),options,epoch);
 }
 void AsyncParcelDressing::request_shared(std::shared_ptr<const building::ParcelBuildingSystem> buildings,

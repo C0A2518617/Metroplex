@@ -12,6 +12,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -412,9 +413,11 @@ struct DemolishedBuilding {
 class ParcelBuildingSystem {
 public:
     void set_current_calendar_year(std::uint16_t year) noexcept {
+        if (current_calendar_year_ != year) invalidate_snapshot();
         current_calendar_year_ = year;
     }
     void set_road_utility_access(std::unordered_map<std::uint64_t, std::uint8_t> access, bool enabled) {
+        invalidate_snapshot();
         if (road_utility_access_enabled_ != enabled || road_utility_access_ != access)
             road_utility_revision_ = next_derived_revision();
         road_utility_access_ = std::move(access); road_utility_access_enabled_ = enabled;
@@ -425,6 +428,7 @@ public:
         return found == road_utility_access_.end() ? 0 : found->second;
     }
     void set_road_utility_rates(std::unordered_map<std::uint64_t,std::array<double,3>> rates) {
+        invalidate_snapshot();
         if (road_utility_rates_ != rates) road_utility_revision_ = next_derived_revision();
         road_utility_rates_=std::move(rates);
     }
@@ -442,6 +446,15 @@ public:
     bool rename(BuildingReference reference, const std::string& name);
     [[nodiscard]] std::string custom_name(BuildingReference reference) const;
     explicit ParcelBuildingSystem(std::size_t chunk_count, ParcelBuildingConfig config = {});
+
+    // Owner-thread only, like mutation. Shares a full, unmodified copy across
+    // render consumers until ANY state may have changed, including runtime
+    // inputs and tick timings. Tick/terrain remain separate worker inputs.
+    // Escaped mutable pointers permanently disable reuse on this instance.
+    [[nodiscard]] std::shared_ptr<const ParcelBuildingSystem> shared_snapshot() const;
+    [[nodiscard]] std::optional<std::uint64_t> snapshot_revision() const noexcept {
+        return external_mutable_access_ ? std::nullopt : std::optional{snapshot_revision_.value};
+    }
 
     bool mark_chunk_dirty(std::uint32_t chunk_index) noexcept;
     // RegionalSystem validates the municipality identity. This changes only
@@ -578,6 +591,30 @@ public:
     bool restore_persistent_state(const ParcelBuildingPersistentState& state, std::string* error = nullptr);
 
 private:
+    friend struct ParcelBuildingSnapshotTestAccess;
+    [[nodiscard]] static std::uint64_t next_snapshot_revision() noexcept;
+    struct SnapshotRevision {
+        std::uint64_t value = next_snapshot_revision();
+        SnapshotRevision() = default;
+        SnapshotRevision(const SnapshotRevision&) noexcept = default;
+        SnapshotRevision& operator=(const SnapshotRevision&) noexcept {
+            value = next_snapshot_revision();
+            return *this;
+        }
+        // Moving also changes the source model. Self-move may empty its vectors.
+        SnapshotRevision(SnapshotRevision&& other) noexcept : value(other.value) {
+            other.value = next_snapshot_revision();
+        }
+        SnapshotRevision& operator=(SnapshotRevision&& other) noexcept {
+            value = this == &other ? next_snapshot_revision() : other.value;
+            if (this != &other) other.value = next_snapshot_revision();
+            return *this;
+        }
+    } snapshot_revision_; // FIRST: invalidate even if a later copy assignment throws.
+    // Every public mutator must invalidate before its first possible write,
+    // including derived inputs, skipped-tick diagnostics and partial failures.
+    // Private mutators are reached only within those owner-thread operations.
+    void invalidate_snapshot() noexcept { snapshot_revision_.value = next_snapshot_revision(); }
     std::uint16_t current_calendar_year_ = 0;
     bool private_construction_budget_enabled_ = false;
     std::uint64_t private_construction_budget_epoch_ = 0;
@@ -639,7 +676,20 @@ private:
     std::uint64_t last_update_tick_ = 0;
     bool has_update_tick_ = false;
     bool defer_metric_refresh_ = false;
-    bool external_mutable_access_ = false;
+    // Vector copy assignment can retain storage and therefore escaped pointers.
+    // Never clear this flag, even on copy/move assignment or restore/load.
+    struct MutableAccessFlag {
+        bool value = false;
+        MutableAccessFlag() = default;
+        MutableAccessFlag(const MutableAccessFlag&) noexcept = default;
+        operator bool() const noexcept { return value; }
+        MutableAccessFlag& operator=(bool access) noexcept { value = value || access; return *this; }
+        MutableAccessFlag& operator=(const MutableAccessFlag& other) noexcept {
+            return *this = other.value;
+        }
+    } external_mutable_access_;
+    // Weak ownership avoids keeping a second whole city alive just for reuse.
+    mutable std::weak_ptr<const ParcelBuildingSystem> snapshot_;
     std::uint64_t completed_capacity_revision_ = next_derived_revision();
     std::uint64_t spatial_revision_ = next_derived_revision();
     std::uint64_t road_utility_revision_ = next_derived_revision();
