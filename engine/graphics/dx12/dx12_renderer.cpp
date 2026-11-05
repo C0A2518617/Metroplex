@@ -6804,7 +6804,13 @@ bool Dx12Renderer::stage_metro_overview(
         const auto core_count=overview.core_index_count ? overview.core_index_count :
             (overview.horizon_skirt_index_count==0 ? std::size_t(slot.water_index_begin) : 0U);
         const auto proof_count=core_count<=slot.water_index_begin ? static_cast<std::uint32_t>(core_count) : 0U;
-        slot.virtual_ranges=virtual_material_cache::build_ranges(overview.terrain.vertices,
+        const bool prepared_ranges = overview.prepared_virtual_ranges &&
+            overview.prepared_virtual_land_count == slot.water_index_begin &&
+            overview.prepared_virtual_proof_count == proof_count &&
+            overview.prepared_virtual_vertex_count == overview.terrain.vertices.size() &&
+            overview.prepared_virtual_index_count == overview.terrain.indices.size();
+        if (prepared_ranges) slot.virtual_ranges = *overview.prepared_virtual_ranges;
+        else slot.virtual_ranges=virtual_material_cache::build_ranges(overview.terrain.vertices,
             overview.terrain.indices,overview.terrain_visual,slot.water_index_begin,proof_count);
     }
     slot.overlay_index_count = static_cast<std::uint32_t>(overview.overlay.indices.size());
@@ -6899,7 +6905,13 @@ void Dx12Renderer::upload_metro_overview(
         const auto core_count=overview.core_index_count ? overview.core_index_count :
             (overview.horizon_skirt_index_count==0 ? std::size_t(slot.water_index_begin) : 0U);
         const auto proof_count=core_count<=slot.water_index_begin ? static_cast<std::uint32_t>(core_count) : 0U;
-        slot.virtual_ranges=virtual_material_cache::build_ranges(overview.terrain.vertices,
+        const bool prepared_ranges = overview.prepared_virtual_ranges &&
+            overview.prepared_virtual_land_count == slot.water_index_begin &&
+            overview.prepared_virtual_proof_count == proof_count &&
+            overview.prepared_virtual_vertex_count == overview.terrain.vertices.size() &&
+            overview.prepared_virtual_index_count == overview.terrain.indices.size();
+        if (prepared_ranges) slot.virtual_ranges = *overview.prepared_virtual_ranges;
+        else slot.virtual_ranges=virtual_material_cache::build_ranges(overview.terrain.vertices,
             overview.terrain.indices,overview.terrain_visual,slot.water_index_begin,proof_count);
     }
     slot.used_bytes = terrain_vertex_bytes.size_bytes() + terrain_index_bytes.size_bytes() + terrain_visual_bytes.size_bytes();

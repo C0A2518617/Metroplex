@@ -1,6 +1,7 @@
         const auto process_player_commands = [&](std::uint64_t measured_sequence = 0U) {
             std::optional<ui::PlayerCommandResult> measured_result;
-            terrain_water_publish(true);
+            // Called every frame: wait for the worker only when there is something to commit.
+            if (player_commands.size() != 0U) terrain_water_publish(true);
             core::HitchScope hitch_scope_1("commands", "roads", road_source.segments().size());
             const auto road_profile_unlocked = [&](transport::RoadProfile profile) {
                 if (profile == transport::RoadProfile::Collector)
