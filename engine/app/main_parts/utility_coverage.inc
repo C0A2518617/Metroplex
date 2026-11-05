@@ -663,22 +663,11 @@
                     metrics.max_volume_capacity_ratio);
             }
         };
-        const auto flush_terrain_edit_dependencies = [&] {
-            if (pending_terrain_refresh.pages.empty()) return;
-            core::HitchScope hitch("terrain-deferred-flush", "pages", pending_terrain_refresh.pages.size());
-            std::vector<terrain::TerrainPageCoord> changed_pages(
-                pending_terrain_refresh.pages.begin(), pending_terrain_refresh.pages.end());
-            std::sort(changed_pages.begin(), changed_pages.end(), [](auto left, auto right) {
-                return left.z != right.z ? left.z < right.z : left.x < right.x;
-            });
-            const auto& snapshot = [&]() -> const auto& {
-                core::HitchScope hitch_hydrology("terrain-hydrology", "pages", changed_pages.size());
-                return hydrology.rebuild_after_terrain_edit(terrain_heightfield, changed_pages);
-            }();
-            {
-                core::HitchScope hitch_water("terrain-water-geography", "pages", changed_pages.size());
-                water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
-            }
+        // The part of the deferred terrain-edit flush that depends on the (already published) hydrology and
+        // water geography. Identical for the synchronous path and for the asynchronous publication.
+        const auto terrain_flush_finish = [&](const std::vector<terrain::TerrainPageCoord>& changed_pages,
+                                              const PendingTerrainRefresh& stats) {
+            const auto& snapshot = hydrology.snapshot();
             refresh_terrain_visual(camera.world_height, 0U);
             for (const auto page : changed_pages)
                 water_cache.upsert(terrain_heightfield, page, snapshot, &water_geography);
@@ -719,10 +708,96 @@
             }
             core::log_format(core::LogLevel::Info,
                 "Terrain edit batch: {} dabs, {} pages, {} samples, cut {:.2f}m3, fill {:.2f}m3, {:.3f} ms mutation, {} roads/{:.3f} ms",
-                pending_terrain_refresh.edits, changed_pages.size(),
-                pending_terrain_refresh.changed_samples, pending_terrain_refresh.cut_volume,
-                pending_terrain_refresh.fill_volume, pending_terrain_refresh.mutation_ms,
+                stats.edits, changed_pages.size(),
+                stats.changed_samples, stats.cut_volume,
+                stats.fill_volume, stats.mutation_ms,
                 refresh.affected_roads, refresh.elevation_refresh_ms);
+        };
+        struct TerrainWaterJob {
+            struct Result {
+                terrain::HydrologySystem hydrology;
+                terrain::WaterGeographySnapshot water;
+            };
+            std::future<Result> future;
+            std::uint64_t checksum = 0U;
+            bool active = false;
+            std::vector<terrain::TerrainPageCoord> changed_pages;
+            PendingTerrainRefresh stats;
+        } terrain_water_job;
+        // Publishes the asynchronous result. blocking=false returns immediately when the worker is still
+        // running. A result whose input checksum no longer matches the current terrain is never used.
+        const auto terrain_water_publish = [&](bool blocking) {
+            if (!terrain_water_job.active) return;
+            if (!blocking && terrain_water_job.future.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                return;
+            core::HitchScope hitch("terrain-water-publish", "pages", terrain_water_job.changed_pages.size());
+            auto result = terrain_water_job.future.get();
+            terrain_water_job.active = false;
+            auto changed_pages = std::move(terrain_water_job.changed_pages);
+            const auto stats = terrain_water_job.stats;
+            if (terrain_water_job.checksum == terrain_heightfield.water_input_checksum()) {
+                hydrology = std::move(result.hydrology);
+                water_geography = std::move(result.water);
+                terrain_flush_finish(changed_pages, stats);
+                return;
+            }
+            // The terrain changed while the worker was running (any path). Recompute for the union of the
+            // pages, from the still-current published state, exactly as the synchronous flush would.
+            for (const auto& page : pending_terrain_refresh.pages) changed_pages.push_back(page);
+            std::sort(changed_pages.begin(), changed_pages.end(), [](auto left, auto right) {
+                return left.z != right.z ? left.z < right.z : left.x < right.x;
+            });
+            changed_pages.erase(std::unique(changed_pages.begin(), changed_pages.end()), changed_pages.end());
+            (void)hydrology.rebuild_after_terrain_edit(terrain_heightfield, changed_pages);
+            water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, hydrology.snapshot());
+            terrain_flush_finish(changed_pages, stats);
+            pending_terrain_refresh.clear();
+        };
+        // Drop an obsolete worker result without publishing it (the world is being replaced or fully rebuilt).
+        const auto terrain_water_discard = [&] {
+            if (!terrain_water_job.active) return;
+            (void)terrain_water_job.future.get();
+            terrain_water_job.active = false;
+            terrain_water_job.changed_pages.clear();
+        };
+        terrain_water_ensure = [&] { terrain_water_publish(true); };
+        const auto flush_terrain_edit_dependencies = [&] {
+            if (pending_terrain_refresh.pages.empty()) return;
+            core::HitchScope hitch("terrain-deferred-flush", "pages", pending_terrain_refresh.pages.size());
+            // A previous worker must be finished and published before the next batch starts.
+            terrain_water_publish(true);
+            if (pending_terrain_refresh.pages.empty()) return;
+            std::vector<terrain::TerrainPageCoord> changed_pages(
+                pending_terrain_refresh.pages.begin(), pending_terrain_refresh.pages.end());
+            std::sort(changed_pages.begin(), changed_pages.end(), [](auto left, auto right) {
+                return left.z != right.z ? left.z < right.z : left.x < right.x;
+            });
+            if (async_terrain_water) {
+                core::HitchScope hitch_copy("terrain-water-job-start", "pages", changed_pages.size());
+                auto input = terrain_heightfield.render_world_snapshot();
+                terrain_water_job.checksum = input->water_input_checksum();
+                auto base = hydrology;
+                terrain_water_job.changed_pages = changed_pages;
+                terrain_water_job.stats = pending_terrain_refresh;
+                terrain_water_job.future = std::async(std::launch::async,
+                    [input = std::move(input), base = std::move(base), changed_pages]() mutable {
+                        const auto& hydro = base.rebuild_after_terrain_edit(*input, changed_pages);
+                        auto water = terrain::WaterGeographySnapshot::build(*input, hydro);
+                        return TerrainWaterJob::Result{std::move(base), std::move(water)};
+                    });
+                terrain_water_job.active = true;
+                pending_terrain_refresh.clear();
+                return;
+            }
+            {
+                core::HitchScope hitch_hydrology("terrain-hydrology", "pages", changed_pages.size());
+                (void)hydrology.rebuild_after_terrain_edit(terrain_heightfield, changed_pages);
+            }
+            {
+                core::HitchScope hitch_water("terrain-water-geography", "pages", changed_pages.size());
+                water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, hydrology.snapshot());
+            }
+            terrain_flush_finish(changed_pages, pending_terrain_refresh);
             pending_terrain_refresh.clear();
         };
         const auto refresh_after_terrain_edit = [&](const terrain::TerrainEditResult& edit) {
@@ -765,6 +840,7 @@
 #include "engine/app/city_systems_wiring.inc"
         double city_capture_prepare_ms = 0.0, city_capture_copy_ms = 0.0;
         const auto capture_city_state = [&] {
+            terrain_water_publish(true);
             const auto capture_started = std::chrono::steady_clock::now();
             // A snapshot may materialize an initial or genuinely stale solve, but
             // repeated snapshots at the same tick must be side-effect free.

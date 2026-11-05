@@ -1,4 +1,5 @@
         const auto process_player_commands = [&] {
+            terrain_water_publish(true);
             core::HitchScope hitch_scope_1("commands", "roads", road_source.segments().size());
             const auto road_profile_unlocked = [&](transport::RoadProfile profile) {
                 if (profile == transport::RoadProfile::Collector)

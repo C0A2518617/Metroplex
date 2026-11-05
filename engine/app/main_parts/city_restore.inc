@@ -409,6 +409,7 @@
             // Reusing caches from the previously loaded city can otherwise
             // leave edited heights, water classification, and rail elevations
             // stale when the seed/topology happens to be unchanged.
+            terrain_water_discard();
             reset_async_terrain_render();
             terrain_cache = {};
             water_cache = {};

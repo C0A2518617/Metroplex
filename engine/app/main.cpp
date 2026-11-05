@@ -237,6 +237,7 @@
 #include <numeric>
 #include <stdexcept>
 #include <thread>
+#include <functional>
 #include <future>
 #include <tuple>
 #include <utility>

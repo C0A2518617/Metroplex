@@ -1333,7 +1333,10 @@
         // the prior zoning output here, so the first local paint does not
         // compare an empty zoning layer against every authored city parcel.
         parcel_formation = building::build_zoned_parcel_formation(utility_world, zoning, road_source);
+        // Assigned in utility_coverage.inc. Logic entry points call it before reading hydrology / water geography.
+        std::function<void()> terrain_water_ensure;
         const auto refresh_zoned_parcels = [&](bool rebuild_authoritative_parcels = true, bool zoning_only = false) {
+            if (terrain_water_ensure) terrain_water_ensure();
             core::HitchScope hitch_scope_2("parcel-formation", "roads", road_source.segments().size());
             // Road edits, load/undo, terrain and facility edits all take the
             // conservative full path; only pure zoning reuses road searches.
