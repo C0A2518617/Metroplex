@@ -126,11 +126,16 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
     return float4(lit,alpha);
 }
 
-float4 aerialAuthoredOpaquePS(PixelInput input) : SV_TARGET {
+// Share the aerial path's own coverage contract; it intentionally differs from
+// the full material path. An unused return strips colour work in the prepass.
+float4 evaluateAerialAuthoredOpaqueCoverage(PixelInput input) {
     prepareBakedLod(input,true);
     clip(is_authored_clear_glazing(input.traffic,input.roadProfile,input.assetMaterial)?-1.0f:1.0f);
     clip(is_vehicle_clear_glazing(input.traffic,input.roadFlags)?-1.0f:1.0f);
     return shadeAerialAuthored(input,false);
+}
+float4 aerialAuthoredOpaquePS(PixelInput input) : SV_TARGET {
+    return evaluateAerialAuthoredOpaqueCoverage(input);
 }
 float4 aerialAuthoredGlazingPS(PixelInput input) : SV_TARGET {
     clip(is_authored_clear_glazing(input.traffic,input.roadProfile,input.assetMaterial)||

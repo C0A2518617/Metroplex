@@ -139,6 +139,7 @@
             std::uint64_t terrain_material_cache_early_occluder_frames = 0;
             std::uint64_t vegetation_color_instances = 0;
             double gpu_foliage_prepass_ms = 0.0;
+            double gpu_early_building_prepass_ms = 0.0;
             std::array<double, 2> gpu_early_building_detail_ms{};
             std::array<double, 3> gpu_early_building_color_detail_ms{};
             std::array<double, 4> gpu_post_detail_ms{};
