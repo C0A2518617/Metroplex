@@ -900,7 +900,9 @@
             // launch preset. Loading a saved metropolis must not lose bodies.
             // Small towns also need bounded foreground mesh work. Near-detail
             // tiles retain the same geometry, generated on the existing worker.
-            growable_detail_focus.enabled = parcel_buildings.buildings().size() >= 128U;
+            growable_detail_focus.enabled =
+                (!perf_legacy_building_updates && !playable_city_capture) ||
+                parcel_buildings.buildings().size() >= 128U;
             if (growable_detail_focus.enabled && playable_city_capture) {
                 // Capture disables the asynchronous detail tiles so the image
                 // is deterministic. Put the synchronous full-detail island at
@@ -1007,7 +1009,10 @@
                 core::HitchScope hitch("building-refresh-body-source", "buildings", parcel_buildings.buildings().size());
                 return renderer.request_authored_body_source(body_source,static_cast<int>(active_base_layer));
             }();
-            if ((stream_details || tiled_building_updates) && !perf_legacy_building_updates && !playable_city_capture) {
+            // Construction progress also changes meshes in small towns. Use the
+            // same immutable worker transaction at every population; the 128
+            // building threshold controls optional detail, not foreground work.
+            if (!perf_legacy_building_updates && !playable_city_capture) {
                 construction_recheck = false;
                 if (!construction_update && construction_failed_revision != revision &&
                     (!authored_building_revision_valid || revision != authored_building_revision)) {

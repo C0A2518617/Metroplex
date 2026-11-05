@@ -292,6 +292,10 @@ const auto commit_rail_track = [&](std::string* rejection_reason = nullptr) {
         for (const auto& point : bundle_centre)
             bundle_request.centreline.push_back({point.x, point.y});
         bundle_request.lane_count = (double_track || rail_track_count == 4U) && !crossover ? rail_track_count : 1U;
+        core::log_format(core::LogLevel::Info,
+            "Rail commit: lanes={} elevation={} requests={} start=({:.1f},{:.1f}) end=({:.1f},{:.1f})",
+            bundle_request.lane_count, static_cast<unsigned>(requests.front().elevation_mode), requests.size(),
+            bundle_centre.front().x, bundle_centre.front().y, bundle_centre.back().x, bundle_centre.back().y);
         bundle_request.request_lanes.resize(requests.size(), 0U);
         if (bundle_request.lane_count >= 2U) {
             const auto lane_segments = requests.size() / bundle_request.lane_count;

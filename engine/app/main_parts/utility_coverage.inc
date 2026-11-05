@@ -666,11 +666,24 @@
         // The part of the deferred terrain-edit flush that depends on the (already published) hydrology and
         // water geography. Identical for the synchronous path and for the asynchronous publication.
         const auto terrain_flush_finish = [&](const std::vector<terrain::TerrainPageCoord>& changed_pages,
-                                              const PendingTerrainRefresh& stats) {
+                                              const PendingTerrainRefresh& stats,
+                                              std::vector<graphics::WaterRenderPage>* prepared_water = nullptr) {
             const auto& snapshot = hydrology.snapshot();
-            refresh_terrain_visual(camera.world_height, 0U);
-            for (const auto page : changed_pages)
-                water_cache.upsert(terrain_heightfield, page, snapshot, &water_geography);
+            {
+                core::HitchScope hitch("terrain-water-terrain-mesh", "pages", changed_pages.size());
+                refresh_terrain_visual(camera.world_height, 0U);
+            }
+            {
+                core::HitchScope hitch("terrain-water-surface-mesh", "pages", changed_pages.size());
+                if (prepared_water) {
+                    for (auto& page : *prepared_water)
+                        if (terrain_heightfield.find_page(page.id)) water_cache.accept_streamed(std::move(page));
+                    water_cache.retain(terrain_heightfield);
+                } else {
+                    for (const auto page : changed_pages)
+                        water_cache.upsert(terrain_heightfield, page, snapshot, &water_geography);
+                }
+            }
             water_upload_required = true;
             if (hydrology_debug) core::log_format(core::LogLevel::Info,
                 "Hydrology edit: {} changed pages, {} affected cells, {} recomputed, {:.3f} ms",
@@ -694,17 +707,22 @@
                 // the combined authored/facility mesh; road/hydrology refresh
                 // alone leaves them visibly floating until unrelated state
                 // happens to change.
-                parcel_visual_pages = graphics::project_parcel_buildings(
-                    parcel_buildings, building_projection.assets(), utility_tick,
-                    nullptr, &terrain_heightfield);
-                parcel_projection_cache_valid = false;
                 authored_building_revision_valid = false;
                 if (!rebuild_authored_buildings()) {
                     core::log(core::LogLevel::Warning,
                         "Terrain edit building/facility visual rebuild skipped");
                 }
-                append_visual_scene_building();
-                building_upload_required = true;
+                // The transaction publishes authored and fallback buildings
+                // together. Do not briefly draw a second fallback copy while
+                // the worker is preparing their new terrain heights.
+                if (!tiled_building_updates) {
+                    parcel_visual_pages = graphics::project_parcel_buildings(
+                        parcel_buildings, building_projection.assets(), utility_tick,
+                        nullptr, &terrain_heightfield);
+                    parcel_projection_cache_valid = false;
+                    append_visual_scene_building();
+                    building_upload_required = true;
+                }
             }
             core::log_format(core::LogLevel::Info,
                 "Terrain edit batch: {} dabs, {} pages, {} samples, cut {:.2f}m3, fill {:.2f}m3, {:.3f} ms mutation, {} roads/{:.3f} ms",
@@ -717,6 +735,7 @@
             struct Result {
                 terrain::HydrologySystem hydrology;
                 terrain::WaterGeographySnapshot water;
+                std::vector<graphics::WaterRenderPage> surfaces;
             };
             std::future<Result> future;
             std::uint64_t checksum = 0U;
@@ -738,7 +757,7 @@
             if (terrain_water_job.checksum == terrain_heightfield.water_input_checksum()) {
                 hydrology = std::move(result.hydrology);
                 water_geography = std::move(result.water);
-                terrain_flush_finish(changed_pages, stats);
+                terrain_flush_finish(changed_pages, stats, &result.surfaces);
                 return;
             }
             // The terrain changed while the worker was running (any path). Recompute for the union of the
@@ -783,7 +802,10 @@
                     [input = std::move(input), base = std::move(base), changed_pages]() mutable {
                         const auto& hydro = base.rebuild_after_terrain_edit(*input, changed_pages);
                         auto water = terrain::WaterGeographySnapshot::build(*input, hydro);
-                        return TerrainWaterJob::Result{std::move(base), std::move(water)};
+                        graphics::WaterRenderPageCache surfaces;
+                        for (const auto page : changed_pages)
+                            surfaces.upsert(*input, page, hydro, &water);
+                        return TerrainWaterJob::Result{std::move(base), std::move(water), surfaces.release_pages()};
                     });
                 terrain_water_job.active = true;
                 pending_terrain_refresh.clear();
