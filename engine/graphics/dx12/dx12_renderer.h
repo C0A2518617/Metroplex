@@ -10,6 +10,7 @@
 #include "engine/graphics/rhi/rhi.h"
 #include "engine/graphics/upload_delta.h"
 #include "engine/graphics/mesh_visibility.h"
+#include "engine/graphics/rail_mesh_presentation.h"
 #include "engine/graphics/dynamic_resolution.h"
 #include "engine/graphics/visual_tuning.h"
 #include "engine/graphics/information_view.h"
@@ -354,6 +355,7 @@ public:
     // with fence-owned staging only when their visual revision changes.
     void set_rail_mesh(const RoadRenderMesh& mesh);
     void set_rail_mesh(RoadRenderMesh&& mesh);
+    void set_rail_mesh(RailMeshPresentation&& mesh);
     void set_rail_train_mesh(const RoadRenderMesh& mesh);
     void set_rail_train_mesh(RoadRenderMesh&& mesh);
     void set_placed_props_mesh(RoadRenderMesh mesh) {
@@ -1675,7 +1677,6 @@ private:
     std::vector<std::uint32_t> rail_glass_indices_;
     std::uint64_t rail_revision_ = 1;
     std::vector<MeshVisibilityRange> rail_ranges_;
-    void rebuild_rail_ranges();
     std::uint64_t live_shadow_copies_=0,live_shadow_reuses_=0;
     std::array<bool,shadow_cascade_count_> live_shadow_valid_{};
     std::array<std::vector<std::uint64_t>,shadow_cascade_count_> live_shadow_keys_{};

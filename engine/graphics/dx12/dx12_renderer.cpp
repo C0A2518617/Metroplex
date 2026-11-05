@@ -117,18 +117,6 @@ unsigned shadow_cache_snap_resolution(const RoadCamera& camera,unsigned viewport
     return pixels>0.F&&pixels<=.71F?std::max(32U,map_resolution/16U):map_resolution/2U;
 }
 
-std::vector<std::uint32_t> vehicle_glazing_indices(const RoadRenderMesh& mesh) {
-    std::vector<std::uint32_t> indices;
-    if(mesh.structural_values.size()!=mesh.vertices.size())return indices;
-    for(std::size_t i=0;i+2<mesh.indices.size();i+=3) {
-        const auto vertex=mesh.indices[i];
-        if(vertex>=mesh.vertices.size() ||
-            !is_vehicle_clear_glazing(mesh.structural_values[vertex],mesh.vertices[vertex].road_flags))continue;
-        indices.insert(indices.end(),{mesh.indices[i],mesh.indices[i+1U],mesh.indices[i+2U]});
-    }
-    return indices;
-}
-
 std::vector<StreetLampEmitter> collect_lamp_positions(const RoadRenderMesh& mesh) {
     return collect_street_lamp_emitters(mesh);
 }
@@ -5994,10 +5982,7 @@ void Dx12Renderer::set_rail_mesh(const RoadRenderMesh& mesh) {
     if (!initialized_) return;
     const auto started = std::chrono::steady_clock::now();
     const bool log_initial_timing = rail_revision_ == 1U;
-    pending_rail_ = mesh;
-    rail_glass_indices_=vehicle_glazing_indices(pending_rail_);
-    ++rail_revision_;
-    rebuild_rail_ranges();
+    set_rail_mesh(RailMeshPresentation(mesh));
     if (log_initial_timing) core::log_format(core::LogLevel::Info,
         "initial rail mesh CPU copy: vertices={} indices={} structural={} copy={:.3f}ms",
         mesh.vertices.size(), mesh.indices.size(), mesh.structural_values.size(),
@@ -6691,14 +6676,20 @@ void Dx12Renderer::set_rail_mesh(RoadRenderMesh&& mesh) {
     const auto vertices = mesh.vertices.size();
     const auto indices = mesh.indices.size();
     const auto structural = mesh.structural_values.size();
-    pending_rail_ = std::move(mesh);
-    rail_glass_indices_=vehicle_glazing_indices(pending_rail_);
-    ++rail_revision_;
-    rebuild_rail_ranges();
+    set_rail_mesh(RailMeshPresentation(std::move(mesh)));
     if (log_initial_timing) core::log_format(core::LogLevel::Info,
         "initial rail mesh CPU move: vertices={} indices={} structural={} move={:.3f}ms",
         vertices, indices, structural,
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count());
+}
+
+void Dx12Renderer::set_rail_mesh(RailMeshPresentation&& mesh) {
+    if (!initialized_) return;
+    auto data = std::move(mesh).release();
+    pending_rail_ = std::move(data.mesh);
+    rail_ranges_ = std::move(data.ranges);
+    rail_glass_indices_ = std::move(data.glazing);
+    ++rail_revision_;
 }
 
 void Dx12Renderer::update_metro_overview(const MetroOverviewMesh& overview) {
@@ -8128,13 +8119,8 @@ void Dx12Renderer::render_frame() {
         } else {
             const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(pending_rail_.vertices.data()), pending_rail_.vertices.size() * sizeof(RoadRenderVertex));
             const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(pending_rail_.indices.data()), pending_rail_.indices.size() * sizeof(std::uint32_t));
-            auto traffic_values = pending_rail_.structural_values;
-            if (traffic_values.size() < pending_rail_.vertices.size()) {
-                traffic_values.resize(pending_rail_.vertices.size(), rail_track_visual_code);
-            } else if (traffic_values.size() > pending_rail_.vertices.size()) {
-                traffic_values.resize(pending_rail_.vertices.size());
-            }
-            const auto traffic_bytes = std::as_bytes(std::span<const std::uint8_t>(traffic_values));
+            std::vector<std::uint8_t> traffic_scratch;
+            const auto traffic_bytes = std::as_bytes(rail_upload_structural_values(pending_rail_, traffic_scratch));
             update_geometry_buffer(vertices, vertex_bytes);
             update_geometry_buffer(indices, index_bytes);
             update_geometry_buffer(traffic, traffic_bytes);
@@ -12900,10 +12886,6 @@ void Dx12Renderer::ensure_sea_plane() {
     sea_plane_index_count_ = static_cast<std::uint32_t>(indices.size());
     sea_plane_level_ = terrain_water_level_;
     sea_plane_fixture_ = terrain_fixture_;
-}
-
-void Dx12Renderer::rebuild_rail_ranges() {
-    rail_ranges_=contiguous_mesh_visibility_ranges(pending_rail_,128U,false);
 }
 
 void Dx12Renderer::update_scene_resolution() {

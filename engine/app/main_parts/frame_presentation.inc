@@ -938,7 +938,7 @@
                 if (!simulation_priority_mode && draw_local_rail && rail_needs_refresh &&
                     !rail_world_changed && !ready_rail_mesh && !rail_mesh_worker.busy()) {
                     rail_mesh_worker.prepare(rail_network, road_source, terrain_heightfield, false);
-                    rail_mesh_worker.request(rail_render_bounds, rail_render_lod);
+                    rail_mesh_worker.request(rail_render_bounds, rail_render_lod, true);
                 }
                 if (!simulation_priority_mode && draw_local_rail &&
                     (rail_world_changed || ready_rail_mesh.has_value())) {
@@ -948,10 +948,12 @@
                     frame_rail_mesh_rebuild_slice_revision_changed = rail_static_slice_revision_changed;
                     const auto rail_mesh_build_started = std::chrono::steady_clock::now();
                     graphics::RoadRenderMesh rail_mesh;
+                    std::optional<graphics::RailMeshPresentation> rail_presentation;
                     if (ready_rail_mesh) {
                         rail_render_bounds = ready_rail_mesh->bounds;
                         frame_phases.rail_worker_ms = ready_rail_mesh->build_ms;
                         rail_mesh = std::move(ready_rail_mesh->mesh);
+                        rail_presentation = std::move(ready_rail_mesh->presentation);
                     } else {
                         // World edits and initial load remain immediate. Camera
                         // traversal alone never runs this generator on the UI thread.
@@ -964,23 +966,31 @@
                         std::chrono::steady_clock::now() - rail_mesh_build_started).count();
                     app::RailVerticalSliceMeshMetrics slice_metrics;
                     const auto rail_mesh_append_started = std::chrono::steady_clock::now();
-                    if (!rail_vertical_slice.append_static_visuals(rail_mesh, rail_network,
-                        camera.center_x, camera.center_y,
-                        terrain_heightfield.sample_render_height(camera.center_x, camera.center_y),
-                        &slice_metrics, &rail_render_bounds, &published_asset_catalog,
-                        runtime_paths.asset_root) &&
-                        rail_static_slice_revision_changed) {
+                    // Camera/asset/runtime-dependent station visuals still use
+                    // the live main-thread inputs. The prepared packet only
+                    // reuses immutable base ranges; append repairs its suffix.
+                    const auto append_static = [&](auto& target) {
+                        return rail_vertical_slice.append_static_visuals(target, rail_network,
+                            camera.center_x, camera.center_y,
+                            terrain_heightfield.sample_render_height(camera.center_x, camera.center_y),
+                            &slice_metrics, &rail_render_bounds, &published_asset_catalog,
+                            runtime_paths.asset_root);
+                    };
+                    const bool appended = rail_presentation ? append_static(*rail_presentation) : append_static(rail_mesh);
+                    if (!appended && rail_static_slice_revision_changed) {
                         core::log(core::LogLevel::Warning,
                             "Static rail preset mesh rejected; preserving the base rail mesh");
                     }
                     frame_rail_mesh_append_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - rail_mesh_append_started).count();
-                    frame_rail_mesh_vertices = rail_mesh.vertices.size();
-                    frame_rail_mesh_indices = rail_mesh.indices.size();
-                    frame_rail_mesh_upload_bytes = rail_mesh.vertices.size() * sizeof(graphics::RoadRenderVertex) +
-                        rail_mesh.indices.size() * sizeof(std::uint32_t) + rail_mesh.structural_values.size();
+                    const auto& final_rail_mesh = rail_presentation ? rail_presentation->mesh() : rail_mesh;
+                    frame_rail_mesh_vertices = final_rail_mesh.vertices.size();
+                    frame_rail_mesh_indices = final_rail_mesh.indices.size();
+                    frame_rail_mesh_upload_bytes = final_rail_mesh.vertices.size() * sizeof(graphics::RoadRenderVertex) +
+                        final_rail_mesh.indices.size() * sizeof(std::uint32_t) + final_rail_mesh.structural_values.size();
                     const auto rail_mesh_set_started = std::chrono::steady_clock::now();
-                    renderer.set_rail_mesh(std::move(rail_mesh));
+                    if (rail_presentation) renderer.set_rail_mesh(std::move(*rail_presentation));
+                    else renderer.set_rail_mesh(std::move(rail_mesh));
                     frame_rail_mesh_set_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - rail_mesh_set_started).count();
                     cached_rail_render_hash = rail_visual_signature;

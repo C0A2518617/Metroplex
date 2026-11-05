@@ -116,32 +116,7 @@ graphics::RoadRenderMesh place_station_decorator(const graphics::RoadRenderMesh&
 
 bool append_mesh(graphics::RoadRenderMesh& destination,
     const graphics::RoadRenderMesh& source) {
-    if (source.vertices.empty()) return source.indices.empty();
-    constexpr auto maximum_indexable_vertices =
-        static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max());
-    if (source.structural_values.size() != source.vertices.size() ||
-        destination.structural_values.size() != destination.vertices.size() ||
-        source.vertices.size() > maximum_indexable_vertices ||
-        destination.vertices.size() > maximum_indexable_vertices - source.vertices.size() ||
-        source.indices.size() > destination.indices.max_size() - destination.indices.size()) {
-        return false;
-    }
-    const auto base = static_cast<std::uint32_t>(destination.vertices.size());
-    if (std::any_of(source.indices.begin(), source.indices.end(), [&](std::uint32_t index) {
-        return index >= source.vertices.size() || index >
-            std::numeric_limits<std::uint32_t>::max() - base;
-    })) return false;
-
-    destination.vertices.reserve(destination.vertices.size() + source.vertices.size());
-    destination.indices.reserve(destination.indices.size() + source.indices.size());
-    destination.structural_values.reserve(destination.structural_values.size() +
-        source.structural_values.size());
-    destination.vertices.insert(destination.vertices.end(),
-        source.vertices.begin(), source.vertices.end());
-    destination.structural_values.insert(destination.structural_values.end(),
-        source.structural_values.begin(), source.structural_values.end());
-    for (const auto index : source.indices) destination.indices.push_back(base + index);
-    return true;
+    return graphics::append_rail_visual_mesh(destination, source);
 }
 
 } // namespace
@@ -772,6 +747,35 @@ bool RailVerticalSliceRuntime::append_static_visuals(graphics::RoadRenderMesh& r
     const std::filesystem::path& asset_root) const {
     if (metrics != nullptr) *metrics = {};
     graphics::RoadRenderMesh station_mesh;
+    RailVerticalSliceMeshMetrics built_metrics;
+    if (!build_static_visuals(station_mesh, network, fallback_x, fallback_z, fallback_elevation,
+        &built_metrics, render_bounds, asset_catalog, asset_root) || !append_mesh(rail_mesh, station_mesh)) return false;
+    if (metrics != nullptr) *metrics = built_metrics;
+    return true;
+}
+
+bool RailVerticalSliceRuntime::append_static_visuals(graphics::RailMeshPresentation& rail_mesh,
+    const rail::RailNetwork& network, double fallback_x, double fallback_z,
+    double fallback_elevation, RailVerticalSliceMeshMetrics* metrics,
+    const graphics::RoadRenderBounds* render_bounds,
+    const assets::PublishedAssetCatalog* asset_catalog,
+    const std::filesystem::path& asset_root) const {
+    if (metrics != nullptr) *metrics = {};
+    graphics::RoadRenderMesh station_mesh;
+    RailVerticalSliceMeshMetrics built_metrics;
+    if (!build_static_visuals(station_mesh, network, fallback_x, fallback_z, fallback_elevation,
+        &built_metrics, render_bounds, asset_catalog, asset_root) || !rail_mesh.append(station_mesh)) return false;
+    if (metrics != nullptr) *metrics = built_metrics;
+    return true;
+}
+
+bool RailVerticalSliceRuntime::build_static_visuals(graphics::RoadRenderMesh& station_mesh,
+    const rail::RailNetwork& network, double fallback_x, double fallback_z,
+    double fallback_elevation, RailVerticalSliceMeshMetrics* metrics,
+    const graphics::RoadRenderBounds* render_bounds,
+    const assets::PublishedAssetCatalog* asset_catalog,
+    const std::filesystem::path& asset_root) const {
+    if (metrics != nullptr) *metrics = {};
     bool active_binding_is_placed = false;
     for (const auto& station : network.stations()) {
         if (!station.document_revision.bound()) continue;
@@ -806,7 +810,6 @@ bool RailVerticalSliceRuntime::append_static_visuals(graphics::RoadRenderMesh& r
             if (!append_mesh(station_mesh, placed)) return false;
         }
     }
-    if (!append_mesh(rail_mesh, station_mesh)) return false;
     if (metrics != nullptr) {
         metrics->vertices = station_mesh.vertices.size();
         metrics->indices = station_mesh.indices.size();

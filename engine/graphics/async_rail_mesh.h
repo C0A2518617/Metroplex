@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/graphics/rail_render.h"
+#include "engine/graphics/rail_mesh_presentation.h"
 #include <memory>
 #include <optional>
 
@@ -16,6 +17,9 @@ struct RailMeshResult {
     RoadRenderBounds bounds;
     CorridorRenderLod lod;
     double build_ms = 0.0;
+    // Opt-in prepared prefix. It owns the mesh when present; mesh above is
+    // retained for callers requesting the original unprepared result.
+    std::optional<RailMeshPresentation> presentation;
 };
 
 // One immutable scene snapshot, one job, no unbounded view-request queue.
@@ -29,7 +33,7 @@ public:
     AsyncRailMesh& operator=(const AsyncRailMesh&) = delete;
     bool prepare(const rail::RailNetwork&, const transport::RoadNetworkSource&,
         const terrain::TerrainHeightfield&, bool static_station_information = true);
-    bool request(RoadRenderBounds, CorridorRenderLod);
+    bool request(RoadRenderBounds, CorridorRenderLod, bool prepare_presentation = false);
     [[nodiscard]] std::optional<RailMeshResult> poll();
     [[nodiscard]] bool busy() const noexcept;
     void invalidate(); // Never waits for a worker.

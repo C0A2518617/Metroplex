@@ -4,6 +4,7 @@ include_guard(GLOBAL)
 # Defaults are TIMEOUT 30 and LABELS cpu;regression; see metroplex_add_test.
 
 metroplex_add_test(async_rail_mesh TIMEOUT 60 LABELS "async;cpu;graphics;regression")
+metroplex_add_test(rail_mesh_presentation TIMEOUT 60 LABELS "async;cpu;graphics;rail;regression")
 metroplex_add_test(async_road_network TIMEOUT 90 LABELS "cpu;performance;regression")
 metroplex_add_test(async_terrain_vegetation TIMEOUT 60 LABELS "async;cpu;graphics;regression")
 metroplex_add_test(async_transport TIMEOUT 60 LABELS "async;cpu;regression;transport")
