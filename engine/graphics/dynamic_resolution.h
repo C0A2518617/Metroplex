@@ -41,7 +41,10 @@ public:
         const float elapsed = std::isfinite(interval_ms) ? std::clamp(interval_ms, 1.F, 100.F) : 1000.F / 60.F;
         // Frames rendered before a resize still report the old cost.
         if (settle_ms_ > .1F) { settle_ms_ -= elapsed; return false; }
-        if (!(gpu_ms > 0.F) || !std::isfinite(gpu_ms) || gpu_ms > 250.F) {
+        // A single huge sample (a stall, a device reset) is not a load measurement, but a scene that really costs
+        // several hundred milliseconds per frame is exactly when the resolution must drop. Only samples far beyond
+        // anything a heavily loaded frame can take are ignored.
+        if (!(gpu_ms > 0.F) || !std::isfinite(gpu_ms) || gpu_ms > 2000.F) {
             over_ms_ = under_ms_ = 0.F;
             return false;
         }
