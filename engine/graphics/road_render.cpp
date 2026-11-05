@@ -5,6 +5,7 @@
 #include "engine/terrain/road_elevation.h"
 #include "engine/terrain/road_construction.h"
 #include "engine/transport/road_corridor.h"
+#include "engine/jobs/job_system.h"
 
 #include <algorithm>
 #include <bit>
@@ -13,8 +14,10 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 namespace metroplex::graphics {
 namespace {
@@ -1215,11 +1218,58 @@ void append_road_junction_wires(RoadRenderMesh& mesh,
     }
 }
 
+namespace {
+// Each calling thread owns a reusable road-only pool. LOD prewarm callers have
+// their own pool, so this barrier never waits for unrelated application jobs.
+void run_road_geometry_jobs(std::vector<std::function<void()>> tasks, std::size_t workers) {
+    thread_local std::unique_ptr<jobs::JobSystem> pool;
+    if (!pool || pool->worker_count() != workers) pool = std::make_unique<jobs::JobSystem>(workers);
+    try {
+        pool->submit_many(std::move(tasks));
+    } catch (...) {
+        // submit_many may have queued a prefix before an allocation failure.
+        // Drain it while every caller-owned input/output is still alive.
+        pool->wait_idle();
+        throw;
+    }
+    pool->wait_idle();
+}
+
+class RoadJobTuningScope {
+    const CityDetailTuning* previous_ = active_city_detail_tuning;
+public:
+    explicit RoadJobTuningScope(const CityDetailTuning& tuning) { active_city_detail_tuning = &tuning; }
+    ~RoadJobTuningScope() { active_city_detail_tuning = previous_; }
+};
+
+class RoadMeshBuildTimer {
+    using Clock = std::chrono::steady_clock;
+    RoadSegmentBuildProfile* profile_;
+    RoadMeshBuildStage stage_ = RoadMeshBuildStage::Centerline;
+    Clock::time_point start_;
+public:
+    explicit RoadMeshBuildTimer(RoadSegmentBuildProfile* profile) : profile_(profile) {
+        if (profile_) start_ = Clock::now();
+    }
+    void stage(RoadMeshBuildStage next) {
+        if (!profile_) return;
+        const auto now = Clock::now();
+        profile_->stage_ms[static_cast<std::size_t>(stage_)] +=
+            std::chrono::duration<double, std::milli>(now - start_).count();
+        start_ = now;
+        stage_ = next;
+    }
+    ~RoadMeshBuildTimer() { stage(stage_); }
+};
+}
+
 static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const transport::RoadNetworkSource& source,
     const transport::RoadSourceSegment& segment, const transport::RoadSegmentTrafficStats* traffic,
     const terrain::TerrainHeightfield* terrain_heightfield, const corridor::RuntimeCorridorType* runtime_override,
     CorridorRenderLod lod, const RoadSegmentCutbacks* cutbacks,
-    std::span<const RoadDrivewayAccess> driveway_accesses,std::vector<RoadPedestrianRamp>* pedestrian_ramps) {
+    std::span<const RoadDrivewayAccess> driveway_accesses,std::vector<RoadPedestrianRamp>* pedestrian_ramps,
+    RoadSegmentBuildProfile* profile = nullptr) {
+    RoadMeshBuildTimer timer(profile);
     const CityDetailTuningScope tuning_scope;
     const auto detail_tuning=city_detail_tuning();
     RoadRenderMesh mesh;
@@ -1230,6 +1280,7 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
     auto points = transport::segment_centerline(segment, from->position, to->position);
     if (points.size() < 2) return mesh;
     const auto color = traffic ? road_traffic_color(traffic->combined_vc) : road_traffic_color(0.0);
+    timer.stage(RoadMeshBuildStage::ElevationStructure);
     const auto elevation_profile = terrain_heightfield != nullptr ?
         terrain::build_road_elevation_profile(*terrain_heightfield, source, segment) : terrain::RoadElevationProfile{};
     const auto structural_profile = terrain_heightfield != nullptr &&
@@ -1241,6 +1292,7 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
         terrain::build_road_infrastructure_alignment(*terrain_heightfield, source, segment,
             elevation_profile) : transport::InfrastructureAlignment{};
     const auto tunnel_portals = transport::build_tunnel_portals(infrastructure_alignment);
+    timer.stage(RoadMeshBuildStage::CrossSection);
     const auto presentation = road_presentation_profile(runtime);
     const auto render_section = build_corridor_render_section(runtime, lod);
     if (render_section.bands.empty()) return mesh;
@@ -1407,6 +1459,7 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
                 encode_half_metres(lighting_start);
         }
     }
+    timer.stage(RoadMeshBuildStage::SurfaceMesh);
     mesh.vertices.reserve(points.size() * render_section.bands.size() * 2U + 34U);
     mesh.indices.reserve((points.size() - 1U) * render_section.bands.size() * 6U);
     const auto profile_code = runtime.visual_style.legacy_profile_code;
@@ -1843,6 +1896,7 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
         if (cutbacks->to)
             clip_road_pedestrian_surfaces(mesh, cutbacks->to->carriageway_exclusions);
     }
+    timer.stage(RoadMeshBuildStage::FurnitureMesh);
     // Presentation furniture is derived from the Corridor and remains
     // render-only.  It therefore follows custom widths without becoming Save
     // state or affecting traffic.  Furniture is held back by the same
@@ -3044,6 +3098,7 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
             }
         }
     }
+    timer.stage(RoadMeshBuildStage::StructuresMesh);
     if (structural_profile.complete) {
         for (const auto span : structural_profile.spans) {
             if (span.type == transport::RoadStructuralType::Surface) continue;
@@ -3168,9 +3223,11 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
         }
     }
     if (terrain_heightfield != nullptr && infrastructure_alignment.complete) {
+        timer.stage(RoadMeshBuildStage::EarthworksMesh);
         append_road_earthwork_surfaces(mesh, points, elevations, distances,
             *terrain_heightfield, structural_profile, runtime, lod, profile_code);
     }
+    timer.stage(RoadMeshBuildStage::Finalize);
     // The visible luminaire and its renderer light share exactly this tint.
     // Apply it to both full street lamps and local utility-pole luminaires.
     const auto lamp_colour = street_lamp_colour(presentation.road_class);
@@ -3475,7 +3532,7 @@ RoadRenderPageCache::PageEntry& RoadRenderPageCache::ensure_page(RoadRenderPageI
     return iterator->second;
 }
 
-void RoadRenderPageCache::rebuild_page(PageEntry& entry) {
+void RoadRenderPageCache::rebuild_page(PageEntry& entry, std::uint64_t revision) const {
     auto& page = entry.page;
     page.mesh = {};
     page.traffic_values.clear();
@@ -3573,7 +3630,7 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry) {
     const std::size_t used = page.mesh.vertices.size() * sizeof(RoadRenderVertex) + page.mesh.indices.size() * sizeof(std::uint32_t);
     const std::size_t requested = std::max<std::size_t>(4096U, used + used / 4U);
     page.allocated_bytes = align_up(requested, 4096U);
-    page.geometry_revision = next_revision_++;
+    page.geometry_revision = revision;
     entry.dirty = false;
 }
 
@@ -3589,13 +3646,21 @@ void RoadRenderPageCache::publish_pages() {
     for (const auto id : ids) page_views_.push_back(&page_entries_.at(id).page);
 }
 
-const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transport::RoadNetworkSource& source) {
+const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transport::RoadNetworkSource& source,
+    RoadGeometryBuildProfile* profile, std::size_t worker_count) {
+    if (profile) *profile = {};
+    const auto hardware = std::max(1U, std::thread::hardware_concurrency());
+    const auto workers = worker_count == 0 ? std::min<std::size_t>(hardware, 12U) :
+        std::clamp<std::size_t>(worker_count, 1U, hardware);
+    const auto tuning = city_detail_tuning();
     if(detail_tuning_revision_!=city_detail_tuning_revision()) {
         detail_tuning_revision_=city_detail_tuning_revision(); mark_all_dirty(source);
     }
     const auto total_start = std::chrono::steady_clock::now();
     metrics_ = {};
     const auto& node_metrics = node_cache_.rebuild(source);
+    if (profile) profile->junction_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - total_start).count();
     metrics_.junctions = node_metrics.junctions;
     metrics_.dirty_nodes = node_metrics.dirty_nodes;
     for (const auto segment : node_cache_.affected_segments()) {
@@ -3634,15 +3699,22 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
         page.dirty = true;
     }
     const auto mesh_start = std::chrono::steady_clock::now();
+    struct SegmentWork {
+        const transport::RoadSourceSegment* segment;
+        const corridor::RuntimeCorridorType* runtime;
+        RoadRenderPageId page;
+        RoadRenderBounds bounds;
+        CorridorRenderLod lod;
+        RoadRenderMesh mesh;
+    };
+    std::vector<SegmentWork> work;
+    work.reserve(dirty_.size());
+    // Prepare in the legacy dirty-set order. Junction cutbacks, source,
+    // terrain, corridor bindings and driveway spans are read-only until join.
     for (const auto id : dirty_) {
         const auto* segment = source.find_segment(id);
         if (!segment) continue;
         const auto page_id = page_for_segment(source, *segment);
-        const auto old = segment_entries_.find(id);
-        if (old != segment_entries_.end() && old->second.page != page_id) {
-            auto old_page = page_entries_.find(old->second.page);
-            if (old_page != page_entries_.end()) { old_page->second.segments.erase(id); old_page->second.dirty = true; }
-        }
         const auto binding = corridor_bindings_.find(id);
         const auto* runtime = binding == corridor_bindings_.end() ? nullptr : binding->second;
         // The Bezier control hull is conservative even for a long curve
@@ -3662,12 +3734,67 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
         if (segment->curve) for (const auto point:{segment->curve->p0,segment->curve->p1,
             segment->curve->p2,segment->curve->p3}) include(point);
         const auto lod=detail_for_bounds(detail_bounds);
-        auto mesh = build_road_segment_mesh(source, *segment, nullptr, terrain_, runtime, lod,
-            node_cache_.find_segment_cutbacks(id), segment_driveways(driveway_accesses_, id));
+        work.push_back({segment, runtime, page_id, detail_bounds, lod, {}});
+    }
+    if (profile) {
+        profile->segments.resize(work.size());
+        for (std::size_t i = 0; i < work.size(); ++i) profile->segments[i].segment = work[i].segment->id;
+    }
+    constexpr std::size_t minimum_parallel_segments = 16;
+    const bool large_update = workers > 1 && metrics_.dirty_segments >= minimum_parallel_segments;
+    std::vector<std::vector<std::size_t>> page_work;
+    if (large_update) {
+        std::unordered_map<RoadRenderPageId, std::size_t, RoadRenderPageIdHash> groups;
+        for (std::size_t i = 0; i < work.size(); ++i) {
+            const auto [group, inserted] = groups.try_emplace(work[i].page, page_work.size());
+            if (inserted) page_work.emplace_back();
+            page_work[group->second].push_back(i);
+        }
+    }
+    const bool parallel_mesh = large_update && page_work.size() >= 4;
+    if (profile) {
+        profile->mesh_workers = parallel_mesh ? workers : 1;
+        profile->segment_page_jobs = parallel_mesh ? page_work.size() : 0;
+        profile->preparation_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - total_start).count() - profile->junction_ms;
+    }
+    const auto build_segment = [&](std::size_t i) {
+        auto& item = work[i];
+        item.mesh = build_road_segment_mesh_with_pedestrian_metadata(source, *item.segment, nullptr,
+            terrain_, item.runtime, item.lod, node_cache_.find_segment_cutbacks(item.segment->id),
+            segment_driveways(driveway_accesses_, item.segment->id), nullptr,
+            profile ? &profile->segments[i] : nullptr);
+    };
+    if (parallel_mesh) {
+        std::vector<std::function<void()>> jobs;
+        jobs.reserve(page_work.size());
+        for (std::size_t page = 0; page < page_work.size(); ++page) {
+            jobs.emplace_back([&, page, tuning] {
+                const RoadJobTuningScope tuning_scope(tuning);
+                for (const auto i : page_work[page]) build_segment(i);
+            });
+        }
+        run_road_geometry_jobs(std::move(jobs), workers);
+    }
+    const auto commit_start = std::chrono::steady_clock::now();
+    // All cache mutations and page insertion remain in the original order.
+    // In particular, neighbouring pages may use these completed utility anchors.
+    for (std::size_t i = 0; i < work.size(); ++i) {
+        auto& item = work[i];
+        const auto* segment = item.segment;
+        const auto id = segment->id;
+        const auto page_id = item.page;
+        const auto old = segment_entries_.find(id);
+        if (old != segment_entries_.end() && old->second.page != page_id) {
+            auto old_page = page_entries_.find(old->second.page);
+            if (old_page != page_entries_.end()) { old_page->second.segments.erase(id); old_page->second.dirty = true; }
+        }
+        if (!parallel_mesh) build_segment(i);
+        auto& mesh = item.mesh;
         const auto previous_entry = segment_entries_.find(id);
         const bool has_utility_links = !mesh.utility_anchors.empty() ||
             (previous_entry != segment_entries_.end() && !previous_entry->second.mesh.utility_anchors.empty());
-        segment_entries_[id] = {std::move(mesh), page_id, detail_bounds, lod};
+        segment_entries_[id] = {std::move(mesh), page_id, item.bounds, item.lod};
         if (has_utility_links) {
             for (auto endpoint : {segment->from_node, segment->to_node}) {
                 if (const auto owner = node_pages_.find(endpoint); owner != node_pages_.end())
@@ -3679,17 +3806,46 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
         page.dirty = true;
     }
     metrics_.segment_mesh_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - mesh_start).count();
+    if (profile) profile->commit_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - commit_start).count();
+    if (profile && !parallel_mesh) {
+        for (const auto& segment : profile->segments)
+            for (const auto ms : segment.stage_ms) profile->commit_ms -= ms;
+    }
     dirty_.clear();
     removed_.clear();
     const auto page_start = std::chrono::steady_clock::now();
     std::vector<RoadRenderPageId> empty;
+    std::vector<std::pair<PageEntry*, std::uint64_t>> rebuild_pages;
     for (auto& [id, entry] : page_entries_) {
         if (entry.segments.empty() && entry.nodes.empty()) { empty.push_back(id); continue; }
-        if (entry.dirty) { rebuild_page(entry); ++metrics_.rebuilt_pages; metrics_.geometry_upload_bytes +=
-            entry.page.mesh.vertices.size() * sizeof(RoadRenderVertex) + entry.page.mesh.indices.size() * sizeof(std::uint32_t); }
+        // Allocate revisions in the legacy map traversal order, never job finish order.
+        if (entry.dirty) rebuild_pages.emplace_back(&entry, next_revision_++);
+    }
+    const bool parallel_pages = large_update && rebuild_pages.size() >= 8;
+    if (profile) profile->page_workers = parallel_pages ? workers : 1;
+    if (parallel_pages) {
+        std::vector<std::function<void()>> jobs;
+        jobs.reserve(rebuild_pages.size());
+        for (const auto [entry, revision] : rebuild_pages) {
+            jobs.emplace_back([this, entry, revision, tuning] {
+                const RoadJobTuningScope tuning_scope(tuning);
+                rebuild_page(*entry, revision);
+            });
+        }
+        run_road_geometry_jobs(std::move(jobs), workers);
+    } else {
+        for (const auto [entry, revision] : rebuild_pages) rebuild_page(*entry, revision);
+    }
+    for (const auto [entry, revision] : rebuild_pages) {
+        (void)revision;
+        ++metrics_.rebuilt_pages;
+        metrics_.geometry_upload_bytes += entry->page.mesh.vertices.size() * sizeof(RoadRenderVertex) +
+            entry->page.mesh.indices.size() * sizeof(std::uint32_t);
     }
     for (const auto id : empty) page_entries_.erase(id);
     metrics_.page_rebuild_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - page_start).count();
+    const auto publication_start = std::chrono::steady_clock::now();
     publish_pages();
     metrics_.segments = segment_entries_.size();
     metrics_.pages = page_entries_.size();
@@ -3734,6 +3890,8 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
     metrics_.fragmentation_percent = metrics_.allocated_bytes == 0U ? 0.0 :
         static_cast<double>(metrics_.wasted_bytes) * 100.0 / static_cast<double>(metrics_.allocated_bytes);
     metrics_.total_update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - total_start).count();
+    if (profile) profile->publication_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - publication_start).count();
     return metrics_;
 }
 

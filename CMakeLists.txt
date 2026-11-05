@@ -817,6 +817,8 @@ if(BUILD_TESTING)
     set_tests_properties(metroplex_building_detail_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")
     set_tests_properties(metroplex_async_road_activity_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")
     add_test(NAME metroplex_tests COMMAND metroplex_tests)
+    add_test(NAME metroplex_road_render_cache_tests COMMAND metroplex_tests --road-render-cache-only)
+    set_tests_properties(metroplex_road_render_cache_tests PROPERTIES TIMEOUT 60 LABELS "cpu;graphics;road;regression")
     find_program(METROPLEX_NODE_EXECUTABLE NAMES node)
     if(METROPLEX_NODE_EXECUTABLE)
         add_test(NAME metroplex_city_networks_ui_tests

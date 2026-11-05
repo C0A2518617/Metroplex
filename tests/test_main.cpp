@@ -15028,6 +15028,21 @@ void shipping_demo_save_tests() {
 }
 
 int main(int argc,char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--road-render-cache-only") {
+        terrain_tests();
+        terrain_edit_tests();
+        corridor_phase_three_segment_mesh_tests();
+        corridor_phase_three_junction_mesh_tests();
+        corridor_phase_three_save_v2_tests();
+        corridor_phase_four_road_builder_tests();
+        road_render_and_interactive_edit_tests();
+        road_earthwork_render_tests();
+        road_construction_quality_tests();
+        world_visual_correctness_contract_tests();
+        road_visual_snapshot_tests();
+        std::cout << "road render/cache regressions: " << failures << " failure(s)\n";
+        return failures == 0 ? 0 : 1;
+    }
     if (argc > 1 && std::string_view(argv[1]) == "--civic-services-only") {
         civic_service_tests();
         std::cout << "civic service regressions: " << failures << " failure(s)\n";
