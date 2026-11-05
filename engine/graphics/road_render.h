@@ -535,6 +535,26 @@ struct RoadPagedRenderMetrics {
     std::array<std::size_t, 4U> hierarchy_vertices{};
 };
 
+// Optional CPU benchmark instrumentation, separate from deterministic render data.
+enum class RoadMeshBuildStage : std::size_t {
+    Centerline, ElevationStructure, CrossSection, SurfaceMesh, FurnitureMesh,
+    StructuresMesh, EarthworksMesh, Finalize, Count
+};
+struct RoadSegmentBuildProfile {
+    transport::RoadSegmentId segment = 0;
+    std::array<double, static_cast<std::size_t>(RoadMeshBuildStage::Count)> stage_ms{};
+};
+struct RoadGeometryBuildProfile {
+    double junction_ms = 0.0;
+    double preparation_ms = 0.0;
+    double commit_ms = 0.0;
+    double publication_ms = 0.0;
+    std::size_t mesh_workers = 1;
+    std::size_t page_workers = 1;
+    std::size_t segment_page_jobs = 0;
+    std::vector<RoadSegmentBuildProfile> segments;
+};
+
 struct RoadDebugColor {
     float r = 0.35f;
     float g = 0.65f;
@@ -627,7 +647,10 @@ public:
     void mark_modified(transport::RoadSegmentId segment);
     void mark_removed(transport::RoadSegmentId segment);
     void mark_all_dirty(const transport::RoadNetworkSource& source);
-    const RoadPagedRenderMetrics& rebuild_geometry(const transport::RoadNetworkSource& source);
+    const RoadPagedRenderMetrics& rebuild_geometry(const transport::RoadNetworkSource& source,
+        RoadGeometryBuildProfile* profile = nullptr, std::size_t worker_count = 0);
+    // worker_count: 0 = bounded hardware concurrency; 1 = serial reference.
+    // Explicit benchmark/test counts are capped at hardware concurrency.
     const RoadPagedRenderMetrics& update_traffic(std::span<const transport::RoadSegmentTrafficStats> statistics);
     const RoadPagedRenderMetrics& invalidate_traffic(std::span<const transport::RoadSegmentId> segments);
     // Congestion classes are cached continuously, but only enter the rendered
@@ -659,7 +682,7 @@ private:
     [[nodiscard]] RoadRenderPageId page_for_segment(
         const transport::RoadNetworkSource& source, const transport::RoadSourceSegment& segment) const noexcept;
     PageEntry& ensure_page(RoadRenderPageId id);
-    void rebuild_page(PageEntry& page);
+    void rebuild_page(PageEntry& page, std::uint64_t revision) const;
     void publish_pages();
 
     [[nodiscard]] CorridorRenderLod detail_for_bounds(const RoadRenderBounds& bounds) const noexcept;
