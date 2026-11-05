@@ -1,0 +1,10 @@
+# --city 1000 --terrain natural; fresh isolated city per file.
+# First steps prepare a flat roadside site through the terrain brush/player command paths.
+0 terrain_level -300 300 330 10
+8 road -300 40 -300 560 local
+16 facility WaterPlant -282.25 80
+24 facility SewagePlant -271.25 160
+32 facility OilPowerPlant -275.25 240
+40 facility Landfill -271.25 320
+48 facility WasteIncinerator -275.25 400
+56 facility PocketPark -286.25 480

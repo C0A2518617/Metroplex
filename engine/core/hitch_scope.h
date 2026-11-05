@@ -2,10 +2,14 @@
 
 #include "engine/core/log.h"
 #include <chrono>
+#include <atomic>
 #include <cstddef>
 #include <string_view>
 
 namespace metroplex::core {
+
+// Shared across translation units, including worker scopes. Startup writes once.
+inline std::atomic<double> hitch_threshold_ms{25.0};
 
 class HitchScope {
 public:
@@ -15,7 +19,7 @@ public:
     HitchScope& operator=(const HitchScope&) = delete;
     ~HitchScope() {
         const auto ms = std::chrono::duration<double, std::milli>(Clock::now() - started_).count();
-        if (ms >= 25.0)
+        if (ms >= hitch_threshold_ms.load(std::memory_order_relaxed))
             log_format(LogLevel::Info, "Hitch: {} {:.1f} ms ({}={})", name_, ms, detail_, count_);
     }
 private:

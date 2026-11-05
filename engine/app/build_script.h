@@ -12,8 +12,10 @@
 
 namespace metroplex::app {
 struct BuildScriptStep {
-    double at = 0, x = 0, z = 0, seconds = 0;
+    double at = 0, x = 0, z = 0, x2 = 0, z2 = 0, seconds = 0, rotation = 0;
     double radius = 0, depth = 0; // terrain_lower only
+    unsigned lanes = 1;
+    std::string mode = "ground", layout = "local", result, reason;
     std::string line, kind;
     ui::PlayerCommandPayload payload{};
     std::uint64_t frame = 0;
@@ -41,9 +43,39 @@ inline std::vector<BuildScriptStep> read_build_script(const std::filesystem::pat
             catch (const std::exception&) { bad(); }
             if (!std::isfinite(s.at) || s.at < 0 || (!steps.empty() && s.at < steps.back().at) || !(in >> s.kind)) bad();
             const auto point = [&](double& x, double& z) { if (!(in >> x >> z)) bad(); x += ox; z += oz; if (!std::isfinite(x) || !std::isfinite(z)) bad(); };
-            if (s.kind == "road") {
+            if (s.kind == "rail") {
+                point(s.x,s.z); point(s.x2,s.z2);
+                std::string token;
+                bool have_lanes = false, have_mode = false;
+                while (in >> token) {
+                    if (token == "lanes=1" || token == "lanes=2" || token == "lanes=4") {
+                        if (have_lanes) bad();
+                        s.lanes = static_cast<unsigned>(token.back() - '0'); have_lanes = true;
+                    } else if (token == "ground" || token == "elevated" || token == "bridge" || token == "tunnel") {
+                        if (have_mode) bad();
+                        s.mode = token; have_mode = true;
+                    } else bad();
+                }
+            } else if (s.kind == "station" || s.kind == "depot") {
+                point(s.x,s.z);
+                if (s.kind == "station" && (!(in >> s.layout) ||
+                    (s.layout != "local" && s.layout != "island" && s.layout != "central"))) bad();
+                in >> std::ws;
+                if (!in.eof() && (!(in >> s.rotation) || !std::isfinite(s.rotation))) bad();
+            } else if (s.kind == "rail_demolish" || s.kind == "demolish_building") {
+                point(s.x,s.z);
+            } else if (s.kind == "road" || s.kind == "roadcurve") {
                 double x1,z1,x2,z2; point(x1,z1); point(x2,z2);
                 ui::BuildRoadCommand c; c.request.points = {{x1,z1},{x2,z2}};
+                if (s.kind == "roadcurve") {
+                    double x3,z3; point(x3,z3);
+                    c.request.points.clear();
+                    // Quadratic gesture sampled into the same placement request as the road tool.
+                    for (int i=0; i<=24; ++i) {
+                        const double t=i/24.0, u=1.0-t;
+                        c.request.points.push_back({u*u*x1+2*u*t*x2+t*t*x3, u*u*z1+2*u*t*z2+t*t*z3});
+                    }
+                }
                 std::string profile; if (in >> profile) {
                     if (profile == "collector") c.request.profile = transport::RoadProfile::Collector;
                     else if (profile == "arterial") c.request.profile = transport::RoadProfile::Arterial;
@@ -83,10 +115,12 @@ inline std::vector<BuildScriptStep> read_build_script(const std::filesystem::pat
                 else if (kind!="Fire") bad();
                 in >> std::ws; if (!in.eof() && (!(in >> c.rotation) || !std::isfinite(c.rotation))) bad(); s.payload=c;
             } else if (s.kind == "demolish_road") { point(s.x,s.z); }
-            else if (s.kind == "terrain_lower") {
+            else if (s.kind == "terrain_lower" || s.kind == "terrain_level") {
                 // Test aid: lower the terrain by up to `depth` metres within `radius` (the brush path,
                 // so the deferred hydrology / water flush runs exactly as for a player edit).
-                point(s.x,s.z); if (!(in >> s.radius >> s.depth) || !(s.radius > 0) || !(s.depth > 0) || !std::isfinite(s.radius) || !std::isfinite(s.depth)) bad();
+                point(s.x,s.z);
+                if (!(in >> s.radius >> s.depth) || !(s.radius > 0) ||
+                    (s.kind == "terrain_lower" && !(s.depth > 0)) || !std::isfinite(s.radius) || !std::isfinite(s.depth)) bad();
             }
             else if (s.kind == "speed") { unsigned speed; if (!(in >> speed) || speed > 255 || speed == 0 || !ui::valid_simulation_speed(static_cast<ui::SimulationSpeed>(speed))) bad(); s.payload=ui::SetSimulationSpeedCommand{static_cast<ui::SimulationSpeed>(speed)}; }
             else bad();

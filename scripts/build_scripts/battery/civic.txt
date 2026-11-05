@@ -1,0 +1,8 @@
+# --city 1000 --terrain natural; fresh isolated city per file.
+# First steps prepare a flat roadside site through the terrain brush/player command paths.
+0 terrain_level -300 300 330 10
+8 road -300 80 -300 500 local
+16 civic Fire -286.25 120
+24 civic Police -287.25 210
+32 civic Medical -284.25 300
+40 civic Education -283.25 390

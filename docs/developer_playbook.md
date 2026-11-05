@@ -137,4 +137,76 @@ python3 out/water-black/runner.py ... --extra=--perf-build-script=scripts/build_
 python3 -I scripts/analyze_build_script.py out/shot/perf.txt out/shot/perf.txt.frames.csv out/shot/metroplex.log
 ```
 
-`perf.txt` の `build_script_step_<n>_frame`, `_seconds`, `_command` と `BuildScript` ログが実行を記録する。後処理は CSV の実行フレームから `frame_ms` の累積 3 秒について最大・フレーム番号・平均と最大フレームの内訳上位 3 項目を表示し、ログでは次のステップまでの `Hitch:` を列挙する。ログ時刻は秒単位なので、同じ秒のイベントはログ順で区別する。計測時間は最後の指定時刻より 5 秒以上長くする。
+`perf.txt` の `build_script_step_<n>_frame`, `_seconds`, `_command` と `BuildScript` ログが実行を記録する。後処理は CSV の実行フレームから `frame_ms` の累積 3 秒について最大・フレーム番号・平均と最大フレームの内訳上位 3 項目を表示し、ログでは次のステップまでの `Hitch:` を列挙する。ログ時刻には小数秒もあるが、同じ時刻のイベントはログ順で区別する。計測時間は最後の指定時刻より 5 秒以上長くする。
+
+### 建設バッテリー（7530U / 3080 比較）
+
+`--hitch-threshold-ms=5` で 5 ms 以上の scope を記録する。省略時は従来どおり 25 ms。正の有限値のみ受け付ける。小さい閾値ではログ出力自体も増えるので、A/B と PC 間で同じ閾値を使う（既存3080ログは25 msで取得）。
+
+追加した操作（行頭はスクリプト開始からの実時間・秒、座標はメートル、`origin` を適用）:
+
+| 書式と例 | 経路・意味 |
+| --- | --- |
+| `0 rail -620 120 -100 120 lanes=4 ground` | `rail x1 z1 x2 z2 [lanes=1\|2\|4] [ground\|elevated\|bridge\|tunnel]`。省略時は1本・地上。自由な直線の座標ジェスチャーを、クリックと共通の `commit_rail_track` へ渡す。束・整地・支払い・履歴・区画更新を含む。既設線へのスナップや駅ポート接続のジェスチャーは対象外。 |
+| `6 station -130 300 island 0` | `station x z local\|island\|central [rotation]`。相対式・島式・中央駅の地上代表。座標はUIのカーソル位置で、プレビューと同じ道路スナップ・入口向き補正を適用する。回転はラジアン、省略時0。 |
+| `12 depot -450 200 0` | `depot x z [rotation]`。UIと同じ車庫の喉元座標。敷地全体のプレビュー検証と共通確定処理を通す。 |
+| `18 rail_demolish -300 243.4` | 地上から垂直のrayで線路を選び、クリックと共通の撤去処理を実行する。建設操作単位・束の撤去も同じ。4本線は中心に線路がないためレール上を指定する。地下線の撤去はこの書式では対象外。 |
+| `24 demolish_building 272.048 365.85` | 同じ垂直rayで建物を選び、クリックと共通の撤去・履歴・描画更新を通す。建物がない場合は拒否。 |
+| `30 roadcurve -520 400 -300 550 -80 400 local` | 始点・二次曲線の制御点・終点。サンプルした経路を通常の道路コマンドへ渡す。 |
+| `36 terrain_lower -300 200 16 0.5` | 中心・半径・下げ幅。既存のブラシ経路。 |
+| `42 terrain_level -300 400 96 10` | 中心・半径・目標標高。Levelブラシ（強度1・一定falloff）で整地する。施設・平地線路の準備にも使い、その準備自体を別ステップとして計測する。 |
+
+`BuildScript: step N begin ...` を操作前に、`exec ... result=success|rejected|noop reason=...` を操作後に記録する。`perf.txt` にも `_result` / `_reason` を保存する。`success` は適用、`noop` は有効だが変更なし、`rejected` は立地・アンロック・対象なし等による拒否。拒否の短い時間を「建設が速い」と解釈しない。共通確定処理は `engine/app/main_parts/construction_commits.inc` にあり、通常プレイも同じ関数を使う。スクリプト専用のアンロック回避や保存形式の変更はない。
+
+座標指定の線路・駅・車庫では、カメラ外で退避された端点周辺・確定位置の地形ページをスクリプト入口で再読み込みする。この準備は `build-script-terrain-residency` として別scopeに記録される。確定側の `rail-commit` / earthworks と区別して読む。通常クリックの確定処理や地形の建設条件は変更していない。
+
+`scripts/build_scripts/battery/` の各ファイルは、新しい `--city 1000 --terrain natural` で個別に実行する。原則8秒間隔。地形を準備するファイルでも、街のfixtureは自然地形のまま開始する。`rail_hills` は未編集地形、`rail_ground` は同じ座標を整地した比較。施設のサイズに合わせ道路端からの離隔を指定しているが、実機で `result` の確認が必要。成長で占有が変わる建物撤去も同様。
+
+| ファイル | 対象 |
+| --- | --- |
+| `roads` | 直線（生活道路・集散道路・幹線）、曲線、格子 |
+| `zones` | 住宅・商業・工業、それぞれ小・大 |
+| `utilities` | 水道・下水・石油発電・埋立・焼却・公園 |
+| `utilities_extra` | 駅前広場・太陽光・風力2種・原子力・通信3種 |
+| `civic` | 消防・警察・医療・教育 |
+| `rail_ground` / `rail_hills` | 1/2/4本線、それぞれ80m・520m、整地済み平地 / 未編集の起伏地 |
+| `rail_structures` | 高架・橋・地下、1/4本線。橋は明示Bridge指定で、河川横断の専用fixtureではない |
+| `stations_depot` | 地上駅3種類と車庫 |
+| `demolition` | 道路・4本線・既存建物の撤去 |
+| `terrain` | 小・大の掘削と整地 |
+| `growth` | 道路・供給施設・RCI指定後、10倍速の窓を66秒確保 |
+
+PowerShell、リポジトリ直下で実行する。パッケージの追加は不要。まず単一条件で線路を確認し、全件A/Bへ進む:
+
+```powershell
+.\build.bat build
+python3 -I scripts/construction_battery.py --battery rail_ground --no-ab --output out/battery/rail-smoke
+# 既定A/B: off=通常の非同期水処理、on=--sync-terrain-water（同期処理）
+python3 -I scripts/construction_battery.py --repeat 3
+# 別のフラグを比較（両条件へ追加する引数は --extra=...）
+python3 -I scripts/construction_battery.py --battery terrain --repeat 3 --flag=--sync-terrain-water
+# 既存結果から表だけ再生成。exe/runnerは起動しない
+python3 -I scripts/construction_battery.py --analyze-only --output out/battery/rail-smoke
+```
+
+runner の既定パスは `out/water-black/runner.py`。生成物なので他の環境へ持ち出すときは現行runnerも用意し、必要に応じ `--runner <path>` を指定する。実行ファイルは `--exe <path>` で変更できる。バッテリー実行ごとに別profileを使い、既存セーブは読まない。固定カメラ・UI、撮影なし・等速で開始し、各実行へ `--hitch-threshold-ms=5` を渡す。計測秒数は最後の操作時刻＋12秒の観測＋15秒のwarmup余裕から決める。`--seconds 180` / `--tail-seconds 20` で延長でき、終了時にステップが残ると表と終了コードで通知する。既存の出力フォルダは再利用しない。
+
+結果は `out/battery/<日時>/report.md`。各 `battery-variant-回数/` に `perf.txt`、`perf.txt.frames.csv`、runnerの `run.json` と独自の `battery_run.json` を残す。ゲームログはその下の `profile/**/metroplex.log`、runner出力は親の `*.runner.log`。バッテリーのハッシュ、実コマンド、実人口・地形も確認できる。
+
+ゲームが途中終了してperfファイルを出せなかった場合も、完了したステップの途中ログから表を出す。この場合はcapture未完了を明示し、フレーム時間を補完せず、非ゼロの終了コードを返す。sandbox等で `WebView2 process failed` / `soak Web UI did not become ready` となった場合は、実機での完走と全配置座標の成功確認を行う。
+
+表はステップの開始ログから次の開始ログまでの Hitch を名前別に最大・合計・回数で表示する。同期確定の内側と、その後の deferred flush / 非同期反映の両方を含む。フレーム窓は実行フレーム以上・次の実行フレーム未満（最後はcapture終端）で最大と内訳上位3項目を表示し、`perf.txt` 全体内訳も別に添える。開始ログやフレームが欠けている窓と、未実行ステップは不完全な計測として扱う。最後にvariantごとの全体ランキングを出す。scopeが入れ子なので、名前間の合計を足して停止時間としない。背景の成長も同じ窓へ含まれるので、単発の操作時間と区別し、複数回の同じステップで比べる。PC間のCPU時間比が一定かどうかも実測結果から判断する。
+
+3080列は既定で `C:\Users\sanak\OneDrive\Metroplex\records\202611050035\metroplex.log` の UTC `2026-11-04 15:30:00`〜`15:33:59` を抽出する。パス・時間は `--reference-log` / `--reference-start` / `--reference-end` で変更可能。読めない場合は依頼時の提示値を「提示抜粋」と明示し、未確認の合計や回数は作らない。これは別PCの実プレイ窓であり、バッテリーと同一操作量のA/Bではない。
+
+解析だけの確認:
+
+```powershell
+python3 -I tests/construction_battery_test.py
+python3 -I scripts/construction_battery.py --help
+.\build.bat test-fast
+Push-Location workplace/ui
+npm.cmd run check
+Pop-Location
+git diff --check
+```

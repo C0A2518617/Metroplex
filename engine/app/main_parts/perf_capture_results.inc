@@ -253,7 +253,9 @@
                         const auto& step=build_script_steps[i];
                         if (step.executed) out << "build_script_step_" << i+1 << "_frame=" << step.frame << '\n'
                             << "build_script_step_" << i+1 << "_seconds=" << std::setprecision(17) << step.seconds << '\n'
-                            << "build_script_step_" << i+1 << "_command=" << step.line << '\n';
+                            << "build_script_step_" << i+1 << "_command=" << step.line << '\n'
+                            << "build_script_step_" << i+1 << "_result=" << step.result << '\n'
+                            << "build_script_step_" << i+1 << "_reason=" << step.reason << '\n';
                     }
                     const double n = std::max(1.0, static_cast<double>(perf_accumulator.samples));
                     const auto scenario = perf_scenario == L"pan" ? "pan" : perf_scenario == L"zoomout" ? "zoomout" :

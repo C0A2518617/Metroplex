@@ -12,6 +12,11 @@
                         const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - *build_script_start).count();
                         auto& step = build_script_steps[build_script_next];
                         if (step.at > elapsed) break;
+                        step.frame=rendered_frames + 1U; step.seconds=elapsed; step.executed=true;
+                        core::log_format(core::LogLevel::Info, "BuildScript: step {} begin frame={} t={:.6f} cmd={}",
+                            build_script_next + 1U, step.frame, step.seconds, step.line);
+                        step.result = "rejected";
+                        step.reason = "InvalidLocation";
                         if (step.kind == "civic") {
                             auto& civic = std::get<ui::PlaceCivicCommand>(step.payload);
                             if (const auto* chunk = utility_world.find_nearest_world_chunk(civic.x, civic.z, zoning.config().chunk_world_size))
@@ -35,24 +40,92 @@
                                     if (a && b) consider(a->position.x,a->position.y,b->position.x,b->position.y,segment.id);
                                 }
                             }
-                            step.payload=ui::RemoveRoadCommand{nearest};
+                            step.payload=ui::RemoveRoadCommand{best <= 12.0 ? nearest : 0U};
                         }
-                        if (step.kind == "terrain_lower") {
+                        if (step.kind == "rail") {
+                            // A click can only target streamed terrain. Coordinate scripts may
+                            // target an off-camera site whose edited pages have been evicted.
+                            // Materialize the endpoint cross-sections for the same validation.
+                            {
+                                core::HitchScope residency("build-script-terrain-residency", "endpoints", 2U);
+                                for (const auto point : {RailWorldPoint{step.x,step.z}, RailWorldPoint{step.x2,step.z2}})
+                                    for (const double dx : {-16.0,0.0,16.0}) for (const double dz : {-16.0,0.0,16.0})
+                                        if (terrain_heightfield.sample_height(point.x+dx,point.y+dz).status != terrain::TerrainSampleStatus::InvalidCoordinate)
+                                            terrain_heightfield.ensure_resident(terrain_heightfield.page_coord(point.x+dx,point.y+dz));
+                            }
+                            // A coordinate gesture without snapping to an unrelated existing rail.
+                            // The player commit builds the lane bundle and its atomic earthworks.
+                            const auto saved_mode = rail_selected_elevation;
+                            const auto saved_count = rail_track_count;
+                            const auto saved_height = rail_target_height;
+                            const auto saved_start_height = rail_start_elevation;
+                            rail_selected_elevation = step.mode == "elevated" ? rail::RailElevationMode::Elevated :
+                                step.mode == "bridge" ? rail::RailElevationMode::Bridge :
+                                step.mode == "tunnel" ? rail::RailElevationMode::Underground : rail::RailElevationMode::Surface;
+                            rail_track_count = step.lanes;
+                            rail_target_height = step.mode == "elevated" || step.mode == "bridge" ? 6.0 : step.mode == "tunnel" ? -6.0 : 0.0;
+                            rail_start_elevation = terrain_heightfield.sample_render_height(step.x,step.z) + rail_target_height;
+                            rail_cursor = {step.x2, step.z2};
+                            rail_pending_start = RailWorldPoint{step.x,step.z};
+                            rail_pending_start_snap.reset(); rail_cursor_snap.reset(); rail_pending_control.reset();
+                            rail_current_path = {{step.x,step.z},{step.x2,step.z2}};
+                            rail_current_path_valid = rail_path_has_constructible_segments(rail_current_path);
+                            if (commit_rail_track(&step.reason)) { step.result="success"; step.reason="Applied"; }
+                            rail_pending_start.reset(); rail_current_path.clear();
+                            rail_selected_elevation=saved_mode; rail_track_count=saved_count;
+                            rail_target_height=saved_height; rail_start_elevation=saved_start_height;
+                        } else if (step.kind == "station" || step.kind == "depot") {
+                            const auto saved_option = player_ui.active_option;
+                            const auto saved_rotation = rail_placement_rotation;
+                            player_ui.active_option = step.kind == "depot" ? ui::UiControlId::RailDepot :
+                                step.layout == "island" ? ui::UiControlId::RailStationIsland :
+                                step.layout == "central" ? ui::UiControlId::RailStationCentral : ui::UiControlId::RailStationLocal;
+                            cursor = rail_cursor = {step.x,step.z};
+                            rail_placement_rotation=step.rotation;
+                            refresh_rail_facility_placement(step.kind == "station", step.kind == "depot");
+                            const auto& preview = step.kind == "station" ? rail_station_placement_preview : rail_depot_placement_preview;
+                            step.reason = preview.valid ? "CommitRejected" : std::string(preview.reason);
+                            {
+                                core::HitchScope residency("build-script-terrain-residency", "anchors", 1U);
+                                const auto anchor = step.kind == "station" ? rail_station_placement_origin : rail_cursor;
+                                if (terrain_heightfield.sample_height(anchor.x,anchor.y).status != terrain::TerrainSampleStatus::InvalidCoordinate)
+                                    terrain_heightfield.ensure_resident(terrain_heightfield.page_coord(anchor.x,anchor.y));
+                            }
+                            const bool placed = step.kind == "station" ? commit_rail_station(player_ui.active_option) : commit_rail_depot();
+                            if (placed) { step.result="success"; step.reason="Applied"; }
+                            player_ui.active_option=saved_option; rail_placement_rotation=saved_rotation;
+                        } else if (step.kind == "rail_demolish" || step.kind == "demolish_building") {
+                            cursor = {step.x,step.z};
+                            cursor_ray_origin[0]=step.x; cursor_ray_origin[1]=10000.0; cursor_ray_origin[2]=step.z;
+                            cursor_ray_direction[0]=0.0; cursor_ray_direction[1]=-1.0; cursor_ray_direction[2]=0.0;
+                            if (commit_world_demolition(step.kind == "rail_demolish" ? "rail" : "building")) {
+                                step.result="success"; step.reason="Applied";
+                            }
+                        } else if (step.kind == "terrain_lower" || step.kind == "terrain_level") {
                             terrain::TerrainBrush brush{};
                             brush.operation = terrain::TerrainEditOperation::RaiseLower;
                             brush.center_x = step.x; brush.center_z = step.z; brush.radius = step.radius;
                             brush.strength = -step.depth;
+                            if (step.kind == "terrain_level") {
+                                brush.operation=terrain::TerrainEditOperation::Level;
+                                brush.strength=1.0; brush.target_height=step.depth;
+                                brush.falloff=terrain::TerrainBrushFalloff::Constant;
+                            }
                             const auto edit = terrain::apply_terrain_brush(terrain_heightfield, brush);
-                            core::log_format(core::LogLevel::Info, "BuildScript: terrain_lower success={} pages={} samples={}",
-                                edit.success, edit.changed_pages.size(), edit.changed_samples);
-                            if (edit.success) refresh_after_terrain_edit(edit);
-                        } else
-                        std::visit([&](const auto& payload) { player_commands.enqueue(payload); }, step.payload);
-                        step.frame=rendered_frames + 1U; step.seconds=elapsed; step.executed=true;
-                        core::log_format(core::LogLevel::Info, "BuildScript: step {} exec frame={} t={:.6f} cmd={} result=unknown",
-                            build_script_next + 1U, step.frame, step.seconds, step.line);
+                            if (edit.success) {
+                                step.result=edit.changed_samples ? "success" : "noop"; step.reason="Applied";
+                                refresh_after_terrain_edit(edit);
+                            } else step.reason="TerrainEditRejected";
+                        } else {
+                            const auto sequence = std::visit([&](const auto& payload) { return player_commands.enqueue(payload); }, step.payload);
+                            if (const auto result = process_player_commands(sequence)) {
+                                step.result=result->success() ? (result->state_changed ? "success" : "noop") : "rejected";
+                                step.reason=std::string(result->message_key);
+                            } else step.reason="MissingCommandResult";
+                        }
+                        core::log_format(core::LogLevel::Info, "BuildScript: step {} exec frame={} t={:.6f} cmd={} result={} reason={}",
+                            build_script_next + 1U, step.frame, step.seconds, step.line, step.result, step.reason);
                         ++build_script_next;
-                        process_player_commands();
                     }
                 }
                 process_player_commands();
@@ -857,172 +930,7 @@
                     }
                     preview_upload_required = true;
                 }
-                rail_station_placement_preview = {};
-                if (rail_station_active) {
-                    const auto station_layout = rail_station_layout_for_control(
-                        player_ui.active_option);
-                    const auto platform_length = app::station_platform_length(station_layout, rail_station_platform_cars);
-                    const auto station_base_cost = rail_station_cost_for_layout(station_layout, platform_length);
-                    rail::RailStation candidate{};
-                    candidate.id = rail_network.next_station_id();
-                    candidate.layout = station_layout;
-                    candidate.platform_length_metres = platform_length;
-                    candidate.elevation_mode = player_ui.active_option == ui::UiControlId::RailStationElevated ? rail::RailElevationMode::Elevated :
-                        player_ui.active_option == ui::UiControlId::RailStationUnderground ? rail::RailElevationMode::Underground :
-                        (player_ui.active_option == ui::UiControlId::RailStationLocal || player_ui.active_option == ui::UiControlId::RailStationCentral || player_ui.active_option == ui::UiControlId::RailStationIsland) ?
-                            rail_selected_elevation : rail::RailElevationMode::Surface;
-                    candidate.x = cursor.x;
-                    candidate.z = cursor.y;
-                    candidate.passenger_capacity = station_layout == rail::RailStationLayout::CentralTenCar ?
-                        9600.0 : 2400.0;
-                    const auto initial_site = rail::rail_station_site_layout(candidate, rail_placement_rotation);
-                    placement::PlacementRequest request{};
-                    request.x = initial_site.footprint.center_x;
-                    request.z = initial_site.footprint.center_z;
-                    request.rotation = rail_placement_rotation;
-                    request.width = initial_site.footprint.width;
-                    request.depth = initial_site.footprint.depth;
-                    request.construction_cost = scaled_construction_cost(
-                        station_base_cost);
-                    request.capacity = station_layout == rail::RailStationLayout::CentralTenCar ?
-                        9600.0 : 2400.0;
-                    request.align_to_road = true;
-                    request.require_road_connection = true;
-                    request.snap_to_road = true;
-                    request.road_setback = 1.5;
-                    request.road_snap_radius = 24.0;
-                    const auto obstacles = placement_obstacles();
-                    rail_station_placement_preview = placement::solve(request, road_source,
-                        {}, construction_anarchy ? placement::PlacementRules{false, false} :
-                        placement::PlacementRules{true, false});
-                    // Snapping moves/rotates the asymmetric civil envelope.
-                    // Recover its track-centre anchor before construction; the
-                    // preview rectangle is deliberately not the station origin.
-                    candidate.x = candidate.z = 0.0;
-                    const auto relative_site = rail::rail_station_site_layout(candidate,
-                        rail_station_placement_preview.footprint.rotation);
-                    candidate.x = rail_station_placement_preview.footprint.x - relative_site.footprint.center_x;
-                    candidate.z = rail_station_placement_preview.footprint.z - relative_site.footprint.center_z;
-                    const auto facing = app::station_entrance_facing_road_heading(candidate,
-                        rail_station_placement_preview.footprint.rotation, road_source, corridor_runtime.bindings());
-                    rail_station_placement_preview.footprint.rotation = facing;
-                    rail_station_placement_preview.aligned_rotation = facing;
-                    // Axis is unchanged by a half-turn; recompute the asymmetric
-                    // origin from the actual next station ID and selected face.
-                    candidate.x = candidate.z = 0.0;
-                    const auto facing_site = rail::rail_station_site_layout(candidate, facing);
-                    candidate.x = rail_station_placement_preview.footprint.x - facing_site.footprint.center_x;
-                    candidate.z = rail_station_placement_preview.footprint.z - facing_site.footprint.center_z;
-                    rail_station_placement_origin = {candidate.x, candidate.z};
-                    rail_station_placement_site = rail::rail_station_site_layout(candidate,
-                        rail_station_placement_preview.footprint.rotation);
-                    const auto protected_parts = rail_station_placement_site.protected_footprints();
-                    if (rail_station_placement_preview.valid && !construction_anarchy &&
-                        std::any_of(protected_parts.begin(), protected_parts.end(), [&](const auto& part) {
-                            return std::any_of(obstacles.begin(), obstacles.end(), [&](const auto& obstacle) {
-                                return building::parcel_footprints_overlap(part,
-                                    {obstacle.x, obstacle.z, obstacle.width, obstacle.depth, obstacle.rotation});
-                            });
-                        })) {
-                        rail_station_placement_preview.valid = false;
-                        rail_station_placement_preview.failure = placement::PlacementFailure::Collision;
-                        rail_station_placement_preview.reason = "Collision";
-                    }
-                    if (rail_station_placement_preview.valid && !construction_anarchy &&
-                        std::any_of(protected_parts.begin(), protected_parts.end(),
-                            [&](const auto& part) { return footprint_intersects_surface_rail(rail_network, part); })) {
-                        rail_station_placement_preview.valid = false;
-                        rail_station_placement_preview.failure = placement::PlacementFailure::InfrastructureConflict;
-                        rail_station_placement_preview.reason = "RailOccupied";
-                    }
-                    if (rail_station_placement_preview.valid && !construction_anarchy &&
-                        std::any_of(protected_parts.begin(), protected_parts.end(),
-                            [&](const auto& part) { return footprint_intersects_surface_road(road_source, part); })) {
-                        rail_station_placement_preview.valid = false;
-                        rail_station_placement_preview.failure = placement::PlacementFailure::InfrastructureConflict;
-                        rail_station_placement_preview.reason = "RoadOccupied";
-                    }
-                    if (rail_station_placement_preview.valid && !construction_anarchy &&
-                        std::any_of(protected_parts.begin(), protected_parts.end(),
-                            [&](const auto& part) { return !terrain_supports_parcel_facility(terrain_heightfield, part); })) {
-                        rail_station_placement_preview.valid = false;
-                        rail_station_placement_preview.failure = placement::PlacementFailure::InvalidLocation;
-                        rail_station_placement_preview.reason = "TerrainUneven";
-                    }
-                    if (rail_station_placement_preview.valid &&
-                        scaled_construction_cost(station_base_cost) >
-                            visual_finance.available_construction_cash() + 1.0e-6) {
-                        rail_station_placement_preview.valid = false;
-                        rail_station_placement_preview.failure = placement::PlacementFailure::InsufficientFunds;
-                        rail_station_placement_preview.reason = "InsufficientFunds";
-                    }
-                    preview_upload_required = true;
-                }
-                rail_depot_placement_preview = {};
-                if (rail_depot_active) {
-                    // The cursor is the visible depot throat. The complete
-                    // yard extends behind it and may be placed before any
-                    // track exists; its generated throat node is connected by
-                    // an ordinary subsequent rail gesture.
-                    const auto site = rail_depot_site(rail_cursor.x, rail_cursor.y,
-                        rail_placement_rotation);
-                    placement::PlacementRequest request{};
-                    request.x = site.footprint.center_x;
-                    request.z = site.footprint.center_z;
-                    request.rotation = site.footprint.rotation;
-                    request.width = site.footprint.width;
-                    request.depth = site.footprint.depth;
-                    request.construction_cost = scaled_construction_cost(
-                        rail_depot_construction_cost);
-                    request.capacity = 8.0;
-                    request.align_to_road = false;
-                    request.require_road_connection = false;
-                    const auto obstacles = placement_obstacles();
-                    rail_depot_placement_preview = placement::solve(request, road_source,
-                        obstacles, construction_anarchy ? placement::PlacementRules{false, false} :
-                            placement::PlacementRules{false, true});
-                    bool rail_conflict = false;
-                    if (!construction_anarchy) {
-                        for (const auto& edge : rail_network.edges()) {
-                            if (!edge.enabled || edge.station_internal) continue;
-                            const auto from = std::find_if(rail_network.nodes().begin(), rail_network.nodes().end(),
-                                [&edge](const auto& node) { return node.id == edge.from; });
-                            const auto to = std::find_if(rail_network.nodes().begin(), rail_network.nodes().end(),
-                                [&edge](const auto& node) { return node.id == edge.to; });
-                            if (from != rail_network.nodes().end() && to != rail_network.nodes().end() &&
-                                building::parcel_footprint_intersects_segment(site.footprint,
-                                    from->x, from->z, to->x, to->z, 1.70)) {
-                                rail_conflict = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (rail_conflict) {
-                        rail_depot_placement_preview.valid = false;
-                        rail_depot_placement_preview.failure = placement::PlacementFailure::InfrastructureConflict;
-                        rail_depot_placement_preview.reason = "RailOccupied";
-                    }
-                    if (rail_depot_placement_preview.valid && !construction_anarchy &&
-                        footprint_intersects_surface_road(road_source, site.footprint)) {
-                        rail_depot_placement_preview.valid = false;
-                        rail_depot_placement_preview.failure = placement::PlacementFailure::InfrastructureConflict;
-                        rail_depot_placement_preview.reason = "RoadOccupied";
-                    }
-                    if (rail_depot_placement_preview.valid && !construction_anarchy &&
-                        !terrain_supports_parcel_facility(terrain_heightfield, site.footprint)) {
-                        rail_depot_placement_preview.valid = false;
-                        rail_depot_placement_preview.failure = placement::PlacementFailure::InvalidLocation;
-                        rail_depot_placement_preview.reason = "TerrainUneven";
-                    }
-                    if (rail_depot_placement_preview.valid &&
-                        scaled_construction_cost(rail_depot_construction_cost) >
-                            visual_finance.available_construction_cash() + 1.0e-6) {
-                        rail_depot_placement_preview.valid = false;
-                        rail_depot_placement_preview.failure = placement::PlacementFailure::InsufficientFunds;
-                        rail_depot_placement_preview.reason = "InsufficientFunds";
-                    }
-                    preview_upload_required = true;
-                }
+                refresh_rail_facility_placement(rail_station_active, rail_depot_active);
                 if (road_tool.placing() && (previous_preview.points.empty() || previous_preview.points.back().x != cursor.x || previous_preview.points.back().y != cursor.y)) preview_upload_required = true;
                 if (!road_upgrade_mode && (road_pointer_active != uploaded_road_cursor_active ||
                     (road_pointer_active &&

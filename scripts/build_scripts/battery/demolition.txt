@@ -1,0 +1,9 @@
+# --city 1000 --terrain natural; fresh isolated city per file.
+# Times are wall seconds after ready/warmup. All operations use the player path.
+# Building target is an existing fixture parcel; verify result (growth may change its occupancy).
+0 terrain_level -300 300 300 10
+8 road -500 150 -100 150 local
+16 rail -500 250 -100 250 lanes=4 ground
+24 demolish_road -300 150
+32 rail_demolish -300 243.4
+40 demolish_building 272.048 365.85

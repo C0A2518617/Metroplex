@@ -1,4 +1,5 @@
-        const auto process_player_commands = [&] {
+        const auto process_player_commands = [&](std::uint64_t measured_sequence = 0U) {
+            std::optional<ui::PlayerCommandResult> measured_result;
             terrain_water_publish(true);
             core::HitchScope hitch_scope_1("commands", "roads", road_source.segments().size());
             const auto road_profile_unlocked = [&](transport::RoadProfile profile) {
@@ -31,6 +32,7 @@
                             false, false, result.estimated_cost, gate_cash_before, visual_finance.cash_balance(), result.message_key, unsigned(result.code), result.code == ui::CommandResultCode::InsufficientFunds);
                     notification_feed.push(result.message_key, ui::NotificationSeverity::Warning, utility_tick);
                     core::log_format(core::LogLevel::Warning, "Player command {} rejected: {}", command.sequence, result.message_key);
+                    if (command.sequence == measured_sequence) measured_result = result;
                     continue;
                 }
                 std::visit([&](const auto& payload) {
@@ -712,6 +714,7 @@
                         }
                     }
                 }, command.payload);
+                if (command.sequence == measured_sequence) measured_result = result;
                 if (roads_zones_gate_requested && roads_zones_gate.opened())
                     roads_zones_gate.command(command.sequence, utility_tick, gate_command_kind, gate_command_kind != "forbidden",
                         result.success(), result.state_changed, result.estimated_cost, gate_cash_before, visual_finance.cash_balance(), result.message_key, unsigned(result.code), result.code == ui::CommandResultCode::InsufficientFunds);
@@ -770,6 +773,7 @@
                 }
             }
             notification_feed.expire(utility_tick);
+            return measured_result;
         };
         const auto clear_player_views = [&] {
             cancel_station_extension();

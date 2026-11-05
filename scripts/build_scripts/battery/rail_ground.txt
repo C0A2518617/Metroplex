@@ -1,0 +1,10 @@
+# --city 1000 --terrain natural; fresh isolated city per file.
+# Times are wall seconds after ready/warmup. All operations use the player path.
+# Prepared flat site; 80m and 520m for each lane count. The preparation has its own measured step.
+0 terrain_level -350 320 450 10
+8 rail -620 120 -540 120 lanes=1 ground
+16 rail -620 185 -100 185 lanes=1 ground
+24 rail -620 250 -540 250 lanes=2 ground
+32 rail -620 315 -100 315 lanes=2 ground
+40 rail -620 380 -540 380 lanes=4 ground
+48 rail -620 445 -100 445 lanes=4 ground

@@ -63,18 +63,19 @@ struct AsyncRailMesh::State {
     struct Scene {
         rail::RailNetwork rail;
         transport::RoadNetworkSource roads;
-        terrain::TerrainHeightfield terrain;
+        // An immutable copy shared between scenes while the terrain content is unchanged. It replaces the
+        // former capture/restore of the persistent state, which took about half a second on the main thread
+        // for every rail or road change.
+        std::shared_ptr<const terrain::TerrainHeightfield> terrain;
         bool static_station_information = true;
         Scene(const rail::RailNetwork& network, const transport::RoadNetworkSource& source,
-            const terrain::TerrainHeightfield& heightfield, bool information)
-            : rail(network), roads(source), terrain(heightfield.config()), static_station_information(information) {
-            std::string error;
-            if (!terrain.restore_persistent_state(heightfield.capture_persistent_state(), &error))
-                throw std::runtime_error("rail mesh terrain snapshot: " + error);
-        }
+            std::shared_ptr<const terrain::TerrainHeightfield> heightfield, bool information)
+            : rail(network), roads(source), terrain(std::move(heightfield)), static_station_information(information) {}
     };
     struct Output { RailMeshResult result; std::uint64_t epoch; };
     std::uint64_t epoch = 1, rail_hash = 0, road_stamp = 0, terrain_hash = 0;
+    std::shared_ptr<const terrain::TerrainHeightfield> terrain_snapshot;
+    std::uint64_t terrain_snapshot_hash = 0;
     std::shared_ptr<const Scene> scene;
     std::future<Output> running;
     // Join before destroying snapshots and futures, including on shutdown.
@@ -97,7 +98,11 @@ bool AsyncRailMesh::prepare(const rail::RailNetwork& rail,
     if (state.scene && state.rail_hash == rail_hash && state.road_stamp == roads.change_stamp() &&
         state.terrain_hash == terrain_hash &&
         state.scene->static_station_information == static_station_information) return false;
-    auto scene = std::make_shared<State::Scene>(rail, roads, terrain, static_station_information);
+    if (!state.terrain_snapshot || state.terrain_snapshot_hash != terrain_hash) {
+        state.terrain_snapshot = terrain.render_world_snapshot();
+        state.terrain_snapshot_hash = terrain_hash;
+    }
+    auto scene = std::make_shared<State::Scene>(rail, roads, state.terrain_snapshot, static_station_information);
     ++state.epoch;
     state.rail_hash = rail_hash;
     state.road_stamp = roads.change_stamp();
@@ -113,7 +118,7 @@ bool AsyncRailMesh::request(RoadRenderBounds bounds, CorridorRenderLod lod) {
     auto task = std::make_shared<std::packaged_task<State::Output()>>(
         [scene = state.scene, epoch = state.epoch, bounds, lod] {
             const auto started = std::chrono::steady_clock::now();
-            auto mesh = build_rail_mesh(scene->rail, 0.0, &scene->terrain, &bounds, &scene->roads, lod, scene->static_station_information);
+            auto mesh = build_rail_mesh(scene->rail, 0.0, scene->terrain.get(), &bounds, &scene->roads, lod, scene->static_station_information);
             const double elapsed = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - started).count();
             return State::Output{RailMeshResult{std::move(mesh), bounds, lod, elapsed}, epoch};

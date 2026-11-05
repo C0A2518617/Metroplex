@@ -1,0 +1,9 @@
+# --city 1000 --terrain natural; fresh isolated city per file.
+# Times are wall seconds after ready/warmup. All operations use the player path.
+# Untouched rolling terrain. Same alignments as rail_ground; inspect rejection reasons before comparing.
+0 rail -620 120 -540 120 lanes=1 ground
+8 rail -620 185 -100 185 lanes=1 ground
+16 rail -620 250 -540 250 lanes=2 ground
+24 rail -620 315 -100 315 lanes=2 ground
+32 rail -620 380 -540 380 lanes=4 ground
+40 rail -620 445 -100 445 lanes=4 ground

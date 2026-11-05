@@ -1,0 +1,8 @@
+# --city 1000 --terrain natural; fresh isolated city per file.
+# Times are wall seconds after ready/warmup. All operations use the player path.
+0 terrain_level -300 300 430 10
+8 road -100 40 -100 640 local
+16 station -130 150 local 0
+24 station -130 300 island 0
+32 station -130 500 central 0
+40 depot -450 200 0
