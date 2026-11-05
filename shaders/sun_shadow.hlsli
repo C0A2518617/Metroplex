@@ -120,6 +120,16 @@ float sampleSunCascade(float3 clip, uint cascade, float3 normal) {
     float texelWorld = span * cascadeTexel;
     float bias = (.012 + texelWorld * .65) * materialTuning.z *
         (1 + (1-saturate(dot(normal,sunDirection))) * .7) / (9.5 * span);
+#if defined(METROPLEX_AUTHORED_LIGHT) && METROPLEX_AUTHORED_LIGHT
+    // Authored opaque budget variant only. Keep receiver offset, depth bias,
+    // cascade selection/blending and shadow strength shared with the full PS.
+    // No blocker search/PCSS: four stable bilinear comparison taps per cascade.
+    float visibility=0;
+    [unroll] for(uint i=0;i<4;++i)
+        visibility+=directionalShadow.SampleCmpLevelZero(shadowSampler,
+            float3(sunCascadeUv(uv+captureRotate(float2((i&1)?.5:-.5,(i&2)?.5:-.5))*cascadeTexel,cascade),cascade),clip.z-bias);
+    return visibility*.25f;
+#else
     float radius = .85;
     [branch] if (shadowQuality > 1.5 && !reducedFilter && materialResponse.z > .5) {
         // Bounded solar-disk filtering on High; lower tiers keep 4/9 taps.
@@ -173,6 +183,7 @@ float sampleSunCascade(float3 clip, uint cascade, float3 normal) {
         }
     }
     return visibility/16;
+#endif
 }
 
 float directionalShadowFactor(float3 position, float3 normal) {
