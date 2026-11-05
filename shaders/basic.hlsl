@@ -4368,9 +4368,18 @@ void foliagePrepassPS(PixelInput input) {
 // Mixed overlay buffers are replayed through two explicit PSOs. Opaque
 // surfaces keep HDR alpha > 1 as their reflection guide without blending it
 // as opacity; genuine fades and smoke retain their physical alpha separately.
-float4 authoredOpaquePS(PixelInput input) : SV_TARGET {
+// Shared coverage evaluator for colour and depth-only authored draws. The
+// prepass ignores the returned colour: DXC removes every calculation that does
+// not feed clip/discard, including lighting and colour-only texture reads.
+// Keep the complete material dispatch here so new cutouts cannot drift between
+// passes (including baked LOD, retail, optional props and texture alpha).
+float4 evaluateAuthoredOpaqueCoverage(PixelInput input) {
     clip(is_authored_clear_glazing(input.traffic,input.roadProfile,input.assetMaterial) ? -1.0f : 1.0f);
     return mainPS(input);
+}
+
+float4 authoredOpaquePS(PixelInput input) : SV_TARGET {
+    return evaluateAuthoredOpaqueCoverage(input);
 }
 
 float4 opaqueOverlayPS(PixelInput input) : SV_TARGET {

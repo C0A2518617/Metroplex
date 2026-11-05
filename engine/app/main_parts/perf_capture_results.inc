@@ -98,6 +98,7 @@
                 perf_accumulator.terrain_material_cache_early_occluder_frames += metrics.terrain_material_cache_early_occluders;
                 perf_accumulator.vegetation_color_instances += metrics.vegetation_color_instances;
                 perf_accumulator.gpu_foliage_prepass_ms += metrics.gpu_foliage_prepass_ms;
+                perf_accumulator.gpu_early_building_prepass_ms += metrics.gpu_early_building_prepass_ms;
                 for (std::size_t phase = 0; phase < 2; ++phase)
                     perf_accumulator.gpu_early_building_detail_ms[phase] +=
                         metrics.gpu_early_building_detail_ms[phase];
@@ -775,6 +776,7 @@
                         << "\ngpu_post_ms=" << perf_accumulator.gpu_phase_ms[4] / n
                         << "\ngpu_native_ui_ms=" << perf_accumulator.gpu_phase_ms[5] / n
                         << "\ngpu_early_buildings_ms=" << perf_accumulator.gpu_scene_detail_ms[0] / n
+                        << "\ngpu_early_building_prepass_ms=" << perf_accumulator.gpu_early_building_prepass_ms / n
                         << "\ngpu_early_building_color_ms=" << perf_accumulator.gpu_early_building_detail_ms[0] / n
                         << "\ngpu_early_fallback_depth_ms=" << perf_accumulator.gpu_early_building_detail_ms[1] / n
                         << "\ngpu_early_building_mesh_ms=" << perf_accumulator.gpu_early_building_color_detail_ms[0] / n

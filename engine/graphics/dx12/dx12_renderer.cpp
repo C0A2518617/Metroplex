@@ -1354,6 +1354,8 @@ void Dx12Renderer::create_graphics_pipeline() {
     const auto authored_opaque_pixel_shader = read_binary_file(
         shader_directory / "authored_opaque_ps.cso");
     const auto aerial_authored_pixel_shader = read_binary_file(shader_directory / "aerial_authored_ps.cso");
+    const auto authored_prepass_shader = read_binary_file(shader_directory / "authored_prepass_ps.cso");
+    const auto aerial_authored_prepass_shader = read_binary_file(shader_directory / "aerial_authored_prepass_ps.cso");
     const auto aerial_glass_pixel_shader = read_binary_file(shader_directory / "aerial_glass_ps.cso");
     const auto aerial_actor_pixel_shader = read_binary_file(shader_directory / "aerial_actor_ps.cso");
     const auto stock_actor_vertex_shader = read_binary_file(shader_directory / "aerial_actor_vs.cso");
@@ -1573,6 +1575,42 @@ void Dx12Renderer::create_graphics_pipeline() {
     aerial_authored_culled_description.RasterizerState.CullMode=D3D12_CULL_MODE_BACK;
     throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&aerial_authored_culled_description,
         IID_PPV_ARGS(&aerial_authored_culled_pipeline_state_)),"CreateGraphicsPipelineState(aerial authored culled)");
+    std::array<wchar_t,3> building_prepass_value{};
+    const auto building_prepass_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_BUILDING_DEPTH_PREPASS",
+        building_prepass_value.data(),static_cast<DWORD>(building_prepass_value.size()));
+    // On by default (a 9,600 population city: opaque building colour 273 -> 203 ms of GPU on the 7530U; frozen
+    // frames differ from the non-prepass image in 1 of 2 million pixels). Only the exact value "0" disables it.
+    building_depth_prepass_enabled_=!(building_prepass_length==1U && building_prepass_value[0]==L'0');
+    std::array<D3D12_GRAPHICS_PIPELINE_STATE_DESC,4> authored_prepass_descriptions{};
+    const auto create_authored_prepass=[&](const D3D12_GRAPHICS_PIPELINE_STATE_DESC& colour,std::size_t slot) {
+        auto& depth=authored_prepass_descriptions[slot];
+        depth=colour;
+        const auto& shader=slot>=2U ? aerial_authored_prepass_shader : authored_prepass_shader;
+        depth.PS={shader.data(),shader.size()};
+        for(auto& target:depth.BlendState.RenderTarget) {
+            target.BlendEnable=FALSE;
+            target.LogicOpEnable=FALSE;
+            target.RenderTargetWriteMask=0U;
+        }
+        depth.RasterizerState.DepthBias=1;
+        depth.DepthStencilState.DepthWriteMask=D3D12_DEPTH_WRITE_MASK_ALL;
+        // Retain the colour stencil test, but leave all stencil ownership to
+        // the colour pass. Current authored PSOs have stencil disabled.
+        auto& stencil=depth.DepthStencilState;
+        stencil.StencilWriteMask=0U;
+        stencil.FrontFace.StencilFailOp=stencil.FrontFace.StencilDepthFailOp=
+            stencil.FrontFace.StencilPassOp=D3D12_STENCIL_OP_KEEP;
+        stencil.BackFace.StencilFailOp=stencil.BackFace.StencilDepthFailOp=
+            stencil.BackFace.StencilPassOp=D3D12_STENCIL_OP_KEEP;
+        throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&depth,
+            IID_PPV_ARGS(&authored_prepass_pipeline_states_[slot])),"CreateGraphicsPipelineState(authored depth prepass)");
+    };
+    create_authored_prepass(authored_opaque_description,0U);
+    create_authored_prepass(authored_opaque_culled_description,1U);
+    create_authored_prepass(aerial_authored_description,2U);
+    create_authored_prepass(aerial_authored_culled_description,3U);
+    core::log_format(core::LogLevel::Info,"Experimental building depth prepass enabled={} (default OFF; exact 1 enables)",
+        building_depth_prepass_enabled_);
     constexpr D3D12_INPUT_ELEMENT_DESC foliage_instance_elements[] = {
         {"POSITION",0,DXGI_FORMAT_R32G32B32_FLOAT,0,0,D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,0},
         {"COLOR",0,DXGI_FORMAT_R32G32B32A32_FLOAT,0,12,D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,0},
@@ -1895,6 +1933,8 @@ void Dx12Renderer::create_graphics_pipeline() {
     make_dictionary_pipeline(authored_opaque_culled_pipeline_state_.Get(),authored_opaque_culled_description);
     make_dictionary_pipeline(aerial_authored_pipeline_state_.Get(),aerial_authored_description);
     make_dictionary_pipeline(aerial_authored_culled_pipeline_state_.Get(),aerial_authored_culled_description);
+    for(std::size_t slot=0U;slot<authored_prepass_pipeline_states_.size();++slot)
+        make_dictionary_pipeline(authored_prepass_pipeline_states_[slot].Get(),authored_prepass_descriptions[slot]);
     make_dictionary_pipeline(aerial_glass_pipeline_state_.Get(),aerial_glass_description);
     make_dictionary_pipeline(authored_glass_pipeline_state_.Get(),authored_glass_description);
     make_dictionary_pipeline(tinted_glass_pipeline_state_.Get(),tinted_glass_description);
@@ -7487,15 +7527,17 @@ void Dx12Renderer::read_gpu_timestamp(std::uint32_t frame) {
         frame_metrics_.gpu_vegetation_split_ms[phase]=values[last]>=values[first] ?
             static_cast<double>(values[last]-values[first])*1000.0/static_cast<double>(timestamp_frequency_) : 0.0;
     }
+    frame_metrics_.gpu_early_building_prepass_ms = building_depth_prepass_enabled_ && opaque_buildings_first_ && values[50] >= values[20] ?
+        static_cast<double>(values[50]-values[20]) * 1000.0 / static_cast<double>(timestamp_frequency_) : 0.0;
     constexpr std::array<std::array<std::size_t, 2>, 2> early_building_timestamps{{
-        {{20,27}}, {{27,21}}}};
+        {{50,27}}, {{27,21}}}};
     for (std::size_t phase = 0; phase < early_building_timestamps.size(); ++phase) {
         const auto [first,last] = early_building_timestamps[phase];
         frame_metrics_.gpu_early_building_detail_ms[phase] = values[last] >= values[first] ?
             static_cast<double>(values[last]-values[first]) * 1000.0 /
                 static_cast<double>(timestamp_frequency_) : 0.0;
     }
-    constexpr std::array<std::size_t,4> early_building_color_timestamps{20U,28U,29U,27U};
+    constexpr std::array<std::size_t,4> early_building_color_timestamps{50U,28U,29U,27U};
     for (std::size_t phase = 0; phase < frame_metrics_.gpu_early_building_color_detail_ms.size(); ++phase) {
         const auto first = early_building_color_timestamps[phase];
         const auto last = early_building_color_timestamps[phase + 1U];
@@ -8534,7 +8576,8 @@ void Dx12Renderer::render_frame() {
         gpu_budget_status().material_scale<.5F &&
         facade_feature_pixels>0.F && facade_feature_pixels<=.71F &&
         terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None && disaster_shake_[3]<=0.F;
-    const auto draw_authored_tiles = [&](const auto& constants, bool shadows, const auto& colour_constants) {
+    const auto draw_authored_tiles = [&](const auto& constants, bool shadows, const auto& colour_constants,
+        bool depth_prepass = false) {
         if (!authored_building_tiles_visible_) return;
         // Double-sided cards and deliberately reversed faces remain intact at
         // full material quality. The lowest GPU tier can discard backfaces in
@@ -8542,6 +8585,11 @@ void Dx12Renderer::render_frame() {
         auto* ordinary=shadows ? road_shadow_pipeline_state_.Get() : aerial_materials ?
             (authored_culling_?aerial_authored_culled_pipeline_state_.Get():aerial_authored_pipeline_state_.Get()) : (gpu_budget_status().material_scale < .5F ?
                 authored_opaque_culled_pipeline_state_.Get() : authored_opaque_pipeline_state_.Get());
+        if(depth_prepass) {
+            const std::size_t slot=aerial_materials ? (authored_culling_ ? 3U : 2U) :
+                (gpu_budget_status().material_scale < .5F ? 1U : 0U);
+            ordinary=authored_prepass_pipeline_states_[slot].Get();
+        }
         const MeshVisibilityFrustum frustum(constants, !shadows);
         const MeshVisibilityFrustum range_frustum(shadows ? constants : colour_constants,!shadows);
         for (const auto& [key, tile] : authored_building_tiles_) {
@@ -8556,7 +8604,8 @@ void Dx12Renderer::render_frame() {
             },
                 [&](std::uint32_t first,std::uint32_t count) {
                     if(!bound) { bind_authored_tile(tile,ordinary); bound=true; }
-                    counted_draw_indexed(shadows ? DrawPass::ShadowStatic : DrawPass::BuildingTiles, count,1U,first,0,0U);
+                    counted_draw_indexed(shadows ? DrawPass::ShadowStatic :
+                        depth_prepass ? DrawPass::Other : DrawPass::BuildingTiles, count,1U,first,0,0U);
                     ++frame_metrics_.draw_calls;
                     frame_metrics_.triangles += count/3U;
                 });
@@ -9938,13 +9987,19 @@ void Dx12Renderer::render_frame() {
         constants.clip_max_z = overview_mesh==industrial_smoke_pass ? smoke_animation_time_ : water_animation_time_;
         command_list_->SetGraphicsRoot32BitConstants(3, 11, &constants, 0);
     };
-    const auto draw_opaque_buildings = [&] {
+    const auto draw_opaque_buildings = [&](bool depth_prepass = false) {
     // Authored opaque meshes use the ordinary basic VS, not the foliage VS.
     // Their HDR alpha above one stores the reflection guide, NOT opacity.
     // Alpha blending it subtracts the wall behind a pane (1 - alpha < 0)
     // and turns otherwise valid glazing radiance into black/blue holes.
     command_list_->SetPipelineState(aerial_materials ? (authored_culling_?aerial_authored_culled_pipeline_state_.Get():
         aerial_authored_pipeline_state_.Get()) : authored_opaque_pipeline_state_.Get());
+    if(depth_prepass) {
+        // The merged full-material mesh is double-sided, even when its tiles
+        // use the low-budget culled PSO. Match each colour path independently.
+        const std::size_t slot=aerial_materials ? (authored_culling_ ? 3U : 2U) : 0U;
+        command_list_->SetPipelineState(authored_prepass_pipeline_states_[slot].Get());
+    }
     bind_information(1U);
     if (draw_buildings && (authored_building_index_count_ > 0U || authored_building_tiles_visible_ || (wind_hdr_v1_enabled_ && !pending_wind_hdr_v1_.legacy_geometry.indices.empty()))) {
         if (building_texture_heap_) {
@@ -9962,19 +10017,19 @@ void Dx12Renderer::render_frame() {
         command_list_->IASetVertexBuffers(0, 2, vertex_views);
         command_list_->IASetIndexBuffer(&index_view);
         const auto draw_color_range = [&](std::uint32_t first, std::uint32_t count) {
-            counted_draw_indexed(DrawPass::BuildingMesh, count, 1, first, 0, 0);
+            counted_draw_indexed(depth_prepass ? DrawPass::Other : DrawPass::BuildingMesh, count, 1, first, 0, 0);
             ++frame_metrics_.draw_calls;
             frame_metrics_.triangles += count / 3U;
         };
         draw_visible_mesh_ranges(authored_visibility_ranges_,
             detail_camera_constants, true, draw_color_range, authored_culling_);
         }
-        if(opaque_buildings_first_) command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
+        if(opaque_buildings_first_ && !depth_prepass) command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
             timestamp_start + 28U);
-        draw_authored_tiles(detail_camera_constants, false,camera_constants);
-        if(opaque_buildings_first_) command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
+        draw_authored_tiles(detail_camera_constants, false,camera_constants,depth_prepass);
+        if(opaque_buildings_first_ && !depth_prepass) command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
             timestamp_start + 29U);
-        if(wind_hdr_v1_enabled_) {
+        if(wind_hdr_v1_enabled_ && !depth_prepass) {
             // Ordinary merged/tile wind color uses this SAME general camera.
             // draw_authored_tiles(detail_camera_constants,...) only culls with
             // its argument; it does not change root0. Make the wind bind and
@@ -9984,7 +10039,7 @@ void Dx12Renderer::render_frame() {
                 wind_hdr_v1_actual_color_camera->data(),0U);
             draw_wind_hdr_v1(false);
         }
-    } else if(opaque_buildings_first_) {
+    } else if(opaque_buildings_first_ && !depth_prepass) {
         // Empty authored scenes still own these query slots. Leaving them
         // unwritten reads stale/zero timestamps and invents enormous wind time.
         command_list_->EndQuery(timestamp_query_heap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,timestamp_start+28U);
@@ -10228,12 +10283,16 @@ void Dx12Renderer::render_frame() {
     }
     command_list_->OMSetStencilRef(1U);
     // Populate opaque building depth before expensive ground/road shading.
-    // Authored colour draws move forward; fallback instances use a depth-only
-    // prepass so their original colour ordering is preserved. Both reuse the
-    // resident buffers and depth target. Glass follows all opaque colour work.
+    // Authored colour draws move forward, optionally after their clip-only
+    // depth prepass. Fallback instances keep their existing depth-only prepass
+    // and colour ordering. All reuse the resident buffers and depth target.
+    // Glass follows all opaque colour work; wind HDR v1 has no added prepass.
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 20U);
     const auto opaque_triangles_begin = frame_metrics_.triangles;
     if (opaque_buildings_first_) {
+        if(building_depth_prepass_enabled_) draw_opaque_buildings(true);
+        command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
+            timestamp_start + 50U);
         draw_opaque_buildings();
         command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
             timestamp_start + 27U);
@@ -10247,6 +10306,8 @@ void Dx12Renderer::render_frame() {
             command_list_->SetGraphicsRoot32BitConstant(2U, road_texture_slices_, 0U);
         }
     } else {
+        command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
+            timestamp_start + 50U);
         command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
             timestamp_start + 28U);
         command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
@@ -11366,7 +11427,10 @@ void Dx12Renderer::render_frame() {
         frame_metrics_.vegetation_split_triangles[0] - frame_metrics_.vegetation_split_triangles[1];
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 18U);
     const auto details_triangles_begin = frame_metrics_.triangles;
-    if (!opaque_buildings_first_) draw_opaque_buildings();
+    if (!opaque_buildings_first_) {
+        if(building_depth_prepass_enabled_) draw_opaque_buildings(true);
+        draw_opaque_buildings();
+    }
     // Detail/prop streams can mix opaque reflective surfaces with genuine
     // fades. Keep the mutually-exclusive pixel shaders (HDR reflection guide
     // is not opacity). The opt-in path skips only proven rejected triangles,
@@ -13163,6 +13227,7 @@ void Dx12Renderer::shutdown() noexcept {
     road_texture_bytes_ = 0;
     building_pipeline_state_.Reset();
     building_depth_pipeline_state_.Reset();
+    for(auto& pipeline:authored_prepass_pipeline_states_)pipeline.Reset();
     foliage_instance_pipeline_state_.Reset();
     foliage_instance_shadow_pipeline_state_.Reset();
     foliage_billboard_pipeline_state_.Reset();

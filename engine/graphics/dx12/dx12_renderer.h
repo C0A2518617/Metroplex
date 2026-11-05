@@ -151,7 +151,7 @@ struct NativeGlassSnapshot {
 class Dx12Renderer final : public rhi::RenderDevice {
 public:
     static constexpr std::uint32_t frame_count = 2;
-    static constexpr std::uint32_t timestamps_per_frame = 50;
+    static constexpr std::uint32_t timestamps_per_frame = 51;
 
     Dx12Renderer();
     ~Dx12Renderer() override;
@@ -939,6 +939,7 @@ public:
         std::array<std::size_t, 3> vegetation_split_triangles{};
         bool terrain_material_cache_early_occluders = false;
         double gpu_foliage_prepass_ms = 0.0;
+        double gpu_early_building_prepass_ms = 0.0;
         // Authored building colour, then fallback instance depth preparation.
         std::array<double, 2> gpu_early_building_detail_ms{};
         // Authored mesh, authored tiles, then wind geometry within the colour pass.
@@ -1122,6 +1123,9 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> authored_opaque_culled_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_authored_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_authored_culled_pipeline_state_;
+    // Full, full culled, aerial, aerial culled; colour PSOs retain their state.
+    std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,4> authored_prepass_pipeline_states_;
+    bool building_depth_prepass_enabled_ = false;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_glass_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_actor_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> stock_actor_pipeline_state_,stock_actor_transparent_pipeline_state_;

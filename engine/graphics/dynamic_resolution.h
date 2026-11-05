@@ -15,6 +15,10 @@ public:
     static constexpr std::uint32_t over_frames = 30U;
     static constexpr std::uint32_t under_frames = 90U;
     static constexpr std::uint32_t settle_frames = 30U;
+    // A scene far over budget may drop below the configured minimum. A blurry but playable image beats a slide
+    // show: this only applies while the measured GPU time exceeds the target by overload_factor.
+    static constexpr float overload_floor = .35F;
+    static constexpr float overload_factor = 2.5F;
 
     [[nodiscard]] static float automatic_target_ms(unsigned fps) noexcept {
         return 1000.F / std::clamp(fps, 30U, 240U) * .92F;
@@ -31,7 +35,8 @@ public:
             scale_ = maximum;
             return std::abs(scale_ - previous) >= 1.e-4F;
         }
-        scale_ = std::clamp(scale_, minimum, maximum);
+        // The scale may sit below `minimum` after an overload; it only rises again when the cost allows it.
+        scale_ = std::clamp(scale_, std::min(minimum, overload_floor), maximum);
         if (target_ms != target_ms_ || minimum != minimum_ || maximum != maximum_) {
             target_ms_ = target_ms; minimum_ = minimum; maximum_ = maximum;
             restart();
@@ -67,13 +72,14 @@ public:
             under_ms_ = 0.F;
             over_ms_ += elapsed;
             // Scene pixels cannot repair a budget consumed by shadows/UI.
+            const float floor_scale = ema_ms_ > target_ms * overload_factor ? std::min(minimum, overload_floor) : minimum;
             if (over_ms_ + .1F >= over_frames * (1000.F / 60.F) &&
-                scale_ > minimum + 1.e-4F && fixed_ms_ < target_ms * .95F) {
+                scale_ > floor_scale + 1.e-4F && fixed_ms_ < target_ms * .95F) {
                 const float estimate = scale_ * std::sqrt(std::max(.1F, target_ms * .97F - fixed_ms_) / variable);
                 const float stepped = std::floor(estimate / step + 1.0e-4F) * step;
                 const float maximum_drop = ema_ms_ > target_ms * 1.5F ? .10F : step;
-                scale_ = std::clamp(stepped, std::max(minimum, scale_ - maximum_drop),
-                    scale_ - std::min(step, scale_ - minimum));
+                scale_ = std::clamp(stepped, std::max(floor_scale, scale_ - maximum_drop),
+                    scale_ - std::min(step, scale_ - floor_scale));
             }
         } else {
             over_ms_ = 0.F;

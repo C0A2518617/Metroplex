@@ -30,9 +30,15 @@ int main() {
         DynamicResolutionController controller;
         CHECK(feed(controller, 600U, 280.F, target) < .8F);
     }
-    {   // The scale never leaves its limits.
+    {   // A scene far over budget may go below the configured minimum (0.5), but never below the overload floor.
         DynamicResolutionController controller;
-        const float scale = feed(controller, 4000U, 280.F, target);
+        const float scale = feed(controller, 6000U, 280.F, target);
+        CHECK(scale < .5F);
+        CHECK(scale >= DynamicResolutionController::overload_floor - 1.e-4F);
+    }
+    {   // A merely heavy scene (not past the overload factor) stays at the configured minimum.
+        DynamicResolutionController controller;
+        const float scale = feed(controller, 6000U, 30.F, target);
         CHECK(scale >= .5F - 1.e-4F);
     }
     {   // A single stall far beyond anything a loaded frame takes is not a load measurement.
