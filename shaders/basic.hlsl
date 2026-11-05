@@ -8,6 +8,11 @@
 #ifndef METROPLEX_GLASS_SCENE_REFLECTION
 #define METROPLEX_GLASS_SCENE_REFLECTION 0
 #endif
+// Only the budget-selected authored opaque PSOs compile this specialization.
+// Coverage, alpha sampling and baked-LOD decisions must remain identical.
+#ifndef METROPLEX_AUTHORED_LIGHT
+#define METROPLEX_AUTHORED_LIGHT 0
+#endif
 
 #include "vehicle_material.h"
 #include "station_material.h"
@@ -2084,6 +2089,22 @@ float3 ballastBump(float3 n, float3 p, float height, float metres) {
     return normalize(n - gradient);
 }
 
+float3 authoredSurfaceEnvironment(float3 n,float3 v,float3 sun,float3 tint,
+    float day,float wet,float roughness,float f0) {
+#if METROPLEX_AUTHORED_LIGHT
+    // Keep broad indirect specular energy and Fresnel without the cloud noise
+    // and solar lobes. Window radiance keeps cinemaArchitecturalGlazing below.
+    const float sky=saturate(n.y*.5f+.5f);
+    const float3 broad=lerp(float3(.13f,.14f,.14f),float3(.26f,.31f,.38f),sky)*day+
+        float3(.010f,.016f,.028f)*(1-day);
+    const float nv=saturate(abs(dot(n,v)));
+    const float fresnel=f0+(1-f0)*pow(1-nv,5);
+    return broad*fresnel*(1-.48f*roughness);
+#else
+    return cinemaSurfaceEnvironment(n,v,sun,tint,day,wet,roughness,f0);
+#endif
+}
+
 float4 shadeSurface(PixelInput input) {
     clipRetailOperation(input);
     clipSmallOptionalProp(input, cameraOriginXZ);
@@ -2577,9 +2598,20 @@ float4 shadeSurface(PixelInput input) {
                 (citySurfaceTexture ? lerp(0.40f, 3.15f, windowStabilization) :
                 lerp(0.50f, 3.25f, windowStabilization))));
             float4 detailedTexture, broadTexture;
+#if METROPLEX_AUTHORED_LIGHT
+            // Collapse only colour-only architectural/prop reads. Masks keep
+            // their original detailed alpha/mip; windows, signs and calibrated
+            // steel keep both original RGB mips to preserve their appearance.
+            const bool singleColourSample=(input.assetMaterial&1U)==0U &&
+                !windowGraphic && !signGraphic && !propImpostor && encodedTexture!=30U;
+#endif
             if (explicitTexture) {
                 detailedTexture=sampleAuthoredTextureBindingBias(input.authoredTextureBinding,
                     input.roadCoordinates,lodBias);
+#if METROPLEX_AUTHORED_LIGHT
+                [branch] if(singleColourSample) broadTexture=detailedTexture;
+                else
+#endif
                 broadTexture=sampleAuthoredTextureBindingBias(input.authoredTextureBinding,
                     input.roadCoordinates,lodBias+1.85f);
             } else if (propImpostor) {
@@ -2589,6 +2621,10 @@ float4 shadeSurface(PixelInput input) {
             } else {
                 detailedTexture = sampleMaterialTextureBias(
                     float3(input.roadCoordinates, float(darkWindowTexture - 1U)), lodBias);
+#if METROPLEX_AUTHORED_LIGHT
+                [branch] if(singleColourSample) broadTexture=detailedTexture;
+                else
+#endif
                 broadTexture = sampleMaterialTextureBias(
                     float3(input.roadCoordinates, float(darkWindowTexture - 1U)),
                     lodBias + (windowGraphic ? 2.35f : 1.85f));
@@ -2861,6 +2897,7 @@ float4 shadeSurface(PixelInput input) {
             (encodedTexture>=23U&&encodedTexture<=28U)||
             (encodedTexture>=31U&&encodedTexture<=45U)||
             (encodedTexture>=88U&&encodedTexture<=91U));
+#if !METROPLEX_AUTHORED_LIGHT
         if(architecturalRelief && materialTuning.w<=1.0f &&
             decalTuning.y>0.0f && !assetWindowGraphic && !analyticPane) {
             const float fade=(1.0f-smoothstep(75.0f*decalTuning.x,
@@ -2918,6 +2955,7 @@ float4 shadeSurface(PixelInput input) {
             assetAlbedo*=1-construction.y*saturate(decalTuning.y);
             normal=cinemaBump(normal,input.cameraRelativePosition,construction.x,materialTuning.y);
         }
+#endif
         const float materialFamilyVariation=
             float(hash_u32(encodedTexture*0x9e3779b9U)&255U)/255.0f-.5f;
         if(!assetWindowGraphic&&!analyticPane)
@@ -3074,9 +3112,10 @@ float4 shadeSurface(PixelInput input) {
             specular * reflectivity * 1.10f * sunColor * daylight * shadow +
             moonSpecular * reflectivity * 0.36f * moonColor);
         if (!assetWindowGraphic && !analyticPane)
-            reflectedLight+=cinemaSurfaceEnvironment(normal,viewToEye,normalize(sunDirection),
+            reflectedLight+=authoredSurfaceEnvironment(normal,viewToEye,normalize(sunDirection),
                 sunColor,daylight,wetness,roughness,lerp(.035f,.07f,reflectivity));
         if (cinemaEnabled()) {
+#if !METROPLEX_AUTHORED_LIGHT
             // Band-limit grain in its actual procedural coordinate space.
             // Exclude glazing, lettering/photographs and existing textures.
             [branch] if(materialResponse.x>.001f && encodedTexture==0U &&
@@ -3093,8 +3132,10 @@ float4 shadeSurface(PixelInput input) {
                 assetAlbedo*=1+(grain-.5f)*.06f*amount;
                 normal=cinemaBump(normal,input.cameraRelativePosition,grain,.012f*amount);
             }
+#endif
             const float bumpHeight=organicBark ? barkHeight :
                 dot(assetAlbedo,float3(.2126f,.7152f,.0722f));
+#if !METROPLEX_AUTHORED_LIGHT
             if(organicBark)
                 normal=cinemaBump(normal,input.cameraRelativePosition,bumpHeight,.075f);
             // Normal-variance roughness filtering bounds subpixel specular
@@ -3105,6 +3146,7 @@ float4 shadeSurface(PixelInput input) {
                 roughness=sqrt(saturate(roughness*roughness+
                     min(.25f,normalVariance*.25f*clamp(materialResponse.y,0,2))));
             }
+#endif
             const float dryRoughness=(assetWindowGraphic||analyticPane) ?
                 clamp(roughness,.12f,.32f) :
                 clamp(roughness+(bumpHeight-.5f)*.06f,.16f,.94f);
@@ -3115,7 +3157,7 @@ float4 shadeSurface(PixelInput input) {
                     effectiveRoughness,lerp(.035f,.07f,reflectivity))*sunColor*lerp(4.05f,3.5f,wetness)*(1-wetness*.68f)*daylight*shadow+
                 assetAlbedo*moonColor*moonNdotl*.20f;
             if (!assetWindowGraphic && !analyticPane)
-                reflectedLight+=cinemaSurfaceEnvironment(normal,viewToEye,normalize(sunDirection),
+                reflectedLight+=authoredSurfaceEnvironment(normal,viewToEye,normalize(sunDirection),
                     sunColor,daylight,wetness,effectiveRoughness,lerp(.035f,.07f,reflectivity));
             const bool authoredBareMetal=encodedTexture==0U && (input.assetMaterial&0x01800000U)==authored_bare_metal_marker;
             if (encodedTexture==30U||encodedTexture==38U||authoredBareMetal) {
@@ -4379,6 +4421,10 @@ float4 evaluateAuthoredOpaqueCoverage(PixelInput input) {
 }
 
 float4 authoredOpaquePS(PixelInput input) : SV_TARGET {
+    return evaluateAuthoredOpaqueCoverage(input);
+}
+
+float4 authoredOpaqueLightPS(PixelInput input) : SV_TARGET {
     return evaluateAuthoredOpaqueCoverage(input);
 }
 

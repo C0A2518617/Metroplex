@@ -1354,6 +1354,8 @@ void Dx12Renderer::create_graphics_pipeline() {
     const auto authored_opaque_pixel_shader = read_binary_file(
         shader_directory / "authored_opaque_ps.cso");
     const auto aerial_authored_pixel_shader = read_binary_file(shader_directory / "aerial_authored_ps.cso");
+    const auto authored_light_pixel_shader = read_binary_file(shader_directory / "authored_opaque_light_ps.cso");
+    const auto aerial_authored_light_pixel_shader = read_binary_file(shader_directory / "aerial_authored_light_ps.cso");
     const auto authored_prepass_shader = read_binary_file(shader_directory / "authored_prepass_ps.cso");
     const auto aerial_authored_prepass_shader = read_binary_file(shader_directory / "aerial_authored_prepass_ps.cso");
     const auto aerial_glass_pixel_shader = read_binary_file(shader_directory / "aerial_glass_ps.cso");
@@ -1575,6 +1577,23 @@ void Dx12Renderer::create_graphics_pipeline() {
     aerial_authored_culled_description.RasterizerState.CullMode=D3D12_CULL_MODE_BACK;
     throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&aerial_authored_culled_description,
         IID_PPV_ARGS(&aerial_authored_culled_pipeline_state_)),"CreateGraphicsPipelineState(aerial authored culled)");
+    std::array<D3D12_GRAPHICS_PIPELINE_STATE_DESC,4> authored_light_descriptions{
+        authored_opaque_description,authored_opaque_culled_description,
+        aerial_authored_description,aerial_authored_culled_description};
+    for(std::size_t slot=0U;slot<authored_light_descriptions.size();++slot) {
+        auto& description=authored_light_descriptions[slot];
+        const auto& shader=slot>=2U ? aerial_authored_light_pixel_shader : authored_light_pixel_shader;
+        description.PS={shader.data(),shader.size()};
+        throw_if_failed(pipeline_cache_.create_graphics(device_.Get(),&description,
+            IID_PPV_ARGS(&authored_light_pipeline_states_[slot])),"CreateGraphicsPipelineState(authored opaque light)");
+    }
+    std::array<wchar_t,3> building_light_value{};
+    const auto building_light_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_BUILDING_LIGHT_SHADER",
+        building_light_value.data(),static_cast<DWORD>(building_light_value.size()));
+    building_light_shader_override_=building_light_length==1U && building_light_value[0]==L'1' ? 1 :
+        building_light_length==1U && building_light_value[0]==L'0' ? 0 : -1;
+    core::log_format(core::LogLevel::Info,"Building light shader mode={} (exact 0=full, 1=light; otherwise budget tier>=2 or material_scale<0.5)",
+        building_light_shader_override_==1 ? "light" : building_light_shader_override_==0 ? "full" : "budget");
     std::array<wchar_t,3> building_prepass_value{};
     const auto building_prepass_length=GetEnvironmentVariableW(L"METROPLEX_EXPERIMENTAL_BUILDING_DEPTH_PREPASS",
         building_prepass_value.data(),static_cast<DWORD>(building_prepass_value.size()));
@@ -1933,6 +1952,8 @@ void Dx12Renderer::create_graphics_pipeline() {
     make_dictionary_pipeline(authored_opaque_culled_pipeline_state_.Get(),authored_opaque_culled_description);
     make_dictionary_pipeline(aerial_authored_pipeline_state_.Get(),aerial_authored_description);
     make_dictionary_pipeline(aerial_authored_culled_pipeline_state_.Get(),aerial_authored_culled_description);
+    for(std::size_t slot=0U;slot<authored_light_pipeline_states_.size();++slot)
+        make_dictionary_pipeline(authored_light_pipeline_states_[slot].Get(),authored_light_descriptions[slot]);
     for(std::size_t slot=0U;slot<authored_prepass_pipeline_states_.size();++slot)
         make_dictionary_pipeline(authored_prepass_pipeline_states_[slot].Get(),authored_prepass_descriptions[slot]);
     make_dictionary_pipeline(aerial_glass_pipeline_state_.Get(),aerial_glass_description);
@@ -8570,10 +8591,20 @@ void Dx12Renderer::render_frame() {
         if (!tile.shared_shapes) command_list_->IASetVertexBuffers(0U,tile.dictionary ? 1U : 2U,views);
         command_list_->IASetIndexBuffer(&indices);
     };
+    const auto building_budget=gpu_budget_status();
+    const bool building_light_shader=building_light_shader_override_>=0 ? building_light_shader_override_==1 :
+        building_budget.tier>=2U || building_budget.material_scale<.5F;
+    const auto building_colour_pipeline=[&](std::size_t slot) -> ID3D12PipelineState* {
+        if(building_light_shader)return authored_light_pipeline_states_[slot].Get();
+        const std::array<ID3D12PipelineState*,4> full{
+            authored_opaque_pipeline_state_.Get(),authored_opaque_culled_pipeline_state_.Get(),
+            aerial_authored_pipeline_state_.Get(),aerial_authored_culled_pipeline_state_.Get()};
+        return full[slot];
+    };
     const auto facade_feature_pixels=visual_detail_feature_pixels(.35,scene_extent_.height,
         camera_.distance,camera_.vertical_fov,camera_.world_height,camera_.projection==CameraProjection::Perspective);
     const bool aerial_materials=!cinematic_ && visual_tuning_.get(VisualTuningId::RenderPurpose)<3.F &&
-        gpu_budget_status().material_scale<.5F &&
+        building_budget.material_scale<.5F &&
         facade_feature_pixels>0.F && facade_feature_pixels<=.71F &&
         terrain_debug_mode_==terrain::TerrainMaterialDebugMode::None && disaster_shake_[3]<=0.F;
     const auto draw_authored_tiles = [&](const auto& constants, bool shadows, const auto& colour_constants,
@@ -8582,12 +8613,10 @@ void Dx12Renderer::render_frame() {
         // Double-sided cards and deliberately reversed faces remain intact at
         // full material quality. The lowest GPU tier can discard backfaces in
         // solid authored tiles, avoiding invisible fragment shading on UMA GPUs.
-        auto* ordinary=shadows ? road_shadow_pipeline_state_.Get() : aerial_materials ?
-            (authored_culling_?aerial_authored_culled_pipeline_state_.Get():aerial_authored_pipeline_state_.Get()) : (gpu_budget_status().material_scale < .5F ?
-                authored_opaque_culled_pipeline_state_.Get() : authored_opaque_pipeline_state_.Get());
+        const std::size_t slot=aerial_materials ? (authored_culling_ ? 3U : 2U) :
+            (building_budget.material_scale<.5F ? 1U : 0U);
+        auto* ordinary=shadows ? road_shadow_pipeline_state_.Get() : building_colour_pipeline(slot);
         if(depth_prepass) {
-            const std::size_t slot=aerial_materials ? (authored_culling_ ? 3U : 2U) :
-                (gpu_budget_status().material_scale < .5F ? 1U : 0U);
             ordinary=authored_prepass_pipeline_states_[slot].Get();
         }
         const MeshVisibilityFrustum frustum(constants, !shadows);
@@ -9992,12 +10021,11 @@ void Dx12Renderer::render_frame() {
     // Their HDR alpha above one stores the reflection guide, NOT opacity.
     // Alpha blending it subtracts the wall behind a pane (1 - alpha < 0)
     // and turns otherwise valid glazing radiance into black/blue holes.
-    command_list_->SetPipelineState(aerial_materials ? (authored_culling_?aerial_authored_culled_pipeline_state_.Get():
-        aerial_authored_pipeline_state_.Get()) : authored_opaque_pipeline_state_.Get());
+    const std::size_t slot=aerial_materials ? (authored_culling_ ? 3U : 2U) : 0U;
+    command_list_->SetPipelineState(building_colour_pipeline(slot));
     if(depth_prepass) {
         // The merged full-material mesh is double-sided, even when its tiles
         // use the low-budget culled PSO. Match each colour path independently.
-        const std::size_t slot=aerial_materials ? (authored_culling_ ? 3U : 2U) : 0U;
         command_list_->SetPipelineState(authored_prepass_pipeline_states_[slot].Get());
     }
     bind_information(1U);
@@ -13228,6 +13256,7 @@ void Dx12Renderer::shutdown() noexcept {
     building_pipeline_state_.Reset();
     building_depth_pipeline_state_.Reset();
     for(auto& pipeline:authored_prepass_pipeline_states_)pipeline.Reset();
+    for(auto& pipeline:authored_light_pipeline_states_)pipeline.Reset();
     foliage_instance_pipeline_state_.Reset();
     foliage_instance_shadow_pipeline_state_.Reset();
     foliage_billboard_pipeline_state_.Reset();

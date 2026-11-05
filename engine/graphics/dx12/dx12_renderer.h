@@ -1123,6 +1123,9 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> authored_opaque_culled_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_authored_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_authored_culled_pipeline_state_;
+    // Full/full culled/aerial/aerial culled; only the pixel shader differs.
+    std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,4> authored_light_pipeline_states_;
+    int building_light_shader_override_ = -1; // -1 budget, 0 full, 1 light
     // Full, full culled, aerial, aerial culled; colour PSOs retain their state.
     std::array<Microsoft::WRL::ComPtr<ID3D12PipelineState>,4> authored_prepass_pipeline_states_;
     bool building_depth_prepass_enabled_ = false;

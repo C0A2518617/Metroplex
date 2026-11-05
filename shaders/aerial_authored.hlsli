@@ -137,6 +137,9 @@ float4 evaluateAerialAuthoredOpaqueCoverage(PixelInput input) {
 float4 aerialAuthoredOpaquePS(PixelInput input) : SV_TARGET {
     return evaluateAerialAuthoredOpaqueCoverage(input);
 }
+float4 aerialAuthoredOpaqueLightPS(PixelInput input) : SV_TARGET {
+    return evaluateAerialAuthoredOpaqueCoverage(input);
+}
 float4 aerialAuthoredGlazingPS(PixelInput input) : SV_TARGET {
     clip(is_authored_clear_glazing(input.traffic,input.roadProfile,input.assetMaterial)||
         is_vehicle_clear_glazing(input.traffic,input.roadFlags)?1.0f:-1.0f);
