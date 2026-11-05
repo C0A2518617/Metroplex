@@ -2,6 +2,7 @@
 
 #include "engine/assets/published_asset_catalog.h"
 #include "engine/graphics/rail_render.h"
+#include "engine/graphics/rail_mesh_presentation.h"
 #include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/rail/station_builder.h"
 #include "engine/rail/train_builder.h"
@@ -128,6 +129,14 @@ public:
         const graphics::RoadRenderBounds* render_bounds = nullptr,
         const assets::PublishedAssetCatalog* asset_catalog = nullptr,
         const std::filesystem::path& asset_root = {}) const;
+    // Same live inputs as the legacy composition; only the immutable prefix's
+    // range/glazing work has already run on a worker.
+    bool append_static_visuals(graphics::RailMeshPresentation& rail_mesh,
+        const rail::RailNetwork& network, double fallback_x, double fallback_z,
+        double fallback_elevation, RailVerticalSliceMeshMetrics* metrics = nullptr,
+        const graphics::RoadRenderBounds* render_bounds = nullptr,
+        const assets::PublishedAssetCatalog* asset_catalog = nullptr,
+        const std::filesystem::path& asset_root = {}) const;
     // The train is a tiny independently uploaded overlay.  Its geometry is
     // rebuilt only at the simulation pose cadence and is never appended to
     // the static topology mesh.
@@ -151,6 +160,10 @@ public:
         RailVerticalSliceMeshMetrics* metrics = nullptr) const;
 
 private:
+    bool build_static_visuals(graphics::RoadRenderMesh& station_mesh,
+        const rail::RailNetwork&, double fallback_x, double fallback_z, double fallback_elevation,
+        RailVerticalSliceMeshMetrics*, const graphics::RoadRenderBounds*,
+        const assets::PublishedAssetCatalog*, const std::filesystem::path&) const;
     bool fail(std::string message, std::string* error);
     [[nodiscard]] bool bind_train_runtime(const rail::RailNetwork&, std::string& error);
     [[nodiscard]] std::optional<rail::StationDocumentRevision>

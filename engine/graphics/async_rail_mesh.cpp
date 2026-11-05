@@ -110,18 +110,21 @@ bool AsyncRailMesh::prepare(const rail::RailNetwork& rail,
     state.scene = std::move(scene);
     return true;
 }
-bool AsyncRailMesh::request(RoadRenderBounds bounds, CorridorRenderLod lod) {
+bool AsyncRailMesh::request(RoadRenderBounds bounds, CorridorRenderLod lod, bool prepare_presentation) {
     auto& state = *state_;
     if (busy()) return false;
     if (!state.scene || !metro_bounds_valid(bounds))
         throw std::logic_error("rail mesh request without a scene or valid bounds");
     auto task = std::make_shared<std::packaged_task<State::Output()>>(
-        [scene = state.scene, epoch = state.epoch, bounds, lod] {
+        [scene = state.scene, epoch = state.epoch, bounds, lod, prepare_presentation] {
             const auto started = std::chrono::steady_clock::now();
             auto mesh = build_rail_mesh(scene->rail, 0.0, scene->terrain.get(), &bounds, &scene->roads, lod, scene->static_station_information);
+            RailMeshResult result{std::move(mesh), bounds, lod};
+            if (prepare_presentation) result.presentation.emplace(std::move(result.mesh));
             const double elapsed = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - started).count();
-            return State::Output{RailMeshResult{std::move(mesh), bounds, lod, elapsed}, epoch};
+            result.build_ms = elapsed;
+            return State::Output{std::move(result), epoch};
         });
     state.running = task->get_future();
     state.worker.submit_named("static rail presentation", [task] { (*task)(); });

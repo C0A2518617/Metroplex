@@ -32,7 +32,10 @@ public:
         if (!job_.valid() || job_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
         auto result = job_.get();
         if (result.checksum != terrain.water_input_checksum()) {
-            start(terrain, std::move(result.changed));
+            // This checksum also detects writes through retained page references
+            // without a render-content notification. Such a retry must bypass
+            // the render cache, otherwise it can repeatedly submit stale input.
+            start_job(terrain, std::move(result.changed), true);
             return false;
         }
         current_ = std::move(result.state);
@@ -58,21 +61,7 @@ public:
     }
 
     void start(const TerrainHeightfield& terrain, std::vector<TerrainPageCoord> changed) {
-        // Keep invalidated workers alive without waiting for them here.
-        if (job_.valid()) retired_.push_back(std::move(job_));
-        reap_retired();
-        const auto copy_start = std::chrono::steady_clock::now();
-        auto input = terrain.render_world_snapshot();
-        const auto checksum = input->water_input_checksum();
-        auto base = current_.hydrology;
-        input_copy_ms_ = std::chrono::duration<double, std::milli>(
-            std::chrono::steady_clock::now() - copy_start).count();
-        job_ = std::async(std::launch::async,
-            [input = std::move(input), checksum, base = std::move(base), changed = std::move(changed)]() mutable {
-                const auto& hydro = base.rebuild_after_terrain_edit(*input, changed);
-                auto water = WaterGeographySnapshot::build(*input, hydro);
-                return Result{State{std::move(base), std::move(water)}, checksum, std::move(changed)};
-            });
+        start_job(terrain, std::move(changed), false);
     }
 
     // Invalidation never publishes an obsolete job. Futures remain owned until
@@ -85,6 +74,26 @@ public:
     double input_copy_ms() const noexcept { return input_copy_ms_; }
 
 private:
+    void start_job(const TerrainHeightfield& terrain, std::vector<TerrainPageCoord> changed,
+        bool fresh_snapshot) {
+        // Keep invalidated workers alive without waiting for them here.
+        if (job_.valid()) retired_.push_back(std::move(job_));
+        reap_retired();
+        const auto copy_start = std::chrono::steady_clock::now();
+        std::shared_ptr<const TerrainHeightfield> input = fresh_snapshot ?
+            std::make_shared<TerrainHeightfield>(terrain) : terrain.render_world_snapshot();
+        const auto checksum = input->water_input_checksum();
+        auto base = current_.hydrology;
+        input_copy_ms_ = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - copy_start).count();
+        job_ = std::async(std::launch::async,
+            [input = std::move(input), checksum, base = std::move(base), changed = std::move(changed)]() mutable {
+                const auto& hydro = base.rebuild_after_terrain_edit(*input, changed);
+                auto water = WaterGeographySnapshot::build(*input, hydro);
+                return Result{State{std::move(base), std::move(water)}, checksum, std::move(changed)};
+            });
+    }
+
     struct Result {
         State state;
         std::uint64_t checksum;

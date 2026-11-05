@@ -141,6 +141,15 @@ struct MetroOverviewStructure {
 [[nodiscard]] double adaptive_zoom_input_scale(double world_height) noexcept;
 [[nodiscard]] double apply_adaptive_zoom(double world_height, double input, double zoom_multiplier) noexcept;
 
+struct MetroOverviewSurfaceWaterParameters {
+    std::size_t vertex_count = 0U, index_count = 0U, visual_count = 0U;
+    std::size_t core_vertex_count = 0U, core_index_count = 0U;
+    std::size_t skirt_vertex_count = 0U, skirt_index_count = 0U;
+    std::uint64_t content_hash = 0U;
+    bool continuous = false;
+    bool operator==(const MetroOverviewSurfaceWaterParameters&) const = default;
+};
+
 struct MetroOverviewMesh {
     TerrainRenderMesh terrain;
     std::vector<std::uint8_t> terrain_visual;
@@ -153,6 +162,10 @@ struct MetroOverviewMesh {
     std::uint32_t prepared_virtual_proof_count = 0U;
     std::size_t prepared_virtual_vertex_count = 0U;
     std::size_t prepared_virtual_index_count = 0U;
+    // Immutable worker result for this snapshot. Rebuild/clear attachments when
+    // modifying the source arrays, just as for prepared_virtual_ranges.
+    std::shared_ptr<const RoadRenderMesh> prepared_surface_water;
+    MetroOverviewSurfaceWaterParameters prepared_surface_water_parameters;
     RoadRenderMesh overlay;
     // Local rocks share the overlay buffers, but have their own opaque,
     // depth-writing draw even when symbolic overview layers are hidden.

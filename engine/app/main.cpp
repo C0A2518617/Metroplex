@@ -239,6 +239,7 @@
 #include <thread>
 #include <functional>
 #include "engine/graphics/metro_overview_virtual_ranges.h"
+#include "engine/graphics/metro_overview_surface_water.h"
 #include <future>
 #include <tuple>
 #include <utility>

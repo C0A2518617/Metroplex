@@ -157,7 +157,7 @@ void AsyncBuildingDetails::prepare(const building::ParcelBuildingSystem& b,
             throw std::runtime_error("building detail snapshot: " + error);
         terrain_snapshot=std::move(replacement);
     }
-    prepare_shared(std::make_shared<const building::ParcelBuildingSystem>(b),c,root,
+    prepare_shared(b.shared_snapshot(),c,root,
         std::move(terrain_snapshot),tick,city_epoch);
 }
 void AsyncBuildingDetails::prepare_shared(std::shared_ptr<const building::ParcelBuildingSystem> buildings,

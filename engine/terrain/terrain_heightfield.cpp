@@ -440,6 +440,52 @@ TerrainHeightfield::TerrainHeightfield(TerrainConfig config) : config_(config) {
     blueprint_height_cache_ = std::move(resources.height_cache);
 }
 
+TerrainHeightfield::TerrainHeightfield(const TerrainHeightfield& other)
+    : config_(other.config_), blueprint_(other.blueprint_),
+      blueprint_height_cache_(other.blueprint_height_cache_), natural_(other.natural_),
+      page_extent_(other.page_extent_), pages_(other.pages_), stored_pages_(other.stored_pages_),
+      residency_metrics_(other.residency_metrics_), render_revision_(other.render_revision_) {
+    // Never copy the cache/mutex or pointers into the source page map.
+    publish_pages(false);
+}
+
+TerrainHeightfield& TerrainHeightfield::operator=(const TerrainHeightfield& other) {
+    if (this != &other) {
+        TerrainHeightfield replacement(other);
+        swap_contents(replacement);
+    }
+    return *this;
+}
+
+TerrainHeightfield::TerrainHeightfield(TerrainHeightfield&& other) noexcept {
+    swap_contents(other);
+}
+
+TerrainHeightfield& TerrainHeightfield::operator=(TerrainHeightfield&& other) noexcept {
+    if (this != &other) {
+        TerrainHeightfield replacement(std::move(other));
+        swap_contents(replacement);
+    }
+    return *this;
+}
+
+void TerrainHeightfield::swap_contents(TerrainHeightfield& other) noexcept {
+    std::scoped_lock lock(world_snapshot_mutex_, other.world_snapshot_mutex_);
+    using std::swap;
+    swap(config_, other.config_);
+    swap(blueprint_, other.blueprint_);
+    swap(blueprint_height_cache_, other.blueprint_height_cache_);
+    swap(natural_, other.natural_);
+    swap(page_extent_, other.page_extent_);
+    swap(pages_, other.pages_);
+    swap(stored_pages_, other.stored_pages_);
+    swap(page_views_, other.page_views_);
+    swap(residency_metrics_, other.residency_metrics_);
+    swap(render_revision_, other.render_revision_);
+    swap(world_snapshot_, other.world_snapshot_);
+    swap(world_snapshot_content_hash_, other.world_snapshot_content_hash_);
+}
+
 std::vector<TerrainPageCoord> TerrainHeightfield::edited_page_coords() const {
     std::vector<TerrainPageCoord> result;
     result.reserve(stored_pages_.size());
@@ -1147,10 +1193,23 @@ std::shared_ptr<const TerrainHeightfield> TerrainHeightfield::render_snapshot(
 }
 
 std::shared_ptr<const TerrainHeightfield> TerrainHeightfield::render_world_snapshot() const {
-    auto snapshot = std::make_shared<TerrainHeightfield>(*this);
-    // The implicit copy's page_views_ still points into the source map.
-    snapshot->publish_pages(false);
-    return snapshot;
+    std::lock_guard lock(world_snapshot_mutex_);
+    // Cached hashes only visit edited-page heights after invalidation. Do not
+    // use water_input_checksum(), which rehashes every resident height/metadata.
+    const auto content_hash = render_content_hash();
+    if (world_snapshot_ && world_snapshot_content_hash_ == content_hash &&
+        world_snapshot_->render_revision_ == render_revision_ && world_snapshot_->config_ == config_ &&
+        world_snapshot_->pages_.size() == pages_.size()) {
+        // Exact set comparison: even equal-sized residency replacements must
+        // never return the old camera footprint. No height arrays are scanned.
+        const auto cached_pages = world_snapshot_->resident_pages();
+        if (std::equal(page_views_.begin(), page_views_.end(), cached_pages.begin(),
+                [](const auto* a, const auto* b) { return a->coord == b->coord; }))
+            return world_snapshot_;
+    }
+    world_snapshot_ = std::make_shared<TerrainHeightfield>(*this);
+    world_snapshot_content_hash_ = content_hash;
+    return world_snapshot_;
 }
 
 std::int64_t TerrainHeightfield::render_normal_sample_step(std::uint32_t render_step) const noexcept {
@@ -1329,6 +1388,12 @@ const TerrainResidencyMetrics& TerrainHeightfield::apply_streaming_pages(double 
 }
 
 TerrainPage& TerrainHeightfield::ensure_resident(TerrainPageCoord coord) {
+    // A caller can change even an unedited page (or render metadata) through
+    // this reference. Retained references must use notify_render_content_changed().
+    {
+        std::lock_guard lock(world_snapshot_mutex_);
+        world_snapshot_.reset();
+    }
     if (const auto stored = stored_pages_.find(coord); stored != stored_pages_.end()) {
         auto [iterator, inserted] = pages_.emplace(coord, std::move(stored->second));
         (void)inserted;

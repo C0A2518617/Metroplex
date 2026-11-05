@@ -6,11 +6,13 @@ namespace metroplex::graphics {
 // Describe original index blocks without reordering triangles or duplicating
 // any vertex/index storage. A block is rejected only outside the whole frustum.
 inline std::vector<MeshVisibilityRange> contiguous_mesh_visibility_ranges(
-    const RoadRenderMesh& mesh, std::size_t triangles_per_range = 512U, bool authored_tags = true) {
+    const RoadRenderMesh& mesh, std::size_t triangles_per_range = 512U, bool authored_tags = true,
+    std::size_t first_index = 0U, bool deduplicate_vertices = false) {
     const auto block = std::max<std::size_t>(1U, triangles_per_range) * 3U;
     std::vector<MeshVisibilityRange> ranges;
-    ranges.reserve((mesh.indices.size() + block - 1U) / block);
-    for (std::size_t first = 0U; first < mesh.indices.size(); first += block) {
+    if (first_index > mesh.indices.size()) return ranges;
+    ranges.reserve((mesh.indices.size() - first_index + block - 1U) / block);
+    for (std::size_t first = first_index; first < mesh.indices.size(); first += block) {
         MeshVisibilityRange bounds;
         bounds.first = static_cast<std::uint32_t>(first);
         bounds.count = static_cast<std::uint32_t>(std::min(block, mesh.indices.size() - first));
@@ -19,8 +21,18 @@ inline std::vector<MeshVisibilityRange> contiguous_mesh_visibility_ranges(
         bool valid = true;
         bool all_optional = true;
         float fade_end = 0;
+        // Each bound/tag reduction is idempotent. Keep first-occurrence order,
+        // including signed zero and invalid-coordinate handling. Collisions
+        // only repeat work; scratch storage is independent of mesh size.
+        std::array<std::uint32_t, 512U> seen;
+        if (deduplicate_vertices) seen.fill(std::numeric_limits<std::uint32_t>::max());
         for (std::size_t i = first; i < first + bounds.count; ++i) {
             if (mesh.indices[i] >= mesh.vertices.size()) { valid = false; break; }
+            if (deduplicate_vertices) {
+                auto& previous = seen[mesh.indices[i] % seen.size()];
+                if (previous == mesh.indices[i]) continue;
+                previous = mesh.indices[i];
+            }
             const auto& vertex = mesh.vertices[mesh.indices[i]];
             const auto index = mesh.indices[i];
             const auto source_tag = index < mesh.structural_values.size() ? mesh.structural_values[index] : 254U;
