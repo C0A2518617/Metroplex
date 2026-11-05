@@ -1732,6 +1732,7 @@ int main(int argc, char** argv) {
         worker.request(statistics, 130);
         std::fill(page.heights.begin(), page.heights.end(), 9.0F);
         ++page.version;
+        terrain.notify_render_content_changed(); // the edit went through a retained page reference
         require(worker.prepare(source, terrain, bounds, config), "terrain edit did not invalidate");
         worker.request(statistics, 131);
         auto edited = drain(worker);

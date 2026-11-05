@@ -133,6 +133,14 @@ struct TerrainPage {
     // bit 0 available, bit 1 water, bits 2..5 TerrainLandform, bits 6..7 TerrainWaterKind
     std::vector<std::uint8_t> authored_flags;
 
+    // render_content_hash() runs several times per frame, and hashing every height of every edited page made
+    // it cost milliseconds that grew with the amount of terrain the player had edited. The page hash is kept
+    // until the page is handed out mutably (TerrainHeightfield::ensure_resident invalidates it).
+    mutable std::uint64_t cached_state_hash_value = 0;
+    mutable bool cached_state_hash_valid = false;
+    void invalidate_state_hash() const noexcept { cached_state_hash_valid = false; }
+    [[nodiscard]] std::uint64_t cached_state_hash() const noexcept;
+
     [[nodiscard]] bool validate() const noexcept;
     [[nodiscard]] std::size_t height_bytes() const noexcept {
         return heights.capacity() * sizeof(float) +
@@ -312,13 +320,22 @@ public:
     [[nodiscard]] std::size_t stored_edited_pages() const noexcept { return stored_pages_.size(); }
     // Geometry depends on the generator and edits, not camera-driven residency.
     [[nodiscard]] std::uint64_t render_content_hash() const noexcept;
+    // The same value computed from scratch, for tests that verify the per-page hash cache.
+    [[nodiscard]] std::uint64_t render_content_hash_uncached() const noexcept;
     [[nodiscard]] std::uint64_t render_revision() const noexcept { return render_revision_; }
-    void notify_render_content_changed() noexcept { ++render_revision_; }
+    // The sanctioned signal after a page was changed through a retained mutable reference: it also drops every
+    // cached per-page hash (ensure_resident drops the hash of the page it hands out, but a reference kept
+    // across calls bypasses that).
+    void notify_render_content_changed() noexcept {
+        ++render_revision_;
+        for (auto& entry : pages_) entry.second.invalidate_state_hash();
+        for (auto& entry : stored_pages_) entry.second.invalidate_state_hash();
+    }
     [[nodiscard]] TerrainPersistentState capture_persistent_state() const;
     bool restore_persistent_state(const TerrainPersistentState& state, std::string* error = nullptr);
 
 private:
-    [[nodiscard]] std::uint64_t hash_pages(bool edited_only) const noexcept;
+    [[nodiscard]] std::uint64_t hash_pages(bool edited_only, bool use_page_cache = false) const noexcept;
     [[nodiscard]] TerrainPage generate_page(TerrainPageCoord coord) const;
     [[nodiscard]] float generated_height(std::int64_t sample_x, std::int64_t sample_z) const noexcept;
     void publish_pages(bool changed = true);

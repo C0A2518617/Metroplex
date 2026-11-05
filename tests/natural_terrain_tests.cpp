@@ -273,8 +273,48 @@ void integration_contracts() {
     CHECK(TerrainConfig{}.generator_version==terrain_generator_current_version);
 }
 }
+
+void render_hash_cache_contracts() {
+    using namespace metroplex::terrain;
+    TerrainHeightfield terrain(config());
+    terrain.ensure_resident({0,0}); terrain.ensure_resident({1,0});
+    CHECK(terrain.render_content_hash()==terrain.render_content_hash_uncached());
+    TerrainEditDelta stroke;
+    for (int i=0;i<3;++i) {
+        TerrainBrush brush;brush.operation=TerrainEditOperation::Raise;brush.center_x=30.0+20.0*i;brush.center_z=40.0;
+        brush.radius=40;brush.strength=3+i;
+        const auto first=terrain.render_content_hash();
+        const auto result=apply_terrain_brush(terrain,brush);
+        CHECK(result.success);
+        CHECK(terrain.render_content_hash()!=first);
+        CHECK(terrain.render_content_hash()==terrain.render_content_hash_uncached());
+        merge_terrain_deltas(stroke,result.delta);
+    }
+    const auto edited=terrain.render_content_hash();
+    CHECK(apply_terrain_delta(terrain,stroke,false).success);
+    CHECK(terrain.render_content_hash()==terrain.render_content_hash_uncached());
+    CHECK(terrain.render_content_hash()!=edited);
+    CHECK(apply_terrain_delta(terrain,stroke,true).success);
+    CHECK(terrain.render_content_hash()==terrain.render_content_hash_uncached());
+    CHECK(terrain.render_content_hash()==edited);
+    // An edit after an undo reuses page version numbers; the cache must not return the earlier edit's hash.
+    CHECK(apply_terrain_delta(terrain,stroke,false).success);
+    TerrainBrush other;other.operation=TerrainEditOperation::Lower;other.center_x=50;other.center_z=40;other.radius=40;other.strength=9;
+    CHECK(apply_terrain_brush(terrain,other).success);
+    CHECK(terrain.render_content_hash()==terrain.render_content_hash_uncached());
+    CHECK(terrain.render_content_hash()!=edited);
+    const auto saved=terrain.capture_persistent_state();
+    TerrainHeightfield restored;std::string error;
+    CHECK(restored.restore_persistent_state(saved,&error));
+    CHECK(restored.render_content_hash()==restored.render_content_hash_uncached());
+    CHECK(restored.render_content_hash()==terrain.render_content_hash());
+    const auto snapshot=terrain.render_world_snapshot();
+    CHECK(snapshot->render_content_hash()==terrain.render_content_hash());
+}
+
 int main() {
     frozen_recipe_contracts();generator_contracts();preview_contracts();integration_contracts();render_contracts();
+    render_hash_cache_contracts();
     std::cout<<"metroplex_natural_terrain_tests: "<<failures<<" failure(s)\n";
     return failures?1:0;
 }
