@@ -67,6 +67,7 @@
                                         graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true);
                                 if (!terrain::terrain_fixture_is_japan(snapshot->config().fixture))
                                     base.material_field=graphics::build_terrain_material_field(*snapshot,focus.x,focus.y);
+                                graphics::prepare_overview_virtual_ranges(base);
                                 return base;
                             });
                         auto initial_ready = initial->get_future();
@@ -95,6 +96,7 @@
                                         graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true);
                                 if (!terrain::terrain_fixture_is_japan(snapshot->config().fixture))
                                     base.material_field=graphics::build_terrain_material_field(*snapshot,focus.x,focus.y);
+                                graphics::prepare_overview_virtual_ranges(base);
                                 graphics::MetroOverviewSurfaceSampler surface;
                                 surface.activate(base);
                                 return ResidentLandscapeResult{std::move(base), focus, epoch,

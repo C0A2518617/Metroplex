@@ -238,6 +238,7 @@
 #include <stdexcept>
 #include <thread>
 #include <functional>
+#include "engine/graphics/metro_overview_virtual_ranges.h"
 #include <future>
 #include <tuple>
 #include <utility>

@@ -2,6 +2,7 @@
 
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/terrain_render.h"
+#include "engine/graphics/virtual_material_range_types.h"
 #include "engine/rail/rail_network.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_network_source.h"
@@ -11,6 +12,7 @@
 #include <cstdint>
 #include <span>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -143,6 +145,14 @@ struct MetroOverviewMesh {
     TerrainRenderMesh terrain;
     std::vector<std::uint8_t> terrain_visual;
     std::vector<std::uint32_t> material_field;
+    // Optional result of virtual_material_cache::build_ranges for exactly this terrain mesh, computed on the
+    // worker that built it (metro_overview_virtual_ranges.h). The renderer uses it only when the recorded
+    // parameters and sizes still match; otherwise it computes the ranges itself, as before.
+    std::shared_ptr<const virtual_material_cache::TerrainRanges> prepared_virtual_ranges;
+    std::uint32_t prepared_virtual_land_count = 0U;
+    std::uint32_t prepared_virtual_proof_count = 0U;
+    std::size_t prepared_virtual_vertex_count = 0U;
+    std::size_t prepared_virtual_index_count = 0U;
     RoadRenderMesh overlay;
     // Local rocks share the overlay buffers, but have their own opaque,
     // depth-writing draw even when symbolic overview layers are hidden.
