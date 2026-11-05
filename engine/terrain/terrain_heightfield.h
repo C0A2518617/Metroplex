@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
-#include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -236,6 +236,10 @@ struct TerrainResidencyMetrics {
 class TerrainHeightfield {
 public:
     explicit TerrainHeightfield(TerrainConfig config = {});
+    TerrainHeightfield(const TerrainHeightfield& other);
+    TerrainHeightfield& operator=(const TerrainHeightfield& other);
+    TerrainHeightfield(TerrainHeightfield&& other) noexcept;
+    TerrainHeightfield& operator=(TerrainHeightfield&& other) noexcept;
     // Batch-local memoization of immutable procedural samples. Resident and
     // stored edits are still consulted for every point. Do not retain across
     // generator changes; construct one sampler for each mesh build.
@@ -267,7 +271,9 @@ public:
         TerrainPageCoord tile, std::uint32_t tile_size,
         std::uint32_t edited_halo_pages = 1U, std::uint32_t render_step = 0U) const;
     // Own resident/edited samples while sharing immutable generator resources.
-    // For world-wide presentation jobs; refresh on content edits, not camera motion.
+    // Reuse the latest copy only while content, config and residency match.
+    // Concurrent snapshot requests are serialized; terrain mutation still belongs
+    // to the owner thread and must not overlap readers of the live heightfield.
     [[nodiscard]] std::shared_ptr<const TerrainHeightfield> render_world_snapshot() const;
     [[nodiscard]] std::int64_t render_normal_sample_step(std::uint32_t render_step) const noexcept;
     [[nodiscard]] std::int64_t render_shore_sample_step() const noexcept;
@@ -339,6 +345,7 @@ private:
     [[nodiscard]] TerrainPage generate_page(TerrainPageCoord coord) const;
     [[nodiscard]] float generated_height(std::int64_t sample_x, std::int64_t sample_z) const noexcept;
     void publish_pages(bool changed = true);
+    void swap_contents(TerrainHeightfield& other) noexcept;
 
     TerrainConfig config_{};
     std::shared_ptr<const TerrainBlueprint> blueprint_;
@@ -350,6 +357,11 @@ private:
     std::vector<const TerrainPage*> page_views_;
     TerrainResidencyMetrics residency_metrics_{};
     std::uint64_t render_revision_ = 1U;
+    // Copies start with an empty cache and their own mutex. Workers may retain
+    // earlier snapshots after this one-entry cache is replaced.
+    mutable std::mutex world_snapshot_mutex_;
+    mutable std::shared_ptr<const TerrainHeightfield> world_snapshot_;
+    mutable std::uint64_t world_snapshot_content_hash_ = 0U;
 };
 
 struct TerrainQuantizationMetrics {

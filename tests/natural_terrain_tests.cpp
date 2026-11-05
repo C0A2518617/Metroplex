@@ -9,7 +9,9 @@
 #include <memory>
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
+#include <future>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -312,9 +314,183 @@ void render_hash_cache_contracts() {
     CHECK(snapshot->render_content_hash()==terrain.render_content_hash());
 }
 
+namespace {
+void same_config_bits(const TerrainConfig& a, const TerrainConfig& b) {
+    CHECK(a.resolution==b.resolution); CHECK(a.fixture==b.fixture); CHECK(a.seed==b.seed);
+    CHECK(a.generator_version==b.generator_version); CHECK(a.blueprint_preset==b.blueprint_preset);
+    CHECK(std::bit_cast<std::uint64_t>(a.sample_spacing)==std::bit_cast<std::uint64_t>(b.sample_spacing));
+    CHECK(std::bit_cast<std::uint64_t>(a.amplitude)==std::bit_cast<std::uint64_t>(b.amplitude));
+    CHECK(std::bit_cast<std::uint64_t>(a.frequency)==std::bit_cast<std::uint64_t>(b.frequency));
+    CHECK(std::bit_cast<std::uint64_t>(a.water_level)==std::bit_cast<std::uint64_t>(b.water_level));
+}
+void same_float_bits(const std::vector<float>& a, const std::vector<float>& b) {
+    CHECK(a.size()==b.size());
+    for (std::size_t i=0;i<std::min(a.size(),b.size());++i)
+        CHECK(std::bit_cast<std::uint32_t>(a[i])==std::bit_cast<std::uint32_t>(b[i]));
+}
+void same_page_bits(const TerrainPage& a, const TerrainPage& b) {
+    CHECK(a.coord==b.coord); CHECK(a.resolution==b.resolution);
+    CHECK(std::bit_cast<std::uint64_t>(a.sample_spacing)==std::bit_cast<std::uint64_t>(b.sample_spacing));
+    CHECK(a.version==b.version); CHECK(a.dirty==b.dirty); CHECK(a.edited==b.edited);
+    same_float_bits(a.heights,b.heights);
+    same_float_bits(a.authored_bank_distances,b.authored_bank_distances);
+    same_float_bits(a.authored_water_surfaces,b.authored_water_surfaces);
+    CHECK(a.authored_land_covers==b.authored_land_covers); CHECK(a.authored_flags==b.authored_flags);
+}
+void same_world_bits(const TerrainHeightfield& actual, const TerrainHeightfield& reference) {
+    same_config_bits(actual.config(),reference.config());
+    CHECK(std::bit_cast<std::uint64_t>(actual.page_extent())==std::bit_cast<std::uint64_t>(reference.page_extent()));
+    CHECK(actual.resident_pages().size()==reference.resident_pages().size());
+    for (const auto* page:reference.resident_pages()) {
+        CHECK(page==reference.find_page(page->coord));
+        const auto* found=actual.find_page(page->coord);
+        CHECK(found!=nullptr);
+        if (found) same_page_bits(*found,*page);
+    }
+    for (const auto* page:actual.resident_pages()) CHECK(page==actual.find_page(page->coord));
+    CHECK(actual.stored_edited_pages()==reference.stored_edited_pages());
+    const auto a=actual.capture_persistent_state(),b=reference.capture_persistent_state();
+    same_config_bits(a.config,b.config);
+    CHECK(a.edited_pages.size()==b.edited_pages.size());
+    for (std::size_t i=0;i<std::min(a.edited_pages.size(),b.edited_pages.size());++i)
+        same_page_bits(a.edited_pages[i],b.edited_pages[i]);
+}
+void world_snapshot_cache_contracts() {
+    TerrainHeightfield terrain(config());
+    using Snapshot=std::shared_ptr<const TerrainHeightfield>;
+    std::vector<std::pair<Snapshot,Snapshot>> retained;
+    const auto verify=[&](Snapshot previous={}) {
+        // Reference path deliberately bypasses render_world_snapshot().
+        const auto reference=std::make_shared<TerrainHeightfield>(terrain);
+        same_world_bits(*reference,terrain);
+        const auto snapshot=terrain.render_world_snapshot();
+        same_world_bits(*snapshot,*reference);
+        CHECK(snapshot==terrain.render_world_snapshot());
+        if (previous) CHECK(snapshot!=previous);
+        for (const auto* page:snapshot->resident_pages()) CHECK(page!=terrain.find_page(page->coord));
+        retained.emplace_back(snapshot,reference);
+        return snapshot;
+    };
+    auto snapshot=verify();
+    terrain.update_residency(64,64,1);
+    snapshot=verify(snapshot);
+    const auto initial_count=terrain.resident_pages().size();
+    const auto initial_hash=terrain.render_content_hash();
+    terrain.update_residency(terrain.page_extent()*5+64,64,1);
+    CHECK(terrain.resident_pages().size()==initial_count); // Same count, different coordinates.
+    CHECK(terrain.render_content_hash()==initial_hash);
+    snapshot=verify(snapshot);
+    terrain.update_residency(64,64,2);
+    CHECK(terrain.resident_pages().size()>initial_count);
+    snapshot=verify(snapshot);
+
+    TerrainBrush brush; brush.operation=TerrainEditOperation::Raise;
+    brush.center_x=64; brush.center_z=64; brush.radius=40; brush.strength=3;
+    const auto edit=apply_terrain_brush(terrain,brush);
+    CHECK(edit.success); CHECK(!edit.delta.empty());
+    snapshot=verify(snapshot);
+    CHECK(apply_terrain_delta(terrain,edit.delta,false).success);
+    snapshot=verify(snapshot);
+    CHECK(apply_terrain_delta(terrain,edit.delta,true).success);
+    snapshot=verify(snapshot);
+    // Undo and make another edit: page versions can be reused.
+    CHECK(apply_terrain_delta(terrain,edit.delta,false).success);
+    snapshot=verify(snapshot);
+    brush.operation=TerrainEditOperation::Lower; brush.strength=5;
+    CHECK(apply_terrain_brush(terrain,brush).success);
+    snapshot=verify(snapshot);
+    const auto saved=terrain.capture_persistent_state();
+    CHECK(!saved.edited_pages.empty());
+    CHECK(terrain.release({0,0}));
+    CHECK(terrain.stored_edited_pages()>0);
+    snapshot=verify(snapshot);
+    terrain.update_residency(64,64,0);
+    CHECK(terrain.resident_pages().size()==1);
+    snapshot=verify(snapshot);
+    CHECK(terrain.release({0,0}));
+    snapshot=verify(snapshot);
+    CHECK(!terrain.release({0,0}));
+    CHECK(snapshot==terrain.render_world_snapshot());
+
+    // A mutable borrow also invalidates unedited heights and metadata that
+    // render_content_hash() intentionally excludes.
+    auto& page=terrain.ensure_resident({0,0});
+    snapshot=verify(snapshot);
+    page.heights[2]=-0.0F;
+    page.dirty=!page.dirty;
+    page.authored_bank_distances[2]=-0.0F;
+    page.authored_water_surfaces[2]=123.25F;
+    page.authored_flags[2]^=1U;
+    page.authored_land_covers[2]^=1U;
+    terrain.notify_render_content_changed();
+    snapshot=verify(snapshot);
+    auto& unedited=terrain.ensure_resident({7,0});
+    snapshot=verify(snapshot);
+    CHECK(!unedited.edited);
+    terrain.ensure_resident({7,0}).heights[2]=-0.0F; // No explicit notify for a fresh borrow.
+    snapshot=verify(snapshot);
+    const auto before_unedited_change=terrain.render_content_hash();
+    unedited.heights[3]=-0.0F;
+    unedited.authored_water_surfaces[3]=321.5F;
+    unedited.dirty=!unedited.dirty;
+    terrain.notify_render_content_changed();
+    CHECK(terrain.render_content_hash()==before_unedited_change);
+    snapshot=verify(snapshot);
+    std::array<TerrainPage,1> streamed{terrain.generate_page_copy({8,0})};
+    terrain.apply_streaming_pages(terrain.page_extent()*8+64,64,0,streamed);
+    CHECK(terrain.resident_pages().size()==1); CHECK(terrain.find_page({8,0})!=nullptr);
+    snapshot=verify(snapshot);
+
+    std::string error;
+    CHECK(terrain.restore_persistent_state(saved,&error));
+    snapshot=verify(snapshot);
+    auto changed_config=saved;
+    changed_config.config.seed+=1;
+    changed_config.config.sample_spacing*=2;
+    changed_config.edited_pages.clear();
+    CHECK(terrain.restore_persistent_state(changed_config,&error));
+    snapshot=verify(snapshot);
+    CHECK(terrain.restore_persistent_state(saved,&error));
+    snapshot=verify(snapshot);
+
+    // Copies have private views and an empty cache; assignment must discard
+    // its old cache even when the incoming revision/config are the same.
+    TerrainHeightfield copied(terrain);
+    same_world_bits(copied,terrain);
+    CHECK(copied.render_world_snapshot()!=snapshot);
+    TerrainHeightfield assigned(config());
+    const auto before_assignment=assigned.render_world_snapshot();
+    assigned=terrain;
+    same_world_bits(assigned,terrain);
+    CHECK(assigned.render_world_snapshot()!=before_assignment);
+    CHECK(assigned.render_world_snapshot()!=snapshot);
+    TerrainHeightfield moved(std::move(copied));
+    same_world_bits(moved,terrain);
+    same_world_bits(*moved.render_world_snapshot(),terrain);
+    assigned=std::move(moved);
+    same_world_bits(assigned,terrain);
+    same_world_bits(*assigned.render_world_snapshot(),terrain);
+
+    // Road activity can request another snapshot on a shared immutable input.
+    // Race several first requests; all must publish the same owned copy.
+    std::promise<void> start;
+    const auto ready=start.get_future().share();
+    std::array<std::future<Snapshot>,4> requests;
+    for (auto& request:requests) request=std::async(std::launch::async,[snapshot,ready] {
+        ready.wait(); return snapshot->render_world_snapshot();
+    });
+    start.set_value();
+    const auto shared=requests.front().get();
+    same_world_bits(*shared,*snapshot);
+    for (std::size_t i=1;i<requests.size();++i) CHECK(requests[i].get()==shared);
+    for (const auto& [old,reference]:retained) same_world_bits(*old,*reference);
+}
+}
+
 int main() {
     frozen_recipe_contracts();generator_contracts();preview_contracts();integration_contracts();render_contracts();
     render_hash_cache_contracts();
+    world_snapshot_cache_contracts();
     std::cout<<"metroplex_natural_terrain_tests: "<<failures<<" failure(s)\n";
     return failures?1:0;
 }
