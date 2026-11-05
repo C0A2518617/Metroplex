@@ -840,8 +840,21 @@
                 const bool rail_service_visual_tick_changed =
                     rail_service_train_visuals_active &&
                     cached_rail_service_visual_tick != utility_tick;
+                // With no vehicles or pedestrians in the last result, no traffic flow anywhere and no always-on
+                // actor sources, a new simulation tick alone cannot create any: re-check once per second instead
+                // of submitting a worker job (scene snapshot included) every tick. Scene, bounds, LOD and
+                // configuration changes still request immediately.
+                const auto& idle_activity_metrics = road_activity_worker.metrics();
+                const bool road_activity_known_idle = road_activity_async_enabled &&
+                    !road_activity_config.persistent_local_traffic && !road_activity_config.authored_pedestrians &&
+                    idle_activity_metrics.completed != 0U && idle_activity_metrics.last_vehicles == 0U &&
+                    idle_activity_metrics.last_pedestrians == 0U &&
+                    cached_road_activity_visual_tick != std::numeric_limits<std::uint64_t>::max() &&
+                    utility_tick >= cached_road_activity_visual_tick && utility_tick - cached_road_activity_visual_tick < 20U &&
+                    std::all_of(traffic_statistics_for_frame().begin(), traffic_statistics_for_frame().end(),
+                        [](const auto& statistic) { return statistic.combined_flow == 0.0; });
                 const bool road_activity_visual_tick_changed =
-                    cached_road_activity_visual_tick != utility_tick;
+                    cached_road_activity_visual_tick != utility_tick && !road_activity_known_idle;
                 const bool rail_activity_visual_changed =
                     road_activity_visual_tick_changed || road_activity_bounds_changed ||
                     road_activity_lod_changed || level_crossing_visual_changed;
@@ -850,7 +863,7 @@
                 if (road_activity_async_enabled && !simulation_priority_mode && draw_local_rail &&
                     (road_activity_visual_tick_changed || road_activity_bounds_changed ||
                         road_activity_lod_changed || road_activity_scene_changed ||
-                        road_activity_worker.needs_request())) {
+                        (road_activity_worker.needs_request() && !road_activity_known_idle))) {
                     const auto activity_started = std::chrono::steady_clock::now();
                     road_activity_worker.request(traffic_statistics_for_frame(), utility_tick);
                     cached_road_activity_visual_tick = utility_tick;
