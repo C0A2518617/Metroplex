@@ -414,6 +414,14 @@ std::uint64_t TerrainPage::state_hash() const noexcept {
     return hash;
 }
 
+std::uint64_t TerrainPage::cached_state_hash() const noexcept {
+    if (!cached_state_hash_valid) {
+        cached_state_hash_value = state_hash();
+        cached_state_hash_valid = true;
+    }
+    return cached_state_hash_value;
+}
+
 TerrainHeightfield::TerrainHeightfield(TerrainConfig config) : config_(config) {
     if (config_.resolution < 2U || config_.resolution > 4097U || !std::isfinite(config_.sample_spacing) ||
         config_.sample_spacing <= 0.0 || !std::isfinite(config_.amplitude) || !std::isfinite(config_.frequency) ||
@@ -1326,6 +1334,7 @@ TerrainPage& TerrainHeightfield::ensure_resident(TerrainPageCoord coord) {
         (void)inserted;
         stored_pages_.erase(stored);
         publish_pages();
+        iterator->second.invalidate_state_hash();
         return iterator->second;
     }
     auto [iterator, inserted] = pages_.try_emplace(coord);
@@ -1333,6 +1342,7 @@ TerrainPage& TerrainHeightfield::ensure_resident(TerrainPageCoord coord) {
         iterator->second = generate_page(coord);
         publish_pages();
     }
+    iterator->second.invalidate_state_hash();
     return iterator->second;
 }
 
@@ -1602,10 +1612,14 @@ std::uint64_t TerrainHeightfield::water_input_checksum() const {
 }
 
 std::uint64_t TerrainHeightfield::render_content_hash() const noexcept {
-    return hash_pages(true);
+    return hash_pages(true, true);
 }
 
-std::uint64_t TerrainHeightfield::hash_pages(bool edited_only) const noexcept {
+std::uint64_t TerrainHeightfield::render_content_hash_uncached() const noexcept {
+    return hash_pages(true, false);
+}
+
+std::uint64_t TerrainHeightfield::hash_pages(bool edited_only, bool use_page_cache) const noexcept {
     std::uint64_t hash = 0x5445525241494E48ULL;
     hash = mix(hash, config_.resolution);
     hash = mix(hash, std::bit_cast<std::uint64_t>(config_.sample_spacing));
@@ -1625,7 +1639,7 @@ std::uint64_t TerrainHeightfield::hash_pages(bool edited_only) const noexcept {
     std::sort(pages.begin(), pages.end(), [](const auto* left, const auto* right) {
         return left->coord.z != right->coord.z ? left->coord.z < right->coord.z : left->coord.x < right->coord.x;
     });
-    for (const auto* page : pages) hash = mix(hash, page->state_hash());
+    for (const auto* page : pages) hash = mix(hash, use_page_cache ? page->cached_state_hash() : page->state_hash());
     return hash;
 }
 
