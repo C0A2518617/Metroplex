@@ -2,11 +2,36 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <limits>
 #include <span>
 #include <vector>
 
 namespace metroplex::graphics {
 struct UploadRange { std::size_t offset = 0, bytes = 0; };
+
+// Pure CPU plan: compare exact bytes in 4 KiB blocks and merge copies separated
+// by at most 16 KiB. The caller forces a full copy when its destination changes.
+[[nodiscard]] inline std::vector<UploadRange> plan_upload_delta_ranges(
+    std::span<const std::byte> previous, std::span<const std::byte> data,
+    bool full_upload = false,
+    std::size_t maximum_ranges = std::numeric_limits<std::size_t>::max()) {
+    if (data.empty()) return {};
+    if (full_upload) return {{0U, data.size()}};
+    constexpr std::size_t block = 4096U, merge_gap = 16384U;
+    std::vector<UploadRange> ranges;
+    for (std::size_t offset = 0; offset < data.size(); offset += block) {
+        const auto size = std::min(block, data.size() - offset);
+        if (offset + size <= previous.size() &&
+            std::memcmp(data.data() + offset, previous.data() + offset, size) == 0) continue;
+        if (!ranges.empty() && offset - (ranges.back().offset + ranges.back().bytes) <= merge_gap)
+            ranges.back().bytes = offset + size - ranges.back().offset;
+        else {
+            ranges.push_back({offset, size});
+            if (ranges.size() > maximum_ranges) return {{0U, data.size()}};
+        }
+    }
+    return ranges;
+}
 
 // Exact byte comparisons, not hashes: cached state describes the latest queued
 // contents. Callers must preserve earlier queued deltas until submission.
@@ -33,18 +58,9 @@ public:
         return {first, last - first};
     }
     // Separate distant edits, but merge nearby copies to bound command overhead.
-    std::vector<UploadRange> update_ranges(std::span<const std::byte> data, bool replaced = false) {
-        if (replaced) return {update(data, true)};
-        constexpr std::size_t block = 4096, merge_gap = 16384;
-        std::vector<UploadRange> ranges;
-        for (std::size_t offset = 0; offset < data.size(); offset += block) {
-            const auto size = std::min(block, data.size() - offset);
-            if (offset + size <= previous_.size() &&
-                std::memcmp(data.data() + offset, previous_.data() + offset, size) == 0) continue;
-            if (!ranges.empty() && offset <= ranges.back().offset + ranges.back().bytes + merge_gap)
-                ranges.back().bytes = offset + size - ranges.back().offset;
-            else ranges.push_back({offset, size});
-        }
+    std::vector<UploadRange> update_ranges(std::span<const std::byte> data, bool replaced = false,
+        std::size_t maximum_ranges = std::numeric_limits<std::size_t>::max()) {
+        const auto ranges = plan_upload_delta_ranges(previous_, data, replaced, maximum_ranges);
         previous_.resize(data.size());
         for (const auto& range : ranges)
             std::memcpy(previous_.data() + range.offset, data.data() + range.offset, range.bytes);

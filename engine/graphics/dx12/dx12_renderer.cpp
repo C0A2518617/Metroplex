@@ -9,6 +9,7 @@
 #include "engine/graphics/static_instance_visibility.h"
 #include "engine/graphics/contiguous_mesh_visibility.h"
 #include "engine/graphics/continuous_water_visibility.h"
+#include "engine/graphics/metro_overview_surface_water.h"
 #include "engine/graphics/transparent_ranges.h"
 #include "shaders/parcel_material.h"
 #include "shaders/vehicle_material.h"
@@ -6920,7 +6921,10 @@ void Dx12Renderer::upload_metro_overview(
     // One continuous surface supplies optical depth to the reflection pass.
     // Resident ground pages may arrive independently without changing water
     // colour along their rectangular boundaries.
-    const auto surface_water = metro_continuous_water_surface(overview);
+    RoadRenderMesh computed_surface_water;
+    const auto* prepared_water = prepared_overview_surface_water(overview);
+    if (!prepared_water) computed_surface_water = metro_continuous_water_surface(overview);
+    const auto& surface_water = prepared_water ? *prepared_water : computed_surface_water;
     if (!surface_water.indices.empty()) {
         const auto upload = [&](std::unique_ptr<Dx12Buffer>& buffer, std::span<const std::byte> bytes) {
             if (!buffer || buffer->size_bytes() < bytes.size_bytes())
