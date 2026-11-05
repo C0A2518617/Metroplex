@@ -620,6 +620,14 @@
         std::filesystem::path ui_icon_capture_path;
         std::wstring perf_scenario = L"static";
         const bool perf_ui_soak = arguments.find(L"--perf-ui-soak") != std::wstring::npos;
+        if (arguments.find(L"--hitch-threshold-ms=") != std::wstring::npos) {
+            const auto value = launch_arguments.value(L"--hitch-threshold-ms=");
+            std::size_t parsed = 0;
+            const double threshold = std::stod(value, &parsed);
+            if (parsed != value.size() || !std::isfinite(threshold) || threshold <= 0.0)
+                throw std::runtime_error("hitch-threshold-ms must be finite and positive");
+            core::hitch_threshold_ms.store(threshold, std::memory_order_relaxed);
+        }
         const auto perf_build_script_path = launch_arguments.value(L"--perf-build-script=");
         if (arguments.find(L"--perf-build-script=") != std::wstring::npos && perf_build_script_path.empty())
             throw std::runtime_error("perf-build-script requires a path");

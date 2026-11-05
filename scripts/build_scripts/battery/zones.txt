@@ -1,0 +1,10 @@
+# --city 1000 --terrain natural; fresh isolated city per file.
+# Times are wall seconds after ready/warmup. All operations use the player path.
+0 terrain_level -300 350 380 10
+8 roadgrid -520 80 6 10 48
+16 zone -512 88 -480 120 residential 2
+24 zone -512 136 -288 216 residential 2
+32 zone -512 232 -480 264 commercial 2
+40 zone -512 280 -288 360 commercial 2
+48 zone -512 376 -480 408 industrial 2
+56 zone -512 424 -288 504 industrial 2

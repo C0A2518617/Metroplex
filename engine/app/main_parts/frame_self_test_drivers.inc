@@ -2037,3 +2037,5 @@
             transport::RoadSegmentId cursor_road_segment = 0U;
             bool cursor_on_elevated_surface = false;
             bool road_pointer_active = false;
+
+#include "engine/app/main_parts/construction_commits.inc"

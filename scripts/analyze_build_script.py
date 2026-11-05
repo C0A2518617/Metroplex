@@ -10,8 +10,8 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 STEP_KEY = re.compile(r"^build_script_step_(\d+)_(frame|seconds|command)=(.*)$")
-MARKER = re.compile(r"BuildScript: step (\d+) exec frame=(\d+) t=([\d.]+) cmd=.* result=\w+")
-TIMESTAMP = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]")
+MARKER = re.compile(r"BuildScript: step (\d+) (begin|exec) frame=(\d+) t=([\d.]+) cmd=")
+TIMESTAMP = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(?:\.\d+)?\]")
 HITCH = re.compile(r"Hitch: (\S+) ([\d.]+) ms")
 
 
@@ -33,15 +33,21 @@ def main():
     by_frame = {int(row["sample_rendered_frame"]): i for i, row in enumerate(rows)}
     hitches = {n: [] for n in steps}
     current = None
-    for line in Path(sys.argv[3]).read_text(encoding="utf-8-sig", errors="replace").splitlines():
+    log_lines = Path(sys.argv[3]).read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    has_begin = any("BuildScript: step " in line and " begin frame=" in line for line in log_lines)
+    for line in log_lines:
         if not TIMESTAMP.match(line):
             continue
         marker = MARKER.search(line)
         if marker:
+            if marker[2] != ("begin" if has_begin else "exec"):
+                continue
             n = int(marker[1])
             step = steps.get(n, {})
             # A log can contain earlier runs; match the recorded frame and command too.
-            current = n if step.get("frame") == marker[2] and ("cmd=" + step.get("command", "") + " result=") in line else None
+            expected = "cmd=" + step.get("command", "")
+            matches = line.endswith(expected) if has_begin else expected + " result=" in line
+            current = n if step.get("frame") == marker[3] and matches else None
             continue
         hitch = HITCH.search(line)
         if current is not None and hitch:

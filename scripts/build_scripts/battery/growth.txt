@@ -1,0 +1,13 @@
+# --city 1000 --terrain natural; fresh isolated city per file.
+# Times are wall seconds after ready/warmup. All operations use the player path.
+# Observe the speed=10 window for 66 seconds; later background construction is attributed to it.
+0 terrain_level -300 300 350 10
+8 roadgrid -500 80 6 8 48
+16 facility WaterPlant -195.75 120
+24 facility SewagePlant -184.75 200
+32 facility OilPowerPlant -188.75 280
+40 zone -492 88 -260 216 residential 2
+48 zone -492 232 -260 312 commercial 2
+56 zone -492 328 -260 408 industrial 2
+64 speed 10
+130 speed 1
