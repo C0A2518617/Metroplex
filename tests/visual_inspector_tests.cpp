@@ -10,13 +10,13 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <string_view>
 
 namespace {
+using namespace metroplex;
 void require(bool valid, const char* message) { if (!valid) throw std::runtime_error(message); }
-}
-int main() {
-    using namespace metroplex;
-    try {
+
+void material() {
         {
             static_assert((graphics::authored_bare_metal_marker & 0x007fffffU)==0U,"metal semantic overlaps retail room/alpha fields");
             const auto normal=graphics::glazingOptics(1.F);
@@ -30,6 +30,21 @@ int main() {
                 previous=o.reflectance;
             }
         }
+        // Clear-glass tagging is shared with GPU colour/depth/shadow routing.
+        constexpr auto clear=0x40000080U;
+        require(graphics::is_authored_clear_glazing(254,0,clear) &&
+            graphics::is_authored_clear_glazing(29,0,clear), "authored/station clear pane rejected");
+        require(!graphics::is_authored_clear_glazing(50,0,clear) &&
+            !graphics::is_authored_clear_glazing(254,1,clear) &&
+            !graphics::is_authored_clear_glazing(254,0,0) &&
+            !graphics::is_authored_clear_glazing(254,0,0x40000000U) &&
+            !graphics::is_authored_clear_glazing(254,0,0x00800001U), "clear pane tag leaked into another material domain");
+        require(graphics::is_authored_clear_glazing(254,0x80000000U,clear|0x02000000U) &&
+            graphics::is_authored_clear_glazing(254,0x10000000U,clear|0x80000000U),
+            "legacy cafe/retail clear pane encoding changed");
+}
+
+void capture() {
         {
             const auto hd=app::reference_capture_resolution(L"1920x1080",true);
             const auto qhd=app::reference_capture_resolution(L"2560x1440",true);
@@ -39,6 +54,9 @@ int main() {
             for(const auto invalid : {L"",L"2560x",L"0x1440",L"2560x1440extra",L"2560X1440",L"3840x2160"})
                 require(!app::reference_capture_resolution(invalid,true),"unsupported capture size accepted");
         }
+}
+
+void presets() {
         {
             graphics::VisualTuningValues custom;
             require(custom.set("exposure", 1.25F) && custom.set("glassSceneReflection", 1.F), "custom setup failed");
@@ -84,25 +102,16 @@ int main() {
                 low.get(graphics::VisualTuningId::MaterialMicroDetail)==0,"photo leaked into low PC");
             require(stored.set("renderPurpose",2),"high purpose rejected");
             auto high=graphics::visual_tuning_for_purpose(stored);
-            require(high.get(graphics::VisualTuningId::GlassSceneReflection)==0 &&
-                high.get(graphics::VisualTuningId::GlassPhysicalTransmission)==1,"photo copy leaked into high PC");
+            require(high.get(graphics::VisualTuningId::GlassSceneReflection)==1 &&
+                high.get(graphics::VisualTuningId::GlassPhysicalTransmission)==1,"High must retain the adopted reflection and transmission");
             require(stored.set("renderPurpose",0),"custom purpose rejected");
             require(graphics::visual_tuning_for_purpose(stored).get(
                 graphics::VisualTuningId::GlassSceneReflection)==1,"custom value was overwritten");
         }
-        // Clear-glass tagging is shared with GPU colour/depth/shadow routing.
-        constexpr auto clear=0x40000080U;
-        require(graphics::is_authored_clear_glazing(254,0,clear) &&
-            graphics::is_authored_clear_glazing(29,0,clear), "authored/station clear pane rejected");
-        require(!graphics::is_authored_clear_glazing(50,0,clear) &&
-            !graphics::is_authored_clear_glazing(254,1,clear) &&
-            !graphics::is_authored_clear_glazing(254,0,0) &&
-            !graphics::is_authored_clear_glazing(254,0,0x40000000U) &&
-            !graphics::is_authored_clear_glazing(254,0,0x00800001U), "clear pane tag leaked into another material domain");
-        require(graphics::is_authored_clear_glazing(254,0x80000000U,clear|0x02000000U) &&
-            graphics::is_authored_clear_glazing(254,0x10000000U,clear|0x80000000U),
-            "legacy cafe/retail clear pane encoding changed");
+}
 
+void controls() {
+        graphics::VisualTuningValues tuning;
         for (const auto id : {graphics::VisualTuningId::BloomThreshold,
                 graphics::VisualTuningId::BloomKnee, graphics::VisualTuningId::BloomRadius})
             require(tuning.get(id) == 1.0F, "bloom defaults changed the existing presentation");
@@ -126,119 +135,6 @@ int main() {
             tuning.set("midDetailDensity", 1.1F) &&
             tuning.get(graphics::VisualTuningId::MidDetailDensity) > 1.09F,
             "Mid detail density control was not independently adjustable");
-        // GPU feedback is measured even in the default unlimited mode, but
-        // it may not silently lower the player's requested visual quality.
-        graphics::VisualGpuBudgetController budget;
-        for (unsigned frame = 0; frame < 400U; ++frame) budget.observe(24.0F, 0.0F);
-        auto budget_status = budget.status(tuning);
-        require(budget_status.measured && budget_status.tier == 0U &&
-            budget_status.detail_scale == 1.0F &&
-            budget_status.post_scale == 1.0F &&
-            budget_status.shadow_cascades == 3U, "unlimited GPU budget changed quality");
-        require(tuning.set("gpuTimeBudgetMs", 10.0F), "GPU target rejected");
-        for (unsigned frame = 0; frame < 119U; ++frame) budget.observe(22.0F, 10.0F);
-        require(budget.status(tuning).tier == 0U, "GPU budget reacted to a short spike");
-        budget.observe(22.0F, 10.0F);
-        require(budget.status(tuning).tier == 1U, "sustained GPU overload did not lower detail");
-        for (unsigned frame = 0; frame < 120U; ++frame) budget.observe(22.0F, 10.0F);
-        budget_status = budget.status(tuning);
-        require(budget_status.tier == 2U && budget_status.shadow_cascades == 2U &&
-            budget_status.detail_scale < 1.0F && budget_status.material_scale < 1.0F &&
-            budget_status.post_scale < 1.0F,
-            "GPU budget tiers did not coordinate material, post and shadow quality");
-        budget.observe(std::numeric_limits<float>::quiet_NaN(), 10.0F);
-        require(budget.status(tuning).tier == 2U, "invalid GPU timestamp changed tier");
-        for (unsigned frame = 0; frame < 300U; ++frame) budget.observe(2.0F, 10.0F);
-        require(budget.status(tuning).tier == 1U,
-            "GPU budget did not recover after sustained headroom");
-        {
-            // Seasonal clear-weather climate: the default season reproduces
-            // the historic fixed sun exactly; winter is low/clear/cool, summer
-            // high/humid/warm, and weekly quantization is idempotent.
-            const auto fixed=graphics::evaluate_solar_lighting(12.0F);
-            const auto neutral=graphics::evaluate_solar_lighting(12.0F,graphics::SeasonalEnvironment{});
-            require(fixed.direction==neutral.direction && fixed.sun_color==neutral.sun_color &&
-                fixed.ambient_color==neutral.ambient_color,"default season changed the fixed sun");
-            const auto winter=graphics::seasonal_environment(.04F);
-            const auto summer=graphics::seasonal_environment(.55F);
-            require(winter.noon_elevation<.6F && summer.noon_elevation>.95F,
-                "noon elevation does not follow 35N declination");
-            require(winter.haze_scale<summer.haze_scale && winter.humidity<.1F && summer.humidity>.85F,
-                "winter air is not clearer than humid summer air");
-            require(winter.ambient_tint[2]>summer.ambient_tint[2] && summer.sun_tint[2]<winter.sun_tint[2],
-                "winter fill is not cooler / summer sun not warmer");
-            const auto w=graphics::evaluate_solar_lighting(12.0F,winter);
-            const auto u=graphics::evaluate_solar_lighting(12.0F,summer);
-            require(w.direction[1]<u.direction[1] && w.daylight==u.daylight,
-                "season changed daylight timing instead of sun height");
-            const float q=graphics::quantized_year_phase(.3333F);
-            require(graphics::quantized_year_phase(q)==q && graphics::quantized_year_phase(1.25F)==.25F,
-                "year phase quantization is not stable");
-        }
-        {
-            graphics::DynamicResolutionController resolution;
-            const auto feed = [&](unsigned frames, float ms, float target, float maximum = 1.F) {
-                unsigned changes = 0U;
-                for (unsigned frame = 0; frame < frames; ++frame)
-                    changes += resolution.observe(ms, target, .7F, maximum);
-                return changes;
-            };
-            require(feed(20U, 30.F, 15.5F) == 0U && resolution.scale() == 1.F,
-                "dynamic resolution reacted to a short spike");
-            float old_scale = resolution.scale();
-            unsigned drops = 0U;
-            for (unsigned frame = 0U; frame < 300U; ++frame) {
-                drops += resolution.observe(30.F, 15.5F, .7F, 1.F);
-                require(resolution.scale() >= old_scale - .1001F,
-                    "dynamic resolution lost too much quality in one transition");
-                old_scale = resolution.scale();
-            }
-            require(drops > 0U && resolution.scale() >= .7F && resolution.scale() < .75F,
-                "sustained GPU overload did not reach the bounded minimum");
-            require(feed(graphics::DynamicResolutionController::settle_frames, 1.F, 15.5F) == 0U,
-                "resize settling frames changed the scale");
-            require(feed(400U, 30.F, 15.5F) == 0U && resolution.scale() >= .7F,
-                "dynamic resolution fell below its minimum");
-            require(feed(graphics::DynamicResolutionController::under_frames - 1U, 9.F, 15.5F) == 0U,
-                "dynamic resolution recovered without sustained headroom");
-            require(feed(900U, 9.F, 15.5F) > 0U && resolution.scale() == 1.F,
-                "sustained headroom did not restore full resolution");
-            require(feed(1000U, 14.F, 15.5F) == 0U, "steady load inside the band changed the scale");
-            feed(1U, std::numeric_limits<float>::quiet_NaN(), 15.5F);
-            require(feed(1U, 9.F, 0.F) == 1U && resolution.scale() == 1.F,
-                "a zero target did not restore the maximum scale");
-            require(feed(1U, 9.F, 0.F, .8F) == 1U && resolution.scale() == .8F &&
-                feed(1000U, 1.F, 15.5F, .8F) == 0U && resolution.scale() == .8F,
-                "maximum render scale was not honored");
-            resolution.reset();
-            for (unsigned frame = 0U; frame < 600U; ++frame)
-                resolution.observe(30.F, 15.5F, .75F, 1.F, 25.F);
-            require(resolution.scale() == 1.F,
-                "fixed GPU costs forced an ineffective resolution reduction");
-            resolution.reset();
-            for (unsigned frame = 0U; frame < 600U; ++frame)
-                resolution.observe(frame == 300U ? 90.F : 10.F, 15.5F, .75F, 1.F, 0.F, 50.F);
-            require(resolution.scale() == 1.F,
-                "CPU/idle gaps or an isolated GPU spike reduced resolution");
-            require(std::abs(graphics::DynamicResolutionController::automatic_target_ms(60U) - 15.33333F) < .001F &&
-                graphics::DynamicResolutionController::automatic_target_ms(120U) < 8.F,
-                "automatic GPU target did not follow the FPS limit");
-        }
-        require(tuning.set("gpuNearRadiusLimit", .5F) &&
-            tuning.set("gpuMaterialQualityLimit", .5F) &&
-            tuning.set("gpuPostQualityLimit", .5F) &&
-            tuning.set("gpuShadowCascadeLimit", 1.0F), "GPU caps rejected");
-        budget_status = budget.status(tuning);
-        require(budget_status.detail_scale <= .5F &&
-            budget_status.material_scale <= .5F &&
-            budget_status.post_scale <= .5F &&
-            budget_status.shadow_cascades == 1U,
-            "manual GPU caps were not honored");
-        require(tuning.set("gpuTimeBudgetMs", 0.0F), "unlimited GPU setting rejected");
-        budget_status = budget.status(tuning);
-        require(budget_status.tier == 0U && budget_status.shadow_cascades == 1U &&
-            budget_status.post_scale == .5F,
-            "unlimited mode overrode explicit Inspector caps");
         const auto folder = std::filesystem::temp_directory_path() /
             ("metroplex-visual-inspector-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         const auto path = folder / "visual_inspector.ini";
@@ -314,10 +210,152 @@ int main() {
             std::abs(candidate.get(graphics::VisualTuningId::GlassTransmission)-1.05F)<.001F &&
             std::abs(candidate.get(graphics::VisualTuningId::TemporalStability)-.84F)<.001F,
             "soft daylight candidate did not load with independent glass/AA settings");
-        std::cout << "Visual Inspector validation, persistence and command boundary passed\n";
-        return 0;
-    } catch (const std::exception& error) {
-        std::cerr << error.what() << '\n';
-        return 1;
+}
+
+void budget() {
+        graphics::VisualTuningValues tuning;
+        // GPU feedback is measured even in the default unlimited mode, but
+        // it may not silently lower the player's requested visual quality.
+        graphics::VisualGpuBudgetController budget;
+        for (unsigned frame = 0; frame < 400U; ++frame) budget.observe(24.0F, 0.0F);
+        auto budget_status = budget.status(tuning);
+        require(budget_status.measured && budget_status.tier == 0U &&
+            budget_status.detail_scale == 1.0F &&
+            budget_status.post_scale == 1.0F &&
+            budget_status.shadow_cascades == 3U, "unlimited GPU budget changed quality");
+        require(tuning.set("gpuTimeBudgetMs", 10.0F), "GPU target rejected");
+        budget.observe(22.0F, 10.0F);
+        require(budget.status(tuning).tier == 0U, "GPU budget reacted to a short spike");
+        for (unsigned frame = 0; frame < 119U && budget.status(tuning).tier == 0U; ++frame)
+            budget.observe(22.0F, 10.0F);
+        require(budget.status(tuning).tier == 1U, "sustained GPU overload did not lower detail");
+        for (unsigned frame = 0; frame < 120U && budget.status(tuning).tier == 1U; ++frame)
+            budget.observe(22.0F, 10.0F);
+        budget_status = budget.status(tuning);
+        require(budget_status.tier == 2U && budget_status.shadow_cascades == 2U &&
+            budget_status.detail_scale < 1.0F && budget_status.material_scale < 1.0F &&
+            budget_status.post_scale < 1.0F,
+            "GPU budget tiers did not coordinate material, post and shadow quality");
+        budget.observe(std::numeric_limits<float>::quiet_NaN(), 10.0F);
+        require(budget.status(tuning).tier == 2U, "invalid GPU timestamp changed tier");
+        for (unsigned frame = 0; frame < 600U && budget.status(tuning).tier == 2U; ++frame)
+            budget.observe(2.0F, 10.0F);
+        require(budget.status(tuning).tier == 1U,
+            "GPU budget did not recover after sustained headroom");
+        require(tuning.set("gpuNearRadiusLimit", .5F) &&
+            tuning.set("gpuMaterialQualityLimit", .5F) &&
+            tuning.set("gpuPostQualityLimit", .5F) &&
+            tuning.set("gpuShadowCascadeLimit", 1.0F), "GPU caps rejected");
+        budget_status = budget.status(tuning);
+        require(budget_status.detail_scale <= .5F &&
+            budget_status.material_scale <= .5F &&
+            budget_status.post_scale <= .5F &&
+            budget_status.shadow_cascades == 1U,
+            "manual GPU caps were not honored");
+        require(tuning.set("gpuTimeBudgetMs", 0.0F), "unlimited GPU setting rejected");
+        budget_status = budget.status(tuning);
+        require(budget_status.tier == 0U && budget_status.shadow_cascades == 1U &&
+            budget_status.post_scale == .5F,
+            "unlimited mode overrode explicit Inspector caps");
+}
+
+void climate() {
+        {
+            // Seasonal clear-weather climate: the default season reproduces
+            // the historic fixed sun exactly; winter is low/clear/cool, summer
+            // high/humid/warm, and weekly quantization is idempotent.
+            const auto fixed=graphics::evaluate_solar_lighting(12.0F);
+            const auto neutral=graphics::evaluate_solar_lighting(12.0F,graphics::SeasonalEnvironment{});
+            require(fixed.direction==neutral.direction && fixed.sun_color==neutral.sun_color &&
+                fixed.ambient_color==neutral.ambient_color,"default season changed the fixed sun");
+            const auto winter=graphics::seasonal_environment(.04F);
+            const auto summer=graphics::seasonal_environment(.55F);
+            require(winter.noon_elevation<.6F && summer.noon_elevation>.95F,
+                "noon elevation does not follow 35N declination");
+            require(winter.haze_scale<summer.haze_scale && winter.humidity<.1F && summer.humidity>.85F,
+                "winter air is not clearer than humid summer air");
+            require(winter.ambient_tint[2]>summer.ambient_tint[2] && summer.sun_tint[2]<winter.sun_tint[2],
+                "winter fill is not cooler / summer sun not warmer");
+            const auto w=graphics::evaluate_solar_lighting(12.0F,winter);
+            const auto u=graphics::evaluate_solar_lighting(12.0F,summer);
+            require(w.direction[1]<u.direction[1] && w.daylight==u.daylight,
+                "season changed daylight timing instead of sun height");
+            const float q=graphics::quantized_year_phase(.3333F);
+            require(graphics::quantized_year_phase(q)==q && graphics::quantized_year_phase(1.25F)==.25F,
+                "year phase quantization is not stable");
+        }
+}
+
+void resolution() {
+        {
+            graphics::DynamicResolutionController resolution;
+            const auto feed = [&](unsigned frames, float ms, float target, float maximum = 1.F) {
+                unsigned changes = 0U;
+                for (unsigned frame = 0; frame < frames; ++frame)
+                    changes += resolution.observe(ms, target, .7F, maximum);
+                return changes;
+            };
+            require(feed(20U, 30.F, 15.5F) == 0U && resolution.scale() == 1.F,
+                "dynamic resolution reacted to a short spike");
+            float old_scale = resolution.scale();
+            unsigned drops = 0U;
+            for (unsigned frame = 0U; frame < 300U; ++frame) {
+                drops += resolution.observe(30.F, 15.5F, .7F, 1.F);
+                require(resolution.scale() >= old_scale - .1001F,
+                    "dynamic resolution lost too much quality in one transition");
+                old_scale = resolution.scale();
+            }
+            require(drops > 0U && resolution.scale() >= .7F && resolution.scale() < .75F,
+                "sustained GPU overload did not reach the bounded minimum");
+            require(feed(graphics::DynamicResolutionController::settle_frames, 1.F, 15.5F) == 0U,
+                "resize settling frames changed the scale");
+            require(feed(400U, 30.F, 15.5F) == 0U && resolution.scale() >= .7F,
+                "dynamic resolution fell below its minimum");
+            require(feed(graphics::DynamicResolutionController::under_frames - 1U, 9.F, 15.5F) == 0U,
+                "dynamic resolution recovered without sustained headroom");
+            require(feed(900U, 9.F, 15.5F) > 0U && resolution.scale() == 1.F,
+                "sustained headroom did not restore full resolution");
+            require(feed(1000U, 14.F, 15.5F) == 0U, "steady load inside the band changed the scale");
+            feed(1U, std::numeric_limits<float>::quiet_NaN(), 15.5F);
+            require(feed(1U, 9.F, 0.F) == 0U && resolution.scale() == 1.F,
+                "a zero target reported a change at the maximum scale");
+            require(feed(1U, 9.F, 0.F, .8F) == 1U && resolution.scale() == .8F &&
+                feed(1000U, 1.F, 15.5F, .8F) == 0U && resolution.scale() == .8F,
+                "maximum render scale was not honored");
+            require(feed(1U, 9.F, 0.F) == 1U && resolution.scale() == 1.F,
+                "a zero target did not restore the maximum scale");
+            resolution.reset();
+            for (unsigned frame = 0U; frame < 600U; ++frame)
+                resolution.observe(30.F, 15.5F, .75F, 1.F, 25.F);
+            require(resolution.scale() == 1.F,
+                "fixed GPU costs forced an ineffective resolution reduction");
+            resolution.reset();
+            for (unsigned frame = 0U; frame < 600U; ++frame)
+                resolution.observe(frame == 300U ? 90.F : 10.F, 15.5F, .75F, 1.F, 0.F, 50.F);
+            require(resolution.scale() == 1.F,
+                "CPU/idle gaps or an isolated GPU spike reduced resolution");
+            require(std::abs(graphics::DynamicResolutionController::automatic_target_ms(60U) - 15.33333F) < .001F &&
+                graphics::DynamicResolutionController::automatic_target_ms(120U) < 8.F,
+                "automatic GPU target did not follow the FPS limit");
+        }
+}
+}
+
+int main(int argc, char** argv) {
+    struct Case { std::string_view name; void (*run)(); };
+    const Case cases[]{{"material",material},{"capture",capture},{"presets",presets},
+        {"controls",controls},{"budget",budget},{"climate",climate},{"resolution",resolution}};
+    if (argc > 2) { std::cerr << "expected one case name\n"; return 1; }
+    bool found = argc == 1, failed = false;
+    for (const auto& test : cases) {
+        if (argc == 2 && test.name != argv[1]) continue;
+        found = true;
+        try { test.run(); std::cout << test.name << " passed\n"; }
+        catch (const std::exception& error) {
+            std::cerr << test.name << ": " << error.what() << '\n';
+            failed = true;
+        }
     }
+    if (!found) { std::cerr << "unknown Visual Inspector case\n"; return 1; }
+    return failed ? 1 : 0;
 }

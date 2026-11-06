@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
+#include <string_view>
 
 namespace {
 using namespace metroplex::graphics;
@@ -1038,12 +1039,22 @@ void virtual_material_gpu_regressions(metroplex::platform::windows::Win32Window&
 }
 }
 
-int main() {
+int main(int argc,char** argv) {
+    if(argc>2) {std::cerr<<"expected one case name\n";return 1;}
     Microsoft::WRL::ComPtr<ID3D12Debug> debug;
     if(SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&debug)))) debug->EnableDebugLayer();
     metroplex::platform::windows::Win32Window window;
     if (!window.create(L"Metroplex transactional authored base tiles", 640U, 480U)) return 2;
-    try {
+    const auto directory = std::filesystem::temp_directory_path() /
+        ("metroplex_authored_tiles_" + std::to_string(GetCurrentProcessId()));
+    bool matched=argc==1,failed=false;
+    const auto run=[&](std::string_view name,const auto& test) -> bool {
+        if(argc==2 && name!=argv[1])return true;
+        matched=true;
+        try {test();std::cout<<name<<" passed\n";return true;}
+        catch(const std::exception& error) {std::cerr<<name<<": "<<error.what()<<'\n';failed=true;return false;}
+    };
+    run("transactions",[&] {
         Renderer renderer;
         renderer.initialize(window.native_handle(), window.width(), window.height());
         auto queue=validation_queue(renderer);
@@ -1055,20 +1066,18 @@ int main() {
         camera.world_height = 180;
         camera.pitch = 1.1;
         renderer.set_camera(camera, MetroZoomBand::Close);
-        const auto directory = std::filesystem::temp_directory_path() /
-            ("metroplex_authored_tiles_" + std::to_string(GetCurrentProcessId()));
         auto ground = box(0, 180, .1F, {.35F,.4F,.3F});
         const auto old_mesh = dictionary_fixture(box(-30, 18, 55, {.8F,.2F,.1F}));
         const auto new_mesh = dictionary_fixture(box(35, 22, 75, {.1F,.25F,.85F}));
         renderer.set_authored_building_mesh(ground);
         frame(renderer);
-        const auto empty = capture(renderer, directory / "ground.bmp");
+        const auto empty = capture(renderer, directory / "ground.png");
         require(renderer.photo_target_bytes()==0,"disabled DOF retains full-resolution targets");
         renderer.set_photo_effects({100.F,1.F,0.F});frame(renderer);
         require(renderer.photo_target_bytes()==640ULL*480ULL*12ULL,"DOF targets not allocated on demand");
         renderer.set_photo_effects({0,0,0});frame(renderer);
         require(renderer.photo_target_bytes()==0,"DOF targets retained after disabling");
-        require(capture(renderer, directory / "ground_repeat.bmp") == empty, "fixture pixels are not deterministic");
+        require(capture(renderer, directory / "ground_repeat.png") == empty, "fixture pixels are not deterministic");
         // Startup can prepare more tiles per frame, but repeated calls share
         // the same byte/time/resource limits; no fresh allowance per key.
         const auto loading_transferred = renderer.authored_tile_metrics().transferred;
@@ -1089,9 +1098,9 @@ int main() {
         stage(renderer, 1, 10, old_mesh, 8U * 1024U * 1024U, true);
         require(!renderer.has_authored_building_tile(1,10), "staging published early");
         require(commit(renderer, {{1,10}}), "initial tile commit failed");
-        require(capture(renderer, directory / "hidden.bmp") == empty, "bootstrap tiles were visible by default");
+        require(capture(renderer, directory / "hidden.png") == empty, "bootstrap tiles were visible by default");
         renderer.set_authored_building_tiles_visible(true);
-        const auto old_pixels = capture(renderer, directory / "old.bmp");
+        const auto old_pixels = capture(renderer, directory / "old.png");
         require(old_pixels != empty, "published tile did not reach framebuffer");
         // The legacy monolith is an independent reference for both body pixels
         // and the shadow cast onto the large ground receiver.
@@ -1101,7 +1110,7 @@ int main() {
         for (const auto index : old_mesh.indices) legacy.indices.push_back(offset + index);
         renderer.set_authored_building_tiles_visible(false);
         renderer.set_authored_building_mesh(legacy);
-        require(capture(renderer,directory / "legacy_reference.bmp") == old_pixels,
+        require(capture(renderer,directory / "legacy_reference.png") == old_pixels,
             "resident body or ground shadow differs from legacy authored rendering");
         renderer.set_authored_building_mesh(ground);
         renderer.set_authored_building_tiles_visible(true);
@@ -1111,18 +1120,18 @@ int main() {
         const auto new_tags = authored_surface_tags(new_mesh);
         require(!renderer.stage_authored_building_tile(1,20,new_mesh,mesh_vertex_bounds(new_mesh.vertices),
             new_tags,{},1), "one-byte budget unexpectedly finished replacement");
-        require(capture(renderer, directory / "partial.bmp") == old_pixels, "partial replacement changed old geometry or shadows");
+        require(capture(renderer, directory / "partial.png") == old_pixels, "partial replacement changed old geometry or shadows");
         require(!commit(renderer, {{1,20},{2,30}}), "incomplete transaction was accepted");
         require(renderer.has_authored_building_tile(1,10), "failed transaction retired old tile");
         stage(renderer,1,20,new_mesh,256);
-        require(capture(renderer, directory / "ready_uncommitted.bmp") == old_pixels,
+        require(capture(renderer, directory / "ready_uncommitted.png") == old_pixels,
             "ready replacement changed geometry before batch commit");
         require(commit(renderer, {{1,20}}), "replacement commit failed");
-        const auto new_pixels = capture(renderer,directory / "replacement.bmp");
+        const auto new_pixels = capture(renderer,directory / "replacement.png");
         require(new_pixels != old_pixels && new_pixels != empty, "replacement did not change actual geometry");
         require(renderer.verify_authored_building_tile(1,20,new_mesh,new_tags), "replacement GPU contents differ");
         renderer.set_shadow_cache(false);
-        require(capture(renderer,directory / "uncached_shadows.bmp") == new_pixels,
+        require(capture(renderer,directory / "uncached_shadows.png") == new_pixels,
             "published tile shadow cache differs from fresh shadows");
         renderer.set_shadow_cache(true);
 
@@ -1131,7 +1140,7 @@ int main() {
         renderer.stage_authored_building_tile(1,40,old_mesh,mesh_vertex_bounds(old_mesh.vertices),old_tags,{},1);
         renderer.cancel_authored_building_tile_updates();
         require(renderer.authored_tile_metrics().staging_bytes == 0, "cancel retained pending tile memory");
-        require(capture(renderer,directory / "cancelled.bmp") == new_pixels, "cancel changed published tile");
+        require(capture(renderer,directory / "cancelled.png") == new_pixels, "cancel changed published tile");
 
         // Base residency has no facade-detail 128-tile cap. Offscreen bounds
         // must suppress color and shadow work without deleting their contents.
@@ -1143,13 +1152,13 @@ int main() {
         renderer.select_building_details(detail_keys);
         stage_detail(renderer,10,old_mesh,7);
         stage_detail(renderer,20,distant,7);
-        require(capture(renderer,directory / "old_facade.bmp") != new_pixels,
+        require(capture(renderer,directory / "old_facade.png") != new_pixels,
             "old detail fixture did not produce visible stale facade geometry");
         const std::array<std::uint64_t,3> discard_keys{10U,10U,9999U};
         renderer.discard_building_details(discard_keys);
         require(!renderer.has_building_detail(10) && renderer.has_building_detail(20),
             "targeted detail discard removed an unrelated resident or kept the target");
-        require(capture(renderer,directory / "discarded_facade.bmp") == new_pixels,
+        require(capture(renderer,directory / "discarded_facade.png") == new_pixels,
             "discarding old detail retained facade pixels or cached shadows");
 
         // Also discard an active facade with a partially queued replacement.
@@ -1157,13 +1166,13 @@ int main() {
         stage_detail(renderer,10,old_mesh,7);
         frame(renderer);
         renderer.refresh_building_details();
-        require(capture(renderer,directory / "partial_facade_refresh.bmp") != new_pixels,
+        require(capture(renderer,directory / "partial_facade_refresh.png") != new_pixels,
             "ordinary refresh hid the previous complete facade");
         stage_partial_detail(renderer,10,new_mesh,7,
             "one-byte detail replacement completed unexpectedly",
             "detail replacement failed to queue a partial upload");
         renderer.discard_building_details(discard_keys);
-        require(capture(renderer,directory / "discarded_pending_facade.bmp") == new_pixels,
+        require(capture(renderer,directory / "discarded_pending_facade.png") == new_pixels,
             "discarding current and pending details left geometry or shadows");
         stage_detail(renderer,10,old_mesh,7);
         frame(renderer);
@@ -1177,7 +1186,7 @@ int main() {
         require(!renderer.stage_building_detail(10,new_mesh,8),"old body opened new city");
         renderer.publish_building_detail_body(8);
         require(!renderer.stage_building_detail(10,old_mesh,7),"old CPU result uploaded into new city");
-        require(capture(renderer,directory / "city_switch_details_cleared.bmp") == new_pixels,
+        require(capture(renderer,directory / "city_switch_details_cleared.png") == new_pixels,
             "city switch retained old detail pixels, shadows or pending copies");
         renderer.select_building_details(detail_keys);
         stage_detail(renderer,10,old_mesh,8);
@@ -1191,19 +1200,19 @@ int main() {
         const auto remote_shadow_renders=renderer.authored_upload_metrics().shadow_rendered;
         require(renderer.commit_authored_building_tiles(many), "uncapped base batch commit failed");
         require(renderer.authored_tile_metrics().resident_tiles == 131, "base tile residency was capped or evicted");
-        require(capture(renderer,directory / "offscreen.bmp") == new_pixels, "offscreen tiles changed view or shadows");
+        require(capture(renderer,directory / "offscreen.png") == new_pixels, "offscreen tiles changed view or shadows");
         require(renderer.authored_upload_metrics().shadow_rendered==remote_shadow_renders,
             "remote caster publication invalidated an unrelated shadow cascade");
         auto remote_update=distant;for(auto& vertex:remote_update.vertices)vertex.position[1]*=2.F;
         stage(renderer,100,2,remote_update);require(commit(renderer,{{100,2}}),"remote update commit failed");
-        require(capture(renderer,directory/"offscreen-updated.bmp")==new_pixels &&
+        require(capture(renderer,directory/"offscreen-updated.png")==new_pixels &&
             renderer.authored_upload_metrics().shadow_rendered==remote_shadow_renders,
             "remote caster update changed cached shadow pixels or redrew unrelated cascades");
         const RoadRenderMesh tombstone;
         stage(renderer,1,50,tombstone);
-        require(capture(renderer,directory / "uncommitted_delete.bmp") == new_pixels, "staged deletion removed tile early");
+        require(capture(renderer,directory / "uncommitted_delete.png") == new_pixels, "staged deletion removed tile early");
         require(commit(renderer,{{1,50}}), "tombstone commit failed");
-        require(capture(renderer,directory / "deleted.bmp") == empty, "committed deletion left geometry or shadows");
+        require(capture(renderer,directory / "deleted.png") == empty, "committed deletion left geometry or shadows");
         require(renderer.authored_tile_metrics().resident_tiles == 130, "tombstone residency count incorrect");
         renderer.clear_authored_building_tiles();
         frame(renderer);
@@ -1219,13 +1228,13 @@ int main() {
             renderer.set_visual_quality(quality);
             renderer.set_opaque_buildings_first(false);
             frame(renderer);
-            const auto reference = capture(renderer, directory / "ground_first.bmp");
+            const auto reference = capture(renderer, directory / "ground_first.png");
             const auto reference_draws = renderer.frame_metrics().draw_calls;
             const auto reference_triangles = renderer.frame_metrics().triangles;
             const auto reference_bytes = renderer.frame_metrics().live_default_bytes;
             renderer.set_opaque_buildings_first(true);
             frame(renderer);
-            require(capture(renderer, directory / "buildings_first.bmp") == reference,
+            require(capture(renderer, directory / "buildings_first.png") == reference,
                 "opaque ordering changed framebuffer pixels");
             require(renderer.frame_metrics().draw_calls == reference_draws &&
                 renderer.frame_metrics().triangles == reference_triangles,
@@ -1258,18 +1267,18 @@ int main() {
                 renderer.set_authored_culling(false);
                 renderer.set_opaque_buildings_first(false);
                 frame(renderer);
-                const auto all_pixels = capture(renderer,directory / "all_instances.bmp");
+                const auto all_pixels = capture(renderer,directory / "all_instances.png");
                 const auto all_triangles = renderer.frame_metrics().triangles;
                 const auto all_bytes = renderer.frame_metrics().live_default_bytes;
                 renderer.set_authored_culling(true);
                 frame(renderer);
-                require(capture(renderer,directory / "visible_instances_late.bmp") == all_pixels,
+                require(capture(renderer,directory / "visible_instances_late.png") == all_pixels,
                     "instance range culling changed pixels or offscreen shadows");
                 require(renderer.frame_metrics().triangles < all_triangles,
                     "instance range culling did not reject offscreen work");
                 renderer.set_opaque_buildings_first(true);
                 frame(renderer);
-                require(capture(renderer,directory / "visible_instance_ranges.bmp") == all_pixels,
+                require(capture(renderer,directory / "visible_instance_ranges.png") == all_pixels,
                     "instance range culling/early depth changed pixels or offscreen shadows");
                 require(renderer.frame_metrics().resident_instances == city.instances.size(),
                     "instance culling discarded resident buildings");
@@ -1297,11 +1306,11 @@ int main() {
             renderer.set_visual_quality(quality);
             camera.yaw=yaw;renderer.set_camera(camera,MetroZoomBand::Close);
             renderer.set_authored_culling(false);frame(renderer);
-            const auto reference=capture(renderer,directory / "whole_buffer.bmp");
+            const auto reference=capture(renderer,directory / "whole_buffer.png");
             const auto triangles=renderer.frame_metrics().triangles;
             const auto bytes=renderer.frame_metrics().live_default_bytes;
             renderer.set_authored_culling(true);frame(renderer);
-            require(capture(renderer,directory / "fine_ranges.bmp")==reference,
+            require(capture(renderer,directory / "fine_ranges.png")==reference,
                 "fine tile/detail ranges changed pixels or offscreen shadows");
             require(renderer.frame_metrics().triangles<triangles,
                 "fine tile/detail ranges did not reduce offscreen geometry");
@@ -1326,7 +1335,7 @@ int main() {
             mesh.indices.insert(mesh.indices.end(),3U,vertex_count-1U);
             renderer.set_authored_building_tiles_visible(false);
             renderer.set_authored_building_mesh(mesh);frame(renderer);
-            const auto reference=capture(renderer,directory/"compact_legacy.bmp");
+            const auto reference=capture(renderer,directory/"compact_legacy.png");
             renderer.set_authored_building_mesh({});
             stage(renderer,9100,vertex_count,mesh);
             require(commit(renderer,{{9100,vertex_count}}),"compact boundary commit failed");
@@ -1334,7 +1343,7 @@ int main() {
             require(renderer.verify_authored_building_tile(9100,vertex_count,mesh,authored_surface_tags(mesh)),
                 "compact vertex/index/tag buffer readback differs");
             renderer.set_authored_building_tiles_visible(true);frame(renderer);
-            require(capture(renderer,directory/(vertex_count==65536U?"compact16.bmp":"compact32.bmp"))==reference,
+            require(capture(renderer,directory/(vertex_count==65536U?"compact16.png":"compact32.png"))==reference,
                 "compact index boundary changed legacy pixels");
         }
         // Shared extruded-quad instances must produce identical pixels and
@@ -1351,12 +1360,12 @@ int main() {
         require(compact_tile_mesh(shared_boxes,shared_tags).shared_shape_mode(),"GPU shared shape fixture did not select shared storage");
         renderer.set_authored_building_tiles_visible(false);
         renderer.set_authored_building_mesh(shared_boxes);frame(renderer);
-        const auto shared_reference=capture(renderer,directory/"shared_reference.bmp");
+        const auto shared_reference=capture(renderer,directory/"shared_reference.png");
         renderer.set_authored_building_mesh({});stage(renderer,9200,1,shared_boxes);
         require(commit(renderer,{{9200,1}}),"shared shapes commit failed");frame(renderer);
         require(renderer.verify_authored_building_tile(9200,1,shared_boxes,shared_tags),"shared shape GPU bytes differ");
         renderer.set_authored_building_tiles_visible(true);frame(renderer);
-        require(capture(renderer,directory/"shared_shapes.bmp")==shared_reference,"shared shape shader changed pixels");
+        require(capture(renderer,directory/"shared_shapes.png")==shared_reference,"shared shape shader changed pixels");
         auto shared_glass=shared_boxes;
         for(auto& vertex:shared_glass.vertices) { vertex.asset_material=0x40000080U; vertex.color[3]=.45F; }
         // Add a distant pane to the same published tile so tile-level culling
@@ -1403,9 +1412,9 @@ int main() {
             camera.projection=CameraProjection::Perspective;renderer.set_camera(camera,MetroZoomBand::Close);
             renderer.set_local_lamp_tiling(false);frame(renderer);
             const auto stem="lamps-"+std::to_string(quality)+"-"+std::to_string(static_cast<int>(hour))+"-"+std::to_string(static_cast<int>(span));
-            const auto reference=capture(renderer,directory/(stem+"-reference.bmp"));
+            const auto reference=capture(renderer,directory/(stem+"-reference.png"));
             renderer.set_local_lamp_tiling(true);frame(renderer);
-            require(capture(renderer,directory/(stem+"-tiled.bmp"))==reference,
+            require(capture(renderer,directory/(stem+"-tiled.png"))==reference,
                 "local-lamp tiling changed dusk/night framebuffer pixels");
         }
         for(const auto milliseconds:renderer.frame_metrics().gpu_post_detail_ms)
@@ -1476,7 +1485,7 @@ int main() {
         renderer.set_visual_tuning(gpu_tuning);frame(renderer);
         const auto reduced=renderer.scene_extent();
         require(reduced.width>0 && reduced.height>0,"scaled scene is empty");
-        const auto scaled_hash=capture(renderer,directory/"scaled-scene.bmp");
+        const auto scaled_hash=capture(renderer,directory/"scaled-scene.png");
         require(scaled_hash!=0,"scaled scene capture failed");
         (void)gpu_tuning.set(VisualTuningId::RenderScale,1.F);
         renderer.set_visual_tuning(gpu_tuning);frame(renderer);
@@ -1504,7 +1513,7 @@ int main() {
         // merged slice, then reuse those slices while its pose stays unchanged.
         // Coarse outer slices only receive the static copy (no moving casters).
         // Removing it must return to static-only rendering with no stale actor.
-        const auto without_train=capture(renderer,directory/"shadow-static-only.bmp");
+        const auto without_train=capture(renderer,directory/"shadow-static-only.png");
         renderer.set_rail_train_mesh(box(0,12,28,{.7F,.3F,.1F}));
         const auto before_dynamic_copies=renderer.live_shadow_copies();
         frame(renderer);
@@ -1531,21 +1540,35 @@ int main() {
         else require(renderer.frame_metrics().shadow_static_bind_cascades==0U &&
             renderer.frame_metrics().shadow_live_refresh_cascades==dynamic_cascades,
             "legacy merged shadows retained the removed dynamic caster");
-        require(capture(renderer,directory/"shadow-static-restored.bmp")==without_train,
+        require(capture(renderer,directory/"shadow-static-restored.png")==without_train,
             "dynamic-to-static transition changed the original framebuffer");
         render_issue_regressions(renderer,directory);
         renderer.shutdown();
         validate_gpu_messages(queue.Get());
-        temporal_issue_regressions(window,directory);
-        terrain_update_regressions(window,directory);
-        virtual_material_gpu_regressions(window,directory);
-        cloud_volume_gpu_regressions(window,directory);
-        window.destroy();
-        std::cout << "Authored base tile transaction, pixels, shadows, residency and retirement passed\n";
-        return 0;
-    } catch (const std::exception& error) {
-        std::cerr << error.what() << '\n';
-        window.destroy();
-        return 1;
+    });
+    run("temporal",[&] {temporal_issue_regressions(window,directory);});
+    const bool terrain_passed=run("terrain",[&] {terrain_update_regressions(window,directory);});
+    if(!terrain_passed || (argc==2 && std::string_view(argv[1])=="terrain-updates")) {
+        run("terrain-updates",[&] {
+            struct CacheOff {
+                const wchar_t* name=L"METROPLEX_EXPERIMENTAL_TERRAIN_MATERIAL_CACHE";
+                std::vector<wchar_t> saved;
+                bool present=false;
+                CacheOff() {
+                    const auto size=GetEnvironmentVariableW(name,nullptr,0);
+                    present=size!=0;saved.resize(size);
+                    if(present)require(GetEnvironmentVariableW(name,saved.data(),size)==size-1U,
+                        "cannot read terrain cache flag");
+                    require(SetEnvironmentVariableW(name,L"0")!=0,"cannot disable terrain cache");
+                }
+                ~CacheOff() {SetEnvironmentVariableW(name,present?saved.data():nullptr);}
+            } cache_off;
+            terrain_update_regressions(window,directory);
+        });
     }
+    run("virtual-material",[&] {virtual_material_gpu_regressions(window,directory);});
+    run("cloud",[&] {cloud_volume_gpu_regressions(window,directory);});
+    window.destroy();
+    if(!matched) {std::cerr<<"unknown authored tiles case\n";return 1;}
+    return failed?1:0;
 }

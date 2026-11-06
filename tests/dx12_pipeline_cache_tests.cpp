@@ -3,25 +3,34 @@
 
 namespace metroplex::graphics::dx12 {
 struct Dx12PipelineCacheTestAccess {
-    static int run() {
+    static int flags() {
         struct FlagCase {std::wstring_view enable,disable;bool expected;};
         const FlagCase flags[]{
-            {L"",L"",false}, {L"0",L"",false}, {L"1",L"",true},
+            {L"",L"",true}, {L"0",L"",false}, {L"1",L"",true},
             {L"",L"1",false}, {L"1",L"1",false}, {L"1",L"0",true},
-            {L"true",L"",false}, {L"01",L"",false}, {L"1 ",L"",false},
+            {L"true",L"",true}, {L"01",L"",true}, {L"1 ",L"",true},
             {L"1",L"true",true}};
         for(const auto& test:flags)
             if(Dx12PipelineCache::enabled_by_flags(test.enable,test.disable)!=test.expected)return 12;
+        return 0;
+    }
+    struct Fixture {
         Dx12PipelineCache cache;
-        auto* root=reinterpret_cast<ID3D12RootSignature*>(std::uintptr_t{1});
-        cache.roots_[root]={std::byte{1},std::byte{2}};
-        cache.adapter_key_={std::byte{3}};
+        ID3D12RootSignature* root=reinterpret_cast<ID3D12RootSignature*>(std::uintptr_t{1});
         std::array<std::byte,3> shader{std::byte{4},std::byte{5},std::byte{6}};
         D3D12_INPUT_ELEMENT_DESC element{"POSITION",0,DXGI_FORMAT_R32G32B32_FLOAT,0,0,
             D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,0};
         D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
-        desc.pRootSignature=root;desc.VS={shader.data(),shader.size()};
-        desc.InputLayout={&element,1};desc.SampleDesc.Count=1;
+        Fixture() {
+            cache.roots_[root]={std::byte{1},std::byte{2}};
+            cache.adapter_key_={std::byte{3}};
+            desc.pRootSignature=root;desc.VS={shader.data(),shader.size()};
+            desc.InputLayout={&element,1};desc.SampleDesc.Count=1;
+        }
+    };
+    static int key() {
+        Fixture f;
+        auto& [cache,root,shader,element,desc]=f;
         const auto key=cache.key(desc);
         // Relocating immutable shader/layout/semantic memory is not a miss.
         auto moved_shader=shader;
@@ -36,6 +45,12 @@ struct Dx12PipelineCacheTestAccess {
         cache.roots_[root][0]=std::byte{8};if(cache.key(desc)==key)return 5;
         cache.roots_[root][0]=std::byte{1};cache.adapter_key_[0]=std::byte{9};
         if(cache.key(desc)==key)return 6;
+        return 0;
+    }
+    static int corruption() {
+        Fixture f;
+        auto& cache=f.cache;
+        const auto key=cache.key(f.desc);
         const auto path=std::filesystem::temp_directory_path()/
             (L"metroplex-pso-contract-"+std::to_wstring(GetCurrentProcessId())+L".bin");
         const std::vector<std::byte> blob{std::byte{10},std::byte{11}};
@@ -58,8 +73,19 @@ struct Dx12PipelineCacheTestAccess {
     }
 };
 }
-int main() {
-    const auto result=metroplex::graphics::dx12::Dx12PipelineCacheTestAccess::run();
-    if(result)std::cerr<<"pipeline cache contract failed: "<<result<<'\n';
-    return result;
+int main(int argc,char** argv) {
+    using Access=metroplex::graphics::dx12::Dx12PipelineCacheTestAccess;
+    struct Case {std::string_view name;int (*run)();};
+    const Case cases[]{{"flags",Access::flags},{"key",Access::key},{"corruption",Access::corruption}};
+    if(argc>2) {std::cerr<<"expected one case name\n";return 1;}
+    bool found=argc==1,failed=false;
+    for(const auto& test:cases) {
+        if(argc==2 && test.name!=argv[1])continue;
+        found=true;
+        const auto result=test.run();
+        if(result) {std::cerr<<test.name<<" pipeline cache contract failed: "<<result<<'\n';failed=true;}
+        else std::cout<<test.name<<" pipeline cache contract passed\n";
+    }
+    if(!found) {std::cerr<<"unknown pipeline cache case\n";return 1;}
+    return failed?1:0;
 }

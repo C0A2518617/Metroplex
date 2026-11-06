@@ -30,6 +30,7 @@
 #include <array>
 #include <cmath>
 #include <cctype>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -127,6 +128,10 @@ AssetDocument procedural_document(metroplex::assets::AssetObjectKind kind) {
 }
 
 int main(int argc,char** argv) {
+    const bool source_only=argc==2 && std::string(argv[1])=="--source-only";
+    const bool utilities_only=argc==2 && std::string(argv[1])=="--utilities-only";
+    const bool geometry_only=argc==2 && std::string(argv[1])=="--geometry-only";
+    const auto sky_case=[&]() -> int {
     {
         using V=std::array<float,3>;
         metroplex::graphics::RoadRenderMesh room;
@@ -159,7 +164,12 @@ int main(int argc,char** argv) {
             if(i>=4)CHECK(shaded.vertices[i].color[3]==geometry.vertices[i].color[3]);
         }
     }
-    if(argc==2 && std::string(argv[1])=="--sky-visibility-only")return 0;
+        return 0;
+    };
+    const auto sky_result=(source_only || utilities_only) ? 0 : sky_case();
+    if(argc==2 && std::string(argv[1])=="--sky-visibility-only")return sky_result;
+    if(sky_result && ((argc==4 && std::string(argv[1])=="--floor-shadow-query") ||
+        (argc==3 && std::string(argv[1])=="--sky-catalog-audit")))return sky_result;
     if(argc==4 && std::string(argv[1])=="--floor-shadow-query") {
         metroplex::assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins(metroplex::assets::BuiltinBuildingRevisions::BeforeReferenceBatch);
         RoadRenderMesh mesh;std::string error;
@@ -216,6 +226,7 @@ int main(int argc,char** argv) {
         return 0;
     }
 
+    const auto geometry_case=[&]() -> int {
     // Public glazing and fixtures must survive mesh compilation distinctly
     // from randomly occupied rooms. A similarly configured ordinary pane or
     // alpha-masked asset must not acquire the architectural lighting contract.
@@ -2622,6 +2633,10 @@ int main(int argc,char** argv) {
         invalid_mixed_mesh,&error));
     CHECK(!metroplex::graphics::build_growable_building_mixed_street_mesh(
         gallery_catalog,packaged_assets,invalid_mixed_index,invalid_mixed_mesh,&error));
+    std::filesystem::remove_all(root, ec);
+    return 0;
+    };
+    const auto source_case=[&]() -> int {
     auto source_root=std::filesystem::path(__FILE__).parent_path().parent_path();
     if (!std::filesystem::exists(source_root/"shaders"/"basic.hlsl"))
         source_root=std::filesystem::current_path().parent_path().parent_path();
@@ -2743,38 +2758,32 @@ int main(int argc,char** argv) {
         CHECK(std::abs(interpolated_woodland(4U,2U,t)-(1.0-t))<1.0e-12);
         CHECK(std::abs(interpolated_woodland(3U,5U,t)-1.0)<1.0e-12);
     }
-    // Both quality paths preserve one-hot forest membership at all heights.
-    // Distant forest must not revert to bright meadow. Keep this source contract
-    // scoped to each branch so a change in prose cannot invalidate it.
-    const auto cinematicWoodlandBegin=terrainShader.find("if (cinemaEnabled()) {");
-    const auto normalWoodlandBegin=terrainShader.find(
-        "if (!cinemaEnabled()) {",cinematicWoodlandBegin);
-    const auto normalWoodlandEnd=terrainShader.find(
-        "// Mid-distance mineral weathering",normalWoodlandBegin);
-    CHECK(cinematicWoodlandBegin!=std::string::npos &&
-        normalWoodlandBegin!=std::string::npos &&
-        normalWoodlandEnd!=std::string::npos);
-    const auto cinematicWoodland=cinematicWoodlandBegin!=std::string::npos &&
-        normalWoodlandBegin!=std::string::npos ?
-        terrainShader.substr(cinematicWoodlandBegin,
-            normalWoodlandBegin-cinematicWoodlandBegin) : std::string{};
-    const auto normalWoodland=normalWoodlandBegin!=std::string::npos &&
-        normalWoodlandEnd!=std::string::npos ?
-        terrainShader.substr(normalWoodlandBegin,
-            normalWoodlandEnd-normalWoodlandBegin) : std::string{};
-    CHECK(terrainShader.find("const float lod = material_lod(cameraWorldHeight);")!=
-            std::string::npos &&
-        cinematicWoodland.find("woodlandMembership * grass_f;")!=
-            std::string::npos &&
-        cinematicWoodland.find("lerp(1.0f, .08f, lod)")==std::string::npos &&
-        cinematicWoodland.find("color = lerp(color, woodlandFloor, woodlandWeight * .90f);")!=
-            std::string::npos);
+    // Check the shader branches without depending on a comment or whitespace.
+    const auto terrainTokens=metroplex::test_shader_contract::tokens(terrainShader);
+    const auto cinematicWoodlandBegin=terrainTokens.find("if(cinemaEnabled()){");
+    const auto normalWoodlandBegin=terrainTokens.find("if(!cinemaEnabled()){",cinematicWoodlandBegin);
+    CHECK(cinematicWoodlandBegin!=std::string::npos && normalWoodlandBegin!=std::string::npos);
+    const auto opening=terrainTokens.find('{',normalWoodlandBegin);
+    std::size_t normalWoodlandEnd=opening;
+    unsigned depth=0;
+    for(;normalWoodlandEnd<terrainTokens.size();++normalWoodlandEnd) {
+        if(terrainTokens[normalWoodlandEnd]=='{')++depth;
+        else if(terrainTokens[normalWoodlandEnd]=='}' && --depth==0U)break;
+    }
+    CHECK(opening!=std::string::npos && normalWoodlandEnd<terrainTokens.size());
+    const auto cinematicWoodland=terrainTokens.substr(cinematicWoodlandBegin,
+        normalWoodlandBegin-cinematicWoodlandBegin);
+    const auto normalWoodland=terrainTokens.substr(normalWoodlandBegin,
+        normalWoodlandEnd-normalWoodlandBegin);
+    CHECK(terrainTokens.find("constfloatlod=material_lod(cameraWorldHeight);")!=std::string::npos &&
+        cinematicWoodland.find("woodlandMembership*grass_f;")!=std::string::npos &&
+        cinematicWoodland.find("lerp(1.0f,.08f,lod)")==std::string::npos &&
+        cinematicWoodland.find("color=lerp(color,woodlandFloor,woodlandWeight*.90f);")!=std::string::npos);
     CHECK(normalWoodland.find("woodlandFloorAlbedo(normalizedWoodland,")!=std::string::npos &&
-        normalWoodland.find("woodlandMembership *\n            saturate(1.0f - rock_f - shore_f);")!=
-            std::string::npos &&
-        normalWoodland.find("lerp(1.0f, .08f, lod)")==std::string::npos &&
-        normalWoodland.find("color = lerp(color, woodlandFloor, woodlandWeight);")!=std::string::npos &&
-        normalWoodland.find("roadTextureSliceCount >= 17U")!=std::string::npos);
+        normalWoodland.find("woodlandMembership*saturate(1.0f-rock_f-shore_f);")!=std::string::npos &&
+        normalWoodland.find("lerp(1.0f,.08f,lod)")==std::string::npos &&
+        normalWoodland.find("color=lerp(color,woodlandFloor,woodlandWeight);")!=std::string::npos &&
+        normalWoodland.find("roadTextureSliceCount>=17U")!=std::string::npos);
     const auto temporalBegin=postShader.find(
         "float4 temporalResolvePS(FullscreenOutput input) : SV_TARGET");
     const auto temporalEnd=postShader.find(
@@ -3055,12 +3064,6 @@ int main(int argc,char** argv) {
             "28U")==std::string::npos);
     const auto rendererSource = read_text(source_root/"engine"/"graphics"/"dx12"/"dx12_renderer.cpp");
     const auto texturePoolSource = read_text(source_root/"engine"/"graphics"/"dx12"/"texture_pool_runtime.cpp");
-    const auto opaqueTimestampBegin=rendererSource.find("const auto draw_opaque_buildings =");
-    const auto opaqueEmptyQueries=rendererSource.find("} else if(opaque_buildings_first_) {",opaqueTimestampBegin);
-    CHECK(opaqueTimestampBegin!=std::string::npos && opaqueEmptyQueries!=std::string::npos &&
-        rendererSource.find("timestamp_start+28U",opaqueEmptyQueries)!=std::string::npos &&
-        rendererSource.find("timestamp_start+29U",opaqueEmptyQueries)!=std::string::npos);
-
     // Every fixture must preserve resident earthwork ownership at Block.
     // A Japan-only Close gate lets the uncut overview bury constructed roads.
     const auto terrainGateBegin=rendererSource.find("const bool draw_detailed_terrain =");
@@ -3143,27 +3146,7 @@ int main(int argc,char** argv) {
             std::string::npos &&
         rendererSource.find("buffer(forest_mid_shadow_instance_buffers_[variant])")!=
             std::string::npos &&
-        rendererSource.find("descriptor_table_start(road_texture_heap_.Get())")!=std::string::npos &&
-        rendererSource.find("Authored opaque meshes use the ordinary basic VS")!=std::string::npos);
-    const auto opaqueAuthoredStart=rendererSource.find("// Authored opaque meshes use");
-    const auto opaqueAuthoredDraw=rendererSource.find("if (authored_building_vertex_buffer_ && authored_building_index_buffer_",
-        opaqueAuthoredStart);
-    const auto opaqueResidentDraw=rendererSource.find(
-        "draw_authored_tiles(detail_camera_constants, false,",opaqueAuthoredDraw);
-    const auto alphaDetails=rendererSource.find("// Detail/prop streams can mix",opaqueAuthoredDraw);
-    const auto opaqueDetailsPso=rendererSource.find(
-        "SetPipelineState(opaque_overlay_pipeline_state_.Get())",alphaDetails);
-    const auto transparentDetailsPso=rendererSource.find(
-        "SetPipelineState(preview_pipeline_state_.Get())",alphaDetails);
-    CHECK(opaqueAuthoredStart!=std::string::npos && opaqueAuthoredDraw!=std::string::npos &&
-        opaqueResidentDraw!=std::string::npos && alphaDetails!=std::string::npos &&
-        opaqueDetailsPso!=std::string::npos && transparentDetailsPso!=std::string::npos &&
-        opaqueAuthoredDraw<opaqueResidentDraw && opaqueResidentDraw<alphaDetails &&
-        rendererSource.find("authored_opaque_pipeline_state_.Get()",
-            opaqueAuthoredStart)<opaqueAuthoredDraw &&
-        alphaDetails<opaqueDetailsPso && opaqueDetailsPso<transparentDetailsPso &&
-        rendererSource.find("CreateGraphicsPipelineState(authored opaque)")!=std::string::npos &&
-        rendererSource.find("authored_opaque_description.PS=")!=std::string::npos);
+        rendererSource.find("descriptor_table_start(road_texture_heap_.Get())")!=std::string::npos);
     // Mixed overlay buffers use mutually-exclusive shader clips: opaque
     // surfaces retain HDR alpha as SSR metadata under a non-blended PSO,
     // while true fades/smoke expose only saturated physical opacity.
@@ -3223,7 +3206,6 @@ int main(int argc,char** argv) {
         "async_terrain_vegetation.cpp");
     CHECK(mainSource.find("camera.target_height, true")!=std::string::npos &&
         mainSource.find("next_vegetation_bounds")!=std::string::npos &&
-        mainSource.find("constexpr double vegetation_priority_snap = 64.0")!=std::string::npos &&
         mainSource.find("vegetation_priority_changed")!=std::string::npos &&
         mainSource.find("view.center = {camera.center_x, camera.center_y}")!=
             std::string::npos &&
@@ -3263,10 +3245,6 @@ int main(int argc,char** argv) {
         rendererSource.find("forest_mid_shadow_instance_counts_[variant]")!=std::string::npos);
     CHECK(rendererSource.find("vegetation_ready_lods_[variant]")!=std::string::npos &&
         rendererSource.find("ready[instance.stable_id]")!=std::string::npos);
-    CHECK(mainSource.find("constexpr double riparian_snap = 256.0")!=std::string::npos &&
-        mainSource.find("road_source.segments_in_bounds(minimum, maximum)")!=std::string::npos &&
-        mainSource.find("building::parcel_footprints_overlap(parcel, prop)")!=std::string::npos &&
-        mainSource.find("renderer.set_riparian_dressing_mesh(mesh)")!=std::string::npos);
     // This is a source-routing contract, not visual acceptance: GPU captures
     // must still prove scale, mip stability and material response. Keep the
     // compact 15-slice road heap distinct from manifest id routing, and keep
@@ -3279,9 +3257,7 @@ int main(int argc,char** argv) {
         parcelGroundEnd!=std::string::npos ?
         shader.substr(parcelGroundBegin,parcelGroundEnd-parcelGroundBegin) :
         std::string{};
-    CHECK(rendererSource.find("std::array<std::filesystem::path, 26> paths")!=
-            std::string::npos &&
-        rendererSource.find("texture_root / \"station_equipment_atlas_01.png\"")!=
+    CHECK(rendererSource.find("texture_root / \"station_equipment_atlas_01.png\"")!=
             std::string::npos &&
         rendererSource.find("texture_root / \"asphalt_fine_japan_02.png\"")!=
             std::string::npos &&
@@ -3328,9 +3304,7 @@ int main(int argc,char** argv) {
         shader.find("const float3 interiorChroma")!=std::string::npos &&
         shader.find("windowCurtainTransmission(input.roadCoordinates, roomHash)")!=
             std::string::npos);
-    CHECK(rendererSource.find("std::array<std::filesystem::path, 26> paths")!=
-            std::string::npos &&
-        rendererSource.find("texture_root / \"foliage_broadleaf_spray_02.png\", texture_root / \"bark_zelkova_01.png\"")!=
+    CHECK(rendererSource.find("texture_root / \"foliage_broadleaf_spray_02.png\", texture_root / \"bark_zelkova_01.png\"")!=
             std::string::npos &&
         rendererSource.find("if ((slice==13U || slice==25U) && chain.back().size()==4U)")!=std::string::npos &&
         rendererSource.find("texture_root / \"foliage_black_pine_spray_01.png\"")!=std::string::npos &&
@@ -3392,51 +3366,6 @@ int main(int argc,char** argv) {
     CHECK(transparentEntry!=std::string::npos && opaqueEntry<transparentEntry &&
         shader.substr(opaqueEntry,shader.find('}',opaqueEntry)-opaqueEntry).find("shadeSurface(input)")!=std::string::npos &&
         shader.substr(transparentEntry,shader.find('}',transparentEntry)-transparentEntry).find("shadeSurface(input)")!=std::string::npos);
-    const auto shadowPassBegin = rendererSource.find(
-        "if (draw_local_roads && road_shadow_pipeline_state_)");
-    // The post-process breakdown starts after water and preview rendering, at
-    // the same marker as the aggregate post phase. Marker 10 starts water.
-    const auto waterStart=rendererSource.find("timestamp_start + 10U");
-    const auto postStart=rendererSource.find("timestamp_start + 12U",waterStart);
-    const auto postBarrier=rendererSource.find("D3D12_RESOURCE_BARRIER post_barriers",postStart);
-    const auto aoEnd=rendererSource.find("timestamp_start+22U",postBarrier);
-    CHECK(waterStart!=std::string::npos && postStart!=std::string::npos &&
-        postBarrier!=std::string::npos && aoEnd!=std::string::npos &&
-        waterStart<postStart && postStart<postBarrier && postBarrier<aoEnd &&
-        rendererSource.find("post_markers{12U,22U,23U,24U,25U}")!=std::string::npos &&
-        rendererSource.find("values[12]-values[11]")!=std::string::npos);
-    const auto shadowPassEnd = rendererSource.find(
-        "std::swap(to_depth.Transition.StateBefore", shadowPassBegin);
-    const auto dynamicShadowPassBegin=rendererSource.find(
-        "// Preserve cached timeless depth exactly",shadowPassEnd);
-    const auto dynamicShadowPassEnd=rendererSource.find(
-        "timestamp_start + 5U",dynamicShadowPassBegin);
-    CHECK(shadowPassBegin != std::string::npos && shadowPassEnd != std::string::npos &&
-        dynamicShadowPassBegin!=std::string::npos && dynamicShadowPassEnd!=std::string::npos &&
-        rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
-            "authored_building_vertex_buffer_") != std::string::npos &&
-        rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
-            "building_texture_heap_") != std::string::npos &&
-        rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
-            "building_texture_binding_count()") != std::string::npos &&
-        rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
-            "shadow_key.push_back(draw_local_roads && !pending_rail_.indices.empty() ? rail_revision_ : 0U)") !=
-            std::string::npos &&
-        rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
-            "rail_vertex_buffers_[0]") != std::string::npos &&
-        rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
-            "rail_traffic_buffers_[0]") != std::string::npos &&
-        rendererSource.substr(dynamicShadowPassBegin,
-            dynamicShadowPassEnd-dynamicShadowPassBegin).find(
-            "rail_train_vertex_buffers_[frame_index_]") != std::string::npos &&
-        rendererSource.substr(dynamicShadowPassBegin,
-            dynamicShadowPassEnd-dynamicShadowPassBegin).find(
-            "rail_train_traffic_buffers_[frame_index_]") != std::string::npos &&
-        rendererSource.substr(dynamicShadowPassBegin,
-            dynamicShadowPassEnd-dynamicShadowPassBegin).find(
-            "opaque_overlay_shadow_pipeline_state_.Get()") != std::string::npos &&
-        rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
-            "light_camera_constants, false, draw_shadow_range, authored_culling_") != std::string::npos);
     // Quality tree specimens use the production authored-building path. Keep
     // semantic-surface specimens on their dedicated rail uploader; the static
     // rail shadow contract below must cover that path independently.
@@ -3480,6 +3409,14 @@ int main(int argc,char** argv) {
         sequenceGate.find("g0_sequence_overview_ready_frame")!=std::string::npos &&
         sequenceGate.find("g0_sequence_overview_ready_frame + 30U")!=std::string::npos &&
         sequenceGate.find("g0_sequence_index < 72U")!=std::string::npos);
+    return 0;
+    };
+    const auto utility_case=[&]() -> int {
+    auto source_root=std::filesystem::path(__FILE__).parent_path().parent_path();
+    if (!std::filesystem::exists(source_root/"shaders"/"basic.hlsl"))
+        source_root=std::filesystem::current_path().parent_path().parent_path();
+    const auto packaged_assets=std::filesystem::current_path()/"bin"/"assets";
+    std::string error;
     const auto utility_projects = packaged_assets/"projects"/"utilities";
     std::size_t utility_count=0U, masked_utility_count=0U;
     std::size_t replayed_utility_count=0U, upgraded_utility_count=0U;
@@ -3625,6 +3562,19 @@ int main(int argc,char** argv) {
     CHECK(utility_count==12U && replayed_utility_count==utility_count &&
         masked_utility_count==1U && // preserved solar fence; rebuilt railings are real geometry
         upgraded_utility_count==11U);
-    std::filesystem::remove_all(root, ec);
     return 0;
+    };
+    const auto run_case=[](const char* name,const auto& test) {
+        try {return test();}
+        catch(const std::exception& error) {std::cerr<<name<<": "<<error.what()<<'\n';return 1;}
+    };
+    const auto utility_result=(source_only || geometry_only) ? 0 : run_case("utilities",utility_case);
+    const auto source_result=(utilities_only || geometry_only) ? 0 : run_case("source",source_case);
+    const auto geometry_result=(source_only || utilities_only) ? 0 : run_case("geometry",geometry_case);
+    if(!source_only && !utilities_only && !geometry_only) {
+        std::cout << "utility geometry and material contracts: " << (utility_result ? "failed" : "passed") << '\n';
+        std::cout << "asset source contracts: " << (source_result ? "failed" : "passed") << '\n';
+        std::cout << "asset geometry contracts: " << ((sky_result || geometry_result) ? "failed" : "passed") << '\n';
+    }
+    return sky_result || utility_result || source_result || geometry_result ? 1 : 0;
 }

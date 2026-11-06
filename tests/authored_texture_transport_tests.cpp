@@ -10,6 +10,7 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <string_view>
 
 namespace {
 using namespace metroplex;
@@ -35,17 +36,24 @@ assets::AssetDocument document(std::uint64_t texture,bool photograph=false) {
     object.dimensions={4,6,8};object.position={0,3,0};result.objects.push_back(object);
     return result;
 }
-void write_manifest(const std::filesystem::path& root,bool reversed) {
+void write_manifest(const std::filesystem::path& root,bool reversed,bool dense=false) {
     std::ofstream manifest(root/"textures/buildings/textures.manifest");
-    for(unsigned n=1;n<=2000;++n) {
-        const auto id=reversed?2001-n:n;
+    const auto write=[&](std::uint64_t id) {
         auto name="t"+std::to_string(id);
         if(id==assets::grocery_hybrid::produce_encoded_texture)name=assets::grocery_hybrid::produce_texture;
         if(id==assets::grocery_hybrid::interior_encoded_texture)name=assets::grocery_hybrid::interior_texture;
         manifest<<"texture|"<<id<<'|'<<name<<"|wall.png|BaseColor|test|generated|project\n";
+    };
+    if(dense) {
+        for(unsigned n=1;n<=2000;++n)write(reversed?2001-n:n);
+        write(UINT32_MAX);write(std::uint64_t{UINT32_MAX}+1U);
+        return;
     }
-    for(const auto id:{std::uint64_t{UINT32_MAX},std::uint64_t{UINT32_MAX}+1U})
-        manifest<<"texture|"<<id<<"|t"<<id<<"|wall.png|BaseColor|test|generated|project\n";
+    // Exercise every boundary/family below without parsing 2002 entries for
+    // every individual mesh. The dense registry is still checked separately.
+    constexpr std::array<std::uint64_t,16> ids{1,126,127,128,143,144,145,146,
+        176,177,183,255,256,2000,UINT32_MAX,std::uint64_t{UINT32_MAX}+1U};
+    for(std::size_t n=0;n<ids.size();++n)write(ids[reversed?ids.size()-1U-n:n]);
 }
 graphics::RoadRenderMesh build(const std::filesystem::path& root,const assets::AssetDocument& doc) {
     graphics::RoadRenderMesh result;std::string error;
@@ -67,11 +75,25 @@ void check_mesh(const graphics::RoadRenderMesh& mesh,std::uint32_t id,bool legac
 }
 }
 
-int main() try {
+int main(int argc,char** argv) try {
     using namespace metroplex;
+    if(argc>2) {std::cerr<<"expected one case name\n";return 1;}
     TemporaryDirectory temporary;
     std::ofstream(temporary.path/"textures/buildings/wall.png")<<"fixture source";
-    write_manifest(temporary.path,false);
+    bool matched=argc==1,failed=false;
+    const auto run=[&](std::string_view name,const auto& test) {
+        if(argc==2 && name!=argv[1])return;
+        matched=true;
+        try {
+            write_manifest(temporary.path,false);
+            test();
+            std::cout<<name<<" passed\n";
+        } catch(const std::exception& error) {
+            std::cerr<<name<<": "<<error.what()<<'\n';
+            failed=true;
+        }
+    };
+    run("transport",[&] {
     std::vector<graphics::RoadRenderMesh> originals;
     constexpr std::array<std::uint32_t,9> ids{1,126,127,177,183,255,256,2000,UINT32_MAX};
     for(const auto id:ids) {
@@ -88,6 +110,38 @@ int main() try {
                 compact.dictionary,n))==id,"compacted vertex changed stable texture ID");
         graphics::flatten_optional_props(mesh);check_mesh(mesh,id);
     }
+    {
+        graphics::RoadRenderMesh seams;
+        auto vertex=originals.back().vertices.front();
+        for(const auto id:{256U,2000U,256U}) {
+            vertex.authored_texture_id=id;seams.vertices.push_back(vertex);
+        }
+        seams.indices={0,1,2};
+        const std::array<std::uint8_t,3> tags{254,254,254};
+        const auto compact=graphics::compact_tile_mesh(seams,tags);
+        require(compact.dictionary.vertices.size()==2U,
+            "welding merged different material identities at coincident vertices");
+        require(graphics::authored_texture_index(graphics::decode_tile_dictionary_vertex(
+            compact.dictionary,compact.indices16[0]))==256U &&
+            graphics::authored_texture_index(graphics::decode_tile_dictionary_vertex(
+            compact.dictionary,compact.indices16[1]))==2000U,
+            "material seam changed after GPU palette compaction");
+    }
+    write_manifest(temporary.path,true);
+    for(std::size_t n=0;n<ids.size();++n) {
+        const auto reordered=build(temporary.path,document(ids[n]));
+        require(reordered.indices==originals[n].indices && reordered.vertices.size()==originals[n].vertices.size() &&
+            std::memcmp(reordered.vertices.data(),originals[n].vertices.data(),
+                reordered.vertices.size()*sizeof(graphics::RoadRenderVertex))==0,
+            "manifest row order changed material identity/mesh");
+    }
+    for(const bool reversed:{false,true}) {
+        write_manifest(temporary.path,reversed,true);
+        const auto dense=build(temporary.path,document(2000));
+        check_mesh(dense,2000);
+    }
+    });
+    run("legacy",[&] {
     const auto check_legacy_families=[&] {
         for(const auto id:{128U,143U,146U,176U}) {
             // Accepted commercial mask families keep their original packed
@@ -111,7 +165,11 @@ int main() try {
             error.find("legacy building photographic material contract")!=std::string::npos,
             "legacy repeating family accepted an unsupported alpha mode");
     };
-    check_legacy_families();
+        check_legacy_families();
+        write_manifest(temporary.path,true);
+        check_legacy_families();
+    });
+    run("grocery",[&] {
     // 144/145 are reserved photographic contracts, never generic surfaces.
     // Widening transport must not make invalid legacy materials renderable.
     for(const auto id:{144U,145U}) {
@@ -134,32 +192,8 @@ int main() try {
                 "generic transport bypassed reserved grocery material validation");
         }
     }
-    {
-        graphics::RoadRenderMesh seams;
-        auto vertex=originals.back().vertices.front();
-        for(const auto id:{256U,2000U,256U}) {
-            vertex.authored_texture_id=id;seams.vertices.push_back(vertex);
-        }
-        seams.indices={0,1,2};
-        const std::array<std::uint8_t,3> tags{254,254,254};
-        const auto compact=graphics::compact_tile_mesh(seams,tags);
-        require(compact.dictionary.vertices.size()==2U,
-            "welding merged different material identities at coincident vertices");
-        require(graphics::authored_texture_index(graphics::decode_tile_dictionary_vertex(
-            compact.dictionary,compact.indices16[0]))==256U &&
-            graphics::authored_texture_index(graphics::decode_tile_dictionary_vertex(
-            compact.dictionary,compact.indices16[1]))==2000U,
-            "material seam changed after GPU palette compaction");
-    }
-    write_manifest(temporary.path,true);
-    check_legacy_families();
-    for(std::size_t n=0;n<ids.size();++n) {
-        const auto reordered=build(temporary.path,document(ids[n]));
-        require(reordered.indices==originals[n].indices && reordered.vertices.size()==originals[n].vertices.size() &&
-            std::memcmp(reordered.vertices.data(),originals[n].vertices.data(),
-                reordered.vertices.size()*sizeof(graphics::RoadRenderVertex))==0,
-            "manifest row order changed material identity/mesh");
-    }
+    });
+    run("persistence",[&] {
     auto persisted=document(2000);std::string error;
     require(assets::save_document(temporary.path/"fixture.asset",persisted,&error),error);
     assets::AssetDocument restored;
@@ -179,8 +213,9 @@ int main() try {
     require(!graphics::build_asset_preview_mesh(temporary.path,document(std::uint64_t{UINT32_MAX}+1U),
         rejected,&error) && error.find("32-bit")!=std::string::npos,
         "64-bit manifest ID silently truncated to GPU uint32");
-    std::cout<<"authored texture transport: stable IDs, legacy flags, save and GPU dictionary passed\n";
-    return 0;
+    });
+    if(!matched) {std::cerr<<"unknown authored texture transport case\n";return 1;}
+    return failed?1:0;
 } catch(const std::exception& error) {
     std::cerr<<error.what()<<'\n';return 1;
 }

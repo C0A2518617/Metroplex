@@ -9933,6 +9933,7 @@ void Dx12Renderer::render_frame() {
         }
         live_to_copy.Transition.StateBefore=D3D12_RESOURCE_STATE_DEPTH_WRITE;
         live_to_copy.Transition.StateAfter=D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        live_to_copy.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
         command_list_->ResourceBarrier(1U,&live_to_copy);
         command_list_->OMSetRenderTargets(1U,&scene_rtv,FALSE,&dsv);
         command_list_->RSSetViewports(1U,&viewport);
