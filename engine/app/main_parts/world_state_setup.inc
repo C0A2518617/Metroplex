@@ -91,6 +91,10 @@
         std::uint64_t regional_transport_selected = 0;
         std::string regional_transport_status;
         double regional_transport_rotation = 0;
+        // Assigned by the regional placement code after the ordinary history
+        // lambdas exist; redo uses the same current-world placement rules.
+        std::function<bool(const transport::RegionalTransportFacility&, std::string&)>
+            regional_history_site_available;
         std::uint64_t regional_transport_refresh_tick = UINT64_MAX;
         std::uint64_t regional_transport_refresh_revision = 0, regional_transport_refresh_roads = 0;
         std::uint64_t regional_transport_visual_tick = UINT64_MAX, regional_transport_visual_revision = 0;
@@ -423,6 +427,7 @@
             std::uint64_t next_utility_node = 1U;
             std::uint64_t next_utility_record = 1U;
             std::uint64_t next_utility_connection = 1U;
+            std::optional<transport::RegionalTransportState> regional_transport;
         };
         struct StationExtensionHistory {
             rail::RailStationId station = 0U;
@@ -447,6 +452,7 @@
             std::vector<building::DemolishedBuilding> demolished_buildings;
             std::optional<StationExtensionHistory> station_extension;
             std::optional<StationModuleHistory> station_module;
+            bool regional_edit = false;
         };
         std::vector<InfrastructureHistoryRecord> infrastructure_undo;
         std::vector<InfrastructureHistoryRecord> infrastructure_redo;

@@ -339,7 +339,8 @@
                 earthwork.cut_volume, earthwork.fill_volume, earthwork.changed_samples);
         };
         if (visual_scene == L"chiba-earthwork") prepare_chiba_earthwork();
-        const auto capture_infrastructure_history = [&](bool include_parcel_buildings = false) {
+        const auto capture_infrastructure_history = [&](bool include_parcel_buildings = false,
+            bool include_regional_transport = false) {
             core::HitchScope hitch_scope_1("history-snapshot", "roads", road_source.segments().size());
             const auto started = perf_ui_soak ? std::chrono::steady_clock::now() :
                 std::chrono::steady_clock::time_point{};
@@ -383,7 +384,8 @@
                 utility_placements,
                 utility_network_segments,
                 utility_facility_placements, road_distribution, next_utility_node_id,
-                next_utility_record_id, next_utility_pipe_id};
+                next_utility_record_id, next_utility_pipe_id,
+                include_regional_transport ? std::optional{regional_transport.state()} : std::nullopt};
             if (perf_ui_soak) {
                 const auto finished = std::chrono::steady_clock::now();
                 const double total = std::chrono::duration<double, std::milli>(finished - started).count();
@@ -519,11 +521,18 @@
             std::vector<building::DemolishedBuilding> demolished_buildings = {}) {
             infrastructure_redo.clear();
             const bool include_parcel_buildings = before.parcel_buildings.has_value();
+            const bool include_regional_transport = before.regional_transport.has_value();
             infrastructure_undo.push_back({std::move(before),
-                capture_infrastructure_history(include_parcel_buildings),
+                capture_infrastructure_history(include_parcel_buildings, include_regional_transport),
                 std::move(demolished_buildings)});
             if (infrastructure_undo.size() > 64U)
                 infrastructure_undo.erase(infrastructure_undo.begin());
+        };
+        const auto push_regional_transport_history = [&](InfrastructureHistoryState before) {
+            if (!before.regional_transport)
+                throw std::logic_error("regional history requires a regional transport snapshot");
+            push_infrastructure_history(std::move(before));
+            infrastructure_undo.back().regional_edit = true;
         };
         const auto station_history_zoning_signature = [&] {
             const auto state = zoning.capture_persistent_state();
@@ -886,6 +895,98 @@
             (void)utility_loop.update(utility_tick, true);
             (void)power_loop.update(utility_tick, true);
         };
+        // Regional edits replay their own structural delta. Restoring the
+        // entire world snapshot here would rewind unrelated buildings, road
+        // edits, service settings, and simulation-time passenger totals.
+        const auto replay_regional_transport_history = [&](InfrastructureHistoryRecord& record, bool redo) {
+            auto& from_slot = redo ? record.before.regional_transport : record.after.regional_transport;
+            auto& target_slot = redo ? record.after.regional_transport : record.before.regional_transport;
+            const auto reject = [&](std::string_view message) {
+                notification_feed.push(message, ui::NotificationSeverity::Warning, utility_tick);
+                return false;
+            };
+            if (!from_slot || !target_slot) return reject("交通施設の履歴が無効です");
+            const auto& from = *from_slot;
+            const auto& target = *target_slot;
+            auto remembered = from;
+            auto next = regional_transport.state();
+            const auto find_id = [](auto& values, std::uint64_t id) {
+                return std::find_if(values.begin(), values.end(),
+                    [id](const auto& value) { return value.id == id; });
+            };
+            for (const auto& facility : from.facilities) {
+                if (find_id(target.facilities, facility.id) != target.facilities.end()) continue;
+                const auto current = find_id(next.facilities, facility.id);
+                if (current == next.facilities.end()) return reject("交通施設の状態が変わりました");
+                // Preserve later renames and the exact live facility when a
+                // subsequently redone placement is removed by Undo.
+                *find_id(remembered.facilities, facility.id) = *current;
+                next.facilities.erase(current);
+            }
+            for (const auto& facility : target.facilities) {
+                if (find_id(from.facilities, facility.id) != from.facilities.end()) continue;
+                if (find_id(next.facilities, facility.id) != next.facilities.end())
+                    return reject("交通施設の状態が変わりました");
+                std::string reason;
+                if (!regional_history_site_available || !regional_history_site_available(facility, reason))
+                    return reject(reason.empty() ? "交通施設の敷地は使用中です" : reason);
+                next.facilities.push_back(facility);
+            }
+            for (const auto& line : from.lines) {
+                const auto target_line = find_id(target.lines, line.id);
+                const auto current = find_id(next.lines, line.id);
+                if (target_line == target.lines.end()) {
+                    if (current == next.lines.end()) return reject("バス路線の状態が変わりました");
+                    *find_id(remembered.lines, line.id) = *current;
+                    next.lines.erase(current);
+                } else if (line.stops != target_line->stops) {
+                    if (current == next.lines.end() || current->stops != line.stops)
+                        return reject("バス路線の停留所が変更されています");
+                    current->stops = target_line->stops;
+                }
+            }
+            for (const auto& line : target.lines) {
+                if (find_id(from.lines, line.id) != from.lines.end()) continue;
+                if (find_id(next.lines, line.id) != next.lines.end())
+                    return reject("バス路線の状態が変わりました");
+                next.lines.push_back(line);
+            }
+            next.next_id = std::max({next.next_id, from.next_id, target.next_id});
+            std::string validation_error;
+            if (!transport::valid_regional_transport_state(next, &validation_error))
+                return reject("交通施設・路線の接続が変わりました");
+            auto next_finance = visual_finance;
+            const auto& finance_from = redo ? record.before.finance : record.after.finance;
+            const auto& finance_target = redo ? record.after.finance : record.before.finance;
+            if (!next_finance.replay_edit_cash(finance_from, finance_target,
+                    redo ? "Redo regional transport" : "Undo regional transport"))
+                return reject("交通施設をやり直すための資金が足りません");
+            if (!regional_transport.restore(next, &validation_error))
+                return reject("交通施設・路線の復元に失敗しました");
+            visual_finance = std::move(next_finance);
+            from_slot = std::move(remembered);
+            regional_facility_footprints.invalidate();
+            regional_transport_refresh_tick = UINT64_MAX;
+            regional_transport_static_revision = UINT64_MAX;
+            regional_transport_visual_revision = UINT64_MAX;
+            std::erase_if(pending_bus_stops, [&](const auto id) {
+                const auto* stop = regional_transport.facility(id);
+                return !stop || stop->kind != transport::RegionalTransportKind::BusStop;
+            });
+            if (regional_transport_selected != 0U &&
+                !regional_transport.facility(regional_transport_selected) &&
+                find_id(regional_transport.state().lines, regional_transport_selected) ==
+                    regional_transport.state().lines.end() &&
+                find_id(regional_transport.state().connections, regional_transport_selected) ==
+                    regional_transport.state().connections.end()) regional_transport_selected = 0U;
+            invalidate_visible_zoning_grid();
+            (void)refresh_zoned_parcels(true, true);
+            upgrade_cache_key.clear();
+            preview_upload_required = true;
+            regional_transport_status = redo ? "交通施設・路線をやり直しました" :
+                "交通施設・路線の操作を元に戻しました";
+            return true;
+        };
         const auto replay_station_extension_history = [&](const InfrastructureHistoryRecord& record, bool redo) {
             const auto& extension = *record.station_extension;
             const auto& from = redo ? record.before : record.after;
@@ -946,6 +1047,12 @@
             if (std::any_of(disasters.events().begin(), disasters.events().end(), [](const auto& event) {
                     return event.kind == simulation::DisasterKind::NuclearMeltdown; })) return false;
             if (infrastructure_undo.empty()) return false;
+            if (infrastructure_undo.back().regional_edit) {
+                if (!replay_regional_transport_history(infrastructure_undo.back(), false)) return false;
+                infrastructure_redo.push_back(std::move(infrastructure_undo.back()));
+                infrastructure_undo.pop_back();
+                return true;
+            }
             if (infrastructure_undo.back().station_module) {
                 if (!replay_station_module_history(infrastructure_undo.back(), false)) return false;
                 infrastructure_redo.push_back(std::move(infrastructure_undo.back()));
@@ -992,6 +1099,12 @@
             if (std::any_of(disasters.events().begin(), disasters.events().end(), [](const auto& event) {
                     return event.kind == simulation::DisasterKind::NuclearMeltdown; })) return false;
             if (infrastructure_redo.empty()) return false;
+            if (infrastructure_redo.back().regional_edit) {
+                if (!replay_regional_transport_history(infrastructure_redo.back(), true)) return false;
+                infrastructure_undo.push_back(std::move(infrastructure_redo.back()));
+                infrastructure_redo.pop_back();
+                return true;
+            }
             if (infrastructure_redo.back().station_module) {
                 if (!replay_station_module_history(infrastructure_redo.back(), true)) return false;
                 infrastructure_undo.push_back(std::move(infrastructure_redo.back()));

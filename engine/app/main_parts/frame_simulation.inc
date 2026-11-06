@@ -108,11 +108,13 @@
                         } else if (step.kind == "bus_line") {
                             // Same validation and route construction as the UI's
                             // Finish action; no synthetic service is injected.
+                            auto history_before = capture_infrastructure_history(false, true);
                             std::string reason;
                             const auto line=regional_transport.add_line(
                                 "バス路線 " + std::to_string(regional_transport.state().lines.size()+1U),
                                 step.stops,road_source,&reason);
                             if (line) {
+                                push_regional_transport_history(std::move(history_before));
                                 step.result="success";
                                 step.reason="Applied id=" + std::to_string(line);
                                 refresh_regional_transport(true);

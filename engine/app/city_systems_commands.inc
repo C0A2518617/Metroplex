@@ -8,9 +8,10 @@
                         regional_transport_tool=action=="busStop"?0:action=="harbor"?1:action=="airfield"?2:3;
                         regional_transport_status=regional_transport_tool==3?"停車するバス停を順に選んでください":"道路の近くに配置してください";
                     }else if(action=="finish") {
+                        auto history_before=capture_infrastructure_history(false,true);
                         std::string reason;const auto line=regional_transport.add_line("バス路線 "+std::to_string(regional_transport.state().lines.size()+1),pending_bus_stops,road_source,&reason);
                         regional_transport_status=line?"バスの運行を開始しました":reason;
-                        if(line){pending_bus_stops.clear();regional_transport_tool=-1;regional_transport_selected=line;}
+                        if(line){push_regional_transport_history(std::move(history_before));pending_bus_stops.clear();regional_transport_tool=-1;regional_transport_selected=line;}
                     }else if(action=="back") {if(!pending_bus_stops.empty())pending_bus_stops.pop_back();}
                     else if(action=="cancel") {clear_player_views();player_ui.tool=ui::PlayerTool::Inspect;}
                     else if(action=="rotate")regional_transport_rotation+=std::numbers::pi/2;
@@ -19,9 +20,11 @@
                         if(const auto* f=regional_transport.facility(id)){camera.center_x=f->position.x;camera.center_y=f->position.z;}
                         else for(const auto& p:regional_transport.state().connections)if(p.id==id){camera.center_x=p.position.x;camera.center_y=p.position.z;break;}
                     }else if(action=="remove") {
+                        auto history_before=capture_infrastructure_history(false,true);
                         const bool removed_facility=regional_transport.remove_facility(id);
                         const bool removed=removed_facility||regional_transport.remove_line(id);
                         if(removed_facility)(void)refresh_zoned_parcels(true,true);
+                        if(removed)push_regional_transport_history(std::move(history_before));
                         regional_transport_status=removed?"交通施設・路線を撤去しました":"対象が見つかりません";regional_transport_selected=0;
                     }else if(action=="rename") (void)regional_transport.rename(id,message.string("name").value_or(""));
                     else if(action=="buses") (void)regional_transport.set_line_buses(id,static_cast<std::uint32_t>(message.number("buses").value_or(2)));

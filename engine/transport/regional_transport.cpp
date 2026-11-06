@@ -49,10 +49,22 @@ private:
     const RoadNetworkSource& roads_;
     std::unordered_map<RoadSegmentId,RoadPath> paths_;
 };
+const corridor::RuntimeCorridorType& road_cross_section(const RoadSourceSegment& segment,
+    std::span<const RoadSegmentCorridorBinding> bindings) {
+    const auto found=std::lower_bound(bindings.begin(),bindings.end(),segment.id,
+        [](const auto& binding,auto id){return binding.segment_id<id;});
+    return found!=bindings.end() && found->segment_id==segment.id && found->runtime ?
+        *found->runtime : road_corridor_type(segment.profile);
+}
 Anchor anchor(const RoadNetworkSource& roads, RoadPathCache& cache,
-    TransportPoint p, double radius, bool stop = false) {
+    TransportPoint p, double radius, bool stop = false,
+    std::span<const RoadSegmentCorridorBinding> bindings = {}, bool from_edge = false) {
     Anchor result;
-    for(auto id:roads.segments_in_bounds({p.x-radius,p.z-radius},{p.x+radius,p.z+radius})) {
+    if(!std::isfinite(radius)||radius<0)return result;
+    // Corridor definitions have a maximum total width of 100 m; an authored
+    // asymmetric centreline can lie on either edge of that full width.
+    const auto search_radius=from_edge?radius+100.0:radius;
+    for(auto id:roads.segments_in_bounds({p.x-search_radius,p.z-search_radius},{p.x+search_radius,p.z+search_radius})) {
         const auto* s=roads.find_segment(id);
         if(!s || s->capacity<=0 || (stop&&(s->profile==RoadProfile::Highway ||
             s->grade==RoadGrade::GradeSeparated))) continue;
@@ -64,9 +76,16 @@ Anchor anchor(const RoadNetworkSource& roads, RoadPathCache& cache,
             if(len<=1e-6)continue;
             const auto t=std::clamp(((p.x-a.x)*dx+(p.z-a.y)*dz)/(len*len),0.0,1.0);
             TransportPoint q{a.x+t*dx,0,a.y+t*dz}; const auto d=distance(p,q);
-            if(d<=radius&&(d<result.offset-1e-9 ||
-                (std::abs(d-result.offset)<=1e-9 && result.segment && s->id<result.segment->id)))
-                result={s,(path.distances[i-1U]+t*len)/path.length,q,d,dx/len,dz/len};
+            double measure=d;
+            if(from_edge) {
+                const auto& section=road_cross_section(*s,bindings);
+                const auto side=(p.x-q.x)*(-dz/len)+(p.z-q.z)*(dx/len);
+                const auto extent=side>=0?section.right_extent:section.left_extent;
+                measure=std::max(0.0,d-extent);
+            }
+            if(measure<=radius&&(measure<result.offset-1e-9 ||
+                (std::abs(measure-result.offset)<=1e-9 && result.segment && s->id<result.segment->id)))
+                result={s,(path.distances[i-1U]+t*len)/path.length,q,measure,dx/len,dz/len};
         }
     }
     return result;
@@ -230,21 +249,30 @@ bool RegionalTransport::road_access(const RoadNetworkSource& r,double x,double z
     RoadPathCache cache(r);
     return anchor(r,cache,{x,0,z},radius,bus_stop).segment!=nullptr;
 }
-bool RegionalTransport::snap_bus_stop(const RoadNetworkSource& roads,RegionalTransportFacility& stop,double radius){
+bool RegionalTransport::snap_bus_stop(const RoadNetworkSource& roads,RegionalTransportFacility& stop,double radius,
+    std::span<const RoadSegmentCorridorBinding> bindings){
     RoadPathCache cache(roads);
-    const auto hit=anchor(roads,cache,stop.position,radius,true);
+    const auto hit=anchor(roads,cache,stop.position,radius,true,bindings,true);
     if(!hit.segment)return false;
     const double left_x=-hit.tangent_z,left_z=hit.tangent_x;
     const double side=(stop.position.x-hit.point.x)*left_x+(stop.position.z-hit.point.z)*left_z;
     // A one-way stop belongs on the left in Japan; for two-way streets keep
     // the side the player clicked, with the center defaulting to the left.
     const double sign=hit.segment->directionality==RoadDirectionality::OneWay || side>=0.0 ? 1.0 : -1.0;
-    const auto& corridor=road_corridor_type(hit.segment->profile);
-    const double extent=sign>0.0 ? corridor.left_extent : corridor.right_extent;
+    const auto& corridor=road_cross_section(*hit.segment,bindings);
+    // Rendered band offsets are [-left_extent,+right_extent] along this normal.
+    const double extent=sign>0.0 ? corridor.right_extent : corridor.left_extent;
     constexpr double shelter_half_width=1.05,clearance=.15;
-    stop.position.x=hit.point.x+sign*left_x*(extent+shelter_half_width+clearance);
-    stop.position.z=hit.point.z+sign*left_z*(extent+shelter_half_width+clearance);
-    stop.rotation=std::atan2(hit.tangent_x,hit.tangent_z);
+    // Bus routing currently resolves a saved stop within 24 m of its street.
+    // Never create a stop which cannot resolve to this same road on reload.
+    if(extent+shelter_half_width+clearance>24.0)return false;
+    auto snapped=stop;
+    snapped.position.x=hit.point.x+sign*left_x*(extent+shelter_half_width+clearance);
+    snapped.position.z=hit.point.z+sign*left_z*(extent+shelter_half_width+clearance);
+    snapped.rotation=std::atan2(hit.tangent_x,hit.tangent_z);
+    const auto route_anchor=anchor(roads,cache,snapped.position,24,true);
+    if(route_anchor.segment!=hit.segment)return false;
+    stop=std::move(snapped);
     return true;
 }
 double RegionalTransport::construction_cost(RegionalTransportKind k){return k==RegionalTransportKind::BusStop?20.0:k==RegionalTransportKind::Harbor?6000.0:18000.0;}

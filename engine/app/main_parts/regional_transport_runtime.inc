@@ -208,11 +208,11 @@
             transport::RegionalTransportFacility f;f.kind=static_cast<K>(tool);f.position={x,regional_transport_height(x,z),z};f.rotation=regional_transport_rotation;
             f.name=tool==0?"バス停 ":tool==1?"港 ":"飛行場 ";f.name+=std::to_string(regional_transport.state().next_id);
             if(tool==0){
-                if(!transport::RegionalTransport::snap_bus_stop(road_source,f,18)){reason="生活道路のそばに配置してください";return std::optional<transport::RegionalTransportFacility>{};}
+                if(!transport::RegionalTransport::snap_bus_stop(road_source,f,18,corridor_runtime.bindings())){reason="生活道路のそばに配置してください";return std::optional<transport::RegionalTransportFacility>{};}
                 x=f.position.x;z=f.position.z;f.position.y=regional_transport_height(x,z);
                 if(parcel_buildings.occupied_footprint_intersects(transport::regional_transport_footprint(f))){reason="建物のない歩道を選んでください";return std::optional<transport::RegionalTransportFacility>{};}
             }
-            if(!transport::RegionalTransport::road_access(road_source,x,z,tool==0?18:90)){reason="道路のそばに配置してください";return std::optional<transport::RegionalTransportFacility>{};}
+            if(tool!=0 && !transport::RegionalTransport::road_access(road_source,x,z,90)){reason="道路のそばに配置してください";return std::optional<transport::RegionalTransportFacility>{};}
             if(tool==1){
                 const transport::OutsideConnection* sea=nullptr;
                 for(const auto& p:regional_transport.state().connections)if(p.enabled&&p.kind==transport::OutsideConnectionKind::Sea&&(!sea||std::hypot(p.position.x-x,p.position.z-z)<std::hypot(sea->position.x-x,sea->position.z-z)))sea=&p;
@@ -240,26 +240,33 @@
             }
             if(tool!=0) {
                 if(parcel_buildings.occupied_footprint_intersects(site)){reason="建物のない敷地を選んでください";return std::optional<transport::RegionalTransportFacility>{};}
-                const auto reach=tool==1?35.0:180.0;
-                for(auto id:road_source.segments_in_bounds({x-reach,z-reach},{x+reach,z+reach})) {
-                    const auto* road=road_source.find_segment(id);if(!road)continue;
-                    const auto* a=road_source.find_node(road->from_node);const auto* b=road_source.find_node(road->to_node);if(!a||!b)continue;
-                    const auto line=transport::segment_centerline(*road,a->position,b->position);
-                    for(std::size_t i=1;i<line.size();++i)if(building::parcel_footprint_intersects_segment(site,line[i-1].x,line[i-1].y,line[i].x,line[i].y,3.5)){
-                        reason="道路を塞がない敷地を選んでください";return std::optional<transport::RegionalTransportFacility>{};
-                    }
+                if(app::regional_site_intersects_roads(site,road_source,corridor_runtime.bindings())) {
+                    reason="道路を塞がない敷地を選んでください";return std::optional<transport::RegionalTransportFacility>{};
                 }
-                for(const auto& edge:rail_network.edges()) {
-                    if(edge.elevation_mode==rail::RailElevationMode::Underground)continue;
-                    const auto a=std::find_if(rail_network.nodes().begin(),rail_network.nodes().end(),[&](const auto& node){return node.id==edge.from;});
-                    const auto b=std::find_if(rail_network.nodes().begin(),rail_network.nodes().end(),[&](const auto& node){return node.id==edge.to;});
-                    if(a==rail_network.nodes().end()||b==rail_network.nodes().end())continue;
-                    if(building::parcel_footprint_intersects_segment(site,a->x,a->z,b->x,b->z,3.0)){
-                        reason="線路を塞がない敷地を選んでください";return std::optional<transport::RegionalTransportFacility>{};
-                    }
+                if(app::regional_site_intersects_rail(site,rail_network.nodes(),rail_network.edges(),terrain_heightfield)) {
+                    reason="線路を塞がない敷地を選んでください";return std::optional<transport::RegionalTransportFacility>{};
                 }
             }
             reason.clear();return std::optional{f};
+        };
+        regional_history_site_available = [&](const transport::RegionalTransportFacility& saved,std::string& reason) {
+            const auto previous_rotation = regional_transport_rotation;
+            struct RotationGuard {
+                double& target;
+                double previous;
+                ~RotationGuard() { target = previous; }
+            } restore_rotation{regional_transport_rotation,previous_rotation};
+            regional_transport_rotation = saved.rotation;
+            const auto site = regional_transport_site(static_cast<int>(saved.kind),
+                saved.position.x,saved.position.z,reason);
+            if (!site) return false;
+            if (std::hypot(site->position.x-saved.position.x,site->position.z-saved.position.z)>.01 ||
+                std::abs(site->position.y-saved.position.y)>.01 ||
+                std::abs(std::remainder(site->rotation-saved.rotation,2.0*std::numbers::pi))>.001) {
+                reason="道路・水面・地形が変わったため元の場所には復元できません";
+                return false;
+            }
+            return true;
         };
         const auto regional_transport_click=[&](double x,double z){
             if(regional_transport_tool==3){
@@ -273,11 +280,13 @@
                 auto candidate=regional_transport.state();site->id=candidate.next_id++;candidate.facilities.push_back(*site);
                 if(!transport::valid_regional_transport_state(candidate)){regional_transport_status="交通施設の建設上限です";return;}
                 const auto cost=transport::RegionalTransport::construction_cost(site->kind)*game_session.difficulty_config().construction_cost_multiplier;
+                auto history_before=capture_infrastructure_history(false,true);
                 if(!visual_finance.record_capital_expenditure(cost,"交通施設")){regional_transport_status="建設資金が足りません";return;}
                 (void)regional_transport.restore(candidate);
                 // The underlying zoning remains player's data; remove only
                 // candidate parcels now occupied by the new physical site.
                 (void)refresh_zoned_parcels(true,true);
+                push_regional_transport_history(std::move(history_before));
                 const auto id=site->id;regional_transport_selected=id;
                 regional_transport_status=id?site->name+" を建設しました":"交通施設を建設できませんでした";refresh_regional_transport(true);
             }

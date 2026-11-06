@@ -2,6 +2,7 @@
 
 #include "engine/building/parcel_footprint.h"
 #include "engine/transport/road_network_source.h"
+#include "engine/transport/road_network.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -133,7 +134,8 @@ public:
     // Snap a shelter beside a non-highway street, along its local tangent.
     // The caller may then sample its terrain height and validate occupancy.
     [[nodiscard]] static bool snap_bus_stop(const RoadNetworkSource&,
-        RegionalTransportFacility&, double radius = 18);
+        RegionalTransportFacility&, double radius = 18,
+        std::span<const RoadSegmentCorridorBinding> bindings = {});
 private:
     RegionalTransportState state_;
     std::vector<BusRoute> routes_;

@@ -135,6 +135,134 @@
                 (void)parcel_buildings.demolish(successor_reference);
                 (void)parcel_buildings.demolish(homes[1]);
             }
+            {
+                // Exercise the same regional placement/history path used by
+                // the player, including live changes after the recorded edit.
+                const auto original_region = regional_transport.state();
+                const auto original_finance = visual_finance.capture_persistent_state();
+                auto saved_undo = std::move(infrastructure_undo);
+                auto saved_redo = std::move(infrastructure_redo);
+                infrastructure_undo.clear(); infrastructure_redo.clear();
+                regional_transport_tool = 0;
+                const auto place_stop = [&](double x) {
+                    const auto count = regional_transport.state().facilities.size();
+                    regional_transport_click(x,20.0);
+                    check(regional_transport.state().facilities.size() == count + 1U,
+                        "regional history stop placement failed");
+                    return regional_transport.state().facilities.back().id;
+                };
+                const double original_cash = visual_finance.cash_balance();
+                const auto first = place_stop(32.0);
+                const auto saved_first = *regional_transport.facility(first);
+                const double spent_cash = visual_finance.cash_balance();
+                check(spent_cash < original_cash && undo_infrastructure() &&
+                    !regional_transport.facility(first) &&
+                    std::abs(visual_finance.cash_balance()-original_cash)<1e-6,
+                    "stop undo did not remove its footprint and refund the edit");
+                // An unrelated building may grow while the stop is undone.
+                // Redo must reject instead of placing the shelter through it.
+                const auto lot = std::find_if(parcel_buildings.parcels().begin(),
+                    parcel_buildings.parcels().end(), [&](const auto& parcel) {
+                        return parcel.building.id == 0U &&
+                            parcel.development_state != building::ParcelDevelopmentState::Demolished &&
+                            !parcel_buildings.can_sell_municipal_land({parcel.id,parcel.generation}) &&
+                            building::parcel_footprints_overlap(parcel.footprint,
+                                transport::regional_transport_footprint(saved_first));
+                    });
+                check(lot != parcel_buildings.parcels().end(), "stop undo did not restore zoned lot");
+                building::BuildingEntity blocker{};
+                blocker.asset_id=1U; blocker.floor_count=1U; blocker.floor_area=80.0;
+                blocker.lifecycle=building::BuildingLifecycleState::Active;
+                const auto blocker_id = parcel_buildings.create_building({lot->id,lot->generation},blocker);
+                check(blocker_id.id != 0U && !redo_infrastructure() &&
+                    !regional_transport.facility(first) &&
+                    std::as_const(parcel_buildings).find(blocker_id) != nullptr,
+                    "stop redo overwrote a newer building");
+                check(parcel_buildings.demolish(blocker_id) && redo_infrastructure() &&
+                    regional_transport.facility(first) &&
+                    std::abs(visual_finance.cash_balance()-spent_cash)<1e-6,
+                    "stop redo did not restore the same facility and cost");
+                const auto second = place_stop(64.0), third = place_stop(96.0);
+                const auto add_line = [&](std::string name, std::vector<std::uint64_t> stops) {
+                    auto before_line = capture_infrastructure_history(false,true);
+                    const auto id = regional_transport.add_line(std::move(name),std::move(stops),road_source);
+                    check(id != 0U, "regional history route setup failed");
+                    push_regional_transport_history(std::move(before_line));
+                    return id;
+                };
+                const auto removed_line = add_line("History pair",{first,second});
+                const auto surviving_line = add_line("History three",{first,second,third});
+                const std::array demand{transport::TransportCatchment{64.0,20.0,1000.0,100.0}};
+                regional_transport.refresh(road_source,demand,regional_transport_height);
+                regional_transport.advance(3600.0,1.0);
+                check(regional_transport.state().passenger_journeys > 0.0 &&
+                    regional_transport.state().fares > 0.0, "regional history demand setup failed");
+                auto before_removal = capture_infrastructure_history(false,true);
+                check(regional_transport.remove_facility(first), "regional history stop removal failed");
+                (void)refresh_zoned_parcels(true,true);
+                push_regional_transport_history(std::move(before_removal));
+                regional_transport.refresh(road_source,demand,regional_transport_height);
+                regional_transport.advance(900.0,.25);
+                check(regional_transport.rename(surviving_line,"Later name") &&
+                    regional_transport.set_line_enabled(surviving_line,false),
+                    "regional history later service edits failed");
+                const auto accounting = regional_transport.state();
+                const auto find_line = [&](std::uint64_t id) -> const transport::BusLine* {
+                    const auto& lines=regional_transport.state().lines;
+                    const auto found=std::find_if(lines.begin(),lines.end(),
+                        [id](const auto& line) { return line.id==id; });
+                    return found==lines.end()?nullptr:&*found;
+                };
+                const auto later_passengers = find_line(surviving_line)->passengers;
+                check(undo_infrastructure(), "stop removal undo failed");
+                const auto* restored_line = find_line(removed_line);
+                const auto* surviving = find_line(surviving_line);
+                check(regional_transport.facility(first) && restored_line && surviving &&
+                    restored_line->stops==std::vector<std::uint64_t>{first,second} &&
+                    surviving->stops==std::vector<std::uint64_t>{first,second,third} &&
+                    surviving->name=="Later name" && !surviving->enabled &&
+                    surviving->passengers==later_passengers &&
+                    regional_transport.state().elapsed_seconds==accounting.elapsed_seconds &&
+                    regional_transport.state().passenger_journeys==accounting.passenger_journeys &&
+                    regional_transport.state().external_arrivals==accounting.external_arrivals &&
+                    regional_transport.state().fares==accounting.fares,
+                    "stop undo lost routes or rewound later service/accounting changes");
+                check(redo_infrastructure() && !regional_transport.facility(first) &&
+                    !find_line(removed_line) && find_line(surviving_line) &&
+                    find_line(surviving_line)->stops==std::vector<std::uint64_t>{second,third} &&
+                    find_line(surviving_line)->name=="Later name" &&
+                    !find_line(surviving_line)->enabled &&
+                    regional_transport.state().passenger_journeys==accounting.passenger_journeys,
+                    "stop removal redo lost later service/accounting changes");
+                check(undo_infrastructure(), "second stop removal undo failed");
+                regional_transport.refresh(road_source,demand,regional_transport_height);
+                regional_transport.advance(600.0,.1);
+                const auto repeated_accounting=regional_transport.state();
+                const auto repeated_line_passengers=find_line(removed_line)->passengers;
+                check(redo_infrastructure() && undo_infrastructure() && find_line(removed_line) &&
+                    find_line(removed_line)->passengers==repeated_line_passengers &&
+                    regional_transport.state().passenger_journeys==repeated_accounting.passenger_journeys &&
+                    regional_transport.state().fares==repeated_accounting.fares &&
+                    regional_transport.state().elapsed_seconds==repeated_accounting.elapsed_seconds,
+                    "repeated stop history discarded journeys accrued after restoration");
+                auto ordinary_before = capture_infrastructure_history();
+                check(record_construction_expense("regional history unrelated edit",5.0),
+                    "unrelated history expense failed");
+                push_infrastructure_history(std::move(ordinary_before));
+                check(regional_transport.rename(surviving_line,"After road edit") &&
+                    undo_infrastructure() && find_line(surviving_line) &&
+                    find_line(surviving_line)->name=="After road edit" &&
+                    !find_line(surviving_line)->enabled &&
+                    regional_transport.state().passenger_journeys==repeated_accounting.passenger_journeys,
+                    "ordinary infrastructure undo reverted an unrelated regional service");
+                check(regional_transport.restore(original_region) &&
+                    visual_finance.restore_persistent_state(original_finance),
+                    "regional history cleanup failed");
+                regional_transport_tool=-1; regional_transport_selected=0; pending_bus_stops.clear();
+                regional_facility_footprints.invalidate(); regional_transport_refresh_tick=UINT64_MAX;
+                (void)refresh_zoned_parcels(true,true);
+                infrastructure_undo=std::move(saved_undo); infrastructure_redo=std::move(saved_redo);
+            }
             check(power_network.remove_line(power_trunk), "trunk removal failed");
             std::erase_if(utility_network_segments, [&](const auto& edge) { return edge.id==power_trunk; });
             (void)refresh_utility_coverage();

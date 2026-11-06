@@ -104,9 +104,122 @@ void regional_site_reservations() {
         parcels.parcels().size()==original_count && zoning.designations().size()==zoning_count,
         "removing the stop restores the original zoning and candidate lots");
 }
+void regional_existing_transport_clearance() {
+    namespace app=metroplex::app;
+    namespace building=metroplex::building;
+    namespace corridor=metroplex::corridor;
+    namespace rail=metroplex::rail;
+    namespace terrain=metroplex::terrain;
+    RegionalTransportFacility airport{1,RegionalTransportKind::Airfield,{0,0,0},0,"airport"};
+    const auto runway=regional_transport_footprint(airport);
+    RoadNetworkSource arterial;
+    require(arterial.add_node({1,{-28,-200}}) && arterial.add_node({2,{-28,200}}) &&
+        arterial.add_segment({1,1,2,RoadProfile::Arterial}),"wide road fixture");
+    require(app::regional_site_intersects_roads(runway,arterial,{}),
+        "road surface, not just centreline, overlaps airport boundary");
+    RoadNetworkSource clear_road;
+    require(clear_road.add_node({1,{-40,-200}}) && clear_road.add_node({2,{-40,200}}) &&
+        clear_road.add_segment({1,1,2,RoadProfile::Arterial}),"clear wide road fixture");
+    require(!app::regional_site_intersects_roads(runway,clear_road,{}),
+        "separate road surface does not falsely block the airport");
+
+    // A custom road may have the centreline close to one edge. Reversing the
+    // actual direction puts the wide side toward the site instead of away.
+    auto definition=road_corridor_definition(RoadProfile::Local);
+    definition.asset_id={0xC0A5U,7U};definition.name="asymmetric test road";
+    definition.elements.front().width+=10.0;
+    definition.centerline_offset_from_left=2.0;
+    const auto compiled=corridor::compile_corridor_definition(definition);
+    require(compiled.success(),"custom asymmetric road compiled");
+    const std::array<RoadSegmentCorridorBinding,1> binding{{{1,&compiled.runtime,true}}};
+    const building::ParcelFootprint block{0,0,20,20,0};
+    RoadNetworkSource asymmetric;
+    require(asymmetric.add_node({1,{-18,-50}}) && asymmetric.add_node({2,{-18,50}}) &&
+        asymmetric.add_segment({1,1,2,RoadProfile::Local}),"asymmetric road fixture");
+    require(!app::regional_site_intersects_roads(block,asymmetric,binding),
+        "a site's clear side of an asymmetric custom road remains usable");
+    RoadNetworkSource reversed;
+    require(reversed.add_node({1,{-18,50}}) && reversed.add_node({2,{-18,-50}}) &&
+        reversed.add_segment({1,1,2,RoadProfile::Local}),"reversed custom road fixture");
+    require(app::regional_site_intersects_roads(block,reversed,binding),
+        "reversing an asymmetric custom road detects its wide occupied side");
+    RegionalTransportFacility wide_stop;wide_stop.kind=RegionalTransportKind::BusStop;wide_stop.name="wide";
+    wide_stop.position={-45,0,-30};
+    require(RegionalTransport::snap_bus_stop(asymmetric,wide_stop,18,binding) &&
+        wide_stop.position.x < -18-compiled.runtime.right_extent &&
+        std::abs(wide_stop.position.z+30)<1e-7,
+        "bus stop snaps beyond the correct wide sidewalk even when its centreline is over 18 m away");
+    RegionalTransportFacility narrow_stop; narrow_stop.kind=RegionalTransportKind::BusStop;narrow_stop.name="narrow";
+    narrow_stop.position={-15,0,30};
+    require(RegionalTransport::snap_bus_stop(asymmetric,narrow_stop,18,binding) &&
+        narrow_stop.position.x > -18+compiled.runtime.left_extent &&
+        narrow_stop.position.x < -18+compiled.runtime.left_extent+2,
+        "opposite shelter uses the actual narrow side of an asymmetric street");
+    RegionalTransport buses;
+    const auto a=buses.add_facility(wide_stop),b=buses.add_facility(narrow_stop);
+    require(a && b && buses.add_line("custom road",{a,b},asymmetric),
+        "both custom-road stops remain routable on their actual street");
+    auto extreme=compiled.runtime;extreme.left_extent=2;extreme.right_extent=98;extreme.total_width=100;
+    const std::array<RoadSegmentCorridorBinding,1> extreme_binding{{{1,&extreme,true}}};
+    RegionalTransportFacility unroutable;unroutable.kind=RegionalTransportKind::BusStop;
+    unroutable.position={-18,0,0};
+    require(!RegionalTransport::snap_bus_stop(asymmetric,unroutable,18,extreme_binding) &&
+        unroutable.position.x==-18 && unroutable.position.z==0,
+        "a shelter beyond the routing anchor limit is rejected without moving the candidate");
+
+    RoadNetworkSource curved;
+    require(curved.add_node({1,{-25,-50}}) && curved.add_node({2,{-25,50}}),"curve nodes");
+    RoadSourceSegment curve{1,1,2,RoadProfile::Local};
+    curve.curve=RoadCubicBezier{{-25,-50},{20,-50},{20,50},{-25,50}};
+    require(curved.add_segment(curve) && app::regional_site_intersects_roads(block,curved,{}),
+        "a curved road is checked along its actual centreline, not its end chord");
+    const building::ParcelFootprint rotated{0,0,10,100,std::numbers::pi/2};
+    RoadNetworkSource rotated_road;
+    require(rotated_road.add_node({1,{40,12}}) && rotated_road.add_node({2,{50,12}}) &&
+        rotated_road.add_segment({1,1,2,RoadProfile::Arterial}) &&
+        app::regional_site_intersects_roads(rotated,rotated_road,{}),
+        "rotated long footprint and road surface meet near its far end");
+
+    terrain::TerrainConfig config;config.fixture=terrain::TerrainFixture::Flat;
+    config.amplitude=0;config.water_level=-100;
+    terrain::TerrainHeightfield ground(config);
+    std::array<rail::RailNode,8> nodes{};
+    std::array<rail::RailEdge,4> tracks{};
+    for(std::size_t i=0;i<tracks.size();++i) {
+        const double x=(static_cast<double>(i)-1.5)*rail::rail_bundle_spacing_metres;
+        const auto first=static_cast<rail::RailNodeId>(i*2+1);
+        nodes[i*2]={first,x,-20,0};nodes[i*2+1]={first+1,x,20,0};
+        tracks[i].id=static_cast<rail::RailEdgeId>(i+1);tracks[i].from=first;tracks[i].to=first+1;
+    }
+    const building::ParcelFootprint outer_lane{10,0,2,2,0};
+    require(!app::regional_site_intersects_rail(outer_lane,nodes,std::span(tracks).first(3),ground) &&
+        app::regional_site_intersects_rail(outer_lane,nodes,tracks,ground),
+        "every real lane of a four-track bundle reserves its own ground");
+    const std::array<rail::RailNode,2> deep_nodes{{{1,0,-20,-10},{2,0,20,-10}}};
+    std::array<rail::RailEdge,1> tunnel{};tunnel[0].id=1;tunnel[0].from=1;tunnel[0].to=2;
+    tunnel[0].elevation_mode=rail::RailElevationMode::Underground;
+    require(!app::regional_site_intersects_rail(block,deep_nodes,tunnel,ground),
+        "a sufficiently covered underground railway does not occupy the surface");
+    const std::array<rail::RailNode,2> shallow_nodes{{{1,0,-20,-2},{2,0,20,-2}}};
+    require(app::regional_site_intersects_rail(block,shallow_nodes,tunnel,ground),
+        "a shallow underground section still reserves its surface footprint");
+    const std::array<rail::RailNode,3> portal_nodes{{{1,0,-30,0},{2,0,-10,0},{3,0,20,-10}}};
+    std::array<rail::RailEdge,2> portal{};
+    portal[0].id=1;portal[0].from=1;portal[0].to=2;
+    portal[1].id=2;portal[1].from=2;portal[1].to=3;
+    portal[1].elevation_mode=rail::RailElevationMode::Underground;
+    const building::ParcelFootprint portal_site{0,-4.2,1,1,0};
+    require(!app::regional_site_intersects_rail(portal_site,portal_nodes,std::span(portal).first(1),ground) &&
+        app::regional_site_intersects_rail(portal_site,portal_nodes,portal,ground),
+        "underground entrance reserves its surface portal beyond the adjacent track end");
+    portal[1].enabled=false;
+    require(!app::regional_site_intersects_rail(portal_site,portal_nodes,portal,ground),
+        "removed or disabled track does not reserve a phantom portal");
+}
 }
 int main(){try{
     regional_site_reservations();
+    regional_existing_transport_clearance();
     {
         RegionalTransport sites;
         RegionalFacilityFootprints footprints;
