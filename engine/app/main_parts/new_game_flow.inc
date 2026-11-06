@@ -466,6 +466,9 @@
             // Admission validates name and all settings before any reset or
             // mutation of the active city's authoritative state.
             (void)select_pending_terrain_preset(request.preset_id);
+            pending_terrain_config.map_content=request.map_content=="Wild"?terrain::TerrainMapContent::Wild:
+                request.map_content=="Settlements"?terrain::TerrainMapContent::Settlements:
+                terrain::TerrainMapContent::Connections;
             pending_game_difficulty=request.difficulty=="Easy"?game::Difficulty::Easy:
                 request.difficulty=="Hard"?game::Difficulty::Hard:game::Difficulty::Normal;
             pending_rail_ready_start=request.start_preset=="RailReady";

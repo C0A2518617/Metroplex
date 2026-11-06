@@ -1,5 +1,7 @@
 #pragma once
 #include "engine/terrain/terrain_heightfield.h"
+#include <array>
+#include <vector>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -67,6 +69,101 @@ inline JapaneseCoastRow japanese_coast_row(const TerrainConfig& config, double z
     return {z, japanese_coast_x_for_config(config,z),
         japanese_coast_beach_width(config.seed,z)};
 }
+// Settlement layer of the coast map: villages on the coastal plain, each
+// with the paddy farmland that sustains it. The layer is authored for every
+// world and kept only when the new-world map content includes settlements.
+struct FarmlandArea {
+    std::array<std::array<double, 2>, 8> vertices{};
+    std::uint32_t vertex_count = 0;
+    double minimum_x = 0, minimum_z = 0, maximum_x = 0, maximum_z = 0;
+    // Field grid frame: the first edge's direction, anchored at its vertex.
+    double origin_x = 0, origin_z = 0, angle = 0;
+    std::uint32_t salt = 0;
+    [[nodiscard]] bool contains(double x, double z) const noexcept {
+        if (x < minimum_x || x > maximum_x || z < minimum_z || z > maximum_z) return false;
+        bool inside = false;
+        for (std::uint32_t i = 0, j = vertex_count - 1U; i < vertex_count; j = i++) {
+            const auto& a = vertices[i];
+            const auto& b = vertices[j];
+            if ((a[1] > z) != (b[1] > z) &&
+                x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+        }
+        return inside;
+    }
+};
+inline std::vector<FarmlandArea> japanese_coast_generate_farmland(const TerrainConfig& config) {
+    std::vector<FarmlandArea> areas;
+    if (config.generator_version != terrain_generator_japanese_coast_v20_version ||
+        config.map_content != TerrainMapContent::Settlements) return areas;
+    const auto draw = [&](std::int64_t site, std::uint64_t salt) {
+        return japanese_coast_lattice(config.seed ^ 0x534554544C454D45ULL ^ salt, site, 17);
+    };
+    for (std::int64_t site = -3; site <= 3; ++site) {
+        // Villages sit on the farm plain between the pine belt and the hills.
+        double z = static_cast<double>(site) * 1650.0 + (draw(site, 1U) - .5) * 520.0;
+        double x = japanese_coast_x_for_config(config, z) + 820.0 + (draw(site, 2U) - .5) * 300.0;
+        // Keep the player's starting ground open; the village is its neighbour.
+        if (std::hypot(x, z) < 650.0) z += z < 0.0 ? -520.0 : 520.0;
+        const double heading = (draw(site, 3U) - .5) * .70;
+        const double c = std::cos(heading), s = std::sin(heading);
+        // Farmland on both sides of the village street, never across it.
+        for (int side = -1; side <= 1; side += 2) {
+            const double width = 340.0 + draw(site, 10U + side) * 220.0;   // across the street
+            const double length = 460.0 + draw(site, 20U + side) * 300.0;  // along the street
+            const double gap = 70.0;
+            const double u0 = side < 0 ? -gap - width : gap, u1 = side < 0 ? -gap : gap + width;
+            const double v0 = -length * .5, v1 = length * .5;
+            // A rectangle with jittered corners and one or two cut corners:
+            // fields follow old property lines, not a perfect box.
+            std::array<std::array<double, 2>, 8> local{};
+            std::uint32_t n = 0;
+            const auto jitter = [&](std::uint64_t k) { return (draw(site, 40U + k + 16U * (side + 1)) - .5) * 60.0; };
+            const bool cut_a = draw(site, 30U + side) > .35, cut_b = draw(site, 32U + side) > .55;
+            const double cut = 70.0 + draw(site, 34U + side) * 90.0;
+            local[n++] = {u0 + jitter(0), v0 + jitter(1)};
+            if (cut_a) { local[n++] = {u1 - cut, v0 + jitter(2)}; local[n++] = {u1 + jitter(3), v0 + cut}; }
+            else local[n++] = {u1 + jitter(2), v0 + jitter(3)};
+            if (cut_b) { local[n++] = {u1 + jitter(4), v1 - cut}; local[n++] = {u1 - cut, v1 + jitter(5)}; }
+            else local[n++] = {u1 + jitter(4), v1 + jitter(5)};
+            local[n++] = {u0 + jitter(6), v1 + jitter(7)};
+            FarmlandArea area;
+            area.vertex_count = n;
+            area.minimum_x = area.minimum_z = 1.0e300;
+            area.maximum_x = area.maximum_z = -1.0e300;
+            for (std::uint32_t i = 0; i < n; ++i) {
+                // u runs along the coast-normal (east), v along the coast.
+                const double wx = x + local[i][0] * c - local[i][1] * s;
+                const double wz = z + local[i][0] * s + local[i][1] * c;
+                area.vertices[i] = {wx, wz};
+                area.minimum_x = std::min(area.minimum_x, wx); area.maximum_x = std::max(area.maximum_x, wx);
+                area.minimum_z = std::min(area.minimum_z, wz); area.maximum_z = std::max(area.maximum_z, wz);
+            }
+            area.origin_x = area.vertices[0][0];
+            area.origin_z = area.vertices[0][1];
+            // Fields run along the street (v), 30 m wide across it.
+            area.angle = heading;
+            area.salt = static_cast<std::uint32_t>(draw(site, 60U + side) * 4294967295.0);
+            areas.push_back(area);
+        }
+    }
+    return areas;
+}
+// Per-thread cache: land cover is sampled millions of times during paging.
+inline const std::vector<FarmlandArea>& japanese_coast_farmland(const TerrainConfig& config) {
+    struct Cache { std::uint64_t seed = 0; std::uint32_t version = 0; TerrainMapContent content{}; bool valid = false; std::vector<FarmlandArea> areas; };
+    thread_local Cache cache;
+    if (!cache.valid || cache.seed != config.seed || cache.version != config.generator_version ||
+        cache.content != config.map_content) {
+        cache.areas = japanese_coast_generate_farmland(config);
+        cache.seed = config.seed; cache.version = config.generator_version;
+        cache.content = config.map_content; cache.valid = true;
+    }
+    return cache.areas;
+}
+inline bool japanese_coast_farmland_contains(const TerrainConfig& config, double x, double z) {
+    for (const auto& area : japanese_coast_farmland(config)) if (area.contains(x, z)) return true;
+    return false;
+}
 inline TerrainAuthoredSurfaceSample japanese_coast_sample_on_row(
     const TerrainConfig& config, double x, const JapaneseCoastRow& row) noexcept {
     const double z = row.z;
@@ -130,6 +227,8 @@ inline TerrainAuthoredSurfaceSample japanese_coast_sample_on_row(
             suitability>.645 ? TerrainLandCover::Forest :
             suitability>.60 ? TerrainLandCover::SparseForest :
             TerrainLandCover::Grassland;
+        // Settlement farmland is cleared, open ground whatever grew before.
+        if(distance>=edge && japanese_coast_farmland_contains(config,x,z)) cover=TerrainLandCover::Grassland;
     }
     return {true,water,water || distance<600.0?TerrainWaterKind::Ocean:TerrainWaterKind::None,
         h+config.water_level,config.water_level,

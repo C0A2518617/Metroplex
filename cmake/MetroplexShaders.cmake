@@ -34,7 +34,8 @@ function(metroplex_add_shader_targets)
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_material_field.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/woodland_ecology.h"
-                "${CMAKE_CURRENT_SOURCE_DIR}/engine/graphics/terrain_visualization.h"
+                
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/paddy_fields.h""${CMAKE_CURRENT_SOURCE_DIR}/engine/graphics/terrain_visualization.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/atmosphere.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_surface_contract.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_review_options.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_lighting.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sun_shadow.hlsli"

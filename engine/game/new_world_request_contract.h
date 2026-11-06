@@ -28,8 +28,13 @@ struct Request {
     std::string request_id,city_name,preset_id,difficulty,start_preset;
     std::optional<bool> tutorial_enabled;
     bool infinite_funds=false,unlock_all=false;
+    // Map content layers kept by this world: Wild, Connections or Settlements.
+    std::string map_content="Connections";
     friend bool operator==(const Request&,const Request&)=default;
 };
+inline bool valid_map_content(std::string_view value) {
+    return value=="Wild" || value=="Connections" || value=="Settlements";
+}
 inline bool valid_name(std::string_view name) {
     // Keep existing city-name byte/control bounds; also reject blank input.
     return !name.empty() && name.size()<=96 &&

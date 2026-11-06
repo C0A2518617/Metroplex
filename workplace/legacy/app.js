@@ -106,6 +106,11 @@ document.querySelectorAll('[data-new-game-preset]').forEach(button =>
     window.chrome?.webview?.postMessage({type:'newGamePreset', value:value});
     if (latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
   }));
+document.querySelectorAll('[data-new-game-map-content]').forEach(button =>
+  button.addEventListener('click', () => {
+    if (!newWorldWizard.setSetting('mapContent', button.dataset.newGameMapContent)) return;
+    if (latestNewWorldWizardSnapshot) renderNewWorldWizard(latestNewWorldWizardSnapshot);
+  }));
 document.querySelectorAll('[data-new-game-guide]').forEach(button =>
   button.addEventListener('click', () => {
     const value = button.dataset.newGameGuide === 'true';
@@ -269,7 +274,7 @@ function newWorldMapId(snapshot) {
 function createNewWorldWizardModel() {
   const state = {active:false, step:'map', mapId:null, pendingMap:null,
     name:'', creating:false, canceling:false, requestId:'', error:'', errorCode:'None',
-    settings:{difficulty:'Normal', startPreset:'Empty', tutorialEnabled:true, infiniteFunds:false, unlockAll:false}, pendingSettings:{}};
+    settings:{difficulty:'Normal', startPreset:'Empty', tutorialEnabled:true, infiniteFunds:false, unlockAll:false, mapContent:'Connections'}, pendingSettings:{}};
   let sequence = 0;
   const requestPrefix = `city-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`;
   return {
@@ -280,7 +285,7 @@ function createNewWorldWizardModel() {
         Object.assign(state, {step:'map', mapId:newWorldMapId(snapshot), pendingMap:null,
           name:defaultName, creating:false, canceling:false, requestId:'', error:'', errorCode:'None',
           settings:{difficulty:snapshot.difficulty || 'Normal', startPreset:snapshot.startPreset || 'Empty',
-            tutorialEnabled:snapshot.tutorialEnabled !== false, infiniteFunds:false, unlockAll:false}, pendingSettings:{}});
+            tutorialEnabled:snapshot.tutorialEnabled !== false, infiniteFunds:false, unlockAll:false, mapContent:'Connections'}, pendingSettings:{}});
       }
       state.active = active;
       if (!active) { state.creating = false; state.canceling = false; return; }
@@ -317,8 +322,10 @@ function createNewWorldWizardModel() {
     back() { if (state.creating || state.canceling) return false; state.step = 'map'; return true; },
     rename(value) { if (!state.creating) { state.name = value; state.error = ''; } },
     setSetting(key, value) {
-      if (!state.active || state.creating || state.canceling || !['difficulty','startPreset','tutorialEnabled','infiniteFunds','unlockAll'].includes(key)) return false;
-      state.settings[key] = value; state.pendingSettings[key] = value;
+      if (!state.active || state.creating || state.canceling || !['difficulty','startPreset','tutorialEnabled','infiniteFunds','unlockAll','mapContent'].includes(key)) return false;
+      state.settings[key] = value;
+      // Map content is sent with the creation request; native does not echo it.
+      if (key !== 'mapContent') state.pendingSettings[key] = value;
       return true;
     },
     submit() {
@@ -330,7 +337,8 @@ function createNewWorldWizardModel() {
       return {type:'newWorldCreate', requestId:state.requestId, cityName:state.name, presetId:state.mapId,
         difficulty:state.settings.difficulty, startPreset:state.settings.startPreset,
         tutorialEnabled:state.settings.tutorialEnabled,
-        infiniteFunds:state.settings.infiniteFunds, unlockAll:state.settings.unlockAll};
+        infiniteFunds:state.settings.infiniteFunds, unlockAll:state.settings.unlockAll,
+        mapContent:state.settings.mapContent};
     },
     cancel() {
       if (!state.active || state.creating || state.canceling) return null;
@@ -399,7 +407,8 @@ function renderNewWorldWizard(snapshot) {
   for (const [selector, key, property] of [
     ['[data-new-game-difficulty]','difficulty','newGameDifficulty'],
     ['[data-new-game-preset]','startPreset','newGamePreset'],
-    ['[data-new-game-guide]','tutorialEnabled','newGameGuide']
+    ['[data-new-game-guide]','tutorialEnabled','newGameGuide'],
+    ['[data-new-game-map-content]','mapContent','newGameMapContent']
   ]) {
     wizardLayer.querySelectorAll(selector).forEach(button => {
       const value = property === 'newGameGuide' ? button.dataset[property] === 'true' : button.dataset[property];
@@ -415,6 +424,12 @@ function renderNewWorldWizard(snapshot) {
     if (state.pendingSettings[key] !== undefined) document.getElementById(id).textContent =
       uiString('設定の反映を待っています…', 'Updating the setting…');
   }
+  const mapContentNote = document.getElementById('newWorldMapContentNote');
+  if (mapContentNote) mapContentNote.textContent = state.settings.mapContent === 'Settlements'
+    ? uiString('集落とそれを支える水田を置きます（日本の砂浜と松林マップ）。', 'Adds villages and the rice paddies that sustain them (Japanese Coast map).')
+    : state.settings.mapContent === 'Wild'
+      ? uiString('人の手が入る前の土地から始めます。', 'Starts from land untouched by people.')
+      : uiString('外部との接続だけを残し、集落と田畑は置きません。', 'Keeps only external connections, with no villages or farmland.');
   const create = document.getElementById('newWorldCreate');
   create.disabled = !newWorldWizard.canProceed();
   create.textContent = state.creating ? uiString('都市を作成中…', 'Creating city…') : uiString('ワールドを作成', 'Create world');

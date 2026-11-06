@@ -1699,6 +1699,7 @@ std::uint64_t TerrainHeightfield::water_input_checksum() const {
     hash = mix(hash, std::bit_cast<std::uint64_t>(config_.water_level));
     hash = mix(hash, config_.generator_version);
     hash = mix(hash, static_cast<std::uint64_t>(config_.blueprint_preset));
+    if (config_.map_content == TerrainMapContent::Settlements) hash = mix(hash, 0x5345544CULL);
     const auto append_pages = [&](const auto& source) {
         std::vector<std::pair<TerrainPageCoord, const TerrainPage*>> ordered;
         ordered.reserve(source.size());
@@ -1743,6 +1744,7 @@ std::uint64_t TerrainHeightfield::render_config_hash() const noexcept {
     if (terrain_generator_is_blueprint(config_.generator_version)) {
         hash = mix(hash, static_cast<std::uint64_t>(config_.blueprint_preset));
     }
+    if (config_.map_content == TerrainMapContent::Settlements) hash = mix(hash, 0x5345544CULL);
     return hash;
 }
 

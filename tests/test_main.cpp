@@ -11864,7 +11864,7 @@ void persistence_tests() {
     const auto terrain_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Terrain;
     });
-    CHECK(terrain_section != save_report.sections.end() && terrain_section->version == 3U);
+    CHECK(terrain_section != save_report.sections.end() && terrain_section->version == 4U);
     const auto zoning_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Zoning;
     });

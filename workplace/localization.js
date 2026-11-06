@@ -786,6 +786,8 @@
     '資金が減らず、建設・維持費・購入で不足しません。残高は「無限」と表示されます。':'Funds never run out for construction, upkeep, or purchases. The balance shows as Unlimited.',
     '道路・鉄道・公共施設などの解放条件をすべて満たした状態で始めます。':'Start with every road, rail, and civic unlock already available.',
     '開始プラン':'Start Plan', '空の都市':'Blank City', '鉄道準備型':'Rail-Ready',
+    'マップの内容':'Map Content', '接続のみ':'Connections Only', '集落':'Settlements',
+    '外部との接続だけを残し、集落と田畑は置きません。':'Keeps only external connections, with no villages or farmland.',
     '空の土地からすべてを建設します。':'Build everything from empty land.',
     '小さな道路、住宅ゾーン、電力・上水・下水と2か所の駅前候補を含みます。通常の資金・経済・解放条件で鉄道を目指します。':'Includes a small road, residential zones, power, water, sewage, and two station-site candidates. Reach rail under the normal economy and unlock rules.',
     '地形プリセット':'Terrain Preset', 'ワールドシード':'World Seed',

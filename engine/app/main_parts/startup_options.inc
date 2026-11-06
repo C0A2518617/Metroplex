@@ -1471,6 +1471,12 @@
 #endif
         terrain_config.fixture = render_benchmark ? terrain::TerrainFixture::RiverValley :
             flat_terrain ? terrain::TerrainFixture::Flat : terrain::TerrainFixture::Rolling;
+        if (const auto value = launch_arguments.value(L"--map-content="); !value.empty()) {
+            if (value == L"wild") terrain_config.map_content = terrain::TerrainMapContent::Wild;
+            else if (value == L"connections") terrain_config.map_content = terrain::TerrainMapContent::Connections;
+            else if (value == L"settlements") terrain_config.map_content = terrain::TerrainMapContent::Settlements;
+            else throw std::runtime_error("map-content must be wild, connections or settlements");
+        }
         if (arguments.find(L"--terrain=japanese-coast") != std::wstring::npos) {
             terrain_config.fixture = terrain::TerrainFixture::Coastal;
             terrain_config.generator_version = terrain::terrain_generator_japanese_coast_v20_version;

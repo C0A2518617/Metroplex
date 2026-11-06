@@ -25,7 +25,7 @@ cbuffer SceneLightConstants : register(b3) {
     float4 materialResponse; // opaque grain, specular AA, disk shadow filter, reserved
     float4 gpuWorkTuning; // far shadow resolution, distant PCF, terrain detail, output height
     float4 seasonalGround; // turf dormancy, autumn, humidity, billboard shade
-    float4 captureSample; // cos, sin of the per-sample tap rotation (accumulation capture), building weathering, reserved
+    float4 captureSample; // cos, sin of the per-sample tap rotation (accumulation capture), building weathering, paddy year phase
 };
 
 float2 captureRotate(float2 v) {
@@ -75,6 +75,7 @@ float disasterExplosionLight(float2 worldXZ, float height) {
 }
 
 float sceneIndirectScale() { return clamp(lightingResponse.x, .5f, 1.5f); }
+float paddyYearPhase() { return frac(captureSample.w); }
 
 float nightUseDensity(uint use) {
     return use == 4U ? nightDensity1.x : nightDensity0[min(use, 3U)];

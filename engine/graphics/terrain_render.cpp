@@ -51,7 +51,10 @@ std::uint64_t terrain_render_config_hash(const terrain::TerrainHeightfield& heig
     hash = mix_u64(hash, std::bit_cast<std::uint64_t>(config.frequency));
     hash = mix_u64(hash, std::bit_cast<std::uint64_t>(config.water_level));
     hash = mix_u64(hash, config.generator_version);
-    return mix_u64(hash, static_cast<std::uint8_t>(config.blueprint_preset));
+    hash = mix_u64(hash, static_cast<std::uint8_t>(config.blueprint_preset));
+    // Settlement farmland changes land cover; other map content does not.
+    if (config.map_content == terrain::TerrainMapContent::Settlements) hash = mix_u64(hash, 0x5345544CULL);
+    return hash;
 }
 
 std::int32_t align_down(std::int32_t value, std::uint32_t tile) noexcept {

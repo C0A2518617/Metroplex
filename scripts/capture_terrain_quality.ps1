@@ -3,12 +3,14 @@
     [UInt64]$Seed = 1000,
     [ValidateSet('mountain-close','mountain-whole','mountain-composed','mountain-hero','city-view','forest-cliff','shore','hachiyo-hills','outer-biome','new-world-start','new-world-user',
         'lake-day-reflection','lake-sky-review','lake-sunset','lake-moon','slope-soil-rock','japanese-coast','japanese-coast-close','japanese-coast-inlet','japanese-coast-pine',
-        'coast-mound','coast-aerial','coast-belt','coast-horizon','coast-horizon-b','city-close')]
+        'coast-mound','coast-aerial','coast-belt','coast-horizon','coast-horizon-b','city-close','paddy-close','paddy-low','settlement')]
     [string[]]$Views = @('mountain-close','mountain-whole','city-view','forest-cliff','shore'),
     [ValidateSet('normal','cinematic')][string[]]$Modes = @('normal','cinematic'),
     [ValidateSet('none','albedo','material','normal','rock','representation','shadow','surface-components')]
     [string[]]$DebugPasses = @('none','albedo','normal','rock','representation','shadow'),
     [ValidateRange(0,24)][double]$Hour = 13.5,
+    [ValidateRange(0,12)][int]$Month = 0,
+    [ValidateSet('','wild','connections','settlements')][string]$MapContent = '',
     [ValidateRange(0.4,2.5)][double]$HeightScale = 1.0,
     [ValidateRange(30,3600)][int]$WarmupFrames = 240,
     [ValidateRange(5,300)][int]$Seconds = 45,
@@ -28,6 +30,9 @@ $jobs = @{
     # Player-scale reviews of a new coastal game: an edited hill, the inland
     # grassland groves from high above, the pine belt and the inland horizon.
     'coast-mound' = @{ Terrain='japanese-coast'; X=250; Z=-100; Target=8; Height=150; Pitch=0.95; Yaw=0.75; Fov=0.85; BuildScript='scripts/build_scripts/terrain_mound.txt' }
+    'settlement' = @{ Terrain='japanese-coast'; X=66; Z=-570; Target=4; Height=460; Pitch=1.05; Yaw=0.75; Fov=0.85 }
+    'paddy-close' = @{ Terrain='japanese-coast'; X=250; Z=-320; Target=3; Height=40; Pitch=1.18; Yaw=0.75; Fov=0.85 }
+    'paddy-low' = @{ Terrain='japanese-coast'; X=250; Z=-320; Target=3; Height=130; Pitch=1.30; Yaw=0.75; Fov=0.85 }
     'coast-aerial' = @{ Terrain='japanese-coast'; X=450; Z=0; Target=5; Height=700; Pitch=0.90; Yaw=0.75; Fov=0.85 }
     'coast-belt' = @{ Terrain='japanese-coast'; X=-560; Z=0; Target=4; Height=170; Pitch=1.05; Yaw=0.75; Fov=0.85 }
     'coast-horizon' = @{ Terrain='japanese-coast'; X=900; Z=0; Target=6; Height=130; Pitch=1.42; Yaw=0.0; Fov=0.85 }
@@ -88,6 +93,8 @@ foreach ($view in $Views) {
                 "--perf-camera-height=$(Number ($job.Height * $HeightScale))","--perf-camera-pitch=$(Number $job.Pitch)",
                 "--perf-camera-yaw=$(Number $job.Yaw)","--perf-camera-fov=$(Number $job.Fov)",
                 ('--perf-profile="' + $profile + '"'),('--perf-capture="' + $report + '"'))
+            if ($Month -gt 0) { $args += "--month=$Month" }
+            if ($MapContent) { $args += "--map-content=$MapContent" }
             if ($job.PlayCity) { $args += "--play-city=$($job.PlayCity)" }
             if ($job.Terrain) { $args += @("--terrain=$($job.Terrain)","--seed=$Seed") }
             if ($job.BuildScript) {

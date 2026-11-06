@@ -104,7 +104,8 @@ public:
         else if(!valid_name(request.city_name)){error=Error::InvalidName;message="Enter a city name of at most96UTF8bytes without control characters";}
         else if(!preset_index(request.preset_id)){error=Error::InvalidPreset;message="Select a valid map";}
         else if((request.difficulty!="Easy"&&request.difficulty!="Normal"&&request.difficulty!="Hard") ||
-            (request.start_preset!="Empty"&&request.start_preset!="RailReady") || !request.tutorial_enabled.has_value()) {
+            (request.start_preset!="Empty"&&request.start_preset!="RailReady") || !request.tutorial_enabled.has_value() ||
+            !game::new_world_request::valid_map_content(request.map_content)) {
             error=Error::InvalidSettings;message="Select valid world settings";
         }
         if(error!=Error::None){reject(request.request_id,error,std::move(message));return Admission::Rejected;}

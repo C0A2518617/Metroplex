@@ -459,6 +459,11 @@ std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(
                             (authored.water || std::abs(authored.terrain_height - y) < 4.0) :
                         y <= terrain.config().water_level + 1.1;
                     if (slope > 0.75 || water_margin) { ++local.slope_rejected; continue; }
+                    // Settlement farmland (painted as paddies by the ground
+                    // shader) is kept clear of trees, levees and roads included.
+                    if (terrain::japanese_coast_farmland_contains(terrain.config(), x, z)) {
+                        ++local.biome_rejected; continue;
+                    }
                     const double road_clearance = 30.0;
                     if (close_to_road(roads, {x, z}, road_clearance)) {
                         ++local.road_rejected; continue;

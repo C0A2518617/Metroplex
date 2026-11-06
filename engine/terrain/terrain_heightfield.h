@@ -98,6 +98,10 @@ inline constexpr std::uint32_t terrain_generator_max_supported_version =
         terrain_fixture_is_japan(fixture) || fixture == TerrainFixture::Natural;
 }
 
+// New-world map content. Maps are authored with every layer (connections and
+// settlements with their farmland); this choice filters what a world keeps.
+enum class TerrainMapContent : std::uint8_t { Wild, Connections, Settlements };
+
 struct TerrainConfig {
     std::uint32_t resolution = 33;
     double sample_spacing = 1.0;
@@ -108,6 +112,7 @@ struct TerrainConfig {
     double water_level = 0.0;
     std::uint32_t generator_version = terrain_generator_current_version;
     TerrainBlueprintPreset blueprint_preset = TerrainBlueprintPreset::RiverTerrace;
+    TerrainMapContent map_content = TerrainMapContent::Connections;
 
     friend bool operator==(const TerrainConfig&, const TerrainConfig&) = default;
 };

@@ -341,7 +341,8 @@
                         message.string("cityName").value_or(""),message.string("presetId").value_or(""),
                         message.string("difficulty").value_or(""),message.string("startPreset").value_or(""),
                         message.boolean("tutorialEnabled"),
-                        message.boolean("infiniteFunds").value_or(false),message.boolean("unlockAll").value_or(false)});
+                        message.boolean("infiniteFunds").value_or(false),message.boolean("unlockAll").value_or(false),
+                        message.string("mapContent").value_or("Connections")});
                     continue;
                 }
                 if (*type == "newGameDifficulty") {

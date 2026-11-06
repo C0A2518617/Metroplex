@@ -4,6 +4,7 @@
 #include "information_view.hlsli"
 #include "terrain_material_cache_layout.h"
 #include "woodland_ecology.h"
+#include "paddy_fields.h"
 #include "../engine/graphics/terrain_visualization.h"
 struct VertexInput {
     float3 position : POSITION;
@@ -364,6 +365,95 @@ float3 landscapeMeadowTint(float2 worldXZ, float2 warp, float dryness, float ban
     // Lightness carries most of the mosaic (mown and long sward), so the
     // plain has broad structure without returning to yellow/green stains.
     return lerp(1.0f.xxx, tint * (.82f + sward * .34f), macroBlend);
+}
+
+// Box-filtered coverage of a line of the given half width at `distance`
+// metres from its centre, for a pixel `footprint` metres wide. Thin levees
+// converge to their true area share instead of aliasing or vanishing.
+float paddyLineCover(float distance, float halfWidth, float footprint) {
+    const float w = max(footprint, 1.0e-3f);
+    return saturate((min(distance + w * .5f, halfWidth) -
+        max(distance - w * .5f, -halfWidth)) / w);
+}
+
+// Photo detail relative to the image's own mean (its smallest mip), so the
+// texture adds structure without shifting the field's authored colour.
+float3 paddyPhotoRelative(float2 xz, float2 dx, float2 dy, float patchMetres,
+    float slice, uint salt) {
+    const float3 photo = sampleTerrainInteriorPatches(xz, dx, dy, patchMetres, slice, salt).rgb;
+    const float3 mean = roadTextures.SampleLevel(roadTextureSampler, float3(.5f, .5f, slice), 16.0f).rgb;
+    return clamp(photo / max(mean, .01f.xxx), .45f.xxx, 1.65f.xxx);
+}
+
+// Settlement farmland areas follow the sample grid in the material field
+// buffer (see append_terrain_farmland_areas). Out-of-range raw loads read 0.
+uint paddyAreaSection() {
+    const uint columns = terrainMaterialField.Load(16U);
+    const uint rows = terrainMaterialField.Load(20U);
+    const uint grid = (columns >= 2U && rows >= 2U) ? columns * rows * 3U : 0U;
+    return (8U + grid) * 4U;
+}
+// Signed distance to an area's boundary in metres, positive inside.
+float paddyAreaDistance(uint area, float2 p) {
+    const uint count = min(terrainMaterialField.Load(area + 36U), 8U);
+    bool inside = false;
+    float nearest = 1.0e9f;
+    float2 b = asfloat(terrainMaterialField.Load2(area + 40U + (count - 1U) * 8U));
+    for (uint i = 0U; i < count; ++i) {
+        const float2 a = asfloat(terrainMaterialField.Load2(area + 40U + i * 8U));
+        if ((a.y > p.y) != (b.y > p.y) &&
+            p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+        const float2 e = b - a;
+        const float t = saturate(dot(p - a, e) / max(dot(e, e), 1.0e-4f));
+        nearest = min(nearest, length(p - (a + e * t)));
+        b = a;
+    }
+    return inside ? nearest : -nearest;
+}
+// Byte address of the farmland area containing p, or 0xffffffff.
+uint paddyFindArea(float2 p, out float edgeDistance) {
+    edgeDistance = -1.0e9f;
+    const uint section = paddyAreaSection();
+    if (terrainMaterialField.Load(section) != 0x50414459U) return 0xffffffffU;
+    const uint count = min(terrainMaterialField.Load(section + 4U), 48U);
+    for (uint i = 0U; i < count; ++i) {
+        const uint area = section + 8U + i * 104U;
+        const float4 bounds = asfloat(terrainMaterialField.Load4(area));
+        if (p.x < bounds.x || p.y < bounds.y || p.x > bounds.z || p.y > bounds.w) continue;
+        const float d = paddyAreaDistance(area, p);
+        if (d >= 0.0f) { edgeDistance = d; return area; }
+    }
+    return 0xffffffffU;
+}
+
+// Rice paddy albedo through the Japanese year (t = 0 on 1 January).
+float3 paddyFieldAlbedo(float t, float draw, out float flood) {
+    const float3 stubble = float3(.165f, .132f, .088f);
+    const float3 tilled = float3(.105f, .082f, .058f);
+    const float3 water = float3(.046f, .050f, .036f);
+    const float3 seedling = float3(.062f, .120f, .040f);
+    const float3 green = float3(.078f, .178f, .040f);
+    const float3 golden = float3(.265f, .195f, .058f);
+    const float3 straw = float3(.245f, .195f, .112f);
+    // Each field is planted and harvested a few days apart.
+    t = frac(t + (draw - .5f) * .03f);
+    float3 c = stubble;
+    c = lerp(c, tilled, smoothstep(.29f, .32f, t));
+    c = lerp(c, water, smoothstep(.32f, .35f, t));
+    c = lerp(c, seedling, smoothstep(.38f, .44f, t));
+    c = lerp(c, green, smoothstep(.44f, .52f, t));
+    c = lerp(c, golden, smoothstep(.62f, .70f, t));
+    c = lerp(c, straw, smoothstep(.73f, .77f, t));
+    c = lerp(c, stubble, smoothstep(.80f, .92f, t));
+    // Some fields are ploughed over winter: dark turned soil among stubble.
+    const float fallow = 1.0f - smoothstep(.29f, .32f, t) * (1.0f - smoothstep(.84f, .92f, t));
+    c = lerp(c, tilled * 1.15f, fallow * step(frac(draw * 5.17f), .32f));
+    flood = smoothstep(.32f, .35f, t) * (1.0f - smoothstep(.40f, .50f, t));
+    // Variety, soil and water management: no two fields share a shade, and
+    // growing fields lean yellow-green or blue-green by cultivar and age.
+    const float growing = smoothstep(.40f, .48f, t) * (1.0f - smoothstep(.64f, .70f, t));
+    c *= lerp(1.0f.xxx, lerp(float3(1.10f, 1.02f, .80f), float3(.86f, .98f, 1.12f), frac(draw * 7.31f)), growing);
+    return c * (.80f + draw * .38f);
 }
 
 // Ecological colour is a world-space property, independent of camera/mesh
@@ -1350,6 +1440,94 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             color = lerp(color, canopyAlbedo, canopyMerge * .82f);
         }
     }
+    // Rice paddies inside settlement farmland areas: fields laid out on each
+    // area's own grid, grass levees, field paths, block farm roads and a
+    // perimeter path. Corner fields are clipped by the area boundary.
+    float paddyFlood = 0.0f;
+    if (debugMode == 0U && fixture == 3U) {
+        float edgeDistance;
+        const uint paddyArea = paddyFindArea(input.worldPosition.xz, edgeDistance);
+        // The smooth landform normal: bump detail would fray the boundary.
+        const float paddySlope = degrees(acos(saturate(normalize(input.worldNormal).y)));
+        const float paddyBank = input.shoreDistance >= 0.0f ? input.shoreDistance : 1000.0f;
+        const float site = paddyArea == 0xffffffffU ? 0.0f :
+            smoothstep(.45f, .75f, paddy_site(1.0f, paddySlope,
+                input.worldPosition.y - waterLevel, paddyBank));
+        const uint paddySeed = paddyArea == 0xffffffffU ? 0U : terrainMaterialField.Load(paddyArea + 32U);
+        float leveeDistance = 0.0f, pathDistance = 0.0f, roadDistance = 0.0f, fieldDraw = 0.0f, across = 0.0f;
+        float fieldInside = 0.0f;
+        if (site > .001f) {
+            const float2 origin = asfloat(terrainMaterialField.Load2(paddyArea + 16U));
+            const float2 frame = asfloat(terrainMaterialField.Load2(paddyArea + 24U));
+            float centerX, centerZ;
+            paddy_area_layout(input.worldPosition.x, input.worldPosition.z, origin.x, origin.y,
+                frame.x, frame.y, paddySeed, leveeDistance, pathDistance, roadDistance,
+                fieldDraw, across, centerX, centerZ);
+            // A sliver whose centre lies outside the area stays rough grass.
+            fieldInside = paddyAreaDistance(paddyArea, float2(centerX, centerZ)) > 0.0f ? 1.0f : 0.0f;
+            // The perimeter path frames the whole farmland.
+            pathDistance = min(pathDistance, edgeDistance);
+        }
+        [branch] if (site > .001f) {
+            const float footprint = max(length(ddx(input.worldPosition)),
+                length(ddy(input.worldPosition)));
+            // Past ~10 m per pixel individual 30 m fields begin to alias.
+            fieldDraw = lerp(fieldDraw, .5f, smoothstep(8.0f, 20.0f, footprint));
+            float flood;
+            float3 field = paddyFieldAlbedo(paddyYearPhase(), fieldDraw, flood);
+            // Uneven growth and soil inside a field (5-20 m), faded with distance.
+            const float growth = cinemaNoise(input.worldPosition.xz / 11.0f + fieldDraw * 37.0f) * .6f +
+                cinemaNoise(input.worldPosition.xz / 4.3f - fieldDraw * 19.0f) * .4f;
+            field *= 1.0f + (growth - .5f) * .22f * (1.0f - smoothstep(1.5f, 6.0f, footprint));
+            const float yearT = frac(paddyYearPhase() + (fieldDraw - .5f) * .03f);
+            const float growingSeason = smoothstep(.38f, .44f, yearT) * (1.0f - smoothstep(.73f, .77f, yearT));
+            // Close up, the canopy, stubble or mud carries real photo detail.
+            const float photoFade = 1.0f - smoothstep(.35f, 1.4f, footprint);
+            [branch] if (photoFade > .001f && roadTextureSliceCount >= 11U) {
+                const float2 pdx = ddx(input.worldPosition.xz), pdy = ddy(input.worldPosition.xz);
+                const float ripe = smoothstep(.62f, .70f, yearT) * (1.0f - smoothstep(.92f, 1.0f, yearT)) +
+                    (1.0f - smoothstep(.28f, .32f, yearT));
+                const float3 canopyDetail = paddyPhotoRelative(input.worldPosition.xz, pdx, pdy, 1.6f, 8.0f, paddySeed ^ 0x52494345U);
+                const float3 strawDetail = paddyPhotoRelative(input.worldPosition.xz, pdx, pdy, 1.2f, 9.0f, paddySeed ^ 0x53545257U);
+                const float3 soilDetail = paddyPhotoRelative(input.worldPosition.xz, pdx, pdy, 2.2f, 10.0f, paddySeed ^ 0x4d554444U);
+                float3 detail = lerp(soilDetail, canopyDetail, growingSeason);
+                detail = lerp(detail, strawDetail, saturate(ripe) * (1.0f - growingSeason * .5f));
+                field *= lerp(1.0f.xxx, detail, .55f * photoFade);
+            }
+            // Transplanter passes (six rows, 1.8 m) and the 30 cm rows: water
+            // and mud show between young plants, fading as the canopy closes.
+            const float rowsOpen = growingSeason * (1.0f - smoothstep(.50f, .62f, yearT) * .7f);
+            const float band = paddy_hash(int(floor(across / 1.8f)), int(fieldDraw * 4096.0f), paddySeed ^ 0x42414e44U);
+            field *= 1.0f + (band - .5f) * .10f * growingSeason * (1.0f - smoothstep(.6f, 2.5f, footprint));
+            const float row = .5f + .5f * cos(across * 20.94395f);
+            field *= 1.0f - rowsOpen * .30f * row * (1.0f - smoothstep(.05f, .16f, footprint));
+            const float levee = paddyLineCover(leveeDistance, PADDY_LEVEE_HALF_WIDTH, footprint);
+            const float path = paddyLineCover(pathDistance, PADDY_PATH_HALF_WIDTH, footprint);
+            const float road = paddyLineCover(roadDistance, PADDY_ROAD_HALF_WIDTH, footprint);
+            float3 ground = field;
+            // Levees keep the meadow turf (and its seasonal straw).
+            // Raised levees: a wet, dark margin at the water line, a shaded rim
+            // and the turf crown, so they read as low banks, not paint lines.
+            const float wetMargin = paddyLineCover(leveeDistance, PADDY_LEVEE_HALF_WIDTH + .22f, footprint) - levee;
+            ground *= 1.0f - wetMargin * .35f;
+            const float crown = paddyLineCover(leveeDistance, PADDY_LEVEE_HALF_WIDTH * .55f, footprint);
+            ground = lerp(ground, color * .70f, levee - crown);
+            ground = lerp(ground, color * .92f, crown);
+            // Field paths are mostly turf over two worn wheel tracks; block
+            // roads are compacted gravel. Neither should outshine the fields.
+            ground = lerp(ground, lerp(color * .90f, float3(.205f, .182f, .140f), .45f), path);
+            ground = lerp(ground, float3(.235f, .215f, .178f), road);
+            const float open = (1.0f - max(levee, max(path, road))) * fieldInside;
+            // Outside a whole field only the paths and roads are drawn.
+            ground = lerp(lerp(color, ground, max(path, road)), ground, fieldInside);
+            color = lerp(color, ground, site);
+            // Wind ruffles patches of the water; calm patches mirror more.
+            const float ripple = cinemaNoise(input.worldPosition.xz / 9.0f + fieldDraw * 53.0f) * .7f +
+                cinemaNoise(input.worldPosition.xz / 2.7f) * .3f;
+            paddyFlood = flood * open * site * (.55f + .75f * ripple);
+            surface_roughness = lerp(surface_roughness, .12f, paddyFlood);
+        }
+    }
     // Seasonal snow cover (presentation only, after the material cache): the
     // snowline falls from ~1500 m in summer to ~600 m in deep winter, and
     // already caps the highest peaks by late October. Gentle and north-facing
@@ -1447,6 +1625,16 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             (.14f + .16f * smoothstep(350.0f, 3200.0f, viewDistance));
         const float litLuma = dot(lit, float3(.2126f, .7152f, .0722f));
         lit = lerp(lit, litLuma.xxx * float3(.97f, 1.0f, 1.04f), chromaSoftening);
+    }
+    // Flooded paddies before transplanting mirror the sky, brighter at
+    // grazing angles. Rice cover removes the effect as it grows.
+    if (paddyFlood > .001f) {
+        const float3 up = float3(0.0f, 1.0f, 0.0f);
+        const float3 reflected = reflect(-viewToEye, up);
+        const float3 skyMirror = cinemaGlazingEnvironment(reflected, sun, sunColor,
+            daylight, wetness) * (shadow * .25f + .45f);
+        const float fresnel = .02f + .98f * pow(1.0f - saturate(dot(viewToEye, up)), 5.0f);
+        lit = lerp(lit, skyMirror, paddyFlood * (.06f + .62f * fresnel));
     }
     const float national_lod = smoothstep(500000.0f, 900000.0f, cameraWorldHeight);
     const bool japan_ocean = (fixture == 5U || fixture == 6U) &&

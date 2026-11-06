@@ -2,6 +2,7 @@
 
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/terrain_material.h"
+#include "engine/terrain/japanese_coast.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -51,6 +52,37 @@ inline void append_terrain_material_field_sample(std::vector<std::uint32_t>& out
         std::clamp(surface.river_bank_distance,-1000000.0,1000000.0) : 1000000.0)));
 }
 
+// Settlement farmland appended after the sample grid, read by the ground
+// shader to lay out paddies: magic 'PADY', count, then per area its bounds,
+// grid frame (origin, cos, sin), salt, vertex count and eight vertices.
+inline constexpr std::uint32_t terrain_farmland_magic = 0x50414459U;
+inline constexpr std::uint32_t terrain_farmland_area_words = 26U;
+inline constexpr std::uint32_t terrain_farmland_maximum_areas = 48U;
+inline void append_terrain_farmland_areas(std::vector<std::uint32_t>& words,
+    const terrain::TerrainConfig& config, double focus_x, double focus_z, double radius = 7000.0) {
+    std::vector<const terrain::FarmlandArea*> nearby;
+    for (const auto& area : terrain::japanese_coast_farmland(config)) {
+        const double dx = std::max({area.minimum_x - focus_x, 0.0, focus_x - area.maximum_x});
+        const double dz = std::max({area.minimum_z - focus_z, 0.0, focus_z - area.maximum_z});
+        if (dx * dx + dz * dz <= radius * radius && nearby.size() < terrain_farmland_maximum_areas)
+            nearby.push_back(&area);
+    }
+    if (nearby.empty()) return;
+    const auto f = [](double value) { return std::bit_cast<std::uint32_t>(static_cast<float>(value)); };
+    words.push_back(terrain_farmland_magic);
+    words.push_back(static_cast<std::uint32_t>(nearby.size()));
+    for (const auto* area : nearby) {
+        words.push_back(f(area->minimum_x)); words.push_back(f(area->minimum_z));
+        words.push_back(f(area->maximum_x)); words.push_back(f(area->maximum_z));
+        words.push_back(f(area->origin_x)); words.push_back(f(area->origin_z));
+        words.push_back(f(std::cos(area->angle))); words.push_back(f(std::sin(area->angle)));
+        words.push_back(area->salt); words.push_back(area->vertex_count);
+        for (std::size_t i = 0; i < 8U; ++i) {
+            words.push_back(f(area->vertices[i][0])); words.push_back(f(area->vertices[i][1]));
+        }
+    }
+}
+
 // World-aligned material samples shared by every ground representation.
 // Header: origin x/z, spacing, edge blend distance, columns/rows, stride, version.
 // Each sample: packed visual, signed 16-bit normal x/z, signed bank distance.
@@ -76,6 +108,7 @@ inline std::vector<std::uint32_t> build_terrain_material_field(
     words.reserve(8U + static_cast<std::size_t>(width) * width * 3U);
     for (std::uint32_t z=0; z<width; ++z) for (std::uint32_t x=0; x<width; ++x)
         append_terrain_material_field_sample(words,heightfield,ox+x*spacing,oz+z*spacing);
+    append_terrain_farmland_areas(words,heightfield.config(),focus_x,focus_z);
     return words;
 }
 
@@ -91,7 +124,7 @@ inline bool patch_terrain_material_field(std::vector<std::uint32_t>& words,
     const double spacing=std::bit_cast<float>(words[2]);
     const auto columns=words[4], rows=words[5];
     if (!(spacing > 0.0) || columns < 2U || rows < 2U || words[6] != 3U ||
-        words.size() != 8U + static_cast<std::size_t>(columns) * rows * 3U) return false;
+        words.size() < 8U + static_cast<std::size_t>(columns) * rows * 3U) return false;
     const auto index=[&](double world, double origin, std::uint32_t count, bool upper) {
         const double cell=(world-origin)/spacing+(upper ? 1.0 : -1.0);
         return static_cast<std::int64_t>(std::clamp(upper ? std::ceil(cell) : std::floor(cell),
