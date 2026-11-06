@@ -5245,6 +5245,8 @@ void Dx12Renderer::clear_resident_vegetation() {
     active_vegetation_scene_.reset();
     staging_vegetation_scene_.reset();
     queued_vegetation_scene_.reset();
+    vegetation_exclusion_safe_scene_.reset();
+    vegetation_exclusion_safe_tiles_.clear();
     vegetation_staging_cursor_ = 0U;
     resident_vegetation_mode_ = false;
     ++vegetation_scene_revision_;
@@ -5253,6 +5255,31 @@ void Dx12Renderer::clear_resident_vegetation() {
     vegetation_visibility_metrics_.resident_tiles = 0U;
     vegetation_visibility_metrics_.pending_tiles = 0U;
     vegetation_visibility_metrics_.selected_shadow_triangles = {};
+}
+
+void Dx12Renderer::set_vegetation_exclusion_safe_scene(
+    std::shared_ptr<const PreparedVegetationScene> scene) {
+    if (scene == vegetation_exclusion_safe_scene_) return;
+    vegetation_exclusion_safe_scene_ = std::move(scene);
+    vegetation_exclusion_safe_tiles_.clear();
+    if (vegetation_exclusion_safe_scene_ && !vegetation_exclusions_.empty()) {
+        vegetation_exclusion_safe_tiles_.reserve(vegetation_exclusion_safe_scene_->tiles.size());
+        for (const auto& tile : vegetation_exclusion_safe_scene_->tiles)
+            vegetation_exclusion_safe_tiles_.insert(tile.get());
+    }
+    if (!vegetation_exclusions_.empty())
+        vegetation_visibility_dirty_ = vegetation_shadow_visibility_dirty_ = true;
+}
+
+void Dx12Renderer::set_terrain_vegetation_exclusions(
+    std::span<const building::ParcelFootprint> footprints,
+    std::shared_ptr<const PreparedVegetationScene> safe_scene) {
+    vegetation_exclusions_ = vegetation_facility_exclusions(footprints);
+    ++vegetation_exclusion_revision_;
+    vegetation_exclusion_safe_scene_.reset();
+    vegetation_exclusion_safe_tiles_.clear();
+    set_vegetation_exclusion_safe_scene(std::move(safe_scene));
+    vegetation_visibility_dirty_ = vegetation_shadow_visibility_dirty_ = true;
 }
 
 void Dx12Renderer::set_terrain_vegetation_scene(
@@ -5265,6 +5292,9 @@ void Dx12Renderer::set_terrain_vegetation_scene(
         set_terrain_vegetation_tiles({});
         resident_vegetation_mode_ = true;
     }
+    // App publications have already been checked against the current sites.
+    // Any older active or staging tile still needs the fallback draw mask.
+    set_vegetation_exclusion_safe_scene(scene);
     if (scene == queued_vegetation_scene_) return;
     if (scene == staging_vegetation_scene_) { queued_vegetation_scene_.reset(); return; }
     if (scene == active_vegetation_scene_ && !staging_vegetation_scene_ &&
@@ -5455,21 +5485,27 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
     auto& metrics=vegetation_visibility_metrics_;
     metrics.selected_shadow_triangles = {};
     const auto append=[&](auto& draws,const ResidentVegetationTile& tile,std::uint32_t variant,
-        const VegetationVisibilityChunk& chunk,std::uint32_t geometry_lod,std::uint32_t tiny_weight=0U) {
-        const auto first=static_cast<std::uint32_t>(chunk.first)+
-            (geometry_lod==4U?tile.offsets[variant]:0U);
-        if(geometry_lod==4U) variant=0U; // One plane/profile stream spans all species.
-        if (!draws.empty()) {
-            auto& previous=draws.back();
-            if(previous.tile==&tile && previous.variant==variant && previous.geometry_lod==geometry_lod &&
-                previous.tiny_weight==tiny_weight &&
-                previous.first+previous.count==first) {
-                previous.count+=static_cast<std::uint32_t>(chunk.count);
-                return;
+        const VegetationVisibilityChunk& chunk,std::uint32_t geometry_lod,
+        const VegetationTileExclusionMask* mask,std::uint32_t tiny_weight=0U) {
+        std::size_t visible=0U;
+        for_each_vegetation_allowed_range(mask,variant,chunk.first,chunk.count,
+            [&](std::size_t range_first,std::size_t range_count) {
+            const auto first=static_cast<std::uint32_t>(range_first)+
+                (geometry_lod==4U?tile.offsets[variant]:0U);
+            const auto draw_variant=geometry_lod==4U?0U:variant;
+            visible+=range_count;
+            if (!draws.empty()) {
+                auto& previous=draws.back();
+                if(previous.tile==&tile && previous.variant==draw_variant && previous.geometry_lod==geometry_lod &&
+                    previous.tiny_weight==tiny_weight && previous.first+previous.count==first) {
+                    previous.count+=static_cast<std::uint32_t>(range_count);
+                    return;
+                }
             }
-        }
-        draws.push_back(VegetationDraw{&tile,variant,first,
-            static_cast<std::uint32_t>(chunk.count),geometry_lod,tiny_weight});
+            draws.push_back(VegetationDraw{&tile,draw_variant,first,
+                static_cast<std::uint32_t>(range_count),geometry_lod,tiny_weight});
+        });
+        return visible;
     };
     struct TileKey {
         TerrainVegetationTileId id{};
@@ -5505,23 +5541,35 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
         if(found==resident_vegetation_tiles_.end() || found->second.uploaded_mask!=15U) return;
         ++drawn_tiles;
         drawn_instances+=prepared->packed_instances.size();
-        const auto& tile=found->second;
+        auto& tile=found->second;
+        const VegetationTileExclusionMask* mask=nullptr;
+        if (!vegetation_exclusions_.empty() &&
+            !vegetation_exclusion_safe_tiles_.contains(prepared.get())) {
+            if (tile.exclusion_revision != vegetation_exclusion_revision_) {
+                auto rebuilt=vegetation_tile_exclusion_mask(*prepared,vegetation_exclusions_);
+                tile.exclusion_mask=rebuilt.restricted ?
+                    std::make_unique<VegetationTileExclusionMask>(std::move(rebuilt)) : nullptr;
+                tile.exclusion_revision=vegetation_exclusion_revision_;
+            }
+            mask=tile.exclusion_mask.get();
+        }
         for(std::uint32_t variant=0U;variant<vegetation_prototype_count;++variant) {
             for(const auto& chunk:prepared->chunks[variant]) {
                 metrics.examined_instances+=chunk.count;
                 const bool colour_owner=vegetation_chunk_has_colour_owner(chunk,prepared->lod,
                     camera_.center_x,camera_.center_y,stand_lod_scale,variant==vegetation_stand_variant);
                 if(colour_owner && camera_frustum.visible(chunk.bounds)) {
+                    std::size_t visible=0U;
                     if(variant<forest_species.size()) {
                         const auto selection=vegetation_screen_lod(
                             vegetation_chunk_projected_pixels(chunk,camera_,scene_extent_.height)*pixel_quality,
                             prepared->lod,visual_tuning_.get(VisualTuningId::VegetationBillboardPixels));
-                        if(selection.plane_weight<255U) append(vegetation_color_draws_,tile,variant,chunk,
-                            selection.geometry_lod,selection.plane_weight);
-                        if(selection.plane_weight>0U) append(vegetation_color_draws_,tile,variant,chunk,
-                            4U,selection.plane_weight);
-                    } else append(vegetation_color_draws_,tile,variant,chunk,prepared->lod);
-                    metrics.visible_instances+=chunk.count;
+                        if(selection.plane_weight<255U) visible=append(vegetation_color_draws_,tile,variant,chunk,
+                            selection.geometry_lod,mask,selection.plane_weight);
+                        if(selection.plane_weight>0U) visible=append(vegetation_color_draws_,tile,variant,chunk,
+                            4U,mask,selection.plane_weight);
+                    } else visible=append(vegetation_color_draws_,tile,variant,chunk,prepared->lod,mask);
+                    metrics.visible_instances+=visible;
                     ++metrics.bulk_chunks;
                 } else ++metrics.rejected_chunks;
                 if(shadow_active && prepared->lod<2U && chunk.has_shadow_owner)
@@ -5533,12 +5581,12 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
                                 chunk.maximum_scale*shadow_cascade_resolution(cascade)/
                                 std::max(1.0,cascade_cameras[cascade].world_height);
                             if(shadow_pixels<12.0 && variant<forest_species.size()) lod=4U;
-                            append(vegetation_shadow_draws_[cascade],tile,variant,chunk,
-                                lod);
+                            const auto visible=append(vegetation_shadow_draws_[cascade],tile,variant,chunk,
+                                lod,mask);
                             const auto indices = lod==4U?foliage_billboard_index_count_:
                                 lod == 0U ? foliage_prototype_index_counts_[variant] :
                                 forest_lod_index_counts_[lod-1U][variant];
-                            metrics.selected_shadow_triangles[cascade] += indices / 3U * chunk.count;
+                            metrics.selected_shadow_triangles[cascade] += indices / 3U * visible;
                         }
             }
         }

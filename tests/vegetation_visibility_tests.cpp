@@ -1,4 +1,5 @@
 #include "engine/graphics/vegetation_visibility.h"
+#include "engine/graphics/vegetation_facility_exclusion.h"
 #include "engine/graphics/road_render.h"
 
 #include <algorithm>
@@ -48,6 +49,54 @@ void require_same(const std::vector<TerrainVegetationInstance>& expected,
 
 int main() {
     try {
+        {
+            // An old GPU tile may remain active while the filtered replacement
+            // uploads. Only trees in the restored, rotated site disappear.
+            constexpr double angle=.7;
+            const metroplex::building::ParcelFootprint site{128.,128.,20.,100.,angle};
+            const double c=std::cos(angle),s=std::sin(angle);
+            const auto at=[&](double x,double z) {
+                TerrainVegetationInstance tree{};
+                tree.position[0]=static_cast<float>(site.center_x+x*c-z*s);
+                tree.position[2]=static_cast<float>(site.center_z+x*s+z*c);
+                return tree;
+            };
+            const std::array trees{at(0.,0.),at(0.,72.),at(32.,0.),
+                at(23.,0.),at(-80.,40.),at(0.,-55.)};
+            PreparedVegetationTile tile;
+            tile.packed_instances.assign(trees.begin(),trees.end());
+            tile.packed_instances.push_back(at(35.,0.)); // old stand overlaps site
+            tile.packed_instances.push_back(at(140.,0.));
+            tile.instances[0]=std::span<const TerrainVegetationInstance>(tile.packed_instances).first(trees.size());
+            tile.instances[vegetation_stand_variant]=std::span<const TerrainVegetationInstance>(tile.packed_instances)
+                .subspan(trees.size());
+            const auto drawn=[&](const VegetationTileExclusionMask& mask,std::size_t variant) {
+                std::vector<std::size_t> result;
+                const auto count=tile.instances[variant].size();
+                // Multiple small visibility chunks exercise intersection with
+                // cached runs, including a run spanning a chunk boundary.
+                for(std::size_t first=0;first<count;first+=2U)
+                    for_each_vegetation_allowed_range(&mask,variant,first,std::min<std::size_t>(2U,count-first),
+                        [&](std::size_t begin,std::size_t length) {
+                            for(std::size_t i=begin;i<begin+length;++i) result.push_back(i);
+                        });
+                return result;
+            };
+            const auto exclusions=vegetation_facility_exclusions(std::span(&site,1U));
+            const auto restored=vegetation_tile_exclusion_mask(tile,exclusions);
+            require(restored.restricted && drawn(restored,0U)==std::vector<std::size_t>{1U,2U,4U},
+                "rotated restored facility did not protect its site or preserve outside trees");
+            require(drawn(restored,vegetation_stand_variant)==std::vector<std::size_t>{1U},
+                "old stand overlapping the site remained visible or removed a distant stand");
+            const metroplex::building::ParcelFootprint whole_tile{128.,128.,1024.,1024.,angle};
+            const auto all_sites=vegetation_facility_exclusions(std::span(&whole_tile,1U));
+            const auto all=vegetation_tile_exclusion_mask(tile,all_sites);
+            require(all.restricted && drawn(all,0U).empty() && drawn(all,vegetation_stand_variant).empty(),
+                "fully covered old tile still produced draws");
+            const auto removed=vegetation_tile_exclusion_mask(tile,{});
+            require(!removed.restricted && drawn(removed,0U)==std::vector<std::size_t>{0U,1U,2U,3U,4U,5U},
+                "facility removal did not restore the old tile's trees");
+        }
         {
             // Conservative range selection may overdraw a boundary, but must
             // never reject any shader-selected source, including partial readiness.

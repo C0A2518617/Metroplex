@@ -30,6 +30,7 @@
 #include "engine/graphics/terrain_vegetation.h"
 #include "engine/graphics/vegetation_visibility.h"
 #include "engine/graphics/vegetation_render_data.h"
+#include "engine/graphics/vegetation_facility_exclusion.h"
 #include "engine/graphics/weather_visual.h"
 #include "engine/graphics/seasonal_environment.h"
 #include "engine/graphics/smart_color_filter.h"
@@ -442,6 +443,8 @@ public:
         const RoadRenderMesh& mesh, std::span<const std::uint8_t> surface_tags);
     void set_terrain_vegetation_tiles(std::span<const TerrainVegetationTile> tiles);
     void set_terrain_vegetation_scene(std::shared_ptr<const PreparedVegetationScene> scene);
+    void set_terrain_vegetation_exclusions(std::span<const building::ParcelFootprint> footprints,
+        std::shared_ptr<const PreparedVegetationScene> safe_scene);
     [[nodiscard]] float road_actor_interpolation() const noexcept { return road_actor_instance_interpolation_; }
     [[nodiscard]] bool vegetation_tile_pickable(const PreparedVegetationTile* tile) const noexcept {
         const auto found=resident_vegetation_tiles_.find(tile);
@@ -1524,6 +1527,8 @@ private:
         std::unique_ptr<Dx12Buffer> billboard_profiles;
         std::array<std::uint32_t,vegetation_prototype_count> offsets{};
         std::uint8_t uploaded_mask = 0U;
+        std::uint64_t exclusion_revision = UINT64_MAX;
+        std::unique_ptr<VegetationTileExclusionMask> exclusion_mask;
     };
     struct VegetationDraw {
         const ResidentVegetationTile* tile = nullptr;
@@ -1536,6 +1541,10 @@ private:
     std::shared_ptr<const PreparedVegetationScene> active_vegetation_scene_;
     std::shared_ptr<const PreparedVegetationScene> staging_vegetation_scene_;
     std::shared_ptr<const PreparedVegetationScene> queued_vegetation_scene_;
+    std::vector<VegetationFacilityExclusion> vegetation_exclusions_;
+    std::shared_ptr<const PreparedVegetationScene> vegetation_exclusion_safe_scene_;
+    std::unordered_set<const PreparedVegetationTile*> vegetation_exclusion_safe_tiles_;
+    std::uint64_t vegetation_exclusion_revision_ = 0U;
     std::size_t vegetation_staging_cursor_ = 0U;
     std::uint64_t vegetation_scene_revision_ = 0U;
     bool resident_vegetation_mode_ = false;
@@ -1548,6 +1557,7 @@ private:
     std::unique_ptr<Dx12Buffer> foliage_billboard_vertices_,foliage_billboard_indices_,foliage_billboard_traffic_;
     std::uint32_t foliage_billboard_index_count_=0U;
     void clear_resident_vegetation();
+    void set_vegetation_exclusion_safe_scene(std::shared_ptr<const PreparedVegetationScene> scene);
     void stage_resident_vegetation();
     void update_resident_vegetation_visibility();
     void draw_resident_vegetation(std::span<const VegetationDraw> draws, bool shadow, bool depth_prepass = false);

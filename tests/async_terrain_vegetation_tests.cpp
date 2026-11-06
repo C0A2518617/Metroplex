@@ -674,6 +674,14 @@ int main() {
             const auto immediate=graphics::exclude_vegetation_footprints(first->render_scene,airport.excluded_footprints);
             require(immediate && immediate!=first->render_scene && immediate->instance_count<first->instances,
                 "new site did not immediately clear its resident trees");
+            require(graphics::exclude_vegetation_footprints(immediate,airport.excluded_footprints)==immediate,
+                "already protected vegetation was needlessly replaced on publication");
+            const auto guarded=graphics::prepare_terrain_vegetation_publication(*first,airport.excluded_footprints);
+            require(guarded && guarded->instance_count==immediate->instance_count,
+                "an older publication restored trees into the new site");
+            graphics::TerrainVegetationResult guarded_result;
+            guarded_result.render_scene=guarded;guarded_result.instances=guarded->instance_count;
+            equal(guarded_result,filtered_reference);
             graphics::TerrainVegetationResult immediate_result;
             immediate_result.render_scene=immediate;immediate_result.instances=immediate->instance_count;
             equal(immediate_result,filtered_reference);
@@ -687,6 +695,8 @@ int main() {
             const auto built=drain(worker);
             require(built && worker.metrics().discarded>before,"stale pre-construction vegetation was published");
             equal(*built,filtered_reference);
+            require(graphics::prepare_terrain_vegetation_publication(*built,airport.excluded_footprints)==built->render_scene,
+                "matching worker publication needlessly rebuilt a safe scene");
             require(worker.request(terrain,roads,1,view),"facility removal did not invalidate the worker");
             const auto restored=drain(worker);
             require(restored && restored->instances==expected.instances,"demolition did not restore natural trees");

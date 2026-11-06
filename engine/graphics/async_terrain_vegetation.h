@@ -2,7 +2,7 @@
 
 #include "engine/building/parcel_footprint.h"
 #include "engine/graphics/terrain_vegetation.h"
-#include "engine/graphics/vegetation_render_data.h"
+#include "engine/graphics/vegetation_facility_exclusion.h"
 #include <memory>
 #include <optional>
 #include <set>
@@ -22,9 +22,6 @@ struct TerrainVegetationView {
     std::vector<building::ParcelFootprint> excluded_footprints;
 };
 
-// Space for tree crowns and far-LOD stand crowns outside the physical site.
-inline constexpr double vegetation_facility_clearance = 16.0;
-
 // Immediately filter affected resident tiles while the async worker rebuilds.
 // Unaffected tile payloads remain shared with the original scene.
 [[nodiscard]] std::shared_ptr<const PreparedVegetationScene> exclude_vegetation_footprints(
@@ -43,6 +40,11 @@ struct TerrainVegetationResult {
     std::uint64_t generated_tiles = 0;
     Publication publication = Publication::Replace;
 };
+
+// Worker epochs never mix different excluded footprints. A matching view is
+// already safe; a superseded publication must be checked before display.
+[[nodiscard]] std::shared_ptr<const PreparedVegetationScene> prepare_terrain_vegetation_publication(
+    const TerrainVegetationResult& result, std::span<const building::ParcelFootprint> footprints);
 
 // Same canonical population, rings and quotas as the synchronous renderer.
 [[nodiscard]] TerrainVegetationResult build_terrain_vegetation_view(

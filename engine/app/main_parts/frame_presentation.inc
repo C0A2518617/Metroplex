@@ -3,23 +3,28 @@
                 const bool regional_sites_changed=regional_facility_footprints.update(regional_transport);
                 const auto& regional_sites=regional_facility_footprints.footprints();
                 const auto regional_sites_generation=regional_facility_footprints.generation();
-                if(regional_sites_changed && displayed_vegetation_scene) {
-                    auto filtered=graphics::exclude_vegetation_footprints(displayed_vegetation_scene,regional_sites);
-                    if(filtered!=displayed_vegetation_scene) {
-                        displayed_vegetation_scene=std::move(filtered);
-                        entity_pick_index.vegetation(displayed_vegetation_scene);
-                        renderer.set_terrain_vegetation_scene(displayed_vegetation_scene);
-                        if(world_selection.current().kind==ui::SelectionKind::Tree &&
-                            world_selection.current().generation==0U) {
-                            selected_tree=entity_pick_index.tree(world_selection.current().id,
-                                selected_tree_tile_x,selected_tree_tile_z);
-                            if(!selected_tree) {
-                                world_selection.clear();player_ui.selected_entity.reset();
-                                page_upload_required=true;
+                if(regional_sites_changed) {
+                    if(displayed_vegetation_scene) {
+                        auto filtered=graphics::exclude_vegetation_footprints(displayed_vegetation_scene,regional_sites);
+                        if(filtered!=displayed_vegetation_scene) {
+                            displayed_vegetation_scene=std::move(filtered);
+                            entity_pick_index.vegetation(displayed_vegetation_scene);
+                            renderer.set_terrain_vegetation_scene(displayed_vegetation_scene);
+                            if(world_selection.current().kind==ui::SelectionKind::Tree &&
+                                world_selection.current().generation==0U) {
+                                selected_tree=entity_pick_index.tree(world_selection.current().id,
+                                    selected_tree_tile_x,selected_tree_tile_z);
+                                if(!selected_tree) {
+                                    world_selection.clear();player_ui.selected_entity.reset();
+                                    page_upload_required=true;
+                                }
                             }
+                            preview_upload_required=true;
                         }
-                        preview_upload_required=true;
                     }
+                    // GPU replacement is incremental; old resident tiles must
+                    // respect the new sites until their filtered uploads finish.
+                    renderer.set_terrain_vegetation_exclusions(regional_sites,displayed_vegetation_scene);
                 }
                 // Actor presentation and advisor/UI read the same committed
                 // road flows. Aggregate segments once after simulation, not
@@ -336,6 +341,10 @@
                         std::chrono::steady_clock::now()-started).count();
                     return result;
                 }()) {
+                    // Guard the final handoff too: a completed older scene must
+                    // never put trees back inside the current physical sites.
+                    ready->render_scene=graphics::prepare_terrain_vegetation_publication(*ready,regional_sites);
+                    if(ready->render_scene) ready->instances=ready->render_scene->instance_count;
                     if (ready->publication == graphics::TerrainVegetationResult::Publication::Replace)
                         terrain_vegetation_metrics = ready->population;
                     vegetation_population_updated = true;
