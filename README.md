@@ -8,6 +8,8 @@ Windows向けの都市建設シミュレーション。C++20 / DirectX 12 / WebV
 
 現在の問題・優先順位・次の作業は **[06 現状と課題](docs/06_現状と課題.md)**。速く確認する手順は **[Developer Playbook](docs/developer_playbook.md)**。
 
+発売範囲と開発目標の最新決定は **[現在の方針](docs/方針.md)**。
+
 ```powershell
 ./build.bat build
 ./build.bat test-fast
