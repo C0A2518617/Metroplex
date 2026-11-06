@@ -9,3 +9,4 @@
 - 撮影物・ログは `out/` に置き、コミットしない。
 - `workplace/` のUIを変えたら、実機で確認する（`ui-capture` スキル）。文字は `--mp-type-*`（85%で実効12px以上）、フォントは `--mp-font-ui`（Inter + Noto Sans JP）を使い、直書きしない。
 - 作業はブランチを切って行う。実装をCodexに任せるときは `codex-delegate` スキルを使う。
+- ゲーム・WebView2・テストexeを起動する作業では、先に `powershell -NoProfile -File scripts/watch_error_dialogs.ps1` をバックグラウンドで起動する。クラッシュのエラーダイアログはプロセスを止めるが、AIには見えない。検出すると `out/error-dialogs.log` に記録してOKを押し、終了コード3で終わる（終了通知＝ダイアログ検出）。通知が来たら原因を調べてから再起動する。
