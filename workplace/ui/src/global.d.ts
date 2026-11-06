@@ -17,6 +17,7 @@ declare global {
       openFeature(id: string): boolean;
       closeFeature(): void;
       activeFeature(): string | null;
+      setMunicipalityTarget(id: number): void;
     };
     MetroplexBuildCategory?: string;
     MetroplexMunicipalLand?: { update(state?: import("./hud/cityReportPanels").MunicipalLandState): void };

@@ -2,6 +2,7 @@
 
 #include "engine/building/parcel_building.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/individual_visual.h"
 #include "engine/rail/rail_network.h"
 #include "engine/transport/road_network_source.h"
 
@@ -410,6 +411,8 @@ struct PopulationCityLandscapeMetrics {
 
 struct PopulationCityLandscapeResult {
     graphics::RoadRenderMesh mesh;
+    std::vector<graphics::IndividualVisualRange> trees;
+    std::vector<graphics::IndividualVisualRange> vehicles;
     PopulationCityLandscapeMetrics metrics{};
     // Semantic public ground ownership, consumed by the ordinary parcel
     // surface planner. These are not reconstructed from screenshot geometry.

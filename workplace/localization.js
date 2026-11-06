@@ -586,6 +586,7 @@
     '10両・2面4線。長い用地が必要です。':'10 cars, 2 platforms and 4 tracks. Requires a long site.',
     '鉄道路線':'Rail Service', '快速路線':'Rapid Service', '停留所':'Stop', 'BRT':'BRT', 'バス車庫':'Bus Depot',
     '路面電車':'Tram', '快速':'Rapid', '急行':'Express', '貨物':'Freight', '各駅停車':'Local',
+    '路線設定':'Route settings', '列車を引く':'Create a rail line', '＋ 列車を引く':'+ Create a rail line',
     '運行中':'Active', '運休中':'Suspended', '未接続':'Disconnected', '車庫未接続':'Depot Disconnected', '準備中':'Coming Soon',
     'この形態の路線はありません。':'There are no routes of this type.', '路線を作成':'Create Route', '路線を確定':'Confirm Route',
     '新しい各駅停車':'New Local Service', '新しい快速':'New Rapid Service',
@@ -768,7 +769,7 @@
     '都市基盤、調査、情報ビュー、財政、公共サービス、鉄道開業まで':'City foundations, inspection, info views, finances, public services, and opening a railway',
     '選んだコース用の新しい都市を作成します。現在の都市を学び直すときは右上のガイドを使えます。':'Creates a new city for this course. Use the upper-right guide to learn again in the current city.',
     '都市ガイドを表示':'Show city guide', 'ガイド':'Guide',
-    '表示・画質調整':'Display & graphics tuning', '表示・画質調整を閉じる':'Close display & graphics tuning', '都市ツール':'City tools', '名前・税率・広域連携を設定':'Name, taxes & agreements', '自治体の区域を塗る':'Paint municipal territory', '自治体の区域':'Municipal territory', '自治体一覧':'Municipalities', '都市ネットワーク':'City networks', '自治体・広域連携':'Municipalities & region',
+    '表示・画質調整':'Display & graphics tuning', '表示・画質調整を閉じる':'Close display & graphics tuning', '都市ツール':'City tools', '名前・税率・広域連携を設定':'Name, taxes & agreements', '自治体の区域を塗る':'Paint municipal territory', '自治体の区域':'Municipal territory', '自治体一覧':'Municipalities', '都市ネットワーク':'City networks', '交通・物流・通信':'Transport, freight & telecom', '自治体・広域連携':'Municipalities & region',
     '最初の都市ガイド':'First City Guide', 'あり':'On', 'なし':'Off',
     '道路、住宅、外部供給、着工、入居までこの都市で案内します。':'Guides roads, homes, external utilities, construction, and first residents in this city.',
     '保存データ':'Saved Cities', '通常保存':'Normal Save',
@@ -946,6 +947,13 @@
     '90°回転 (R)':'Rotate 90° (R)', '駅・車庫を90°回転 (R)':'Rotate station/depot 90° (R)',
     '運行を休止':'Suspend service', '運行開始':'Start service', '運行中':'In service', '運休中':'Suspended',
     'UI Theme / テーマ':'UI Theme',
+    '3Dの選択・プレビュー色':'3D selection and preview colors', '塗り':'Fill', '縁取り':'Outline',
+    '走行車両':'Road vehicle', '駐車車両':'Parked vehicle', '駐車中':'Parked', '街を歩く人':'Pedestrian', '道路交通の代表車両':'Representative road vehicle',
+    '歩行交通の代表者':'Representative pedestrian', '現在地':'Current road', '出発地':'Origin', '目的地':'Destination',
+    '移動速度':'Speed', '移動状態':'Movement', '移動中':'Moving', '表示範囲の外へ移動しました':'Moved out of view',
+    '樹木':'Tree', '標高':'Elevation', '植えられた木':'Planted tree', '街の緑':'Urban greenery',
+    '駅を利用する人':'Station passenger', 'お店を訪れる人':'Shop visitor', '歩行者':'Pedestrian', '駅':'Station',
+    'プリセットを選んで編集してください':'Select a preset to edit.',
     'Reduce motion / 動きを抑える':'Reduce motion'
   }));
 

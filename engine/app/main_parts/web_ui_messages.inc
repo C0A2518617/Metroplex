@@ -330,6 +330,16 @@
                     renderer.set_terrain_visualization(terrain_visualization_mode);
                     continue;
                 }
+                if (*type == "setThemeColors") {
+                    const auto fill=graphics::parse_theme_color(message.string("themeColor").value_or(""));
+                    const auto accent=graphics::parse_theme_color(message.string("themeAccentColor").value_or(""));
+                    if (fill && accent) {
+                        theme_color=*fill;
+                        theme_accent_color=*accent;
+                        preview_upload_required=true;
+                    }
+                    continue;
+                }
                 if (*type == "newWorldPreset") {
                     if(player_ui.screen!=ui::UiScreen::NewGameSetup || new_world_creation.creating())continue;
                     if(!select_pending_terrain_preset(message.string("presetId").value_or("")))
@@ -1867,9 +1877,14 @@
                             requested == "Rapid" ? rail::RailServiceType::Rapid :
                             requested == "Freight" ? rail::RailServiceType::Freight :
                             rail::RailServiceType::Custom;
-                        edit = ui::apply_rail_service_edit(rail_network,
-                            ui::AddRailServiceVariantEdit{service_id, requested_type});
-                        if (edit.success) edit.message = "Rail service type added";
+                        if (requested_type == rail::RailServiceType::Rapid &&
+                            !game_session.is_unlocked(game::UnlockId::RapidRail)) {
+                            edit.message = "Rapid service unlocks at the Town milestone";
+                        } else {
+                            edit = ui::apply_rail_service_edit(rail_network,
+                                ui::AddRailServiceVariantEdit{service_id, requested_type});
+                            if (edit.success) edit.message = "Rail service type added";
+                        }
                     } else if (action == "deleteType") {
                         const auto siblings = std::count_if(rail_network.services().begin(),
                             rail_network.services().end(), [&](const auto& candidate) {

@@ -6,6 +6,7 @@ import { authoritativeSnapshotStore, sendCommand } from "../../bridge/webViewBri
 import { useExternalStore } from "../../state/externalStore";
 import { useEnglishUi } from "../shared/useLocale";
 import { trayText } from "../shared/trayText";
+import { patchUiSession, uiSessionStore } from "../../state/uiSessionStore";
 
 export const brushRadii = [16, 32, 48, 64, 96, 128, 192, 256] as const;
 export const nextBrushRadius = (radius: number, step: -1 | 1) => {
@@ -23,7 +24,8 @@ export function MunicipalityTray({ close }: FeatureProps) {
   const text = trayText(english);
   const [erase, setErase] = useState(false);
   const [radius, setRadius] = useState(48);
-  const [target, setTarget] = useState(0);
+  const target = useExternalStore(uiSessionStore).municipalityTarget;
+  const setTarget = (value: number) => patchUiSession({ municipalityTarget:value });
   const [detailsExpanded, setDetailsExpanded] = useState(false);
   const towns = (regional?.municipalities ?? []).filter(town => !town.isDefault);
 
@@ -33,14 +35,15 @@ export function MunicipalityTray({ close }: FeatureProps) {
   useEffect(() => () => sendCommand("municipalityBrush", { active:false }), []);
   // A dissolved town can no longer be the explicit paint target.
   useEffect(() => {
-    if (target !== 0 && !towns.some(town => town.id === target)) setTarget(0);
-  }, [target, towns]);
+    if (regional?.municipalities && target !== 0 && !towns.some(town => town.id === target)) setTarget(0);
+  }, [target, regional?.municipalities]);
 
   const items: CompactItem[] = [
     {
       id:"municipality.paint", label:english ? "Paint territory" : "区域を塗る", price:"¥0",
-      summary:english ? "Start on unpainted land to found a municipality; start inside one to extend it." :
-        "空き地から塗ると新しい自治体ができ、自治体の中から塗るとその区域が広がります。",
+      summary:target ? (english ? "Paint land for the selected municipality." : "選択した自治体の区域を塗ります。") :
+        (english ? "Start on unpainted land to found a municipality; start inside one to extend it." :
+          "空き地から塗ると新しい自治体ができ、自治体の中から塗るとその区域が広がります。"),
       upkeep:"¥0", capacity:english ? `${radius}m brush` : `半径 ${radius}m`,
       footprint:english ? "Brush area" : "ブラシ範囲",
       condition:english ? "Right-click erases · Undo available" : "右クリックで消去・元に戻せます",

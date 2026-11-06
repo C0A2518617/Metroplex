@@ -230,7 +230,7 @@
                     std::string web_inspection_info_view;
                     std::string web_inspection_display_name;
                     std::string web_inspection_address;
-                    if (player_ui.tool == ui::PlayerTool::Inspect &&
+                    if (selection_overlay_enabled &&
                         world_selection.validate(parcel_buildings, road_source,
                             rail_network)) {
                         const auto selection = world_selection.current();
@@ -525,11 +525,47 @@
                             const bool vehicle=selection.kind==ui::SelectionKind::Vehicle;
                             web_inspection.title=vehicle?"走行車両":"街を歩く人";
                             web_inspection.subtitle=vehicle?"道路交通の代表車両":"歩行交通の代表者";
-                            const graphics::RoadActorInstance* found_actor=nullptr;
-                            for(const auto& group:inspectable_road_actors.groups)
-                                for(const auto& actor:group.instances)
-                                    if(actor.stable_id==selection.id)found_actor=&actor;
-                            if(found_actor) {
+                            const auto actor_hit=selection.generation==0U ? entity_pick_index.actor(selection.id) : std::nullopt;
+                            const auto* found_actor=actor_hit ? actor_hit->actor : nullptr;
+                            const auto& people_index=selection.generation==3U ? station_ambient_pick_index :
+                                selection.generation==4U ? parcel_person_pick_index : station_pedestrian_pick_index;
+                            const auto* person=!vehicle && selection.generation!=0U ?
+                                people_index.find(selection.id,selection.generation) : nullptr;
+                            const auto* parked=vehicle && selection.generation!=0U ?
+                                (selection.generation==1U ? landscape_vehicle_pick_index : parcel_vehicle_pick_index).
+                                    find(selection.id,selection.generation) : nullptr;
+                            if(parked) {
+                                web_inspection.title="駐車車両";web_inspection.subtitle="駐車中";
+                                web_inspection.rows.push_back({"移動速度","0 km/h"});
+                                web_inspection.rows.push_back({"移動状態","駐車中"});
+                                web_inspection_display_name=web_inspection.title;
+                                web_inspection_address=ui::display_district_name(parked->position[0],parked->position[2],1);
+                                web_inspection.valid=true;
+                            } else if(person) {
+                                web_inspection.title=selection.generation==2U ? "お店を訪れる人" :
+                                    selection.generation==4U ? "街を歩く人" : "駅を利用する人";
+                                web_inspection.subtitle="歩行者";
+                                const rail::StationPedestrianAgent* agent=nullptr;
+                                if(selection.generation==1U) {
+                                    for(const auto& candidate:station_pedestrians.agents())
+                                        if(candidate.id==selection.id) {agent=&candidate;break;}
+                                } else if(selection.generation==2U) {
+                                    for(const auto& visit:storefront_pedestrians.visits())
+                                        if(visit.active && visit.pose.id==selection.id) {agent=&visit.pose;break;}
+                                }
+                                if(agent) {
+                                    web_inspection.rows.push_back({"移動速度",ui::format_precise_number(agent->walking_speed*3.6,1U)+" km/h"});
+                                    web_inspection.rows.push_back({"移動状態",agent->walking_speed<.025 ? "待機中" : "移動中"});
+                                    if(selection.generation==1U) {
+                                        const auto station=std::find_if(rail_network.stations().begin(),rail_network.stations().end(),
+                                            [&](const auto& value){return value.id==agent->station_id;});
+                                        if(station!=rail_network.stations().end()) web_inspection.rows.push_back({"駅",station->name});
+                                    }
+                                }
+                                web_inspection_display_name=web_inspection.title;
+                                web_inspection_address=ui::display_district_name(person->position[0],person->position[2],1);
+                                web_inspection.valid=true;
+                            } else if(found_actor) {
                                 const auto road_name=[&](transport::RoadSegmentId id) {
                                     const auto* road=road_source.find_segment(id);
                                     return road?ui::display_road_name(*road,road_source):std::string{"不明"};
@@ -547,6 +583,28 @@
                                 web_inspection.valid=true;
                             }
                             web_inspection_info_view="DataTransportation";
+                        } else if (selection.kind == ui::SelectionKind::Tree && selection.generation==0U && selected_tree &&
+                            selected_tree->tree.stable_id == selection.id) {
+                            web_inspection.selection=selection;
+                            web_inspection.title="樹木";
+                            web_inspection.subtitle=graphics::forest_species[selected_tree->variant].name;
+                            web_inspection.rows.push_back({"種類",graphics::forest_species[selected_tree->variant].name});
+                            web_inspection.rows.push_back({"標高",ui::format_precise_number(selected_tree->tree.position[1],1U)+" m"});
+                            web_inspection_display_name=web_inspection.title;
+                            web_inspection_address=ui::display_district_name(selected_tree->tree.position[0],selected_tree->tree.position[2],1);
+                            web_inspection.valid=true;
+                        } else if (selection.kind == ui::SelectionKind::Tree && selection.generation!=0U) {
+                            const auto& index=selection.generation==1U ? landscape_tree_pick_index :
+                                selection.generation==2U ? placed_tree_pick_index : parcel_tree_pick_index;
+                            if(const auto* tree=index.find(selection.id,selection.generation)) {
+                                web_inspection.selection=selection;
+                                web_inspection.title="樹木";
+                                web_inspection.subtitle=selection.generation==2U ? "植えられた木" : "街の緑";
+                                web_inspection.rows.push_back({"標高",ui::format_precise_number(tree->position[1],1U)+" m"});
+                                web_inspection_display_name=web_inspection.title;
+                                web_inspection_address=ui::display_district_name(tree->position[0],tree->position[2],1);
+                                web_inspection.valid=true;
+                            }
                         } else if (selection.kind == ui::SelectionKind::Municipality) {
                             web_inspection.selection = selection;
                             const auto* town = selection.id <= std::numeric_limits<regional::MunicipalityId>::max() ?
@@ -606,10 +664,18 @@
                         case ui::SelectionKind::Municipality: return "municipality";
                         case ui::SelectionKind::Vehicle: return "vehicle";
                         case ui::SelectionKind::Pedestrian: return "pedestrian";
+                        case ui::SelectionKind::Tree: return "tree";
                         case ui::SelectionKind::None: return "none";
                         }
                         return "none";
                     }();
+                    if(selection_diagnostics && selection_diagnostics_snapshot_revision!=world_selection.revision()) {
+                        selection_diagnostics_snapshot_revision=world_selection.revision();
+                        core::log_format(core::LogLevel::Info,
+                            "Selection diagnostic snapshot: selected={} id={} generation={} inspection={} inspection_id={} valid={} tool={} overlay={}",
+                            static_cast<unsigned>(world_selection.current().kind),world_selection.current().id,world_selection.current().generation,
+                            web_inspection_kind,web_inspection.selection.id,web_inspection.valid,static_cast<unsigned>(player_ui.tool),selection_overlay_enabled);
+                    }
                     const auto& parcel_metrics = parcel_buildings.metrics();
                     const auto minimum_service = [](const auto& services, auto projection) {
                         if (services.empty()) return 0.0;
@@ -1412,6 +1478,13 @@
                             }
                         }
                     }
+                    if (!web_data_hover_visible && game_active && world_input_allowed &&
+                        player_ui.screen == ui::UiScreen::City &&
+                        terrain_visualization_mode == graphics::TerrainVisualizationMode::Contours) {
+                        const auto elevation=terrain_heightfield.sample_height(cursor.x,cursor.y);
+                        if (elevation.status == terrain::TerrainSampleStatus::Resident)
+                            set_web_data_hover("標高",ui::format_precise_number(elevation.height,1U)+" m");
+                    }
                     ui_timing_mark(4); // hover
                     std::uint32_t web_unlock_mask=0;
                     for (unsigned i=0;i<static_cast<unsigned>(game::UnlockId::Count);++i)
@@ -1564,6 +1637,7 @@
                         };
                         append_rail_track("rail.track.double", 170.0, "2 tracks", "8.8 m wide");
                         append_rail_track("rail.track.single", 85.0, "1 track", "3.4 m wide");
+                        append_rail_track("rail.track.quad", 340.0, "4 tracks", "13.2 m wide");
                         append_rail_track("rail.track.elevated", 140.0, "1 track", "3.4 m wide");
                         append_rail_track("rail.track.subway", 180.0, "1 track", "3.4 m wide");
                         append_catalog_item("rail.station.local", "transport", "station",

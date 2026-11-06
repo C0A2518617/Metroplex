@@ -617,7 +617,7 @@ std::uint64_t parcel_life_dressing_revision(
 ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
     const building::ParcelRecord& original_parcel, const building::BuildingEntity& building,
     std::uint64_t seed, ParcelLifeDressingBudget budget, float ground_y,
-    const ParcelLifeDressingContext& context) {
+    const ParcelLifeDressingContext& context, IndividualVisualBatch* individuals) {
     const CityDetailTuningScope tuning_scope;
     auto parcel=original_parcel;
     double site_offset_x=0,site_offset_z=0;
@@ -678,6 +678,14 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
     const auto original_seed=seed;
     seed = splitmix64(seed ^ parcel.id ^ (building.id << 1U) ^
         (static_cast<std::uint64_t>(building.land_use) << 56U));
+    std::uint64_t vehicle_ordinal=0U,person_ordinal=0U,tree_ordinal=0U;
+    const auto record_individual=[&](std::vector<IndividualVisualRange>& output,std::uint32_t source,
+            std::uint64_t domain,std::uint64_t ordinal,std::size_t first_vertex,std::size_t first_index,float x,float z) {
+        auto id=splitmix64(building.id ^ splitmix64(domain+ordinal));if(!id)id=1U;
+        const auto position=world_point(parcel,x,z);
+        const auto range=make_individual_visual_range(mesh,id,source,{position.x,ground_y,position.z},first_vertex,first_index);
+        append_individual_visual(*individuals,output,mesh,range);
+    };
     // A block-scale surface family gives neighbouring parcels a shared street
     // character, while the parcel seed still varies individual approaches.
     const auto block_x = static_cast<std::int64_t>(
@@ -949,7 +957,8 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         const std::size_t reserved_vertices = placed.vertices.size()+40U;
         const std::size_t reserved_indices = placed.indices.size()+180U;
         (void)body_h;(void)cabin_w;(void)cabin_d;(void)cabin_h;
-        return try_prop(mesh, parcel, budget, metrics, family,
+        std::size_t vehicle_vertex=0U,vehicle_index=0U;
+        const bool added=try_prop(mesh, parcel, budget, metrics, family,
             reserved_vertices, reserved_indices, [&] {
             // The occupied bay reads as a small private/monthly parking space
             // instead of a car abandoned on a blank apron. Paint and paired
@@ -965,6 +974,7 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                 bay_piece(side*w*.29F,-d*.36F,w*.24F,.09F,.15F,concrete);
             }
             bay_piece(0,-d*.5F+.045F,w-.08F,.008F,.055F,white);
+            vehicle_vertex=mesh.vertices.size();vehicle_index=mesh.indices.size();
             const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
             mesh.vertices.insert(mesh.vertices.end(),placed.vertices.begin(),placed.vertices.end());
             for(auto index:placed.indices)mesh.indices.push_back(base+index);
@@ -972,16 +982,23 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                 placed.structural_values.begin(),placed.structural_values.end());
             return true;
         });
+        if(added && individuals)record_individual(individuals->vehicles,2U,0x56454849434c45ULL,
+            vehicle_ordinal++,vehicle_vertex,vehicle_index,x,z);
+        return added;
     };
     const auto person = [&](ParcelLifePropFamily family, float x, float z,
         float h, float heading, const Color& clothes) {
         if((budget.family_filter && *budget.family_filter!=family) || recorded_limit(family)==0)return false;
         if (!fits(parcel, x, z, 0.58F, 0.52F, heading,true)) return false;
-        return try_prop(mesh, parcel, budget, metrics, family, 2'000U, 10'000U, [&] {
+        const auto first_vertex=mesh.vertices.size(),first_index=mesh.indices.size();
+        const bool added=try_prop(mesh, parcel, budget, metrics, family, 2'000U, 10'000U, [&] {
             append_person_geometry(mesh, parcel, x, ground_y, z, h, heading,
                 clothes, skin);
             return true;
         });
+        if(added && individuals)record_individual(individuals->people,4U,0x504552534f4eULL,
+            person_ordinal++,first_vertex,first_index,x,z);
+        return added;
     };
     const auto ground_patch = [&](ParcelLifePropFamily family, float x, float z,
         float frontage_width, float back_width, float patch_depth,
@@ -1347,12 +1364,16 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         const auto footprint = radius * 2.0F;
         if (!fits(parcel, x, z, footprint, footprint)) return false;
         // Branches and masked foliage remain one reserved logical prop.
-        return try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::Tree,
+        const auto first_vertex=mesh.vertices.size(),first_index=mesh.indices.size();
+        const bool added=try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::Tree,
             broadleaf_tree_vertices, broadleaf_tree_indices, [&] {
                 append_tree_geometry(mesh, parcel, x, ground_y, z, h, radius,
                     silhouette, canopy);
                 return true;
             });
+        if(added && individuals)record_individual(individuals->trees,3U,0x54524545ULL,
+            tree_ordinal++,first_vertex,first_index,x,z);
+        return added;
     };
     const auto shrub = [&](float x, float z, float radius, float h,
         const Color& color) {
@@ -2109,12 +2130,15 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         const auto z = front_center(0.55F);
         const auto heading = signed_random(seed, 483U) * 0.18F;
         if (fits(parcel, x, z, 1.50F, 0.55F, heading)) {
-            try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::Cyclist,
+            const auto first_vertex=mesh.vertices.size(),first_index=mesh.indices.size();
+            const bool added=try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::Cyclist,
                 2100U, 10000U, [&] {
                     DetailPropBuilder detail{mesh,parcel,x,ground_y,z,heading};
                     append_detailed_cyclist(detail);
                     return true;
                 });
+            if(added && individuals)record_individual(individuals->people,4U,0x504552534f4eULL,
+                person_ordinal++,first_vertex,first_index,x,z);
         }
     }
 
@@ -2169,7 +2193,7 @@ const ParcelLifeDressingCache::Result& ParcelLifeDressingCache::get(
     if (!entry.valid || entry.revision != revision) {
         Result next;
         next.metrics = append_parcel_life_dressing(next.mesh, parcel, building,
-            seed, budget, ground_y, context);
+            seed, budget, ground_y, context,&next.individuals);
         entry.value = std::move(next);
         entry.revision = revision; entry.valid = true; ++rebuilt_;
     } else ++reused_;

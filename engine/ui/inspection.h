@@ -17,7 +17,7 @@ namespace metroplex::ui {
 
 enum class SelectionKind : std::uint8_t {
     None, Building, Parcel, Road, RailTrack, Station, Depot, Service, Utility, Civic, Municipality,
-    Vehicle, Pedestrian
+    Vehicle, Pedestrian, Tree
 };
 
 struct SelectionRef {

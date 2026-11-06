@@ -7,9 +7,13 @@ window.formatCityNewsNumber=(v,locale,d=0)=>{
   if(!cityNewsFormats.has(key))cityNewsFormats.set(key,new Intl.NumberFormat(language,{minimumFractionDigits:digits,maximumFractionDigits:digits}));
   return cityNewsFormats.get(key).format(v);
 };
-window.isPositiveCityNews = item => String(item.id).startsWith('news-') && item.tone === 0 &&
-  (/^(milestone\.|development\.wave$|rail\.new_service\.)/.test(item.sourceKey || '') ||
-    item.sourceKey === 'civic.healthcare.capacity' || /\.(recovered|recovery|restored)$/.test(item.sourceKey || ''));
+window.isPositiveCityNews = item => {
+  if (!String(item.id).startsWith('news-') || item.tier === 'crucial' || Number(item.tone) > 1) return false;
+  const key = String(item.sourceKey || '');
+  return /^(milestone\.|development\.wave$|rail\.(new_service\.|ridership\.)|economy\.(industrial_boom|commercial_boom|recession)$)/.test(key) ||
+    item.tone === 0 && /^(transport\.(road_congestion|commuting_burden)|utility\.crisis|finance\.fiscal_distress|economy\.(vacancy|labor_shortage)|rail\.overcrowding|civic\.(healthcare|education)\.capacity)$/.test(key) ||
+    item.tone === 0 && /\.(recovered|recovery|restored)$/.test(key);
+};
 window.selectCityFeed = (items, archive, tier, limit) => {
   const news = item => String(item.id).startsWith('news-');
   // Keep the latest stories readable after their transient notification expires.
@@ -233,11 +237,6 @@ window.enrichCityArticle = (source, locale) => {
     #simulationPriorityScreen.active {display:flex;}
     #simulationPriorityScreen h1 {font-size:28px;color:#78dafa;}
     #simulationPriorityScreen button {margin-top:16px;background:#245369;color:white;border:1px solid #6ecce9;padding:12px 24px;font:inherit;cursor:pointer;}
-    .native-runtime #feedList .feed-item[data-tier] {border-left:4px solid #7abb9a;}
-    .native-runtime #feedList .feed-item[data-tier="crucial"] {border-left-color:#ff747a;}
-    .native-runtime #feedList .feed-item[data-tier="important"] {border-left-color:#edbd63;}
-    .native-runtime .feed-item[data-tier="crucial"] .feed-tag::before {content:'! ';font-weight:bold;}
-    .native-runtime .feed-item[data-tier="important"] .feed-tag::before {content:'▲ ';}
     @media(max-width:800px) {.native-runtime .article-metrics {grid-template-columns:repeat(2,minmax(0,1fr));}}
     html.native-runtime, html.native-runtime body { background: transparent !important; }
     html.native-runtime #frame {
@@ -278,6 +277,34 @@ window.enrichCityArticle = (source, locale) => {
   setTimeout(() => { help.style.opacity = '0'; }, 6500);
 
   const send = message => window.chrome.webview.postMessage(message);
+  const themeColorInput = document.getElementById('themeColor');
+  const themeAccentInput = document.getElementById('themeAccentColor');
+  const themeColorKey = 'metroplex.ui.highlight-colors.v1';
+  const validThemeColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+  try {
+    const saved = JSON.parse(localStorage.getItem(themeColorKey) || '{}');
+    if (themeColorInput && validThemeColor(saved.themeColor)) themeColorInput.value = saved.themeColor;
+    if (themeAccentInput && validThemeColor(saved.themeAccentColor)) themeAccentInput.value = saved.themeAccentColor;
+  } catch (_) { /* A malformed or unavailable preference leaves the defaults. */ }
+  const publishThemeColors = persist => {
+    const themeColor = validThemeColor(themeColorInput?.value) ? themeColorInput.value : '#38cfff';
+    const themeAccentColor = validThemeColor(themeAccentInput?.value) ? themeAccentInput.value : '#d4f8ff';
+    document.documentElement.style.setProperty?.('--mp-theme-color', themeColor);
+    document.documentElement.style.setProperty?.('--mp-theme-accent-color', themeAccentColor);
+    if (persist) { try { localStorage.setItem(themeColorKey, JSON.stringify({themeColor, themeAccentColor})); } catch (_) {} }
+    send({type:'setThemeColors', themeColor, themeAccentColor});
+  };
+  const labelThemeColors = () => {
+    const en = currentLocale().startsWith('en');
+    for (const [id, value] of [['themeColorsLabel', en ? '3D selection and preview colors' : '3Dの選択・プレビュー色'],
+      ['themeColorLabel', en ? 'Fill' : '塗り'], ['themeAccentColorLabel', en ? 'Outline' : '縁取り']]) {
+      const label = document.getElementById(id); if (label) label.textContent = value;
+    }
+  };
+  for (const input of [themeColorInput, themeAccentInput]) input?.addEventListener('input', () => publishThemeColors(true));
+  document.addEventListener('metroplex:localechange', labelThemeColors);
+  labelThemeColors();
+  publishThemeColors(false);
   const priorityScreen=document.createElement('section');
   priorityScreen.id='simulationPriorityScreen';
   priorityScreen.innerHTML='<div><h1></h1><p></p><button type="button"></button></div>';
@@ -379,7 +406,14 @@ window.enrichCityArticle = (source, locale) => {
     ['Civic quality -8% within 140 m', '140m以内の生活環境 -8%'],
     ['Civic quality +18% within 150 m', '150m以内の生活環境 +18%'],
     ['+12% within 120 m', '120m以内 +12%'], ['+8% within 120 m', '120m以内 +8%'],
-    ['100 power', '発電100'], ['None', 'なし'], ['Unknown', '不明']
+    ['100 power', '発電100'], ['None', 'なし'], ['Unknown', '不明'],
+    ['Japanese black pine','クロマツ'], ['Japanese cedar','スギ'], ['Japanese maple','イロハモミジ'],
+    ['Wild cherry','ヤマザクラ'], ['Japanese fir','モミ'], ['Japanese cypress','ヒノキ'],
+    ['Japanese larch','カラマツ'], ['Red pine','アカマツ'], ['Japanese beech','ブナ'],
+    ['Mizunara oak','ミズナラ'], ['Konara oak','コナラ'], ['Japanese zelkova','ケヤキ'],
+    ['Camphor','クスノキ'], ['Japanese chestnut','クリ'], ['Japanese hornbeam','シデ類'],
+    ['Japanese birch','シラカバ'], ['Alder','ハンノキ'], ['Willow','ヤナギ'],
+    ['Mountain maple','ヤマモミジ'], ['Flowering cherry','サクラ']
   ]);
   const inspectionText = value => {
     const raw = String(value ?? '');
@@ -412,6 +446,9 @@ window.enrichCityArticle = (source, locale) => {
   const inspectionCopy = (ja, en) =>
     currentLocale().toLowerCase().startsWith('ja') ? ja : en;
   const inspectionLabels = {
+    '現在地':['現在地','Current road'], '出発地':['出発地','Origin'], '目的地':['目的地','Destination'],
+    '移動速度':['移動速度','Speed'], '移動状態':['移動状態','Movement'],
+    '種類':['種類','Species'], '標高':['標高','Elevation'],
     Lifecycle:['稼働状態','Operating status'], Floors:['階数','Floors'],
     'Floor area':['延床面積','Floor area'], Residential:['入居戸数 / 住宅数','Occupied / available homes'],
     Employment:['就業者 / 雇用定員','Workers / job capacity'], Condition:['建物状態','Building condition'],
@@ -568,9 +605,30 @@ window.enrichCityArticle = (source, locale) => {
   };
   const inspectionStatus = (kind, rows, reasons) => {
     const byLabel = new Map(rows.map(row => [String(row?.label || ''), row]));
+    if (kind === 'tree') return {tone:'neutral', label:inspectionCopy('自然物','Nature'),
+      title:inspectionCopy('樹木を観察','Inspect a tree'),
+      hint:inspectionCopy('種類と地表の標高を表示します。','Shows the species and ground elevation.'),
+      occupancy:Number.NaN,condition:Number.NaN,utility:Number.NaN};
     if (kind === 'vehicle' || kind === 'pedestrian') {
       const motion = String(byLabel.get('移動状態')?.value || '');
-      return {tone:'good', label:motion || inspectionCopy('移動','Travel'),
+      if (kind === 'vehicle' && motion === '駐車中') return {tone:'neutral',
+        label:inspectionCopy('駐車中','Parked'), title:inspectionCopy('駐車車両を観察','Inspect a parked vehicle'),
+        hint:inspectionCopy('駐車中の車両を表示します。','This vehicle is parked.'),
+        occupancy:Number.NaN,condition:Number.NaN,utility:Number.NaN};
+      if (kind === 'pedestrian') {
+        const hasRoute = byLabel.has('出発地') && byLabel.has('目的地');
+        const hasSpeed = byLabel.has('移動速度');
+        const hint = hasRoute ? (hasSpeed ?
+          inspectionCopy('出発地から目的地までの経路と現在の速度を確認できます。','Inspect the route and current speed from origin to destination.') :
+          inspectionCopy('出発地と目的地を確認できます。','Shows the origin and destination.')) : hasSpeed ?
+          inspectionCopy('現在の速度を確認できます。','Shows the current speed.') :
+          inspectionCopy('選択した人を表示します。','Shows the selected person.');
+        return {tone:motion ? 'good' : 'neutral',
+          label:motion ? inspectionText(motion) : inspectionCopy('歩行者','Pedestrian'),
+          title:hasRoute ? inspectionCopy('街の移動を観察','Observe a trip') : inspectionCopy('街の人を観察','Inspect a pedestrian'),
+          hint,occupancy:Number.NaN,condition:Number.NaN,utility:Number.NaN};
+      }
+      return {tone:'good', label:motion ? inspectionText(motion) : inspectionCopy('移動','Travel'),
         title:inspectionCopy('街の移動を観察','Observe a trip'),
         hint:inspectionCopy('出発地から目的地までの経路と現在の速度を確認できます。',
           'Inspect the route and current speed from origin to destination.'),
@@ -671,11 +729,11 @@ window.enrichCityArticle = (source, locale) => {
       subtitle.textContent = type && address ? `${type} · ${address}` : (address || type);
     }
     const statusPill = document.getElementById('inspectionStatusPill');
-    statusPill?.classList.remove('warning', 'critical');
+    statusPill?.classList.remove('warning', 'critical', 'neutral');
     if (status.tone !== 'good') statusPill?.classList.add(status.tone);
     if (statusPill) statusPill.textContent = status.label;
     const overview = document.getElementById('inspectionOverview');
-    overview?.classList.remove('warning', 'critical');
+    overview?.classList.remove('warning', 'critical', 'neutral');
     if (status.tone !== 'good') overview?.classList.add(status.tone);
     const statusTitle = document.getElementById('inspectionStatusTitle');
     const statusHint = document.getElementById('inspectionStatusHint');
@@ -1997,9 +2055,6 @@ window.enrichCityArticle = (source, locale) => {
     const chain = document.getElementById('articleChain');
     chain.textContent = '';
     const stages = item.evidence || (item.cause && item.cause !== item.summary && item.cause !== item.title ? [item.cause] : []);
-    const section=chain.closest('.article-cause');
-    section.style.display=stages.length || item.action ? '' : 'none';
-    section.querySelector('.article-cause-label').textContent=currentLocale()==='en-US'?'Background and data':'背景・データの見方';
     stages.forEach((label, index) => {
       const node = document.createElement('div');
       node.className = 'cause-node';
@@ -2037,7 +2092,6 @@ window.enrichCityArticle = (source, locale) => {
     }
     layer.dataset.articleId = String(item.id || '');
     layer.classList.add('open');
-    window.MetroplexAdvisers?.decorateArticle(item);
     window.dispatchEvent(new CustomEvent('metroplex:articleopen', {detail:item}));
   };
   window.openLiveCityFeedArticle = openLiveCityFeedArticle;
@@ -2117,20 +2171,7 @@ window.enrichCityArticle = (source, locale) => {
       const title = document.createElement('div');
       title.className = 'feed-title';
       title.textContent = item.title || (currentLocale() === 'en-US' ? 'City update' : '都市の変化');
-      const meta = document.createElement('div');
-      meta.className = 'feed-meta';
-      const category = document.createElement('span');
-      category.textContent = item.category || (currentLocale() === 'en-US' ? 'City' : '都市');
-      const tag = document.createElement('span');
-      tag.className = 'feed-tag';
-      tag.textContent = tierLabel(tier);
-      meta.append(category, tag);
-      if (item.time) {
-        const stamp = document.createElement('span');
-        stamp.textContent = item.time;
-        meta.appendChild(stamp);
-      }
-      button.append(title, meta);
+      button.append(title);
       const id = String(item.id || `${tier}:${item.title}`);
       button.dataset.feedId = id;
       const isNewWarning = cityFeedInitialized && !knownCityFeedIds.has(id) && tier !== 'daily';
@@ -2147,15 +2188,12 @@ window.enrichCityArticle = (source, locale) => {
       const tier=item.tier, id=String(item.id);
       const set=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
       set(button.querySelector('.feed-title'),item.title||'');
-      const meta=button.querySelector('.feed-meta');
-      set(meta.children[0],item.category||'');set(meta.children[1],window.isPositiveCityNews(item) ? (currentLocale() === 'en-US' ? 'Good news' : '朗報') : String(item.sourceKey || '').startsWith('column.') ? (currentLocale() === 'en-US' ? 'Column' : 'コラム') : tierLabel(tier));
-      if(item.time) {
-        if(!meta.children[2])meta.appendChild(document.createElement('span'));
-        set(meta.children[2],item.time);
-      } else if(meta.children[2])meta.children[2].remove();
       button.dataset.tier=tier;
+      button.dataset.sentiment = item.archived || item.invalid || item.ended ||
+        (String(item.sourceKey || '').startsWith('event.') && item.tone === 0) ? 'ended' :
+        window.isPositiveCityNews(item) ? 'good' :
+        (Number.isFinite(item.tone) ? item.tone >= 2 : tier === 'crucial' || tier === 'important') ? 'bad' : 'neutral';
       button.classList.toggle('unread',(item.relatedItems || [item]).some(member => unreadCityFeedIds.has(String(member.id))));
-      window.MetroplexHud?.decorateFeedCard(button, item);
       const isNewWarning=cityFeedInitialized&&!knownCityFeedIds.has(id)&&tier!=='daily';
       if (!emittedToast && isNewWarning && !feedIsOpen && tier === 'crucial') {
         pushToast({ title: item.title || (currentLocale() === 'en-US' ? 'City update' : '都市の変化'), tag: tierLabel(tier), tier,
@@ -2412,6 +2450,8 @@ window.enrichCityArticle = (source, locale) => {
       }
       const controls = (contextChip.dataset.controls || '').split(',').filter(Boolean);
       controls.forEach(name => send({ type: 'control', name }));
+      if (contextChip.dataset.railTracks)
+        send({ type:'railTrackConfig', tracks:Number(contextChip.dataset.railTracks) });
       if (document.querySelector('.tool.selected')?.dataset.tool === 'zones' &&
           !controls.includes('ZoneClear')) {
         send({ type: 'zoneStyle', density: Number(contextChip.dataset.zoneDensity || 2) });
@@ -3111,7 +3151,7 @@ window.enrichCityArticle = (source, locale) => {
         '上水供給率':'Water Service', '下水処理率':'Sewage Service',
         '公共サービス供給率':'Public Service Coverage',
         '経済活動':'Economic Activity', '貨物流動':'Freight Flow',
-        '道路混雑度':'Road Congestion', '駅利用者':'Station Ridership'
+        '道路混雑度':'Road Congestion', '駅利用者':'Station Ridership', '標高':'Elevation'
       };
       const hoverLabel = currentLocale().toLowerCase().startsWith('en')
         ? (hoverLabels[hover.label] || hover.label) : hover.label;

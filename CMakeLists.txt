@@ -823,6 +823,9 @@ if(BUILD_TESTING)
     if(METROPLEX_NODE_EXECUTABLE)
         add_test(NAME metroplex_city_networks_ui_tests
             COMMAND "${METROPLEX_NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/city_networks_ui_tests.cjs")
+        add_test(NAME metroplex_regional_network_ui_tests
+            COMMAND "${METROPLEX_NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/regional_network_ui_tests.cjs")
+        set_tests_properties(metroplex_regional_network_ui_tests PROPERTIES LABELS "web-ui;municipality;regression")
         add_test(NAME metroplex_news_feed_ui
             COMMAND "${METROPLEX_NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/verify_news_feed_ui.js")
         set_tests_properties(metroplex_news_feed_ui PROPERTIES LABELS "web-ui;news;regression")
@@ -1000,7 +1003,8 @@ if(BUILD_TESTING)
         # A shader/root-signature change can trigger about 52 s of cold driver
         # PSO compilation on the acceptance iGPU. Keep functional checks bounded
         # while avoiding contention between independent renderer processes.
-        set_tests_properties(metroplex_dx12_smoke PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE LABELS "dx12;smoke")
+        set_tests_properties(metroplex_dx12_smoke PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE LABELS "dx12;smoke"
+            ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/dx12_smoke_profile")
         add_test(NAME metroplex_dx12_authored_tiles_smoke
             COMMAND $<TARGET_FILE:metroplex_dx12_authored_tiles_smoke>)
         set_tests_properties(metroplex_dx12_authored_tiles_smoke PROPERTIES

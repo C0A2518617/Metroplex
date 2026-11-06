@@ -179,6 +179,9 @@
         std::optional<graphics::RoadRenderBounds> uploaded_station_pedestrian_bounds;
         std::optional<graphics::CorridorRenderLod> uploaded_station_pedestrian_lod;
         graphics::RoadRenderMesh cached_station_pedestrian_mesh;
+        graphics::IndividualPickIndex station_pedestrian_pick_index;
+        std::uint64_t station_pedestrian_identity_epoch=station_pedestrians.identity_epoch();
+        graphics::IndividualPickIndex station_ambient_pick_index;
         const auto append_station_pedestrian_inspection = [&](ui::InspectionModel& model,
             const rail::RailStation& station, graphics::CorridorRenderLod lod) {
             const auto statuses = station_pedestrians.station_status();
@@ -2209,6 +2212,44 @@
         road_cache.set_terrain(&terrain_heightfield);
         std::optional<transport::RoadSegmentId> selected;
         ui::SelectionState world_selection;
+        std::array<float,4> theme_color{56.F/255.F,207.F/255.F,1.F,1.F};
+        std::array<float,4> theme_accent_color{212.F/255.F,248.F/255.F,1.F,1.F};
+        graphics::EntityPickIndex entity_pick_index;
+        bool entity_hover_enabled=false;
+        bool selection_overlay_enabled=false;
+        ui::SelectionRef hovered_entity{};
+        std::optional<graphics::EntityPickIndex::ActorHit> hovered_actor;
+        std::optional<graphics::EntityPickIndex::TreeHit> hovered_tree;
+        std::optional<app::TrainIdentity> hovered_train;
+        std::optional<graphics::EntityPickIndex::TreeHit> selected_tree;
+        std::optional<graphics::IndividualVisualRange> hovered_static_individual;
+        std::optional<graphics::IndividualVisualRange> hovered_station_person;
+        int selected_tree_tile_x=0, selected_tree_tile_z=0;
+        std::uint64_t entity_pick_session_revision=news_session_revision;
+        std::uint64_t observed_static_individual_revision=static_individual_revision;
+        const bool selection_diagnostics=arguments.find(L"--selection-diagnostics")!=std::wstring::npos;
+        [[maybe_unused]] std::uint64_t selection_diagnostics_snapshot_revision=std::numeric_limits<std::uint64_t>::max();
+        std::chrono::steady_clock::time_point entity_pick_checked_at{};
+        std::chrono::steady_clock::time_point selection_overlay_checked_at{};
+        std::array<double,6> entity_pick_ray{};
+        std::array<double,4> entity_pick_view{};
+        graphics::RoadRenderMesh selected_train_geometry;
+        std::optional<app::TrainIdentity> selected_train_geometry_identity;
+        graphics::RoadRenderMesh hovered_train_geometry;
+        std::optional<app::TrainIdentity> hovered_train_geometry_identity;
+        std::vector<graphics::RailObjectRenderRange> cached_rail_object_ranges;
+        struct BuildingHoverCache {
+            ui::SelectionRef selection{};
+            std::optional<std::uint64_t> spatial_revision;
+            std::uint64_t session=0U,terrain_revision=0U,visual_revision=0U,construction_step=0U;
+            bool body_valid=false,overlay_valid=false;
+            std::array<double,3> eye{};
+            double stroke=0.0;
+            std::array<float,4> fill{},accent{};
+            graphics::RoadRenderMesh body,overlay;
+        };
+        std::array<BuildingHoverCache,2U> building_hover_cache{};
+        std::size_t building_hover_cache_next=0U;
         bool geometry_dirty = true;
         bool page_upload_required = true;
         bool preview_upload_required = true;
@@ -2223,6 +2264,48 @@
         bool authored_building_upload_required = true;
         std::uint64_t authored_building_revision = 0U;
         bool authored_building_revision_valid = false;
+        const auto selection_building_body = [&](ui::SelectionRef selection) -> BuildingHoverCache* {
+            const auto* entity=std::as_const(parcel_buildings).find(
+                building::BuildingReference{selection.id,selection.generation});
+            if(!entity || entity->lifecycle==building::BuildingLifecycleState::Demolished)return nullptr;
+            const auto spatial_revision=parcel_buildings.spatial_revision();
+            auto entry=std::find_if(building_hover_cache.begin(),building_hover_cache.end(),
+                [&](const auto& item){return item.body_valid && item.selection==selection;});
+            if(entry==building_hover_cache.end()) {
+                entry=building_hover_cache.begin()+(building_hover_cache_next++%building_hover_cache.size());
+                entry->body_valid=entry->overlay_valid=false;
+            }
+            std::uint64_t step=255U;
+            if(entity->lifecycle==building::BuildingLifecycleState::UnderConstruction) {
+                const auto elapsed=utility_tick>entity->construction_started_tick ? utility_tick-entity->construction_started_tick : 0U;
+                const auto duration=std::max<std::uint64_t>(1U,entity->construction_duration);
+                step=std::min<std::uint64_t>(16U,static_cast<std::uint64_t>(static_cast<long double>(elapsed)*16U/duration));
+            }
+            const auto terrain_revision=terrain_heightfield.render_content_hash();
+            if(!spatial_revision || !entry->body_valid || entry->selection!=selection || entry->spatial_revision!=spatial_revision ||
+                entry->session!=news_session_revision || entry->terrain_revision!=terrain_revision ||
+                entry->visual_revision!=authored_building_revision || entry->construction_step!=step) {
+                entry->selection=selection;entry->spatial_revision=spatial_revision;entry->session=news_session_revision;
+                entry->terrain_revision=terrain_revision;entry->visual_revision=authored_building_revision;entry->construction_step=step;
+                entry->body={};
+                const auto* parcel=std::as_const(parcel_buildings).find(entity->parcel);
+                bool fallback=false;
+                if(parcel && parcel->chunk_index<parcel_visual_pages.size()) {
+                    const auto& page=parcel_visual_pages[parcel->chunk_index];
+                    const auto found=std::lower_bound(page.instances.begin(),page.instances.end(),entity->id,
+                        [](const auto& instance,auto id){return instance.stable_id<id;});
+                    if(page.resident && found!=page.instances.end() && found->stable_id==entity->id) {
+                        fallback=true;
+                        if(const auto* asset=building_projection.assets().find(found->asset_id))
+                            entry->body=graphics::selection_fallback_building_mesh(renderer.fallback_building_atlas(),*asset,*found);
+                    }
+                }
+                if(!fallback) (void)graphics::capture_growable_building_body_mesh(parcel_buildings,growable_building_catalog,
+                    runtime_paths.asset_root,&terrain_heightfield,utility_tick,entity->id,entry->body);
+                entry->body_valid=!entry->body.vertices.empty() && !entry->body.indices.empty();entry->overlay_valid=false;
+            }
+            return entry->body_valid ? &*entry : nullptr;
+        };
         [[maybe_unused]] std::uint64_t full_building_overlay_builds = 0U;
         environment::Runtime city_environment;
         std::uint64_t environment_tick=std::numeric_limits<std::uint64_t>::max();

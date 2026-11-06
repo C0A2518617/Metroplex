@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/individual_visual.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -44,7 +45,9 @@ struct StationPedestrianRenderStats {
     RoadRenderMesh&, std::span<const rail::StationPedestrianAgent>,
     double fixed_tick_interpolation = 1.0,
     const RoadRenderBounds* render_bounds = nullptr,
-    CorridorRenderLod lod = CorridorRenderLod::Near);
+    CorridorRenderLod lod = CorridorRenderLod::Near,
+    std::vector<IndividualVisualRange>* individuals = nullptr,
+    std::uint32_t source = 1U);
 
 // Separate from train geometry so an authored/generic train split cannot
 // append the same people twice. The caller owns the presentation runtime.
@@ -52,6 +55,7 @@ struct StationPedestrianRenderStats {
     const rail::StationPedestrianRuntime&, double fixed_tick_interpolation = 1.0,
     const RoadRenderBounds* render_bounds = nullptr,
     CorridorRenderLod lod = CorridorRenderLod::Near,
-    StationPedestrianRenderStats* stats = nullptr);
+    StationPedestrianRenderStats* stats = nullptr,
+    std::vector<IndividualVisualRange>* individuals = nullptr);
 
 } // namespace metroplex::graphics

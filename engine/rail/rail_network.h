@@ -678,6 +678,11 @@ struct RailTrackPlacementRequest {
     std::optional<RailElevationMode> shared_structure;
 };
 
+// Classify a sampled, explicit-height rail segment using the same terrain
+// clearance rules as the committed construction request.
+[[nodiscard]] RailElevationMode classify_rail_structure(
+    const RailTrackPlacementRequest& request, const terrain::TerrainHeightfield& terrain);
+
 // Shared by physical soil grading and both construction occupancy checks.
 inline constexpr double rail_earthwork_half_width = 3.25;
 inline constexpr double rail_earthwork_core_half_width = 2.20;

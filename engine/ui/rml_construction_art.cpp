@@ -115,7 +115,8 @@ void rail_tile(Art& a,std::string_view name) {
     const auto track=[&](float center){for(int y=3;y<23;y+=3)a.line(center-3.F,static_cast<float>(y),center+3.F,static_cast<float>(y),.7F,{.43F,.55F,.63F});a.line(center-1.8F,2,center-1.8F,22,.7F,edge);a.line(center+1.8F,2,center+1.8F,22,.7F,edge);};
     if(name=="rail.track.subway")a.path({{9,22},{6,18},{6,6},{9,2},{23,2},{26,6},{26,18},{23,22}},2,{.53F,.58F,.70F});
     if(name=="rail.track.elevated"){a.rect(10,1,12,22,{.29F,.43F,.57F});a.line(6,20,26,20,2);}
-    track(double_track?11.F:16.F);if(double_track)track(22);
+    if(name=="rail.track.quad") { for(float center : {5.F,12.F,19.F,26.F}) track(center); }
+    else { track(double_track?11.F:16.F);if(double_track)track(22); }
     if(name.starts_with("rail.station")){a.rect(3,5,5,14,{.52F,.73F,.87F});a.rect(24,5,5,14,{.52F,.73F,.87F});a.rect(2,4,28,3,{.68F,.83F,.92F});}
     if(name=="rail.depot"){a.rect(6,3,20,13,{.46F,.61F,.72F});a.path({{3,4},{16,0.5F},{29,4}},1.5F,edge);}
 }

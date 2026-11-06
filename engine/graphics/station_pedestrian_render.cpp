@@ -58,7 +58,8 @@ bool finite(const rail::StationPedestrianAgent& a) {
 }
 StationPedestrianRenderStats append_station_pedestrian_visuals(RoadRenderMesh& mesh,
     std::span<const rail::StationPedestrianAgent> agents,double interpolation,
-    const RoadRenderBounds* bounds,CorridorRenderLod lod) {
+    const RoadRenderBounds* bounds,CorridorRenderLod lod,
+    std::vector<IndividualVisualRange>* individuals,std::uint32_t source) {
     StationPedestrianRenderStats stats{};stats.input_agents=agents.size();
     if(lod==CorridorRenderLod::Far) {stats.lod_culled_agents=agents.size();return stats;}
     interpolation=std::isfinite(interpolation)?std::clamp(interpolation,0.,1.):1.;
@@ -131,6 +132,7 @@ StationPedestrianRenderStats append_station_pedestrian_visuals(RoadRenderMesh& m
         const double left_raise=std::clamp(std::lerp(a.previous_left_foot_raise,a.left_foot_raise,interpolation),0.,.30);
         const double right_raise=std::clamp(std::lerp(a.previous_right_foot_raise,a.right_foot_raise,interpolation),0.,.30);
         const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+        const auto first_index=mesh.indices.size();
         for(std::size_t i=0;i<from.vertices.size();++i) {
             auto v=from.vertices[i];
             const double u=std::lerp(double(idle.vertices[i].position[0]),std::lerp(v.position[0],to.vertices[i].position[0],blend),stride_scale);
@@ -159,6 +161,8 @@ StationPedestrianRenderStats append_station_pedestrian_visuals(RoadRenderMesh& m
             mesh.vertices.push_back(v);mesh.structural_values.push_back(station_pedestrian_visual_code);
         }
         for(const auto index:from.indices)mesh.indices.push_back(base+index);
+        if(individuals) individuals->push_back(make_individual_visual_range(mesh,a.id,source,
+            {static_cast<float>(x),static_cast<float>(y),static_cast<float>(z)},base,first_index));
         ++stats.rendered_agents;++station_count;
     }
     stats.vertices=mesh.vertices.size()-first_vertices;
@@ -167,9 +171,9 @@ StationPedestrianRenderStats append_station_pedestrian_visuals(RoadRenderMesh& m
 }
 RoadRenderMesh build_station_pedestrian_mesh(const rail::StationPedestrianRuntime& runtime,
     double interpolation,const RoadRenderBounds* bounds,CorridorRenderLod lod,
-    StationPedestrianRenderStats* output) {
+    StationPedestrianRenderStats* output,std::vector<IndividualVisualRange>* individuals) {
     RoadRenderMesh mesh;
-    const auto stats=append_station_pedestrian_visuals(mesh,runtime.agents(),interpolation,bounds,lod);
+    const auto stats=append_station_pedestrian_visuals(mesh,runtime.agents(),interpolation,bounds,lod,individuals,1U);
     if(output)*output=stats;
     return mesh;
 }

@@ -18,8 +18,11 @@ int main(){
   a.previous_heading_radians=3.13;a.heading_radians=-3.13;a.phase=rail::StationPedestrianPhase::ToPlatform;agents.push_back(a);}
  const auto original=agents;
  graphics::RoadRenderMesh near;
- const auto n=graphics::append_station_pedestrian_visuals(near,agents,.5);
+ std::vector<graphics::IndividualVisualRange> people;
+ const auto n=graphics::append_station_pedestrian_visuals(near,agents,.5,nullptr,graphics::CorridorRenderLod::Near,&people,1U);
  CHECK(n.rendered_agents==graphics::maximum_station_pedestrians_near);
+ CHECK(people.size()==n.rendered_agents && people.front().id==agents.front().id && people.front().source==1U);
+ CHECK(!graphics::individual_visual_mesh(near,people.front()).indices.empty());
  CHECK(n.lod_culled_agents==240U-n.rendered_agents);
  CHECK(n.vertices==near.vertices.size()&&n.triangles==near.indices.size()/3U);
  CHECK(near.vertices.size()<=n.rendered_agents*680U&&near.indices.size()<=n.rendered_agents*3600U);

@@ -20,6 +20,7 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <unordered_set>
 #include <utility>
 
 namespace metroplex::app {
@@ -4097,6 +4098,36 @@ struct LandscapeWriter {
     bool truncated = false;
     std::vector<building::ParcelFootprint>* public_ground = nullptr;
     std::vector<std::vector<std::array<double,2>>>* public_polygons = nullptr;
+    std::vector<graphics::IndividualVisualRange>* trees = nullptr;
+    std::vector<graphics::IndividualVisualRange>* vehicles = nullptr;
+    struct TrunkRange { double x=0,y=0,z=0; std::size_t first_vertex=0,first_index=0,end_vertex=0,end_index=0; bool valid=false; } last_trunk;
+    std::unordered_set<std::uint64_t> tree_ids;
+    std::unordered_set<std::uint64_t> vehicle_ids;
+
+    void remember_tree(double x,double y,double z,std::uint64_t seed,std::size_t first_vertex,std::size_t first_index) {
+        if(!trees || mesh.vertices.size()==first_vertex || mesh.indices.size()==first_index)return;
+        auto id=mix(seed ^ static_cast<std::uint64_t>(std::llround(x*100.0)) ^
+            (static_cast<std::uint64_t>(std::llround(z*100.0))<<1U) ^ 0x545245454C414E44ULL);
+        // Identical seeds and positions can occur in separately authored
+        // pockets. Keep both selectable without changing normal stable IDs.
+        while (!id || !tree_ids.insert(id).second)
+            id=mix(id+0x9e3779b97f4a7c15ULL);
+        trees->push_back(graphics::make_individual_visual_range(mesh,id,1U,
+            {static_cast<float>(x),static_cast<float>(y),static_cast<float>(z)},first_vertex,first_index));
+    }
+
+    void remember_vehicle(double x,double y,double z,std::uint64_t seed,
+        std::size_t first_vertex,std::size_t first_index) {
+        if(!vehicles || mesh.vertices.size()==first_vertex || mesh.indices.size()==first_index)return;
+        auto id=mix(seed ^ static_cast<std::uint64_t>(std::llround(x*100.0)) ^
+            (static_cast<std::uint64_t>(std::llround(z*100.0))<<1U) ^ 0x56454849434C454CULL);
+        // Different authored bays can share a seed or position. Preserve both
+        // visible vehicles with stable identities in landscape build order.
+        while (!id || !vehicle_ids.insert(id).second)
+            id=mix(id+0x9e3779b97f4a7c15ULL);
+        vehicles->push_back(graphics::make_individual_visual_range(mesh,id,1U,
+            {static_cast<float>(x),static_cast<float>(y),static_cast<float>(z)},first_vertex,first_index));
+    }
 
     [[nodiscard]] bool can_add(std::size_t vertices, std::size_t indices) noexcept {
         if (vertices > maximum_vertices - std::min(maximum_vertices, mesh.vertices.size()) ||
@@ -4244,8 +4275,10 @@ struct LandscapeWriter {
 
     bool cylinder(double cx, double y, double cz, double radius, double height,
                   const std::array<float, 4>& color, std::uint32_t segments = 8U) {
+        last_trunk.valid=false;
         if (segments < 6U || !can_add(static_cast<std::size_t>(segments) * 2U + 2U,
                                       static_cast<std::size_t>(segments) * 12U)) return false;
+        const auto first_vertex=mesh.vertices.size(),first_index=mesh.indices.size();
         const auto bottom_center = vertex(static_cast<float>(cx), static_cast<float>(y), static_cast<float>(cz), color);
         const auto top_center = vertex(static_cast<float>(cx), static_cast<float>(y + height), static_cast<float>(cz), color);
         std::vector<std::uint32_t> bottom; bottom.reserve(segments);
@@ -4261,16 +4294,29 @@ struct LandscapeWriter {
             if (!triangle(bottom_center, bottom[next], bottom[i]) || !triangle(top_center, top[i], top[next]) ||
                 !triangle(bottom[i], bottom[next], top[next]) || !triangle(bottom[i], top[next], top[i])) return false;
         }
+        last_trunk={cx,y,cz,first_vertex,first_index,mesh.vertices.size(),mesh.indices.size(),true};
         return true;
     }
 
     // Compact branchlet cards preserve the former crown's exact index budget.
     bool foliage_crown(double cx, double y, double cz, double radius,
                        double height, const std::array<float, 4>& color,
-                       std::uint64_t shape_seed, std::uint32_t segments = 10U) {
+                       std::uint64_t shape_seed, std::uint32_t segments = 10U,
+                       bool selectable = true) {
+        const bool has_trunk=last_trunk.valid && last_trunk.end_vertex==mesh.vertices.size() &&
+            last_trunk.end_index==mesh.indices.size() && std::hypot(last_trunk.x-cx,last_trunk.z-cz)<.01;
+        const auto first_vertex=has_trunk ? last_trunk.first_vertex : mesh.vertices.size();
+        const auto first_index=has_trunk ? last_trunk.first_index : mesh.indices.size();
         if(segments<6U || radius<=0.0 || height<=0.0 ||
-            !can_add(segments*8U,segments*24U)) return false;
+            !can_add(segments*8U,segments*24U)) {
+            if(selectable && has_trunk)
+                remember_tree(cx,last_trunk.y,cz,shape_seed,first_vertex,first_index);
+            last_trunk.valid=false;
+            return false;
+        }
         graphics::append_compact_foliage_crown(mesh,cx,y,cz,radius,height,color,shape_seed,segments);
+        if(selectable)remember_tree(cx,has_trunk ? last_trunk.y : y,cz,shape_seed,first_vertex,first_index);
+        last_trunk.valid=false;
         return true;
     }
 
@@ -5156,10 +5202,12 @@ bool append_forecourt_vehicle(LandscapeWriter& writer,double x,double z,double y
             graphics::liftback_paint_for_id(identity).color,1U);
         if(!writer.can_add(car.vertices.size(),car.indices.size()))return false;
         const auto base=static_cast<std::uint32_t>(writer.mesh.vertices.size());
+        const auto first_index=writer.mesh.indices.size();
         writer.mesh.vertices.insert(writer.mesh.vertices.end(),car.vertices.begin(),car.vertices.end());
         for(const auto index:car.indices)writer.mesh.indices.push_back(base+index);
         writer.mesh.structural_values.insert(writer.mesh.structural_values.end(),
             car.structural_values.begin(),car.structural_values.end());
+        writer.remember_vehicle(x,y,z,identity,base,first_index);
         return true;
     }
     return false;
@@ -5299,9 +5347,11 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
             return false;
         auto shaded=crown_color;
         for(unsigned c=0;c<3;++c) shaded[c]*=.66F;
+        const auto first_vertex=writer.mesh.vertices.size(),first_index=writer.mesh.indices.size();
         graphics::append_broadleaf_tree(writer.mesh,point[0],y+base_y_offset,point[1],
             trunk_height*.52+crown_height*.95,crown_radius,tree_seed,
             static_cast<unsigned>(tree_seed&3U),shaded,crown_color);
+        writer.remember_tree(point[0],y+base_y_offset,point[1],tree_seed,first_vertex,first_index);
         return true;
     };
     const auto parked_car_local = [&](double cx, double cz, const std::array<float,4>& color) {
@@ -5331,6 +5381,7 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                 {point[0],point[1],half_width*2,half_depth*2,rotation}))continue;
             if(!writer.can_add(car.vertices.size(),car.indices.size()))return;
             const auto base=static_cast<std::uint32_t>(writer.mesh.vertices.size());
+            const auto first_index=writer.mesh.indices.size();
             for(auto vertex:car.vertices) {
                 // Preserve physical size and packed normals. Only raise tyre
                 // contact to the lot's asphalt surface.
@@ -5340,6 +5391,7 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
             for(const auto index:car.indices)writer.mesh.indices.push_back(base+index);
             writer.mesh.structural_values.insert(writer.mesh.structural_values.end(),
                 car.structural_values.begin(),car.structural_values.end());
+            writer.remember_vehicle(point[0],y+.006,point[1],paint_id,base,first_index);
             return;
         }
     };
@@ -5922,6 +5974,7 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                 const auto& source=court_trees[(random+tree)%court_trees.size()];
                 if(!writer.can_add(source.vertices.size(),source.indices.size()))break;
                 const auto base=static_cast<std::uint32_t>(writer.mesh.vertices.size());
+                const auto first_index=writer.mesh.indices.size();
                 for(auto vertex:source.vertices) {
                     vertex.position[0]=static_cast<float>(point[0]+vertex.position[0]*scale);
                     vertex.position[1]=static_cast<float>(y+.05+vertex.position[1]*scale);
@@ -5930,6 +5983,8 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                 }
                 for(auto index:source.indices)writer.mesh.indices.push_back(base+index);
                 writer.mesh.structural_values.insert(writer.mesh.structural_values.end(),source.structural_values.begin(),source.structural_values.end());
+                writer.remember_tree(point[0],y+.05,point[1],
+                    mix(random ^ (0x434f555254545245ULL + tree)),base,first_index);
             }
             box_local(planted_side*width*.46,0,.35,.50,depth*.80,hedge,.05);
             box_local(0,depth*.46,width*.82,.50,.35,hedge,.05);
@@ -6936,6 +6991,8 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
     PopulationCityLandscapeResult result{};
     if (blueprint.config.enable_frontage_city) return result; // durable ordinary parcel ground owns the scene
     LandscapeWriter writer{result.mesh, maximum_vertices, maximum_indices};
+    writer.trees=&result.trees;
+    writer.vehicles=&result.vehicles;
     const bool owns_private_ground=parcel_surface_owner==PopulationCityParcelSurfaceOwner::LandscapePreview;
     writer.public_ground=&result.public_ground_footprints;
     writer.public_polygons=&result.public_ground_polygons;
@@ -6964,7 +7021,7 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                             for(double leg:{-.95,.95})writer.box(x+leg,y,z,.08,.4,.38,{.23F,.25F,.24F,1});
                             writer.box(x,y,z+2.6,2.8,.25,1.2,{.37F,.39F,.35F,1});
                             writer.foliage_crown(x,y+.3,z+2.6,1.1,1.0,{.24F,.39F,.18F,1},
-                                static_cast<std::uint64_t>(x*19),12);
+                                static_cast<std::uint64_t>(x*19),12,false);
                             writer.cylinder(x,y,z-3,.07,3.4,{.26F,.29F,.28F,1},7);
                             writer.box(x,y+3.35,z-3,.45,.16,.45,{.64F,.65F,.54F,1});
                         }
@@ -10900,10 +10957,13 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                             (selected_plan.lane_axis_x ? selected_plan.pad.depth :
                                 0.0) * 0.22;
                         const auto tree_y = landscape_height(terrain, tree_x, tree_z) + 0.050;
+                        const auto first_vertex=writer.mesh.vertices.size(),first_index=writer.mesh.indices.size();
                         complete = writer.cylinder(tree_x, tree_y, tree_z,
                             0.28, 1.85, hedge_color, 6U) &&
                             writer.cylinder(tree_x, tree_y + 1.48, tree_z,
                                 0.62, 1.05, hedge_color, 8U);
+                        writer.remember_tree(tree_x,tree_y,tree_z,
+                            mix(block_random ^ 0x47415244454e5452ULL),first_vertex,first_index);
                     } else if (complete) {
                         const auto& pad=selected_plan.pad;
                         const bool along_x=selected_plan.lane_axis_x;

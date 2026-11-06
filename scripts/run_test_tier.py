@@ -12,10 +12,39 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
 from test_plan import make_plan
+
+
+def generated_commands(build_dir: Path, missing: set[str]) -> dict[str, list[str]]:
+    """Recover commands CTest omits from JSON when their executable is missing.
+
+    CMake's generated single-config CTest files retain those absolute output
+    paths even before the first build. The project uses the Ninja release preset.
+    """
+    commands: dict[str, list[str]] = {}
+    test_line = re.compile(r'^add_test\(\[(=*)\[(.*?)\]\1\]\s+(.*)\)\s*$')
+    quoted = re.compile(r'"((?:[^"\\]|\\.)*)"')
+    for test_file in build_dir.rglob("CTestTestfile.cmake"):
+        for line in test_file.read_text(encoding="utf-8").splitlines():
+            match = test_line.match(line)
+            if not match or match.group(2) not in missing:
+                continue
+            name = match.group(2)
+            arguments = [value.replace(r'\"', '"').replace(r'\\', '\\')
+                         for value in quoted.findall(match.group(3))]
+            if not arguments:
+                raise ValueError(f"cannot parse generated command for {name}")
+            if name in commands and commands[name] != arguments:
+                raise ValueError(f"ambiguous generated commands for {name}")
+            commands[name] = arguments
+    unresolved = missing - commands.keys()
+    if unresolved:
+        raise ValueError("cannot recover generated commands for " + ", ".join(sorted(unresolved)))
+    return commands
 
 
 def build_outputs(inventory: dict, selected: list[str], build_dir: Path) -> list[str]:
@@ -26,10 +55,12 @@ def build_outputs(inventory: dict, selected: list[str], build_dir: Path) -> list
     required = {fixture for name in selected for fixture in props[name].get("FIXTURES_REQUIRED", [])}
     names = set(selected) | {name for name, p in props.items()
                              if required.intersection(p.get("FIXTURES_SETUP", []))}
+    missing = {name for name in names if not tests[name].get("command")}
+    fallback = generated_commands(build_dir, missing) if missing else {}
     root = build_dir.resolve()
     outputs = set()
     for name in names:
-        for argument in tests[name].get("command") or []:
+        for argument in tests[name].get("command") or fallback[name]:
             path = Path(argument)
             if path.suffix.lower() == ".exe" and path.is_absolute():
                 try:
@@ -56,13 +87,13 @@ def main() -> int:
         check=True, capture_output=True, text=True, encoding="utf-8").stdout)
     try:
         plan = make_plan(inventory, args.tier, args.match)
+        outputs = build_outputs(inventory, plan["selected"], args.build_dir)
     except ValueError as error:
         print(f"run_test_tier: {error}", file=sys.stderr)
         return 2
     if not plan["selected"]:
         print(f"run_test_tier: no {args.tier} tests selected", file=sys.stderr)
         return 2
-    outputs = build_outputs(inventory, plan["selected"], args.build_dir)
     print(f"[Metroplex] {args.tier}: {len(plan['selected'])} of {plan['inventory_count']} tests, "
           f"building {len(outputs)} executables"
           + (f", {len(plan['deferred_slow'])} slow deferred" if plan["deferred_slow"] else ""))

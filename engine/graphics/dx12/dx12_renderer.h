@@ -344,6 +344,9 @@ public:
     void update_building_pages(
         std::span<const BuildingVisualPage> pages,
         const BuildingAssetCatalog& assets);
+    [[nodiscard]] const FallbackBuildingMeshAtlas& fallback_building_atlas() const noexcept {
+        return fallback_building_atlas_;
+    }
     void set_water_mesh(const RoadRenderMesh& mesh);
     // Small event-owned crest geometry. It updates independently of terrain
     // residency and can be cleared with an empty mesh when the wave ends.
@@ -356,12 +359,15 @@ public:
     void set_rail_mesh(const RoadRenderMesh& mesh);
     void set_rail_mesh(RoadRenderMesh&& mesh);
     void set_rail_mesh(RailMeshPresentation&& mesh);
+    [[nodiscard]] const RoadRenderMesh& rail_mesh_for_selection() const noexcept { return pending_rail_; }
     void set_rail_train_mesh(const RoadRenderMesh& mesh);
     void set_rail_train_mesh(RoadRenderMesh&& mesh);
+    [[nodiscard]] const RoadRenderMesh& rail_train_mesh_for_selection() const noexcept { return pending_rail_train_; }
     void set_placed_props_mesh(RoadRenderMesh mesh) {
         props_bounds_ = mesh_vertex_bounds(mesh.vertices);
         pending_props_ = std::move(mesh); ++props_revision_;
     }
+    [[nodiscard]] const RoadRenderMesh& placed_props_mesh_for_selection() const noexcept { return pending_props_; }
     // Animated collapse fragments are an independent small batch; updating
     // them never copies or reuploads the authored city or placed props.
     void set_building_debris_mesh(RoadRenderMesh mesh) {
@@ -424,6 +430,11 @@ public:
         const RoadRenderMesh& mesh, std::span<const std::uint8_t> surface_tags);
     void set_terrain_vegetation_tiles(std::span<const TerrainVegetationTile> tiles);
     void set_terrain_vegetation_scene(std::shared_ptr<const PreparedVegetationScene> scene);
+    [[nodiscard]] float road_actor_interpolation() const noexcept { return road_actor_instance_interpolation_; }
+    [[nodiscard]] bool vegetation_tile_pickable(const PreparedVegetationTile* tile) const noexcept {
+        const auto found=resident_vegetation_tiles_.find(tile);
+        return found!=resident_vegetation_tiles_.end() && found->second.uploaded_mask==15U;
+    }
     void update_terrain_vegetation_visibility();
     void set_riparian_dressing_mesh(const RoadRenderMesh& mesh);
     void set_near_grass_mesh(const RoadRenderMesh& mesh);
@@ -1436,6 +1447,7 @@ private:
     std::unique_ptr<Dx12Buffer> building_vertex_buffer_;
     std::unique_ptr<Dx12Buffer> building_index_buffer_;
     std::vector<FallbackBuildingMeshPrototype> building_mesh_prototypes_;
+    FallbackBuildingMeshAtlas fallback_building_atlas_;
     std::unordered_map<std::uint32_t, std::array<MeshVisibilityRange, 3>> building_mesh_bounds_;
     std::uint64_t building_mesh_catalog_hash_ = 0U;
     Microsoft::WRL::ComPtr<ID3D12Resource> building_texture_array_;

@@ -821,6 +821,14 @@
                 if (tile->index_count()) committed_construction_keys.emplace(key,tile->revision);
             authored_building_metrics = update.bodies->metrics;
             parcel_life_dressing_metrics = update.lots->metrics;
+            parcel_vehicle_pick_index.clear();parcel_person_pick_index.clear();parcel_tree_pick_index.clear();
+            selection_parcel_scene=update.lots;
+            for(const auto& batch:selection_parcel_scene->individuals) if(batch) {
+                parcel_vehicle_pick_index.add(&batch->mesh,batch->vehicles);
+                parcel_person_pick_index.add(&batch->mesh,batch->people);
+                parcel_tree_pick_index.add(&batch->mesh,batch->trees);
+            }
+            ++static_individual_revision;
             parcel_visual_pages = std::move(update.fallbacks);
             parcel_projection_cache_valid = false; building_upload_required = true;
             authored_building_revision = update.revision; authored_building_revision_valid = true;

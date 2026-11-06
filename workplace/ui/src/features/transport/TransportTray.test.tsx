@@ -54,8 +54,8 @@ describe("rail line editor commands", () => {
     const postMessage = vi.fn();
     vi.stubGlobal("window", { chrome: { webview: { postMessage } } });
 
-    activateTransportCategory("station", "Underground", -6, false, 1);
-    expect(activateTransportCategory("track", "Underground", -6, false, 1)?.id)
+    activateTransportCategory("station", "Underground", -6, 1);
+    expect(activateTransportCategory("track", "Underground", -6, 1)?.id)
       .toBe("rail.track.single");
     expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
       type:"railTrackConfig", tracks:1, elevation:"Underground", height:-6,
@@ -65,7 +65,7 @@ describe("rail line editor commands", () => {
   it("restores four tracks and preserves zero height when returning to the track category", () => {
     const postMessage = vi.fn();
     vi.stubGlobal("window", { chrome: { webview: { postMessage } } });
-    expect(activateTransportCategory("track", "Elevated", 0, false, 4)?.id).toBe("rail.track.quad");
+    expect(activateTransportCategory("track", "Elevated", 0, 4)?.id).toBe("rail.track.quad");
     expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
       type:"railTrackConfig", tracks:4, elevation:"Elevated", height:0,
     }));
@@ -87,12 +87,22 @@ describe("rail line editor commands", () => {
     const postMessage = vi.fn();
     vi.stubGlobal("window", { chrome: { webview: { postMessage } } });
 
-    startRailService(false);
+    startRailService();
 
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
       type: "control",
       name: "RailService",
     }));
+  });
+
+  it("offers one local-first creation action while rapid rail is unlocked", () => {
+    vi.stubGlobal("window", { MetroplexI18n: { locale:"ja" } });
+    patchUiSession({ transportCategory:"service" });
+    authoritativeSnapshotStore.set({ type:"snapshot", unlocks:{ rail:true, rapidRail:true }, rail:{ line:{ active:false } } });
+    const markup = renderToStaticMarkup(<TransportTray close={() => {}} />);
+    expect(markup).toContain("列車を引く");
+    expect(markup).toContain('data-mp-rail-route-start="local"');
+    expect(markup).not.toContain('data-mp-rail-route-start="rapid"');
   });
 
   it("uses explicit start and suspend actions so stale snapshots cannot invert intent", () => {

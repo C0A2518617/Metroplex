@@ -7,6 +7,7 @@ import { authoritativeSnapshotStore } from "../../bridge/webViewBridge";
 import { CompactConstructionTray } from "../../components/CompactConstructionTray";
 import { ConstructionOption } from "../../hud/ConstructionOption";
 import { brushRadii, MunicipalityTray, nextBrushRadius } from "./MunicipalityTray";
+import { patchUiSession } from "../../state/uiSessionStore";
 
 function trayTree(Component: (props: FeatureProps) => ReactElement): ReactNode {
   let captured: ReactNode;
@@ -43,6 +44,7 @@ describe("municipal territory brush tray", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     authoritativeSnapshotStore.set(null);
+    patchUiSession({ municipalityTarget:0 });
   });
 
   it("steps the brush through bounded radii", () => {
@@ -73,5 +75,17 @@ describe("municipal territory brush tray", () => {
     expect(undo?.props.disabled).toBe(false);
     (undo?.props.onClick as () => void)();
     expect(posted.at(-1)).toMatchObject({ type:"municipalityHistory", action:"undo" });
+  });
+
+  it("keeps the municipality requested by the detail panel as the paint target", () => {
+    authoritativeSnapshotStore.set({ regionalNetwork:{ municipalities:[
+      { id:1, name:"Metroplex", isDefault:true }, { id:2, name:"港市", areaKm2:0 },
+    ] } } as PlayerSnapshot);
+    patchUiSession({ municipalityTarget:2 });
+    const tree = trayTree(MunicipalityTray);
+    const select = elements(tree, "select")[0];
+    expect(select.props.value).toBe(2);
+    expect(elements(select, "option").map(option => option.props.value)).toEqual([0, 2]);
+    expect(textContent(tree)).toContain("選択した自治体の区域を塗ります。");
   });
 });

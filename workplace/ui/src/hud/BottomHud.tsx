@@ -277,28 +277,26 @@ function AdviserFace({ entry, english, current, emote, onPick }: {
 }
 
 function AdviserReport({ entry, english, onClose }: { entry: RosterEntry; english: boolean; onClose(): void }) {
+  const [expanded, setExpanded] = useState(false);
   const t = (ja: string, en: string) => english ? en : ja;
   const d = entry.department, lead = entry.lead;
   const others = entry.items.filter(item => item !== lead).slice(0, 3);
-  return <section id="mpHudReport" className={`mp-hud-report is-${entry.state}`} data-glass-surface="hud-report"
+  return <section id="mpHudReport" className={`mp-hud-report is-${entry.state}${expanded ? " is-expanded" : ""}`} data-glass-surface="hud-report"
+    style={expanded ? { left:"50%", transform:"translateX(-50%)", top:12, bottom:"var(--mp-news-bottom)",
+      width:"min(960px, calc(100% - 24px))", height:"auto", maxHeight:"none", zIndex:100, boxShadow:"0 0 0 100vmax #0006" } : undefined}
     aria-label={t(`${d.ja}担当の報告`, `${d.en} adviser report`)}>
     <header className="mp-report-header">
-      <img src={portrait(d.character, entry.state)} alt="" />
-      <div><span>{english ? d.en : d.ja}</span><b>{english ? d.nameEn : d.nameJa}</b></div>
-      <span className={`mp-sev is-${STATE_SEVERITY[entry.state]}`}>{STATE_LABEL[entry.state][english ? 1 : 0]}</span>
+      <h3 className="mp-report-head">{lead ? headline(lead, english) : t(`${d.ja}の報告`, `${d.en} report`)}</h3>
       <button type="button" className="mp-btn mp-news-list-back" onClick={showNewsList}>{t("一覧へ", "List")}</button>
+      <button type="button" className="mp-btn" aria-pressed={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? t("戻す", "Restore") : t("拡大", "Expand")}</button>
       <button type="button" className="mp-icon-btn" aria-label={t("閉じる", "Close")} onClick={onClose}>×</button>
     </header>
     <div className="mp-report-body">
       {lead ? <>
-        <h3 className="mp-report-head">{headline(lead, english)}</h3>
         {summary(lead, english) && <p className="mp-report-text">{summary(lead, english)}</p>}
         {!!lead.metrics?.length && <dl className="mp-report-metrics">{lead.metrics.slice(0, 4).map(metric =>
           <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>}
         {lead.action && <p className="mp-report-next"><b>{t("次にできること", "Next step")}</b>{lead.action}</p>}
-        {lead.cause && lead.cause !== summary(lead, english) && <details className="mp-report-evidence">
-          <summary>{t("背景・データの見方", "Background and data")}</summary><p>{lead.cause}</p>
-        </details>}
       </> : <p className="mp-report-text">{t("いまのところ、この部門に報告はありません。", "Nothing to report for this department right now.")}</p>}
       {others.length > 0 && <ul className="mp-report-more">
         {others.map(item => <li key={item.id}><button type="button" onClick={() => openArticle(item, english)}>
@@ -353,7 +351,7 @@ function NewsBar({ snapshot, feed, english, t, onAdviser }: {
     onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
     <div className="mp-hud-news">
       {item ? <>
-        <span className={`mp-sev is-${item.archived ? "info" : severity}`}>{item.archived ? t("記事", "Archive") : SEVERITY_LABEL[severity][english ? 1 : 0]}</span>
+        {!item.archived && <span className={`mp-sev is-${severity}`}>{SEVERITY_LABEL[severity][english ? 1 : 0]}</span>}
         {department && <button type="button" className="mp-mini" title={t(`${department.ja}担当の見解`, `${department.en} adviser`)}
           onClick={() => onAdviser(department.id)}><img src={portrait(department.character, itemState(item))} alt="" /></button>}
         <button type="button" className="mp-hud-ticker" key={item.id} onClick={() => openArticle(item, english)}
@@ -375,10 +373,11 @@ function NewsBar({ snapshot, feed, english, t, onAdviser }: {
       <HudControl id="municipalitiesBtn" label={t("自治体一覧", "Municipalities")} />
     </div>
     <span className="mp-hud-sep" />
-    <button type="button" className="mp-hud-demand" aria-label={t("需要グラフを開く", "Open demand")} onClick={() => window.MetroplexPanels?.openStatsChart("demand")}
-      title={["住宅", "商業", "工業", "オフィス"].map((name, i) => `${english ? ["Residential", "Commercial", "Industrial", "Office"][i] : name} ${Math.round((demand[i] ?? 0) * 100)}%`).join("\n")}>
+    <button type="button" className="mp-hud-demand" aria-label={t("需要グラフを開く", "Open demand")} aria-describedby="mp-demand-tooltip" onClick={() => window.MetroplexPanels?.openStatsChart("demand")}>
       {["R", "C", "I", "O"].map((letter, i) => <span key={letter} className={`mp-demand is-${letter}`}>
         <i style={{ height: `${Math.round(Math.max(0, Math.min(1, demand[i] ?? 0)) * 100)}%` }} /><b>{letter}</b></span>)}
+      <span id="mp-demand-tooltip" className="mp-demand-tooltip" role="tooltip">{["住宅", "商業", "工業", "オフィス"].map((name, i) =>
+        <span key={name}>{english ? ["Residential", "Commercial", "Industrial", "Office"][i] : name} {Math.round((demand[i] ?? 0) * 100)}%</span>)}</span>
     </button>
     <button type="button" className="mp-hud-stat" onClick={() => window.MetroplexPanels?.openStatsChart("pop")} title={t("人口グラフを開く", "Open population graph")}>
       <span className="mp-ic" data-ui-icon="Population" data-ui-icon-size="16" aria-hidden="true" />

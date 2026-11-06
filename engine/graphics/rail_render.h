@@ -3,6 +3,7 @@
 
 #include "engine/building/parcel_building.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/individual_visual.h"
 #include "engine/rail/rail_network.h"
 #include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/rail/station_builder.h"
@@ -203,7 +204,8 @@ inline constexpr std::size_t maximum_station_visual_components = 4096U;
 // an active dwell can produce an exchange. Paused state produces identical mesh.
 void append_rail_platform_exchange(RoadRenderMesh&, const rail::RailNetwork&,
     const rail::RailVehicleState&, const rail::RailVehiclePose& centre_car,
-    double car_length, double dwell_duration);
+    double car_length, double dwell_duration,
+    std::vector<IndividualVisualRange>* individuals = nullptr);
 
 // The generic central station owns these ground-level spatial envelopes.
 // Fixture roads and public-space dressing consume this exact layout instead
@@ -225,6 +227,14 @@ void append_station_cycle_pocket(RoadRenderMesh& mesh, double x, double z,
     double station_x, double station_z, double heading_radians,
     double hall_side = 1.0, double civic_scale = 1.0) noexcept;
 
+enum class RailObjectKind : std::uint8_t { Station, Depot };
+struct RailObjectRenderRange {
+    RailObjectKind kind = RailObjectKind::Station;
+    std::uint64_t id = 0U;
+    std::size_t first_vertex = 0U, vertex_count = 0U;
+    std::size_t first_index = 0U, index_count = 0U;
+};
+
 [[nodiscard]] RoadRenderMesh build_rail_mesh(
     const rail::RailNetwork& network, double visual_time_seconds = 0.0,
     const terrain::TerrainHeightfield* terrain = nullptr,
@@ -232,7 +242,8 @@ void append_station_cycle_pocket(RoadRenderMesh& mesh, double x, double z,
     const transport::RoadNetworkSource* roads = nullptr,
     CorridorRenderLod lod = CorridorRenderLod::Near,
     bool static_station_information = true, bool render_catenary = true,
-    bool capture_signals = false);
+    bool capture_signals = false,
+    std::vector<RailObjectRenderRange>* object_ranges = nullptr);
 
 // Moving service trains are deliberately separate from build_rail_mesh(). The
 // supplied runtime is the same fixed-tick authority used for platform entry,
@@ -260,16 +271,26 @@ void append_station_cycle_pocket(RoadRenderMesh& mesh, double x, double z,
     double fixed_tick_interpolation = 1.0,
     rail::RailServiceId selected_service = 0U,
     std::uint32_t selected_trainset = ~0U,
-    const rail::StationPedestrianRuntime* pedestrians = nullptr);
+    const rail::StationPedestrianRuntime* pedestrians = nullptr,
+    RoadRenderMesh* selected_geometry = nullptr,
+    rail::RailServiceId hovered_service = 0U,
+    std::uint32_t hovered_trainset = ~0U,
+    RoadRenderMesh* hovered_geometry = nullptr,
+    std::vector<IndividualVisualRange>* individuals = nullptr);
 
 // Construction-only preview. It deliberately does not touch RailNetwork;
 // the authoritative edge is still created by the click handler. A point
-// span with two or more positions draws a connected bend preview.
+// span with two or more positions draws a connected bend preview. Existing
+// snap targets identify endpoints that become connected rather than free.
 [[nodiscard]] RoadRenderMesh build_rail_preview_mesh(
     std::span<const double> x_positions, std::span<const double> z_positions,
     unsigned track_count, rail::RailElevationMode elevation_mode,
     const terrain::TerrainHeightfield* terrain = nullptr,
-    std::span<const double> elevations = {});
+    std::span<const double> elevations = {},
+    std::span<const rail::RailElevationMode> structure_modes = {},
+    std::span<const rail::RailSnapTarget> existing_connections = {},
+    const rail::RailNetwork* automatic_bridge_network = nullptr,
+    const terrain::WaterGeographySnapshot* water = nullptr);
 
 // Route-planning overlay: follows actual rail edges and marks the selected
 // physical boarding point on each station track. It is preview-only and never

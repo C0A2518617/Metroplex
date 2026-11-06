@@ -126,6 +126,7 @@ public:
     [[nodiscard]] const StationPedestrianRuntimeStatistics& statistics() const noexcept;
     [[nodiscard]] bool supports_station(RailStationId) const noexcept;
     [[nodiscard]] std::uint64_t visual_revision() const noexcept;
+    [[nodiscard]] std::uint64_t identity_epoch() const noexcept;
 
 private:
     struct Impl;

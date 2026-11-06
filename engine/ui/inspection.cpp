@@ -189,7 +189,13 @@ bool SelectionState::validate(const building::ParcelBuildingSystem& buildings,
     bool valid = true;
     switch (current_.kind) {
     case SelectionKind::None: return false;
-    case SelectionKind::Building: valid = buildings.find(building::BuildingReference{current_.id, current_.generation}) != nullptr; break;
+    case SelectionKind::Building: {
+        const auto* entity=buildings.find(building::BuildingReference{current_.id, current_.generation});
+        valid=entity && entity->lifecycle!=building::BuildingLifecycleState::Demolished &&
+            entity->lifecycle!=building::BuildingLifecycleState::Vacant &&
+            entity->lifecycle!=building::BuildingLifecycleState::Planned;
+        break;
+    }
     case SelectionKind::Parcel: valid = buildings.find(building::ParcelReference{current_.id, current_.generation}) != nullptr; break;
     case SelectionKind::Road: valid = roads.find_segment(current_.id) != nullptr; break;
     case SelectionKind::RailTrack: valid = std::any_of(rail_network.edges().begin(), rail_network.edges().end(), [this](const auto& value) { return value.id == current_.id; }); break;
@@ -197,7 +203,7 @@ bool SelectionState::validate(const building::ParcelBuildingSystem& buildings,
     case SelectionKind::Depot: valid = std::any_of(rail_network.depots().begin(), rail_network.depots().end(), [this](const auto& value) { return value.id == current_.id; }); break;
     case SelectionKind::Service: valid = std::any_of(rail_network.services().begin(), rail_network.services().end(), [this](const auto& value) { return value.id == current_.id; }); break;
     case SelectionKind::Utility: case SelectionKind::Civic: case SelectionKind::Municipality:
-    case SelectionKind::Vehicle: case SelectionKind::Pedestrian: valid = current_.id != 0U; break;
+    case SelectionKind::Vehicle: case SelectionKind::Pedestrian: case SelectionKind::Tree: valid = current_.id != 0U; break;
     }
     if (!valid) clear();
     return valid;

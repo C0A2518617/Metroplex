@@ -1,23 +1,18 @@
-                if (world_click && player_ui.tool == ui::PlayerTool::Inspect) {
+                if (world_click && !municipal_brush.active &&
+                    (player_ui.tool == ui::PlayerTool::Inspect ||
+                        (player_ui.tool == ui::PlayerTool::Select && entity_hover_enabled))) {
                     cancel_station_extension();
                     cancel_station_module();
                     world_selection.clear(); selected.reset(); road_cache.set_selected({});
                     double nearest_distance = std::numeric_limits<double>::infinity();
-                    ui::SelectionRef nearest_selection{};
-                    // Visible road actors precede road and facade selection.
-                    for (const auto& group : inspectable_road_actors.groups) {
-                        const bool vehicle=graphics::road_actor_instance_template_is_vehicle(group.template_key);
-                        for (const auto& actor : group.instances) {
-                            const double dx=cursor.x-actor.position[0],dz=cursor.y-actor.position[2];
-                            const double along=dx*std::cos(actor.yaw)+dz*std::sin(actor.yaw);
-                            const double across=-dx*std::sin(actor.yaw)+dz*std::cos(actor.yaw);
-                            if(std::abs(along)>(vehicle?2.6:.5)||std::abs(across)>(vehicle?1.15:.5))continue;
-                            const double distance=std::hypot(dx,dz);
-                            if(distance>=nearest_distance)continue;
-                            nearest_distance=distance;
-                            nearest_selection={vehicle?ui::SelectionKind::Vehicle:ui::SelectionKind::Pedestrian,actor.stable_id,0};
-                        }
+                    ui::SelectionRef nearest_selection=hovered_entity;
+                    selected_tree.reset();
+                    if (nearest_selection.kind == ui::SelectionKind::Tree && hovered_tree) {
+                        selected_tree=hovered_tree;
+                        selected_tree_tile_x=static_cast<int>(std::floor(hovered_tree->tree.position[0]/512.0));
+                        selected_tree_tile_z=static_cast<int>(std::floor(hovered_tree->tree.position[2]/512.0));
                     }
+                    if (nearest_selection) nearest_distance=0.0;
                     // Authored utility facilities are not ParcelBuilding
                     // entities, so test their actual rotated footprint before
                     // the generic ray pick.
@@ -89,6 +84,11 @@
                         if (nearest_selection.kind == ui::SelectionKind::Road) { selected = nearest_selection.id; road_cache.set_selected(selected); }
                         (void)game_session.record_action(game::TutorialAction::EntityInspected, utility_tick);
                     } else { player_ui.selected_entity.reset(); notification_feed.push("Nothing to inspect here", ui::NotificationSeverity::Info, utility_tick); }
+                    if(selection_diagnostics)core::log_format(core::LogLevel::Info,
+                        "Selection diagnostic inspect: kind={} id={} generation={} current={} current_id={} current_generation={} tree_cached={}",
+                        static_cast<unsigned>(nearest_selection.kind),nearest_selection.id,nearest_selection.generation,
+                        static_cast<unsigned>(world_selection.current().kind),world_selection.current().id,
+                        world_selection.current().generation,selected_tree.has_value());
                     if (experience_course) {
                         core::log_format(core::LogLevel::Info,
                             "Experience inspection input: cursor=({}, {}) tool={} selected-kind={} selected-id={}",

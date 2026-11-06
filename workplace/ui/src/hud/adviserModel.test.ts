@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { adviserState, buildRoster, departmentOf, isNewsItem, itemState, mostUrgent, type FeedItem } from "./adviserModel";
+import { adviserState, buildRoster, departmentOf, isNewsItem, isPositiveNews, itemState, mostUrgent, type FeedItem } from "./adviserModel";
 
 describe("HUD adviser model", () => {
   beforeEach(() => vi.stubGlobal("window", {}));
@@ -60,5 +60,11 @@ describe("HUD adviser model", () => {
     expect(isNewsItem({ id: "news-1" })).toBe(true);
     expect(isNewsItem({ id: "news-1", archived: true })).toBe(false);
     expect(isNewsItem({ id: "advisor-1" })).toBe(false);
+  });
+  it("distinguishes milestones and recoveries from neutral and warning stories", () => {
+    expect(isPositiveNews({ id:"news-1", sourceKey:"milestone.game.3", tone:1, tier:"important" })).toBe(true);
+    expect(isPositiveNews({ id:"news-2", sourceKey:"utility.crisis", tone:0 })).toBe(true);
+    expect(isPositiveNews({ id:"news-3", sourceKey:"utility.crisis", tone:2 })).toBe(false);
+    expect(isPositiveNews({ id:"news-4", sourceKey:"journal.city", tone:0 })).toBe(false);
   });
 });

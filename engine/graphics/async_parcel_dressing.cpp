@@ -131,7 +131,7 @@ ParcelDressingTileResult build_tile(const building::ParcelBuildingSystem& system
         const ParcelLifeDressingBudget budget{maximum-result.mesh.vertices.size(),
             maximum-result.mesh.indices.size(),std::numeric_limits<std::size_t>::max()};
         const auto added=append_parcel_life_dressing(result.mesh,*parcel,building,
-            building.variation_seed,budget,ground_y,context);
+            building.variation_seed,budget,ground_y,context,&result.individuals);
         accumulate(result.metrics,added);
     }
     if(options.mid_cards) {
@@ -174,7 +174,8 @@ struct AsyncParcelDressing::State {
         std::uint64_t epoch=0,sequence=0,reset=0;
     };
     struct Output {ParcelDressingResult result;std::uint64_t sequence=0;};
-    struct CachedTile {std::shared_ptr<const BuildingBaseTile> tile;ParcelLifeDressingMetrics metrics;};
+    struct CachedTile {std::shared_ptr<const BuildingBaseTile> tile;ParcelLifeDressingMetrics metrics;
+        std::shared_ptr<const IndividualVisualBatch> individuals;};
     std::atomic<std::uint64_t> sequence{0};
     std::uint64_t reset=0;
     std::shared_ptr<const terrain::TerrainHeightfield> terrain_snapshot;
@@ -265,6 +266,7 @@ struct AsyncParcelDressing::State {
                 std::erase_if(cache,[&](const auto& item){return !revisions.contains(item.first);});
                 auto scene=std::make_shared<ParcelDressingScene>();scene->epoch=input->epoch;scene->revision=identity;
                 scene->tiles.resize(revisions.size());
+                scene->individuals.resize(revisions.size());
                 struct BuiltTile {
                     CachedTile value;
                     double geometry_ms=0,tags_ms=0,geometry_cpu_ms=0,job_cpu_ms=0;
@@ -282,6 +284,7 @@ struct AsyncParcelDressing::State {
                     scene->compression_ms+=tile->compression_total_ms;scene->compression_cpu_ms+=tile->compression_cpu_ms;
                     scene->compression_probe_ms+=tile->compression_probe_ms;scene->compression_encode_ms+=tile->compression_encode_ms;
                     scene->compression_hash_ms+=tile->compression_hash_ms;
+                    scene->individuals[pending.slot]=result.value.individuals;
                     cache[pending.key]=std::move(result.value);scene->tiles[pending.slot]=tile;
                 };
                 std::size_t slot=0;
@@ -304,13 +307,16 @@ struct AsyncParcelDressing::State {
                             if(smoke)tile->smoke_ranges=industrial_smoke_ranges(tile->mesh.vertices,tile->mesh.indices);
                             built.tags_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-tags_started).count();
                             (void)tile->compress_geometry();
-                            built.value={std::move(tile),result.metrics};built.job_cpu_ms=current_thread_cpu_ms()-cpu;
+                            built.value={std::move(tile),result.metrics,
+                                std::make_shared<IndividualVisualBatch>(std::move(result.individuals))};
+                            built.job_cpu_ms=current_thread_cpu_ms()-cpu;
                             return built;
                         });
                         auto future=task->get_future();tile_pool.submit_named("bounded parcel tile",[task]{(*task)();});
                         pending_tiles.jobs.push_back({key,slot,std::move(future)});++scene->rebuilt_tiles;
                         if(pending_tiles.jobs.size()>=tile_workers)collect();
-                    } else {scene->tiles[slot]=found->second.tile;++scene->reused_tiles;}
+                    } else {scene->tiles[slot]=found->second.tile;
+                        scene->individuals[slot]=found->second.individuals;++scene->reused_tiles;}
                     scene->revision=mix(mix(scene->revision,key),item.second);++slot;
                 }
                 while(!pending_tiles.jobs.empty())collect();

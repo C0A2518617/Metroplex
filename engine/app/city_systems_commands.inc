@@ -13,8 +13,15 @@
                     if (const auto target=message.number("target")) municipal_brush.target=static_cast<regional::MunicipalityId>(*target);
                     terrain_tool_mode=TerrainToolMode::None;
                     player_ui.screen=ui::UiScreen::City;
+                    // Territory painting owns world input and its own tray.
+                    // Do not retain the preceding road option/context: the
+                    // native snapshot would otherwise expose road controls
+                    // when the player paints over an existing road.
+                    player_ui.category=ui::BuildCategory::Data;
                     player_ui.tool=ui::PlayerTool::Select;
-                    player_ui.context_panel_open=true;
+                    player_ui.active_option=ui::UiControlId::CaptureOnly;
+                    player_ui.context_panel_open=false;
+                    player_ui.data_panel_open=false;
                     city_systems->brush={true,municipal_brush.erase,!municipal_undo.empty(),municipal_brush.radius,municipal_brush.target};
                     preview_upload_required=true;
                     continue;

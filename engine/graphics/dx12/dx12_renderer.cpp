@@ -2497,7 +2497,8 @@ void Dx12Renderer::create_building_mesh(const BuildingAssetCatalog& assets) {
             }
         }
     }
-    building_mesh_prototypes_ = std::move(mesh.prototypes);
+    building_mesh_prototypes_ = mesh.prototypes;
+    fallback_building_atlas_ = std::move(mesh);
     building_mesh_catalog_hash_ = assets.state_hash();
 }
 
@@ -13257,6 +13258,7 @@ void Dx12Renderer::shutdown() noexcept {
     ui_rgba_texture_.Reset(); ui_rgba_generation_=0; retained_ui_glass_={};
     index_count_ = 0;
     building_mesh_prototypes_.clear();
+    fallback_building_atlas_ = {};
     building_mesh_catalog_hash_ = 0U;
     building_texture_slices_ = 0;
     building_texture_bytes_ = 0;

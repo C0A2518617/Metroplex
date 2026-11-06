@@ -1,7 +1,107 @@
                 if (!simulation_priority_mode && preview_upload_required) {
                     information_regions_used = false;
-                    if (demolition_rail_hover_active && !demolition_rail_hover_edges.empty()) {
-                        const std::array<float, 4> color{1.0F, 0.20F, 0.24F, 0.96F};
+                    const auto apply_theme_to_valid_preview = [&](graphics::RoadRenderMesh& mesh,bool valid) {
+                        if (!valid) return;
+                        for(auto& vertex:mesh.vertices) {
+                            std::copy_n(theme_color.begin(),3U,vertex.color);
+                            vertex.asset_material=graphics::data_overlay_material_marker;
+                            vertex.authored_texture_id=0U;vertex.road_flags=vertex.road_profile=0U;
+                        }
+                        mesh.structural_values.assign(mesh.vertices.size(),0U);
+                    };
+                    const auto selected_entity = selection_overlay_enabled ?
+                        world_selection.current() : ui::SelectionRef{};
+                    const auto visual_selection = hovered_entity ? hovered_entity : selected_entity;
+                    const auto selected_train = selection_overlay_enabled ? train_selection.current() : std::nullopt;
+                    const auto visual_hovered_train = hovered_train && hovered_train!=selected_train ?
+                        hovered_train : std::nullopt;
+                    const auto entity_geometry = [&](ui::SelectionRef selection) {
+                        graphics::RoadRenderMesh surface;
+                        if (!entity_hover_enabled && !selection_overlay_enabled) return surface;
+                        if (selection.kind == ui::SelectionKind::Vehicle || selection.kind == ui::SelectionKind::Pedestrian) {
+                            if(selection.kind==ui::SelectionKind::Vehicle && selection.generation!=0U) {
+                                const auto& index=selection.generation==1U ? landscape_vehicle_pick_index : parcel_vehicle_pick_index;
+                                if(const auto* vehicle=index.find(selection.id,selection.generation))surface=index.mesh(*vehicle);
+                            } else if(selection.kind==ui::SelectionKind::Pedestrian && selection.generation==4U) {
+                                if(const auto* person=parcel_person_pick_index.find(selection.id,4U))surface=parcel_person_pick_index.mesh(*person);
+                            } else
+                            if (selection.kind==ui::SelectionKind::Pedestrian && selection.generation!=0U) {
+                                const auto& index=selection.generation==3U ? station_ambient_pick_index : station_pedestrian_pick_index;
+                                if(const auto* person=index.find(selection.id,selection.generation))
+                                    surface=index.mesh(*person);
+                            } else if (const auto actor=entity_pick_index.actor(selection.id))
+                                surface=graphics::selection_actor_mesh(*actor,renderer.road_actor_interpolation());
+                        } else if (selection.kind == ui::SelectionKind::Tree) {
+                            if(selection.generation==0U) {
+                                const auto tree=hovered_tree && hovered_tree->tree.stable_id==selection.id ? hovered_tree : selected_tree;
+                                if (tree && tree->tree.stable_id==selection.id) surface=graphics::selection_tree_mesh(*tree);
+                            } else {
+                                const auto& index=selection.generation==1U ? landscape_tree_pick_index :
+                                    selection.generation==2U ? placed_tree_pick_index : parcel_tree_pick_index;
+                                if(const auto* tree=index.find(selection.id,selection.generation))surface=index.mesh(*tree);
+                            }
+                        } else if (selection.kind == ui::SelectionKind::Utility) {
+                            const auto facility=std::find_if(utility_facility_placements.begin(),utility_facility_placements.end(),
+                                [&](const auto& value) { return value.id==selection.id &&
+                                    static_cast<std::uint32_t>(value.kind)+1U==selection.generation; });
+                            if(facility!=utility_facility_placements.end()) {
+                                const auto index=static_cast<std::size_t>(facility-utility_facility_placements.begin());
+                                if(index<utility_mesh_cache.size() && utility_mesh_cache[index].valid &&
+                                    utility_mesh_cache[index].revision==facility_visual_revision(*facility))
+                                    surface=utility_mesh_cache[index].mesh;
+                                else surface=graphics::build_utility_facility_mesh(facility->kind,facility->x,facility->z,
+                                    facility->rotation,&terrain_heightfield,false,true,authored_utility_model(facility->kind));
+                            }
+                        } else if (selection.kind == ui::SelectionKind::Civic) {
+                            const auto facilities=visual_civic.facilities();
+                            const auto facility=std::find_if(facilities.begin(),facilities.end(),
+                                [&](const auto& value) {return value.id==selection.id;});
+                            if(facility!=facilities.end()) surface=graphics::build_civic_facility_mesh(*facility,&terrain_heightfield);
+                        } else if (selection.kind == ui::SelectionKind::Road) {
+                            if(const auto* mesh=road_cache.segment_mesh(selection.id)) surface=*mesh;
+                        } else if (selection.kind == ui::SelectionKind::Station || selection.kind == ui::SelectionKind::Depot) {
+                            surface=graphics::rail_object_render_mesh(renderer.rail_mesh_for_selection(),cached_rail_object_ranges,
+                                selection.kind==ui::SelectionKind::Station ? graphics::RailObjectKind::Station :
+                                    graphics::RailObjectKind::Depot,selection.id);
+                        }
+                        return surface;
+                    };
+                    graphics::RoadRenderMesh entity_overlay;
+                    auto fill=theme_color,accent=theme_accent_color;
+                    fill[3]=0.40F;accent[3]=0.98F;
+                    const double stroke=std::clamp(camera.world_height /
+                        static_cast<double>(std::max(1U,window.height()))*0.85,0.018,1.5);
+                    const auto overlay_eye=camera.eye_position();
+                    const auto append_entity_overlay = [&](const graphics::RoadRenderMesh& surface) {
+                        if (!surface.vertices.empty() && !surface.indices.empty())
+                            (void)append_rail_preview_mesh(entity_overlay,graphics::entity_hover_overlay(surface,
+                                overlay_eye,stroke,fill,accent));
+                    };
+                    const auto append_selection_overlay = [&](ui::SelectionRef selection) {
+                        if (selection.kind != ui::SelectionKind::Building) {
+                            append_entity_overlay(entity_geometry(selection));return;
+                        }
+                        auto* entry=selection_building_body(selection);
+                        if(!entry)return;
+                        if(!entry->overlay_valid || entry->eye!=overlay_eye || entry->stroke!=stroke ||
+                            entry->fill!=fill || entry->accent!=accent) {
+                            entry->eye=overlay_eye;entry->stroke=stroke;entry->fill=fill;entry->accent=accent;
+                            entry->overlay=graphics::entity_hover_overlay(entry->body,overlay_eye,stroke,fill,accent);
+                            entry->overlay_valid=true;
+                        }
+                        (void)append_rail_preview_mesh(entity_overlay,entry->overlay);
+                    };
+                    append_selection_overlay(visual_selection);
+                    if (selected_entity && selected_entity!=visual_selection)
+                        append_selection_overlay(selected_entity);
+                    if (selected_train && selected_train_geometry_identity == selected_train)
+                        append_entity_overlay(selected_train_geometry);
+                    if (entity_hover_enabled && visual_hovered_train && hovered_train_geometry_identity == visual_hovered_train)
+                        append_entity_overlay(hovered_train_geometry);
+                    if (!entity_overlay.vertices.empty() && !entity_overlay.indices.empty()) {
+                        renderer.set_preview_mesh(std::move(entity_overlay));
+                    } else if (!hovered_entity && demolition_rail_hover_active && !demolition_rail_hover_edges.empty()) {
+                        auto color=theme_color;color[3]=0.96F;
                         renderer.set_preview_mesh(graphics::build_rail_service_preview_mesh(
                                 rail_network, demolition_rail_hover_edges,
                                 std::span<const rail::RailServiceStop>{}, color, &terrain_heightfield,
@@ -36,11 +136,14 @@
                                         footprint_preview, &terrain_heightfield, PlacementPreviewStyle::Footprint));
                                 }
                             }
-                            const auto color = !station_module_preview.valid ?
+                            auto color = !station_module_preview.valid ?
                                 std::array<float, 4>{1.F,.14F,.12F,.52F} :
                                 request.operation == app::StationModuleOperation::Remove ?
                                     std::array<float, 4>{1.F,.65F,.12F,.52F} :
                                     std::array<float, 4>{.20F,.95F,.52F,.46F};
+                            if (station_module_preview.valid && request.operation != app::StationModuleOperation::Remove) {
+                                color=theme_color;color[3]=.46F;
+                            }
                             for (auto& vertex : ghost.vertices) {
                                 vertex.road_profile = vertex.road_flags = vertex.asset_material = 0U;
                                 std::copy(color.begin(), color.end(), vertex.color);
@@ -50,11 +153,13 @@
                         }
                         renderer.set_preview_mesh(std::move(ghost));
                     } else if (station_extension_active) {
-                        renderer.set_preview_mesh(station_occupied_preview_mesh(
+                        auto mesh=station_occupied_preview_mesh(
                             station_extension_preview.placement, station_extension_preview.site.protected_footprints(),
-                            &terrain_heightfield));
+                            &terrain_heightfield);
+                        apply_theme_to_valid_preview(mesh,station_extension_preview.placement.valid);
+                        renderer.set_preview_mesh(std::move(mesh));
                     } else if (catalog_visual_capture || japan_night_showcase || playable_city_capture ||
-                        (player_ui.category == ui::BuildCategory::Data && !information_view_active)) {
+                        (player_ui.category == ui::BuildCategory::Data && !information_view_active && !municipal_brush.active)) {
                         renderer.set_preview_mesh({});
                     } else if (road_upgrade_mode || rail_upgrade_mode) {
                         graphics::RoadRenderMesh mesh;
@@ -94,6 +199,7 @@
                                     static_cast<float>(terrain_heightfield.sample_render_height(candidate.x,candidate.z))+.12F,
                                     true,prop_preview_valid));
                         }
+                        apply_theme_to_valid_preview(mesh,prop_preview_valid);
                         renderer.set_preview_mesh(mesh);
                     } else if (prop_remove) {
                         if (prop_remove_target && *prop_remove_target < placed_props.size()) {
@@ -277,6 +383,7 @@
                             const auto facility_preview_started = std::chrono::steady_clock::now();
                             auto facility_preview = utility_facility_model_preview(
                                 utility_facility_preview, *utility_facility_mode);
+                            apply_theme_to_valid_preview(facility_preview,utility_facility_preview.valid);
                             const auto network = *utility_facility_mode ==
                                     ui::UtilityFacilityKind::WaterPlant ?
                                 ui::UtilityNetworkKind::Water :
@@ -314,6 +421,7 @@
                                 vertex.color[1] = civic_placement_preview.valid ? .85F : .20F;
                                 vertex.color[2] = .35F;
                             }
+                        apply_theme_to_valid_preview(ghost,civic_placement_preview.valid);
                         renderer.set_preview_mesh(transform_asset_mesh(std::move(ghost),
                             civic_placement_preview.footprint.x,civic_placement_preview.footprint.z,
                             civic_placement_preview.footprint.rotation));
@@ -330,15 +438,16 @@
                             renderer.set_preview_mesh(graphics::build_civic_facility_mesh(
                                 showcase, &terrain_heightfield));
                         } else {
-                            renderer.set_preview_mesh(
-                                graphics::build_civic_facility_preview_mesh(
+                            auto ghost=graphics::build_civic_facility_preview_mesh(
                                     civic_service,
                                     civic::CivicFacilityArchetype::Standard,
                                     civic_placement_preview.footprint.x,
                                     civic_placement_preview.footprint.z,
                                     civic_placement_preview.footprint.rotation,
                                     &terrain_heightfield,
-                                    civic_placement_preview.valid));
+                                    civic_placement_preview.valid);
+                            apply_theme_to_valid_preview(ghost,civic_placement_preview.valid);
+                            renderer.set_preview_mesh(std::move(ghost));
                         }
                     } else if (player_ui.category == ui::BuildCategory::Rail &&
                         player_ui.tool == ui::PlayerTool::Rail &&
@@ -348,14 +457,17 @@
                             player_ui.active_option == ui::UiControlId::RailStationUnderground ||
                             player_ui.active_option == ui::UiControlId::RailStationLocal ||
                             player_ui.active_option == ui::UiControlId::RailStationCentral || player_ui.active_option == ui::UiControlId::RailStationIsland)) {
-                        renderer.set_preview_mesh(station_occupied_preview_mesh(
+                        auto mesh=station_occupied_preview_mesh(
                             rail_station_placement_preview, rail_station_placement_site.protected_footprints(),
-                            &terrain_heightfield));
+                            &terrain_heightfield);
+                        apply_theme_to_valid_preview(mesh,rail_station_placement_preview.valid);
+                        renderer.set_preview_mesh(std::move(mesh));
                     } else if (player_ui.category == ui::BuildCategory::Rail &&
                         player_ui.tool == ui::PlayerTool::Rail &&
                         player_ui.active_option == ui::UiControlId::RailDepot) {
-                        renderer.set_preview_mesh(placement_preview_mesh(
-                            rail_depot_placement_preview, &terrain_heightfield));
+                        auto mesh=placement_preview_mesh(rail_depot_placement_preview, &terrain_heightfield);
+                        apply_theme_to_valid_preview(mesh,rail_depot_placement_preview.valid);
+                        renderer.set_preview_mesh(std::move(mesh));
                     } else if (civic_view) {
                         std::vector<double> values;
                         values.reserve(visual_civic.chunks().size());
@@ -447,6 +559,31 @@
                          player_ui.active_option == ui::UiControlId::RailTrackUnderground) &&
                         rail_pending_start.has_value()) {
                         const auto preview_elevation = rail_selected_elevation;
+                        std::vector<rail::RailSnapTarget> preview_connections;
+                        const auto add_preview_connection = [&](const std::optional<rail::RailSnapTarget>& snap) {
+                            if (!snap) return;
+                            preview_connections.push_back(*snap);
+                            if (rail_track_count == 2U &&
+                                (rail_current_path_has_paired_path || rail_current_bundle_branch)) {
+                                if (const auto partner = rail_network.parallel_track_target(*snap))
+                                    preview_connections.push_back(*partner);
+                            }
+                        };
+                        add_preview_connection(rail_pending_start_snap);
+                        add_preview_connection(rail_cursor_snap);
+                        const auto preview_structure_modes = [&](std::span<const RailWorldPoint> centre,
+                            std::span<const double> heights) {
+                            std::vector<rail::RailElevationMode> modes;
+                            if (centre.size() < 2U || heights.size() != centre.size()) return modes;
+                            for (std::size_t i = 1; i < centre.size(); ++i) {
+                                rail::RailTrackPlacementRequest request{centre[i-1].x, centre[i-1].y,
+                                    centre[i].x, centre[i].y, preview_elevation};
+                                request.start_elevation = heights[i-1]; request.end_elevation = heights[i];
+                                request.automatic_structure = rail_smooth_grade;
+                                modes.push_back(rail::classify_rail_structure(request, terrain_heightfield));
+                            }
+                            return modes;
+                        };
                         const auto build_preview_path = [&](std::span<const RailWorldPoint> path,
                             unsigned track_count) {
                             std::vector<double> preview_x;
@@ -457,8 +594,16 @@
                                 preview_x.push_back(point.x);
                                 preview_z.push_back(point.y);
                             }
+                            // These are the same implicit-height requests that
+                            // commit uses for an individual path, including its
+                            // automatic water-bridge validation.
+                            const bool validate_automatic_bridge = !construction_anarchy &&
+                                (rail_track_count == 1U || (rail_track_count == 2U &&
+                                    rail_current_path_crossover && !rail_current_path_has_paired_path));
                             return graphics::build_rail_preview_mesh(preview_x, preview_z,
-                                track_count, preview_elevation, &terrain_heightfield,rail_alignment_heights(path));
+                                track_count, preview_elevation, &terrain_heightfield,rail_alignment_heights(path),
+                                {}, preview_connections, validate_automatic_bridge ? &rail_network : nullptr,
+                                validate_automatic_bridge ? &water_geography : nullptr);
                         };
                         const unsigned preview_track_count = rail_track_count == 4U ? 4U :
                             (rail_track_count == 2U && !rail_current_path_crossover &&
@@ -477,6 +622,7 @@
                                 const auto segments = requests.size()/2U;
                                 for (std::size_t lane = 0; lane < 2U && segments > 0U; ++lane) {
                                     std::vector<double> x, z, heights;
+                                    std::vector<rail::RailElevationMode> modes;
                                     const auto& first = requests[lane*segments];
                                     x.push_back(first.start_x); z.push_back(first.start_z);
                                     heights.push_back(*first.start_elevation);
@@ -484,9 +630,10 @@
                                         const auto& request = requests[lane*segments+i];
                                         x.push_back(request.end_x); z.push_back(request.end_z);
                                         heights.push_back(*request.end_elevation);
+                                        modes.push_back(request.shared_structure.value_or(preview_elevation));
                                     }
                                     const auto mesh = graphics::build_rail_preview_mesh(x, z, 1U,
-                                        preview_elevation, &terrain_heightfield, heights);
+                                        preview_elevation, &terrain_heightfield, heights, modes, preview_connections);
                                     (void)append_rail_preview_mesh(rail_preview, mesh);
                                 }
                             } else {
@@ -508,19 +655,27 @@
                                 heights.front() = rail_pending_start_snap->elevation;
                             if (!heights.empty() && merge_tapers[1] > 0.0 && rail_cursor_snap)
                                 heights.back() = rail_cursor_snap->elevation;
+                            const auto modes = preview_structure_modes(centre, heights);
                             for (const double offset : {-2.2, 2.2}) {
                                 const auto lane = rail_tapered_path(rail_current_path, offset, merge_tapers[0], merge_tapers[1]);
                                 if (lane.size() != centre.size() || lane.size() < 2U) continue;
                                 std::vector<double> x, z;
                                 for (const auto& point : lane) { x.push_back(point.x); z.push_back(point.y); }
                                 const auto lane_preview = graphics::build_rail_preview_mesh(x, z, 1U,
-                                    preview_elevation, &terrain_heightfield, heights);
+                                    preview_elevation, &terrain_heightfield, heights, modes, preview_connections);
                                 (void)append_rail_preview_mesh(rail_preview, lane_preview);
                             }
                         }
                         const auto preview_continuation = preview_track_count == 4U ?
                             rail_four_track_continuation(rail_current_path, rail_pending_start_snap) : std::nullopt;
                         if (preview_continuation) {
+                            for (const auto& connection : preview_continuation->allowed_connections) {
+                                rail::RailSnapTarget target{};
+                                target.kind = rail::RailSnapKind::Node;
+                                target.x = connection.x; target.z = connection.z;
+                                target.elevation = preview_continuation->start_elevations[connection.lane];
+                                preview_connections.push_back(target);
+                            }
                             auto heights = rail_alignment_heights(preview_continuation->centre);
                             if (heights.empty()) {
                                 const double offset = preview_elevation == rail::RailElevationMode::Elevated ? 6.0 :
@@ -528,6 +683,7 @@
                                 for (const auto& point : preview_continuation->centre)
                                     heights.push_back(terrain_heightfield.sample_render_height(point.x, point.y) + offset);
                             }
+                            const auto modes = preview_structure_modes(preview_continuation->centre, heights);
                             for (std::size_t lane = 0; lane < preview_continuation->paths.size(); ++lane) {
                                 const auto& path = preview_continuation->paths[lane];
                                 if (path.size() != heights.size() || path.size() < 2U) continue;
@@ -536,7 +692,7 @@
                                 std::vector<double> x, z;
                                 for (const auto& point : path) { x.push_back(point.x); z.push_back(point.y); }
                                 const auto mesh = graphics::build_rail_preview_mesh(x, z, 1U,
-                                    preview_elevation, &terrain_heightfield, lane_heights);
+                                    preview_elevation, &terrain_heightfield, lane_heights, modes, preview_connections);
                                 (void)append_rail_preview_mesh(rail_preview, mesh);
                             }
                         } else if (preview_track_count == 4U) {
@@ -547,12 +703,13 @@
                                 for (const auto& point : rail_current_path)
                                     heights.push_back(terrain_heightfield.sample_render_height(point.x, point.y) + vertical_offset);
                             }
+                            const auto modes = preview_structure_modes(rail_current_path, heights);
                             for (const double offset : {-6.6, -2.2, 2.2, 6.6}) {
                                 const auto lane = rail_offset_path(rail_current_path, offset);
                                 std::vector<double> x, z;
                                 for (const auto& point : lane) { x.push_back(point.x); z.push_back(point.y); }
                                 const auto lane_preview = graphics::build_rail_preview_mesh(x, z, 1U,
-                                    preview_elevation, &terrain_heightfield, heights);
+                                    preview_elevation, &terrain_heightfield, heights, modes, preview_connections);
                                 (void)append_rail_preview_mesh(rail_preview, lane_preview);
                             }
                         }
@@ -568,9 +725,7 @@
                         const std::array<float, 4> preview_color =
                             !construction_anarchy && !rail_current_path_valid ?
                             std::array<float, 4>{1.0F, 0.28F, 0.34F, 0.94F} :
-                            (rail_cursor_snap || rail_pending_start_snap ?
-                                std::array<float, 4>{0.32F, 0.96F, 0.55F, 0.94F} :
-                                std::array<float, 4>{0.24F, 0.80F, 1.0F, 0.90F});
+                            std::array<float, 4>{theme_color[0], theme_color[1], theme_color[2], 0.90F};
                         for (auto& vertex : rail_preview.vertices) {
                             vertex.color[0] = preview_color[0];
                             vertex.color[1] = preview_color[1];
@@ -622,13 +777,13 @@
                             for (const auto& grid_preview : road_grid_preview_states) {
                                 const auto part = preview_mesh(grid_preview, &terrain_heightfield,
                                     selected_corridor_runtime(), nullptr, false,
-                                    camera.world_height, corridor_runtime.bindings());
+                                    camera.world_height, corridor_runtime.bindings(), theme_color, theme_accent_color);
                                 if (!append_rail_preview_mesh(road_mesh, part)) break;
                             }
                         } else if (road_tool.placing()) {
                             road_mesh = preview_mesh(road_preview_state, &terrain_heightfield,
                                 selected_corridor_runtime(), &road_tool.snap_settings(), true,
-                                camera.world_height, corridor_runtime.bindings());
+                                camera.world_height, corridor_runtime.bindings(), theme_color, theme_accent_color);
                         }
                         if (road_pointer_active) {
                             auto cursor_elevation = cursor_surface_elevation + road_height_offset;

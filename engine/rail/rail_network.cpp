@@ -705,6 +705,33 @@ static void apply_construction_curve_limits(std::vector<RailEdge>& edges,
     }
 }
 
+RailElevationMode classify_rail_structure(const RailTrackPlacementRequest& request,
+    const terrain::TerrainHeightfield& terrain) {
+    if (request.shared_structure) return *request.shared_structure;
+    if (!request.automatic_structure || !request.start_elevation || !request.end_elevation ||
+        !std::isfinite(*request.start_elevation) || !std::isfinite(*request.end_elevation) ||
+        !std::isfinite(request.start_x) || !std::isfinite(request.start_z) ||
+        !std::isfinite(request.end_x) || !std::isfinite(request.end_z)) return request.elevation_mode;
+    const auto length = std::hypot(request.end_x - request.start_x, request.end_z - request.start_z);
+    if (!std::isfinite(length)) return request.elevation_mode;
+    double minimum_clearance = std::numeric_limits<double>::infinity();
+    double maximum_clearance = -minimum_clearance;
+    const auto probes = static_cast<int>(std::clamp(std::ceil(length / 2.0), 2.0, 4096.0));
+    for (int i = 0; i <= probes; ++i) {
+        const double t = static_cast<double>(i) / probes;
+        const double clearance = std::lerp(*request.start_elevation, *request.end_elevation, t) -
+            terrain.sample_render_height(std::lerp(request.start_x, request.end_x, t),
+                std::lerp(request.start_z, request.end_z, t));
+        minimum_clearance = std::min(minimum_clearance, clearance);
+        maximum_clearance = std::max(maximum_clearance, clearance);
+    }
+    // Shallow cuts use earthworks; covered track is a tunnel. Low raised
+    // formations, including station boarding slabs, remain on the surface.
+    return minimum_clearance < -5.90 ? RailElevationMode::Underground :
+        minimum_clearance < -0.02 ? RailElevationMode::Surface :
+        maximum_clearance > rail_station_boarding_height ? RailElevationMode::Elevated : RailElevationMode::Surface;
+}
+
 RailConstructionResult RailNetwork::validate_track(
     const RailTrackPlacementRequest& request,
     const terrain::TerrainHeightfield& terrain,
@@ -728,31 +755,7 @@ RailConstructionResult RailNetwork::validate_track(
         request.end_elevation.value_or(elevation_for_mode(end.height,request.elevation_mode)) -
         request.start_elevation.value_or(elevation_for_mode(start.height,request.elevation_mode))) / result.length;
     result.maximum_grade = horizontal_grade;
-    result.applied_mode = request.elevation_mode;
-    if (request.automatic_structure && !request.shared_structure && request.start_elevation && request.end_elevation) {
-        double minimum_clearance = std::numeric_limits<double>::infinity();
-        double maximum_clearance = -minimum_clearance;
-        const auto probes = std::clamp(static_cast<int>(std::ceil(result.length / 2.0)), 2, 4096);
-        for (int i = 0; i <= probes; ++i) {
-            const double t = static_cast<double>(i) / probes;
-            const double clearance = std::lerp(*request.start_elevation, *request.end_elevation, t) -
-                terrain.sample_render_height(std::lerp(request.start_x, request.end_x, t),
-                    std::lerp(request.start_z, request.end_z, t));
-            minimum_clearance = std::min(minimum_clearance, clearance);
-            maximum_clearance = std::max(maximum_clearance, clearance);
-        }
-        // Open cuts continue until the railhead has 5.6 m clearance plus
-        // 0.3 m ground cover. They are real terrain edits in the transactional
-        // builder; merely relabelling a shallow negative rail as tunnel would
-        // create a long exposed concrete tube.
-        // A low formation can be supported by surface earthworks. In particular,
-        // a station boarding slab is above the track-bed datum; its height must
-        // not imply a viaduct. Explicit elevated stations retain their mode.
-        result.applied_mode = minimum_clearance < -5.90 ? RailElevationMode::Underground :
-            minimum_clearance < -0.02 ? RailElevationMode::Surface :
-            maximum_clearance > rail_station_boarding_height ? RailElevationMode::Elevated : RailElevationMode::Surface;
-    }
-    if (request.shared_structure) result.applied_mode = *request.shared_structure;
+    result.applied_mode = classify_rail_structure(request, terrain);
     if (!request.ignore_environment_constraints && (request.start_elevation || request.end_elevation) &&
         result.applied_mode!=RailElevationMode::Underground) {
         const double h0=request.start_elevation.value_or(elevation_for_mode(start.height,request.elevation_mode));

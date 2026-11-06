@@ -6,6 +6,7 @@ export interface UiSessionState {
   constructionGroup?: ConstructionGroup;
   transportCategory: "track" | "station" | "service";
   transportSelection: string;
+  municipalityTarget: number;
   detailsExpanded: boolean;
 }
 
@@ -13,6 +14,7 @@ export const uiSessionStore = createExternalStore<UiSessionState>({
   activeFeature: null,
   transportCategory: "track",
   transportSelection: "rail.track.double",
+  municipalityTarget: 0,
   detailsExpanded: false,
 });
 

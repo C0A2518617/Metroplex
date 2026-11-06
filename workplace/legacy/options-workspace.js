@@ -87,7 +87,7 @@
     if (node.querySelector('[data-audio-channel],#settingsMute,#audioTestButton')) return 'audio';
     if (node.querySelector('#settingsAutosave,#settingsResetOpen')) return 'storage';
     if (node.querySelector('#settingsPanSpeed,#settingsZoomSpeed,#settingsEdgeScroll')) return 'input';
-    if (node.querySelector('#materialThemeLabel,#materialGlassOpacity,#materialReduceMotion,#materialReduceTransparency,#materialHighContrast,#uiScale,[data-ui-density]')) return 'interface';
+    if (node.querySelector('#materialThemeLabel,#themeColorsLabel,#materialGlassOpacity,#materialReduceMotion,#materialReduceTransparency,#materialHighContrast,#uiScale,[data-ui-density]')) return 'interface';
     if (node.querySelector('#cityToolsBtn,#disasterToolsBtn')) return 'gameplay';
     return 'graphics';
   }

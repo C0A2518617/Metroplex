@@ -136,6 +136,7 @@ foreach(test_name IN ITEMS
     metroplex_city_networks_ui_tests
     metroplex_news_feed_ui
     metroplex_performance_speed_ui
+    metroplex_regional_network_ui_tests
     metroplex_stage1_ui
 )
     if(TEST "${test_name}")

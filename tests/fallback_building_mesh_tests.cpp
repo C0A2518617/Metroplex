@@ -1,5 +1,6 @@
 #include "engine/graphics/fallback_building_mesh.h"
 #include "engine/graphics/parcel_buildings.h"
+#include "engine/graphics/entity_selection.h"
 
 #include <algorithm>
 #include <array>
@@ -351,6 +352,16 @@ int main() {
             "atlas geometry is empty") ||
         !require(atlas.vertices.size() < 100'000U && atlas.indices.size() < 200'000U,
             "shared fallback mesh atlas exceeded its bounded low-poly budget")) return 1;
+
+    const auto& selectable_asset=catalog.archetypes().front();
+    BuildingInstance selectable{};selectable.position_x=120.F;selectable.position_y=7.F;
+    selectable.position_z=-45.F;selectable.rotation=.37F;selectable.scale=.8F;
+    const auto selectable_mesh=selection_fallback_building_mesh(atlas,selectable_asset,selectable);
+    const double above[]{120.0,500.0,-45.0},down[]{0.0,-1.0,0.0};
+    const double away[]{1000.0,500.0,1000.0};
+    if(!require(!selectable_mesh.indices.empty(),"fallback selection geometry missing") ||
+        !require(selection_mesh_ray(selectable_mesh,above,down,1000.0).has_value(),"fallback ray misses visible building") ||
+        !require(!selection_mesh_ray(selectable_mesh,away,down,1000.0),"fallback ray selects a distant building")) return 1;
 
     constexpr std::uint32_t common_near_surface_mask =
         surface_bit(FallbackBuildingSurface::Wall) |

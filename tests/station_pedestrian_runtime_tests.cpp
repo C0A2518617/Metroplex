@@ -53,7 +53,9 @@ void invariants() {
     for(unsigned i=0;i<30;++i)a.synchronize(fixture.network,fixture.roads,fixture.terrain);
     require(a.visual_revision()==revision&&a.statistics().ticks==ticks,"paused synchronize advanced animation");
     for(std::size_t i=0;i<agents.size();++i)require(agents[i].position==a.agents()[i].position&&agents[i].id==a.agents()[i].id,"paused identity or motion changed");
-    a.reset();a.synchronize(fixture.network,fixture.roads,fixture.terrain);
+    const auto previous_identity_epoch=a.identity_epoch();
+    a.reset();require(a.identity_epoch()!=previous_identity_epoch,"reset reused passenger identity epoch");
+    a.synchronize(fixture.network,fixture.roads,fixture.terrain);
     rail::StationPedestrianRuntime fresh(graphics::road_pedestrian_access_query());fresh.synchronize(fixture.network,fixture.roads,fixture.terrain);
     for(unsigned i=0;i<30;++i){a.tick(fixture.network,absent);fresh.tick(fixture.network,absent);}
     require(a.agents().size()==fresh.agents().size(),"reset did not reconstruct deterministically");

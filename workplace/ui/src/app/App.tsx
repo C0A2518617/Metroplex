@@ -41,11 +41,12 @@ export function installFeatureController(): void {
   window.MetroplexUI = {
     openFeature(id) {
       if (!features.has(id)) {
-        patchUiSession({ activeFeature: null });
+        patchUiSession({ activeFeature: null, municipalityTarget: 0 });
         setConstructionMode(false);
         return false;
       }
-      patchUiSession({ activeFeature: id, constructionGroup: constructionGroup(id, window.MetroplexBuildCategory) });
+      patchUiSession({ activeFeature: id, constructionGroup: constructionGroup(id, window.MetroplexBuildCategory),
+        ...(id === "municipality" ? {} : { municipalityTarget: 0 }) });
       window.dispatchEvent(new Event("metroplex:news-close-report"));
       document.getElementById("articleLayer")?.classList.remove("open", "is-expanded");
       document.getElementById("feedPanel")?.classList.remove("open");
@@ -54,11 +55,14 @@ export function installFeatureController(): void {
     },
     closeFeature() {
       animateConstructionExit();
-      patchUiSession({ activeFeature: null });
+      patchUiSession({ activeFeature: null, municipalityTarget: 0 });
       setConstructionMode(false);
     },
     activeFeature() {
       return uiSessionStore.getSnapshot().activeFeature;
+    },
+    setMunicipalityTarget(id) {
+      patchUiSession({ municipalityTarget: Number.isSafeInteger(id) && id > 0 ? id : 0 });
     },
   };
 }

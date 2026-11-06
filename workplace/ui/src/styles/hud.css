@@ -164,7 +164,10 @@ body[data-ui-density] { --hud-height: 142px; }
 #frame .mp-icon-btn { width: 30px; height: 30px; flex: none; border-radius: 50% !important; display: grid !important; place-items: center; font-size: 18px !important; line-height: 1; color: var(--mp-ui-muted, #c0ccd8) !important; }
 #frame .mp-icon-btn:hover { background: rgba(255, 255, 255, .08) !important; color: var(--text, #fff) !important; }
 #frame .mp-hud-sep { width: 1px; height: 26px; margin: 0 4px; background: var(--material-rim, rgba(255, 255, 255, .12)); flex: none; }
-#frame .mp-hud-demand { display: flex; gap: 4px; align-items: flex-end; height: 38px; padding: 3px 8px !important; border-radius: 9px; flex: none; }
+#frame .mp-hud-demand { position:relative; display: flex; gap: 4px; align-items: flex-end; height: 38px; padding: 3px 8px !important; border-radius: 9px; flex: none; }
+#frame .mp-demand-tooltip { display:none; position:absolute; left:50%; bottom:calc(100% + 8px); transform:translateX(-50%); z-index:60; min-width:max-content; padding:8px 10px; text-align:left; color:var(--mp-ui-text); background:var(--mp-ui-dark); border:1px solid var(--mp-ui-light); border-radius:8px; font:var(--mp-type-caption) var(--mp-font-ui); line-height:var(--mp-leading-normal); pointer-events:none; }
+#frame .mp-demand-tooltip span { display:block; }
+#frame .mp-hud-demand:hover .mp-demand-tooltip, #frame .mp-hud-demand:focus-visible .mp-demand-tooltip { display:block; }
 #frame .mp-hud-demand:hover, .mp-hud-stat:hover { background: rgba(255, 255, 255, .07) !important; }
 #frame .mp-demand { position: relative; width: 10px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
 #frame .mp-demand i { width: 100%; max-height: calc(100% - 12px); min-height: 2px; border-radius: 2px 2px 0 0; background: #4fd18b; }
@@ -353,6 +356,9 @@ body[data-material-motion="reduce"] #frame .mp-build-flyout { animation: none; }
 }
 #frame .mp-info-head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px 2px; }
 #frame .mp-info-head b { font-size: var(--mp-type-caption); }
+#frame .mp-info-selector { display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%; padding:8px 10px; color:var(--mp-ui-text); background:var(--mp-ui-raised); border:1px solid var(--mp-ui-light); border-radius:8px; font:inherit; cursor:pointer; }
+#frame .mp-info-selector span:last-child { color:var(--mp-ui-accent); }
+#frame .mp-info .mp-info-close { margin-left: auto; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--mp-ui-muted, #c0ccd8); font-size: 18px; cursor: pointer; }
 #frame .mp-info .mp-info-close { margin-left: auto; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--mp-ui-muted, #c0ccd8); font-size: 18px; cursor: pointer; }
 #frame .mp-info .mp-info-close:hover { background: rgba(255, 255, 255, .1); }
 #frame .mp-info-group-label { margin: 8px 2px 4px; font-size: var(--mp-type-caption); color: var(--mp-ui-muted, #a6b5c3); letter-spacing: .04em; }
@@ -368,6 +374,11 @@ body[data-material-motion="reduce"] #frame .mp-build-flyout { animation: none; }
 #frame .mp-info-ramp { height: 10px; border-radius: 5px; }
 #frame .mp-info-scale { display: flex; justify-content: space-between; margin-top: 4px; font-size: var(--mp-type-caption); color: var(--mp-ui-muted, #c0ccd8); }
 #frame .mp-info-hint { margin: 8px 0 0; font-size: var(--mp-type-caption); color: var(--mp-ui-muted, #a6b5c3); }
+#frame .mp-info-operations { display:flex; flex-direction:column; gap:5px; margin-top:12px; padding-top:10px; border-top:1px solid var(--mp-ui-light); }
+#frame .mp-info-operations button { display:flex; align-items:center; gap:8px; width:100%; padding:8px; text-align:left; color:var(--mp-ui-text); background:var(--mp-ui-raised); border:1px solid var(--mp-ui-light); border-radius:7px; font:inherit; cursor:pointer; }
+#frame .mp-info-operations button:hover { background:var(--ui-face-raised, #354b58); }
+#frame .mp-info-operations i { width:8px; height:20px; border-radius:4px; flex:none; }
+#frame .mp-info-operations p { margin:4px 0; color:var(--mp-ui-muted); }
 
 /* ---------- inspector (right, beside whatever the right dock shows) ---------- */
 :root body #frame #inspectorPanel {

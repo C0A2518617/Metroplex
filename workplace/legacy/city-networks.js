@@ -21,22 +21,22 @@
     style.textContent = `
       #cityNetworksPanel[hidden] { display:none !important; }
       #cityNetworksPanel { position:fixed;inset:0;z-index:180;display:grid;place-items:center;background:#07131ccc;padding:16px;pointer-events:auto; }
-      #cityNetworksDialog { color:#e2edf4;background:#12212cf7;border:1px solid #6c8794;border-radius:12px;box-shadow:0 18px 70px #0009;max-width:960px;width:min(960px,100%);max-height:90vh;display:flex;flex-direction:column; }
-      #cityNetworksDialog .network-head { display:flex;gap:16px;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid #435b68; }
-      #cityNetworksDialog h2,#cityNetworksDialog h3 { margin:0;font-size:17px; }
-      #cityNetworksDialog .network-body { padding:16px;overflow:auto;display:grid;gap:20px; }
-      #cityNetworksDialog section { min-width:0;display:grid;gap:10px; }
-      #cityNetworksDialog p { margin:0;color:#b8ccd8;font-size:var(--mp-type-caption);line-height:1.6; }
+      #cityNetworksDialog { color:var(--mp-ui-text);background:var(--material-panel,#12212cf7);border:1px solid var(--material-rim,var(--mp-ui-light));border-radius:var(--mp-radius-panel);box-shadow:var(--material-shadow,0 18px 70px #0009);max-width:960px;width:min(960px,100%);max-height:90vh;display:flex;flex-direction:column;font:var(--mp-type-caption)/var(--mp-leading-normal) var(--mp-font-ui); }
+      #cityNetworksDialog .network-head { display:flex;gap:16px;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--mp-ui-light); }
+      #cityNetworksDialog h2,#cityNetworksDialog h3 { margin:0;font-size:var(--mp-type-heading); }
+      #cityNetworksDialog .network-body { padding:16px;overflow:auto;display:grid;gap:12px; }
+      #cityNetworksDialog section { min-width:0;display:grid;gap:10px;padding:14px;border:1px solid var(--mp-ui-light);border-radius:10px;background:var(--material-content,rgba(255,255,255,.04)); }
+      #cityNetworksDialog p { margin:0;color:var(--mp-ui-muted);font-size:var(--mp-type-caption);line-height:1.6; }
       #cityNetworksDialog dl { display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:0; }
-      #cityNetworksDialog .network-metric { padding:8px;background:#203442;border-radius:6px; }
-      #cityNetworksDialog dt { color:#b8ccd8;font-size:var(--mp-type-caption); }
-      #cityNetworksDialog dd { margin:4px 0 0;font-size:18px;font-variant-numeric:tabular-nums; }
+      #cityNetworksDialog .network-metric { padding:8px 10px;background:var(--mp-ui-raised);border-radius:8px; }
+      #cityNetworksDialog dt { color:var(--mp-ui-muted);font-size:var(--mp-type-caption); }
+      #cityNetworksDialog dd { margin:4px 0 0;font-size:var(--mp-type-title);font-variant-numeric:tabular-nums; }
       #cityNetworksDialog .network-policy { display:flex;gap:12px;flex-wrap:wrap;align-items:center; }
       #cityNetworksDialog label { display:flex;align-items:center;gap:8px;font-size:var(--mp-type-caption); }
       #cityNetworksDialog input { width:160px;max-width:30vw; }
-      #cityNetworksDialog button { cursor:pointer;background:#29485b;color:#e2edf4;border:1px solid #688594;border-radius:5px;padding:7px 12px; }
+      #cityNetworksDialog button { cursor:pointer;background:var(--mp-ui-raised);color:var(--mp-ui-text);border:1px solid var(--mp-ui-light);border-radius:8px;padding:7px 12px;font:inherit; }
       #cityNetworksDialog button:disabled { opacity:.5;cursor:default; }
-      #cityNetworksDialog button:focus-visible,#cityNetworksDialog input:focus-visible { outline:2px solid #8cdbff;outline-offset:3px; }
+      #cityNetworksDialog button:focus-visible,#cityNetworksDialog input:focus-visible { outline:2px solid var(--mp-ui-accent);outline-offset:3px; }
       #cityNetworksDialog table { width:100%;font-size:var(--mp-type-caption);border-collapse:collapse;white-space:nowrap; }
       #cityNetworksDialog td,#cityNetworksDialog th { padding:6px 9px;text-align:right;border-bottom:1px solid #345060; }
       #cityNetworksDialog th:first-child,#cityNetworksDialog td:first-child { text-align:left; }
@@ -47,7 +47,7 @@
     dialog.setAttribute('role','dialog'); dialog.setAttribute('aria-modal','true');
     dialog.setAttribute('aria-labelledby','cityNetworksTitle');
     const head = make('div',dialog); head.className = 'network-head';
-    label(make('h2',head,'cityNetworksTitle'),'都市のネットワーク','City networks');
+    label(make('h2',head,'cityNetworksTitle'),'交通・物流・通信','Transport, freight & telecom');
     const close = label(make('button',head,'cityNetworksClose'),'閉じる','Close'); close.type = 'button';
     const body = make('div',dialog); body.className = 'network-body';
     const status = make('output',body,'cityNetworksStatus'); status.setAttribute('role','status');
@@ -115,8 +115,8 @@
     };
     for (const launcher of launchers) {
       launcher.type = 'button';
-      if (launcher === hudButton) iconLabel(launcher,'都市ネットワーク','City networks');
-      else label(launcher,'都市ネットワーク','City networks');
+      if (launcher === hudButton) iconLabel(launcher,'交通・物流・通信','Transport, freight & telecom');
+      else label(launcher,'交通・物流・通信','Transport, freight & telecom');
       launcher.setAttribute('aria-controls',panel.id); launcher.setAttribute('aria-expanded','false');
       launcher.addEventListener('click',() => setOpen(panel.hidden));
     }
@@ -150,6 +150,7 @@
       for (const item of iconLabels) {
         const caption = text(item.ja,item.english);
         item.node.setAttribute('aria-label',caption);
+        item.node.title = caption;
         const tip = item.node.querySelector?.('.tip');
         if (tip) tip.textContent = caption;
       }

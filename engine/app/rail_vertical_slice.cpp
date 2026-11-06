@@ -744,12 +744,18 @@ bool RailVerticalSliceRuntime::append_static_visuals(graphics::RoadRenderMesh& r
     double fallback_elevation, RailVerticalSliceMeshMetrics* metrics,
     const graphics::RoadRenderBounds* render_bounds,
     const assets::PublishedAssetCatalog* asset_catalog,
-    const std::filesystem::path& asset_root) const {
+    const std::filesystem::path& asset_root,
+    std::vector<graphics::RailObjectRenderRange>* object_ranges) const {
     if (metrics != nullptr) *metrics = {};
     graphics::RoadRenderMesh station_mesh;
+    std::vector<graphics::RailObjectRenderRange> local_ranges;
+    const auto vertex_offset=rail_mesh.vertices.size(),index_offset=rail_mesh.indices.size();
     RailVerticalSliceMeshMetrics built_metrics;
     if (!build_static_visuals(station_mesh, network, fallback_x, fallback_z, fallback_elevation,
-        &built_metrics, render_bounds, asset_catalog, asset_root) || !append_mesh(rail_mesh, station_mesh)) return false;
+        &built_metrics, render_bounds, asset_catalog, asset_root,object_ranges ? &local_ranges : nullptr) || !append_mesh(rail_mesh, station_mesh)) return false;
+    if (object_ranges) for(auto range:local_ranges) {
+        range.first_vertex+=vertex_offset;range.first_index+=index_offset;object_ranges->push_back(range);
+    }
     if (metrics != nullptr) *metrics = built_metrics;
     return true;
 }
@@ -759,12 +765,18 @@ bool RailVerticalSliceRuntime::append_static_visuals(graphics::RailMeshPresentat
     double fallback_elevation, RailVerticalSliceMeshMetrics* metrics,
     const graphics::RoadRenderBounds* render_bounds,
     const assets::PublishedAssetCatalog* asset_catalog,
-    const std::filesystem::path& asset_root) const {
+    const std::filesystem::path& asset_root,
+    std::vector<graphics::RailObjectRenderRange>* object_ranges) const {
     if (metrics != nullptr) *metrics = {};
     graphics::RoadRenderMesh station_mesh;
+    std::vector<graphics::RailObjectRenderRange> local_ranges;
+    const auto vertex_offset=rail_mesh.mesh().vertices.size(),index_offset=rail_mesh.mesh().indices.size();
     RailVerticalSliceMeshMetrics built_metrics;
     if (!build_static_visuals(station_mesh, network, fallback_x, fallback_z, fallback_elevation,
-        &built_metrics, render_bounds, asset_catalog, asset_root) || !rail_mesh.append(station_mesh)) return false;
+        &built_metrics, render_bounds, asset_catalog, asset_root,object_ranges ? &local_ranges : nullptr) || !rail_mesh.append(station_mesh)) return false;
+    if (object_ranges) for(auto range:local_ranges) {
+        range.first_vertex+=vertex_offset;range.first_index+=index_offset;object_ranges->push_back(range);
+    }
     if (metrics != nullptr) *metrics = built_metrics;
     return true;
 }
@@ -774,7 +786,8 @@ bool RailVerticalSliceRuntime::build_static_visuals(graphics::RoadRenderMesh& st
     double fallback_elevation, RailVerticalSliceMeshMetrics* metrics,
     const graphics::RoadRenderBounds* render_bounds,
     const assets::PublishedAssetCatalog* asset_catalog,
-    const std::filesystem::path& asset_root) const {
+    const std::filesystem::path& asset_root,
+    std::vector<graphics::RailObjectRenderRange>* object_ranges) const {
     if (metrics != nullptr) *metrics = {};
     bool active_binding_is_placed = false;
     for (const auto& station : network.stations()) {
@@ -784,6 +797,7 @@ bool RailVerticalSliceRuntime::build_static_visuals(graphics::RoadRenderMesh& st
         if (!station_visual_intersects_bounds(station, render_bounds)) continue;
         const auto runtime = runtime_for_station_binding(station.document_revision);
         if (!runtime) continue;
+        const auto vertex_begin=station_mesh.vertices.size(),index_begin=station_mesh.indices.size();
         auto placement = station_placement(network, station, fallback_x, fallback_z,
             fallback_elevation);
         placement.station_name = station.name;
@@ -795,6 +809,8 @@ bool RailVerticalSliceRuntime::build_static_visuals(graphics::RoadRenderMesh& st
             const auto placed = place_station_decorator(*decorator, placement);
             if (!append_mesh(station_mesh, placed)) return false;
         }
+        if (object_ranges) object_ranges->push_back({graphics::RailObjectKind::Station,station.id,
+            vertex_begin,station_mesh.vertices.size()-vertex_begin,index_begin,station_mesh.indices.size()-index_begin});
     }
     // The active authoring preset is a preview, not shared placed state.  Show
     // it at the editor fallback only until a station with that exact immutable
@@ -825,7 +841,10 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
     std::uint32_t hidden_trainset,
     double fixed_tick_interpolation, const terrain::TerrainHeightfield* terrain,
     const graphics::RoadRenderBounds* render_bounds, rail::RailServiceId selected_service,
-    std::uint32_t selected_trainset, const rail::StationPedestrianRuntime* pedestrians) const {
+    std::uint32_t selected_trainset, const rail::StationPedestrianRuntime* pedestrians,
+    graphics::RoadRenderMesh* selected_geometry, rail::RailServiceId hovered_service,
+    std::uint32_t hovered_trainset, graphics::RoadRenderMesh* hovered_geometry,
+    std::vector<graphics::IndividualVisualRange>* individuals) const {
     if (metrics != nullptr) *metrics = {};
     train_mesh = {};
     if (train_visible_) {
@@ -890,7 +909,11 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
             const auto vehicle_mesh = graphics::build_commuter_train_visual(
                 train_document_, car_placements);
             if (vehicle_mesh.vertices.empty() || !append_mesh(train_mesh, vehicle_mesh)) return false;
-            if (poses[index].service_id == selected_service && poses[index].trainset_index == selected_trainset) {
+            if (selected_geometry && poses[index].service_id == selected_service && poses[index].trainset_index == selected_trainset)
+                graphics::append_selected_train_geometry(*selected_geometry,vehicle_mesh,0U,0U);
+            if (hovered_geometry && poses[index].service_id == hovered_service && poses[index].trainset_index == hovered_trainset)
+                graphics::append_selected_train_geometry(*hovered_geometry,vehicle_mesh,0U,0U);
+            if (!selected_geometry && poses[index].service_id == selected_service && poses[index].trainset_index == selected_trainset) {
                 for (std::size_t car = 0U; car < car_placements.size(); ++car) {
                     const auto& placement = car_placements[car];
                     graphics::append_train_selection_outline(train_mesh, {placement.x, placement.z,
@@ -911,7 +934,7 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
                 exchange_pose.heading_radians=car_placements[middle].heading_radians;
                 graphics::append_rail_platform_exchange(train_mesh,network,states[index],exchange_pose,
                     train_document_.cars[middle].length,
-                    train_vehicle_runtime_->visual_dwell_seconds(network,index));
+                    train_vehicle_runtime_->visual_dwell_seconds(network,index),individuals);
             }
         }
         if (train_mesh.vertices.empty() &&

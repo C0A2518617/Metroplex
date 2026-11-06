@@ -25,6 +25,7 @@ struct RailMeshResult {
     // Opt-in prepared prefix. It owns the mesh when present; mesh above is
     // retained for callers requesting the original unprepared result.
     std::optional<RailMeshPresentation> presentation;
+    std::vector<RailObjectRenderRange> object_ranges;
 };
 
 // The input observed by the presentation thread, independently of the mesh

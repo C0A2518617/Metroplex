@@ -54,7 +54,9 @@ class RoadSnapSolver {
 public:
     [[nodiscard]] std::optional<RoadSnapSolution> solve(const RoadNetworkSource& source,
         RoadWorldPosition cursor, std::optional<RoadWorldPosition> origin,
-        const RoadSnapSettings& settings, double capture_radius);
+        const RoadSnapSettings& settings, double capture_radius,
+        std::optional<RoadWorldPosition> origin_direction = std::nullopt,
+        RoadSegmentId preferred_segment = 0);
     void reset() noexcept { previous_.reset(); previous_topology_version_ = 0; }
 
 private:
@@ -113,6 +115,7 @@ public:
     [[nodiscard]] bool curve_tangent_locked() const noexcept { return curve_anchor_.has_value(); }
     [[nodiscard]] bool grid_width_locked() const noexcept { return grid_width_anchor_.has_value(); }
     [[nodiscard]] const std::optional<RoadWorldPosition>& start_position() const noexcept { return start_; }
+    [[nodiscard]] const std::optional<RoadWorldPosition>& start_direction() const noexcept { return start_direction_; }
     [[nodiscard]] RoadProfile profile() const noexcept { return profile_; }
     [[nodiscard]] RoadDirectionality directionality() const noexcept { return directionality_; }
     [[nodiscard]] RoadGrade grade() const noexcept { return grade_; }
@@ -139,6 +142,7 @@ private:
     RoadSnapSettings snap_{};
     bool parallel_ = false;
     std::optional<RoadWorldPosition> start_;
+    std::optional<RoadWorldPosition> start_direction_;
     std::optional<RoadWorldPosition> curve_anchor_;
     std::optional<RoadWorldPosition> grid_width_anchor_;
     std::optional<RoadWorldPosition> magnetic_target_;

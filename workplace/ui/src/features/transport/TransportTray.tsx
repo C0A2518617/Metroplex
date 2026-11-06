@@ -11,7 +11,7 @@ import { CompactConstructionTray, type CompactItem } from "../../components/Comp
 const categoryLabels: Record<TransportCategory, [string, string]> = {
   track: ["線路", "Track"],
   station: ["駅・車庫", "Stations & Depot"],
-  service: ["路線", "Services"],
+  service: ["路線設定", "Route settings"],
 };
 
 export function undoLastRailLineStop(): void {
@@ -20,8 +20,8 @@ export function undoLastRailLineStop(): void {
   sendCommand("railLine", { action:"back" });
 }
 
-export function startRailService(rapid = false): void {
-  sendControl(rapid ? "RailServiceRapid" : "RailService");
+export function startRailService(): void {
+  sendControl("RailService");
 }
 
 type TrackCount = 1 | 2 | 4;
@@ -41,12 +41,11 @@ export function activateTransportTool(id: string, control: string,
 
 export function activateTransportCategory(category: TransportCategory,
   elevationMode: "Surface" | "Elevated" | "Underground", heightOffset: number,
-  rapidRailUnlocked = false, trackCount: TrackCount = 2) {
+  trackCount: TrackCount = 2) {
   const preferredTrack = category === "track" ?
     trackId(trackCount) : null;
   const first = transportCatalog.find((item) => item.id === preferredTrack) ??
-    transportCatalog.find((item) => item.category === category &&
-      (item.id !== "rail.service.rapid" || rapidRailUnlocked));
+    transportCatalog.find((item) => item.category === category);
   // Service editing is deliberately started by its separate route action.
   if (first && category !== "service")
     activateTransportTool(first.id, first.control, elevationMode, heightOffset);
@@ -89,7 +88,6 @@ export function TransportTray({ close }: FeatureProps) {
     [snapshot?.constructionCatalog],
   );
   const railUnlocked = snapshot?.unlocks?.rail === true;
-  const rapidRailUnlocked = snapshot?.unlocks?.rapidRail === true;
   const constructionMultiplier = Number(snapshot?.constructionCostMultiplier) || 1;
   const hasNativeCatalog = Boolean(snapshot?.constructionCatalog?.items?.length);
   const rail = snapshot?.rail ?? {};
@@ -100,7 +98,6 @@ export function TransportTray({ close }: FeatureProps) {
     rail.elevationMode === "Underground" ? "Underground" : "Surface";
   const displayPrice = (id: string, fallback: string) => {
     const base = id === "rail.track.double" ? 170 : id === "rail.track.single" ? 85 :
-      id === "rail.track.elevated" ? 140 : id === "rail.track.subway" ? 180 :
       id === "rail.station.central" ? 12000 : (id === "rail.station.local" || id === "rail.station.island") ? 2400 :
       id === "rail.depot" ? 3600 : 0;
     if (base === 0) return fallback;
@@ -117,11 +114,10 @@ export function TransportTray({ close }: FeatureProps) {
       .filter((item) => item.category === session.transportCategory)
       .filter((item) => item.category !== "track" ||
         item.id === "rail.track.single" || item.id === "rail.track.double" || item.id === "rail.track.quad")
-      .filter((item) => item.id !== "rail.service.rapid" || rapidRailUnlocked)
       .map((item) => item.category === "track" ? ({ ...item,
         price:trackPrice(trackCountForId(item.id)) }) :
         hasNativeCatalog ? item : ({ ...item, price:displayPrice(item.id, item.price) })) : [],
-    [catalog, session.transportCategory, railUnlocked, rapidRailUnlocked,
+    [catalog, session.transportCategory, railUnlocked,
       constructionMultiplier, hasNativeCatalog, elevationMode],
   );
   const selectedId = session.transportCategory === "track" ?
@@ -145,7 +141,7 @@ export function TransportTray({ close }: FeatureProps) {
     if (category !== "track" && upgrading)
       sendCommand("networkUpgrade", { kind:"Track", enabled:false });
     const first = activateTransportCategory(category, elevationMode,
-      Number(rail.heightOffset) || 0, rapidRailUnlocked, trackCount);
+      Number(rail.heightOffset) || 0, trackCount);
     patchUiSession({
       transportCategory: category,
       transportSelection: first?.id ?? session.transportSelection,
@@ -281,12 +277,9 @@ export function TransportTray({ close }: FeatureProps) {
           "Start route editing, then select the cyan stop points on two connected stations in order." :
           "路線編集を開始し、線路で接続済みの2駅に表示される水色の停車ポイントを順番に選びます。"}</span>
       </div>
-      <button className="primary" data-mp-rail-route-start="local" onClick={() => startRailService(false)}>
-        {english ? "Create a new line" : "新しい路線を作る"}
+      <button className="primary" data-mp-rail-route-start="local" onClick={startRailService}>
+        {english ? "Create a rail line" : "列車を引く"}
       </button>
-      {rapidRailUnlocked && <button data-mp-rail-route-start="rapid" onClick={() => startRailService(true)}>
-        {english ? "Create a rapid line" : "快速路線を作る"}
-      </button>}
       <div className="mp-opening-checklist" aria-label={english ? "Opening checklist" : "開業チェックリスト"}>
         <strong>{english ? "Before opening" : "開業まで"}</strong>
         {readiness.map((step) => <span className={step.ready ? "ready" : "pending"}

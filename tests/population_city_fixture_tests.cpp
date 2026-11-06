@@ -4,6 +4,7 @@
 #include "engine/graphics/parcel_buildings.h"
 #include "engine/graphics/parcel_life_dressing.h"
 #include "engine/graphics/broadleaf_tree.h"
+#include "engine/graphics/entity_selection.h"
 #include "engine/graphics/rail_render.h"
 #include "engine/graphics/rail_station_information.h"
 #include "engine/rail/rail_vehicle_runtime.h"
@@ -2002,12 +2003,155 @@ int main() {
     };
     const auto landscape = standalone_landscape(first);
     const auto landscape_repeat = standalone_landscape(second);
+    {
+        // Exercise the same small-city landscape packet that the playable
+        // renderer indexes, including picking and rebuilding it unchanged.
+        const auto small_city = make_population_city_blueprint(population_city_config_for_target(1'000U));
+        const auto budget = population_city_landscape_budget(small_city.config.target_population);
+        const auto small = build_population_city_landscape_mesh(small_city,nullptr,false,budget.vertices,budget.indices);
+        const auto repeated = build_population_city_landscape_mesh(small_city,nullptr,false,budget.vertices,budget.indices);
+        if (small.trees.empty() || small.trees.size()!=repeated.trees.size()) {
+            std::cerr<<"Small-city visible trees lack stable selection metadata\n";return 130;
+        }
+        std::unordered_set<std::uint64_t> ids;
+        for (std::size_t i=0;i<small.trees.size();++i) {
+            const auto& tree=small.trees[i];
+            if (!tree.id || tree.source!=1U || !ids.insert(tree.id).second ||
+                tree.id!=repeated.trees[i].id || tree.position!=repeated.trees[i].position ||
+                !tree.vertex_count || !tree.index_count ||
+                tree.first_vertex>small.mesh.vertices.size() ||
+                tree.vertex_count>small.mesh.vertices.size()-tree.first_vertex ||
+                tree.first_index>small.mesh.indices.size() ||
+                tree.index_count>small.mesh.indices.size()-tree.first_index) {
+                std::cerr<<"Invalid or unstable landscape tree identity/range\n";return 131;
+            }
+            for (unsigned axis=0;axis<3U;++axis)
+                if (!std::isfinite(tree.minimum[axis]) || !std::isfinite(tree.maximum[axis]) ||
+                    tree.minimum[axis]>tree.maximum[axis]) return 132;
+            for (std::size_t j=tree.first_index;j<tree.first_index+tree.index_count;++j)
+                if (small.mesh.indices[j]<tree.first_vertex ||
+                    small.mesh.indices[j]>=tree.first_vertex+tree.vertex_count) return 133;
+        }
+        const auto& tree=small.trees.front();
+        const auto part=metroplex::graphics::individual_visual_mesh(small.mesh,tree);
+        if (part.vertices.empty() || part.indices.empty()) return 134;
+        metroplex::graphics::IndividualPickIndex index;
+        index.update(&small.mesh,{tree});
+        bool hit_tested=false;
+        for (std::size_t i=0;i+2U<part.indices.size() && !hit_tested;i+=3U) {
+            const auto& a=part.vertices[part.indices[i]].position;
+            const auto& b=part.vertices[part.indices[i+1U]].position;
+            const auto& c=part.vertices[part.indices[i+2U]].position;
+            const double projected_area=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+            if (std::abs(projected_area)<1.0e-5) continue;
+            const double origin[]{(a[0]+b[0]+c[0])/3.0,tree.maximum[1]+10.0,
+                (a[2]+b[2]+c[2])/3.0};
+            const double direction[]{0.0,-1.0,0.0};
+            const auto hit=index.pick(origin,direction,1000.0);
+            if (!hit || hit->visual.id!=tree.id || hit->visual.source!=tree.source) return 135;
+            hit_tested=true;
+        }
+        if (!hit_tested) return 136;
+
+        // A residual greenway emits mature prototype trees through a separate
+        // path from the ordinary park broadleaf models.
+        auto garden_city=small_city;
+        garden_city.parcels.clear();
+        CityParcelBlueprint garden{};
+        garden.buildable=false; garden.district=CityDistrict::Cbd;
+        garden.open_space=OpenSpaceType::Greenway; garden.renewal_priority=.08;
+        garden.formation.footprint={-240.0,-240.0,24.0,24.0,0.0};
+        garden_city.parcels.push_back(garden);
+        const auto garden_mesh=build_population_city_landscape_mesh(garden_city,nullptr,false);
+        std::unordered_set<std::uint64_t> garden_ids;
+        for (const auto& candidate:garden_mesh.trees)
+            if (std::abs(candidate.position[0]+240.0F)<12.0F &&
+                std::abs(candidate.position[2]+240.0F)<12.0F)
+                garden_ids.insert(candidate.id);
+        if (garden_ids.size()<2U) {
+            std::cerr<<"Mature public-garden trees are not individually selectable\n";return 137;
+        }
+
+        // Exercise the separately authored public-parking path at a known,
+        // unobstructed location, including multiple distinct bay identities.
+        garden_city.parcels.clear();
+        CityParcelBlueprint parking{};
+        parking.buildable=false; parking.district=CityDistrict::StationFront;
+        parking.open_space=OpenSpaceType::ParkingLot; parking.renewal_priority=.09;
+        parking.formation.footprint={-240.0,-240.0,24.0,24.0,0.0};
+        garden_city.parcels.push_back(parking);
+        const auto parking_mesh=build_population_city_landscape_mesh(garden_city,nullptr,false);
+        std::unordered_set<std::uint64_t> parking_ids;
+        for (const auto& vehicle:parking_mesh.vehicles)
+            if (std::abs(vehicle.position[0]+240.0F)<12.0F &&
+                std::abs(vehicle.position[2]+240.0F)<12.0F)
+                parking_ids.insert(vehicle.id);
+        if (parking_ids.size()<2U) {
+            std::cerr<<"Public parking cars lack individual metadata\n";return 138;
+        }
+    }
     const auto is_tagged_vehicle=[](const auto& mesh,std::size_t index) {
         if(index>=mesh.structural_values.size())return false;
         const auto semantic=mesh.structural_values[index];
         return (semantic==50U || semantic==52U) &&
             (mesh.vertices[index].road_flags&(1U<<8U))!=0U;
     };
+    {
+        // The regular city contains both public parking and forecourt cars.
+        // Every authored vehicle triangle must belong to exactly one stable,
+        // bounded pickable range; nearby pavement is not part of that range.
+        if (landscape.vehicles.empty() || landscape.vehicles.size()!=landscape_repeat.vehicles.size()) {
+            std::cerr<<"Landscape parked vehicles lack stable metadata\n";return 139;
+        }
+        std::unordered_set<std::uint64_t> ids;
+        std::vector<bool> covered(landscape.mesh.vertices.size(),false);
+        for (std::size_t i=0;i<landscape.vehicles.size();++i) {
+            const auto& vehicle=landscape.vehicles[i];
+            if (!vehicle.id || vehicle.source!=1U || !ids.insert(vehicle.id).second ||
+                vehicle.id!=landscape_repeat.vehicles[i].id ||
+                vehicle.position!=landscape_repeat.vehicles[i].position ||
+                !vehicle.vertex_count || !vehicle.index_count ||
+                vehicle.first_vertex>landscape.mesh.vertices.size() ||
+                vehicle.vertex_count>landscape.mesh.vertices.size()-vehicle.first_vertex ||
+                vehicle.first_index>landscape.mesh.indices.size() ||
+                vehicle.index_count>landscape.mesh.indices.size()-vehicle.first_index) {
+                std::cerr<<"Invalid or unstable parked vehicle identity/range\n";return 140;
+            }
+            for (unsigned axis=0;axis<3U;++axis)
+                if (!std::isfinite(vehicle.position[axis]) || !std::isfinite(vehicle.minimum[axis]) ||
+                    !std::isfinite(vehicle.maximum[axis]) || vehicle.minimum[axis]>vehicle.maximum[axis]) return 141;
+            for (std::size_t j=vehicle.first_vertex;j<vehicle.first_vertex+vehicle.vertex_count;++j) {
+                if (covered[j] || !is_tagged_vehicle(landscape.mesh,j)) return 142;
+                covered[j]=true;
+            }
+            for (std::size_t j=vehicle.first_index;j<vehicle.first_index+vehicle.index_count;++j)
+                if (landscape.mesh.indices[j]<vehicle.first_vertex ||
+                    landscape.mesh.indices[j]>=vehicle.first_vertex+vehicle.vertex_count) return 143;
+        }
+        for (std::size_t i=0;i<landscape.mesh.vertices.size();++i)
+            if (is_tagged_vehicle(landscape.mesh,i) && !covered[i]) return 144;
+
+        const auto& vehicle=landscape.vehicles.front();
+        const auto part=metroplex::graphics::individual_visual_mesh(landscape.mesh,vehicle);
+        if (part.vertices.empty() || part.indices.empty()) return 145;
+        metroplex::graphics::IndividualPickIndex index;
+        index.update(&landscape.mesh,{vehicle});
+        bool hit_tested=false;
+        for (std::size_t i=0;i+2U<part.indices.size() && !hit_tested;i+=3U) {
+            const auto& a=part.vertices[part.indices[i]].position;
+            const auto& b=part.vertices[part.indices[i+1U]].position;
+            const auto& c=part.vertices[part.indices[i+2U]].position;
+            const double area=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+            if (std::abs(area)<1.0e-5) continue;
+            const double origin[]{(a[0]+b[0]+c[0])/3.0,vehicle.maximum[1]+10.0,
+                (a[2]+b[2]+c[2])/3.0};
+            const double direction[]{0.0,-1.0,0.0};
+            const auto hit=index.pick(origin,direction,1000.0);
+            if (!hit || hit->visual.id!=vehicle.id || hit->visual.source!=vehicle.source) return 146;
+            hit_tested=true;
+        }
+        if (!hit_tested) return 147;
+    }
     // A normal game also renders ParcelLifeDressing from actual ParcelRecords.
     // Private pads remain parcel-owned. Developed central blocks additionally
     // retain a low managed-ground underlay so leftover slivers cannot be grass.

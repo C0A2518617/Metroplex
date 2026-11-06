@@ -11,6 +11,8 @@
 #include "engine/graphics/road_activity.h"
 #include "shaders/vehicle_material.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/terrain/hydrology.h"
+#include "engine/terrain/water_geography.h"
 #include "engine/building/parcel_building.h"
 #include <chrono>
 #include <algorithm>
@@ -870,6 +872,126 @@ int main() {
         const auto preview=graphics::build_rail_preview_mesh(xs,zs,1U,rail::RailElevationMode::Elevated,&topologyTerrain,heights);
         CHECK(!preview.vertices.empty());
         CHECK(std::abs(preview.vertices.front().position[1]-ground-.10)<.001);
+        // The elevated ghost and a committed isolated track both place
+        // their civil support at the same terrain position. A surface-height
+        // preview must not invent a pier.
+        const std::array<double,2> support_x{-40.0,40.0}, support_z{40.0,40.0};
+        const double support_ground = topologyTerrain.sample_render_height(0.0,40.0);
+        const std::array<double,2> support_height{support_ground+6.0,support_ground+6.0};
+        const auto elevated_ghost=graphics::build_rail_preview_mesh(support_x,support_z,1U,
+            rail::RailElevationMode::Elevated,&topologyTerrain,support_height);
+        rail::RailTrackPlacementRequest support_request{-40.0,40.0,40.0,40.0,
+            rail::RailElevationMode::Elevated};
+        support_request.start_elevation=support_height[0];
+        support_request.end_elevation=support_height[1];
+        support_request.automatic_structure=true;
+        rail::RailNetwork support_network;
+        CHECK(support_network.build_track(support_request,topologyTerrain).success());
+        const auto committed_support=graphics::build_rail_mesh(support_network,0.0,&topologyTerrain);
+        const auto is_support_foot=[&](const auto& vertex) {
+            return vertex.asset_material==graphics::rail_viaduct_concrete_marker &&
+                std::abs(vertex.position[1]-support_ground)<.02F;
+        };
+        const auto ghost_foot=std::find_if(elevated_ghost.vertices.begin(),elevated_ghost.vertices.end(),is_support_foot);
+        CHECK(ghost_foot!=elevated_ghost.vertices.end());
+        if (ghost_foot!=elevated_ghost.vertices.end())
+            CHECK(std::any_of(committed_support.vertices.begin(),committed_support.vertices.end(),
+                [&](const auto& vertex) { return is_support_foot(vertex) &&
+                    std::hypot(vertex.position[0]-ghost_foot->position[0],
+                        vertex.position[2]-ghost_foot->position[2])<.02; }));
+        const std::array<double,2> surface_height{support_ground,support_ground};
+        const auto surface_ghost=graphics::build_rail_preview_mesh(support_x,support_z,1U,
+            rail::RailElevationMode::Surface,&topologyTerrain,surface_height);
+        CHECK(std::none_of(surface_ghost.vertices.begin(),surface_ghost.vertices.end(),is_support_foot));
+        // A short sampled continuation is not a free end after it joins an
+        // existing track. Compare the ghost to the actual committed topology,
+        // while retaining the support for an isolated or different-height end.
+        rail::RailNetwork joined_network;
+        rail::RailTrackPlacementRequest existing{4.0,40.0,6.0,40.0,rail::RailElevationMode::Elevated};
+        existing.start_elevation=support_ground+6.0; existing.end_elevation=support_ground+6.0;
+        existing.automatic_structure=true;
+        CHECK(joined_network.build_track(existing,topologyTerrain).success());
+        const auto joined_snap=joined_network.find_snap_target({6.0,40.0,.1,rail::RailElevationMode::Elevated});
+        CHECK(joined_snap.has_value());
+        std::vector<rail::RailSnapTarget> connections;
+        if(joined_snap) connections.push_back(*joined_snap);
+        const std::array<double,4> joined_x{6.0,8.0,10.0,12.0},joined_z{40.0,40.0,40.0,40.0};
+        const std::array<double,4> joined_height{support_ground+6.0,support_ground+6.0,
+            support_ground+6.0,support_ground+6.0};
+        const auto isolated_ghost=graphics::build_rail_preview_mesh(joined_x,joined_z,1U,
+            rail::RailElevationMode::Elevated,&topologyTerrain,joined_height);
+        const auto joined_ghost=graphics::build_rail_preview_mesh(joined_x,joined_z,1U,
+            rail::RailElevationMode::Elevated,&topologyTerrain,joined_height,{},connections);
+        const auto first_support=[&](const auto& vertex) {
+            return is_support_foot(vertex) && std::abs(vertex.position[0]-7.0F)<1.0F;
+        };
+        CHECK(std::any_of(isolated_ghost.vertices.begin(),isolated_ghost.vertices.end(),first_support));
+        CHECK(std::none_of(joined_ghost.vertices.begin(),joined_ghost.vertices.end(),first_support));
+        if (!connections.empty()) {
+            auto overpass=connections;
+            overpass.front().elevation+=6.0;
+            const auto separate_ghost=graphics::build_rail_preview_mesh(joined_x,joined_z,1U,
+                rail::RailElevationMode::Elevated,&topologyTerrain,joined_height,{},overpass);
+            CHECK(std::any_of(separate_ghost.vertices.begin(),separate_ghost.vertices.end(),first_support));
+        }
+        std::vector<rail::RailTrackPlacementRequest> continuation;
+        for (std::size_t i=1;i<joined_x.size();++i) {
+            rail::RailTrackPlacementRequest request{joined_x[i-1],joined_z[i-1],joined_x[i],joined_z[i],
+                rail::RailElevationMode::Elevated};
+            request.start_elevation=joined_height[i-1]; request.end_elevation=joined_height[i];
+            request.automatic_structure=true;
+            continuation.push_back(request);
+        }
+        CHECK(joined_network.build_tracks_atomic(continuation,topologyTerrain).success());
+        const auto committed_joined=graphics::build_rail_mesh(joined_network,0.0,&topologyTerrain);
+        CHECK(std::none_of(committed_joined.vertices.begin(),committed_joined.vertices.end(),first_support));
+        const auto last_support=[&](const auto& vertex) {
+            return is_support_foot(vertex) && std::abs(vertex.position[0]-11.0F)<1.0F;
+        };
+        CHECK(std::any_of(joined_ghost.vertices.begin(),joined_ghost.vertices.end(),last_support));
+        CHECK(std::any_of(committed_joined.vertices.begin(),committed_joined.vertices.end(),last_support));
+
+        // A steep implicit-height surface gesture crossing water is promoted
+        // by real construction validation to a bridge. Its preview must use
+        // the same elevated datum and civil supports as the committed edge.
+        terrain::TerrainConfig bridge_config{};
+        bridge_config.resolution=65U; bridge_config.sample_spacing=1.0;
+        bridge_config.fixture=terrain::TerrainFixture::Coastal;
+        bridge_config.water_level=0.0;
+        terrain::TerrainHeightfield bridge_terrain(bridge_config);
+        auto& bridge_page=bridge_terrain.ensure_resident({0,0});
+        for (std::uint32_t z=0;z<bridge_config.resolution;++z)
+            for (std::uint32_t x=0;x<bridge_config.resolution;++x)
+                bridge_page.heights[static_cast<std::size_t>(z)*bridge_config.resolution+x]=
+                    static_cast<float>((static_cast<double>(x)-20.0)*.30);
+        terrain::HydrologySystem bridge_hydrology;
+        const auto& hydro=bridge_hydrology.rebuild(bridge_terrain);
+        const auto bridge_water=terrain::WaterGeographySnapshot::build(bridge_terrain,hydro);
+        rail::RailNetwork auto_bridge_network;
+        rail::RailTrackPlacementRequest automatic{10.0,32.0,30.0,32.0,rail::RailElevationMode::Surface};
+        const auto validated=auto_bridge_network.validate_track(automatic,bridge_terrain,&bridge_water);
+        CHECK(validated.success() && validated.applied_mode==rail::RailElevationMode::Bridge);
+        const std::array<double,2> bridge_x{10.0,30.0},bridge_z{32.0,32.0};
+        const auto bridge_preview=graphics::build_rail_preview_mesh(bridge_x,bridge_z,1U,
+            rail::RailElevationMode::Surface,&bridge_terrain,{},{},{},&auto_bridge_network,&bridge_water);
+        CHECK(!bridge_preview.vertices.empty());
+        CHECK(std::abs(bridge_preview.vertices.front().position[1]-
+            (bridge_terrain.sample_render_height(10.0,32.0)+6.1F))<.02F);
+        const auto built_bridge=auto_bridge_network.build_track(automatic,bridge_terrain,&bridge_water);
+        CHECK(built_bridge.success() && built_bridge.applied_mode==rail::RailElevationMode::Bridge);
+        const auto bridge_render=graphics::build_rail_mesh(auto_bridge_network,0.0,&bridge_terrain);
+        const auto bridge_foot=[](const auto& vertex) {
+            return vertex.asset_material==graphics::rail_viaduct_concrete_marker &&
+                vertex.position[1]<1.5F;
+        };
+        const auto preview_foot=std::find_if(bridge_preview.vertices.begin(),bridge_preview.vertices.end(),bridge_foot);
+        CHECK(preview_foot!=bridge_preview.vertices.end());
+        if (preview_foot!=bridge_preview.vertices.end())
+            CHECK(std::any_of(bridge_render.vertices.begin(),bridge_render.vertices.end(),
+                [&](const auto& vertex) { return bridge_foot(vertex) &&
+                    std::abs(vertex.position[1]-preview_foot->position[1])<.02F &&
+                    std::hypot(vertex.position[0]-preview_foot->position[0],
+                        vertex.position[2]-preview_foot->position[2])<.02F; }));
         // Real platform ports connect across structure modes through a ramp.
         rail::RailNetwork line;
         const auto a=line.add_station(-50,0,"Surface",topologyTerrain,2,rail::RailElevationMode::Surface);

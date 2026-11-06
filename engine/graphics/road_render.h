@@ -662,6 +662,10 @@ public:
     [[nodiscard]] std::span<const RoadRenderPage* const> pages() const noexcept { return page_views_; }
     [[nodiscard]] const RoadPagedRenderMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] double page_size() const noexcept { return page_size_; }
+    [[nodiscard]] const RoadRenderMesh* segment_mesh(transport::RoadSegmentId id) const noexcept {
+        const auto found=segment_entries_.find(id);
+        return found==segment_entries_.end() ? nullptr : &found->second.mesh;
+    }
 
 private:
     std::unordered_map<transport::RoadSegmentId, std::vector<RoadDrivewayAccess>> driveway_accesses_;
@@ -782,5 +786,10 @@ void orbit_camera(RoadCamera& camera, double yaw_delta, double pitch_delta) noex
     const transport::RoadEditResult& edit, const terrain::TerrainHeightfield* terrain,
     const corridor::RuntimeCorridorType* placed_runtime,
     std::span<const transport::RoadSegmentCorridorBinding> existing_bindings = {});
+
+// Convert the production road geometry to an untextured construction ghost.
+// Structural road vertices do not carry an alpha in the committed road pass.
+void style_road_construction_preview(RoadRenderMesh& mesh,
+    const std::array<float, 4>& color);
 
 } // namespace metroplex::graphics

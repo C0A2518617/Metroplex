@@ -189,8 +189,11 @@ bool AsyncRailMesh::request(RoadRenderBounds bounds, CorridorRenderLod lod, bool
         [scene = state.scene, epoch = state.epoch, world_identity = state.world_identity,
             request_generation, bounds, lod, prepare_presentation] {
             const auto started = std::chrono::steady_clock::now();
-            auto mesh = build_rail_mesh(scene->rail, 0.0, scene->terrain.get(), &bounds, &scene->roads, lod, scene->static_station_information);
+            std::vector<RailObjectRenderRange> object_ranges;
+            auto mesh = build_rail_mesh(scene->rail, 0.0, scene->terrain.get(), &bounds, &scene->roads,
+                lod, scene->static_station_information, true, false, &object_ranges);
             RailMeshResult result{std::move(mesh), bounds, lod};
+            result.object_ranges=std::move(object_ranges);
             result.scene_epoch = epoch;
             result.world_identity = world_identity;
             result.request_generation = request_generation;

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cancelAndCloseConstructionFeature, installFeatureController } from "./App";
+import { uiSessionStore } from "../state/uiSessionStore";
 
 describe("feature controller", () => {
   const postMessage = vi.fn();
@@ -55,5 +56,14 @@ describe("feature controller", () => {
 
     expect(postMessage).not.toHaveBeenCalled();
     expect(window.MetroplexUI?.activeFeature()).toBeNull();
+  });
+
+  it("preserves a requested municipality while opening its brush, then resets it on close", () => {
+    installFeatureController();
+    window.MetroplexUI?.setMunicipalityTarget(2);
+    window.MetroplexUI?.openFeature("municipality");
+    expect(uiSessionStore.getSnapshot().municipalityTarget).toBe(2);
+    window.MetroplexUI?.closeFeature();
+    expect(uiSessionStore.getSnapshot().municipalityTarget).toBe(0);
   });
 });

@@ -73,16 +73,54 @@ function inspectorRuntime() {
 describe("native inspection render cache",()=>{
   it("shows movement status for traffic actors without fabricating building condition",()=>{
     const ui=inspectorRuntime();
+    const translations:Record<string,string>={"走行車両":"Road vehicle","移動中":"Moving",
+      "表示範囲の外へ移動しました":"Moved out of view"};
+    ui.window.MetroplexI18n.text=value=>translations[String(value)] ?? String(value ?? "");
     ui.send({visible:true,kind:"vehicle",id:21,title:"走行車両",rows:[
       {label:"現在地",value:"青葉通り"},{label:"目的地",value:"中央通り"},
       {label:"移動速度",value:"18.5 km/h"},{label:"移動状態",value:"移動中"}]});
-    expect(ui.node("inspectionStatusPill").textContent).toBe("移動中");
+    expect(ui.node("inspectionStatusPill").textContent).toBe("Moving");
     expect(ui.node("inspectionStatusTitle").textContent).toBe("Observe a trip");
     expect(ui.node("inspectionHighlights").children).toHaveLength(0);
-    expect(ui.node("inspectionTitle").textContent).toBe("走行車両");
+    expect(ui.node("inspectionTitle").textContent).toBe("Road vehicle");
     ui.send({visible:true,kind:"pedestrian",id:22,title:"街を歩く人",rows:[
       {label:"移動状態",value:"表示範囲の外へ移動しました"}]});
-    expect(ui.node("inspectionStatusPill").textContent).toBe("表示範囲の外へ移動しました");
+    expect(ui.node("inspectionStatusPill").textContent).toBe("Moved out of view");
+  });
+  it("presents trees as natural objects, with localized species and elevation",()=>{
+    const ui=inspectorRuntime();
+    const tree={visible:true,kind:"tree",id:42,title:"樹木",rows:[
+      {label:"種類",value:"Red pine"},{label:"標高",value:"12.3 m"}]};
+    const texts=(element:ElementStub):string[]=>[element.textContent,...element.children.flatMap(texts)];
+    ui.send(tree);
+    expect(ui.node("inspectionStatusTitle").textContent).toBe("Inspect a tree");
+    expect(ui.node("inspectionStatusHint").textContent).toContain("species and ground elevation");
+    expect(texts(ui.node("inspectionSections"))).toContain("Species");
+    expect(texts(ui.node("inspectionSections"))).toContain("Elevation");
+    ui.window.MetroplexI18n.locale="ja-JP";
+    ui.send(tree);
+    expect(ui.node("inspectionStatusTitle").textContent).toBe("樹木を観察");
+    expect(texts(ui.node("inspectionSections"))).toContain("アカマツ");
+  });
+  it("describes a parked vehicle as parked instead of inventing a trip",()=>{
+    const ui=inspectorRuntime();
+    ui.send({visible:true,kind:"vehicle",id:23,title:"駐車車両",rows:[
+      {label:"移動速度",value:"0 km/h"},{label:"移動状態",value:"駐車中"}]});
+    expect(ui.node("inspectionStatusPill").textContent).toBe("Parked");
+    expect(ui.node("inspectionStatusTitle").textContent).toBe("Inspect a parked vehicle");
+    expect(ui.node("inspectionStatusHint").textContent).toBe("This vehicle is parked.");
+  });
+  it("describes only the movement data supplied for each pedestrian",()=>{
+    const ui=inspectorRuntime();
+    ui.send({visible:true,kind:"pedestrian",id:24,title:"歩行者",rows:[]});
+    expect(ui.node("inspectionStatusPill").textContent).toBe("Pedestrian");
+    expect(ui.node("inspectionStatusTitle").textContent).toBe("Inspect a pedestrian");
+    expect(ui.node("inspectionStatusHint").textContent).toBe("Shows the selected person.");
+    ui.send({visible:true,kind:"pedestrian",id:25,title:"歩行者",rows:[{label:"移動速度",value:"4 km/h"}]});
+    expect(ui.node("inspectionStatusHint").textContent).toBe("Shows the current speed.");
+    ui.send({visible:true,kind:"pedestrian",id:26,title:"歩行者",rows:[
+      {label:"出発地",value:"A"},{label:"目的地",value:"B"},{label:"移動速度",value:"4 km/h"}]});
+    expect(ui.node("inspectionStatusHint").textContent).toBe("Inspect the route and current speed from origin to destination.");
   });
   it("preserves DOM for unchanged snapshots and refreshes changed values and selection",()=>{
     const ui=inspectorRuntime();

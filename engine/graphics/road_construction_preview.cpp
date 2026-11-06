@@ -4,6 +4,18 @@
 #include <set>
 
 namespace metroplex::graphics {
+void style_road_construction_preview(RoadRenderMesh& mesh,
+    const std::array<float, 4>& color) {
+    for (auto& vertex : mesh.vertices) {
+        std::copy(color.begin(), color.end(), vertex.color);
+        vertex.road_profile = 0U;
+        vertex.road_flags = 0U;
+        vertex.asset_material = data_overlay_material_marker;
+        vertex.authored_texture_id = 0U;
+    }
+    mesh.structural_values.assign(mesh.vertices.size(), 0U);
+}
+
 RoadRenderMesh build_road_construction_preview(const transport::RoadEditResult& edit,
     const terrain::TerrainHeightfield* terrain, const corridor::RuntimeCorridorType* placed_runtime,
     std::span<const transport::RoadSegmentCorridorBinding> existing_bindings) {
@@ -41,6 +53,9 @@ RoadRenderMesh build_road_construction_preview(const transport::RoadEditResult& 
         mesh.vertices.insert(mesh.vertices.end(),part.vertices.begin(),part.vertices.end());
         for(auto index:part.indices) mesh.indices.push_back(base+index);
         mesh.structural_values.insert(mesh.structural_values.end(),part.structural_values.begin(),part.structural_values.end());
+        mesh.pier_count += part.pier_count;
+        mesh.cantilever_pier_count += part.cantilever_pier_count;
+        mesh.portal_pier_count += part.portal_pier_count;
     };
     std::set<transport::RoadSourceNodeId> junctions;
     for(const auto id:edit.placed_segments) if(const auto* segment=source.find_segment(id)) {

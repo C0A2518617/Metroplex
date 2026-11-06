@@ -17,6 +17,7 @@ New-Item -ItemType Directory -Force -Path "$out/profile/Metroplex" | Out-Null
 $exe = Join-Path $repo 'build/web-ui-release/bin/metroplex.exe'
 if (!(Test-Path $exe)) { throw "Missing $exe. Run .\build.bat build first." }
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Port"
+$env:LOCALAPPDATA = Join-Path $out 'profile'
 $arguments = @("--perf-profile=`"$out/profile`"", "--play-city=$Population", '--perf-width=1920', '--perf-height=1080')
 if ($Terrain -eq 'flat') { $arguments += '--flat-terrain' }
 $game = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru

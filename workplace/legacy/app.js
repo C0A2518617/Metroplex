@@ -917,8 +917,7 @@ const toolData = {
     Local: [{ label:'2車線', controls:['RoadLocal'] }],
     Collector: [{ label:'4車線', controls:['RoadCollector'] }],
     Arterial: [{ label:'6車線', controls:['RoadArterial'] }],
-    Highway: [{ label:'高速道路', controls:['RoadHighway'] }],
-    'My Roads': [{ label:'Road Builderを開く', roadBuilder:true }]
+    Highway: [{ label:'高速道路', controls:['RoadHighway'] }]
   },
   zones: {
     住宅: [
@@ -973,16 +972,16 @@ const toolData = {
   },
   transit: {
     鉄道: [
-      { label:'複線', controls:['RailTrackDouble'], title:'始点と終点をクリック。線路端・線路途中・駅・車庫へ磁着し、途中では分岐を作ります。' },
-      { label:'単線', controls:['RailTrackSingle'], title:'始点と終点をクリック。線路端・線路途中・駅・車庫へ磁着し、途中では分岐を作ります。' },
-      { label:'高架', controls:['RailTrackElevated'], title:'高架線路を建設します。同じ高さの線路端・途中へ磁着します。' },
-      { label:'地下鉄', controls:['RailTrackUnderground'], title:'地下線路を建設します。同じ深さの線路端・途中へ磁着します。' },
+      { label:'複線', controls:['Rail'], railTracks:2, title:'始点と終点をクリック。線路端・線路途中・駅・車庫へ磁着し、途中では分岐を作ります。' },
+      { label:'単線', controls:['Rail'], railTracks:1, title:'始点と終点をクリック。線路端・線路途中・駅・車庫へ磁着し、途中では分岐を作ります。' },
+      { label:'複々線', controls:['Rail'], railTracks:4, title:'4本の線路を一括建設します。高さは建設補助で設定します。' },
       { label:'ローカル駅', controls:['RailStationLocal'], title:'3両・2面2線。地上・高架・地下は構造ボタンで選択します。' },
       { label:'中央駅', controls:['RailStationCentral'], title:'10両・2面4線。長い用地が必要です。' },
       { label:'島式駅', controls:['RailStationIsland'], title:'3両・1面2線。地上・高架・地下は構造ボタンで選択します。' },
-      { label:'鉄道車庫', controls:['RailDepot'], title:'平坦な空き地へ先に配置し、水色の接続口へ地上線をつなぎます。接続後は路線の列車を配備できます。' },
-      { label:'鉄道路線', controls:['RailService'], title:'最初の駅の停車ポイントをクリックし、次の駅へカーソルを合わせます。色線で経路を確認してクリックします。' },
-      { label:'快速路線', controls:['RailServiceRapid'], title:'快速用の橙色経路を確認して、2駅を選びます。' }
+      { label:'鉄道車庫', controls:['RailDepot'], title:'平坦な空き地へ先に配置し、水色の接続口へ地上線をつなぎます。接続後は路線の列車を配備できます。' }
+    ],
+    路線設定: [
+      { label:'列車を引く', controls:['RailService'], title:'最初の駅の停車ポイントをクリックし、次の駅へカーソルを合わせます。色線で経路を確認してクリックします。' }
     ]
   },
   demolish: {
@@ -1011,7 +1010,7 @@ const constructionItemUnlocked = (tool, genre, label) => {
     if (genre === 'Highway') return constructionUnlocks.highway;
   }
   if (tool === 'zones' && genre === '工業') return constructionUnlocks.industrial;
-  if (tool === 'transit') return label === '快速路線' ? constructionUnlocks.rapidRail : constructionUnlocks.rail;
+  if (tool === 'transit') return constructionUnlocks.rail;
   if ((tool === 'build' || tool === 'emergency' || tool === 'education') &&
       !['石油発電所', '原子力発電所', '給水塔', '下水処理場'].includes(label)) return constructionUnlocks.civic;
   return true;
@@ -1119,9 +1118,9 @@ const assistData = {
   zones: [
     { icon:'⊞', label:'GridMode', on:true, group:'alignment' },
     { icon:'✎', label:'FreeMode', on:false, group:'alignment' },
-    { icon:'•', label:'Brush', assist:'Brush', on:true, group:'selection' },
+    { icon:'•', label:'Brush', assist:'Brush', on:false, group:'selection' },
     { icon:'▦', label:'Marquee', assist:'Marquee', on:false, group:'selection' },
-    { icon:'▤', label:'Fill', assist:'Fill', on:false, group:'selection' },
+    { icon:'▤', label:'Fill', assist:'Fill', on:true, group:'selection' },
     { icon:'↔', label:'最大奥行', on:false }
   ],
   terrain: [
@@ -1508,13 +1507,9 @@ function renderRouteWindow() {
     const create = document.createElement('div');
     create.className = 'route-createbar';
     create.innerHTML = '<span>地図上の駅を順番に選ぶだけで開業できます</span>' +
-      '<button type="button" class="primary" data-new-rail="local">＋ 新しい路線を作る</button>' +
-      '<button type="button" data-new-rail="rapid">＋ 快速路線を作る</button>';
+      '<button type="button" class="primary" data-new-rail="local">＋ 列車を引く</button>';
     create.querySelector('[data-new-rail="local"]').onclick = () => {
       closeModal(); closeRoutePanel(); window.startRailRoute?.(false);
-    };
-    create.querySelector('[data-new-rail="rapid"]').onclick = () => {
-      closeModal(); closeRoutePanel(); window.startRailRoute?.(true);
     };
     list.appendChild(create);
   }
@@ -1614,13 +1609,23 @@ function routeMapSvg(line, view) {
   const st = line.stations;
   const n = st.length;
   const types = line.types;
+  // SVG clips anything outside its viewBox. Size the label margin from the
+  // actual UI font and keep that width scrollable on narrow route panels.
+  const rootStyle = getComputedStyle(document.documentElement);
+  const fontSize = Number.parseFloat(rootStyle.getPropertyValue('--mp-type-caption')) || 14.2;
+  const context = document.createElement('canvas').getContext('2d');
+  const fontFamily = getComputedStyle(document.getElementById('routePanel') || document.body).fontFamily || 'sans-serif';
+  if (context) context.font = `${fontSize}px ${fontFamily}`;
+  const labelWidth = Math.ceil(Math.max(0, ...st.map(name => context ? context.measureText(name).width :
+    Array.from(name).reduce((width, character) => width + (character.codePointAt(0) > 0xff ? fontSize : fontSize * .7), 0))));
   const typeSpan = t => {
     let first = -1, last = -1;
     t.stops.forEach((on, i) => { if (on) { if (first < 0) first = i; last = i; } });
     return { first, last };
   };
   if (view === 'loop') {
-    const W = 320, H = 340, cx = 160, cy = 172, r = 58, L = 102;
+    const H = 340, cy = 172, r = 58, L = 102;
+    const W = Math.max(320, Math.ceil(2 * (r + 26 + labelWidth / 2 + 12))), cx = W / 2;
     const Q = Math.PI * r / 2;
     const P = 4 * Q + 2 * L;
     const cuts = [0, Q, Q + L, Q + L + Q, Q + L + 2 * Q, Q + L + 2 * Q + L, P];
@@ -1674,7 +1679,7 @@ function routeMapSvg(line, view) {
       return d;
     };
     const stationS = i => (i / n) * P;
-    let svg = `<svg viewBox="0 0 ${W} ${H}"><path d="${pathSpan(0, P, r)}" fill="none" stroke="${line.color}" stroke-width="5" opacity=".55" stroke-linecap="round"/>`;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" style="min-width:${W}px"><path d="${pathSpan(0, P, r)}" fill="none" stroke="${line.color}" stroke-width="5" opacity=".55" stroke-linecap="round"/>`;
     types.forEach((t, ti) => {
       const { first, last } = typeSpan(t);
       if (first < 0 || first === last) return;
@@ -1692,7 +1697,7 @@ function routeMapSvg(line, view) {
       let nx = p2[1] - p[1], ny = p[0] - p2[0];
       const m = Math.hypot(nx, ny) || 1;
       nx /= m; ny /= m;
-      svg += `<text x="${(p[0] + nx * 26).toFixed(1)}" y="${(p[1] + ny * 26).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="#d8e4ef" font-size="14.2">${escapeHtml(name)}</text>`;
+      svg += `<text x="${(p[0] + nx * 26).toFixed(1)}" y="${(p[1] + ny * 26).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="#d8e4ef" font-size="${fontSize}">${escapeHtml(name)}</text>`;
       types.forEach((t, ti) => {
         const pt = xy(stationS(si), outward(ti));
         if (t.stops[si]) {
@@ -1705,12 +1710,12 @@ function routeMapSvg(line, view) {
   }
   const gap = 34;
   const top = 16;
-  const left = 86;
+  const left = Math.max(86, labelWidth + 22);
   const H = top * 2 + (n - 1) * gap;
   const W = Math.max(240, left + types.length * 22 + 16);
   const yAt = i => top + i * gap;
   const xAt = ti => left + 18 + ti * 22;
-  let svg = `<svg viewBox="0 0 ${W} ${H}"><line x1="${left}" y1="${top}" x2="${left}" y2="${yAt(n - 1)}" stroke="${line.color}" stroke-width="4" opacity=".55"/>`;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" style="min-width:${W}px"><line x1="${left}" y1="${top}" x2="${left}" y2="${yAt(n - 1)}" stroke="${line.color}" stroke-width="4" opacity=".55"/>`;
   types.forEach((t, ti) => {
     const { first, last } = typeSpan(t);
     if (first < 0 || first === last) return;
@@ -1718,7 +1723,7 @@ function routeMapSvg(line, view) {
   });
   st.forEach((name, si) => {
     const y = yAt(si);
-    svg += `<text x="${left - 12}" y="${y}" text-anchor="end" dominant-baseline="middle" fill="#d8e4ef" font-size="14.2">${escapeHtml(name)}</text>`;
+    svg += `<text x="${left - 12}" y="${y}" text-anchor="end" dominant-baseline="middle" fill="#d8e4ef" font-size="${fontSize}">${escapeHtml(name)}</text>`;
     types.forEach((t, ti) => {
       if (t.stops[si]) {
         svg += `<circle cx="${xAt(ti)}" cy="${y}" r="6" fill="#fff" stroke="${t.color}" stroke-width="2" pointer-events="none"/>`;
@@ -1740,6 +1745,7 @@ function renderTypeEditor() {
   if (!found) { closeRoutePanel(); return; }
   const { line } = found;
   const addButtons = '<button type="button" class="rte-add" data-add-type="Custom" aria-label="空の種別を追加">＋ 種別を追加</button>' +
+    `<button type="button" class="rte-add" data-add-type="Rapid" aria-label="${uiString('快速種別を追加', 'Add rapid service type')}">＋ ${uiString('快速種別を追加', 'Add rapid service type')}</button>` +
     `<button type="button" class="rte-add" data-add-type="Freight" aria-label="${uiString('貨物種別を追加', 'Add freight service type')}">＋ ${uiString('貨物種別を追加', 'Add freight service type')}</button>`;
   const head = ['<th>項目</th>'].concat(line.types.map(t =>
     `<th style="background:${t.color}44"><button type="button" class="rte-type-name" data-rename-type="${t.rawId}" title="種別名を変更">${escapeHtml(t.name)}</button>` +
@@ -1806,6 +1812,10 @@ function renderTypeEditor() {
     btn.onclick = () => { routeView = btn.dataset.view; renderTypeEditor(); };
   });
   document.querySelectorAll('[data-add-type]').forEach(btn => {
+    if (btn.dataset.addType === 'Rapid' && !constructionUnlocks.rapidRail) {
+      btn.disabled = true;
+      btn.title = uiString('快速はTown達成後に解禁されます', 'Rapid service unlocks at Town');
+    }
     btn.onclick = () => window.sendRailService?.('addType', line.rawId,
       { serviceType:btn.dataset.addType });
   });
@@ -1999,6 +2009,7 @@ function fillItems(items) {
     if (item.autoZone) c.dataset.autoZone = item.autoZone;
     if (item.terrainMode) c.dataset.terrainMode = item.terrainMode;
     if (item.utilityKind) c.dataset.utilityKind = item.utilityKind;
+    if (item.railTracks) c.dataset.railTracks = String(item.railTracks);
     const unlocked = constructionItemUnlocked(activeContextKey, activeContextGenre, label);
     if (!unlocked) {
       c.disabled = true;
@@ -2050,16 +2061,6 @@ const roadElementLabel = element => {
 };
 window.updateRoadBuilder = state => {
   roadBuilderState = state || {};
-  const assets = roadBuilderState.assets || [];
-  const myRoads = [{ label:'Road Builderを開く', roadBuilder:true }];
-  assets.forEach(asset => {
-    myRoads.push({ label:`${asset.name} · rev ${asset.revision}`, assetKey:asset.key });
-    myRoads.push({ label:`編集: ${asset.name}`, editAssetKey:asset.key });
-  });
-  toolData.roads['My Roads'] = myRoads;
-  const activeGenre = uiSource(document.querySelector('#contextGenres .chip.active')?.textContent);
-  if (document.querySelector('.tool.selected')?.dataset.tool === 'roads' && activeGenre === 'My Roads') fillItems(myRoads);
-
   roadBuilderLayer.hidden = !roadBuilderState.open;
   if (!roadBuilderState.open) return;
   const draft = roadBuilderState.draft;
@@ -3557,6 +3558,7 @@ function openModal(key) {
 }
 function closeModal() {
   requestUtilityReport(false);
+  document.getElementById('budgetTip')?.classList.remove('show');
   const closingBudget = document.querySelector('[data-win="budget"].open') !== null;
   modalLayer.classList.remove('open');
   document.querySelectorAll('.modal-window').forEach(w => w.classList.remove('open'));
@@ -4087,6 +4089,7 @@ window.applyFinanceSnapshot = finance => {
 };
 const budgetTip = document.getElementById('budgetTip');
 const budgetAside = document.querySelector('.win-aside');
+document.body.appendChild(budgetTip);
 budgetAside.addEventListener('mousemove', e => {
   const seg = e.target.closest('.vbar-track i');
   if (!seg) {
@@ -4094,14 +4097,12 @@ budgetAside.addEventListener('mousemove', e => {
     return;
   }
   budgetTip.innerHTML = `<b style="background:${seg.dataset.color}"></b>${seg.dataset.name} ${seg.dataset.val}`;
-  const box = budgetAside.getBoundingClientRect();
-  let left = e.clientX - box.left + 10;
-  let top = e.clientY - box.top + 10;
+  let left = e.clientX + 10;
+  let top = e.clientY + 10;
   budgetTip.classList.add('show');
-  const tw = budgetTip.offsetWidth;
-  const th = budgetTip.offsetHeight;
-  if (left + tw > box.width - 6) left = e.clientX - box.left - tw - 8;
-  if (top + th > box.height - 6) top = e.clientY - box.top - th - 8;
+  const {width:tw, height:th} = budgetTip.getBoundingClientRect();
+  if (left + tw > innerWidth - 6) left = Math.max(6, e.clientX - tw - 8);
+  if (top + th > innerHeight - 6) top = Math.max(6, e.clientY - th - 8);
   budgetTip.style.left = left + 'px';
   budgetTip.style.top = top + 'px';
 });

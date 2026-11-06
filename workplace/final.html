@@ -69,7 +69,7 @@
     <span id="cabViewRate">×1 REAL</span><span>Vで戻る</span>
   </div>
 
-  <button type="button" class="info-view-launch" data-glass-surface="hud-info-launch" id="heatBtn" aria-label="情報ビュー" aria-expanded="false"><span data-ui-icon="StatusInfoViews" data-ui-icon-size="20"></span><span>情報ビュー</span></button>
+  <button type="button" class="info-view-launch" data-glass-surface="hud-info-launch" id="heatBtn" aria-label="情報ビュー" title="情報ビュー" aria-expanded="false"><span data-ui-icon="StatusInfoViews" data-ui-icon-size="20"></span></button>
 
   <section id="cityStatusHud" aria-label="都市ステータス">
   <div id="cityStatusPill" class="city-status-pill" data-glass-surface="city-status">
@@ -280,13 +280,12 @@
   </aside>
 
   <div id="feedPanel" class="side-panel" data-glass-surface="news-list">
-    <div class="panel-head"><span>都市ニュース</span><button class="close-x" onclick="togglePanel('feedPanel', false)" aria-label="閉じる">×</button></div>
-    <div class="feed-filters">
+    <div class="panel-head"><span>都市ニュース</span><details class="feed-filter-menu"><summary id="feedFilterLabel">すべて</summary><div class="feed-filters">
       <button class="feed-filter active" data-tier="all">すべて</button>
       <button class="feed-filter" data-tier="news">街の変化</button>
       <button class="feed-filter" data-tier="alerts">課題</button>
       <button class="feed-filter" data-tier="good">朗報</button>
-    </div>
+    </div></details><button class="close-x" onclick="togglePanel('feedPanel', false)" aria-label="閉じる">×</button></div>
     <div class="panel-scroll" id="feedList">
       <div class="feed-empty">都市の変化はまだありません</div>
     </div>
@@ -378,7 +377,7 @@
         <button type="button" class="hud-action" id="mapBtn">俯瞰</button>
         <button type="button" class="hud-action" id="cameraBtn" aria-label="中心へ">中心へ</button>
         <button type="button" class="hud-action" id="photoModeBtn" aria-label="ProCamera" aria-pressed="false" aria-controls="photoSettingsPanel" aria-expanded="false">ProCamera</button>
-        <button type="button" class="mp-icon-btn" id="cityNetworksButton" aria-label="都市ネットワーク" title="都市ネットワーク" aria-controls="cityNetworksPanel" aria-expanded="false"><span data-ui-icon="Route" data-ui-icon-size="16"></span><span class="tip">都市ネットワーク</span></button>
+        <button type="button" class="mp-icon-btn" id="cityNetworksButton" aria-label="交通・物流・通信" title="交通・物流・通信" aria-controls="cityNetworksPanel" aria-expanded="false"><span data-ui-icon="Route" data-ui-icon-size="16"></span><span class="tip">交通・物流・通信</span></button>
         <button type="button" class="mp-icon-btn" id="municipalitiesBtn" aria-label="自治体一覧" title="自治体一覧" aria-controls="regionalNetworkPanel" aria-expanded="false"><span data-ui-icon="District" data-ui-icon-size="16"></span></button>
         <button type="button" class="tool" data-tool="budget" aria-hidden="true" tabindex="-1">財政</button>
       </div>
@@ -423,18 +422,17 @@
     <div class="article-window" data-glass-surface="news-article">
       <div class="article-head">
         <div>
-          <div class="article-kicker" id="articleKicker"></div>
+          <div class="article-kicker" id="articleKicker" hidden></div>
           <h2 class="article-title" id="articleTitle"></h2>
         </div>
         <div class="article-window-actions"><button type="button" id="articleListBack" class="mp-news-list-back">一覧へ</button><button type="button" id="articleExpand" aria-pressed="false">拡大</button><button class="close-x" id="articleClose" aria-label="閉じる">×</button></div>
       </div>
       <div class="article-reading-body">
       <div class="article-body" id="articleBody"></div>
-      <details class="article-cause">
-        <summary class="article-cause-label">背景・データの見方</summary>
+      <div class="article-evidence">
         <div class="cause-chain" id="articleChain"></div>
         <div class="cause-factors" id="articleFactors"></div>
-      </details>
+      </div>
       </div>
       <div class="article-actions" id="articleActions"></div>
     </div>
@@ -463,7 +461,7 @@
         </div>
         <input class="road-builder-name" id="roadBuilderName" aria-label="道路名" maxlength="64" placeholder="道路名">
         <div class="road-builder-section" id="roadBuilderSection">
-          <div class="road-builder-empty">プリセットを選ぶか、My Roadsから編集してください</div>
+          <div class="road-builder-empty">プリセットを選んで編集してください</div>
         </div>
         <div class="road-builder-summary">
           <strong id="roadBuilderWidth">総幅: —</strong>
@@ -1288,6 +1286,7 @@
         <div class="system-row"><span class="system-label">表示言語</span><div class="system-controls"><select class="system-select" id="systemLanguage"><option value="ja-JP">日本語</option><option value="en-US">English</option></select></div></div>
         <div class="system-row"><span class="system-label">表示モード</span><div class="system-controls"><button class="system-btn" id="settingsFullscreen" data-system-control="SettingsFullscreen">フルスクリーン —</button><strong class="system-value" id="settingsResolution">—</strong></div></div>
         <div class="system-row"><span class="system-label" id="materialThemeLabel">UI Theme / テーマ</span><div class="system-controls material-theme-options" role="group" aria-labelledby="materialThemeLabel"><button type="button" class="system-btn" data-material-choice="glass" aria-pressed="true">Glass</button><button type="button" class="system-btn" data-material-choice="glass-low" aria-pressed="false">Glass(Low)</button><button type="button" class="system-btn" data-material-choice="modern" aria-pressed="false">Modern</button></div></div>
+        <div class="system-row"><span class="system-label" id="themeColorsLabel">3Dの選択・プレビュー色</span><div class="system-controls"><label><span id="themeColorLabel">塗り</span> <input id="themeColor" type="color" value="#38cfff"></label><label><span id="themeAccentColorLabel">縁取り</span> <input id="themeAccentColor" type="color" value="#d4f8ff"></label></div></div>
         <div class="system-row material-opacity-row"><label class="system-label" for="materialGlassOpacity">ガラスの着色濃度</label><div class="system-controls"><input id="materialGlassOpacity" type="range" min="0" max="100" step="1" value="35" aria-describedby="materialGlassOpacityHint"><output class="system-value" id="materialGlassOpacityValue" for="materialGlassOpacity">35%</output></div></div>
         <p class="material-appearance-hint" id="materialGlassOpacityHint">左で透明、右で不透明。本文と一覧は読みやすい下地を保ちます。</p>
         <div class="system-row"><label class="material-motion-option"><input id="materialReduceMotion" type="checkbox"><span>動きを抑える</span></label></div>

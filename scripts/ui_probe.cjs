@@ -18,7 +18,7 @@ const TRAYS = ['road', 'zoning', 'supply', 'emergency', 'service', 'terrain', 'a
 const PANELS = [['adviser', '#frame .mp-face'], ['news', '#frame .mp-news-feed-button'], ['infoview', '#heatBtn']];
 
 // Elements with visible text, their font family and effective size (CSS zoom is the UI scale).
-const measure = (s, min) => {
+const measure = ([s, min]) => {
   const families = {}, small = [];
   for (const e of document.querySelectorAll('#frame *')) {
     if (![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
@@ -36,7 +36,17 @@ const measure = (s, min) => {
   fs.mkdirSync(outDir, { recursive: true });
   const browser = await loadPlaywright().chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   const page = browser.contexts()[0].pages()[0];
-  await page.waitForTimeout(1500);
+  await page.waitForFunction(() => {
+    const loading = document.getElementById('cityLoadingScreen');
+    return loading?.hidden && document.querySelector('#frame .mp-news-feed-button');
+  }, null, { timeout: 180000 });
+  await page.waitForTimeout(700);
+  await page.evaluate(s => {
+    const slider = document.getElementById('uiScale');
+    if (!slider) throw new Error('UI scale control is missing');
+    slider.value = String(Math.round(s * 100));
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+  }, scale);
   const report = { idle: await page.evaluate(measure, [scale, minimum]), screens: {} };
   // The page background is transparent over the 3D scene; give screenshots a flat backdrop.
   await page.addStyleTag({ content: 'html,body{background:#3b4a3c !important}' });
@@ -63,8 +73,10 @@ const measure = (s, min) => {
   }
   fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 1));
   const small = new Set([...report.idle.small, ...Object.values(report.screens).flatMap(s => s.small || [])]);
+  const errors = Object.entries(report.screens).filter(([, screen]) => screen.error);
   console.log(`screens=${Object.keys(report.screens).length} smallText=${small.size} (min ${minimum}px at scale ${scale})`);
+  for (const [name, screen] of errors) console.error(`${name}: ${screen.error}`);
   for (const s of [...small].slice(0, 30)) console.log('  ' + s);
   await browser.close();
-  process.exit(small.size ? 2 : 0);
+  process.exit(errors.length ? 1 : small.size ? 2 : 0);
 })().catch(e => { console.error('ui_probe failed:', e.message); process.exit(1); });

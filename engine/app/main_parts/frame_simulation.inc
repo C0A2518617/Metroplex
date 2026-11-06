@@ -322,7 +322,8 @@
                 if (road_pointer_active && !road_upgrade_mode && road_snap.enabled) {
                     const double capture_radius = std::clamp(camera.world_height * 0.010, 1.25, 9.0);
                     auto solution = road_snap_solver.solve(road_source, cursor,
-                        road_tool.start_position(), road_snap, capture_radius);
+                        road_tool.start_position(), road_snap, capture_radius, road_tool.start_direction(),
+                        cursor_road_segment);
                     road_tool.set_snap_solution(solution);
                     if (solution) {
                         cursor = solution->position;
@@ -2086,86 +2087,346 @@
                     player_commands.enqueue(ui::RemoveRoadCommand{*selected});
                 }
                 bool world_click = window.consume_left_click();
+                if(world_click && selection_diagnostics) core::log_format(core::LogLevel::Info,
+                    "Selection diagnostic click: x={} y={} allowed={} priority={} tool={} municipal={} ui_capture={}",
+                    window.mouse_x(),window.mouse_y(),world_input_allowed,simulation_priority_mode,
+                    static_cast<unsigned>(player_ui.tool),municipal_brush.active,player_ui.ui_capture);
                 if (!world_input_allowed) world_click = false;
                 if(simulation_priority_mode)world_click=false;
                 // Committing a build reads hydrology / water geography: wait for the worker first.
                 if (world_click) terrain_water_publish(true);
                 if (world_click) player_ui.ui_capture = false;
-                if (world_click && !train_cab_view && !photo_mode && !player_ui.overview_active &&
-                    graphics::metro_bounds_valid(cached_rail_render_bounds) && player_ui.screen == ui::UiScreen::City &&
-                    (player_ui.tool == ui::PlayerTool::Select || player_ui.tool == ui::PlayerTool::Inspect) &&
-                    terrain_tool_mode == TerrainToolMode::None) {
+                if (world_click && municipal_brush.active) {
+                    begin_municipal_stroke(cursor.x, cursor.y, municipal_brush.erase);
+                    preview_upload_required = true;
+                    world_click = false;
+                }
+                // A single depth-ordered target drives passive hover and clicks.
+                // Traffic/vegetation query published spatial buckets; train pose
+                // candidates are checked at most every 70 ms or on a click.
+                if (entity_pick_session_revision != news_session_revision) {
+                    entity_pick_index.actors(inspectable_road_actors);
+                    entity_pick_index.vegetation({});
+                    station_pedestrian_pick_index.update(&cached_station_pedestrian_mesh,{});
+                    station_ambient_pick_index.update(&renderer.rail_train_mesh_for_selection(),{});
+                    entity_pick_session_revision=news_session_revision;
+                    hovered_entity={}; hovered_actor.reset(); hovered_tree.reset(); hovered_static_individual.reset(); hovered_station_person.reset(); hovered_train.reset();
+                    selected_tree.reset(); selected_train_geometry={};
+                    selected_train_geometry_identity.reset();
+                    hovered_train_geometry={};hovered_train_geometry_identity.reset();
+                    cached_rail_object_ranges.clear();
+                    world_selection.clear(); train_selection.clear(); player_ui.selected_entity.reset();
+                    selected.reset(); road_cache.set_selected({}); page_upload_required=true;
+                    entity_pick_checked_at={};
+                }
+                if(station_pedestrian_identity_epoch!=station_pedestrians.identity_epoch()) {
+                    station_pedestrian_identity_epoch=station_pedestrians.identity_epoch();
+                    station_pedestrian_pick_index.update(&cached_station_pedestrian_mesh,{});
+                    if(hovered_station_person && hovered_station_person->source==1U) {
+                        hovered_station_person.reset();hovered_entity={};entity_pick_checked_at={};
+                    }
+                    if(world_selection.current().kind==ui::SelectionKind::Pedestrian &&
+                        world_selection.current().generation==1U) {
+                        world_selection.clear();player_ui.selected_entity.reset();page_upload_required=true;
+                    }
+                    preview_upload_required=true;
+                }
+                if(observed_static_individual_revision!=static_individual_revision) {
+                    observed_static_individual_revision=static_individual_revision;
+                    if(hovered_static_individual) {hovered_static_individual.reset();hovered_entity={};}
+                    entity_pick_checked_at={};preview_upload_required=true;page_upload_required=true;
+                }
+                if (world_selection.current()) {
+                    const auto current=world_selection.current();
+                    bool valid=world_selection.validate(parcel_buildings,road_source,rail_network);
+                    if (valid && current.kind==ui::SelectionKind::Civic)
+                        valid=std::any_of(visual_civic.facilities().begin(),visual_civic.facilities().end(),
+                            [&](const auto& facility){return facility.id==current.id;});
+                    if (valid && current.kind==ui::SelectionKind::Utility && current.generation!=0U)
+                        valid=std::any_of(utility_facility_placements.begin(),utility_facility_placements.end(),
+                            [&](const auto& facility){return facility.id==current.id &&
+                                static_cast<std::uint32_t>(facility.kind)+1U==current.generation;});
+                    if (valid && current.kind==ui::SelectionKind::Tree && current.generation==1U)
+                        valid=landscape_tree_pick_index.find(current.id,1U)!=nullptr;
+                    if (valid && current.kind==ui::SelectionKind::Tree && current.generation==2U)
+                        valid=placed_tree_pick_index.find(current.id,2U)!=nullptr;
+                    if (valid && current.kind==ui::SelectionKind::Tree && current.generation==3U)
+                        valid=parcel_tree_pick_index.find(current.id,3U)!=nullptr;
+                    if (valid && current.kind==ui::SelectionKind::Vehicle && current.generation==1U)
+                        valid=landscape_vehicle_pick_index.find(current.id,1U)!=nullptr;
+                    if (valid && current.kind==ui::SelectionKind::Vehicle && current.generation==2U)
+                        valid=parcel_vehicle_pick_index.find(current.id,2U)!=nullptr;
+                    if (valid && current.kind==ui::SelectionKind::Pedestrian && current.generation==4U)
+                        valid=parcel_person_pick_index.find(current.id,4U)!=nullptr;
+                    if (!valid) {
+                        if(selection_diagnostics)core::log_format(core::LogLevel::Info,
+                            "Selection diagnostic validation clear: kind={} id={} generation={} landscape_trees={} parcel_trees={} placed_trees={} ambient={} station_people={}",
+                            static_cast<unsigned>(current.kind),current.id,current.generation,landscape_tree_pick_index.size(),
+                            parcel_tree_pick_index.size(),placed_tree_pick_index.size(),station_ambient_pick_index.size(),station_pedestrian_pick_index.size());
+                        world_selection.clear();player_ui.selected_entity.reset();selected.reset();
+                        road_cache.set_selected({});page_upload_required=true;preview_upload_required=true;
+                    }
+                }
+                const bool selection_was_enabled=selection_overlay_enabled;
+                selection_overlay_enabled = game_active &&
+                    !simulation_priority_mode && !train_cab_view && !photo_mode &&
+                    !player_ui.overview_active && !municipal_brush.active &&
+                    player_ui.screen == ui::UiScreen::City && terrain_tool_mode == TerrainToolMode::None &&
+                    (player_ui.tool == ui::PlayerTool::Inspect || player_ui.tool == ui::PlayerTool::Select);
+                entity_hover_enabled = world_input_allowed && (selection_overlay_enabled ||
+                    (game_active && !simulation_priority_mode && !train_cab_view && !photo_mode &&
+                        !player_ui.overview_active && !municipal_brush.active && player_ui.screen == ui::UiScreen::City &&
+                        terrain_tool_mode == TerrainToolMode::None && player_ui.tool == ui::PlayerTool::Demolition));
+                if(selection_was_enabled!=selection_overlay_enabled) preview_upload_required=true;
+                const std::array<double,6> current_entity_ray{cursor_ray_origin[0],cursor_ray_origin[1],
+                    cursor_ray_origin[2],cursor_ray_direction[0],cursor_ray_direction[1],cursor_ray_direction[2]};
+                const auto pick_time=std::chrono::steady_clock::now();
+                if (selection_overlay_enabled && !entity_hover_enabled && player_ui.speed!=ui::SimulationSpeed::Paused &&
+                    ((world_selection.current().kind==ui::SelectionKind::Vehicle && world_selection.current().generation==0U) ||
+                     (world_selection.current().kind==ui::SelectionKind::Pedestrian && world_selection.current().generation<4U) ||
+                     train_selection.current()) &&
+                    pick_time-selection_overlay_checked_at>=std::chrono::milliseconds(70)) {
+                    selection_overlay_checked_at=pick_time;preview_upload_required=true;
+                }
+                if (!entity_hover_enabled) {
+                    if (hovered_entity || hovered_train) preview_upload_required=true;
+                    hovered_entity={}; hovered_actor.reset(); hovered_tree.reset(); hovered_static_individual.reset(); hovered_station_person.reset(); hovered_train.reset();
+                    entity_pick_checked_at={};
+                } else if (world_click || current_entity_ray != entity_pick_ray ||
+                    pick_time-entity_pick_checked_at >= std::chrono::milliseconds(70)) {
+                    const auto previous_entity=hovered_entity;
+                    const auto previous_train=hovered_train;
+                    const auto eye=camera.eye_position();
+                    const std::array<double,4> current_view{eye[0],eye[1],eye[2],camera.world_height};
+                    const bool view_changed=current_view!=entity_pick_view;
+                    entity_pick_view=current_view;
+                    entity_pick_checked_at=pick_time; entity_pick_ray=current_entity_ray;
+                    hovered_entity={}; hovered_actor.reset(); hovered_tree.reset(); hovered_static_individual.reset(); hovered_station_person.reset(); hovered_train.reset();
+                    double nearest=camera.detail_far_clip_distance();
+                    const double ray_length_squared=cursor_ray_direction[0]*cursor_ray_direction[0]+
+                        cursor_ray_direction[1]*cursor_ray_direction[1]+cursor_ray_direction[2]*cursor_ray_direction[2];
+                    if (terrain_pick.status == terrain::TerrainSampleStatus::Resident && ray_length_squared>1e-9) {
+                        const double ground_distance=((cursor.x-cursor_ray_origin[0])*cursor_ray_direction[0]+
+                            (cursor_surface_elevation-cursor_ray_origin[1])*cursor_ray_direction[1]+
+                            (cursor.y-cursor_ray_origin[2])*cursor_ray_direction[2])/ray_length_squared;
+                        if (ground_distance>0.0) nearest=std::min(nearest,ground_distance+0.35);
+                    }
+                    if(world_click && selection_diagnostics) {
+                        const auto width=std::max(1U,window.width()),height=std::max(1U,window.height());
+                        const auto clip=camera.clip_rows(static_cast<double>(width)/height);
+                        core::log_format(core::LogLevel::Info,
+                            "Selection diagnostic ray: origin=({},{},{}) direction=({},{},{}) limit={} eye=({},{},{}) camera=({},{},{},{},{},{}) viewport={}x{}",
+                            cursor_ray_origin[0],cursor_ray_origin[1],cursor_ray_origin[2],cursor_ray_direction[0],cursor_ray_direction[1],cursor_ray_direction[2],nearest,
+                            eye[0],eye[1],eye[2],camera.center_x,camera.center_y,camera.world_height,camera.yaw,camera.pitch,camera.target_height,camera.vertical_fov,width,height);
+                        station_ambient_pick_index.visit([&](const auto& visual,const auto& source) {
+                            const auto part=graphics::individual_visual_mesh(source,visual);
+                            double min_x=std::numeric_limits<double>::infinity(),min_y=min_x,max_x=-min_x,max_y=-min_x;
+                            for(const auto& vertex:part.vertices) {
+                                const double p[]{vertex.position[0]-camera.center_x,vertex.position[1],vertex.position[2]-camera.center_y,1.0};
+                                const auto row=[&](unsigned offset) {return clip[offset]*p[0]+clip[offset+1U]*p[1]+clip[offset+2U]*p[2]+clip[offset+3U];};
+                                const double w=row(12U);if(w<=1e-6)continue;
+                                const double x=(row(0U)/w*.5+.5)*width,y=(.5-row(4U)/w*.5)*height;
+                                min_x=std::min(min_x,x);max_x=std::max(max_x,x);min_y=std::min(min_y,y);max_y=std::max(max_y,y);
+                            }
+                            const auto exact=graphics::selection_mesh_ray(part,cursor_ray_origin,cursor_ray_direction,camera.detail_far_clip_distance());
+                            const auto close=graphics::selection_mesh_near_ray(part,cursor_ray_origin,cursor_ray_direction,camera.detail_far_clip_distance(),100000.0);
+                            core::log_format(core::LogLevel::Info,
+                                "Selection diagnostic ambient: id={} source={} position=({},{},{}) min=({},{},{}) max=({},{},{}) vertices={} indices={} pixels=({},{},{},{}) exact={} exact_t={} near_t={} separation={}",
+                                visual.id,visual.source,visual.position[0],visual.position[1],visual.position[2],
+                                visual.minimum[0],visual.minimum[1],visual.minimum[2],visual.maximum[0],visual.maximum[1],visual.maximum[2],
+                                part.vertices.size(),part.indices.size(),min_x,min_y,max_x,max_y,exact.has_value(),exact.value_or(-1.0),
+                                close ? close->distance : -1.0,close ? close->separation : -1.0);
+                        });
+                    }
+                    ui::SelectionRef building_target{};
+                    double building_proxy_distance=nearest;
+                    if (const auto* building=pick_building_from_ray(cursor_ray_origin,cursor_ray_direction)) {
+                        const auto f=occupied_building_footprint(*building);
+                        const double completed_height=std::max(2.8,double(std::max<std::uint16_t>(1U,building->floor_count))*3.2);
+                        const double height=building->lifecycle==building::BuildingLifecycleState::UnderConstruction ?
+                            std::max(2.5,completed_height*.45) : completed_height;
+                        const app::TrainCarBox bounds{f.center_x,f.center_z,
+                            terrain_heightfield.sample_render_height(f.center_x,f.center_z),f.rotation,f.width,f.depth,height};
+                        if (const auto hit=app::intersect_train_box(bounds,cursor_ray_origin,cursor_ray_direction,nearest)) {
+                            building_proxy_distance=*hit;
+                            building_target={ui::SelectionKind::Building,building->id,building->generation};
+                        }
+                    }
+                    // Bulldozer uses the same building target as its commit path;
+                    // people, trains and procedural trees are not demolishable.
+                    if (player_ui.tool != ui::PlayerTool::Demolition) {
+                        if (auto hit=entity_pick_index.pick_actor(cursor_ray_origin,cursor_ray_direction,nearest,
+                                renderer.road_actor_interpolation())) {
+                            nearest=hit->distance;hovered_actor=*hit;
+                            hovered_entity={graphics::road_actor_instance_template_is_vehicle(hit->group->template_key) ?
+                                ui::SelectionKind::Vehicle : ui::SelectionKind::Pedestrian,hit->actor->stable_id,0U};
+                        }
+                        if (auto hit=station_pedestrian_pick_index.pick(cursor_ray_origin,cursor_ray_direction,nearest)) {
+                            nearest=hit->distance;hovered_actor.reset();hovered_station_person=hit->visual;
+                            hovered_entity={ui::SelectionKind::Pedestrian,hit->visual.id,hit->visual.source};
+                        }
+                        if (auto hit=station_ambient_pick_index.pick(cursor_ray_origin,cursor_ray_direction,nearest)) {
+                            nearest=hit->distance;hovered_actor.reset();hovered_station_person=hit->visual;
+                            hovered_entity={ui::SelectionKind::Pedestrian,hit->visual.id,hit->visual.source};
+                        }
+                        const auto static_hit=[&](const graphics::IndividualPickIndex& index,ui::SelectionKind kind) {
+                            if(auto hit=index.pick(cursor_ray_origin,cursor_ray_direction,nearest)) {
+                                nearest=hit->distance;hovered_actor.reset();hovered_station_person.reset();hovered_tree.reset();
+                                hovered_static_individual=hit->visual;
+                                hovered_entity={kind,hit->visual.id,hit->visual.source};
+                            }
+                        };
+                        static_hit(landscape_vehicle_pick_index,ui::SelectionKind::Vehicle);
+                        static_hit(parcel_vehicle_pick_index,ui::SelectionKind::Vehicle);
+                        static_hit(parcel_person_pick_index,ui::SelectionKind::Pedestrian);
+                        static_hit(parcel_tree_pick_index,ui::SelectionKind::Tree);
+                        if (auto hit=entity_pick_index.pick_tree(cursor_ray_origin,cursor_ray_direction,nearest,
+                                camera.center_x,camera.center_y,
+                                [&](const auto* tile){return renderer.vegetation_tile_pickable(tile);} )) {
+                            nearest=hit->distance;hovered_actor.reset();hovered_station_person.reset();hovered_tree=*hit;
+                            hovered_entity={ui::SelectionKind::Tree,hit->tree.stable_id,0U};
+                        }
+                        if (auto hit=landscape_tree_pick_index.pick(cursor_ray_origin,cursor_ray_direction,nearest)) {
+                            nearest=hit->distance;hovered_actor.reset();hovered_station_person.reset();hovered_tree.reset();hovered_static_individual=hit->visual;
+                            hovered_entity={ui::SelectionKind::Tree,hit->visual.id,1U};
+                        }
+                        if (auto hit=placed_tree_pick_index.pick(cursor_ray_origin,cursor_ray_direction,nearest)) {
+                            nearest=hit->distance;hovered_actor.reset();hovered_station_person.reset();hovered_tree.reset();hovered_static_individual=hit->visual;
+                            hovered_entity={ui::SelectionKind::Tree,hit->visual.id,2U};
+                        }
+                        if (graphics::metro_bounds_valid(cached_rail_render_bounds)) {
+                            const auto pick_fleet=[&](const rail::RailVehicleRuntime& runtime,bool authored) {
+                                const auto poses=runtime.poses();
+                                for(std::size_t i=0;i<poses.size() && i<runtime.states().size();++i) {
+                                    const auto& pose=poses[i];const auto status=runtime.states()[i].status;
+                                    if(!pose.valid || (status!=rail::RailVehicleStatus::Running &&
+                                        status!=rail::RailVehicleStatus::Dwelling && status!=rail::RailVehicleStatus::SignalHeld))continue;
+                                    if(!graphics::train_ray_may_reach_formation(pose.x,pose.z,train_visual_length(pose.service_id)+8.0,
+                                            cursor_ray_origin,cursor_ray_direction,nearest))continue;
+                                    const auto identity=identity_for_train(runtime,pose,authored,i);
+                                    if(!resolve_train_identity(identity))continue;
+                                    visit_selected_train_boxes(ResolvedSelectedTrain{&runtime,i},authored,train_render_interpolation.alpha,
+                                        &cached_rail_render_bounds,[&](const app::TrainCarBox& box) {
+                                            if(auto distance=app::intersect_train_box(box,cursor_ray_origin,cursor_ray_direction,nearest);
+                                                distance && *distance<nearest) {
+                                                nearest=*distance;hovered_train=identity;hovered_entity={};
+                                                hovered_actor.reset();hovered_station_person.reset();hovered_tree.reset();hovered_static_individual.reset();
+                                            }
+                                        });
+                                }
+                            };
+                            if(rail_vertical_slice.train_visible() && rail_vertical_slice.train_vehicle_runtime())
+                                pick_fleet(*rail_vertical_slice.train_vehicle_runtime(),true);
+                            pick_fleet(generic_rail_vehicle_runtime,false);
+                        }
+                        // A person can be only a handful of pixels wide. If no
+                        // exact object was hit, allow a small screen-space miss
+                        // against real pedestrian triangle edges before falling
+                        // through to the station/road behind them.
+                        if(!hovered_entity && !hovered_train) {
+                            const double radius=std::clamp(camera.world_height /
+                                static_cast<double>(std::max(1U,window.height()))*4.0,0.025,0.8);
+                            double separation=radius;
+                            if(const auto hit=entity_pick_index.pick_pedestrian_near(cursor_ray_origin,cursor_ray_direction,
+                                    nearest,renderer.road_actor_interpolation(),separation)) {
+                                separation=hit->separation;nearest=hit->hit.distance;hovered_actor=hit->hit;
+                                hovered_entity={ui::SelectionKind::Pedestrian,hit->hit.actor->stable_id,0U};
+                            }
+                            const auto person_near=[&](const graphics::IndividualPickIndex& index,bool stationary) {
+                                if(const auto hit=index.pick_near(cursor_ray_origin,cursor_ray_direction,nearest,separation)) {
+                                    separation=hit->separation;nearest=hit->hit.distance;hovered_actor.reset();
+                                    if(stationary){hovered_static_individual=hit->hit.visual;hovered_station_person.reset();}
+                                    else {hovered_station_person=hit->hit.visual;hovered_static_individual.reset();}
+                                    hovered_entity={ui::SelectionKind::Pedestrian,hit->hit.visual.id,hit->hit.visual.source};
+                                }
+                            };
+                            person_near(station_pedestrian_pick_index,false);
+                            person_near(station_ambient_pick_index,false);
+                            person_near(parcel_person_pick_index,true);
+                        }
+                        if ((hovered_actor || hovered_station_person || hovered_tree || hovered_static_individual || hovered_train) && !underground_view) {
+                            const auto road_hit=terrain::find_road_surface_ray(terrain_heightfield,road_source,
+                                cursor_ray_origin,cursor_ray_direction,0.0,&terrain_road_dependencies);
+                            if (road_hit && road_hit->ray_distance<nearest) {
+                                hovered_entity={};hovered_actor.reset();hovered_station_person.reset();hovered_tree.reset();hovered_static_individual.reset();hovered_train.reset();
+                            }
+                        }
+                    }
+                    // A broad building footprint can include empty air around a
+                    // person or car. Resolve only competing hits against the
+                    // cached visible body before allowing that proxy to occlude.
+                    if(building_target && building_proxy_distance<nearest) {
+                        bool choose_building=!hovered_entity && !hovered_train;
+                        if(!choose_building) if(const auto* body=selection_building_body(building_target))
+                            choose_building=graphics::selection_mesh_ray(body->body,cursor_ray_origin,cursor_ray_direction,nearest).has_value();
+                        if(choose_building) {
+                            hovered_entity=building_target;hovered_actor.reset();hovered_station_person.reset();
+                            hovered_tree.reset();hovered_static_individual.reset();hovered_train.reset();
+                        }
+                    }
+                    if (!hovered_entity && !hovered_train) {
+                        const auto inside=[&](const building::ParcelFootprint& f) {
+                            const double dx=cursor.x-f.center_x,dz=cursor.y-f.center_z;
+                            const double c=std::cos(f.rotation),s=std::sin(f.rotation);
+                            return std::abs(dx*c+dz*s)<=f.width*.5+.5 &&
+                                std::abs(-dx*s+dz*c)<=f.depth*.5+.5;
+                        };
+                        for(const auto& station:rail_network.stations()) {
+                            const auto site=rail::rail_station_site_layout(station,rail_network.station_heading_radians(station.id));
+                            if(std::any_of(site.protected_footprints().begin(),site.protected_footprints().end(),inside)) {
+                                hovered_entity={ui::SelectionKind::Station,station.id,0U};break;
+                            }
+                        }
+                        if(!hovered_entity) for(const auto& depot:rail_network.depots()) {
+                            if(inside(rail_depot_site(depot.x,depot.z,depot.heading_radians).footprint)) {
+                                hovered_entity={ui::SelectionKind::Depot,depot.id,0U};break;
+                            }
+                        }
+                        if(!hovered_entity) for(const auto& facility:utility_facility_placements) {
+                            if(inside({facility.x,facility.z,facility.width,facility.depth,facility.rotation})) {
+                                hovered_entity={ui::SelectionKind::Utility,facility.id,
+                                    static_cast<std::uint32_t>(facility.kind)+1U};break;
+                            }
+                        }
+                        if(!hovered_entity) for(const auto& facility:visual_civic.facilities()) {
+                            const auto [width,depth]=civic_facility_dimensions(facility.service);
+                            if(inside({facility.x,facility.z,width,depth,facility.rotation})) {
+                                hovered_entity={ui::SelectionKind::Civic,facility.id,0U};break;
+                            }
+                        }
+                        if(!hovered_entity && (player_ui.tool!=ui::PlayerTool::Demolition ||
+                            pick_demolition_rail().first==0U)) {
+                            const auto road=player_ui.tool==ui::PlayerTool::Demolition ?
+                                terrain::pick_demolition_road_ray(terrain_heightfield,road_source,cursor_ray_origin,
+                                    cursor_ray_direction,std::max(0.8,camera.world_height*.015),underground_view) :
+                                (underground_view ? graphics::pick_tunnel_road_segment(road_source,terrain_heightfield,
+                                    cursor,camera.world_height*.015) : graphics::pick_road_segment(road_source,
+                                    cursor,camera.world_height*.015));
+                            if(road) hovered_entity={ui::SelectionKind::Road,*road,0U};
+                        }
+                    }
+                    const auto selected_kind=world_selection.current().kind;
+                    const auto selected_source=world_selection.current().generation;
+                    const bool selected_moving=(selected_kind==ui::SelectionKind::Vehicle && selected_source==0U) ||
+                        (selected_kind==ui::SelectionKind::Pedestrian && selected_source<4U) || train_selection.current().has_value();
+                    if(previous_entity!=hovered_entity || previous_train!=hovered_train || view_changed ||
+                        (player_ui.speed!=ui::SimulationSpeed::Paused && (hovered_actor || hovered_station_person || hovered_train || selected_moving)))
+                        preview_upload_required=true;
+                }
+                if(world_click && selection_diagnostics)core::log_format(core::LogLevel::Info,
+                    "Selection diagnostic resolved: hover={} id={} generation={} hover_enabled={} overlay_enabled={} tree={} person={} static={} ambient_count={} station_count={} landscape_trees={} parcel_trees={}",
+                    static_cast<unsigned>(hovered_entity.kind),hovered_entity.id,hovered_entity.generation,
+                    entity_hover_enabled,selection_overlay_enabled,hovered_tree.has_value(),hovered_station_person.has_value(),
+                    hovered_static_individual.has_value(),station_ambient_pick_index.size(),station_pedestrian_pick_index.size(),
+                    landscape_tree_pick_index.size(),parcel_tree_pick_index.size());
+                if (world_click && entity_hover_enabled && player_ui.tool != ui::PlayerTool::Demolition) {
                     train_selection.clear();
-                    std::optional<app::TrainIdentity> winner;
-                    double nearest = camera.detail_far_clip_distance();
-                    const double ray_length_squared = cursor_ray_direction[0] * cursor_ray_direction[0] +
-                        cursor_ray_direction[1] * cursor_ray_direction[1] + cursor_ray_direction[2] * cursor_ray_direction[2];
-                    if (ray_length_squared > 1.0e-9) {
-                        const double ground_distance = ((cursor.x - cursor_ray_origin[0]) * cursor_ray_direction[0] +
-                            (cursor_surface_elevation - cursor_ray_origin[1]) * cursor_ray_direction[1] +
-                            (cursor.y - cursor_ray_origin[2]) * cursor_ray_direction[2]) / ray_length_squared;
-                        if (ground_distance > 0.0) nearest = std::min(nearest, ground_distance + 0.5);
-                    }
-                    const double interpolation = train_render_interpolation.alpha;
-                    std::unordered_set<rail::RailServiceId> selectable_services;
-                    for (const auto& service : rail_network.services())
-                        if (service.state == rail::RailOperatingState::Active && service.assigned_trainsets != 0U)
-                            selectable_services.insert(service.id);
-                    const auto pick_fleet = [&](const rail::RailVehicleRuntime& runtime, bool authored) {
-                        const auto poses = runtime.poses();
-                        for (std::size_t i = 0U; i < poses.size(); ++i) {
-                            if (!poses[i].valid || !selectable_services.contains(poses[i].service_id) ||
-                                i >= runtime.states().size()) continue;
-                            const auto status = runtime.states()[i].status;
-                            if (status != rail::RailVehicleStatus::Running && status != rail::RailVehicleStatus::Dwelling &&
-                                status != rail::RailVehicleStatus::SignalHeld) continue;
-                            const auto identity = identity_for_train(runtime, poses[i], authored, i);
-                            const double reach = train_visual_length(poses[i].service_id) + 8.0;
-                            if (!graphics::train_ray_may_reach_formation(poses[i].x, poses[i].z, reach,
-                                    cursor_ray_origin, cursor_ray_direction, nearest)) continue;
-                            visit_selected_train_boxes(ResolvedSelectedTrain{&runtime,i}, authored, interpolation, &cached_rail_render_bounds,
-                                [&](const app::TrainCarBox& box) {
-                                    if (const auto distance = app::intersect_train_box(box,
-                                            cursor_ray_origin, cursor_ray_direction, nearest)) {
-                                        if (*distance < nearest) { nearest = *distance; winner = identity; }
-                                    }
-                                });
-                        }
-                    };
-                    if (rail_vertical_slice.train_visible() && rail_vertical_slice.train_vehicle_runtime())
-                        pick_fleet(*rail_vertical_slice.train_vehicle_runtime(), true);
-                    pick_fleet(generic_rail_vehicle_runtime, false);
-                    if (winner) {
-                        // Select/Inspect never activate the road construction
-                        // snap path, but a nearer road deck still occludes trains.
-                        const auto road_hit = terrain::find_road_surface_ray(terrain_heightfield,
-                            road_source, cursor_ray_origin, cursor_ray_direction, 0.0,
-                            &terrain_road_dependencies);
-                        if (road_hit && road_hit->ray_distance < nearest) winner.reset();
-                    }
-                    if (winner) {
-                        // The existing building pick index prevents selecting a
-                        // train through a nearer facade without scanning the city.
-                        if (const auto* building = pick_building_from_ray(cursor_ray_origin, cursor_ray_direction)) {
-                            const auto footprint = occupied_building_footprint(*building);
-                            const double completed_height = std::max(2.8,
-                                static_cast<double>(std::max<std::uint16_t>(1U,building->floor_count)) * 3.2);
-                            const double height = building->lifecycle == building::BuildingLifecycleState::UnderConstruction ?
-                                std::max(2.5, completed_height * 0.45) : completed_height;
-                            const app::TrainCarBox obstacle{footprint.center_x, footprint.center_z,
-                                terrain_heightfield.sample_render_height(footprint.center_x, footprint.center_z),
-                                footprint.rotation, footprint.width, footprint.depth, height};
-                            if (app::intersect_train_box(obstacle, cursor_ray_origin, cursor_ray_direction, nearest)) winner.reset();
-                        }
-                    }
-                    if (winner) {
-                        train_selection.select(*winner);
-                        managed_rail_service = winner->service_id;
-                        world_selection.clear(); player_ui.selected_entity.reset();
-                        selected.reset(); road_cache.set_selected({});
-                        player_ui.context_panel_open = false;
-                        world_click = false;
-                        page_upload_required = true;
+                    if (hovered_train) {
+                        train_selection.select(*hovered_train);
+                        managed_rail_service=hovered_train->service_id;
+                        world_selection.clear();player_ui.selected_entity.reset();
+                        selected.reset();road_cache.set_selected({});player_ui.context_panel_open=false;
+                        world_click=false;page_upload_required=true;preview_upload_required=true;
                     }
                 }
                 if (world_click && (road_upgrade_mode || rail_upgrade_mode)) {

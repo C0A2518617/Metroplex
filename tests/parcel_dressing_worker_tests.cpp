@@ -1,4 +1,5 @@
 #include "engine/graphics/async_parcel_dressing.h"
+#include "engine/graphics/entity_selection.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/graphics/residential_buildings.h"
 #include <limits>
@@ -91,9 +92,64 @@ Triangles geometry(const graphics::ParcelDressingScene& scene){
     }
     return result;
 }
+void selectable_individuals(){
+    using Family=graphics::ParcelLifePropFamily;
+    for(const auto family:{Family::ParkedKei,Family::ParkedSedan,Family::ParkedVan,
+            Family::ParkedTruck,Family::Pedestrian,Family::Cyclist,Family::Tree}) {
+        const auto use=family==Family::ParkedSedan?building::BuildingUse::Office:
+            family==Family::ParkedVan || family==Family::Pedestrian || family==Family::Cyclist ?
+                building::BuildingUse::Commercial : family==Family::ParkedTruck ?
+                    building::BuildingUse::Industrial : building::BuildingUse::Residential;
+        building::ParcelRecord parcel{};parcel.id=18U;parcel.area=720;parcel.road_access=.85;
+        parcel.land_use=use;parcel.footprint={12,-6,18,22,.21};
+        building::BuildingEntity entity{};entity.id=22U;entity.land_use=use;
+        entity.development_level=building::DevelopmentDensity::Medium;entity.floor_count=3U;
+        entity.lifecycle=building::BuildingLifecycleState::Active;
+        entity.residential_capacity=entity.residential_occupancy=80;
+        entity.commercial_capacity=entity.commercial_occupancy=80;
+        entity.industrial_capacity=entity.industrial_occupancy=80;
+        entity.office_capacity=entity.office_occupancy=80;
+        if(family==Family::ParkedSedan || family==Family::ParkedVan || family==Family::ParkedTruck)
+            entity.floor_area=18.0*22.0*.40*entity.floor_count;
+        graphics::ParcelLifeDressingBudget budget{};budget.family_filter=family;
+        graphics::RoadRenderMesh source;graphics::IndividualVisualBatch batch;std::uint64_t seed=0U;
+        for(std::uint64_t candidate=1U;candidate<=8192U;++candidate){
+            source={};batch={};
+            const auto metrics=graphics::append_parcel_life_dressing(source,parcel,entity,candidate,budget,0.0F,{},&batch);
+            if(metrics.family_count(family)>0U){seed=candidate;break;}
+        }
+        require(seed!=0U,"individual family was not produced by the parcel fixture");
+        const bool vehicle=family>=Family::ParkedKei && family<=Family::ParkedTruck;
+        const bool tree=family==Family::Tree;
+        const auto& ranges=vehicle?batch.vehicles:tree?batch.trees:batch.people;
+        require(!ranges.empty() && ranges.front().id!=0U && ranges.front().source==(vehicle?2U:tree?3U:4U),
+            "parcel individual identity or source missing");
+        graphics::RoadRenderMesh repeated;graphics::IndividualVisualBatch again;
+        (void)graphics::append_parcel_life_dressing(repeated,parcel,entity,seed,budget,0.0F,{},&again);
+        const auto& repeated_ranges=vehicle?again.vehicles:tree?again.trees:again.people;
+        require(repeated_ranges.size()==ranges.size() && repeated_ranges.front().id==ranges.front().id,
+            "parcel individual identity changed on rebuild");
+        Triangles emitted,selected;add(emitted,source);add(selected,batch.mesh);
+        for(const auto& [triangle,count]:selected)
+            require(emitted.contains(triangle) && emitted.at(triangle)>=count,"individual geometry differs from rendered parcel");
+        graphics::IndividualPickIndex index;index.update(&batch.mesh,ranges);bool picked=false;
+        const auto& range=ranges.front();
+        for(std::size_t i=range.first_index;i+2U<range.first_index+range.index_count && !picked;i+=3U){
+            const auto& a=batch.mesh.vertices[batch.mesh.indices[i]].position;
+            const auto& b=batch.mesh.vertices[batch.mesh.indices[i+1U]].position;
+            const auto& c=batch.mesh.vertices[batch.mesh.indices[i+2U]].position;
+            if(std::abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))<1e-7)continue;
+            const double origin[]{(a[0]+b[0]+c[0])/3.0,range.maximum[1]+10.0,(a[2]+b[2]+c[2])/3.0};
+            const double direction[]{0,-1,0};const auto hit=index.pick(origin,direction,1000.0);
+            picked=hit && hit->visual.id==range.id;
+        }
+        require(picked && !index.mesh(range).indices.empty(),"parcel individual ray did not hit its rendered body");
+    }
+}
 }
 int main(){
     try{
+        selectable_individuals();
         assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
         building::ParcelBuildingConfig config;
         config.chunk_world_size=16;config.minimum_area=20;config.minimum_frontage=4;config.maximum_frontage=16;
@@ -229,8 +285,24 @@ int main(){
         require(serial_first && serial_first->content_hash==first->content_hash && geometry(*serial_first)==expected &&
             serial_first->revision==first->revision,"serial/parallel parcel output or revision differs");
         Triangles synchronous;
-        for(const auto& tile:first->tiles)add(synchronous,graphics::build_parcel_dressing_tile(
-            system,catalog,terrain,plan,ids,{},options,tile->tile).mesh);
+        require(first->individuals.size()==first->tiles.size(),"lot individual metadata count mismatch");
+        for(std::size_t i=0;i<first->tiles.size();++i){
+            const auto direct=graphics::build_parcel_dressing_tile(system,catalog,terrain,plan,ids,{},options,first->tiles[i]->tile);
+            add(synchronous,direct.mesh);
+            const auto& published=first->individuals[i];require(bool(published),"missing individual tile metadata");
+            const auto same_ranges=[](const auto& left,const auto& right){
+                if(left.size()!=right.size())return false;
+                for(std::size_t n=0;n<left.size();++n)
+                    if(left[n].id!=right[n].id || left[n].source!=right[n].source || left[n].position!=right[n].position ||
+                        left[n].vertex_count!=right[n].vertex_count || left[n].index_count!=right[n].index_count)return false;
+                return true;
+            };
+            require(same_ranges(published->vehicles,direct.individuals.vehicles) &&
+                same_ranges(published->people,direct.individuals.people) && same_ranges(published->trees,direct.individuals.trees),
+                "published individual identities differ from synchronous tile");
+            Triangles direct_parts,published_parts;add(direct_parts,direct.individuals.mesh);add(published_parts,published->mesh);
+            require(direct_parts==published_parts,"published individual geometry differs from synchronous tile");
+        }
         require(synchronous==expected,"public synchronous tile builder differs from legacy contract");
         submit();auto unchanged=drain(worker);require(unchanged&&unchanged->rebuilt_tiles==0,"unchanged lots rebuilt");
         const auto saved_support=support;
@@ -249,7 +321,12 @@ int main(){
         graphics::AsyncParcelDressing distant_reference(1);
         distant_reference.request(system,catalog,terrain,ids,{},support,far_options,1);const auto recomputed=drain(distant_reference);
         require(recomputed && geometry(*recomputed)==geometry(*distant_reused),"reused distant ground differs from a full fresh build");
-        for(std::size_t i=0;i<3;++i)require(first->tiles[i]==unchanged->tiles[i],"unchanged geometry copied");
+        require(first->individuals.size()==first->tiles.size() && unchanged->individuals.size()==unchanged->tiles.size(),
+            "individual metadata did not publish with the lot tiles");
+        for(std::size_t i=0;i<3;++i){
+            require(first->tiles[i]==unchanged->tiles[i],"unchanged geometry copied");
+            require(first->individuals[i]==unchanged->individuals[i],"unchanged individual metadata copied or lost");
+        }
         auto constructing=initial;constructing.buildings[0].lifecycle=building::BuildingLifecycleState::UnderConstruction;
         constructing.buildings[0].construction_duration=160;constructing.parcels[0].development_state=building::ParcelDevelopmentState::UnderConstruction;
         restore(constructing);submit();auto started=drain(worker);

@@ -27,6 +27,8 @@
   --mp-ui-muted: #a6b5c3;
   --mp-ui-accent: #9bcddd;
   --mp-ui-danger: #ed665f;
+  --mp-theme-color: #38cfff;
+  --mp-theme-accent-color: #d4f8ff;
   --mp-bottom-height: 92px;
   --mp-bottom-offset: 0px;
 }

@@ -33,4 +33,13 @@ describe("info view panel", () => {
     expect(html).toMatch(/type="range"[^>]*value="0.75"/);
     expect(html).toContain("<output>75%</output>");
   });
+  it("lists each real rail line once even when it has several service types", () => {
+    authoritativeSnapshotStore.set({ type:"snapshot", dataPanelOpen:true, activeDataView:"RailData",
+      rail:{ services:[{ id:11, lineId:4, name:"東線", type:"Local" },
+        { id:12, lineId:4, name:"東線", type:"Rapid" }, { id:13, lineId:5, name:"西線" }] } } as PlayerSnapshot);
+    const html = renderToStaticMarkup(<InfoViewPanel />);
+    expect(html.match(/東線/g)).toHaveLength(1);
+    expect(html.match(/西線/g)).toHaveLength(1);
+    expect(html).toContain("路線一覧");
+  });
 });

@@ -14,6 +14,18 @@ struct TrainCarBox {
     double length = 19.35, width = 3.0, height = 4.15;
 };
 
+// Capture a consist's actual generated triangles after its movement rig has
+// been applied. The caller uses these same surfaces for the hover overlay.
+inline void append_selected_train_geometry(RoadRenderMesh& destination,
+    const RoadRenderMesh& source, std::size_t first_vertex, std::size_t first_index) {
+    const auto base=static_cast<std::uint32_t>(destination.vertices.size());
+    destination.vertices.insert(destination.vertices.end(),source.vertices.begin()+first_vertex,source.vertices.end());
+    destination.structural_values.insert(destination.structural_values.end(),
+        source.vertices.size()-first_vertex,0U);
+    for(std::size_t i=first_index;i<source.indices.size();++i)
+        destination.indices.push_back(base+source.indices[i]-static_cast<std::uint32_t>(first_vertex));
+}
+
 // Surface render height can change independently of the saved track datum.
 // The broad phase is intentionally horizontal; the car OBB below uses the
 // resolved rendered height for the final hit test.

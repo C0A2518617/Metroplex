@@ -2,6 +2,7 @@ import { useState } from "react";
 import { authoritativeSnapshotStore, sendCommand, sendControl } from "../bridge/webViewBridge";
 import { useExternalStore } from "../state/externalStore";
 import { useEnglishUi } from "../features/shared/useLocale";
+import type { RailState } from "../bridge/protocol";
 
 // Info views (the native map overlays). The engine draws the overlay and the
 // value under the cursor; this panel picks the view and explains its colours.
@@ -12,6 +13,7 @@ interface InfoSnapshot {
   activeDataView?: string;
   roadDistribution?: boolean;
   infoOverlayOpacity?: number;
+  rail?: RailState;
 }
 
 interface ViewDefinition {
@@ -63,12 +65,24 @@ const GROUPS: [string, string, [string, string, string, string, string][]][] = [
 ];
 
 const UTILITY_VIEWS = ["UtilityData", "PowerData", "WaterData", "SewageData"];
+const CHARTS: Record<string, [string, string, string]> = {
+  PowerData:["power", "電力需給のグラフ", "Power supply and demand"],
+  WaterData:["water", "上水需給のグラフ", "Water supply and demand"],
+  SewageData:["sewage", "下水処理のグラフ", "Sewage treatment"],
+  CivicData:["policyOutcomes", "公共サービスの成果", "Public service outcomes"],
+  Transportation:["traffic", "交通のグラフ", "Traffic history"],
+  RailData:["transit", "鉄道利用のグラフ", "Rail ridership history"],
+  Development:["demand", "開発圧力のグラフ", "Development pressure history"],
+  LandValue:["landValue", "地価のグラフ", "Land value history"],
+  Economy:["gdp", "都市総生産のグラフ", "City product history"],
+};
 
 export function InfoViewPanel() {
   const snapshot = useExternalStore(authoritativeSnapshotStore) as InfoSnapshot | null;
   const english = useEnglishUi();
   // While dragging, the slider leads; the engine echoes the value back.
   const [dragOpacity, setDragOpacity] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState(true);
   if (!snapshot?.dataPanelOpen) return null;
   const opacity = dragOpacity ?? snapshot.infoOverlayOpacity ?? 1;
   const setOpacity = (value: number, commit: boolean) => {
@@ -79,6 +93,13 @@ export function InfoViewPanel() {
   const active = snapshot.activeDataView === "UtilityData" ? "PowerData" : snapshot.activeDataView ?? "";
   const legend = VIEW_LEGENDS[snapshot.activeDataView ?? ""];
   const buildingStatus = Boolean(snapshot.roadDistribution) && UTILITY_VIEWS.includes(snapshot.activeDataView ?? "");
+  const selectedView = GROUPS.flatMap(group => group[2]).find(view => view[1] === active);
+  const chart = CHARTS[active];
+  const lines = new Map<number, { name: string; color?: string }>();
+  for (const service of snapshot.rail?.services ?? []) {
+    const id = Number(service.lineId) || Number(service.id);
+    if (id > 0 && !lines.has(id)) lines.set(id, { name: service.name || `${t("路線", "Line")} ${id}`, color: service.color });
+  }
 
   return <section className="mp-info" aria-label={t("情報ビュー", "Info views")} data-glass-surface="hud-info-views">
     <header className="mp-info-head">
@@ -86,13 +107,17 @@ export function InfoViewPanel() {
       <b>{t("情報ビュー", "Info views")}</b>
       <button type="button" className="mp-info-close" aria-label={t("閉じる", "Close")} onClick={() => sendControl("ToggleDataPanel")}>×</button>
     </header>
-    {GROUPS.map(([ja, en, views]) => <div key={ja} className="mp-info-group">
+    <button type="button" className="mp-info-selector" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+      <span>{selectedView ? t(selectedView[3], selectedView[4]) : t("ビューを選択", "Choose a view")}</span>
+      <span>{expanded ? t("閉じる", "Collapse") : t("展開する", "Expand")}</span>
+    </button>
+    {expanded && GROUPS.map(([ja, en, views]) => <div key={ja} className="mp-info-group">
       <div className="mp-info-group-label">{t(ja, en)}</div>
       <div className="mp-info-grid">
         {views.map(([control, view, icon, viewJa, viewEn]) => <button type="button" key={control} data-info-view={control}
           className={`mp-info-tile${active === view ? " is-active" : ""}`} aria-pressed={active === view}
           title={VIEW_LEGENDS[view] ? t(VIEW_LEGENDS[view].ja, VIEW_LEGENDS[view].en) : undefined}
-          onClick={() => sendControl(control)}>
+          onClick={() => { sendControl(control); setExpanded(false); }}>
           <span className="mp-ic" data-ui-icon={icon} data-ui-icon-size="22" aria-hidden="true" />
           <span>{t(viewJa, viewEn)}</span>
         </button>)}
@@ -118,5 +143,14 @@ export function InfoViewPanel() {
       </label>
       <p className="mp-info-hint">{t("地図にカーソルを合わせると、その地点の値を表示します。", "Point at the map to read the value there.")}</p>
     </div>}
+    {(chart || active === "RailData") && <section className="mp-info-operations" aria-label={t("関連操作", "Related actions")}>
+      <b>{t("関連操作", "Related actions")}</b>
+      {chart && <button type="button" onClick={() => window.MetroplexPanels?.openStatsChart(chart[0])}>{t(chart[1], chart[2])}</button>}
+      {active === "RailData" && <><b>{t("路線一覧", "Rail lines")}</b>
+      {lines.size ? Array.from(lines, ([id, line]) => <button type="button" key={id}
+        onClick={() => { sendControl("ToggleDataPanel"); (window as Window & { openRouteInfo?: (id: string) => void }).openRouteInfo?.(`rail-line-${id}`); }}>
+        <i style={{ background: line.color || "var(--mp-ui-accent)" }} aria-hidden="true" />{line.name}
+      </button>) : <p>{t("路線はまだありません。", "No rail lines yet.")}</p>}</>}
+    </section>}
   </section>;
 }

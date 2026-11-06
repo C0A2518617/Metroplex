@@ -106,8 +106,12 @@ export function mostUrgent(roster: readonly RosterEntry[]): DepartmentId {
 export const isNewsItem = (item: FeedItem) => String(item.id).startsWith("news-") && !item.archived;
 // Native tone=0 means informational, so a street column about a problem must
 // not become a green "good news" headline merely because it is informational.
-export const isPositiveNews = (item: FeedItem) => String(item.id).startsWith("news-") && item.tone === 0 &&
-  (/^(milestone\.|development\.wave$|rail\.new_service\.)/.test(item.sourceKey ?? "") ||
-    item.sourceKey === "civic.healthcare.capacity" || /\.(recovered|recovery|restored)$/.test(item.sourceKey ?? ""));
+export const isPositiveNews = (item: FeedItem) => {
+  if (!String(item.id).startsWith("news-") || item.tier === "crucial" || Number(item.tone) > 1) return false;
+  const key = item.sourceKey ?? "";
+  return /^(milestone\.|development\.wave$|rail\.(new_service\.|ridership\.)|economy\.(industrial_boom|commercial_boom|recession)$)/.test(key) ||
+    item.tone === 0 && /^(transport\.(road_congestion|commuting_burden)|utility\.crisis|finance\.fiscal_distress|economy\.(vacancy|labor_shortage)|rail\.overcrowding|civic\.(healthcare|education)\.capacity)$/.test(key) ||
+    item.tone === 0 && /\.(recovered|recovery|restored)$/.test(key);
+};
 export const headline = (item: FeedItem, english: boolean) => (english ? item.title : item.titleJa) || item.title || item.titleJa || "";
 export const summary = (item: FeedItem, english: boolean) => (english ? item.summary : item.summaryJa) || item.summary || item.summaryJa || "";

@@ -128,7 +128,8 @@ public:
         double fallback_elevation, RailVerticalSliceMeshMetrics* metrics = nullptr,
         const graphics::RoadRenderBounds* render_bounds = nullptr,
         const assets::PublishedAssetCatalog* asset_catalog = nullptr,
-        const std::filesystem::path& asset_root = {}) const;
+        const std::filesystem::path& asset_root = {},
+        std::vector<graphics::RailObjectRenderRange>* object_ranges = nullptr) const;
     // Same live inputs as the legacy composition; only the immutable prefix's
     // range/glazing work has already run on a worker.
     bool append_static_visuals(graphics::RailMeshPresentation& rail_mesh,
@@ -136,7 +137,8 @@ public:
         double fallback_elevation, RailVerticalSliceMeshMetrics* metrics = nullptr,
         const graphics::RoadRenderBounds* render_bounds = nullptr,
         const assets::PublishedAssetCatalog* asset_catalog = nullptr,
-        const std::filesystem::path& asset_root = {}) const;
+        const std::filesystem::path& asset_root = {},
+        std::vector<graphics::RailObjectRenderRange>* object_ranges = nullptr) const;
     // The train is a tiny independently uploaded overlay.  Its geometry is
     // rebuilt only at the simulation pose cadence and is never appended to
     // the static topology mesh.
@@ -150,7 +152,12 @@ public:
         const graphics::RoadRenderBounds* render_bounds = nullptr,
         rail::RailServiceId selected_service = 0U,
         std::uint32_t selected_trainset = ~0U,
-        const rail::StationPedestrianRuntime* pedestrians = nullptr) const;
+        const rail::StationPedestrianRuntime* pedestrians = nullptr,
+        graphics::RoadRenderMesh* selected_geometry = nullptr,
+        rail::RailServiceId hovered_service = 0U,
+        std::uint32_t hovered_trainset = ~0U,
+        graphics::RoadRenderMesh* hovered_geometry = nullptr,
+        std::vector<graphics::IndividualVisualRange>* individuals = nullptr) const;
 
     // Compatibility composition used by focused non-renderer tests.  Runtime
     // rendering should call the two methods above independently.
@@ -163,7 +170,8 @@ private:
     bool build_static_visuals(graphics::RoadRenderMesh& station_mesh,
         const rail::RailNetwork&, double fallback_x, double fallback_z, double fallback_elevation,
         RailVerticalSliceMeshMetrics*, const graphics::RoadRenderBounds*,
-        const assets::PublishedAssetCatalog*, const std::filesystem::path&) const;
+        const assets::PublishedAssetCatalog*, const std::filesystem::path&,
+        std::vector<graphics::RailObjectRenderRange>*) const;
     bool fail(std::string message, std::string* error);
     [[nodiscard]] bool bind_train_runtime(const rail::RailNetwork&, std::string& error);
     [[nodiscard]] std::optional<rail::StationDocumentRevision>

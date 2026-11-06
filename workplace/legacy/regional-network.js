@@ -2,7 +2,7 @@
   'use strict';
   const frame = document.getElementById('frame');
   if (!frame) return;
-  let latest = null, listKey = '', agreementKey = '', nativeRateKey = '', open = false, pendingSelection = 0;
+  let latest = null, listKey = '', summaryKey = '', agreementKey = '', nativeRateKey = '', open = false, pendingSelection = null, detailMode = '';
   const en = () => window.MetroplexI18n?.locale === 'en-US';
   const text = (ja, english) => en() ? english : ja;
   const make = (tag, content, parent) => {
@@ -12,61 +12,100 @@
     return element;
   };
   const panel = make('aside', undefined, frame);
-  panel.id = 'regionalNetworkPanel'; panel.className = 'side-panel';
+  panel.id = 'regionalNetworkPanel'; panel.className = 'side-panel'; panel.dataset.glassSurface = 'municipal-list';
   panel.hidden = true;
   make('style', `
-    #regionalNetworkPanel { right:12px;width:min(390px,calc(100vw - 24px));display:flex;flex-direction:column; }
-    #regionalNetworkPanel[hidden] { display:none!important; }
-    #regionalNetworkPanel fieldset { min-width:0;border:1px solid var(--line,#607887);padding:10px; }
-    #regionalNetworkPanel legend { color:var(--text,#edf2f6);font-weight:600; }
-    #regionalNetworkPanel :is(input,select,button) { box-sizing:border-box;max-width:100%;min-width:0;font:inherit;color:var(--text,#edf2f6);background:var(--ui-face,#2b3e49);border:1px solid var(--line,#607887);border-radius:4px;padding:5px 8px; }
-    #regionalNetworkPanel :is(input,select) { background:var(--glass3,#14212d); }
-    #regionalNetworkPanel select option { color:var(--text,#edf2f6);background:var(--ui-face,#2b3e49); }
-    #regionalNetworkPanel button:hover:not(:disabled) { background:var(--ui-face-raised,#354b58); }
-    #regionalNetworkPanel button:disabled { opacity:.5;cursor:default; }
-    #regionalNetworkPanel :is(input,select,button):focus-visible { outline:2px solid var(--accent,#8cdbff);outline-offset:2px; }
-    #regionalNetworkPanel .close-x { padding:0;flex:none; }
-    @media(max-width:600px) {
-      #regionalNetworkPanel { position:fixed;left:12px;right:12px;top:12px;bottom:12px;width:auto;max-height:none;z-index:190; }
-    }
+    #frame :is(#regionalNetworkPanel,#regionalDetailPanel) { position:absolute;top:auto;bottom:var(--mp-news-bottom);width:var(--mp-news-width);height:var(--mp-news-height);max-height:var(--mp-news-height);box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;border-radius:14px;z-index:45;font:var(--mp-type-caption)/var(--mp-leading-normal) var(--mp-font-ui); }
+    #frame #regionalNetworkPanel { right:var(--mp-hud-gap,12px);left:auto; }
+    #frame #regionalDetailPanel { left:var(--mp-news-left);right:auto; }
+    #frame :is(#regionalNetworkPanel,#regionalDetailPanel)[hidden] { display:none; }
+    .regional-detail fieldset { display:flex;flex-direction:column;gap:8px;min-width:0;border:1px solid var(--line,#607887);border-radius:8px;padding:10px; }
+    .regional-detail label { display:flex;flex-wrap:wrap;gap:8px;align-items:center; }
+    .regional-detail [hidden] { display:none; }
+    .regional-detail legend { color:var(--text,#edf2f6);font-weight:600; }
+    .regional-detail :is(input,select,button), .regional-list button { box-sizing:border-box;max-width:100%;min-width:0;font:inherit;color:var(--text,#edf2f6);background:var(--ui-face,#2b3e49);border:1px solid var(--line,#607887);border-radius:7px;padding:6px 9px; }
+    .regional-detail :is(input,select) { background:var(--glass3,#14212d); }
+    .regional-detail select option { color:var(--text,#edf2f6);background:var(--ui-face,#2b3e49); }
+    :is(.regional-detail,.regional-list) button:hover:not(:disabled) { background:var(--ui-face-raised,#354b58); }
+    :is(.regional-detail,.regional-list) button:disabled { opacity:.5;cursor:default; }
+    :is(.regional-detail,.regional-list) :is(input,select,button):focus-visible { outline:2px solid var(--accent,#8cdbff);outline-offset:2px; }
+    .regional-list .panel-head, .regional-detail .panel-head { display:flex;align-items:center;gap:8px;flex:none;min-height:44px;padding:8px 12px; }
+    .regional-list .panel-head > span, .regional-detail .panel-head > span { flex:1;min-width:0; }
+    .regional-list .close-x, .regional-detail .close-x { padding:0;flex:none; }
+    .regional-list .panel-scroll, .regional-detail .panel-scroll { flex:1;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;padding:8px; }
+    .regional-detail .panel-scroll { display:flex;flex-direction:column;gap:10px;padding:14px; }
+    .regional-list .regional-row { display:block;width:100%;margin:0 0 6px;text-align:left;background:#ffffff05;border-color:#ffffff0d; }
+    .regional-list .regional-row[aria-pressed="true"] { background:#ffffff13;border-color:#ffffff40; }
+    .regional-list .regional-add { width:100%;margin-top:4px; }
+    .regional-back { display:none; }
+    body[data-news-layout="compact"] #frame :is(#regionalNetworkPanel,#regionalDetailPanel) { left:var(--mp-news-left);right:var(--mp-hud-gap,12px);width:auto; }
+    body[data-news-layout="compact"][data-regional-view="detail"] #frame #regionalNetworkPanel { visibility:hidden;pointer-events:none; }
+    body[data-news-layout="compact"] .regional-back { display:inline-flex; }
   `, document.head);
   panel.setAttribute('aria-labelledby', 'regionalNetworkTitle');
   panel.setAttribute('aria-hidden', 'true');
   const head = make('div', undefined, panel); head.className = 'panel-head';
   const title = make('span', '', head); title.id = 'regionalNetworkTitle';
   const close = make('button', '×', head); close.type = 'button'; close.className = 'close-x';
-  const body = make('div', undefined, panel); body.className = 'panel-scroll';
-  body.style.cssText = 'display:flex;flex-direction:column;gap:10px;padding:14px;overflow:auto;min-height:0;max-height:none;flex:1 1 auto';
-  const intro = make('p', '', body);
-  const summary = make('div', '', body);
+  panel.classList.add('regional-list');
+  const listBody = make('div', undefined, panel); listBody.className = 'panel-scroll';
+  const summary = make('div', '', listBody);
+  const add = make('button', '', listBody); add.type = 'button'; add.className = 'regional-add';
+  const detail = make('aside', undefined, frame); detail.id = 'regionalDetailPanel'; detail.className = 'side-panel regional-detail';
+  detail.dataset.glassSurface = 'municipal-detail'; detail.hidden = true; detail.setAttribute('aria-labelledby','regionalDetailTitle');
+  const detailHead = make('div', undefined, detail); detailHead.className = 'panel-head';
+  const detailTitle = make('span', '', detailHead); detailTitle.id = 'regionalDetailTitle';
+  const back = make('button', '', detailHead); back.type = 'button'; back.className = 'regional-back';
+  const detailExpand = make('button', '', detailHead); detailExpand.type = 'button'; detailExpand.setAttribute('aria-pressed','false');
+  const detailClose = make('button', '×', detailHead); detailClose.type = 'button'; detailClose.className = 'close-x';
+  const body = make('div', undefined, detail); body.className = 'panel-scroll';
   const status = make('output', '', body); status.setAttribute('aria-live', 'polite');
+  const citySummary = make('p', '', body); citySummary.className = 'regional-city-summary';
   // The HUD mounts this bound button beside the news-bar graph button.
   const hudButton = document.getElementById('municipalitiesBtn');
   const launchers = hudButton ? [hudButton] : [];
   let lastLauncher = hudButton;
   let closeTimer;
-  const setOpen = value => {
+  const setOpen = (value, restoreFocus = true) => {
     clearTimeout(closeTimer);
     open = value;
     if (value) panel.hidden = false;
     else if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || document.body.dataset.materialMotion === 'reduce') panel.hidden = true;
     else closeTimer = setTimeout(() => { if (!open) panel.hidden = true; }, 150); panel.classList.toggle('open', value); panel.setAttribute('aria-hidden', String(!value));
+    if (!value) { detailMode = ''; detail.classList.remove('open'); detail.hidden = true; detail.style.cssText = ''; detailExpand.setAttribute('aria-pressed','false'); }
+    document.body.dataset.regionalView = detailMode ? 'detail' : 'list';
     for (const launch of launchers) launch.setAttribute('aria-expanded', String(value));
-    if (value) { render(); close.focus(); } else lastLauncher?.focus();
+    if (value) { document.getElementById('feedPanel')?.classList.remove('open'); document.getElementById('articleLayer')?.classList.remove('open','is-expanded'); window.dispatchEvent(new Event('metroplex:news-close-report')); render(); close.focus(); } else if (restoreFocus) lastLauncher?.focus();
   };
   for (const launch of launchers) {
     launch.type = 'button'; launch.setAttribute('aria-controls', panel.id); launch.setAttribute('aria-expanded', 'false');
     launch.addEventListener('click', () => { lastLauncher = launch; setOpen(!open); });
   }
   close.addEventListener('click', () => setOpen(false));
-  document.addEventListener('keydown', event => { if (open && event.key === 'Escape') { event.stopPropagation(); setOpen(false); } }, true);
+  const showDetail = mode => { detailMode = mode; detail.hidden = !mode; detail.classList.toggle('open', !!mode); detail.style.cssText = ''; detailExpand.setAttribute('aria-pressed','false'); document.body.dataset.regionalView = mode ? 'detail' : 'list'; render(); };
+  add.addEventListener('click', () => { showDetail('create'); name.focus(); });
+  back.addEventListener('click', () => showDetail(''));
+  detailClose.addEventListener('click', () => showDetail(''));
+  detailExpand.addEventListener('click', () => {
+    const expanded = detailExpand.getAttribute('aria-pressed') !== 'true';
+    detailExpand.setAttribute('aria-pressed',String(expanded));
+    detail.style.cssText = expanded ? 'left:max(12px,calc(50% - 480px));top:12px;bottom:var(--mp-news-bottom);width:min(960px,calc(100% - 24px));height:auto;max-height:none;z-index:100;box-shadow:0 0 0 100vmax #0006' : '';
+    detailExpand.textContent = expanded ? text('戻す','Restore') : text('拡大','Expand');
+  });
+  document.addEventListener('keydown', event => {
+    if (!open || event.key !== 'Escape') return;
+    event.preventDefault(); event.stopPropagation();
+    if (detailExpand.getAttribute('aria-pressed') === 'true') detailExpand.click();
+    else if (detailMode) showDetail('');
+    else setOpen(false);
+  }, true);
   const labels = [];
   const label = (parent, ja, english, input) => {
-    const row = make('label', undefined, parent); row.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center';
+    const row = make('label', undefined, parent);
     const caption = make('span', '', row); labels.push({element:caption, ja, english, control:input}); row.append(input); return input;
   };
   const section = (ja, english) => {
-    const field = make('fieldset', undefined, body); field.style.cssText = 'display:flex;flex-direction:column;gap:8px';
+    const field = make('fieldset', undefined, body);
     const legend = make('legend', '', field); labels.push({element:legend, ja, english}); return field;
   };
   const button = (parent, ja, english, onClick) => {
@@ -76,6 +115,7 @@
   const send = payload => {
     if (!window.chrome?.webview) return;
     status.textContent = text('更新しています…', 'Applying changes…');
+    status.hidden = false;
     window.chrome.webview.postMessage({type:'regionalNetwork', ...payload});
   };
   const validName = input => {
@@ -95,6 +135,7 @@
   const manage = section('自治体の設定', 'Municipality settings');
   const taxHelp = make('p','',manage);
   const municipality = label(manage, '自治体', 'Municipality', make('select'));
+  municipality.closest('label').hidden = true;
   const rename = label(manage, '新しい名称', 'New name', make('input')); rename.type = 'text'; rename.maxLength = 47;
   rename.addEventListener('input', () => rename.setCustomValidity(''));
   const renameButton = button(manage, '名前を変更', 'Rename', () => {
@@ -122,8 +163,17 @@
   const territoryHelp = make('p','',territory);
   const territoryArea = make('p','',territory);
   const paintButton = button(territory,'地図で区域を塗る','Paint territory on the map',() => {
+    const selected = selectedRateState();
+    const target = selected && !selected.isDefault ? Number(selected.id) : 0;
     setOpen(false);
-    document.querySelector('.tool[data-tool="municipality"]')?.click();
+    window.MetroplexUI?.setMunicipalityTarget?.(target);
+    const launcher = document.querySelector('.tool[data-tool="municipality"]');
+    if (launcher) {
+      launcher.click();
+      // The native brush also receives the selected town when the React tray
+      // is unavailable. Its effect repeats this value once the tray mounts.
+      window.chrome?.webview?.postMessage({type:'municipalityBrush',active:true,mode:'paint',target});
+    }
   });
   const removeButton = button(territory,'この自治体を廃止','Dissolve this municipality',() => {
     const item = selectedRateState();
@@ -152,7 +202,7 @@
     if (items.some(item => String(value(item)) === old)) select.value = old;
   };
   function render() {
-    title.textContent = text('自治体・広域連携','Municipalities & region');
+    title.textContent = text('自治体一覧','Municipalities');
     close.setAttribute('aria-label',text('広域連携を閉じる','Close regional panel'));
     for (const launch of launchers) {
       if (launch !== hudButton) { launch.textContent = text('自治体・広域連携','Municipalities'); continue; }
@@ -161,8 +211,10 @@
       if (tip) tip.textContent = text('自治体一覧','Municipalities');
     }
     for (const item of labels) { const caption = text(item.ja,item.english); item.element.textContent = caption; item.control?.setAttribute('aria-label',caption); }
-    intro.textContent = text('建設バーの「自治体の区域」で地図を塗ると自治体ができます。ここでは名前・税率・共同サービスを管理します。','Paint the map with the “Municipal territory” construction tool to found municipalities. Manage names, local taxes and shared services here.');
-    territoryHelp.textContent = text('塗られていない土地は元の市に属します。区域を広げるには、その自治体の中から塗り始めてください。','Unpainted land belongs to the original city. To extend a municipality, start painting inside it.');
+    add.textContent = text('＋ 自治体を追加','＋ Add municipality');
+    back.textContent = text('一覧へ','List');
+    detailExpand.textContent = detailExpand.getAttribute('aria-pressed') === 'true' ? text('戻す','Restore') : text('拡大','Expand');
+    detailClose.setAttribute('aria-label',text('詳細を閉じる','Close details'));
     taxHelp.textContent = text('この自治体では、標準値（資産税1%、所得税0.6%、売上税0.4%）からの変更分が全市税率に加減されます。用途別の資産税の差と、全市の税率設定を引き継ぎます。','For this municipality, changes from the standard rates (property 1%, income 0.6%, sales 0.4%) are added to citywide tax rates. Property-tax differences between land uses and citywide tax policy continue to apply.');
     agreementHelp.textContent = text('余剰能力を不足する自治体へ融通します。受給側は協定の分担率に応じて供給元の維持費を負担します。市全体の維持費に重複加算されません。','Share spare capacity with a municipality facing shortages. The recipient reimburses its agreed share of provider upkeep. Citywide upkeep is charged once.');
     const cities = latest?.municipalities || [];
@@ -172,30 +224,46 @@
       listKey = key;
       for (const select of [municipality,first,second]) options(select,cities,item=>item.id,item=>`${item.name} (#${item.id})`);
       if (first.value === second.value && cities.length > 1) second.value = String(cities[1].id);
-      if (pendingSelection && cities.some(item => item.id === pendingSelection)) municipality.value = String(pendingSelection);
-      pendingSelection = 0;
+      if (pendingSelection !== null && cities.some(item => item.id === pendingSelection)) municipality.value = String(pendingSelection);
+      pendingSelection = null;
       options(service,[0,1,2],item=>item,kind);
     }
     const selected = selectedRateState();
+    territoryHelp.textContent = selected?.isDefault ?
+      text('塗られていない土地は元の市に属します。他の自治体の区域を消すと元の市に戻ります。',
+        'Unpainted land belongs to the original city. Erasing another municipality’s territory returns it here.') :
+      text('塗られていない土地は元の市に属します。地図でこの自治体の区域を塗れます。',
+        'Unpainted land belongs to the original city. Paint this municipality’s territory on the map.');
+    detailTitle.textContent = detailMode === 'create' ? text('自治体を追加','Add municipality') : selected?.name || text('自治体','Municipality');
+    citySummary.hidden = detailMode !== 'city' || !selected;
+    citySummary.textContent = selected ? `${text('人口','Population')} ${Number(selected.population || 0).toLocaleString()}${selected.isDefault ? '' : ` · ${text('区域','Area')} ${Number(selected.areaKm2 || 0).toFixed(2)} km²`}` : '';
+    create.hidden = detailMode !== 'create';
+    for (const section of [manage,territory,agreement]) section.hidden = detailMode !== 'city';
     territoryArea.textContent = !selected ? '' : selected.isDefault ?
       text('元の市（塗られていない土地すべて）','The original city (all unpainted land)') :
       `${text('区域の面積','Painted area')}: ${Number(selected.areaKm2 || 0).toFixed(2)} km²`;
     if (rateKey(selectedRateState()) !== nativeRateKey) loadRates();
     createButton.disabled = !latest; renameButton.disabled = taxButton.disabled = !cities.length;
-    removeButton.disabled = !selected || selected.isDefault === true; paintButton.disabled = !latest;
+    removeButton.disabled = !selected || selected.isDefault === true;
+    paintButton.disabled = !selected || selected.isDefault === true;
     agreementButton.disabled = cities.length < 2;
-    summary.replaceChildren();
-    summary.setAttribute('aria-label', text('自治体一覧','Municipality list'));
-    for (const city of cities) {
-      const row = make('button',`${city.name} · ${text('人口','Population')} ${Number(city.population || 0).toLocaleString()} · ${Number(city.areaKm2 || 0).toFixed(2)} km²`,summary);
-      row.type = 'button'; row.style.cssText = 'display:block;width:100%;text-align:left;margin:4px 0';
-      row.setAttribute('aria-pressed',String(Number(municipality.value) === city.id));
-      row.addEventListener('click',() => { municipality.value = String(city.id); loadRates(); render(); });
+    const nextSummaryKey = `${en()}:${JSON.stringify(cities.map(city => [city.id,city.name]))}`;
+    if (summaryKey !== nextSummaryKey) {
+      summaryKey = nextSummaryKey;
+      summary.replaceChildren();
+      summary.setAttribute('aria-label', text('自治体一覧','Municipality list'));
+      for (const city of cities) {
+        const row = make('button',city.name,summary);
+        row.type = 'button'; row.className = 'regional-row'; row.dataset.municipalityId = String(city.id);
+        row.addEventListener('click',() => { municipality.value = String(city.id); loadRates(); showDetail('city'); });
+      }
+      if (!cities.length) {
+        const empty = make('p',text('自治体はまだありません。地図で区域を塗って作成してください。','No municipalities yet. Paint territory on the map to create one.'),summary);
+        empty.style.cssText = 'display:grid;place-content:center;min-height:130px;text-align:center;color:var(--muted,#aabcc7)';
+      }
     }
-    if (!cities.length) {
-      const empty = make('p',text('自治体はまだありません。地図で区域を塗って作成してください。','No municipalities yet. Paint territory on the map to create one.'),summary);
-      empty.style.cssText = 'display:grid;place-content:center;min-height:130px;text-align:center;color:var(--muted,#aabcc7)';
-    }
+    summary.querySelectorAll('.regional-row').forEach(row => row.setAttribute('aria-pressed',
+      String(detailMode === 'city' && row.dataset.municipalityId === municipality.value)));
     const nextAgreementKey = `${en()}:${JSON.stringify([cities.map(item => [item.id,item.name]),latest?.agreements || []])}`;
     if (nextAgreementKey !== agreementKey) {
       agreementKey = nextAgreementKey; agreements.replaceChildren();
@@ -210,16 +278,17 @@
     transfers.replaceChildren();
     for (const item of latest?.transfers || []) make('p',`${kind(item.service)} #${item.provider} → #${item.recipient}: ${Number(item.capacity).toFixed(1)} · ${formatYen(Number(item.monthlyPayment))}/${text('月','month')}`,transfers);
     status.textContent = latest?.status || (!latest ? text('都市と同期中…','Synchronizing city…') : '');
+    status.hidden = !status.textContent;
   }
   window.MetroplexRegionalNetwork = {update(state) {
     if (!state) return; latest = state; if (open) render();
   }};
   // Opens the settings for one municipality, e.g. from its map label's Inspector.
-  window.MetroplexRegional = {open(id) {
-    pendingSelection = Number(id) || 0; listKey = '';
+  window.MetroplexRegional = {close() { if (open) setOpen(false, false); }, open(id) {
+    pendingSelection = Number.isFinite(Number(id)) ? Number(id) : null; listKey = '';
     lastLauncher = launchers.find(launch => launch === hudButton) || launchers[0];
     if (!open) setOpen(true); else render();
-    if (pendingSelection === 0) loadRates();
+    showDetail('city');
   }};
   window.chrome?.webview?.addEventListener('message',event=>{
     if (event.data?.type === 'snapshot') window.MetroplexRegionalNetwork.update(event.data.regionalNetwork);

@@ -55,6 +55,7 @@
 #include "engine/app/interchange_access.h"
 #include "engine/graphics/city_detail_tuning.h"
 #include "engine/graphics/road_activity.h"
+#include "engine/graphics/entity_selection.h"
 #include "engine/graphics/authored_pedestrian.h"
 #include "engine/graphics/liftback_palette.h"
 #include "shaders/vehicle_material.h"

@@ -46,7 +46,7 @@ test('Ordinary HUD opens a hidden accessible management dialog',()=>{
   assert.equal(s.corner.children.length,0,'no text pill is appended to the top-right corner');
   assert.equal(s.info.children.length,0,'the toolbar button is the only launcher');
   const hud=s.nodes.get('cityNetworksButton');
-  assert.equal(hud.attributes['aria-label'],'都市ネットワーク'); assert.equal(hud.children[0].textContent,'都市ネットワーク');
+  assert.equal(hud.attributes['aria-label'],'交通・物流・通信'); assert.equal(hud.children[0].textContent,'交通・物流・通信');
   assert.equal(hud.textContent,'','icon button content is not replaced by text');
   s.nodes.get('cityNetworksButton').dispatch('click');
   assert.equal(s.nodes.get('cityNetworksPanel').hidden,false);
@@ -86,8 +86,8 @@ test('Invalid allocations cannot reach native gameplay',()=>{
 test('English locale, Escape and focus restoration work',()=>{
   const s=setup();const launch=s.nodes.get('cityNetworksButton');launch.focus();launch.dispatch('click');
   s.window.MetroplexI18n.locale='en-US';s.locale();
-  assert.equal(s.nodes.get('cityNetworksTitle').textContent,'City networks');
-  assert.equal(launch.attributes['aria-label'],'City networks');
+  assert.equal(s.nodes.get('cityNetworksTitle').textContent,'Transport, freight & telecom');
+  assert.equal(launch.attributes['aria-label'],'Transport, freight & telecom');
   s.nodes.get('cityNetworksPanel').dispatch('keydown',{key:'Escape',stopPropagation(){}});
   assert.equal(s.nodes.get('cityNetworksPanel').hidden,true);assert.equal(s.document.activeElement,launch);
 });

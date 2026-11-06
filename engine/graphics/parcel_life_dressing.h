@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/graphics/individual_visual.h"
 
 #include "engine/building/parcel_building.h"
 #include "engine/graphics/road_render.h"
@@ -193,7 +194,8 @@ struct ParcelLifeDressingContext {
     std::uint64_t seed,
     ParcelLifeDressingBudget budget = {},
     float ground_y = 0.0F,
-    const ParcelLifeDressingContext& context = {});
+    const ParcelLifeDressingContext& context = {},
+    IndividualVisualBatch* individuals = nullptr);
 
 [[nodiscard]] RoadRenderMesh build_parcel_life_prop_specimen(ParcelLifePropFamily family);
 
@@ -202,7 +204,7 @@ struct ParcelLifeDressingContext {
 // activity band does not. Ground callback results are identified by terrain_revision.
 class ParcelLifeDressingCache {
 public:
-    struct Result { RoadRenderMesh mesh; ParcelLifeDressingMetrics metrics; };
+    struct Result { RoadRenderMesh mesh; ParcelLifeDressingMetrics metrics; IndividualVisualBatch individuals; };
     void begin_update() { ++generation_; rebuilt_ = reused_ = 0; }
     const Result& get(const building::ParcelRecord& parcel,
         const building::BuildingEntity& building, std::uint64_t seed,

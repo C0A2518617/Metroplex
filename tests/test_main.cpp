@@ -2778,6 +2778,46 @@ void terrain_edit_tests() {
         std::uint8_t{40U}) != bridge_mesh.structural_values.end());
     CHECK(std::find(bridge_mesh.structural_values.begin(), bridge_mesh.structural_values.end(),
         std::uint8_t{20U}) == bridge_mesh.structural_values.end());
+    // The construction ghost uses the same structural spans and support
+    // placement as the road created by the edit, including fixed-height roads.
+    transport::RoadNetworkSource bridge_source;
+    transport::RoadPlacementRequest bridge_request{};
+    bridge_request.points = {{0.5, 2.0}, {3.5, 2.0}};
+    bridge_request.elevation_mode = transport::RoadElevationMode::Fixed;
+    bridge_request.fixed_elevation = 3.0;
+    bridge_request.fixed_elevation_end = 3.0;
+    const auto bridge_placement = transport::evaluate_road_preview(bridge_source, bridge_request, &construction_terrain);
+    CHECK(bridge_placement.edit.success);
+    auto bridge_ghost = graphics::build_road_construction_preview(bridge_placement.edit, &construction_terrain, nullptr);
+    CHECK(bridge_ghost.pier_count > 0U);
+    CHECK(bridge_ghost.pier_count == bridge_mesh.pier_count);
+    // Road structural boxes have no authored alpha in the committed road
+    // pass. The actual ghost styling must make their below-deck vertices
+    // visible, while retaining the support geometry and the chosen hue.
+    std::vector<std::size_t> support_vertices;
+    CHECK(bridge_ghost.structural_values.size() == bridge_ghost.vertices.size());
+    for (std::size_t i = 0; i < std::min(bridge_ghost.vertices.size(),
+             bridge_ghost.structural_values.size()); ++i) {
+        const auto& vertex = bridge_ghost.vertices[i];
+        if (bridge_ghost.structural_values[i] == 40U &&
+            vertex.position[1] > 0.05F && vertex.position[1] < 2.5F)
+            support_vertices.push_back(i);
+    }
+    CHECK(!support_vertices.empty());
+    const auto original_indices = bridge_ghost.indices;
+    const std::array<float, 4> ghost_color{0.20F, 0.75F, 0.90F, 0.90F};
+    graphics::style_road_construction_preview(bridge_ghost, ghost_color);
+    CHECK(bridge_ghost.indices == original_indices);
+    for (const auto i : support_vertices) {
+        const auto& vertex = bridge_ghost.vertices[i];
+        CHECK(std::equal(ghost_color.begin(), ghost_color.end(), vertex.color));
+        CHECK(vertex.color[3] > 0.0F);
+        CHECK(vertex.road_profile == 0U && vertex.road_flags == 0U);
+        CHECK(vertex.asset_material == graphics::data_overlay_material_marker);
+        CHECK(vertex.authored_texture_id == 0U);
+        CHECK(bridge_ghost.structural_values[i] == 0U);
+    }
+
     fixed.fixed_elevation = -8.0;
     CHECK(roads.remove_segment(1U)); CHECK(roads.add_segment(fixed));
     const auto tunnel = evaluate_road_construction(construction_terrain, roads, *roads.find_segment(1U));
@@ -7563,6 +7603,72 @@ void construction_ux_regression_tests() {
     CHECK(continuation_snap.has_value());
     CHECK(continuation_snap->kind == RoadSnapKind::Continuation);
     CHECK(std::abs(continuation_snap->position.y) < 1.0e-12);
+
+    // A road begun on a diagonal road keeps that road's tangent as the
+    // reference for 90-degree snapping, through both preview and click paths.
+    RoadNetworkSource diagonal_roads;
+    CHECK(place_straight_road(diagonal_roads, {0.0, 0.0}, {40.0, 40.0}).success);
+    RoadSnapSolver diagonal_solver;
+    RoadSnapSettings diagonal_settings{};
+    diagonal_settings.orthogonal = true;
+    diagonal_settings.grid = false;
+    const auto diagonal_start = diagonal_solver.solve(diagonal_roads, {20.0, 20.1},
+        std::nullopt, diagonal_settings, 3.0);
+    CHECK(diagonal_start && diagonal_start->kind == RoadSnapKind::Centerline);
+    RoadPlacementTool diagonal_tool;
+    diagonal_tool.toggle_orthogonal_snap();
+    diagonal_tool.toggle_grid_snap();
+    diagonal_tool.set_snap_solution(diagonal_start);
+    CHECK(!diagonal_tool.accept_click(diagonal_start ? diagonal_start->position : RoadWorldPosition{}));
+    CHECK(diagonal_tool.start_direction().has_value());
+    diagonal_solver.reset();
+    const auto diagonal_end = diagonal_solver.solve(diagonal_roads, {12.4, 27.6},
+        diagonal_tool.start_position(), diagonal_tool.snap_settings(), 3.0, diagonal_tool.start_direction());
+    CHECK(diagonal_end.has_value());
+    diagonal_tool.set_snap_solution(diagonal_end);
+    const auto diagonal_end_position = diagonal_end ? diagonal_end->position : RoadWorldPosition{};
+    diagonal_tool.move(diagonal_end_position);
+    const auto diagonal_request = diagonal_tool.preview_request();
+    CHECK(diagonal_request.points.size() == 2U);
+    const auto delta_x = diagonal_request.points.back().x - diagonal_request.points.front().x;
+    const auto delta_y = diagonal_request.points.back().y - diagonal_request.points.front().y;
+    CHECK(std::abs(delta_x + delta_y) < 1.0e-6);
+    CHECK(diagonal_tool.accept_click(diagonal_end_position));
+    CHECK(std::abs(diagonal_tool.preview_request().points.back().x - diagonal_end_position.x) < 1.0e-6);
+    diagonal_tool.cancel();
+    CHECK(!diagonal_tool.start_direction().has_value());
+    diagonal_solver.reset();
+    const auto diagonal_node = diagonal_solver.solve(diagonal_roads, {0.1, 0.1},
+        std::nullopt, diagonal_settings, 3.0);
+    CHECK(diagonal_node && diagonal_node->kind == RoadSnapKind::Node);
+    CHECK(diagonal_node && std::abs(std::abs(diagonal_node->guide_direction.x) - std::sqrt(0.5)) < 1.0e-6);
+
+    // A node shared by differently angled roads takes the tangent of the road
+    // actually hit by the ray, even when the snapped cursor is exactly at the node.
+    RoadNetworkSource junction_roads;
+    CHECK(junction_roads.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(junction_roads.add_node({2U, {40.0, 0.0}, {}}));
+    CHECK(junction_roads.add_node({3U, {40.0, 40.0}, {}}));
+    CHECK(junction_roads.add_segment({1U, 1U, 2U, RoadProfile::Local}));
+    CHECK(junction_roads.add_segment({2U, 1U, 3U, RoadProfile::Local}));
+    RoadSnapSolver junction_solver;
+    const auto first_junction_hover = junction_solver.solve(junction_roads, {0.0, 0.0},
+        std::nullopt, diagonal_settings, 3.0, std::nullopt, 1U);
+    CHECK(first_junction_hover && first_junction_hover->segment_id == 1U);
+    const auto junction_start = junction_solver.solve(junction_roads, {0.0, 0.0},
+        std::nullopt, diagonal_settings, 3.0, std::nullopt, 2U);
+    CHECK(junction_start && junction_start->kind == RoadSnapKind::Node);
+    CHECK(junction_start && junction_start->segment_id == 2U);
+    RoadPlacementTool junction_tool;
+    junction_tool.toggle_orthogonal_snap();
+    junction_tool.toggle_grid_snap();
+    junction_tool.set_snap_solution(junction_start);
+    CHECK(!junction_tool.accept_click(junction_start ? junction_start->position : RoadWorldPosition{}));
+    junction_tool.set_snap_solution(std::nullopt);
+    junction_tool.move({-8.0, 7.8});
+    const auto junction_preview = junction_tool.preview_request();
+    CHECK(junction_preview.points.size() == 2U);
+    CHECK(std::abs(junction_preview.points.back().x + junction_preview.points.back().y) < 1.0e-6);
 
     land_use::ZoningPlacementTool zoning_tool;
     zoning_tool.set_alignment_mode(land_use::ZoningAlignmentMode::Grid);

@@ -654,6 +654,7 @@
             return result;
         };
         std::vector<world::PlacedProp> placed_props;
+        graphics::IndividualPickIndex placed_tree_pick_index;
         const graphics::RoadRenderMesh* placed_asset_mesh = nullptr;
         std::optional<world::PropKind> prop_mode;
         bool prop_remove = false, props_dirty = true, prop_preview_valid = false;
@@ -667,12 +668,18 @@
         std::vector<world::PlacedProp> prop_candidates;
         const auto upload_placed_props = [&] {
             graphics::RoadRenderMesh mesh;
+            std::vector<graphics::IndividualVisualRange> tree_ranges;
             for (const auto& prop : placed_props) {
                 const auto ground = static_cast<float>(terrain_heightfield.sample_render_height(prop.x, prop.z)) + .12F;
+                const auto first_vertex=mesh.vertices.size(),first_index=mesh.indices.size();
                 (void)append_rail_preview_mesh(mesh, graphics::build_placed_prop_mesh(prop, ground));
+                if(prop.kind==world::PropKind::Tree)
+                    tree_ranges.push_back(graphics::make_individual_visual_range(mesh,prop.id,2U,
+                        {static_cast<float>(prop.x),ground,static_cast<float>(prop.z)},first_vertex,first_index));
             }
             if (placed_asset_mesh) (void)append_rail_preview_mesh(mesh, *placed_asset_mesh);
             renderer.set_placed_props_mesh(std::move(mesh));
+            placed_tree_pick_index.update(&renderer.placed_props_mesh_for_selection(),std::move(tree_ranges));
             props_dirty = false;
         };
         std::uint64_t next_utility_node_id =

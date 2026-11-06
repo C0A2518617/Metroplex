@@ -29,6 +29,34 @@ inline bool append_rail_visual_mesh(RoadRenderMesh& destination, const RoadRende
     return true;
 }
 
+// Ranges travel with the exact async rail publication. Copy only the matched
+// station/depot triangles; no ray-time rail-network or whole-mesh traversal.
+[[nodiscard]] inline RoadRenderMesh rail_object_render_mesh(const RoadRenderMesh& source,
+    std::span<const RailObjectRenderRange> ranges,RailObjectKind kind,std::uint64_t id) {
+    RoadRenderMesh result;
+    for(const auto& range:ranges) {
+        if(range.kind!=kind || range.id!=id || range.first_vertex>source.vertices.size() ||
+            range.vertex_count>source.vertices.size()-range.first_vertex ||
+            range.first_index>source.indices.size() || range.index_count>source.indices.size()-range.first_index)
+            continue;
+        const auto end_vertex=range.first_vertex+range.vertex_count;
+        const auto first=source.indices.begin()+range.first_index;
+        const auto last=first+range.index_count;
+        if(std::any_of(first,last,[&](std::uint32_t index){return index<range.first_vertex || index>=end_vertex;}))
+            continue;
+        const auto base=static_cast<std::uint32_t>(result.vertices.size());
+        result.vertices.insert(result.vertices.end(),source.vertices.begin()+range.first_vertex,
+            source.vertices.begin()+end_vertex);
+        if(source.structural_values.size()>=end_vertex)
+            result.structural_values.insert(result.structural_values.end(),source.structural_values.begin()+range.first_vertex,
+                source.structural_values.begin()+end_vertex);
+        else result.structural_values.insert(result.structural_values.end(),range.vertex_count,0U);
+        for(auto it=first;it!=last;++it)
+            result.indices.push_back(base+*it-static_cast<std::uint32_t>(range.first_vertex));
+    }
+    return result;
+}
+
 inline std::vector<std::uint32_t> vehicle_glazing_indices(const RoadRenderMesh& mesh,
     std::size_t first = 0U) {
     std::vector<std::uint32_t> indices;

@@ -25,6 +25,7 @@ struct ParcelDressingOptions {
 struct ParcelDressingTileResult {
     RoadRenderMesh mesh;
     ParcelLifeDressingMetrics metrics;
+    IndividualVisualBatch individuals;
 };
 // Same production context as the legacy city assembly: property boundaries,
 // terrain support, exact authored/fallback occupancy and street entrance.
@@ -39,6 +40,7 @@ struct ParcelDressingTileResult {
 struct ParcelDressingScene {
     std::uint64_t epoch = 0, revision = 0;
     std::vector<std::shared_ptr<const BuildingBaseTile>> tiles;
+    std::vector<std::shared_ptr<const IndividualVisualBatch>> individuals;
     std::vector<BuildingDetailTile> removed_tiles;
     ParcelLifeDressingMetrics metrics;
     std::size_t rebuilt_tiles = 0, reused_tiles = 0;

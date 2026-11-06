@@ -196,6 +196,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "newGameDifficulty" || type == "newGamePreset") return "type value";
     if (type == "newGameGuide") return "type enabled";
     if (type == "terrainVisualization") return "type mode";
+    if (type == "setThemeColors") return "type themeColor themeAccentColor";
     if (type == "newWorldPreset") return "type presetId";
     if (type == "newWorldCreate") return "type requestId cityName presetId difficulty startPreset tutorialEnabled infiniteFunds unlockAll mapContent";
     if (type == "audioSettings") return "type channel value";
@@ -349,6 +350,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "zoneStyle") return "density";
         if (type == "newGameGuide") return "enabled";
         if (type == "terrainVisualization") return "mode";
+        if (type == "setThemeColors") return "themeColor themeAccentColor";
         if (type == "newWorldPreset") return "presetId";
         if (type == "newWorldCreate") return "requestId cityName presetId difficulty startPreset tutorialEnabled";
         if (type == "zoningDepth") return "depth";
@@ -463,6 +465,17 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "newGamePreset") valid = string_is("value", {"Empty", "RailReady"});
     else if (type == "newGameGuide") valid = bool_is("enabled");
     else if (type == "terrainVisualization") valid = string_is("mode", {"None","Contours","Heatmap"});
+    else if (type == "setThemeColors") {
+        const auto color = [&](std::string_view key) {
+            const auto* field = find_field(fields, key);
+            if (!field || field->kind != ValueKind::String || field->string_value.size() != 7U ||
+                field->string_value.front() != '#') return false;
+            return std::all_of(field->string_value.begin() + 1, field->string_value.end(), [](char c) {
+                return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            });
+        };
+        valid = color("themeColor") && color("themeAccentColor");
+    }
     else if (type == "newWorldPreset" || type == "newWorldCreate") {
         valid = string_field("presetId") && game::new_world_request::preset_index(find_field(fields,"presetId")->string_value).has_value();
         if(type == "newWorldCreate") valid = valid &&

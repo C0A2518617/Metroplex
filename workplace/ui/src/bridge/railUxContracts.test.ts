@@ -7,8 +7,6 @@ const workplaceRoot = resolve(import.meta.dirname, "../../..");
 describe("rail player UX contracts", () => {
   const runtime = readFileSync(resolve(workplaceRoot, "runtime.js"), "utf8");
   const legacy = readFileSync(resolve(workplaceRoot, "legacy/app.js"), "utf8");
-  const transportTray = readFileSync(resolve(workplaceRoot,
-    "ui/src/features/transport/TransportTray.tsx"), "utf8");
 
   it("recovers a world click sequence when WebView pointer capture is interrupted", () => {
     expect(runtime).toContain("frame.addEventListener('pointercancel', cancelWorldPointer)");
@@ -36,14 +34,6 @@ describe("rail player UX contracts", () => {
     expect(runtime).toContain('[data-mp-item-id="rail.depot"]');
     expect(runtime).toContain('[data-mp-rail-route-start="local"]');
     expect(runtime).toContain("地図上の駅を選ぶ");
-  });
-
-  it("presents route creation as a clear workflow action", () => {
-    expect(transportTray).toContain('data-mp-rail-route-start="local"');
-    expect(transportTray).toContain("新しい路線を作る");
-    expect(transportTray).toContain("水色の停車ポイント");
-    expect(legacy).toContain("＋ 新しい路線を作る");
-    expect(legacy).not.toContain('data-new-rail="local">＋ 各駅停車');
   });
 
   it("connects the service sheet and destructive actions to authoritative rail state", () => {

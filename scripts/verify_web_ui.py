@@ -233,10 +233,10 @@ def main() -> int:
                   '<style' not in html,
                   "host document has regained inline script or style ownership")
     check.require(all(token in modular_app for token in (
-                      'rail.track.double', 'rail.station.local', 'rail.station.central',
-                      'rail.service.rapid', 'road.local', 'zone.residential.2',
+                      'rail.track.double', 'rail.track.quad', 'rail.station.local', 'rail.station.central',
+                      'rail.service.local', 'road.local', 'zone.residential.2',
                       'ZoneClear', 'terrain.Raise', 'build.police', 'demolish.any',
-                      'protocolVersion')) and
+                      'protocolVersion')) and 'data-add-type="Rapid"' in legacy_app and
                   all(token in modular_css for token in (
                       '.mp-feature-tray', '.mp-construction-tray',
                       '.mp-planned-list', '.modular-construction-open .tutorial-card')),

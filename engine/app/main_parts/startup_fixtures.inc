@@ -243,6 +243,11 @@
         graphics::AsyncTerrainVegetation terrain_vegetation_worker;
         double landscape_build_ms = 0.0, parcel_dressing_build_ms = 0.0;
         graphics::RoadRenderMesh cached_landscape_mesh;
+        graphics::IndividualPickIndex landscape_tree_pick_index;
+        graphics::IndividualPickIndex landscape_vehicle_pick_index;
+        graphics::IndividualPickIndex parcel_vehicle_pick_index,parcel_person_pick_index,parcel_tree_pick_index;
+        std::shared_ptr<const graphics::ParcelDressingScene> selection_parcel_scene;
+        std::uint64_t static_individual_revision=0U;
         std::uint64_t landscape_terrain_revision = 0, landscape_road_revision = 0;
         bool landscape_cache_valid = false;
         bool landscape_cache_complete = true;
@@ -306,6 +311,8 @@
                 road_revision != landscape_road_revision) {
                 landscape_cache_complete = true;
                 graphics::RoadRenderMesh next_landscape;
+                std::vector<graphics::IndividualVisualRange> next_landscape_trees;
+                std::vector<graphics::IndividualVisualRange> next_landscape_vehicles;
                 population_city_landscape_metrics = {};
                 terrain_vegetation_metrics = {};
                 if (playable_city_blueprint) {
@@ -337,6 +344,8 @@
                         // boundary from an otherwise valid regional city.
                     }
                     next_landscape = std::move(landscape.mesh);
+                    next_landscape_trees = std::move(landscape.trees);
+                    next_landscape_vehicles = std::move(landscape.vehicles);
                 } else {
                     // Countryside trees are streamed through the dedicated
                     // world-tile instance layer below, not duplicated here.
@@ -352,6 +361,9 @@
                     public_ground_polygon_reservations.clear();
                 }
                 cached_landscape_mesh = std::move(next_landscape);
+                landscape_tree_pick_index.update(&cached_landscape_mesh,std::move(next_landscape_trees));
+                landscape_vehicle_pick_index.update(&cached_landscape_mesh,std::move(next_landscape_vehicles));
+                ++static_individual_revision;
                 landscape_terrain_revision = terrain_revision;
                 landscape_road_revision = road_revision;
                 landscape_cache_valid = true;
@@ -444,6 +456,8 @@
                 building_metrics.rendered_building_ids.begin(),
                 building_metrics.rendered_building_ids.end());
             parcel_dressing_cache.begin_update();
+            parcel_vehicle_pick_index.clear();parcel_person_pick_index.clear();parcel_tree_pick_index.clear();
+            selection_parcel_scene.reset();
             for (const auto& building : parcel_buildings.buildings()) {
                 const auto* parcel = std::as_const(parcel_buildings).find(building.parcel);
                 if (parcel == nullptr) continue;
@@ -578,6 +592,9 @@
                 const auto& dressing = parcel_dressing_cache.get(*parcel, building,
                     building.variation_seed, budget, ground_y, context, terrain_revision);
                 if (!append_rail_preview_mesh(mesh, dressing.mesh)) break;
+                parcel_vehicle_pick_index.add(&dressing.individuals.mesh,dressing.individuals.vehicles);
+                parcel_person_pick_index.add(&dressing.individuals.mesh,dressing.individuals.people);
+                parcel_tree_pick_index.add(&dressing.individuals.mesh,dressing.individuals.trees);
                 const auto& added = dressing.metrics;
                 parcel_life_dressing_metrics.props += added.props;
                 parcel_life_dressing_metrics.vertices += added.vertices;
@@ -594,6 +611,7 @@
                 }
             }
             parcel_dressing_cache.end_update();
+            ++static_individual_revision;
             parcel_dressing_build_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - dressing_started).count();
             return mesh.vertices.size() <= maximum_authored_vertices &&
                 mesh.indices.size() <= maximum_authored_indices;

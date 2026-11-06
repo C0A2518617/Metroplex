@@ -32,6 +32,7 @@ set(metroplex_measured_test_timeouts
     metroplex_lod_quality_tests 30
     metroplex_news_feed_ui 30
     metroplex_performance_speed_ui 30
+    metroplex_regional_network_ui_tests 30
     metroplex_rail_line_builder_tests 30
     metroplex_rail_vehicle_runtime_tests 30
     metroplex_render_benchmark_rail_fixture_tests 30

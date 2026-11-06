@@ -4320,6 +4320,9 @@ float4 shadeSurface(PixelInput input) {
         // Retain the exact information-view hue while giving roofs and walls
         // enough value separation for the building silhouette to stay legible.
         lit *= 0.42f + hemi * 0.25f + ndotl * 0.40f;
+        // Selection foliage retains its alpha-tested leaf mask. Its theme
+        // colour is the overlay tint, not the atlas's ordinary green colour.
+        if (leafSpray(input)) lit = input.color.rgb;
     }
     // Opt-in authored-material routing diagnostic. Cyan intensity carries the
     // actual linear-source pane mask; magenta is untextured analytic glazing,

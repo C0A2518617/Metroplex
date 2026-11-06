@@ -2,6 +2,7 @@
 // that renderer, the React adviser report and the feed one shared reading area.
 type NewsWindow = Window & {
   MetroplexNews?: { closeTop(): boolean; showList(): void };
+  MetroplexRegional?: { close(): void };
   markCityFeedRead?(): void;
 };
 
@@ -30,6 +31,7 @@ export function installNewsWorkspace(): void {
     frame = 0;
     const listOpen = feed.classList.contains("open");
     const detailOpen = article.classList.contains("open") || !!document.getElementById("mpHudReport");
+    if (listOpen && !wasFeedOpen) (window as NewsWindow).MetroplexRegional?.close();
     if (!listOpen) document.body.dataset.newsCompactView = "detail";
     const scale = Number(getComputedStyle(document.documentElement).getPropertyValue("--ui-scale")) || 1;
     const bounds = document.getElementById("frame")?.getBoundingClientRect();
@@ -65,6 +67,13 @@ export function installNewsWorkspace(): void {
       const label = labels[button.dataset.tier ?? "all"];
       if (button.textContent !== label) button.textContent = label;
     });
+    const filterLabel = document.getElementById("feedFilterLabel");
+    const selectedFilter = feed.querySelector<HTMLElement>(".feed-filter.active");
+    if (filterLabel) {
+      const selected = labels[selectedFilter?.dataset.tier ?? "all"];
+      filterLabel.textContent = selected;
+      filterLabel.setAttribute("aria-label", english() ? `Filter: ${selected}` : `フィルター: ${selected}`);
+    }
     const heading = feed.querySelector(".panel-head > span");
     if (heading) heading.textContent = english() ? "City news" : "都市ニュース";
     const back = document.getElementById("articleListBack");
@@ -83,10 +92,11 @@ export function installNewsWorkspace(): void {
   if (badge) observer.observe(badge, { attributes: true, childList: true });
   window.addEventListener("metroplex:articleopen", () => {
     closeReport();
+    (window as NewsWindow).MetroplexRegional?.close();
     document.body.dataset.newsCompactView = "detail";
     schedule();
   });
-  window.addEventListener("metroplex:reportopen", schedule);
+  window.addEventListener("metroplex:reportopen", () => { (window as NewsWindow).MetroplexRegional?.close(); schedule(); });
   window.addEventListener("resize", schedule);
   document.addEventListener("metroplex:uiscalechange", schedule);
   document.addEventListener("metroplex:localechange", schedule);
@@ -94,6 +104,11 @@ export function installNewsWorkspace(): void {
     article.classList.toggle("is-expanded"); schedule();
   });
   document.getElementById("articleListBack")?.addEventListener("click", showNewsList);
+  feed.querySelectorAll<HTMLButtonElement>(".feed-filter").forEach(button => button.addEventListener("click", () => {
+    const menu = feed.querySelector<HTMLDetailsElement>(".feed-filter-menu");
+    if (menu) menu.open = false;
+    schedule();
+  }));
   for (const id of ["heatBtn", "municipalitiesBtn"]) document.getElementById(id)?.addEventListener("click", () => feed.classList.remove("open"));
   (window as NewsWindow).MetroplexNews = {
     showList: showNewsList,

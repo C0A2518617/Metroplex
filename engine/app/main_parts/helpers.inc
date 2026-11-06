@@ -563,7 +563,9 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
     const metroplex::transport::RoadSnapSettings* snap_settings = nullptr,
     bool show_frontage_grid = true,
     double camera_world_height = 120.0,
-    std::span<const metroplex::transport::RoadSegmentCorridorBinding> bindings = {}) {
+    std::span<const metroplex::transport::RoadSegmentCorridorBinding> bindings = {},
+    const std::array<float, 4>& theme_color = {0.15F, 0.85F, 1.0F, 1.0F},
+    const std::array<float, 4>& theme_accent_color = {0.83F, 0.97F, 1.0F, 1.0F}) {
     using namespace metroplex::transport;
     const auto& request = placement.request;
     if (request.points.size() < 2U) return {};
@@ -582,15 +584,10 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
         metroplex::graphics::build_road_construction_preview(placement.edit,terrain,runtime,bindings) :
         preview.find_segment(1) ? metroplex::graphics::build_road_segment_mesh(
             preview, *preview.find_segment(1), nullptr, terrain, runtime) : metroplex::graphics::RoadRenderMesh{};
-    auto color = placement.valid ? std::array{0.15f, 0.85f, 1.0f} : std::array{1.0f, 0.12f, 0.12f};
-    if (terrain != nullptr && placement.valid) {
-        const auto& diagnostic = placement.terrain;
-        if (diagnostic.classification == metroplex::terrain::RoadConstructionClass::BridgeCandidate) color = {0.25f, 0.65f, 1.0f};
-        else if (diagnostic.classification == metroplex::terrain::RoadConstructionClass::TunnelCandidate) color = {0.65f, 0.30f, 0.85f};
-        else if (diagnostic.classification == metroplex::terrain::RoadConstructionClass::RequiresIntervention) color = {1.0f, 0.18f, 0.12f};
-        else if (diagnostic.classification == metroplex::terrain::RoadConstructionClass::SurfaceWithEarthwork) color = {1.0f, 0.68f, 0.12f};
-    }
-    for (auto& vertex : mesh.vertices) { vertex.color[0] = color[0]; vertex.color[1] = color[1]; vertex.color[2] = color[2]; }
+    const auto color = placement.valid ?
+        std::array{theme_color[0], theme_color[1], theme_color[2], 0.90F} :
+        std::array{1.0F, 0.12F, 0.12F, 0.94F};
+    metroplex::graphics::style_road_construction_preview(mesh, color);
 
     const auto preview_height = [&request, terrain](metroplex::transport::RoadWorldPosition point,
         double along) {
@@ -692,8 +689,8 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
     const auto dx = endpoint.x - start.x;
     const auto dz = endpoint.y - start.y;
     const auto length = std::hypot(dx, dz);
-    const std::array<float, 4> guide_color{0.10F, 0.76F, 1.0F, 0.84F};
-    const std::array<float, 4> grid_color{0.18F, 0.68F, 1.0F, 0.42F};
+    const std::array<float, 4> guide_color{theme_accent_color[0], theme_accent_color[1], theme_accent_color[2], 0.84F};
+    const std::array<float, 4> grid_color{theme_accent_color[0], theme_accent_color[1], theme_accent_color[2], 0.42F};
     // Show the land that this still-uncommitted road will make developable.
     // The translucent frontage ribbon remains legible at city scale, while
     // the grid itself becomes coarser as individual metre cells approach a

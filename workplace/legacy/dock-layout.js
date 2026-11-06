@@ -26,7 +26,7 @@
       if (shown(element)) top = Math.max(top, (element.getBoundingClientRect().bottom - bounds.top) / scale + gap);
     }
     let hudTop = bounds.bottom;
-    for (const selector of ['.bottom-primary', '.bottom', '#metroplexHudRoot .mp-hud-bar']) {
+    for (const selector of ['.bottom-primary', '.bottom', '#metroplexHudRoot .mp-hud-bar', '#metroplexFeatureRoot .mp-feature-tray:not(.mp-tray-exit)']) {
       const element = document.querySelector(selector);
       if (shown(element)) hudTop = Math.min(hudTop, element.getBoundingClientRect().top);
     }
@@ -87,6 +87,8 @@
     new MutationObserver(watch).observe(document.getElementById('frame') || document.body, {childList:true});
     const hud = document.getElementById('metroplexHudRoot');
     if (hud) new MutationObserver(schedule).observe(hud, {childList:true, subtree:true});
+    const featureRoot = document.getElementById('metroplexFeatureRoot');
+    if (featureRoot) new MutationObserver(schedule).observe(featureRoot, {childList:true, subtree:true});
     document.addEventListener('transitionend', event => {
       if (event.target instanceof Element && event.target.matches('.side-panel')) schedule();
     });

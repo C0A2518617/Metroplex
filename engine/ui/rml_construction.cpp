@@ -39,7 +39,7 @@ struct Group { std::string label,icon; std::vector<Category> categories; };
 constexpr std::array<const char*,8> group_icons{"GroupRoads","GroupZoning","GroupElectricity","GroupFire","GroupTreesNature","GroupTerrain","GroupDistrict","GroupBulldozer"};
 std::string category_icon(int group,std::size_t category) {
     static const std::array<std::vector<const char*>,8> icons{{
-        {"TierRoadLocal","TierRoadCollector","TierRoadArterial","TierRoadHighway","TierRoadCustom","TierRailTrack","TierRailStation","TierRailService"},
+        {"TierRoadLocal","TierRoadCollector","TierRoadArterial","TierRoadHighway","TierRailTrack","TierRailStation","TierRailService"},
         {"TierZoneSmart","TierZoneResidential","TierZoneCommercial","TierZoneIndustrial","TierZoneOffice","TierDirectBuild","CategoryZoneClear"},
         {"TierPower","TierWater","CategoryTelecom","TierGarbage"},{"TierFire","TierPolice","TierHealthcare"},
         {"TierParks","TierEducation","TierDecoration"},{"Terrain"},{"District"},{"Bulldozer"}}};
@@ -143,15 +143,14 @@ std::vector<Group> make_base_groups() {
             option("road.collector","4車線","Roads",control("RoadCollector"),true),
             option("road.arterial","6車線","Roads",control("RoadArterial"),true),
             option("road.highway","高速道路","Roads",control("RoadHighway"),true)}},
-            {"鉄道",{option("rail.track.double","複線","Rail",control("Rail")+"\n"+control("RailTrackDouble"),true),
-                option("rail.track.single","単線","Rail",control("Rail")+"\n"+control("RailTrackSingle"),true),
-                option("rail.track.elevated","高架線","Rail",control("Rail")+"\n"+control("RailTrackElevated"),true),
-                option("rail.track.subway","地下線","Rail",control("Rail")+"\n"+control("RailTrackUnderground"),true),
+            {"鉄道",{option("rail.track.double","複線","Rail",control("Rail")+"\n{\"type\":\"railTrackConfig\",\"tracks\":2}",true),
+                option("rail.track.single","単線","Rail",control("Rail")+"\n{\"type\":\"railTrackConfig\",\"tracks\":1}",true),
+                option("rail.track.quad","複々線","Rail",control("Rail")+"\n{\"type\":\"railTrackConfig\",\"tracks\":4}",true),
                 option("rail.station.local","近郊駅","Station",control("Rail")+"\n"+control("RailStationLocal"),true),
                 option("rail.station.central","中央駅","Station",control("Rail")+"\n"+control("RailStationCentral"),true),
                 option("rail.station.island","島式駅","Station",control("Rail")+"\n"+control("RailStationIsland"),true),
                 option("rail.depot","車両基地","Depot",control("Rail")+"\n"+control("RailDepot"),true)}},
-            {"詳細編集",{option("web.roads","道路の詳細・マイ道路","Roads","web:roads"),option("web.transit","駅・路線・運行","Rail","web:transit")}}}},
+            {"詳細編集",{option("web.roads","道路の詳細","Roads","web:roads"),option("web.transit","駅・路線・運行","Rail","web:transit")}}}},
         {"ゾーニング","Zoning",{{"ゾーニング",{
             option("zone.rcio","スマート RCIO","Zoning","{\"type\":\"zoneAuto\",\"preset\":\"RCIO\",\"roadside\":false}"),
             option("zone.r","住宅","Zoning",control("Zoning")+"\n"+control("ZoneResidential")),
@@ -188,10 +187,8 @@ std::vector<Group> make_groups() {
     auto groups=make_base_groups();
     const auto roads=groups[0].categories[0].items,rail=groups[0].categories[1].items;
     groups[0].categories={{"生活道路",{roads[0],roads[1]}},{"集散道路",{roads[2]}},{"幹線道路",{roads[3]}},{"高速道路",{roads[4]}},
-        {"マイ道路",{option("web.roads","道路断面エディター","Roads","web:roads")}},
-        {"線路",{rail[0],rail[1],rail[2],rail[3]}},{"駅・車庫",{rail[4],rail[5],rail[6]}},
-        {"路線",{option("rail.service.local","普通路線を作成","Route",control("Rail")+"\n"+control("RailService"),true),
-        option("rail.service.rapid","快速路線を作成","Route",control("Rail")+"\n"+control("RailServiceRapid"),true)}}};
+        {"線路",{rail[0],rail[1],rail[2]}},{"駅・車庫",{rail[3],rail[4],rail[5],rail[6]}},
+        {"路線設定",{option("rail.service.local","列車を引く","Route",control("Rail")+"\n"+control("RailService"),true)}}};
     groups[1].categories.clear();
     Category smart{"スマートゾーン",{}};
     for(const auto* preset:{"RCIO","RCO","RC"})smart.items.push_back(option(("auto."+std::string(preset)).c_str(),("スマート "+std::string(preset)).c_str(),"Zoning","auto:"+std::string(preset)));
@@ -247,7 +244,6 @@ struct RmlConstruction::Impl final : Rml::EventListener {
     int group=0,category=0; std::string selected;
     std::array<int,8> remembered_category{};
     int selection_group=0,selection_category=0,direct_use=-1;
-    bool advanced=false;
     double municipality_radius=48;
     std::uint64_t municipality_target=0;
     ConstructionValue live;
@@ -272,7 +268,7 @@ struct RmlConstruction::Impl final : Rml::EventListener {
         for(std::size_t i=0;i<groups.size();++i) el(("group-"+std::to_string(i)).c_str())->SetClass("selected",(value && static_cast<int>(i)==group) || (options && static_cast<int>(i)==selection_group));
         status();
     }
-    void set_options(bool value) {options=value;el("options")->SetProperty("visibility",value?"visible":"hidden");if(!value){advanced=false;el("advanced")->SetProperty("visibility","hidden");el("folded")->SetProperty("visibility","hidden");}for(std::size_t i=0;i<groups.size();++i)el(("group-"+std::to_string(i)).c_str())->SetClass("selected",(open && static_cast<int>(i)==group) || (options && static_cast<int>(i)==selection_group));status();}
+    void set_options(bool value) {options=value;el("options")->SetProperty("visibility",value?"visible":"hidden");if(!value){el("advanced")->SetProperty("visibility","hidden");el("folded")->SetProperty("visibility","hidden");}for(std::size_t i=0;i<groups.size();++i)el(("group-"+std::to_string(i)).c_str())->SetClass("selected",(open && static_cast<int>(i)==group) || (options && static_cast<int>(i)==selection_group));status();}
     bool available(const Item& item) const {
         if(item.id.starts_with("zone.industrial") && !live["unlocks"].b("industrial"))return false;
         const auto quote=quotes.find(item.id);
@@ -365,7 +361,11 @@ struct RmlConstruction::Impl final : Rml::EventListener {
                 bar+="<span class='readout'>"+std::format("{:+.0f}m",height)+"</span>";
                 add("rail-up","","＋",number_command("railTrackConfig","height",std::min(30.0,height+1)));
             } else add("rail-rotate","Rotate","90°回転",assist("Rotate"));
-            if(selected!="rail.depot")for(const auto* mode:{"Underground","Surface","Elevated"})add(std::string("rail-structure-")+mode,mode,mode==std::string_view("Underground")?"地下 −6m":mode==std::string_view("Surface")?"地上 0m":"高架 ＋6m","{\"type\":\"railTrackConfig\",\"elevation\":"+json_string(mode)+"}",rail.s("elevationMode","Surface")==mode);
+            if(track) {
+                const double height=rail.n("heightOffset");
+                for(int h:{-6,0,6})add("rail-height-"+std::to_string(h),"",std::format("{:+}m",h),number_command("railTrackConfig","height",h),height==h);
+                add("rail-underground-view","Underground","地下表示","{\"type\":\"undergroundView\",\"enabled\":"+std::string(t.b("underground")?"false":"true")+"}",t.b("underground"));
+            } else if(selected!="rail.depot")for(const auto* mode:{"Underground","Surface","Elevated"})add(std::string("rail-structure-")+mode,mode,mode==std::string_view("Underground")?"地下":mode==std::string_view("Surface")?"地上":"高架","{\"type\":\"railTrackConfig\",\"elevation\":"+json_string(mode)+"}",rail.s("elevationMode","Surface")==mode);
             context=std::format("延長 {:.0f}m · 勾配 {:.1f}% · ${:.0f}",rc.n("distance"),rc.n("gradePercent"),rc.n("cost"));
         } else if(selected.starts_with("rail.service")) {
             add("line-back","Undo","1駅戻す","{\"type\":\"railLine\",\"action\":\"back\"}",false,line.n("stopCount")>0);
@@ -405,9 +405,8 @@ struct RmlConstruction::Impl final : Rml::EventListener {
             if(!selected.starts_with("utility.line"))add("facility-rotate","Rotate","90°回転・右ドラッグで自由回転",assist("Rotate"));
             context=selected.starts_with("utility.line")?"始点 → プレビュー → 終点。右クリックで一段戻す。":"道路から3m以内の平坦な空き地に配置";
         }
-        if(!extra.empty())bar+=action_button("advanced-toggle","Settings","吸着・高さなどの詳細設定","",advanced);
         html("assist",bar,options_markup);html("advanced",extra,advanced_markup);
-        el("advanced")->SetProperty("visibility",options && advanced && !extra.empty()?"visible":"hidden");
+        el("advanced")->SetProperty("visibility",options && !extra.empty()?"visible":"hidden");
         if(item) {
             const auto& g=groups[static_cast<std::size_t>(selection_group)];const auto& cat=g.categories[static_cast<std::size_t>(selection_category)];
             const auto quote=quotes.find(item->id);const auto price=quote!=quotes.end()?quote->second.price:(zone || prop || area || terrain?"0円":"");
@@ -450,15 +449,9 @@ struct RmlConstruction::Impl final : Rml::EventListener {
             direct.push_back(option(id.c_str(),name.c_str(),"Buildings","{\"type\":\"directConstruction\",\"id\":"+json_string(key)+",\"price\":"+std::format("{:.8f}",building.n("price"))+"}"));
             signature+=id+name+price;
         }
-        std::vector<Item> custom{option("web.roads","道路断面エディター","Roads","web:roads")};
-        for(const auto& asset:live["roadBuilder"]["assets"].list) {
-            const auto key=asset.s("key"),id="asset:"+key;
-            custom.push_back(option(id.c_str(),asset.s("name").c_str(),"Roads",control("Roads")+"\n{\"type\":\"roadBuilder\",\"action\":\"selectAsset\",\"assetKey\":"+json_string(key)+"}"));
-            signature+=id+asset.s("name");
-        }
         if(signature!=direct_signature) {
-            direct_signature=signature;groups[1].categories[5].items=std::move(direct);groups[0].categories[4].items=std::move(custom);
-            if((group==1 && category==5) || (group==0 && category==4))render_items();
+            direct_signature=signature;groups[1].categories[5].items=std::move(direct);
+            if(group==1 && category==5)render_items();
         }
         std::string filters;
         if(group==1 && category==5) {
@@ -479,7 +472,7 @@ struct RmlConstruction::Impl final : Rml::EventListener {
             if(item.id.starts_with("zone.") && !live["zoning"].b("active"))emit(control("Zoning"));
             emit(item.command);
         }
-        advanced=false;set_options(true);render_items();refresh_dynamic();
+        set_options(true);render_items();refresh_dynamic();
     }
     void render_items() {
         const auto& g=groups[static_cast<std::size_t>(group)]; const auto& c=g.categories[static_cast<std::size_t>(category)];
@@ -580,7 +573,7 @@ struct RmlConstruction::Impl final : Rml::EventListener {
         } else if(id.starts_with("category-")) {category=std::stoi(id.substr(9));remembered_category[static_cast<std::size_t>(group)]=category;render_items();refresh_dynamic();const auto& items=groups[static_cast<std::size_t>(group)].categories[static_cast<std::size_t>(category)].items;if(items.size()==1){const auto item=items[0];pick(item);}}
         else if(id.starts_with("item-")) {
             const auto item=groups[static_cast<std::size_t>(group)].categories[static_cast<std::size_t>(category)].items[static_cast<std::size_t>(std::stoi(id.substr(5)))];pick(item);
-        } else if(id=="advanced-toggle") {advanced=!advanced;refresh_options();}
+        }
         else if(id=="folded") {group=selection_group;category=selection_category;render_items();refresh_dynamic();set_open(true);}
         else if(id.starts_with("direct-filter-")){direct_use=std::stoi(id.substr(14));refresh_dynamic();}
         else if(id=="direct-search"){set_open(false);set_options(false);web_action("direct");}
@@ -699,7 +692,7 @@ void RmlConstruction::frame(const RetainedConstructionFrame& frame) {
     s.el("folded")->SetProperty("visibility",s.options && !s.open?"visible":"hidden");
     s.el("folded")->SetProperty("bottom",std::to_string(bottom)+"dp");
     s.context->Update();
-    if(s.options && s.advanced) {
+    if(s.options && !s.advanced_markup.empty()) {
         const auto top=s.el("options")->GetAbsoluteOffset(Rml::BoxArea::Border).y;
         s.el("advanced")->SetProperty(Rml::PropertyId::Bottom,Rml::Property(static_cast<float>(frame.height)-top+6*s.style.scale,Rml::Unit::PX));
     }

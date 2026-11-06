@@ -41,10 +41,10 @@ describe("road height profile controls", () => {
     postMessage.mockReset();
     vi.stubGlobal("window", {
       MetroplexI18n: { locale:"en-US" },
-      location: { search:"?details=1" },
+      location: { search:"" },
       chrome: { webview: { postMessage } },
     });
-    vi.stubGlobal("location", { search:"?details=1" });
+    vi.stubGlobal("location", { search:"" });
   });
 
   afterEach(() => {
@@ -60,6 +60,15 @@ describe("road height profile controls", () => {
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
       type:"roadHeightMode", mode:"KeepEndpoints",
     }));
+  });
+
+  it("exposes snap settings without opening an advanced panel", () => {
+    authoritativeSnapshotStore.set({ type:"snapshot" } as PlayerSnapshot);
+    const buttons = roadButtons();
+    button(buttons, "90°").props.onClick?.();
+    button(buttons, "Set road height 6 metres").props.onClick?.();
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type:"assist", name:"SnapOrthogonal" }));
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type:"roadElevation", height:6 }));
   });
 
   it("reflects the native terrain mode and can switch to the bridge friendly mode", () => {

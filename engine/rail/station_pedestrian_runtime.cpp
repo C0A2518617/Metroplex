@@ -177,7 +177,7 @@ struct StationPedestrianRuntime::Impl {
     std::vector<StationPedestrianStationStatus> status;
     std::vector<RuntimeBinding> bindings;
     StationPedestrianRuntimeStatistics stats;
-    std::uint64_t key=0U,rail_key=0U,revision=0U,next_id=1U;
+    std::uint64_t key=0U,rail_key=0U,revision=0U,next_id=1U,identity_epoch=1U;
     bool valid=false;
 
     explicit Impl(transport::RoadPedestrianAccessQuery query, StationPedestrianRuntimeConfig value):physical(query),config(value) {
@@ -434,12 +434,13 @@ std::span<const StationPedestrianAgent> StationPedestrianRuntime::agents()const 
 std::span<const StationPedestrianStationStatus> StationPedestrianRuntime::station_status()const noexcept{return impl_->status;}
 const StationPedestrianRuntimeStatistics& StationPedestrianRuntime::statistics()const noexcept{return impl_->stats;}
 std::uint64_t StationPedestrianRuntime::visual_revision()const noexcept{return impl_->revision;}
+std::uint64_t StationPedestrianRuntime::identity_epoch()const noexcept{return impl_->identity_epoch;}
 bool StationPedestrianRuntime::supports_station(RailStationId id)const noexcept {
     const auto* s=impl_->station(id);return s&&(s->support==StationPedestrianSupport::Connected||s->support==StationPedestrianSupport::WaitingFallback);
 }
 void StationPedestrianRuntime::reset()noexcept {
     auto& r=*impl_;r.agents.clear();r.stations.clear();r.snapshot.clear();r.status.clear();r.bindings.clear();r.bins.clear();
-    r.stats={};r.valid=false;r.key=0U;r.rail_key=0U;r.next_id=1U;++r.revision;
+    r.stats={};r.valid=false;r.key=0U;r.rail_key=0U;r.next_id=1U;++r.identity_epoch;++r.revision;
 }
 
 void StationPedestrianRuntime::synchronize(const RailNetwork& network,const transport::RoadNetworkSource& roads,
