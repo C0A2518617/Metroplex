@@ -301,8 +301,8 @@ float material_lod(float camera_height) {
 
 float3 land_cover_grass(float cover) {
     const float3 wetland = float3(0.16f, 0.30f, 0.17f);
-    const float3 openLand = float3(0.24f, 0.305f, 0.16f);
-    const float3 field = float3(0.30f, 0.345f, 0.18f);
+    const float3 openLand = float3(0.225f, 0.30f, 0.165f);
+    const float3 field = float3(0.255f, 0.33f, 0.178f);
     const float3 riparian = float3(0.105f, 0.265f, 0.115f);
     const float3 forest = float3(0.075f, 0.205f, 0.085f);
     const float3 sparse = float3(0.18f, 0.29f, 0.115f);
@@ -349,17 +349,21 @@ float3 landscapeMeadowTint(float2 worldXZ, float2 warp, float dryness, float ban
 #endif
     const float damp = smoothstep(.36f, .64f, region * .72f + sward * .28f + bankMoisture * .12f);
     const float straw = smoothstep(.44f, .65f, (1.0f - region) * .65f + sward * .35f + dryness * .10f);
-    float3 tint = lerp(float3(.92f, .96f, .86f), float3(.46f, .72f, .52f), damp * .91f);
-    tint = lerp(tint, float3(1.33f, 1.13f, .66f), straw * .86f);
+    // Restrained hues: strong straw/damp contrast read as algae or blight
+    // stains from the city camera rather than as a living meadow.
+    float3 tint = lerp(float3(.95f, .98f, .92f), float3(.66f, .83f, .66f), damp * .80f);
+    tint = lerp(tint, float3(1.15f, 1.08f, .82f), straw * .60f);
     const float worn = smoothstep(.64f, .85f, turf * .65f + sward * .35f) *
         (.08f + dryness * .24f) * (1.0f - damp);
-    tint = lerp(tint, float3(1.10f, .87f, .67f), worn);
+    tint = lerp(tint, float3(1.06f, .93f, .79f), worn);
     // A shallow view compresses even broad meadow patches into thin horizon
     // stripes. Use the larger metric derivative to filter that anisotropic
     // footprint while retaining the full patch contrast on nearby ground.
     const float metricPixel = max(length(ddx(worldXZ)), length(ddy(worldXZ)));
     const float macroBlend = 1.0f - smoothstep(4.0f, 24.0f, metricPixel);
-    return lerp(1.0f.xxx, tint * (.78f + sward * .38f), macroBlend);
+    // Lightness carries most of the mosaic (mown and long sward), so the
+    // plain has broad structure without returning to yellow/green stains.
+    return lerp(1.0f.xxx, tint * (.82f + sward * .34f), macroBlend);
 }
 
 // Ecological colour is a world-space property, independent of camera/mesh
@@ -632,7 +636,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float macro_strength = 0.08f;
     float medium_strength = 0.05f;
     if (fixture == 3 || fixture == 5 || fixture == 6 || fixture == 7) {
-        grass = float3(0.27f, 0.345f, 0.19f);
+        grass = float3(0.235f, 0.33f, 0.19f);
         ocean_width = 100.0f;
         lake_width = 20.0f;
         lowland_darken = 0.14f;
@@ -839,8 +843,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float dryStretch = smoothstep(.52f, .82f, terrainPatch78 * .55f +
         far_macro * .45f) * (1.0f - lushSward);
     const float tussock = smoothstep(.50f, 1.0f, terrainPatch12);
-    grass *= lerp(1.0f.xxx, float3(.78f, .92f, .74f), lushSward * .75f * meadowWeight);
-    grass *= lerp(1.0f.xxx, float3(1.17f, 1.10f, .84f), dryStretch * .65f * meadowWeight);
+    grass *= lerp(1.0f.xxx, float3(.84f, .94f, .82f), lushSward * .65f * meadowWeight);
+    grass *= lerp(1.0f.xxx, float3(1.10f, 1.06f, .90f), dryStretch * .50f * meadowWeight);
     grass *= 1.0f - tussock * .05f * meadowWeight;
     const float3 meadowTint = landscapeMeadowTint(input.worldPosition.xz,
         float2(far_macro, macro_noise), regionalDryness, bankMoisture, seed);
@@ -1235,7 +1239,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         sparseSoilField);
     const float drySlope = smoothstep(7.0f, 27.0f, slope_deg);
     const float dryTurf = grass_f * (1.0f - woodlandSurface) *
-        sparseSoilPatch * drySlope * (.10f + regionalDryness * .38f);
+        sparseSoilPatch * drySlope * (.05f + regionalDryness * .20f);
     // All three coherent weather fields have exactly zero contribution on
     // level meadow without exposed minerals. Derivatives were captured above;
     // retain every positive blend weight, however small.
@@ -1287,8 +1291,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             float2(37.0f, -23.0f), seed ^ 0x47524149U, 2.8f);
         const float exposedGrains = smoothstep(.54f, .78f, grains) *
             depositDetail * saturate(soil_f * .25f + dryTurf * .38f);
-        color = lerp(color, float3(.315f, .284f, .226f),
-            exposedGrains);
+        color = lerp(color, float3(.255f, .212f, .152f),
+            exposedGrains * .70f);
         surface_roughness = lerp(surface_roughness, .89f,
             exposedGrains * .45f);
     }
@@ -1324,6 +1328,28 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         terrain_aux_pack(asuint(shore_packed),water_type,1U));
 #endif
     if (debugMode == 0U) color = applySeasonalTurf(color, grass_f);
+    // Distant woodland: once tree crowns shrink to a few pixels the litter
+    // floor between them dominated, so wooded hills read as bald ground at
+    // the horizon. Converge the woodland floor toward the canopy's area mean
+    // as the ground footprint grows. Presentation only, after the cache.
+    if (debugMode == 0U) {
+        const float woodlandCover = saturate(input.woodlandWeights.x +
+            input.woodlandWeights.y + input.woodlandWeights.z);
+        const float canopyFootprint = max(length(ddx(input.worldPosition)),
+            length(ddy(input.worldPosition)));
+        const float canopyMerge = smoothstep(1.6f, 7.0f, canopyFootprint) *
+            woodlandCover * saturate(grass_f * 1.6f);
+        [branch] if (canopyMerge > .001f) {
+            const float crownTone = cinemaNoise(input.worldPosition.xz / 140.0f +
+                float2(41.0f, -23.0f));
+            const float crownHue = cinemaNoise(input.worldPosition.xz / 420.0f +
+                float2(-7.0f, 13.0f));
+            float3 canopyAlbedo = lerp(float3(.050f, .088f, .040f),
+                float3(.072f, .104f, .046f), crownHue) * (.82f + crownTone * .34f);
+            if (fixture == 3U) canopyAlbedo *= float3(.96f, 1.02f, 1.0f);
+            color = lerp(color, canopyAlbedo, canopyMerge * .82f);
+        }
+    }
     // Seasonal snow cover (presentation only, after the material cache): the
     // snowline falls from ~1500 m in summer to ~600 m in deep winter, and
     // already caps the highest peaks by late October. Gentle and north-facing
@@ -1353,7 +1379,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         input.woodlandWeights.y+input.woodlandWeights.z);
     const float grassWrap = pow(saturate(dot(normal, sun) * 0.55f + 0.45f), 1.8f);
     const float3 grassSubsurface = color * float3(1.16f, 0.98f, 0.44f) *
-        grassWrap * grass_f * (0.22f + 0.48f * shadow) * daylight * 0.24f * cloudSun *
+        grassWrap * grass_f * (0.22f + 0.48f * shadow) * daylight * 0.34f * cloudSun *
         (1.0f - forestMembership * .88f);
     // Terrain-facing ambient response preserves geographic slope relief even
     // when indirect skylight dominates. It follows the actual sun and normal,
@@ -1373,9 +1399,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         terrain_surface_forest_visibility(forestFloorShelter) : 1.0f;
     const float coastalCanopyFill=fixture==3U ?
         forestMembership*(1.0f-shadow)*daylight*.25f : 0.0f;
-    const float terrainAmbientVisibility=(1.0f-.30f*slopeRelief*sheltered*daylight)*
+    const float terrainAmbientVisibility=(1.0f-.18f*slopeRelief*sheltered*daylight)*
         (1.0f-.24f*valleyHollow*slopeRelief)*forestVisibility;
-    const float3 lighting = sceneAmbientColor() * (0.86f + hemi * 0.42f) * (terrainAmbientVisibility+coastalCanopyFill) +
+    // Open sky still lights ground the sun cannot reach. Without this fill a
+    // hill's cast shadow and shaded flank crushed to an unreadable black band.
+    const float skyShadowFill = (1.0f - shadow * cloudSun) * daylight *
+        (1.0f - weatherWetness() * .6f) * (terrainAmbientVisibility + coastalCanopyFill);
+    const float3 lighting = sceneAmbientColor() * (0.86f + hemi * 0.42f + skyShadowFill * .34f) *
+        (terrainAmbientVisibility+coastalCanopyFill) +
         moonColor * moonNdotl * 0.24f +
         sunColor * (ndotl * 0.86f * shadow * daylight * cloudSun);
     // A restrained broad highlight gives rock and wet soil a readable value
@@ -1398,10 +1429,24 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         moonSpec * 0.24f * (1.0f + highland * 0.35f) * moonColor);
     if (cinemaEnabled()) {
         lit=color*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)*sceneIndirectScale()*(terrainAmbientVisibility+coastalCanopyFill)+
+            color*float3(.125f,.145f,.190f)*sceneIndirectScale()*skyShadowFill+
             cinemaDirect(color,normal,viewToEye,sun,
                 lerp(surface_roughness,.76f,wetness),.035f)*sunColor*3.65f*(1-wetness*.68f)*shadow*daylight*cloudSun+
             grassSubsurface*sunColor*1.35f+
             color*moonColor*moonNdotl*.22f;
+    }
+    // Meadow chroma: the compounded display grade pushed sunlit grass to zero
+    // blue, so the whole plain read as one flat yellow-green. Keep turf a
+    // little softer than foliage, and softer still with distance, which also
+    // separates foreground from background without another haze layer.
+    if (debugMode == 0U) {
+        const float viewDistance = perspectiveView ?
+            length(eyeRelative - fragmentRelative) : cameraWorldHeight;
+        const float turfWeight = grass_f * (1.0f - forestMembership * .6f);
+        const float chromaSoftening = turfWeight *
+            (.14f + .16f * smoothstep(350.0f, 3200.0f, viewDistance));
+        const float litLuma = dot(lit, float3(.2126f, .7152f, .0722f));
+        lit = lerp(lit, litLuma.xxx * float3(.97f, 1.0f, 1.04f), chromaSoftening);
     }
     const float national_lod = smoothstep(500000.0f, 900000.0f, cameraWorldHeight);
     const bool japan_ocean = (fixture == 5U || fixture == 6U) &&

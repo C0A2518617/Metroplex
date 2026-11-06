@@ -6700,15 +6700,20 @@ void Dx12Renderer::upload_ui_icon_atlas(const ui::UiIconAtlas& atlas) {
 void Dx12Renderer::update_metro_ground_fallback(const MetroOverviewMesh& overview) {
     if (!initialized_) throw std::logic_error("metro ground fallback upload requires an initialized renderer");
     upload_metro_overview(metro_ground_fallback_, overview);
+    update_terrain_material_field(overview.material_field);
+}
+
+void Dx12Renderer::update_terrain_material_field(const std::vector<std::uint32_t>& material_field) {
+    if (!initialized_) throw std::logic_error("terrain material field upload requires an initialized renderer");
     std::uint64_t field_hash=1469598103934665603ULL;
-    for (const auto word:overview.material_field) field_hash=(field_hash^word)*1099511628211ULL;
+    for (const auto word:material_field) field_hash=(field_hash^word)*1099511628211ULL;
     if(virtual_material_enabled_) {
-        metro_ground_fallback_.virtual_ranges.field_dry=virtual_material_cache::terrain_field_all_dry(overview.material_field);
+        metro_ground_fallback_.virtual_ranges.field_dry=virtual_material_cache::terrain_field_all_dry(material_field);
         metro_ground_fallback_.virtual_ranges.field_hash=field_hash;
         try {
             if(!virtual_atlas_)virtual_atlas_=std::make_unique<VirtualMaterialAtlasResources>();
             if(virtual_atlas_->local_dry_hash!=field_hash) {
-                virtual_atlas_->local_dry=LocalDryProof(overview.material_field);
+                virtual_atlas_->local_dry=LocalDryProof(material_field);
                 virtual_atlas_->local_dry_hash=field_hash;
             }
         } catch(const std::exception& error) {
@@ -6718,9 +6723,9 @@ void Dx12Renderer::update_metro_ground_fallback(const MetroOverviewMesh& overvie
         }
     }
     if (field_hash!=terrain_material_field_hash_) {
-        if (overview.material_field.empty()) retire_default_buffer(terrain_material_field_);
+        if (material_field.empty()) retire_default_buffer(terrain_material_field_);
         else {
-            const auto bytes=std::as_bytes(std::span(overview.material_field));
+            const auto bytes=std::as_bytes(std::span(material_field));
             // Retire even equal-size replacements: queued frames may still
             // sample the previous field while this focus update uploads.
             replace_default_buffer(terrain_material_field_,align_up(bytes.size_bytes(),4096U));

@@ -641,6 +641,11 @@
             app::read_build_script(std::filesystem::path(perf_build_script_path));
         std::size_t build_script_next = 0;
         std::optional<std::chrono::steady_clock::time_point> build_script_start;
+        // Terrain brushes need no city, so a bare --terrain review can script them.
+        const bool build_script_terrain_only = !build_script_steps.empty() &&
+            std::all_of(build_script_steps.begin(), build_script_steps.end(), [](const auto& step) {
+                return step.kind.rfind("terrain_", 0) == 0;
+            });
         const bool perf_cpu_serial=launch_arguments.has_exact_flag(L"--perf-cpu-serial");
         if(perf_cpu_serial && !perf_ui_soak)throw std::runtime_error("perf-cpu-serial requires perf-ui-soak");
         const bool perf_no_ui_preview=launch_arguments.has_exact_flag(L"--perf-no-ui-preview");

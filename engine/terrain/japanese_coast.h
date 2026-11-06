@@ -2,6 +2,7 @@
 #include "engine/terrain/terrain_heightfield.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace metroplex::terrain {
 // V19 is an immutable, seed-driven recipe. Keep earlier Coastal saves on V3.
@@ -25,6 +26,34 @@ inline double japanese_coast_x_for_config(const TerrainConfig& config, double z)
     const double along=z-centre-period*std::floor((z-centre)/period+.5);
     const double inlet=230.0*std::exp(-(along*along)/(150.0*150.0));
     return legacy+9.0*std::sin(z/185.0+japanese_coast_phase(config.seed,12))+inlet;
+}
+// World-anchored value noise for the inland woodland mosaic. Summed sines
+// tiled the plain with identical round groves and ring-shaped clearings.
+inline double japanese_coast_lattice(std::uint64_t seed, std::int64_t x, std::int64_t z) noexcept {
+    std::uint64_t h = seed ^ (static_cast<std::uint64_t>(x) * 0x9E3779B97F4A7C15ULL) ^
+        (static_cast<std::uint64_t>(z) * 0xC2B2AE3D27D4EB4FULL);
+    h ^= h >> 30U; h *= 0xBF58476D1CE4E5B9ULL;
+    h ^= h >> 27U; h *= 0x94D049BB133111EBULL; h ^= h >> 31U;
+    return static_cast<double>(h >> 11U) * (1.0 / 9007199254740992.0);
+}
+inline double japanese_coast_value_noise(std::uint64_t seed, double x, double z, double scale) noexcept {
+    const double gx = x / scale, gz = z / scale;
+    const double fx = std::floor(gx), fz = std::floor(gz);
+    const auto ix = static_cast<std::int64_t>(fx), iz = static_cast<std::int64_t>(fz);
+    double tx = gx - fx, tz = gz - fz;
+    tx = tx * tx * (3.0 - 2.0 * tx); tz = tz * tz * (3.0 - 2.0 * tz);
+    const double a = japanese_coast_lattice(seed, ix, iz), b = japanese_coast_lattice(seed, ix + 1, iz);
+    const double c = japanese_coast_lattice(seed, ix, iz + 1), d = japanese_coast_lattice(seed, ix + 1, iz + 1);
+    return (a + (b - a) * tx) * (1.0 - tz) + (c + (d - c) * tx) * tz;
+}
+// 0..1 woodland suitability: domain-warped fBm, so groves have lobed,
+// elongated outlines of many sizes, plus a few small copses and hedges.
+inline double japanese_coast_woodland_field(std::uint64_t seed, double x, double z) noexcept {
+    const double wx = x + (japanese_coast_value_noise(seed ^ 0x57415250580000ULL, x, z, 480.0) - .5) * 380.0;
+    const double wz = z + (japanese_coast_value_noise(seed ^ 0x575241505A0000ULL, x, z, 480.0) - .5) * 380.0;
+    return japanese_coast_value_noise(seed ^ 0x57444C4E440001ULL, wx, wz, 340.0) * .50 +
+        japanese_coast_value_noise(seed ^ 0x57444C4E440002ULL, wx, wz, 150.0) * .30 +
+        japanese_coast_value_noise(seed ^ 0x57444C4E440003ULL, wx, wz, 60.0) * .20;
 }
 // These terms depend only on the sample row. Page generation can reuse
 // them for every x while retaining the exact same recipe calculations.
@@ -86,13 +115,21 @@ inline TerrainAuthoredSurfaceSample japanese_coast_sample_on_row(
         const double edge=width+35.0+20.0*std::sin(z/120.0+japanese_coast_phase(config.seed,8))+
             11.0*std::sin(z/47.0+japanese_coast_phase(config.seed,24));
         const double back=480.0+95.0*std::sin(z/265.0+japanese_coast_phase(config.seed,32));
-        const double islands=std::sin(x/280.0+z/480.0+japanese_coast_phase(config.seed,16))+
-            .55*std::sin(z/180.0-x/220.0+japanese_coast_phase(config.seed,40))+
-            .25*std::sin(x/95.0+z/135.0+japanese_coast_phase(config.seed,8));
+        // Farmland between the pine belt and the hills is a mosaic: woods
+        // thicken toward both wooded margins, the start area stays mostly
+        // open, and every grove has a sparse rim of scattered trees.
+        const double woods=japanese_coast_woodland_field(config.seed,x,z);
+        const double inland_edge=1800.0+(japanese_coast_value_noise(config.seed^0x494E4C414E44ULL,x,z,700.0)-.5)*700.0;
+        const double bias=.14*(1.0-ease(back,back+260.0,distance))+
+            .34*ease(inland_edge-900.0,inland_edge+500.0,distance)-
+            .10*(1.0-ease(300.0,800.0,std::hypot(x,z)));
+        const double suitability=woods+bias;
         cover=distance<edge ? TerrainLandCover::OpenLand :
             distance<back ? TerrainLandCover::Forest :
-            distance<1800.0 ? (islands>.90 ? TerrainLandCover::Forest : TerrainLandCover::Grassland) :
-            TerrainLandCover::Forest;
+            distance>2900.0 ? TerrainLandCover::Forest :
+            suitability>.645 ? TerrainLandCover::Forest :
+            suitability>.60 ? TerrainLandCover::SparseForest :
+            TerrainLandCover::Grassland;
     }
     return {true,water,water || distance<600.0?TerrainWaterKind::Ocean:TerrainWaterKind::None,
         h+config.water_level,config.water_level,

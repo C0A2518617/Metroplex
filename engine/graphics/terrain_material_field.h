@@ -9,6 +9,48 @@
 #include <vector>
 
 namespace metroplex::graphics {
+// One field sample (visual, packed normal, bank) at a world position. Shared
+// by the full build and by in-place patches after terrain edits.
+inline void append_terrain_material_field_sample(std::vector<std::uint32_t>& out,
+    const terrain::TerrainHeightfield& heightfield, double wx, double wz) {
+    const auto surface=heightfield.sample_authored_surface(wx,wz);
+    const float h=heightfield.sample_render_height(wx,wz);
+    const float w=heightfield.sample_render_height(wx-8.0,wz);
+    const float e=heightfield.sample_render_height(wx+8.0,wz);
+    const float n=heightfield.sample_render_height(wx,wz-8.0);
+    const float s=heightfield.sample_render_height(wx,wz+8.0);
+    const float curvature=std::clamp((h-(w+e+n+s)*.25F)/1.5F+.5F,0.0F,1.0F);
+    std::uint32_t visual=terrain::pack_terrain_visual_land_cover(surface.available && !surface.water ?
+        surface.land_cover : terrain::TerrainLandCover::OpenLand,curvature);
+    if (surface.available && (surface.water ||
+        (surface.water_kind==terrain::TerrainWaterKind::Ocean && surface.river_bank_distance<110.0) ||
+        ((surface.landform==terrain::TerrainLandform::Floodplain ||
+            heightfield.config().generator_version==terrain::terrain_generator_new200k_version) &&
+            surface.river_bank_distance<36.0))) {
+        const auto type=surface.water_kind==terrain::TerrainWaterKind::Ocean ? terrain::WaterBodyType::Ocean :
+            surface.water_kind==terrain::TerrainWaterKind::Lake ? terrain::WaterBodyType::Lake : terrain::WaterBodyType::River;
+        const float water_width=type==terrain::WaterBodyType::River?22.F:terrain::terrain_shore_width(heightfield.config().fixture,type);
+        const float proximity=std::max(static_cast<float>(std::max(0.0,surface.river_bank_distance))/water_width,
+            terrain::terrain_shore_elevation_proximity(h,static_cast<float>(surface.water_surface),type));
+        visual=terrain::pack_terrain_visual(true,type,proximity,curvature);
+    }
+    // The packed visual occupies eight bits. Keep authored validity in
+    // bit 8 so a field that crosses its finite atlas cannot paint the
+    // un-authored exterior with the fallback OpenLand classification.
+    if (surface.available) visual |= 0x100U;
+    const float dx=(e-w)/16.0F, dz=(s-n)/16.0F;
+    const float inverse_length=1.0F/std::sqrt(1.0F+dx*dx+dz*dz);
+    const auto snorm=[](float value) {
+        return static_cast<std::uint16_t>(static_cast<std::int16_t>(
+            std::lround(std::clamp(value,-1.0F,1.0F)*32767.0F)));
+    };
+    out.push_back(visual);
+    out.push_back(static_cast<std::uint32_t>(snorm(-dx*inverse_length)) |
+        (static_cast<std::uint32_t>(snorm(-dz*inverse_length))<<16U));
+    out.push_back(std::bit_cast<std::uint32_t>(static_cast<float>(surface.available ?
+        std::clamp(surface.river_bank_distance,-1000000.0,1000000.0) : 1000000.0)));
+}
+
 // World-aligned material samples shared by every ground representation.
 // Header: origin x/z, spacing, edge blend distance, columns/rows, stride, version.
 // Each sample: packed visual, signed 16-bit normal x/z, signed bank distance.
@@ -32,45 +74,45 @@ inline std::vector<std::uint32_t> build_terrain_material_field(
     words[3] = std::bit_cast<std::uint32_t>(static_cast<float>(std::min(256.0, half_extent * .25)));
     words[4] = width; words[5] = width; words[6] = 3U; words[7] = 1U;
     words.reserve(8U + static_cast<std::size_t>(width) * width * 3U);
-    for (std::uint32_t z=0; z<width; ++z) for (std::uint32_t x=0; x<width; ++x) {
-        const double wx=ox+x*spacing, wz=oz+z*spacing;
-        const auto surface=heightfield.sample_authored_surface(wx,wz);
-        const float h=heightfield.sample_render_height(wx,wz);
-        const float w=heightfield.sample_render_height(wx-8.0,wz);
-        const float e=heightfield.sample_render_height(wx+8.0,wz);
-        const float n=heightfield.sample_render_height(wx,wz-8.0);
-        const float s=heightfield.sample_render_height(wx,wz+8.0);
-        const float curvature=std::clamp((h-(w+e+n+s)*.25F)/1.5F+.5F,0.0F,1.0F);
-        std::uint32_t visual=terrain::pack_terrain_visual_land_cover(surface.available && !surface.water ?
-            surface.land_cover : terrain::TerrainLandCover::OpenLand,curvature);
-        if (surface.available && (surface.water ||
-            (surface.water_kind==terrain::TerrainWaterKind::Ocean && surface.river_bank_distance<110.0) ||
-            ((surface.landform==terrain::TerrainLandform::Floodplain ||
-                heightfield.config().generator_version==terrain::terrain_generator_new200k_version) &&
-                surface.river_bank_distance<36.0))) {
-            const auto type=surface.water_kind==terrain::TerrainWaterKind::Ocean ? terrain::WaterBodyType::Ocean :
-                surface.water_kind==terrain::TerrainWaterKind::Lake ? terrain::WaterBodyType::Lake : terrain::WaterBodyType::River;
-            const float water_width=type==terrain::WaterBodyType::River?22.F:terrain::terrain_shore_width(heightfield.config().fixture,type);
-            const float proximity=std::max(static_cast<float>(std::max(0.0,surface.river_bank_distance))/water_width,
-                terrain::terrain_shore_elevation_proximity(h,static_cast<float>(surface.water_surface),type));
-            visual=terrain::pack_terrain_visual(true,type,proximity,curvature);
-        }
-        // The packed visual occupies eight bits. Keep authored validity in
-        // bit 8 so a field that crosses its finite atlas cannot paint the
-        // un-authored exterior with the fallback OpenLand classification.
-        if (surface.available) visual |= 0x100U;
-        const float dx=(e-w)/16.0F, dz=(s-n)/16.0F;
-        const float inverse_length=1.0F/std::sqrt(1.0F+dx*dx+dz*dz);
-        const auto snorm=[](float value) {
-            return static_cast<std::uint16_t>(static_cast<std::int16_t>(
-                std::lround(std::clamp(value,-1.0F,1.0F)*32767.0F)));
-        };
-        words.push_back(visual);
-        words.push_back(static_cast<std::uint32_t>(snorm(-dx*inverse_length)) |
-            (static_cast<std::uint32_t>(snorm(-dz*inverse_length))<<16U));
-        words.push_back(std::bit_cast<std::uint32_t>(static_cast<float>(surface.available ?
-            std::clamp(surface.river_bank_distance,-1000000.0,1000000.0) : 1000000.0)));
-    }
+    for (std::uint32_t z=0; z<width; ++z) for (std::uint32_t x=0; x<width; ++x)
+        append_terrain_material_field_sample(words,heightfield,ox+x*spacing,oz+z*spacing);
     return words;
+}
+
+// Recompute the samples inside a world rectangle (plus one cell). The full
+// field is rebuilt with the resident landscape, which can take many seconds;
+// until then an edited hill kept the old flat normals and lighting.
+inline bool patch_terrain_material_field(std::vector<std::uint32_t>& words,
+    const terrain::TerrainHeightfield& heightfield,
+    double minimum_x, double minimum_z, double maximum_x, double maximum_z) {
+    if (words.size() < 8U || !std::isfinite(minimum_x) || !std::isfinite(minimum_z) ||
+        !std::isfinite(maximum_x) || !std::isfinite(maximum_z)) return false;
+    const double ox=std::bit_cast<float>(words[0]), oz=std::bit_cast<float>(words[1]);
+    const double spacing=std::bit_cast<float>(words[2]);
+    const auto columns=words[4], rows=words[5];
+    if (!(spacing > 0.0) || columns < 2U || rows < 2U || words[6] != 3U ||
+        words.size() != 8U + static_cast<std::size_t>(columns) * rows * 3U) return false;
+    const auto index=[&](double world, double origin, std::uint32_t count, bool upper) {
+        const double cell=(world-origin)/spacing+(upper ? 1.0 : -1.0);
+        return static_cast<std::int64_t>(std::clamp(upper ? std::ceil(cell) : std::floor(cell),
+            0.0, static_cast<double>(count-1U)));
+    };
+    const auto x0=index(minimum_x,ox,columns,false), x1=index(maximum_x,ox,columns,true);
+    const auto z0=index(minimum_z,oz,rows,false), z1=index(maximum_z,oz,rows,true);
+    if (minimum_x > ox+(columns-1U)*spacing || maximum_x < ox ||
+        minimum_z > oz+(rows-1U)*spacing || maximum_z < oz) return false;
+    bool changed=false;
+    std::vector<std::uint32_t> sample;
+    sample.reserve(3U);
+    for (auto z=z0; z<=z1; ++z) for (auto x=x0; x<=x1; ++x) {
+        sample.clear();
+        append_terrain_material_field_sample(sample,heightfield,ox+x*spacing,oz+z*spacing);
+        const auto offset=8U+(static_cast<std::size_t>(z)*columns+static_cast<std::size_t>(x))*3U;
+        for (std::size_t i=0; i<3U; ++i) {
+            changed=changed || words[offset+i]!=sample[i];
+            words[offset+i]=sample[i];
+        }
+    }
+    return changed;
 }
 } // namespace metroplex::graphics

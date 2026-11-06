@@ -1,0 +1,6 @@
+# Raises a rounded hill on the flat coastal plain for terrain shading review.
+origin 0 0
+0 terrain_raise 250 -100 90 7
+1 terrain_raise 250 -100 90 7
+2 terrain_raise 250 -100 70 6
+3 terrain_raise 230 -80 50 5

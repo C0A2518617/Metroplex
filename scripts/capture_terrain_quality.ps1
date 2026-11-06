@@ -1,8 +1,9 @@
-param(
+﻿param(
     [string]$OutputRoot = 'out/terrain-quality',
     [UInt64]$Seed = 1000,
     [ValidateSet('mountain-close','mountain-whole','mountain-composed','mountain-hero','city-view','forest-cliff','shore','hachiyo-hills','outer-biome','new-world-start','new-world-user',
-        'lake-day-reflection','lake-sky-review','lake-sunset','lake-moon','slope-soil-rock','japanese-coast','japanese-coast-close','japanese-coast-inlet','japanese-coast-pine')]
+        'lake-day-reflection','lake-sky-review','lake-sunset','lake-moon','slope-soil-rock','japanese-coast','japanese-coast-close','japanese-coast-inlet','japanese-coast-pine',
+        'coast-mound','coast-aerial','coast-belt','coast-horizon','coast-horizon-b','city-close')]
     [string[]]$Views = @('mountain-close','mountain-whole','city-view','forest-cliff','shore'),
     [ValidateSet('normal','cinematic')][string[]]$Modes = @('normal','cinematic'),
     [ValidateSet('none','albedo','material','normal','rock','representation','shadow','surface-components')]
@@ -24,11 +25,19 @@ $jobs = @{
     'japanese-coast' = @{ Terrain='japanese-coast'; X=-650; Z=0; Target=2; Height=240; Pitch=1.24; Yaw=0.75; Fov=0.85 }
     'japanese-coast-close' = @{ Terrain='japanese-coast'; X=-720; Z=0; Target=2; Height=38; Pitch=1.20; Yaw=0.6; Fov=0.85 }
     'japanese-coast-inlet' = @{ Terrain='japanese-coast'; X=-420; Z=1800; Target=2; Height=210; Pitch=1.20; Yaw=0.75; Fov=0.85 }
+    # Player-scale reviews of a new coastal game: an edited hill, the inland
+    # grassland groves from high above, the pine belt and the inland horizon.
+    'coast-mound' = @{ Terrain='japanese-coast'; X=250; Z=-100; Target=8; Height=150; Pitch=0.95; Yaw=0.75; Fov=0.85; BuildScript='scripts/build_scripts/terrain_mound.txt' }
+    'coast-aerial' = @{ Terrain='japanese-coast'; X=450; Z=0; Target=5; Height=700; Pitch=0.90; Yaw=0.75; Fov=0.85 }
+    'coast-belt' = @{ Terrain='japanese-coast'; X=-560; Z=0; Target=4; Height=170; Pitch=1.05; Yaw=0.75; Fov=0.85 }
+    'coast-horizon' = @{ Terrain='japanese-coast'; X=900; Z=0; Target=6; Height=130; Pitch=1.42; Yaw=0.0; Fov=0.85 }
+    'coast-horizon-b' = @{ Terrain='japanese-coast'; X=900; Z=0; Target=6; Height=130; Pitch=1.42; Yaw=1.57; Fov=0.85 }
     'japanese-coast-pine' = @{ Terrain='japanese-coast'; X=-540; Z=0; Target=3; Height=26; Pitch=1.0; Yaw=0.75; Fov=0.85 }
     'mountain-close' = @{ Terrain='mountain-basin'; X=-3000; Z=5200; Target=450; Height=480; Pitch=1.10; Yaw=-0.55; Fov=0.733 }
     'mountain-whole' = @{ Terrain='mountain-basin'; X=-3000; Z=5200; Target=350; Height=1400; Pitch=1.42; Yaw=-0.40; Fov=0.733 }
     'mountain-composed' = @{ Terrain='mountain-basin'; X=-2500; Z=5200; Target=500; Height=1700; Pitch=1.30; Yaw=-0.40; Fov=0.733 }
     'mountain-hero' = @{ Terrain='mountain-basin'; X=-2500; Z=5200; Target=450; Height=1000; Pitch=1.44; Yaw=-0.40; Fov=0.80 }
+    'city-close' = @{ PlayCity='50000'; Terrain='mountain-basin'; X=0; Z=0; Target=20; Height=260; Pitch=1.15; Yaw=-1.15; Fov=0.733 }
     'city-view' = @{ PlayCity='50000'; Terrain='mountain-basin'; X=0; Z=0; Target=100; Height=1000; Pitch=1.25; Yaw=-1.15; Fov=0.733 }
     'forest-cliff' = @{ Terrain='mountain-basin'; X=-3500; Z=5000; Target=300; Height=950; Pitch=1.00; Yaw=-0.75; Fov=0.733 }
     'shore' = @{ Terrain='lakeside-basin'; X=0; Z=0; Height=240; Pitch=1.23; Yaw=-0.80; Fov=0.733; Shore=$true }
@@ -81,6 +90,13 @@ foreach ($view in $Views) {
                 ('--perf-profile="' + $profile + '"'),('--perf-capture="' + $report + '"'))
             if ($job.PlayCity) { $args += "--play-city=$($job.PlayCity)" }
             if ($job.Terrain) { $args += @("--terrain=$($job.Terrain)","--seed=$Seed") }
+            if ($job.BuildScript) {
+                # The script starts after the warmup and needs a running clock;
+                # capture once its edits and the terrain refresh have landed.
+                $args = @($args | Where-Object { $_ -ne '--perf-paused' })
+                $args += @(('--perf-build-script="' + (Join-Path $root $job.BuildScript) + '"'),
+                    "--perf-scene-capture-delay=$($WarmupFrames + 900)")
+            }
             if ($job.Shore) { $args += '--perf-shore-camera' }
             if ($job.LakeCenter) { $args += '--perf-lake-center-camera' }
             if ($job.ContainsKey('Target')) { $args += "--perf-camera-target-height=$(Number $job.Target)" }

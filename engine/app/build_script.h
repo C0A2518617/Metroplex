@@ -115,12 +115,12 @@ inline std::vector<BuildScriptStep> read_build_script(const std::filesystem::pat
                 else if (kind!="Fire") bad();
                 in >> std::ws; if (!in.eof() && (!(in >> c.rotation) || !std::isfinite(c.rotation))) bad(); s.payload=c;
             } else if (s.kind == "demolish_road") { point(s.x,s.z); }
-            else if (s.kind == "terrain_lower" || s.kind == "terrain_level") {
+            else if (s.kind == "terrain_lower" || s.kind == "terrain_raise" || s.kind == "terrain_level") {
                 // Test aid: lower the terrain by up to `depth` metres within `radius` (the brush path,
                 // so the deferred hydrology / water flush runs exactly as for a player edit).
                 point(s.x,s.z);
                 if (!(in >> s.radius >> s.depth) || !(s.radius > 0) ||
-                    (s.kind == "terrain_lower" && !(s.depth > 0)) || !std::isfinite(s.radius) || !std::isfinite(s.depth)) bad();
+                    (s.kind != "terrain_level" && !(s.depth > 0)) || !std::isfinite(s.radius) || !std::isfinite(s.depth)) bad();
             }
             else if (s.kind == "speed") { unsigned speed; if (!(in >> speed) || speed > 255 || speed == 0 || !ui::valid_simulation_speed(static_cast<ui::SimulationSpeed>(speed))) bad(); s.payload=ui::SetSimulationSpeedCommand{static_cast<ui::SimulationSpeed>(speed)}; }
             else bad();

@@ -478,6 +478,8 @@ public:
     // these surfaces never participate in WebView acknowledgement leases.
     void set_retained_ui_glass(const NativeGlassSnapshot& surfaces) noexcept { retained_ui_glass_ = surfaces; }
     void update_metro_ground_fallback(const MetroOverviewMesh& overview);
+    // In-place field refresh after terrain edits, between landscape rebuilds.
+    void update_terrain_material_field(const std::vector<std::uint32_t>& material_field);
     void update_metro_overview(const MetroOverviewMesh& overview);
     [[nodiscard]] bool stage_metro_overview(const MetroOverviewMesh& overview,
         std::size_t upload_budget_bytes = 4U * 1024U * 1024U,

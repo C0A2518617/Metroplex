@@ -14583,7 +14583,8 @@ void visual_audio_tests() {
     CHECK(noon.casts_shadows && sunrise.casts_shadows && !night.casts_shadows);
     CHECK(noon.ambient_color[0] > night.ambient_color[0]);
     CHECK(night.ambient_color[0] >= 0.10F && night.sky_color[2] >= 0.08F);
-    CHECK(night.exposure > noon.exposure);
+    // Night keeps its exposure; sunlit day is exposed slightly higher.
+    CHECK(std::abs(night.exposure - 1.30F) < 1.0e-5F && noon.exposure > night.exposure);
     const auto dawn = graphics::evaluate_solar_lighting(5.5F);
     const auto morning = graphics::evaluate_solar_lighting(8.0F);
     const auto sunset = graphics::evaluate_solar_lighting(17.3F);
@@ -14603,7 +14604,7 @@ void visual_audio_tests() {
         const float hour = static_cast<float>(minute) / 60.0F;
         const auto a = graphics::evaluate_solar_lighting(hour);
         const auto b = graphics::evaluate_solar_lighting(hour + .001F);
-        CHECK(std::isfinite(a.exposure) && a.exposure >= 1.0F && a.exposure <= 1.31F);
+        CHECK(std::isfinite(a.exposure) && a.exposure >= 1.29F && a.exposure <= 1.43F);
         CHECK(std::abs(a.daylight + a.night - 1.0F) < 1.0e-6F);
         CHECK(std::abs(a.daylight - b.daylight) < .002F);
         CHECK(std::abs(a.exposure - b.exposure) < .002F);
