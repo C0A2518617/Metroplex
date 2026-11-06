@@ -1,8 +1,12 @@
 #include "engine/transport/goods_flow.h"
+#include "engine/transport/physical_road_access.h"
+#include "engine/utilities/physical_import.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 
 using namespace metroplex;
@@ -118,9 +122,152 @@ void hot_connectivity_matches_cold_restore() {
                 "hot/cold reachability after mutation");
     }
 }
+void physical_regional_gateways() {
+    Fixture f;
+    RoadNetworkSource source;
+    require(source.add_node({1,{0,0}}) && source.add_node({2,{100,0}}) &&
+        source.add_node({3,{200,0}}) && source.add_node({4,{300,0}}), "physical nodes");
+    require(source.add_segment({1,1,2,RoadProfile::Local}) &&
+        source.add_segment({2,3,4,RoadProfile::Local}), "separate physical roads");
+    auto network = RoadNetwork::compile(source);
+    ChunkAccessMapping mapping; mapping.access_nodes = {0,0,0,0};
+    AggregateGoodsFlow goods(4,config());
+    auto external = gateway(); external.id = 0x40000001ULL;
+    require(goods.add_gateway(external),"regional physical gateway");
+    goods.set_physical_access({{external.id,1,0.0}},{{0,1,.5,1.0},{0,2,.5,1.0}});
+    goods.tick(0,f.world,f.economy,f.land_use,f.transport,network,mapping);
+    const double total = goods.chunks()[0].goods_demand;
+    require(total > 0 && std::abs(goods.chunks()[0].imported_goods-total*.5)<1e-7,
+        "a disconnected road in the same chunk receives no external goods");
+    auto frontages = goods.construction_reachable_frontages(0,network);
+    require(goods.construction_import_headroom(0,network)>0.0 &&
+        goods.construction_gateway_reachable(0,0,network,mapping) &&
+        frontages.size()==2 && frontages[0] && !frontages[1],
+        "connected frontage can receive construction supplies despite an isolated neighbour");
+    const std::array<PhysicalGoodsWeight,2> occupied_isolated{{{0,0},{1,0}}};
+    require(goods.set_physical_weights(occupied_isolated),"update occupied frontage");
+    goods.tick(2,f.world,f.economy,f.land_use,f.transport,network,mapping);
+    require(goods.chunks()[0].imported_goods==0.0,
+        "an empty connected lot cannot claim isolated residents' imports");
+    const std::array<PhysicalGoodsWeight,2> occupied_both{{{1,0},{1,0}}};
+    require(goods.set_physical_weights(occupied_both),"restore occupied frontage");
+    require(source.add_segment({3,2,3,RoadProfile::Local}),"reconnect physical roads");
+    network = RoadNetwork::compile(source);
+    require(goods.construction_reachable_frontages(2,network).empty(),
+        "old frontage permissions expire when road routing changes");
+    goods.tick(4,f.world,f.economy,f.land_use,f.transport,network,mapping);
+    frontages = goods.construction_reachable_frontages(4,network);
+    require(std::abs(goods.chunks()[0].imported_goods-goods.chunks()[0].goods_demand)<1e-7 &&
+        goods.construction_gateway_reachable(4,0,network,mapping) &&
+        frontages.size()==2 && frontages[0] && frontages[1],
+        "reconnecting roads restores goods and construction deliveries");
+    auto second = external; second.id += 1U;
+    require(goods.add_gateway(second),"second physical gateway");
+    goods.set_physical_access({{external.id,1,0.0},{second.id,2,1.0}},
+        {{0,1,.5,1.0},{0,2,.5,1.0}});
+    goods.tick(6,f.world,f.economy,f.land_use,f.transport,network,mapping);
+    require(std::abs(goods.chunks()[0].imported_goods-goods.chunks()[0].goods_demand)<1e-7,
+        "two physical gateways cannot import the same demand twice");
+    goods.set_physical_access({},{{0,1,.5,1.0}});
+    goods.tick(8,f.world,f.economy,f.land_use,f.transport,network,mapping);
+    require(goods.chunks()[0].imported_goods==0.0 && goods.construction_import_headroom(8,network)==0.0,
+        "a gateway without a physical road cannot deliver goods");
+
+    require(source.remove_segment(3),"separate two gateway components");
+    network=RoadNetwork::compile(source);
+    AggregateGoodsFlow separate(4,config());
+    require(separate.add_gateway(external) && separate.add_gateway(second),"two separate gateways");
+    separate.set_physical_access({{external.id,1,0.0},{second.id,2,1.0}},
+        {{0,1,.5,1.0},{0,2,.5,1.0}});
+    separate.tick(0,f.world,f.economy,f.land_use,f.transport,network,mapping);
+    frontages = separate.construction_reachable_frontages(0,network);
+    require(separate.construction_gateway_reachable(0,0,network,mapping) &&
+        frontages.size()==2 && frontages[0] && frontages[1] &&
+        separate.construction_import_headroom(0,network)<=10'000.0*f.economy.external_economy().import_capacity,
+        "separate gateways serve their own frontages in one chunk without combining capacity");
+    require(separate.set_gateway_enabled(second.id,false),"close second gateway");
+    require(separate.construction_reachable_frontages(0,network).empty(),"closing a gateway invalidates permissions");
+    separate.tick(2,f.world,f.economy,f.land_use,f.transport,network,mapping);
+    frontages = separate.construction_reachable_frontages(2,network);
+    require(frontages.size()==2 && frontages[0] && !frontages[1],
+        "closing one gateway suspends only the inaccessible frontage");
+    require(separate.set_gateway_enabled(second.id,true),"reopen second gateway");
+    separate.tick(4,f.world,f.economy,f.land_use,f.transport,network,mapping);
+    frontages = separate.construction_reachable_frontages(4,network);
+    require(frontages.size()==2 && frontages[0] && frontages[1],"reopening restores isolated frontage");
+    RoadNetworkSource no_roads;
+    network=RoadNetwork::compile(no_roads);
+    ChunkAccessMapping missing;
+    missing.access_nodes.assign(f.world.chunks().size(),std::numeric_limits<RoadNodeId>::max());
+    const auto no_road = separate.tick(6,f.world,f.economy,f.land_use,f.transport,network,missing);
+    require(no_road.updated && no_road.stable && no_road.imports==0.0 && no_road.exports==0.0 &&
+        separate.construction_import_headroom(6,network)==0.0,
+        "removing the last road publishes zero external goods and construction deliveries");
+
+    RoadNetworkSource one_way;
+    require(one_way.add_node({1,{0,0}}) && one_way.add_node({2,{100,0}}),"directed road nodes");
+    RoadSourceSegment segment{1,1,2,RoadProfile::Local};
+    segment.directionality=RoadDirectionality::OneWay;
+    require(one_way.add_segment(segment),"directed road");
+    network=RoadNetwork::compile(one_way);
+    AggregateGoodsFlow directed(4,config());
+    require(directed.add_gateway(external),"directed gateway");
+    directed.set_physical_access({{external.id,1,.75}},{{0,1,.25,1.0},{0,1,.9,1.0}});
+    directed.tick(0,f.world,f.economy,f.land_use,f.transport,network,mapping);
+    require(std::abs(directed.chunks()[0].imported_goods-directed.chunks()[0].goods_demand*.5)<1e-7 &&
+        !directed.construction_gateway_reachable(0,0,network,mapping),
+        "same-road travel obeys one-way direction and round-trip construction");
+
+    require(one_way.add_node({3,{-100,0}}) &&
+        one_way.add_segment({2,3,1,RoadProfile::Local}),"two-way frontage joins directed street");
+    network=RoadNetwork::compile(one_way);
+    directed.set_physical_access({{external.id,2,.5}},{{0,2,.25,0.0},{0,1,.75,0.0}});
+    directed.tick(2,f.world,f.economy,f.land_use,f.transport,network,mapping);
+    frontages = directed.construction_reachable_frontages(2,network);
+    require(frontages.size()==2 && frontages[0] && !frontages[1],
+        "one-way dead end cannot receive construction while its connected neighbour can");
+    require(one_way.add_segment({3,2,1,RoadProfile::Local}),"add return route");
+    network=RoadNetwork::compile(one_way);
+    directed.tick(4,f.world,f.economy,f.land_use,f.transport,network,mapping);
+    frontages = directed.construction_reachable_frontages(4,network);
+    require(frontages.size()==2 && frontages[0] && frontages[1],"return route restores directed frontage");
+    require(one_way.remove_segment(3),"cut return route");
+    network=RoadNetwork::compile(one_way);
+    directed.tick(6,f.world,f.economy,f.land_use,f.transport,network,mapping);
+    frontages = directed.construction_reachable_frontages(6,network);
+    require(frontages.size()==2 && frontages[0] && !frontages[1],"cutting return route suspends only that frontage");
+}
+
+void physical_utility_connectivity() {
+    RoadNetworkSource roads;
+    require(roads.add_node({1,{0,0}}) && roads.add_node({2,{100,0}}) &&
+        roads.add_node({3,{200,0}}) && roads.add_node({4,{300,0}}),"utility road nodes");
+    require(roads.add_segment({1,1,2,RoadProfile::Local}) && roads.add_segment({2,3,4,RoadProfile::Local}),
+        "utility road components");
+    const std::array<OutsideConnection,1> connections{{
+        {1,OutsideConnectionKind::Road,{0,0,0},"outside",true}}};
+    const utilities::RoadUtilityDistrict district{2,{300,0},{2}};
+    bool requested = true;
+    utilities::PhysicalUtilityImport disconnected(roads,connections);
+    require(!disconnected.can_supply(requested,district,{300,0}),
+        "separate road components cannot supply external utilities");
+    require(roads.add_segment({3,2,3,RoadProfile::Local}),"utility link");
+    utilities::PhysicalUtilityImport connected(roads,connections);
+    requested = false;
+    require(!connected.can_supply(requested,district,{300,0}) && !requested,
+        "restoring a road leaves the disabled player contract disabled");
+    requested = true;
+    require(connected.can_supply(requested,district,{300,0}),
+        "an enabled contract supplies a connected district");
+    require(roads.remove_segment(3),"remove utility link");
+    utilities::PhysicalUtilityImport severed(roads,connections);
+    require(requested && !severed.can_supply(requested,district,{300,0}),
+        "cutting the road suspends supply without changing the contract setting");
+}
 }
 int main() {
-    try { live_budget_and_invalidation(); disabled_and_disconnected(); hot_connectivity_matches_cold_restore(); }
+    try { live_budget_and_invalidation(); disabled_and_disconnected(); hot_connectivity_matches_cold_restore();
+        physical_regional_gateways(); physical_utility_connectivity(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     std::cout << "construction goods supply PASS\n";
 }

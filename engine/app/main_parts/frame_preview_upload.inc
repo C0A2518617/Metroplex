@@ -19,7 +19,9 @@
                         graphics::RoadRenderMesh surface;
                         if (!entity_hover_enabled && !selection_overlay_enabled) return surface;
                         if (selection.kind == ui::SelectionKind::Vehicle || selection.kind == ui::SelectionKind::Pedestrian) {
-                            if(selection.kind==ui::SelectionKind::Vehicle && selection.generation!=0U) {
+                            if(selection.kind==ui::SelectionKind::Vehicle && selection.generation==5U) {
+                                if(const auto* vehicle=regional_vehicle_pick_index.find(selection.id,5U))surface=regional_vehicle_pick_index.mesh(*vehicle);
+                            } else if(selection.kind==ui::SelectionKind::Vehicle && selection.generation!=0U) {
                                 const auto& index=selection.generation==1U ? landscape_vehicle_pick_index : parcel_vehicle_pick_index;
                                 if(const auto* vehicle=index.find(selection.id,selection.generation))surface=index.mesh(*vehicle);
                             } else if(selection.kind==ui::SelectionKind::Pedestrian && selection.generation==4U) {
@@ -98,7 +100,41 @@
                         append_entity_overlay(selected_train_geometry);
                     if (entity_hover_enabled && visual_hovered_train && hovered_train_geometry_identity == visual_hovered_train)
                         append_entity_overlay(hovered_train_geometry);
-                    if (!entity_overlay.vertices.empty() && !entity_overlay.indices.empty()) {
+                    const auto selected_bus_line=std::find_if(regional_transport.state().lines.begin(),
+                        regional_transport.state().lines.end(),[&](const auto& line){return line.id==regional_transport_selected;});
+                    const bool regional_bus_draft=regional_transport_tool==3;
+                    const bool regional_bus_selected=regional_transport_tool<0 &&
+                        selected_bus_line!=regional_transport.state().lines.end();
+                    if (regional_transport_tool>=0 && regional_transport_tool<3) {
+                        std::string reason;
+                        const auto candidate=regional_transport_site(regional_transport_tool,cursor.x,cursor.y,reason);
+                        graphics::RoadRenderMesh ghost;
+                        const transport::TransportPoint point=candidate?candidate->position:transport::TransportPoint{cursor.x,cursor_surface_elevation,cursor.y};
+                        graphics::regional_transport_art::Builder builder{ghost,point,candidate?candidate->rotation:regional_transport_rotation};
+                        graphics::regional_transport_art::facility(builder,static_cast<transport::RegionalTransportKind>(regional_transport_tool));
+                        for(auto& v:ghost.vertices){v.color[0]=candidate?theme_color[0]:.9F;v.color[1]=candidate?theme_color[1]:.15F;v.color[2]=candidate?theme_color[2]:.12F;v.color[3]=.65F;}
+                        renderer.set_preview_mesh(std::move(ghost));
+                    } else if (regional_bus_draft || regional_bus_selected) {
+                        transport::BusRoute draft_route;
+                        const transport::BusRoute* route=nullptr;
+                        const auto& stops=regional_bus_draft?pending_bus_stops:selected_bus_line->stops;
+                        if(regional_bus_draft) {
+                            transport::BusLine draft;draft.stops=stops;
+                            draft_route=transport::build_bus_route(road_source,regional_transport.state().facilities,draft);
+                            route=&draft_route;
+                        } else {
+                            route=regional_transport.route(selected_bus_line->id);
+                            if(!route) {
+                                draft_route=transport::build_bus_route(road_source,regional_transport.state().facilities,*selected_bus_line);
+                                route=&draft_route;
+                            }
+                        }
+                        auto preview=graphics::build_regional_bus_route_preview(*route,
+                            regional_transport.state().facilities,stops,regional_transport_height,
+                            theme_color,theme_accent_color);
+                        (void)append_rail_preview_mesh(preview.mesh,entity_overlay);
+                        renderer.set_preview_mesh(preview.mesh);
+                    } else if (!entity_overlay.vertices.empty() && !entity_overlay.indices.empty()) {
                         renderer.set_preview_mesh(std::move(entity_overlay));
                     } else if (!hovered_entity && demolition_rail_hover_active && !demolition_rail_hover_edges.empty()) {
                         auto color=theme_color;color[3]=0.96F;
@@ -496,9 +532,9 @@
                             std::span<const land_use::ZoningRect>{preview.cells} :
                             std::span<const land_use::ZoningRect>{};
                         const bool show_boundaries = true;
-                        if (zoning_road_exclusion_stamp != road_source.change_stamp()) {
+                        if (zoning_road_exclusion_stamp != road_source.committed_change_stamp()) {
                             zoning_road_exclusions = land_use::build_zoning_road_exclusions(road_source);
-                            zoning_road_exclusion_stamp = road_source.change_stamp();
+                            zoning_road_exclusion_stamp = road_source.committed_change_stamp();
                         }
                         const graphics::ZoningOverlayKey overlay_key{
                             visible_zoning_grid.revision(), available_zoning_occupancy_hash,

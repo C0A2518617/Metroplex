@@ -173,8 +173,11 @@
             road_tool.set_fixed_profile(start_elevation - (raised ? grade_separated_lift : 0.0),
                 end_elevation - (raised ? grade_separated_lift : 0.0));
         };
+        transport::RoadPlacementPreviewCache road_preview_cache;
+        transport::RoadPlacementPreviewCache parallel_road_preview_cache;
         const auto evaluate_build_road = [&](const transport::RoadPlacementRequest& request,
-            transport::RoadNetworkSource* preview_source = nullptr) {
+            transport::RoadNetworkSource* preview_source = nullptr,
+            transport::RoadPlacementPreviewCache* preview_cache = nullptr) {
             auto effective_request = request;
             const auto* construction_runtime = selected_corridor_runtime();
             effective_request.construction_width = construction_runtime ? construction_runtime->total_width :
@@ -185,8 +188,10 @@
                 // the visual overlap requested by Anarchy.
                 effective_request.connect_at_grade_intersections = false;
             }
-            auto preview = transport::evaluate_road_preview(
-                preview_source ? *preview_source : road_source, effective_request, &terrain_heightfield);
+            auto preview = preview_cache != nullptr && preview_source == nullptr ?
+                preview_cache->evaluate(road_source, effective_request, &terrain_heightfield) :
+                transport::evaluate_road_preview(
+                    preview_source ? *preview_source : road_source, effective_request, &terrain_heightfield);
             const auto* runtime = selected_corridor_runtime();
             if (!construction_anarchy && preview.valid &&
                 road_request_intersects_buildings(preview.request, runtime)) {

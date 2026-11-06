@@ -15,14 +15,54 @@ using Clock = std::chrono::steady_clock;
 double milliseconds(Clock::duration duration) {
     return std::chrono::duration<double, std::milli>(duration).count();
 }
+struct VegetationExclusion {
+    double x,z,half_width,half_depth,c,s,extent_x,extent_z;
+    bool intersects(const RoadRenderBounds& bounds) const noexcept {
+        return x+extent_x>=bounds.minimum_x && x-extent_x<=bounds.maximum_x &&
+            z+extent_z>=bounds.minimum_y && z-extent_z<=bounds.maximum_y;
+    }
+    bool contains(double px,double pz) const noexcept {
+        const double dx=px-x,dz=pz-z;
+        return std::abs(dx*c+dz*s)<=half_width && std::abs(-dx*s+dz*c)<=half_depth;
+    }
+};
+std::vector<VegetationExclusion> vegetation_exclusions(
+    std::span<const building::ParcelFootprint> footprints) {
+    std::vector<VegetationExclusion> result;
+    result.reserve(footprints.size());
+    for(const auto& p:footprints) {
+        if(!std::isfinite(p.center_x)||!std::isfinite(p.center_z)||
+            !std::isfinite(p.width)||!std::isfinite(p.depth)||
+            !std::isfinite(p.rotation)||p.width<=0.0||p.depth<=0.0) continue;
+        const double c=std::cos(p.rotation),s=std::sin(p.rotation);
+        const double w=p.width*.5+vegetation_facility_clearance;
+        const double d=p.depth*.5+vegetation_facility_clearance;
+        result.push_back({p.center_x,p.center_z,w,d,c,s,
+            std::abs(c)*w+std::abs(s)*d,std::abs(s)*w+std::abs(c)*d});
+    }
+    return result;
+}
+bool same_footprints(std::span<const building::ParcelFootprint> a,
+    std::span<const building::ParcelFootprint> b) {
+    return a.size()==b.size() && std::equal(a.begin(),a.end(),b.begin(),[](const auto& x,const auto& y) {
+        return x.center_x==y.center_x && x.center_z==y.center_z && x.width==y.width &&
+            x.depth==y.depth && x.rotation==y.rotation;
+    });
+}
 void exclude_authored_landscape(std::vector<TerrainVegetationTile>& tiles,
     const terrain::TerrainHeightfield& terrain, const TerrainVegetationView& view) {
-    if (!view.excluded_bounds) return;
-    const auto& bounds = *view.excluded_bounds;
+    if (!view.excluded_bounds && view.excluded_footprints.empty()) return;
+    const auto sites=vegetation_exclusions(view.excluded_footprints);
     const bool handoff = view.hachiyo_hillside_handoff &&
         terrain::terrain_generator_is_hachiyo(terrain.config().generator_version);
-    for (auto& tile : tiles) std::erase_if(tile.instances, [&](const auto& instance) {
+    for (auto& tile : tiles) {
+      std::vector<const VegetationExclusion*> local;
+      for(const auto& site:sites) if(site.intersects(tile.bounds)) local.push_back(&site);
+      std::erase_if(tile.instances, [&](const auto& instance) {
         const double x = instance.position[0], z = instance.position[2];
+        if(std::any_of(local.begin(),local.end(),[&](const auto* site){return site->contains(x,z);})) return true;
+        if(!view.excluded_bounds) return false;
+        const auto& bounds=*view.excluded_bounds;
         if (!(x >= bounds.minimum_x && x < bounds.maximum_x &&
               z >= bounds.minimum_y && z < bounds.maximum_y)) return false;
         const auto cover = static_cast<terrain::TerrainLandCover>(instance.land_cover & 0xffU);
@@ -34,11 +74,13 @@ void exclude_authored_landscape(std::vector<TerrainVegetationTile>& tiles,
         return !(handoff && woodland && (terrain.config().generator_version == terrain::terrain_generator_alpine_hachiyo_version ?
             terrain::hachiyo_alpine_height(x,z) : terrain.config().generator_version == terrain::terrain_generator_landform_hachiyo_version ?
             terrain::hachiyo_landform_height(x, z) : terrain::hachiyo_height(x, z)) > 1.0);
-    });
+      });
+    }
     std::erase_if(tiles, [](const auto& tile) { return tile.instances.empty(); });
 }
 bool same_exclusion(const TerrainVegetationView& a, const TerrainVegetationView& b) {
-    if (a.hachiyo_hillside_handoff != b.hachiyo_hillside_handoff ||
+    if (!same_footprints(a.excluded_footprints,b.excluded_footprints) ||
+        a.hachiyo_hillside_handoff != b.hachiyo_hillside_handoff ||
         a.excluded_bounds.has_value() != b.excluded_bounds.has_value()) return false;
     if (!a.excluded_bounds) return true;
     return a.excluded_bounds->minimum_x == b.excluded_bounds->minimum_x &&
@@ -155,6 +197,57 @@ std::shared_ptr<const PreparedVegetationScene> prepare_vegetation_delta(
         previous->tiles==merged->tiles) return previous;
     return merged;
 }
+}
+
+std::shared_ptr<const PreparedVegetationScene> exclude_vegetation_footprints(
+    const std::shared_ptr<const PreparedVegetationScene>& scene,
+    std::span<const building::ParcelFootprint> footprints) {
+    if(!scene || footprints.empty()) return scene;
+    const auto sites=vegetation_exclusions(footprints);
+    if(sites.empty()) return scene;
+    std::vector<TerrainVegetationTile> candidates;
+    std::set<std::array<std::int32_t,2U>> changed;
+    for(const auto& tile:scene->tiles) {
+        const RoadRenderBounds bounds{tile->id.x*512.0,tile->id.z*512.0,
+            (tile->id.x+1.0)*512.0,(tile->id.z+1.0)*512.0};
+        std::vector<const VegetationExclusion*> local;
+        for(const auto& site:sites) if(site.intersects(bounds)) local.push_back(&site);
+        if(local.empty()) continue;
+        TerrainVegetationTile raw{};raw.id=tile->id;raw.bounds=bounds;
+        for(std::size_t variant=0;variant<forest_species.size();++variant)
+            for(auto tree:tile->instances[variant]) {
+                if(std::any_of(local.begin(),local.end(),[&](const auto* site) {
+                    return site->contains(tree.position[0],tree.position[2]);
+                })) {
+                    changed.insert({tile->id.x,tile->id.z});
+                    continue;
+                }
+                tree.land_cover &= ~(vegetation_stand_member_bit|terrain_vegetation_ready_mask_bits);
+                raw.instances.push_back(tree);
+            }
+        candidates.push_back(std::move(raw));
+    }
+    if(changed.empty()) return scene;
+    std::erase_if(candidates,[&](const auto& tile) {return !changed.contains({tile.id.x,tile.id.z});});
+    const auto rebuilt=prepare_vegetation_render_scene(candidates,scene);
+    auto result=std::make_shared<PreparedVegetationScene>();
+    result->tiles.reserve(scene->tiles.size());
+    for(const auto& tile:scene->tiles) if(!changed.contains({tile->id.x,tile->id.z})) {
+        result->tiles.push_back(tile);result->instance_count+=
+            tile->packed_instances.size()-tile->instances[vegetation_stand_variant].size();
+    }
+    for(const auto& tile:rebuilt->tiles) {
+        result->tiles.push_back(tile);result->instance_count+=
+            tile->packed_instances.size()-tile->instances[vegetation_stand_variant].size();
+    }
+    // Upload replacements for the edited site before already-resident tiles.
+    std::sort(result->tiles.begin(),result->tiles.end(),[&](const auto& a,const auto& b) {
+        const bool changed_a=changed.contains({a->id.x,a->id.z});
+        const bool changed_b=changed.contains({b->id.x,b->id.z});
+        if(changed_a!=changed_b) return changed_a>changed_b;
+        return std::tuple{a->id.x,a->id.z,a->lod}<std::tuple{b->id.x,b->id.z,b->lod};
+    });
+    return result;
 }
 
 TerrainVegetationResult build_terrain_vegetation_view(TerrainVegetationCanonicalCache& cache,

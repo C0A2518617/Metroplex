@@ -16,16 +16,16 @@ struct NearGrassJob {
     std::unordered_map<transport::RoadSegmentId,double> road_widths;
     std::uint64_t seed{};
     std::int64_t x{}, z{};
-    std::array<std::uint64_t,12U> key{};
+    std::array<std::uint64_t,13U> key{};
 };
 struct NearGrassCompleted {
     NearGrassResult grass;
     NearGrassMetrics metrics;
     std::int64_t x{}, z{};
-    std::array<std::uint64_t,12U> key{};
+    std::array<std::uint64_t,13U> key{};
     double generation_ms{};
     [[nodiscard]] bool matches(std::int64_t tile_x, std::int64_t tile_z,
-        const std::array<std::uint64_t,12U>& content_key) const noexcept {
+        const std::array<std::uint64_t,13U>& content_key) const noexcept {
         return x == tile_x && z == tile_z && key == content_key;
     }
 };

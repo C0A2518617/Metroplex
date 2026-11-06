@@ -90,7 +90,7 @@ public:
             ws();if(input[pos]=='}'){++pos;break;}
             const auto key=string();ws();if(take()!=':')return false;
             const bool keep=key=="construction" || key=="zoning" || key=="terrain" || key=="rail" || key=="unlocks" || key=="upgrade" ||
-                key=="directConstruction" || key=="roadBuilder" || key=="regionalNetwork" || key=="development" || key=="waste" ||
+                key=="directConstruction" || key=="roadBuilder" || key=="regionalNetwork" || key=="regionalTransport" || key=="development" || key=="waste" ||
                 key=="roadElevation" || key=="roadHeightMode" || key=="activeTool" || key.starts_with("prop");
             if(keep)next.fields.emplace(key,value());else skip();
             ws();const char c=take();if(c=='}')break;if(c!=',')return false;

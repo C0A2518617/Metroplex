@@ -12,6 +12,7 @@ export const UI_COMMAND_FIELDS = {
   railStationPlatformCars: { cars:"number" },
   railTrackConfig: { tracks:"number?", elevation:"string?", height:"number?" },
   railLine: { action:"string" },
+  regionalTransport: { action:"string", id:"number?", name:"string?", buses:"number?", enabled:"boolean?" },
   railService: { action:"string", serviceId:"number", name:"string?", fare:"number?", stopIndex:"number?",
     serviceType:"string?", red:"number?", green:"number?", blue:"number?", trainsets:"number?" },
   trainSelection: { action:"string", selectionToken:"string" },

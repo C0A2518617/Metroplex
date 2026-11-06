@@ -213,6 +213,29 @@ body[data-construction-group="demolish"] { --mp-build-accent:#ff7b84; }
 :root body #frame .mp-build-flyout .mp-build-pin { position:absolute; top:-10px; right:-10px; z-index:2; width:24px; height:24px; padding:0; border-radius:50%; background:#17212d; border:1px solid #ffffff30; }
 :root body #frame .mp-build-flyout .mp-build-pin.is-on { color:var(--mp-build-accent); border-color:var(--mp-build-accent); }
 :root body #frame .mp-build-flyout .mp-build-tier3.has-panel { width:min(380px,calc(var(--ui-viewport-width,100vw) - 155px)); max-height:min(420px,calc(var(--ui-viewport-height,100vh) - var(--mp-hud-cluster-h,150px) - 44px)); overflow:auto; }
+/* Regional transport has a small number of distinct actions. Keep their
+   names visible and let the enclosing panel own the only scrollbar. */
+:root body #frame .mp-build-flyout .mp-build-tier3.has-item-labels { overflow-x:hidden; overflow-y:auto; box-sizing:border-box; }
+:root body #frame .mp-build-flyout .has-item-labels .mp-build-tiles {
+  grid-template-columns:repeat(2,minmax(0,1fr)); max-height:none; overflow:visible;
+}
+:root body #frame .mp-build-flyout .has-item-labels .mp-build-tile {
+  box-sizing:border-box; width:100%; min-width:0; min-height:58px; height:auto;
+  display:grid; grid-template-columns:32px minmax(0,1fr); gap:6px; padding:6px; text-align:left;
+}
+:root body #frame .mp-build-flyout .has-item-labels .mp-build-item-picture { width:32px; height:32px; }
+:root body #frame .mp-build-flyout .mp-build-item-label {
+  min-width:0; color:var(--text,#e9eef4); font:600 var(--mp-type-caption)/1.35 var(--mp-font-ui);
+  overflow-wrap:anywhere;
+}
+:root body #frame .mp-build-tier3.has-item-labels .mp-build-panel,
+:root body #frame .mp-build-tier3.has-item-labels .mp-regional-transport,
+:root body #frame .mp-build-tier3.has-item-labels .mp-regional-transport > section { min-width:0; }
+:root body #frame .mp-build-tier3.has-item-labels .mp-regional-transport {
+  box-sizing:border-box; width:100%; max-height:none; overflow:visible; padding:12px 6px;
+}
+:root body #frame .mp-build-tier3.has-item-labels .mp-regional-row { box-sizing:border-box; min-width:0; }
+:root body #frame .mp-build-tier3.has-item-labels .mp-regional-row span { min-width:0; overflow-wrap:anywhere; }
 
 /* A single thin option row; explanations open above it. */
 :root body #frame .mp-build-optbar {

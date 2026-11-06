@@ -1848,8 +1848,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float coverage = terrain_contour_coverage(input.worldPosition.y,
                 fwidth(input.worldPosition.y));
             const float luminance = dot(debug, float3(.299f, .587f, .114f));
-            const float3 ink = luminance < .12f ? float3(.34f, .29f, .18f) :
-                float3(.045f, .033f, .020f);
+            // Pale lines remain legible over shaded forest and rock; dark
+            // lines remain legible over light soil, sand and sunlit grass.
+            const float3 ink = luminance < .22f ? float3(.93f, .84f, .65f) :
+                float3(.025f, .018f, .010f);
             debug = lerp(debug, ink, coverage);
         } else if (terrainVisualizationMode == 2U) {
             const TerrainElevationColor ramp = terrain_elevation_color(input.worldPosition.y);

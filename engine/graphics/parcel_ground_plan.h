@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/building/parcel_building.h"
+#include "engine/terrain/terrain_heightfield.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -19,6 +20,16 @@ inline double terrace_property_extension(const building::BuildingEntity& entity)
     // reach their shared property bisectors instead of leaving narrow slivers.
     if(entity.land_use==building::BuildingUse::Residential&&entity.floor_count<3U)return 3.0;
     return entity.land_use==building::BuildingUse::Industrial ? 6.0 : 12.0;
+}
+
+inline double property_extension(const building::BuildingEntity& entity,
+    std::uint32_t terrain_version) noexcept {
+    // The coastal village has narrow, roadside private lots. Inferred urban
+    // subdivisions can otherwise pave a whole unoccupied field behind them.
+    if (terrain::terrain_generator_is_japanese_coast(terrain_version)) return 3.0;
+    if (terrain_version == terrain::terrain_generator_new200k_version)
+        return terrace_property_extension(entity);
+    return std::numeric_limits<double>::infinity();
 }
 
 inline double dot(Point a, Point b) { return a[0]*b[0]+a[1]*b[1]; }

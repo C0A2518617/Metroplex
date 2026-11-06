@@ -211,6 +211,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/transport/road_tool.cpp
     engine/transport/road_network_source.cpp
     engine/transport/road_network.cpp
+    engine/transport/regional_transport.cpp
     engine/transport/network_assignment.cpp
     engine/transport/congestion_assignment.cpp
     engine/rail/rail_network.cpp

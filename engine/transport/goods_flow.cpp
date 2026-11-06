@@ -66,6 +66,34 @@ FreightCostTree shortest_freight_tree(const RoadNetwork& network, RoadNodeId ori
     return result;
 }
 
+std::vector<double> physical_freight_tree(const RoadNetwork& network,
+    const std::vector<std::vector<RoadEdgeId>>& incoming,
+    const std::vector<std::pair<RoadNodeId, double>>& seeds, bool reverse) {
+    std::vector<double> distance(network.nodes().size(), std::numeric_limits<double>::infinity());
+    using Entry = std::pair<double, RoadNodeId>;
+    std::priority_queue<Entry, std::vector<Entry>, std::greater<>> queue;
+    for (const auto& [node, cost] : seeds) if (node < distance.size() && cost < distance[node]) {
+        distance[node] = cost;
+        queue.emplace(cost, node);
+    }
+    while (!queue.empty()) {
+        const auto [cost, node] = queue.top(); queue.pop();
+        if (cost != distance[node]) continue;
+        const auto visit = [&](RoadEdgeId id) {
+            if (id >= network.edges().size()) return;
+            const auto& edge = network.edges()[id];
+            const auto next = reverse ? edge.from : edge.to;
+            if (!edge.enabled || edge.capacity <= 0.0 || next >= distance.size() ||
+                !std::isfinite(edge.free_flow_cost) || edge.free_flow_cost < 0.0) return;
+            const auto candidate = cost + edge.free_flow_cost;
+            if (candidate < distance[next]) { distance[next] = candidate; queue.emplace(candidate, next); }
+        };
+        if (reverse) for (const auto id : incoming[node]) visit(id);
+        else for (const auto id : network.outgoing_edges(node)) visit(id);
+    }
+    return distance;
+}
+
 } // namespace
 
 AggregateGoodsFlow::AggregateGoodsFlow(std::size_t chunk_count, GoodsFlowConfig config)
@@ -121,6 +149,13 @@ bool AggregateGoodsFlow::construction_gateway_reachable(
         construction_reachable_chunks_[chunk_index];
 }
 
+std::span<const std::uint8_t> AggregateGoodsFlow::construction_reachable_frontages(
+    std::uint64_t goods_tick, const RoadNetwork& network) const noexcept {
+    if (!physical_access_enabled_ ||
+        construction_import_headroom(goods_tick, network) <= config_.shipment_minimum) return {};
+    return construction_reachable_frontages_;
+}
+
 bool AggregateGoodsFlow::add_gateway(GoodsGateway gateway) {
     invalidate_construction_supply();
     if (gateway.id == 0 || gateway.chunk_index >= chunks_.size() ||
@@ -162,6 +197,36 @@ bool AggregateGoodsFlow::set_gateway_capacity(std::uint64_t id, double import_ca
         return true;
     }
     return false;
+}
+
+void AggregateGoodsFlow::set_physical_access(std::vector<PhysicalGoodsGateway> gateways,
+    std::vector<PhysicalGoodsDemand> demand) {
+    physical_access_enabled_ = true;
+    physical_gateways_ = std::move(gateways);
+    physical_demand_ = std::move(demand);
+    physical_routes_.clear();
+    physical_routes_valid_ = false;
+    construction_reachability_cached_ = false;
+    invalidate_construction_supply();
+}
+
+bool AggregateGoodsFlow::set_physical_weights(std::span<const PhysicalGoodsWeight> weights) noexcept {
+    if (!physical_access_enabled_ || weights.size() != physical_demand_.size()) return false;
+    for (std::size_t i = 0; i < weights.size(); ++i) {
+        physical_demand_[i].weight = nonnegative(weights[i].imports);
+        physical_demand_[i].export_weight = nonnegative(weights[i].exports);
+    }
+    return true;
+}
+
+void AggregateGoodsFlow::clear_physical_access() noexcept {
+    physical_access_enabled_ = false;
+    physical_gateways_.clear();
+    physical_demand_.clear();
+    physical_routes_.clear();
+    physical_routes_valid_ = false;
+    construction_reachability_cached_ = false;
+    invalidate_construction_supply();
 }
 
 GoodsFlowMetrics AggregateGoodsFlow::tick(
@@ -227,6 +292,73 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
         const auto& distance = tree->second;
         return destination_node < distance.size() && std::isfinite(distance[destination_node]) ?
             distance[destination_node] * congestion_multiplier : std::numeric_limits<double>::infinity();
+    };
+    if (physical_access_enabled_ && (!physical_routes_valid_ ||
+            physical_network_revision_ != network.revision() ||
+            physical_cost_revision_ != network.cost_capacity_revision())) {
+        constexpr double infinity = std::numeric_limits<double>::infinity();
+        std::unordered_map<RoadSegmentId, std::vector<RoadEdgeId>> segments;
+        std::vector<std::vector<RoadEdgeId>> incoming(network.nodes().size());
+        for (RoadEdgeId id = 0; id < network.edges().size(); ++id) {
+            const auto& edge = network.edges()[id];
+            segments[edge.source_segment_id].push_back(id);
+            if (edge.to < incoming.size()) incoming[edge.to].push_back(id);
+        }
+        physical_routes_.clear();
+        physical_routes_.reserve(physical_gateways_.size());
+        for (const auto& gateway : physical_gateways_) {
+            PhysicalRoute route;
+            route.id = gateway.id;
+            route.inbound.assign(physical_demand_.size(), infinity);
+            route.outbound.assign(physical_demand_.size(), infinity);
+            const auto gate_edges = segments.find(gateway.segment);
+            if (gateway.segment && std::isfinite(gateway.fraction) && gate_edges != segments.end() && !gate_edges->second.empty()) {
+                std::vector<std::pair<RoadNodeId, double>> outbound_seeds, inbound_seeds;
+                const auto forward = network.edges()[gate_edges->second.front()].from;
+                for (const auto id : gate_edges->second) {
+                    const auto& edge = network.edges()[id];
+                    if (!edge.enabled || edge.capacity <= 0.0 || !std::isfinite(edge.free_flow_cost) || edge.free_flow_cost < 0.0) continue;
+                    route.connected = true;
+                    const double f = edge.from == forward ? std::clamp(gateway.fraction,0.0,1.0) : 1.0-std::clamp(gateway.fraction,0.0,1.0);
+                    outbound_seeds.emplace_back(edge.to, (1.0-f)*edge.free_flow_cost);
+                    inbound_seeds.emplace_back(edge.from, f*edge.free_flow_cost);
+                    // At an exact junction, other connected roads are reachable
+                    // without first traversing the endpoint's own segment.
+                    if (f <= 1e-9) outbound_seeds.emplace_back(edge.from,0.0);
+                    if (f >= 1.0-1e-9) inbound_seeds.emplace_back(edge.to,0.0);
+                }
+                const auto from_gate = physical_freight_tree(network,incoming,outbound_seeds,false);
+                const auto to_gate = physical_freight_tree(network,incoming,inbound_seeds,true);
+                for (std::size_t i = 0; i < physical_demand_.size(); ++i) {
+                    const auto& demand = physical_demand_[i];
+                    const auto found = segments.find(demand.segment);
+                    if (!std::isfinite(demand.fraction) || found == segments.end() || found->second.empty()) continue;
+                    const auto demand_forward = network.edges()[found->second.front()].from;
+                    for (const auto id : found->second) {
+                        const auto& edge = network.edges()[id];
+                        if (!edge.enabled || edge.capacity <= 0.0 || !std::isfinite(edge.free_flow_cost) || edge.free_flow_cost < 0.0) continue;
+                        const double f = edge.from == demand_forward ? std::clamp(demand.fraction,0.0,1.0) : 1.0-std::clamp(demand.fraction,0.0,1.0);
+                        if (edge.from < from_gate.size()) route.inbound[i] = std::min(route.inbound[i],from_gate[edge.from]+f*edge.free_flow_cost);
+                        if (edge.to < to_gate.size()) route.outbound[i] = std::min(route.outbound[i],to_gate[edge.to]+(1.0-f)*edge.free_flow_cost);
+                        if (demand.segment == gateway.segment) {
+                            const double g = edge.from == demand_forward ? std::clamp(gateway.fraction,0.0,1.0) : 1.0-std::clamp(gateway.fraction,0.0,1.0);
+                            if (f >= g) route.inbound[i] = std::min(route.inbound[i],(f-g)*edge.free_flow_cost);
+                            if (g >= f) route.outbound[i] = std::min(route.outbound[i],(g-f)*edge.free_flow_cost);
+                        }
+                    }
+                }
+            }
+            physical_routes_.push_back(std::move(route));
+        }
+        physical_network_revision_ = network.revision();
+        physical_cost_revision_ = network.cost_capacity_revision();
+        physical_routes_valid_ = true;
+        construction_reachability_cached_ = false;
+    }
+    const auto physical_route = [&](std::uint64_t id) -> const PhysicalRoute* {
+        const auto found = std::find_if(physical_routes_.begin(),physical_routes_.end(),
+            [&](const auto& route) { return route.id == id; });
+        return found == physical_routes_.end() ? nullptr : &*found;
     };
     const auto external = economy.external_economy();
     for (std::size_t index = 0; index < chunks_.size(); ++index) {
@@ -349,10 +481,15 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
         road_nodes[edge.to] = true;
     }
     const auto gateway_connected = [&](const GoodsGateway& gateway) {
+        if (physical_access_enabled_) {
+            const auto* route = physical_route(gateway.id);
+            return gateway.enabled && route && route->connected;
+        }
         return gateway.enabled && gateway.chunk_index < chunks_.size() && gateway.chunk_index < mapping.access_nodes.size() &&
             mapping.access_nodes[gateway.chunk_index] < road_nodes.size() &&
             road_nodes[mapping.access_nodes[gateway.chunk_index]];
     };
+    if (!physical_access_enabled_) {
     for (const auto& gateway : gateways_) {
         if (gateway_connected(gateway)) {
             ++metrics_.connected_gateways;
@@ -408,6 +545,67 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
             chunks_[origin].freight_generated += amount;
             flow_cost[origin] += amount * cost;
             metrics_.exports += amount;
+        }
+    }
+    } else {
+        // Demand in one accounting chunk may sit on several disconnected
+        // roads. Split the aggregate over real frontage and allocate only the
+        // shares that each gateway can reach. Shares remain decremented across
+        // gateways, so multiple entrances cannot import the same demand twice.
+        std::vector<double> total_weight(chunks_.size(),0.0), total_export_weight(chunks_.size(),0.0);
+        for (const auto& demand : physical_demand_) if (demand.chunk < total_weight.size()) {
+            total_weight[demand.chunk] += nonnegative(demand.weight);
+            total_export_weight[demand.chunk] += nonnegative(demand.export_weight);
+        }
+        std::vector<double> remaining(physical_demand_.size()), surplus(physical_demand_.size());
+        for (std::size_t i = 0; i < physical_demand_.size(); ++i) {
+            const auto& demand = physical_demand_[i];
+            if (demand.chunk >= chunks_.size()) continue;
+            if (total_weight[demand.chunk] > 0.0)
+                remaining[i] = residual_demand[demand.chunk] * nonnegative(demand.weight) / total_weight[demand.chunk];
+            if (total_export_weight[demand.chunk] > 0.0)
+                surplus[i] = available[demand.chunk] * nonnegative(demand.export_weight) / total_export_weight[demand.chunk];
+        }
+        for (std::size_t gi = 0; gi < gateways_.size(); ++gi) {
+            const auto& gateway = gateways_[gi];
+            const auto* route = physical_route(gateway.id);
+            if (!gateway_connected(gateway) || !route) continue;
+            ++metrics_.connected_gateways;
+            double import_remaining = gateway.import_capacity * external.import_capacity;
+            double import_demand = gateway.external_import_demand > 0.0 ?
+                gateway.external_import_demand * external.import_capacity : import_remaining;
+            double export_remaining = gateway.export_capacity * external.export_capacity;
+            double export_demand = gateway.external_export_demand * config_.external_demand_scale * external.export_capacity;
+            std::vector<double> access(chunks_.size(),0.0);
+            for (std::size_t i = 0; i < physical_demand_.size(); ++i) {
+                const auto& demand = physical_demand_[i];
+                if (demand.chunk >= chunks_.size()) continue;
+                if (total_weight[demand.chunk] > 0.0 && demand.weight > 0.0 && std::isfinite(route->inbound[i])) {
+                    const double cost = route->inbound[i]*congestion_multiplier + gateway.import_cost + config_.external_import_penalty;
+                    access[demand.chunk] += demand.weight / total_weight[demand.chunk] / (1.0 + cost);
+                    const double amount = std::min({remaining[i],import_remaining,import_demand});
+                    if (amount > config_.shipment_minimum) {
+                        if (gateway.chunk_index != demand.chunk) last_freight_od_.push_back({gateway.chunk_index,demand.chunk,economy::Sector::Manufacturing,amount,cost});
+                        remaining[i] -= amount; residual_demand[demand.chunk] -= amount;
+                        import_remaining -= amount; import_demand -= amount; gateway_imported[gi] += amount;
+                        chunks_[demand.chunk].imported_goods += amount; chunks_[demand.chunk].freight_received += amount;
+                        flow_cost[demand.chunk] += amount * cost; metrics_.imports += amount;
+                    }
+                }
+                if (total_export_weight[demand.chunk] > 0.0 && demand.export_weight > 0.0 && std::isfinite(route->outbound[i])) {
+                    const double amount = std::min({surplus[i],export_remaining,export_demand});
+                    if (amount > config_.shipment_minimum) {
+                        const double cost = route->outbound[i]*congestion_multiplier + gateway.export_cost + config_.external_export_penalty;
+                        if (gateway.chunk_index != demand.chunk) last_freight_od_.push_back({demand.chunk,gateway.chunk_index,economy::Sector::Manufacturing,amount,cost});
+                        surplus[i] -= amount; available[demand.chunk] -= amount;
+                        export_remaining -= amount; export_demand -= amount; gateway_exported[gi] += amount;
+                        chunks_[demand.chunk].exported_goods += amount; chunks_[demand.chunk].freight_generated += amount;
+                        flow_cost[demand.chunk] += amount * cost; metrics_.exports += amount;
+                    }
+                }
+            }
+            for (std::size_t chunk = 0; chunk < chunks_.size(); ++chunk)
+                gateway_access[chunk] = std::max(gateway_access[chunk],access[chunk]);
         }
     }
     metrics_.allocation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - allocation_start).count();
@@ -500,22 +698,61 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
     const auto transport_metrics = transport.tick(tick_value, world, economy, network, mapping, last_freight_od_);
     metrics_.assignment_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - assignment_start).count();
     finish_phase(4);
-    refresh_transport_metrics(transport, network);
+    if (!network.nodes().empty()) refresh_transport_metrics(transport, network);
     std::vector<land_use::LandUseLogisticsInput> logistics_inputs(chunks_.size());
     for (std::size_t index = 0; index < chunks_.size(); ++index) {
         logistics_inputs[index] = {chunks_[index].industrial_logistics_accessibility, chunks_[index].commercial_goods_accessibility,
             std::clamp(1.0 + chunks_[index].freight_transport_cost / 20.0, 0.25, 4.0), 0.0, 0.0};
     }
     land_use.set_logistics_inputs(logistics_inputs);
-    metrics_.stable = transport_metrics.stable &&
+    metrics_.stable = (network.nodes().empty() || transport_metrics.stable) &&
         metrics_.internal_flow_conservation_residual < 1.0e-5 && metrics_.inventory_conservation_residual < 1.0e-5 && metrics_.demand_accounting_residual < 1.0e-5 &&
         metrics_.supply_capacity_residual < 1.0e-5 && metrics_.import_capacity_residual < 1.0e-5 && metrics_.export_capacity_residual < 1.0e-5;
     metrics_.updated = true;
     last_update_tick_ = tick_value;
     has_update_tick_ = true;
     finish_phase(5);
-    // Construction may use only gateway 1's unused import allowance from THIS
-    // allocation. Consumer shipments already paid for are not material supply.
+    // Consumer shipments already paid for are not construction material.
+    if (physical_access_enabled_) {
+        // Track individual frontages, including empty lots, while keeping one
+        // shared pool. The smallest participating gateway's residual cap is
+        // conservative even if every delivery uses that one entrance.
+        double shared_capacity = std::numeric_limits<double>::infinity();
+        std::vector<bool> reachable_chunks(chunks_.size(),false);
+        std::vector<std::uint8_t> reachable_frontages(physical_demand_.size(),0U);
+        for (std::size_t i = 0; i < gateways_.size(); ++i) {
+            const auto& gateway = gateways_[i];
+            const auto* route = physical_route(gateway.id);
+            if (!gateway_connected(gateway) || !route) continue;
+            const auto cap = nonnegative(gateway.import_capacity * external.import_capacity);
+            const auto demand_cap = gateway.external_import_demand > 0.0 ?
+                nonnegative(gateway.external_import_demand * external.import_capacity) : cap;
+            const auto remaining = std::max(0.0,std::min(cap,demand_cap)-gateway_imported[i]);
+            if (remaining <= config_.shipment_minimum) continue;
+            bool participates = false;
+            for (std::size_t part = 0; part < physical_demand_.size(); ++part) {
+                const auto& demand = physical_demand_[part];
+                if (demand.chunk >= chunks_.size()) continue;
+                if (!std::isfinite(route->inbound[part]) || !std::isfinite(route->outbound[part])) continue;
+                reachable_chunks[demand.chunk] = true;
+                reachable_frontages[part] = 1U;
+                participates = true;
+            }
+            if (!participates) continue;
+            shared_capacity = std::min(shared_capacity,remaining);
+        }
+        if (std::isfinite(shared_capacity) && shared_capacity > config_.shipment_minimum) {
+            construction_reachable_chunks_ = std::move(reachable_chunks);
+            construction_reachable_frontages_ = std::move(reachable_frontages);
+            construction_import_headroom_ = shared_capacity;
+            construction_access_nodes_ = mapping.access_nodes;
+            construction_supply_tick_ = tick_value;
+            construction_network_revision_ = network.revision();
+            construction_cost_revision_ = network.cost_capacity_revision();
+            construction_supply_valid_ = true;
+        }
+    } else {
+    // Legacy worlds keep gateway 1's existing construction contract.
     for (std::size_t i = 0; i < gateways_.size(); ++i) {
         const auto& gateway = gateways_[i];
         if (gateway.id != 1U || !gateway_connected(gateway)) continue;
@@ -565,6 +802,7 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
         construction_cost_revision_ = network.cost_capacity_revision();
         construction_supply_valid_ = true;
         break;
+    }
     }
     finish_phase(6);
     std::uint64_t hash = 1469598103934665603ULL;

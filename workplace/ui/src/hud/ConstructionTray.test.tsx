@@ -41,6 +41,12 @@ describe("construction tray", () => {
     expect(html).not.toContain("mp-build-tiles");
   });
 
+  it("can represent a cancelled tool without marking another tool selected", () => {
+    const html = renderToStaticMarkup(<CompactConstructionTray {...props} selectedId={undefined} allowUnselected />);
+    expect(html).toMatch(/data-mp-item-id="road.local"[^>]*aria-pressed="false"/);
+    expect(html).toMatch(/data-mp-item-id="road.narrow"[^>]*aria-pressed="false"/);
+  });
+
   it("draws a picture for each kind of item", () => {
     const markup = (item: CompactItem, feature = "roads") => renderToStaticMarkup(<ItemGlyph feature={feature} item={item} />);
     expect(markup({ id: "road.arterial", label: "6車線", price: "", summary: "" })).toContain("mp-build-thumb");

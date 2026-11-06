@@ -3052,7 +3052,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
     const terrain::TerrainHeightfield* terrain, const RoadRenderBounds* render_bounds,
     const transport::RoadNetworkSource* roads, CorridorRenderLod lod,
     bool static_station_information, bool render_catenary, bool capture_signals,
-    std::vector<RailObjectRenderRange>* object_ranges) {
+    std::vector<RailObjectRenderRange>* object_ranges, bool include_underground) {
     // Kept in the signature for compatibility.  All time-varying service
     // geometry is emitted by build_rail_service_train_visuals() below so this
     // result remains safe to cache across train poses.
@@ -3103,8 +3103,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
     for (const auto& edge : network.edges()) {
         const auto* from = node_index.find(edge.from);
         const auto* to = node_index.find(edge.to);
-        if (!from || !to || !edge.enabled ||
-            edge.station_internal || edge.elevation_mode == rail::RailElevationMode::Underground) continue;
+        if (!from || !to || !edge.enabled || edge.station_internal ||
+            (!include_underground && edge.elevation_mode == rail::RailElevationMode::Underground)) continue;
         const bool legacy_double = legacy_double_edges.contains(edge.id);
         const auto earthwork_companion = legacy_double ?
             std::optional<rail::RailSnapTarget>{} :
@@ -3196,7 +3196,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 bank_track_vertices(mesh,track_begin,cant,edge.id,first,second,track_offset);
                 // The thin contact wire survives the metropolitan camera and
                 // distinguishes an electrified railway from road markings.
-                if (render_catenary) {
+                if (render_catenary && edge.elevation_mode != rail::RailElevationMode::Underground) {
                     offset_ribbon(mesh, shifted_first, shifted_second, 0.0, 0.012,
                         catenary_color, rail_track_visual_code, 5.05);
                     offset_ribbon(mesh, shifted_first, shifted_second, 0.0, 0.012,
@@ -3229,7 +3229,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 std::min(edge.id, companion->edge_id) : edge.id;
             const bool gantry_position=edge.length<8.0 ? short_span_support(edge,*from,*to,32.0) :
                 edge.length>=20.0 || gantry_sequence_id%3U==0U;
-            if (render_catenary && shared_gantry_owner && gantry_position &&
+            if (render_catenary && edge.elevation_mode != rail::RailElevationMode::Underground &&
+                shared_gantry_owner && gantry_position &&
                 index == std::max<std::size_t>(1U, path.size() / 2U)) {
                 double heading = std::atan2(second.z - first.z,
                     second.x - first.x);

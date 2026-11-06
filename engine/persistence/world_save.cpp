@@ -88,6 +88,8 @@ bool read_vector(Reader& reader, std::vector<T>& values, std::uint64_t maximum, 
     return true;
 }
 
+#include "engine/persistence/regional_transport_save.inc"
+
 void write_world_config(Writer& w, const world::WorldConfig& c) { w.u64(c.population); w.u32(c.chunk_count); w.u64(c.seed); }
 bool read_world_config(Reader& r, world::WorldConfig& c) { return r.u64(c.population) && r.u32(c.chunk_count) && r.u64(c.seed); }
 
@@ -2490,6 +2492,7 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state,
         w.u64(territory.cells.size());
         for (const auto& cell : territory.cells) { w.i32(cell.x); w.i32(cell.z); w.u32(cell.municipality); }
     });
+    add(SaveSectionId::RegionalTransport, [&state](Writer& w) { write_regional_transport(w,state.regional_transport); });
     // Rail remains the final payload for the focused v2/v3 migration fixtures,
     // which truncate only the tail introduced by newer Rail section versions.
     add(SaveSectionId::Rail, [&state](Writer& w) { write_rail(w, state); });
@@ -2531,6 +2534,7 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
     bool disasters_seen = false;
     bool demography_seen = false;
     bool city_systems_seen = false;
+    bool regional_transport_seen = false;
     bool props_seen = false;
     bool placed_assets_seen = false;
     bool road_distribution_seen = false;
@@ -2539,6 +2543,10 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
         if (hash_bytes(payload) != entry.checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "section checksum mismatch"); return false; }
         Reader reader(payload, &budget); bool ok = true;
         switch (entry.id) {
+        case SaveSectionId::RegionalTransport:
+            regional_transport_seen=true;
+            ok=entry.version==1U&&read_regional_transport(reader,state.regional_transport);
+            break;
         case SaveSectionId::CitySystems: {
             city_systems_seen = true;
             ok = entry.version == 1U && reader.boolean(state.has_city_systems);
@@ -2640,7 +2648,7 @@ bool decode_sections(std::vector<std::uint8_t>& bytes, WorldSaveState& state, Sa
         (version >= 20U && !utility_facilities_seen) || (version >= 21U && !props_seen) ||
         (version >= 22U && !placed_assets_seen) || (version >= 23U && !road_distribution_seen) ||
         (version >= 25U && !disasters_seen) || (version >= 26U && !demography_seen) ||
-        (version >= 28U && !city_systems_seen)) {
+        (version >= 28U && !city_systems_seen) || (version >= 29U && !regional_transport_seen)) {
         error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false;
     }
     state.has_chronology = chronology_seen;
@@ -3181,6 +3189,9 @@ std::vector<SaveSectionFingerprint> authoritative_section_fingerprints(
 }
 
 bool write_world(std::ostream& output, const WorldSaveState& state, SaveReport* report, SaveError* error_out) {
+    if (!transport::valid_regional_transport_state(state.regional_transport)) {
+        error(error_out, SaveErrorCode::InvalidRecord, "invalid regional transport"); return false;
+    }
     if (!validate_demography(state, error_out)) return false;
     simulation::DisasterSystem disaster_validator;
     if (!disaster_validator.restore_persistent_state(state.disasters) ||

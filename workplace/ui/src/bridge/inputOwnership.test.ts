@@ -22,6 +22,9 @@ function ownership() {
       blockingModalOpen:(root:{ querySelector:(selector:string) => unknown }) => boolean;
       worldPointerAllowed:(target:unknown, frame:unknown, modal:boolean,
         pointer:boolean) => boolean;
+      createWorldHoverTracker:(publish:(active:boolean) => void) => {
+        update:(target:unknown, frame:unknown) => void;
+      };
       handleGameSpace:(event: { key:string; type:string; keyCode:number; target:unknown;
         repeat:boolean; preventDefault:() => void }, keys:unknown, modal:boolean) => void;
       createPointerTracker:() => {
@@ -103,5 +106,17 @@ describe("web/native input ownership", () => {
     pointer.release();
     expect(pointer.active()).toBe(false);
     expect(api.worldPointerAllowed(frame, frame, false, pointer.active())).toBe(true);
+  });
+
+  it("notifies native hover only when the pointer crosses the world boundary", () => {
+    const { api } = ownership();
+    const frame = { id:"frame" }, button = { id:"button" };
+    const published:boolean[] = [];
+    const hover = api.createWorldHoverTracker(active => published.push(active));
+    hover.update(frame, frame);
+    hover.update(button, frame);
+    hover.update(button, frame);
+    hover.update(frame, frame);
+    expect(published).toEqual([false, true]);
   });
 });

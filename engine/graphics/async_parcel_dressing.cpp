@@ -58,8 +58,7 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
     context.detail_density=options.detail_density;
     context.landscaped_backland=terrain.config().generator_version==terrain::terrain_generator_new200k_version;
     context.ground_boundary=plan.property(parcel,system.parcels(),
-        terrain.config().generator_version==terrain::terrain_generator_new200k_version ?
-            parcel_ground::terrace_property_extension(building) : std::numeric_limits<double>::infinity());
+        parcel_ground::property_extension(building, terrain.config().generator_version));
     bool supported=context.ground_boundary.size()>=3;
     for (std::size_t i=0;i<context.ground_boundary.size()&&supported;++i) {
         const auto a=context.ground_boundary[i],b=context.ground_boundary[(i+1)%context.ground_boundary.size()];

@@ -505,6 +505,11 @@ public:
     // One citywide residual gateway capacity, dispatched once per goods tick.
     bool set_private_development_market(PrivateDevelopmentMarketInput market,
         double delivery_capacity);
+    // Regional roads use exact frontage access in addition to the saved chunk
+    // market. This is derived, transient data; on load it must be republished
+    // from the current road graph before a regional market can deliver.
+    void set_private_development_parcel_access(bool required,
+        std::span<const ParcelReference> reachable);
     [[nodiscard]] const PrivateDevelopmentLedger& private_development_ledger() const noexcept {
         return private_development_ledger_;
     }
@@ -621,6 +626,15 @@ private:
     double private_construction_budget_remaining_ = 0.0;
     PrivateDevelopmentLedger private_development_ledger_{};
     PrivateDevelopmentMarketInput private_development_market_{};
+    struct PrivateDevelopmentParcelAccess {
+        ParcelReference parcel{};
+        transport::RoadSegmentId road_id = 0;
+        std::uint32_t chunk = 0;
+        double x = 0.0, z = 0.0;
+    };
+    bool private_development_parcel_access_required_ = false;
+    std::vector<PrivateDevelopmentParcelAccess> private_development_parcel_access_;
+    [[nodiscard]] bool private_development_reachable(const ParcelRecord& parcel) const noexcept;
     bool private_development_dispatch_initialized_ = false;
     std::uint64_t private_development_last_dispatch_tick_ = 0;
     [[nodiscard]] std::uint64_t private_development_hash(std::uint64_t hash) const noexcept;

@@ -437,6 +437,24 @@ std::uint64_t TerrainPage::cached_state_hash() const noexcept {
     return cached_state_hash_value;
 }
 
+struct TerrainHeightfield::FixedWaterConnectivity {
+    struct Sample {
+        std::int64_t x = 0;
+        std::int64_t z = 0;
+        friend bool operator==(const Sample&, const Sample&) = default;
+    };
+    struct Hash {
+        std::size_t operator()(Sample sample) const noexcept {
+            auto hash = static_cast<std::uint64_t>(sample.x) * 0x9E3779B97F4A7C15ULL;
+            hash ^= static_cast<std::uint64_t>(sample.z) + 0xC2B2AE3D27D4EB4FULL +
+                (hash << 6U) + (hash >> 2U);
+            return static_cast<std::size_t>(hash);
+        }
+    };
+    std::uint64_t edit_revision = 0U;
+    std::unordered_set<Sample, Hash> connected;
+};
+
 TerrainHeightfield::TerrainHeightfield(TerrainConfig config) : config_(config) {
     if (config_.resolution < 2U || config_.resolution > 4097U || !std::isfinite(config_.sample_spacing) ||
         config_.sample_spacing <= 0.0 || !std::isfinite(config_.amplitude) || !std::isfinite(config_.frequency) ||
@@ -459,7 +477,8 @@ TerrainHeightfield::TerrainHeightfield(const TerrainHeightfield& other)
     : config_(other.config_), blueprint_(other.blueprint_),
       blueprint_height_cache_(other.blueprint_height_cache_), natural_(other.natural_),
       page_extent_(other.page_extent_), pages_(other.pages_), stored_pages_(other.stored_pages_),
-      residency_metrics_(other.residency_metrics_), render_revision_(other.render_revision_) {
+      residency_metrics_(other.residency_metrics_), render_revision_(other.render_revision_),
+      fixed_water_edit_revision_(other.fixed_water_edit_revision_), fixed_water_source_(other.fixed_water_source_) {
     // Never copy the cache/mutex or pointers into the source page map.
     publish_pages(false);
 }
@@ -485,7 +504,8 @@ TerrainHeightfield& TerrainHeightfield::operator=(TerrainHeightfield&& other) no
 }
 
 void TerrainHeightfield::swap_contents(TerrainHeightfield& other) noexcept {
-    std::scoped_lock lock(world_snapshot_mutex_, other.world_snapshot_mutex_);
+    std::scoped_lock lock(world_snapshot_mutex_, other.world_snapshot_mutex_,
+        fixed_water_mutex_, other.fixed_water_mutex_);
     using std::swap;
     swap(config_, other.config_);
     swap(blueprint_, other.blueprint_);
@@ -497,6 +517,9 @@ void TerrainHeightfield::swap_contents(TerrainHeightfield& other) noexcept {
     swap(page_views_, other.page_views_);
     swap(residency_metrics_, other.residency_metrics_);
     swap(render_revision_, other.render_revision_);
+    swap(fixed_water_edit_revision_, other.fixed_water_edit_revision_);
+    swap(fixed_water_connectivity_, other.fixed_water_connectivity_);
+    swap(fixed_water_source_, other.fixed_water_source_);
     swap(world_snapshot_, other.world_snapshot_);
     swap(world_snapshot_content_hash_, other.world_snapshot_content_hash_);
 }
@@ -821,7 +844,108 @@ float TerrainHeightfield::sample_generated_height(double world_x, double world_z
     return generated_height(sample_x, sample_z);
 }
 
-TerrainAuthoredSurfaceSample TerrainHeightfield::apply_coast_surface_edits(
+bool TerrainHeightfield::fixed_water_connected(double world_x, double world_z) const noexcept {
+    if (fixed_water_source_) return fixed_water_source_->fixed_water_connected(world_x, world_z);
+    try {
+        using Sample = FixedWaterConnectivity::Sample;
+        std::lock_guard lock(fixed_water_mutex_);
+        if (!fixed_water_connectivity_ || fixed_water_connectivity_->edit_revision != fixed_water_edit_revision_) {
+            auto result = std::make_shared<FixedWaterConnectivity>();
+            result->edit_revision = fixed_water_edit_revision_;
+            const bool coast = terrain_generator_is_japanese_coast(config_.generator_version);
+            const double water_level = coast ? config_.water_level : hachiyo_water_level;
+            std::unordered_set<Sample, FixedWaterConnectivity::Hash> candidates;
+            const auto stride = static_cast<std::int64_t>(config_.resolution - 1U);
+            const auto append = [&](const auto& pages) {
+                for (const auto& [coord, page] : pages) {
+                    if (!page.edited || page.resolution != config_.resolution ||
+                        page.heights.size() != static_cast<std::size_t>(config_.resolution) * config_.resolution) continue;
+                    for (std::uint32_t z = 0U; z < page.resolution; ++z) {
+                        for (std::uint32_t x = 0U; x < page.resolution; ++x) {
+                            const auto height = page.heights[static_cast<std::size_t>(z) * page.resolution + x];
+                            if (!std::isfinite(height) || height > water_level) continue;
+                            const Sample sample{static_cast<std::int64_t>(coord.x) * stride + x,
+                                static_cast<std::int64_t>(coord.z) * stride + z};
+                            // The page on a shared edge may no longer own that
+                            // sample after streaming. Use the same physical
+                            // sampler as every water mesh and terrain query.
+                            if (sample_render_height(static_cast<double>(sample.x) * config_.sample_spacing,
+                                    static_cast<double>(sample.z) * config_.sample_spacing) <= water_level)
+                                candidates.insert(sample);
+                        }
+                    }
+                }
+            };
+            append(pages_);
+            append(stored_pages_);
+            std::vector<Sample> pending;
+            pending.reserve(candidates.size());
+            // Match the NE--SW diagonal used by the actual terrain triangles.
+            // Opposite corners across the other diagonal do not meet through
+            // an otherwise dry saddle merely because they touch a grid cell.
+            constexpr std::array<std::array<int, 2>, 6> offsets{{
+                {{0,-1}},{{1,-1}},{{-1,0}},
+                {{1,0}},{{-1,1}},{{0,1}}}};
+            const auto seed = [&](Sample sample) {
+                if (result->connected.insert(sample).second) pending.push_back(sample);
+            };
+            const auto originally_wet = [&](Sample sample) {
+                if (coast) {
+                    const double x = static_cast<double>(sample.x) * config_.sample_spacing;
+                    const double z = static_cast<double>(sample.z) * config_.sample_spacing;
+                    return x <= japanese_coast_x_for_config(config_,z);
+                }
+                return generated_height(sample.x,sample.z) < water_level;
+            };
+            for (const auto sample : candidates) {
+                const double x = static_cast<double>(sample.x) * config_.sample_spacing;
+                const double z = static_cast<double>(sample.z) * config_.sample_spacing;
+                if (originally_wet(sample)) { seed(sample); continue; }
+                // A new channel may touch an unedited water grid node without
+                // changing that node itself.
+                if (coast && x > japanese_coast_x_for_config(config_, z) +
+                        2.0 * config_.sample_spacing) continue;
+                for (const auto& offset : offsets) {
+                    const Sample neighbor{sample.x + offset[0], sample.z + offset[1]};
+                    const double nx = static_cast<double>(neighbor.x) * config_.sample_spacing;
+                    const double nz = static_cast<double>(neighbor.z) * config_.sample_spacing;
+                    if (originally_wet(neighbor) && sample_render_height(nx, nz) <= water_level) {
+                        seed(sample);
+                        break;
+                    }
+                }
+            }
+            for (std::size_t cursor = 0U; cursor < pending.size(); ++cursor) {
+                const auto sample = pending[cursor];
+                for (const auto& offset : offsets) {
+                    const Sample next{sample.x + offset[0], sample.z + offset[1]};
+                    if (candidates.contains(next)) seed(next);
+                }
+            }
+            fixed_water_connectivity_ = std::move(result);
+        }
+        const double sample_x = world_x / config_.sample_spacing;
+        const double sample_z = world_z / config_.sample_spacing;
+        const double gx = std::floor(sample_x);
+        const double gz = std::floor(sample_z);
+        constexpr double limit = static_cast<double>(std::numeric_limits<std::int64_t>::max() / 2);
+        if (!std::isfinite(gx) || !std::isfinite(gz) || std::abs(gx) >= limit || std::abs(gz) >= limit)
+            return false;
+        const auto x = static_cast<std::int64_t>(gx), z = static_cast<std::int64_t>(gz);
+        const bool first_triangle = (sample_x-gx)+(sample_z-gz) <= 1.0;
+        const std::array<Sample,3> corners = first_triangle ?
+            std::array<Sample,3>{{{x,z},{x+1,z},{x,z+1}}} :
+            std::array<Sample,3>{{{x+1,z},{x,z+1},{x+1,z+1}}};
+        for (const auto corner : corners)
+            if (fixed_water_connectivity_->connected.contains(corner)) return true;
+    } catch (...) {
+        // Sampling is noexcept. If the derived cache cannot be allocated,
+        // conservatively keep disconnected edited ground dry.
+    }
+    return false;
+}
+
+TerrainAuthoredSurfaceSample TerrainHeightfield::apply_fixed_water_edits(
     TerrainAuthoredSurfaceSample surface, double world_x, double world_z) const noexcept {
     // The recipe remains immutable for saved worlds. Player edits own the
     // physical surface, including reclaimed land and excavated sea beds.
@@ -831,9 +955,11 @@ TerrainAuthoredSurfaceSample TerrainHeightfield::apply_coast_surface_edits(
     if ((resident && resident->edited) ||
         (stored!=stored_pages_.end() && stored->second.edited)) {
         surface.terrain_height=sample_render_height(world_x,world_z);
-        surface.water=surface.terrain_height<=surface.water_surface;
+        surface.water=surface.terrain_height<=surface.water_surface &&
+            (surface.water || fixed_water_connected(world_x,world_z));
         if(surface.water) {
-            surface.water_kind=TerrainWaterKind::Ocean;
+            surface.water_kind=terrain_generator_is_japanese_coast(config_.generator_version) ?
+                TerrainWaterKind::Ocean : TerrainWaterKind::River;
             surface.land_cover=TerrainLandCover::Water;
         } else if(surface.land_cover==TerrainLandCover::Water) {
             surface.land_cover=TerrainLandCover::OpenLand;
@@ -845,7 +971,7 @@ TerrainAuthoredSurfaceSample TerrainHeightfield::apply_coast_surface_edits(
 TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
     double world_x, double world_z) const noexcept {
     if (terrain_generator_is_japanese_coast(config_.generator_version)) {
-        return apply_coast_surface_edits(japanese_coast_sample(config_,world_x,world_z), world_x, world_z);
+        return apply_fixed_water_edits(japanese_coast_sample(config_,world_x,world_z), world_x, world_z);
     }
     if (natural_ && std::isfinite(world_x) && std::isfinite(world_z)) {
         const auto sample = natural_->sample(world_x, world_z);
@@ -900,10 +1026,11 @@ TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
             TerrainLandCover::OpenLand : woodland ?
             TerrainLandCover::Forest : river < 160.0 ? TerrainLandCover::RiparianForest :
             std::abs(std::fmod(field,5.0))<2.0 ? TerrainLandCover::OpenLand : TerrainLandCover::Grassland;
-        return {true, water, water ? TerrainWaterKind::River : TerrainWaterKind::None,
+        return apply_fixed_water_edits({true, water,
+            water ? TerrainWaterKind::River : TerrainWaterKind::None,
             h, hachiyo_water_level, river < 160.0 ? .9 : .45,
             h > 14.0 ? TerrainLandform::Foothill : TerrainLandform::Terrace, cover,
-            signed_bank_distance};
+            signed_bank_distance}, world_x, world_z);
     }
     if (blueprint_ == nullptr || !std::isfinite(world_x) || !std::isfinite(world_z)) return {};
     const auto& origin = blueprint_->start_site().center;
@@ -1170,7 +1297,7 @@ TerrainPage TerrainHeightfield::generate_page(TerrainPageCoord coord) const {
                 // Height is always the immutable recipe, even where an edited
                 // neighbouring page owns the metadata query at a shared edge.
                 page.heights[index] = static_cast<float>(generated.terrain_height);
-                authored = apply_coast_surface_edits(generated, world_x, world_z);
+                authored = apply_fixed_water_edits(generated, world_x, world_z);
             } else {
                 page.heights[index] = generated_height(sample_x, sample_z);
                 if (!page.authored_flags.empty())
@@ -1222,6 +1349,24 @@ std::shared_ptr<const TerrainHeightfield> TerrainHeightfield::render_snapshot(
     for (const auto* source : render_edited_dependencies(tile, tile_size, render_step, edited_halo_pages)) {
         if (!snapshot->pages_.contains(source->coord))
             snapshot->stored_pages_.emplace(source->coord, *source);
+    }
+    if (terrain_generator_is_japanese_coast(config_.generator_version) ||
+        terrain_generator_is_hachiyo(config_.generator_version)) {
+        const double water_level = terrain_generator_is_japanese_coast(config_.generator_version) ?
+            config_.water_level : hachiyo_water_level;
+        const auto has_low_edit = [&](const auto& pages) {
+            return std::any_of(pages.begin(), pages.end(), [&](const auto& entry) {
+                const auto& page = entry.second;
+                return page.edited && std::any_of(page.heights.begin(), page.heights.end(),
+                    [&](float height) { return height <= water_level; });
+            });
+        };
+        if (has_low_edit(snapshot->pages_) || has_low_edit(snapshot->stored_pages_)) {
+            // The connected ocean may be outside this tile's normal rendering
+            // halo. The shared world snapshot is immutable and cached by the
+            // owner; building its connectivity remains on the worker.
+            snapshot->fixed_water_source_ = fixed_water_source_ ? fixed_water_source_ : render_world_snapshot();
+        }
     }
     snapshot->publish_pages();
     return snapshot;
@@ -1486,6 +1631,15 @@ TerrainPageCoord TerrainHeightfield::page_coord(double world_x, double world_z) 
 const TerrainPage* TerrainHeightfield::find_page(TerrainPageCoord coord) const noexcept {
     const auto found = pages_.find(coord);
     return found == pages_.end() ? nullptr : &found->second;
+}
+
+bool TerrainHeightfield::has_edited_surface(double world_x, double world_z) const noexcept {
+    if (!std::isfinite(world_x) || !std::isfinite(world_z)) return false;
+    const auto coord = page_coord(world_x, world_z);
+    const auto* resident = find_page(coord);
+    if (resident && resident->edited) return true;
+    const auto stored = stored_pages_.find(coord);
+    return stored != stored_pages_.end() && stored->second.edited;
 }
 
 TerrainHeightSample TerrainHeightfield::sample_height(double world_x, double world_z) const noexcept {

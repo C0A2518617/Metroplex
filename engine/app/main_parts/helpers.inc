@@ -631,17 +631,6 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
         mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U,
             base, base + 2U, base + 3U});
     };
-    const auto quad = [&mesh, &add_vertex](RoadWorldPosition a, RoadWorldPosition b,
-        RoadWorldPosition c, RoadWorldPosition d, double a_height, double b_height,
-        double c_height, double d_height, std::array<float, 4> quad_color) {
-        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-        add_vertex(a, a_height, quad_color);
-        add_vertex(b, b_height, quad_color);
-        add_vertex(c, c_height, quad_color);
-        add_vertex(d, d_height, quad_color);
-        mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U,
-            base, base + 2U, base + 3U});
-    };
     const auto dashed_line = [&line](RoadWorldPosition from, RoadWorldPosition to,
         double from_height, double to_height, double width, std::array<float, 4> line_color,
         double dash = 0.75, double gap = 0.55) {
@@ -734,6 +723,7 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
             const auto sections = std::clamp<std::size_t>(
                 static_cast<std::size_t>(std::ceil(distance / terrain_span)),
                 1U, 1024U);
+            auto previous_height = ground_height(from);
             for (std::size_t section = 0U; section < sections; ++section) {
                 const auto t0 = static_cast<double>(section) /
                     static_cast<double>(sections);
@@ -745,7 +735,9 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
                 const RoadWorldPosition b{
                     from.x + (to.x - from.x) * t1,
                     from.y + (to.y - from.y) * t1};
-                line(a, b, ground_height(a), ground_height(b), width, color);
+                const auto next_height = ground_height(b);
+                line(a, b, previous_height, next_height, width, color);
+                previous_height = next_height;
             }
         };
         double travelled = 0.0;
@@ -765,37 +757,9 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
                 const auto depth_sections = std::clamp<std::size_t>(
                     static_cast<std::size_t>(std::ceil(frontage_depth / terrain_span)),
                     1U, 10U);
-                for (std::size_t along = 0U; along < along_sections; ++along) {
-                    const auto along0 = static_cast<double>(along) /
-                        static_cast<double>(along_sections);
-                    const auto along1 = static_cast<double>(along + 1U) /
-                        static_cast<double>(along_sections);
-                    for (std::size_t depth_index = 0U; depth_index < depth_sections;
-                        ++depth_index) {
-                        const auto depth0 = frontage_depth * static_cast<double>(depth_index) /
-                            static_cast<double>(depth_sections);
-                        const auto depth1 = frontage_depth * static_cast<double>(depth_index + 1U) /
-                            static_cast<double>(depth_sections);
-                        const auto offset0 = side * (road_edge + depth0);
-                        const auto offset1 = side * (road_edge + depth1);
-                        const RoadWorldPosition p00{
-                            a.x + section_dx * along0 + normal.x * offset0,
-                            a.y + section_dz * along0 + normal.y * offset0};
-                        const RoadWorldPosition p10{
-                            a.x + section_dx * along1 + normal.x * offset0,
-                            a.y + section_dz * along1 + normal.y * offset0};
-                        const RoadWorldPosition p11{
-                            a.x + section_dx * along1 + normal.x * offset1,
-                            a.y + section_dz * along1 + normal.y * offset1};
-                        const RoadWorldPosition p01{
-                            a.x + section_dx * along0 + normal.x * offset1,
-                            a.y + section_dz * along0 + normal.y * offset1};
-                        quad(p00, p10, p11, p01,
-                            ground_height(p00), ground_height(p10),
-                            ground_height(p11), ground_height(p01),
-                            {0.10F, 0.68F, 0.47F, 0.105F});
-                    }
-                }
+                (void)metroplex::graphics::append_road_frontage_ribbon(mesh, *terrain,
+                    {a.x, a.y}, {b.x, b.y}, normal, side, road_edge, frontage_depth,
+                    along_sections, depth_sections, {0.10F, 0.68F, 0.47F, 0.105F});
 
                 for (double depth = 0.0; depth <= frontage_depth + 1.0e-8;
                     depth += detail_step) {

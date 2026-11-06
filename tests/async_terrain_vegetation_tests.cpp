@@ -654,7 +654,47 @@ int main() {
                 "worker did not preserve immutable tile identity");
         require(worker.metrics().scene_snapshots == 1, "scene copied repeatedly");
 
+        {
+            std::optional<graphics::TerrainVegetationInstance> target;
+            for(const auto& tile:expected.tiles) for(const auto& tree:tile.instances)
+                if(!target && std::abs(tree.position[0])<300 && std::abs(tree.position[2])<300) target=tree;
+            require(target.has_value(),"facility exclusion fixture has no trees");
+            auto airport=view;
+            airport.excluded_footprints.push_back({target->position[0],target->position[2],55,200,.67});
+            const auto filtered_reference=reference(airport);
+            require(filtered_reference.instances<expected.instances,"rotated facility did not exclude any real tree");
+            for(const auto& tile:filtered_reference.tiles) for(const auto& tree:tile.instances) {
+                const auto& site=airport.excluded_footprints.front();
+                const double dx=tree.position[0]-site.center_x,dz=tree.position[2]-site.center_z;
+                const double c=std::cos(site.rotation),s=std::sin(site.rotation);
+                require(std::abs(dx*c+dz*s)>site.width*.5+graphics::vegetation_facility_clearance ||
+                    std::abs(-dx*s+dz*c)>site.depth*.5+graphics::vegetation_facility_clearance,
+                    "tree crown entered the rotated physical site");
+            }
+            const auto immediate=graphics::exclude_vegetation_footprints(first->render_scene,airport.excluded_footprints);
+            require(immediate && immediate!=first->render_scene && immediate->instance_count<first->instances,
+                "new site did not immediately clear its resident trees");
+            graphics::TerrainVegetationResult immediate_result;
+            immediate_result.render_scene=immediate;immediate_result.instances=immediate->instance_count;
+            equal(immediate_result,filtered_reference);
+            require(std::any_of(first->render_scene->tiles.begin(),first->render_scene->tiles.end(),[&](const auto& old_tile) {
+                return std::find(immediate->tiles.begin(),immediate->tiles.end(),old_tile)!=immediate->tiles.end();
+            }),"facility edit unnecessarily rebuilt every forest tile");
+
+            worker.request(terrain,roads,1,view); // Leave a prior unfiltered job in flight.
+            const auto before=worker.metrics().discarded;
+            require(worker.request(terrain,roads,1,airport),"facility change did not invalidate the worker");
+            const auto built=drain(worker);
+            require(built && worker.metrics().discarded>before,"stale pre-construction vegetation was published");
+            equal(*built,filtered_reference);
+            require(worker.request(terrain,roads,1,view),"facility removal did not invalidate the worker");
+            const auto restored=drain(worker);
+            require(restored && restored->instances==expected.instances,"demolition did not restore natural trees");
+            equal(*restored,expected);
+        }
+
         // Streaming pages changes owned storage, not the world or canonical IDs.
+        const auto snapshots_before_stream=worker.metrics().scene_snapshots;
         const auto content_before_stream = terrain.render_content_hash();
         const auto residency_before_stream = terrain.render_revision();
         terrain.update_residency(8192, 0, 1);
@@ -664,7 +704,7 @@ int main() {
         auto streamed = drain(worker);
         require(streamed && streamed->generated_tiles == 0, "streaming regenerated canonical trees");
         equal(*streamed, expected);
-        require(worker.metrics().scene_snapshots == 2, "resident page snapshot not refreshed");
+        require(worker.metrics().scene_snapshots == snapshots_before_stream+1, "resident page snapshot not refreshed");
         terrain.update_residency(0, 0, 2);
 
         // Exercise all three LOD rings, not only nearby tiles.

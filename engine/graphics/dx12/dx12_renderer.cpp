@@ -8567,6 +8567,21 @@ void Dx12Renderer::render_frame() {
         }
         props_buffer_revisions_[0] = props_revision_;
     }
+    // Fixed regional infrastructure and moving vehicles are separately
+    // revisioned, so neither updates the rail mesh or the other batch.
+    for (auto* batch : {&regional_transport_static_, &regional_transport_vehicles_}) {
+        if (batch->uploaded_revision == batch->revision) continue;
+        if (!batch->pending.indices.empty()) {
+            update_geometry_buffer(batch->vertices, std::as_bytes(std::span(batch->pending.vertices)));
+            update_geometry_buffer(batch->indices, std::as_bytes(std::span(batch->pending.indices)));
+            // Regional meshes carry authored vertex colours, not road
+            // congestion values. Preserve recognized actor tags while mapping
+            // ordinary geometry to the same 254 sentinel as other assets.
+            const auto traffic_values=authored_surface_tags(batch->pending);
+            update_geometry_buffer(batch->traffic, std::as_bytes(std::span(traffic_values)));
+        }
+        batch->uploaded_revision = batch->revision;
+    }
     if (debris_buffer_revisions_[0] != debris_revision_) {
         if constexpr (overlay_pass_ranges_enabled) debris_pass_ranges_ = {};
         if (!pending_debris_.indices.empty()) {
@@ -8715,6 +8730,18 @@ void Dx12Renderer::render_frame() {
         command_list_->IASetVertexBuffers(0, 2, views);
         command_list_->IASetIndexBuffer(&indices);
         draw_overlay_range(props_pass_ranges_,pass,0U,static_cast<UINT>(pending_props_.indices.size()));
+    };
+    const auto draw_regional_transport = [&](const auto& batch, DrawPass pass) {
+        if (batch.pending.indices.empty() || !batch.vertices || !batch.indices || !batch.traffic) return;
+        const D3D12_VERTEX_BUFFER_VIEW views[]{
+            batch.vertices->vertex_buffer_view(sizeof(RoadRenderVertex)),
+            batch.traffic->vertex_buffer_view(sizeof(std::uint8_t))};
+        const auto indices=batch.indices->index_buffer_view();
+        command_list_->IASetVertexBuffers(0U,2U,views);
+        command_list_->IASetIndexBuffer(&indices);
+        counted_draw_indexed(pass,static_cast<UINT>(batch.pending.indices.size()),1U,0U,0,0U);
+        ++frame_metrics_.draw_calls;
+        frame_metrics_.triangles+=batch.pending.indices.size()/3U;
     };
     const auto draw_building_debris = [&](std::optional<OverlayPass> pass = std::nullopt) {
         if (pending_debris_.indices.empty() || !debris_vertex_buffers_[0]) return;
@@ -9154,6 +9181,8 @@ void Dx12Renderer::render_frame() {
         const MeshVisibilityFrustum loose_caster_frustum(cascade_constants[cascade],false);
         shadow_key.push_back(disaster_shake_[3]>0.F || loose_caster_frustum.visible(props_bounds_) ? props_revision_ : 0U);
         shadow_key.push_back(disaster_shake_[3]>0.F || loose_caster_frustum.visible(debris_bounds_) ? debris_revision_ : 0U);
+        shadow_key.push_back(draw_local_roads && (disaster_shake_[3]>0.F ||
+            loose_caster_frustum.visible(regional_transport_static_.bounds)) ? regional_transport_static_.revision : 0U);
         shadow_key.push_back(std::bit_cast<std::uint32_t>(disaster_shake_[3]));
         if(disaster_shake_[3]>0.F)for(unsigned i=80;i<=85;++i)
             shadow_key.push_back(std::bit_cast<std::uint32_t>(light_constants[i]));
@@ -9647,6 +9676,11 @@ void Dx12Renderer::render_frame() {
             draw_placed_props();
             draw_building_debris();
         }
+        if (draw_local_roads && opaque_overlay_shadow_pipeline_state_) {
+            command_list_->SetPipelineState(opaque_overlay_shadow_pipeline_state_.Get());
+            bind_road_textures();
+            draw_regional_transport(regional_transport_static_,DrawPass::ShadowStatic);
+        }
         if (draw_buildings && building_shadow_pipeline_state_ && building_vertex_buffer_ &&
             building_index_buffer_) {
             command_list_->SetPipelineState(building_shadow_pipeline_state_.Get());
@@ -9693,6 +9727,7 @@ void Dx12Renderer::render_frame() {
             cascade_cameras[cascade].world_height,shadow_cascade_resolution(cascade)))continue;
         if(draw_local_roads&&!pending_rail_train_.indices.empty())dynamic_shadow_routes[cascade]|=1U;
         if(draw_local_roads&&!road_actors_.pending.indices.empty())dynamic_shadow_routes[cascade]|=2U;
+        if(draw_local_roads&&!regional_transport_vehicles_.pending.indices.empty())dynamic_shadow_routes[cascade]|=8U;
         if(draw_local_roads&&std::any_of(road_actor_instance_templates_.begin(),road_actor_instance_templates_.end(),
             [&](const auto& value){return value.visible_counts[frame_index_][cascade+1U]!=0U;}))
             dynamic_shadow_routes[cascade]|=4U;
@@ -9712,20 +9747,22 @@ void Dx12Renderer::render_frame() {
         const bool train_casters=(dynamic_shadow_routes[cascade]&1U)!=0U;
         const bool baked_casters=(dynamic_shadow_routes[cascade]&2U)!=0U;
         const bool instanced_casters=(dynamic_shadow_routes[cascade]&4U)!=0U;
+        const bool regional_casters=(dynamic_shadow_routes[cascade]&8U)!=0U;
         std::vector<std::uint64_t> key{draw_local_roads,
             train_casters?rail_train_revision_:0U,
             baked_casters?road_actors_.revision:0U,
             baked_casters?road_actors_.interpolation_from_revision:0U,
             instanced_casters?road_actor_instance_revision_:0U,
             baked_casters?std::bit_cast<std::uint32_t>(road_actors_.interpolation):0U,
-            instanced_casters?std::bit_cast<std::uint32_t>(road_actor_instance_interpolation_):0U};
+            instanced_casters?std::bit_cast<std::uint32_t>(road_actor_instance_interpolation_):0U,
+            regional_casters?regional_transport_vehicles_.revision:0U};
         // Counts only describe drawn casters; a limited cascade draws none.
         if(instanced_casters) for(const auto& value:road_actor_instance_templates_) {
             key.push_back(value.visible_counts[frame_index_][cascade+1U]);
             key.push_back(value.visible_counts[frame_index_][cascade+1U]&&value.packed_geometry ? value.packed_geometry->revision() : 0U);
         }
         // Dynamic cutouts and displaced vertices read these constants too.
-        if(train_casters||baked_casters||instanced_casters)
+        if(train_casters||baked_casters||instanced_casters||regional_casters)
             for(unsigned i: {27U,80U,81U,82U,83U,84U,85U})
                 key.push_back(std::bit_cast<std::uint32_t>(light_constants[i]));
         refresh_live_shadow[cascade]=shadow_live_refresh_required(shadow_enabled,frame_static_shadow_source_,
@@ -9880,6 +9917,10 @@ void Dx12Renderer::render_frame() {
                 command_list_->IASetIndexBuffer(&indices);
                 counted_draw_indexed(DrawPass::ShadowLive,
                     static_cast<UINT>(pending_rail_train_.indices.size()),1U,0U,0,0U);
+            }
+            if(draw_local_roads&&opaque_overlay_shadow_pipeline_state_) {
+                command_list_->SetPipelineState(opaque_overlay_shadow_pipeline_state_.Get());
+                draw_regional_transport(regional_transport_vehicles_,DrawPass::ShadowLive);
             }
             if(draw_local_roads&&opaque_overlay_shadow_pipeline_state_&&
                 road_actors_.vertices[frame_index_]&&road_actors_.indices[frame_index_]&&
@@ -11156,6 +11197,13 @@ void Dx12Renderer::render_frame() {
     // overwrite their reflected radiance even when it is behind the glass.
     const auto draw_transport_overlays=[&](bool transparent) {
         command_list_->OMSetStencilRef(16U);
+    // The authored regional models currently use opaque materials, including
+    // their tinted windows, so submit them once in the opaque pass.
+    if(!transparent && draw_local_roads && opaque_overlay_pipeline_state_) {
+        command_list_->SetPipelineState(opaque_overlay_pipeline_state_.Get());
+        draw_regional_transport(regional_transport_static_,DrawPass::TransportOpaque);
+        draw_regional_transport(regional_transport_vehicles_,DrawPass::TransportOpaque);
+    }
     if (draw_local_roads && rail_train_vertex_buffers_[frame_index_] &&
         rail_train_index_buffers_[frame_index_] && rail_train_traffic_buffers_[frame_index_] &&
         !pending_rail_train_.indices.empty()) {
@@ -13239,6 +13287,8 @@ void Dx12Renderer::shutdown() noexcept {
     frame_metrics_.compact_actor_instance_resources = 0U;
     frame_metrics_.compact_actor_instance_capacity_bytes = 0U;
     pending_props_ = {};
+    regional_transport_static_ = {};
+    regional_transport_vehicles_ = {};
     props_pass_ranges_ = {};
     for (auto& buffer : props_vertex_buffers_) buffer.reset();
     for (auto& buffer : props_index_buffers_) buffer.reset();

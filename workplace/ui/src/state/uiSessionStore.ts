@@ -4,7 +4,7 @@ import type { ConstructionGroup } from "../hud/constructionGroups";
 export interface UiSessionState {
   activeFeature: string | null;
   constructionGroup?: ConstructionGroup;
-  transportCategory: "track" | "station" | "service";
+  transportCategory: "track" | "station" | "service" | "bus" | "external";
   transportSelection: string;
   municipalityTarget: number;
   detailsExpanded: boolean;

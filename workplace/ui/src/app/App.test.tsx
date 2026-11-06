@@ -58,6 +58,16 @@ describe("feature controller", () => {
     expect(window.MetroplexUI?.activeFeature()).toBeNull();
   });
 
+  it.each(["bus", "external", "service"] as const)(
+    "opens retained %s management without replacing the native tool", category => {
+      installFeatureController();
+      expect(window.MetroplexUI?.openTransport(category)).toBe(true);
+      expect(uiSessionStore.getSnapshot().transportCategory).toBe(category);
+      expect(window.MetroplexUI?.activeFeature()).toBe("transit");
+      expect(postMessage).not.toHaveBeenCalled();
+    },
+  );
+
   it("preserves a requested municipality while opening its brush, then resets it on close", () => {
     installFeatureController();
     window.MetroplexUI?.setMunicipalityTarget(2);

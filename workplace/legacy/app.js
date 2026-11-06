@@ -250,7 +250,7 @@ const newWorldMaps = [
   {id:'MountainBasin', ja:'山間盆地', en:'Mountain Basin', tagJa:'山に囲まれた盆地', tagEn:'A basin within mountains'},
   {id:'LakesideBasin', ja:'湖畔盆地', en:'Lakeside Basin', tagJa:'湖と湿地のある盆地', tagEn:'A basin with lake and wetlands'},
   {id:'NaturalTerrainV1', ja:'自然地形（実験版）', en:'Natural terrain (Experimental)', tagJa:'シードから自然地形を生成', tagEn:'Seeded natural terrain'},
-  {id:'JapaneseCoast', ja:'日本の砂浜と松林', en:'Japanese Coast', tagJa:'流木のある砂浜・松林・平野', tagEn:'Sandy beach, driftwood, pines and plains'}
+  {id:'JapaneseCoast', ja:'松崎町', en:'Matsuzaki', tagJa:'砂浜・松林・田園・山', tagEn:'Beach, pines, fields and mountains'}
 ];
 function validateNewWorldName(value) {
   if (/[\x00-\x1f\x7f]/.test(value)) return 'city name contains a control character';
@@ -265,7 +265,7 @@ function newWorldMapId(snapshot) {
   if (Number(snapshot.terrainGenerator) === 14) return 'Japan';
   if (Number(snapshot.terrainGenerator) === 15) return 'JapanFull';
   if (Number(snapshot.terrainGenerator) === 17) return 'NaturalTerrainV1';
-  if (Number(snapshot.terrainGenerator) === 19) return 'JapaneseCoast';
+  if ([19, 20].includes(Number(snapshot.terrainGenerator))) return 'JapaneseCoast';
   if (['Flat','Rolling','Ridge','Coastal'].includes(snapshot.terrain)) return snapshot.terrain;
   if (['RiverTerrace','MountainBasin','LakesideBasin'].includes(snapshot.blueprintPreset))
     return snapshot.blueprintPreset;
@@ -335,7 +335,7 @@ function createNewWorldWizardModel() {
       state.creating = true; state.name = state.name.trim(); state.errorCode = 'None';
       state.requestId = `${requestPrefix}-${++sequence}`;
       return {type:'newWorldCreate', requestId:state.requestId, cityName:state.name, presetId:state.mapId,
-        difficulty:state.settings.difficulty, startPreset:state.settings.startPreset,
+        difficulty:state.settings.difficulty, startPreset:state.mapId === 'JapaneseCoast' ? 'Empty' : state.settings.startPreset,
         tutorialEnabled:state.settings.tutorialEnabled,
         infiniteFunds:state.settings.infiniteFunds, unlockAll:state.settings.unlockAll,
         mapContent:state.settings.mapContent};
@@ -397,6 +397,11 @@ function renderNewWorldWizard(snapshot) {
   document.getElementById('newWorldSelectedMap').textContent = map ? uiString(map.ja, map.en) : '—';
   document.getElementById('newWorldTerrainPreviewPanel').hidden = Boolean(state.pendingMap);
   document.getElementById('newWorldTerrainNote').hidden = Boolean(state.pendingMap);
+  document.getElementById('newWorldTerrainNote').textContent = selected === 'JapaneseCoast'
+    ? uiString('架空の海辺の町。海岸と松林の東に平野と山が続きます。南北約4.8 kmの地域に広域接続を配置します。',
+        'A fictional coastal town with pines, a plain and mountains. Regional connections span a 4.8 km north–south district.')
+    : uiString('地形ごとに平地、水辺、急斜面の割合が変わり、建設しやすい場所が変わります。',
+        'Each terrain has a different balance of flat land, water and steep slopes.');
   const mapStatus = document.getElementById('newWorldMapStatus');
   mapStatus.hidden = !state.pendingMap;
   mapStatus.textContent = uiString('選択した地形を読み込み中…', 'Loading the selected terrain…');
@@ -412,7 +417,9 @@ function renderNewWorldWizard(snapshot) {
   ]) {
     wizardLayer.querySelectorAll(selector).forEach(button => {
       const value = property === 'newGameGuide' ? button.dataset[property] === 'true' : button.dataset[property];
-      button.classList.toggle('selected', value === state.settings[key]);
+      const regionalPlan = key === 'startPreset' && selected === 'JapaneseCoast';
+      button.disabled = regionalPlan;
+      button.classList.toggle('selected', value === (regionalPlan ? 'Empty' : state.settings[key]));
     });
   }
   for (const [selector, key, attribute] of [
@@ -424,12 +431,17 @@ function renderNewWorldWizard(snapshot) {
     if (state.pendingSettings[key] !== undefined) document.getElementById(id).textContent =
       uiString('設定の反映を待っています…', 'Updating the setting…');
   }
+  if (selected === 'JapaneseCoast') document.getElementById('newWorldPresetNote').textContent = uiString(
+    '松崎町では下の「マップの内容」で開始時の道路と集落を選びます。',
+    'In Matsuzaki, choose the starting roads and village under Map content below.');
   const mapContentNote = document.getElementById('newWorldMapContentNote');
-  if (mapContentNote) mapContentNote.textContent = state.settings.mapContent === 'Settlements'
-    ? uiString('集落とそれを支える水田を置きます（日本の砂浜と松林マップ）。', 'Adds villages and the rice paddies that sustain them (Japanese Coast map).')
-    : state.settings.mapContent === 'Wild'
-      ? uiString('人の手が入る前の土地から始めます。', 'Starts from land untouched by people.')
-      : uiString('外部との接続だけを残し、集落と田畑は置きません。', 'Keeps only external connections, with no villages or farmland.');
+  if (mapContentNote) mapContentNote.textContent = selected === 'JapaneseCoast'
+    ? state.settings.mapContent === 'Settlements'
+      ? uiString('広域道路と鉄道に加え、住民約1,000人の集落と田畑を配置します。', 'Adds regional road and rail links, a village of about 1,000 residents and farmland.')
+      : state.settings.mapContent === 'Wild'
+        ? uiString('道路や集落のない自然から始めます。外部接続は自分で整備できます。', 'Starts with natural land and no roads or village. Build your own connections to the region.')
+        : uiString('広域道路・鉄道と海路・空路の接続を残し、集落と田畑は置きません。', 'Keeps regional road and rail, sea and air connections, without the village or farmland.')
+    : uiString('マップ固有の道路や集落がある場合に適用されます。', 'Applies to map-specific roads and settlements when available.');
   const create = document.getElementById('newWorldCreate');
   create.disabled = !newWorldWizard.canProceed();
   create.textContent = state.creating ? uiString('都市を作成中…', 'Creating city…') : uiString('ワールドを作成', 'Create world');
@@ -711,7 +723,7 @@ window.applySystemScreens = state => {
         'Mountain Basin: Safe terrace land is limited and the rim is steep; choose flat sites and use long approaches for grades.')
       : uiString('河川段丘：川沿いの氾濫原、建設しやすい段丘、起伏ある丘陵が共存します。',
         'River Terrace: Floodplain beside the river, buildable terraces, and rolling hills coexist.');
-  document.getElementById('newWorldWater').textContent = japanMap || Number(newWorld.terrainGenerator) === 19
+  document.getElementById('newWorldWater').textContent = japanMap || [19, 20].includes(Number(newWorld.terrainGenerator))
     ? uiString('海面 0 m', 'Sea level 0 m')
     : automaticWaterProfile
     ? uiString('自動（河川勾配）', 'Automatic river profile')
@@ -1026,13 +1038,13 @@ window.updateConstructionAvailability = unlocks => {
       unlocks.industrialReason : constructionUnlocks.industrialReason };
   if (JSON.stringify(next) === JSON.stringify(constructionUnlocks)) return;
   constructionUnlocks = next;
-  const railTool = document.querySelector('.tool[data-tool="transit"]');
   const routesTool = document.querySelector('.tool[data-tool="routes"]');
-  [railTool, routesTool].forEach(button => {
-    if (!button) return;
-    button.disabled = !constructionUnlocks.rail;
-    button.title = constructionUnlocks.rail ? '' : '集落マイルストーン達成後に利用できます';
-  });
+  // The transport menu also owns bus, harbor and airfield tools; only its
+  // rail-specific route management remains locked before the rail milestone.
+  if (routesTool) {
+    routesTool.disabled = !constructionUnlocks.rail;
+    routesTool.title = constructionUnlocks.rail ? '' : '集落マイルストーン達成後に利用できます';
+  }
   document.querySelectorAll('[data-build-category="fire"], [data-build-category="police"], ' +
     '[data-build-category="healthcare"], [data-build-category="education"]').forEach(button => {
     button.disabled = !constructionUnlocks.civic;

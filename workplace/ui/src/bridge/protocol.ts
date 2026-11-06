@@ -322,6 +322,14 @@ export interface PlayerSnapshot {
   roadHeightMode?: "KeepEndpoints" | "FollowTerrain";
   terrain?: TerrainState;
   regionalNetwork?: RegionalNetworkState;
+  regionalTransport?: {
+    tool: number; selected: number; status: string; journeys: number; arrivals: number;
+    costs?: { busStop?:number; harbor?:number; airfield?:number };
+    pendingStops: number[];
+    connections: { id:number; kind:number; name:string; x:number; z:number; connected:boolean }[];
+    facilities: { id:number; kind:number; name:string; x:number; z:number; connected:boolean; passengersPerHour?:number; monthlyRevenue?:number; monthlyCost?:number }[];
+    lines: { id:number; name:string; buses:number; enabled:boolean; passengers:number; stops:number[]; connected:boolean; passengersPerHour?:number; monthlyRevenue?:number; monthlyCost?:number }[];
+  };
   zoning?: ZoningState;
   development?: DevelopmentState;
   roadBuilder?: { assets?: RoadBuilderAsset[] };

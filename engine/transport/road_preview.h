@@ -31,4 +31,24 @@ struct RoadPlacementPreview {
     const terrain::TerrainHeightfield* terrain = nullptr,
     const RoadGeometryConfig& config = {});
 
+// Reuses only the geometric/terrain preflight. App-level funds, obstacles,
+// rules and the final construction command must still be checked separately.
+// Clear when replacing a terrain object in place with another world.
+class RoadPlacementPreviewCache {
+public:
+    [[nodiscard]] const RoadPlacementPreview& evaluate(RoadNetworkSource& source,
+        const RoadPlacementRequest& request, const terrain::TerrainHeightfield* terrain = nullptr,
+        const RoadGeometryConfig& config = {});
+    void clear() noexcept { source_ = nullptr; }
+
+private:
+    const RoadNetworkSource* source_ = nullptr;
+    const terrain::TerrainHeightfield* terrain_ = nullptr;
+    std::uint64_t road_stamp_ = 0;
+    std::uint64_t terrain_revision_ = 0;
+    RoadPlacementRequest request_{};
+    RoadGeometryConfig config_{};
+    RoadPlacementPreview result_{};
+};
+
 } // namespace metroplex::transport

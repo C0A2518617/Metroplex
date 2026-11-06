@@ -208,6 +208,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "municipalLand") return "type action id generation";
     if (type == "cityNetworks") return "type action freightRoadAllocation freightRailAllocation";
     if (type == "regionalNetwork") return "type action name municipality chunk first second service costShareFirst id propertyTaxRate incomeTaxRate salesTaxRate";
+    if (type == "regionalTransport") return "type action id name buses enabled";
     if (type == "disaster") return "type action kind radius severity generatorId";
     if (type == "visualRenderPreset") return "type purpose";
     if (type == "visualTuning") return "type key value";
@@ -285,6 +286,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "nativeGlassCommit") return "type version serial epoch nonce count";
     if (type == "nativeGlassToolbar") return "type version serial epoch nonce theme visible x y width height radius clipLeft clipTop clipRight clipBottom viewportWidth viewportHeight dpr hovered pressed";
     if (type == "uiInputCapture") return "type modal text pointer";
+    if (type == "worldHover") return "type active";
     if (type == "pointer") return "type phase button x y viewportWidth viewportHeight";
     if (type == "wheel") return "type delta x y viewportWidth viewportHeight";
     if (type == "key") return "type phase key";
@@ -365,7 +367,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "constructionFreeze") return "frozen";
         if (type == "infrastructurePlan") return "action";
         if (type == "municipalLand") return "action id generation";
-        if (type == "cityNetworks" || type == "regionalNetwork") return "action";
+        if (type == "cityNetworks" || type == "regionalNetwork" || type == "regionalTransport") return "action";
         if (type == "disaster") return "action";
         if (type == "visualRenderPreset") return "purpose";
         if (type == "visualTuning") return "key value";
@@ -417,6 +419,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "nativeGlassCommit") return "version serial epoch nonce count";
         if (type == "nativeGlassToolbar") return "version serial epoch nonce theme visible x y width height radius clipLeft clipTop clipRight clipBottom viewportWidth viewportHeight dpr hovered pressed";
         if (type == "uiInputCapture") return "modal text pointer";
+        if (type == "worldHover") return "active";
         if (type == "pointer") return "phase button x y viewportWidth viewportHeight";
         if (type == "wheel") return "delta x y viewportWidth viewportHeight";
         if (type == "key") return "phase key";
@@ -501,6 +504,13 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         number_is("generation", 0.0, 4294967295.0, true) && number_is("surface", 0.0, 4.0, true);
     else if (type == "cityNetworks") valid = string_is("action", {"policy"}) &&
         number_is("freightRoadAllocation",0,1) && number_is("freightRailAllocation",0,1);
+    else if (type == "regionalTransport") {
+        valid = string_is("action",{"busStop","harbor","airfield","line","finish","back","cancel","rotate"}) ||
+            (string_is("action",{"select","remove"})&&number_is("id",1,9007199254740991.0,true)) ||
+            (string_is("action",{"rename"})&&number_is("id",1,9007199254740991.0,true)&&string_field("name")) ||
+            (string_is("action",{"buses"})&&number_is("id",1,9007199254740991.0,true)&&number_is("buses",1,32,true)) ||
+            (string_is("action",{"toggle"})&&number_is("id",1,9007199254740991.0,true)&&bool_is("enabled"));
+    }
     else if (type == "regionalNetwork") {
         const auto municipality = number_is("municipality",1,4294967295.0,true);
         valid = (string_is("action",{"create"}) && string_field("name")) ||
@@ -720,6 +730,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
             bool_is("reduceTransparency") && bool_is("featureOpen") && number_is("viewportWidth", 1, 100000) && number_is("viewportHeight", 1, 100000));
     else if (type == "uiInputCapture") valid = bool_is("modal") &&
         bool_is("text") && bool_is("pointer");
+    else if (type == "worldHover") valid = bool_is("active");
     else if (type == "pointer") valid = string_is("phase", {"down", "move", "up", "cancel"}) && number_is("button", 0.0, 2.0, true) && number_is("x", -100000.0, 100000.0) && number_is("y", -100000.0, 100000.0) && number_is("viewportWidth", 1.0, 100000.0) && number_is("viewportHeight", 1.0, 100000.0);
     else if (type == "wheel") valid = number_is("delta", -8.0, 8.0) && number_is("x", -100000.0, 100000.0) && number_is("y", -100000.0, 100000.0) && number_is("viewportWidth", 1.0, 100000.0) && number_is("viewportHeight", 1.0, 100000.0);
     else if (type == "key") valid = string_is("phase", {"down", "up"}) && number_is("key", 0.0, 255.0, true);

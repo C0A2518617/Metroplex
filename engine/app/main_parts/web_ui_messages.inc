@@ -26,6 +26,8 @@
                 "UI screenshot armed for {}", ui_screenshot_output.string());
         };
         bool city_startup_road_focus_checked = false;
+        bool web_world_hover = true;
+        bool rml_world_hover = true;
         const auto web_world_input_blocked = [&] {
             return web_modal_input_capture || web_text_input_capture ||
                 web_pointer_input_capture;
@@ -53,6 +55,8 @@
                 const auto type = message.string("type");
                 if (!type) continue;
                 if (*type == "ready") {
+                    web_world_hover=true;
+                    rml_world_hover=true;
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
                     if(rml_construction) {
                         rml_construction_style_ready=false;
@@ -82,6 +86,10 @@
                     web_text_input_capture = message.boolean("text").value_or(false);
                     web_pointer_input_capture = message.boolean("pointer").value_or(false);
                     if (web_world_input_blocked()) cancel_native_world_input();
+                    continue;
+                }
+                if (*type == "worldHover") {
+                    web_world_hover=message.boolean("active").value_or(false);
                     continue;
                 }
                 // Gameplay commands remain blocked until the scene is resident.
@@ -814,6 +822,9 @@
                 }
                 if (*type == "railTrackConfig") {
                     if (!game_session.is_unlocked(game::UnlockId::Rail)) continue;
+                    // Explicitly choosing track leaves regional placement;
+                    // merely opening its management page sends no rail command.
+                    if (regional_transport_tool >= 0) clear_player_views();
                     const bool already_placing_track = player_ui.tool == ui::PlayerTool::Rail &&
                         (player_ui.active_option == ui::UiControlId::RailTrack ||
                          player_ui.active_option == ui::UiControlId::RailTrackSingle ||
@@ -2378,8 +2389,10 @@
                     const auto button_value = message.number("button").value_or(0.0);
                     const auto button = static_cast<std::uint8_t>(std::clamp(button_value, 0.0, 2.0));
 #if defined(METROPLEX_RMLUI_CONSTRUCTION_AVAILABLE)
-                    if(rml_construction && rml_construction->pointer(*phase,button,x,y)) {
-                        window.inject_mouse_cancel(button,x,y); continue;
+                    if(rml_construction) {
+                        const bool consumed=rml_construction->pointer(*phase,button,x,y);
+                        if(*phase=="move" || *phase=="down") rml_world_hover=!consumed;
+                        if(consumed) {window.inject_mouse_cancel(button,x,y); continue;}
                     }
 #endif
                     if (web_world_input_blocked()) {

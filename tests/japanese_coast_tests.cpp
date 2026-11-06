@@ -1,4 +1,5 @@
 #include "engine/app/new_world_setup.h"
+#include "engine/building/parcel_building.h"
 #include "engine/terrain/japanese_coast.h"
 #include "engine/terrain/terrain_edit.h"
 #include "engine/terrain/water_geography.h"
@@ -8,6 +9,7 @@
 #include "engine/graphics/terrain_vegetation.h"
 #include "engine/graphics/terrain_material_field.h"
 #include "engine/persistence/world_save.h"
+#include "engine/transport/regional_transport.h"
 #include <filesystem>
 #include <chrono>
 #include <memory>
@@ -79,7 +81,7 @@ int main() {try {
     // Page generation shares the immutable coast recipe between height and
     // authored metadata. At an edited neighbour's edge those have different
     // authority: the new page keeps its recipe height while the metadata sees
-    // the neighbour's edited water state, whether resident or evicted.
+    // the neighbour's edited surface state, whether resident or evicted.
     for (const auto version : {terrain::terrain_generator_japanese_coast_version,
                                terrain::terrain_generator_japanese_coast_v20_version}) {
         auto recipe = new_config;
@@ -115,8 +117,10 @@ int main() {try {
                 }
             }
             const auto edge = static_cast<std::size_t>(recipe.resolution - 1U);
-            require(page.heights[edge] > 0.0F && (page.authored_flags[edge] & 2U) != 0U,
-                "coast generated height and edited wet neighbour remain distinct");
+            const auto seam = boundary.sample_authored_surface(0.0, 0.0);
+            require(page.heights[edge] > 0.0F && seam.terrain_height < 0.0 &&
+                !seam.water && (page.authored_flags[edge] & 2U) == 0U,
+                "coast generated height and disconnected edited neighbour remain distinct");
         }
 
         terrain::TerrainHeightfield cold(recipe), resident(recipe);
@@ -227,6 +231,27 @@ int main() {try {
     require(graphics::build_riparian_dressing_mesh(field,1000,request,blocked).vertices.empty(),"roads clear coastal props");
     blocked=clear;blocked.building=[](double,double,double){return true;};
     require(graphics::build_riparian_dressing_mesh(field,1000,request,blocked).vertices.empty(),"parcels clear coastal props");
+    {
+        const auto& near_prop=props.vertices.front();
+        const transport::RegionalTransportFacility harbor{1,transport::RegionalTransportKind::Harbor,
+            {near_prop.position[0],0,near_prop.position[2]},.61,"港"};
+        const auto site=transport::regional_transport_footprint(harbor);
+        auto reserved=clear;
+        reserved.building=[&](double x,double z,double radius) {
+            return building::parcel_footprints_overlap(site,{x,z,radius*2,radius*2,0});
+        };
+        graphics::RiparianDressingMetrics reserved_metrics;
+        const auto remaining=graphics::build_riparian_dressing_mesh(field,1000,request,reserved,&reserved_metrics);
+        require(reserved_metrics.building_rejected>0 && !remaining.vertices.empty(),
+            "a rotated harbor clears local coastal props but preserves the rest of the coast");
+        const double c=std::cos(site.rotation),s=std::sin(site.rotation);
+        for(const auto& vertex:remaining.vertices) {
+            const double dx=vertex.position[0]-site.center_x,dz=vertex.position[2]-site.center_z;
+            require(std::abs(dx*c+dz*s)>=site.width*.5-.1 ||
+                std::abs(-dx*s+dz*c)>=site.depth*.5-.1,
+                "coastal dressing penetrated the reserved harbor site");
+        }
+    }
     graphics::NearGrassRequest grass;grass.focus={coast+30,0};grass.radius=10;grass.full_density_radius=5;
     transport::RoadNetworkSource roads;
     require(graphics::build_near_grass(field,roads,{},1000,grass).tufts.empty(),"sand is not covered in meadow grass");
@@ -293,6 +318,43 @@ int main() {try {
     require(reloaded_sea.restore_persistent_state(edited_sea.capture_persistent_state()) &&
         water_at(reloaded_sea,inlet.center_x) && !water_at(reloaded_sea,fill.center_x),
         "restore preserves edited shoreline semantics");
+    {
+        // A below-sea rail cut inland stays dry until an excavated channel
+        // connects it to the ocean. Connectivity must span more than a tile's
+        // render halo and survive streaming, reload, and a later blocking dam.
+        auto recipe = new_config;
+        recipe.resolution = 17U;
+        recipe.sample_spacing = 2.0;
+        terrain::TerrainHeightfield trench(recipe);
+        const double edge=terrain::japanese_coast_x_for_config(recipe,0.0);
+        const double end=edge+160.0;
+        terrain::TerrainBrush pit;
+        pit.operation=terrain::TerrainEditOperation::Flatten;
+        pit.center_x=end;pit.center_z=0;pit.radius=8;pit.strength=1;
+        pit.target_height=-4;pit.falloff=terrain::TerrainBrushFalloff::Constant;
+        require(terrain::apply_terrain_brush(trench,pit).success && !water_at(trench,end),
+            "disconnected below-sea excavation remains dry");
+        terrain::TerrainBrush channel;
+        channel.operation=terrain::TerrainEditOperation::Slope;
+        channel.center_x=edge-12;channel.center_z=0;channel.target_height=-4;
+        channel.end_x=end;channel.end_z=0;channel.end_height=-4;
+        channel.radius=5;channel.inner_radius=5;channel.strength=1;
+        channel.falloff=terrain::TerrainBrushFalloff::Constant;
+        require(terrain::apply_terrain_brush(trench,channel).success && water_at(trench,end),
+            "an ocean-connected channel fills the excavation");
+        const auto tile=trench.page_coord(end,0);
+        const auto tile_snapshot=trench.render_snapshot(tile,1U,1U,1U);
+        require(water_at(*tile_snapshot,end),"bounded render snapshot retains distant water connectivity");
+        for(const auto coord:trench.edited_page_coords()) (void)trench.release(coord);
+        require(water_at(trench,end),"water connectivity survives edited-page eviction");
+        terrain::TerrainHeightfield restored_channel;
+        require(restored_channel.restore_persistent_state(trench.capture_persistent_state()) &&
+            water_at(restored_channel,end),"water connectivity is derived again after restore");
+        terrain::TerrainBrush dam=pit;
+        dam.center_x=edge+70;dam.radius=8;dam.target_height=4;
+        require(terrain::apply_terrain_brush(trench,dam).success && !water_at(trench,end) &&
+            water_at(trench,edge+30),"a raised barrier disconnects the inland cut");
+    }
     const double edit_x=props.vertices.front().position[0],edit_z=props.vertices.front().position[2];
     field.update_residency(edit_x,edit_z,1);
     terrain::TerrainBrush brush;brush.operation=terrain::TerrainEditOperation::Raise;

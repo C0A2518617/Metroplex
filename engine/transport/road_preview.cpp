@@ -179,4 +179,22 @@ RoadPlacementPreview evaluate_road_preview(const RoadNetworkSource& source,
     return evaluate_road_preview_impl(source, request, terrain, config);
 }
 
+const RoadPlacementPreview& RoadPlacementPreviewCache::evaluate(RoadNetworkSource& source,
+    const RoadPlacementRequest& request, const terrain::TerrainHeightfield* terrain,
+    const RoadGeometryConfig& config) {
+    const auto road_stamp = source.committed_change_stamp();
+    const auto terrain_revision = terrain != nullptr ? terrain->render_revision() : 0U;
+    if (source_ != &source || terrain_ != terrain || road_stamp_ != road_stamp ||
+        terrain_revision_ != terrain_revision || !(request_ == request) || !(config_ == config)) {
+        result_ = evaluate_road_preview(source, request, terrain, config);
+        source_ = &source;
+        terrain_ = terrain;
+        road_stamp_ = source.committed_change_stamp();
+        terrain_revision_ = terrain != nullptr ? terrain->render_revision() : 0U;
+        request_ = request;
+        config_ = config;
+    }
+    return result_;
+}
+
 } // namespace metroplex::transport

@@ -63,7 +63,7 @@ body.reduced #flyout.opening #item-panel { animation: none; }
 /* The old HUD artwork and tool-specific controls share the retained layout. */
 #toolbar img { width: 30dp; height: 30dp; }
 #toolbar button { padding: 4dp; }
-#categories { max-height: 350dp; overflow-y: auto; }
+#categories { max-height: 430dp; overflow-y: auto; }
 #categories img { width: 28dp; height: 28dp; }
 #categories button { padding: 5dp; }
 #filters { display: flex; flex-wrap: wrap; padding: 2dp; }

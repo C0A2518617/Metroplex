@@ -18,10 +18,12 @@ public:
         const terrain::TerrainHeightfield& field):mesh_(mesh),visual_(visual),field_(field) {}
     void set_height(std::uint32_t index,double height) {
         if(fields_.size()<=index)fields_.resize(index+1U,std::numeric_limits<float>::quiet_NaN());
-        fields_[index]=static_cast<float>(height-water_level);
         auto& v=mesh_.vertices[index];
-        v.position[1]=static_cast<float>(std::max(height,water_level));
-        if(height<=water_level) {
+        const bool is_water=water_at(v.position[0],v.position[2],height);
+        fields_[index]=is_water ? std::min(static_cast<float>(height-water_level),-0.001F) :
+            std::max(static_cast<float>(height-water_level),0.001F);
+        v.position[1]=static_cast<float>(is_water ? water_level : height);
+        if(is_water) {
             v.normal[0]=0;v.normal[1]=1;v.normal[2]=0;
             v.water_depth=static_cast<float>(water_level-height);
             v.shore_distance=-1.0F;
@@ -49,7 +51,7 @@ public:
             const double t=(low+high)*.5;
             const double x=std::lerp(double(a.position[0]),double(b.position[0]),t);
             const double z=std::lerp(double(a.position[2]),double(b.position[2]),t);
-            if((field_.sample_render_height(x,z)<=water_level)==a_wet)low=t;else high=t;
+            if(water_at(x,z,field_.sample_render_height(x,z))==a_wet)low=t;else high=t;
         }
         const double t=(low+high)*.5;
         float x=static_cast<float>(std::lerp(double(a.position[0]),double(b.position[0]),t));
@@ -73,15 +75,18 @@ public:
         // plane too: otherwise discarding the zero-area clipped sliver leaves
         // neighboring triangles with identical XZ but different edge heights.
         // Classification remains based on the authoritative, unsnapped field.
+        const double ground=field_.sample_render_height(x,z);
+        const float dry_height=static_cast<float>(ground < water_level-.05 ? ground : water_level);
         for(const auto endpoint:{ia,ib}) {
             auto& position=mesh_.vertices[endpoint].position;
-            if(position[0]==x && position[2]==z)
+            if(position[0]==x && position[2]==z &&
+                (wet(endpoint) || dry_height==static_cast<float>(water_level)))
                 position[1]=static_cast<float>(water_level);
         }
         const auto dry_source=a_wet?ib:ia;
         const auto base=static_cast<std::uint32_t>(mesh_.vertices.size());
         TerrainRenderVertex dry=mesh_.vertices[dry_source];
-        dry.position[0]=x;dry.position[1]=static_cast<float>(water_level);dry.position[2]=z;
+        dry.position[0]=x;dry.position[1]=dry_height;dry.position[2]=z;
         dry.water_depth=-1.0F;
         if(field_.config().generator_version==terrain::terrain_generator_landform_hachiyo_version ||
             field_.config().generator_version==terrain::terrain_generator_alpine_hachiyo_version)
@@ -91,12 +96,13 @@ public:
         const double inv=1.0/std::sqrt(1.0+dx*dx+dz*dz);
         dry.normal[0]=static_cast<float>(-dx*inv);dry.normal[1]=static_cast<float>(inv);dry.normal[2]=static_cast<float>(-dz*inv);
         mesh_.vertices.push_back(dry);visual_.push_back(visual_[dry_source]);
+        dry.position[1]=static_cast<float>(water_level);
         dry.normal[0]=0;dry.normal[1]=1;dry.normal[2]=0;dry.water_depth=0;
         dry.shore_distance=-1.0F;
         mesh_.vertices.push_back(dry);
         visual_.push_back(terrain::pack_terrain_visual(true,terrain::WaterBodyType::River,0.0F,.5F));
         if(fields_.size()<mesh_.vertices.size())fields_.resize(mesh_.vertices.size(),std::numeric_limits<float>::quiet_NaN());
-        fields_[base]=fields_[base+1U]=0;
+        fields_[base]=0.001F;fields_[base+1U]=0;
         const std::array<std::uint32_t,2> pair{base,base+1U};intersections_.emplace(key,pair);return pair;
     }
     void append_triangle(std::array<std::uint32_t,3> triangle) {
@@ -142,6 +148,12 @@ public:
         }
     }
 private:
+    bool water_at(double x,double z,double height) const noexcept {
+        if(height>water_level)return false;
+        // Unedited V5 land preserves its legacy shoreline exactly. Edited
+        // below-water cuts only fill when connected to the authored water.
+        return !field_.has_edited_surface(x,z) || field_.sample_authored_surface(x,z).water;
+    }
     void prepare(std::uint32_t index) {
         if(index<fields_.size()&&std::isfinite(fields_[index]))return;
         const auto v=mesh_.vertices[index];

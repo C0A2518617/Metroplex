@@ -138,6 +138,8 @@ struct AdvisorInputs {
     double operating_balance = 0.0;
     double cash = 0.0;
     double reserve_ratio = 1.0;
+    // A ratio cannot be diagnosed until an accounting period has closed.
+    bool reserve_ratio_available = true;
     double debt_ratio = 0.0;
     double debt_service_stress = 0.0;
     double fiscal_stress = 0.0;
@@ -195,6 +197,9 @@ struct NewsInputs {
     double commuting_burden = 0.0;
     double healthcare_capacity = 1.0;
     double education_capacity = 1.0;
+    // Locked or demand-free services have no measured capacity ratio.
+    bool healthcare_available = true;
+    bool education_available = true;
     std::uint64_t achieved_milestone_mask = 0;
     std::span<const NewsEventState> active_events{};
     // Authoritative finance observations; disabled for isolated legacy callers.

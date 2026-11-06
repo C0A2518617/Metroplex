@@ -19,7 +19,7 @@ inline constexpr std::array presets{
     Preset{"MountainBasin","山間盆地（日本） / Mountain Basin"},
     Preset{"LakesideBasin","湖岸盆地（日本） / Lakeside Basin"},
     Preset{"NaturalTerrainV1","自然地形（実験版） / Natural terrain (Experimental)"},
-    Preset{"JapaneseCoast","日本の砂浜と松林 / Japanese Coast"}};
+    Preset{"JapaneseCoast","松崎町 / Matsuzaki"}};
 inline std::optional<std::size_t> preset_index(std::string_view id) {
     for(std::size_t i=0;i<presets.size();++i)if(presets[i].id==id)return i;
     return std::nullopt;

@@ -24,6 +24,8 @@ class CityNetworkSystems {
 public:
     explicit CityNetworkSystems(std::size_t chunk_count);
     bool set_policy(CityNetworkPolicy policy) noexcept;
+    // Derived from saved physical gateways, never a second economic ledger.
+    void set_gateway_modes(std::vector<std::pair<std::uint64_t,freight::ConnectionMode>> modes) { gateway_modes_=std::move(modes); }
     [[nodiscard]] const CityNetworkPolicy& policy() const noexcept { return policy_; }
     // Run after RailNetwork::update_passenger_demand and before the normal
     // goods/road assignment. Returns false between the 120-tick updates.
@@ -52,6 +54,7 @@ private:
     std::uint64_t road_revision_ = 0;
     std::uint64_t road_cost_revision_ = 0;
     std::uint64_t mapping_hash_ = 0;
+    std::vector<std::pair<std::uint64_t,freight::ConnectionMode>> gateway_modes_;
 };
 
 } // namespace metroplex::simulation

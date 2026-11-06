@@ -14,6 +14,7 @@
                 utilities::CoverageTopologyKey key;
                 key.integer(road_distribution.enabled);key.integer(road_distribution.import_enabled);
                 key.integer(road_distribution.import_node);
+                key.integer(regional_transport.revision());
                 if(road_distribution.enabled)key.integer(road_source_content_hash());
                 for(auto id:road_distribution.import_sources)key.integer(id);
                 key.integer(road_distribution.generated_nodes.size());
@@ -68,8 +69,15 @@
                     road_distribution.generated_edges[kind].push_back(id);
                 };
                 for (const auto& district : districts) road_distribution.generated_nodes.push_back(allocate(district.anchor));
+                // A contract is a player setting. A regional road endpoint is
+                // a separate physical prerequisite, never a reason to change
+                // that setting or teleport utility service to another island.
+                utilities::PhysicalUtilityImport import_access(road_source,regional_transport.state().connections);
                 if (road_distribution.import_enabled && !road_distribution.import_node && !districts.empty()) {
-                    road_distribution.import_node = allocate(districts.front().anchor);
+                    const auto district = std::find_if(districts.begin(), districts.end(),
+                        [&](const auto& candidate) { return import_access.district_connected(candidate); });
+                    if (district != districts.end()) {
+                    road_distribution.import_node = allocate(district->anchor);
                     for (auto& id : road_distribution.import_sources) id = next_utility_record_id++;
                     const auto& ids = road_distribution.import_sources;
                     const auto node = road_distribution.import_node;
@@ -79,8 +87,9 @@
                         !water_network.add_treatment({ids[2], node, cap, true}) ||
                         !sewage_network.add_treatment({ids[3], node, cap, cap, cap, true}))
                         throw std::runtime_error("external utility contract allocation failed");
-                    const auto p = districts.front().anchor;
-                    if (geographic_standard_world && !visual_goods.gateways().empty()) {
+                    const auto p = district->anchor;
+                    if (geographic_standard_world && std::any_of(visual_goods.gateways().begin(),visual_goods.gateways().end(),
+                            [](const auto& gateway){return gateway.id==1U;})) {
                         const auto* chunk = utility_world.find_nearest_world_chunk(
                             p.x, p.y, zoning.config().chunk_world_size);
                         if (chunk == nullptr || !visual_goods.set_gateway_chunk(1U,
@@ -88,13 +97,19 @@
                             throw std::runtime_error("external goods contract district allocation failed");
                     }
                     utility_placements.push_back({node, p.x, p.y});
+                    }
                 }
                 if (road_distribution.import_node) {
                     const auto& ids = road_distribution.import_sources;
-                    power_network.set_generator_enabled(ids[0], road_distribution.import_enabled);
-                    water_network.set_source_active(ids[1], road_distribution.import_enabled);
-                    water_network.set_treatment_active(ids[2], road_distribution.import_enabled);
-                    sewage_network.set_treatment_active(ids[3], road_distribution.import_enabled);
+                    const auto position = utility_node_position(road_distribution.import_node);
+                    const bool active = road_distribution.import_enabled && position &&
+                        std::any_of(districts.begin(),districts.end(),[&](const auto& district) {
+                            return import_access.can_supply(true,district,*position);
+                        });
+                    power_network.set_generator_enabled(ids[0], active);
+                    water_network.set_source_active(ids[1], active);
+                    water_network.set_treatment_active(ids[2], active);
+                    sewage_network.set_treatment_active(ids[3], active);
                 }
                 std::vector<std::vector<std::pair<transport::RoadWorldPosition, transport::RoadWorldPosition>>> paths(districts.size());
                 for (std::size_t i = 0; i < districts.size(); ++i) for (auto id : districts[i].roads) {
@@ -116,7 +131,8 @@
                 const auto authored_sewage = sewage_network.capture_persistent_state().pipes;
                 for (std::size_t i = 0; i < districts.size(); ++i) {
                     const auto node = road_distribution.generated_nodes[i];
-                    if (const auto p = utility_node_position(road_distribution.import_node); p && nearby(i, *p, *p, 12.0))
+                    if (const auto p = utility_node_position(road_distribution.import_node);
+                            p && nearby(i, *p, *p, 12.0) && import_access.district_connected(districts[i]))
                         for (unsigned kind = 0; kind < 3; ++kind) link(kind, road_distribution.import_node, node, utilities::starter_import_capacity);
                     for (const auto& facility : utility_facility_placements) {
                         const transport::RoadWorldPosition p{facility.x, facility.z};
@@ -441,6 +457,7 @@
         terrain::TerrainEditHistory terrain_edit_history(96U);
         terrain::TerrainEditDelta terrain_stroke_delta{};
         terrain::TerrainBrushPreview terrain_brush_preview{};
+        terrain::TerrainBrushPreviewCache terrain_brush_preview_cache{};
         terrain::TerrainBrush current_terrain_brush{};
         std::optional<transport::RoadWorldPosition> terrain_slope_start;
         double terrain_slope_start_height = 0.0;
@@ -563,7 +580,10 @@
             for(std::size_t i=0;i<shares.size();++i)
                 shares[i]*=city_systems->shared_service_ratio(i,regional::SharedServiceKind::Transit);
             (void)rail_network.apply_modal_demand_limits(shares);
-            visual_transport.set_rail_shares(rail_network.demand().chunk_share);
+            auto transit_shares=rail_network.demand().chunk_share;
+            for(std::size_t i=0;i<transit_shares.size()&&i<regional_bus_shares.size();++i)
+                transit_shares[i]=std::clamp(transit_shares[i]+(1-transit_shares[i])*regional_bus_shares[i],0.0,1.0);
+            visual_transport.set_rail_shares(transit_shares);
         };
         transport::ChunkAccessMapping regional_access_mapping;
         std::uint64_t regional_access_revision=std::numeric_limits<std::uint64_t>::max();
@@ -934,6 +954,7 @@
             city.world.city_systems = city_systems->capture();
             city.world.has_municipal_territory = true;
             city.world.municipal_territory = city_systems->territory.capture_persistent_state();
+            city.world.regional_transport = regional_transport.state();
             city.world.has_parcel_buildings = true;
             city.world.disasters = disasters.capture_persistent_state();
             city.world.parcel_buildings = parcel_buildings.capture_persistent_state();

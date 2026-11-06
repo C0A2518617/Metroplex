@@ -792,4 +792,14 @@ void orbit_camera(RoadCamera& camera, double yaw_delta, double pitch_delta) noex
 void style_road_construction_preview(RoadRenderMesh& mesh,
     const std::array<float, 4>& color);
 
+// Append a terrain-following frontage ribbon using shared grid corners.  The
+// bounds, sampling interval, triangle order and color match the visible road
+// preview; adjacent cells reuse the same sampled height and vertex.
+bool append_road_frontage_ribbon(RoadRenderMesh& mesh,
+    const terrain::TerrainHeightfield& terrain,
+    transport::RoadWorldPosition start, transport::RoadWorldPosition end,
+    transport::RoadWorldPosition normal, double side, double road_edge,
+    double depth, std::size_t along_sections, std::size_t depth_sections,
+    const std::array<float, 4>& color);
+
 } // namespace metroplex::graphics

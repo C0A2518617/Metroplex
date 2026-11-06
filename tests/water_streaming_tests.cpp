@@ -1,4 +1,5 @@
 #include "engine/graphics/terrain_render.h"
+#include "engine/graphics/hachiyo_surface_mesh.h"
 #include "engine/graphics/lake_reflection.h"
 #include "engine/terrain/hachiyo_region.h"
 #include "engine/terrain/terrain_edit.h"
@@ -7,6 +8,7 @@
 #include <cstring>
 #include <iostream>
 #include <limits>
+#include <stdexcept>
 
 int main() {
     using namespace metroplex;
@@ -60,6 +62,87 @@ int main() {
         const auto far = terrain::classify_water_sample(terrain::TerrainFixture::RiverValley, 0, height, 1000000, 256, 100);
         if (near.water != far.water || near.type != far.type || near.surface_level != far.surface_level) return 8;
         if (near.water != (height <= 2.5F)) return 9;
+    }
+    // A saddle has wet opposite corners and a dry NE--SW diagonal. Water
+    // must follow the rendered terrain triangles rather than bridge the dry
+    // centre using the other diagonal.
+    {
+        terrain::TerrainConfig config;
+        config.fixture = terrain::TerrainFixture::Coastal;
+        config.generator_version = terrain::terrain_generator_current_version;
+        config.resolution = 3U;
+        config.sample_spacing = 1.0;
+        terrain::TerrainHeightfield field(config);
+        auto& page = field.ensure_resident({0,0});
+        std::fill(page.heights.begin(), page.heights.end(), 4.0F);
+        page.heights[0] = -2.0F;
+        page.heights[4] = -2.0F;
+        page.edited = true;
+        ++page.version;
+        field.notify_render_content_changed();
+        graphics::WaterRenderPageCache water;
+        water.upsert(field,{0,0},terrain::HydrologySnapshot{});
+        const auto covers = [&](double x,double z) {
+            for (const auto* rendered : water.pages()) {
+                const auto& mesh=rendered->mesh;
+                for(std::size_t i=0;i+2U<mesh.indices.size();i+=3U) {
+                    const auto& a=mesh.vertices[mesh.indices[i]].position;
+                    const auto& b=mesh.vertices[mesh.indices[i+1U]].position;
+                    const auto& c=mesh.vertices[mesh.indices[i+2U]].position;
+                    const auto side=[&](const auto& p,const auto& q) {
+                        return (q[0]-p[0])*(z-p[2])-(q[2]-p[2])*(x-p[0]);
+                    };
+                    const double ab=side(a,b),bc=side(b,c),ca=side(c,a);
+                    const double area=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+                    if(std::abs(area)>1e-8 && ((ab>=-1e-8 && bc>=-1e-8 && ca>=-1e-8) ||
+                        (ab<=1e-8 && bc<=1e-8 && ca<=1e-8))) return true;
+                }
+            }
+            return false;
+        };
+        // At (.1,.1) and (.9,.9) the ground is -0.8 m; (.2,.2)
+        // and (.8,.8) are already +0.4 m above this zero-level sea.
+        if (!covers(.1,.1) || !covers(.9,.9) || covers(.5,.5)) return 53;
+    }
+    {
+        // Hachiyo renders water in the terrain mesh itself. A low railway
+        // cut must remain ground until an edited channel reaches the river.
+        terrain::TerrainConfig config;
+        config.fixture=terrain::TerrainFixture::RiverValley;
+        config.generator_version=terrain::terrain_generator_hachiyo_version;
+        config.resolution=17U;config.sample_spacing=2.0;
+        config.water_level=terrain::hachiyo_water_level;
+        terrain::TerrainHeightfield field(config);
+        const double z=3000.0,river=terrain::hachiyo_river_x(z),cut=river+300.0;
+        terrain::TerrainBrush pit;
+        pit.operation=terrain::TerrainEditOperation::Flatten;
+        pit.center_x=cut;pit.center_z=z;pit.radius=8;pit.strength=1;
+        pit.target_height=-5;pit.falloff=terrain::TerrainBrushFalloff::Constant;
+        if (!terrain::apply_terrain_brush(field,pit).success ||
+            field.sample_authored_surface(cut,z).water) return 54;
+        const auto rendered_is_water = [&] {
+            graphics::TerrainRenderMesh mesh;
+            graphics::TerrainRenderVertex vertex;
+            vertex.position[0]=static_cast<float>(cut);
+            vertex.position[1]=field.sample_render_height(cut,z);
+            vertex.position[2]=static_cast<float>(z);
+            mesh.vertices.push_back(vertex);
+            std::vector<std::uint8_t> visual(1U);
+            graphics::HachiyoSurfaceMesh surface(mesh,visual,field);
+            surface.set_height(0U,vertex.position[1]);
+            if (!surface.wet(0U) && std::abs(mesh.vertices[0].position[1]-vertex.position[1])>.001F)
+                throw std::runtime_error("dry Hachiyo ground was lifted to the water plane");
+            return surface.wet(0U);
+        };
+        if (rendered_is_water()) return 55;
+        terrain::TerrainBrush channel;
+        channel.operation=terrain::TerrainEditOperation::Slope;
+        channel.center_x=river;channel.center_z=z;channel.target_height=-5;
+        channel.end_x=cut;channel.end_z=z;channel.end_height=-5;
+        channel.radius=5;channel.inner_radius=5;channel.strength=1;
+        channel.falloff=terrain::TerrainBrushFalloff::Constant;
+        if (!terrain::apply_terrain_brush(field,channel).success ||
+            !field.sample_authored_surface(cut,z).water || !rendered_is_water()) return 56;
     }
     // An unauthored sloped bed intersects the local river level away from
     // grid midpoints. The contour must follow heights, not binary wet flags.

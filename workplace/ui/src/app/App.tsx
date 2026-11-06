@@ -53,6 +53,12 @@ export function installFeatureController(): void {
       setConstructionMode(true);
       return true;
     },
+    openTransport(category) {
+      // Retained construction opens the exact management page without sending
+      // a toolbar control that would replace an in-progress placement tool.
+      patchUiSession({ transportCategory: category });
+      return window.MetroplexUI?.openFeature("transit") ?? false;
+    },
     closeFeature() {
       animateConstructionExit();
       patchUiSession({ activeFeature: null, municipalityTarget: 0 });

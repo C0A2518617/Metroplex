@@ -534,7 +534,17 @@
                             const auto* parked=vehicle && selection.generation!=0U ?
                                 (selection.generation==1U ? landscape_vehicle_pick_index : parcel_vehicle_pick_index).
                                     find(selection.id,selection.generation) : nullptr;
-                            if(parked) {
+                            if(vehicle && selection.generation==5U) {
+                                for(const auto& v:regional_transport.vehicles(regional_transport_height))if(v.id==selection.id) {
+                                    web_inspection.title=v.kind==transport::RegionalTransportKind::BusStop?"路線バス":v.kind==transport::RegionalTransportKind::Harbor?"連絡船":"地域航空機";
+                                    web_inspection.subtitle="公共交通";
+                                    for(const auto& l:regional_transport.state().lines)if(l.id==v.service_id)web_inspection.subtitle=l.name;
+                                    if(const auto* f=regional_transport.facility(v.service_id))web_inspection.subtitle=f->name;
+                                    web_inspection.rows.push_back({"移動速度",ui::format_precise_number(v.speed_kmh,1U)+" km/h"});
+                                    web_inspection.rows.push_back({"乗客",ui::format_precise_number(v.passengers,0U)+" 人"});
+                                    web_inspection_display_name=web_inspection.title;web_inspection.valid=true;break;
+                                }
+                            } else if(parked) {
                                 web_inspection.title="駐車車両";web_inspection.subtitle="駐車中";
                                 web_inspection.rows.push_back({"移動速度","0 km/h"});
                                 web_inspection.rows.push_back({"移動状態","駐車中"});
@@ -1733,7 +1743,11 @@
                              terrain_visualization_mode==graphics::TerrainVisualizationMode::Heatmap?"Heatmap":"None") << "\"}"
                         << ",\"buildingProblems\":" << problem_json.str()
                         << ",\"cityActive\":" << (player_ui.screen == ui::UiScreen::City && !photo_mode && !train_cab_view ? "true" : "false")
-                        << ",\"externalConnected\":" << (visual_goods.metrics().connected_gateways > 0 ? "true" : "false")
+                        << ",\"externalConnected\":" <<
+                            (std::any_of(road_source.segments().begin(),road_source.segments().end(),
+                                [](const auto& road) { return road.capacity > 0.0; }) &&
+                             std::any_of(visual_goods.gateways().begin(),visual_goods.gateways().end(),
+                                [](const auto& gateway) { return gateway.enabled; }) ? "true" : "false")
                         << ",\"audioReady\":" << (audio_backend.ready() ? "true" : "false")
                         << ",\"capabilities\":{\"modularTransportUi\":true,\"constructionCatalog\":true}"
                         ;
@@ -2019,7 +2033,9 @@
                         << ",\"activeTool\":\"" << ui::tool_name(player_ui.tool) << "\""
                         << ",\"roadDistribution\":" << (road_distribution.enabled ? "true" : "false")
                         << ",\"utilityImportEnabled\":" << (road_distribution.import_enabled ? "true" : "false")
-                        << ",\"utilityImportReady\":" << (road_distribution.import_node ? "true" : "false")
+                        << ",\"utilityImportReady\":" << (road_distribution.import_node &&
+                            std::any_of(power_network.generators().begin(), power_network.generators().end(),
+                                [&](const auto& source) { return source.id == road_distribution.import_sources[0] && source.enabled; }) ? "true" : "false")
                         << ",\"utilityImportCapacity\":" << utilities::starter_import_capacity
                         << ",\"utilityImportFee\":" << utilities::starter_import_monthly_fee * game_session.difficulty_config().maintenance_cost_multiplier
                         << ",\"utilityDistrictCount\":" << road_distribution_layout.districts().size()
@@ -2507,6 +2523,7 @@
                         << "\"}";
                     ui_timing_mark(8); // snapshot formatting
                     snapshot << city_systems->snapshot_json(utility_world,visual_development.units());
+                    append_regional_transport_snapshot(snapshot);
                     ui_timing_mark(9); // city systems
                     append_road_builder_snapshot(snapshot);
                     append_asset_builder_snapshot(snapshot);

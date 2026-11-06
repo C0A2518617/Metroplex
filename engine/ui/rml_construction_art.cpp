@@ -80,6 +80,19 @@ void pictogram(Art& a,std::string_view name) {
         a.line(8,3.5F,8,8.5F,3);a.line(16,9.5F,16,14.5F,3);a.line(10,15.5F,10,20.5F,3);
     } else if(name=="ConstructionPin") {
         a.path({{8,3},{16,3},{14,9},{19,14},{5,14},{10,9},{8,3}});a.line(12,14,12,22);
+    } else if(name=="ConstructionBus") {
+        a.path({{5,7},{6,4},{18,4},{19,7},{19,17},{5,17},{5,7}});
+        a.line(6,10,18,10);a.line(12,4,12,10);a.line(7,17,7,20,2);a.line(17,17,17,20,2);
+        a.line(7.5F,14,8.5F,14,2);a.line(15.5F,14,16.5F,14,2);
+    } else if(name=="ConstructionBusStop") {
+        a.line(5,5,19,5,2);a.line(6,5,6,19);a.line(18,5,18,19);
+        a.line(8,14,16,14);a.line(9,14,9,18);a.line(15,14,15,18);
+        a.line(21,4,21,20);a.line(19.5F,6,22.5F,6,2);
+    } else if(name=="ConstructionHarbor") {
+        a.path({{3,14},{21,14},{19,18},{6,18},{3,14}});a.path({{8,14},{8,9},{15,9},{17,14}});
+        a.line(11,9,11,6);a.line(3,21,8,21);a.line(10,21,15,21);a.line(17,21,22,21);
+    } else if(name=="ConstructionAirfield") {
+        a.path({{12,2},{13,9},{21,13},{21,15},{13,13},{13,19},{16,21},{16,22},{12,21},{8,22},{8,21},{11,19},{11,13},{3,15},{3,13},{11,9},{12,2}});
     } else if(name=="ConstructionSignal") {
         a.path({{9,21},{12,8},{15,21}});a.line(7,21,17,21);
         a.path({{7,5},{5,8},{7,11}});a.path({{17,5},{19,8},{17,11}});

@@ -1069,6 +1069,20 @@ float3 roadMaterial(PixelInput input) {
     const float lateral = input.roadCoordinates.x;
     const float longitudinal = input.roadCoordinates.y;
     const bool junction = (input.roadFlags & 1U) != 0U;
+    const bool corridorBand = (input.roadFlags & 2U) != 0U;
+    const uint bandElement = (input.roadFlags >> 8U) & 0xffU;
+    const uint bandSurface = (input.roadFlags >> 16U) & 0xffU;
+    const bool bandMarking = (input.roadFlags & 4U) != 0U;
+    // These bands replace asphalt unconditionally before returning their
+    // colour. Markings still need the complete asphalt base for their fade.
+    // The flags are nointerpolation, so this is uniform for a primitive.
+    const bool asphaltOverwritten = corridorBand && !bandMarking &&
+        (((bandElement >= 1U && bandElement <= 3U) ||
+          (bandElement >= 5U && bandElement <= 13U) ||
+          bandElement == 15U || bandElement == 17U) ||
+         ((bandElement == 4U || bandElement == 22U) &&
+          (bandSurface == 1U || bandSurface == 2U)) ||
+         (input.roadFlags & 8U) != 0U);
     const float roadFootprint=max(length(ddx(input.worldPosition.xz)),
         length(ddy(input.worldPosition.xz)));
     // Photographic road decals belong only to the near material band. World
@@ -1081,6 +1095,7 @@ float3 roadMaterial(PixelInput input) {
             roadFootprint / decalTuning.x)) * decalTuning.y * decalRange : 0.0f;
     const uint roadSeed = seedLo ^ (seedHi * 0x9e3779b9U) ^ 0x51f15e5dU;
     float asphaltPatch = 0.0f;
+    [branch] if (!asphaltOverwritten) {
     [branch] if (detailFade > 0.0f) {
         const float asphaltGrain = water_hash01(input.worldPosition.xz, roadSeed, 0.28f) - 0.5f;
         asphaltPatch = water_hash01(input.worldPosition.xz + float2(13.7f, -9.1f),
@@ -1115,7 +1130,6 @@ float3 roadMaterial(PixelInput input) {
         asphalt *= 1.0f - detailFade * (repair * .29f + wheel * .16f);
     }
 
-    const bool corridorBand = (input.roadFlags & 2U) != 0U;
     if (!junction && detailFade > .001f) {
         const float tracks = exp2(-180.0f*pow(abs(lateral)-.28f,2.0f)) +
             exp2(-180.0f*pow(abs(lateral)-.59f,2.0f));
@@ -1130,6 +1144,7 @@ float3 roadMaterial(PixelInput input) {
         const float crack=antialiasedBand(lateral,crackPath-.19f,.0025f)*
             smoothstep(.63f,.77f,section);
         asphalt*=1-(trench*.22f+crack*.28f)*detailFade;
+    }
     }
     if (corridorBand) {
         const uint elementType = (input.roadFlags >> 8U) & 0xffU;

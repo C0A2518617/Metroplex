@@ -129,25 +129,67 @@ TerrainBrushPreview preview_terrain_brush(
     const auto bounds = brush_bounds(brush);
     result.minimum_x = bounds.minimum_x; result.minimum_z = bounds.minimum_z;
     result.maximum_x = bounds.maximum_x; result.maximum_z = bounds.maximum_z;
-    result.center_height = terrain.sample_render_height(brush.center_x, brush.center_z);
     result.target_height = brush.operation == TerrainEditOperation::Slope ?
         brush.end_height : brush.target_height;
     const auto spacing = terrain.config().sample_spacing;
-    const auto minimum_x = static_cast<std::int64_t>(std::ceil(bounds.minimum_x / spacing));
-    const auto maximum_x = static_cast<std::int64_t>(std::floor(bounds.maximum_x / spacing));
-    const auto minimum_z = static_cast<std::int64_t>(std::ceil(bounds.minimum_z / spacing));
-    const auto maximum_z = static_cast<std::int64_t>(std::floor(bounds.maximum_z / spacing));
+    const auto raw_minimum_x = std::ceil(bounds.minimum_x / spacing);
+    const auto raw_maximum_x = std::floor(bounds.maximum_x / spacing);
+    const auto raw_minimum_z = std::ceil(bounds.minimum_z / spacing);
+    const auto raw_maximum_z = std::floor(bounds.maximum_z / spacing);
+    constexpr double int64_minimum = static_cast<double>(std::numeric_limits<std::int64_t>::min());
+    constexpr double int64_maximum = static_cast<double>(std::numeric_limits<std::int64_t>::max());
+    if (!std::isfinite(raw_minimum_x) || !std::isfinite(raw_maximum_x) ||
+        !std::isfinite(raw_minimum_z) || !std::isfinite(raw_maximum_z) ||
+        raw_minimum_x <= int64_minimum || raw_maximum_x >= int64_maximum ||
+        raw_minimum_z <= int64_minimum || raw_maximum_z >= int64_maximum) {
+        result.error = "terrain brush coordinate range is not representable";
+        return result;
+    }
+    const double width = raw_maximum_x - raw_minimum_x + 1.0;
+    const double height = raw_maximum_z - raw_minimum_z + 1.0;
+    if (width <= 0.0 || height <= 0.0 || width > maximum_brush_samples ||
+        height > maximum_brush_samples || width > maximum_brush_samples / height) {
+        result.error = "terrain brush sample range is empty or too large";
+        return result;
+    }
+    const auto minimum_x = static_cast<std::int64_t>(raw_minimum_x);
+    const auto maximum_x = static_cast<std::int64_t>(raw_maximum_x);
+    const auto minimum_z = static_cast<std::int64_t>(raw_minimum_z);
+    const auto maximum_z = static_cast<std::int64_t>(raw_maximum_z);
+    const auto cells = static_cast<std::int64_t>(terrain.config().resolution - 1U);
+    if (floor_div(minimum_x - 1, cells) < std::numeric_limits<std::int32_t>::min() ||
+        floor_div(maximum_x + 1, cells) > std::numeric_limits<std::int32_t>::max() ||
+        floor_div(minimum_z - 1, cells) < std::numeric_limits<std::int32_t>::min() ||
+        floor_div(maximum_z + 1, cells) > std::numeric_limits<std::int32_t>::max()) {
+        result.error = "terrain brush page range is not representable";
+        return result;
+    }
+    result.center_height = terrain.sample_render_height(brush.center_x, brush.center_z);
     const auto sample = [&terrain, spacing](std::int64_t x, std::int64_t z) {
         return static_cast<double>(terrain.sample_render_height(
             static_cast<double>(x) * spacing, static_cast<double>(z) * spacing));
     };
+    // A smooth brush samples a 3x3 stencil at each point. Adjacent stencils
+    // overlap almost completely, so read each lattice point once per row.
+    std::array<std::vector<double>, 3> smooth_rows;
+    const auto fill_row = [&](std::vector<double>& row, std::int64_t z) {
+        for (std::size_t i = 0U; i < row.size(); ++i)
+            row[i] = sample(minimum_x - 1 + static_cast<std::int64_t>(i), z);
+    };
+    if (brush.operation == TerrainEditOperation::Smooth) {
+        for (auto& row : smooth_rows) row.resize(static_cast<std::size_t>(width) + 2U);
+        for (std::size_t i = 0U; i < smooth_rows.size(); ++i)
+            fill_row(smooth_rows[i], minimum_z - 1 + static_cast<std::int64_t>(i));
+    }
     for (auto z = minimum_z; z <= maximum_z; ++z) {
         for (auto x = minimum_x; x <= maximum_x; ++x) {
             const auto world_x = static_cast<double>(x) * spacing;
             const auto world_z = static_cast<double>(z) * spacing;
             const auto influence = brush_influence(brush, world_x, world_z);
             if (!influence) continue;
-            const auto old_value = sample(x, z);
+            const auto column = static_cast<std::size_t>(x - minimum_x) + 1U;
+            const auto old_value = brush.operation == TerrainEditOperation::Smooth ?
+                smooth_rows[1][column] : sample(x, z);
             const auto weight = weight_for(brush, influence->distance);
             double new_value = old_value;
             if (brush.operation == TerrainEditOperation::RaiseLower)
@@ -158,8 +200,9 @@ TerrainBrushPreview preview_terrain_brush(
                 new_value -= std::abs(brush.strength) * weight;
             else if (brush.operation == TerrainEditOperation::Smooth) {
                 double average = 0.0;
-                for (std::int64_t nz = -1; nz <= 1; ++nz)
-                    for (std::int64_t nx = -1; nx <= 1; ++nx) average += sample(x + nx, z + nz);
+                for (std::size_t nz = 0U; nz < 3U; ++nz)
+                    for (std::size_t nx = 0U; nx < 3U; ++nx)
+                        average += smooth_rows[nz][column + nx - 1U];
                 new_value += (average / 9.0 - new_value) *
                     std::clamp(std::abs(brush.strength), 0.0, 1.0) * weight;
             } else {
@@ -173,10 +216,26 @@ TerrainBrushPreview preview_terrain_brush(
             if (delta > 0.0) result.fill_volume += volume;
             else result.cut_volume += volume;
         }
+        if (brush.operation == TerrainEditOperation::Smooth && z < maximum_z) {
+            smooth_rows[0].swap(smooth_rows[1]);
+            smooth_rows[1].swap(smooth_rows[2]);
+            fill_row(smooth_rows[2], z + 2);
+        }
     }
     result.valid = result.affected_samples != 0U;
     if (!result.valid) result.error = "terrain brush changes no samples";
     return result;
+}
+
+const TerrainBrushPreview& TerrainBrushPreviewCache::evaluate(
+    const TerrainHeightfield& terrain, const TerrainBrush& brush) {
+    if (terrain_ != &terrain || render_revision_ != terrain.render_revision() || !(brush_ == brush)) {
+        preview_ = preview_terrain_brush(terrain, brush);
+        terrain_ = &terrain;
+        render_revision_ = terrain.render_revision();
+        brush_ = brush;
+    }
+    return preview_;
 }
 
 TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const TerrainBrush& brush) {

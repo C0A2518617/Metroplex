@@ -42,6 +42,9 @@
       window.dispatchEvent(new Event('metroplex:news-close-report'));
       document.getElementById('articleLayer')?.classList.remove('open','is-expanded');
       document.getElementById('feedPanel')?.classList.remove('open');
+    } else if(value.action==='transportBus' || value.action==='transportExternal' || value.action==='transportService') {
+      const category=value.action==='transportBus'?'bus':value.action==='transportExternal'?'external':'service';
+      window.MetroplexUI?.openTransport?.(category);schedule();
     } else if(allowed.has(value.action)) {
       document.querySelector(`.tool[data-tool="${value.action}"]`)?.click();schedule();
     }

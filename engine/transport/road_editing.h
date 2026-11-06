@@ -42,6 +42,7 @@ struct RoadPlacementRequest {
     // Metric player-construction envelope. Zero preserves low-level/import
     // geometry operations; the game supplies the selected corridor's width.
     double construction_width = 0.0;
+    bool operator==(const RoadPlacementRequest&) const = default;
 };
 
 struct RoadSegmentReplacement {

@@ -330,6 +330,7 @@ public:
     [[nodiscard]] std::vector<TerrainAuthoredLake> authored_lakes() const;
     [[nodiscard]] TerrainPageCoord page_coord(double world_x, double world_z) const noexcept;
     [[nodiscard]] const TerrainPage* find_page(TerrainPageCoord coord) const noexcept;
+    [[nodiscard]] bool has_edited_surface(double world_x, double world_z) const noexcept;
     [[nodiscard]] std::span<const TerrainPage* const> resident_pages() const noexcept { return page_views_; }
     // Includes resident and evicted edits without copying their height arrays.
     // Deterministic z/x ordering matches capture_persistent_state().
@@ -356,6 +357,10 @@ public:
     // across calls bypasses that).
     void notify_render_content_changed() noexcept {
         ++render_revision_;
+        ++fixed_water_edit_revision_;
+        // A bounded worker snapshot may share the complete immutable coast
+        // classification. Once mutated, it must use its own terrain instead.
+        fixed_water_source_.reset();
         for (auto& entry : pages_) entry.second.invalidate_state_hash();
         for (auto& entry : stored_pages_) entry.second.invalidate_state_hash();
     }
@@ -363,11 +368,13 @@ public:
     bool restore_persistent_state(const TerrainPersistentState& state, std::string* error = nullptr);
 
 private:
+    struct FixedWaterConnectivity;
     [[nodiscard]] std::uint64_t render_config_hash() const noexcept;
     [[nodiscard]] std::uint64_t hash_pages(bool edited_only, bool use_page_cache = false) const noexcept;
     [[nodiscard]] TerrainPage generate_page(TerrainPageCoord coord) const;
-    [[nodiscard]] TerrainAuthoredSurfaceSample apply_coast_surface_edits(
+    [[nodiscard]] TerrainAuthoredSurfaceSample apply_fixed_water_edits(
         TerrainAuthoredSurfaceSample surface, double world_x, double world_z) const noexcept;
+    [[nodiscard]] bool fixed_water_connected(double world_x, double world_z) const noexcept;
     [[nodiscard]] float generated_height(std::int64_t sample_x, std::int64_t sample_z) const noexcept;
     void publish_pages(bool changed = true);
     void swap_contents(TerrainHeightfield& other) noexcept;
@@ -382,6 +389,14 @@ private:
     std::vector<const TerrainPage*> page_views_;
     TerrainResidencyMetrics residency_metrics_{};
     std::uint64_t render_revision_ = 1U;
+    // Lazily derived when an edited, originally dry fixed-datum waterway is
+    // below its water level. It is not save data and changes no terrain heights.
+    std::uint64_t fixed_water_edit_revision_ = 1U;
+    mutable std::mutex fixed_water_mutex_;
+    mutable std::shared_ptr<const FixedWaterConnectivity> fixed_water_connectivity_;
+    // Tile snapshots keep only a local edited halo. Share the whole-world
+    // immutable source so a canal connected several pages away stays connected.
+    std::shared_ptr<const TerrainHeightfield> fixed_water_source_;
     // Copies start with an empty cache and their own mutex. Workers may retain
     // earlier snapshots after this one-entry cache is replaced.
     mutable std::mutex world_snapshot_mutex_;

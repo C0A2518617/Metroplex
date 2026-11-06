@@ -146,6 +146,7 @@
                     advisor_inputs.operating_balance = visual_finance.metrics().operating_balance;
                     advisor_inputs.cash = visual_finance.cash_balance();
                     advisor_inputs.reserve_ratio = visual_finance.metrics().reserve_ratio;
+                    advisor_inputs.reserve_ratio_available = visual_finance.metrics().fiscal_period > 0U;
                     advisor_inputs.debt_ratio = visual_finance.metrics().debt_to_revenue_ratio;
                     advisor_inputs.debt_service_stress = visual_finance.metrics().debt_service_to_revenue_ratio;
                     advisor_inputs.fiscal_stress = visual_finance.fiscal_stress_index();
@@ -267,6 +268,8 @@
                     news_inputs.commuting_burden = advisor_inputs.commuting_burden;
                     news_inputs.healthcare_capacity = advisor_inputs.civic_capacity[2];
                     news_inputs.education_capacity = advisor_inputs.civic_capacity[3];
+                    news_inputs.healthcare_available = advisor_inputs.civic_has_demand[2];
+                    news_inputs.education_available = advisor_inputs.civic_has_demand[3];
                     news_inputs.achieved_milestone_mask = milestone_mask;
                     news_inputs.active_events = news_events;
                     news_inputs.journal_enabled = true;

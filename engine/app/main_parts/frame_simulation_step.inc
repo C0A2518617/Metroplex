@@ -23,6 +23,10 @@
                         break;
                     }
                     ++utility_tick;
+                    refresh_regional_transport();
+                    invalidate_stale_regional_construction_access();
+                    regional_transport.advance(simulation_tick_period,
+                        economy::service_hours_per_city_month/static_cast<double>(game::realtime_ticks_per_city_month));
                     (void)visual_demography.begin_tick(utility_tick, utility_world.total_population());
                     const auto disaster_report = disasters.advance(utility_tick, parcel_buildings,
                         road_source, rail_network, power_network, terrain_heightfield,
@@ -453,8 +457,12 @@
                                     for(std::size_t i=0;i<mode_caps.size();++i)
                                         mode_caps[i]*=city_systems->shared_service_ratio(i,regional::SharedServiceKind::Transit);
                                     (void)rail_network.apply_modal_demand_limits(mode_caps);
-                                    visual_transport.set_rail_shares(rail_network.demand().chunk_share);
+                                    auto transit_shares=rail_network.demand().chunk_share;
+                                    for(std::size_t i=0;i<transit_shares.size()&&i<regional_bus_shares.size();++i)
+                                        transit_shares[i]=std::clamp(transit_shares[i]+(1-transit_shares[i])*regional_bus_shares[i],0.0,1.0);
+                                    visual_transport.set_rail_shares(transit_shares);
                                 }
+                                if (utility_tick % visual_goods.config().update_period == 0U) sync_regional_goods_access();
                                 (void)visual_goods.tick(utility_tick, utility_world, visual_economy, visual_land_use, visual_transport, routing, transport_mapping);
                                 if (measure_simulation)
                                     for (std::size_t i = 0; i < 8; ++i)
@@ -481,6 +489,16 @@
                                                 construction_market.reachable_chunks.push_back(chunk);
                                     construction_market.enabled = !construction_market.reachable_chunks.empty() &&
                                         construction_market.external_capital_index > 0.0 && construction_market.external_import_index > 0.0;
+                                    if (!regional_transport.state().connections.empty()) {
+                                        const auto frontages = visual_goods.construction_reachable_frontages(utility_tick, routing);
+                                        std::vector<building::ParcelReference> reachable;
+                                        const auto parcels = parcel_buildings.parcels();
+                                        if (frontages.size() == parcels.size()) {
+                                            for (std::size_t i = 0; i < frontages.size(); ++i)
+                                                if (frontages[i]) reachable.push_back({parcels[i].id, parcels[i].generation});
+                                        }
+                                        parcel_buildings.set_private_development_parcel_access(true, reachable);
+                                    } else parcel_buildings.set_private_development_parcel_access(false,{});
                                     (void)parcel_buildings.set_private_development_market(std::move(construction_market), delivery_capacity);
                                 }
                             });
@@ -507,6 +525,23 @@
                             }
                             visual_goods.apply_economy_feedback(visual_economy);
                             visual_transport.apply_economy_feedback(visual_economy);
+                        } else if (utility_tick % visual_goods.config().update_period == 0U) {
+                            // Last-road removal must publish a fresh no-access
+                            // goods result rather than retaining old imports.
+                            sync_regional_goods_access();
+                            transport::ChunkAccessMapping missing;
+                            missing.access_nodes.assign(utility_world.chunks().size(),
+                                std::numeric_limits<transport::RoadNodeId>::max());
+                            (void)visual_goods.tick(utility_tick,utility_world,visual_economy,visual_land_use,
+                                visual_transport,routing,missing);
+                            if (visual_goods.metrics().updated) {
+                                building::PrivateDevelopmentMarketInput closed;
+                                closed.goods_update_tick = utility_tick;
+                                if (!regional_transport.state().connections.empty())
+                                    parcel_buildings.set_private_development_parcel_access(true,{});
+                                (void)parcel_buildings.set_private_development_market(std::move(closed),0.0);
+                                visual_goods.apply_economy_feedback(visual_economy);
+                            }
                         }
                         auto visual_logistics_inputs = std::vector<land_use::LandUseLogisticsInput>(
                             visual_land_use.logistics_inputs().begin(), visual_land_use.logistics_inputs().end());
@@ -673,7 +708,7 @@
                             frame_phases.civic_inner_ms[i] += civic_inner[i];
                     });
                     measure_simulation_phase(frame_simulation_diagnostics.parcel_updates_ms, [&] {
-                        const std::array ic_key{road_source.change_stamp(), metro_overview_generation,
+                        const std::array ic_key{road_source.committed_change_stamp(), metro_overview_generation,
                             utility_tick / game::realtime_ticks_per_city_month};
                         if (!interchange_access_key || *interchange_access_key != ic_key) {
                             interchange_access.rebuild(road_source);
@@ -929,8 +964,10 @@
                             visual_economy.cycle_state().output,
                             visual_economy.cycle_state().growth);
                         visual_finance.set_rail_cash_flow(
-                            economy::monthly_from_hourly(rail_network.demand().fare_per_hour) * rail::ledger_units_per_fare_unit,
-                            economy::monthly_from_hourly(rail_network.demand().operating_per_hour));
+                            economy::monthly_from_hourly(rail_network.demand().fare_per_hour) * rail::ledger_units_per_fare_unit+
+                                std::accumulate(regional_transport.services().begin(),regional_transport.services().end(),0.0,[](double sum,const auto& s){return sum+s.monthly_revenue;}),
+                            economy::monthly_from_hourly(rail_network.demand().operating_per_hour)+
+                                std::accumulate(regional_transport.services().begin(),regional_transport.services().end(),0.0,[](double sum,const auto& s){return sum+s.monthly_cost;})*game_session.difficulty_config().maintenance_cost_multiplier);
                         refresh_regional_tax_inputs();
                         (void)visual_finance.tick(utility_tick, utility_world, visual_economy,
                             visual_housing, visual_land_use, visual_civic, road_source);

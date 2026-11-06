@@ -848,7 +848,8 @@ void RoadNetworkSource::refresh_spatial_index() {
 RoadSourceEditTransaction::RoadSourceEditTransaction(RoadNetworkSource& source)
     : source_(&source), topology_version_(source.topology_version_),
       cost_capacity_version_(source.cost_capacity_version_), next_node_id_(source.next_node_id_),
-      next_segment_id_(source.next_segment_id_), spatial_metrics_(source.spatial_update_metrics_) {
+      next_segment_id_(source.next_segment_id_), initial_change_stamp_(source.change_stamp_),
+      spatial_bucket_size_(source.spatial_bucket_size_), spatial_metrics_(source.spatial_update_metrics_) {
     if (source.active_transaction_ != nullptr) throw std::logic_error("nested road source transactions are not supported");
     journal_.reserve(32U);
     affected_nodes_.reserve(32U);
@@ -1048,6 +1049,8 @@ bool RoadSourceEditTransaction::validate_local(std::string* error) const {
 void RoadSourceEditTransaction::commit() noexcept {
     if (source_ == nullptr) return;
     metrics_.journal_entries = journal_.size();
+    if (source_->change_stamp_ != initial_change_stamp_)
+        source_->committed_change_stamp_ = source_->change_stamp_;
     source_->active_transaction_ = nullptr;
     source_ = nullptr;
 }
@@ -1075,6 +1078,10 @@ void RoadSourceEditTransaction::rollback() noexcept {
     source_->next_segment_id_ = next_segment_id_;
     source_->spatial_update_metrics_ = spatial_metrics_;
     source_->active_transaction_ = nullptr;
+    // Spatial configuration is not journalled, so preserve its invalidation
+    // even if a caller changes it inside a transaction that then rolls back.
+    if (source_->spatial_bucket_size_ != spatial_bucket_size_)
+        source_->committed_change_stamp_ = source_->change_stamp_;
     source_ = nullptr;
 }
 

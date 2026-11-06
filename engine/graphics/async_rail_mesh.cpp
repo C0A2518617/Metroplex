@@ -64,6 +64,7 @@ bool RailMeshInput::operator==(const RailMeshInput& other) const noexcept {
         road_stamp == other.road_stamp && terrain_hash == other.terrain_hash &&
         static_slice_revision == other.static_slice_revision &&
         visual_invalidation == other.visual_invalidation && lod == other.lod &&
+        include_underground == other.include_underground &&
         bounds.minimum_x == other.bounds.minimum_x && bounds.minimum_y == other.bounds.minimum_y &&
         bounds.maximum_x == other.bounds.maximum_x && bounds.maximum_y == other.bounds.maximum_y;
 }
@@ -91,7 +92,7 @@ bool RailMeshSchedule::finish(const RailMeshResult* result) noexcept {
         running_generation_ == requested_generation_ && running_generation_ != committed_generation_ &&
         *running_ == *requested_ && result->request_generation == running_generation_ &&
         result->scene_epoch == running_epoch_ && result->world_identity == running_->world_identity &&
-        result->lod == running_->lod &&
+        result->lod == running_->lod && result->include_underground == running_->include_underground &&
         result->bounds.minimum_x == running_->bounds.minimum_x &&
         result->bounds.minimum_y == running_->bounds.minimum_y &&
         result->bounds.maximum_x == running_->bounds.maximum_x &&
@@ -159,7 +160,7 @@ bool AsyncRailMesh::prepare(const rail::RailNetwork& rail,
     auto& state = *state_;
     const auto rail_hash = rail_static_visual_signature(rail);
     const auto terrain_hash = terrain.render_content_hash();
-    if (state.scene && state.rail_hash == rail_hash && state.road_stamp == roads.change_stamp() &&
+    if (state.scene && state.rail_hash == rail_hash && state.road_stamp == roads.committed_change_stamp() &&
         state.terrain_hash == terrain_hash && state.visual_invalidation == visual_invalidation &&
         state.scene->static_station_information == static_station_information) return false;
     if (!state.terrain_snapshot || state.terrain_snapshot_hash != terrain_hash) {
@@ -169,14 +170,14 @@ bool AsyncRailMesh::prepare(const rail::RailNetwork& rail,
     auto scene = std::make_shared<State::Scene>(rail, roads, state.terrain_snapshot, static_station_information);
     ++state.epoch;
     state.rail_hash = rail_hash;
-    state.road_stamp = roads.change_stamp();
+    state.road_stamp = roads.committed_change_stamp();
     state.terrain_hash = terrain_hash;
     state.visual_invalidation = visual_invalidation;
     state.scene = std::move(scene);
     return true;
 }
 bool AsyncRailMesh::request(RoadRenderBounds bounds, CorridorRenderLod lod, bool prepare_presentation,
-    std::uint64_t generation) {
+    std::uint64_t generation, bool include_underground) {
     auto& state = *state_;
     if (busy()) return false;
     if (!state.scene || !metro_bounds_valid(bounds))
@@ -187,16 +188,17 @@ bool AsyncRailMesh::request(RoadRenderBounds bounds, CorridorRenderLod lod, bool
     state.requested_generation = request_generation;
     auto task = std::make_shared<std::packaged_task<State::Output()>>(
         [scene = state.scene, epoch = state.epoch, world_identity = state.world_identity,
-            request_generation, bounds, lod, prepare_presentation] {
+            request_generation, bounds, lod, prepare_presentation, include_underground] {
             const auto started = std::chrono::steady_clock::now();
             std::vector<RailObjectRenderRange> object_ranges;
             auto mesh = build_rail_mesh(scene->rail, 0.0, scene->terrain.get(), &bounds, &scene->roads,
-                lod, scene->static_station_information, true, false, &object_ranges);
+                lod, scene->static_station_information, true, false, &object_ranges, include_underground);
             RailMeshResult result{std::move(mesh), bounds, lod};
             result.object_ranges=std::move(object_ranges);
             result.scene_epoch = epoch;
             result.world_identity = world_identity;
             result.request_generation = request_generation;
+            result.include_underground = include_underground;
             if (prepare_presentation) {
                 const auto presentation_started = std::chrono::steady_clock::now();
                 result.presentation.emplace(std::move(result.mesh));

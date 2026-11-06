@@ -88,6 +88,13 @@ const snapshotFields = shape({
     },["id","name"])),
     paint:shape({...fields("active erase canUndo",boolean),...fields("radius target cellSize revision",number)}),
   }),
+  regionalTransport:shape({
+    ...fields("tool selected journeys arrivals",number),status:text,pendingStops:numericList,
+    costs:shape({...fields("busStop harbor airfield",number)}),
+    connections:list(shape({...fields("id kind x z",number),name:text,connected:boolean},["id","kind","name","x","z","connected"])),
+    facilities:list(shape({...fields("id kind x z passengersPerHour monthlyRevenue monthlyCost",number),name:text,connected:boolean},["id","kind","name","x","z","connected"])),
+    lines:list(shape({...fields("id buses passengers passengersPerHour monthlyRevenue monthlyCost",number),name:text,enabled:boolean,connected:boolean,stops:numericList},["id","name","buses","passengers","enabled","connected","stops"])),
+  },["tool","selected","journeys","arrivals","status","pendingStops","connections","facilities","lines"]),
   development:shape({
     ...fields("zoneCells frontageCells formedParcels parcels buildings underConstruction population developmentThreshold powerService waterService sewageService",number),
     pressureByUse:numericList,vacancyByUse:numericList,rejectionsByUse:list(numericList),

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <optional>
 
 namespace {
 using namespace metroplex;
@@ -85,6 +86,67 @@ int main() {
     CHECK(connected.logistics().state_hash() == first_hash);
     CHECK(!connected.tick(119U, world, economy, empty_rail, roads, mapping, gateways, 0.0));
     CHECK(connected.tick(120U, world, economy, empty_rail, roads, mapping, gateways, 0.0));
+
+    // External gateway modes come from physical infrastructure, by ID rather
+    // than input order. The logistics forecast must not post a second trade
+    // to the authoritative economy, and a disconnected rail link cannot be
+    // used as if it were a road.
+    {
+        const std::vector<transport::GoodsGateway> physical_gateways{
+            {14U, 0U, 5000.0, 5000.0, 5000.0, 5000.0, 1.0, 1.0, true},
+            {11U, 0U, 5000.0, 5000.0, 5000.0, 5000.0, 1.0, 1.0, true},
+            {13U, 1U, 5000.0, 5000.0, 5000.0, 5000.0, 1.0, 1.0, true},
+            {12U, 1U, 5000.0, 5000.0, 5000.0, 5000.0, 1.0, 1.0, true},
+            {15U, 0U, 5000.0, 5000.0, 5000.0, 5000.0, 1.0, 1.0, false}};
+        const std::vector<std::pair<std::uint64_t, freight::ConnectionMode>> modes{
+            {13U, freight::ConnectionMode::Port}, {12U, freight::ConnectionMode::Rail},
+            {14U, freight::ConnectionMode::Airport}};
+        simulation::CityNetworkSystems regional(2U);
+        regional.set_gateway_modes(modes);
+        const auto economy_before = economy.totals();
+        CHECK(regional.tick(0U, world, economy, empty_rail, roads, mapping, physical_gateways));
+        const auto economy_after = economy.totals();
+        CHECK(economy_after.imports == economy_before.imports);
+        CHECK(economy_after.exports == economy_before.exports);
+        CHECK(economy_after.cumulative_trade == economy_before.cumulative_trade);
+        CHECK(economy_after.inventory == economy_before.inventory);
+        CHECK(economy_after.tax_base == economy_before.tax_base);
+        CHECK(regional.logistics().metrics().external_throughput > 0.0);
+        CHECK(regional.logistics().metrics().conservation_residual < 1.0e-9);
+        const auto check_modes = [&](const simulation::CityNetworkSystems& systems) {
+            const auto actual = systems.logistics().connections();
+            if (actual.size() != physical_gateways.size()) return false;
+            const auto mode_of = [&](std::uint64_t id) -> std::optional<freight::ConnectionMode> {
+                const auto found = std::find_if(actual.begin(), actual.end(),
+                    [id](const auto& value) { return value.id == id; });
+                return found == actual.end() ? std::nullopt : std::optional{found->mode};
+            };
+            return mode_of(11U) == freight::ConnectionMode::Road &&
+                mode_of(12U) == freight::ConnectionMode::Rail &&
+                mode_of(13U) == freight::ConnectionMode::Port &&
+                mode_of(14U) == freight::ConnectionMode::Airport;
+        };
+        CHECK(check_modes(regional));
+        const auto disabled = std::find_if(regional.logistics().connections().begin(),
+            regional.logistics().connections().end(), [](const auto& value) { return value.id == 15U; });
+        CHECK(disabled != regional.logistics().connections().end() && !disabled->enabled);
+
+        simulation::CityNetworkSystems restored_modes(0U);
+        std::string restore_error;
+        CHECK(restored_modes.restore_persistent_state(regional.capture_persistent_state(), &restore_error));
+        CHECK(check_modes(restored_modes)); // Saved logistics retains physical mode before the next tick.
+        restored_modes.set_gateway_modes(modes); // Re-derived from the restored physical network.
+        CHECK(restored_modes.tick(120U, world, economy, empty_rail, roads, mapping, physical_gateways));
+        CHECK(check_modes(restored_modes));
+        CHECK(restored_modes.validate_invariants());
+
+        simulation::CityNetworkSystems rail_only(2U);
+        rail_only.set_gateway_modes({{12U, freight::ConnectionMode::Rail}});
+        CHECK(rail_only.tick(0U, world, economy, empty_rail, roads, mapping,
+            std::span<const transport::GoodsGateway>(&physical_gateways[3], 1U)));
+        CHECK(rail_only.logistics().metrics().external_throughput == 0.0);
+        CHECK(rail_only.logistics().metrics().rail_freight == 0.0);
+    }
 
     // Restoring continuation must retain policy, carried stocks, smoothing and
     // cadence; route caches are derived and may be rebuilt independently.

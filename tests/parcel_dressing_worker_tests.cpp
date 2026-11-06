@@ -9,6 +9,7 @@
 #include <map>
 #include <stdexcept>
 #include <thread>
+#include <utility>
 using namespace metroplex;
 namespace {
 void require(bool value,const char* message){if(!value)throw std::runtime_error(message);}
@@ -146,10 +147,58 @@ void selectable_individuals(){
         require(picked && !index.mesh(range).indices.empty(),"parcel individual ray did not hit its rendered body");
     }
 }
+
+void coastal_private_ground_stays_near_its_lot() {
+    building::ParcelBuildingConfig config;
+    config.minimum_area=40; config.minimum_frontage=4; config.maximum_frontage=16;
+    building::ParcelBuildingSystem city(1,config);
+    std::vector<building::ParcelFormationInput> formation(1);
+    formation[0].use_explicit_candidates=true;
+    for (double x : {30.0, 90.0}) {
+        building::ParcelFormationInput::Candidate candidate;
+        candidate.footprint={x,40.0,10.0,11.0,0.0};
+        candidate.road_id=1; candidate.land_use=building::BuildingUse::Commercial;
+        formation[0].candidates.push_back(candidate);
+    }
+    (void)city.rebuild_dirty(formation);
+    std::vector<building::BuildingCreationRequest> requests;
+    for (const auto& parcel : city.parcels()) {
+        building::BuildingEntity entity; entity.asset_id=1; entity.floor_area=110;
+        entity.land_use=building::BuildingUse::Commercial;
+        entity.use_shares={0,1,0,0,0}; entity.lifecycle=building::BuildingLifecycleState::Active;
+        requests.push_back({{parcel.id,parcel.generation},entity});
+    }
+    const auto created=city.create_buildings(requests);
+    require(created.size()==2 && created[0].id && created[1].id,"coastal lot fixture");
+    std::vector<graphics::ParcelDressingFallback> visible_buildings;
+    for (const auto& reference : created) {
+        const auto* entity=std::as_const(city).find(reference);
+        const auto* parcel=entity?std::as_const(city).find(entity->parcel):nullptr;
+        require(parcel!=nullptr,"coastal visible building fixture");
+        visible_buildings.push_back({reference.id,parcel->footprint});
+    }
+    terrain::TerrainConfig tc; tc.fixture=terrain::TerrainFixture::Coastal;
+    tc.generator_version=terrain::terrain_generator_japanese_coast_v20_version;
+    tc.seed=1000; terrain::TerrainHeightfield terrain(tc);
+    graphics::parcel_ground::Plan plan;
+    plan.corridors.push_back({{0,30},{120,30},3.25});
+    plan.prepare(city.parcels());
+    assets::GrowableBuildingCatalog catalog; catalog.reset_to_builtins();
+    const graphics::ParcelDressingOptions options{{true,10000,10000,1},true};
+    const auto tile=graphics::build_parcel_dressing_tile(city,catalog,terrain,plan,{}, visible_buildings, options,{0,0});
+    require(!tile.mesh.vertices.empty(),"coastal lot ground was not rendered");
+    for (const auto& vertex : tile.mesh.vertices) {
+        const auto x=vertex.position[0], z=vertex.position[2];
+        const bool near_first=std::abs(x-30.0F)<=8.1F && std::abs(z-40.0F)<=8.6F;
+        const bool near_second=std::abs(x-90.0F)<=8.1F && std::abs(z-40.0F)<=8.6F;
+        require(near_first || near_second,"coastal lot paved a distant undeveloped field");
+    }
+}
 }
 int main(){
     try{
         selectable_individuals();
+        coastal_private_ground_stays_near_its_lot();
         assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
         building::ParcelBuildingConfig config;
         config.chunk_world_size=16;config.minimum_area=20;config.minimum_frontage=4;config.maximum_frontage=16;

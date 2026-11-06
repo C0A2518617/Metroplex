@@ -11,11 +11,11 @@ struct RiparianStreamJob {
     std::shared_ptr<const terrain::TerrainHeightfield> terrain;
     std::shared_ptr<const transport::RoadNetworkSource> roads;
     std::vector<building::ParcelFootprint> parcels;
-    std::array<std::uint64_t,4> key{}; // world epoch, terrain, roads, buildings
+    std::array<std::uint64_t,5> key{}; // world epoch, terrain, roads, buildings, facilities
     std::int32_t x{}, z{};
 };
 struct RiparianStreamResult {
-    std::array<std::uint64_t,4> key{};
+    std::array<std::uint64_t,5> key{};
     std::int32_t x{}, z{};
     std::shared_ptr<const RoadRenderMesh> mesh;
     double generation_ms{};

@@ -16,6 +16,7 @@
 #include "engine/assets/business_identity.h"
 #include "engine/graphics/parcel_life_dressing.h"
 #include "engine/graphics/residential_buildings.h"
+#include "engine/terrain/terrain_footprint.h"
 
 #include <algorithm>
 #include <bit>
@@ -1617,13 +1618,17 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
 } // namespace
 
 struct GrowableRevisionCache::State {
-    struct Entry { std::array<double, 5> footprint; BuildingGroundingSample grounding; };
+    struct Entry {
+        std::array<double, 5> footprint;
+        BuildingGroundingSample grounding;
+        std::uint64_t terrain_dependency = 0U, checked_epoch = 0U;
+    };
     std::unordered_map<building::BuildingId, Entry> entries;
     // References to unordered_map elements survive rehash. Clear the matching
     // slot before eviction; this is only a lookup shortcut, not a second cache.
     std::array<Entry*, 32768U> dense_entries{};
     std::deque<building::BuildingId> order;
-    std::uint64_t terrain_hash = 0U;
+    std::uint64_t terrain_hash = 0U, terrain_epoch = 0U;
     bool has_terrain = false, valid = false;
 };
 GrowableRevisionCache::GrowableRevisionCache() : state_(std::make_unique<State>()) {}
@@ -1631,14 +1636,22 @@ GrowableRevisionCache::~GrowableRevisionCache() = default;
 std::size_t GrowableRevisionCache::size() const noexcept { return state_->entries.size(); }
 void GrowableRevisionCache::prepare(const terrain::TerrainHeightfield* terrain) {
     const auto hash = terrain != nullptr ? terrain->render_content_hash() : 0U;
-    if (!state_->valid || state_->has_terrain != (terrain != nullptr) || state_->terrain_hash != hash) {
+    const bool changed = !state_->valid || state_->has_terrain != (terrain != nullptr) || state_->terrain_hash != hash;
+    if (!changed) return;
+    // Retain unaffected footprints when any other page is edited. A wrap or
+    // transition to/from no terrain clears everything conservatively.
+    if (!state_->valid || state_->has_terrain != (terrain != nullptr) ||
+        state_->terrain_epoch == std::numeric_limits<std::uint64_t>::max()) {
         state_->entries.clear();
         state_->dense_entries.fill(nullptr);
         state_->order.clear();
-        state_->terrain_hash = hash;
-        state_->has_terrain = terrain != nullptr;
-        state_->valid = true;
+        state_->terrain_epoch = 0U;
+    } else {
+        ++state_->terrain_epoch;
     }
+    state_->terrain_hash = hash;
+    state_->has_terrain = terrain != nullptr;
+    state_->valid = true;
 }
 BuildingGroundingSample GrowableRevisionCache::sample(const terrain::TerrainHeightfield* terrain,
     building::BuildingId id, const building::ParcelFootprint& footprint) {
@@ -1650,9 +1663,16 @@ BuildingGroundingSample GrowableRevisionCache::sample(const terrain::TerrainHeig
         const auto found = state_->entries.find(id);
         if (found != state_->entries.end()) entry = &found->second;
     }
-    if (entry != nullptr && entry->footprint == key) return entry->grounding;
+    if (entry != nullptr && entry->footprint == key &&
+        entry->checked_epoch == state_->terrain_epoch) return entry->grounding;
+    const auto dependency = terrain != nullptr ? metroplex::terrain::footprint_render_height_dependency_hash(
+        *terrain, {footprint.center_x,footprint.center_z,footprint.width,footprint.depth,footprint.rotation}) : 0U;
+    if (entry != nullptr && entry->footprint == key && entry->terrain_dependency == dependency) {
+        entry->checked_epoch = state_->terrain_epoch;
+        return entry->grounding;
+    }
     const auto sample = sample_building_grounding(terrain, key[0], key[1], key[2], key[3], key[4]);
-    if (entry != nullptr) *entry = {key, sample};
+    if (entry != nullptr) *entry = {key, sample, dependency, state_->terrain_epoch};
     else {
         if (state_->entries.size() >= 32768U) {
             const auto expired = state_->order.front();
@@ -1661,7 +1681,7 @@ BuildingGroundingSample GrowableRevisionCache::sample(const terrain::TerrainHeig
             state_->entries.erase(expired);
             state_->order.pop_front();
         }
-        const auto [inserted, unused] = state_->entries.emplace(id, State::Entry{key, sample});
+        const auto [inserted, unused] = state_->entries.emplace(id, State::Entry{key, sample, dependency, state_->terrain_epoch});
         if (id < state_->dense_entries.size())
             state_->dense_entries[static_cast<std::size_t>(id)] = &inserted->second;
         state_->order.push_back(id);

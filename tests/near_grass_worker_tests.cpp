@@ -54,7 +54,7 @@ int main() {
         while (!(result=worker.poll()) && std::chrono::steady_clock::now()<deadline)
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         if (!result || worker.busy()) throw std::runtime_error("worker did not complete");
-        std::array<std::uint64_t,12U> key{}; key[0]=7;
+        std::array<std::uint64_t,13U> key{}; key[0]=7;
         if (!result->matches(3,4,key) || result->matches(4,4,key))
             throw std::runtime_error("camera identity was not preserved");
         ++key[0];

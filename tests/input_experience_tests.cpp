@@ -42,6 +42,10 @@ int main() {
     CHECK(!valid(R"({"type":"uiInputCapture","modal":true,"text":false})"));
     CHECK(!valid(R"({"type":"uiInputCapture","modal":1,"text":false,"pointer":false})"));
     CHECK(!valid(R"({"type":"uiInputCapture","modal":false,"text":false,"pointer":false,"sidePanel":true})"));
+    CHECK(valid(R"({"type":"worldHover","active":true})"));
+    CHECK(valid(R"({"type":"worldHover","active":false})"));
+    CHECK(!valid(R"({"type":"worldHover","active":1})"));
+    CHECK(!valid(R"({"type":"worldHover"})"));
 
 #ifdef _WIN32
     DiagnosticCityInputContext city{

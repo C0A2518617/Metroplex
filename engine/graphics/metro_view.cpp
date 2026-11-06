@@ -1385,7 +1385,8 @@ MetroOverviewMesh build_metro_overview(
             if (const auto found=vertex_indices.find(key);found!=vertex_indices.end()) return found->second;
             const double wx=world_x(doubled_x*.5),wz=world_z(doubled_z*.5);
             const auto surface=heightfield.sample_landscape_surface(wx,wz);
-            const bool wet=surface.height<=regional_water_level;
+            const bool wet=surface.height<=regional_water_level &&
+                (!heightfield.has_edited_surface(wx,wz) || surface.authored.water);
             const double h=wet?regional_water_level:surface.height;
             const double dx=wet?0.0:(heightfield.sample_render_height(wx+8.0,wz)-
                 heightfield.sample_render_height(wx-8.0,wz))/16.0;
@@ -2093,6 +2094,21 @@ MetroOverviewMesh build_metro_resident_landscape(
     const bool editable_coast=terrain::terrain_generator_is_japanese_coast(heightfield.config().generator_version);
     const auto edited_coast_pages=editable_coast ? heightfield.edited_page_coords() :
         std::vector<terrain::TerrainPageCoord>{};
+    // Inland road/rail cuts do not change the ocean. Replacing the entire
+    // analytic sea with a differently tessellated, ground-clipped surface on
+    // every such edit makes the distant shoreline jump during terrain work.
+    // A connected new inlet must cross a page touching the original coast;
+    // reclaimed seabed can occur anywhere on its seaward side.
+    const bool edited_ocean = std::any_of(edited_coast_pages.begin(), edited_coast_pages.end(),
+        [&](terrain::TerrainPageCoord page) {
+            const double extent = heightfield.page_extent();
+            const double z = static_cast<double>(page.z) * extent;
+            const auto& config = heightfield.config();
+            const double coast = std::max({terrain::japanese_coast_x_for_config(config,z),
+                terrain::japanese_coast_x_for_config(config,z+extent*.5),
+                terrain::japanese_coast_x_for_config(config,z+extent)});
+            return static_cast<double>(page.x)*extent <= coast + extent;
+        });
     const double minimum_size=editable_coast ? std::min(4.0,heightfield.config().sample_spacing) :
         terrain::terrain_generator_is_alpine_blueprint(heightfield.config().generator_version)?1.0:4.0;
     result.bounds={std::floor(requested_bounds.minimum_x/root_size)*root_size,
@@ -2549,7 +2565,7 @@ MetroOverviewMesh build_metro_resident_landscape(
     result.core_vertex_count=result.terrain.vertices.size();
     sort_triangles_spatially(result.terrain.vertices,result.terrain.indices);
     result.core_index_count=result.terrain.indices.size();
-    if(include_water && terrain::terrain_generator_is_japanese_coast(heightfield.config().generator_version) && edited_coast_pages.empty()) {
+    if(include_water && editable_coast && !edited_ocean) {
         // The sea is one plane with a known shoreline. Do not copy every
         // underground terrain triangle into it: the water does not need
         // the seabed's terrain tessellation in the metropolitan fallback.
@@ -2557,10 +2573,11 @@ MetroOverviewMesh build_metro_resident_landscape(
         constexpr std::array<double,8> offsets{0.0,1.0,4.0,16.0,64.0,256.0,2048.0,1.e9};
         std::uint32_t previous=0;
         bool first=true;
-        double z=result.bounds.minimum_y;
-        for(;;) {
-            const double edge=std::clamp(terrain::japanese_coast_x_for_config(heightfield.config(),z),
+        const auto coast_at = [&](double z) {
+            return std::clamp(terrain::japanese_coast_x_for_config(heightfield.config(),z),
                 result.bounds.minimum_x,result.bounds.maximum_x);
+        };
+        const auto emit_row = [&](double z, double edge) {
             const auto base=static_cast<std::uint32_t>(result.terrain.vertices.size());
             for(const auto offset:offsets) {
                 const double x=std::max(result.bounds.minimum_x,edge-offset);
@@ -2575,10 +2592,32 @@ MetroOverviewMesh build_metro_resident_landscape(
                 result.terrain.indices.insert(result.terrain.indices.end(),
                     {previous+i,previous+i+1,base+i,previous+i+1,base+i+1,base+i});
             first=false;previous=base;
-            if(z>=result.bounds.maximum_y)break;
-            const double distance=std::abs(z-focus.y);
-            const double step=distance<1024.0?8.0:distance<8192.0?64.0:256.0;
-            z=std::min(result.bounds.maximum_y,z+step);
+        };
+        // The previous focus-relative 8/64/256 m rows changed the actual
+        // shoreline as the camera moved. Refine world-aligned cells by their
+        // geographic curvature instead. Include quarter points so a narrow
+        // inlet cannot hide between a cell's endpoints and midpoint.
+        const auto subdivide_coast = [&](const auto& self, double a, double b, double ca, double cb) -> void {
+            const double middle=(a+b)*.5;
+            const double cm=coast_at(middle);
+            const double c1=coast_at((a+middle)*.5),c3=coast_at((middle+b)*.5);
+            const double error=std::max({std::abs(cm-(ca+cb)*.5),
+                std::abs(c1-(ca*3.0+cb)*.25),std::abs(c3-(ca+cb*3.0)*.25)});
+            if (error>.20 && b-a>4.0) {
+                self(self,a,middle,ca,cm);
+                self(self,middle,b,cm,cb);
+            } else emit_row(b,cb);
+        };
+        double z=result.bounds.minimum_y;
+        double coast=coast_at(z);
+        emit_row(z,coast);
+        while(z<result.bounds.maximum_y) {
+            constexpr double root=256.0;
+            const double next=std::min(result.bounds.maximum_y,(std::floor(z/root)+1.0)*root);
+            if (!(next>z)) break;
+            const double next_coast=coast_at(next);
+            subdivide_coast(subdivide_coast,z,next,coast,next_coast);
+            z=next;coast=next_coast;
         }
     } else if (include_water && natural_landscape) {
         // Natural V1 owns an entire drainage field, including irregular lakes

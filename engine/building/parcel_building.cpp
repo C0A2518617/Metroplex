@@ -503,6 +503,46 @@ PrivateDevelopmentResult ParcelBuildingSystem::repay_private_development_debt(
     return result;
 }
 
+void ParcelBuildingSystem::set_private_development_parcel_access(bool required,
+    std::span<const ParcelReference> reachable) {
+    if (private_development_parcel_access_required_ == required &&
+        private_development_parcel_access_.empty() && (!required || reachable.empty())) return;
+    invalidate_snapshot();
+    private_development_parcel_access_required_ = required;
+    private_development_parcel_access_.clear();
+    if (!required) return;
+    private_development_parcel_access_.reserve(reachable.size());
+    for (const auto reference : reachable) {
+        const auto* parcel = std::as_const(*this).find(reference);
+        if (parcel) private_development_parcel_access_.push_back({reference, parcel->road_id, parcel->chunk_index,
+            parcel->footprint.center_x, parcel->footprint.center_z});
+    }
+    const auto less = [](const auto& left, const auto& right) {
+        return left.parcel.id < right.parcel.id || (left.parcel.id == right.parcel.id &&
+            left.parcel.generation < right.parcel.generation);
+    };
+    std::sort(private_development_parcel_access_.begin(), private_development_parcel_access_.end(), less);
+    private_development_parcel_access_.erase(std::unique(private_development_parcel_access_.begin(),
+        private_development_parcel_access_.end(), [&](const auto& left, const auto& right) {
+            return !less(left, right) && !less(right, left);
+        }), private_development_parcel_access_.end());
+}
+
+bool ParcelBuildingSystem::private_development_reachable(const ParcelRecord& parcel) const noexcept {
+    if (!std::binary_search(private_development_market_.reachable_chunks.begin(),
+        private_development_market_.reachable_chunks.end(), parcel.chunk_index)) return false;
+    if (!private_development_parcel_access_required_) return true;
+    const auto it = std::lower_bound(private_development_parcel_access_.begin(),
+        private_development_parcel_access_.end(), ParcelReference{parcel.id, parcel.generation},
+        [](const auto& entry, const ParcelReference& reference) {
+            return entry.parcel.id < reference.id || (entry.parcel.id == reference.id &&
+                entry.parcel.generation < reference.generation);
+        });
+    return it != private_development_parcel_access_.end() && it->parcel.id == parcel.id &&
+        it->parcel.generation == parcel.generation && it->road_id == parcel.road_id && it->chunk == parcel.chunk_index &&
+        it->x == parcel.footprint.center_x && it->z == parcel.footprint.center_z;
+}
+
 bool ParcelBuildingSystem::set_private_development_market(
     PrivateDevelopmentMarketInput market, double delivery_capacity) {
     invalidate_snapshot();
@@ -549,8 +589,7 @@ bool ParcelBuildingSystem::set_private_development_market(
             const auto* parcel = std::as_const(*this).find(building.parcel);
             if (!order || order->cancelled || order->owner.building_generation != building.generation ||
                 building.lifecycle != BuildingLifecycleState::UnderConstruction || !parcel ||
-                !std::binary_search(private_development_market_.reachable_chunks.begin(),
-                    private_development_market_.reachable_chunks.end(), parcel->chunk_index) ||
+                !private_development_reachable(*parcel) ||
                 tick < order->owner.delivery_ready_tick ||
                 order->consumed_units >= order->requested_units) continue;
             const auto units = std::min(delivery_capacity,
@@ -1188,6 +1227,9 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
     double residential_credit_floor) {
     if (administrative_utility_ratio(input) < config_.minimum_utility_service) return {};
     if (can_sell_municipal_land({parcel.id, parcel.generation})) return {};
+    // The citywide contractor pool includes imported manufacturing inputs and
+    // is not an inventory already delivered to this particular parcel.
+    if (private_development_parcel_access_required_ && !private_development_reachable(parcel)) return {};
     BuildingEntity building{}; building.asset_id = 1U + static_cast<std::uint64_t>(use) * 10U;
     const double intensity = std::clamp(input.land_value_for(use) * 0.40 + input.accessibility * 0.35 + input.rail_accessibility * 0.25, 0.0, 1.0);
     building.development_level = intensity >= 0.72 ? DevelopmentDensity::High : intensity >= 0.45 ? DevelopmentDensity::Medium : DevelopmentDensity::Low;
@@ -1225,7 +1267,8 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
         (use == BuildingUse::Residential || use == BuildingUse::Mixed);
     const bool business_loan = input.business_loan_available &&
         use != BuildingUse::Residential && use != BuildingUse::Mixed;
-    if (needs_external_bootstrap && (first_starter_home || mortgage_home || business_loan)) {
+    if (needs_external_bootstrap && !private_development_parcel_access_required_ &&
+        (first_starter_home || mortgage_home || business_loan)) {
         // The off-map contractor imports its own materials and labor. Its
         // private credit line scales with the established lot-size ceiling,
         // so an oversized explicit parcel cannot mint unbounded resources.
@@ -1256,7 +1299,7 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
         if (input.private_investment_wait_for_residents && !first_starter_home) return {};
         if (!market.enabled || !private_development_dispatch_initialized_ ||
             building.development_level != DevelopmentDensity::Low ||
-            !std::binary_search(market.reachable_chunks.begin(), market.reachable_chunks.end(), parcel.chunk_index) ||
+            !private_development_reachable(parcel) ||
             !std::isfinite(units) || units <= 0.0 || !std::isfinite(price) || price <= 0.0 ||
             !std::isfinite(credit) || credit <= 0.0 || units * price > credit ||
             tick_value == std::numeric_limits<std::uint64_t>::max()) return {};
@@ -1305,6 +1348,7 @@ bool ParcelBuildingSystem::start_redevelopment(BuildingEntity& building,
         !committed_market_can_expand(input, building.land_use)) return false;
     auto* parcel = find_mutable(building.parcel);
     if (parcel == nullptr) return false;
+    if (private_development_parcel_access_required_ && !private_development_reachable(*parcel)) return false;
     if (road_utility_access(parcel->road_id) != 7) return false;
     const auto services=road_utility_service(parcel->road_id,input.utility_service);
     if (road_utility_access_enabled_ && *std::min_element(services.begin(),services.end())<config_.minimum_utility_service) return false;
@@ -1563,8 +1607,7 @@ ParcelBuildingMetrics ParcelBuildingSystem::tick(std::uint64_t tick_value,
                 parcel.maximum_density);
             if (density != DevelopmentDensity::Low || !private_development_market_.enabled ||
                 !private_development_dispatch_initialized_ ||
-                !std::binary_search(private_development_market_.reachable_chunks.begin(),
-                    private_development_market_.reachable_chunks.end(), parcel.chunk_index)) continue;
+                !private_development_reachable(parcel)) continue;
             const auto quote = parcel.area * 0.55 * static_cast<double>(floors_for(density)) /
                 std::max(0.25, input.construction_material_availability) *
                 private_development_market_.package_price_index;

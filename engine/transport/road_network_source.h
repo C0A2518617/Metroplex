@@ -62,11 +62,13 @@ struct RoadProfileDefinition {
 struct RoadWorldPosition {
     double x = 0.0;
     double y = 0.0;
+    bool operator==(const RoadWorldPosition&) const = default;
 };
 
 struct RoadGeometryPoint {
     double x = 0.0;
     double y = 0.0;
+    bool operator==(const RoadGeometryPoint&) const = default;
 };
 
 struct RoadCubicBezier {
@@ -74,6 +76,7 @@ struct RoadCubicBezier {
     RoadGeometryPoint p1{};
     RoadGeometryPoint p2{};
     RoadGeometryPoint p3{};
+    bool operator==(const RoadCubicBezier&) const = default;
 };
 
 struct RoadSpatialBucket {
@@ -171,6 +174,13 @@ public:
     // Process-local cache identity, not serialized or included in deterministic hashes.
     // Changes on mutation, assignment, restore and rollback, even when saved versions repeat.
     [[nodiscard]] std::uint64_t change_stamp() const noexcept { return change_stamp_; }
+    // Identity of committed road content outside a transaction; while an edit
+    // is active, expose the live mutation identity instead. Preview rollbacks
+    // return to the former committed identity. Caches of storage indices must
+    // use change_stamp() because rollback may reorder the source's vectors.
+    [[nodiscard]] std::uint64_t committed_change_stamp() const noexcept {
+        return active_transaction_ == nullptr ? committed_change_stamp_ : change_stamp_;
+    }
     [[nodiscard]] std::span<const RoadSourceNode> nodes() const noexcept { return nodes_; }
     [[nodiscard]] std::span<const RoadSourceSegment> segments() const noexcept { return segments_; }
     [[nodiscard]] const RoadSourceNode* find_node(RoadSourceNodeId node_id) const noexcept;
@@ -202,7 +212,10 @@ public:
 private:
     friend class RoadSourceEditTransaction;
     static std::uint64_t next_change_stamp() noexcept;
-    void mark_changed() noexcept { change_stamp_ = next_change_stamp(); }
+    void mark_changed() noexcept {
+        change_stamp_ = next_change_stamp();
+        if (active_transaction_ == nullptr) committed_change_stamp_ = change_stamp_;
+    }
     using NodeIndexMap = std::unordered_map<RoadSourceNodeId, std::size_t>;
     using SegmentIndexMap = std::unordered_map<RoadSegmentId, std::size_t>;
     using SpatialIndex = std::unordered_map<RoadSpatialBucket, std::vector<RoadSegmentId>, RoadSpatialBucketHash>;
@@ -235,6 +248,7 @@ private:
     RoadSpatialIndexUpdateMetrics spatial_update_metrics_{};
     RoadSourceEditTransaction* active_transaction_ = nullptr;
     std::uint64_t change_stamp_ = next_change_stamp();
+    std::uint64_t committed_change_stamp_ = change_stamp_;
 };
 
 class RoadSourceEditTransaction {
@@ -280,6 +294,8 @@ private:
     std::uint64_t cost_capacity_version_ = 0;
     RoadSourceNodeId next_node_id_ = 0;
     RoadSegmentId next_segment_id_ = 0;
+    std::uint64_t initial_change_stamp_ = 0;
+    double spatial_bucket_size_ = 0.0;
     RoadSpatialIndexUpdateMetrics spatial_metrics_{};
     RoadSourceTransactionMetrics metrics_{};
     bool replaying_ = false;

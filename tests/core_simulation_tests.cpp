@@ -2167,6 +2167,16 @@ void authored_growable_redevelopment_tests() {
         revision_cache.prepare(&ground);
         const auto before = revision_cache.sample(&ground, 1U, footprint);
         CHECK(before.placement_height == graphics::sample_building_grounding(&ground, 10, 10, 0, 4, 4).placement_height);
+        // A remote page must not change this foundation, while the nearby
+        // page and a moved footprint must still follow the authoritative terrain.
+        auto& remote = ground.ensure_resident({8, 8});
+        std::fill(remote.heights.begin(), remote.heights.end(), 5.0F);
+        remote.edited = true;
+        ++remote.version;
+        revision_cache.prepare(&ground);
+        const auto after_remote = revision_cache.sample(&ground, 1U, footprint);
+        CHECK(after_remote.placement_height == before.placement_height);
+        CHECK(after_remote.placement_height == graphics::sample_building_grounding(&ground, 10, 10, 0, 4, 4).placement_height);
         auto& page = ground.ensure_resident({0, 0});
         std::fill(page.heights.begin(), page.heights.end(), 8.0F);
         page.edited = true;
@@ -2175,6 +2185,28 @@ void authored_growable_redevelopment_tests() {
         const auto after = revision_cache.sample(&ground, 1U, footprint);
         CHECK(after.placement_height != before.placement_height);
         CHECK(after.placement_height == graphics::sample_building_grounding(&ground, 10, 10, 0, 4, 4).placement_height);
+        const building::ParcelFootprint moved{40.0, 40.0, 4.0, 4.0, 0.37};
+        const auto moved_sample = revision_cache.sample(&ground, 1U, moved);
+        CHECK(moved_sample.placement_height == graphics::sample_building_grounding(&ground, 40, 40, .37, 4, 4).placement_height);
+        CHECK(revision_cache.sample(&ground, 1U, footprint).placement_height == after.placement_height);
+        std::fill(page.heights.begin(), page.heights.end(), 0.0F);
+        ++page.version;
+        ground.notify_render_content_changed();
+        revision_cache.prepare(&ground);
+        const auto undone = revision_cache.sample(&ground, 1U, footprint);
+        CHECK(undone.placement_height == before.placement_height);
+        CHECK(undone.placement_height == graphics::sample_building_grounding(&ground, 10, 10, 0, 4, 4).placement_height);
+        const building::ParcelFootprint seam{ground.page_extent() - 0.5, 10.0, 4.0, 4.0, 0.37};
+        const auto seam_before = revision_cache.sample(&ground, 2U, seam);
+        auto& neighbour = ground.ensure_resident({1, 0});
+        std::fill(neighbour.heights.begin(), neighbour.heights.end(), 6.0F);
+        neighbour.edited = true;
+        ++neighbour.version;
+        revision_cache.prepare(&ground);
+        const auto seam_after = revision_cache.sample(&ground, 2U, seam);
+        CHECK(seam_after.placement_height != seam_before.placement_height);
+        CHECK(seam_after.placement_height == graphics::sample_building_grounding(&ground,
+            seam.center_x, seam.center_z, seam.rotation, seam.width, seam.depth).placement_height);
         CHECK(graphics::growable_building_body_revision(system, &ground, 720U, &revision_cache) ==
             graphics::growable_building_body_revision(system, &ground, 720U));
         terrain::TerrainHeightfield replacement(terrain_config);

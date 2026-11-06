@@ -88,7 +88,8 @@ bool CityNetworkSystems::tick(std::uint64_t tick_value, const world::ChunkWorld&
     const auto external = economy.external_economy();
     for (const auto& gateway : gateways) {
         if (gateway.chunk_index >= count) continue;
-        connections.push_back({gateway.id, freight::ConnectionMode::Road, gateway.chunk_index,
+        const auto physical=std::find_if(gateway_modes_.begin(),gateway_modes_.end(),[&](const auto& value){return value.first==gateway.id;});
+        connections.push_back({gateway.id, physical==gateway_modes_.end()?freight::ConnectionMode::Road:physical->second, gateway.chunk_index,
             (gateway.external_import_demand > 0.0 ? std::min(gateway.import_capacity, gateway.external_import_demand) : gateway.import_capacity) * external.import_capacity,
             (gateway.external_export_demand > 0.0 ? std::min(gateway.export_capacity, gateway.external_export_demand) : gateway.export_capacity) * external.export_capacity,
             std::max(gateway.import_cost, gateway.export_cost),

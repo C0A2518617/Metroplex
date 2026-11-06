@@ -1,4 +1,5 @@
 #include "engine/ui/web_command_queue.h"
+#include "engine/ui/rml_construction_state.h"
 
 #include <cmath>
 #include <iostream>
@@ -51,6 +52,13 @@ int main() try {
         !boolean.number("modal"), "boolean command changed");
     const auto native = command(R"({"type":"control","name":"MainQuit"})");
     require(native.string("name") == "MainQuit", "retained control changed");
+    metroplex::ui::ConstructionValue retained;
+    require(metroplex::ui::ConstructionJson(R"({"regionalTransport":{"tool":3,"status":"2 stops","pendingStops":[4,5],"costs":{"busStop":20}}})").update(retained),
+        "retained transport snapshot rejected");
+    require(retained["regionalTransport"].n("tool",-1)==3 &&
+        retained["regionalTransport"]["pendingStops"].list.size()==2 &&
+        retained["regionalTransport"]["costs"].n("busStop")==20,
+        "retained transport placement, line stops and price lost");
 
     // Both retained construction and the React roads tray emit this existing
     // action. It must survive the shared validated boundary.

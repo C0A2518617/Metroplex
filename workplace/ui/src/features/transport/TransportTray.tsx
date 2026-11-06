@@ -7,11 +7,14 @@ import { patchUiSession, uiSessionStore } from "../../state/uiSessionStore";
 import { resolveTransportCatalog, transportCatalog, TransportCategory } from "./catalog";
 import { useEnglishUi } from "../shared/useLocale";
 import { CompactConstructionTray, type CompactItem } from "../../components/CompactConstructionTray";
+import { RegionalTransportPanel } from "./RegionalTransportPanel";
 
 const categoryLabels: Record<TransportCategory, [string, string]> = {
   track: ["線路", "Track"],
   station: ["駅・車庫", "Stations & Depot"],
   service: ["路線設定", "Route settings"],
+  bus: ["バス", "Bus"],
+  external: ["港・空港・外部接続", "Ports, airports & connections"],
 };
 
 export function undoLastRailLineStop(): void {
@@ -138,10 +141,11 @@ export function TransportTray({ close }: FeatureProps) {
     activateTransportTool(id, control, elevationMode, Number(rail.heightOffset) || 0);
   };
   const selectCategory = (category: TransportCategory) => {
+    sendCommand("regionalTransport",{action:"cancel"});
     if (category !== "track" && upgrading)
       sendCommand("networkUpgrade", { kind:"Track", enabled:false });
-    const first = activateTransportCategory(category, elevationMode,
-      Number(rail.heightOffset) || 0, trackCount);
+    const first = railUnlocked ? activateTransportCategory(category, elevationMode,
+      Number(rail.heightOffset) || 0, trackCount) : undefined;
     patchUiSession({
       transportCategory: category,
       transportSelection: first?.id ?? session.transportSelection,
@@ -151,16 +155,20 @@ export function TransportTray({ close }: FeatureProps) {
     // Otherwise Track can remain a station-placement cursor, with no port snap.
   };
   useEffect(() => {
-    if (!railUnlocked || session.transportCategory === "service") return;
+    if (!railUnlocked || session.transportCategory === "service" ||
+      session.transportCategory === "bus" || session.transportCategory === "external") return;
     const initial = transportCatalog.find((item) => item.id === selected?.id);
     if (initial) selectTool(initial.id, initial.control);
   }, []);
   const setTrackStructure = (elevation: "Surface" | "Elevated" | "Underground") =>
     sendCommand("railTrackConfig", { tracks:trackCount, elevation });
 
-  const title = english ? "Rail" : "鉄道";
+  const title = english ? "Transport" : "交通";
   const ariaLabel = english ? "Transport construction" : "交通建設";
+  const categories=(Object.keys(categoryLabels) as TransportCategory[]).map(category=>({id:category,label:categoryLabels[category][english?1:0]}));
+  if(session.transportCategory==="bus"||session.transportCategory==="external")return <RegionalTransportPanel category={session.transportCategory} categories={categories} onCategory={selectCategory} close={close} />;
   if (!railUnlocked) return <CompactConstructionTray ariaLabel={ariaLabel} title={title} items={[]}
+    categories={categories} category={session.transportCategory} onCategory={id=>selectCategory(id as TransportCategory)}
     onSelect={() => {}} close={close}
     emptyText={english ? "Rail unlocks at the Settlement milestone." : "鉄道は「Settlement」マイルストーンで解禁されます。"} />;
 

@@ -65,6 +65,137 @@ void run(building::BuildingUse business_use){
 }
 
 #if defined(PRIVATE_PROCUREMENT_AVAILABLE)
+void regional_local_contractor_access() {
+ building::ParcelBuildingConfig cfg{};cfg.maximum_frontage=14;cfg.usable_depth=10;
+ cfg.maximum_parcels_per_chunk=2;
+ building::ParcelBuildingSystem city(1,cfg);
+ const std::array<building::ParcelFormationInput,1> formation{{
+  {1U,1.0,1U,1.0,0.0,building::BuildingUse::Residential,1.0}}};
+ check(city.rebuild_dirty(formation)==1,"local-contractor parcels formed");
+ const auto lots=city.parcels_for_chunk(0);check(lots.size()==2,"local contractor has two lots in one chunk");
+ const std::array<building::ParcelReference,2> refs{{
+  {lots[0].id,lots[0].generation},{lots[1].id,lots[1].generation}}};
+ city.set_private_construction_budget(0,500000);
+ building::PrivateDevelopmentMarketInput market{};market.enabled=true;market.reachable_chunks={0};
+ market.external_capital_index=1;market.external_import_index=1;
+ city.set_private_development_parcel_access(true,std::span(refs).first(1));
+ check(city.set_private_development_market(market,5000),"local-contractor market published");
+ building::ParcelDevelopmentInput input{};input.starter_bootstrap=true;input.demand[0]=1;
+ const auto budget_before=city.remaining_private_construction_budget();
+ check(budget_before>0 && city.force_develop(refs[1],input,1).id==0,
+  "citywide funds do not deliver imported material to an isolated lot");
+ check(city.remaining_private_construction_budget()==budget_before,"rejected lot does not spend the shared budget");
+ const auto home=city.force_develop(refs[0],input,1);
+ check(home.id!=0 && !city.construction_is_externally_procured(home.id) &&
+  city.remaining_private_construction_budget()<budget_before,
+  "connected lot can build from the existing local-contractor budget");
+ city.set_private_development_parcel_access(true,{});
+ std::array<building::ParcelDevelopmentInput,1> inputs{{input}};
+ inputs[0].development_enabled=false;
+ (void)city.tick(1+cfg.construction_duration_low,inputs,true);
+ check(city.find(home)->lifecycle==building::BuildingLifecycleState::Active,
+  "disconnecting does not interrupt an already funded and started project");
+ auto* candidate=city.find(home);candidate->lifecycle=building::BuildingLifecycleState::RedevelopmentCandidate;
+ candidate->age_ticks=300;inputs[0].development_enabled=true;
+ inputs[0].land_value=inputs[0].accessibility=inputs[0].rail_accessibility=0;
+ const auto before_redevelopment=city.remaining_private_construction_budget();
+ (void)city.tick(1+cfg.construction_duration_low+20,inputs,true);
+ check(city.metrics().redevelopment_count==0 &&
+  city.remaining_private_construction_budget()==before_redevelopment,
+  "isolated building cannot begin a new redevelopment from the shared budget");
+ candidate=city.find(home);candidate->lifecycle=building::BuildingLifecycleState::RedevelopmentCandidate;
+ city.set_private_development_parcel_access(true,std::span(refs).first(1));
+ (void)city.tick(1+cfg.construction_duration_low+40,inputs,true);
+ check(city.metrics().redevelopment_count==1 &&
+  city.find(home)->lifecycle==building::BuildingLifecycleState::UnderConstruction,
+  "restoring the route allows the ordinary funded redevelopment");
+}
+
+void regional_parcel_delivery_access() {
+ building::ParcelBuildingConfig cfg{};cfg.maximum_frontage=14;cfg.usable_depth=10;
+ cfg.maximum_parcels_per_chunk=2;
+ building::ParcelBuildingSystem city(1,cfg);
+ const std::array<building::ParcelFormationInput,1> formation{{
+  {1U,1.0,1U,1.0,0.0,building::BuildingUse::Residential,1.0}}};
+ check(city.rebuild_dirty(formation)==1,"regional frontage parcels formed");
+ const auto lots=city.parcels_for_chunk(0);check(lots.size()==2,"same chunk has two independently addressable lots");
+ const std::array<building::ParcelReference,2> refs{{
+  {lots[0].id,lots[0].generation},{lots[1].id,lots[1].generation}}};
+ building::ParcelDevelopmentInput input{};input.starter_bootstrap=true;
+ input.mortgage_available=true;input.external_bootstrap_capital_index=1;
+ input.external_bootstrap_import_index=1;input.demand[0]=1;
+ city.set_private_construction_budget(0,0);
+ building::PrivateDevelopmentMarketInput market{};market.enabled=true;market.reachable_chunks={0};
+ market.external_capital_index=1;market.external_import_index=1;
+ city.set_private_development_parcel_access(true,std::span(refs).first(1));
+ check(city.set_private_development_market(market,5000),"regional market published");
+ input.starter_bootstrap=false;
+ check(city.force_develop(refs[1],input,1).id==0,
+  "isolated mortgage-funded home cannot import without a route");
+ input.starter_bootstrap=true;
+ check(city.force_develop(refs[1],input,1).id==0,
+  "isolated lot cannot use starter or mortgage shortcut to invent an external delivery");
+ const auto home=city.force_develop(refs[0],input,1);
+ check(home.id!=0 && city.construction_is_externally_procured(home.id),
+  "connected lot reserves a real outside material order");
+ const auto* order=city.private_development_ledger().find_order(home.id);
+ check(order && order->requested_units>0 && order->delivered_units==0,
+  "reservation does not create materials before delivery");
+ const auto units=order->requested_units;
+ const auto saved=city.capture_persistent_state();
+ building::ParcelBuildingSystem restored(1,cfg);
+ check(restored.restore_persistent_state(saved),"regional procurement save remains compatible");
+ check(restored.metrics().state_hash==city.metrics().state_hash,"derived access is absent from the saved state");
+ // The application marks a loaded regional world as requiring a new graph
+ // publication before dispatching any saved orders.
+ restored.set_private_development_parcel_access(true,{});
+ market.goods_update_tick=8;
+ check(restored.set_private_development_market(market,5000),"post-load market epoch");
+ check(restored.private_development_ledger().find_order(home.id)->delivered_units==0,
+  "no saved parcel is supplied before its live road route is republished");
+ restored.set_private_development_parcel_access(true,std::span(refs).first(1));
+ auto* changed=restored.find(refs[0]);check(changed!=nullptr,"loaded lot exists");
+ const auto original_road=changed->road_id;changed->road_id=original_road+1;
+ market.goods_update_tick=16;
+ check(restored.set_private_development_market(market,5000),"changed frontage market epoch");
+ check(restored.private_development_ledger().find_order(home.id)->delivered_units==0,
+  "an access result cannot follow a parcel onto a different road");
+ changed=restored.find(refs[0]);changed->road_id=original_road;
+ restored.set_private_development_parcel_access(true,std::span(refs).first(1));
+ market.goods_update_tick=24;
+ check(restored.set_private_development_market(market,units/2),"reconnected partial delivery");
+ check(std::abs(restored.private_development_ledger().find_order(home.id)->delivered_units-units/2)<1e-8,
+  "reconnection supplies only the one shared capacity allowance");
+ restored.set_private_development_parcel_access(true,{});
+ market.goods_update_tick=32;
+ check(restored.set_private_development_market(market,5000),"disconnected market epoch");
+ check(std::abs(restored.private_development_ledger().find_order(home.id)->delivered_units-units/2)<1e-8,
+  "cutting the connection stops an existing delivery");
+ restored.set_private_development_parcel_access(true,std::span(refs).first(1));
+ market.goods_update_tick=40;
+ check(restored.set_private_development_market(market,5000),"restored connection market epoch");
+ check(std::abs(restored.private_development_ledger().find_order(home.id)->delivered_units-units)<1e-8,
+  "remaining materials arrive after the road is restored");
+
+ building::ParcelBuildingSystem shops(1,cfg);
+ const std::array<building::ParcelFormationInput,1> commercial_formation{{
+  {1U,1.0,1U,1.0,0.0,building::BuildingUse::Commercial,1.0}}};
+ check(shops.rebuild_dirty(commercial_formation)==1,"regional business parcels formed");
+ const auto shop_lots=shops.parcels_for_chunk(0);check(shop_lots.size()==2,"two business lots exist");
+ const std::array<building::ParcelReference,2> shop_refs{{
+  {shop_lots[0].id,shop_lots[0].generation},{shop_lots[1].id,shop_lots[1].generation}}};
+ shops.set_private_construction_budget(0,0);
+ shops.set_private_development_parcel_access(true,std::span(shop_refs).first(1));
+ market.goods_update_tick=0;check(shops.set_private_development_market(market,5000),"business market published");
+ building::ParcelDevelopmentInput business{};business.business_loan_available=true;
+ business.external_bootstrap_capital_index=1;business.external_bootstrap_import_index=1;business.demand[1]=1;
+ check(shops.force_develop(shop_refs[1],business,1).id==0,
+  "isolated business loan cannot invent imported materials");
+ const auto shop=shops.force_develop(shop_refs[0],business,1);
+ check(shop.id!=0 && shops.construction_is_externally_procured(shop.id),
+  "connected business uses the same bounded material market");
+}
+
 void delivery_period_boundaries(){
  building::ParcelBuildingConfig config{};config.maximum_parcels_per_chunk=2;
  building::ParcelBuildingSystem system(1,config);
@@ -180,7 +311,7 @@ void housing_investment_priority(bool wait_only=false,bool invalid_housing=false
 }
 int main()try{run(building::BuildingUse::Commercial);run(building::BuildingUse::Industrial);
 #if defined(PRIVATE_PROCUREMENT_AVAILABLE)
- delivery_period_boundaries();
+ regional_local_contractor_access();regional_parcel_delivery_access();delivery_period_boundaries();
  housing_investment_priority();housing_investment_priority(true);housing_investment_priority(false,true);housing_investment_priority(false,false,1);housing_investment_priority(false,false,2);housing_investment_priority(false,false,3);housing_investment_priority(false,false,4);
 #endif
 std::cout<<"private procurement bootstrap: "<<checks<<" checks PASS\n";return 0;}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

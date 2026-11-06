@@ -498,12 +498,9 @@ def main() -> int:
                       (root / "engine/game/game_session.cpp").read_text(encoding="utf-8"),
                   "city rename is still presentation-only")
     check.require('data-tool="districts"' not in html and
-                  'data-tool="transit" disabled' in html and
-                  'button.disabled = !constructionUnlocks.rail' in legacy_app and
                   "['rail'].forEach(key =>" in legacy_app and
-                  'data-route-mode="bus"' not in ui_source and
                   'data-route-mode="tram"' not in ui_source,
-                  "unavailable districts or transport modes still look actionable")
+                  "unavailable districts or tram routes still look actionable")
     check.require(all(token in ui_source for token in (
                       'data-chart="zoning"', 'id="zoningSubs"', 'id="jobSubs"',
                       'zoningResidentialTotal', 'zoningOfficeProperties',

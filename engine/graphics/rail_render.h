@@ -243,7 +243,8 @@ struct RailObjectRenderRange {
     CorridorRenderLod lod = CorridorRenderLod::Near,
     bool static_station_information = true, bool render_catenary = true,
     bool capture_signals = false,
-    std::vector<RailObjectRenderRange>* object_ranges = nullptr);
+    std::vector<RailObjectRenderRange>* object_ranges = nullptr,
+    bool include_underground = false);
 
 // Moving service trains are deliberately separate from build_rail_mesh(). The
 // supplied runtime is the same fixed-tick authority used for platform entry,

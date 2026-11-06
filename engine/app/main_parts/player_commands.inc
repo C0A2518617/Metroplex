@@ -777,6 +777,7 @@
             return measured_result;
         };
         const auto clear_player_views = [&] {
+            regional_transport_tool=-1;pending_bus_stops.clear();regional_transport_selected=0;
             cancel_station_extension();
             player_ui.station_extension_available = false;
             train_selection.clear();
@@ -958,7 +959,8 @@
                 (active_custom_road ? corridor_asset_key(*active_custom_road) : "") + ":" +
                 std::to_string(rail_track_count) + ":" + std::to_string(road_source.topology_version()) + ":" +
                 std::to_string(road_source.cost_capacity_version()) + ":" + std::to_string(rail_network.edges().size()) + ":" +
-                std::to_string(rail_network.services().size()) + ":" + std::to_string(parcel_buildings.buildings().size());
+                std::to_string(rail_network.services().size()) + ":" + std::to_string(parcel_buildings.buildings().size()) + ":" +
+                std::to_string(regional_transport.revision());
             const auto now = std::chrono::steady_clock::now();
             const bool simulation_changed = utility_tick != upgrade_checked_tick &&
                 now - upgrade_checked_at >= std::chrono::milliseconds(500);

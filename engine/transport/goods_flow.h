@@ -75,6 +75,24 @@ struct GoodsGateway {
     bool enabled = true;
 };
 
+// Derived physical routing, rebuilt from the current road graph and actual
+// building frontage. Fractions run from the source segment's from-node to
+// its to-node. These records are not serialized: saved gateways and parcels
+// remain authoritative.
+struct PhysicalGoodsGateway {
+    std::uint64_t id = 0;
+    RoadSegmentId segment = 0;
+    double fraction = 0.0;
+};
+struct PhysicalGoodsDemand {
+    std::uint32_t chunk = 0;
+    RoadSegmentId segment = 0;
+    double fraction = 0.0;
+    double weight = 0.0; // Household and commercial import demand.
+    double export_weight = 0.0; // Occupied industrial production.
+};
+struct PhysicalGoodsWeight { double imports = 0.0, exports = 0.0; };
+
 struct GoodsChunkState {
     double goods_production_potential = 0.0;
     double goods_production = 0.0;
@@ -174,6 +192,11 @@ public:
     [[nodiscard]] bool construction_gateway_reachable(
         std::uint64_t goods_tick, std::uint32_t chunk_index,
         const RoadNetwork& network, const ChunkAccessMapping& mapping) const noexcept;
+    // One entry per PhysicalGoodsDemand, in the order passed to
+    // set_physical_access. Only valid for this live goods update. All entries
+    // share the single residual capacity returned above.
+    [[nodiscard]] std::span<const std::uint8_t> construction_reachable_frontages(
+        std::uint64_t goods_tick, const RoadNetwork& network) const noexcept;
     [[nodiscard]] GoodsFlowPersistentState capture_persistent_state() const;
     bool restore_persistent_state(const GoodsFlowPersistentState& state, std::string* error = nullptr);
 
@@ -181,6 +204,10 @@ public:
     bool set_gateway_enabled(std::uint64_t id, bool enabled) noexcept;
     bool set_gateway_chunk(std::uint64_t id, std::uint32_t chunk_index) noexcept;
     bool set_gateway_capacity(std::uint64_t id, double import_capacity, double export_capacity) noexcept;
+    void set_physical_access(std::vector<PhysicalGoodsGateway> gateways,
+        std::vector<PhysicalGoodsDemand> demand);
+    bool set_physical_weights(std::span<const PhysicalGoodsWeight> weights) noexcept;
+    void clear_physical_access() noexcept;
 
     // Feeds bounded freight accessibility and logistics cost into the next economy tick.
     void apply_economy_feedback(economy::AggregateEconomy& economy) const;
@@ -209,6 +236,20 @@ private:
     double construction_import_headroom_ = 0.0;
     std::vector<RoadNodeId> construction_access_nodes_;
     std::vector<bool> construction_reachable_chunks_;
+    std::vector<std::uint8_t> construction_reachable_frontages_;
+    bool physical_access_enabled_ = false;
+    std::vector<PhysicalGoodsGateway> physical_gateways_;
+    std::vector<PhysicalGoodsDemand> physical_demand_;
+    struct PhysicalRoute {
+        std::uint64_t id = 0;
+        bool connected = false;
+        std::vector<double> inbound;
+        std::vector<double> outbound;
+    };
+    std::vector<PhysicalRoute> physical_routes_;
+    bool physical_routes_valid_ = false;
+    std::uint64_t physical_network_revision_ = 0;
+    std::uint64_t physical_cost_revision_ = 0;
     GoodsFlowConfig config_{};
     std::vector<GoodsChunkState> chunks_;
     std::vector<GoodsGateway> gateways_;

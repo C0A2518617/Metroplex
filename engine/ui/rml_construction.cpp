@@ -38,15 +38,19 @@ struct Category { std::string label; std::vector<Item> items; };
 struct Group { std::string label,icon; std::vector<Category> categories; };
 constexpr std::array<const char*,8> group_icons{"GroupRoads","GroupZoning","GroupElectricity","GroupFire","GroupTreesNature","GroupTerrain","GroupDistrict","GroupBulldozer"};
 std::string category_icon(int group,std::size_t category) {
+    if(group==0 && category==7)return "icon-ConstructionBus";
+    if(group==0 && category==8)return "icon-ConstructionHarbor";
     static const std::array<std::vector<const char*>,8> icons{{
         {"TierRoadLocal","TierRoadCollector","TierRoadArterial","TierRoadHighway","TierRailTrack","TierRailStation","TierRailService"},
         {"TierZoneSmart","TierZoneResidential","TierZoneCommercial","TierZoneIndustrial","TierZoneOffice","TierDirectBuild","CategoryZoneClear"},
         {"TierPower","TierWater","CategoryTelecom","TierGarbage"},{"TierFire","TierPolice","TierHealthcare"},
         {"TierParks","TierEducation","TierDecoration"},{"Terrain"},{"District"},{"Bulldozer"}}};
-    const auto& entries=icons[static_cast<std::size_t>(group)];return entries[std::min(category,entries.size()-1)];
+    const auto& entries=icons[static_cast<std::size_t>(group)];
+    return "art/"+std::string(entries[std::min(category,entries.size()-1)])+".png";
 }
 std::string item_image(const Item& item) {
     if(!item.thumbnail.empty())return "thumbnails/"+item.thumbnail;
+    if(item.id.starts_with("regional."))return "icon-"+item.icon;
     for(const auto prefix:{"road.","rail.","zone.","terrain."})if(item.id.starts_with(prefix))return "tile-"+item.id;
     if(item.id=="web.roads")return "icon-ConstructionRoads";
     if(item.id=="web.zones")return "icon-ConstructionZones";
@@ -79,6 +83,10 @@ std::string picture(const Item& item) {
 }
 std::string item_help(const Item& item) {
     if(item.command.starts_with("web:"))return "詳細編集画面を開きます。";
+    if(item.id=="regional.busStop")return "生活道路のそばにバス停を建設します。";
+    if(item.id=="regional.line")return "バス停を順に選び、道路でつながる往復路線を開業します。";
+    if(item.id=="regional.harbor")return "道路と海の外部接続がある水際に建設します。";
+    if(item.id=="regional.airfield")return "道路のある平坦な空き地に建設します。回転で滑走路の向きを変更できます。";
     if(item.id.starts_with("road."))return "始点 → 終点で敷設。長さと地形に応じて費用が変わります。";
     if(item.id.starts_with("rail.track."))return "始点 → 終点で線路を敷設します。";
     if(item.id.starts_with("rail."))return "線路への接続と配置条件を確認して建設します。";
@@ -185,10 +193,18 @@ std::vector<Group> make_base_groups() {
 }
 std::vector<Group> make_groups() {
     auto groups=make_base_groups();
+    groups[0].label="道路・交通";
     const auto roads=groups[0].categories[0].items,rail=groups[0].categories[1].items;
     groups[0].categories={{"生活道路",{roads[0],roads[1]}},{"集散道路",{roads[2]}},{"幹線道路",{roads[3]}},{"高速道路",{roads[4]}},
         {"線路",{rail[0],rail[1],rail[2]}},{"駅・車庫",{rail[3],rail[4],rail[5],rail[6]}},
-        {"路線設定",{option("rail.service.local","列車を引く","Route",control("Rail")+"\n"+control("RailService"),true)}}};
+        {"路線設定",{option("rail.service.local","列車を引く","Route",control("Rail")+"\n"+control("RailService"),true),
+            option("regional.manage.rail","鉄道路線を管理","ConstructionSliders","web:transportService")}},
+        {"バス",{option("regional.busStop","バス停","ConstructionBusStop","{\"type\":\"regionalTransport\",\"action\":\"busStop\"}"),
+            option("regional.line","バス路線を引く","ConstructionBus","{\"type\":\"regionalTransport\",\"action\":\"line\"}"),
+            option("regional.manage.bus","バス路線を管理","ConstructionSliders","web:transportBus")}},
+        {"港・飛行場",{option("regional.harbor","簡易港","ConstructionHarbor","{\"type\":\"regionalTransport\",\"action\":\"harbor\"}"),
+            option("regional.airfield","簡易飛行場","ConstructionAirfield","{\"type\":\"regionalTransport\",\"action\":\"airfield\"}"),
+            option("regional.manage.external","港・外部接続を管理","ConstructionSliders","web:transportExternal")}}};
     groups[1].categories.clear();
     Category smart{"スマートゾーン",{}};
     for(const auto* preset:{"RCIO","RCO","RC"})smart.items.push_back(option(("auto."+std::string(preset)).c_str(),("スマート "+std::string(preset)).c_str(),"Zoning","auto:"+std::string(preset)));
@@ -289,6 +305,7 @@ struct RmlConstruction::Impl final : Rml::EventListener {
         const auto* item=selected_item();
         const auto& c=live["construction"];const auto& z=live["zoning"];const auto& t=live["terrain"];
         const auto& rail=live["rail"];const auto& rc=rail["construction"];const auto& line=rail["line"];
+        const auto& regional=live["regionalTransport"];
         const bool road=selected.starts_with("road.") || selected.starts_with("asset:");
         const bool zone=selected.starts_with("zone.") || selected.starts_with("auto.");
         const bool terrain=selected.starts_with("terrain.");const bool track=selected.starts_with("rail.track");
@@ -373,6 +390,18 @@ struct RmlConstruction::Impl final : Rml::EventListener {
             const auto count=line.n("stopCount");
             context=std::format("停車駅 {:.0f} · ",count)+(count==0?"最初の駅の水色の停車ポイントをクリック":count==1?"線路で接続した次の駅を選択":"駅を追加するか、開業して運行開始");
             if(line.b("invalid"))context+=" · "+line.s("message");
+        } else if(selected.starts_with("regional.")) {
+            const bool creating_line=selected=="regional.line" && regional.n("tool",-1)==3;
+            const auto stops=regional["pendingStops"].list.size();
+            if(selected=="regional.line") {
+                add("regional-back","Undo","1停留所戻す","{\"type\":\"regionalTransport\",\"action\":\"back\"}",false,creating_line && stops>0);
+                add("regional-finish","","開業して運行開始","{\"type\":\"regionalTransport\",\"action\":\"finish\"}",false,creating_line && stops>=2);
+            }
+            if(selected=="regional.airfield")add("regional-rotate","Rotate","滑走路を90°回転","{\"type\":\"regionalTransport\",\"action\":\"rotate\"}");
+            add("regional-manage","","管理画面","");
+            context=regional.s("status");
+            if(context.empty())context=selected=="regional.line"?"停車するバス停を順に選択し、開業します。":"地面をクリックして配置します。";
+            if(creating_line)context+=std::format(" · 停留所 {}",stops);
         } else if(prop) {
             const bool row=live.b("propRowMode"),align=live.b("propAlignRow",true);const double spacing=live.n("propSpacing",3);
             const auto settings=[&](bool r,double s,bool a){return "{\"type\":\"propSettings\",\"mode\":\""+std::string(r?"Row":"Single")+"\",\"spacing\":"+std::to_string(s)+",\"align\":"+std::string(a?"true":"false")+"}";};
@@ -415,7 +444,7 @@ struct RmlConstruction::Impl final : Rml::EventListener {
         }
         html("context",escape_markup(context),context_markup);
         std::string panel;
-        if(group==0 && category==7) {
+        if(group==0 && category==6) {
             panel="<div class='panel-help'>線路でつながる駅を順番に選び、車庫を接続して開業します。</div>";
             panel+="<div class='panel-help'>"+std::string(line.b("trackReady")?"✓ 線路":"○ 線路")+" · "+(line.n("stationCount")>=2?"✓ 2駅":"○ 2駅")+" · "+(line.b("depotReady")?"✓ 車庫":"○ 車庫")+"</div>";
             if(line.b("active"))for(const auto& stop:line["stops"].list)panel+="<div class='panel-help'>"+escape_markup(stop.s("stationName",stop.s("name",stop.text)))+"</div>";
@@ -437,6 +466,13 @@ struct RmlConstruction::Impl final : Rml::EventListener {
         html("panel",panel,panel_markup);
     }
     void refresh_dynamic() {
+        const auto& costs=live["regionalTransport"]["costs"];
+        if(!costs.fields.empty()) {
+            quotes["regional.busStop"]={"regional.busStop",format_yen(costs.n("busStop")),"","生活道路のそば",true,"","2 × 6m"};
+            quotes["regional.line"]={"regional.line","0円","","2停留所と道路の往復経路",true,"",""};
+            quotes["regional.harbor"]={"regional.harbor",format_yen(costs.n("harbor")),"","道路のある水際と外部航路",true,"","28 × 48m"};
+            quotes["regional.airfield"]={"regional.airfield",format_yen(costs.n("airfield")),"","道路のある平坦な空き地",true,"","85 × 320m"};
+        }
         std::vector<Item> direct;
         std::string signature=std::to_string(direct_use);
         for(const auto& building:live["directConstruction"]["items"].list) {
@@ -481,7 +517,7 @@ struct RmlConstruction::Impl final : Rml::EventListener {
         const bool flat=g.categories.size()==1;
         const bool show_items=!flat && (c.items.size()!=1 || (group==1 && category==5));
         const std::size_t scroll_space=c.items.size()>3?16:0;
-        const std::size_t panel_width=(group==0 && category==7?216:76)+scroll_space;
+        const std::size_t panel_width=(group==0 && category==6?216:76)+scroll_space;
         el("item-panel")->SetProperty("width",std::to_string(panel_width)+"dp");
         el("item-panel")->SetProperty("display",show_items?"block":"none");
         el("flyout")->SetProperty("width",std::to_string(show_items?panel_width+52:46)+"dp");
@@ -497,7 +533,7 @@ struct RmlConstruction::Impl final : Rml::EventListener {
         el("items")->SetInnerRML(markup+"</div>");
         std::string categories;
         for(std::size_t i=0;!flat && i<g.categories.size();++i) {
-            const std::string glyph="<img src='art/"+category_icon(group,i)+".png'/>";
+            const std::string glyph="<img src='"+category_icon(group,i)+"'/>";
             categories+="<button id='category-"+std::to_string(i)+"' aria-label='"+escape_markup(g.categories[i].label)+"' class='"+(static_cast<int>(i)==category?"selected":"")+"'>"+glyph+"</button>";
         }
         if(flat)for(std::size_t i=0;i<c.items.size();++i)categories+="<button id='item-"+std::to_string(i)+"' aria-label='"+escape_markup(c.items[i].label)+"' class='"+(selected==c.items[i].id?"selected":"")+"'>"+picture(c.items[i])+"</button>";
@@ -577,6 +613,10 @@ struct RmlConstruction::Impl final : Rml::EventListener {
         else if(id=="folded") {group=selection_group;category=selection_category;render_items();refresh_dynamic();set_open(true);}
         else if(id.starts_with("direct-filter-")){direct_use=std::stoi(id.substr(14));refresh_dynamic();}
         else if(id=="direct-search"){set_open(false);set_options(false);web_action("direct");}
+        else if(id=="regional-manage") {
+            const bool bus=selected=="regional.busStop" || selected=="regional.line";
+            set_open(false);set_options(false);web_action(bus?"transportBus":"transportExternal");
+        }
         else if(id=="area-less" || id=="area-more") {
             constexpr std::array<double,8> radii{16,32,48,64,96,128,192,256};
             auto it=std::lower_bound(radii.begin(),radii.end(),municipality_radius);
@@ -685,6 +725,8 @@ void RmlConstruction::frame(const RetainedConstructionFrame& frame) {
     s.context->SetDensityIndependentPixelRatio(s.style.scale);
     const float bottom=std::max(100.F,s.style.bottom/s.style.scale);
     s.el("toolbar")->SetProperty("bottom",std::to_string(bottom)+"dp");
+    const auto available_height=(static_cast<float>(frame.height)-s.style.bottom)/std::max(.1F,s.style.scale)-16.F;
+    s.el("categories")->SetProperty("max-height",std::to_string(std::clamp(available_height,80.F,430.F))+"dp");
     s.document->SetClass("reduced",s.style.reduced_motion);s.document->SetClass("opaque",!s.style.glass || s.style.reduce_transparency || s.style.high_contrast);
     if(s.open && !s.pinned && ((frame.placing && !s.was_placing) || (frame.building && frame.cash<s.last_cash-.5)))s.set_open(false);
     s.was_placing=frame.placing;

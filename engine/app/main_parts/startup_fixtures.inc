@@ -241,6 +241,7 @@
         std::function<std::vector<building::ParcelFootprint>()> additional_ground_reservations;
         graphics::TerrainVegetationMetrics terrain_vegetation_metrics{};
         graphics::AsyncTerrainVegetation terrain_vegetation_worker;
+        std::shared_ptr<const graphics::PreparedVegetationScene> displayed_vegetation_scene;
         double landscape_build_ms = 0.0, parcel_dressing_build_ms = 0.0;
         graphics::RoadRenderMesh cached_landscape_mesh;
         graphics::IndividualPickIndex landscape_tree_pick_index;
@@ -252,27 +253,33 @@
         bool landscape_cache_valid = false;
         bool landscape_cache_complete = true;
         std::uint64_t landscape_cache_hits = 0, landscape_cache_misses = 0;
+        // A live terrain edit can prepare the immutable fixture landscape on
+        // the construction worker; startup and deterministic captures remain
+        // synchronous. Publication still uses the single owner-thread path.
+        std::optional<app::PopulationCityLandscapeResult> prepared_fixture_landscape;
+        std::uint64_t prepared_fixture_landscape_terrain = 0;
         graphics::RoadRenderBounds vegetation_tile_bounds{1.0, 1.0, -1.0, -1.0};
         std::int32_t vegetation_priority_x = std::numeric_limits<std::int32_t>::min();
         std::int32_t vegetation_priority_z = std::numeric_limits<std::int32_t>::min();
         std::int32_t vegetation_residency_x = std::numeric_limits<std::int32_t>::min();
         std::int32_t vegetation_residency_z = std::numeric_limits<std::int32_t>::min();
         bool vegetation_resident = false;
-        std::uint64_t vegetation_terrain_revision = 0U, vegetation_road_revision = 0U;
+        std::uint64_t vegetation_terrain_revision = 0U, vegetation_road_revision = 0U,
+            vegetation_facility_generation = 0U;
         std::int32_t riparian_tile_x = std::numeric_limits<std::int32_t>::min();
         std::int32_t riparian_tile_z = std::numeric_limits<std::int32_t>::min();
         std::uint64_t riparian_terrain_revision = 0U, riparian_road_revision = 0U,
-            riparian_building_revision = 0U;
+            riparian_building_revision = 0U, riparian_facility_generation = 0U;
         bool riparian_mesh_active = false;
         graphics::RiparianStreamWorker riparian_worker;
         std::optional<std::pair<std::int32_t,std::int32_t>> riparian_prefetched;
-        std::array<std::uint64_t,4> riparian_prefetch_key{};
+        std::array<std::uint64_t,5> riparian_prefetch_key{};
         double scenery_velocity_x=0.0, scenery_velocity_z=0.0;
         double scenery_last_x=0.0, scenery_last_z=0.0;
         bool scenery_pose_valid=false;
         std::int64_t near_grass_tile_x = std::numeric_limits<std::int64_t>::min();
         std::int64_t near_grass_tile_z = std::numeric_limits<std::int64_t>::min();
-        std::array<std::uint64_t,12U> near_grass_content_key{};
+        std::array<std::uint64_t,13U> near_grass_content_key{};
         graphics::NearGrassSurfaceMask near_grass_landscape_surfaces;
         std::uint64_t near_grass_landscape_generation = std::numeric_limits<std::uint64_t>::max();
         graphics::NearGrassMetrics near_grass_metrics{};
@@ -318,9 +325,17 @@
                 if (playable_city_blueprint) {
                     const auto budget = app::population_city_landscape_budget(
                         playable_city_blueprint->config.target_population);
-                    auto landscape = app::build_population_city_landscape_mesh(
-                        *playable_city_blueprint, &terrain_heightfield, false,
-                        budget.vertices, budget.indices);
+                    auto landscape = [&] {
+                        if (prepared_fixture_landscape && prepared_fixture_landscape_terrain == terrain_revision) {
+                            auto ready = std::move(*prepared_fixture_landscape);
+                            prepared_fixture_landscape.reset();
+                            return ready;
+                        }
+                        prepared_fixture_landscape.reset();
+                        return app::build_population_city_landscape_mesh(
+                            *playable_city_blueprint, &terrain_heightfield, false,
+                            budget.vertices, budget.indices);
+                    }();
                     population_city_landscape_metrics = landscape.metrics;
                     if (city_driveway_accesses != landscape.driveway_accesses) {
                         city_driveway_accesses = std::move(landscape.driveway_accesses);
@@ -491,8 +506,8 @@
                 auto [ground_it,new_ground]=parcel_ground_boundaries.try_emplace(parcel->id);
                 if(new_ground) {
                     ground_it->second=parcel_ground_plan.property(*parcel,parcel_buildings.parcels(),
-                        context.landscaped_backland ? graphics::parcel_ground::terrace_property_extension(building) :
-                            std::numeric_limits<double>::infinity());
+                        graphics::parcel_ground::property_extension(building,
+                            terrain_heightfield.config().generator_version));
                     // Never infer developed ground over water or a steep
                     // unengineered slope; keep the recorded lot in that case.
                     bool supported=ground_it->second.size()>=3;

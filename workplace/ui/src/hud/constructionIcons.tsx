@@ -60,6 +60,14 @@ const RAIL_ICON: Record<string, string> = {
   station: '<path d="M3 9h18M5 9v11M19 9v11M3 20h18"/><path d="M8 13h8v4H8z"/><path d="M6 9l6-5 6 5"/>',
   service: '<circle cx="5" cy="18" r="2.4"/><circle cx="19" cy="6" r="2.4"/><path d="M7 16.5c4-1 3-8 10-9"/><circle cx="12" cy="11.5" r="1.6"/>',
 };
+const REGIONAL_ICON: Record<string, string> = {
+  bus: '<rect x="5" y="3" width="14" height="16" rx="3"/><path d="M5 8h14M8 19v2M16 19v2M8 15h.1M16 15h.1"/>',
+  busStop: '<rect x="4" y="5" width="12" height="13" rx="2"/><path d="M4 10h12M7 18v2M13 18v2M7 15h.1M13 15h.1M20 4v17M18 4h4"/>',
+  line: '<circle cx="5" cy="18" r="2.3"/><circle cx="19" cy="6" r="2.3"/><path d="M7 17c5 0 2-10 10-10M10 14h4"/>',
+  external: '<path d="M2 18c2-1 3-1 5 0s3 1 5 0 3-1 5 0 3 1 5 0M4 12h12l-2 4H6zM8 12V8h4l2 4M18 3l1 4 3 2-3 1-1 4-1-4-3-1 3-2z"/>',
+  harbor: '<path d="M3 16h18l-3 4H7zM7 16v-5h7l3 5M10 11V7h3v4M2 22c2-1 3-1 5 0s3 1 5 0 3-1 5 0 3 1 5 0"/>',
+  airfield: '<path d="M12 2c1 0 1.5 1 1.5 2v5l7 4v2l-7-2v5l2.5 1.5V21L12 20l-4 1v-1.5L10.5 18v-5l-7 2v-2l7-4V4c0-1 .5-2 1.5-2z"/>',
+};
 const ROAD_ICON: Record<string, string> = {
   local: '<path d="M10 3 8.5 21M14 3l1.5 18"/>',
   collector: '<path d="M8 3 5 21M16 3l3 18"/><path d="M12 4v3M12 10.5v3M12 17v3"/>',
@@ -103,6 +111,7 @@ export function CategoryGlyph({ feature, id, label }: { feature: string; id: str
     return <span className="mp-build-zone" style={{ background: color }} aria-hidden="true">{letter}</span>;
   }
   if (feature === "build" && BUILD_ICON[id]) return atlas(BUILD_ICON[id]);
+  if (feature === "transit" && REGIONAL_ICON[id]) return svg(REGIONAL_ICON[id]);
   if (feature === "transit" && RAIL_ICON[id]) return svg(RAIL_ICON[id]);
   // Direct construction filters by use: the zone colours, or every building.
   if (feature === "direct") {
@@ -127,6 +136,7 @@ export function ItemGlyph({ feature, item }: { feature: string; item: CompactIte
     </span>;
   }
   const id = item.id;
+  if (feature === "transit" && REGIONAL_ICON[id]) return svg(REGIONAL_ICON[id]);
   if (COAST_PROP_ICON[id]) return svg(COAST_PROP_ICON[id]);
   const road: Record<string, [number, boolean, boolean]> = {
     "road.local": [2, false, false], "road.narrow": [1, false, true], "road.collector": [4, false, false],

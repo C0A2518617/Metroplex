@@ -46,6 +46,7 @@ struct TerrainBrush {
     // use square ends so grading stops at a tunnel portal instead of carving
     // farther into the mountain and moving the portal behind untouched cover.
     bool clamp_to_segment_ends = false;
+    bool operator==(const TerrainBrush&) const = default;
 };
 
 struct TerrainSampleDelta {
@@ -106,6 +107,22 @@ struct TerrainEditResult {
 
 [[nodiscard]] TerrainBrushPreview preview_terrain_brush(
     const TerrainHeightfield& terrain, const TerrainBrush& brush);
+
+// The UI asks for this potentially large calculation every frame. Reuse it
+// only while the entire brush and the terrain surface are unchanged.
+class TerrainBrushPreviewCache {
+public:
+    [[nodiscard]] const TerrainBrushPreview& evaluate(
+        const TerrainHeightfield& terrain, const TerrainBrush& brush);
+    void clear() noexcept { terrain_ = nullptr; }
+
+private:
+    const TerrainHeightfield* terrain_ = nullptr;
+    std::uint64_t render_revision_ = 0U;
+    TerrainBrush brush_{};
+    TerrainBrushPreview preview_{};
+};
+
 [[nodiscard]] TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const TerrainBrush& brush);
 [[nodiscard]] TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const TerrainBrush& brush,
     TerrainBrushDiagnostics* diagnostics);

@@ -1,4 +1,32 @@
         const auto reset_world_for_new_game = [&] {
+            regional_transport.reset();
+            regional_facility_footprints.invalidate();
+            regional_transport_tool = -1;
+            pending_bus_stops.clear();
+            regional_transport_selected = 0;
+            regional_transport_status.clear();
+            regional_transport_rotation = 0.0;
+            regional_transport_refresh_tick = UINT64_MAX;
+            regional_transport_refresh_revision = 0;
+            regional_transport_refresh_roads = 0;
+            regional_transport_terrain_revision = UINT64_MAX;
+            regional_transport_rail_hash = UINT64_MAX;
+            regional_bus_shares.clear();
+            regional_transport_visual_tick = UINT64_MAX;
+            regional_transport_visual_revision = 0;
+            regional_transport_visuals = {};
+            regional_vehicle_pick_index.clear();
+            regional_transport_visual_center = {1e30, 1e30};
+            regional_transport_preview_cursor = {1e30, 1e30, 1e30, 1e30};
+            regional_transport_static_revision = UINT64_MAX;
+            regional_transport_static_terrain_hash = UINT64_MAX;
+            regional_transport_vehicle_terrain_hash = UINT64_MAX;
+            regional_transport_vehicle_road_stamp = UINT64_MAX;
+            regional_transport_vehicle_rail_hash = UINT64_MAX;
+            regional_transport_visual_time = {};
+            renderer.set_regional_transport_static_mesh({});
+            renderer.set_regional_transport_vehicle_mesh({});
+            renderer.set_rail_train_mesh(graphics::RoadRenderMesh{});
             cancel_station_module();
             cancel_station_extension();
             station_information_cache.invalidate();
@@ -140,7 +168,8 @@
             restore_empty(visual_transport, empty_transport);
             transport::AggregateGoodsFlow empty_goods(utility_world.chunks().size(), visual_goods.config());
             restore_empty(visual_goods, empty_goods);
-            if (game_start.external_connection_access && !utility_world.chunks().empty()) {
+            if (game_start.external_connection_access && !utility_world.chunks().empty() &&
+                !terrain::terrain_generator_is_japanese_coast(terrain_config.generator_version)) {
                 constexpr double starter_gateway_capacity = 5'000.0;
                 visual_goods.add_gateway({1U, 0U, starter_gateway_capacity,
                     starter_gateway_capacity, starter_gateway_capacity,
@@ -202,6 +231,14 @@
             parcel_development_inputs.assign(utility_world.chunks().size(), {});
         };
         std::optional<std::filesystem::path> natural_new_world_test_output;
+        // The presentation-gated native creation probe also covers coastal modes.
+        std::optional<app::new_world::Request> presentation_new_world_test_request;
+        [[maybe_unused]] const auto require_presentation_self_test = [](bool ok, std::string_view message) {
+            if (!ok) {
+                core::log_format(core::LogLevel::Error, "New world presentation self-test failed: {}", message);
+                throw std::runtime_error(std::string(message));
+            }
+        };
         [[maybe_unused]] std::chrono::steady_clock::time_point natural_test_started{}, natural_test_setup_finished{};
         double natural_test_recipe_ms = 0.0;
         const auto start_new_game = [&] {
@@ -224,6 +261,9 @@
                 static_cast<float>(terrain_config.water_level), terrain_debug_mode, terrain_config.generator_version);
             const auto terrain_recipe_started = std::chrono::steady_clock::now();
             terrain_heightfield = terrain::TerrainHeightfield(terrain_config);
+            terrain_brush_preview_cache.clear();
+            road_preview_cache.clear();
+            parallel_road_preview_cache.clear();
             if (natural_new_world_test_output)
                 natural_test_recipe_ms = std::chrono::duration<double,std::milli>(
                     std::chrono::steady_clock::now()-terrain_recipe_started).count();
@@ -262,6 +302,22 @@
             }
             terrain_water_discard();
             reset_world_for_new_game();
+            const bool matsuzaki_region = !render_benchmark && !playable_city_fixture &&
+                terrain::terrain_generator_is_japanese_coast(terrain_config.generator_version);
+            if (matsuzaki_region) {
+                auto region = app::make_matsuzaki_region(terrain_config);
+                road_source = std::move(region.roads);
+                std::string region_error;
+                if (!rail_network.restore_persistent_state(region.railway, &region_error))
+                    throw std::runtime_error("Matsuzaki railway: " + region_error);
+                if (!regional_transport.set_connections(std::move(region.connections)))
+                    throw std::runtime_error("Matsuzaki external connections are invalid");
+                parcel_buildings.set_private_development_parcel_access(true,{});
+                if (!corridor_runtime.synchronize(road_source, &region_error))
+                    throw std::runtime_error("Matsuzaki roads: " + region_error);
+                road_distribution_layout.rebuild(road_source);
+                compile_routing();
+            }
             reset_async_terrain_render();
             terrain_cache = {};
             water_cache = {};
@@ -301,6 +357,14 @@
             hydrology.rebuild(terrain_heightfield);
             benchmark_water_hydrology_executed = true;
             water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, hydrology.snapshot());
+            if (matsuzaki_region) {
+                refresh_regional_transport(true);
+                // Connections has real roads but no settlement setup below to
+                // create their automatic utility-district ownership. Build it
+                // before the first save, just as ordinary road construction does.
+                if (terrain_config.map_content != terrain::TerrainMapContent::Settlements)
+                    (void)refresh_utility_coverage();
+            }
             refresh_terrain_visual(camera.world_height, 0U);
             water_cache.rebuild_resident(terrain_heightfield, hydrology.snapshot(), &water_geography);
             terrain_edit_history.clear();
@@ -323,6 +387,7 @@
             metro_ground_fallback_hash = 0U;
             ++resident_landscape_epoch;
             terrain_vegetation_worker.invalidate();
+            displayed_vegetation_scene.reset();
             vegetation_resident = false;
             renderer.set_terrain_vegetation_tiles({});
             terrain_upload_required = true;
@@ -344,7 +409,70 @@
             environment_tick=std::numeric_limits<std::uint64_t>::max();
             city_environment=environment::Runtime{};
             environment_warnings={};
-            if (pending_rail_ready_start && !render_benchmark && !playable_city_fixture) {
+            const bool populate_initial_settlement = matsuzaki_region &&
+                terrain_config.map_content == terrain::TerrainMapContent::Settlements;
+            if (populate_initial_settlement) {
+                const auto zones = app::matsuzaki_zoning(road_source, terrain_config);
+                (void)zoning.paint_rectangles(zones.residential, land_use::ZoningDesignationType::Residential, 1);
+                (void)zoning.paint_rectangles(zones.commercial, land_use::ZoningDesignationType::Commercial, 1);
+                (void)zoning.paint_rectangles(zones.industrial, land_use::ZoningDesignationType::Industrial, 1);
+                refresh_zoned_parcels();
+                const auto settlement = app::populate_matsuzaki_settlement(utility_world, parcel_buildings, terrain_config.seed);
+                // Bulk creation keeps simulation entities independent of the
+                // visual catalog; bind them now using normal site/seed selection.
+                parcel_buildings.set_growable_asset_catalog(&growable_building_catalog);
+                visual_demography.reset(utility_tick, utility_world.total_population());
+
+                constexpr std::array kinds{ui::UtilityFacilityKind::WaterPlant,
+                    ui::UtilityFacilityKind::SewagePlant, ui::UtilityFacilityKind::OilPowerPlant};
+                const auto utility_sites = app::matsuzaki_utility_sites(terrain_config);
+                for (std::size_t i = 0; i < kinds.size(); ++i) {
+                    const auto site = utility_sites[i];
+                    const auto allocated = utilities::add_shared_utility_node(water_network,
+                        sewage_network, power_network, next_utility_node_id, site.x, site.z);
+                    if (!allocated) throw std::runtime_error("Matsuzaki utility node allocation failed");
+                    const auto node = *allocated;
+                    const auto spec = utility_facility_gameplay_spec(kinds[i]);
+                    bool added = false;
+                    if (kinds[i] == ui::UtilityFacilityKind::WaterPlant)
+                        added = water_network.add_source({next_utility_record_id++, node,
+                            water::WaterSourceType::Reservoir, spec.capacity, 1.0}) &&
+                            water_network.add_treatment({next_utility_record_id++, node, spec.capacity, true});
+                    else if (kinds[i] == ui::UtilityFacilityKind::SewagePlant)
+                        added = sewage_network.add_treatment({next_utility_record_id++, node, spec.capacity});
+                    else added = power_network.add_generator({next_utility_record_id++, node,
+                        power::PowerGeneratorType::Generic, spec.capacity, true});
+                    if (!added) throw std::runtime_error("Matsuzaki utility facility creation failed");
+                    const auto [width, depth] = utility_facility_dimensions(kinds[i]);
+                    utility_placements.push_back({node, site.x, site.z});
+                    utility_facility_placements.push_back({node, kinds[i], site.x, site.z, width, depth, 0.0});
+                }
+                const auto civic_sites = app::matsuzaki_civic_sites(terrain_config);
+                for (std::size_t i = 0; i < civic_sites.size(); ++i) {
+                    const auto site = civic_sites[i];
+                    const auto* chunk = utility_world.find_nearest_world_chunk(site.x, site.z,
+                        zoning.config().chunk_world_size);
+                    if (!chunk || !visual_civic.create_facility(static_cast<civic::CivicServiceType>(i),
+                            chunk->coord(), civic_facility_capacity,
+                            civic::CivicFacilityArchetype::Standard, true, site.x, site.z, 0.0))
+                        throw std::runtime_error("Matsuzaki civic facility creation failed");
+                }
+                (void)refresh_utility_coverage();
+                (void)utility_loop.update(utility_tick, true);
+                (void)power_loop.update(utility_tick, true);
+                (void)visual_civic.update(utility_tick);
+                app::initialize_matsuzaki_markets(utility_world, parcel_buildings, visual_economy, visual_housing);
+                (void)rebuild_authored_buildings();
+                refresh_regional_transport(true);
+                camera.center_x = 210.0;
+                camera.center_y = app::matsuzaki_village_side(terrain_config) * 300.0;
+                building_upload_required = true;
+                geometry_dirty = true;
+                core::log_format(core::LogLevel::Info,
+                    "Matsuzaki village: {} residents, {} homes, {} workplaces, {} job capacity",
+                    settlement.people, settlement.houses, settlement.workplaces, settlement.jobs);
+            }
+            if (pending_rail_ready_start && !render_benchmark && !playable_city_fixture && !matsuzaki_region) {
                 // This preset creates ordinary authored state. Every asset is
                 // subsequently demolished, charged upkeep, simulated and saved
                 // through the same paths as player-built infrastructure.
@@ -492,7 +620,10 @@
             if(!output.is_absolute() || std::filesystem::exists(output/"RESULTS.json"))
                 throw std::runtime_error("new world test requires fresh absolute output");
             std::filesystem::create_directories(output);
-            const auto require=[](bool ok,const char* text){if(!ok)throw std::runtime_error(text);};
+            const auto require=[](bool ok,const char* text){if(!ok){
+                core::log_format(core::LogLevel::Error,"New world self-test failed: {}",text);
+                throw std::runtime_error(text);
+            }};
             player_ui.screen=ui::UiScreen::NewGameSetup;
             for(std::size_t i=0;i<app::new_world::presets.size();++i) {
                 require(select_pending_terrain_preset(app::new_world::presets[i].id),"direct preset rejected");
@@ -502,21 +633,32 @@
             const bool natural_test=test_terrain==L"natural";
             const bool coast_test=test_terrain==L"japanese-coast";
             require(test_terrain.empty() || natural_test || coast_test,"unknown new world test terrain");
-            if (natural_test) {
+            const auto test_content=launch_arguments.value(L"--new-world-create-test-content=");
+            require(test_content.empty() || (coast_test && (test_content==L"Wild" ||
+                test_content==L"Connections" || test_content==L"Settlements")), "unknown coast test content");
+            if (natural_test || coast_test) {
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
                 require(interactive_window_mode && !automated_startup,
-                    "natural new world test requires interactive presentation");
-                require(select_pending_terrain_preset("NaturalTerrainV1"),"natural terrain preset rejected");
-                pending_terrain_config.seed=0x4D4554524F504C58ULL;
+                    "new world test requires interactive presentation");
+                if (natural_test) {
+                    require(select_pending_terrain_preset("NaturalTerrainV1"),"natural terrain preset rejected");
+                    pending_terrain_config.seed=0x4D4554524F504C58ULL;
+                }
                 natural_new_world_test_output=output;
 #else
-                throw std::runtime_error("natural new world test requires Web UI support");
+                require(false,"new world test requires Web UI support");
 #endif
             }
             const auto state_before=persistence::authoritative_state_hash(capture_city_state().world);
             const auto session_before=game_session.state_hash();
             app::new_world::Request request{"native-create-1","",natural_test?"NaturalTerrainV1":
                 coast_test?"JapaneseCoast":"Flat","Normal","Empty",false};
+            if (coast_test) {
+                require(select_pending_terrain_preset("JapaneseCoast"), "coast preset rejected");
+                pending_terrain_config.seed = 1000;
+                request.map_content = test_content == L"Wild" ? "Wild" :
+                    test_content == L"Settlements" ? "Settlements" : "Connections";
+            }
             create_new_world(request);
             require(new_world_creation.status().error==app::new_world::Error::InvalidName &&
                 persistence::authoritative_state_hash(capture_city_state().world)==state_before &&
@@ -528,10 +670,9 @@
             require(new_world_creation.status().state=="success" && game_session.rules().city_name==request.city_name &&
                 terrain_heightfield.config().fixture==(natural_test?terrain::TerrainFixture::Natural:
                     coast_test?terrain::TerrainFixture::Coastal:terrain::TerrainFixture::Flat),"named creation failed");
-            require(!coast_test || terrain_heightfield.config().generator_version==
-                terrain::terrain_generator_japanese_coast_v20_version,"coast creation used legacy terrain");
-            if (natural_test) {
-                require(startup_loading_active && !window.input_enabled(),"natural world bypassed presentation gate");
+            if (natural_test || coast_test) {
+                require(startup_loading_active && !window.input_enabled(),"new world bypassed presentation gate");
+                presentation_new_world_test_request=request;
             } else {
             const auto id=game_session.rules().city_id;
             const auto named_hash=persistence::authoritative_state_hash(capture_city_state().world);
@@ -547,7 +688,12 @@
             result<<"{\"status\":\"DIRECT_PRESETS_NAMED_CREATE_DUPLICATE_AND_SAVE_PASS\",\"cityName\":\""
                 <<json_escape(game_session.rules().city_name)<<"\",\"cityId\":\""<<id
                 <<"\",\"invalidRequestPreservedWorld\":true,\"duplicatePreservedWorld\":true,\"presetCount\":"
-                <<app::new_world::presets.size()<<"}\n";
+                <<app::new_world::presets.size()<<",\"mapContent\":\""<<request.map_content
+                <<"\",\"population\":"<<utility_world.total_population()
+                <<",\"roadSegments\":"<<road_source.segments().size()
+                <<",\"railEdges\":"<<rail_network.edges().size()
+                <<",\"buildings\":"<<parcel_buildings.buildings().size()
+                <<",\"civicFacilities\":"<<visual_civic.facilities().size()<<"}\n";
             result.close();renderer.shutdown();core::shutdown_logging();return 0;
             }
         }

@@ -489,7 +489,7 @@ std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& in) {
     if (in.cash < 0.0) add(out, "finance.low_cash", AdvisorCategory::Finance, NotificationSeverity::Critical, "Cash reserves are depleted",
         {"Current obligations exceed available cash"}, "Pause capital construction and open Finance",
         screen_target(NavigationTargetKind::OpenFinance, UiScreen::Finance), 1.0 + std::min(1.0, -in.cash / 10000.0));
-    else if (in.reserve_ratio < 0.20) add(out, "finance.reserve_depletion", AdvisorCategory::Finance, NotificationSeverity::Warning, "Financial reserves are low",
+    else if (in.reserve_ratio_available && in.reserve_ratio < 0.20) add(out, "finance.reserve_depletion", AdvisorCategory::Finance, NotificationSeverity::Warning, "Financial reserves are low",
         {"Available cash covers too little of expected expenditure"}, "Build reserves and defer nonessential capital work",
         screen_target(NavigationTargetKind::OpenFinance, UiScreen::Finance), 1.0 - in.reserve_ratio);
     if (in.debt_ratio > 0.75) add(out, "finance.high_debt", AdvisorCategory::Finance,
@@ -647,10 +647,10 @@ NewsSnapshot NewsFeed::evaluate(std::uint64_t tick, const NewsInputs& inputs) {
             0.12, 0.25, 0.45);
         commuting_level_ = high_stage(inputs.commuting_burden,
             0.65, 0.85, 0.95);
-        healthcare_level_ = low_stage(inputs.healthcare_capacity,
-            0.75, 0.45, 0.20);
-        education_level_ = low_stage(inputs.education_capacity,
-            0.75, 0.45, 0.20);
+        healthcare_level_ = inputs.healthcare_available ? low_stage(inputs.healthcare_capacity,
+            0.75, 0.45, 0.20) : 0;
+        education_level_ = inputs.education_available ? low_stage(inputs.education_capacity,
+            0.75, 0.45, 0.20) : 0;
         recession_ = inputs.employment > 0.0 && inputs.commercial_activity < 0.35 && inputs.industrial_activity < 0.35;
         for (const auto& event : inputs.active_events) {
             active_events_[event.id] = event.name;
@@ -777,7 +777,7 @@ NewsSnapshot NewsFeed::evaluate(std::uint64_t tick, const NewsInputs& inputs) {
          "Most practical journey time is being consumed by commuting and the network needs immediate changes."},
         "Commute Times Improve",
         "Travel burden has eased and access between homes and workplaces is recovering.");
-    update_stage(healthcare_level_, low_stage(inputs.healthcare_capacity,
+    if (inputs.healthcare_available) update_stage(healthcare_level_, low_stage(inputs.healthcare_capacity,
         0.75, 0.45, 0.20), NewsCategory::Civic,
         "civic.healthcare.capacity",
         {"Healthcare Capacity Is Tight",
@@ -788,7 +788,7 @@ NewsSnapshot NewsFeed::evaluate(std::uint64_t tick, const NewsInputs& inputs) {
          "Most healthcare demand cannot be served and additional capacity is needed immediately."},
         "Healthcare Capacity Recovers",
         "Available healthcare capacity has returned to a sustainable level.");
-    update_stage(education_level_, low_stage(inputs.education_capacity,
+    if (inputs.education_available) update_stage(education_level_, low_stage(inputs.education_capacity,
         0.75, 0.45, 0.20), NewsCategory::Civic,
         "civic.education.capacity",
         {"Education Capacity Is Tight",

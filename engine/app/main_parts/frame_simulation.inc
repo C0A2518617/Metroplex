@@ -83,6 +83,41 @@
                             rail_pending_start.reset(); rail_current_path.clear();
                             rail_selected_elevation=saved_mode; rail_track_count=saved_count;
                             rail_target_height=saved_height; rail_start_elevation=saved_start_height;
+                        } else if (step.kind == "bus_stop" || step.kind == "harbor" || step.kind == "airfield") {
+                            // Invoke the same placement/finance transaction as a
+                            // player click, while preserving the active tool UI.
+                            const auto saved_tool = regional_transport_tool;
+                            const auto saved_rotation = regional_transport_rotation;
+                            const auto saved_selected = regional_transport_selected;
+                            const auto saved_status = regional_transport_status;
+                            regional_transport_tool = step.kind == "bus_stop" ? 0 : step.kind == "harbor" ? 1 : 2;
+                            regional_transport_rotation = step.rotation;
+                            regional_transport_status.clear();
+                            const auto count = regional_transport.state().facilities.size();
+                            terrain_water_publish(true);
+                            regional_transport_click(step.x,step.z);
+                            if (regional_transport.state().facilities.size() == count + 1U) {
+                                step.result="success";
+                                step.reason="Applied id=" + std::to_string(regional_transport.state().facilities.back().id);
+                            } else step.reason=regional_transport_status.empty() ? "CommitRejected" : regional_transport_status;
+                            regional_transport_tool=saved_tool;
+                            regional_transport_rotation=saved_rotation;
+                            regional_transport_selected=saved_selected;
+                            regional_transport_status=saved_status;
+                            preview_upload_required=true;
+                        } else if (step.kind == "bus_line") {
+                            // Same validation and route construction as the UI's
+                            // Finish action; no synthetic service is injected.
+                            std::string reason;
+                            const auto line=regional_transport.add_line(
+                                "バス路線 " + std::to_string(regional_transport.state().lines.size()+1U),
+                                step.stops,road_source,&reason);
+                            if (line) {
+                                step.result="success";
+                                step.reason="Applied id=" + std::to_string(line);
+                                refresh_regional_transport(true);
+                                preview_upload_required=true;
+                            } else step.reason=reason.empty() ? "CommitRejected" : reason;
                         } else if (step.kind == "station" || step.kind == "depot") {
                             const auto saved_option = player_ui.active_option;
                             const auto saved_rotation = rail_placement_rotation;
@@ -746,16 +781,9 @@
                     terrain::TerrainBrush next_brush{operation, start.x, start.y,
                         terrain_brush_radius, terrain_brush_strength, target_height,
                         terrain_brush_falloff, cursor.x, cursor.y, cursor_surface_elevation};
-                    const bool moved = next_brush.center_x != current_terrain_brush.center_x ||
-                        next_brush.center_z != current_terrain_brush.center_z ||
-                        next_brush.end_x != current_terrain_brush.end_x ||
-                        next_brush.end_z != current_terrain_brush.end_z ||
-                        next_brush.radius != current_terrain_brush.radius ||
-                        next_brush.strength != current_terrain_brush.strength ||
-                        next_brush.operation != current_terrain_brush.operation ||
-                        next_brush.falloff != current_terrain_brush.falloff;
+                    const bool moved = !(next_brush == current_terrain_brush);
                     current_terrain_brush = next_brush;
-                    terrain_brush_preview = terrain::preview_terrain_brush(
+                    terrain_brush_preview = terrain_brush_preview_cache.evaluate(
                         terrain_heightfield, current_terrain_brush);
                     if (moved) preview_upload_required = true;
                 } else {
@@ -866,6 +894,11 @@
                         terrain_heightfield.sample_render_height(candidate.x,candidate.z) <=
                             terrain_heightfield.config().water_level) return false;
                     const auto prop_size=world::prop_footprint(candidate.kind);
+                    const building::ParcelFootprint prop_site{candidate.x,candidate.z,
+                        prop_size[0],prop_size[1],candidate.rotation};
+                    for(const auto& facility:regional_transport.state().facilities)
+                        if(building::parcel_footprints_overlap(prop_site,
+                            transport::regional_transport_footprint(facility))) return false;
                     const auto grounding = graphics::sample_building_grounding(&terrain_heightfield,
                         candidate.x, candidate.z, candidate.rotation, prop_size[0], prop_size[1]);
                     if (!grounding.valid || grounding.footprint_slope > .25) return false;
@@ -1093,12 +1126,14 @@
                             road_preview_state.reason = layout.error;
                         }
                     } else {
-                        auto evaluated = evaluate_build_road(configure_road_request(road_tool.preview_request()));
+                        auto evaluated = evaluate_build_road(configure_road_request(road_tool.preview_request()),
+                            nullptr, &road_preview_cache);
                         road_preview_state = std::move(evaluated.first);
                         road_preview_cost = evaluated.second;
                     }
                     if (road_tool.parallel() && road_tool.mode() != transport::RoadToolMode::Grid) {
-                        const auto parallel = evaluate_build_road(configure_road_request(road_tool.parallel_request()));
+                        const auto parallel = evaluate_build_road(configure_road_request(road_tool.parallel_request()),
+                            nullptr, &parallel_road_preview_cache);
                         road_preview_cost += parallel.second;
                         if (!parallel.first.valid && road_preview_state.valid) {
                             road_preview_state.valid = false;
@@ -1185,7 +1220,7 @@
                     const bool closes_construction = previous_screen == ui::UiScreen::City &&
                         (train_selection.current().has_value() || player_ui.context_panel_open || player_ui.tool != ui::PlayerTool::Select ||
                             zoning_view || utility_facility_mode || civic_placement_mode ||
-                            terrain_tool_mode != TerrainToolMode::None);
+                            terrain_tool_mode != TerrainToolMode::None || regional_transport_tool>=0);
                     player_ui.cancel(); clear_player_views();
                     if (closes_construction) { player_ui.screen = ui::UiScreen::City; }
                     else if (previous_screen == ui::UiScreen::NewGameSetup) { player_ui.screen = ui::UiScreen::MainMenu; player_ui.speed = ui::SimulationSpeed::Paused; }
@@ -1282,6 +1317,13 @@
                 if (window.consume_key(VK_OEM_COMMA)) terrain_brush_radius = std::max(0.5, terrain_brush_radius * 0.75);
                 if (window.consume_key(VK_OEM_PERIOD)) terrain_brush_radius = std::min(12.0, terrain_brush_radius * 1.25);
                 if (player_ui.screen != ui::UiScreen::City) { player_ui.tool = ui::PlayerTool::Select; }
+                else if (regional_transport_tool >= 0) {
+                    // Regional facilities and the bus-line builder own world
+                    // clicks until explicitly cancelled or another tool is chosen.
+                    player_ui.category = ui::BuildCategory::Rail;
+                    player_ui.tool = ui::PlayerTool::Select;
+                    player_ui.active_option = ui::UiControlId::CaptureOnly;
+                }
                 else if (player_ui.tool == ui::PlayerTool::Inspect) { }
                 else if (player_ui.tool == ui::PlayerTool::Props) { }
                 else if (player_ui.tool == ui::PlayerTool::Demolition) { player_ui.category = ui::BuildCategory::Demolition; }
@@ -2043,8 +2085,11 @@
                     for (unsigned count=0;count<4 && !water_stream_pending.empty();++count) {
                         const auto best=std::min_element(water_stream_pending.begin(),water_stream_pending.end(),
                             [&](const auto& a,const auto& b) {
-                                const auto distance=[&](const auto& p) {return std::hypot(
-                                    static_cast<double>(p.x)-center.x,static_cast<double>(p.z)-center.z);};
+                                const auto distance=[&](const auto& p) {
+                                    const auto dx = static_cast<double>(p.x) - center.x;
+                                    const auto dz = static_cast<double>(p.z) - center.z;
+                                    return dx * dx + dz * dz;
+                                };
                                 return distance(a)<distance(b);
                             });
                         const auto coord=*best;
@@ -2096,6 +2141,13 @@
                 // Committing a build reads hydrology / water geography: wait for the worker first.
                 if (world_click) terrain_water_publish(true);
                 if (world_click) player_ui.ui_capture = false;
+                if(regional_transport_tool>=0 && regional_transport_tool<3) {
+                    const std::array<double,4> regional_cursor{cursor.x,cursor.y,regional_transport_rotation,static_cast<double>(regional_transport_tool)};
+                    if(regional_cursor!=regional_transport_preview_cursor){preview_upload_required=true;regional_transport_preview_cursor=regional_cursor;}
+                }
+                if (world_click && regional_transport_tool>=0) {
+                    regional_transport_click(cursor.x,cursor.y);world_click=false;preview_upload_required=true;
+                }
                 if (world_click && municipal_brush.active) {
                     begin_municipal_stroke(cursor.x, cursor.y, municipal_brush.erase);
                     preview_upload_required = true;
@@ -2170,10 +2222,15 @@
                 const bool selection_was_enabled=selection_overlay_enabled;
                 selection_overlay_enabled = game_active &&
                     !simulation_priority_mode && !train_cab_view && !photo_mode &&
-                    !player_ui.overview_active && !municipal_brush.active &&
+                    !player_ui.overview_active && !municipal_brush.active && regional_transport_tool<0 &&
                     player_ui.screen == ui::UiScreen::City && terrain_tool_mode == TerrainToolMode::None &&
                     (player_ui.tool == ui::PlayerTool::Inspect || player_ui.tool == ui::PlayerTool::Select);
-                entity_hover_enabled = world_input_allowed && (selection_overlay_enabled ||
+                bool world_hover_allowed=world_input_allowed;
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                world_hover_allowed=world_hover_allowed &&
+                    (!web_ui_enabled || (web_world_hover && rml_world_hover));
+#endif
+                entity_hover_enabled = world_hover_allowed && (selection_overlay_enabled ||
                     (game_active && !simulation_priority_mode && !train_cab_view && !photo_mode &&
                         !player_ui.overview_active && !municipal_brush.active && player_ui.screen == ui::UiScreen::City &&
                         terrain_tool_mode == TerrainToolMode::None && player_ui.tool == ui::PlayerTool::Demolition));
@@ -2260,6 +2317,10 @@
                             nearest=hit->distance;hovered_actor=*hit;
                             hovered_entity={graphics::road_actor_instance_template_is_vehicle(hit->group->template_key) ?
                                 ui::SelectionKind::Vehicle : ui::SelectionKind::Pedestrian,hit->actor->stable_id,0U};
+                        }
+                        if (auto hit=regional_vehicle_pick_index.pick(cursor_ray_origin,cursor_ray_direction,nearest)) {
+                            nearest=hit->distance;hovered_actor.reset();hovered_station_person.reset();hovered_static_individual=hit->visual;
+                            hovered_entity={ui::SelectionKind::Vehicle,hit->visual.id,5U};
                         }
                         if (auto hit=station_pedestrian_pick_index.pick(cursor_ray_origin,cursor_ray_direction,nearest)) {
                             nearest=hit->distance;hovered_actor.reset();hovered_station_person=hit->visual;

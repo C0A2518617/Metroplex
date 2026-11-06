@@ -15,6 +15,7 @@ struct RoadGeometryConfig {
     double intersection_tolerance = 1.0e-7;
     double curve_tolerance = 0.05;
     std::uint32_t curve_max_depth = 10;
+    bool operator==(const RoadGeometryConfig&) const = default;
 };
 
 [[nodiscard]] std::vector<RoadGeometryPoint> tessellate_curve(

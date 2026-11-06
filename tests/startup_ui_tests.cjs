@@ -15,6 +15,13 @@ test('Japanese coast selection survives acknowledgement and creation',()=>{
  assert.equal(m.next(),false);m.apply({...snapshot,presetId:'JapaneseCoast',terrainGenerator:19},'ignored');
  assert.equal(m.next(),true);m.rename('松浜市');assert.equal(m.submit().presetId,'JapaneseCoast');
 });
+test('Matsuzaki content choice is submitted with its regional plan',()=>{
+ const {m,snapshot}=setup();m.setSetting('startPreset','RailReady');m.selectMap('JapaneseCoast');
+ m.apply({...snapshot,presetId:'JapaneseCoast',terrainGenerator:20},'ignored');m.next();
+ assert.equal(m.state.settings.mapContent,'Connections');m.setSetting('mapContent','Settlements');
+ const command=m.submit();assert.equal(command.presetId,'JapaneseCoast');
+ assert.equal(command.mapContent,'Settlements');assert.equal(command.startPreset,'Empty');
+});
 test('Experimental map is labeled and acknowledged before creation',()=>{
  const {m,snapshot,maps}=setup();const natural=maps.find(map=>map.id==='NaturalTerrainV1');
  assert.equal(natural.ja,'自然地形（実験版）');assert.equal(natural.en,'Natural terrain (Experimental)');

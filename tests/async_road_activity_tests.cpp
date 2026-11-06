@@ -2,6 +2,7 @@
 #include "engine/graphics/actor_geometry_diagnostics.h"
 #include "engine/graphics/authored_pedestrian.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/transport/road_editing.h"
 #include "shaders/vehicle_material.h"
 #include <chrono>
 #include <cstring>
@@ -1601,6 +1602,22 @@ int main(int argc, char** argv) {
         require(worker.metrics().scene_snapshots == 1, "unchanged scene copied repeatedly");
         require(worker.metrics().actor_completed == 3 && worker.metrics().max_published_vehicles > 0,
             "actor publication accounting");
+
+        // A construction preview temporarily edits and rolls back the road
+        // source. It must not repeatedly replace the live traffic snapshot.
+        {
+            auto road_preview_source = source;
+            graphics::AsyncRoadActivity preview_worker;
+            require(preview_worker.prepare(road_preview_source, terrain, bounds, config), "preview scene");
+            transport::RoadPlacementRequest request{};
+            request.points = {{1000.0, 1000.0}, {1100.0, 1000.0}};
+            require(transport::preview_road(road_preview_source, request).success, "road preview");
+            require(!preview_worker.prepare(road_preview_source, terrain, bounds, config),
+                "rolled-back preview replaced traffic scene");
+            require(transport::place_road(road_preview_source, request).success, "road commit");
+            require(preview_worker.prepare(road_preview_source, terrain, bounds, config),
+                "committed road did not refresh traffic scene");
+        }
 
         // The main loop polls before submitting its current simulation tick.
         // Do not immediately launch the previous queued tick on completion.

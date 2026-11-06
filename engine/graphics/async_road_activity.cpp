@@ -112,7 +112,7 @@ bool AsyncRoadActivity::prepare(const transport::RoadNetworkSource& source,
     auto& state = *state_;
     const auto started = Clock::now();
     const auto terrain_hash = terrain.render_content_hash();
-    const bool scene_changed = !state.scene || state.source_stamp != source.change_stamp() ||
+    const bool scene_changed = !state.scene || state.source_stamp != source.committed_change_stamp() ||
         state.terrain_hash != terrain_hash;
     const bool invalidated = scene_changed || !same_actor_config(state.config, config);
     const bool changed = invalidated || !same_bounds(state.bounds, bounds) || state.config != config;
@@ -134,7 +134,7 @@ bool AsyncRoadActivity::prepare(const transport::RoadNetworkSource& source,
         if (scene_changed) {
             auto scene = std::make_shared<State::Scene>(source, terrain);
             state.scene = std::move(scene);
-            state.source_stamp = source.change_stamp();
+            state.source_stamp = source.committed_change_stamp();
             state.terrain_hash = terrain_hash;
             ++state.metrics.scene_snapshots;
             // Publication ordering is scoped to a scene.  Keeping the old

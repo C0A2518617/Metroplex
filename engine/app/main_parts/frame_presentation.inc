@@ -1,5 +1,26 @@
             {
                 METROPLEX_ZONE_SCOPED("rendering");
+                const bool regional_sites_changed=regional_facility_footprints.update(regional_transport);
+                const auto& regional_sites=regional_facility_footprints.footprints();
+                const auto regional_sites_generation=regional_facility_footprints.generation();
+                if(regional_sites_changed && displayed_vegetation_scene) {
+                    auto filtered=graphics::exclude_vegetation_footprints(displayed_vegetation_scene,regional_sites);
+                    if(filtered!=displayed_vegetation_scene) {
+                        displayed_vegetation_scene=std::move(filtered);
+                        entity_pick_index.vegetation(displayed_vegetation_scene);
+                        renderer.set_terrain_vegetation_scene(displayed_vegetation_scene);
+                        if(world_selection.current().kind==ui::SelectionKind::Tree &&
+                            world_selection.current().generation==0U) {
+                            selected_tree=entity_pick_index.tree(world_selection.current().id,
+                                selected_tree_tile_x,selected_tree_tile_z);
+                            if(!selected_tree) {
+                                world_selection.clear();player_ui.selected_entity.reset();
+                                page_upload_required=true;
+                            }
+                        }
+                        preview_upload_required=true;
+                    }
+                }
                 // Actor presentation and advisor/UI read the same committed
                 // road flows. Aggregate segments once after simulation, not
                 // once per consumer. The worker still receives its own copy.
@@ -41,7 +62,11 @@
                     renderer.set_capture_lamp(true, {camera.center_x + 2.0 * dx / horizontal,
                         camera.target_height + 5.5, camera.center_y + 2.0 * dz / horizontal});
                 }
-                renderer.set_terrain_content_hash(terrain_heightfield.render_content_hash());
+                // The terrain is unchanged throughout this presentation pass.
+                // Computing its content hash sorts all edited pages, so share
+                // the same snapshot across the consumers below.
+                const auto frame_terrain_content_hash = terrain_heightfield.render_content_hash();
+                renderer.set_terrain_content_hash(frame_terrain_content_hash);
                 auto frame_visual_tuning = graphics::visual_tuning_for_purpose(visual_tuning);
                 // Legacy quality overrides can select High/Cinematic while the
                 // tuning purpose remains custom. Keep these modes unchanged too.
@@ -122,7 +147,7 @@
                             static_cast<float>(strength), static_cast<float>(age));
                     }
                 }
-                const auto wave_terrain_hash = wanted_water_shape ? terrain_heightfield.render_content_hash() : 0U;
+                const auto wave_terrain_hash = wanted_water_shape ? frame_terrain_content_hash : 0U;
                 if (wanted_water_shape != disaster_water_shape || wave_terrain_hash != disaster_water_terrain_hash) {
                     disaster_water_shape = wanted_water_shape;
                     disaster_water_terrain_hash = wave_terrain_hash;
@@ -216,7 +241,7 @@
                 next_vegetation_bounds=graphics::stabilize_vegetation_residency_bounds(
                     vegetation_tile_bounds,next_vegetation_bounds,vegetation_focus_changed,
                     camera.center_x,camera.center_y,vegetation_tile_size);
-                const auto next_vegetation_terrain_revision = terrain_heightfield.render_content_hash();
+                const auto next_vegetation_terrain_revision = frame_terrain_content_hash;
                 const auto next_vegetation_road_revision = road_source_content_hash();
                 const auto vegetation_population_started = std::chrono::steady_clock::now();
                 bool vegetation_population_updated = false;
@@ -229,10 +254,12 @@
                      vegetation_focus_changed ||
                      vegetation_priority_changed ||
                      next_vegetation_terrain_revision != vegetation_terrain_revision ||
-                     next_vegetation_road_revision != vegetation_road_revision)) {
+                     next_vegetation_road_revision != vegetation_road_revision ||
+                     regional_sites_generation != vegetation_facility_generation)) {
                     graphics::TerrainVegetationView view;
                     view.bounds = next_vegetation_bounds;
                     view.center = {camera.center_x, camera.center_y};
+                    view.excluded_footprints = regional_sites;
                     if (asset_utility_capture && quality_index >= 0) {
                         // Audit a model, not procedural background trees poking
                         // through its roof/tracks. The actual specimen's trees
@@ -287,11 +314,13 @@
                     vegetation_resident = true;
                     vegetation_terrain_revision = next_vegetation_terrain_revision;
                     vegetation_road_revision = next_vegetation_road_revision;
+                    vegetation_facility_generation = regional_sites_generation;
                 } else if (!graphics::metro_draw_vegetation(rail_zoom_band) &&
                     vegetation_resident) {
                     {
                         core::HitchScope hitch_scope_3("vegetation-clear", "roads", road_source.segments().size());
                         renderer.set_terrain_vegetation_tiles({});
+                        displayed_vegetation_scene.reset();
                         entity_pick_index.vegetation({});
                     }
                     terrain_vegetation_worker.invalidate();
@@ -326,6 +355,7 @@
                             page_upload_required=true; preview_upload_required=true;
                         }
                     }
+                    displayed_vegetation_scene=ready->render_scene;
                     renderer.set_terrain_vegetation_scene(std::move(ready->render_scene));
                     frame_phases.vegetation_install_ms = std::chrono::duration<double,std::milli>(
                         std::chrono::steady_clock::now()-install_started).count();
@@ -346,12 +376,12 @@
                     std::floor(camera.center_x / riparian_snap));
                 const auto next_riparian_z = static_cast<std::int32_t>(
                     std::floor(camera.center_y / riparian_snap));
-                const auto next_riparian_terrain = terrain_heightfield.render_content_hash();
+                const auto next_riparian_terrain = frame_terrain_content_hash;
                 const auto next_riparian_roads = road_source_content_hash();
                 const auto next_riparian_buildings = authored_building_revision_valid ?
                     authored_building_revision : 0U;
-                const std::array<std::uint64_t,4> riparian_key{terrain_generation_epoch,
-                    next_riparian_terrain,next_riparian_roads,next_riparian_buildings};
+                const std::array<std::uint64_t,5> riparian_key{terrain_generation_epoch,
+                    next_riparian_terrain,next_riparian_roads,next_riparian_buildings,regional_sites_generation};
                 if (auto ready=riparian_worker.poll()) {
                     frame_phases.riparian_build_ms=0.0; // Generation now runs on the worker.
                     if (riparian_visible && ready->key==riparian_key &&
@@ -364,12 +394,14 @@
                         riparian_terrain_revision=next_riparian_terrain;
                         riparian_road_revision=next_riparian_roads;
                         riparian_building_revision=next_riparian_buildings;
+                        riparian_facility_generation=regional_sites_generation;
                         riparian_mesh_active=true;
                     }
                 }
                 const bool riparian_content_changed=next_riparian_terrain!=riparian_terrain_revision ||
                     next_riparian_roads!=riparian_road_revision ||
                     next_riparian_buildings!=riparian_building_revision ||
+                    regional_sites_generation!=riparian_facility_generation ||
                     riparian_prefetch_key[0]!=terrain_generation_epoch;
                 // Edits must never leave stale props inside a new road/building.
                 // Camera travel alone keeps the last complete patch visible.
@@ -400,6 +432,12 @@
                                 std::abs(parcel.footprint.center_z-z)<=500+radius)
                                 job.parcels.push_back(parcel.footprint);
                         }
+                        for(const auto& site:regional_sites) {
+                            const double radius=std::hypot(site.width,site.depth)*.5+1.0;
+                            if(std::abs(site.center_x-x)<=500+radius &&
+                                std::abs(site.center_z-z)<=500+radius)
+                                job.parcels.push_back(site);
+                        }
                         riparian_prefetched=wanted;
                         riparian_prefetch_key=riparian_key;
                         riparian_worker.submit(std::move(job));
@@ -417,14 +455,19 @@
                     const auto tile_x = static_cast<std::int64_t>(std::floor(eye[0] / near_grass_snap));
                     const auto tile_z = static_cast<std::int64_t>(std::floor(eye[2] / near_grass_snap));
                     const auto spatial_revision = parcel_buildings.spatial_revision();
-                    const std::array<std::uint64_t,12U> content_key{
-                        terrain_heightfield.render_content_hash(), road_source_content_hash(),
+                    const std::array<std::uint64_t,13U> content_key{
+                        frame_terrain_content_hash, road_source_content_hash(),
                         spatial_revision.value_or(0U),
                         !spatial_revision && authored_building_revision_valid ? authored_building_revision : 0U,
                         station_pedestrian_obstacle_revision, rail_network.state_hash(),
                         rail_vertical_slice.static_visual_revision(), metro_edit_generation,
                         news_session_revision, station_pedestrian_corridor_revision,
-                        landscape_cache_misses, parcel_ground_generation};
+                        landscape_cache_misses, parcel_ground_generation,regional_sites_generation};
+                    if(near_grass_mesh_active &&
+                        near_grass_content_key.back()!=regional_sites_generation) {
+                        renderer.set_near_grass_mesh({});
+                        near_grass_mesh_active=false;
+                    }
                     if (auto ready = near_grass_worker.poll()) {
                         auto completed = std::move(*ready);
                         near_grass_worker_max_ms = std::max(near_grass_worker_max_ms, completed.generation_ms);
@@ -476,6 +519,7 @@
                         for (const auto& obstacle : placement_obstacles(0U,true))
                             append_occupied({obstacle.x,obstacle.z,obstacle.width,
                                 obstacle.depth,obstacle.rotation});
+                        for(const auto& site:regional_sites) append_occupied(site);
                         std::unordered_map<rail::RailNodeId,const rail::RailNode*> grass_rail_nodes;
                         grass_rail_nodes.reserve(rail_network.nodes().size());
                         for (const auto& node : rail_network.nodes()) grass_rail_nodes.emplace(node.id,&node);
@@ -626,7 +670,7 @@
                 }
                 road_activity_config.driveway_accesses=city_driveway_access_snapshot;
                 const auto crossing_signature=(app::level_crossing_rail_geometry_signature(rail_network)^
-                    road_source.change_stamp())*1099511628211ULL^terrain_heightfield.render_content_hash();
+                    road_source.committed_change_stamp())*1099511628211ULL^frame_terrain_content_hash;
                 if(crossing_signature!=level_crossing_topology_signature) {
                     std::vector<app::LevelCrossingTrainObservation> crossing_trains;
                     const auto observe=[&](std::span<const rail::RailVehiclePose> poses) {
@@ -801,12 +845,12 @@
                     rail_render_bounds.maximum_x != cached_rail_render_bounds.maximum_x ||
                     rail_render_bounds.maximum_y != cached_rail_render_bounds.maximum_y;
                 const auto rail_visual_signature = graphics::rail_static_visual_signature(rail_network);
-                const auto rail_terrain_hash = terrain_heightfield.render_content_hash();
+                const auto rail_terrain_hash = frame_terrain_content_hash;
                 const auto& rail_committed_input = rail_mesh_schedule.committed_input();
                 const bool rail_network_changed = cached_rail_render_hash != rail_visual_signature ||
                     cached_rail_road_topology != road_source.topology_version() ||
                     cached_rail_render_terrain_hash != rail_terrain_hash || !rail_committed_input ||
-                    rail_committed_input->road_stamp != road_source.change_stamp() ||
+                    rail_committed_input->road_stamp != road_source.committed_change_stamp() ||
                     rail_committed_input->visual_invalidation != rail_visual_invalidation;
                 const bool rail_static_slice_revision_changed =
                     cached_rail_static_slice_revision !=
@@ -815,9 +859,9 @@
                     cached_rail_train_visual_revision !=
                         rail_vertical_slice.train_visual_revision();
                 const graphics::RailMeshInput rail_input{
-                    rail_mesh_worker.world_identity(), rail_visual_signature, road_source.change_stamp(),
+                    rail_mesh_worker.world_identity(), rail_visual_signature, road_source.committed_change_stamp(),
                     rail_terrain_hash, rail_vertical_slice.static_visual_revision(),
-                    rail_visual_invalidation, rail_render_bounds, rail_render_lod};
+                    rail_visual_invalidation, rail_render_bounds, rail_render_lod, underground_view};
                 const bool rail_input_changed = rail_mesh_schedule.observe(rail_input);
                 if (rail_input_changed && !perf_capture_path.empty())
                     core::log_format(core::LogLevel::Info,
@@ -933,7 +977,7 @@
                 const std::array<const rail::RailVehicleRuntime*, 2U> station_information_runtimes{
                     &generic_rail_vehicle_runtime, rail_vertical_slice.train_vehicle_runtime()};
                 const auto station_information_revision =
-                    (((rail_visual_signature ^ terrain_heightfield.render_content_hash()) * 1099511628211ULL ^
+                    (((rail_visual_signature ^ frame_terrain_content_hash) * 1099511628211ULL ^
                         rail_vertical_slice.static_visual_revision()) * 1099511628211ULL) ^
                     static_cast<std::uint64_t>(player_ui.speed);
                 const bool station_information_changed = !simulation_priority_mode && draw_local_rail &&
@@ -1009,7 +1053,8 @@
                     frame_phases.rail_prepare_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - rail_prepare_started).count();
                     const auto generation = rail_mesh_schedule.begin(rail_mesh_worker.scene_epoch());
-                    if (generation != 0 && rail_mesh_worker.request(rail_render_bounds, rail_render_lod, true, generation)) {
+                    if (generation != 0 && rail_mesh_worker.request(rail_render_bounds, rail_render_lod, true,
+                            generation, underground_view)) {
                         frame_phases.rail_requested_generation = generation;
                         if (!perf_capture_path.empty()) core::log_format(core::LogLevel::Info,
                             "Rail mesh request: frame={} latest_step={} world={} epoch={} request={} prepare_ms={:.3f}",
@@ -1047,7 +1092,7 @@
                         rail_mesh = graphics::build_rail_mesh(
                             rail_network, static_cast<double>(utility_tick) * 0.05,
                             &terrain_heightfield, &rail_render_bounds, &road_source,
-                            rail_render_lod, false, true, false, &rail_object_ranges);
+                            rail_render_lod, false, true, false, &rail_object_ranges, underground_view);
                     }
                     frame_rail_mesh_build_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - rail_mesh_build_started).count();
@@ -1106,10 +1151,49 @@
                     cached_rail_static_slice_revision =
                         rail_vertical_slice.static_visual_revision();
                 }
-                // A train pose advances at the deterministic simulation rate.
-                // Keep that tiny visual payload separate from the topology and
-                // station mesh so it cannot rebuild/upload the local rail
-                // rectangle on every vehicle tick.
+                // Infrastructure changes infrequently; vehicle motion has its
+                // own bounded publication cadence and never rebuilds trains.
+                refresh_regional_transport();
+                if (!simulation_priority_mode &&
+                    (regional_transport_static_revision!=regional_transport.revision() ||
+                     regional_transport_static_terrain_hash!=frame_terrain_content_hash)) {
+                    renderer.set_regional_transport_static_mesh(
+                        graphics::build_regional_transport_static(regional_transport,regional_transport_height));
+                    regional_transport_static_revision=regional_transport.revision();
+                    regional_transport_static_terrain_hash=frame_terrain_content_hash;
+                }
+                const bool regional_content_changed=
+                    regional_transport_visual_revision!=regional_transport.revision() ||
+                    regional_transport_vehicle_terrain_hash!=frame_terrain_content_hash ||
+                    regional_transport_vehicle_road_stamp!=regional_transport_refresh_roads ||
+                    regional_transport_vehicle_rail_hash!=regional_transport_rail_hash ||
+                    std::hypot(camera.center_x-regional_transport_visual_center[0],camera.center_y-regional_transport_visual_center[1])>200;
+                if ((regional_transport_tool==3 || regional_transport_selected!=0) &&
+                    (regional_transport_vehicle_terrain_hash!=frame_terrain_content_hash ||
+                     regional_transport_vehicle_road_stamp!=regional_transport_refresh_roads))
+                    preview_upload_required=true;
+                const bool regional_motion_due=regional_transport_visual_tick!=utility_tick &&
+                    (regional_transport_visual_time==std::chrono::steady_clock::time_point{} ||
+                     frame_time-regional_transport_visual_time>=std::chrono::milliseconds{33});
+                const bool regional_visual_active=!regional_transport.state().facilities.empty() ||
+                    !regional_transport_visuals.mesh.vertices.empty();
+                if (!simulation_priority_mode && regional_visual_active &&
+                    (regional_content_changed || regional_motion_due)) {
+                    regional_transport_visuals=graphics::build_regional_transport_vehicles(
+                        regional_transport,regional_transport_height,camera.center_x,camera.center_y);
+                    regional_vehicle_pick_index.update(&regional_transport_visuals.mesh,regional_transport_visuals.vehicles);
+                    renderer.set_regional_transport_vehicle_mesh(regional_transport_visuals.mesh);
+                    regional_transport_visual_tick=utility_tick;
+                    regional_transport_visual_revision=regional_transport.revision();
+                    regional_transport_vehicle_terrain_hash=frame_terrain_content_hash;
+                    regional_transport_vehicle_road_stamp=regional_transport_refresh_roads;
+                    regional_transport_vehicle_rail_hash=regional_transport_rail_hash;
+                    regional_transport_visual_time=frame_time;
+                    regional_transport_visual_center={camera.center_x,camera.center_y};
+                    entity_pick_checked_at={};
+                    if(world_selection.current().kind==ui::SelectionKind::Vehicle && world_selection.current().generation==5U)preview_upload_required=true;
+                }
+                // Rail poses remain separate from both topology and regional traffic.
                 if (!simulation_priority_mode && draw_local_rail && rail_dynamic_train_visual_changed) {
                     frame_rail_train_mesh_rebuilt = true;
                     const auto rail_train_mesh_build_started = std::chrono::steady_clock::now();
@@ -2534,10 +2618,10 @@
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
                         const auto first_complete_at = std::chrono::steady_clock::now();
                         if (natural_new_world_test_output) {
-                            if (!web_ui_enabled || !web_ui.ready() || !web_ui.hud_ready())
-                                throw std::runtime_error("natural new world test requires ready Web UI");
-                            if (!scene_ready || !interface_ready || window.input_enabled())
-                                throw std::runtime_error("natural new world presentation barrier was bypassed");
+                            require_presentation_self_test(web_ui_enabled && web_ui.ready() && web_ui.hud_ready(),
+                                "new world test requires ready Web UI");
+                            require_presentation_self_test(scene_ready && interface_ready && !window.input_enabled(),
+                                "new world presentation barrier was bypassed");
                         }
 #endif
                         renderer.wait_idle();
@@ -2560,37 +2644,99 @@
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
                         const auto interface_input_at = std::chrono::steady_clock::now();
                         if (natural_new_world_test_output) {
-                            if (!window.input_enabled() || !IsWindowVisible(window.native_handle()))
-                                throw std::runtime_error("natural new world did not expose input and window");
-                            if (utility_world.total_population() != 0U ||
-                                terrain_heightfield.config().fixture != terrain::TerrainFixture::Natural ||
-                                terrain_heightfield.config().seed != 0x4D4554524F504C58ULL)
-                                throw std::runtime_error("natural new world is not the expected empty seeded city");
+                            require_presentation_self_test(window.input_enabled() && IsWindowVisible(window.native_handle()),
+                                "new world did not expose input and window");
+                            require_presentation_self_test(presentation_new_world_test_request.has_value(),
+                                "new world test request is missing");
+                            const auto& request = *presentation_new_world_test_request;
+                            const bool coast_test = request.preset_id == "JapaneseCoast";
+                            if (!coast_test) {
+                                require_presentation_self_test(utility_world.total_population() == 0U &&
+                                    terrain_heightfield.config().fixture == terrain::TerrainFixture::Natural &&
+                                    terrain_heightfield.config().seed == 0x4D4554524F504C58ULL,
+                                    "natural new world is not the expected empty seeded city");
+                            } else {
+                                require_presentation_self_test(terrain_heightfield.config().fixture == terrain::TerrainFixture::Coastal &&
+                                    terrain_heightfield.config().generator_version == terrain::terrain_generator_japanese_coast_v20_version &&
+                                    regional_transport.state().connections.size() == 6U,
+                                    "coast terrain or external connection metadata is missing");
+                                require_presentation_self_test(road_distribution.enabled &&
+                                    road_distribution.generated_nodes.size() == road_distribution_layout.districts().size(),
+                                    "coast road utility ownership does not match its actual road districts");
+                                if (request.map_content == "Wild") {
+                                    require_presentation_self_test(road_source.segments().empty() && rail_network.edges().empty() &&
+                                        utility_world.total_population() == 0U && parcel_buildings.buildings().empty() &&
+                                        std::none_of(visual_goods.gateways().begin(),visual_goods.gateways().end(),
+                                            [](const auto& gateway) { return gateway.enabled; }),
+                                        "wild coast has infrastructure or inhabitants");
+                                } else {
+                                    require_presentation_self_test(!road_source.segments().empty() && !rail_network.edges().empty(),
+                                        "coast connections lack physical road or railway");
+                                    for (const auto& connection : regional_transport.state().connections) {
+                                        if (connection.kind == transport::OutsideConnectionKind::Road)
+                                            require_presentation_self_test(transport::RegionalTransport::road_access(road_source,
+                                                connection.position.x,connection.position.z,1.0),"outside road endpoint is disconnected");
+                                        else if (connection.kind == transport::OutsideConnectionKind::Rail)
+                                            require_presentation_self_test(regional_transport.connection_reachable(connection.id),
+                                                "outside railway endpoint is disconnected");
+                                    }
+                                    if (request.map_content == "Settlements") {
+                                        require_presentation_self_test(utility_world.total_population() == 1000U &&
+                                            parcel_buildings.buildings().size() >= 200U && utility_facility_placements.size() >= 3U &&
+                                            visual_civic.facilities().size() >= 4U && !water_network.sources().empty() &&
+                                            !sewage_network.treatments().empty() && !power_network.generators().empty(),
+                                            "coast settlement lacks residents, buildings or physical services");
+                                    } else {
+                                        require_presentation_self_test(utility_world.total_population() == 0U &&
+                                            parcel_buildings.buildings().empty(),"connections-only coast has a settlement");
+                                    }
+                                }
+                            }
+                            require_presentation_self_test(game_session.rules().city_name == request.city_name,
+                                "new world lost its requested city name");
+                            const auto city_id = game_session.rules().city_id;
+                            const auto before_duplicate = persistence::authoritative_state_hash(capture_city_state().world);
+                            create_new_world(request);
+                            require_presentation_self_test(game_session.rules().city_id == city_id &&
+                                persistence::authoritative_state_hash(capture_city_state().world) == before_duplicate,
+                                "duplicate creation request changed the world");
                             const auto save_path = *natural_new_world_test_output / "named-city.mplxsave";
-                            if (std::filesystem::exists(save_path))
-                                throw std::runtime_error("natural new world test save already exists");
+                            require_presentation_self_test(!std::filesystem::exists(save_path),
+                                "new world test save already exists");
                             auto saved_city = std::make_unique<shipping::CitySaveState>(capture_city_state());
                             const auto world_hash = persistence::authoritative_state_hash(saved_city->world);
                             std::string save_error;
-                            if (!shipping::save_city(save_path, *saved_city, {}, &save_error))
-                                throw std::runtime_error("natural new world save failed: " + save_error);
+                            const bool saved_ok = shipping::save_city(save_path, *saved_city, {}, &save_error);
+                            require_presentation_self_test(saved_ok,"new world save failed: " + save_error);
                             auto restored_city = std::make_unique<shipping::CitySaveState>();
-                            if (!shipping::load_city(save_path, *restored_city, &save_error))
-                                throw std::runtime_error("natural new world load failed: " + save_error);
+                            const bool loaded_ok = shipping::load_city(save_path, *restored_city, &save_error);
+                            require_presentation_self_test(loaded_ok,"new world load failed: " + save_error);
                             const auto restored_population = std::accumulate(restored_city->world.world.chunks.begin(),
                                 restored_city->world.world.chunks.end(), std::uint64_t{0},
                                 [](std::uint64_t count, const auto& chunk) { return count + chunk.aggregate.population; });
-                            if (restored_population != 0U || restored_city->world.terrain.config.fixture != terrain::TerrainFixture::Natural ||
-                                restored_city->world.terrain.config.seed != terrain_heightfield.config().seed ||
-                                restored_city->session.rules.city_id != saved_city->session.rules.city_id ||
-                                persistence::authoritative_state_hash(restored_city->world) != world_hash)
-                                throw std::runtime_error("natural new world roundtrip mismatch");
+                            require_presentation_self_test(restored_population == utility_world.total_population() &&
+                                restored_city->world.terrain.config.fixture == terrain_heightfield.config().fixture &&
+                                restored_city->world.terrain.config.seed == terrain_heightfield.config().seed &&
+                                restored_city->world.terrain.config.map_content == terrain_heightfield.config().map_content &&
+                                restored_city->session.rules.city_name == request.city_name &&
+                                restored_city->session.rules.city_id == saved_city->session.rules.city_id &&
+                                restored_city->world.road_distribution.import_enabled == road_distribution.import_enabled &&
+                                restored_city->world.road_distribution.import_node == road_distribution.import_node &&
+                                restored_city->world.road_distribution.import_sources == road_distribution.import_sources &&
+                                restored_city->world.road_distribution.generated_nodes == road_distribution.generated_nodes &&
+                                restored_city->world.road_distribution.generated_edges == road_distribution.generated_edges &&
+                                persistence::authoritative_state_hash(restored_city->world) == world_hash,
+                                "new world save roundtrip mismatch");
                             const auto ms=[](auto a,auto b) {
                                 return std::chrono::duration<double,std::milli>(b-a).count();
                             };
                             std::ofstream result(*natural_new_world_test_output/"RESULTS.json");
-                            if (!result) throw std::runtime_error("natural new world test output unavailable");
-                            result << "{\"status\":\"NATURAL_CREATE_PRESENTATION_PASS\",\"seed\":"
+                            require_presentation_self_test(static_cast<bool>(result),"new world test output unavailable");
+                            result << "{\"status\":\"" << (coast_test ? "COAST_CREATE_PRESENTATION_PASS" : "NATURAL_CREATE_PRESENTATION_PASS")
+                                << "\",\"cityName\":\"" << json_escape(request.city_name)
+                                << "\",\"cityId\":\"" << json_escape(city_id)
+                                << "\",\"mapContent\":\"" << json_escape(request.map_content)
+                                << "\",\"invalidRequestPreservedWorld\":true,\"duplicatePreservedWorld\":true,\"seed\":"
                                 << terrain_heightfield.config().seed
                                 << ",\"recipe_ms\":" << natural_test_recipe_ms
                                 << ",\"application_setup_ms\":" <<
@@ -2600,13 +2746,22 @@
                                 << ",\"interface_input_ms\":" << ms(gpu_complete_at,interface_input_at)
                                 << ",\"sceneReady\":true,\"interfaceReady\":true,\"inputEnabled\":true"
                                 << ",\"population\":" << restored_population
+                                << ",\"roadSegments\":" << restored_city->world.roads.segments.size()
+                                << ",\"railEdges\":" << restored_city->world.rail.edges.size()
+                                << ",\"buildings\":" << restored_city->world.parcel_buildings.buildings.size()
+                                << ",\"utilityFacilities\":" << restored_city->world.utility_facilities.placements.size()
+                                << ",\"civicFacilities\":" << restored_city->world.civic.facilities.size()
+                                << ",\"waterSources\":" << restored_city->world.water.sources.size()
+                                << ",\"sewageTreatments\":" << restored_city->world.sewage.treatments.size()
+                                << ",\"powerGenerators\":" << restored_city->world.power.generators.size()
+                                << ",\"externalConnections\":" << restored_city->world.regional_transport.connections.size()
                                 << ",\"terrainGenerator\":" << restored_city->world.terrain.config.generator_version
                                 << ",\"worldHash\":" << world_hash
                                 << ",\"save\":\"named-city.mplxsave\",\"saveRoundtrip\":true}\n";
                             result.close();
-                            if (!result) throw std::runtime_error("natural new world test output write failed");
+                            require_presentation_self_test(static_cast<bool>(result),"new world test output write failed");
                             core::log_format(core::LogLevel::Info,
-                                "Natural New Game phases: recipe={:.3f} ms setup={:.3f} ms first_complete={:.3f} ms gpu_wait={:.3f} ms interface_input={:.3f} ms",
+                                "New Game presentation test phases: recipe={:.3f} ms setup={:.3f} ms first_complete={:.3f} ms gpu_wait={:.3f} ms interface_input={:.3f} ms",
                                 natural_test_recipe_ms,ms(natural_test_started,natural_test_setup_finished)-natural_test_recipe_ms,
                                 ms(natural_test_setup_finished,first_complete_at),ms(first_complete_at,gpu_complete_at),
                                 ms(gpu_complete_at,interface_input_at));

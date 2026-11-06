@@ -18,6 +18,7 @@
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_network_source.h"
 #include "engine/transport/goods_flow.h"
+#include "engine/transport/regional_transport.h"
 #include "engine/transport/transport_demand.h"
 #include "engine/finance/municipal_finance.h"
 #include "engine/water/water_utility.h"
@@ -40,7 +41,7 @@
 
 namespace metroplex::persistence {
 
-inline constexpr std::uint32_t SaveFormatVersion = 28;
+inline constexpr std::uint32_t SaveFormatVersion = 29;
 inline constexpr std::uint32_t MinimumCompatibleSaveFormatVersion = 14;
 inline constexpr std::uint32_t SaveEndianMarker = 0x01020304U;
 inline constexpr std::uint64_t SaveMagic = 0x4D504C5853415645ULL; // MPLXSAVE
@@ -76,6 +77,7 @@ enum class SaveSectionId : std::uint32_t {
     CitySystems = 28,
     // Optional: saves written before municipal painting have no territory.
     MunicipalTerritory = 29,
+    RegionalTransport = 30,
 };
 
 enum class SaveErrorCode : std::uint8_t {
@@ -205,6 +207,7 @@ struct WorldSaveState {
     CitySystemsPersistentState city_systems;
     bool has_municipal_territory = false;
     regional::TerritoryPersistentState municipal_territory;
+    transport::RegionalTransportState regional_transport;
     bool has_parcel_buildings = false;
     building::ParcelBuildingPersistentState parcel_buildings;
     finance::MunicipalFinancePersistentState municipal_finance;

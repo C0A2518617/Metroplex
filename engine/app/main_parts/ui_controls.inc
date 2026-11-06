@@ -22,7 +22,7 @@
                 if (control == Civic || control == CivicFire || control == CivicPolice ||
                     control == CivicHealthcare || control == CivicEducation)
                     return game::UnlockId::CivicServices;
-                if (control == Rail || control == RailTrack || control == RailStation ||
+                if (control == RailTrack || control == RailStation ||
                     control == RailDepot || control == RailService ||
                     control == RailTrackSingle || control == RailTrackDouble ||
                     control == RailTrackElevated || control == RailTrackUnderground ||
@@ -678,17 +678,23 @@
                 if (control == Data) (void)game_session.record_action(game::TutorialAction::DataViewOpened, utility_tick);
                 return;
             }
+            const bool selects_rail_option = control == RailTrack || control == RailTrackSingle || control == RailTrackDouble ||
+                control == RailTrackElevated || control == RailTrackUnderground || control == RailStation ||
+                control == RailStationSurface || control == RailStationElevated || control == RailStationUnderground ||
+                control == RailStationLocal || control == RailStationCentral || control == RailStationIsland ||
+                control == RailDepot || control == RailService || control == RailServiceRapid;
+            if (selects_rail_option && regional_transport_tool >= 0) {
+                clear_player_views();
+                player_ui.screen = ui::UiScreen::City;
+                player_ui.category = ui::BuildCategory::Rail;
+            }
             player_ui.active_option = control;
             player_ui.tool = player_ui.category == ui::BuildCategory::Roads ? ui::PlayerTool::Road :
                 player_ui.category == ui::BuildCategory::Rail ? ui::PlayerTool::Rail :
                 player_ui.category == ui::BuildCategory::Zoning ? ui::PlayerTool::Zoning :
                 player_ui.category == ui::BuildCategory::Utilities ? ui::PlayerTool::Utility :
                 player_ui.category == ui::BuildCategory::Civic ? ui::PlayerTool::Civic : ui::PlayerTool::Select;
-            if (control == RailTrack || control == RailTrackSingle || control == RailTrackDouble ||
-                control == RailTrackElevated || control == RailTrackUnderground || control == RailStation ||
-                control == RailStationSurface || control == RailStationElevated || control == RailStationUnderground ||
-                control == RailStationLocal || control == RailStationCentral || control == RailStationIsland ||
-                control == RailDepot || control == RailService || control == RailServiceRapid) {
+            if (selects_rail_option) {
                 if (control != RailTrack && control != RailTrackSingle && control != RailTrackDouble &&
                     control != RailTrackElevated && control != RailTrackUnderground) {
                     rail_upgrade_mode = false;

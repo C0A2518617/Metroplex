@@ -22,6 +22,7 @@ struct RailMeshResult {
     std::uint64_t scene_epoch = 0;
     std::uint64_t world_identity = 0;
     std::uint64_t request_generation = 0;
+    bool include_underground = false;
     // Opt-in prepared prefix. It owns the mesh when present; mesh above is
     // retained for callers requesting the original unprepared result.
     std::optional<RailMeshPresentation> presentation;
@@ -39,6 +40,7 @@ struct RailMeshInput {
     std::uint64_t visual_invalidation = 0;
     RoadRenderBounds bounds{};
     CorridorRenderLod lod = CorridorRenderLod::Near;
+    bool include_underground = false;
     [[nodiscard]] bool operator==(const RailMeshInput&) const noexcept;
 };
 
@@ -76,7 +78,7 @@ public:
         const terrain::TerrainHeightfield&, bool static_station_information = true,
         std::uint64_t visual_invalidation = 0);
     bool request(RoadRenderBounds, CorridorRenderLod, bool prepare_presentation = false,
-        std::uint64_t generation = 0);
+        std::uint64_t generation = 0, bool include_underground = false);
     [[nodiscard]] std::optional<RailMeshResult> poll();
     // Blocking join for deterministic tests/shutdown, never used by the frame loop.
     void wait() const;

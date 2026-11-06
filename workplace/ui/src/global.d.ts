@@ -15,6 +15,7 @@ declare global {
     };
     MetroplexUI?: {
       openFeature(id: string): boolean;
+      openTransport(category: "service" | "bus" | "external"): boolean;
       closeFeature(): void;
       activeFeature(): string | null;
       setMunicipalityTarget(id: number): void;

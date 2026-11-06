@@ -37,5 +37,36 @@ int main() {
                 issue.navigation_target.kind == NavigationTargetKind::OpenStatistics;
         }), "Every phase needs actionable statistics navigation");
     }
+    NewsFeed civic_feed;
+    NewsInputs civic;
+    civic.healthcare_available = civic.education_available = false;
+    civic.healthcare_capacity = civic.education_capacity = 0.0;
+    (void)civic_feed.evaluate(1, civic);
+    civic.healthcare_available = civic.education_available = true;
+    civic.healthcare_capacity = civic.education_capacity = 1.0;
+    (void)civic_feed.evaluate(2, civic);
+    const auto civic_count = [&] { return std::count_if(civic_feed.history().begin(), civic_feed.history().end(),
+        [](const auto& item) { return item.related_issue_key == "civic.healthcare.capacity" ||
+            item.related_issue_key == "civic.education.capacity"; }); };
+    check(civic_count() == 0, "Unobserved services must not produce recovery stories");
+    civic.healthcare_capacity = 0.3;
+    (void)civic_feed.evaluate(3, civic);
+    check(civic_count() == 1, "Measured shortage must be reported");
+    civic.healthcare_capacity = 1.0;
+    (void)civic_feed.evaluate(4, civic);
+    check(civic_count() == 2 && civic_feed.history().back().headline.find("Recovers") != std::string::npos,
+        "A real recovery must still be reported");
+    AdvisorInputs finance;
+    finance.cash = 1000;
+    finance.reserve_ratio = 0;
+    finance.reserve_ratio_available = false;
+    const auto has_reserve_warning = [](const auto& issues) {
+        return std::any_of(issues.begin(),issues.end(),[](const auto& issue){
+            return issue.issue_key == "finance.reserve_depletion";
+        });
+    };
+    check(!has_reserve_warning(diagnose_advisor_issues(finance)), "Unmeasured reserves must not warn");
+    finance.reserve_ratio_available = true;
+    check(has_reserve_warning(diagnose_advisor_issues(finance)), "Measured low reserves must warn");
     return failures == 0 ? 0 : 1;
 }

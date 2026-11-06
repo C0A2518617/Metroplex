@@ -363,6 +363,18 @@ public:
     void set_rail_train_mesh(const RoadRenderMesh& mesh);
     void set_rail_train_mesh(RoadRenderMesh&& mesh);
     [[nodiscard]] const RoadRenderMesh& rail_train_mesh_for_selection() const noexcept { return pending_rail_train_; }
+    // Regional facilities/border signs and moving vehicles have independent
+    // lifetimes. Neither publication rewrites the rail/train overlay.
+    void set_regional_transport_static_mesh(RoadRenderMesh mesh) {
+        regional_transport_static_.bounds = mesh_vertex_bounds(mesh.vertices);
+        regional_transport_static_.pending = std::move(mesh);
+        ++regional_transport_static_.revision;
+    }
+    void set_regional_transport_vehicle_mesh(const RoadRenderMesh& mesh) {
+        regional_transport_vehicles_.bounds = mesh_vertex_bounds(mesh.vertices);
+        regional_transport_vehicles_.pending = mesh;
+        ++regional_transport_vehicles_.revision;
+    }
     void set_placed_props_mesh(RoadRenderMesh mesh) {
         props_bounds_ = mesh_vertex_bounds(mesh.vertices);
         pending_props_ = std::move(mesh); ++props_revision_;
@@ -1798,6 +1810,13 @@ private:
     std::uint64_t road_actor_publications_ = 0U;
     std::uint64_t road_actor_interpolation_eligible_ = 0U;
     RoadRenderMesh pending_props_;
+    struct RegionalTransportBatch {
+        RoadRenderMesh pending;
+        MeshVisibilityRange bounds{};
+        std::uint64_t revision = 1, uploaded_revision = 0;
+        std::unique_ptr<Dx12Buffer> vertices, indices, traffic;
+    };
+    RegionalTransportBatch regional_transport_static_, regional_transport_vehicles_;
     OverlayPassRanges props_pass_ranges_, debris_pass_ranges_;
     MeshVisibilityRange props_bounds_{}, debris_bounds_{};
     std::uint64_t props_revision_ = 1;

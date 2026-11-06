@@ -1,6 +1,8 @@
 #include "engine/graphics/road_render.h"
 #include "engine/transport/road_editing.h"
+#include "engine/terrain/terrain_heightfield.h"
 #include <algorithm>
+#include <limits>
 #include <set>
 
 namespace metroplex::graphics {
@@ -14,6 +16,52 @@ void style_road_construction_preview(RoadRenderMesh& mesh,
         vertex.authored_texture_id = 0U;
     }
     mesh.structural_values.assign(mesh.vertices.size(), 0U);
+}
+
+bool append_road_frontage_ribbon(RoadRenderMesh& mesh,
+    const terrain::TerrainHeightfield& terrain,
+    transport::RoadWorldPosition start, transport::RoadWorldPosition end,
+    transport::RoadWorldPosition normal, double side, double road_edge,
+    double depth, std::size_t along_sections, std::size_t depth_sections,
+    const std::array<float, 4>& color) {
+    if (along_sections == 0U || depth_sections == 0U ||
+        along_sections == std::numeric_limits<std::size_t>::max() ||
+        depth_sections == std::numeric_limits<std::size_t>::max()) return false;
+    const auto row_size = depth_sections + 1U;
+    if (along_sections + 1U > std::numeric_limits<std::size_t>::max() / row_size) return false;
+    const auto vertex_count = (along_sections + 1U) * row_size;
+    constexpr auto max_index = std::numeric_limits<std::uint32_t>::max();
+    if (mesh.vertices.size() > max_index || vertex_count > max_index - mesh.vertices.size()) return false;
+
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    mesh.vertices.reserve(mesh.vertices.size() + vertex_count);
+    mesh.structural_values.reserve(mesh.structural_values.size() + vertex_count);
+    for (std::size_t along = 0U; along <= along_sections; ++along) {
+        const auto t = static_cast<double>(along) / static_cast<double>(along_sections);
+        for (std::size_t across = 0U; across <= depth_sections; ++across) {
+            const auto offset = side * (road_edge + depth * static_cast<double>(across) /
+                static_cast<double>(depth_sections));
+            const auto x = start.x + (end.x - start.x) * t + normal.x * offset;
+            const auto z = start.y + (end.y - start.y) * t + normal.y * offset;
+            RoadRenderVertex vertex{};
+            vertex.position[0] = static_cast<float>(x);
+            vertex.position[1] = static_cast<float>(terrain.sample_render_height(x, z) + 0.34);
+            vertex.position[2] = static_cast<float>(z);
+            std::copy(color.begin(), color.end(), vertex.color);
+            mesh.vertices.push_back(vertex);
+            mesh.structural_values.push_back(0U);
+        }
+    }
+    for (std::size_t along = 0U; along < along_sections; ++along) {
+        for (std::size_t across = 0U; across < depth_sections; ++across) {
+            const auto p00 = base + static_cast<std::uint32_t>(along * row_size + across);
+            const auto p10 = p00 + static_cast<std::uint32_t>(row_size);
+            const auto p11 = p10 + 1U;
+            const auto p01 = p00 + 1U;
+            mesh.indices.insert(mesh.indices.end(), {p00, p10, p11, p00, p11, p01});
+        }
+    }
+    return true;
 }
 
 RoadRenderMesh build_road_construction_preview(const transport::RoadEditResult& edit,

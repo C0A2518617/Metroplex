@@ -1,4 +1,4 @@
-export type TransportCategory = "track" | "station" | "service";
+export type TransportCategory = "track" | "station" | "service" | "bus" | "external";
 
 export interface TransportTool {
   id: string;

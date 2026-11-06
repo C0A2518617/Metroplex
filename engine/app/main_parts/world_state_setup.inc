@@ -5,7 +5,7 @@
                 if (binding.runtime)
                     binding_hash = (binding_hash ^ binding.runtime->content_hash) * 1099511628211ULL;
             }
-            if (road_activity_layout_stamp != road_source.change_stamp() ||
+            if (road_activity_layout_stamp != road_source.committed_change_stamp() ||
                 road_activity_layout_hash != binding_hash) {
                 auto layouts = std::make_shared<std::vector<graphics::RoadActivityRoadLayout>>();
                 std::unordered_map<const corridor::RuntimeCorridorType*,
@@ -48,7 +48,7 @@
                     layouts->push_back(layout);
                 }
                 road_activity_layouts = std::move(layouts);
-                road_activity_layout_stamp = road_source.change_stamp();
+                road_activity_layout_stamp = road_source.committed_change_stamp();
                 road_activity_layout_hash = binding_hash;
             }
             std::uint64_t crossing_geometry_hash=1469598103934665603ULL;
@@ -56,7 +56,7 @@
                 for(const auto value:{gate.crossing.x,gate.crossing.z,gate.crossing.elevation,
                         gate.crossing.heading_radians})
                     crossing_geometry_hash=(crossing_geometry_hash^std::bit_cast<std::uint64_t>(value))*1099511628211ULL;
-            const bool remap = road_activity_crossing_stamp != road_source.change_stamp() ||
+            const bool remap = road_activity_crossing_stamp != road_source.committed_change_stamp() ||
                 road_activity_crossing_geometry_hash != crossing_geometry_hash ||
                 !road_activity_crossings || road_activity_crossing_gate_count != level_crossing_gates.size();
             auto controls = remap ? std::vector<graphics::RoadActivityCrossingControl>{} :
@@ -80,10 +80,32 @@
             }
             if (controls_changed) road_activity_crossings =
                 std::make_shared<const std::vector<graphics::RoadActivityCrossingControl>>(std::move(controls));
-            road_activity_crossing_stamp = road_source.change_stamp();
+                road_activity_crossing_stamp = road_source.committed_change_stamp();
         };
         audio_system.emit(audio::make_audio_event(audio::AudioEventType::MenuEnter, 0U));
         ui::PlayerCommandQueue player_commands;
+        transport::RegionalTransport regional_transport;
+        transport::RegionalFacilityFootprints regional_facility_footprints;
+        int regional_transport_tool = -1; // -1 idle, 0 stop, 1 harbor, 2 airfield, 3 line
+        std::vector<std::uint64_t> pending_bus_stops;
+        std::uint64_t regional_transport_selected = 0;
+        std::string regional_transport_status;
+        double regional_transport_rotation = 0;
+        std::uint64_t regional_transport_refresh_tick = UINT64_MAX;
+        std::uint64_t regional_transport_refresh_revision = 0, regional_transport_refresh_roads = 0;
+        std::uint64_t regional_transport_visual_tick = UINT64_MAX, regional_transport_visual_revision = 0;
+        std::uint64_t regional_transport_static_revision = UINT64_MAX;
+        std::uint64_t regional_transport_static_terrain_hash = UINT64_MAX;
+        std::uint64_t regional_transport_vehicle_terrain_hash = UINT64_MAX;
+        std::uint64_t regional_transport_vehicle_road_stamp = UINT64_MAX;
+        std::uint64_t regional_transport_vehicle_rail_hash = UINT64_MAX;
+        std::chrono::steady_clock::time_point regional_transport_visual_time{};
+        graphics::IndividualVisualBatch regional_transport_visuals;
+        graphics::IndividualPickIndex regional_vehicle_pick_index;
+        std::vector<double> regional_bus_shares;
+        std::array<double,2> regional_transport_visual_center{1e30,1e30};
+        std::array<double,4> regional_transport_preview_cursor{1e30,1e30,1e30,1e30};
+        std::uint64_t regional_transport_terrain_revision=UINT64_MAX, regional_transport_rail_hash=UINT64_MAX;
         std::uint64_t finance_debt_status_revision = 0U;
         std::string finance_debt_status_action;
         std::string finance_debt_status_code = "ready";

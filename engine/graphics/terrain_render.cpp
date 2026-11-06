@@ -313,6 +313,7 @@ std::uint32_t terrain_source_step(const terrain::TerrainPage& source, double ext
         if(source.edited || (*low<-.001F && *high>=HachiyoSurfaceMesh::water_level))step=1U;
     }
     if (terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version) ||
+        terrain::terrain_generator_is_japanese_coast(memo.heightfield.config().generator_version) ||
         memo.heightfield.config().fixture == terrain::TerrainFixture::Natural) {
         const bool center_is_grid_sample = (source.resolution - 1U) % 2U == 0U;
         const auto center = (source.resolution - 1U) / 2U;
@@ -337,6 +338,11 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
     dest.contains_edited_terrain = dest.contains_edited_terrain || source.edited;
     const auto resolution = source.resolution;
     const auto step = terrain_source_step(source, extent, render_step, memo);
+    // Coastline refinement can request source-resolution vertices even when
+    // the surrounding tile is coarse. Reuse neighboring height/shore probes
+    // just as the other refined landscapes do.
+    if (step == 1U && terrain::terrain_generator_is_japanese_coast(
+            memo.heightfield.config().generator_version)) memo.enabled = true;
     // Include the last source edge even when the LOD step does not divide
     // the page stride, or exceeds it. Floor division leaves an uncovered strip.
     const std::uint32_t render_resolution = (resolution - 2U) / step + 2U;
@@ -1407,8 +1413,12 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
             const float height = heightfield.sample_render_height(world_x, world_z);
             // Zero is the actual edited-terrain/water-surface intersection.
             result.field = height - static_cast<float>(authored.water_surface + 0.02);
-            result.wet = result.field <= 0.0F &&
-                (config.fixture != terrain::TerrainFixture::Natural || authored.water);
+            // A low point is not necessarily connected to a river or the sea.
+            // In particular, earthworks for an underground railway can cut an
+            // inland trench below the local water datum. Honour the same water
+            // classification as hydrology instead of turning every such cut
+            // into a new lake just because the generator supplies a datum.
+            result.wet = result.field <= 0.0F && std::isfinite(classified.level);
             // The scalar sign must agree with the final classification. In
             // particular, terrain edits can raise an authored river sample
             // above the water surface and must cut a real dry opening.
@@ -1504,10 +1514,12 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
             const auto ne = shore_sample_at(x + 1, z);
             const auto sw = shore_sample_at(x, z + 1);
             const auto se = shore_sample_at(x + 1, z + 1);
-            // Match the original nw-ne-se / nw-se-sw winding so generated
-            // normals and any future back-face culling continue to face up.
-            emit_clipped_triangle({nw, ne, se});
-            emit_clipped_triangle({nw, se, sw});
+            // Terrain uses the NE--SW diagonal. Using NW--SE for the water
+            // changes the interpolated surface in a saddle cell: a water
+            // triangle then crosses terrain that is actually above sea level.
+            // Keep water's existing winding while sharing the ground diagonal.
+            emit_clipped_triangle({nw, ne, sw});
+            emit_clipped_triangle({ne, se, sw});
         }
     }
     return mesh;

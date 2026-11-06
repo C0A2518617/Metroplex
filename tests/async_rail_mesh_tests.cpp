@@ -1,9 +1,11 @@
 #include "engine/graphics/async_rail_mesh.h"
+#include "engine/transport/road_editing.h"
 #include "engine/graphics/metro_view.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <iostream>
 #include <limits>
@@ -75,6 +77,83 @@ void world_replacement_tests() {
         result->request_generation > old_request, "replacement world identity missing");
     require(!result->mesh.vertices.empty() && highest(result->mesh) > highest(first_mesh),
         "replacement world used the previous terrain snapshot");
+}
+void underground_visibility_tests() {
+    terrain::TerrainConfig config;
+    config.fixture = terrain::TerrainFixture::Flat;
+    config.water_level = -100.0;
+    config.sample_spacing = 1.0;
+    terrain::TerrainHeightfield terrain(config);
+    (void)terrain.update_residency(50.0, 0.0, 8U);
+    const double ground = terrain.sample_render_height(50.0, 0.0);
+    rail::RailNetwork rail;
+    rail::RailTrackPlacementRequest request{0.0, 0.0, 100.0, 0.0,
+        rail::RailElevationMode::Underground, false};
+    request.start_elevation = ground - 6.0;
+    request.end_elevation = ground - 6.0;
+    request.ignore_environment_constraints = true;
+    require(rail.build_track(request, terrain).success(), "underground fixture track");
+    const auto saved = rail.capture_persistent_state();
+    rail::RailNetwork restored;
+    require(restored.restore_persistent_state(saved), "underground fixture restore");
+    transport::RoadNetworkSource roads;
+    const graphics::RoadRenderBounds bounds{-20, -20, 120, 20};
+    const auto lod = graphics::CorridorRenderLod::Near;
+    const auto contains_buried_track = [ground](const graphics::RoadRenderMesh& mesh) {
+        return !mesh.indices.empty() && std::any_of(mesh.vertices.begin(), mesh.vertices.end(),
+            [ground](const auto& vertex) {
+                return vertex.position[0] >= 0.0F && vertex.position[0] <= 100.0F &&
+                    std::abs(vertex.position[2]) < 3.0F && vertex.position[1] < ground - 4.0;
+            });
+    };
+    const auto surface = graphics::build_rail_mesh(restored, 0.0, &terrain, &bounds,
+        &roads, lod, false);
+    const auto underground = graphics::build_rail_mesh(restored, 0.0, &terrain, &bounds,
+        &roads, lod, false, true, false, nullptr, true);
+    require(!contains_buried_track(surface), "surface view exposed buried rail");
+    require(contains_buried_track(underground), "restored underground rail missing in underground view");
+
+    graphics::AsyncRailMesh worker;
+    graphics::RailMeshSchedule schedule;
+    require(worker.prepare(restored, roads, terrain, false), "underground scene prepare");
+    graphics::RailMeshInput input{worker.world_identity(), graphics::rail_static_visual_signature(restored),
+        roads.committed_change_stamp(), terrain.render_content_hash(), 0, 0, bounds, lod, false};
+    require(schedule.observe(input), "surface view observation");
+    schedule.commit();
+
+    // A completed worker result is stale if the user has toggled back while
+    // it was in flight, regardless of how quickly the worker finished.
+    input.include_underground = true;
+    require(schedule.observe(input), "underground view was not observed");
+    const auto stale_generation = schedule.begin(worker.scene_epoch());
+    require(stale_generation && worker.request(bounds, lod, false, stale_generation, true),
+        "underground worker request");
+    input.include_underground = false;
+    require(schedule.observe(input), "surface return was not observed");
+    worker.wait();
+    auto stale = worker.poll();
+    require(stale && stale->include_underground && !schedule.finish(&*stale) &&
+        schedule.needs_request(), "stale underground result was published");
+
+    const auto surface_generation = schedule.begin(worker.scene_epoch());
+    require(surface_generation && worker.request(bounds, lod, false, surface_generation, false),
+        "surface worker request");
+    worker.wait();
+    auto returned_surface = worker.poll();
+    require(returned_surface && schedule.finish(&*returned_surface) &&
+        !contains_buried_track(returned_surface->mesh), "surface return exposed buried rail");
+    schedule.commit();
+
+    input.include_underground = true;
+    require(schedule.observe(input), "second underground view was not observed");
+    const auto underground_generation = schedule.begin(worker.scene_epoch());
+    require(underground_generation && worker.request(bounds, lod, false, underground_generation, true),
+        "second underground worker request");
+    worker.wait();
+    auto visible = worker.poll();
+    require(visible && schedule.finish(&*visible) && contains_buried_track(visible->mesh),
+        "underground worker did not publish buried rail");
+    schedule.commit();
 }
 void latest_request_tests() {
     terrain::TerrainConfig config;
@@ -291,11 +370,25 @@ int main() {
         transport::RoadNetworkSource roads;
         station_guide_cache_tests(terrain, roads);
         world_replacement_tests();
+        underground_visibility_tests();
         latest_request_tests();
         require(rail.build_track({0.0, 0.0, 100.0, 0.0}, terrain).success(), "track");
         graphics::RoadRenderBounds bounds{-20, -20, 120, 20};
         graphics::AsyncRailMesh worker;
         require(worker.prepare(rail, roads, terrain), "initial scene");
+        {
+            transport::RoadNetworkSource preview_roads;
+            graphics::AsyncRailMesh preview_worker;
+            require(preview_worker.prepare(rail, preview_roads, terrain), "road preview rail scene");
+            transport::RoadPlacementRequest request{};
+            request.points = {{1000.0, 1000.0}, {1100.0, 1000.0}};
+            require(transport::preview_road(preview_roads, request).success, "road preview");
+            require(!preview_worker.prepare(rail, preview_roads, terrain),
+                "rolled-back preview rebuilt rail scene");
+            require(transport::place_road(preview_roads, request).success, "road commit");
+            require(preview_worker.prepare(rail, preview_roads, terrain),
+                "committed road did not rebuild rail scene");
+        }
         for (const auto lod : {graphics::CorridorRenderLod::Near,
                 graphics::CorridorRenderLod::Medium, graphics::CorridorRenderLod::Far}) {
             require(!worker.prepare(rail, roads, terrain), "unchanged scene copied");

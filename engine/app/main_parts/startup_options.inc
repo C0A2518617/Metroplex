@@ -1382,12 +1382,13 @@
             render_benchmark ? make_camera_world_surface_fixture(fixed_road_density) :
             transport::RoadNetworkSource::make_irregular_fixture();
         // Main-thread render consumers share the unchanged deterministic hash.
-        // The source stamp includes edits, replacement and transaction rollback.
+        // Preview transactions roll back before this observer runs; cache by
+        // committed content so they do not force a full road hash each frame.
         std::uint64_t road_hash_stamp = 0U, road_hash_value = 0U;
         const auto road_source_content_hash = [&] {
-            if (road_hash_stamp != road_source.change_stamp()) {
+            if (road_hash_stamp != road_source.committed_change_stamp()) {
                 road_hash_value = road_source.state_hash();
-                road_hash_stamp = road_source.change_stamp();
+                road_hash_stamp = road_source.committed_change_stamp();
             }
             return road_hash_value;
         };

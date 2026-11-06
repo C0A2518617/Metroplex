@@ -1,10 +1,12 @@
 #pragma once
 
+#include "engine/building/parcel_footprint.h"
 #include "engine/graphics/terrain_vegetation.h"
 #include "engine/graphics/vegetation_render_data.h"
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 
 namespace metroplex::graphics {
 
@@ -16,7 +18,18 @@ struct TerrainVegetationView {
     // hillsides inside that envelope use the canonical instanced population.
     // Opt-in: asset audits and other authored cities retain strict exclusion.
     bool hachiyo_hillside_handoff = false;
+    // Physical facility sites; independent of authored-city ownership.
+    std::vector<building::ParcelFootprint> excluded_footprints;
 };
+
+// Space for tree crowns and far-LOD stand crowns outside the physical site.
+inline constexpr double vegetation_facility_clearance = 16.0;
+
+// Immediately filter affected resident tiles while the async worker rebuilds.
+// Unaffected tile payloads remain shared with the original scene.
+[[nodiscard]] std::shared_ptr<const PreparedVegetationScene> exclude_vegetation_footprints(
+    const std::shared_ptr<const PreparedVegetationScene>& scene,
+    std::span<const building::ParcelFootprint> footprints);
 
 struct TerrainVegetationResult {
     enum class Publication : std::uint8_t { Replace, NearDelta };

@@ -43,6 +43,7 @@ interface CompactConstructionTrayProps {
   onCategory?: (id: string) => void;
   items: readonly CompactItem[];
   selectedId?: string;
+  allowUnselected?: boolean;
   selectedPrice?: string;
   onSelect: (item: CompactItem) => void;
   close: () => void;
@@ -51,6 +52,7 @@ interface CompactConstructionTrayProps {
   statusVisible?: boolean;
   // Free-form content under the tiles, e.g. rail service management.
   panel?: ReactNode;
+  showItemLabels?: boolean;
   emptyText?: string;
   // Labels from the earlier card layout; trays still pass them.
   detailsLabel?: string;
@@ -105,7 +107,7 @@ function FlyoutPositioner({ group, category, folded, itemCount }: { group: strin
 }
 
 export function CompactConstructionTray({
-  ariaLabel, title, categories, category, onCategory, items, selectedId, selectedPrice, onSelect, close, assist, status, statusVisible, panel, emptyText,
+  ariaLabel, title, categories, category, onCategory, items, selectedId, allowUnselected, selectedPrice, onSelect, close, assist, status, statusVisible, panel, showItemLabels, emptyText,
 }: CompactConstructionTrayProps) {
   const t = (ja: string, en: string) => english() ? en : ja;
   const { folded, pinned } = trayUiStore.getSnapshot();
@@ -113,10 +115,10 @@ export function CompactConstructionTray({
   const group = uiSessionStore.getSnapshot().constructionGroup ?? constructionGroup(feature, category);
   const groupName = GROUP_LABELS[group][english() ? 1 : 0];
   const categoryName = categories?.find(entry => entry.id === category)?.label ?? title;
-  const featureChoices = group === "roads" ? [{ id:"roads", label:t("道路", "Roads") }, { id:"transit", label:t("鉄道・公共交通", "Rail & transit") }] :
+  const featureChoices = group === "roads" ? [{ id:"roads", label:t("道路", "Roads") }, { id:"transit", label:t("交通", "Transport") }] :
     group === "zoning" ? [{ id:"zones", label:t("ゾーニング", "Zoning") }, { id:"direct", label:t("直接建築", "Direct construction") }] :
     group === "landValue" ? [{ id:"build", label:t("公園・教育", "Parks & education"), category:"parks" }, { id:"props", label:t("街の装飾", "Decoration") }] : [];
-  const selected = items.find(item => item.id === selectedId) ?? items[0];
+  const selected = items.find(item => item.id === selectedId) ?? (allowUnselected ? undefined : items[0]);
 
   return <>
     <section className={`mp-build-flyout${folded ? " is-folded" : ""}`} aria-label={ariaLabel} data-build-group={group}>
@@ -139,17 +141,18 @@ export function CompactConstructionTray({
             <CategoryGlyph feature={feature} id={entry.id} label={entry.label} />
           </button>)}
         </div>}</div>}
-        <div className={`mp-build-tier3${panel ? " has-panel" : ""}`} data-glass-surface="hud-build-items">
+        <div className={`mp-build-tier3${panel ? " has-panel" : ""}${showItemLabels ? " has-item-labels" : ""}`} data-glass-surface="hud-build-items">
           <button type="button" className={`mp-build-pin${pinned ? " is-on" : ""}`} aria-pressed={pinned} onClick={togglePinned}
             aria-label={t("建設メニューを開いたままにする", "Keep menu open while building")} {...tipHandlers({ text:pinned ? t("ピン留め中・クリックで建設時に縮小", "Pinned · click to fold while building") : t("建設中もメニューを開いたままにする", "Keep menu open while building") })}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l-1 6 4 4H6l4-4z" /><path d="M12 13v8" /></svg>
           </button>
-          {items.length ? <div className="mp-build-tiles">
+          {items.length ? <div className={`mp-build-tiles${showItemLabels ? " has-item-labels" : ""}`}>
             {items.map(item => <button type="button" key={item.id} data-mp-item-id={item.id}
               className={`mp-build-tile${item.id === selected?.id ? " is-selected" : ""}`}
               aria-pressed={item.id === selected?.id} aria-label={item.label} aria-describedby={descriptionId(item.id)}
               onClick={() => onSelect(item)} {...tipHandlers({ item })}>
               <span className="mp-build-item-picture"><ItemGlyph feature={feature} item={item} /></span>
+              {showItemLabels && <span className="mp-build-item-label">{item.label}</span>}
             </button>)}
           </div> : !panel && <p className="mp-build-empty">{emptyText}</p>}
           {panel && <div className="mp-build-panel">{panel}</div>}

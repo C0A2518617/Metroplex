@@ -102,6 +102,21 @@
                 !visual_civic.restore_persistent_state(city.world.civic, error) || !visual_outcomes.restore_persistent_state(city.world.outcomes, error, false) || !visual_transport.restore_persistent_state(city.world.transport_demand, error) || !visual_goods.restore_persistent_state(city.world.goods_flow, error) ||
                 !visual_development.restore_persistent_state(city.world.building_development, error) || !visual_finance.restore_persistent_state(city.world.municipal_finance, error) || !rail_network.restore_persistent_state(city.world.rail, error)) return false;
             auto restored_systems = std::make_unique<app::CitySystemsRuntime>(utility_world.chunks().size());
+            if (!regional_transport.restore(city.world.regional_transport,error)) return false;
+            regional_facility_footprints.invalidate();
+            regional_transport_tool=-1;pending_bus_stops.clear();regional_transport_selected=0;
+            regional_transport_status.clear();regional_transport_rotation=0.0;
+            regional_transport_refresh_tick=UINT64_MAX;regional_transport_visual_tick=UINT64_MAX;
+            regional_transport_refresh_revision=0;regional_transport_refresh_roads=0;
+            regional_transport_terrain_revision=UINT64_MAX;regional_transport_rail_hash=UINT64_MAX;
+            regional_bus_shares.clear();regional_transport_visual_revision=0;regional_transport_visuals={};
+            regional_vehicle_pick_index.clear();regional_transport_visual_center={1e30,1e30};
+            regional_transport_preview_cursor={1e30,1e30,1e30,1e30};
+            regional_transport_static_revision=UINT64_MAX;regional_transport_static_terrain_hash=UINT64_MAX;
+            regional_transport_vehicle_terrain_hash=UINT64_MAX;regional_transport_vehicle_road_stamp=UINT64_MAX;
+            regional_transport_vehicle_rail_hash=UINT64_MAX;regional_transport_visual_time={};
+            renderer.set_regional_transport_static_mesh({});renderer.set_regional_transport_vehicle_mesh({});
+            renderer.set_rail_train_mesh(graphics::RoadRenderMesh{});
             if (city.world.has_city_systems && !restored_systems->restore(city.world.city_systems,error)) return false;
             city_systems = std::move(restored_systems); city_services_last_update = UINT64_MAX;
             municipal_undo.clear();
@@ -257,6 +272,8 @@
             parcel_buildings = building::ParcelBuildingSystem(utility_world.chunks().size(), parcel_building_config);
             if (city.world.has_parcel_buildings &&
                 !parcel_buildings.restore_persistent_state(city.world.parcel_buildings, error)) return false;
+            if (!regional_transport.state().connections.empty())
+                parcel_buildings.set_private_development_parcel_access(true,{});
             road_distribution_layout.rebuild(road_source);
             parcel_buildings.set_road_utility_access(utilities::road_distribution_access(
                 road_distribution_layout, road_distribution, power_network, water_network, sewage_network, utility_world), road_distribution.enabled);
@@ -456,6 +473,7 @@
             metro_ground_fallback_hash = 0U;
             ++resident_landscape_epoch;
             terrain_vegetation_worker.invalidate();
+            displayed_vegetation_scene.reset();
             vegetation_resident = false;
             renderer.set_terrain_vegetation_tiles({});
             rail_mesh_worker.invalidate_world();
@@ -610,7 +628,8 @@
             std::vector<placement::PlacementObstacle> obstacles;
             obstacles.reserve(parcel_buildings.buildings().size() +
                 visual_civic.facilities().size() + utility_facility_placements.size() +
-                rail_network.stations().size() + rail_network.depots().size());
+                rail_network.stations().size() + rail_network.depots().size() +
+                regional_transport.state().facilities.size());
             for (const auto& entity : parcel_buildings.buildings()) {
                 if (entity.lifecycle == building::BuildingLifecycleState::Demolished) continue;
                 if (physical_buildings_only &&
@@ -648,6 +667,7 @@
                     site.footprint.width, site.footprint.depth,
                     site.footprint.rotation});
             }
+            app::append_regional_placement_obstacles(regional_transport.state().facilities,obstacles);
             return obstacles;
         };
         std::vector<building::ParcelFootprint> station_pedestrian_obstacles;
@@ -765,7 +785,7 @@
             std::vector<land_use::ZoningRect> footprints;
             footprints.reserve(visual_civic.facilities().size() +
                 utility_facility_placements.size() + rail_network.stations().size() +
-                rail_network.depots().size());
+                rail_network.depots().size() + regional_transport.state().facilities.size());
             const auto append = [&footprints](double x, double z, double width,
                 double depth, double rotation) {
                 footprints.push_back({x - width * 0.5, z - depth * 0.5,
@@ -791,6 +811,9 @@
                     site.footprint.width, site.footprint.depth,
                     site.footprint.rotation);
             }
+            for (const auto& facility : regional_transport.state().facilities)
+                footprints.push_back(app::regional_footprint_zoning_rect(
+                    transport::regional_transport_footprint(facility)));
             return footprints;
         };
         const auto clear_zoning_under_footprint = [&](const land_use::ZoningRect& footprint) {
@@ -853,7 +876,7 @@
             std::vector<std::array<double, 2U>> points;
             points.reserve(path.size());
             for (const auto point : path) points.push_back({point.x, point.y});
-            return std::any_of(parcel_buildings.buildings().begin(),
+            if (std::any_of(parcel_buildings.buildings().begin(),
                 parcel_buildings.buildings().end(), [&](const building::BuildingEntity& building) {
                     if (building.lifecycle == building::BuildingLifecycleState::Demolished)
                         return false;
@@ -861,7 +884,9 @@
                     return occupied.width > 0.0 && occupied.depth > 0.0 &&
                         building::parcel_footprint_intersects_polyline(
                             occupied, points, half_width);
-                });
+                })) return true;
+            return app::regional_facility_intersects_corridor(
+                regional_transport.state().facilities,points,half_width);
         };
         const auto road_request_intersects_buildings = [&](const transport::RoadPlacementRequest& request,
             const corridor::RuntimeCorridorType* runtime) {

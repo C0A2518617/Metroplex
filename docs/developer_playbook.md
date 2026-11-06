@@ -130,6 +130,8 @@ metroplex_add_test(foo)
 
 `--perf-ui-soak` と `--perf-build-script=<path>` を併用すると、シーンの準備ゲートと warmup の後、UTF-8 のスクリプトをプレイヤーコマンドとして実行する。`origin x z` は以降の座標の基準点で、`#` はコメント。各操作行は `秒 road x1 z1 x2 z2 [local|collector|arterial]`、`秒 roadgrid x z 列 行 間隔`、`秒 zone x1 z1 x2 z2 residential|commercial|industrial [density]`、`秒 facility 種類名 x z [rotation]`、`秒 civic Fire|Police|Medical|Education x z [rotation]`、`秒 demolish_road x z`、`秒 speed 倍率`。時刻は昇順、回転はラジアン。サンプルは `scripts/build_scripts/forest_edit.txt`。対象セーブに合わせ origin を設定する。実行中は無限資金を使用するが、立地やアンロック等による拒否は起こり得る。
 
+地域交通は `秒 bus_stop x z`、`秒 harbor x z rotation`、`秒 airfield x z rotation`、`秒 bus_line 停留所ID 停留所ID [...]` で操作できる。施設は通常の配置・支払い処理を使い、港の向きは通常操作と同じく外部航路に合わせる。路線は実在する 2〜128 停留所の ID を順に指定し、片道規制も通常どおり検証する。成功時の `BuildScript` ログに `Applied id=...`、失敗時に通常操作の拒否理由を記録する。
+
 例（runner のその他の必須引数は環境に合わせて指定）:
 
 ```sh

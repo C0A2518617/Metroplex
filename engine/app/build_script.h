@@ -1,12 +1,14 @@
 #pragma once
 #include "engine/ui/player_ui.h"
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -17,13 +19,12 @@ struct BuildScriptStep {
     unsigned lanes = 1;
     std::string mode = "ground", layout = "local", result, reason;
     std::string line, kind;
+    std::vector<std::uint64_t> stops;
     ui::PlayerCommandPayload payload{};
     std::uint64_t frame = 0;
     bool executed = false;
 };
-inline std::vector<BuildScriptStep> read_build_script(const std::filesystem::path& path) {
-    std::ifstream file(path, std::ios::binary);
-    if (!file) throw std::runtime_error("cannot open perf build script");
+inline std::vector<BuildScriptStep> parse_build_script(std::istream& file) {
     std::vector<BuildScriptStep> steps;
     std::string line; unsigned line_number = 0; double ox = 0, oz = 0;
     while (std::getline(file, line)) {
@@ -64,6 +65,21 @@ inline std::vector<BuildScriptStep> read_build_script(const std::filesystem::pat
                 if (!in.eof() && (!(in >> s.rotation) || !std::isfinite(s.rotation))) bad();
             } else if (s.kind == "rail_demolish" || s.kind == "demolish_building") {
                 point(s.x,s.z);
+            } else if (s.kind == "bus_stop") {
+                point(s.x,s.z);
+            } else if (s.kind == "harbor" || s.kind == "airfield") {
+                point(s.x,s.z);
+                if (!(in >> s.rotation) || !std::isfinite(s.rotation)) bad();
+            } else if (s.kind == "bus_line") {
+                std::string token;
+                while (in >> token) {
+                    std::uint64_t id = 0;
+                    const auto parsed = std::from_chars(token.data(),token.data()+token.size(),id);
+                    if (parsed.ec != std::errc{} || parsed.ptr != token.data()+token.size() || id == 0 ||
+                        s.stops.size() >= 128U) bad();
+                    s.stops.push_back(id);
+                }
+                if (s.stops.size() < 2U) bad();
             } else if (s.kind == "road" || s.kind == "roadcurve") {
                 double x1,z1,x2,z2; point(x1,z1); point(x2,z2);
                 ui::BuildRoadCommand c; c.request.points = {{x1,z1},{x2,z2}};
@@ -132,5 +148,10 @@ inline std::vector<BuildScriptStep> read_build_script(const std::filesystem::pat
     if (file.bad()) throw std::runtime_error("cannot read perf build script");
     if (steps.empty()) throw std::runtime_error("perf build script contains no steps");
     return steps;
+}
+inline std::vector<BuildScriptStep> read_build_script(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) throw std::runtime_error("cannot open perf build script");
+    return parse_build_script(file);
 }
 }

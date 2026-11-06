@@ -14,6 +14,26 @@ window.isPositiveCityNews = item => {
     item.tone === 0 && /^(transport\.(road_congestion|commuting_burden)|utility\.crisis|finance\.fiscal_distress|economy\.(vacancy|labor_shortage)|rail\.overcrowding|civic\.(healthcare|education)\.capacity)$/.test(key) ||
     item.tone === 0 && /\.(recovered|recovery|restored)$/.test(key);
 };
+window.localizeCityEvent = (title, summary) => {
+  const labels = {
+    'Regional Recession':'地域不況', 'Industrial Boom':'産業好況',
+    'Commercial Demand Shift':'商業需要の変化', 'Utility Capacity Incident':'インフラ供給不足',
+    'Rail Disruption':'鉄道運行障害', 'Major Road Disruption':'道路混乱',
+    'Migration Surge':'移住増加', 'Population Decline':'人口減少',
+    'Investment Boom':'投資好況', 'Trade Opportunity':'交易機会',
+    'Regional Migration Inflow':'地域流入'
+  };
+  const original = String(title || '');
+  const ended = / Ends$/.test(original);
+  const name = original.replace(/ (?:Begins|Ends)$/, '');
+  const localized = labels[name] || '都市イベント';
+  const detail = name === 'Utility Capacity Incident' && !ended
+    ? '開発済み地区の上水または下水サービスが必要量の55%を下回っています。情報ビューで対象地区を確認し、供給施設と管網を接続してください。'
+    : !summary || /event is now affecting|returned to normal/i.test(summary)
+      ? ended ? '関連する都市状況は通常へ戻りました。' : 'この事象が都市の状態へ影響しています。'
+      : summary;
+  return { title:`${localized}が${ended ? '終了' : '発生'}`, summary:detail };
+};
 window.selectCityFeed = (items, archive, tier, limit) => {
   const news = item => String(item.id).startsWith('news-');
   // Keep the latest stories readable after their transient notification expires.
@@ -221,6 +241,37 @@ window.enrichCityArticle = (source, locale) => {
   const sourceText = value => window.MetroplexI18n?.source(value) || String(value ?? '');
   const currentLocale = () => window.MetroplexI18n?.locale || 'ja-JP';
   const localizedText = value => window.MetroplexI18n?.text(value) || String(value ?? '');
+  // BEGIN OUTSIDE CONNECTION PRESENTATION
+  const outsideConnectionPresentation = (state, locale) => {
+    const english = String(locale || '').toLowerCase().startsWith('en');
+    const regional = Array.isArray(state?.regionalTransport?.connections) &&
+      state.regionalTransport.connections.length > 0;
+    return {
+      regional,
+      label: state?.externalConnected ? (english ? 'City connected' : '外部接続あり') :
+        regional ? (english ? 'No outside link · Connect to region' : '外部接続待ち · 接続を整備') :
+          (english ? 'No outside link · Build a road' : '外部接続待ち · 道路を建設'),
+      title: regional ? (english ?
+        'Connect roads or rail to outside points, or build a road-connected harbor or airfield. New residents also need homes, jobs and services. Click to inspect transport.' :
+        '道路・線路を外部接続点へつなぐか、道路につながる港・飛行場を整備します。移住には住宅・雇用・サービスも必要です。クリックで交通網を確認します。') :
+        (english ? 'The first active road enables the starter outside connection. Provide vacant homes, jobs and services for new residents. Click to inspect transport.' :
+          '最初の道路を建設すると初期の外部接続が有効になります。移住には空き住宅・雇用・サービスが必要です。クリックで交通網を確認します。'),
+      utilityPending: regional ? (english ? 'awaiting a road connection to the region' : '外部道路への接続を待機') :
+        (english ? 'awaiting first road' : '最初の道路を待機'),
+      advisorAction: english ? 'Connect roads or rail to an outside point, or build a road-connected harbor or airfield.' :
+        '道路・線路を外部接続点へつなぐか、道路につながる港・飛行場を整備してください。',
+      tutorialHint: english ? 'External utilities require a road connection to the region and an active contract.' :
+        '外部供給には地域の外部道路への接続と有効な契約が必要です。'
+    };
+  };
+  const regionalAdvisorCopy = (item, state, locale) =>
+    outsideConnectionPresentation(state, locale).regional &&
+      String(item?.id || '').startsWith('advisor-') && item.sourceKey === 'growth.external_connection' ?
+      { ...item, action: outsideConnectionPresentation(state, locale).advisorAction } : item;
+  const regionalTutorialHint = (hint, localized, state, locale) =>
+    outsideConnectionPresentation(state, locale).regional && hint === '新規都市は最初の道路に容量限定の外部供給が接続されます。' ?
+      outsideConnectionPresentation(state, locale).tutorialHint : localized;
+  // END OUTSIDE CONNECTION PRESENTATION
   const style = document.createElement('style');
   style.textContent = `
     .native-runtime .article-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 16px;}
@@ -1563,6 +1614,7 @@ window.enrichCityArticle = (source, locale) => {
   let cityFeedInitialized = false;
   let latestCityFeed = [];
   let cityFeedSession;
+  let retainedSnapshotDomains = null;
   let cityFeedArchive = false;
   let cityFeedLimit = 24;
   const knownCityFeedIds = new Set();
@@ -1841,14 +1893,7 @@ window.enrichCityArticle = (source, locale) => {
         '都市の成長が新しい計画段階へ進みました。'];
     if (news) [item.title, item.summary] = news;
     if (isNews && key.startsWith('event.')) {
-      if (String(item.title).includes('Utility Capacity Incident')) {
-        item.title = 'インフラ供給不足が発生';
-        item.summary = '開発済み地区の上水または下水サービスが必要量の55%を下回っています。情報ビューで対象地区を確認し、供給施設と管網を接続してください。';
-      } else {
-        item.title = String(item.title).replace(' Begins', 'が発生').replace(' Ends', 'が終了');
-        if (!item.summary || /event is now affecting|returned to normal/i.test(item.summary))
-          item.summary = String(source.title).includes(' Ends') ? '関連する都市状況は通常へ戻りました。' : 'この事象が都市の状態へ影響しています。';
-      }
+      Object.assign(item, window.localizeCityEvent(source.title, item.summary));
     }
     if (isAdvisor && translated &&
         !(key === 'finance.policy_transition' || key.endsWith('.outcome')))
@@ -1856,7 +1901,8 @@ window.enrichCityArticle = (source, locale) => {
     return item;
   };
 
-  const localizeFeedItem = source => window.enrichCityArticle(localizeFeedBase(source),currentLocale());
+  const localizeFeedItem = source => regionalAdvisorCopy(
+    window.enrichCityArticle(localizeFeedBase(source),currentLocale()), retainedSnapshotDomains, currentLocale());
   window.localizeCityFeedItem = localizeFeedItem;
 
   const cityStatusModes = ['hidden', 'critical', 'all'];
@@ -2291,6 +2337,7 @@ window.enrichCityArticle = (source, locale) => {
     document.getElementById('tutorialTitle').textContent = sourceText(tutorial.title || '');
     let instruction = sourceText(tutorial.instruction || '');
     let hint = sourceText(tutorial.hint || '');
+    hint = regionalTutorialHint(tutorial.hint, hint, retainedSnapshotDomains, currentLocale());
     const railLine = latestRailTutorialState?.line || {};
     if (step === 11 && Number(tutorial.substep) === 3) {
       const stopCount = Number(railLine.stopCount) || 0;
@@ -2570,6 +2617,17 @@ window.enrichCityArticle = (source, locale) => {
       '.system-layer:not([hidden])')),
     worldPointerAllowed: (target, frame, modal, pointer) =>
       target === frame && !modal && !pointer,
+    createWorldHoverTracker: publish => {
+      let active = true;
+      return {
+        update(target, frame) {
+          const next = target === frame;
+          if (next === active) return;
+          active = next;
+          publish(active);
+        },
+      };
+    },
     handleGameSpace: (event, keys, modal) => {
       if (event.key !== ' ') return;
       if (event.type === 'keyup') {
@@ -2620,6 +2678,15 @@ window.enrichCityArticle = (source, locale) => {
   let pendingPhotoFocus = null;
   let worldPointerMoveFrame = 0;
   const uiPointerCapture = window.MetroplexInputOwnership.createPointerTracker();
+  const worldHoverTracker = window.MetroplexInputOwnership.createWorldHoverTracker(active => {
+    if (!active && !worldPointer) {
+      if (worldPointerMoveFrame) cancelAnimationFrame(worldPointerMoveFrame);
+      worldPointerMoveFrame = 0;
+      pendingWorldPointerMove = null;
+      pendingPhotoFocus = null;
+    }
+    send({ type:'worldHover', active });
+  });
   let lastInputCapture = '';
   const coordinates = event => ({
     x: event.clientX, y: event.clientY,
@@ -2727,6 +2794,7 @@ window.enrichCityArticle = (source, locale) => {
   // original UI element. The first uncaptured hover back in the document must
   // not leave native world input permanently blocked.
   document.addEventListener('pointermove', event => {
+    worldHoverTracker.update(event.target, frame);
     if (uiPointerCapture.active() && event.buttons === 0) releaseUiPointer();
   }, true);
   document.addEventListener('focusin', event => {
@@ -2960,19 +3028,14 @@ window.enrichCityArticle = (source, locale) => {
     for (const [key, entry] of problemButtons) if (!live.has(key)) {entry.button.remove();problemButtons.delete(key);}
     if (latestMarkerCamera) updateMarkerCamera(latestMarkerCamera);
     connectionHint.hidden = !state.cityActive || hudHidden;
-    const english = currentLocale() === 'en-US';
-    connectionHint.textContent = state.externalConnected ?
-      (english ? 'City connected' : '外部接続あり') :
-      (english ? 'No outside link · Build a road' : '外部接続待ち · 道路を建設');
-    connectionHint.title = english ?
-      'The first active road enables the starter outside connection. Provide vacant homes, jobs and services for new residents. Click to inspect transport.' :
-      '最初の道路を建設すると初期の外部接続が有効になります。移住には空き住宅・雇用・サービスが必要です。クリックで交通網を確認します。';
+    const connectionCopy = outsideConnectionPresentation(state, currentLocale());
+    connectionHint.textContent = connectionCopy.label;
+    connectionHint.title = connectionCopy.title;
     connectionHint.setAttribute('aria-label', connectionHint.title);
     connectionHint.classList.toggle('disconnected', !state.externalConnected);
     const output = document.getElementById('audioOutputStatus');
     if (output) output.textContent = state.audioReady ? '音声出力：準備完了（無音なら音量・出力先を確認）' : '音声出力を初期化できません';
   };
-  let retainedSnapshotDomains = null;
   window.chrome.webview.addEventListener('message', event => {
     let state = event.data;
     if (state?.type === 'cityCamera') { updateMarkerCamera(state); return; }
@@ -3188,7 +3251,8 @@ window.enrichCityArticle = (source, locale) => {
       const fee = Math.round(Number(state.utilityImportFee) || 0);
       const cap = Number(state.utilityImportCapacity) || 0;
       const currentFee=enabled && ready ? fee : 0;
-      utilityContractStatus.textContent = en ? `External utilities: ${enabled ? (ready ? 'active' : 'awaiting first road') : 'suspended'} · ${formatYen(currentFee)}/month` : `外部供給：${enabled ? (ready ? '契約中' : '最初の道路を待機') : '停止中'}・${formatYen(currentFee)}/月`;
+      const waiting = outsideConnectionPresentation(state, currentLocale()).utilityPending;
+      utilityContractStatus.textContent = en ? `External utilities: ${enabled ? (ready ? 'active' : waiting) : 'suspended'} · ${formatYen(currentFee)}/month` : `外部供給：${enabled ? (ready ? '契約中' : waiting) : '停止中'}・${formatYen(currentFee)}/月`;
       utilityContractHelp.textContent = en ? `Capacity: ${cap} each. Blue outline: district. Buildings: cyan supplied / red shortage or disconnected. Connect districts with dark-blue trunks ending within 12m of local surface roads. No fee before the hub exists or while suspended.` : `電気・上水・下水 各${cap}。青い輪郭：供給地区。建物：水色＝供給中／赤＝不足・未接続。地区間は濃青の幹線で接続（端点を地上道路から12m以内へ）。接続点設置前・停止中は契約料なし。`;
       utilityContractToggle.textContent = en ? (enabled ? 'Suspend contract (may interrupt supply)' : 'Resume external contract') : (enabled ? '外部契約を停止（供給停止に注意）' : '外部契約を再開');
       utilityContractToggle.onclick = () => window.chrome.webview.postMessage({type:'utilityImport', enabled:!enabled});

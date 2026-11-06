@@ -32,6 +32,10 @@ const context = vm.createContext({ResizeObserver,Map,Set,Number,currentLocale:()
     querySelector:selector=>selector==='.mp-info'?infoPanel:null,
     getElementById:id=>id==='audioTestButton'?testButton:status},
   window:{chrome:{webview:{postMessage:m=>messages.push(m)}}}});
+const connectionModelStart=source.indexOf('// BEGIN OUTSIDE CONNECTION PRESENTATION');
+const connectionModelEnd=source.indexOf('// END OUTSIDE CONNECTION PRESENTATION');
+assert(connectionModelStart>=0 && connectionModelEnd>connectionModelStart, 'connection presentation model is available');
+vm.runInContext(source.slice(connectionModelStart,connectionModelEnd),context);
 vm.runInContext(source.slice(source.indexOf('  const problemLayer ='),
   source.indexOf("  window.chrome.webview.addEventListener('message', event =>", source.indexOf('  const problemLayer ='))), context);
 const update = state => {context.state=state;vm.runInContext('updateBuildingProblems(state)',context);};
@@ -61,6 +65,16 @@ assert.equal(vm.runInContext('connectionHint.textContent',context),'City connect
 assert(vm.runInContext('connectionHint.title',context).includes('vacant homes, jobs and services'));
 assert(vm.runInContext("connectionHint.attributes['aria-label']",context).includes('first active road'));
 assert(vm.runInContext("connectionHint.attributes['aria-label']",context).includes('Click to inspect transport'));
+const regionalTransport={connections:[{id:1,kind:0}]};
+update({...state,regionalTransport});
+assert.equal(vm.runInContext('connectionHint.textContent',context),'No outside link · Connect to region');
+assert(vm.runInContext('connectionHint.title',context).includes('outside points'));
+assert(vm.runInContext('connectionHint.title',context).includes('harbor or airfield'));
+assert(!vm.runInContext('connectionHint.title',context).includes('first active road'));
+locale='ja-JP'; update({...state,regionalTransport});
+assert.equal(vm.runInContext('connectionHint.textContent',context),'外部接続待ち · 接続を整備');
+assert(vm.runInContext("connectionHint.attributes['aria-label']",context).includes('外部接続点'));
+assert(vm.runInContext("connectionHint.attributes['aria-label']",context).includes('港・飛行場'));
 locale='ja-JP'; update(state);
 const button = elements.find(e=>e.attributes['aria-label']==='電力不足');
 assert(button && button.hidden);
@@ -100,6 +114,15 @@ updateContract(contractState);
 assert.equal(vm.runInContext('utilityContract.hidden',context),false);
 assert(vm.runInContext('utilityContractStatus.textContent',context).includes('4,500万円'));
 assert(vm.runInContext('utilityContractHelp.textContent',context).includes('各600'));
+updateContract({...contractState,utilityImportReady:false});
+assert(vm.runInContext('utilityContractStatus.textContent',context).includes('最初の道路を待機'));
+updateContract({...contractState,utilityImportReady:false,regionalTransport});
+assert(vm.runInContext('utilityContractStatus.textContent',context).includes('外部道路への接続を待機'));
+locale='en-US'; updateContract({...contractState,utilityImportReady:false,regionalTransport});
+assert(vm.runInContext('utilityContractStatus.textContent',context).includes('awaiting a road connection to the region'));
+updateContract({...contractState,utilityImportReady:false});
+assert(vm.runInContext('utilityContractStatus.textContent',context).includes('awaiting first road'));
+locale='ja-JP'; updateContract(contractState);
 vm.runInContext('utilityContractToggle.onclick()',context); assert.equal(messages.at(-1).type,'utilityImport'); assert.equal(messages.at(-1).enabled,false);
 updateContract({...contractState,utilityImportEnabled:false});
 vm.runInContext('utilityContractToggle.onclick()',context); assert.equal(messages.at(-1).enabled,true);

@@ -10,7 +10,7 @@
             const auto spatial_revision = parcel_buildings.spatial_revision();
             const std::optional<UtilityPaletteKey> palette_key=spatial_revision ?
                 std::optional{UtilityPaletteKey{kind,*spatial_revision,parcel_buildings.road_utility_revision(),
-                    road_source.change_stamp(),news_session_revision,utility_world.chunks().size()}} : std::nullopt;
+                    road_source.committed_change_stamp(),news_session_revision,utility_world.chunks().size()}} : std::nullopt;
             std::uint64_t color_revision = 0;
             if(palette_key && cached_utility_palette_key==palette_key) {
                 publish_information_colors({}, {}, nullptr, palette_key);
@@ -54,7 +54,7 @@
                 mix_layout(segment.id);mix_layout(static_cast<std::uint64_t>(segment.network));
             }
             const std::array<std::uint64_t,10> key{color_revision,layout_revision,
-                road_source.change_stamp(),body_revision,terrain_heightfield.render_content_hash(),
+                road_source.committed_change_stamp(),body_revision,terrain_heightfield.render_content_hash(),
                 std::bit_cast<std::uint64_t>(focus_x),std::bit_cast<std::uint64_t>(focus_z),std::bit_cast<std::uint64_t>(radius),
                 news_session_revision,road_distribution.import_node};
             if (spatial_revision && utility_info_cache_keys[kind]==key) return utility_info_cache[kind];
@@ -253,6 +253,81 @@
         const bool loading_prefetch_enabled =
             !launch_arguments.has_exact_flag(L"--perf-disable-loading-prefetch");
         jobs::JobSystem construction_decode_jobs(1U);
+        struct FixtureLandscapeRequest {
+            std::future<app::PopulationCityLandscapeResult> future;
+            std::uint64_t terrain_revision = 0U, epoch = 0U;
+            std::chrono::steady_clock::time_point started;
+        };
+        // Keep at most one job, including across reset: a completed old epoch
+        // is discarded before another is queued. The promise-backed future
+        // never joins; the existing pool joins before the blueprint is destroyed.
+        std::optional<FixtureLandscapeRequest> fixture_landscape_request;
+        enum class FixtureLandscapeStatus { Ready, Pending, Failed };
+        const auto prepare_fixture_landscape = [&](std::uint64_t terrain_revision) {
+            // Startup has already built the initial landscape. The legacy and
+            // capture paths deliberately retain their synchronous behavior.
+            if (!playable_city_blueprint || !landscape_cache_valid ||
+                perf_cpu_serial || perf_legacy_building_updates || playable_city_capture ||
+                landscape_terrain_revision == terrain_revision)
+                return FixtureLandscapeStatus::Ready;
+            if (fixture_landscape_request) {
+                auto& request = *fixture_landscape_request;
+                if (request.future.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                    return FixtureLandscapeStatus::Pending;
+                const bool current = request.epoch == construction_epoch &&
+                    request.terrain_revision == terrain_revision;
+                const auto elapsed_ms = std::chrono::duration<double,std::milli>(
+                    std::chrono::steady_clock::now() - request.started).count();
+                try {
+                    auto result = request.future.get();
+                    fixture_landscape_request.reset();
+                    if (current) {
+                        core::log_format(core::LogLevel::Info,
+                            "Fixture landscape worker accepted: epoch={} terrain={} ms={:.3f}",
+                            construction_epoch,terrain_revision,elapsed_ms);
+                        prepared_fixture_landscape = std::move(result);
+                        prepared_fixture_landscape_terrain = terrain_revision;
+                        return FixtureLandscapeStatus::Ready;
+                    }
+                    core::log_format(core::LogLevel::Info,
+                        "Fixture landscape worker discarded: superseded input, ms={:.3f}",elapsed_ms);
+                } catch (const std::exception& error) {
+                    fixture_landscape_request.reset();
+                    if (current) {
+                        core::log_format(core::LogLevel::Error,
+                            "Fixture landscape preparation failed: {}", error.what());
+                        return FixtureLandscapeStatus::Failed;
+                    }
+                } catch (...) {
+                    fixture_landscape_request.reset();
+                    if (current) {
+                        core::log(core::LogLevel::Error, "Fixture landscape preparation failed");
+                        return FixtureLandscapeStatus::Failed;
+                    }
+                }
+            }
+            if (!construction_terrain || construction_terrain->render_content_hash() != terrain_revision)
+                construction_terrain = terrain_heightfield.render_world_snapshot();
+            const auto terrain_snapshot = construction_terrain;
+            // The blueprint is created once at startup and outlives the job
+            // pool; the immutable terrain is owned by the submitted task.
+            const auto* blueprint = &*playable_city_blueprint;
+            const auto budget = app::population_city_landscape_budget(blueprint->config.target_population);
+            const auto promise = std::make_shared<std::promise<app::PopulationCityLandscapeResult>>();
+            FixtureLandscapeRequest request;
+            request.terrain_revision = terrain_revision;
+            request.epoch = construction_epoch;
+            request.started = std::chrono::steady_clock::now();
+            request.future = promise->get_future();
+            construction_decode_jobs.submit([promise,blueprint,terrain_snapshot,budget] {
+                try {
+                    promise->set_value(app::build_population_city_landscape_mesh(
+                        *blueprint, terrain_snapshot.get(), false, budget.vertices, budget.indices));
+                } catch (...) { promise->set_exception(std::current_exception()); }
+            });
+            fixture_landscape_request = std::move(request);
+            return FixtureLandscapeStatus::Pending;
+        };
         struct ConstructionDecode {
             std::unique_ptr<graphics::RoadRenderMesh> mesh;
             std::unique_ptr<graphics::CompactedTileMesh> compact;
@@ -300,6 +375,7 @@
             construction_decode_prefetched=false;
             renderer.begin_building_detail_city(construction_epoch);
             construction_update.reset(); construction_ground_support.reset();
+            prepared_fixture_landscape.reset();
             pending_tile_wind_hdr.reset();
             construction_terrain.reset();
             renderer.clear_authored_building_tiles();
@@ -1028,10 +1104,10 @@
             body_source=mix_revision(body_source,construction_parcel_layout_revision);
             for(const auto key:utility_keys)body_source=mix_revision(body_source,key);
             for(const auto key:civic_keys)body_source=mix_revision(body_source,key);
-            const auto body_proof=[&] {
+            const auto request_body_proof=[&] {
                 core::HitchScope hitch("building-refresh-body-source", "buildings", parcel_buildings.buildings().size());
                 return renderer.request_authored_body_source(body_source,static_cast<int>(active_base_layer));
-            }();
+            };
             // Construction progress also changes meshes in small towns. Use the
             // same immutable worker transaction at every population; the 128
             // building threshold controls optional detail, not foreground work.
@@ -1039,6 +1115,20 @@
                 construction_recheck = false;
                 if (!construction_update && construction_failed_revision != revision &&
                     (!authored_building_revision_valid || revision != authored_building_revision)) {
+                    const auto landscape_status = prepare_fixture_landscape(terrain_content_revision);
+                    if (landscape_status == FixtureLandscapeStatus::Pending) {
+                        // Continue presenting the last complete scene while
+                        // the shared worker prepares the new terrain snapshot.
+                        construction_recheck = true;
+                        return true;
+                    }
+                    if (landscape_status == FixtureLandscapeStatus::Failed) {
+                        construction_failed_revision = revision;
+                        return false;
+                    }
+                    // Keep the prior published proof (and its full-resolution
+                    // body tiles) while the landscape worker is still pending.
+                    const auto body_proof = request_body_proof();
                     auto stable_revision = graphics::growable_building_body_revision(
                         parcel_buildings,&terrain_heightfield,0U,&growable_revision_cache);
                     stable_revision = mix_revision(stable_revision,terrain_content_revision);
@@ -1048,9 +1138,10 @@
                     for (auto key : civic_keys) stable_revision = mix_revision(stable_revision,key);
                     core::HitchScope hitch("building-refresh-construction-request", "buildings", parcel_buildings.buildings().size());
                     request_construction_update(revision,stable_revision,utility_keys,civic_keys,body_proof);
-                }
+                } else if (construction_failed_revision != revision) (void)request_body_proof();
                 return true;
             }
+            (void)request_body_proof();
             construction_recheck = false;
             if (authored_building_revision_valid && revision == authored_building_revision)
                 return true;
@@ -1384,6 +1475,10 @@
                     .water = &water_geography,
                     .rail = &rail_network},
                 &zoned_parcel_metrics, &zoned_parcel_road_cache);
+            const auto regional_blocked = app::exclude_regional_facility_parcels(
+                next_formation,regional_transport.state().facilities);
+            zoned_parcel_metrics.formed_parcels -= std::min<std::uint64_t>(
+                zoned_parcel_metrics.formed_parcels,static_cast<std::uint64_t>(regional_blocked));
             const auto& municipality_owners = city_systems->regional.chunk_municipalities();
             const auto unpainted_owner = city_systems->regional.municipalities().empty() ? 0U :
                 city_systems->regional.municipalities().front().id;
@@ -1406,6 +1501,21 @@
                     rebuilt = parcel_buildings.rebuild_dirty(next_formation,
                         static_cast<std::uint32_t>(parcel_buildings.chunk_count()));
                 }
+            } else if (!regional_transport.state().facilities.empty()) {
+                // Older saves may contain vacant lots beneath facilities that
+                // were not protected when saved. Rebuild only affected chunks;
+                // occupied buildings and municipal land retain their identity.
+                bool dirty = false;
+                for (const auto& parcel : parcel_buildings.parcels()) {
+                    if (parcel.building.id != 0U || parcel_buildings.can_sell_municipal_land(
+                            {parcel.id,parcel.generation}) ||
+                        !app::regional_facility_overlaps(parcel.footprint,
+                            regional_transport.state().facilities)) continue;
+                    (void)parcel_buildings.mark_chunk_dirty(parcel.chunk_index);
+                    dirty = true;
+                }
+                if (dirty) rebuilt = parcel_buildings.rebuild_dirty(next_formation,
+                    static_cast<std::uint32_t>(parcel_buildings.chunk_count()));
             }
             // A road split can retire the saved frontage ID while retaining the
             // occupied lot. Rebind only its same-site, current ground frontage;
@@ -1556,7 +1666,10 @@
                 else if (facility.kind!=ui::UtilityFacilityKind::WaterPlant &&
                     facility.kind!=ui::UtilityFacilityKind::SewagePlant) costs[0]+=std::max(0.0,spec.upkeep-2.0);
             }
-            costs[5]=road_distribution.import_enabled && road_distribution.import_node ?
+            const bool import_active = road_distribution.import_enabled && road_distribution.import_node &&
+                std::any_of(power_network.generators().begin(), power_network.generators().end(),
+                    [&](const auto& source) { return source.id == road_distribution.import_sources[0] && source.enabled; });
+            costs[5]=import_active ?
                 utilities::starter_import_monthly_fee : 0.0;
             for (auto& cost:costs) cost*=game_session.difficulty_config().maintenance_cost_multiplier;
             return costs;

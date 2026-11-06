@@ -323,14 +323,25 @@ void representative_road_activity_tests() {
         CHECK(identity_source.change_stamp() != turn_source.change_stamp());
         const auto initial_hash = identity_source.state_hash();
         const auto initial_stamp = identity_source.change_stamp();
+        const auto initial_committed = identity_source.committed_change_stamp();
+        CHECK(initial_committed != turn_source.committed_change_stamp());
         CHECK(identity_source.change_stamp() == initial_stamp);
         {
             transport::RoadSourceEditTransaction edit(identity_source);
             CHECK(identity_source.update_segment_profile(71U, transport::RoadProfile::Collector));
             CHECK(identity_source.change_stamp() != initial_stamp);
+            CHECK(identity_source.committed_change_stamp() != initial_committed);
         }
         CHECK(identity_source.state_hash() == initial_hash);
         CHECK(identity_source.change_stamp() != initial_stamp);
+        CHECK(identity_source.committed_change_stamp() == initial_committed);
+        {
+            transport::RoadSourceEditTransaction edit(identity_source);
+            CHECK(identity_source.update_segment_profile(71U, transport::RoadProfile::Collector));
+            edit.commit();
+        }
+        CHECK(identity_source.committed_change_stamp() != initial_committed);
+        CHECK(identity_source.find_segment(71U)->profile == transport::RoadProfile::Collector);
         auto stamp = identity_source.change_stamp();
         CHECK(identity_source.restore_persistent_state(turn_source.capture_persistent_state()));
         CHECK(identity_source.change_stamp() != stamp);
@@ -2318,6 +2329,52 @@ void terrain_edit_tests() {
     using namespace metroplex;
     using namespace terrain;
     TerrainConfig config{.resolution = 5U, .sample_spacing = 1.0, .fixture = TerrainFixture::Flat};
+    {
+        TerrainHeightfield field(config);
+        field.update_residency(4.0, 4.0, 2U);
+        TerrainBrushPreviewCache preview_cache;
+        TerrainBrush brush{TerrainEditOperation::Level, 4.0, 4.0, 2.0,
+            1.0, 3.0, TerrainBrushFalloff::Constant};
+        const auto initial = preview_cache.evaluate(field, brush);
+        CHECK(initial.valid && initial.fill_volume > 0.0);
+        CHECK(preview_cache.evaluate(field, brush).fill_volume == initial.fill_volume);
+        brush.target_height = -2.0;
+        const auto changed_target = preview_cache.evaluate(field, brush);
+        CHECK(changed_target.valid && changed_target.cut_volume > 0.0 && changed_target.fill_volume == 0.0);
+        CHECK(changed_target.cut_volume == preview_terrain_brush(field, brush).cut_volume);
+
+        const auto edit = apply_terrain_brush(field,
+            {TerrainEditOperation::Raise, 4.0, 4.0, 2.0, 1.0, 0.0, TerrainBrushFalloff::Constant});
+        CHECK(edit.success);
+        const auto changed_terrain = preview_cache.evaluate(field, brush);
+        CHECK(changed_terrain.center_height > changed_target.center_height);
+        CHECK(changed_terrain.cut_volume == preview_terrain_brush(field, brush).cut_volume);
+        TerrainBrush smooth_brush{TerrainEditOperation::Smooth, 4.0, 4.0, 3.0,
+            0.65, 0.0, TerrainBrushFalloff::Smooth};
+        const auto smooth_preview = preview_terrain_brush(field, smooth_brush);
+        auto smooth_field = field;
+        const auto smooth_edit = apply_terrain_brush(smooth_field, smooth_brush);
+        CHECK(smooth_preview.valid && smooth_edit.success);
+        CHECK(std::abs(smooth_preview.cut_volume - smooth_edit.cut_volume) < 1.0e-5);
+        CHECK(std::abs(smooth_preview.fill_volume - smooth_edit.fill_volume) < 1.0e-5);
+        auto enormous_brush = smooth_brush;
+        enormous_brush.radius = 1.0e9;
+        CHECK(!preview_terrain_brush(field, enormous_brush).valid);
+        CHECK(!apply_terrain_brush(field, enormous_brush).success);
+        TerrainEditHistory history;
+        history.push(edit.delta);
+        CHECK(history.undo(field).success);
+        CHECK(preview_cache.evaluate(field, brush).cut_volume == changed_target.cut_volume);
+        CHECK(history.redo(field).success);
+        CHECK(preview_cache.evaluate(field, brush).cut_volume == changed_terrain.cut_volume);
+
+        // A new world may reuse the same object address and revision value.
+        // The application clears the cache at that replacement boundary.
+        field = TerrainHeightfield(config);
+        preview_cache.clear();
+        CHECK(preview_cache.evaluate(field, brush).center_height ==
+            preview_terrain_brush(field, brush).center_height);
+    }
     TerrainHeightfield edited(config);
     edited.update_residency(4.0, 4.0, 2U);
     graphics::TerrainRenderPageCache terrain_render;
@@ -6443,6 +6500,48 @@ void road_editing_tests() {
     using metroplex::transport::remove_segment_edit;
     using metroplex::transport::split_segment;
 
+    {
+        using namespace metroplex;
+        terrain::TerrainConfig config{.resolution = 17U, .sample_spacing = 1.0,
+            .fixture = terrain::TerrainFixture::Flat};
+        terrain::TerrainHeightfield field(config);
+        field.update_residency(20.0, 0.0, 3U);
+        RoadNetworkSource source;
+        RoadPlacementRequest request{};
+        request.points = {{0.0, 0.0}, {40.0, 0.0}};
+        transport::RoadPlacementPreviewCache cache;
+        const auto initial = cache.evaluate(source, request, &field);
+        CHECK(initial.valid);
+        const auto after_first = source.change_stamp();
+        CHECK(cache.evaluate(source, request, &field).valid);
+        CHECK(source.change_stamp() == after_first); // No second speculative edit.
+
+        request.directionality = RoadDirectionality::OneWay;
+        CHECK(cache.evaluate(source, request, &field).request.directionality == RoadDirectionality::OneWay);
+        CHECK(source.change_stamp() != after_first);
+        CHECK(source.add_node({100U, {500.0, 500.0}, {}}));
+        const auto changed_source = source.change_stamp();
+        CHECK(cache.evaluate(source, request, &field).valid);
+        CHECK(source.change_stamp() != changed_source);
+
+        CHECK(terrain::apply_terrain_brush(field,
+            {terrain::TerrainEditOperation::Raise, 20.0, 0.0, 4.0, 1.0, 0.0,
+                terrain::TerrainBrushFalloff::Smooth}).success);
+        const auto before_terrain_refresh = source.change_stamp();
+        const auto changed = cache.evaluate(source, request, &field);
+        CHECK(source.change_stamp() != before_terrain_refresh);
+        const auto uncached = transport::evaluate_road_preview(source, request, &field);
+        CHECK(changed.valid == uncached.valid && changed.reason == uncached.reason);
+        CHECK(changed.terrain.classification == uncached.terrain.classification);
+        CHECK(changed.terrain.cut == uncached.terrain.cut && changed.terrain.fill == uncached.terrain.fill);
+        CHECK(changed.edit.snapped_points == uncached.edit.snapped_points);
+
+        field = terrain::TerrainHeightfield(config);
+        cache.clear();
+        const auto replacement = cache.evaluate(source, request, &field);
+        CHECK(replacement.valid == transport::evaluate_road_preview(source, request, &field).valid);
+    }
+
     RoadNetworkSource straight;
     const auto placed = place_straight_road(straight, {0.0, 0.0}, {10.0, 0.0}, RoadProfile::Arterial,
         RoadDirectionality::OneWay);
@@ -6763,6 +6862,46 @@ void road_editing_tests() {
 void road_render_and_interactive_edit_tests() {
     using namespace metroplex;
     using namespace transport;
+    {
+        terrain::TerrainConfig config{.resolution = 17U, .sample_spacing = 1.0,
+            .fixture = terrain::TerrainFixture::Flat};
+        terrain::TerrainHeightfield field(config);
+        field.update_residency(8.0, 0.0, 2U);
+        CHECK(terrain::apply_terrain_brush(field,
+            {terrain::TerrainEditOperation::Raise, 6.0, 6.0, 5.0, 2.0, 0.0,
+                terrain::TerrainBrushFalloff::Smooth}).success);
+        graphics::RoadRenderMesh ribbon;
+        const std::array<float, 4> color{0.10F, 0.68F, 0.47F, 0.105F};
+        for (const double side : {-1.0, 1.0})
+            CHECK(graphics::append_road_frontage_ribbon(ribbon, field,
+                {0.0, 0.0}, {12.0, 0.0}, {0.0, 1.0}, side, 4.0,
+                5.0, 12U, 5U, color));
+        CHECK(!ribbon.vertices.empty() && !ribbon.indices.empty());
+        for (const auto& vertex : ribbon.vertices) {
+            CHECK(std::abs(vertex.position[1] -
+                (field.sample_render_height(vertex.position[0], vertex.position[2]) + 0.34F)) < 1.0e-4F);
+            CHECK(std::equal(color.begin(), color.end(), vertex.color));
+        }
+        const auto covers = [&](double x, double z) {
+            for (std::size_t i = 0; i + 2U < ribbon.indices.size(); i += 3U) {
+                const auto ia = ribbon.indices[i], ib = ribbon.indices[i + 1U], ic = ribbon.indices[i + 2U];
+                if (ia >= ribbon.vertices.size() || ib >= ribbon.vertices.size() || ic >= ribbon.vertices.size())
+                    return false;
+                const auto& a = ribbon.vertices[ia]; const auto& b = ribbon.vertices[ib];
+                const auto& c = ribbon.vertices[ic];
+                const auto edge = [x, z](const auto& p, const auto& q) {
+                    return (q.position[0] - p.position[0]) * (z - p.position[2]) -
+                        (q.position[2] - p.position[2]) * (x - p.position[0]);
+                };
+                const auto ab = edge(a, b), bc = edge(b, c), ca = edge(c, a);
+                if ((ab >= 0 && bc >= 0 && ca >= 0) || (ab <= 0 && bc <= 0 && ca <= 0)) return true;
+            }
+            return false;
+        };
+        CHECK(covers(0.25, 4.25) && covers(11.75, 8.75));
+        CHECK(covers(0.25, -4.25) && covers(11.75, -8.75));
+        CHECK(!covers(6.0, 0.0) && !covers(13.0, 6.0));
+    }
     auto source = RoadNetworkSource::make_irregular_fixture();
     graphics::RoadRenderCache cache;
     cache.mark_all_dirty(source);
