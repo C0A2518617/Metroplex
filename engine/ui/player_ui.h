@@ -280,7 +280,9 @@ private:
 
 struct PlayerCommandResult {
     CommandResultCode code = CommandResultCode::Success;
-    std::string_view message_key = "Applied";
+    // Command handlers may return a diagnostic owned by a temporary preview or
+    // edit. Results can outlive that handler and must keep their own copy.
+    std::string message_key = "Applied";
     std::uint64_t sequence = 0;
     std::uint64_t entity_id = 0;
     double estimated_cost = 0.0;
@@ -292,7 +294,7 @@ struct PlayerCommandResult {
     [[nodiscard]] bool success() const noexcept { return code == CommandResultCode::Success; }
 };
 
-[[nodiscard]] PlayerCommandResult validate_command(const PlayerCommand& command) noexcept;
+[[nodiscard]] PlayerCommandResult validate_command(const PlayerCommand& command);
 [[nodiscard]] std::string_view command_result_text(CommandResultCode code) noexcept;
 [[nodiscard]] std::string_view tool_name(PlayerTool tool) noexcept;
 [[nodiscard]] std::string_view overlay_name(OverlayKind overlay) noexcept;

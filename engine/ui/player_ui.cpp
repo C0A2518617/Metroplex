@@ -347,7 +347,7 @@ std::vector<PlayerCommand> PlayerCommandQueue::drain() {
     return drained;
 }
 
-PlayerCommandResult validate_command(const PlayerCommand& command) noexcept {
+PlayerCommandResult validate_command(const PlayerCommand& command) {
     PlayerCommandResult result{};
     result.sequence = command.sequence;
     std::visit([&result](const auto& payload) {

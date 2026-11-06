@@ -1,9 +1,13 @@
 #include "engine/ui/road_focus.h"
 #include "engine/ui/city_demand.h"
+#include "engine/ui/player_ui.h"
+#include "engine/transport/road_preview.h"
 #include "engine/game/game_session.h"
 #include <array>
 #include <cmath>
 #include <iostream>
+#include <optional>
+#include <string>
 
 namespace {
 int failures = 0;
@@ -15,6 +19,29 @@ void check(bool condition, const char* expression, int line) {
 #define CHECK(expression) check((expression), #expression, __LINE__)
 }
 int main() {
+    // A preview is local to command dispatch. The returned/measured result and
+    // the notification must retain its diagnostic after that preview changes
+    // and is destroyed, for both short and heap-backed messages.
+    for (const std::string& diagnostic : {std::string{"SlopeTooSteep"},
+            std::string{"CustomCorridorConflictWithExistingInfrastructure"}}) {
+        std::optional<metroplex::ui::PlayerCommandResult> measured;
+        {
+            metroplex::transport::RoadPlacementPreview preview;
+            preview.reason = diagnostic;
+            metroplex::ui::PlayerCommandResult result;
+            result.code = metroplex::ui::CommandResultCode::InvalidGeometry;
+            result.message_key = preview.reason;
+            preview.reason.assign(preview.reason.size(), 'x');
+            CHECK(result.message_key == diagnostic);
+            measured = result;
+        }
+        CHECK(measured && measured->message_key == diagnostic);
+        if (measured) {
+            metroplex::ui::NotificationFeed feed;
+            CHECK(feed.push(measured->message_key,metroplex::ui::NotificationSeverity::Warning,1));
+            CHECK(!feed.visible().empty() && feed.visible().front().message_key == diagnostic);
+        }
+    }
     // Calendar progress uses authoritative ticks, not the presentation solar clock.
     metroplex::game::GameRules calendar_rules;
     calendar_rules.ticks_per_month = 100;
