@@ -3,7 +3,7 @@
                 METROPLEX_ZONE_SCOPED("world update");
                 const auto commands_started = std::chrono::steady_clock::now();
                 visual_finance.set_infinite_funds(game_session.rules().infinite_funds || !perf_build_script_path.empty());
-                if (!perf_build_script_path.empty() && game_active && perf_ready_scene_frame &&
+                if (!perf_build_script_path.empty() && (game_active || build_script_terrain_only) && perf_ready_scene_frame &&
                     rendered_frames >= *perf_ready_scene_frame + perf_warmup_frames &&
                     (!perf_warmup_paused || (perf_release_frame && rendered_frames > *perf_release_frame + 1U))) {
                     const auto now = std::chrono::steady_clock::now();
@@ -110,11 +110,11 @@
                             if (commit_world_demolition(step.kind == "rail_demolish" ? "rail" : "building")) {
                                 step.result="success"; step.reason="Applied";
                             }
-                        } else if (step.kind == "terrain_lower" || step.kind == "terrain_level") {
+                        } else if (step.kind == "terrain_lower" || step.kind == "terrain_raise" || step.kind == "terrain_level") {
                             terrain::TerrainBrush brush{};
                             brush.operation = terrain::TerrainEditOperation::RaiseLower;
                             brush.center_x = step.x; brush.center_z = step.z; brush.radius = step.radius;
-                            brush.strength = -step.depth;
+                            brush.strength = step.kind == "terrain_raise" ? step.depth : -step.depth;
                             if (step.kind == "terrain_level") {
                                 brush.operation=terrain::TerrainEditOperation::Level;
                                 brush.strength=1.0; brush.target_height=step.depth;

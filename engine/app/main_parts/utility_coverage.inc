@@ -788,6 +788,22 @@
             if (pending_terrain_refresh.pages.empty()) return;
             std::vector<terrain::TerrainPageCoord> changed_pages(
                 pending_terrain_refresh.pages.begin(), pending_terrain_refresh.pages.end());
+            // The ground shader takes its normals from the material field. A
+            // full rebuild arrives with the next resident landscape (seconds
+            // later); patch the edited area now so new relief is lit at once.
+            if (!metro_ground_fallback.material_field.empty()) {
+                core::HitchScope hitch_field("terrain-material-field-patch", "pages", changed_pages.size());
+                const double extent = terrain_heightfield.page_extent();
+                double min_x = std::numeric_limits<double>::max(), min_z = min_x;
+                double max_x = std::numeric_limits<double>::lowest(), max_z = max_x;
+                for (const auto page : changed_pages) {
+                    min_x = std::min(min_x, page.x * extent); max_x = std::max(max_x, (page.x + 1.0) * extent);
+                    min_z = std::min(min_z, page.z * extent); max_z = std::max(max_z, (page.z + 1.0) * extent);
+                }
+                if (graphics::patch_terrain_material_field(metro_ground_fallback.material_field,
+                        terrain_heightfield, min_x, min_z, max_x, max_z))
+                    renderer.update_terrain_material_field(metro_ground_fallback.material_field);
+            }
             std::sort(changed_pages.begin(), changed_pages.end(), [](auto left, auto right) {
                 return left.z != right.z ? left.z < right.z : left.x < right.x;
             });

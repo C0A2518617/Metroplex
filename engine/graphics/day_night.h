@@ -153,7 +153,10 @@ struct SolarClock {
     result.sky_color[1] += twilight * 0.055F;
     result.daylight = daylight;
     result.night = 1.0F - daylight;
-    result.exposure = 1.30F - daylight * 0.28F;
+    // Daylight is no longer dimmed below the night exposure: the former 1.02
+    // left sunlit meadow at about two thirds of a neutral exposure (measured
+    // against its albedo), so terrain read murky beside white buildings.
+    result.exposure = 1.30F + daylight * 0.12F;
     result.casts_shadows = daylight > 0.12F && elevation_wave > 0.025F;
     return result;
 }
