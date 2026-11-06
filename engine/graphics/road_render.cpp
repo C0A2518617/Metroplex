@@ -2073,8 +2073,11 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
                     (structure_at(structural_profile, distance - 2.0) != transport::RoadStructuralType::Surface ||
                      structure_at(structural_profile, distance) != transport::RoadStructuralType::Surface ||
                      structure_at(structural_profile, distance + 2.0) != transport::RoadStructuralType::Surface)) continue;
-                const double lateral = (vehicle_minimum + vehicle_maximum) * .5 +
-                    (phase - .5) * (vehicle_maximum - vehicle_minimum) * .30;
+                // Keep the sewer cover and its repair patch near a road edge,
+                // with enough room for the patch to remain on the asphalt.
+                const double edge_inset = std::min(1.0, (vehicle_maximum - vehicle_minimum) * .25);
+                const double lateral = phase < .5 ? vehicle_minimum + edge_inset :
+                    vehicle_maximum - edge_inset;
                 const auto add = [&](double along, double across, std::uint32_t element) {
                     transport::RoadGeometryPoint p{}, tangent{};
                     double elevation = 0;
@@ -2123,7 +2126,7 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
                         first + 1U + (i + 1U) % sides, first + 1U + i});
                 // Water-service and underground fire-hydrant inspection lids
                 // sit close to the kerb. Their coloured frames distinguish
-                // them from the central round sewer cover in a street view.
+                // them from the round sewer cover in a street view.
                 const auto cover = [&](double along,double across,double half_length,
                                        double half_width,std::uint32_t element) {
                     const auto frame=static_cast<std::uint32_t>(mesh.vertices.size());
