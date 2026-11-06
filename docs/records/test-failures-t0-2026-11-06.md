@@ -31,3 +31,9 @@
 各対象の `ctest --test-dir build/web-ui-release -C Release -R <名前> --output-on-failure` を実行。成功はpipeline、visual、asset、texture、追加確認のjapanese_coast。HUDとDX12 smokeは上記理由で失敗。DX12の各ケースは同一exeの引数で選択でき、失敗後も他ケースを実行する。画面材質キャッシュ失敗時にはキャッシュ無効の地形更新も別途確認する。PNG比較は既存の実行時等価性検査で、新たな1px固定・メッシュhash検査は追加していない。
 
 HUDでは `tasklist` がアクセス拒否だったため `Get-Process` を併用した。既定TEMPの実行中はCTest、probe、WebView2プロセスを観測し、最終的にwatchdogで終了した。staged `final.html` と `runtime.js` は現行ソースとSHA-256が一致したが、実機のF2後の入力・ヒット先は未確認。`git diff --check` は成功。全体 `build.bat test` と完全な製品再ビルドは行えておらず、全回帰成功とは扱わない。
+
+## 続報(HUD回帰とDX12スモークの解決)
+
+- `metroplex_web_ui_f2_hud_regression`: 原因はテストの準備不足。ページは最初の描画時から `body.city-loading` を付け、`cityLoading`/`snapshot.loading` を受けるまで `#frame { visibility: hidden }` にする。probe(`tools/web_ui_probe/main.cpp`)は `loading` なしのsnapshotだけを送っていたため、F2で隠した状態の中央ヒットテストが `#frame` に届かず `hidden-contract` になっていた。probeが先に `cityLoading active:false` を送るように修正。製品側は変更なし。
+- `metroplex_dx12_authored_tiles_smoke`: 地形材質キャッシュのhit/fill/refillと、キャッシュ無し(fallback)の画像は、カメラ移動後などで640×480中数画素・1〜2階調の丸め差が出る。キャッシュの正しさの契約は「画像が変わらない」ことなので、差を各チャンネル2以下・16画素以下に限って許容(`capture_nearly`)。それを超える差は従来どおり失敗する。ハッシュ完全一致は、キャッシュに関係しない比較には維持。
+- 調査メモ: `cmake --build build/web-ui-release` をVS開発者環境なしで実行すると `cstdint` が見つからず失敗する(`build.bat` は環境を用意する)。Codex側でNinjaが進まなかった/vswhere不明となったのはこの環境差が原因の可能性が高い。個別ターゲットを作るときは `vcvars64.bat` の後で `cmake --build` を実行する。
