@@ -1,12 +1,12 @@
 #include "engine/terrain/terrain_edit.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <limits>
 #include <optional>
 #include <unordered_map>
-#include <unordered_set>
 
 namespace metroplex::terrain {
 namespace {
@@ -17,19 +17,6 @@ std::int64_t floor_div(std::int64_t value, std::int64_t divisor) noexcept {
     const auto remainder = value % divisor;
     return remainder < 0 ? quotient - 1 : quotient;
 }
-
-struct SampleAddress {
-    TerrainPageCoord page{};
-    std::uint32_t index = 0;
-    friend bool operator==(const SampleAddress&, const SampleAddress&) = default;
-};
-struct SampleAddressHash {
-    std::size_t operator()(const SampleAddress& value) const noexcept {
-        return TerrainPageCoordHash{}(value.page) ^ (static_cast<std::size_t>(value.index) * 0x9E3779B1U);
-    }
-};
-struct UndoEntry { SampleAddress address{}; float old_value = 0.0f; float new_value = 0.0f; };
-struct PageState { std::uint64_t version = 0; bool dirty = false; bool edited = false; };
 
 bool valid_operation(TerrainEditOperation operation) noexcept {
     return operation == TerrainEditOperation::RaiseLower ||
@@ -103,19 +90,27 @@ double weight_for(const TerrainBrush& brush, double distance) noexcept {
     return brush.falloff == TerrainBrushFalloff::Linear ? linear : linear * linear * (3.0 - 2.0 * linear);
 }
 
-std::vector<std::pair<TerrainPageCoord, std::uint32_t>> owners(
+struct SampleOwners {
+    std::array<std::pair<TerrainPageCoord, std::uint32_t>, 4> values{};
+    std::size_t count = 0;
+    const auto* begin() const noexcept { return values.data(); }
+    const auto* end() const noexcept { return values.data() + count; }
+    const auto& front() const noexcept { return values.front(); }
+};
+
+SampleOwners owners(
     std::int64_t gx, std::int64_t gz, std::uint32_t resolution) {
     const auto cells = static_cast<std::int64_t>(resolution - 1U);
     const auto px = floor_div(gx, cells); const auto pz = floor_div(gz, cells);
     const bool edge_x = gx % cells == 0; const bool edge_z = gz % cells == 0;
-    std::vector<std::pair<TerrainPageCoord, std::uint32_t>> result;
+    SampleOwners result;
     for (int oz = 0; oz <= (edge_z ? 1 : 0); ++oz) for (int ox = 0; ox <= (edge_x ? 1 : 0); ++ox) {
         const auto page_x = px - ox; const auto page_z = pz - oz;
         if (page_x < std::numeric_limits<std::int32_t>::min() || page_x > std::numeric_limits<std::int32_t>::max() ||
             page_z < std::numeric_limits<std::int32_t>::min() || page_z > std::numeric_limits<std::int32_t>::max()) continue;
         const auto local_x = static_cast<std::uint32_t>(gx - page_x * cells);
         const auto local_z = static_cast<std::uint32_t>(gz - page_z * cells);
-        result.push_back({{static_cast<std::int32_t>(page_x), static_cast<std::int32_t>(page_z)}, local_z * resolution + local_x});
+        result.values[result.count++] = {{static_cast<std::int32_t>(page_x), static_cast<std::int32_t>(page_z)}, local_z * resolution + local_x};
     }
     return result;
 }
@@ -216,15 +211,54 @@ TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const Terrain
     if (width > maximum_brush_samples || height > maximum_brush_samples || width > maximum_brush_samples / height) {
         result.error = "terrain brush sample range is empty or too large"; return result;
     }
-    std::unordered_set<TerrainPageCoord, TerrainPageCoordHash> initially_resident;
-    for (const auto* page : terrain.resident_pages()) initially_resident.insert(page->coord);
-    std::unordered_map<SampleAddress, UndoEntry, SampleAddressHash> journal;
-    std::unordered_map<TerrainPageCoord, PageState, TerrainPageCoordHash> page_states;
+    struct PageJournal {
+        TerrainPageCoord coord{};
+        TerrainPage* page = nullptr;
+        TerrainPageDelta delta{};
+        bool changed = false;
+    };
+    constexpr auto no_page = std::numeric_limits<std::size_t>::max();
+    // Bound the lookup table for long, thin brushes; unusually large page
+    // ranges use a sparse page lookup instead.
+    constexpr std::uint64_t max_dense_page_slots = 1'000'000U;
+    const auto pages_wide = static_cast<std::uint64_t>(maximum_page_x - minimum_page_x + 1);
+    const auto pages_high = static_cast<std::uint64_t>(maximum_page_z - minimum_page_z + 1);
+    const bool use_dense_pages = pages_wide <= max_dense_page_slots &&
+        pages_high <= max_dense_page_slots / pages_wide;
+    std::vector<std::size_t> page_slots;
+    if (use_dense_pages)
+        page_slots.assign(static_cast<std::size_t>(pages_wide * pages_high), no_page);
+    std::unordered_map<TerrainPageCoord, std::size_t, TerrainPageCoordHash> sparse_page_slots;
+    std::vector<PageJournal> pages;
+    pages.reserve(use_dense_pages ? std::min(page_slots.size(), std::size_t{4096}) : 128U);
+    std::vector<TerrainPageCoord> newly_resident;
+    const auto resolve_page = [&](TerrainPageCoord coord) -> PageJournal& {
+        std::size_t* slot = nullptr;
+        if (use_dense_pages) {
+            const auto x = static_cast<std::uint64_t>(static_cast<std::int64_t>(coord.x) - minimum_page_x);
+            const auto z = static_cast<std::uint64_t>(static_cast<std::int64_t>(coord.z) - minimum_page_z);
+            slot = &page_slots[static_cast<std::size_t>(z * pages_wide + x)];
+        } else {
+            slot = &sparse_page_slots.try_emplace(coord, no_page).first->second;
+        }
+        if (*slot == no_page) {
+            const bool was_resident = terrain.find_page(coord) != nullptr;
+            // Terrain pages are held in unordered-map nodes, so their
+            // addresses survive later page insertions during this dab.
+            auto& page = terrain.ensure_resident(coord);
+            if (!was_resident) newly_resident.push_back(coord);
+            *slot = pages.size();
+            pages.push_back({coord, &page, {}, false});
+        }
+        return pages[*slot];
+    };
     const auto read_global = [&](std::int64_t gx, std::int64_t gz) {
         const auto address = owners(gx, gz, terrain.config().resolution).front();
-        return terrain.ensure_resident(address.first).heights[address.second];
+        return resolve_page(address.first).page->heights[address.second];
     };
     const auto mutation_start = std::chrono::steady_clock::now();
+    std::size_t changed_samples = 0U;
+    std::size_t changed_page_count = 0U;
     for (std::int64_t gz = minimum_z; gz <= maximum_z; ++gz) for (std::int64_t gx = minimum_x; gx <= maximum_x; ++gx) {
         const double world_x = static_cast<double>(gx) * spacing;
         const double world_z = static_cast<double>(gz) * spacing;
@@ -254,24 +288,50 @@ TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const Terrain
         if (signed_delta > 0.0) result.fill_volume += volume;
         else result.cut_volume += volume;
         for (const auto [coord, index] : owners(gx, gz, terrain.config().resolution)) {
-            auto& page = terrain.ensure_resident(coord);
-            page_states.try_emplace(coord, PageState{page.version, page.dirty, page.edited});
-            const SampleAddress key{coord, index};
-            const auto [entry, inserted] = journal.try_emplace(key, UndoEntry{key, page.heights[index], stored});
-            if (!inserted) entry->second.new_value = stored;
+            auto& entry = resolve_page(coord);
+            auto& page = *entry.page;
+            if (!entry.changed) {
+                entry.changed = true;
+                ++changed_page_count;
+                entry.delta.coord = coord;
+                entry.delta.before_version = page.version;
+                entry.delta.before_dirty = page.dirty;
+                entry.delta.before_edited = page.edited;
+                const auto page_x = static_cast<std::int64_t>(coord.x) * cells;
+                const auto page_z = static_cast<std::int64_t>(coord.z) * cells;
+                const auto count_x = std::min(maximum_x, page_x + cells) - std::max(minimum_x, page_x) + 1;
+                const auto count_z = std::min(maximum_z, page_z + cells) - std::max(minimum_z, page_z) + 1;
+                entry.delta.samples.reserve(static_cast<std::size_t>(count_x * count_z));
+            }
+            // Each global point is visited once in z/x order, so its local
+            // indices are unique and already sorted within each owner page.
+            // Separate dabs retain their first before-value when merged.
+            entry.delta.samples.push_back({index, page.heights[index], stored});
+            ++changed_samples;
         }
     }
-    for (const auto& [key, entry] : journal) terrain.ensure_resident(key.page).heights[key.index] = entry.new_value;
-    for (const auto& [coord, state] : page_states) {
-        auto& page = terrain.ensure_resident(coord); page.version = state.version + 1U; page.dirty = true; page.edited = true;
+    // Defer all writes until sampling is complete: Smooth must see the
+    // original surface even when its neighbourhood crosses page borders.
+    for (auto& entry : pages) {
+        if (!entry.changed) continue;
+        auto& page = *entry.page;
+        for (const auto& sample : entry.delta.samples) page.heights[sample.index] = sample.after;
+        page.version = entry.delta.before_version + 1U;
+        page.dirty = true;
+        page.edited = true;
+        entry.delta.after_version = page.version;
+        entry.delta.after_dirty = page.dirty;
+        entry.delta.after_edited = page.edited;
     }
     result.mutation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - mutation_start).count();
     const auto validation_start = std::chrono::steady_clock::now();
-    bool valid = !journal.empty();
+    bool valid = changed_samples != 0U;
     const auto resolution = terrain.config().resolution;
-    for (const auto& [coord, state] : page_states) {
-        (void)state;
-        const auto& page = terrain.ensure_resident(coord); valid = valid && page.validate();
+    for (const auto& entry : pages) {
+        if (!entry.changed) continue;
+        const auto coord = entry.coord;
+        const auto& page = *entry.page;
+        valid = valid && page.validate();
         if (const auto* right = terrain.find_page({coord.x + 1, coord.z})) {
             for (std::uint32_t z = 0; z < resolution; ++z) valid = valid &&
                 page.heights[static_cast<std::size_t>(z) * resolution + resolution - 1U] == right->heights[static_cast<std::size_t>(z) * resolution];
@@ -291,44 +351,29 @@ TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const Terrain
     }
     result.validation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - validation_start).count();
     if (!valid) {
-        for (const auto& [key, entry] : journal) terrain.ensure_resident(key.page).heights[key.index] = entry.old_value;
-        for (const auto& [coord, state] : page_states) {
-            auto& page = terrain.ensure_resident(coord); page.version = state.version; page.dirty = state.dirty; page.edited = state.edited;
+        for (auto& entry : pages) {
+            if (!entry.changed) continue;
+            auto& page = *entry.page;
+            for (const auto& sample : entry.delta.samples) page.heights[sample.index] = sample.before;
+            page.version = entry.delta.before_version;
+            page.dirty = entry.delta.before_dirty;
+            page.edited = entry.delta.before_edited;
         }
-        std::vector<TerrainPageCoord> generated;
-        for (const auto* page : terrain.resident_pages()) if (!initially_resident.contains(page->coord)) generated.push_back(page->coord);
-        for (const auto coord : generated) terrain.release(coord);
-        result.error = journal.empty() ? "terrain brush changed no samples" : "terrain edit validation failed and was rolled back";
+        for (const auto coord : newly_resident) terrain.release(coord);
+        result.error = changed_samples == 0U ? "terrain brush changed no samples" : "terrain edit validation failed and was rolled back";
         return result;
     }
     result.success = true;
-    result.changed_samples = journal.size();
-    result.delta.pages.reserve(page_states.size());
-    for (const auto& [coord, state] : page_states) {
-        const auto& page = terrain.ensure_resident(coord);
-        result.delta.pages.push_back({coord, state.version, page.version,
-            state.dirty, page.dirty, state.edited, page.edited, {}});
-    }
+    result.changed_samples = changed_samples;
+    result.delta.pages.reserve(changed_page_count);
+    for (auto& entry : pages)
+        if (entry.changed) result.delta.pages.push_back(std::move(entry.delta));
     std::sort(result.delta.pages.begin(), result.delta.pages.end(), [](const auto& left, const auto& right) {
         return left.coord.z != right.coord.z ? left.coord.z < right.coord.z : left.coord.x < right.coord.x;
     });
-    for (const auto& [address, entry] : journal) {
-        const auto page = std::lower_bound(result.delta.pages.begin(), result.delta.pages.end(), address.page,
-            [](const auto& value, TerrainPageCoord coord) {
-                return value.coord.z != coord.z ? value.coord.z < coord.z : value.coord.x < coord.x;
-            });
-        if (page != result.delta.pages.end() && page->coord == address.page)
-            page->samples.push_back({address.index, entry.old_value, entry.new_value});
-    }
-    for (auto& page : result.delta.pages) {
-        std::sort(page.samples.begin(), page.samples.end(), [](const auto& left, const auto& right) {
-            return left.index < right.index;
-        });
-    }
     result.rollback_bytes = result.delta.byte_size();
-    result.changed_pages.reserve(page_states.size());
-    for (const auto& [coord, state] : page_states) { (void)state; result.changed_pages.push_back(coord); }
-    std::sort(result.changed_pages.begin(), result.changed_pages.end(), [](auto a, auto b) { return a.z != b.z ? a.z < b.z : a.x < b.x; });
+    result.changed_pages.reserve(result.delta.pages.size());
+    for (const auto& page : result.delta.pages) result.changed_pages.push_back(page.coord);
     terrain.notify_render_content_changed();
     return result;
 }
@@ -338,24 +383,57 @@ TerrainEditResult apply_terrain_delta(
     TerrainEditResult result{};
     if (delta.empty()) { result.error = "terrain edit delta is empty"; return result; }
     const auto start = std::chrono::steady_clock::now();
+    std::vector<TerrainPage*> targets;
+    targets.reserve(delta.pages.size());
+    std::unordered_map<TerrainPageCoord, TerrainPage*, TerrainPageCoordHash> resolved;
+    resolved.reserve(delta.pages.size());
+    std::vector<TerrainPageCoord> newly_resident;
+    const auto release_new_pages = [&] {
+        for (const auto coord : newly_resident) terrain.release(coord);
+    };
     for (const auto& change : delta.pages) {
-        auto& page = terrain.ensure_resident(change.coord);
+        auto [slot, inserted] = resolved.try_emplace(change.coord, nullptr);
+        if (inserted) {
+            const bool was_resident = terrain.find_page(change.coord) != nullptr;
+            slot->second = &terrain.ensure_resident(change.coord);
+            if (!was_resident) newly_resident.push_back(change.coord);
+        }
+        auto& page = *slot->second;
         if (page.resolution != terrain.config().resolution ||
             page.heights.size() != static_cast<std::size_t>(page.resolution) * page.resolution) {
+            release_new_pages();
             result.error = "terrain edit delta targets an invalid page";
             return result;
         }
         for (const auto& sample : change.samples) {
             if (sample.index >= page.heights.size()) {
+                release_new_pages();
                 result.error = "terrain edit delta sample is out of range";
                 return result;
             }
         }
+        targets.push_back(&page);
     }
-    for (const auto& change : delta.pages) {
-        auto& page = terrain.ensure_resident(change.coord);
-        for (const auto& sample : change.samples)
+    struct PageUndo {
+        TerrainPage* page;
+        std::uint64_t version;
+        bool dirty;
+        bool edited;
+        std::vector<float> values;
+    };
+    std::vector<PageUndo> undo;
+    undo.reserve(delta.pages.size());
+    result.changed_pages.reserve(delta.pages.size());
+    for (std::size_t i = 0; i < delta.pages.size(); ++i) {
+        const auto& change = delta.pages[i];
+        auto& page = *targets[i];
+        undo.push_back({&page, page.version, page.dirty, page.edited, {}});
+        auto& values = undo.back().values;
+        values.reserve(change.samples.size());
+        for (const auto& sample : change.samples) {
+            values.push_back(page.heights[sample.index]);
             page.heights[sample.index] = forward ? sample.after : sample.before;
+        }
         page.version = forward ? change.after_version : change.before_version;
         page.dirty = forward ? change.after_dirty : change.before_dirty;
         page.edited = forward ? change.after_edited : change.before_edited;
@@ -367,16 +445,18 @@ TerrainEditResult apply_terrain_delta(
     result.rollback_bytes = delta.byte_size();
     result.delta = delta;
     if (!validate_terrain_seams(terrain)) {
-        // A delta produced by apply_terrain_brush must always be reversible.
-        // Refuse corrupted external deltas instead of leaving a torn seam.
-        for (const auto& change : delta.pages) {
-            auto& page = terrain.ensure_resident(change.coord);
-            for (const auto& sample : change.samples)
-                page.heights[sample.index] = forward ? sample.before : sample.after;
-            page.version = forward ? change.before_version : change.after_version;
-            page.dirty = forward ? change.before_dirty : change.after_dirty;
-            page.edited = forward ? change.before_edited : change.after_edited;
+        // Restore the actual entry state, including repeated pages or sample
+        // indices in a corrupt external delta, before removing new residents.
+        for (std::size_t i = undo.size(); i-- > 0U;) {
+            auto& saved = undo[i];
+            const auto& samples = delta.pages[i].samples;
+            for (std::size_t j = samples.size(); j-- > 0U;)
+                saved.page->heights[samples[j].index] = saved.values[j];
+            saved.page->version = saved.version;
+            saved.page->dirty = saved.dirty;
+            saved.page->edited = saved.edited;
         }
+        release_new_pages();
         result.changed_pages.clear();
         result.changed_samples = 0U;
         result.error = "terrain edit delta validation failed";

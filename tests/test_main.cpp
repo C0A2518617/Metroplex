@@ -2481,6 +2481,210 @@ void terrain_edit_tests() {
     CHECK(edited.render_revision() == render_revision_before_failure);
     CHECK(validate_terrain_seams(edited));
 
+    {
+        // A four-page corner exercises duplicate ownership while the delta
+        // remains sorted and stores the original value just once per dab.
+        TerrainHeightfield corner(config);
+        auto& original_page = corner.ensure_resident({0, 0});
+        original_page.version = 7U;
+        original_page.dirty = false;
+        original_page.edited = false;
+        const TerrainBrush dab{TerrainEditOperation::Raise, 0.0, 0.0, 2.0,
+            2.0, 0.0, TerrainBrushFalloff::Constant};
+        const auto first = apply_terrain_brush(corner, dab);
+        CHECK(first.success && first.cut_volume == 0.0 && first.fill_volume == 26.0);
+        CHECK(first.delta.pages.size() == 4U && first.changed_pages.size() == 4U);
+        std::size_t expected_samples = 0U;
+        for (std::size_t page_index = 0; page_index < first.delta.pages.size(); ++page_index) {
+            const auto& change = first.delta.pages[page_index];
+            const TerrainPageCoord expected_coord{
+                static_cast<std::int32_t>(page_index % 2U) - 1,
+                static_cast<std::int32_t>(page_index / 2U) - 1};
+            CHECK(change.coord == expected_coord);
+            CHECK(first.changed_pages[page_index] == expected_coord);
+            const auto* page = corner.find_page(change.coord);
+            CHECK(page != nullptr);
+            if (page == nullptr) continue;
+            CHECK(change.before_version == (change.coord == TerrainPageCoord{0, 0} ? 7U : 1U));
+            CHECK(change.before_dirty == !(change.coord == TerrainPageCoord{0, 0}));
+            CHECK(!change.before_edited && change.after_dirty && change.after_edited);
+            CHECK(change.after_version == change.before_version + 1U);
+            std::size_t sample_index = 0U;
+            for (std::uint32_t z = 0; z < config.resolution; ++z) {
+                for (std::uint32_t x = 0; x < config.resolution; ++x) {
+                    const auto gx = change.coord.x * 4 + static_cast<std::int32_t>(x);
+                    const auto gz = change.coord.z * 4 + static_cast<std::int32_t>(z);
+                    const auto index = z * config.resolution + x;
+                    const bool inside = gx * gx + gz * gz <= 4;
+                    CHECK(page->heights[index] == (inside ? 2.0F : 0.0F));
+                    if (!inside) continue;
+                    ++expected_samples;
+                    CHECK(sample_index < change.samples.size());
+                    if (sample_index < change.samples.size()) {
+                        const auto& sample = change.samples[sample_index++];
+                        CHECK(sample.index == index && sample.before == 0.0F && sample.after == 2.0F);
+                    }
+                }
+            }
+            CHECK(sample_index == change.samples.size());
+        }
+        CHECK(first.changed_samples == expected_samples && validate_terrain_seams(corner));
+        const auto second = apply_terrain_brush(corner, dab);
+        CHECK(second.success && second.fill_volume == 26.0 && second.cut_volume == 0.0);
+        TerrainEditDelta merged;
+        merge_terrain_deltas(merged, first.delta);
+        merge_terrain_deltas(merged, second.delta);
+        CHECK(merged.pages.size() == first.delta.pages.size());
+        for (std::size_t i = 0; i < merged.pages.size(); ++i) {
+            CHECK(merged.pages[i].samples.size() == first.delta.pages[i].samples.size());
+            for (const auto& sample : merged.pages[i].samples)
+                CHECK(sample.before == 0.0F && sample.after == 4.0F);
+        }
+        TerrainEditHistory history;
+        history.push(merged);
+        CHECK(history.undo(corner).success && !history.can_undo() && history.can_redo());
+        for (const auto* page : corner.resident_pages()) {
+            CHECK(std::all_of(page->heights.begin(), page->heights.end(),
+                [](float value) { return value == 0.0F; }));
+            CHECK(!page->edited);
+        }
+        CHECK(history.redo(corner).success && history.can_undo() && !history.can_redo());
+        CHECK(corner.sample_height(0.0, 0.0).height == 4.0);
+        CHECK(validate_terrain_seams(corner));
+    }
+
+    {
+        // Smooth reads all neighbours from the pre-dab surface.
+        TerrainHeightfield smooth_field(config);
+        auto& page = smooth_field.ensure_resident({0, 0});
+        page.heights[2U * config.resolution + 2U] = 9.0F;
+        const auto smoothed = apply_terrain_brush(smooth_field,
+            {TerrainEditOperation::Smooth, 2.0, 2.0, 1.1, 1.0, 0.0,
+                TerrainBrushFalloff::Constant});
+        CHECK(smoothed.success && smoothed.cut_volume == 8.0 && smoothed.fill_volume == 4.0);
+        CHECK(smoothed.changed_samples == 5U);
+        CHECK(smooth_field.sample_height(2.0, 2.0).height == 1.0);
+        CHECK(smooth_field.sample_height(1.0, 2.0).height == 1.0);
+        CHECK(smooth_field.sample_height(3.0, 2.0).height == 1.0);
+        CHECK(smooth_field.sample_height(2.0, 1.0).height == 1.0);
+        CHECK(smooth_field.sample_height(2.0, 3.0).height == 1.0);
+    }
+
+    {
+        TerrainHeightfield rollback_field(config);
+        auto& existing = rollback_field.ensure_resident({0, 0});
+        existing.heights[2U * config.resolution + 2U] = 3.0F;
+        existing.version = 12U;
+        existing.dirty = false;
+        existing.edited = true;
+        auto& stored = rollback_field.ensure_resident({1, 0});
+        stored.heights[2U * config.resolution + 2U] = -3.0F;
+        stored.version = 15U;
+        stored.dirty = false;
+        stored.edited = true;
+        CHECK(rollback_field.release({1, 0}));
+        const auto before_page = *rollback_field.find_page({0, 0});
+        const auto before_state = rollback_field.capture_persistent_state();
+        const auto brush_rollback_result = apply_terrain_brush(rollback_field,
+            {TerrainEditOperation::Level, 4.0, 0.0, 3.0, 1.0, 2'000'000.0,
+                TerrainBrushFalloff::Constant});
+        CHECK(!brush_rollback_result.success && rollback_field.resident_pages().size() == 1U);
+        CHECK(rollback_field.find_page({1, 0}) == nullptr);
+        const auto* restored = rollback_field.find_page({0, 0});
+        CHECK(restored != nullptr);
+        if (restored != nullptr) {
+            CHECK(restored->heights == before_page.heights);
+            CHECK(restored->version == before_page.version &&
+                restored->dirty == before_page.dirty && restored->edited == before_page.edited);
+        }
+        const auto after_state = rollback_field.capture_persistent_state();
+        CHECK(after_state.edited_pages.size() == before_state.edited_pages.size());
+        for (std::size_t i = 0; i < std::min(after_state.edited_pages.size(),
+                before_state.edited_pages.size()); ++i) {
+            const auto& a = after_state.edited_pages[i];
+            const auto& b = before_state.edited_pages[i];
+            CHECK(a.coord == b.coord && a.heights == b.heights && a.version == b.version &&
+                a.dirty == b.dirty && a.edited == b.edited);
+        }
+        CHECK(validate_terrain_seams(rollback_field));
+    }
+
+    {
+        TerrainHeightfield rollback_field(config);
+        auto& left = rollback_field.ensure_resident({-1, 0});
+        left.version = 4U; left.dirty = false; left.edited = false;
+        auto& right = rollback_field.ensure_resident({0, 0});
+        right.version = 9U; right.dirty = false; right.edited = true;
+        const auto before_right = right;
+        auto& stored_page = rollback_field.ensure_resident({6, 6});
+        stored_page.heights[6U] = 7.0F;
+        stored_page.version = 17U;
+        stored_page.dirty = false;
+        stored_page.edited = true;
+        const auto before_stored_page = stored_page;
+        CHECK(rollback_field.release({6, 6}));
+        const auto check_stored_page = [&] {
+            const auto state = rollback_field.capture_persistent_state();
+            const auto found = std::find_if(state.edited_pages.begin(), state.edited_pages.end(),
+                [](const TerrainPage& page) { return page.coord == TerrainPageCoord{6, 6}; });
+            CHECK(found != state.edited_pages.end());
+            if (found != state.edited_pages.end()) {
+                CHECK(found->heights == before_stored_page.heights);
+                CHECK(found->version == before_stored_page.version &&
+                    found->dirty == before_stored_page.dirty && found->edited == before_stored_page.edited);
+            }
+        };
+        TerrainEditDelta invalid_index;
+        TerrainPageDelta newly_loaded{};
+        newly_loaded.coord = {6, 6};
+        newly_loaded.samples.push_back({1U, 0.0F, 1.0F});
+        invalid_index.pages.push_back(newly_loaded);
+        newly_loaded.coord = {7, 7};
+        newly_loaded.samples[0].index = config.resolution * config.resolution;
+        invalid_index.pages.push_back(newly_loaded);
+        CHECK(!apply_terrain_delta(rollback_field, invalid_index, true).success);
+        CHECK(rollback_field.resident_pages().size() == 2U);
+        CHECK(rollback_field.find_page({6, 6}) == nullptr && rollback_field.find_page({7, 7}) == nullptr);
+        check_stored_page();
+
+        TerrainEditDelta torn;
+        TerrainPageDelta boundary{};
+        boundary.coord = {0, 0};
+        boundary.before_version = 100U; boundary.after_version = 200U;
+        boundary.before_dirty = true; boundary.after_dirty = true;
+        boundary.before_edited = false; boundary.after_edited = false;
+        boundary.samples = {{0U, 8.0F, 9.0F}, {0U, 10.0F, 11.0F}};
+        torn.pages.push_back(boundary);
+        boundary.samples = {{0U, 12.0F, 13.0F}};
+        torn.pages.push_back(boundary);
+        newly_loaded.coord = {6, 6};
+        newly_loaded.samples = {{6U, 3.0F, 4.0F}};
+        torn.pages.push_back(newly_loaded);
+        for (const bool forward : {true, false}) {
+            const auto delta_rollback_result = apply_terrain_delta(rollback_field, torn, forward);
+            CHECK(!delta_rollback_result.success && delta_rollback_result.changed_samples == 0U && delta_rollback_result.changed_pages.empty());
+            CHECK(rollback_field.resident_pages().size() == 2U && rollback_field.find_page({6, 6}) == nullptr);
+            const auto* restored = rollback_field.find_page({0, 0});
+            CHECK(restored != nullptr);
+            if (restored != nullptr) {
+                CHECK(restored->heights == before_right.heights);
+                CHECK(restored->version == before_right.version && restored->dirty == before_right.dirty &&
+                    restored->edited == before_right.edited);
+            }
+            CHECK(validate_terrain_seams(rollback_field));
+            check_stored_page();
+        }
+    }
+
+    {
+        TerrainHeightfield unchanged(config);
+        const auto no_change = apply_terrain_brush(unchanged,
+            {TerrainEditOperation::Raise, 20.0, 20.0, 3.0, 0.0, 0.0,
+                TerrainBrushFalloff::Constant});
+        CHECK(!no_change.success && no_change.error == "terrain brush changed no samples");
+        CHECK(unchanged.resident_pages().empty());
+    }
+
     const auto persisted_height = edited.sample_height(4.0, 4.0).height;
     persistence::WorldSaveState authoritative_before_render{};
     authoritative_before_render.terrain = edited.capture_persistent_state();
