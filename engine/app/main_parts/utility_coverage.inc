@@ -822,7 +822,8 @@
             terrain_flush_finish(changed_pages, pending_terrain_refresh);
             pending_terrain_refresh.clear();
         };
-        const auto refresh_after_terrain_edit = [&](const terrain::TerrainEditResult& edit) {
+        const auto refresh_after_terrain_edit = [&](const terrain::TerrainEditResult& edit,
+                                                    TerrainVisualRefreshDiagnostics* diagnostics = nullptr) {
             props_dirty = true;
             if (!edit.success || edit.changed_pages.empty()) return;
             pending_terrain_refresh.pages.insert(edit.changed_pages.begin(), edit.changed_pages.end());
@@ -833,11 +834,24 @@
             pending_terrain_refresh.mutation_ms += edit.mutation_ms;
             pending_terrain_refresh.last_edit = std::chrono::steady_clock::now();
 
-            // The sculpted surface must follow the pointer immediately. Water,
-            // road elevation and routing are derived data and are intentionally
-            // rebuilt once after a short idle period instead of once per dab.
+            // Keep small pointer dabs immediate. Large edits can materialize
+            // hundreds of off-camera pages; building eight large tiles before
+            // the streaming pass may synchronously build meshes that are then
+            // evicted in this same frame. The regular render worker replans
+            // against current terrain and rejects stale tickets on later edits.
             ++metro_edit_generation;
-            refresh_terrain_visual(camera.world_height, 8U);
+            constexpr std::uint32_t immediate_rebuild_budget = 8U;
+            if (!hydrology_debug && !perf_sync_terrain_edit_render &&
+                edit.changed_pages.size() > immediate_rebuild_budget) {
+                if (diagnostics != nullptr) {
+                    diagnostics->deferred = true;
+                    diagnostics->cache_pages = terrain_cache.pages().size();
+                    diagnostics->render_step = zoom_visual_step;
+                    diagnostics->tile_size = zoom_tile_size;
+                }
+            } else {
+                refresh_terrain_visual(camera.world_height, immediate_rebuild_budget, diagnostics);
+            }
             terrain_upload_required = true;
             preview_upload_required = true;
         };

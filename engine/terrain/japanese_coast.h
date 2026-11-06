@@ -26,15 +26,28 @@ inline double japanese_coast_x_for_config(const TerrainConfig& config, double z)
     const double inlet=230.0*std::exp(-(along*along)/(150.0*150.0));
     return legacy+9.0*std::sin(z/185.0+japanese_coast_phase(config.seed,12))+inlet;
 }
-inline TerrainAuthoredSurfaceSample japanese_coast_sample(
-    const TerrainConfig& config, double x, double z) noexcept {
+// These terms depend only on the sample row. Page generation can reuse
+// them for every x while retaining the exact same recipe calculations.
+struct JapaneseCoastRow {
+    double z = 0.0;
+    double coast_x = 0.0;
+    double beach_width = 0.0;
+};
+inline JapaneseCoastRow japanese_coast_row(const TerrainConfig& config, double z) noexcept {
+    if (!std::isfinite(z)) return {z, 0.0, 0.0};
+    return {z, japanese_coast_x_for_config(config,z),
+        japanese_coast_beach_width(config.seed,z)};
+}
+inline TerrainAuthoredSurfaceSample japanese_coast_sample_on_row(
+    const TerrainConfig& config, double x, const JapaneseCoastRow& row) noexcept {
+    const double z = row.z;
     if (!std::isfinite(x) || !std::isfinite(z)) return {};
     const auto ease=[](double a,double b,double v) {
         const double t=std::clamp((v-a)/(b-a),0.0,1.0);
         return t*t*(3.0-2.0*t);
     };
-    const double distance=x-japanese_coast_x_for_config(config,z);
-    const double width=japanese_coast_beach_width(config.seed,z);
+    const double distance=x-row.coast_x;
+    const double width=row.beach_width;
     double h=0.0;
     // Match the dry beach gradient at the waterline. A slope discontinuity
     // makes a coarse seabed triangle cross the water several metres inland.
@@ -85,5 +98,10 @@ inline TerrainAuthoredSurfaceSample japanese_coast_sample(
         h+config.water_level,config.water_level,
         distance<width?.22:.52,distance<1800.0?TerrainLandform::Terrace:TerrainLandform::Foothill,
         cover,distance};
+}
+inline TerrainAuthoredSurfaceSample japanese_coast_sample(
+    const TerrainConfig& config, double x, double z) noexcept {
+    if (!std::isfinite(x) || !std::isfinite(z)) return {};
+    return japanese_coast_sample_on_row(config,x,japanese_coast_row(config,z));
 }
 } // namespace metroplex::terrain

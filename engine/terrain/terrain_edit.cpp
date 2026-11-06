@@ -180,6 +180,12 @@ TerrainBrushPreview preview_terrain_brush(
 }
 
 TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const TerrainBrush& brush) {
+    return apply_terrain_brush(terrain, brush, nullptr);
+}
+
+TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const TerrainBrush& brush,
+    TerrainBrushDiagnostics* diagnostics) {
+    if (diagnostics != nullptr) *diagnostics = {};
     TerrainEditResult result{};
     if (!valid_brush(brush)) {
         result.error = "invalid terrain brush"; return result;
@@ -245,7 +251,7 @@ TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const Terrain
             const bool was_resident = terrain.find_page(coord) != nullptr;
             // Terrain pages are held in unordered-map nodes, so their
             // addresses survive later page insertions during this dab.
-            auto& page = terrain.ensure_resident(coord);
+            auto& page = terrain.ensure_resident(coord, diagnostics ? &diagnostics->residency : nullptr);
             if (!was_resident) newly_resident.push_back(coord);
             *slot = pages.size();
             pages.push_back({coord, &page, {}, false});
@@ -310,6 +316,9 @@ TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const Terrain
             ++changed_samples;
         }
     }
+    const auto sampling_end = diagnostics ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+    if (diagnostics != nullptr)
+        diagnostics->sampling_ms = std::chrono::duration<double, std::milli>(sampling_end - mutation_start).count();
     // Defer all writes until sampling is complete: Smooth must see the
     // original surface even when its neighbourhood crosses page borders.
     for (auto& entry : pages) {
@@ -323,7 +332,10 @@ TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const Terrain
         entry.delta.after_dirty = page.dirty;
         entry.delta.after_edited = page.edited;
     }
-    result.mutation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - mutation_start).count();
+    const auto mutation_end = std::chrono::steady_clock::now();
+    result.mutation_ms = std::chrono::duration<double, std::milli>(mutation_end - mutation_start).count();
+    if (diagnostics != nullptr)
+        diagnostics->write_ms = std::chrono::duration<double, std::milli>(mutation_end - sampling_end).count();
     const auto validation_start = std::chrono::steady_clock::now();
     bool valid = changed_samples != 0U;
     const auto resolution = terrain.config().resolution;

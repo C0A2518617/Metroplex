@@ -100,6 +100,11 @@ struct TerrainRenderMetrics {
     double mesh_generation_ms = 0.0;
 };
 
+struct TerrainRenderSyncDiagnostics {
+    double target_collection_ms = 0.0;
+    std::size_t targets = 0;
+};
+
 class TerrainRenderPageCache {
 public:
     const TerrainRenderMetrics& synchronize(const terrain::TerrainHeightfield& heightfield,
@@ -107,6 +112,11 @@ public:
         std::uint32_t tile_size = 1U, std::uint32_t max_rebuilds = 0U,
         const terrain::WaterGeographySnapshot* water = nullptr,
         std::span<const TerrainRenderCutout> cutouts = {});
+    const TerrainRenderMetrics& synchronize(const terrain::TerrainHeightfield& heightfield,
+        const terrain::HydrologySnapshot* hydrology, std::uint32_t render_step,
+        std::uint32_t tile_size, std::uint32_t max_rebuilds,
+        const terrain::WaterGeographySnapshot* water,
+        std::span<const TerrainRenderCutout> cutouts, TerrainRenderSyncDiagnostics* diagnostics);
     [[nodiscard]] std::span<const TerrainRenderPage* const> pages() const noexcept { return page_views_; }
     [[nodiscard]] const TerrainRenderMetrics& metrics() const noexcept { return metrics_; }
     // A zoom layout transition builds a complete replacement cache off-screen.

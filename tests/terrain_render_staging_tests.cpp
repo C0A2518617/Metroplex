@@ -415,6 +415,43 @@ int main() {
         if (built == nullptr) throw std::runtime_error("async test builder produced no page");
         return *built;
     };
+    // A large brush leaves derived rendering to the async path. Re-editing
+    // before a queued tile completes must reject its obsolete result, and the
+    // final published cache must agree with synchronous reconstruction.
+    {
+        TerrainConfig edit_config{};
+        edit_config.resolution = 5U;
+        edit_config.sample_spacing = 2.0;
+        edit_config.fixture = TerrainFixture::Coastal;
+        edit_config.generator_version = metroplex::terrain::terrain_generator_japanese_coast_v20_version;
+        TerrainHeightfield edit_field(edit_config);
+        edit_field.update_residency(0.0, 0.0, 3U);
+        TerrainRenderPageCache reference, deferred;
+        (void)reference.synchronize(edit_field, nullptr, 1U, 1U, 0U);
+        (void)deferred.synchronize(edit_field, nullptr, 1U, 1U, 0U);
+        const metroplex::terrain::TerrainBrush first{
+            metroplex::terrain::TerrainEditOperation::Level, 8.0, 0.0, 12.0,
+            1.0, 10.0, metroplex::terrain::TerrainBrushFalloff::Constant};
+        const auto first_edit = metroplex::terrain::apply_terrain_brush(edit_field, first);
+        CHECK(first_edit.success && first_edit.changed_pages.size() > 8U);
+        auto obsolete = deferred.plan_async(edit_field, nullptr, 1U, 1U, 7U, nullptr, {}, 1U);
+        CHECK(obsolete.size() == 1U);
+        auto obsolete_page = build_ticket_page(edit_field, obsolete.front());
+        auto second = first;
+        second.target_height = 12.0;
+        const auto second_edit = metroplex::terrain::apply_terrain_brush(edit_field, second);
+        CHECK(second_edit.success);
+        (void)deferred.plan_async(edit_field, nullptr, 1U, 1U, 7U, nullptr, {}, 0U);
+        CHECK(!deferred.accept_async(obsolete.front(), std::move(obsolete_page)));
+        (void)reference.synchronize(edit_field, nullptr, 1U, 1U, 0U);
+        auto tickets = deferred.plan_async(edit_field, nullptr, 1U, 1U, 7U, nullptr, {}, 256U);
+        CHECK(!tickets.empty());
+        for (const auto& ticket : tickets)
+            CHECK(deferred.accept_async(ticket, build_ticket_page(edit_field, ticket)));
+        CHECK(deferred.plan_async(edit_field, nullptr, 1U, 1U, 7U, nullptr, {}, 256U).empty());
+        CHECK(same_pages(reference, deferred));
+    }
+
     // Small source pages can put a real shoreline probe several pages away.
     // Snapshot ownership and target signatures must cover the same edited
     // samples, including a probe exactly on the positive outer page boundary.

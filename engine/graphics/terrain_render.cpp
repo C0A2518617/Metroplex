@@ -745,6 +745,14 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
     const terrain::HydrologySnapshot* hydrology, std::uint32_t requested_step, std::uint32_t tile_size,
     std::uint32_t max_rebuilds, const terrain::WaterGeographySnapshot* water,
     std::span<const TerrainRenderCutout> cutouts) {
+    return synchronize(heightfield, hydrology, requested_step, tile_size, max_rebuilds, water, cutouts, nullptr);
+}
+
+const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::TerrainHeightfield& heightfield,
+    const terrain::HydrologySnapshot* hydrology, std::uint32_t requested_step, std::uint32_t tile_size,
+    std::uint32_t max_rebuilds, const terrain::WaterGeographySnapshot* water,
+    std::span<const TerrainRenderCutout> cutouts, TerrainRenderSyncDiagnostics* diagnostics) {
+    if (diagnostics != nullptr) *diagnostics = {};
     // One cache has one staging owner. Switching back to the synchronous API
     // invalidates async tickets, but never discards the published pages.
     abandon_async_staging();
@@ -763,8 +771,15 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
     // The dense Close mesh reuses most samples dozens of times. Coarser LODs
     // touch too few vertices per source page to amortize hash-table insertion.
     TerrainRenderSampleMemo sample_memo(heightfield, hydrology, water, render_step);
+    const auto collect_started = diagnostics ? std::chrono::steady_clock::now() :
+        std::chrono::steady_clock::time_point{};
     const auto collected_targets = collect_targets(
         heightfield, hydrology, render_step, tile_size, water, cutouts);
+    if (diagnostics != nullptr) {
+        diagnostics->target_collection_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - collect_started).count();
+        diagnostics->targets = collected_targets.size();
+    }
     std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> tiles;
     tiles.reserve(collected_targets.size());
     for (const auto& target : collected_targets) tiles.insert(target.id);

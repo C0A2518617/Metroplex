@@ -76,6 +76,111 @@ int main() {try {
             roundtrip.sample_render_height(edit.center_x,edit.center_z)==
                 modern.sample_render_height(edit.center_x,edit.center_z),"V20 edits survive save and load");
     }
+    // Page generation shares the immutable coast recipe between height and
+    // authored metadata. At an edited neighbour's edge those have different
+    // authority: the new page keeps its recipe height while the metadata sees
+    // the neighbour's edited water state, whether resident or evicted.
+    for (const auto version : {terrain::terrain_generator_japanese_coast_version,
+                               terrain::terrain_generator_japanese_coast_v20_version}) {
+        auto recipe = new_config;
+        recipe.generator_version = version;
+        recipe.resolution = 5U;
+        recipe.sample_spacing = 1.0;
+        terrain::TerrainHeightfield boundary(recipe);
+        auto& neighbor = boundary.ensure_resident({0, 0});
+        std::fill(neighbor.heights.begin(), neighbor.heights.end(), -3.0F);
+        neighbor.edited = true;
+        ++neighbor.version;
+        boundary.notify_render_content_changed();
+        for (const bool evicted : {false, true}) {
+            if (evicted) require(boundary.release({0, 0}), "evict edited coast neighbour");
+            const terrain::TerrainPageCoord coord{-1, 0};
+            const auto page = boundary.generate_page_copy(coord);
+            const auto cells = static_cast<std::int64_t>(recipe.resolution - 1U);
+            for (std::uint32_t z = 0; z < recipe.resolution; ++z) {
+                for (std::uint32_t x = 0; x < recipe.resolution; ++x) {
+                    const auto index = static_cast<std::size_t>(z) * recipe.resolution + x;
+                    const double wx = static_cast<double>(static_cast<std::int64_t>(coord.x) * cells + x) * recipe.sample_spacing;
+                    const double wz = static_cast<double>(static_cast<std::int64_t>(coord.z) * cells + z) * recipe.sample_spacing;
+                    const auto authored = boundary.sample_authored_surface(wx, wz);
+                    const auto flags = static_cast<std::uint8_t>((authored.available ? 1U : 0U) |
+                        (authored.water ? 2U : 0U) |
+                        (static_cast<std::uint8_t>(authored.landform) << 2U) |
+                        (static_cast<std::uint8_t>(authored.water_kind) << 6U));
+                    require(page.heights[index] == terrain::procedural_height(recipe, wx, wz) &&
+                        page.authored_bank_distances[index] == static_cast<float>(authored.river_bank_distance) &&
+                        page.authored_water_surfaces[index] == static_cast<float>(authored.water_surface) &&
+                        page.authored_land_covers[index] == static_cast<std::uint8_t>(authored.land_cover) &&
+                        page.authored_flags[index] == flags, "coast page recipe and edited edge metadata");
+                }
+            }
+            const auto edge = static_cast<std::size_t>(recipe.resolution - 1U);
+            require(page.heights[edge] > 0.0F && (page.authored_flags[edge] & 2U) != 0U,
+                "coast generated height and edited wet neighbour remain distinct");
+        }
+
+        terrain::TerrainHeightfield cold(recipe), resident(recipe);
+        resident.update_residency(0.0, 0.0, 2U);
+        terrain::TerrainBrush brush{terrain::TerrainEditOperation::Level, 0.0, 0.0, 3.25,
+            1.0, 10.0, terrain::TerrainBrushFalloff::Constant};
+        terrain::TerrainEditDelta cold_stroke, resident_stroke;
+        for (int dab = 0; dab < 2; ++dab) {
+            const auto a = terrain::apply_terrain_brush(cold, brush);
+            const auto b = terrain::apply_terrain_brush(resident, brush);
+            require(a.success && b.success && a.changed_pages == b.changed_pages &&
+                a.changed_samples == b.changed_samples && a.cut_volume == b.cut_volume &&
+                a.fill_volume == b.fill_volume && a.delta.pages.size() == b.delta.pages.size(),
+                "cold and resident coast edits have identical results");
+            for (std::size_t i = 0; i < a.delta.pages.size(); ++i) {
+                const auto& left = a.delta.pages[i];
+                const auto& right = b.delta.pages[i];
+                require(left.coord == right.coord && left.before_version == right.before_version &&
+                    left.after_version == right.after_version && left.before_dirty == right.before_dirty &&
+                    left.after_dirty == right.after_dirty && left.before_edited == right.before_edited &&
+                    left.after_edited == right.after_edited && left.samples.size() == right.samples.size(),
+                    "coast delta page metadata matches");
+                for (std::size_t j = 0; j < left.samples.size(); ++j)
+                    require(left.samples[j].index == right.samples[j].index &&
+                        left.samples[j].before == right.samples[j].before &&
+                        left.samples[j].after == right.samples[j].after, "coast delta samples match");
+            }
+            terrain::merge_terrain_deltas(cold_stroke, a.delta);
+            terrain::merge_terrain_deltas(resident_stroke, b.delta);
+            brush.center_x += 1.0;
+        }
+        for (const bool forward : {false, true}) {
+            require(terrain::apply_terrain_delta(cold, cold_stroke, forward).success &&
+                terrain::apply_terrain_delta(resident, resident_stroke, forward).success,
+                "merged coast edits undo and redo");
+            for (const auto& delta : cold_stroke.pages) {
+                const auto* a = cold.find_page(delta.coord);
+                const auto* b = resident.find_page(delta.coord);
+                require(a != nullptr && b != nullptr && a->heights == b->heights &&
+                    a->version == b->version && a->dirty == b->dirty && a->edited == b->edited,
+                    "coast undo and redo preserve the same page state");
+            }
+        }
+        std::vector<terrain::TerrainPage> before_failure;
+        for (const auto* page : cold.resident_pages()) before_failure.push_back(*page);
+        const auto stored_before_failure = cold.stored_edited_pages();
+        auto bad = brush;
+        bad.center_x = 24.0;
+        bad.target_height = 2'000'000.0;
+        const auto failed = terrain::apply_terrain_brush(cold, bad);
+        require(!failed.success && cold.resident_pages().size() == before_failure.size() &&
+            cold.stored_edited_pages() == stored_before_failure, "invalid coast edit restores residency");
+        for (const auto& before : before_failure) {
+            const auto* after = cold.find_page(before.coord);
+            require(after != nullptr && after->heights == before.heights &&
+                after->version == before.version && after->dirty == before.dirty &&
+                after->edited == before.edited &&
+                after->authored_bank_distances == before.authored_bank_distances &&
+                after->authored_water_surfaces == before.authored_water_surfaces &&
+                after->authored_land_covers == before.authored_land_covers &&
+                after->authored_flags == before.authored_flags,
+                "invalid coast edit restores page state and metadata");
+        }
+    }
     config.sample_spacing=2.0;
     terrain::TerrainHeightfield field(config);
     const double coast=terrain::japanese_coast_x(config.seed,0);

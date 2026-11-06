@@ -8,7 +8,16 @@
                     (!perf_warmup_paused || (perf_release_frame && rendered_frames > *perf_release_frame + 1U))) {
                     const auto now = std::chrono::steady_clock::now();
                     if (!build_script_start) build_script_start = now;
+                    struct ScriptTerrainProfile {
+                        terrain::TerrainBrushDiagnostics brush;
+                        TerrainVisualRefreshDiagnostics visual;
+                        std::size_t resident_before = 0, stored_before = 0;
+                        std::size_t changed_pages = 0, changed_samples = 0;
+                        double brush_ms = 0.0, mutation_ms = 0.0, validation_ms = 0.0;
+                        double refresh_ms = 0.0, destroy_ms = 0.0;
+                    };
                     while (build_script_next < build_script_steps.size()) {
+                        std::optional<ScriptTerrainProfile> terrain_profile;
                         const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - *build_script_start).count();
                         auto& step = build_script_steps[build_script_next];
                         if (step.at > elapsed) break;
@@ -111,11 +120,31 @@
                                 brush.strength=1.0; brush.target_height=step.depth;
                                 brush.falloff=terrain::TerrainBrushFalloff::Constant;
                             }
-                            const auto edit = terrain::apply_terrain_brush(terrain_heightfield, brush);
-                            if (edit.success) {
-                                step.result=edit.changed_samples ? "success" : "noop"; step.reason="Applied";
-                                refresh_after_terrain_edit(edit);
-                            } else step.reason="TerrainEditRejected";
+                            terrain_profile.emplace();
+                            auto& profile = *terrain_profile;
+                            profile.resident_before = terrain_heightfield.resident_pages().size();
+                            profile.stored_before = terrain_heightfield.stored_edited_pages();
+                            const auto brush_started = std::chrono::steady_clock::now();
+                            auto destroy_started = brush_started;
+                            {
+                                const auto edit = terrain::apply_terrain_brush(terrain_heightfield, brush, &profile.brush);
+                                const auto brush_finished = std::chrono::steady_clock::now();
+                                profile.brush_ms = std::chrono::duration<double, std::milli>(brush_finished - brush_started).count();
+                                profile.mutation_ms = edit.mutation_ms;
+                                profile.validation_ms = edit.validation_ms;
+                                profile.changed_pages = edit.changed_pages.size();
+                                profile.changed_samples = edit.changed_samples;
+                                if (edit.success) {
+                                    step.result=edit.changed_samples ? "success" : "noop"; step.reason="Applied";
+                                    const auto refresh_started = std::chrono::steady_clock::now();
+                                    refresh_after_terrain_edit(edit, &profile.visual);
+                                    profile.refresh_ms = std::chrono::duration<double, std::milli>(
+                                        std::chrono::steady_clock::now() - refresh_started).count();
+                                } else step.reason="TerrainEditRejected";
+                                destroy_started = std::chrono::steady_clock::now();
+                            }
+                            profile.destroy_ms = std::chrono::duration<double, std::milli>(
+                                std::chrono::steady_clock::now() - destroy_started).count();
                         } else {
                             const auto sequence = std::visit([&](const auto& payload) { return player_commands.enqueue(payload); }, step.payload);
                             if (const auto result = process_player_commands(sequence)) {
@@ -125,6 +154,24 @@
                         }
                         core::log_format(core::LogLevel::Info, "BuildScript: step {} exec frame={} t={:.6f} cmd={} result={} reason={}",
                             build_script_next + 1U, step.frame, step.seconds, step.line, step.result, step.reason);
+                        if (terrain_profile) {
+                            const auto& p = *terrain_profile;
+                            const auto& loads = p.brush.residency;
+                            core::log_format(core::LogLevel::Info,
+                                "Terrain brush profile: step={} frame={} resident_before={} stored_before={} changed_pages={} changed_samples={} brush_ms={:.3f} mutation_ms={:.3f} sampling_ms={:.3f} write_ms={:.3f} validation_ms={:.3f} ensure_ms={:.3f} generation_ms={:.3f} publication_ms={:.3f} ensure_calls={} resident={} restored={} generated={} refresh_ms={:.3f} destroy_ms={:.3f}",
+                                build_script_next + 1U, step.frame, p.resident_before, p.stored_before,
+                                p.changed_pages, p.changed_samples, p.brush_ms, p.mutation_ms,
+                                p.brush.sampling_ms, p.brush.write_ms, p.validation_ms,
+                                loads.ensure_ms, loads.generation_ms, loads.publication_ms,
+                                loads.calls, loads.already_resident, loads.restored, loads.generated,
+                                p.refresh_ms, p.destroy_ms);
+                            core::log_format(core::LogLevel::Info,
+                                "Terrain visual profile: step={} frame={} deferred={} reset_ms={:.3f} lod_ms={:.3f} cutouts_ms={:.3f} synchronize_ms={:.3f} collect_ms={:.3f} targets={} created={} updated={} destroyed={} cache_pages={} pending_layout_pages={} render_step={} tile_size={}",
+                                build_script_next + 1U, step.frame, p.visual.deferred, p.visual.reset_ms, p.visual.lod_ms,
+                                p.visual.cutouts_ms, p.visual.synchronize_ms, p.visual.cache.target_collection_ms,
+                                p.visual.cache.targets, p.visual.created, p.visual.updated, p.visual.destroyed,
+                                p.visual.cache_pages, p.visual.pending_layout_pages, p.visual.render_step, p.visual.tile_size);
+                        }
                         ++build_script_next;
                     }
                 }

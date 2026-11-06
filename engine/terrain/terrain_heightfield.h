@@ -221,6 +221,17 @@ struct TerrainAuthoredLake {
     double shoreline_width = 0.0;
 };
 
+// Optional diagnostics for a caller that materializes a set of pages.
+struct TerrainPageLoadTimings {
+    std::size_t calls = 0;
+    std::size_t already_resident = 0;
+    std::size_t restored = 0;
+    std::size_t generated = 0;
+    double ensure_ms = 0.0;
+    double generation_ms = 0.0;
+    double publication_ms = 0.0;
+};
+
 struct TerrainResidencyMetrics {
     std::size_t resident_pages = 0;
     std::size_t pages_created = 0;
@@ -258,6 +269,7 @@ public:
     };
 
     TerrainPage& ensure_resident(TerrainPageCoord coord);
+    TerrainPage& ensure_resident(TerrainPageCoord coord, TerrainPageLoadTimings* timings);
     bool release(TerrainPageCoord coord);
     const TerrainResidencyMetrics& update_residency(double world_x, double world_z, std::uint32_t radius_pages,
         std::uint32_t keep_radius_pages = 0U, std::uint32_t max_pages_created = 0U);
@@ -343,6 +355,8 @@ public:
 private:
     [[nodiscard]] std::uint64_t hash_pages(bool edited_only, bool use_page_cache = false) const noexcept;
     [[nodiscard]] TerrainPage generate_page(TerrainPageCoord coord) const;
+    [[nodiscard]] TerrainAuthoredSurfaceSample apply_coast_surface_edits(
+        TerrainAuthoredSurfaceSample surface, double world_x, double world_z) const noexcept;
     [[nodiscard]] float generated_height(std::int64_t sample_x, std::int64_t sample_z) const noexcept;
     void publish_pages(bool changed = true);
     void swap_contents(TerrainHeightfield& other) noexcept;

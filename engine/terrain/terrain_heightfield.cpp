@@ -23,6 +23,21 @@
 namespace metroplex::terrain {
 namespace {
 constexpr float maximum_safe_height = 1'000'000.0f;
+
+class OptionalPageTimer {
+public:
+    explicit OptionalPageTimer(double* total) : total_(total) {
+        if (total_ != nullptr) started_ = std::chrono::steady_clock::now();
+    }
+    ~OptionalPageTimer() {
+        if (total_ != nullptr)
+            *total_ += std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - started_).count();
+    }
+private:
+    double* total_;
+    std::chrono::steady_clock::time_point started_{};
+};
 std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept {
     hash ^= value + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
     return hash;
@@ -806,27 +821,31 @@ float TerrainHeightfield::sample_generated_height(double world_x, double world_z
     return generated_height(sample_x, sample_z);
 }
 
+TerrainAuthoredSurfaceSample TerrainHeightfield::apply_coast_surface_edits(
+    TerrainAuthoredSurfaceSample surface, double world_x, double world_z) const noexcept {
+    // The recipe remains immutable for saved worlds. Player edits own the
+    // physical surface, including reclaimed land and excavated sea beds.
+    const auto coord=page_coord(world_x,world_z);
+    const auto* resident=find_page(coord);
+    const auto stored=stored_pages_.find(coord);
+    if ((resident && resident->edited) ||
+        (stored!=stored_pages_.end() && stored->second.edited)) {
+        surface.terrain_height=sample_render_height(world_x,world_z);
+        surface.water=surface.terrain_height<=surface.water_surface;
+        if(surface.water) {
+            surface.water_kind=TerrainWaterKind::Ocean;
+            surface.land_cover=TerrainLandCover::Water;
+        } else if(surface.land_cover==TerrainLandCover::Water) {
+            surface.land_cover=TerrainLandCover::OpenLand;
+        }
+    }
+    return surface;
+}
+
 TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
     double world_x, double world_z) const noexcept {
     if (terrain_generator_is_japanese_coast(config_.generator_version)) {
-        auto surface=japanese_coast_sample(config_,world_x,world_z);
-        // The recipe remains immutable for saved worlds. Player edits own the
-        // physical surface, including reclaimed land and excavated sea beds.
-        const auto coord=page_coord(world_x,world_z);
-        const auto* resident=find_page(coord);
-        const auto stored=stored_pages_.find(coord);
-        if ((resident && resident->edited) ||
-            (stored!=stored_pages_.end() && stored->second.edited)) {
-            surface.terrain_height=sample_render_height(world_x,world_z);
-            surface.water=surface.terrain_height<=surface.water_surface;
-            if(surface.water) {
-                surface.water_kind=TerrainWaterKind::Ocean;
-                surface.land_cover=TerrainLandCover::Water;
-            } else if(surface.land_cover==TerrainLandCover::Water) {
-                surface.land_cover=TerrainLandCover::OpenLand;
-            }
-        }
-        return surface;
+        return apply_coast_surface_edits(japanese_coast_sample(config_,world_x,world_z), world_x, world_z);
     }
     if (natural_ && std::isfinite(world_x) && std::isfinite(world_z)) {
         const auto sample = natural_->sample(world_x, world_z);
@@ -1134,16 +1153,32 @@ TerrainPage TerrainHeightfield::generate_page(TerrainPageCoord coord) const {
     const auto stride = static_cast<std::int64_t>(config_.resolution - 1U);
     const auto base_x = static_cast<std::int64_t>(coord.x) * stride;
     const auto base_z = static_cast<std::int64_t>(coord.z) * stride;
+    const bool coast = terrain_generator_is_japanese_coast(config_.generator_version);
     for (std::uint32_t z = 0; z < config_.resolution; ++z) {
+        const auto sample_z = base_z + z;
+        const auto coast_row = coast ?
+            japanese_coast_row(config_, static_cast<double>(sample_z) * config_.sample_spacing) :
+            JapaneseCoastRow{};
         for (std::uint32_t x = 0; x < config_.resolution; ++x) {
             const auto index = static_cast<std::size_t>(z) * config_.resolution + x;
             const auto sample_x = base_x + x;
-            const auto sample_z = base_z + z;
-            page.heights[index] = generated_height(sample_x, sample_z);
+            TerrainAuthoredSurfaceSample authored{};
+            if (coast) {
+                const double world_x = static_cast<double>(sample_x) * config_.sample_spacing;
+                const double world_z = static_cast<double>(sample_z) * config_.sample_spacing;
+                const auto generated = japanese_coast_sample_on_row(config_, world_x, coast_row);
+                // Height is always the immutable recipe, even where an edited
+                // neighbouring page owns the metadata query at a shared edge.
+                page.heights[index] = static_cast<float>(generated.terrain_height);
+                authored = apply_coast_surface_edits(generated, world_x, world_z);
+            } else {
+                page.heights[index] = generated_height(sample_x, sample_z);
+                if (!page.authored_flags.empty())
+                    authored = sample_authored_surface(
+                        static_cast<double>(sample_x) * config_.sample_spacing,
+                        static_cast<double>(sample_z) * config_.sample_spacing);
+            }
             if (!page.authored_flags.empty()) {
-                const auto authored = sample_authored_surface(
-                    static_cast<double>(sample_x) * config_.sample_spacing,
-                    static_cast<double>(sample_z) * config_.sample_spacing);
                 page.authored_bank_distances[index] = static_cast<float>(
                     authored.available ? authored.river_bank_distance : 0.0);
                 page.authored_water_surfaces[index] = static_cast<float>(authored.water_surface);
@@ -1388,6 +1423,12 @@ const TerrainResidencyMetrics& TerrainHeightfield::apply_streaming_pages(double 
 }
 
 TerrainPage& TerrainHeightfield::ensure_resident(TerrainPageCoord coord) {
+    return ensure_resident(coord, nullptr);
+}
+
+TerrainPage& TerrainHeightfield::ensure_resident(TerrainPageCoord coord, TerrainPageLoadTimings* timings) {
+    OptionalPageTimer ensure_timer(timings ? &timings->ensure_ms : nullptr);
+    if (timings != nullptr) ++timings->calls;
     // A caller can change even an unedited page (or render metadata) through
     // this reference. Retained references must use notify_render_content_changed().
     {
@@ -1395,17 +1436,30 @@ TerrainPage& TerrainHeightfield::ensure_resident(TerrainPageCoord coord) {
         world_snapshot_.reset();
     }
     if (const auto stored = stored_pages_.find(coord); stored != stored_pages_.end()) {
+        if (timings != nullptr) ++timings->restored;
         auto [iterator, inserted] = pages_.emplace(coord, std::move(stored->second));
         (void)inserted;
         stored_pages_.erase(stored);
-        publish_pages();
+        {
+            OptionalPageTimer timer(timings ? &timings->publication_ms : nullptr);
+            publish_pages();
+        }
         iterator->second.invalidate_state_hash();
         return iterator->second;
     }
     auto [iterator, inserted] = pages_.try_emplace(coord);
     if (inserted) {
-        iterator->second = generate_page(coord);
-        publish_pages();
+        if (timings != nullptr) ++timings->generated;
+        {
+            OptionalPageTimer timer(timings ? &timings->generation_ms : nullptr);
+            iterator->second = generate_page(coord);
+        }
+        {
+            OptionalPageTimer timer(timings ? &timings->publication_ms : nullptr);
+            publish_pages();
+        }
+    } else if (timings != nullptr) {
+        ++timings->already_resident;
     }
     iterator->second.invalidate_state_hash();
     return iterator->second;

@@ -85,6 +85,12 @@ struct TerrainBrushPreview {
     std::string error;
 };
 
+struct TerrainBrushDiagnostics {
+    TerrainPageLoadTimings residency;
+    double sampling_ms = 0.0;
+    double write_ms = 0.0;
+};
+
 struct TerrainEditResult {
     bool success = false;
     std::vector<TerrainPageCoord> changed_pages;
@@ -101,6 +107,8 @@ struct TerrainEditResult {
 [[nodiscard]] TerrainBrushPreview preview_terrain_brush(
     const TerrainHeightfield& terrain, const TerrainBrush& brush);
 [[nodiscard]] TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const TerrainBrush& brush);
+[[nodiscard]] TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const TerrainBrush& brush,
+    TerrainBrushDiagnostics* diagnostics);
 [[nodiscard]] TerrainEditResult apply_terrain_delta(
     TerrainHeightfield& terrain, const TerrainEditDelta& delta, bool forward);
 // Combines consecutive dabs into one reversible player stroke. The earliest

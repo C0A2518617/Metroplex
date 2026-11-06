@@ -633,6 +633,10 @@
             throw std::runtime_error("perf-build-script requires a path");
         if (!perf_build_script_path.empty() && !perf_ui_soak)
             throw std::runtime_error("perf-build-script requires perf-ui-soak");
+        // Diagnostic A/B control: restore the former synchronous edit mesh
+        // only during a perf build script, without changing normal play.
+        const bool perf_sync_terrain_edit_render = !perf_build_script_path.empty() &&
+            arguments.find(L"--perf-sync-terrain-edit-render") != std::wstring::npos;
         auto build_script_steps = perf_build_script_path.empty() ? std::vector<app::BuildScriptStep>{} :
             app::read_build_script(std::filesystem::path(perf_build_script_path));
         std::size_t build_script_next = 0;
@@ -1975,10 +1979,30 @@
             return pending_terrain_preview_cache.preview ?
                 &*pending_terrain_preview_cache.preview : nullptr;
         };
-        const auto refresh_terrain_visual = [&](double world_height, std::uint32_t max_rebuilds) {
+        struct TerrainVisualRefreshDiagnostics {
+            double reset_ms = 0.0;
+            double lod_ms = 0.0;
+            double cutouts_ms = 0.0;
+            double synchronize_ms = 0.0;
+            std::size_t created = 0;
+            std::size_t updated = 0;
+            std::size_t destroyed = 0;
+            std::size_t cache_pages = 0;
+            std::size_t pending_layout_pages = 0;
+            std::uint32_t render_step = 0;
+            std::uint32_t tile_size = 0;
+            bool deferred = false;
+            graphics::TerrainRenderSyncDiagnostics cache;
+        };
+        const auto refresh_terrain_visual = [&](double world_height, std::uint32_t max_rebuilds,
+                                                TerrainVisualRefreshDiagnostics* diagnostics = nullptr) {
+            using Clock = std::chrono::steady_clock;
+            const auto started = diagnostics ? Clock::now() : Clock::time_point{};
             reset_async_terrain_render();
+            const auto reset_end = diagnostics ? Clock::now() : Clock::time_point{};
             terrain_visual_refreshed_this_frame = true;
             update_zoom_lod(world_height);
+            const auto lod_end = diagnostics ? Clock::now() : Clock::time_point{};
             benchmark_terrain_cache_executed = true;
             const auto road_hash = road_source_content_hash();
             if (road_hash != terrain_cutout_source_hash ||
@@ -1987,9 +2011,24 @@
                 terrain_cutout_source_hash = road_hash;
                 terrain_cutout_edit_generation = metro_edit_generation;
             }
-            terrain_cache.synchronize(terrain_heightfield, &hydrology.snapshot(),
+            const auto cutouts_end = diagnostics ? Clock::now() : Clock::time_point{};
+            const auto& metrics = terrain_cache.synchronize(terrain_heightfield, &hydrology.snapshot(),
                 zoom_visual_step, zoom_tile_size, max_rebuilds, &water_geography,
-                cached_terrain_cutouts);
+                cached_terrain_cutouts, diagnostics ? &diagnostics->cache : nullptr);
+            if (diagnostics != nullptr) {
+                const auto finished = Clock::now();
+                diagnostics->reset_ms = std::chrono::duration<double, std::milli>(reset_end - started).count();
+                diagnostics->lod_ms = std::chrono::duration<double, std::milli>(lod_end - reset_end).count();
+                diagnostics->cutouts_ms = std::chrono::duration<double, std::milli>(cutouts_end - lod_end).count();
+                diagnostics->synchronize_ms = std::chrono::duration<double, std::milli>(finished - cutouts_end).count();
+                diagnostics->created = metrics.pages_created;
+                diagnostics->updated = metrics.pages_updated;
+                diagnostics->destroyed = metrics.pages_destroyed;
+                diagnostics->cache_pages = metrics.pages;
+                diagnostics->pending_layout_pages = terrain_cache.pending_layout_pages();
+                diagnostics->render_step = zoom_visual_step;
+                diagnostics->tile_size = zoom_tile_size;
+            }
         };
         water::WaterNetwork water_network;
         water::SewageNetwork sewage_network;
