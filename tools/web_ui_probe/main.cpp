@@ -162,7 +162,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int command) {
         if (hud_test && now - test_started > std::chrono::seconds{25}) return 5;
         if (hud_test && web_ui.ready()) {
             if (!hud_started) {
-                if (!web_ui.post_json(R"({"type":"snapshot","uiScreen":"City","population":100000})") ||
+                // The page starts under the city loading screen, which hides #frame
+                // until the engine reports the load finished.
+                if (!web_ui.post_json(R"({"type":"cityLoading","active":false,"progress":1})") ||
+                    !web_ui.post_json(R"({"type":"snapshot","uiScreen":"City","population":100000})") ||
                     !web_ui.set_hud_hidden(false)) return 6;
                 hud_started = true;
                 next_action = now + std::chrono::milliseconds{200};
