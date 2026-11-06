@@ -453,6 +453,7 @@
             update_city_services();
             refresh_road_utility_rates();
             (void)rebuild_authored_buildings();
+            rail_mesh_worker.invalidate_world();
             cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
             cached_rail_render_lod.reset();
             cached_rail_static_slice_revision = std::numeric_limits<std::uint64_t>::max();

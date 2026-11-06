@@ -44,7 +44,13 @@
                 double camera_constraint_ms = 0.0;
                 double rail_build_ms = 0.0, rail_append_ms = 0.0, rail_set_ms = 0.0;
                 double rail_train_ms = 0.0, rail_bounds_width = 0.0, rail_bounds_depth = 0.0;
-                double rail_worker_ms = 0.0;
+                // Worker presentation is included in worker time, which is
+                // not part of the main-thread frame duration.
+                double rail_prepare_ms = 0.0, rail_worker_ms = 0.0;
+                double rail_worker_presentation_ms = 0.0;
+                // Zero means no worker request/publication in this frame.
+                std::uint64_t rail_requested_generation = 0, rail_published_generation = 0;
+                std::uint64_t rail_published_epoch = 0;
                 bool rail_coverage_miss = false;
                 double building_detail_worker_ms = 0.0;
                 double building_detail_stage_ms = 0.0;

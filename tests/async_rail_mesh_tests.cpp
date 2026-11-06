@@ -31,6 +31,51 @@ void equal(const graphics::RoadRenderMesh& a, const graphics::RoadRenderMesh& b)
     require(a.vertices.empty() || std::memcmp(a.vertices.data(), b.vertices.data(),
         a.vertices.size() * sizeof(graphics::RoadRenderVertex)) == 0, "vertex bytes differ");
 }
+void world_replacement_tests() {
+    terrain::TerrainConfig config;
+    config.fixture = terrain::TerrainFixture::Flat;
+    config.water_level = -100.0;
+    config.sample_spacing = 1.0;
+    terrain::TerrainHeightfield first(config), second(config);
+    (void)first.ensure_resident({0, 0});
+    auto& changed_page = second.ensure_resident({0, 0});
+    std::fill(changed_page.heights.begin(), changed_page.heights.end(), 8.0F);
+    second.notify_render_content_changed();
+    // Unedited resident heights are deliberately omitted from this hash.
+    require(first.render_content_hash() == second.render_content_hash(),
+        "world replacement fixture must share the render hash");
+    rail::RailNetwork rail;
+    transport::RoadNetworkSource roads;
+    require(rail.build_track({8.0, 12.0, 24.0, 12.0}, first).success(), "world fixture track");
+    const graphics::RoadRenderBounds bounds{0, 0, 32, 32};
+    const auto lod = graphics::CorridorRenderLod::Near;
+    const auto first_mesh = graphics::build_rail_mesh(rail, 0.0, &first, &bounds, &roads, lod, false);
+    const auto second_mesh = graphics::build_rail_mesh(rail, 0.0, &second, &bounds, &roads, lod, false);
+    const auto highest = [](const auto& mesh) {
+        return std::max_element(mesh.vertices.begin(), mesh.vertices.end(),
+            [](const auto& a, const auto& b) { return a.position[1] < b.position[1]; })->position[1];
+    };
+    require(!first_mesh.vertices.empty() && !second_mesh.vertices.empty() &&
+        highest(second_mesh) > highest(first_mesh), "world fixture did not affect the rail mesh");
+
+    graphics::AsyncRailMesh worker;
+    require(worker.prepare(rail, roads, first, false), "first world prepare");
+    require(worker.request(bounds, lod), "first world request");
+    const auto old_request = worker.requested_generation();
+    const auto old_epoch = worker.scene_epoch();
+    // Do not poll until the world has changed: the old job may be queued,
+    // executing, or already finished, and none of those outcomes may publish.
+    worker.invalidate_world();
+    require(worker.prepare(rail, roads, second, false), "replacement world prepare");
+    require(!drain(worker), "previous world result published");
+    require(worker.request(bounds, lod), "replacement world request");
+    auto result = drain(worker);
+    require(result.has_value(), "replacement world result missing");
+    require(result->scene_epoch == worker.scene_epoch() && result->scene_epoch != old_epoch &&
+        result->request_generation > old_request, "replacement world identity missing");
+    require(!result->mesh.vertices.empty() && highest(result->mesh) > highest(first_mesh),
+        "replacement world used the previous terrain snapshot");
+}
 void station_guide_cache_tests(const terrain::TerrainHeightfield& terrain,
     const transport::RoadNetworkSource& roads) {
     rail::RailNetwork network;
@@ -152,6 +197,7 @@ int main() {
         rail::RailNetwork rail;
         transport::RoadNetworkSource roads;
         station_guide_cache_tests(terrain, roads);
+        world_replacement_tests();
         require(rail.build_track({0.0, 0.0, 100.0, 0.0}, terrain).success(), "track");
         graphics::RoadRenderBounds bounds{-20, -20, 120, 20};
         graphics::AsyncRailMesh worker;
@@ -166,6 +212,7 @@ int main() {
             equal(result->mesh, graphics::build_rail_mesh(rail, 0.0, &terrain, &bounds, &roads, lod));
         }
         const auto lod = graphics::CorridorRenderLod::Near;
+        const auto before_edit = rail.capture_persistent_state();
         const auto old_mesh = graphics::build_rail_mesh(rail, 0.0, &terrain, &bounds, &roads, lod);
         worker.request(bounds, lod);
         require(rail.build_track({100.0, 0.0, 200.0, 0.0}, terrain).success(), "second track");
@@ -180,6 +227,33 @@ int main() {
         auto changed = drain(worker);
         require(changed.has_value(), "edited scene missing");
         equal(changed->mesh, graphics::build_rail_mesh(rail, 0.0, &terrain, &bounds, &roads, lod));
+
+        // Restore the pre-edit state as Undo would, then redo the edit. Polling
+        // only after each restore makes the stale-result test independent of
+        // whether the previous job was queued, running, or already complete.
+        const auto after_edit = rail.capture_persistent_state();
+        require(worker.request(bounds, lod), "pre-undo request");
+        require(rail.restore_persistent_state(before_edit), "undo rail restore");
+        worker.invalidate_world();
+        require(worker.prepare(rail, roads, terrain), "undo scene missing");
+        require(!drain(worker), "pre-undo result published");
+        require(worker.request(bounds, lod), "undo request");
+        auto undone = drain(worker);
+        require(undone && !undone->mesh.vertices.empty(), "undo removed unchanged track");
+        require(std::none_of(undone->mesh.vertices.begin(), undone->mesh.vertices.end(),
+            [](const auto& vertex) { return vertex.position[0] > 150.0F; }),
+            "undo restored removed track geometry");
+        require(worker.request(bounds, lod), "pre-redo request");
+        require(rail.restore_persistent_state(after_edit), "redo rail restore");
+        worker.invalidate_world();
+        require(worker.prepare(rail, roads, terrain), "redo scene missing");
+        require(!drain(worker), "pre-redo result published");
+        require(worker.request(bounds, lod), "redo request");
+        auto redone = drain(worker);
+        require(redone && std::any_of(redone->mesh.vertices.begin(), redone->mesh.vertices.end(),
+            [](const auto& vertex) { return vertex.position[0] > 150.0F; }),
+            "redo did not restore track geometry");
+
         worker.request(bounds, lod);
         auto& page = terrain.ensure_resident({0, 0});
         std::fill(page.heights.begin(), page.heights.end(), 3.0F);

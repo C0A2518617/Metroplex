@@ -458,6 +458,7 @@
             terrain_vegetation_worker.invalidate();
             vegetation_resident = false;
             renderer.set_terrain_vegetation_tiles({});
+            rail_mesh_worker.invalidate_world();
             cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
             cached_rail_render_lod.reset();
             cached_rail_static_slice_revision = std::numeric_limits<std::uint64_t>::max();

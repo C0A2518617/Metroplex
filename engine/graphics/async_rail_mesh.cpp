@@ -74,6 +74,7 @@ struct AsyncRailMesh::State {
     };
     struct Output { RailMeshResult result; std::uint64_t epoch; };
     std::uint64_t epoch = 1, rail_hash = 0, road_stamp = 0, terrain_hash = 0;
+    std::uint64_t requested_generation = 0;
     std::shared_ptr<const terrain::TerrainHeightfield> terrain_snapshot;
     std::uint64_t terrain_snapshot_hash = 0;
     std::shared_ptr<const Scene> scene;
@@ -85,9 +86,16 @@ struct AsyncRailMesh::State {
 AsyncRailMesh::AsyncRailMesh() : state_(std::make_unique<State>()) {}
 AsyncRailMesh::~AsyncRailMesh() = default;
 bool AsyncRailMesh::busy() const noexcept { return state_->running.valid(); }
+std::uint64_t AsyncRailMesh::scene_epoch() const noexcept { return state_->epoch; }
+std::uint64_t AsyncRailMesh::requested_generation() const noexcept { return state_->requested_generation; }
 void AsyncRailMesh::invalidate() {
     ++state_->epoch;
     state_->scene.reset();
+}
+void AsyncRailMesh::invalidate_world() {
+    invalidate();
+    state_->terrain_snapshot.reset();
+    state_->terrain_snapshot_hash = 0;
 }
 bool AsyncRailMesh::prepare(const rail::RailNetwork& rail,
     const transport::RoadNetworkSource& roads, const terrain::TerrainHeightfield& terrain,
@@ -115,12 +123,20 @@ bool AsyncRailMesh::request(RoadRenderBounds bounds, CorridorRenderLod lod, bool
     if (busy()) return false;
     if (!state.scene || !metro_bounds_valid(bounds))
         throw std::logic_error("rail mesh request without a scene or valid bounds");
+    const auto request_generation = ++state.requested_generation;
     auto task = std::make_shared<std::packaged_task<State::Output()>>(
-        [scene = state.scene, epoch = state.epoch, bounds, lod, prepare_presentation] {
+        [scene = state.scene, epoch = state.epoch, request_generation, bounds, lod, prepare_presentation] {
             const auto started = std::chrono::steady_clock::now();
             auto mesh = build_rail_mesh(scene->rail, 0.0, scene->terrain.get(), &bounds, &scene->roads, lod, scene->static_station_information);
             RailMeshResult result{std::move(mesh), bounds, lod};
-            if (prepare_presentation) result.presentation.emplace(std::move(result.mesh));
+            result.scene_epoch = epoch;
+            result.request_generation = request_generation;
+            if (prepare_presentation) {
+                const auto presentation_started = std::chrono::steady_clock::now();
+                result.presentation.emplace(std::move(result.mesh));
+                result.presentation_ms = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - presentation_started).count();
+            }
             const double elapsed = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - started).count();
             result.build_ms = elapsed;

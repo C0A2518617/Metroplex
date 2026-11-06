@@ -937,8 +937,16 @@
                 const bool rail_needs_refresh = rail_world_changed || rail_bounds_changed || rail_lod_changed;
                 if (!simulation_priority_mode && draw_local_rail && rail_needs_refresh &&
                     !rail_world_changed && !ready_rail_mesh && !rail_mesh_worker.busy()) {
+                    const auto rail_prepare_started = std::chrono::steady_clock::now();
                     rail_mesh_worker.prepare(rail_network, road_source, terrain_heightfield, false);
+                    frame_phases.rail_prepare_ms = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - rail_prepare_started).count();
                     rail_mesh_worker.request(rail_render_bounds, rail_render_lod, true);
+                    frame_phases.rail_requested_generation = rail_mesh_worker.requested_generation();
+                    if (!perf_capture_path.empty()) core::log_format(core::LogLevel::Info,
+                        "Rail mesh request: frame={} latest_step={} epoch={} request={} prepare_ms={:.3f}",
+                        rendered_frames + 1U, build_script_next, rail_mesh_worker.scene_epoch(),
+                        frame_phases.rail_requested_generation, frame_phases.rail_prepare_ms);
                 }
                 if (!simulation_priority_mode && draw_local_rail &&
                     (rail_world_changed || ready_rail_mesh.has_value())) {
@@ -952,9 +960,13 @@
                     if (ready_rail_mesh) {
                         rail_render_bounds = ready_rail_mesh->bounds;
                         frame_phases.rail_worker_ms = ready_rail_mesh->build_ms;
+                        frame_phases.rail_worker_presentation_ms = ready_rail_mesh->presentation_ms;
+                        frame_phases.rail_published_epoch = ready_rail_mesh->scene_epoch;
+                        frame_phases.rail_published_generation = ready_rail_mesh->request_generation;
                         rail_mesh = std::move(ready_rail_mesh->mesh);
                         rail_presentation = std::move(ready_rail_mesh->presentation);
                     } else {
+                        frame_phases.rail_published_epoch = rail_mesh_worker.scene_epoch();
                         // World edits and initial load remain immediate. Camera
                         // traversal alone never runs this generator on the UI thread.
                         rail_mesh = graphics::build_rail_mesh(
@@ -993,6 +1005,12 @@
                     else renderer.set_rail_mesh(std::move(rail_mesh));
                     frame_rail_mesh_set_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - rail_mesh_set_started).count();
+                    if (!perf_capture_path.empty()) core::log_format(core::LogLevel::Info,
+                        "Rail mesh publish: frame={} latest_step={} epoch={} request={} worker_ms={:.3f} worker_presentation_ms={:.3f} build_ms={:.3f} append_ms={:.3f} set_ms={:.3f} bytes={}",
+                        rendered_frames + 1U, build_script_next, frame_phases.rail_published_epoch,
+                        frame_phases.rail_published_generation, frame_phases.rail_worker_ms,
+                        frame_phases.rail_worker_presentation_ms, frame_rail_mesh_build_ms,
+                        frame_rail_mesh_append_ms, frame_rail_mesh_set_ms, frame_rail_mesh_upload_bytes);
                     cached_rail_render_hash = rail_visual_signature;
                     cached_rail_road_topology = road_source.topology_version();
                     cached_rail_render_lod = rail_render_lod;

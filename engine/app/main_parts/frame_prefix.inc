@@ -228,6 +228,13 @@
                 previous_render_metrics.vegetation_billboard_instances, previous_render_metrics.vegetation_billboard_draws};
             previous_frame_phases.resource_creation_ms = previous_render_metrics.resource_creation_ms;
             previous_frame_phases.rail_upload_ms = previous_render_metrics.rail_upload_ms;
+            if (!perf_capture_path.empty() && previous_render_metrics.rail_upload_performed)
+                core::log_format(core::LogLevel::Info,
+                    "Rail mesh upload: frame={} epoch={} request={} revision={} upload_ms={:.3f} frame_resource_creation_ms={:.3f} bytes={}",
+                    previous_frame_phases.diagnostic_rendered_frame, previous_frame_phases.rail_published_epoch,
+                    previous_frame_phases.rail_published_generation, previous_render_metrics.rail_upload_revision,
+                    previous_render_metrics.rail_upload_ms, previous_render_metrics.resource_creation_ms,
+                    previous_render_metrics.rail_upload_bytes);
             previous_frame_phases.rail_train_upload_ms = previous_render_metrics.rail_train_upload_ms;
             previous_frame_phases.resource_creations = previous_render_metrics.resource_creations;
             previous_frame_phases.resource_pool_reclaim_ms = previous_render_metrics.resource_pool_reclaim_ms;

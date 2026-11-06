@@ -280,6 +280,7 @@
             renderer.reset_road_lod(active_road_lod);
             road_cache.mark_all_dirty(road_source);
             water_stream_pending.clear();
+            rail_mesh_worker.invalidate_world();
             cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
             cached_rail_render_lod.reset();
             cached_rail_static_slice_revision = std::numeric_limits<std::uint64_t>::max();
