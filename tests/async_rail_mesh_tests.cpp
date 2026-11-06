@@ -76,6 +76,99 @@ void world_replacement_tests() {
     require(!result->mesh.vertices.empty() && highest(result->mesh) > highest(first_mesh),
         "replacement world used the previous terrain snapshot");
 }
+void latest_request_tests() {
+    terrain::TerrainConfig config;
+    config.fixture = terrain::TerrainFixture::Flat;
+    config.water_level = -100.0;
+    config.sample_spacing = 1.0;
+    terrain::TerrainHeightfield terrain(config);
+    (void)terrain.update_residency(64.0, 0.0, 8U);
+    rail::RailNetwork rail;
+    transport::RoadNetworkSource roads;
+    require(rail.build_track({0.0, 0.0, 40.0, 0.0}, terrain).success(), "initial track");
+    graphics::AsyncRailMesh worker;
+    graphics::RailMeshSchedule schedule;
+    const graphics::RoadRenderBounds bounds{-20, -20, 180, 20};
+    const auto lod = graphics::CorridorRenderLod::Near;
+    const auto input = [&] (std::uint64_t invalidation) {
+        return graphics::RailMeshInput{worker.world_identity(), graphics::rail_static_visual_signature(rail),
+            roads.change_stamp(), terrain.render_content_hash(), 0, invalidation, bounds, lod};
+    };
+    require(schedule.observe(input(0)), "initial observation missing");
+    schedule.commit(); // Initial synchronous publication.
+    const auto initial_commit = schedule.committed_generation();
+
+    require(rail.build_track({40.0, 0.0, 80.0, 0.0}, terrain).success(), "first edit");
+    require(schedule.observe(input(1)), "first edit not observed");
+    require(worker.prepare(rail, roads, terrain, false, 1), "first edit scene");
+    const auto old_generation = schedule.begin(worker.scene_epoch());
+    require(old_generation != 0 && worker.request(bounds, lod, false, old_generation), "first edit request");
+
+    // Do not poll the old request until the later edit is observed. This is
+    // deterministic whether the worker is queued, running, or already done.
+    require(rail.build_track({80.0, 0.0, 140.0, 0.0}, terrain).success(), "second edit");
+    for (std::uint64_t version = 2; version < 202; ++version) {
+        const auto latest = input(version);
+        require(schedule.observe(latest), "edit was not observed");
+        const auto generation = schedule.requested_generation();
+        require(!schedule.observe(latest) && schedule.requested_generation() == generation,
+            "unchanged input produced another request");
+        require(schedule.outstanding_count() == 2 && !schedule.needs_request(),
+            "pending edits accumulated or started an extra job");
+    }
+    const auto latest_generation = schedule.requested_generation();
+    worker.wait();
+    auto stale = worker.poll();
+    require(stale && !schedule.finish(&*stale), "earlier edit published");
+    require(schedule.committed_generation() == initial_commit && schedule.needs_request() &&
+        schedule.outstanding_count() == 1, "latest edit was lost");
+
+    require(worker.prepare(rail, roads, terrain, false, 201), "latest edit scene");
+    require(schedule.begin(worker.scene_epoch()) == latest_generation &&
+        worker.request(bounds, lod, false, latest_generation), "latest edit request");
+    worker.wait();
+    auto latest = worker.poll();
+    require(latest && schedule.finish(&*latest), "latest edit was rejected");
+    require(latest->request_generation == latest_generation &&
+        std::any_of(latest->mesh.vertices.begin(), latest->mesh.vertices.end(),
+            [](const auto& vertex) { return vertex.position[0] > 120.0F; }),
+        "latest edit geometry missing");
+    schedule.commit();
+    require(schedule.committed_generation() == latest_generation && schedule.outstanding_count() == 0,
+        "latest edit did not settle");
+
+    // Exercise each publication guard through the same schedule used by the
+    // frame loop. A rejected result leaves the desired input pending.
+    require(schedule.observe(input(202)), "guard edit not observed");
+    for (int mismatch = 0; mismatch < 5; ++mismatch) {
+        const auto generation = schedule.begin(123);
+        require(generation != 0, "guard request missing");
+        graphics::RailMeshResult candidate{{}, bounds, lod};
+        candidate.scene_epoch = 123;
+        candidate.world_identity = worker.world_identity();
+        candidate.request_generation = generation;
+        if (mismatch == 0) ++candidate.scene_epoch;
+        if (mismatch == 1) ++candidate.world_identity;
+        if (mismatch == 2) candidate.bounds.maximum_x += 1.0;
+        if (mismatch == 3) candidate.lod = graphics::CorridorRenderLod::Far;
+        if (mismatch == 4) ++candidate.request_generation;
+        require(!schedule.finish(&candidate) && schedule.needs_request() &&
+            schedule.committed_generation() == latest_generation, "mismatched result published");
+    }
+
+    require(worker.prepare(rail, roads, terrain, false, 202), "explicit visual edit did not refresh scene");
+    require(!worker.prepare(rail, roads, terrain, false, 202), "unchanged scene copied");
+    const auto before_restore = schedule.begin(worker.scene_epoch());
+    require(worker.request(bounds, lod, false, before_restore), "pre-restore request");
+    const auto old_world = worker.world_identity();
+    worker.invalidate_world();
+    require(worker.world_identity() != old_world && schedule.observe(input(202)), "world change not observed");
+    require(!schedule.has_committed_world(worker.world_identity()), "old world considered published");
+    worker.wait();
+    auto old_world_result = worker.poll();
+    require(!old_world_result && !schedule.finish(nullptr), "pre-restore result published");
+    require(schedule.needs_request(), "replacement world request lost");
+}
 void station_guide_cache_tests(const terrain::TerrainHeightfield& terrain,
     const transport::RoadNetworkSource& roads) {
     rail::RailNetwork network;
@@ -198,6 +291,7 @@ int main() {
         transport::RoadNetworkSource roads;
         station_guide_cache_tests(terrain, roads);
         world_replacement_tests();
+        latest_request_tests();
         require(rail.build_track({0.0, 0.0, 100.0, 0.0}, terrain).success(), "track");
         graphics::RoadRenderBounds bounds{-20, -20, 120, 20};
         graphics::AsyncRailMesh worker;

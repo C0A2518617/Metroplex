@@ -1861,6 +1861,9 @@
         graphics::RoadActivityMetrics reported_road_activity;
         graphics::RoadRenderBounds cached_rail_render_bounds{1.0, 1.0, -1.0, -1.0};
         graphics::AsyncRailMesh rail_mesh_worker;
+        graphics::RailMeshSchedule rail_mesh_schedule;
+        std::uint64_t rail_visual_invalidation = 0;
+        std::uint64_t rail_dynamic_generation = 0;
         graphics::RailStationInformationCache station_information_cache;
         std::uint64_t cached_rail_render_terrain_hash = 0;
         double cached_rail_render_far_depth = 0.0;

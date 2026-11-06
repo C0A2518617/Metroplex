@@ -799,8 +799,7 @@ const auto commit_world_demolition = [&](std::string_view target = {}) {
             push_infrastructure_history(std::move(history_before),
                 std::move(demolished_buildings));
             geometry_dirty = true;
-            cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
-            cached_rail_render_lod.reset();
+            ++rail_visual_invalidation;
             prepare_telecom_power_loads();
             (void)utility_loop.update(utility_tick, true);
             (void)power_loop.update(utility_tick, true);

@@ -47,10 +47,12 @@
                 // Worker presentation is included in worker time, which is
                 // not part of the main-thread frame duration.
                 double rail_prepare_ms = 0.0, rail_worker_ms = 0.0;
-                double rail_worker_presentation_ms = 0.0;
+                double rail_worker_presentation_ms = 0.0, rail_main_presentation_ms = 0.0;
                 // Zero means no worker request/publication in this frame.
                 std::uint64_t rail_requested_generation = 0, rail_published_generation = 0;
                 std::uint64_t rail_published_epoch = 0;
+                std::uint64_t rail_latest_generation = 0, rail_running_generation = 0;
+                std::uint64_t rail_committed_generation = 0, rail_world_identity = 0;
                 bool rail_coverage_miss = false;
                 double building_detail_worker_ms = 0.0;
                 double building_detail_stage_ms = 0.0;

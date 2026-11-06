@@ -334,6 +334,7 @@
                 if (demolition_hover_active != demolition_rail_hover_active ||
                     (demolition_hover_active && (world_click ||
                         cached_rail_render_hash == std::numeric_limits<std::uint64_t>::max() ||
+                        demolition_rail_hover_invalidation != rail_visual_invalidation ||
                         cursor.x != demolition_rail_hover_cursor.x || cursor.y != demolition_rail_hover_cursor.y ||
                         !std::equal(std::begin(cursor_ray_origin), std::end(cursor_ray_origin),
                             demolition_rail_hover_ray_origin.begin()) ||
@@ -342,6 +343,7 @@
                         camera.world_height != demolition_rail_hover_height ||
                         underground_view != demolition_rail_hover_underground))) {
                     demolition_rail_hover_active = demolition_hover_active;
+                    demolition_rail_hover_invalidation = rail_visual_invalidation;
                     demolition_rail_hover_cursor = cursor;
                     std::copy(std::begin(cursor_ray_origin), std::end(cursor_ray_origin),
                         demolition_rail_hover_ray_origin.begin());

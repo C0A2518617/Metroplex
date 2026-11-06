@@ -177,6 +177,7 @@
         std::uint64_t uploaded_station_pedestrian_revision =
             std::numeric_limits<std::uint64_t>::max();
         std::optional<graphics::RoadRenderBounds> uploaded_station_pedestrian_bounds;
+        std::optional<graphics::CorridorRenderLod> uploaded_station_pedestrian_lod;
         graphics::RoadRenderMesh cached_station_pedestrian_mesh;
         const auto append_station_pedestrian_inspection = [&](ui::InspectionModel& model,
             const rail::RailStation& station, graphics::CorridorRenderLod lod) {
@@ -489,6 +490,7 @@
         transport::RoadWorldPosition uploaded_rail_preview_cursor{};
         bool uploaded_rail_preview_active = false;
         bool demolition_rail_hover_active = false;
+        std::uint64_t demolition_rail_hover_invalidation = std::numeric_limits<std::uint64_t>::max();
         bool demolition_rail_hover_underground = false;
         double demolition_rail_hover_height = 0.0;
         transport::RoadWorldPosition demolition_rail_hover_cursor{};

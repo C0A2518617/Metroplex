@@ -59,6 +59,59 @@ RoadRenderBounds rail_mesh_coverage_bounds(RoadRenderBounds required,
     return result;
 }
 
+bool RailMeshInput::operator==(const RailMeshInput& other) const noexcept {
+    return world_identity == other.world_identity && rail_signature == other.rail_signature &&
+        road_stamp == other.road_stamp && terrain_hash == other.terrain_hash &&
+        static_slice_revision == other.static_slice_revision &&
+        visual_invalidation == other.visual_invalidation && lod == other.lod &&
+        bounds.minimum_x == other.bounds.minimum_x && bounds.minimum_y == other.bounds.minimum_y &&
+        bounds.maximum_x == other.bounds.maximum_x && bounds.maximum_y == other.bounds.maximum_y;
+}
+bool RailMeshSchedule::observe(const RailMeshInput& input) noexcept {
+    if (requested_ && *requested_ == input) return false;
+    requested_ = input;
+    ++requested_generation_;
+    return true;
+}
+bool RailMeshSchedule::needs_request() const noexcept {
+    return requested_ && running_generation_ == 0 && requested_generation_ != committed_generation_;
+}
+bool RailMeshSchedule::has_committed_world(std::uint64_t identity) const noexcept {
+    return committed_ && committed_->world_identity == identity;
+}
+std::uint64_t RailMeshSchedule::begin(std::uint64_t scene_epoch) noexcept {
+    if (!needs_request()) return 0;
+    running_ = requested_;
+    running_generation_ = requested_generation_;
+    running_epoch_ = scene_epoch;
+    return running_generation_;
+}
+bool RailMeshSchedule::finish(const RailMeshResult* result) noexcept {
+    const bool current = result && running_ && requested_ &&
+        running_generation_ == requested_generation_ && running_generation_ != committed_generation_ &&
+        *running_ == *requested_ && result->request_generation == running_generation_ &&
+        result->scene_epoch == running_epoch_ && result->world_identity == running_->world_identity &&
+        result->lod == running_->lod &&
+        result->bounds.minimum_x == running_->bounds.minimum_x &&
+        result->bounds.minimum_y == running_->bounds.minimum_y &&
+        result->bounds.maximum_x == running_->bounds.maximum_x &&
+        result->bounds.maximum_y == running_->bounds.maximum_y;
+    running_.reset();
+    running_generation_ = 0;
+    running_epoch_ = 0;
+    return current;
+}
+void RailMeshSchedule::commit() noexcept {
+    committed_ = requested_;
+    committed_generation_ = requested_generation_;
+}
+std::size_t RailMeshSchedule::outstanding_count() const noexcept {
+    const auto running = running_generation_ != 0 ? 1U : 0U;
+    const auto pending = requested_ && requested_generation_ != committed_generation_ &&
+        requested_generation_ != running_generation_ ? 1U : 0U;
+    return running + pending;
+}
+
 struct AsyncRailMesh::State {
     struct Scene {
         rail::RailNetwork rail;
@@ -73,8 +126,9 @@ struct AsyncRailMesh::State {
             : rail(network), roads(source), terrain(std::move(heightfield)), static_station_information(information) {}
     };
     struct Output { RailMeshResult result; std::uint64_t epoch; };
-    std::uint64_t epoch = 1, rail_hash = 0, road_stamp = 0, terrain_hash = 0;
+    std::uint64_t epoch = 1, world_identity = 1, rail_hash = 0, road_stamp = 0, terrain_hash = 0;
     std::uint64_t requested_generation = 0;
+    std::uint64_t visual_invalidation = 0;
     std::shared_ptr<const terrain::TerrainHeightfield> terrain_snapshot;
     std::uint64_t terrain_snapshot_hash = 0;
     std::shared_ptr<const Scene> scene;
@@ -87,6 +141,7 @@ AsyncRailMesh::AsyncRailMesh() : state_(std::make_unique<State>()) {}
 AsyncRailMesh::~AsyncRailMesh() = default;
 bool AsyncRailMesh::busy() const noexcept { return state_->running.valid(); }
 std::uint64_t AsyncRailMesh::scene_epoch() const noexcept { return state_->epoch; }
+std::uint64_t AsyncRailMesh::world_identity() const noexcept { return state_->world_identity; }
 std::uint64_t AsyncRailMesh::requested_generation() const noexcept { return state_->requested_generation; }
 void AsyncRailMesh::invalidate() {
     ++state_->epoch;
@@ -94,17 +149,18 @@ void AsyncRailMesh::invalidate() {
 }
 void AsyncRailMesh::invalidate_world() {
     invalidate();
+    ++state_->world_identity;
     state_->terrain_snapshot.reset();
     state_->terrain_snapshot_hash = 0;
 }
 bool AsyncRailMesh::prepare(const rail::RailNetwork& rail,
     const transport::RoadNetworkSource& roads, const terrain::TerrainHeightfield& terrain,
-    bool static_station_information) {
+    bool static_station_information, std::uint64_t visual_invalidation) {
     auto& state = *state_;
     const auto rail_hash = rail_static_visual_signature(rail);
     const auto terrain_hash = terrain.render_content_hash();
     if (state.scene && state.rail_hash == rail_hash && state.road_stamp == roads.change_stamp() &&
-        state.terrain_hash == terrain_hash &&
+        state.terrain_hash == terrain_hash && state.visual_invalidation == visual_invalidation &&
         state.scene->static_station_information == static_station_information) return false;
     if (!state.terrain_snapshot || state.terrain_snapshot_hash != terrain_hash) {
         state.terrain_snapshot = terrain.render_world_snapshot();
@@ -115,21 +171,28 @@ bool AsyncRailMesh::prepare(const rail::RailNetwork& rail,
     state.rail_hash = rail_hash;
     state.road_stamp = roads.change_stamp();
     state.terrain_hash = terrain_hash;
+    state.visual_invalidation = visual_invalidation;
     state.scene = std::move(scene);
     return true;
 }
-bool AsyncRailMesh::request(RoadRenderBounds bounds, CorridorRenderLod lod, bool prepare_presentation) {
+bool AsyncRailMesh::request(RoadRenderBounds bounds, CorridorRenderLod lod, bool prepare_presentation,
+    std::uint64_t generation) {
     auto& state = *state_;
     if (busy()) return false;
     if (!state.scene || !metro_bounds_valid(bounds))
         throw std::logic_error("rail mesh request without a scene or valid bounds");
-    const auto request_generation = ++state.requested_generation;
+    if (generation != 0 && generation < state.requested_generation)
+        throw std::logic_error("rail mesh generation cannot move backwards");
+    const auto request_generation = generation != 0 ? generation : state.requested_generation + 1U;
+    state.requested_generation = request_generation;
     auto task = std::make_shared<std::packaged_task<State::Output()>>(
-        [scene = state.scene, epoch = state.epoch, request_generation, bounds, lod, prepare_presentation] {
+        [scene = state.scene, epoch = state.epoch, world_identity = state.world_identity,
+            request_generation, bounds, lod, prepare_presentation] {
             const auto started = std::chrono::steady_clock::now();
             auto mesh = build_rail_mesh(scene->rail, 0.0, scene->terrain.get(), &bounds, &scene->roads, lod, scene->static_station_information);
             RailMeshResult result{std::move(mesh), bounds, lod};
             result.scene_epoch = epoch;
+            result.world_identity = world_identity;
             result.request_generation = request_generation;
             if (prepare_presentation) {
                 const auto presentation_started = std::chrono::steady_clock::now();
@@ -145,6 +208,9 @@ bool AsyncRailMesh::request(RoadRenderBounds bounds, CorridorRenderLod lod, bool
     state.running = task->get_future();
     state.worker.submit_named("static rail presentation", [task] { (*task)(); });
     return true;
+}
+void AsyncRailMesh::wait() const {
+    if (state_->running.valid()) state_->running.wait();
 }
 std::optional<RailMeshResult> AsyncRailMesh::poll() {
     auto& state = *state_;

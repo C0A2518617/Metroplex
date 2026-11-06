@@ -599,7 +599,7 @@
             // Keep zoning designations: the parcel bridge clips only actual
             // occupied components, leaving empty slots and future land usable.
             refresh_zoned_parcels();
-            cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
+            ++rail_visual_invalidation;
             push_infrastructure_history(std::move(history_before));
             infrastructure_undo.back().station_extension = extension_history;
             infrastructure_undo.back().station_extension->after_rail_hash = app::station_extension_history_signature(rail_network);
@@ -703,7 +703,7 @@
             // No designation, occupied building, train or service is demolished.
             refresh_zoned_parcels();
             invalidate_visible_zoning_grid();
-            cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
+            ++rail_visual_invalidation;
             station_information_cache.invalidate();
             push_infrastructure_history(std::move(history_before));
             module_history.after_rail_hash = app::station_extension_history_signature(rail_network);
@@ -770,7 +770,7 @@
             visual_finance = std::move(next_finance);
             invalidate_visible_zoning_grid();
             refresh_zoned_parcels();
-            cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
+            ++rail_visual_invalidation;
             station_information_cache.invalidate();
             upgrade_cache_key.clear();
             runtime_completed_capacity.reset();
@@ -894,7 +894,7 @@
             visual_finance = std::move(next_finance);
             invalidate_visible_zoning_grid();
             refresh_zoned_parcels();
-            cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
+            ++rail_visual_invalidation;
             upgrade_cache_key.clear();
             runtime_completed_capacity.reset();
             cancel_station_module();

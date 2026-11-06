@@ -757,28 +757,50 @@
                 // least half a second of travel, with a larger resident guard.
                 // New coverage is centered on the new view, never unioned with
                 // all cells previously visited during a metropolitan traversal.
-                rail_render_bounds = graphics::rail_mesh_coverage_bounds(
-                    graphics::metro_expand_bounds(rail_required_bounds,
-                        std::max(128.0, camera.world_height * 0.75)),
-                    rail_coverage_compatible ? cached_rail_render_bounds :
-                        graphics::RoadRenderBounds{1.0, 1.0, -1.0, -1.0},
-                    std::max(512.0, camera.world_height * 2.0), rail_render_snap);
+                const auto rail_guarded_view = graphics::metro_expand_bounds(rail_required_bounds,
+                    std::max(128.0, camera.world_height * 0.75));
+                auto rail_coverage_resident = rail_coverage_compatible ? cached_rail_render_bounds :
+                    graphics::RoadRenderBounds{1.0, 1.0, -1.0, -1.0};
+                // Keep a pending target stable as long as it covers the guarded
+                // view; otherwise a moving camera can invalidate every result.
+                if (!graphics::metro_overview_covers_footprint(rail_coverage_resident,
+                        graphics::MetroGroundFootprint{{}, rail_guarded_view, true})) {
+                    const auto& requested = rail_mesh_schedule.requested_input();
+                    if (requested && requested->world_identity == rail_mesh_worker.world_identity() &&
+                        requested->lod == rail_render_lod)
+                        rail_coverage_resident = requested->bounds;
+                }
+                rail_render_bounds = graphics::rail_mesh_coverage_bounds(rail_guarded_view,
+                    rail_coverage_resident, std::max(512.0, camera.world_height * 2.0), rail_render_snap);
                 const bool rail_bounds_changed = rail_render_bounds.minimum_x != cached_rail_render_bounds.minimum_x ||
                     rail_render_bounds.minimum_y != cached_rail_render_bounds.minimum_y ||
                     rail_render_bounds.maximum_x != cached_rail_render_bounds.maximum_x ||
                     rail_render_bounds.maximum_y != cached_rail_render_bounds.maximum_y;
                 const auto rail_visual_signature = graphics::rail_static_visual_signature(rail_network);
+                const auto rail_terrain_hash = terrain_heightfield.render_content_hash();
+                const auto& rail_committed_input = rail_mesh_schedule.committed_input();
                 const bool rail_network_changed = cached_rail_render_hash != rail_visual_signature ||
                     cached_rail_road_topology != road_source.topology_version() ||
-                    cached_rail_render_terrain_hash != terrain_heightfield.render_content_hash();
-                const bool rail_lod_changed = !cached_rail_render_lod.has_value() ||
-                    *cached_rail_render_lod != rail_render_lod;
+                    cached_rail_render_terrain_hash != rail_terrain_hash || !rail_committed_input ||
+                    rail_committed_input->road_stamp != road_source.change_stamp() ||
+                    rail_committed_input->visual_invalidation != rail_visual_invalidation;
                 const bool rail_static_slice_revision_changed =
                     cached_rail_static_slice_revision !=
                         rail_vertical_slice.static_visual_revision();
                 const bool rail_train_visual_revision_changed =
                     cached_rail_train_visual_revision !=
                         rail_vertical_slice.train_visual_revision();
+                const graphics::RailMeshInput rail_input{
+                    rail_mesh_worker.world_identity(), rail_visual_signature, road_source.change_stamp(),
+                    rail_terrain_hash, rail_vertical_slice.static_visual_revision(),
+                    rail_visual_invalidation, rail_render_bounds, rail_render_lod};
+                const bool rail_input_changed = rail_mesh_schedule.observe(rail_input);
+                if (rail_input_changed && !perf_capture_path.empty())
+                    core::log_format(core::LogLevel::Info,
+                        "Rail mesh desired: frame={} latest_step={} world={} request={} running={} committed={}",
+                        rendered_frames + 1U, build_script_next, rail_input.world_identity,
+                        rail_mesh_schedule.requested_generation(), rail_mesh_schedule.running_generation(),
+                        rail_mesh_schedule.committed_generation());
                 // Gate mechanics continue at a bounded 20 Hz while the game is
                 // paused: a train may be frozen, but an already-started safety
                 // cycle still needs to finish lowering.  The warning begins
@@ -913,7 +935,8 @@
                             agent.previous_left_foot_raise != agent.left_foot_raise ||
                             agent.previous_right_foot_raise != agent.right_foot_raise;
                     });
-                const bool pedestrian_visual_changed = pedestrian_bounds_changed || rail_lod_changed ||
+                const bool pedestrian_visual_changed = pedestrian_bounds_changed ||
+                    !uploaded_station_pedestrian_lod || *uploaded_station_pedestrian_lod != rail_render_lod ||
                     uploaded_station_pedestrian_revision != station_pedestrians.visual_revision() ||
                     uploaded_storefront_revision != storefront_pedestrians.visual_revision() ||
                     (storefront_pedestrians.has_active_guests() && player_ui.speed != ui::SimulationSpeed::Paused) ||
@@ -923,33 +946,53 @@
                     uploaded_train_selection_revision != train_selection.revision() ||
                     rail_train_visual_revision_changed || rail_service_visual_tick_changed ||
                     (!road_activity_async_enabled && rail_activity_visual_changed) ||
-                    level_crossing_visual_changed || rail_network_changed || rail_bounds_changed ||
-                    rail_lod_changed || rail_motion_interpolation_active || completed_road_activity.has_value() ||
+                    level_crossing_visual_changed ||
+                    rail_dynamic_generation != rail_mesh_schedule.requested_generation() ||
+                    rail_motion_interpolation_active || completed_road_activity.has_value() ||
                     road_activity_scene_changed;
-                const bool rail_world_changed = rail_network_changed ||
-                    rail_static_slice_revision_changed || !graphics::metro_bounds_valid(cached_rail_render_bounds);
-                if (rail_world_changed) rail_mesh_worker.invalidate();
+                // Observe changes before polling so even an already-finished
+                // old request cannot replace the currently displayed mesh.
                 auto ready_rail_mesh = rail_mesh_worker.poll();
-                if (ready_rail_mesh && (ready_rail_mesh->lod != rail_render_lod ||
-                    !graphics::metro_overview_covers_footprint(ready_rail_mesh->bounds,
-                        graphics::MetroGroundFootprint{{}, rail_required_bounds, true})))
+                if (rail_mesh_schedule.running_generation() != 0 && !rail_mesh_worker.busy()) {
+                    if (!rail_mesh_schedule.finish(ready_rail_mesh ? &*ready_rail_mesh : nullptr)) {
+                        if (ready_rail_mesh && !perf_capture_path.empty())
+                            core::log_format(core::LogLevel::Info,
+                                "Rail mesh discarded: frame={} world={} epoch={} request={} latest={} worker_ms={:.3f}",
+                                rendered_frames + 1U, ready_rail_mesh->world_identity, ready_rail_mesh->scene_epoch,
+                                ready_rail_mesh->request_generation, rail_mesh_schedule.requested_generation(),
+                                ready_rail_mesh->build_ms);
+                        ready_rail_mesh.reset();
+                    }
+                } else {
                     ready_rail_mesh.reset();
-                const bool rail_needs_refresh = rail_world_changed || rail_bounds_changed || rail_lod_changed;
-                if (!simulation_priority_mode && draw_local_rail && rail_needs_refresh &&
-                    !rail_world_changed && !ready_rail_mesh && !rail_mesh_worker.busy()) {
+                }
+                const bool rail_fixed_mode = playable_city_capture || smoke_test || render_benchmark ||
+                    native_glass_benchmark || (perf_still_camera &&
+                        arguments.find(L"--perf-scene-capture") != std::wstring::npos);
+                const bool rail_sync_required = !rail_mesh_schedule.has_committed_world(rail_input.world_identity) ||
+                    (rail_fixed_mode && rail_mesh_schedule.requested_generation() !=
+                        rail_mesh_schedule.committed_generation());
+                if (!simulation_priority_mode && draw_local_rail && !rail_sync_required &&
+                    !ready_rail_mesh && !rail_mesh_worker.busy() && rail_mesh_schedule.needs_request()) {
                     const auto rail_prepare_started = std::chrono::steady_clock::now();
-                    rail_mesh_worker.prepare(rail_network, road_source, terrain_heightfield, false);
+                    rail_mesh_worker.prepare(rail_network, road_source, terrain_heightfield, false,
+                        rail_visual_invalidation);
                     frame_phases.rail_prepare_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - rail_prepare_started).count();
-                    rail_mesh_worker.request(rail_render_bounds, rail_render_lod, true);
-                    frame_phases.rail_requested_generation = rail_mesh_worker.requested_generation();
-                    if (!perf_capture_path.empty()) core::log_format(core::LogLevel::Info,
-                        "Rail mesh request: frame={} latest_step={} epoch={} request={} prepare_ms={:.3f}",
-                        rendered_frames + 1U, build_script_next, rail_mesh_worker.scene_epoch(),
-                        frame_phases.rail_requested_generation, frame_phases.rail_prepare_ms);
+                    const auto generation = rail_mesh_schedule.begin(rail_mesh_worker.scene_epoch());
+                    if (generation != 0 && rail_mesh_worker.request(rail_render_bounds, rail_render_lod, true, generation)) {
+                        frame_phases.rail_requested_generation = generation;
+                        if (!perf_capture_path.empty()) core::log_format(core::LogLevel::Info,
+                            "Rail mesh request: frame={} latest_step={} world={} epoch={} request={} prepare_ms={:.3f}",
+                            rendered_frames + 1U, build_script_next, rail_input.world_identity,
+                            rail_mesh_worker.scene_epoch(), generation, frame_phases.rail_prepare_ms);
+                    } else if (generation != 0) {
+                        (void)rail_mesh_schedule.finish(nullptr);
+                    }
                 }
                 if (!simulation_priority_mode && draw_local_rail &&
-                    (rail_world_changed || ready_rail_mesh.has_value())) {
+                    (rail_sync_required || ready_rail_mesh.has_value())) {
+                    if (rail_sync_required) ready_rail_mesh.reset();
                     frame_rail_mesh_rebuilt = true;
                     frame_rail_mesh_rebuild_network_changed = rail_network_changed;
                     frame_rail_mesh_rebuild_bounds_changed = rail_bounds_changed;
@@ -967,8 +1010,9 @@
                         rail_presentation = std::move(ready_rail_mesh->presentation);
                     } else {
                         frame_phases.rail_published_epoch = rail_mesh_worker.scene_epoch();
-                        // World edits and initial load remain immediate. Camera
-                        // traversal alone never runs this generator on the UI thread.
+                        frame_phases.rail_published_generation = rail_mesh_schedule.requested_generation();
+                        // Only the first mesh in a world or an explicit fixed
+                        // test/capture mode uses synchronous generation.
                         rail_mesh = graphics::build_rail_mesh(
                             rail_network, static_cast<double>(utility_tick) * 0.05,
                             &terrain_heightfield, &rail_render_bounds, &road_source,
@@ -1000,22 +1044,29 @@
                     frame_rail_mesh_indices = final_rail_mesh.indices.size();
                     frame_rail_mesh_upload_bytes = final_rail_mesh.vertices.size() * sizeof(graphics::RoadRenderVertex) +
                         final_rail_mesh.indices.size() * sizeof(std::uint32_t) + final_rail_mesh.structural_values.size();
+                    if (!rail_presentation) {
+                        const auto presentation_started = std::chrono::steady_clock::now();
+                        rail_presentation.emplace(std::move(rail_mesh));
+                        frame_phases.rail_main_presentation_ms = std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - presentation_started).count();
+                    }
                     const auto rail_mesh_set_started = std::chrono::steady_clock::now();
-                    if (rail_presentation) renderer.set_rail_mesh(std::move(*rail_presentation));
-                    else renderer.set_rail_mesh(std::move(rail_mesh));
+                    renderer.set_rail_mesh(std::move(*rail_presentation));
                     frame_rail_mesh_set_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - rail_mesh_set_started).count();
                     if (!perf_capture_path.empty()) core::log_format(core::LogLevel::Info,
-                        "Rail mesh publish: frame={} latest_step={} epoch={} request={} worker_ms={:.3f} worker_presentation_ms={:.3f} build_ms={:.3f} append_ms={:.3f} set_ms={:.3f} bytes={}",
-                        rendered_frames + 1U, build_script_next, frame_phases.rail_published_epoch,
+                        "Rail mesh publish: frame={} latest_step={} world={} epoch={} request={} worker_ms={:.3f} worker_presentation_ms={:.3f} build_ms={:.3f} append_ms={:.3f} presentation_ms={:.3f} set_ms={:.3f} bytes={}",
+                        rendered_frames + 1U, build_script_next, rail_input.world_identity, frame_phases.rail_published_epoch,
                         frame_phases.rail_published_generation, frame_phases.rail_worker_ms,
                         frame_phases.rail_worker_presentation_ms, frame_rail_mesh_build_ms,
-                        frame_rail_mesh_append_ms, frame_rail_mesh_set_ms, frame_rail_mesh_upload_bytes);
+                        frame_rail_mesh_append_ms, frame_phases.rail_main_presentation_ms,
+                        frame_rail_mesh_set_ms, frame_rail_mesh_upload_bytes);
+                    rail_mesh_schedule.commit();
                     cached_rail_render_hash = rail_visual_signature;
                     cached_rail_road_topology = road_source.topology_version();
                     cached_rail_render_lod = rail_render_lod;
                     cached_rail_render_bounds = rail_render_bounds;
-                    cached_rail_render_terrain_hash = terrain_heightfield.render_content_hash();
+                    cached_rail_render_terrain_hash = rail_terrain_hash;
                     cached_rail_render_far_depth = camera.detail_far_clip_distance();
                     cached_rail_static_slice_revision =
                         rail_vertical_slice.static_visual_revision();
@@ -1152,6 +1203,8 @@
                     uploaded_station_pedestrian_revision = station_pedestrians.visual_revision();
                     uploaded_storefront_revision = storefront_pedestrians.visual_revision();
                     uploaded_station_pedestrian_bounds = rail_required_bounds;
+                    uploaded_station_pedestrian_lod = rail_render_lod;
+                    rail_dynamic_generation = rail_mesh_schedule.requested_generation();
                 }
                 const auto advisor_started = std::chrono::steady_clock::now();
 #include "engine/app/main_parts/frame_advisor_news.inc"
@@ -1265,6 +1318,10 @@
                     std::chrono::steady_clock::now() - hud_model_started).count();
                 frame_phases.post_sim_ms = std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - post_sim_started).count();
+                frame_phases.rail_latest_generation = rail_mesh_schedule.requested_generation();
+                frame_phases.rail_running_generation = rail_mesh_schedule.running_generation();
+                frame_phases.rail_committed_generation = rail_mesh_schedule.committed_generation();
+                frame_phases.rail_world_identity = rail_mesh_worker.world_identity();
                 frame_phases.rail_build_ms = frame_rail_mesh_build_ms;
                 frame_phases.rail_append_ms = frame_rail_mesh_append_ms;
                 frame_phases.rail_set_ms = frame_rail_mesh_set_ms;
