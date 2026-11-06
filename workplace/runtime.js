@@ -492,9 +492,17 @@ window.enrichCityArticle = (source, locale) => {
   };
   const metricTone = percentage => !Number.isFinite(percentage) ? '' :
     percentage < 35 ? 'critical' : percentage < 70 ? 'warning' : '';
+  // Protocol values such as "Local" mean different things per field: a road
+  // profile, a train pattern, or a station tier ("小型駅" in the shared map).
+  const inspectionFieldJapanese = {
+    Profile:{Local:'生活道路', Collector:'集散道路', Arterial:'幹線道路', Highway:'高速道路'},
+    Pattern:{Local:'各駅停車', Rapid:'快速', Express:'急行', Freight:'貨物', Custom:'カスタム'}
+  };
   const friendlyInspectionValue = row => {
     const label = String(row?.label || '');
-    const value = inspectionText(row?.value || '');
+    const fieldJapanese = currentLocale().toLowerCase().startsWith('ja') ?
+      inspectionFieldJapanese[label]?.[String(row?.value ?? '')] : undefined;
+    const value = fieldJapanese || inspectionText(row?.value || '');
     if (label === 'Floor area' || label === 'Area') return `${value} m²`;
     if (label === 'Length') return `${value} m`;
     if (label === 'Residential') return `${value} ${inspectionCopy('戸','homes')}`;
@@ -1407,6 +1415,12 @@ window.enrichCityArticle = (source, locale) => {
     CivicMenu: '[data-build-category="fire"], [data-build-category="police"], [data-build-category="healthcare"], [data-build-category="education"]',
     RailMenu: '[data-tool="transit"], [data-construction-group="roads"]'
   };
+  // With the native (RmlUi) construction surface, the DOM toolbar stays laid
+  // out under it but is visibility:hidden. Its boxes still mark where the
+  // native buttons are drawn, so the tutorial can point at them.
+  const drawnNatively = candidate =>
+    document.body.classList.contains('retained-construction') &&
+    Boolean(candidate.closest('.construction-tools'));
   const visibleTutorialTarget = selector => {
     if (!selector) return null;
     return [...document.querySelectorAll(selector)].find(candidate => {
@@ -1417,7 +1431,7 @@ window.enrichCityArticle = (source, locale) => {
       return bounds.width > 0 && bounds.height > 0 &&
         bounds.right > 0 && bounds.bottom > 0 &&
         bounds.left < innerWidth && bounds.top < innerHeight &&
-        style.display !== 'none' && style.visibility !== 'hidden';
+        style.display !== 'none' && (style.visibility !== 'hidden' || drawnNatively(candidate));
     }) || null;
   };
   const firstVisibleTutorialTarget = (...selectors) => {
@@ -1476,11 +1490,17 @@ window.enrichCityArticle = (source, locale) => {
   let lastTutorialKey = '';
   let highlightedTutorialTarget = null;
   let tutorialLocator = null;
+  let tutorialRing = null;
+  const clearTutorialRing = () => {
+    tutorialRing?.remove();
+    tutorialRing = null;
+  };
   const clearTutorialGuidance = () => {
     highlightedTutorialTarget?.classList.remove('tutorial-highlight');
     highlightedTutorialTarget = null;
     tutorialLocator?.remove();
     tutorialLocator = null;
+    clearTutorialRing();
   };
   let cityFeedInitialized = false;
   let latestCityFeed = [];
@@ -1504,6 +1524,19 @@ window.enrichCityArticle = (source, locale) => {
       (tone === 0 ? entry[1] : entry[2]) || entry[1] || null;
   };
   const advisorText = {
+    // First-city advice: these appear in the HUD line before anything is built.
+    'growth.external_connection':['新しい住民が都市へ来られません','地域市場への外部接続がまだありません。','道路を1本建設すると、最初の外部接続が有効になります。'],
+    'growth.housing_construction':['住宅はまだ建設中です','着工した住宅は完成するまで入居できません。','完成を待ってから空き住宅を確認してください。'],
+    'growth.housing_shortage':['新しい住民には完成した住宅が必要です','入居できる空き住宅がありません。','インフラの届く土地を住宅ゾーンにし、建設の完了を待ってください。'],
+    'utility.external_supply':['外部供給を利用しています','地域との初期契約で電気・上水・下水を受けており、毎月契約料がかかります。','自前の電力・上水・下水の能力を接続してから契約を停止してください。'],
+    'environment.air_exposure':['住民が大気汚染にさらされています','汚染は発生源から風下へ離れるほど弱まります。','大気汚染ビューを確認し、住宅を発生源の東側から離してください。'],
+    'environment.noise_exposure':['住民が騒音にさらされています','騒音は道路・鉄道・騒音施設から離れるほど弱まります。','騒音ビューを確認し、住宅と発生源の距離を取ってください。'],
+    'environment.drinking_water':['飲料水の水質が低下しています','地表の汚染は地形に沿って下流の取水口へ流れます。','水質汚染ビューを確認し、取水口を上流へ移すか発生源を撤去してください。'],
+    'economy.cycle.0':['景気拡大','生産の伸び・需要・投資の遅れから判定しています。','入居済みの需要に合わせて建設し、財政の備えを残してください。'],
+    'economy.cycle.1':['景気の山','生産の伸び・需要・投資の遅れから判定しています。','能力を増やす前に、空室と借入の状況を確認してください。'],
+    'economy.cycle.2':['景気後退','生産の伸び・需要・投資の遅れから判定しています。','世帯収入・雇用・生活に必要なサービスへの到達を見直してください。'],
+    'economy.cycle.3':['景気の谷','生産の伸び・需要・投資の遅れから判定しています。','需要が落ち着くまで、維持管理と手頃なサービスを優先してください。'],
+    'economy.cycle.4':['景気回復','生産の伸び・需要・投資の遅れから判定しています。','雇用と入居の回復に合わせて、投資を少しずつ戻してください。'],
     'utility.disconnected':['インフラ網から孤立した地区があります','一部地区が供給網へ到達できません。','情報ビューで孤立箇所を確認し、管線を接続してください。'],
     'transport.road_congestion':{
       1:['道路の混雑が増えています','最も混雑する道路が実用容量へ近づき、移動時間が増えています。','混雑情報を確認し、迂回路や公共交通を整備してください。'],
@@ -2302,6 +2335,19 @@ window.enrichCityArticle = (source, locale) => {
         target.classList.add('tutorial-highlight');
       }
       const bounds = targetBounds;
+      // A hidden DOM button cannot show its own outline; ring the native one.
+      if (drawnNatively(target) && bounds.width > 0 && bounds.height > 0) {
+        const ring = tutorialRing || document.createElement('div');
+        ring.className = 'tutorial-ring';
+        ring.style.left = `${bounds.left}px`;
+        ring.style.top = `${bounds.top}px`;
+        ring.style.width = `${bounds.width}px`;
+        ring.style.height = `${bounds.height}px`;
+        if (!tutorialRing) {
+          tutorialRing = ring;
+          document.body.appendChild(ring);
+        }
+      } else clearTutorialRing();
       if (bounds.width > 0 && bounds.height > 0) {
         const locator = tutorialLocator || document.createElement('div');
         const placeBelow = bounds.top < 125;
@@ -3076,6 +3122,25 @@ window.enrichCityArticle = (source, locale) => {
     }
     const utilityView = ['UtilityData','PowerData','WaterData','SewageData'].includes(state.activeDataView);
     utilityContract.hidden = !state.cityActive || !state.roadDistribution || !utilityView || document.documentElement.classList.contains('hud-hidden');
+    // The info-view panel docks top-right too; sit beside it instead of over it,
+    // and below the tutorial card when that card reaches the same column.
+    const infoPanel = utilityContract.hidden ? null : document.querySelector('.mp-info');
+    const infoBounds = infoPanel?.getBoundingClientRect();
+    if (infoBounds && infoBounds.width > 0 && infoBounds.height > 0) {
+      const frame = document.getElementById('frame');
+      const scale = frame.getBoundingClientRect().width / frame.clientWidth || 1;
+      const contractLeft = infoBounds.left - (10 + 260) * scale;
+      const tutorialCard = document.getElementById('tutorialCard');
+      const tutorialBounds = tutorialCard && !tutorialCard.hidden ? tutorialCard.getBoundingClientRect() : null;
+      const blocked = tutorialBounds && tutorialBounds.width > 0 &&
+        tutorialBounds.right > contractLeft && tutorialBounds.left < infoBounds.left;
+      const top = blocked ? Math.max(infoBounds.top, tutorialBounds.bottom + 10 * scale) : infoBounds.top;
+      utilityContract.style.right = `${(innerWidth - infoBounds.left) / scale + 10}px`;
+      utilityContract.style.top = `${top / scale}px`;
+    } else {
+      utilityContract.style.right = '';
+      utilityContract.style.top = '';
+    }
     if (!utilityContract.hidden) {
       const en = currentLocale().toLowerCase().startsWith('en');
       const enabled = Boolean(state.utilityImportEnabled);

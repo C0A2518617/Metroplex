@@ -124,6 +124,17 @@ describe("native inspection render cache",()=>{
     ui.send(inspection);
     expect(ui.node("inspectionTitle").textContent).toBe("Home");
   });
+  it("names a local road's type as a road, not as the local station tier",()=>{
+    const ui=inspectorRuntime();
+    ui.window.MetroplexI18n.locale="ja-JP";
+    const texts=(element:ElementStub):string[]=>[element.textContent,...element.children.flatMap(texts)];
+    ui.send({visible:true,kind:"road",id:4,title:"みどり通り",rows:[{label:"Profile",value:"Local"},{label:"Length",value:"112.0"}]});
+    const road=texts(ui.node("inspectionSections"));
+    expect(road).toContain("生活道路");
+    expect(road).not.toContain("小型駅");
+    ui.send({visible:true,kind:"service",id:5,title:"本線",rows:[{label:"Pattern",value:"Local"}]});
+    expect(texts(ui.node("inspectionSections"))).toContain("各駅停車");
+  });
   it("opens compact, grows for details or analysis, and names the adviser for each problem",()=>{
     const ui=inspectorRuntime();
     Object.assign(ui.window,{MetroplexHud:{updateSnapshot() {},department:()=>({id:"utilities",label:"設備担当",color:"#78c6d2"})}});

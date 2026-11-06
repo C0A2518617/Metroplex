@@ -169,6 +169,16 @@ describe("Standard New Game tutorial localization contract", () => {
     expect(runtime).toContain('[data-mp-item-id="build.fire"]');
   });
 
+  it("points at construction buttons drawn by the native construction surface", () => {
+    // retained construction hides the DOM toolbar (visibility:hidden) under the native one.
+    const retained = readFileSync(resolve(workplaceRoot, "legacy/rml-construction.js"), "utf8");
+    expect(retained).toContain("body.retained-construction .construction-tools");
+    expect(runtime).toContain("candidate.closest('.construction-tools')");
+    expect(runtime).toContain("style.visibility !== 'hidden' || drawnNatively(candidate)");
+    expect(runtime).toContain("ring.className = 'tutorial-ring'");
+    expect(styles).toContain(".tutorial-ring {");
+  });
+
   it("lets the player dismiss the completed tutorial", () => {
     const html = readFileSync(resolve(workplaceRoot, "final.html"), "utf8");
     expect(html).toContain('id="tutorialClose"');

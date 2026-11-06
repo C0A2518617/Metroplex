@@ -18,7 +18,7 @@ function element() {
     addEventListener(k,fn){this[k]=fn;}, remove(){this.removed=true;}};
   elements.push(e); return e;
 }
-let clock = 0, hudHidden = false, locale = 'ja-JP';
+let clock = 0, hudHidden = false, locale = 'ja-JP', infoPanel = null;
 const messages = [];
 const status = element(), testButton = element();
 const body = element(), observers = [];
@@ -27,8 +27,9 @@ class ResizeObserver {
   observe(target){this.target=target;}
   notify(){this.callback([{target:this.target}],this);}
 }
-const context = vm.createContext({ResizeObserver,Map,Set,Number,currentLocale:()=>locale,performance:{now:()=>clock},
+const context = vm.createContext({ResizeObserver,Map,Set,Number,currentLocale:()=>locale,performance:{now:()=>clock},innerWidth:1280,
   document:{body, createElement:element, documentElement:{classList:{contains:()=>hudHidden}},
+    querySelector:selector=>selector==='.mp-info'?infoPanel:null,
     getElementById:id=>id==='audioTestButton'?testButton:status},
   window:{chrome:{webview:{postMessage:m=>messages.push(m)}}}});
 vm.runInContext(source.slice(source.indexOf('  const problemLayer ='),
@@ -104,4 +105,17 @@ updateContract({...contractState,utilityImportEnabled:false});
 vm.runInContext('utilityContractToggle.onclick()',context); assert.equal(messages.at(-1).enabled,true);
 updateContract({...contractState,roadDistribution:false}); assert.equal(vm.runInContext('utilityContract.hidden',context),true);
 hudHidden=true; updateContract(contractState); assert.equal(vm.runInContext('utilityContract.hidden',context),true);
-console.log('Utility contract UI: cost, capacity, suspend/resume messages, legacy and hidden-HUD handling passed');
+hudHidden=false;
+// The docked info view shares the top-right corner; the card moves to its left.
+infoPanel={getBoundingClientRect:()=>({left:1000,top:50,width:255,height:500})};
+updateContract(contractState);
+assert.equal(vm.runInContext('utilityContract.style.right',context),'290px');
+assert.equal(vm.runInContext('utilityContract.style.top',context),'50px');
+const statusRect=status.getBoundingClientRect;
+status.getBoundingClientRect=()=>({left:440,right:840,top:58,bottom:234,width:400,height:176});
+updateContract(contractState);
+assert.equal(vm.runInContext('utilityContract.style.top',context),'244px');
+status.getBoundingClientRect=statusRect;
+infoPanel=null; updateContract(contractState);
+assert.equal(vm.runInContext('utilityContract.style.right',context),'');
+console.log('Utility contract UI: cost, capacity, suspend/resume messages, legacy, hidden-HUD and info-view placement passed');

@@ -285,6 +285,17 @@ button {
   outline-offset:4px;
   animation:tutorialPulse .85s ease-in-out infinite;
 }
+/* Outline over a native-drawn construction button (its DOM twin is hidden). */
+.tutorial-ring {
+  position:fixed;
+  z-index:165;
+  box-sizing:border-box;
+  border-radius:9px;
+  outline:3px solid rgba(255,214,64,.96);
+  outline-offset:4px;
+  pointer-events:none;
+  animation:tutorialPulse .85s ease-in-out infinite;
+}
 .tutorial-locator {
   position:fixed;
   z-index:170;
