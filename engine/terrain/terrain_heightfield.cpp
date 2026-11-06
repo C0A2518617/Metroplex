@@ -1730,15 +1730,7 @@ std::uint64_t TerrainHeightfield::water_input_checksum() const {
     return hash;
 }
 
-std::uint64_t TerrainHeightfield::render_content_hash() const noexcept {
-    return hash_pages(true, true);
-}
-
-std::uint64_t TerrainHeightfield::render_content_hash_uncached() const noexcept {
-    return hash_pages(true, false);
-}
-
-std::uint64_t TerrainHeightfield::hash_pages(bool edited_only, bool use_page_cache) const noexcept {
+std::uint64_t TerrainHeightfield::render_config_hash() const noexcept {
     std::uint64_t hash = 0x5445525241494E48ULL;
     hash = mix(hash, config_.resolution);
     hash = mix(hash, std::bit_cast<std::uint64_t>(config_.sample_spacing));
@@ -1751,6 +1743,56 @@ std::uint64_t TerrainHeightfield::hash_pages(bool edited_only, bool use_page_cac
     if (terrain_generator_is_blueprint(config_.generator_version)) {
         hash = mix(hash, static_cast<std::uint64_t>(config_.blueprint_preset));
     }
+    return hash;
+}
+
+std::uint64_t TerrainHeightfield::render_content_hash() const noexcept {
+    return hash_pages(true, true);
+}
+
+std::uint64_t TerrainHeightfield::render_height_region_hash(
+    double min_x, double min_z, double max_x, double max_z) const noexcept {
+    if (!std::isfinite(min_x) || !std::isfinite(min_z) ||
+        !std::isfinite(max_x) || !std::isfinite(max_z) ||
+        min_x > max_x || min_z > max_z) return render_content_hash();
+
+    const double x0 = std::floor(min_x / page_extent_);
+    const double z0 = std::floor(min_z / page_extent_);
+    const double x1 = std::floor(max_x / page_extent_);
+    const double z1 = std::floor(max_z / page_extent_);
+    constexpr double lower = static_cast<double>(std::numeric_limits<std::int32_t>::min());
+    constexpr double upper = static_cast<double>(std::numeric_limits<std::int32_t>::max());
+    if (!std::isfinite(x0) || !std::isfinite(z0) ||
+        !std::isfinite(x1) || !std::isfinite(z1) ||
+        x0 < lower || z0 < lower || x1 > upper || z1 > upper ||
+        (x1 - x0 + 1.0) * (z1 - z0 + 1.0) > 65'536.0)
+        return render_content_hash();
+
+    auto hash = render_config_hash();
+    for (const auto value : {x0, z0, x1, z1})
+        hash = mix(hash, static_cast<std::uint32_t>(static_cast<std::int32_t>(value)));
+
+    for (auto z = static_cast<std::int64_t>(z0); z <= static_cast<std::int64_t>(z1); ++z) {
+        for (auto x = static_cast<std::int64_t>(x0); x <= static_cast<std::int64_t>(x1); ++x) {
+            const TerrainPageCoord coord{static_cast<std::int32_t>(x), static_cast<std::int32_t>(z)};
+            const TerrainPage* page = find_page(coord);
+            if (page == nullptr) {
+                if (const auto stored = stored_pages_.find(coord); stored != stored_pages_.end())
+                    page = &stored->second;
+            }
+            if (page != nullptr && page->edited)
+                hash = mix(hash, page->cached_state_hash());
+        }
+    }
+    return hash;
+}
+
+std::uint64_t TerrainHeightfield::render_content_hash_uncached() const noexcept {
+    return hash_pages(true, false);
+}
+
+std::uint64_t TerrainHeightfield::hash_pages(bool edited_only, bool use_page_cache) const noexcept {
+    auto hash = render_config_hash();
     std::vector<const TerrainPage*> pages;
     pages.reserve(pages_.size() + stored_pages_.size());
     for (const auto& [coord, page] : pages_) { (void)coord; if (!edited_only || page.edited) pages.push_back(&page); }

@@ -336,26 +336,61 @@
         if (visual_scene == L"chiba-earthwork") prepare_chiba_earthwork();
         const auto capture_infrastructure_history = [&](bool include_parcel_buildings = false) {
             core::HitchScope hitch_scope_1("history-snapshot", "roads", road_source.segments().size());
+            const auto started = perf_ui_soak ? std::chrono::steady_clock::now() :
+                std::chrono::steady_clock::time_point{};
             // Paused construction/removal invalidates civic diagnostics without
             // running a simulation frame. History must be as restorable as a
             // normal save, including the newly added/removed facility list.
             refresh_epidemic_healthcare_pressure();
             (void)visual_civic.update(utility_tick);
-            return InfrastructureHistoryState{history_road_snapshot.acquire(
+            const auto prepared = perf_ui_soak ? std::chrono::steady_clock::now() : started;
+            double roads_ms = 0, corridors_ms = 0, terrain_ms = 0, zoning_ms = 0;
+            double civic_ms = 0, networks_ms = 0, finance_ms = 0, rail_ms = 0, parcels_ms = 0;
+            const auto timed_capture = [&](double& elapsed, const auto& capture) {
+                if (!perf_ui_soak) return capture();
+                const auto begin = std::chrono::steady_clock::now();
+                auto value = capture();
+                elapsed += std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - begin).count();
+                return value;
+            };
+            auto result = InfrastructureHistoryState{
+                timed_capture(roads_ms, [&] { return history_road_snapshot.acquire(
                     {road_source.change_stamp(), road_source.topology_version(), metro_overview_generation},
-                    [&] { return road_source.capture_persistent_state(); }),
-                corridor_runtime.capture(road_source),
-                history_terrain_snapshot.acquire(terrain_heightfield.render_content_hash(),
-                    [&] { return terrain_heightfield.capture_persistent_state(); }),
-                zoning.capture_persistent_state(), visual_civic.capture_persistent_state(),
-                water_network.capture_persistent_state(), sewage_network.capture_persistent_state(),
-                power_network.capture_persistent_state(), visual_finance.capture_persistent_state(),
-                std::make_shared<const rail::RailPersistentState>(rail_network.capture_persistent_state()), include_parcel_buildings ?
-                    std::optional{parcel_buildings.capture_persistent_state()} : std::nullopt,
+                    [&] { return road_source.capture_persistent_state(); }); }),
+                timed_capture(corridors_ms, [&] { return corridor_runtime.capture(road_source); }),
+                timed_capture(terrain_ms, [&] { return history_terrain_snapshot.acquire(
+                    terrain_heightfield.render_content_hash(),
+                    [&] { return terrain_heightfield.capture_persistent_state(); }); }),
+                timed_capture(zoning_ms, [&] { return zoning.capture_persistent_state(); }),
+                timed_capture(civic_ms, [&] { return visual_civic.capture_persistent_state(); }),
+                timed_capture(networks_ms, [&] { return water_network.capture_persistent_state(); }),
+                timed_capture(networks_ms, [&] { return sewage_network.capture_persistent_state(); }),
+                timed_capture(networks_ms, [&] { return power_network.capture_persistent_state(); }),
+                timed_capture(finance_ms, [&] { return visual_finance.capture_persistent_state(); }),
+                timed_capture(rail_ms, [&] {
+                    return std::make_shared<const rail::RailPersistentState>(rail_network.capture_persistent_state());
+                }),
+                timed_capture(parcels_ms, [&] {
+                    return include_parcel_buildings ?
+                        std::optional{parcel_buildings.capture_persistent_state()} : std::nullopt;
+                }),
                 utility_placements,
                 utility_network_segments,
                 utility_facility_placements, road_distribution, next_utility_node_id,
                 next_utility_record_id, next_utility_pipe_id};
+            if (perf_ui_soak) {
+                const auto finished = std::chrono::steady_clock::now();
+                const double total = std::chrono::duration<double, std::milli>(finished - started).count();
+                const double health = std::chrono::duration<double, std::milli>(prepared - started).count();
+                const double other = total - health - roads_ms - corridors_ms - terrain_ms - zoning_ms -
+                    civic_ms - networks_ms - finance_ms - rail_ms - parcels_ms;
+                core::log_format(core::LogLevel::Info,
+                    "History snapshot phases: total={:.3f} health={:.3f} roads={:.3f} corridors={:.3f} terrain={:.3f} zoning={:.3f} civic={:.3f} networks={:.3f} finance={:.3f} rail={:.3f} parcels={:.3f} other={:.3f} include_parcels={}",
+                    total, health, roads_ms, corridors_ms, terrain_ms, zoning_ms, civic_ms,
+                    networks_ms, finance_ms, rail_ms, parcels_ms, other, include_parcel_buildings);
+            }
+            return result;
         };
         const auto restore_infrastructure_history = [&](const InfrastructureHistoryState& state,
             const finance::MunicipalFinancePersistentState* finance_state = nullptr) {

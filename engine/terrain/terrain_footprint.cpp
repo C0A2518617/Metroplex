@@ -44,6 +44,25 @@ bool lattice_vertex_can_bound_footprint(double vertex_x, double vertex_z,
 
 } // namespace
 
+std::uint64_t footprint_render_height_dependency_hash(
+    const TerrainHeightfield& terrain,
+    const RotatedTerrainFootprint& footprint) noexcept {
+    if (!std::isfinite(footprint.center_x) || !std::isfinite(footprint.center_z) ||
+        !std::isfinite(footprint.width) || !std::isfinite(footprint.depth) ||
+        !std::isfinite(footprint.rotation) || footprint.width <= 0.0 ||
+        footprint.depth <= 0.0) return terrain.render_content_hash();
+    const double cosine = std::abs(std::cos(footprint.rotation));
+    const double sine = std::abs(std::sin(footprint.rotation));
+    // The extrema walker rounds the AABB out to the lattice. Two samples of
+    // padding also cover rounding at shared page boundaries.
+    const double padding = 2.0 * terrain.config().sample_spacing;
+    const double half_x = footprint.width * 0.5 * cosine + footprint.depth * 0.5 * sine + padding;
+    const double half_z = footprint.width * 0.5 * sine + footprint.depth * 0.5 * cosine + padding;
+    return terrain.render_height_region_hash(
+        footprint.center_x - half_x, footprint.center_z - half_z,
+        footprint.center_x + half_x, footprint.center_z + half_z);
+}
+
 std::optional<TerrainFootprintHeightExtrema>
 sample_footprint_render_height_extrema(
     const TerrainHeightfield& terrain,

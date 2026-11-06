@@ -191,37 +191,52 @@ std::size_t chunk_index_at(const world::ChunkWorld& world, double x, double z,
     return nearest;
 }
 
-bool intersects_rail_reservation(const rail::RailNetwork& rails,
-    const ParcelFootprint& footprint) noexcept {
-    constexpr double track_half_width_with_clearance = 1.70;
-    const auto nodes = rails.nodes();
-    const auto find_node = [&](rail::RailNodeId id) -> const rail::RailNode* {
-        const auto found = std::find_if(nodes.begin(), nodes.end(),
-            [id](const rail::RailNode& node) { return node.id == id; });
-        return found == nodes.end() ? nullptr : &*found;
-    };
-    for (const auto& edge : rails.edges()) {
-        if (!edge.enabled) continue;
-        const auto* from = find_node(edge.from);
-        const auto* to = find_node(edge.to);
-        if (from != nullptr && to != nullptr &&
-            parcel_footprint_intersects_segment(footprint, from->x, from->z,
-                to->x, to->z, track_half_width_with_clearance)) return true;
+// Resolve each physical edge once per formation. The rail network is read-only
+// during this call; keep its original edge order and the same collision test.
+class RailReservationLookup {
+public:
+    explicit RailReservationLookup(const rail::RailNetwork& rails) : rails_(rails) {
+        std::unordered_map<rail::RailNodeId, const rail::RailNode*> nodes;
+        nodes.reserve(rails.nodes().size());
+        for (const auto& node : rails.nodes()) nodes.try_emplace(node.id, &node);
+        tracks_.reserve(rails.edges().size());
+        for (const auto& edge : rails.edges()) {
+            if (!edge.enabled) continue;
+            const auto from = nodes.find(edge.from);
+            const auto to = nodes.find(edge.to);
+            if (from == nodes.end() || to == nodes.end()) continue;
+            tracks_.push_back({from->second->x, from->second->z,
+                to->second->x, to->second->z});
+        }
     }
-    for (const auto& station : rails.stations()) {
-        const auto site = rail::rail_station_site_layout(station,
-            rails.station_heading_radians(station.id));
-        for (const auto& station_footprint : site.protected_footprints())
-            if (parcel_footprints_overlap(footprint, station_footprint)) return true;
+
+    [[nodiscard]] bool intersects(const ParcelFootprint& footprint) const noexcept {
+        constexpr double track_half_width_with_clearance = 1.70;
+        for (const auto& track : tracks_) {
+            if (parcel_footprint_intersects_segment(footprint, track.from_x,
+                    track.from_z, track.to_x, track.to_z,
+                    track_half_width_with_clearance)) return true;
+        }
+        for (const auto& station : rails_.stations()) {
+            const auto site = rail::rail_station_site_layout(station,
+                rails_.station_heading_radians(station.id));
+            for (const auto& station_footprint : site.protected_footprints())
+                if (parcel_footprints_overlap(footprint, station_footprint)) return true;
+        }
+        for (const auto& depot : rails_.depots()) {
+            // The authored transform is stable when approach tracks are attached.
+            const auto depot_site = rail::rail_depot_site_footprint(
+                depot.x, depot.z, depot.heading_radians);
+            if (parcel_footprints_overlap(footprint, depot_site)) return true;
+        }
+        return false;
     }
-    for (const auto& depot : rails.depots()) {
-        // The authored transform is stable when approach tracks are attached.
-        const auto depot_site = rail::rail_depot_site_footprint(
-            depot.x, depot.z, depot.heading_radians);
-        if (parcel_footprints_overlap(footprint, depot_site)) return true;
-    }
-    return false;
-}
+
+private:
+    struct Track { double from_x, from_z, to_x, to_z; };
+    const rail::RailNetwork& rails_;
+    std::vector<Track> tracks_;
+};
 
 bool intersects_other_road(const transport::RoadNetworkSource& roads,
     const ParcelFootprint& footprint, transport::RoadSegmentId frontage_road) {
@@ -307,6 +322,13 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
     std::optional<ZoningCoverageIndex> high_density_coverage_index;
     if (config.high_density_maximum_depth > config.parcel_depth)
         high_density_coverage_index.emplace(zoning);
+
+    // Lazily avoid the index cost when there are no candidate parcels.
+    std::optional<RailReservationLookup> rail_reservations;
+    const auto intersects_rail = [&](const ParcelFootprint& footprint) {
+        if (!rail_reservations) rail_reservations.emplace(*config.rail);
+        return rail_reservations->intersects(footprint);
+    };
 
     std::map<GroupKey, std::vector<FrontageCell>> groups;
     for (const auto& designation : zoning.designations()) {
@@ -406,7 +428,7 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
                                     cells[begin].use, tangent_x, tangent_z, normal_x, normal_z) ||
                                 intersects_other_road(roads, footprint, cells[begin].road.road_id) ||
                                 (config.rail != nullptr &&
-                                    intersects_rail_reservation(*config.rail, footprint)))
+                                    intersects_rail(footprint)))
                                 continue;
                             depth = proposed;
                             break;
@@ -456,7 +478,7 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
                         if (candidate.water_exclusion > 0.50) ++result_metrics.water_blocked_parcels;
                     }
                     if (config.rail != nullptr &&
-                        intersects_rail_reservation(*config.rail, candidate.footprint)) {
+                        intersects_rail(candidate.footprint)) {
                         ++result_metrics.rail_blocked_parcels;
                         continue;
                     }

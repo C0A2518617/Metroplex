@@ -283,8 +283,15 @@ const auto commit_rail_track = [&](std::string* rejection_reason = nullptr) {
             ui::NotificationSeverity::Warning, utility_tick);
     } else {
         core::HitchScope hitch_scope_4("rail-commit", "requests", requests.size());
+        const auto rail_phase_now = [&] {
+            return perf_ui_soak ? std::chrono::steady_clock::now() :
+                std::chrono::steady_clock::time_point{};
+        };
+        const auto rail_phase_started = rail_phase_now();
         auto history_before = capture_infrastructure_history();
+        const auto rail_history_before_finished = rail_phase_now();
         const auto before_construction = rail_network.capture_persistent_state();
+        const auto rail_rollback_snapshot_finished = rail_phase_now();
         terrain::TerrainEditResult rail_earthwork;
         rail::RailPlayerBundleRequest bundle_request;
         const auto& bundle_centre = four_continuation ? four_continuation->centre : paired_track_approach ? paired_centre : rail_current_path;
@@ -311,11 +318,13 @@ const auto commit_rail_track = [&](std::string* rejection_reason = nullptr) {
                 bundle_request.request_lanes[i] = static_cast<std::uint8_t>(
                     (four_continuation || second_is_positive) ? i / lane_segments : bundle_request.lane_count - 1U - i / lane_segments);
         }
+        const auto rail_build_started = rail_phase_now();
         const auto built = rail_network.build_tracks_with_earthworks_atomic(requests,
             terrain_heightfield, rail_earthwork, &water_geography,
             construction_anarchy ? rail::RailConstructionOccupancy{} :
                 rail::RailConstructionOccupancy{rail_footprint_occupied},
             &bundle_request);
+        const auto rail_build_finished = rail_phase_now();
         if (rejection_reason && !built.success())
             *rejection_reason = built.error + " status=" + std::to_string(static_cast<unsigned>(built.status));
         double total_cost = 0.0;
@@ -433,7 +442,9 @@ const auto commit_rail_track = [&](std::string* rejection_reason = nullptr) {
             // Vacant zoning crossed by the new
             // railway must not later develop into
             // a building on top of the track.
+            const auto rail_parcels_started = rail_phase_now();
             refresh_zoned_parcels();
+            const auto rail_parcels_finished = rail_phase_now();
             notification_feed.push("Rail track built", ui::NotificationSeverity::Info, utility_tick);
             (void)game_session.record_action(game::TutorialAction::RailTrackBuilt, utility_tick);
             audio_bridge.command_succeeded(audio::PlayerAudioAction::Rail, utility_tick, audio::AudioWorldPosition{static_cast<float>(rail_cursor.x), 0.0F, static_cast<float>(rail_cursor.y)});
@@ -444,7 +455,26 @@ const auto commit_rail_track = [&](std::string* rejection_reason = nullptr) {
                 notification_feed.push("Double track built: both rails connected atomically",
                     ui::NotificationSeverity::Info, utility_tick);
             }
+            const auto rail_history_after_started = rail_phase_now();
             push_infrastructure_history(std::move(history_before));
+            const auto rail_history_after_finished = rail_phase_now();
+            if (perf_ui_soak) {
+                const auto elapsed_ms = [](auto a, auto b) {
+                    return std::chrono::duration<double, std::milli>(b - a).count();
+                };
+                const double total = elapsed_ms(rail_phase_started, rail_history_after_finished);
+                const double history_before_ms = elapsed_ms(rail_phase_started, rail_history_before_finished);
+                const double rollback_snapshot_ms = elapsed_ms(rail_history_before_finished, rail_rollback_snapshot_finished);
+                const double build_ms = elapsed_ms(rail_build_started, rail_build_finished);
+                const double parcels_ms = elapsed_ms(rail_parcels_started, rail_parcels_finished);
+                const double history_after_ms = elapsed_ms(rail_history_after_started, rail_history_after_finished);
+                const double other_ms = total - history_before_ms - rollback_snapshot_ms - build_ms -
+                    parcels_ms - history_after_ms;
+                core::log_format(core::LogLevel::Info,
+                    "Rail commit phases: total={:.3f} history_before={:.3f} rollback_snapshot={:.3f} build_atomic={:.3f} parcels={:.3f} history_after={:.3f} other={:.3f} requests={}",
+                    total, history_before_ms, rollback_snapshot_ms, build_ms, parcels_ms,
+                    history_after_ms, other_ms, requests.size());
+            }
             rail_placement_succeeded = true;
         } else {
             notification_feed.push("Rail track invalid; no partial track was built",

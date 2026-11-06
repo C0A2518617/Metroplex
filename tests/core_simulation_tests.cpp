@@ -1084,6 +1084,28 @@ void player_growable_bridge_scenario_tests() {
     }
     CHECK(rail_excluded_parcels < bridge_metrics.formed_parcels);
 
+    // Formation must observe rail removal and restored history, rather than
+    // retaining endpoints from the preceding call.
+    const auto recorded_rail = parcel_exclusion_rail.capture_persistent_state();
+    const auto removed_edge = parcel_exclusion_rail.edges().front().id;
+    CHECK(parcel_exclusion_rail.remove_edge(removed_edge));
+    building::ZonedParcelBridgeMetrics removed_metrics{};
+    const auto removed_formation = building::build_zoned_parcel_formation(
+        world, zoning, roads, {.rail = &parcel_exclusion_rail}, &removed_metrics);
+    CHECK(removed_metrics.rail_blocked_parcels == 0U);
+    CHECK(parcel_exclusion_rail.restore_persistent_state(recorded_rail));
+    building::ZonedParcelBridgeMetrics restored_metrics{};
+    const auto restored_formation = building::build_zoned_parcel_formation(
+        world, zoning, roads, {.rail = &parcel_exclusion_rail}, &restored_metrics);
+    CHECK(restored_metrics.rail_blocked_parcels == rail_exclusion_metrics.rail_blocked_parcels);
+    CHECK(restored_formation.size() == rail_excluded_formation.size());
+    for (std::size_t chunk = 0; chunk < restored_formation.size(); ++chunk)
+        CHECK(building::same_parcel_formation(
+            restored_formation[chunk], rail_excluded_formation[chunk]));
+    CHECK(removed_formation.size() == formation.size());
+    for (std::size_t chunk = 0; chunk < removed_formation.size(); ++chunk)
+        CHECK(building::same_parcel_formation(removed_formation[chunk], formation[chunk]));
+
     building::ParcelBuildingConfig legacy_frontage_config{};
     legacy_frontage_config.maximum_frontage = 8.0;
     building::ParcelBuildingSystem legacy_frontage_system(

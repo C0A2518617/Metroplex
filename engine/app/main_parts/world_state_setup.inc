@@ -2355,7 +2355,9 @@
         };
         std::vector<CachedFacilityMesh> utility_mesh_cache, civic_mesh_cache;
         const auto facility_visual_revision = [&](const auto& facility) {
-            auto hash=terrain_heightfield.render_content_hash();
+            const auto [width, depth] = graphics::utility_facility_render_dimensions(facility.kind);
+            auto hash = terrain::footprint_render_height_dependency_hash(terrain_heightfield,
+                {facility.x, facility.z, width, depth, facility.rotation});
             const auto mix=[&](std::uint64_t value) {hash^=value+0x9e3779b97f4a7c15ULL+(hash<<6)+(hash>>2);};
             mix(facility.id);mix(static_cast<std::uint8_t>(facility.kind));
             for(const double value:{facility.x,facility.z,facility.width,facility.depth,facility.rotation})
@@ -2393,7 +2395,7 @@
         const auto sync_wind_hdr=[&] {
             ensure_wind_normal_fixture();
             if(!wind_hdr_v1_enabled)return;
-            auto revision=terrain_heightfield.render_content_hash();
+            std::uint64_t revision = 0;
             const auto mix=[&](std::uint64_t x){revision^=x+0x9e3779b97f4a7c15ULL+(revision<<6U)+(revision>>2U);};
             std::size_t facilities=0;
             for(const auto& f:utility_facility_placements)if(wind_hdr_kind(f.kind)){mix(facility_visual_revision(f));++facilities;}

@@ -449,26 +449,37 @@
             };
             utility_mesh_cache.resize(utility_facility_placements.size());
             civic_mesh_cache.resize(visual_civic.facilities().size());
+            const auto facility_started = std::chrono::steady_clock::now();
+            std::size_t utility_rebuilt = 0, civic_rebuilt = 0;
             std::size_t index = 0;
             for (const auto& facility : utility_facility_placements) {
                 auto& cached = utility_mesh_cache[index]; const auto key = utility_keys[index++];
                 if(wind_hdr_routed(facility))continue;
                 if (!cached.valid || cached.revision != key) {
+                    ++utility_rebuilt;
                     cached.mesh = graphics::build_utility_facility_mesh(facility.kind,facility.x,facility.z,
                         facility.rotation,&terrain_heightfield,false,true,authored_utility_model(facility.kind));
                     cached.revision = key; cached.valid = true;
                 }
                 facility_tile(2,facility.id,key,cached.mesh);
             }
+            const auto utility_finished = std::chrono::steady_clock::now();
             index = 0;
             for (const auto& facility : visual_civic.facilities()) {
                 auto& cached = civic_mesh_cache[index]; const auto key = civic_keys[index++];
                 if (!cached.valid || cached.revision != key) {
+                    ++civic_rebuilt;
                     cached.mesh = graphics::build_civic_facility_mesh(facility,&terrain_heightfield);
                     cached.revision = key; cached.valid = true;
                 }
                 facility_tile(3,facility.id,key,cached.mesh);
             }
+            const auto facility_finished = std::chrono::steady_clock::now();
+            if (perf_ui_soak) core::log_format(core::LogLevel::Info,
+                "Construction facility preparation: utility_ms={:.3f} civic_ms={:.3f} utility_rebuilt={} civic_rebuilt={} utility_total={} civic_total={}",
+                std::chrono::duration<double, std::milli>(utility_finished - facility_started).count(),
+                std::chrono::duration<double, std::milli>(facility_finished - utility_finished).count(),
+                utility_rebuilt, civic_rebuilt, utility_facility_placements.size(), visual_civic.facilities().size());
             construction_update = std::move(update);
             const auto snapshot_finished = std::chrono::steady_clock::now();
             const auto elapsed_ms=[](auto a,auto b) {
@@ -967,7 +978,9 @@
             }
             std::vector<std::uint64_t> utility_keys, civic_keys;
             for (const auto& facility : utility_facility_placements) {
-                auto facility_revision = terrain_content_revision;
+                const auto [width, depth] = graphics::utility_facility_render_dimensions(facility.kind);
+                auto facility_revision = terrain::footprint_render_height_dependency_hash(terrain_heightfield,
+                    {facility.x, facility.z, width, depth, facility.rotation});
                 facility_revision = mix_revision(facility_revision, facility.id);
                 facility_revision = mix_revision(facility_revision, static_cast<std::uint8_t>(facility.kind));
                 // An HDR rejection must invalidate a formerly skipped legacy tile.
@@ -984,7 +997,9 @@
                 revision = mix_revision(revision, facility_revision);
             }
             for (const auto& facility : visual_civic.facilities()) {
-                auto facility_revision = terrain_content_revision;
+                const auto [width, depth] = civic_facility_dimensions(facility.service);
+                auto facility_revision = terrain::footprint_render_height_dependency_hash(terrain_heightfield,
+                    {facility.x, facility.z, width, depth, facility.rotation});
                 facility_revision = mix_revision(facility_revision, facility.id);
                 facility_revision = mix_revision(facility_revision, static_cast<std::uint8_t>(facility.service));
                 facility_revision = mix_revision(facility_revision, std::bit_cast<std::uint64_t>(facility.x));

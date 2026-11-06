@@ -338,6 +338,11 @@ public:
     [[nodiscard]] std::size_t stored_edited_pages() const noexcept { return stored_pages_.size(); }
     // Geometry depends on the generator and edits, not camera-driven residency.
     [[nodiscard]] std::uint64_t render_content_hash() const noexcept;
+    // Generator and edited height content in an inclusive world-space rectangle.
+    // Uses the same per-page mutation contract as render_content_hash().
+    // Invalid or very large bounds conservatively fall back to the whole world.
+    [[nodiscard]] std::uint64_t render_height_region_hash(
+        double min_x, double min_z, double max_x, double max_z) const noexcept;
     // The same value computed from scratch, for tests that verify the per-page hash cache.
     [[nodiscard]] std::uint64_t render_content_hash_uncached() const noexcept;
     [[nodiscard]] std::uint64_t render_revision() const noexcept { return render_revision_; }
@@ -353,6 +358,7 @@ public:
     bool restore_persistent_state(const TerrainPersistentState& state, std::string* error = nullptr);
 
 private:
+    [[nodiscard]] std::uint64_t render_config_hash() const noexcept;
     [[nodiscard]] std::uint64_t hash_pages(bool edited_only, bool use_page_cache = false) const noexcept;
     [[nodiscard]] TerrainPage generate_page(TerrainPageCoord coord) const;
     [[nodiscard]] TerrainAuthoredSurfaceSample apply_coast_surface_edits(

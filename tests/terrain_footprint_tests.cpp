@@ -1,5 +1,6 @@
 #include "engine/terrain/terrain_footprint.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/terrain/terrain_edit.h"
 
 #include <cmath>
 #include <bit>
@@ -184,6 +185,70 @@ int main() {
     TerrainHeightfield other(other_config);
     if (!require(other.render_content_hash() != initial_content,
             "different generator reused content identity")) return 1;
+
+    // Cache reuse must be equivalent to a fresh full-footprint grounding after
+    // edits, streaming, undo/redo and persistence. The local edit is away from
+    // the centre so a centre-only key would incorrectly reuse the old result.
+    {
+        using namespace metroplex::terrain;
+        TerrainHeightfield field(flat_config);
+        const RotatedTerrainFootprint site{16.0, 16.0, 10.0, 4.0, quarter_turn};
+        const auto dependency = [&] { return footprint_render_height_dependency_hash(field, site); };
+        const auto initial = dependency();
+        const auto initial_ground = sample_footprint_render_height_extrema(field, site);
+        TerrainBrush far_brush{TerrainEditOperation::Level, 400.0, 400.0, 2.0, 1.0, 7.0, TerrainBrushFalloff::Constant};
+        const auto far_edit = apply_terrain_brush(field, far_brush);
+        if (!require(far_edit.success && dependency() == initial,
+                "distant terrain edit invalidated facility grounding")) return 1;
+
+        TerrainBrush local_brush{TerrainEditOperation::Level, 20.0, 19.0, 0.6, 1.0, 5.0, TerrainBrushFalloff::Constant};
+        const auto local_edit = apply_terrain_brush(field, local_brush);
+        const auto local = dependency();
+        const auto local_ground = sample_footprint_render_height_extrema(field, site);
+        if (!require(local_edit.success && local != initial,
+                "interior edit failed to invalidate facility grounding") ||
+            !require(initial_ground && local_ground && local_ground->maximum > initial_ground->maximum,
+                "interior edit did not affect the full-footprint grounding")) return 1;
+
+        const auto saved = field.capture_persistent_state();
+        TerrainHeightfield restored;
+        if (!require(restored.restore_persistent_state(saved), "terrain restore failed") ||
+            !require(footprint_render_height_dependency_hash(restored, site) == local,
+                "saved terrain changed facility grounding identity")) return 1;
+        const auto restored_ground = sample_footprint_render_height_extrema(restored, site);
+        if (!require(restored_ground && restored_ground->minimum == local_ground->minimum &&
+                restored_ground->maximum == local_ground->maximum,
+                "saved terrain changed facility grounding")) return 1;
+        if (!require(field.release({0, 0}) && dependency() == local,
+                "eviction changed facility grounding identity")) return 1;
+        if (!require(apply_terrain_delta(field, local_edit.delta, false).success && dependency() == initial,
+                "undo did not restore facility grounding identity") ||
+            !require(apply_terrain_delta(field, local_edit.delta, true).success && dependency() == local,
+                "redo did not restore facility grounding identity")) return 1;
+
+        // Edits through a retained mutable reference use the same notification
+        // contract as the existing whole-world hash, even if a version repeats.
+        auto& changed = field.ensure_resident({0, 0});
+        changed.heights[19U * changed.resolution + 20U] = 8.0F;
+        field.notify_render_content_changed();
+        if (!require(dependency() != local, "direct notified edit reused a stale facility identity")) return 1;
+
+        TerrainConfig different = flat_config;
+        ++different.seed;
+        TerrainHeightfield other_field(different);
+        if (!require(footprint_render_height_dependency_hash(other_field, site) != initial,
+                "different terrain generator reused a facility identity")) return 1;
+
+        // A footprint straddling the origin samples negative and positive pages.
+        TerrainHeightfield boundary_field(flat_config);
+        const RotatedTerrainFootprint boundary_site{0.0, 0.0, 6.0, 6.0, quarter_turn};
+        const auto boundary_before = footprint_render_height_dependency_hash(boundary_field, boundary_site);
+        TerrainBrush boundary_brush{TerrainEditOperation::Level, -2.0, -2.0, 0.6, 1.0, 3.0, TerrainBrushFalloff::Constant};
+        const auto boundary_edit = apply_terrain_brush(boundary_field, boundary_brush);
+        if (!require(boundary_edit.success &&
+                footprint_render_height_dependency_hash(boundary_field, boundary_site) != boundary_before,
+                "negative neighbouring page edit was missed")) return 1;
+    }
 
     for (auto fixture : {TerrainFixture::Flat, TerrainFixture::Rolling, TerrainFixture::RiverValley}) {
         TerrainConfig config; config.fixture=fixture;

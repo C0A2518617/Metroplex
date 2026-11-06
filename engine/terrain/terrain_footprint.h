@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 
 namespace metroplex::terrain {
@@ -26,11 +27,17 @@ struct TerrainFootprintHeightExtrema {
 
 inline constexpr double default_facility_maximum_terrain_relief = 2.5;
 
+// Identity of the complete conservative sampling region used for grounding.
+// Distant edits and camera residency do not invalidate it. Invalid footprints
+// fall back to the whole-world identity.
+[[nodiscard]] std::uint64_t footprint_render_height_dependency_hash(
+    const TerrainHeightfield& terrain,
+    const RotatedTerrainFootprint& footprint) noexcept;
+
 // Returns conservative extrema for the complete bilinear terrain surface
-// covered by the rotated footprint.  Edited resident and evicted pages are
-// included through TerrainHeightfield::sample_render_height().  Invalid or
-// pathologically large footprints return nullopt instead of performing an
-// unbounded lattice walk.
+// covered by the rotated footprint. Edited resident and evicted pages are
+// included through TerrainHeightfield::sample_render_height(). Invalid or
+// pathologically large footprints return nullopt instead of an unbounded walk.
 [[nodiscard]] std::optional<TerrainFootprintHeightExtrema>
 sample_footprint_render_height_extrema(
     const TerrainHeightfield& terrain,
