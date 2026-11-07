@@ -191,6 +191,8 @@
         // drawable until every replacement has reached the GPU.
         graphics::AsyncBuildingBase construction_base_worker(!perf_cpu_serial);
         graphics::AsyncParcelDressing construction_lot_worker(perf_cpu_serial?1U:2U);
+        graphics::BuildingBaseView construction_base_view;
+        std::uint64_t construction_base_view_key = 0;
         bool tiled_building_updates = false, construction_scene_ready = true;
         bool construction_recheck = false;
         std::optional<graphics::BuildingBodyProof> pending_native_body_proof;
@@ -414,7 +416,8 @@
             // overlaps foreground setup without borrowing mutable city state.
             construction_base_worker.request_shared(update->model,growable_building_catalog,
                 runtime_paths.asset_root,*update->terrain,update->tick,construction_epoch,update->base_layer,
-                update->model->buildings().size()>=128U ? graphics::GrowableDetailFocus{true,growable_detail_focus.x,growable_detail_focus.z,active_body_focus_radius} : graphics::GrowableDetailFocus{},update->terrain);
+                update->model->buildings().size()>=128U ? graphics::GrowableDetailFocus{true,growable_detail_focus.x,growable_detail_focus.z,active_body_focus_radius} : graphics::GrowableDetailFocus{},update->terrain,
+                construction_base_view);
             const auto model_finished = std::chrono::steady_clock::now();
             const auto previous_landscape_misses = landscape_cache_misses;
             graphics::RoadRenderMesh unused;
@@ -1042,6 +1045,8 @@
                 revision=mix_revision(revision,std::bit_cast<std::uint64_t>(growable_detail_focus.x));
                 revision=mix_revision(revision,std::bit_cast<std::uint64_t>(growable_detail_focus.z));
             }
+            if (!perf_legacy_building_updates && !playable_city_capture)
+                revision=mix_revision(revision,construction_base_view_key);
             revision = mix_revision(revision, road_source.topology_version());
             revision = mix_revision(revision, construction_parcel_layout_revision);
             revision = mix_revision(revision, std::bit_cast<std::uint32_t>(active_detail_density));

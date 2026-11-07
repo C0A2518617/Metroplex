@@ -179,7 +179,7 @@ struct AppearanceMeshKeyHash {
 };
 
 struct MeshTemplateCache {
-    SharedMeshCache<assets::AssetRevision, RevisionHash> authored, compact, detail;
+    SharedMeshCache<assets::AssetRevision, RevisionHash> authored, compact, detail, far;
     SharedMeshCache<ConstructionMeshKey, ConstructionMeshKeyHash> construction;
     SharedMeshCache<AppearanceMeshKey, AppearanceMeshKeyHash> appearance_authored,
         appearance_compact, appearance_detail, appearance_far;
@@ -448,13 +448,84 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
     return proxy;
 }
 
+constexpr std::uint32_t far_facade_cutoff_mask = 0xff00U;
+constexpr std::uint32_t far_facade_cutoff = 0x5a00U;
+
+bool ordinary_opaque_building_vertex(const RoadRenderVertex& vertex) noexcept {
+    return (vertex.road_flags & authored_material_marker) != 0U &&
+        (vertex.asset_material & 0x40000001U) == 0U &&
+        (vertex.asset_material & 0x08000000U) == 0U;
+}
+
+void normalize_far_facade_cutoff(RoadRenderVertex& vertex) noexcept {
+    if (ordinary_opaque_building_vertex(vertex) &&
+        (vertex.asset_material & far_facade_cutoff_mask) == far_facade_cutoff)
+        vertex.asset_material = (vertex.asset_material & ~far_facade_cutoff_mask) | 0x8000U;
+}
+
+// The authored distant variants replace some high-rise window grids with a
+// single wall. The aerial shader can restore their appearance without putting
+// the individual openings back into the mesh. On opaque authored material the
+// alpha-cutoff byte is unused; 0x5a is reserved here for those broad walls.
+// Keep texture IDs, UVs, retail/window metadata and the remaining bits intact.
+void mark_far_facades(RoadRenderMesh& mesh, assets::GrowableBuildingUse use) {
+    // A user-authored opaque cutoff happens to quantize to 0x5a sometimes.
+    // It has no alpha-test meaning on these ordinary surfaces, so normalize it
+    // before applying the marker to the selected triangles below.
+    for (auto& vertex : mesh.vertices) normalize_far_facade_cutoff(vertex);
+    if (use == assets::GrowableBuildingUse::Industrial) return;
+    const auto eligible = [&](const RoadRenderVertex& vertex) {
+        const auto texture = authored_texture_index(vertex);
+        const auto roughness = (vertex.road_flags >> 8U) & 255U;
+        const auto reflectivity = vertex.road_flags & 255U;
+        const auto emission = (vertex.road_flags >> 16U) & 255U;
+        const auto minimum = std::min({vertex.color[0], vertex.color[1], vertex.color[2]});
+        const auto maximum = std::max({vertex.color[0], vertex.color[1], vertex.color[2]});
+        return ordinary_opaque_building_vertex(vertex) && vertex.color[3] >= .999F && vertex.color[3] < 1.01F &&
+            (vertex.asset_material & storefront_glazing_material_marker) == 0U &&
+            !(texture >= 15U && texture <= 22U) && roughness >= 140U &&
+            reflectivity <= 90U && emission <= 6U && maximum >= .24F && maximum - minimum <= .35F;
+    };
+    for (std::size_t i = 0; i + 2U < mesh.indices.size(); i += 3U) {
+        const auto ia = mesh.indices[i], ib = mesh.indices[i + 1U], ic = mesh.indices[i + 2U];
+        if (ia >= mesh.vertices.size() || ib >= mesh.vertices.size() || ic >= mesh.vertices.size()) continue;
+        auto& a = mesh.vertices[ia];
+        auto& b = mesh.vertices[ib];
+        auto& c = mesh.vertices[ic];
+        if (!eligible(a) || !eligible(b) || !eligible(c) ||
+            a.road_flags != b.road_flags || a.road_flags != c.road_flags ||
+            authored_texture_index(a) != authored_texture_index(b) ||
+            authored_texture_index(a) != authored_texture_index(c)) continue;
+        const float abx = b.position[0] - a.position[0], aby = b.position[1] - a.position[1],
+            abz = b.position[2] - a.position[2];
+        const float acx = c.position[0] - a.position[0], acy = c.position[1] - a.position[1],
+            acz = c.position[2] - a.position[2];
+        const float nx = aby * acz - abz * acy, ny = abz * acx - abx * acz,
+            nz = abx * acy - aby * acx;
+        const float normal_length_squared = nx * nx + ny * ny + nz * nz;
+        const float height = std::max({a.position[1], b.position[1], c.position[1]}) -
+            std::min({a.position[1], b.position[1], c.position[1]});
+        const auto horizontal_span_squared = [](const RoadRenderVertex& p, const RoadRenderVertex& q) {
+            const auto dx = p.position[0] - q.position[0], dz = p.position[2] - q.position[2];
+            return dx * dx + dz * dz;
+        };
+        const auto width_squared = std::max({horizontal_span_squared(a,b),
+            horizontal_span_squared(a,c), horizontal_span_squared(b,c)});
+        if (normal_length_squared < 1.e-6F || ny * ny > normal_length_squared * .01F ||
+            height < 9.F || width_squared < 36.F) continue;
+        for (auto* vertex : {&a, &b, &c})
+            vertex->asset_material = (vertex->asset_material & ~far_facade_cutoff_mask) | far_facade_cutoff;
+    }
+}
+
 bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& source,
     const building::ParcelRecord& parcel, float scale, float ground_height,
     std::uint64_t visual_seed, assets::GrowableBuildingUse use,
     assets::GrowableBuildingDensity density,
     float vertical_scale = 1.0F,
     const BuildingDataOverlayColor* overlay_color = nullptr,
-    bool explicit_appearance = false) {
+    bool explicit_appearance = false,
+    bool far_facade_tags = false) {
     if (destination.vertices.size() + source.vertices.size() > maximum_vertices ||
         destination.indices.size() + source.indices.size() > maximum_indices) return false;
     const auto base = static_cast<std::uint32_t>(destination.vertices.size());
@@ -494,6 +565,7 @@ bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& sourc
     const auto sign_centers=japanese_sign_face_centers(source);
     std::size_t source_index=0;
     for (auto vertex : source.vertices) {
+        if (!far_facade_tags) normalize_far_facade_cutoff(vertex);
         const auto x = vertex.position[0] * scale;
         const auto z = vertex.position[2] * scale;
         vertex.position[0] = static_cast<float>(parcel.footprint.center_x) + x * cosine - z * sine;
@@ -2009,7 +2081,8 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     const terrain::TerrainHeightfield* terrain, std::uint64_t tick, RoadRenderMesh& output,
     GrowableBuildingMeshMetrics* output_metrics, std::string* error, GrowableDetailFocus detail_focus,
     GrowableMeshLayer layer, const RoadRenderBounds* region, building::BuildingId only_building,
-    bool include_destroyed_body, std::span<const building::BuildingEntity* const> tile_members) {
+    bool include_destroyed_body, std::span<const building::BuildingEntity* const> tile_members,
+    std::vector<GrowableBuildingBodySpan>* output_body_spans) {
     // Construction changes geometry, not terrain. Retain fitted footprint
     // samples across batches; each worker owns its own cache.
     auto& fitted_grounding=fitted_grounding_cache(terrain);
@@ -2042,12 +2115,16 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     const auto count=selected.empty()?render_buildings.size():selected.size();
     const auto building_count = region ? std::min<std::size_t>(64U, count) : count;
     metrics.rendered_building_ids.reserve(building_count);
+    std::vector<GrowableBuildingBodySpan> body_spans;
+    if (output_body_spans != nullptr) body_spans.reserve(building_count);
+    const std::size_t estimated_vertices = layer == GrowableMeshLayer::FarBase ? 80U : 320U;
+    const std::size_t estimated_indices = layer == GrowableMeshLayer::FarBase ? 256U : 1024U;
     generated.vertices.reserve(std::min(maximum_vertices,
-        building_count > maximum_vertices / 320U ? maximum_vertices :
-            building_count * 320U));
+        building_count > maximum_vertices / estimated_vertices ? maximum_vertices :
+            building_count * estimated_vertices));
     generated.indices.reserve(std::min(maximum_indices,
-        building_count > maximum_indices / 1024U ? maximum_indices :
-            building_count * 1024U));
+        building_count > maximum_indices / estimated_indices ? maximum_indices :
+            building_count * estimated_indices));
     const auto templates_owner = mesh_template_cache(asset_root);
     auto& templates = *templates_owner;
     struct DressingRequest {
@@ -2133,10 +2210,72 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                 } else pinned_mesh = {found.entry, &found->second};
             }
         }
+        // Current catalogue revisions have purpose-authored distant documents.
+        // Unlike a height field these preserve their separate walls, roof
+        // planes and ridges. Keep imported/custom and unknown historical assets
+        // on CompactBase, and keep construction proxies unchanged. Rebuild a
+        // variant from its resolved appearance so material overrides survive.
+        bool far_facade_tags = false;
+        if (layer == GrowableMeshLayer::FarBase &&
+            building.lifecycle != building::BuildingLifecycleState::UnderConstruction &&
+            (assets::piloti_house::owns_lot(*document) ||
+                assets::photo_building_sites::owns_lot(*document) ||
+                assets::reference_batch::owns_candidate(*document))) {
+            const auto compact_mesh = pinned_mesh ? pinned_mesh.get() : &owned_mesh;
+            const auto build_far = [&]() {
+                auto source = explicit_appearance ?
+                    assets::resolve_asset_appearance(*document, visual_seed).document : *document;
+                auto distant = assets::piloti_house::owns_lot(source) ?
+                    assets::piloti_house::distant_document(source) :
+                    assets::photo_building_sites::distant_document(source);
+                AssetPreviewLimits limits;
+                limits.compact_facade_panels = true;
+                RoadRenderMesh candidate;
+                std::string far_error;
+                if (!build_asset_preview_mesh(asset_root, distant, candidate, &far_error, limits) ||
+                    candidate.indices.size() >= compact_mesh->indices.size() ||
+                    candidate.vertices.size() >= compact_mesh->vertices.size()) return RoadRenderMesh{};
+                mark_far_facades(candidate, document->growable.use);
+                return candidate;
+            };
+            if (explicit_appearance) {
+                const auto found = templates.appearance_far.find(appearance_key);
+                if (found != templates.appearance_far.end()) pinned_mesh = {found.entry, &found->second};
+                else {
+                    auto candidate = build_far();
+                    if (!candidate.indices.empty()) {
+                        templates.retain_appearance(templates.appearance_far, appearance_key, candidate);
+                        pinned_mesh.reset();
+                        owned_mesh = std::move(candidate);
+                    } else {
+                        candidate = *compact_mesh;
+                        for (auto& vertex : candidate.vertices) normalize_far_facade_cutoff(vertex);
+                        templates.retain_appearance(templates.appearance_far, appearance_key, candidate);
+                        pinned_mesh.reset();
+                        owned_mesh = std::move(candidate);
+                    }
+                }
+            } else {
+                const auto found = templates.far.find(binding->revision);
+                if (found != templates.far.end()) pinned_mesh = {found.entry, &found->second};
+                else {
+                    auto candidate = build_far();
+                    if (!candidate.indices.empty()) {
+                        templates.far.emplace(binding->revision, candidate);
+                        pinned_mesh.reset();
+                        owned_mesh = std::move(candidate);
+                    } else {
+                        candidate = *compact_mesh;
+                        for (auto& vertex : candidate.vertices) normalize_far_facade_cutoff(vertex);
+                        templates.far.emplace(binding->revision, candidate);
+                        pinned_mesh.reset();
+                        owned_mesh = std::move(candidate);
+                    }
+                }
+            }
+            far_facade_tags = true;
+        }
         const RoadRenderMesh& mesh = pinned_mesh ? *pinned_mesh : owned_mesh;
-        // FarBase retains the same compact shell until a view-tested bake is
-        // certified. A 4x4 height field changes the roof silhouette and copies
-        // roof colours onto walls, which cannot be hidden by distance alone.
         // Built-in authored geometry can improve between executable versions
         // while an older save still carries the scale selected for the previous
         // footprint. Never let that stale scale push a widened building across
@@ -2184,7 +2323,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                 const auto first_index = generated.indices.size();
                 const auto appended = append_transformed(generated,mesh,placed_parcel,effective_scale,ground,
                     visual_seed,document->growable.use,document->growable.density,
-                    vertical_scale,nullptr,explicit_appearance);
+                    vertical_scale,nullptr,explicit_appearance,far_facade_tags);
                 if (appended)
                     mark_fire_damage_on_body(generated,first,first_index,damage_band,ground);
                 return appended;
@@ -2210,7 +2349,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                 RoadRenderMesh transformed;
                 if(!append_transformed(transformed,mesh,placed_parcel,effective_scale,ground,
                     visual_seed,document->growable.use,document->growable.density,
-                    vertical_scale,nullptr,explicit_appearance))return false;
+                    vertical_scale,nullptr,explicit_appearance,far_facade_tags))return false;
                 mark_fire_damage_on_body(transformed,0U,0U,damage_band,ground);
                 const auto bytes=transformed.vertices.size()*sizeof(RoadRenderVertex)+transformed.indices.size()*sizeof(std::uint32_t);
                 if(bytes>cache_limit) {
@@ -2218,7 +2357,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                     const auto first_index = generated.indices.size();
                     const auto appended = append_transformed(generated,mesh,placed_parcel,effective_scale,
                         ground,visual_seed,document->growable.use,document->growable.density,
-                        vertical_scale,nullptr,explicit_appearance);
+                        vertical_scale,nullptr,explicit_appearance,far_facade_tags);
                     if (appended)
                         mark_fire_damage_on_body(generated,first,first_index,damage_band,ground);
                     return appended;
@@ -2242,6 +2381,8 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
         }
         const auto tenant_appearance=system.tenant_appearance(building.id);
         const bool tenant_panel_found=apply_tenant_signage(generated,tenant_body_first,tenant_appearance,building.id);
+        if (output_body_spans != nullptr)
+            body_spans.push_back({building.id, tenant_body_first, generated.vertices.size() - tenant_body_first});
         if(!tenant_panel_found && (layer!=GrowableMeshLayer::NearDetails && layer!=GrowableMeshLayer::MidDetails) &&
             generated.vertices.size()+4<=maximum_vertices && generated.indices.size()+6<=maximum_indices &&
             building.lifecycle!=building::BuildingLifecycleState::UnderConstruction) {
@@ -2276,6 +2417,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     if(layer==GrowableMeshLayer::MidDetails)flatten_optional_props(generated);
     output = std::move(generated);
     if (output_metrics != nullptr) *output_metrics = metrics;
+    if (output_body_spans != nullptr) *output_body_spans = std::move(body_spans);
     if (error != nullptr) error->clear();
     return true;
 }

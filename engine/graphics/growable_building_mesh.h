@@ -183,7 +183,16 @@ struct GrowableDetailFocus {
 // CompactBase owns complete bodies and permanent ground contact (foundations,
 // entrance slabs, loading docks). NearDetails only adds optional geometry;
 // removing a streamed detail tile never removes the building's ground support.
+// FarBase keeps the same placement and permanent ground, using the authored
+// distant shell where available and falling back to CompactBase otherwise.
 enum class GrowableMeshLayer { Combined, CompactBase, NearDetails, MidDetails, FarBase };
+
+// Contiguous body vertices emitted for one successfully rendered building.
+// Permanent ground and any appended tenant plaque are outside these spans.
+struct GrowableBuildingBodySpan {
+    building::BuildingId building_id = 0;
+    std::size_t first_vertex = 0, vertex_count = 0;
+};
 
 struct GrowableBuildingPhysicalBounds {
     building::BuildingId building_id = 0;
@@ -222,7 +231,8 @@ struct GrowablePhysicalBoundsMetrics {
     const RoadRenderBounds* region = nullptr,
     building::BuildingId only_building = 0,
     bool include_destroyed_body = false,
-    std::span<const building::BuildingEntity* const> tile_members = {});
+    std::span<const building::BuildingEntity* const> tile_members = {},
+    std::vector<GrowableBuildingBodySpan>* body_spans = nullptr);
 
 // Capture one actual transformed authored body, excluding yard/roof props.
 // Call before demolition removes its asset binding; intended for bounded

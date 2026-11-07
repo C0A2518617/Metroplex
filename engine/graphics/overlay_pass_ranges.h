@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/mesh_visibility.h"
 #include "shaders/retail_operations.h"
 #include "shaders/station_lighting.h"
 #include "shaders/vehicle_material.h"
@@ -175,6 +176,94 @@ inline void for_each_overlay_pass_range(const OverlayPassRanges& ranges, Overlay
         const auto clipped_end = std::min(end, range->first + range->count);
         emit(clipped_first, clipped_end - clipped_first);
     }
+}
+
+// A compact index stream for each colour pass, with one entry for each
+// original visibility range. Triangles stay in their original order within
+// each pass. The original prefix is retained for shadows and smoke, whose
+// coverage and ordering have different contracts from the colour shaders.
+struct OverlayPassBin {
+    std::array<std::uint32_t, 2> first{}, count{};
+};
+struct OverlayPassBins {
+    std::vector<OverlayPassBin> ranges;
+    // Empty when both passes can refer directly to the original indices.
+    // Otherwise starts with the original indices and appends compact bins.
+    std::vector<std::uint32_t> upload_indices;
+    bool usable = false;
+};
+
+[[nodiscard]] inline OverlayPassBins build_overlay_pass_bins(const RoadRenderMesh& mesh,
+    std::span<const std::uint8_t> traffic, std::span<const MeshVisibilityRange> ranges) {
+    OverlayPassBins result;
+    if (mesh.indices.size() > std::numeric_limits<std::uint32_t>::max() ||
+        mesh.indices.size() % 3U != 0U || traffic.size() != mesh.vertices.size()) return result;
+    result.ranges.resize(ranges.size());
+    std::array<std::vector<std::uint32_t>, 2> selected;
+    std::size_t expected_first = 0;
+    using overlay_pass_detail::Membership;
+    for (std::size_t r = 0; r < ranges.size(); ++r) {
+        const auto& range = ranges[r];
+        if (range.first != expected_first || range.count % 3U != 0U ||
+            range.count > mesh.indices.size() - expected_first) return {};
+        expected_first += range.count;
+        for (std::size_t first = range.first; first < expected_first; first += 3U) {
+            const auto membership = overlay_pass_detail::classify(mesh, traffic, first);
+            for (std::size_t pass = 0; pass < 2U; ++pass) {
+                if ((pass == 0U && membership == Membership::transparent) ||
+                    (pass == 1U && membership == Membership::opaque)) continue;
+                selected[pass].insert(selected[pass].end(), mesh.indices.begin() + first,
+                    mesh.indices.begin() + first + 3U);
+                result.ranges[r].count[pass] += 3U;
+            }
+        }
+    }
+    if (expected_first != mesh.indices.size()) return {};
+    std::size_t total = mesh.indices.size();
+    for (const auto& pass : selected) {
+        if (!pass.empty() && pass.size() != mesh.indices.size()) {
+            if (pass.size() > std::numeric_limits<std::uint32_t>::max() - total) return {};
+            total += pass.size();
+        }
+    }
+    if (total != mesh.indices.size()) {
+        result.upload_indices.reserve(total);
+        result.upload_indices.insert(result.upload_indices.end(), mesh.indices.begin(), mesh.indices.end());
+    }
+    for (std::size_t pass = 0; pass < 2U; ++pass) {
+        std::uint32_t cursor = selected[pass].size() == mesh.indices.size() ? 0U :
+            static_cast<std::uint32_t>(result.upload_indices.size());
+        for (auto& range : result.ranges) {
+            range.first[pass] = cursor;
+            cursor += range.count[pass];
+        }
+        if (!selected[pass].empty() && selected[pass].size() != mesh.indices.size())
+            result.upload_indices.insert(result.upload_indices.end(), selected[pass].begin(), selected[pass].end());
+    }
+    result.usable = true;
+    return result;
+}
+
+// Adjacent accepted bins are coalesced; rejected source ranges cannot disturb
+// the stable order or make the draw include another range's triangles.
+template<class Accept, class Emit>
+void draw_overlay_pass_bins(const OverlayPassBins& bins, std::span<const MeshVisibilityRange> ranges,
+    OverlayPass pass, Accept accept, Emit emit) {
+    const auto p = pass == OverlayPass::opaque ? 0U : 1U;
+    std::uint32_t first = 0U, count = 0U;
+    for (std::size_t i = 0; i < ranges.size(); ++i) {
+        const auto& bin = bins.ranges[i];
+        if (!accept(ranges[i])) {
+            if (count) emit(first, count);
+            count = 0U;
+            continue;
+        }
+        if (!bin.count[p]) continue;
+        if (count && first + count != bin.first[p]) { emit(first, count); count = 0U; }
+        if (!count) first = bin.first[p];
+        count += bin.count[p];
+    }
+    if (count) emit(first, count);
 }
 
 } // namespace metroplex::graphics

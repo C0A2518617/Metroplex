@@ -3,9 +3,21 @@
 #include "engine/graphics/mesh_visibility.h"
 
 namespace metroplex::graphics {
+// Quantized camera demand for immutable base pages. A disabled view retains
+// the full compact shell (used by captures and callers without a live view).
+struct BuildingBaseView {
+    bool enabled = false;
+    RoadCamera camera{};
+    std::uint32_t viewport_height = 0;
+};
+[[nodiscard]] BuildingBaseView building_base_view(const RoadCamera&, std::uint32_t viewport_height) noexcept;
+[[nodiscard]] std::uint64_t building_base_view_revision(const BuildingBaseView&) noexcept;
+
+enum class BuildingBaseLod : std::uint8_t { Compact, Far, District };
 struct BuildingBaseTile {
     BuildingDetailTile tile;
     std::uint64_t revision = 0;
+    BuildingBaseLod lod = BuildingBaseLod::Compact;
     RoadRenderMesh mesh;
     GrowableBuildingMeshMetrics metrics;
     MeshVisibilityRange bounds;
@@ -66,14 +78,15 @@ public:
         const std::filesystem::path&, const terrain::TerrainHeightfield&,
         std::uint64_t tick, std::uint64_t scene_epoch,
         GrowableMeshLayer layer = GrowableMeshLayer::CompactBase,
-        GrowableDetailFocus body_focus = {});
+        GrowableDetailFocus body_focus = {}, BuildingBaseView view = {});
     // Share an immutable owner snapshot with the lot/overview pipeline.
     void request_shared(std::shared_ptr<const building::ParcelBuildingSystem>,
         const assets::GrowableBuildingCatalog&, const std::filesystem::path&,
         const terrain::TerrainHeightfield&, std::uint64_t tick, std::uint64_t scene_epoch,
         GrowableMeshLayer layer = GrowableMeshLayer::CompactBase,
         GrowableDetailFocus body_focus = {},
-        std::shared_ptr<const terrain::TerrainHeightfield> terrain_snapshot = {});
+        std::shared_ptr<const terrain::TerrainHeightfield> terrain_snapshot = {},
+        BuildingBaseView view = {});
     void invalidate();
     [[nodiscard]] bool busy() const noexcept;
     [[nodiscard]] std::optional<BuildingBaseResult> poll();

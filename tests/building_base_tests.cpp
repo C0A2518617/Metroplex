@@ -414,11 +414,6 @@ void geometry_equal(const graphics::BuildingBaseScene& scene, const building::Pa
         &error,{true,0,0,260},graphics::GrowableMeshLayer::CompactBase),error.c_str());
     Triangles expected,actual;
     append_triangles(expected,base);
-    graphics::RoadRenderMesh far;
-    require(graphics::build_growable_building_mesh(system,catalog,root,&terrain,tick,far,nullptr,
-        &error,{true,0,0,260},graphics::GrowableMeshLayer::FarBase),error.c_str());
-    Triangles far_triangles;append_triangles(far_triangles,far);
-    require(far_triangles==expected,"uncertified FarBase changed geometry or surface colour");
     std::set<building::BuildingId> ids;
     for (const auto& tile:scene.tiles) {
         const auto geometry=tile->decoded_geometry();
@@ -756,6 +751,42 @@ int main(int argc,char** argv) {
             "panning dropped building IDs");
         require(panned->rebuilt_tiles==0&&panned->reused_tiles==3,
             "panning rebuilt identical certified body shells");
+        // A live camera can replace individual immutable pages by projected
+        // size. Accepted building IDs and the old published scene must remain
+        // valid throughout tier changes and repeated requests.
+        graphics::RoadCamera lod_camera;
+        lod_camera.projection=graphics::CameraProjection::Orthographic;
+        lod_camera.world_height=2560;
+        const auto far_view=graphics::building_base_view(lod_camera,1024);
+        distance_worker.request(system,catalog,root,terrain,900,77,
+            graphics::GrowableMeshLayer::CompactBase,{},far_view);
+        const auto far_scene=drain(distance_worker);
+        require(far_scene && far_scene->metrics.rendered_building_ids==full->metrics.rendered_building_ids &&
+            std::all_of(far_scene->tiles.begin(),far_scene->tiles.end(),[](const auto& tile){
+                return tile->lod==graphics::BuildingBaseLod::Far && tile->index_count()!=0;
+            }),"far page transition lost a building or failed to select far geometry");
+        distance_worker.request(system,catalog,root,terrain,900,77,
+            graphics::GrowableMeshLayer::CompactBase,{},far_view);
+        const auto same_far=drain(distance_worker);
+        require(same_far && same_far->rebuilt_tiles==0 && same_far->reused_tiles==3,
+            "unchanged projected-size demand rebuilt far pages");
+        lod_camera.world_height=32768;
+        const auto district_view=graphics::building_base_view(lod_camera,1024);
+        distance_worker.request(system,catalog,root,terrain,900,77,
+            graphics::GrowableMeshLayer::CompactBase,{},district_view);
+        const auto district_scene=drain(distance_worker);
+        require(district_scene && district_scene->metrics.rendered_building_ids==full->metrics.rendered_building_ids &&
+            std::all_of(district_scene->tiles.begin(),district_scene->tiles.end(),[](const auto& tile){
+                return tile->lod==graphics::BuildingBaseLod::District && tile->index_count()!=0;
+            }),"district page transition lost a building");
+        require(std::all_of(far_scene->tiles.begin(),far_scene->tiles.end(),[](const auto& tile){
+                return tile->lod==graphics::BuildingBaseLod::Far && tile->index_count()!=0;
+            }),"district replacement mutated the previous published scene");
+        distance_worker.request(system,catalog,root,terrain,900,77,
+            graphics::GrowableMeshLayer::CompactBase,{},far_view);
+        const auto returned_far=drain(distance_worker);
+        require(returned_far && returned_far->metrics.rendered_building_ids==full->metrics.rendered_building_ids,
+            "zooming back into a district lost a building");
         // Bounds must contain the shader-transformed geometry, including the
         // foundation's independent vertical scale and rotated roof/attachments.
         graphics::FallbackBuildingMeshAtlas atlas;

@@ -1,6 +1,5 @@
-// Low material quality, aerial city cameras only. Keep geometry and
-// mipmapped albedo; avoid room parallax, procedural relief and multi-lobe sky
-// integration once their features occupy less than a pixel.
+// Ordinary city overview material. Window frames, recesses and surface grain
+// come from the existing mipmapped colour atlases.
 float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
     if(leafSpray(input)) clip(leafSprayMask(input));
     const float3 sun=normalize(sunDirection);
@@ -58,6 +57,39 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
                 float3(input.roadCoordinates,float(dark)),3.0f).rgb*3.0f;
     }
     if(analyticPane) albedo=lerp(float3(.042f,.052f,.061f),albedo*.38f,.55f);
+    // Far shells carry a facade on the wall itself, using the same baked
+    // window image as the detailed model. Filter the opening as well as the
+    // image so rows converge to a continuous wall when viewed from far away.
+    float facadeOpening=0.0f;
+    float2 facadeCell=0.0f.xx;
+    if(authored&&!ground&&!clearPane&&!window&&!analyticPane&&
+        (input.assetMaterial&0xff01U)==0x5a00U&&roadTextureSliceCount>=16U) {
+        const float2 tangent=normalize(float2(normal.z,-normal.x));
+        const float2 facade=float2(dot(input.worldPosition.xz,tangent)/3.25f,
+            input.worldPosition.y/3.2f);
+        facadeCell=floor(facade);
+        const float2 local=frac(facade)-.5f;
+        const float footprint=max(length(ddx(facade)),length(ddy(facade)));
+        const float aa=clamp(footprint,.008f,.15f);
+        facadeOpening=(1-smoothstep(.34f-aa,.34f+aa,abs(local.x)))*
+            (1-smoothstep(.28f-aa,.28f+aa,abs(local.y)));
+        facadeOpening=lerp(facadeOpening,.25f,smoothstep(.30f,.85f,footprint));
+        const float2 scale=float2(.68f,.56f);
+        const float2 uv=saturate(local/scale+.5f);
+        const float3 pane=sampleMaterialTextureGrad(float3(uv,14.0f),
+            ddx(facade)/scale,ddy(facade)/scale).rgb;
+        albedo=lerp(albedo,.037f+pane*.28f,facadeOpening*.91f);
+    }
+    // Roof normal is the snow-retention mask. Keep regional accumulation
+    // and aspect, with one broad breakup field and no relief evaluation.
+    if(authored&&!clearPane&&!window&&!analyticPane&&normal.y>.44f) {
+        const float cover=snowOnSurface(input.worldPosition,normal);
+        if(cover>.001f) {
+            const float mottling=cinemaNoise(input.worldPosition.xz*.53f+113.0f);
+            const float snow=smoothstep(.10f,.73f,cover+(mottling-.5f)*.15f);
+            albedo=snowAlbedo(albedo,snow);
+        }
+    }
     const float shadow=directionalShadowFactor(input.worldPosition,normal);
     const float hemi=saturate(normal.y*.5f+.5f);
     const float3 moon=normalize(float3(-sun.x,max(.32f,sun.y),-sun.z));
@@ -77,6 +109,12 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
     else if(window||analyticPane) lit+=environment*(.30f+.40f*fresnel);
     else lit+=sunColor*pow(saturate(dot(reflect(-sun,normal),view)),16.0f)*
         reflectivity*.12f*daylight*shadow;
+    if(facadeOpening>.001f) {
+        const float occupancy=water_hash01(facadeCell,seedLo^seedHi,1.0f);
+        const float litRoom=step(.68f,occupancy);
+        lit+=facadeOpening*(environment*.22f+
+            float3(.65f,.43f,.22f)*litRoom*nightFactor*.54f*disasterTuning.w);
+    }
     [branch] if(!ground&&!clearPane&&nightFactor>.001f) {
         const uint room=windowRoomHash(input,normal);
         const uint use=(input.assetMaterial>>16U)&3U;
@@ -130,9 +168,15 @@ float4 shadeAerialAuthored(PixelInput input, bool clearPane) {
 // the full material path. An unused return strips colour work in the prepass.
 float4 evaluateAerialAuthoredOpaqueCoverage(PixelInput input) {
     prepareBakedLod(input,true);
+    clipRetailOperation(input);
+    clipSmallOptionalProp(input,cameraOriginXZ);
     clip(is_authored_clear_glazing(input.traffic,input.roadProfile,input.assetMaterial)?-1.0f:1.0f);
     clip(is_vehicle_clear_glazing(input.traffic,input.roadFlags)?-1.0f:1.0f);
     return shadeAerialAuthored(input,false);
+}
+float4 aerialBuildingDetailPS(PixelInput input) : SV_TARGET {
+    clip(trueOverlayTransparency(input)?-1.0f:1.0f);
+    return evaluateAerialAuthoredOpaqueCoverage(input);
 }
 float4 aerialAuthoredOpaquePS(PixelInput input) : SV_TARGET {
     return evaluateAerialAuthoredOpaqueCoverage(input);

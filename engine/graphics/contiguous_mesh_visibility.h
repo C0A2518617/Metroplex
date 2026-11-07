@@ -39,7 +39,13 @@ inline std::vector<MeshVisibilityRange> contiguous_mesh_visibility_ranges(
             const auto tag = authored_tags && (mesh.structural_values.size()!=mesh.vertices.size() ||
                 (source_tag!=30U && source_tag!=31U && source_tag!=50U && source_tag!=52U)) ? 254U : source_tag;
             const bool city = is_optional_city_prop(tag, vertex.road_profile, vertex.asset_material);
-            const bool roadside = vertex.road_profile != 0U && (vertex.road_flags & (1U<<31U)) &&
+            // VS can decode authored profiles and smooth actor profiles to
+            // zero before the pixel fade. Do not infer a roadside fade from
+            // those input bits when the shader may never apply one.
+            const bool smooth_actor = (tag == 30U || tag == 31U || tag == 50U) &&
+                (vertex.road_flags & (1U<<15U));
+            const bool roadside = tag != 254U && !smooth_actor && vertex.road_profile != 0U &&
+                (vertex.road_flags & (1U<<31U)) &&
                 !(vertex.road_flags & ((1U<<28U)|(1U<<29U)|(1U<<30U)));
             all_optional &= city || roadside;
             fade_end = std::max(fade_end, city ? 320.F : 640.F);
@@ -55,6 +61,18 @@ inline std::vector<MeshVisibilityRange> contiguous_mesh_visibility_ranges(
                 const auto margin = std::max(.25F, std::abs(position[axis]) * 1.e-6F);
                 bounds.minimum[axis] = std::min(bounds.minimum[axis], position[axis] - margin);
                 bounds.maximum[axis] = std::max(bounds.maximum[axis], position[axis] + margin);
+            }
+            // Bicycle fade uses its shared world-space anchor rather than
+            // interpolated vertex position. Include it so a distant box can
+            // never reject a bicycle whose anchor is still inside the fade.
+            if (city && vertex.road_profile == 0xe5000000U) {
+                for (const auto axis : {0U, 2U}) {
+                    const auto anchor = vertex.road_coordinates[axis == 0U ? 0U : 1U];
+                    if (!std::isfinite(anchor)) { valid = false; break; }
+                    const auto margin = std::max(.25F, std::abs(anchor) * 1.e-6F);
+                    bounds.minimum[axis] = std::min(bounds.minimum[axis], anchor - margin);
+                    bounds.maximum[axis] = std::max(bounds.maximum[axis], anchor + margin);
+                }
             }
         }
         if (!valid) {

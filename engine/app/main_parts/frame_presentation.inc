@@ -63,6 +63,15 @@
                 if (wind_hdr_fixture_target_height)
                     camera.target_height = *wind_hdr_fixture_target_height;
                 renderer.set_camera(camera, stable_metro_band);
+                if (!perf_legacy_building_updates && !playable_city_capture) {
+                    const auto view = graphics::building_base_view(camera,static_cast<std::uint32_t>(window.height()));
+                    const auto key = graphics::building_base_view_revision(view);
+                    if (key != construction_base_view_key) {
+                        construction_base_view = view;
+                        construction_base_view_key = key;
+                        construction_recheck = true;
+                    }
+                }
                 if (quality_lit) {
                     const auto eye = camera.eye_position();
                     const double dx = eye[0] - camera.center_x, dz = eye[2] - camera.center_y;

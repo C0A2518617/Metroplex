@@ -828,6 +828,10 @@ int main() {
     if(optional_range_faded(optional,0,0,1))return 60;
     optional.minimum[0]=321;
     if(!optional_range_faded(optional,0,0,1) || optional_range_faded(optional,0,0,2))return 61;
+    optional.minimum[0]=280;
+    if(optional_range_nearly_faded(optional,0,0,1))return 100;
+    optional.minimum[0]=290;
+    if(!optional_range_nearly_faded(optional,0,0,1))return 101;
     optional.optional_fade_end=0;
     if(optional_range_faded(optional,0,0,1))return 62;
     if(gpu_render_scale(1,.7F,3,true,false)!=.7F ||
@@ -844,6 +848,26 @@ int main() {
     optional_mesh.vertices[3].asset_material=0;
     optional_ranges=contiguous_mesh_visibility_ranges(optional_mesh,1);
     if(optional_ranges[1].optional_fade_end!=0)return 66;
+    // The bicycle's fade is evaluated from its anchor, which can be closer to
+    // the camera than any vertex in its current index block.
+    for(auto& v:optional_mesh.vertices) {
+        v.asset_material=0x80000040U;v.road_profile=0xe5000000U;
+        v.position[0]=400.F;v.road_coordinates[0]=300.F;
+    }
+    optional_ranges=contiguous_mesh_visibility_ranges(optional_mesh,1);
+    if(optional_range_faded(optional_ranges[0],0,0,1))return 95;
+    std::array<float,20> projected_camera{};
+    projected_camera[0]=projected_camera[5]=projected_camera[15]=1.F;
+    MeshVisibilityRange tiny{0,3,{0,0,0},{.0001F,.0001F,0},320};
+    if(!subpixel_optional_range(tiny,projected_camera,1920,1080,.25F))return 96;
+    tiny.maximum[0]=.1F;
+    if(subpixel_optional_range(tiny,projected_camera,1920,1080,.25F))return 97;
+    tiny.maximum[0]=.0001F;tiny.optional_fade_end=0;
+    if(subpixel_optional_range(tiny,projected_camera,1920,1080,.25F))return 98;
+    tiny.optional_fade_end=320;projected_camera[15]=0.F;projected_camera[14]=1.F;
+    if(subpixel_optional_range(tiny,projected_camera,1920,1080,.25F))return 99;
+    optional_mesh.vertices[3].asset_material=0;
+    optional_ranges=contiguous_mesh_visibility_ranges(optional_mesh,1);
     std::vector<std::pair<unsigned,unsigned>> draws;
     draw_selected_ranges(optional_ranges,[](const auto& r){return r.optional_fade_end==0;},
         [&](unsigned first,unsigned count){draws.emplace_back(first,count);});

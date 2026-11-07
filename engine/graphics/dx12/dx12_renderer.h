@@ -1187,6 +1187,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_billboard_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> opaque_overlay_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> aerial_building_detail_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> opaque_overlay_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_transparent_pipeline_state_;
@@ -1608,9 +1609,10 @@ private:
         std::vector<MeshVisibilityRange> smoke_ranges;
         std::vector<MeshVisibilityRange> next_smoke_ranges;
         std::vector<MeshVisibilityRange> colour_ranges, next_colour_ranges;
-        // CPU index selections travel with the matching current/pending GPU
-        // generation; the original geometry and shadow ranges stay intact.
-        OverlayPassRanges overlay_pass_ranges, next_overlay_pass_ranges;
+        // Pass bins travel with their matching current/pending GPU generation.
+        // The temporary index copy is released once staging completes.
+        OverlayPassBins overlay_pass_bins, next_overlay_pass_bins;
+        std::vector<std::uint32_t> staging_indices;
         std::size_t bytes = 0, next_bytes = 0;
         std::uint64_t last_used = 0;
         std::uint64_t generation = 0, city_epoch = 0;
@@ -1832,7 +1834,8 @@ private:
         std::unique_ptr<Dx12Buffer> vertices, indices, traffic;
     };
     RegionalTransportBatch regional_transport_static_, regional_transport_vehicles_;
-    OverlayPassRanges props_pass_ranges_, debris_pass_ranges_;
+    OverlayPassBins props_pass_bins_, debris_pass_bins_;
+    std::vector<MeshVisibilityRange> props_colour_ranges_, debris_colour_ranges_;
     MeshVisibilityRange props_bounds_{}, debris_bounds_{};
     std::uint64_t props_revision_ = 1;
     std::uint64_t props_buffer_revisions_[frame_count]{};

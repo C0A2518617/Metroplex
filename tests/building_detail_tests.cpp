@@ -46,6 +46,50 @@ void combined_equal(const graphics::RoadRenderMesh& full, const graphics::RoadRe
 struct OverlayAuditCounters {
     std::size_t triangles = 0, submitted = 0, fallback_meshes = 0;
 };
+void check_compact_overlay_bins() {
+    graphics::RoadRenderMesh mesh;
+    // Interleave opaque, transparent, and ambiguous triangles across two
+    // culling blocks; the latter must appear once in each colour stream.
+    mesh.vertices.resize(15);
+    for (std::uint32_t i = 0; i < 15; ++i) {
+        mesh.indices.push_back(i);
+        mesh.vertices[i].color[3] = i < 3 || (i >= 9 && i < 12) ? 1.F :
+            i < 6 || i >= 12 ? .4F : .999F;
+    }
+    const std::vector<std::uint8_t> tags(mesh.vertices.size(),254U);
+    const std::vector<graphics::MeshVisibilityRange> ranges{{0U,6U},{6U,9U}};
+    const auto bins = graphics::build_overlay_pass_bins(mesh,tags,ranges);
+    require(bins.usable && !bins.upload_indices.empty(),"mixed overlay bins were not built");
+    require(std::equal(mesh.indices.begin(),mesh.indices.end(),bins.upload_indices.begin()),
+        "compact overlay bins changed the original shadow index prefix");
+    for (unsigned pass = 0; pass < 2U; ++pass) {
+        for (unsigned excluded = 0; excluded < 3U; ++excluded) {
+            std::vector<std::uint32_t> expected, actual;
+            for (std::size_t r = 0; r < ranges.size(); ++r) {
+                if (r == excluded) continue;
+                for (std::size_t first = ranges[r].first; first < ranges[r].first+ranges[r].count; first += 3U) {
+                    const auto membership = graphics::overlay_pass_detail::classify(mesh,tags,first);
+                    if ((pass == 0U && membership == graphics::overlay_pass_detail::Membership::transparent) ||
+                        (pass == 1U && membership == graphics::overlay_pass_detail::Membership::opaque)) continue;
+                    expected.insert(expected.end(),mesh.indices.begin()+first,mesh.indices.begin()+first+3U);
+                }
+            }
+            graphics::draw_overlay_pass_bins(bins,ranges,pass == 0U ? graphics::OverlayPass::opaque :
+                graphics::OverlayPass::transparent,[&](const auto& range) {
+                    return excluded >= ranges.size() || range.first != ranges[excluded].first;
+                },[&](std::uint32_t first,std::uint32_t count) {
+                    require(first <= bins.upload_indices.size() && count <= bins.upload_indices.size()-first,
+                        "overlay bin escaped the uploaded index buffer");
+                    actual.insert(actual.end(),bins.upload_indices.begin()+first,bins.upload_indices.begin()+first+count);
+                });
+            require(actual == expected,"compact overlay bins lost or reordered a colour-pass triangle");
+        }
+    }
+    auto bad_ranges = ranges;
+    bad_ranges[1].first += 3U;
+    require(!graphics::build_overlay_pass_bins(mesh,tags,bad_ranges).usable,
+        "noncontiguous overlay ranges must fall back to the original submission");
+}
 void check_overlay_partition(const graphics::RoadRenderMesh& mesh, OverlayAuditCounters& totals) {
     const auto tags = graphics::authored_surface_tags(mesh);
     const auto ranges = graphics::build_overlay_pass_ranges(mesh, tags);
@@ -98,6 +142,7 @@ std::optional<graphics::BuildingDetailResult> drain(graphics::AsyncBuildingDetai
 }
 int main() {
     try {
+        check_compact_overlay_bins();
         using assets::GrowableBuildingDensity;
         using assets::GrowableBuildingUse;
         const std::array<float, 3> palette_base{.52F, .56F, .57F};
