@@ -345,7 +345,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     }
     color.rgb = applyVisualState(color.rgb, input.visualFlags);
     const float materialLuma=dot(color.rgb,float3(.2126f,.7152f,.0722f));
-    const float roughness=buildingSurfaceRoughness(input.surface,slice,
+    float roughness=buildingSurfaceRoughness(input.surface,slice,
         input.visualFlags,materialLuma);
     if(input.surface==SurfaceWindow) {
         // Daylight glass has stable room-by-room value and a few closed,
@@ -394,8 +394,16 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         }
     }
     if (debugMode == 0U && (input.surface == SurfaceRoof ||
-        input.surface == SurfaceTileRoof || input.surface == SurfaceMetalRoof))
-        color.rgb = snowAlbedo(color.rgb, snowOnSurface(input.worldPosition, normal));
+        input.surface == SurfaceTileRoof || input.surface == SurfaceMetalRoof)) {
+        const float cover = snowOnSurface(input.worldPosition, normal);
+        if (cover > .001f) {
+            const float snow = snowPatchCoverage(cover, input.worldPosition, 1.35f);
+            const float relief = snowMicroRelief(input.worldPosition.xz, .26f);
+            color.rgb = snowAlbedo(color.rgb, snow) * (1.0f + relief * snow * .12f);
+            normal = cinemaBump(normal, input.cameraRelativePosition, relief, .018f * snow);
+            roughness = lerp(roughness, .82f, snow);
+        }
+    }
     color.rgb = applyCityLighting(color.rgb,input.surface,input.visualFlags,
         input.worldPosition,normal,roughness,materialLuma);
     // Opt-in branch routing diagnostic. The post pass exposes this scene-linear

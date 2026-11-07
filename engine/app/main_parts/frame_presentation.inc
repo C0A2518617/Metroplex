@@ -1748,13 +1748,15 @@
                     if (target != nullptr &&
                         renderer.frame_serial() >= road_lod_retry_after_frame[target_index]) {
                         target->set_selected(selected);
-                        (void)target->set_traffic_visible(
-                            transport_view && transport_view_mode >= 4U);
-                        // Hidden LODs in the normal city view do not display flow
-                        // colours. Do not aggregate/hash/map the whole road network
-                        // at render frequency just to discard its display values.
-                        if (transport_view && transport_view_mode >= 4U)
-                            (void)target->update_traffic(routing.all_segment_statistics());
+                        const bool traffic_view = transport_view && transport_view_mode >= 4U;
+                        const bool snow_tracks = weather_state == graphics::WeatherState::Snow ||
+                            snow_cover.amount() > .01;
+                        const bool road_material_changed =
+                            target->set_traffic_visible(traffic_view, snow_tracks);
+                        // Prime a staged LOD once. The active road pages receive
+                        // subsequent flow changes through the normal assignment path.
+                        if (road_material_changed && (traffic_view || snow_tracks))
+                            (void)target->update_traffic(traffic_statistics_for_frame());
                         std::size_t road_prewarm_upload_bytes = 0U;
                         bool road_capacity_rejected = false;
                         ready_road_lod_gpu[target_index] = renderer.stage_road_lod(
@@ -1806,14 +1808,13 @@
                                 road_cache = std::move(*target);
                                 target.reset();
                                 active_road_lod = upload_desired_road_lod;
-                                if (!(transport_view && transport_view_mode >= 4U))
-                                    (void)road_cache.update_traffic(routing.all_segment_statistics());
+                                (void)road_cache.update_traffic(traffic_statistics_for_frame());
                                 ready_road_lod_gpu[target_index] = false;
                                 // Destruction of the previous LOD can release hundreds of
                                 // megabytes of vector storage. Retire it on the same serial
                                 // worker after generation instead of charging the switch frame.
                                 road_lod_prewarm_jobs.submit_named("road/overview prewarm", [retired = std::move(retired)] {});
-                                page_upload_required = false;
+                                page_upload_required = road_cache.metrics().dirty_traffic_pages != 0U;
                                 core::log_format(core::LogLevel::Info,
                                     "Road LOD activation {} completed in {:.3f} ms",
                                     static_cast<unsigned>(active_road_lod),

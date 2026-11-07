@@ -95,6 +95,7 @@ struct PixelInput {
     nointerpolation float4 retailCircuits : TEXCOORD10; // Per-primitive work/sales/emission/state.
     float3 retailLowIrradiance : TEXCOORD11; // Low uses vertex lighting; High/Photo retain per-pixel falloff.
     nointerpolation float3 canopyAnchor : TEXCOORD16;
+    nointerpolation float roadSnowWear : TEXCOORD17;
     float4 canopyLighting : TEXCOORD13; // world terrain normal; interpolated cloud visibility
 #if METROPLEX_WIND_HDR_V1
     nointerpolation float emissionHdrV1 : TEXCOORD12;
@@ -534,10 +535,14 @@ PixelInput main(VertexInput input) {
         input.traffic == 30U || input.traffic == 31U || input.traffic == 50U ||
         input.traffic == 51U || input.traffic == 52U || input.traffic == 53U ||
         (input.traffic >= 60U && input.traffic <= 69U);
-    output.color = input.traffic == 254U || authoredRailColor ?
-        input.vertexColor : trafficColor(input.traffic);
+    const bool snowRoad = input.roadProfile != 0U &&
+        input.traffic >= 128U && input.traffic < 160U;
+    const uint traffic = snowRoad ? (input.traffic >= 144U ? 40U : 0U) : input.traffic;
+    output.roadSnowWear = snowRoad ? float(input.traffic & 15U) / 15.0f : 0.0f;
+    output.color = traffic == 254U || authoredRailColor ?
+        input.vertexColor : trafficColor(traffic);
     output.worldPosition = input.position;
-    output.traffic = input.traffic;
+    output.traffic = traffic;
     output.roadCoordinates = input.roadCoordinates;
     const bool smoothActor = (input.traffic == 30U || input.traffic == 31U || input.traffic == 50U) &&
         (input.roadFlags & (1U << 15U)) != 0U;
@@ -3126,8 +3131,13 @@ float4 shadeSurface(PixelInput input) {
         if (debugMode == 0U && !clearAssetGlass && !assetWindowGraphic &&
             !analyticPane && !organicBark && emission < .01f && input.color.a >= .999f) {
             const float cover = snowOnSurface(input.worldPosition, normal);
-            assetAlbedo = snowAlbedo(assetAlbedo, cover);
-            roughness = lerp(roughness, .83f, cover);
+            if (cover > .001f) {
+                const float snow = snowPatchCoverage(cover, input.worldPosition,
+                    parcelGroundSurface ? 2.6f : 1.15f);
+                const float relief = snowMicroRelief(input.worldPosition.xz, .30f);
+                assetAlbedo = snowAlbedo(assetAlbedo, snow) * (1.0f + relief * snow * .13f);
+                roughness = lerp(roughness, .85f, snow);
+            }
         }
         float3 reflectedLight = saturate(assetAlbedo * lighting +
             specular * reflectivity * 1.10f * sunColor * daylight * shadow +
@@ -4027,8 +4037,52 @@ float4 shadeSurface(PixelInput input) {
         (input.roadProfile != 0U || input.traffic == 40U || input.traffic == 41U ||
             overviewStructure || overviewTransport || pvLandscape)) {
         float3 normal = surfaceNormal(input);
-        if (debugMode == 0U && !(input.traffic >= 1U && input.traffic <= 5U))
-            lit = snowAlbedo(lit, snowOnSurface(input.worldPosition, normal) * .84f);
+        float roadSnow = 0.0f;
+        float winterSlush = 0.0f;
+        if (debugMode == 0U && input.traffic != 41U && input.traffic != 255U &&
+            !(input.traffic >= 1U && input.traffic <= 5U)) {
+            const float cover = snowOnSurface(input.worldPosition, normal);
+            if (cover > .001f) {
+                const uint element = (input.roadFlags >> 8U) & 255U;
+                const bool junction = (input.roadFlags & 1U) != 0U;
+                const bool carriageway = (input.roadProfile != 0U && element == 0U) ||
+                    input.traffic == 47U;
+                const float wear = input.roadSnowWear;
+                const float laneWidth = input.materialTint.g;
+                const bool lane = carriageway && !junction && input.materialTint.b >= 1.0f;
+                const float edgeBreakup = snowMicroRelief(input.worldPosition.xz, .83f);
+                const float tyreOffset = min(.76f, laneWidth * .27f);
+                const float across = abs(input.materialTint.r);
+                const float tyreDistance = abs(across - tyreOffset) + edgeBreakup * .14f;
+                const float aa = max(.035f, fwidth(input.materialTint.r) * .65f);
+                const float rut = (1.0f - smoothstep(.07f - aa, .25f + aa, tyreDistance)) *
+                    (1.0f - smoothstep(.21f, .9f, aa));
+                // The visual plough pass favours through routes. Local
+                // streets depend on their own directional traffic instead.
+                const float priority = input.roadProfile >= 4U ? .95f :
+                    input.roadProfile == 3U ? .82f : input.roadProfile == 2U ? .40f : 0.0f;
+                const float clearing = carriageway ? max(
+                    smoothstep(.30f, .90f, wear) * lerp(.99f, .87f, snowTuning.y),
+                    priority * lerp(.97f, .77f, snowTuning.y)) : 0.0f;
+                const float shoulders = lane ? smoothstep(.80f, 1.0f,
+                    across * 2.0f / max(.5f, laneWidth) + edgeBreakup * .15f) *
+                    smoothstep(.36f, .76f, abs(input.roadCoordinates.x)) : 0.0f;
+                const float cut = max(clearing * (1.0f - shoulders * .31f),
+                    saturate(wear * 1.38f) * (lane ? rut : .25f));
+                const float retention = carriageway ? (junction ? .79f : .95f) : 1.08f;
+                const float snow = snowPatchCoverage(cover * retention,
+                    input.worldPosition, carriageway ? 1.75f : 1.6f);
+                roadSnow = snow * (1.0f - cut);
+                winterSlush = carriageway ? snow * cut : 0.0f;
+                const float grit = (carriageway ? .14f * wear : .035f) *
+                    (1.0f - snowTuning.y * .46f);
+                const float3 snowColor = lerp(float3(.79f, .84f, .89f),
+                    float3(.46f, .43f, .39f), grit);
+                lit = lerp(lit, snowColor * (1.0f + edgeBreakup * .19f), roadSnow);
+                normal = cinemaBump(normal, input.cameraRelativePosition,
+                    edgeBreakup + shoulders * clearing * .50f, roadSnow * .045f);
+            }
+        }
         const float3 roadAlbedo = lit;
         if (materialTuning.w <= 1.0f && materialTuning.y > 0.0f &&
             input.roadProfile != 0U && input.traffic == 0U && normal.y > .7f) {
@@ -4060,7 +4114,9 @@ float4 shadeSurface(PixelInput input) {
             reflectionGuide=wetness*(elementType == 1U ? .30f : .10f);
         float roughness = elementType == 0U ? 0.82f :
             (elementType == 1U ? 0.90f : (elementType == 2U ? 0.88f : 0.92f));
-        roughness = clamp(lerp(roughness, max(0.24f, roughness * 0.44f), wetness) *
+        const float roadWetness = max(wetness * (1.0f - roadSnow * .92f), winterSlush * .72f);
+        roughness = lerp(roughness, .83f, roadSnow);
+        roughness = clamp(lerp(roughness, max(0.24f, roughness * 0.44f), roadWetness) *
             materialTuning.x, .12f, .96f);
         // Exact fragment-to-eye ray; the former fixed +Y view ignored the camera.
         const float3 roadView = normalize(cameraEyeRelative - input.cameraRelativePosition);
@@ -4068,8 +4124,8 @@ float4 shadeSurface(PixelInput input) {
             normalize(sunDirection), roughness, .04f);
         const float roadMoonSpec = cinemaSpecularLobe(normal, roadView,
             moonDirection, roughness, .04f);
-        lit *= 1.0f - wetness * (elementType <= 2U ? 0.18f : 0.08f);
-        lit = saturate(lit + roadSpec * lerp(1.0f, 1.8f, wetness) * sunColor * daylight +
+        lit *= 1.0f - roadWetness * (elementType <= 2U ? 0.18f : 0.08f);
+        lit = saturate(lit + roadSpec * lerp(1.0f, 1.8f, roadWetness) * sunColor * daylight +
             roadMoonSpec * 0.36f * moonColor);
         const uint roadFurnitureMask = (1U << 26U) | (1U << 27U) | (1U << 28U) |
             (1U << 29U) | (1U << 30U) | (1U << 31U);
@@ -4084,14 +4140,14 @@ float4 shadeSurface(PixelInput input) {
             const float aggregate=dot(roadAlbedo,float3(.2126f,.7152f,.0722f));
             const float3 materialNormal=normal;
             const float3 roadEnv = cinemaSurfaceEnvironment(materialNormal, viewToEye,
-                normalize(sunDirection), sunColor, daylight, wetness,
+                normalize(sunDirection), sunColor, daylight, roadWetness,
                 lerp(roughness, 0.58f, 0.35f), 0.038f);
             const float3 roadDirect=maintenance_cover_element(elementType) ?
                 cinemaBareMetal(roadAlbedo,materialNormal,viewToEye,
-                    normalize(sunDirection),.65f,sunColor,daylight,nightFactor,wetness,shadow) :
-                roadAlbedo * cinemaAmbient(materialNormal, daylight, nightFactor * nightAmbientScale(), wetness)+
+                    normalize(sunDirection),.65f,sunColor,daylight,nightFactor,roadWetness,shadow) :
+                roadAlbedo * cinemaAmbient(materialNormal, daylight, nightFactor * nightAmbientScale(), roadWetness)+
                 cinemaDirect(roadAlbedo,materialNormal,viewToEye,normalize(sunDirection),
-                    roughness,.038f)*sunColor*3.5f*(1-wetness*.68f)*daylight * shadow +
+                    roughness,.038f)*sunColor*3.5f*(1-roadWetness*.68f)*daylight * shadow +
                 roadEnv * (0.42f + 0.58f * shadow);
             const float3 cinematicRoad =
                 roadDirect;
@@ -4276,10 +4332,16 @@ float4 shadeSurface(PixelInput input) {
             albedo=lerp(albedo,albedo*float3(1.02f,.93f,.89f),.22f);
         }
         if (foliage && debugMode == 0U) {
-            // Crown and proxy use the same broad response across tree LODs.
-            const float cover = snowRegionalCover(input.worldPosition) *
-                (.36f + .64f * saturate(n.y));
-            albedo = snowAlbedo(albedo, cover * .88f);
+            // Green needles and shaded crown interiors show between loaded
+            // boughs. Keep the crown tint through the resident-tree LODs.
+            const float cover = snowRegionalCover(input.worldPosition);
+            if (cover > .001f) {
+                const float crown = (.27f + .73f * smoothstep(.12f, .92f, n.y)) *
+                    (1.0f - crownDepth * .24f);
+                const float snow = snowPatchCoverage(cover * crown,
+                    input.worldPosition + float3(0.0f, 0.0f, input.worldPosition.y * .43f), 1.9f);
+                albedo = snowAlbedo(albedo, snow * .88f);
+            }
         }
         // Distant, resident crowns lose their internal leaf layers to pixel
         // filtering. Retain a soft underside occlusion and reduce the ambient

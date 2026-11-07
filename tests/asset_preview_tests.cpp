@@ -2951,7 +2951,7 @@ int main(int argc,char** argv) {
     CHECK(roadLighting.find("input.roadProfile != 0U && input.traffic == 0U") !=
             std::string::npos &&
         roadLighting.find("roadFurnitureMask") != std::string::npos &&
-        roadLighting.find("cinemaAmbient(materialNormal, daylight, nightFactor * nightAmbientScale(), wetness)") !=
+        roadLighting.find("cinemaAmbient(materialNormal, daylight, nightFactor * nightAmbientScale(),") !=
             std::string::npos &&
         roadLighting.find("cinemaDirect(roadAlbedo") != std::string::npos &&
         roadLighting.find("daylight * shadow") != std::string::npos &&

@@ -1379,8 +1379,13 @@
                 // V/C transport modes opt into the segment tint.
                 const bool road_traffic_tint_visible = transport_view &&
                     transport_view_mode >= 4U;
-                if (road_cache.set_traffic_visible(road_traffic_tint_visible))
+                const bool road_snow_tracks = weather_state == graphics::WeatherState::Snow ||
+                    snow_cover.amount() > .01;
+                if (road_cache.set_traffic_visible(road_traffic_tint_visible, road_snow_tracks)) {
+                    if (road_snow_tracks)
+                        (void)road_cache.update_traffic(routing.all_segment_statistics());
                     page_upload_required = true;
+                }
                 if (!ui_icon_capture_path.empty()) force_ui_icon_showcase();
                 std::optional<terrain::TerrainBrush> terrain_brush;
                 if (window.consume_key(VK_OEM_PLUS)) terrain_brush = terrain::TerrainBrush{terrain::TerrainEditOperation::RaiseLower,

@@ -1528,27 +1528,33 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             surface_roughness = lerp(surface_roughness, .12f, paddyFlood);
         }
     }
-    // Seasonal snow cover (presentation only, after the material cache): the
-    // snowline falls from ~1500 m in summer to ~600 m in deep winter, and
-    // already caps the highest peaks by late October. Gentle and north-facing
-    // slopes hold snow; faces steeper than ~45 degrees shed it.
-    if (debugMode == 0U) {
-        const float winterness = saturate(snowTuning.z + seasonalGround.y * .45f);
-        const float snowline = 1500.0f - 900.0f * winterness;
-        const float snowSlope = degrees(acos(saturate(normal.y)));
-        const float snowHold = 1.0f - smoothstep(38.0f, 56.0f, snowSlope);
-        const float northFacing = dot(normal.xz, float2(0.0f, 1.0f));
-        const float snowEdge = terrain_hash01(input.worldPosition.xz, seed ^ 0x534e4f57U, 160.0f);
-        const float mountainSnow = smoothstep(snowline - 110.0f, snowline + 110.0f,
-            altitude + (snowEdge - .5f) * 110.0f + northFacing * 90.0f) * snowHold;
-        const float snowAmount = max(mountainSnow, snowOnSurface(input.worldPosition, normal));
-        color = lerp(color, float3(.86f, .88f, .92f), snowAmount);
-        surface_roughness = lerp(surface_roughness, .55f, snowAmount);
-    }
     const float3 sun = normalize(sunDirection);
+    const float shadow = shadowFactor(input.worldPosition, normal);
+    // Apply after the material cache. Preserve the dark wet margin at the
+    // waterline, and let exposed rock and sunnier slopes emerge on a thaw.
+    if (debugMode == 0U && cameraWorldHeight < 900000.0f) {
+        float cover = snowOnSurface(input.worldPosition, normal);
+        if (cover > .001f) {
+            const float exposed = saturate(dot(normal, sun)) * daylight * shadow *
+                (1.0f - snowTuning.y);
+            // Cached dry pages omit the shore classification. Use the
+            // continuous sea-level distance on coastal maps so the snow
+            // margin matches the native terrain across page boundaries.
+            const bool coast = fixture == 3U || fixture == 5U || fixture == 6U;
+            const float bank = coast ? smoothstep(.06f, 1.35f, altitude) :
+                (water_type != 0 ? smoothstep(-.12f, .9f, -input.waterDepth) : 1.0f);
+            cover *= bank * (1.0f - exposed * .17f);
+            const float snow = snowPatchCoverage(cover, input.worldPosition, 8.0f);
+            const float relief = snowMicroRelief(input.worldPosition.xz, .65f);
+            color = snowAlbedo(color, snow) * (1.0f + relief * snow * .10f);
+            const float3 position = float3(input.worldPosition.x - cameraOriginXZ.x,
+                input.worldPosition.y, input.worldPosition.z - cameraOriginXZ.y);
+            normal = cinemaBump(normal, position, relief, .035f * snow);
+            surface_roughness = lerp(surface_roughness, .72f, snow);
+        }
+    }
     const float ndotl = saturate(dot(normal, sun));
     const float hemi = saturate(normal.y * 0.5f + 0.5f);
-    const float shadow = shadowFactor(input.worldPosition, normal);
     const float cloudSun=cinemaCloudShadow(input.worldPosition,sun,
         waterTuning.w,vegetationTuning.w,weatherWetness());
     const float3 moonDirection = normalize(float3(-sun.x, max(0.32f, sun.y), -sun.z));
@@ -1750,6 +1756,16 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         aerialAlbedo = lerp(aerialAlbedo, exposedRock,
             mountain * (0.24f + nationalSlope * 0.58f));
         aerialAlbedo = lerp(aerialAlbedo, summit, alpine * 0.72f);
+        if (debugMode == 0U) {
+            // The playable 1:1 overview retains actual metres. Only the
+            // legacy orbital presentation uses exaggerated height.
+            const float snowHeight = snowTuning.w > .5f ?
+                max(0.0f, input.worldPosition.y - overviewDepthSeparation) : nationalHeightM;
+            const float3 location = float3(input.worldPosition.x, snowHeight, input.worldPosition.z);
+            const float snow = snowRegionalCover(location) *
+                (1.0f - nationalSlope * .27f);
+            aerialAlbedo = lerp(aerialAlbedo, float3(.36f, .41f, .48f), snow);
+        }
         const float aerialLuma = dot(aerialAlbedo,
             float3(.2126f, .7152f, .0722f));
         aerialAlbedo = saturate(lerp(aerialLuma.xxx, aerialAlbedo,

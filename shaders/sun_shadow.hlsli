@@ -1,4 +1,4 @@
-// Shared ABI with Dx12Renderer's 132-float, per-frame light CBV. All opaque
+// Shared ABI with Dx12Renderer's per-frame light CBV. All opaque
 // receivers (including fallback buildings) use the same bias/filter/blend.
 Texture2DArray<float> directionalShadow : register(t1);
 cbuffer SceneLightConstants : register(b3) {
@@ -26,7 +26,7 @@ cbuffer SceneLightConstants : register(b3) {
     float4 gpuWorkTuning; // far shadow resolution, distant PCF, terrain detail, output height
     float4 seasonalGround; // turf dormancy, autumn, humidity, billboard shade
     float4 captureSample; // cos, sin of the per-sample tap rotation (accumulation capture), building weathering, paddy year phase
-    float4 snowTuning; // cover, snowfall, seasonal winter, reserved
+    float4 snowTuning; // cover, snowfall, seasonal winter, Japan 1:1
 };
 #include "snow_cover.hlsli"
 

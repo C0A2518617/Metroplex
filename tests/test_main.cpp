@@ -7018,6 +7018,34 @@ void road_render_and_interactive_edit_tests() {
                 page->traffic_values.end();
         }));
 
+    // A flow-only change must reach the winter material even when its V/C
+    // class stays the same. Diagnostic and selection tags share the stream.
+    CHECK(page_cache.set_traffic_visible(false, true));
+    const auto has_snow_wear = [&] {
+        return std::any_of(page_cache.pages().begin(), page_cache.pages().end(),
+            [](const auto* page) {
+                return std::any_of(page->traffic_values.begin(), page->traffic_values.end(),
+                    [](auto value) { return value >= 128U && value < 160U; });
+            });
+    };
+    CHECK(!has_snow_wear());
+    const std::array<RoadSegmentTrafficStats, 1> winter_traffic{{
+        {.segment_id = traffic_id, .direction_a_flow = 12.0,
+            .direction_b_flow = 6.0, .combined_vc = 1.25}}};
+    CHECK(page_cache.update_traffic(winter_traffic).dirty_traffic_pages == 1U);
+    CHECK(has_snow_wear());
+    CHECK(page_cache.update_traffic(winter_traffic).dirty_traffic_pages == 0U);
+    CHECK(page_cache.set_traffic_visible(true, true));
+    CHECK(!has_snow_wear());
+    CHECK(page_cache.set_traffic_visible(false, true));
+    CHECK(has_snow_wear());
+    page_cache.set_selected(traffic_id);
+    CHECK(!has_snow_wear());
+    page_cache.set_selected({});
+    CHECK(has_snow_wear());
+    CHECK(page_cache.set_traffic_visible(false));
+    CHECK(!has_snow_wear());
+
     RoadPlacementTool tool;
     // This geometry regression predates assist guides; disable the new default
     // angle/grid assists so it continues checking the exact unsnapped Bezier.

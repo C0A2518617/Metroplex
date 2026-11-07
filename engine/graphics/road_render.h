@@ -223,6 +223,8 @@ struct RoadRenderMesh {
     struct PresentationMetrics {
         RoadPresentationClass road_class = RoadPresentationClass::Local;
         std::size_t vehicle_lane_count = 0;
+        std::size_t forward_lanes = 0;
+        std::size_t backward_lanes = 0;
         bool has_median = false;
         bool has_shoulders = false;
         double total_width = 0.0;
@@ -656,7 +658,7 @@ public:
     // Congestion classes are cached continuously, but only enter the rendered
     // road surface while the player is viewing a traffic diagnostic.
     // Selection remains visible regardless of this switch.
-    bool set_traffic_visible(bool visible);
+    bool set_traffic_visible(bool visible, bool show_snow_tracks = false);
     void set_selected(std::optional<transport::RoadSegmentId> segment);
 
     [[nodiscard]] std::span<const RoadRenderPage* const> pages() const noexcept { return page_views_; }
@@ -674,6 +676,9 @@ private:
         RoadRenderPageId page{};
         RoadRenderBounds detail_bounds{};
         CorridorRenderLod lod=CorridorRenderLod::Near;
+        std::uint8_t snow_forward = 0;
+        std::uint8_t snow_backward = 0;
+        std::uint8_t snow_shared = 0;
     };
     struct PageEntry {
         std::unordered_set<transport::RoadSegmentId> segments;
@@ -687,6 +692,13 @@ private:
         const transport::RoadNetworkSource& source, const transport::RoadSourceSegment& segment) const noexcept;
     PageEntry& ensure_page(RoadRenderPageId id);
     void rebuild_page(PageEntry& page, std::uint64_t revision) const;
+    [[nodiscard]] std::uint8_t traffic_display(transport::RoadSegmentId id,
+        bool selected) const noexcept;
+    [[nodiscard]] std::uint8_t road_surface_value(const SegmentEntry& segment,
+        const RoadRenderVertex& vertex, std::uint8_t structural,
+        std::uint8_t display) const noexcept;
+    bool repack_traffic(PageEntry& page, std::pair<std::size_t, std::size_t> range,
+        transport::RoadSegmentId id, const SegmentEntry& segment, bool selected) const;
     void publish_pages();
 
     [[nodiscard]] CorridorRenderLod detail_for_bounds(const RoadRenderBounds& bounds) const noexcept;
@@ -702,6 +714,7 @@ private:
     RoadPagedRenderMetrics metrics_{};
     std::optional<transport::RoadSegmentId> selected_;
     bool traffic_visible_ = false;
+    bool snow_traffic_visible_ = false;
     std::uint64_t next_revision_ = 1;
     const terrain::TerrainHeightfield* terrain_ = nullptr;
     std::unordered_map<transport::RoadSegmentId, const corridor::RuntimeCorridorType*> corridor_bindings_;

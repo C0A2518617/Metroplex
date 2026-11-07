@@ -1302,6 +1302,8 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
     auto& presentation_metrics = mesh.presentation_metrics;
     presentation_metrics.road_class = presentation.road_class;
     presentation_metrics.vehicle_lane_count = presentation.lane_count;
+    presentation_metrics.forward_lanes = presentation.forward_lanes;
+    presentation_metrics.backward_lanes = presentation.backward_lanes;
     presentation_metrics.total_width = runtime.total_width;
     for (const auto& band : runtime.bands) {
         if (band.type == corridor::CorridorElementType::VehicleLane) {
@@ -1538,6 +1540,16 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
         }
         const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
         auto flags = corridor_band_flags(band);
+        // The vehicle ribbon's tint is otherwise unused. Carry lane-local
+        // coordinates in it without growing the shared city vertex format.
+        const auto lane = band.role == CorridorRenderBandRole::Element &&
+            band.element_type == corridor::CorridorElementType::VehicleLane &&
+            lod != CorridorRenderLod::Far ?
+            std::find_if(runtime.bands.begin(), runtime.bands.end(), [&](const auto& authored) {
+                return authored.type == corridor::CorridorElementType::VehicleLane &&
+                    std::abs(authored.minimum_offset - band.minimum_offset) < epsilon &&
+                    std::abs(authored.maximum_offset - band.maximum_offset) < epsilon;
+            }) : runtime.bands.end();
         if(band.element_type==corridor::CorridorElementType::Shoulder &&
             band.role==CorridorRenderBandRole::Element &&
             std::any_of(runtime.bands.begin(),runtime.bands.end(),[&](const auto& authored) {
@@ -1576,6 +1588,12 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
             vertex.road_coordinates[1] = static_cast<float>(band_distances[point_index] * marking_scale);
             vertex.road_profile = profile_code;
             vertex.road_flags = flags;
+            if (lane != runtime.bands.end()) {
+                const double width = band.maximum_offset - band.minimum_offset;
+                vertex.color[0] = static_cast<float>(offset - band.minimum_offset - width * .5);
+                vertex.color[1] = static_cast<float>(width);
+                vertex.color[2] = static_cast<float>(lane->direction);
+            }
             mesh.vertices.push_back(vertex);
             const auto structure = structural_profile.complete ?
                 structure_at(structural_profile, band_distances[point_index]) :
@@ -3551,14 +3569,12 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry, std::uint64_t revision)
         const auto index_base = static_cast<std::uint32_t>(vertex_base);
         page.mesh.vertices.insert(page.mesh.vertices.end(), part.vertices.begin(), part.vertices.end());
         page.structural_values.insert(page.structural_values.end(), part.structural_values.begin(), part.structural_values.end());
-        const auto traffic = selected_ && *selected_ == id ? std::uint8_t{255U} :
-            (traffic_visible_ && traffic_classes_.contains(id) ?
-                traffic_display_value(traffic_classes_.at(id)) : std::uint8_t{0U});
+        const auto display = traffic_display(id, selected_ == id);
         for (std::size_t index = 0U; index < part.vertices.size(); ++index) {
             const auto structural = index < part.structural_values.size() ?
                 part.structural_values[index] : std::uint8_t{0U};
             page.traffic_values.push_back(
-                packed_road_visual_value(part.vertices[index], structural, traffic));
+                road_surface_value(found->second, part.vertices[index], structural, display));
         }
         for (const auto index : part.indices) page.mesh.indices.push_back(index_base + index);
         page.mesh.bridge_deck_vertices += part.bridge_deck_vertices;
@@ -3797,7 +3813,11 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
         const auto previous_entry = segment_entries_.find(id);
         const bool has_utility_links = !mesh.utility_anchors.empty() ||
             (previous_entry != segment_entries_.end() && !previous_entry->second.mesh.utility_anchors.empty());
-        segment_entries_[id] = {std::move(mesh), page_id, item.bounds, item.lod};
+        auto& entry = segment_entries_[id];
+        entry.mesh = std::move(mesh);
+        entry.page = page_id;
+        entry.detail_bounds = item.bounds;
+        entry.lod = item.lod;
         if (has_utility_links) {
             for (auto endpoint : {segment->from_node, segment->to_node}) {
                 if (const auto owner = node_pages_.find(endpoint); owner != node_pages_.end())
@@ -3898,6 +3918,50 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
     return metrics_;
 }
 
+std::uint8_t RoadRenderPageCache::traffic_display(transport::RoadSegmentId id,
+    bool selected) const noexcept {
+    if (selected) return 255U;
+    if (!traffic_visible_) return 0U;
+    const auto traffic = traffic_classes_.find(id);
+    return traffic == traffic_classes_.end() ? 0U : traffic_display_value(traffic->second);
+}
+
+std::uint8_t RoadRenderPageCache::road_surface_value(const SegmentEntry& segment,
+    const RoadRenderVertex& vertex, std::uint8_t structural, std::uint8_t display) const noexcept {
+    if (display != 0U) return packed_road_visual_value(vertex, structural, display);
+    if (!snow_traffic_visible_ || vertex.road_profile == 0U || structural == 41U)
+        return structural;
+    const auto element = (vertex.road_flags >> road_render_element_shift) & 0xffU;
+    const auto furniture = RoadRenderGuardrail | RoadRenderPedestrianFence |
+        RoadRenderStreetLight | RoadRenderLampHead | RoadRenderTrafficSignal | RoadRenderRoadsideProp;
+    if (element != 0U || (vertex.road_flags & furniture) != 0U) return structural;
+    const auto direction = vertex.color[2];
+    const auto wear = direction == static_cast<float>(corridor::CorridorDirection::Forward) ?
+        segment.snow_forward : direction == static_cast<float>(corridor::CorridorDirection::Backward) ?
+        segment.snow_backward : segment.snow_shared;
+    // 128–143 surface, 144–159 bridge. The shader restores the normal
+    // material tag before shading. Selection and diagnostic colours win.
+    return wear == 0U ? structural :
+        static_cast<std::uint8_t>((structural == 40U ? 144U : 128U) + wear);
+}
+
+bool RoadRenderPageCache::repack_traffic(PageEntry& entry,
+    std::pair<std::size_t, std::size_t> range, transport::RoadSegmentId id,
+    const SegmentEntry& segment, bool selected) const {
+    bool changed = false;
+    auto& page = entry.page;
+    const auto display = traffic_display(id, selected);
+    for (std::size_t index = range.first; index < range.first + range.second; ++index) {
+        const auto structural = index < page.structural_values.size() ?
+            page.structural_values[index] : std::uint8_t{0U};
+        const auto value = road_surface_value(segment, page.mesh.vertices[index], structural, display);
+        if (page.traffic_values[index] == value) continue;
+        page.traffic_values[index] = value;
+        changed = true;
+    }
+    return changed;
+}
+
 const RoadPagedRenderMetrics& RoadRenderPageCache::update_traffic(std::span<const transport::RoadSegmentTrafficStats> statistics) {
     const auto start = std::chrono::steady_clock::now();
     metrics_.traffic_upload_bytes = 0U;
@@ -3908,35 +3972,64 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::update_traffic(std::span<cons
     metrics_.traffic_dirty_detection_ms = 0.0;
     metrics_.traffic_packing_ms = 0.0;
     const auto conversion_start = std::chrono::steady_clock::now();
-    std::vector<std::pair<transport::RoadSegmentId, std::uint8_t>> values;
+    struct TrafficValue {
+        transport::RoadSegmentId id;
+        std::uint8_t congestion;
+        double forward_flow;
+        double backward_flow;
+    };
+    std::vector<TrafficValue> values;
     values.reserve(statistics.size());
-    for (const auto& stats : statistics) values.emplace_back(stats.segment_id, road_traffic_class(stats.combined_vc));
+    for (const auto& stats : statistics)
+        values.push_back({stats.segment_id, road_traffic_class(stats.combined_vc),
+            stats.direction_a_flow, stats.direction_b_flow});
     metrics_.traffic_conversion_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - conversion_start).count();
     struct MappedTrafficValue {
         transport::RoadSegmentId segment_id = 0;
-        std::uint8_t value = 0;
         RoadRenderPageId page_id{};
         PageEntry* page = nullptr;
+        const SegmentEntry* segment = nullptr;
         std::pair<std::size_t, std::size_t> range{};
     };
     // Detect changes before resolving page/vertex maps. Most traffic classes
     // stay unchanged, especially in the normal (non-overlay) city view. Keep
     // the input order so repeated segment IDs still apply their final value.
     const auto detection_start = std::chrono::steady_clock::now();
-    std::vector<std::pair<transport::RoadSegmentId, std::uint8_t>> changed;
+    std::vector<transport::RoadSegmentId> changed;
     changed.reserve(values.size());
-    for (const auto [segment_id, value] : values) {
+    const auto snow_wear = [](double flow, std::size_t lanes) {
+        // Aggregate equivalent throughput is already smoothed by assignment.
+        // Quantise the visual response to avoid uploading tiny fluctuations.
+        const double per_lane = std::max(0.0, flow) / std::max(1.0, static_cast<double>(lanes));
+        return static_cast<std::uint8_t>(std::lround(15.0 *
+            std::sqrt(std::min(1.0, per_lane / 30.0))));
+    };
+    for (const auto [segment_id, value, forward_flow, backward_flow] : values) {
         const auto previous = traffic_classes_.find(segment_id);
-        if (previous != traffic_classes_.end() && previous->second == value) continue;
+        const bool congestion_changed = previous == traffic_classes_.end() || previous->second != value;
+        if (!congestion_changed && !snow_traffic_visible_) continue;
         const auto segment = segment_entries_.find(segment_id);
         if (segment == segment_entries_.end()) continue;
+        auto& entry = segment->second;
+        if (snow_traffic_visible_) {
+            const auto& layout = entry.mesh.presentation_metrics;
+            const auto forward = snow_wear(forward_flow, layout.forward_lanes);
+            const auto backward = snow_wear(backward_flow, layout.backward_lanes);
+            const auto shared = snow_wear(forward_flow + backward_flow, layout.vehicle_lane_count);
+            const bool snow_changed = forward != entry.snow_forward ||
+                backward != entry.snow_backward || shared != entry.snow_shared;
+            if (!congestion_changed && !snow_changed) continue;
+            entry.snow_forward = forward;
+            entry.snow_backward = backward;
+            entry.snow_shared = shared;
+        }
         auto page = page_entries_.find(segment->second.page);
         if (page == page_entries_.end()) continue;
         const auto range = page->second.vertex_ranges.find(segment_id);
         if (range == page->second.vertex_ranges.end()) continue;
         traffic_classes_[segment_id] = value;
-        changed.emplace_back(segment_id, value);
+        changed.push_back(segment_id);
     }
     metrics_.changed_traffic_segments = changed.size();
     metrics_.traffic_dirty_detection_ms = std::chrono::duration<double, std::milli>(
@@ -3945,7 +4038,7 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::update_traffic(std::span<cons
     // Keep simulation truth warm while the normal city view is active, but do
     // not leak diagnostic congestion colours into the product presentation.
     // Enabling the traffic view later repacks the cached classes in one pass.
-    if (!traffic_visible_) {
+    if (!traffic_visible_ && !snow_traffic_visible_) {
         metrics_.traffic_packing_ms = 0.0;
         metrics_.traffic_update_ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - start).count();
@@ -3955,10 +4048,10 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::update_traffic(std::span<cons
     const auto mapping_start = std::chrono::steady_clock::now();
     std::vector<MappedTrafficValue> mapped;
     mapped.reserve(changed.size());
-    for (const auto [segment_id, value] : changed) {
+    for (const auto segment_id : changed) {
         const auto& segment = segment_entries_.at(segment_id);
         auto& page = page_entries_.at(segment.page);
-        mapped.push_back({segment_id, value, segment.page, &page,
+        mapped.push_back({segment_id, segment.page, &page, &segment,
             page.vertex_ranges.at(segment_id)});
     }
     metrics_.traffic_mapping_ms = std::chrono::duration<double, std::milli>(
@@ -3967,15 +4060,8 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::update_traffic(std::span<cons
     std::unordered_set<RoadRenderPageId, RoadRenderPageIdHash> changed_pages;
     changed_pages.reserve(std::min(changed.size(), page_entries_.size()));
     for (const auto& value : mapped) {
-        const auto display_value = selected_ && *selected_ == value.segment_id ?
-            std::uint8_t{255U} : traffic_display_value(value.value);
-        for (std::size_t index = value.range.first; index < value.range.first + value.range.second; ++index) {
-            const auto structural = index < value.page->page.structural_values.size() ?
-                value.page->page.structural_values[index] : std::uint8_t{0U};
-            value.page->page.traffic_values[index] = packed_road_visual_value(
-                value.page->page.mesh.vertices[index], structural, display_value);
-        }
-        changed_pages.insert(value.page_id);
+        if (repack_traffic(*value.page, value.range, value.segment_id, *value.segment,
+            selected_ == value.segment_id)) changed_pages.insert(value.page_id);
     }
     metrics_.traffic_packing_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - packing_start).count();
@@ -3989,9 +4075,10 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::update_traffic(std::span<cons
     return metrics_;
 }
 
-bool RoadRenderPageCache::set_traffic_visible(bool visible) {
-    if (traffic_visible_ == visible) return false;
+bool RoadRenderPageCache::set_traffic_visible(bool visible, bool show_snow_tracks) {
+    if (traffic_visible_ == visible && snow_traffic_visible_ == show_snow_tracks) return false;
     traffic_visible_ = visible;
+    snow_traffic_visible_ = show_snow_tracks;
     metrics_.traffic_upload_bytes = 0U;
     metrics_.dirty_traffic_pages = 0U;
 
@@ -3999,21 +4086,8 @@ bool RoadRenderPageCache::set_traffic_visible(bool visible) {
         (void)page_id;
         bool changed = false;
         for (const auto& [segment_id, range] : entry.vertex_ranges) {
-            const auto display = selected_ && *selected_ == segment_id ?
-                std::uint8_t{255U} :
-                (traffic_visible_ && traffic_classes_.contains(segment_id) ?
-                    traffic_display_value(traffic_classes_.at(segment_id)) : std::uint8_t{0U});
-            for (std::size_t index = range.first;
-                 index < range.first + range.second; ++index) {
-                const auto structural =
-                    index < entry.page.structural_values.size() ?
-                    entry.page.structural_values[index] : std::uint8_t{0U};
-                const auto packed = packed_road_visual_value(
-                    entry.page.mesh.vertices[index], structural, display);
-                if (entry.page.traffic_values[index] == packed) continue;
-                entry.page.traffic_values[index] = packed;
-                changed = true;
-            }
+            changed |= repack_traffic(entry, range, segment_id,
+                segment_entries_.at(segment_id), selected_ == segment_id);
         }
         if (!changed) continue;
         entry.page.traffic_revision = next_revision_++;
@@ -4040,16 +4114,8 @@ void RoadRenderPageCache::set_selected(std::optional<transport::RoadSegmentId> s
         if (page == page_entries_.end()) return;
         const auto range = page->second.vertex_ranges.find(id);
         if (range == page->second.vertex_ranges.end()) return;
-        const auto value = selected ? std::uint8_t{255U} :
-            (traffic_visible_ && traffic_classes_.contains(id) ?
-                traffic_display_value(traffic_classes_.at(id)) : std::uint8_t{0U});
-        for (std::size_t index = range->second.first; index < range->second.first + range->second.second; ++index) {
-            const auto structural = index < page->second.page.structural_values.size() ?
-                page->second.page.structural_values[index] : std::uint8_t{0U};
-            page->second.page.traffic_values[index] = packed_road_visual_value(
-                page->second.page.mesh.vertices[index], structural, value);
-        }
-        page->second.page.traffic_revision = next_revision_++;
+        if (repack_traffic(page->second, range->second, id, found->second, selected))
+            page->second.page.traffic_revision = next_revision_++;
     };
     if (selected_) recolor(*selected_, false);
     selected_ = segment;

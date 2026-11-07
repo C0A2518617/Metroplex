@@ -9159,6 +9159,7 @@ void Dx12Renderer::render_frame() {
     light_constants[136] = snow_cover_;
     light_constants[137] = weather_ == WeatherState::Snow ? 1.0F : 0.0F;
     light_constants[138] = visual_season().dormancy;
+    light_constants[139] = terrain_fixture_ == terrain::TerrainFixture::JapanFull ? 1.0F : 0.0F;
     auto& light_buffer = light_constant_buffers_[frame_index_];
     if (!light_buffer) light_buffer = std::make_unique<Dx12Buffer>(device_.Get(),
         rhi::BufferDesc{768U, true}, std::span<const std::byte>{});
