@@ -432,7 +432,9 @@ const auto commit_rail_track = [&](std::string* rejection_reason = nullptr) {
             audio_bridge.command_failed(audio::PlayerAudioAction::Rail,
                 utility_tick);
         } else if (built.success()) {
+            const auto rail_terrain_started = rail_phase_now();
             if (rail_earthwork.success) refresh_after_terrain_edit(rail_earthwork);
+            const auto rail_terrain_finished = rail_phase_now();
             (void)record_construction_expense("線路", total_cost);
             for (std::size_t n = 1; n < rail_current_path.size(); ++n)
                 (void)visual_land_value.complete_segment(land_use::InfrastructurePlanKind::Rail,
@@ -465,13 +467,14 @@ const auto commit_rail_track = [&](std::string* rejection_reason = nullptr) {
                 const double history_before_ms = elapsed_ms(rail_phase_started, rail_history_before_finished);
                 const double rollback_snapshot_ms = elapsed_ms(rail_history_before_finished, rail_rollback_snapshot_finished);
                 const double build_ms = elapsed_ms(rail_build_started, rail_build_finished);
+                const double terrain_ms = elapsed_ms(rail_terrain_started, rail_terrain_finished);
                 const double parcels_ms = elapsed_ms(rail_parcels_started, rail_parcels_finished);
                 const double history_after_ms = elapsed_ms(rail_history_after_started, rail_history_after_finished);
-                const double other_ms = total - history_before_ms - rollback_snapshot_ms - build_ms -
+                const double other_ms = total - history_before_ms - rollback_snapshot_ms - build_ms - terrain_ms -
                     parcels_ms - history_after_ms;
                 core::log_format(core::LogLevel::Info,
-                    "Rail commit phases: total={:.3f} history_before={:.3f} rollback_snapshot={:.3f} build_atomic={:.3f} parcels={:.3f} history_after={:.3f} other={:.3f} requests={}",
-                    total, history_before_ms, rollback_snapshot_ms, build_ms, parcels_ms,
+                    "Rail commit phases: total={:.3f} history_before={:.3f} rollback_snapshot={:.3f} build_atomic={:.3f} terrain_refresh={:.3f} parcels={:.3f} history_after={:.3f} other={:.3f} requests={}",
+                    total, history_before_ms, rollback_snapshot_ms, build_ms, terrain_ms, parcels_ms,
                     history_after_ms, other_ms, requests.size());
             }
             rail_placement_succeeded = true;

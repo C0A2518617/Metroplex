@@ -637,6 +637,7 @@
             throw std::runtime_error("perf-build-script requires a path");
         if (!perf_build_script_path.empty() && !perf_ui_soak)
             throw std::runtime_error("perf-build-script requires perf-ui-soak");
+        const bool perf_build_script_city_funds = launch_arguments.has_exact_flag(L"--perf-build-script-city-funds");
         // Diagnostic A/B control: restore the former synchronous edit mesh
         // only during a perf build script, without changing normal play.
         const bool perf_sync_terrain_edit_render = !perf_build_script_path.empty() &&

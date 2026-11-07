@@ -107,7 +107,7 @@ inline std::vector<BuildScriptStep> parse_build_script(std::istream& file) {
                 for (int i=0; i<=cols; ++i) { transport::RoadPlacementRequest r; r.points={{x+i*spacing,z},{x+i*spacing,z+rows*spacing}}; c.requests.push_back(std::move(r)); }
                 for (int i=0; i<=rows; ++i) { transport::RoadPlacementRequest r; r.points={{x,z+i*spacing},{x+cols*spacing,z+i*spacing}}; c.requests.push_back(std::move(r)); }
                 s.payload = std::move(c);
-            } else if (s.kind == "zone") {
+            } else if (s.kind == "zone" || s.kind == "zone_frontage") {
                 double x1,z1,x2,z2; point(x1,z1); point(x2,z2); std::string type; if (!(in >> type)) bad();
                 ui::ApplyZoneCommand c; c.area={std::min(x1,x2),std::min(z1,z2),std::max(x1,x2),std::max(z1,z2)};
                 if (type == "commercial") c.type=land_use::ZoningDesignationType::Commercial;

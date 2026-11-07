@@ -242,6 +242,8 @@
             previous_frame_phases.compact_actor_update_ms = previous_render_metrics.compact_actor_update_ms;
             previous_frame_phases.input_frame_wait_ms = previous_render_metrics.input_frame_wait_ms;
             previous_frame_phases.input_to_submit_ms = previous_render_metrics.input_to_submit_ms;
+            previous_frame_phases.frame_fence_wait_ms = previous_render_metrics.wait_for_frame_ms;
+            previous_frame_phases.present_ms = previous_render_metrics.present_ms;
             if (!startup_loading_active) renderer.observe_presentation_pressure(static_cast<float>(
                 previous_frame_phases.pre_sim_ms+previous_frame_phases.post_sim_ms+
                 previous_frame_phases.simulation_ms+previous_frame_phases.prepare_draw_ms+

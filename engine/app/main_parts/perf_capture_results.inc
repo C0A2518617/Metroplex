@@ -272,7 +272,7 @@
                     for (const auto name : perf_material_names) frame_csv << ',' << name;
                     for (const auto name : perf_resident_phase_names) frame_csv << ',' << name;
                     frame_csv << ",loop_input_wait_ms,vegetation_visibility_ms,riparian_build_ms,riparian_upload_ms,riparian_log_ms,near_grass_cpu_ms,gpu_shadow_ms,gpu_ground_ms,gpu_buildings_ms,gpu_water_ms,gpu_post_ms,gpu_ui_ms,rail_prepare_ms,rail_worker_presentation_ms,rail_main_presentation_ms,rail_requested_generation,rail_published_generation,rail_published_epoch,rail_latest_generation,rail_running_generation,rail_committed_generation,rail_world_identity";
-                    frame_csv << '\n';
+                    frame_csv << ",frame_fence_wait_ms,present_ms,commands_ms\n";
                     double web_sum = 0.0, render_sum = 0.0, cap_sum = 0.0, native_sum = 0.0, other_sum = 0.0;
                     double overview_sum = 0.0, prewarm_sum = 0.0;
                     for (std::size_t i = 0; i < perf_accumulator.frame_times_ms.size(); ++i) {
@@ -336,7 +336,8 @@
                             << ',' << phases.rail_requested_generation << ',' << phases.rail_published_generation
                             << ',' << phases.rail_published_epoch << ',' << phases.rail_latest_generation
                             << ',' << phases.rail_running_generation << ',' << phases.rail_committed_generation
-                            << ',' << phases.rail_world_identity;
+                            << ',' << phases.rail_world_identity
+                            << ',' << phases.frame_fence_wait_ms << ',' << phases.present_ms << ',' << phases.commands_ms;
                         frame_csv << '\n';
                     }
                     if (!frame_csv || !out) throw std::runtime_error("cannot write performance results");

@@ -2,7 +2,8 @@
                 METROPLEX_ZONE_SCOPED("simulation");
                 METROPLEX_ZONE_SCOPED("world update");
                 const auto commands_started = std::chrono::steady_clock::now();
-                visual_finance.set_infinite_funds(game_session.rules().infinite_funds || !perf_build_script_path.empty());
+                visual_finance.set_infinite_funds(game_session.rules().infinite_funds ||
+                    (!perf_build_script_path.empty() && !perf_build_script_city_funds));
                 if (!perf_build_script_path.empty() && (game_active || build_script_terrain_only) && perf_ready_scene_frame &&
                     rendered_frames >= *perf_ready_scene_frame + perf_warmup_frames &&
                     (!perf_warmup_paused || (perf_release_frame && rendered_frames > *perf_release_frame + 1U))) {
@@ -26,11 +27,28 @@
                             build_script_next + 1U, step.frame, step.seconds, step.line);
                         step.result = "rejected";
                         step.reason = "InvalidLocation";
+                        bool has_player_command = true;
                         if (step.kind == "civic") {
                             auto& civic = std::get<ui::PlaceCivicCommand>(step.payload);
                             if (const auto* chunk = utility_world.find_nearest_world_chunk(civic.x, civic.z, zoning.config().chunk_world_size))
                                 civic.chunk = chunk->coord();
                             else civic.capacity = 0.0; // Reject sites without a simulation district.
+                        } else if (step.kind == "zone_frontage") {
+                            auto& zone = std::get<ui::ApplyZoneCommand>(step.payload);
+                            const auto center = land_use::zoning_rect_center(zone.area);
+                            zone.areas = land_use::build_roadside_zoning_grid(road_source, center.x, center.z,
+                                {.frontage_depth = 12.0,
+                                 .query_half_width = (zone.area.maximum_x - zone.area.minimum_x) / 2.0,
+                                 .query_half_depth = (zone.area.maximum_z - zone.area.minimum_z) / 2.0});
+                            std::erase_if(zone.areas, [&](const auto& cell) {
+                                const auto point = land_use::zoning_rect_center(cell);
+                                return point.x < zone.area.minimum_x || point.x > zone.area.maximum_x ||
+                                    point.z < zone.area.minimum_z || point.z > zone.area.maximum_z;
+                            });
+                            if (zone.areas.empty()) {
+                                has_player_command = false;
+                                step.reason = "NoRoadsideZoningCells";
+                            }
                         } else if (step.kind == "demolish_road") {
                             transport::RoadSegmentId nearest = 0;
                             double best = std::numeric_limits<double>::infinity();
@@ -182,7 +200,7 @@
                             }
                             profile.destroy_ms = std::chrono::duration<double, std::milli>(
                                 std::chrono::steady_clock::now() - destroy_started).count();
-                        } else {
+                        } else if (has_player_command) {
                             const auto sequence = std::visit([&](const auto& payload) { return player_commands.enqueue(payload); }, step.payload);
                             if (const auto result = process_player_commands(sequence)) {
                                 step.result=result->success() ? (result->state_changed ? "success" : "noop") : "rejected";

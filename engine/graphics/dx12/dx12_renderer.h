@@ -1219,6 +1219,7 @@ private:
     TerrainMaterialCachePolicy terrain_material_cache_policy_;
     bool terrain_material_cache_enabled_=false;
     bool virtual_material_enabled_=false;
+    bool native_edited_terrain_on_uma_=false;
     std::unique_ptr<VirtualMaterialAtlasResources> virtual_atlas_;
     struct VirtualMaterialPipelines {Microsoft::WRL::ComPtr<ID3D12PipelineState> bake,read;};
     std::unordered_map<ID3D12PipelineState*,VirtualMaterialPipelines> virtual_material_pipelines_;

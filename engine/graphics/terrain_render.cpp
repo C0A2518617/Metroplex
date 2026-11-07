@@ -200,7 +200,8 @@ terrain::TerrainAuthoredSurfaceSample authored_source_sample(
 }
 
 std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
-    std::uint32_t sample_x, std::uint32_t sample_z, TerrainRenderSampleMemo& memo) {
+    std::uint32_t sample_x, std::uint32_t sample_z,
+    const terrain::TerrainAuthoredSurfaceSample& authored, TerrainRenderSampleMemo& memo) {
     const auto resolution = source.resolution;
     const auto stride = static_cast<std::int64_t>(resolution - 1U);
     const auto origin_x = static_cast<std::int64_t>(source.coord.x) * stride;
@@ -213,7 +214,6 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
     const auto w = memo.height(gx - 1, gz);
     const auto e = memo.height(gx + 1, gz);
     const float curvature = std::clamp((height - (n + s + w + e) * 0.25F) / 1.5F + 0.5F, 0.0F, 1.0F);
-    const auto authored=authored_source_sample(source,sample_x,sample_z,memo);
     const double spacing=memo.heightfield.config().sample_spacing;
     if (authored.available &&
         (memo.heightfield.config().fixture == terrain::TerrainFixture::Natural ||
@@ -359,6 +359,7 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
     // riser. Sample the authoritative (including edited) heightfield over a
     // physical macro span, using the same presentation bank grading as vertices.
     const bool hachiyo = terrain::terrain_generator_is_hachiyo(memo.heightfield.config().generator_version);
+    const bool japan_surface = terrain::terrain_fixture_is_japan(memo.heightfield.config().fixture);
     const auto normal_step = memo.heightfield.render_normal_sample_step(step);
     const float inv_span = static_cast<float>(1.0 / std::max(1.0e-6,
         2.0 * spacing * static_cast<double>(normal_step)));
@@ -369,13 +370,14 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
             const auto gx = origin_x + static_cast<std::int64_t>(sample_x);
             const auto gz = origin_z + static_cast<std::int64_t>(sample_z);
             const auto sampled_height = memo.height(gx, gz);
-            const bool japan_surface = terrain::terrain_fixture_is_japan(memo.heightfield.config().fixture);
-            const auto authored = japan_surface ? authored_source_sample(source, sample_x, sample_z, memo) :
-                terrain::TerrainAuthoredSurfaceSample{};
+            // The shore distance and packed surface material use the same
+            // authored sample, which can be procedural for an edited page.
+            const auto authored = authored_source_sample(source, sample_x, sample_z, memo);
+            const bool japan_water = japan_surface && authored.available && authored.water;
             // Japan's overview presents the sea at its authored surface. The
             // resident page must occupy that same plane; otherwise its seabed
             // takes the depth/stencil pixel and leaves a dark tile-shaped hole.
-            const auto height = authored.available && authored.water ?
+            const auto height = japan_water ?
                 static_cast<float>(memo.heightfield.config().water_level) : sampled_height;
             const float world_x = static_cast<float>(static_cast<double>(source.coord.x) * extent + sample_x * spacing);
             const float world_z = static_cast<float>(static_cast<double>(source.coord.z) * extent + sample_z * spacing);
@@ -387,7 +389,7 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
             const float dz = (south - north) * inv_span;
             const float inv = 1.0F / std::max(1.0e-5F, std::sqrt(dx * dx + 1.0F + dz * dz));
             dest.mesh.vertices.push_back({{world_x, height, world_z}, {-dx * inv, inv, -dz * inv}});
-            if (authored.available && authored.water) {
+            if (japan_water) {
                 dest.mesh.vertices.back().normal[0] = 0.0F;
                 dest.mesh.vertices.back().normal[1] = 1.0F;
                 dest.mesh.vertices.back().normal[2] = 0.0F;
@@ -399,12 +401,11 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
                 // Riverbed is ground, even where its wet material uses the
                 // same packed class as water. Only the separate surface reflects.
                 dest.mesh.vertices.back().water_depth = -2.0F;
-                const auto bank = authored_source_sample(source, sample_x, sample_z, memo);
-                if (bank.available)
-                    dest.mesh.vertices.back().shore_distance = static_cast<float>(std::max(0.0, bank.river_bank_distance));
+                if (authored.available)
+                    dest.mesh.vertices.back().shore_distance = static_cast<float>(std::max(0.0, authored.river_bank_distance));
             }
             dest.visual_values.push_back(encode_terrain_sample(
-                source, sample_x, sample_z, memo));
+                source, sample_x, sample_z, authored, memo));
         }
     }
     HachiyoSurfaceMesh shoreline(dest.mesh,dest.visual_values,memo.heightfield);
@@ -592,8 +593,8 @@ void append_terrain_source_visual(std::vector<std::uint8_t>& dest,
         for (std::uint32_t x = 0; x < render_resolution; ++x) {
             const auto sample_x = std::min(x * step, resolution - 1U);
             const auto sample_z = std::min(z * step, resolution - 1U);
-            dest.push_back(encode_terrain_sample(
-                source, sample_x, sample_z, memo));
+            const auto authored = authored_source_sample(source, sample_x, sample_z, memo);
+            dest.push_back(encode_terrain_sample(source, sample_x, sample_z, authored, memo));
         }
     }
 }
